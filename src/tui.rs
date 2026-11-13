@@ -6021,6 +6021,8 @@ fn run_core_loop(
                 }
             }
             // Collect early owner readiness before fitting and frame admission.
+            #[cfg(feature = "ext")]
+            commands::guest::collect(runtime);
             let freshness = poll_loop_file_monitor(runtime);
             poll_loop_opening_reload(runtime, &mut pending_visit);
             runtime.frame.display.redraw |= freshness.redraw;
@@ -6551,6 +6553,8 @@ fn run_core_loop(
                     break 'turn Ok(Continue);
                 }
                 if early_event.is_none() {
+                    #[cfg(feature = "ext")]
+                    commands::guest::collect(runtime);
                     let preview_changed = poll_entry_after_pacing(runtime);
                     runtime.frame.display.redraw |= preview_changed;
                 }
@@ -7347,6 +7351,10 @@ fn run_core_loop(
                 }
                 if starts_survey && matches!(event.event, Event::Key(_) | Event::Mouse(_)) {
                     survey::input_started(&mut runtime.navigation);
+                }
+                #[cfg(feature = "ext")]
+                if !from_deferred {
+                    commands::guest::intentional_input(runtime, &event.event);
                 }
                 let Some(event) = runtime.frame.input.input_after_snapshot(event) else {
                     break 'turn Ok(Continue);

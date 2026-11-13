@@ -576,6 +576,7 @@ pub(super) trait SelectedView:
     + PresentedLinks
     + StorePoint
     + super::PositionData
+    + CommandEffects
 {
     fn embedded_code_work(&mut self) -> Option<&mut dyn EmbeddedCodeWork> {
         None
@@ -646,6 +647,102 @@ pub(super) trait SelectedView:
         super::pulse::tick(self.link_flash_mut(), now)
     }
 }
+
+/// Read-only command capture and scalar operations on the existing window.
+/// The shared executor owns ordering, validation, cancellation and publication.
+pub(super) trait CommandEffects {
+    #[cfg(all(feature = "ext", test))]
+    fn command_fold_keys(&self) -> Vec<usize>;
+    #[cfg(feature = "ext")]
+    fn command_outline_generation(&self) -> u64 {
+        0
+    }
+    #[cfg(feature = "ext")]
+    fn command_witness(
+        &self,
+        _buffer: super::buffer_store::BufferId,
+    ) -> Option<super::cell_map::Witness> {
+        None
+    }
+
+    #[cfg(feature = "ext")]
+    fn command_accepts_byte(&self, _byte: usize) -> bool {
+        false
+    }
+
+    #[cfg(feature = "ext")]
+    fn command_input(&self, _ticket: u64, _prefix: i32) -> Result<CommandInput, &'static str> {
+        Err("This buffer has no command source snapshot")
+    }
+
+    #[cfg(feature = "ext")]
+    fn command_mark(&self) -> Option<Mark> {
+        None
+    }
+
+    #[cfg(feature = "ext")]
+    fn command_push_mark(&mut self, _mark: Mark) {}
+
+    #[cfg(feature = "ext")]
+    fn command_move(&mut self, _byte: usize, _after: bool) {}
+
+    #[cfg(feature = "ext")]
+    fn command_folds(&mut self, _assignments: &[crate::ext::command::FoldAssignment]) {}
+
+    #[cfg(feature = "ext")]
+    fn command_stage(
+        &mut self,
+        _effects: std::sync::Arc<crate::ext::command::Effects>,
+    ) -> Option<super::preparation::StageSlot> {
+        None
+    }
+
+    #[cfg(feature = "ext")]
+    fn command_poll_stage(
+        &mut self,
+        _stage: &mut Option<super::preparation::StageSlot>,
+    ) -> super::preparation::StageStep {
+        super::preparation::StageStep::Failed
+    }
+
+    /// Called only on an entirely validated batch, or a private worker facade.
+    /// Marks are returned for publication after the candidate is installed.
+    #[cfg(feature = "ext")]
+    fn command_apply(&mut self, effects: &crate::ext::command::Effects) -> Vec<Mark> {
+        use crate::ext::command::Effect;
+        let mut marks = Vec::new();
+        for effect in &effects.effects {
+            match *effect {
+                Effect::MovePoint {
+                    byte,
+                    after,
+                    push_mark,
+                } => {
+                    if push_mark {
+                        if let Some(mark) = self.command_mark() {
+                            marks.push(mark);
+                        }
+                    }
+                    self.command_move(byte as usize, after);
+                }
+                Effect::SetFolds { first, count } => {
+                    self.command_folds(&effects.folds[first as usize..(first + count) as usize]);
+                }
+                Effect::Message { .. } => {}
+            }
+        }
+        marks
+    }
+}
+
+#[cfg(not(feature = "ext"))]
+impl<T: ?Sized> CommandEffects for T {}
+
+#[cfg(feature = "ext")]
+pub(super) type CommandInput = Box<
+    dyn FnOnce(&crate::worker::WorkerPermit) -> Result<crate::ext::command::Snapshot, String>
+        + Send,
+>;
 
 /// A literal line laid out for a window. Columns remain in the unwrapped
 /// display space, so links and source positions use the same map after reflow.

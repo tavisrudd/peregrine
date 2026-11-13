@@ -21,6 +21,13 @@ const TASK: &str = "Extension call";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Policy {
     /// The job's own deadline.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "C1115 activates the permit-budgeted outline capability"
+        )
+    )]
     Permit,
     /// At most this long from the start of the call, and never past the
     /// job's deadline.
@@ -32,18 +39,31 @@ pub(crate) enum Policy {
 /// Wasmtime unwinds the guest with this value and nothing is remembered
 /// elsewhere.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Stop {
+enum StopKind {
     Deadline,
     Cancelled,
     MemoryLimit,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Stop {
+    kind: StopKind,
+    at: Instant,
+}
+impl Stop {
+    fn new(kind: StopKind) -> Self {
+        Self {
+            kind,
+            at: Instant::now(),
+        }
+    }
+}
 
 impl fmt::Display for Stop {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::Deadline => "deadline passed",
-            Self::Cancelled => "cancelled",
-            Self::MemoryLimit => "memory limit reached",
+        f.write_str(match self.kind {
+            StopKind::Deadline => "deadline passed",
+            StopKind::Cancelled => "cancelled",
+            StopKind::MemoryLimit => "memory limit reached",
         })
     }
 }
@@ -81,10 +101,10 @@ impl ErrorKind {
 
     fn of(error: &wasmtime::Error) -> Self {
         if let Some(stop) = error.downcast_ref::<Stop>() {
-            match stop {
-                Stop::Deadline => Self::Deadline,
-                Stop::Cancelled => Self::Cancelled,
-                Stop::MemoryLimit => Self::MemoryLimit,
+            match stop.kind {
+                StopKind::Deadline => Self::Deadline,
+                StopKind::Cancelled => Self::Cancelled,
+                StopKind::MemoryLimit => Self::MemoryLimit,
             }
         } else if let Some(trap) = error.downcast_ref::<Trap>() {
             Self::Trap(*trap)
@@ -100,6 +120,27 @@ pub(crate) struct GuestError {
     pub(crate) namespace: &'static str,
     pub(crate) call: &'static str,
     pub(crate) kind: ErrorKind,
+    pub(crate) timing: Option<CallTiming>,
+}
+
+/// Stop time belongs to the typed fault, independent of later UI collection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct CallTiming {
+    pub(crate) started: Instant,
+    pub(crate) deadline: Option<Instant>,
+    pub(crate) stopped: Option<Instant>,
+}
+struct Failure {
+    kind: ErrorKind,
+    stopped: Option<Instant>,
+}
+impl Failure {
+    fn of(error: &wasmtime::Error) -> Self {
+        Self {
+            kind: ErrorKind::of(error),
+            stopped: error.downcast_ref::<Stop>().map(|stop| stop.at),
+        }
+    }
 }
 
 impl fmt::Display for GuestError {
@@ -140,7 +181,7 @@ impl ResourceLimiter for Limiter {
         _maximum: Option<usize>,
     ) -> wasmtime::Result<bool> {
         if desired > self.memory {
-            Err(wasmtime::Error::new(Stop::MemoryLimit))
+            Err(wasmtime::Error::new(Stop::new(StopKind::MemoryLimit)))
         } else {
             Ok(true)
         }
@@ -197,6 +238,7 @@ impl Host {
             namespace: extension.namespace,
             call,
             kind,
+            timing: None,
         };
         #[cfg(test)]
         self.hold(Point::Admission, call);
@@ -233,7 +275,7 @@ impl Host {
             let result = self.run(runtime, extension, deadline, body);
             let status = match &result {
                 Ok(_) => Ok(()),
-                Err(kind) => Err(error(kind.clone()).to_string()),
+                Err(failure) => Err(error(failure.kind.clone()).to_string()),
             };
             outcome = Some(result);
             status
@@ -258,8 +300,13 @@ impl Host {
                 extension.faults.succeeded();
                 Ok(value)
             }
-            Err(kind) => {
-                let error = error(kind);
+            Err(failure) => {
+                let mut error = error(failure.kind);
+                error.timing = Some(CallTiming {
+                    started: start,
+                    deadline,
+                    stopped: failure.stopped,
+                });
                 if error.kind.is_fault() {
                     self.fault(extension, &error);
                 }
@@ -276,7 +323,7 @@ impl Host {
         extension: &Extension,
         deadline: Option<Instant>,
         body: impl FnOnce(&mut Store<Guest>, &Instance) -> wasmtime::Result<R>,
-    ) -> Result<R, ErrorKind> {
+    ) -> Result<R, Failure> {
         let _ticking = runtime.ticker.arm();
         let mut store = Store::new(
             &runtime.engine,
@@ -291,9 +338,9 @@ impl Host {
         store.epoch_deadline_callback(move |_| {
             let live = WorkerPermit::current().filter(|permit| !permit.cancelled());
             if live.is_none() {
-                Err(wasmtime::Error::new(Stop::Cancelled))
+                Err(wasmtime::Error::new(Stop::new(StopKind::Cancelled)))
             } else if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
-                Err(wasmtime::Error::new(Stop::Deadline))
+                Err(wasmtime::Error::new(Stop::new(StopKind::Deadline)))
             } else {
                 Ok(UpdateDeadline::Continue(1))
             }
@@ -303,7 +350,7 @@ impl Host {
         let instance = extension
             .pre
             .instantiate(&mut store)
-            .map_err(|e| ErrorKind::of(&e))?;
-        body(&mut store, &instance).map_err(|e| ErrorKind::of(&e))
+            .map_err(|e| Failure::of(&e))?;
+        body(&mut store, &instance).map_err(|e| Failure::of(&e))
     }
 }

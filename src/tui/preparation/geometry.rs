@@ -8,6 +8,18 @@ pub(in crate::tui) struct StageSlot {
     preparing: Option<WorkerJob<PreparedStage>>,
     disconnected: bool,
     invalidated: bool,
+    transaction: Option<FoldTransaction>,
+    transaction_origin: Option<Capture>,
+}
+
+/// Absolute visibility intent prepared privately before canonical publication.
+/// Ordinary geometry stages keep their existing eager-command semantics.
+#[derive(Clone)]
+pub(super) struct FoldTransaction {
+    pub(super) folded: Folds,
+    pub(super) landing: FoldLanding,
+    #[cfg(feature = "ext")]
+    pub(super) effects: Option<Arc<crate::ext::command::Effects>>,
 }
 pub(in crate::tui) enum StagePoll {
     Pending,
@@ -23,6 +35,8 @@ impl From<crate::worker::UiReceiver<App>> for StageSlot {
             preparing: None,
             disconnected: false,
             invalidated: false,
+            transaction: None,
+            transaction_origin: None,
         }
     }
 }
@@ -40,6 +54,7 @@ struct Capture {
     companion_preview: bool,
     tree_share: Option<window::TreeShare>,
     landing: Option<Option<usize>>,
+    transaction: Option<FoldTransaction>,
 }
 impl Capture {
     fn new(app: &mut App) -> Self {
@@ -65,6 +80,7 @@ impl Capture {
                     app.stage_landing
                         .map(|line| Some(line + app.source_line_base))
                 }),
+            transaction: None,
         }
     }
     fn same_owner(&self, app: &App) -> bool {
@@ -117,11 +133,26 @@ impl Capture {
             .state
             .prepare_geometry(&mut next, self.landing.flatten(), permit)?;
         next.companion_preview = self.companion_preview;
+        #[cfg(feature = "ext")]
+        let mut marks = Vec::new();
+        if let Some(edit) = &self.transaction {
+            // prepare_geometry detached canonical authority. Reflow can fail or
+            // be cancelled without publishing any part of this command.
+            if next.folded != edit.folded {
+                next.apply_folds(edit.folded.clone(), edit.landing);
+            }
+            #[cfg(feature = "ext")]
+            if let Some(effects) = &edit.effects {
+                marks = buffer::CommandEffects::command_apply(&mut next, effects);
+            }
+        }
         permit.check()?;
         Ok(PreparedStage {
             next,
             capture: self,
             baseline,
+            #[cfg(feature = "ext")]
+            marks,
         })
     }
 }
@@ -130,6 +161,8 @@ pub(in crate::tui) struct PreparedStage {
     next: App,
     capture: Capture,
     baseline: Folds,
+    #[cfg(feature = "ext")]
+    marks: Vec<Mark>,
 }
 impl PreparedStage {
     /// A caller may hold readiness across input; installation checks again.
@@ -138,12 +171,24 @@ impl PreparedStage {
             return Err(self);
         }
         let done = self.next.loading.is_none();
+        #[cfg(feature = "ext")]
+        let marks = self.marks.clone();
         let Self { next, baseline, .. } = *self;
         next.install_prepared_stage(app, baseline);
+        #[cfg(feature = "ext")]
+        for mark in marks {
+            app.push_mark(mark);
+        }
         Ok(done)
     }
 }
 impl StageSlot {
+    #[cfg(feature = "ext")]
+    pub(in crate::tui) fn result_ready(&self) -> bool {
+        self.invalidated
+            || self.producer.as_ref().is_some_and(WorkerJob::result_ready)
+            || self.preparing.as_ref().is_some_and(WorkerJob::result_ready)
+    }
     pub(super) fn from_producer(producer: WorkerJob<App>) -> Self {
         Self {
             receiver: None,
@@ -151,7 +196,18 @@ impl StageSlot {
             preparing: None,
             disconnected: false,
             invalidated: false,
+            transaction: None,
+            transaction_origin: None,
         }
+    }
+
+    /// The producer and restoration worker remain the ordinary stage owners.
+    /// Only the time at which canonical folds become authoritative differs.
+    #[cfg(any(test, feature = "ext"))]
+    pub(super) fn with_transaction(mut self, app: &mut App, transaction: FoldTransaction) -> Self {
+        self.transaction = Some(transaction);
+        self.transaction_origin = Some(Capture::new(app));
+        self
     }
 
     /// Keep queued Apps owned until the detached slot is dropped on a worker.
@@ -165,6 +221,14 @@ impl StageSlot {
     }
 
     fn start(&mut self, next: App, app: &mut App) {
+        if self
+            .transaction_origin
+            .as_ref()
+            .is_some_and(|origin| !origin.still_current(app))
+        {
+            self.invalidated = true;
+            return;
+        }
         if !Arc::ptr_eq(next.buffer.resource(), app.buffer.resource())
             || !next.buffer.runtime().same(app.buffer.runtime())
             || !next
@@ -176,7 +240,8 @@ impl StageSlot {
             self.invalidated = true;
             return;
         }
-        let capture = Capture::new(app);
+        let mut capture = Capture::new(app);
+        capture.transaction = self.transaction.clone();
         self.preparing = Some(WorkerJob::spawn_waking(
             "Window search preparation",
             move |permit| capture.prepare(next, permit),
@@ -245,6 +310,9 @@ impl StageSlot {
                 }
                 if prepared.capture.still_current(app) {
                     StagePoll::Ready(Box::new(prepared))
+                } else if self.transaction.is_some() {
+                    self.invalidated = true;
+                    StagePoll::Superseded
                 } else {
                     self.retry(Box::new(prepared), app);
                     StagePoll::Pending

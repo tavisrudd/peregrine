@@ -152,6 +152,19 @@ pub(super) fn stage_view_change(nav: &mut Navigation, change: (bool, Folds, Opti
     stage_planned_view_change(nav, plan);
 }
 
+#[cfg(feature = "ext")]
+pub(super) fn stage_command_transaction(
+    app: &mut App,
+    effects: Arc<crate::ext::command::Effects>,
+) -> StageSlot {
+    let transaction = geometry::FoldTransaction {
+        folded: app.folded.clone(),
+        landing: FoldLanding::Point,
+        effects: Some(effects),
+    };
+    spawn_view_update(app).with_transaction(app, transaction)
+}
+
 pub(super) fn stage_planned_view_change(nav: &mut Navigation, plan: document_view::StagePlan) {
     let (show_drawers, folded) = nav.app.resolve_stage_plan(&plan);
     let anchor = plan.landing;

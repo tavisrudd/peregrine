@@ -1,0 +1,30 @@
+package peregrine:ext@0.1.0;
+
+interface command {
+  record node { start: u32, end: u32, depth: u32 }
+  record invocation {
+    window: u64,
+    buffer: u64,
+    generation: u64,
+    outline-generation: u64,
+    byte: u32,
+    after: bool,
+    prefix: s32,
+    text: list<u8>,
+    nodes: list<node>,
+  }
+  /// Header: magic 0x50434d44, version 1, effect count, assignment count.
+  /// Then eight words per effect: tag, owner low/high, generation low/high,
+  /// first, count, flags. Tags: 0 Message (heap range; flags 0/1/2 mean
+  /// info/warning/error), 1 MovePoint (first is byte, count zero; flags
+  /// 1 after, 2 push mark), 2 SetFolds (assignment range; flags zero).
+  /// Message owner/generation are zero. MovePoint addresses window and
+  /// invocation generation; SetFolds addresses buffer and outline generation.
+  /// Remaining words are node-index/folded (0 or 1) assignment pairs.
+  /// Maximums: text 1 MiB, nodes 4096, effects 64, heap 16 KiB,
+  /// assignments 4096. Invalid framing/ranges, UTF-8, positions, references,
+  /// tags, flags or indices reject the whole answer without truncation.
+  record packed { words: list<u32>, heap: list<u8> }
+  run: func(name: string, snapshot: invocation) -> result<packed, list<u8>>;
+}
+world command-mode { export command; }

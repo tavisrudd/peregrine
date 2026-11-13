@@ -4295,3 +4295,96 @@ fn registered_command_runs_by_key_and_by_m_x() {
     assert_eq!(native_runs(&initialized.runtime), 2);
     assert_eq!(initialized.runtime.navigation.major_mode(), mode);
 }
+
+/// This test is the terminal executable for the command acceptance script.
+/// Registration remains test-only; input and frames use production owners.
+#[cfg(feature = "ext")]
+#[test]
+#[ignore = "requires a controlling terminal and the source-built command component"]
+fn guest_command_terminal_driver() {
+    use std::path::PathBuf;
+    let path = PathBuf::from(
+        std::env::var_os("PERE_COMMAND_DOCUMENT")
+            .expect("set PERE_COMMAND_DOCUMENT to the terminal fixture"),
+    );
+    let text = std::fs::read_to_string(&path).unwrap();
+    let source =
+        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &text, &path);
+    let mut output = tui::presenter::UiOutput::stdout();
+    let guard = tui::presenter::TerminalGuard::new(&output).unwrap();
+    let input = tui::key_input::Session::start(false, None, Duration::from_millis(10)).unwrap();
+    let mut initialized = tui::bootstrap::initialize(
+        &source,
+        &path,
+        None,
+        false,
+        tui::bootstrap::Startup::default(),
+        &mut output,
+    )
+    .unwrap();
+    crate::tui::commands::guest::tests::install(&mut initialized.runtime);
+    let (result, report) =
+        tui::run_initialized_core(&source, None, &mut output, &mut initialized, true);
+    drop(input);
+    guard.finish().unwrap();
+    assert!(report.message().is_none());
+    result.unwrap();
+    println!(
+        "EXTENSION_PROOF {}",
+        serde_json::to_string(&initialized.runtime.extensions.as_ref().unwrap().samples).unwrap()
+    );
+}
+
+#[cfg(feature = "ext")]
+#[test]
+#[ignore = "requires the source-built command component"]
+fn guest_key_deadline_reaches_one_log_entry_and_its_original_statistics_root() {
+    use crate::event_trace::{AttributeValue, Record};
+    if !crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::guest_key_deadline_reaches_one_log_entry_and_its_original_statistics_root",
+        |command| { command.arg("--ignored"); },
+    ) { return; }
+    let fixture = tui::frame_state::Fixture::new("guest-key-loop");
+    let path = fixture.path("a.org");
+    let mut runtime = tui::frame_state::session(&fixture, 100);
+    let commands = crate::tui::commands::guest::tests::install(&mut runtime);
+    let trace = TraceCapture::start();
+    let (initialized, _) = run_session_steps(
+        runtime,
+        &path,
+        [
+            Step::Frame("Alpha"),
+            Step::Input(Duration::ZERO, key(KeyCode::F(5), KeyModifiers::NONE)),
+            Step::Frame("Command next-word-line: effects applied"),
+            Step::Input(Duration::ZERO, key(KeyCode::F(7), KeyModifiers::NONE)),
+            Step::Frame("deadline"),
+            Step::Input(Duration::ZERO, key(KeyCode::Down, KeyModifiers::NONE)),
+            Step::Frame("Alpha"),
+            quit_key(),
+        ]
+        .into(),
+    );
+    let log = initialized.runtime.messages.org_source().text.into_owned();
+    assert_eq!(log.matches("ext/spin:").count(), 1, "{log}");
+    assert_eq!(
+        initialized.runtime.extensions.as_ref().unwrap().adoptions,
+        1
+    );
+    let records = trace.records();
+    let id = records
+        .iter()
+        .find_map(|record| match record {
+            Record::InputKey { id, key } if key.code == KeyCode::F(7) => Some(*id),
+            _ => None,
+        })
+        .unwrap();
+    super::support::assert_trace_command(&records, id, commands[2]);
+    for (key, expected) in [
+        (crate::worker::TASK_NAMESPACE, "ext"),
+        (crate::worker::TASK_CALL, "spin"),
+    ] {
+        assert!(records.iter().any(|record| matches!(record,
+            Record::Attribute { context, key: actual, value: AttributeValue::Text(value) }
+                if context.event_id == id && *actual == key && *value == expected)));
+    }
+}

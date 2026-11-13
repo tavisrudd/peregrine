@@ -4247,28 +4247,35 @@ impl SourceView {
     }
 
     fn set_fold(&mut self, index: usize, fold: Option<bool>) {
+        let folded = fold.unwrap_or(!self.folded.contains(&index));
+        self.absolute_folds(std::iter::once((index, folded)));
+    }
+
+    /// Canonical absolute assignments shared by native commands and effects.
+    fn absolute_folds(&mut self, assignments: impl IntoIterator<Item = (usize, bool)>) {
         super::cursor_dispatch::capture_projection(self);
-        let Some(symbol) = self.buffer.outline.get(index) else {
-            return;
-        };
-        if symbol.end_line <= symbol.line {
-            return;
-        }
-        let heading = symbol.line;
-        let should_fold = fold.unwrap_or(!self.folded.contains(&index));
-        if should_fold == self.folded.contains(&index) {
-            return;
-        }
         let screen_offset = self.visible_row().saturating_sub(self.top);
-        if should_fold {
-            self.folded.insert(index);
-            if self.point > heading && self.point <= symbol.end_line {
-                self.point = heading;
+        let mut changed = false;
+        for (index, folded) in assignments {
+            let Some(symbol) = self.buffer.outline.get(index) else {
+                continue;
+            };
+            if symbol.end_line <= symbol.line || folded == self.folded.contains(&index) {
+                continue;
             }
-        } else {
-            self.folded.remove(&index);
+            if folded {
+                self.folded.insert(index);
+                if self.point > symbol.line && self.point <= symbol.end_line {
+                    self.point = symbol.line;
+                }
+            } else {
+                self.folded.remove(&index);
+            }
+            changed = true;
         }
-        self.rebuild_visibility(screen_offset);
+        if changed {
+            self.rebuild_visibility(screen_offset);
+        }
     }
 
     #[cfg(test)]
@@ -9574,5 +9581,131 @@ impl SourceView {
     ) -> io::Result<Self> {
         Arc::new(super::keymap::registry::Registry::default())
             .open_source_in_window(link, mode, width, height, picker)
+    }
+}
+
+#[cfg(feature = "ext")]
+impl buffer::CommandEffects for SourceView {
+    #[cfg(test)]
+    fn command_fold_keys(&self) -> Vec<usize> {
+        let mut keys: Vec<_> = self.folded.iter().copied().collect();
+        keys.sort_unstable();
+        keys
+    }
+    fn command_outline_generation(&self) -> u64 {
+        self.outline_generation
+    }
+    fn command_witness(
+        &self,
+        buffer: super::buffer_store::BufferId,
+    ) -> Option<super::cell_map::Witness> {
+        Some(self.position_witness(buffer, self.frame_layout()))
+    }
+    fn command_accepts_byte(&self, byte: usize) -> bool {
+        crate::position::LiteralPosition::new(
+            &self.buffer.resource,
+            byte,
+            crate::document::Affinity::Before,
+        )
+        .is_some()
+    }
+    fn command_input(
+        &self,
+        ticket: u64,
+        prefix: i32,
+    ) -> Result<buffer::CommandInput, &'static str> {
+        use crate::ext::command::{Node, Snapshot, NODE_LIMIT, TEXT_LIMIT};
+        if self.buffer.source.len() > TEXT_LIMIT || self.buffer.outline.len() > NODE_LIMIT {
+            return Err("Extension command snapshot exceeds its bound");
+        }
+        if !self.outline_ready {
+            return Err("Extension command outline is not ready");
+        }
+        let point = self
+            .source_point()
+            .ok_or("No source point for extension command")?;
+        let byte = point.byte() as u32;
+        let after = point.affinity() == crate::document::Affinity::After;
+        let source = self.buffer.resource.clone();
+        let outline = self.buffer.outline.clone();
+        let starts = self.buffer.line_starts.clone();
+        let generation = self.outline_generation;
+        Ok(Box::new(move |permit| {
+            permit.check()?;
+            let mut nodes = Vec::new();
+            nodes
+                .try_reserve_exact(outline.len())
+                .map_err(|_| "Outline snapshot allocation refused")?;
+            for item in outline.iter() {
+                permit.check()?;
+                nodes.push(Node {
+                    start: starts
+                        .get(item.line.saturating_sub(1))
+                        .copied()
+                        .unwrap_or(0) as u32,
+                    end: starts
+                        .get(item.end_line)
+                        .copied()
+                        .unwrap_or(source.bytes.len()) as u32,
+                    depth: item.depth as u32,
+                });
+            }
+            let snapshot = Snapshot {
+                window: ticket,
+                buffer: ticket,
+                generation: ticket,
+                outline_generation: generation,
+                byte,
+                after,
+                prefix,
+                text: Vec::new(),
+                nodes,
+            };
+            snapshot.with_text(&source.bytes)
+        }))
+    }
+    fn command_mark(&self) -> Option<super::Mark> {
+        Some(self.current_mark().into())
+    }
+    fn command_push_mark(&mut self, mark: super::Mark) {
+        let saved = SourceMark {
+            exact: mark
+                .exact
+                .as_ref()
+                .and_then(crate::position::SnapshotPosition::literal)
+                .cloned(),
+            line: mark.source_line,
+            column: mark.source_column,
+            screen_offset: mark.screen_offset,
+        };
+        self.push_mark(saved);
+    }
+    fn command_move(&mut self, byte: usize, after: bool) {
+        let affinity = if after {
+            crate::document::Affinity::After
+        } else {
+            crate::document::Affinity::Before
+        };
+        let Some(exact) =
+            crate::position::LiteralPosition::new(&self.buffer.resource, byte, affinity)
+        else {
+            return;
+        };
+        let Some((line, column)) = self.buffer.resource.line_column(byte) else {
+            return;
+        };
+        self.restore_external_mark(SourceMark {
+            exact: Some(exact),
+            line,
+            column,
+            screen_offset: self.visible_row().saturating_sub(self.top),
+        });
+    }
+    fn command_folds(&mut self, assignments: &[crate::ext::command::FoldAssignment]) {
+        self.absolute_folds(
+            assignments
+                .iter()
+                .map(|assignment| (assignment.node as usize, assignment.folded)),
+        );
     }
 }

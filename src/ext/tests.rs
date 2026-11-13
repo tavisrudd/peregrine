@@ -198,6 +198,7 @@ fn checked_installation_keeps_candidates_private_and_preserves_previous_on_refus
                 namespace: "checked",
                 call: "describe",
                 kind: ErrorKind::Refused("metadata disagreement".into()),
+                timing: None,
             })
         });
         assert!(result.is_err());

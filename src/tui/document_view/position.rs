@@ -383,6 +383,141 @@ impl App {
     }
 }
 
+#[cfg(feature = "ext")]
+impl buffer::CommandEffects for App {
+    #[cfg(test)]
+    fn command_fold_keys(&self) -> Vec<usize> {
+        let mut keys: Vec<_> = self
+            .reload_fold_snapshot()
+            .0
+            .iter()
+            .map(|(key, _)| key)
+            .collect();
+        keys.sort_unstable();
+        keys
+    }
+    fn command_outline_generation(&self) -> u64 {
+        self.outline_generation
+    }
+    fn command_witness(
+        &self,
+        buffer: crate::tui::buffer_store::BufferId,
+    ) -> Option<cell_map::Witness> {
+        Some(self.position_witness(buffer, self.frame_layout()))
+    }
+    fn command_accepts_byte(&self, byte: usize) -> bool {
+        self.buffer
+            .prepared_document()
+            .position(byte, crate::document::Affinity::Before)
+            .is_some()
+            && (self.source_byte_base..=self.source_byte_base + self.source.len()).contains(&byte)
+    }
+    fn command_input(
+        &self,
+        ticket: u64,
+        prefix: i32,
+    ) -> Result<buffer::CommandInput, &'static str> {
+        use crate::ext::command::{Node, Snapshot, NODE_LIMIT, TEXT_LIMIT};
+        use crate::target_selection::OutlineLevels;
+        let point = self
+            .source_point()
+            .ok_or("No source point for extension command")?;
+        let document = self.buffer.prepared_document().whole();
+        if document.len() > TEXT_LIMIT || self.outline.len() > NODE_LIMIT {
+            return Err("Extension command snapshot exceeds its bound");
+        }
+        let byte = point.byte() as u32;
+        let after = point.affinity() == crate::document::Affinity::After;
+        let outline = self.outline.clone();
+        let generation = self.outline_generation;
+        let base = self.source_byte_base;
+        Ok(Box::new(move |permit| {
+            permit.check()?;
+            let mut nodes = Vec::new();
+            nodes
+                .try_reserve_exact(outline.len())
+                .map_err(|_| "Outline snapshot allocation refused")?;
+            for (index, item) in outline.iter().enumerate() {
+                permit.check()?;
+                let end = outline
+                    .get(outline.subtree_end(index))
+                    .map_or(document.len(), |next| next.offset + base);
+                nodes.push(Node {
+                    start: (item.offset + base) as u32,
+                    end: end as u32,
+                    depth: item.level.saturating_sub(1) as u32,
+                });
+            }
+            let snapshot = Snapshot {
+                window: ticket,
+                buffer: ticket,
+                generation: ticket,
+                outline_generation: generation,
+                byte,
+                after,
+                prefix,
+                text: Vec::new(),
+                nodes,
+            };
+            snapshot.with_text(document.as_bytes())
+        }))
+    }
+    fn command_mark(&self) -> Option<Mark> {
+        self.current_mark()
+    }
+    fn command_push_mark(&mut self, mark: Mark) {
+        self.push_mark(mark);
+    }
+    fn command_move(&mut self, byte: usize, after: bool) {
+        let affinity = if after {
+            crate::document::Affinity::After
+        } else {
+            crate::document::Affinity::Before
+        };
+        let Some(position) = self.buffer.prepared_document().position(byte, affinity) else {
+            return;
+        };
+        let Some(mark) = self.mark_for_position(&position, 0, self.cursor.saturating_sub(self.top))
+        else {
+            return;
+        };
+        let target = FileMark {
+            target: crate::tui::mark_ring::ReturnTarget::Resource,
+            path: self.buffer.path().to_owned(),
+            revision: None,
+            mark,
+        };
+        buffer::LandOnMark::land_on_mark(self, &target);
+    }
+    fn command_folds(&mut self, assignments: &[crate::ext::command::FoldAssignment]) {
+        crate::tui::cursor_dispatch::capture_projection(self);
+        let mut folded = self.folded.clone();
+        for assignment in assignments {
+            let key = self.outline[assignment.node as usize].offset;
+            if assignment.folded {
+                folded.insert(key);
+            } else {
+                folded.remove(&key);
+            }
+        }
+        self.apply_folds(folded, crate::tui::FoldLanding::Heading);
+    }
+    fn command_stage(
+        &mut self,
+        effects: std::sync::Arc<crate::ext::command::Effects>,
+    ) -> Option<crate::tui::preparation::StageSlot> {
+        Some(crate::tui::preparation::stage_command_transaction(
+            self, effects,
+        ))
+    }
+    fn command_poll_stage(
+        &mut self,
+        stage: &mut Option<crate::tui::preparation::StageSlot>,
+    ) -> crate::tui::preparation::StageStep {
+        crate::tui::preparation::advance_stage(stage, self)
+    }
+}
+
 impl PointMotion for App {
     fn point_motion_started(&mut self) {
         self.cursor_visibility.explicit_motion();

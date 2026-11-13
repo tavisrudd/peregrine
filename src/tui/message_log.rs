@@ -221,6 +221,35 @@ pub(crate) struct MessageLog {
 }
 
 impl MessageLog {
+    #[cfg(feature = "ext")]
+    pub(super) fn push_extension_report(&mut self, report: crate::ext::host::Report) {
+        match report {
+            crate::ext::host::Report::Fault(ref error) => {
+                let mut text = format!("{}/{}: {report}", error.namespace, error.call);
+                if let Some(timing) = error.timing {
+                    if let Some(stopped) = timing.stopped {
+                        use std::fmt::Write;
+                        let _ = write!(
+                            text,
+                            "; guest stopped after {} us",
+                            stopped
+                                .saturating_duration_since(timing.started)
+                                .as_micros()
+                        );
+                        if let Some(deadline) = timing.deadline {
+                            let _ = write!(
+                                text,
+                                " ({} us past deadline)",
+                                stopped.saturating_duration_since(deadline).as_micros()
+                            );
+                        }
+                    }
+                }
+                self.push_error(text);
+            }
+            _ => self.push_warning(report.to_string()),
+        }
+    }
     /// Records an echo-area message, classed by its wording. A message
     /// equal to the last one recorded is not repeated.
     pub(super) fn push(&mut self, text: String) {

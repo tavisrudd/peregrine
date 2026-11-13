@@ -36,6 +36,8 @@ pub(super) enum QuitDecision {
 }
 
 pub(super) struct SessionRuntime {
+    #[cfg(feature = "ext")]
+    pub extensions: Option<commands::guest::GuestCommands>,
     pub registry: std::sync::Arc<keymap::registry::Registry>,
     pub editor: super::external::editor::Controller,
     pub openers: super::external::OpenerRequests,
@@ -1217,6 +1219,12 @@ impl SessionRuntime {
         external_pending: bool,
         diagnostic_pending: bool,
     ) {
+        #[cfg(feature = "ext")]
+        let external_pending = external_pending
+            || self
+                .extensions
+                .as_ref()
+                .is_some_and(commands::guest::GuestCommands::pending);
         let (task_ready, render_ready) =
             super::interaction_readiness::phases(self, external_pending);
         self.frame.input.interaction_timing.ready(
@@ -1230,12 +1238,16 @@ impl SessionRuntime {
     /// Admit and retain the pre-mutation owner in one boundary. Pointer adapters
     /// use this before changing focus or accepting an outline destination.
     pub(super) fn admit_command(&mut self, command: ViewCommand) -> bool {
+        #[cfg(feature = "ext")]
+        commands::guest::admitted(self, command);
         self.frame
             .input
             .admit_command(command, Some(self.navigation.telemetry_path()), None)
     }
 
     pub(super) fn admit_owned_command(&mut self, command: ViewCommand) -> bool {
+        #[cfg(feature = "ext")]
+        commands::guest::admitted(self, command);
         self.frame.input.admit_command(
             command,
             Some(self.navigation.telemetry_path()),

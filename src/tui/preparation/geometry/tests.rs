@@ -37,6 +37,149 @@ fn queue(next: App) -> (crate::worker::UiSender<App>, StageSlot) {
 }
 
 #[test]
+fn absolute_fold_transaction_publishes_only_with_its_prepared_projection() {
+    let path = Path::new("transaction.org");
+    let mut app = App::new("* Root\n** Child\nbody\n", path, 100, 30);
+    let before = app.folded.clone();
+    let point = app.current_mark();
+    let mut peer = app.attached_view(100, 30, None);
+    let offset = app.outline[1].offset;
+    let mut folded = before.clone();
+    folded.insert(offset);
+    let (_, slot) = queue(projection(&app, app.buffer.prepared_document(), 100));
+    let mut slot = slot.with_transaction(
+        &mut app,
+        FoldTransaction {
+            folded,
+            landing: FoldLanding::Heading,
+            #[cfg(feature = "ext")]
+            effects: None,
+        },
+    );
+    assert!(matches!(slot.poll(&mut app), StagePoll::Pending));
+    wait_worker(&slot);
+    assert_eq!(app.folded, before);
+    assert_eq!(app.current_mark(), point);
+    peer.refresh_buffer_state();
+    assert_eq!(peer.folded, before);
+    assert!(install(&mut slot, &mut app));
+    assert!(app.folded.contains(&offset));
+    peer.refresh_buffer_state();
+    assert_eq!(peer.folded, app.folded);
+    assert!(app.buffer.shares_state_with(&peer.buffer));
+}
+
+#[test]
+fn failed_absolute_fold_transaction_keeps_canonical_folds_and_point() {
+    let path = Path::new("failed-transaction.org");
+    let mut app = App::new("* Root\n** Child\nbody\n", path, 100, 30);
+    let before = app.folded.clone();
+    let point = app.current_mark();
+    let mut folded = before.clone();
+    folded.insert(app.outline[1].offset);
+    let producer = WorkerJob::spawn("Failed fold transaction", |_| Err("render failed".into()));
+    let mut slot = StageSlot::from_producer(producer).with_transaction(
+        &mut app,
+        FoldTransaction {
+            folded,
+            landing: FoldLanding::Heading,
+            #[cfg(feature = "ext")]
+            effects: None,
+        },
+    );
+    slot.wait_ready();
+    assert!(matches!(slot.poll(&mut app), StagePoll::Failed));
+    assert_eq!(app.folded, before);
+    assert_eq!(app.current_mark(), point);
+    assert_eq!(app.reload_fold_snapshot().0, before);
+}
+
+#[cfg(feature = "ext")]
+#[test]
+fn prepared_mixed_effect_transaction_has_no_live_prefix_before_installation() {
+    use crate::ext::command::{Effect, Effects, FoldAssignment};
+    let mut app = App::new(
+        "* Root\n** Child\nbody word\n",
+        Path::new("mixed.org"),
+        100,
+        30,
+    );
+    let before = app.current_mark();
+    let folds = app.folded.clone();
+    let marks = app.buffer.marks().snapshot();
+    let effects = Arc::new(Effects {
+        effects: vec![
+            Effect::MovePoint {
+                byte: 17,
+                after: true,
+                push_mark: true,
+            },
+            Effect::SetFolds { first: 0, count: 1 },
+            Effect::Message {
+                first: 0,
+                count: 4,
+                level: 0,
+            },
+        ],
+        messages: "done".into(),
+        dropped_messages: 0,
+        folds: vec![FoldAssignment {
+            node: 1,
+            folded: true,
+        }],
+    });
+    let mut stage = super::stage_command_transaction(&mut app, effects);
+    let prepared = loop {
+        match stage.poll(&mut app) {
+            StagePoll::Ready(prepared) => break prepared,
+            StagePoll::Pending => stage.wait_ready(),
+            _ => panic!("mixed transaction failed preparation"),
+        }
+    };
+    assert_eq!(prepared.marks.len(), 1);
+    assert_ne!(prepared.next.folded, folds);
+    assert_eq!(app.current_mark(), before);
+    assert_eq!(app.folded, folds);
+    assert_eq!(app.buffer.marks().snapshot(), marks);
+    // Abandoning an already prepared candidate is also a failed transaction.
+    drop(prepared);
+    assert_eq!(app.reload_fold_snapshot().0, folds);
+    assert_eq!(app.current_mark(), before);
+    assert_eq!(app.buffer.marks().snapshot(), marks);
+}
+
+#[test]
+fn a_published_absolute_fold_candidate_cannot_replace_a_newer_fold_generation() {
+    let mut app = App::new(
+        "* Root\n** Child\nbody\n* Peer\nbody\n",
+        Path::new("stale-fold.org"),
+        100,
+        30,
+    );
+    let mut folded = app.folded.clone();
+    folded.insert(app.outline[1].offset);
+    let (_, slot) = queue(projection(&app, app.buffer.prepared_document(), 100));
+    let mut slot = slot.with_transaction(
+        &mut app,
+        FoldTransaction {
+            folded,
+            landing: FoldLanding::Heading,
+            #[cfg(feature = "ext")]
+            effects: None,
+        },
+    );
+    assert!(matches!(slot.poll(&mut app), StagePoll::Pending));
+    wait_worker(&slot);
+    let key = app.outline.last().unwrap().offset;
+    app.folded.insert(key);
+    app.synchronize_buffer_state();
+    let newest = app.folded.clone();
+    assert!(matches!(slot.poll(&mut app), StagePoll::Superseded));
+    assert_eq!(app.folded, newest);
+    assert_eq!(app.reload_fold_snapshot().0, newest);
+}
+
+#[test]
 fn c307_actual_resize_producer_retains_accepted_member_byte_and_fresh_hits() {
     use crate::document::{
         origins::{Mapping, Origins, Run, Snapshot},
@@ -498,4 +641,37 @@ fn warm_geometry_idle_poll_and_applicability_allocate_nothing() {
         }
     });
     assert_eq!(allocations, 0);
+}
+
+#[cfg(feature = "ext")]
+#[test]
+fn command_point_transaction_keeps_its_target_inside_the_displayed_viewport() {
+    use crate::ext::command::{Effect, Effects};
+    use crate::tui::buffer::CommandEffects;
+    let text = format!("* Root\n{}", "word paragraph\n\n".repeat(80));
+    let mut app = App::new(&text, Path::new("point-transaction.org"), 100, 30);
+    let effects = Arc::new(Effects {
+        effects: vec![Effect::MovePoint {
+            byte: 7,
+            after: false,
+            push_mark: true,
+        }],
+        messages: String::new(),
+        folds: Vec::new(),
+        dropped_messages: 0,
+    });
+    let before = app.current_mark().unwrap();
+    let mut stage = app.command_stage(effects).unwrap();
+    assert!(install(&mut stage, &mut app));
+    assert_eq!(app.source_point().unwrap().byte(), 7);
+    assert!(
+        app.cursor >= app.top,
+        "point {} precedes viewport {}",
+        app.cursor,
+        app.top
+    );
+    assert_eq!(app.buffer.marks().snapshot(), vec![before]);
+    // Native explicit landing uses the same jump placement and reveals the
+    // target even when a header appears above a scrolled viewport.
+    assert_eq!(app.top, 0);
 }

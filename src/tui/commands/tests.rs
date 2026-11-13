@@ -2,6 +2,8 @@
 //! `execute` call the event loop makes.
 
 use super::{execute, Executed, Executor, Invocation};
+#[cfg(feature = "ext")]
+use crate::tui::buffer::BufferMarks;
 use crate::tui::frame_state::{rust_session, session, show, Fixture, SessionRuntime, Turn};
 use crate::tui::keymap::Command;
 use crate::tui::navigation::PendingVisit;
@@ -614,6 +616,7 @@ fn registered_commands_share_native_routing_and_capability_refusal() {
 }
 
 #[test]
+#[cfg(not(feature = "ext"))]
 fn guest_records_remain_explicitly_unsupported() {
     use crate::tui::keymap::registry::{native_runs, spec, CommandBody, GuestExport};
     let fixture = Fixture::new("guest-record");
@@ -666,4 +669,278 @@ fn registered_execution_has_no_warm_allocations() {
         }
     });
     assert_eq!(allocations, 0);
+}
+
+#[cfg(feature = "ext")]
+fn guest_command(runtime: &mut SessionRuntime, name: &'static str) -> Command {
+    use crate::tui::keymap::registry::{spec, CommandBody, GuestExport};
+    let mut command = spec(name);
+    command.body = CommandBody::GuestExport(GuestExport {
+        component: 0,
+        function: 0,
+    });
+    install_registered(runtime, command)
+}
+
+#[cfg(feature = "ext")]
+#[test]
+fn guest_complete_registered_admission_and_full_queue_allocate_nothing() {
+    let fixture = Fixture::new("guest-admission");
+    let mut runtime = session(&fixture, 100);
+    let command = guest_command(&mut runtime, "next-word-line");
+    let mut locals = Locals::new(&runtime);
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..crate::tui::commands::guest::QUEUE_LIMIT + 2 {
+            assert_eq!(
+                turn(locals.run(&mut runtime, command, named())),
+                Some("continue")
+            );
+        }
+    });
+    assert_eq!(allocations, 0);
+    let commands = runtime.extensions.as_ref().unwrap();
+    assert_eq!(commands.refused, 2);
+    assert_eq!(commands.submissions, 0);
+}
+
+#[cfg(feature = "ext")]
+#[test]
+fn unrelated_input_and_parked_idle_turns_never_submit_extension_work() {
+    let fixture = Fixture::new("guest-idle");
+    let mut runtime = session(&fixture, 100);
+    let mut locals = Locals::new(&runtime);
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..100 {
+            let event =
+                crossterm::event::Event::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+            super::guest::intentional_input(&mut runtime, &event);
+            super::guest::collect(&mut runtime);
+        }
+    });
+    assert_eq!(allocations, 0);
+    assert_eq!(runtime.extensions.as_ref().unwrap().submissions, 0);
+    let command = guest_command(&mut runtime, "next-word-line");
+    locals.run(&mut runtime, command, named()).unwrap();
+    super::guest::intentional_input(
+        &mut runtime,
+        &crossterm::event::Event::Key(KeyEvent::new(KeyCode::Char('!'), KeyModifiers::NONE)),
+    );
+    super::guest::collect(&mut runtime);
+    assert_eq!(runtime.extensions.as_ref().unwrap().submissions, 0);
+    assert!(!runtime.extensions.as_ref().unwrap().pending());
+}
+
+#[cfg(feature = "ext")]
+#[test]
+#[ignore = "requires the source-built command component"]
+fn guest_commands_preserve_repeated_source_points_and_reject_published_stale_results() {
+    use super::guest::{self, tests as guest_fixture};
+    let fixture = Fixture::new("guest-repeats");
+    let text = format!(
+        "* Root\n{}\n",
+        (0..30)
+            .map(|line| format!("word row {line}\n"))
+            .collect::<String>()
+    );
+    std::fs::write(fixture.path("a.org"), text).unwrap();
+    let mut runtime = session(&fixture, 100);
+    let commands = guest_fixture::install(&mut runtime);
+    let mut locals = Locals::new(&runtime);
+    for _ in 0..20 {
+        locals.run(&mut runtime, commands[0], named()).unwrap();
+    }
+    guest_fixture::settle(&mut runtime);
+    assert_eq!(runtime.extensions.as_ref().unwrap().adoptions, 20);
+    assert_eq!(
+        runtime.navigation.app.current_mark().unwrap().source_line,
+        21
+    );
+
+    let before = runtime.navigation.app.current_mark();
+    let folds = runtime.navigation.app.folded.clone();
+    let marks = runtime.navigation.app.own_marks();
+    locals.run(&mut runtime, commands[0], named()).unwrap();
+    guest::collect(&mut runtime);
+    runtime.extensions.as_mut().unwrap().wait_ready_for_test();
+    guest::intentional_input(
+        &mut runtime,
+        &crossterm::event::Event::Key(KeyEvent::new(KeyCode::Char('!'), KeyModifiers::NONE)),
+    );
+    guest_fixture::settle(&mut runtime);
+    assert_eq!(runtime.navigation.app.current_mark(), before);
+    assert_eq!(runtime.navigation.app.folded, folds);
+    assert_eq!(runtime.navigation.app.own_marks(), marks);
+
+    locals.run(&mut runtime, commands[0], named()).unwrap();
+    guest::collect(&mut runtime);
+    runtime.extensions.as_mut().unwrap().wait_ready_for_test();
+    runtime.navigation.app.outline_generation += 1;
+    guest_fixture::settle(&mut runtime);
+    assert_eq!(runtime.navigation.app.current_mark(), before);
+    assert_eq!(runtime.navigation.app.own_marks(), marks);
+
+    // A failure already published by the guest cannot overwrite a newer
+    // native command's echo or state either.
+    locals.run(&mut runtime, commands[2], named()).unwrap();
+    guest::collect(&mut runtime);
+    runtime.extensions.as_mut().unwrap().wait_ready_for_test();
+    locals
+        .run(&mut runtime, Command::LineDown, named())
+        .unwrap();
+    let point = runtime.navigation.app.current_mark();
+    let message = echo(&runtime);
+    guest_fixture::settle(&mut runtime);
+    assert_eq!(runtime.navigation.app.current_mark(), point);
+    assert_eq!(echo(&runtime), message);
+    assert_eq!(runtime.navigation.app.own_marks(), marks);
+
+    // Replacing the resource under the same window and buffer slot also
+    // rejects a completed success, independently of input supersession.
+    locals.run(&mut runtime, commands[0], named()).unwrap();
+    guest::collect(&mut runtime);
+    runtime.extensions.as_mut().unwrap().wait_ready_for_test();
+    runtime.navigation = session(&fixture, 100).navigation;
+    let point = runtime.navigation.app.current_mark();
+    let message = echo(&runtime);
+    guest_fixture::settle(&mut runtime);
+    assert_eq!(runtime.navigation.app.current_mark(), point);
+    assert_eq!(echo(&runtime), message);
+    assert!(runtime.navigation.app.own_marks().is_empty());
+}
+
+#[cfg(feature = "ext")]
+#[test]
+#[ignore = "requires the source-built command component"]
+fn guest_and_native_effects_share_point_marks_and_staged_fold_publication() {
+    use super::guest::tests as guest_fixture;
+    for source in [false, true] {
+        let fixture = Fixture::new("guest-native-parity");
+        let text = format!(
+            "* Root\n** Child\n{}\n* End\nword\n",
+            "word body\n".repeat(8000)
+        );
+        std::fs::write(fixture.path("a.org"), text).unwrap();
+        let make = || {
+            if source {
+                let mut runtime = rust_session(&fixture, 100);
+                let path = fixture.path("nested.rs");
+                std::fs::write(
+                    &path,
+                    "mod outer {\n    fn child() {\n        let word = 1;\n    }\n}\n",
+                )
+                .unwrap();
+                let link = crate::tui::FileLink {
+                    path,
+                    revision: None,
+                    line: None,
+                    search: None,
+                    column: None,
+                };
+                let mut view = crate::tui::SourceView::open(&link, 100, 30).unwrap();
+                view.wait_for_outline();
+                view.wait_until(
+                    "command parity viewport",
+                    crate::tui::SourceView::first_viewport_ready,
+                );
+                runtime.navigation.install_initial_source(view);
+                runtime
+            } else {
+                session(&fixture, 100)
+            }
+        };
+        let mut guest = make();
+        let mut native = make();
+        let gc = guest_fixture::install(&mut guest);
+        let nc = guest_fixture::install(&mut native);
+        let mut gl = Locals::new(&guest);
+        let mut nl = Locals::new(&native);
+        for (g, n) in [(gc[0], nc[3]), (gc[1], nc[4])] {
+            gl.run(&mut guest, g, named()).unwrap();
+            nl.run(&mut native, n, named()).unwrap();
+            guest_fixture::settle(&mut guest);
+            guest_fixture::settle(&mut native);
+            let gm = guest.navigation.selected_view().command_mark().unwrap();
+            let nm = native.navigation.selected_view().command_mark().unwrap();
+            assert_eq!(
+                (gm.source_line, gm.source_column),
+                (nm.source_line, nm.source_column)
+            );
+            let gh = guest.navigation.selected_view().underlying_point().unwrap();
+            let nh = native
+                .navigation
+                .selected_view()
+                .underlying_point()
+                .unwrap();
+            assert_eq!((gh.byte, gh.affinity), (nh.byte, nh.affinity));
+            assert_eq!(
+                guest
+                    .navigation
+                    .selected_view()
+                    .own_marks()
+                    .iter()
+                    .map(|mark| (
+                        mark.source_line,
+                        mark.source_column,
+                        mark.exact.as_ref().map(|position| match position {
+                            crate::position::SnapshotPosition::Prepared(point) =>
+                                (point.byte(), point.affinity()),
+                            crate::position::SnapshotPosition::Literal(point) =>
+                                (point.byte(), point.affinity()),
+                        })
+                    ))
+                    .collect::<Vec<_>>(),
+                native
+                    .navigation
+                    .selected_view()
+                    .own_marks()
+                    .iter()
+                    .map(|mark| (
+                        mark.source_line,
+                        mark.source_column,
+                        mark.exact.as_ref().map(|position| match position {
+                            crate::position::SnapshotPosition::Prepared(point) =>
+                                (point.byte(), point.affinity()),
+                            crate::position::SnapshotPosition::Literal(point) =>
+                                (point.byte(), point.affinity()),
+                        })
+                    ))
+                    .collect::<Vec<_>>()
+            );
+            assert_eq!(
+                guest.navigation.selected_view().command_fold_keys(),
+                native.navigation.selected_view().command_fold_keys()
+            );
+            if !source {
+                assert_eq!(guest.navigation.app.folded, native.navigation.app.folded);
+            }
+        }
+    }
+}
+
+#[cfg(feature = "ext")]
+#[test]
+fn command_cancellation_exhaustion_retains_storage_without_admission_allocation() {
+    let fixture = Fixture::new("guest-retirement");
+    let mut runtime = session(&fixture, 100);
+    let command = guest_command(&mut runtime, "next-word-line");
+    let mut locals = Locals::new(&runtime);
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..4 {
+            for _ in 0..super::guest::QUEUE_LIMIT {
+                locals.run(&mut runtime, command, named()).unwrap();
+            }
+            super::guest::intentional_input(
+                &mut runtime,
+                &crossterm::event::Event::Key(KeyEvent::new(
+                    KeyCode::Char('!'),
+                    KeyModifiers::NONE,
+                )),
+            );
+        }
+    });
+    assert_eq!(allocations, 0);
+    assert!(runtime.extensions.as_ref().unwrap().refused > 0);
+    super::guest::collect(&mut runtime);
+    assert!(!runtime.extensions.as_ref().unwrap().pending());
+    assert_eq!(runtime.extensions.as_ref().unwrap().submissions, 0);
 }

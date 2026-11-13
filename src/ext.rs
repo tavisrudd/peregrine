@@ -3,18 +3,12 @@
 //! interface, artifact loading and the artifact cache) live in the
 //! `pere-ext` crate; this module adapts them to viewer types such as
 //! [`WorkerJob`].
-// Nothing in the viewer calls the host until the outline capability (C1112).
-#![cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the first caller is the outline capability (C1112)"
-    )
-)]
-
 pub(crate) mod call;
+pub(crate) mod command;
 pub(crate) mod host;
 pub(crate) mod manifest;
+// Live outline registration belongs to C1115; its adapter currently has test callers.
+#[cfg(test)]
 pub(crate) mod outline;
 mod ticker;
 

@@ -151,6 +151,7 @@ impl Verified {
             namespace,
             call: "describe",
             kind: ErrorKind::Refused(reason.to_owned()),
+            timing: None,
         };
         if namespace != self.manifest.namespace {
             return Err(refused("admitted namespace differs from manifest"));

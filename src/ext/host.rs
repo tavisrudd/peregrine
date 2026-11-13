@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 use std::fmt;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use pere_ext::wasmtime::component::{InstancePre, Linker};
@@ -114,6 +115,7 @@ pub(crate) struct Host {
     extensions: Mutex<HashMap<&'static str, Arc<Extension>>>,
     faults: Mutex<HashMap<&'static str, Arc<FaultState>>>,
     reports: UiSender<Report>,
+    reports_ready: Arc<AtomicBool>,
     #[cfg(test)]
     pub(super) probe: super::tests::Probe,
 }
@@ -129,10 +131,16 @@ impl Host {
             extensions: Mutex::new(HashMap::new()),
             faults: Mutex::new(HashMap::new()),
             reports,
+            reports_ready: Arc::new(AtomicBool::new(false)),
             #[cfg(test)]
             probe: super::tests::Probe::default(),
         };
         (Arc::new(host), receiver)
+    }
+
+    /// Capture once at construction; idle UI turns never enter the host.
+    pub(crate) fn report_signal(&self) -> Arc<AtomicBool> {
+        self.reports_ready.clone()
     }
 
     pub(super) fn pool(&self) -> Pool {
@@ -185,6 +193,7 @@ impl Host {
     /// owning `namespace`, replacing any earlier installation of that
     /// namespace. Only [`SETTINGS`] artifacts run here; anything else is
     /// refused before linking. A quarantined namespace stays quarantined.
+    #[cfg(test)]
     pub(crate) fn install(
         &self,
         permit: &WorkerPermit,
@@ -210,6 +219,7 @@ impl Host {
             namespace,
             call: "install",
             kind,
+            timing: None,
         };
         if settings != SETTINGS {
             return Err(error(ErrorKind::Refused(format!(
@@ -283,6 +293,8 @@ impl Host {
     fn report(&self, report: Report) {
         // A dropped receiver means no one drains reports any more; the
         // session is ending.
-        let _ = self.reports.publish(report);
+        let _ = self.reports.publish_with(report, || {
+            self.reports_ready.store(true, Ordering::Release);
+        });
     }
 }

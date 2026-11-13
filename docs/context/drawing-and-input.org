@@ -1015,6 +1015,13 @@ Tree-only views and viewport previews answer with their selected position.
   admission's repeat result before the search hold), the entry-window step
   (=commands::entry_window=, one call that must run before the search hold)
   and search-command holds.
+  Feature-gated guest collection runs beside existing early and post-pacing
+  worker collection. Intentional input and resolved command admission revoke
+  superseded work; unchanged idle turns inspect only bounded pending state and
+  the host report notification. The existing StageSlot/PreparedStage owner has
+  an optional private transaction: effect point/fold preparation precedes live
+  publication, and marks/messages wait for acceptance of the complete result.
+  Native document fold failure policy remains unchanged.
 - =src/tui/keymap.rs=: named commands and key sequences, and the global and minor-mode
   maps. Qualified namespace and name values come from =src/command_name.rs=;
   command identities retain their mode association and dispatch here.
@@ -1124,9 +1131,10 @@ Tree-only views and viewport previews answer with their selected position.
   =InteractiveSpec= declares requirements over existing =CommandContext=
   facts and standalone-pick eligibility. Keys and named invocation recheck
   those requirements at the shared executor. Native bodies use the existing
-  route signature; typed guest exports are explicitly unsupported until
-  [[file:../../notes/C1113/index.org][C1113]] and
-  [[file:../../notes/C1115/index.org][C1115]] connect execution and effects.
+  route signature; with =ext=, typed guest exports enter the bounded session
+  command queue through the same registered executor. Without =ext=, they
+  retain their explicit unsupported refusal. Live registration belongs to
+  [[file:../../notes/C1115/index.org][C1115]].
   Cross-session references, unmet
   requirements and unsupported guests use =CommandRefusal= through the
   existing rejection capture and log. Ownership checks compare the session

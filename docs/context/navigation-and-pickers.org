@@ -329,7 +329,7 @@ window owners.
   and the executor rejects stale session references or unavailable capabilities
   through the shared typed diagnostic log.
   [[file:../../notes/C1115/index.org][C1115]] is the first production
-  registrar; guest execution remains unsupported here.
+  registrar; feature-gated guest execution uses the registered executor.
 - [[file-rev:2e44cb87:src/file_link.rs][src/file_link.rs]]: shared =file:= and =file-rev:= target parsing and lexical
   path mapping. Viewer resolution and standalone link maintenance use the same
   syntax; resource origin and repository selection remain with their callers.
@@ -1073,6 +1073,14 @@ without completing the request. A retry must stage the exact target again.
   the frame captures identities, viewport and accepted projection comparisons.
   Each rejection is an ERROR in =*log*= and the enabled disk log; the concise
   echo is marked covered rather than appended as a second INFO notice.
+- [[file-rev:90a45c851:src/tui/commands/guest.rs][src/tui/commands/guest.rs]]: session-owned guest command admission,
+  ordered worker submission and guarded effect adoption. =CommandEffects=
+  lends immutable source facts and native point, mark and absolute-fold
+  operations. Documents prepare effects through the existing staged geometry
+  transaction; marks and messages wait until its complete publication. Source
+  absolute folds reuse the native fold primitive. Superseded success and failure
+  cannot publish point, marks, folds or an obsolete echo. Repeats capture their
+  next snapshot only after the previous transaction's projection is installed.
 - =src/tui/message_log.rs=: =MessageLog=, the =*log*= ring buffer of typed entries, and
   its Org rendering (one heading per entry). Render-fallback notices are reported once
   per file and construct among the most recent few (=FALLBACK_LIMIT=); the oldest is

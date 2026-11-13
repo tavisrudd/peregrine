@@ -587,6 +587,13 @@ provenance is checked before capture; installation checks canonical preparation,
 section and window state again. Window-only changes retry the retained candidate;
 preparation replacement discards it. Worker candidates have provisional fold
 state and cannot publish shared edits before admission.
+The optional =FoldTransaction= captures absolute folds and effect intent before
+preparation, retaining the original applicability witness. =PreparedStage=
+applies that intent only to its private candidate; installation publishes its
+complete projection and requested marks together. Stale or failed preparation
+leaves live canonical folds, point and marks unchanged. Transaction staleness
+rejects the candidate rather than retrying over newer intent. Ordinary native
+fold stages retain eager canonical edits and their existing failure behavior.
 
 #+begin_example
 projection receiver or geometry worker -> provenance check -> compact window capture

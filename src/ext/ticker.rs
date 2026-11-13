@@ -174,17 +174,20 @@ impl Ticker {
     }
 
     /// Epoch increments so far.
+    #[cfg(test)]
     pub(crate) fn ticks(&self) -> u64 {
         self.shared.ticks.load(Ordering::Relaxed)
     }
 
     /// Whether the thread is parked, or about to park, with nothing in
     /// flight.
+    #[cfg(test)]
     pub(crate) fn parked(&self) -> bool {
         self.shared.parked.load(Ordering::SeqCst)
     }
 
     /// Guest calls in flight.
+    #[cfg(test)]
     pub(crate) fn in_flight(&self) -> usize {
         self.shared.in_flight.load(Ordering::SeqCst)
     }

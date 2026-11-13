@@ -291,13 +291,7 @@ impl WorkerPermit {
     /// [`Self::trace_task`] for guest code: the task also carries the
     /// extension and the capability or command it calls, as attributes
     /// rather than a formatted label, so nothing allocates per call.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the extension host calls it; its first caller in the viewer is C1112"
-        )
-    )]
+    #[cfg(any(test, feature = "ext"))]
     pub(crate) fn trace_extension_task<T>(
         &self,
         label: &'static str,

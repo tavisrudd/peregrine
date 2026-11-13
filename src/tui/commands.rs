@@ -9,6 +9,8 @@
 use super::*;
 use frame_state::SessionRuntime;
 use frame_state::Turn::{self, Continue, Redraw};
+#[cfg(feature = "ext")]
+pub(in crate::tui) mod guest;
 
 /// The loop facts one command needs, borrowed for its execution.
 pub(super) struct Executor<'a> {
@@ -49,6 +51,8 @@ pub(super) fn execute(
     inv: Invocation<'_>,
     ex: &mut Executor<'_>,
 ) -> Executed {
+    #[cfg(feature = "ext")]
+    guest::admitted(ex.runtime, command);
     use ViewCommand::*;
     if let Some(turn) = overlays::hosted(command, inv.key, ex) {
         return Ok(Some(turn));
@@ -176,18 +180,24 @@ pub(in crate::tui) fn registered(runtime: &mut SessionRuntime, command: ViewComm
     match descriptor.body {
         keymap::registry::CommandBody::Native(run) => run(runtime, command),
         keymap::registry::CommandBody::GuestExport(export) => {
-            interaction_diagnostics::reject(
-                runtime,
-                command,
-                interaction_diagnostics::Reason::Command(
-                    interaction_diagnostics::CommandRefusal::UnsupportedGuestBody,
-                ),
-                "Guest command unavailable",
-                Some(
-                    serde_json::json!({"component": export.component, "function": export.function}),
-                ),
-            );
-            Ok(Some(Redraw))
+            #[cfg(feature = "ext")]
+            if export.component == 0 && export.function == 0 {
+                return guest::enqueue(runtime, command, export);
+            }
+            {
+                interaction_diagnostics::reject(
+                    runtime,
+                    command,
+                    interaction_diagnostics::Reason::Command(
+                        interaction_diagnostics::CommandRefusal::UnsupportedGuestBody,
+                    ),
+                    "Guest command unavailable",
+                    Some(
+                        serde_json::json!({"component": export.component, "function": export.function}),
+                    ),
+                );
+                Ok(Some(Redraw))
+            }
         }
     }
 }

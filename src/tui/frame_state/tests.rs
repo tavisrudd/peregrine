@@ -2210,6 +2210,8 @@ pub(in crate::tui) fn session_around(
         .app
         .configure_registry(navigation.registry.clone());
     let mut session = SessionRuntime {
+        #[cfg(feature = "ext")]
+        extensions: Some(Default::default()),
         registry: frame.input.keymap.registry().clone(),
         editor: Default::default(),
         openers: Default::default(),

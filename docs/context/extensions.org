@@ -373,9 +373,12 @@ work), admission refusals and host errors neither report nor count. The
 caller keeps its previous complete result; the wrapper only returns an
 error.
 
-Nothing drains the reports into =*log*= yet: the session field holding the
-host, that drain and the regression proving an unrelated input turn does not
-enter the host belong to the live activation work on C1115.
+Bootstrap constructs the feature-gated session command owner and its lazy host.
+The existing report authority arms an atomic notification before waking the UI.
+Command collection drains reports into =*log*= only when that notification is
+set; unrelated input and settled idle turns never enter the host or probe its
+maps or channels. Fault echoes are marked logged so one guest fault produces
+one qualified-command diagnostic.
 
 * Manifest and configuration
 
@@ -391,7 +394,7 @@ bridge, so it cannot pull Wasmtime into default builds.
 outline request (for any mode) or extension-command discovery request.
 The trigger needs no prior knowledge of manifests: the worker examines
 all configured directories before a caller selects applicable metadata.
-Outline activation belongs to C1115; command discovery remains on C1113.
+Outline activation and live command registration belong to C1115.
 C1115 owns installation into the live session registry; C1111 returns
 metadata and tests admission on an unshared =Keymap= through its existing namespace handle. There is no second root
 registry or nested-ownership validator.
@@ -436,7 +439,6 @@ failed guest call or metadata disagreement leaves the candidate unpublished.
 
 * Not built yet
 
-- The session's host field and the report drain into =*log*= (C1115).
 - A user setting for the compile pool's thread count, and the cache's size
   budget (C1208).
 - The compile helper process measured on C1107.
@@ -446,8 +448,9 @@ failed guest call or metadata disagreement leaves the candidate unpublished.
 The [[file-rev:ec6e94f04:src/ext/outline.rs][GuestOutline]] adapter implements the ordinary =Symbols=
 capability and requires its caller's worker permit. It calls =Host::call=
 with =Policy::Permit= and decodes the answer before the fresh instance drops.
-There is no live manifest override or session trigger yet: C1115 owns live
-activation, session host construction, report draining and dead-code cleanup.
+There is no live manifest override yet: C1115 owns live outline activation.
+The session host, notification-armed report drain and command executor are
+already constructed by bootstrap.
 The existing host reports and quarantine remain the only fault authority.
 
 [[file-rev:ec6e94f04:crates/pere-ext/wit/outline.wit][The outline WIT]] defines =peregrine:ext@0.1.0= and its
@@ -507,3 +510,44 @@ cycles from the C1096 sample sizes. Ratios compare mean complete WorkerJob
 times, including handoff and result disposal; they do not isolate boundary
 cost. Ordinary decoder and built-in failure
 regressions remain in the feature/default test gates without a component.
+
+* Command effects
+
+[[file-rev:90a45c851:crates/pere-ext/wit/command.wit][The command interface]] supplies immutable sanitized UTF-8 text, source byte
+and affinity, a prefix, generational window/buffer references and preorder
+outline nodes. [[file-rev:90a45c851:src/ext/command.rs][The command adapter]] invokes the packed =command/run= export through
+=Host::call= on a worker. The bounded decoder validates the entire answer
+before materialization: =Message=, exact =MovePoint= with optional mark push,
+and absolute =SetFolds= assignments. Invalid framing, owners, coordinates,
+UTF-8 or nodes refuse the entire answer.
+
+Bounds are 1 MiB of text, 4,096 outline nodes, 64 effects, 16 KiB of message
+bytes and 4,096 fold assignments. Oversized snapshots are refused whole.
+Reservations are fallible. Message-arena exhaustion counts dropped messages
+while retaining other validated effects, with no fallback allocation.
+
+[[file-rev:90a45c851:src/tui/commands/guest.rs][The session command controller]] extends registered execution with a
+preallocated 32-request queue. Complete registered admission allocates nothing;
+immutable handle capture, snapshot preparation and WorkerJob submission happen
+later at collection. Same-command repeats preserve order and capture their
+point after the predecessor's full transaction publishes. Unrelated intentional
+input cancels active work and loading immediately and retires owned payloads
+through the existing worker retirement owner. Queue pressure refuses new work
+with a counted notice. Result adoption validates window, buffer, immutable
+snapshot, point, outline and fold/projection witnesses before any live effect.
+
+Document effects use the existing StageSlot/PreparedStage private transaction
+option. Source effects use the same scalar landing and absolute-fold primitive
+as native operations. Generic effect ordering lives in =CommandEffects=;
+adapters supply text and canonical fold keys, without mode dispatch. Requested
+marks and messages publish only after a complete candidate is accepted. Native
+document folds retain their existing eager canonical-publication behavior.
+
+The Rust command fixture and terminal registration remain test-only until
+C1115 connects manifests to the live registry. Build the fixture explicitly
+before tests with =crates/pere-ext/guests/command/build.sh=. The ignored
+=guest_command_terminal_driver= uses normal bootstrap, terminal input and the
+real loop. =scripts/extension_command_check.py= drives guest/native commands,
+ordered repeats and deadline faults at desktop and phone widths, reusing the
+frame-check parser. Its =--measure= latency and two-tick stop check require a
+quiet-host GO; ordinary execution checks completed frames and screenshots.

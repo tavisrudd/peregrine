@@ -35,6 +35,8 @@ pub(super) struct StartupPaths {
     shared: std::sync::Arc<crate::paths::StartupPaths>,
     pub(super) config_dir: Option<PathBuf>,
     pub(super) state_dir: Option<PathBuf>,
+    #[cfg(feature = "ext")]
+    extension_cache: Result<PathBuf, String>,
     pub(super) faces_file: Option<(PathBuf, bool)>,
     /// The README that `*help*` links, resolved from the executable's
     /// location; installs do not move during a session.
@@ -50,6 +52,11 @@ impl StartupPaths {
         executable: Option<&Path>,
     ) -> Self {
         let home = var("HOME").map(PathBuf::from);
+        #[cfg(feature = "ext")]
+        let extension_cache = pere_ext::ArtifactCache::default_root(
+            var("XDG_CACHE_HOME").as_deref(),
+            home.as_deref(),
+        );
         // Match ignore's home resolution, including the account fallback.
         #[allow(deprecated)]
         let git_home = std::env::home_dir();
@@ -82,6 +89,8 @@ impl StartupPaths {
             shared,
             config_dir,
             state_dir,
+            #[cfg(feature = "ext")]
+            extension_cache,
             faces_file,
             readme,
         }
@@ -1064,6 +1073,11 @@ pub(super) fn initialize<'a>(
         project_root: None,
     });
     let mut runtime = frame_state::SessionRuntime {
+        #[cfg(feature = "ext")]
+        extensions: Some(super::commands::guest::GuestCommands::new(
+            config.extension_directories.clone(),
+            environment.paths.extension_cache.clone(),
+        )),
         registry: keymap.registry().clone(),
         editor: external::editor::Controller::new(editor_provider),
         openers: Default::default(),
