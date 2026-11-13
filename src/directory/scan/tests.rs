@@ -634,7 +634,16 @@ fn capped_partial_scan_leaves_large_directories_unlisted_and_completes_identical
                 .map(|n| n.name().len())
                 .sum::<usize>()
         );
-        let rows = load.snapshot.prepare("", 40, None, &permit).unwrap();
+        let rows = load
+            .snapshot
+            .prepare(
+                "",
+                40,
+                None,
+                Some(&crate::mode::Catalog::default()),
+                &permit,
+            )
+            .unwrap();
         let text: Vec<_> = rows
             .rows
             .iter()

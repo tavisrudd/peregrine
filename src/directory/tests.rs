@@ -311,7 +311,13 @@ fn staged_discovery_admits_sorted_root_children_before_descendants() {
     assert_eq!(load.snapshot.initial_selection(), Some(tree.0.as_path()));
     let prefix = load
         .snapshot
-        .prepare("", 20, None, &WorkerPermit::for_test())
+        .prepare(
+            "",
+            20,
+            None,
+            Some(&crate::mode::Catalog::default()),
+            &WorkerPermit::for_test(),
+        )
         .unwrap();
     let prefix_targets: Vec<_> = prefix
         .rows
@@ -343,11 +349,23 @@ fn staged_discovery_admits_sorted_root_children_before_descendants() {
     };
     assert!(complete.discovery_complete());
     let actual = complete
-        .prepare("", 100, None, &WorkerPermit::for_test())
+        .prepare(
+            "",
+            100,
+            None,
+            Some(&crate::mode::Catalog::default()),
+            &WorkerPermit::for_test(),
+        )
         .unwrap();
     let expected = tree
         .facts()
-        .prepare("", 100, None, &WorkerPermit::for_test())
+        .prepare(
+            "",
+            100,
+            None,
+            Some(&crate::mode::Catalog::default()),
+            &WorkerPermit::for_test(),
+        )
         .unwrap();
     let targets = |projection: &crate::tui::entry_view::EntryProjection| {
         projection
@@ -361,7 +379,13 @@ fn staged_discovery_admits_sorted_root_children_before_descendants() {
     // The published prefix remains immutable after its continuation completes.
     let retained = load
         .snapshot
-        .prepare("", 20, None, &WorkerPermit::for_test())
+        .prepare(
+            "",
+            20,
+            None,
+            Some(&crate::mode::Catalog::default()),
+            &WorkerPermit::for_test(),
+        )
         .unwrap();
     assert_eq!(targets(&prefix), targets(&retained));
 }
@@ -508,9 +532,11 @@ fn folded_directories_carry_an_inline_marker_instead_of_an_omission_row() {
         )
         .unwrap();
     let wide = query
-        .project_reusing(&facts, 8, 100, None, &permit)
+        .project_reusing(&facts, 8, 100, None, &Default::default(), &permit)
         .unwrap();
-    let narrow = query.project_reusing(&facts, 8, 54, None, &permit).unwrap();
+    let narrow = query
+        .project_reusing(&facts, 8, 54, None, &Default::default(), &permit)
+        .unwrap();
     assert_eq!(query.layout_calls(), 1);
     for (columns, reused) in [(100, wide), (54, narrow)] {
         let full = facts.project(&query, 8, columns, None, &permit).unwrap();
@@ -814,9 +840,11 @@ fn compacted_chain_elision_keeps_the_tail_and_remaps_surviving_matches() {
     let wide = project(100);
     let layouts_before = query.layout_calls();
     let reused_wide = query
-        .project_reusing(&facts, 1, 100, None, &permit)
+        .project_reusing(&facts, 1, 100, None, &Default::default(), &permit)
         .unwrap();
-    let reused_narrow = query.project_reusing(&facts, 1, 54, None, &permit).unwrap();
+    let reused_narrow = query
+        .project_reusing(&facts, 1, 54, None, &Default::default(), &permit)
+        .unwrap();
     assert_eq!(query.layout_calls(), layouts_before + 1);
     let assert_same = |a: &Summary, b: &Summary| {
         assert_eq!(
@@ -846,7 +874,9 @@ fn compacted_chain_elision_keeps_the_tail_and_remaps_surviving_matches() {
     assert_same(&wide, &reused_wide);
     assert_same(&project(54), &reused_narrow);
     let layouts_before = query.layout_calls();
-    let taller = query.project_reusing(&facts, 2, 54, None, &permit).unwrap();
+    let taller = query
+        .project_reusing(&facts, 2, 54, None, &Default::default(), &permit)
+        .unwrap();
     assert_eq!(query.layout_calls(), layouts_before + 1);
     assert_same(
         &facts.project(&query, 2, 54, None, &permit).unwrap(),
@@ -855,7 +885,7 @@ fn compacted_chain_elision_keeps_the_tail_and_remaps_surviving_matches() {
     let target = tree.0.join(path);
     let layouts_before = query.layout_calls();
     let selected = query
-        .project_reusing(&facts, 2, 54, Some(&target), &permit)
+        .project_reusing(&facts, 2, 54, Some(&target), &Default::default(), &permit)
         .unwrap();
     assert_eq!(query.layout_calls(), layouts_before + 1);
     assert_same(
@@ -999,11 +1029,13 @@ fn compacted_chain_elision_keeps_the_tail_and_remaps_surviving_matches() {
     let layouts_before = query.layout_calls();
     assert_cancelled(move |permit| {
         worker_query
-            .project_reusing(&worker_facts, 3, 54, None, permit)
+            .project_reusing(&worker_facts, 3, 54, None, &Default::default(), permit)
             .is_err()
     });
     assert_eq!(query.layout_calls(), layouts_before);
-    let fresh = query.project_reusing(&facts, 3, 54, None, &permit).unwrap();
+    let fresh = query
+        .project_reusing(&facts, 3, 54, None, &Default::default(), &permit)
+        .unwrap();
     assert_eq!(query.layout_calls(), layouts_before + 1);
     assert_same(
         &facts.project(&query, 3, 54, None, &permit).unwrap(),
@@ -1690,7 +1722,15 @@ fn preview_source_respects_hidden_policy_and_marks_the_depth_boundary() {
     let snapshot = DirectorySource
         .load_preview(&tree.0, EntryPolicy::default(), 30, &permit)
         .unwrap();
-    let visible = snapshot.prepare("", 30, None, &permit).unwrap();
+    let visible = snapshot
+        .prepare(
+            "",
+            30,
+            None,
+            Some(&crate::mode::Catalog::default()),
+            &permit,
+        )
+        .unwrap();
     assert!(!visible.rows.iter().any(|row| row.text.contains("too-deep")));
     assert!(!visible
         .rows
@@ -1715,7 +1755,13 @@ fn preview_source_respects_hidden_policy_and_marks_the_depth_boundary() {
         )
         .unwrap();
     assert!(snapshot
-        .prepare("", 30, None, &permit)
+        .prepare(
+            "",
+            30,
+            None,
+            Some(&crate::mode::Catalog::default()),
+            &permit
+        )
         .unwrap()
         .rows
         .iter()
@@ -2365,4 +2411,74 @@ fn retained_preview_uses_completed_snapshot_and_pending_subtrees_fall_back() {
         .retained_preview(&root, 20, &permit)
         .unwrap()
         .is_none());
+}
+
+#[test]
+fn listing_icons_and_excerpt_syntax_select_through_the_session_catalog() {
+    use crate::search_pattern::syntax::DirectoryQuery;
+    use crate::tui::keymap::registry::{registered_catalog, DerivedMode};
+    let tree = Tree::new();
+    tree.file("a.derived");
+    tree.file("named.txt");
+    fs::write(tree.0.join("lib.derived"), "fn needle() {}\n").unwrap();
+    let named: &'static str = Box::leak(
+        tree.0
+            .join("named.txt")
+            .to_str()
+            .unwrap()
+            .to_owned()
+            .into_boxed_str(),
+    );
+    fn marked(mode: &mut crate::mode::MajorMode) {
+        mode.icon = Some(crate::mode::Icon {
+            glyph: "Ж",
+            ..crate::mode::RUST_MODE.icon()
+        });
+    }
+    let (registered, _) = registered_catalog(DerivedMode {
+        rules: Box::leak(Box::new([
+            crate::mode::Pattern::Extension("derived"),
+            crate::mode::Pattern::Path(named),
+        ])),
+        adjust: marked,
+        ..DerivedMode::of(&crate::mode::RUST_MODE)
+    });
+    let builtin = crate::mode::Catalog::default();
+    let facts = tree.facts();
+    let permit = WorkerPermit::for_test();
+    let icon_rows = |catalog: &crate::mode::Catalog| {
+        let summary = facts.summary_in("", 20, None, catalog, &permit).unwrap();
+        summary
+            .rows
+            .iter()
+            .map(|row| pere_text::strip_ansi(&row.text))
+            .filter(|row| row.contains('Ж'))
+            .count()
+    };
+    // The suffix rule and the full-path rule both reach the listing icon.
+    assert_eq!(icon_rows(&registered), 3);
+    assert_eq!(icon_rows(&builtin), 0);
+    let query = facts
+        .prepare_query(
+            &DirectoryQuery::parse("lib # needle"),
+            ContentScope::Line,
+            &permit,
+        )
+        .unwrap();
+    let excerpt = |catalog: &crate::mode::Catalog| {
+        let summary =
+            super::summary::project(&facts, &query, 8, 100, None, catalog, &permit).unwrap();
+        summary
+            .rows
+            .into_iter()
+            .find(|row| pere_text::strip_ansi(&row.text).contains("fn needle()"))
+            .unwrap()
+            .text
+    };
+    let (rust, plain) = (excerpt(&registered), excerpt(&builtin));
+    let after_name = |row: &str| row.rsplit_once("lib.derived").unwrap().1.to_owned();
+    let (rust, plain) = (after_name(&rust), after_name(&plain));
+    // The same excerpt text, coloured by the registered Rust-derived mode's syntax.
+    assert_eq!(pere_text::strip_ansi(&rust), pere_text::strip_ansi(&plain));
+    assert_ne!(rust, plain);
 }

@@ -9,7 +9,13 @@ fn choices_are_only_zoxide_paths_and_preserve_raw_lookup_spelling() {
     )
     .unwrap();
     let all = snapshot
-        .prepare("", 30, None, &WorkerPermit::for_test())
+        .prepare(
+            "",
+            30,
+            None,
+            Some(&crate::mode::Catalog::default()),
+            &WorkerPermit::for_test(),
+        )
         .unwrap();
     assert_eq!(all.matched, 2);
     assert!(all.rows.iter().any(|row| row
@@ -17,7 +23,13 @@ fn choices_are_only_zoxide_paths_and_preserve_raw_lookup_spelling() {
         .as_ref()
         .is_some_and(|(path, _)| path.as_os_str() == Path::new("/a/link/../x").as_os_str())));
     let projection = snapshot
-        .prepare("directory", 30, None, &WorkerPermit::for_test())
+        .prepare(
+            "directory",
+            30,
+            None,
+            Some(&crate::mode::Catalog::default()),
+            &WorkerPermit::for_test(),
+        )
         .unwrap();
     assert_eq!(projection.rows.len(), 1);
     assert_eq!(
@@ -45,7 +57,13 @@ fn choice_limit_keeps_the_ranked_prefix() {
     assert_eq!(exact.source_notice(), None);
     assert_eq!(
         exact
-            .prepare("", CHOICE_LIMIT + 10, None, &permit)
+            .prepare(
+                "",
+                CHOICE_LIMIT + 10,
+                None,
+                Some(&crate::mode::Catalog::default()),
+                &permit
+            )
             .unwrap()
             .matched,
         CHOICE_LIMIT
@@ -57,19 +75,37 @@ fn choice_limit_keeps_the_ranked_prefix() {
         Some("Limited to best 4,096 choices")
     );
     let all = limited
-        .prepare("", CHOICE_LIMIT + 10, None, &permit)
+        .prepare(
+            "",
+            CHOICE_LIMIT + 10,
+            None,
+            Some(&crate::mode::Catalog::default()),
+            &permit,
+        )
         .unwrap();
     assert_eq!(all.matched, CHOICE_LIMIT);
     assert_eq!(
         limited
-            .prepare("choice-4095", 10, None, &permit)
+            .prepare(
+                "choice-4095",
+                10,
+                None,
+                Some(&crate::mode::Catalog::default()),
+                &permit
+            )
             .unwrap()
             .matched,
         1
     );
     assert_eq!(
         limited
-            .prepare("choice-4096", 10, None, &permit)
+            .prepare(
+                "choice-4096",
+                10,
+                None,
+                Some(&crate::mode::Catalog::default()),
+                &permit
+            )
             .unwrap()
             .matched,
         0
@@ -84,7 +120,13 @@ fn invalid_query_retains_no_false_matches() {
     )
     .unwrap();
     assert!(snapshot
-        .prepare("/[/", 30, None, &WorkerPermit::for_test())
+        .prepare(
+            "/[/",
+            30,
+            None,
+            Some(&crate::mode::Catalog::default()),
+            &WorkerPermit::for_test()
+        )
         .is_err());
 }
 #[test]
@@ -375,9 +417,25 @@ fn preparation_allocations_have_a_linear_ceiling() {
         let snapshot =
             Snapshot::from_output(Path::new("/origin"), output.as_bytes(), &permit).unwrap();
         // Exclude one-time matcher initialization from projection allocations.
-        snapshot.prepare("choice", count, None, &permit).unwrap();
+        snapshot
+            .prepare(
+                "choice",
+                count,
+                None,
+                Some(&crate::mode::Catalog::default()),
+                &permit,
+            )
+            .unwrap();
         let (projection, allocations) = crate::alloc_count::count_allocations(|| {
-            snapshot.prepare("choice", count, None, &permit).unwrap()
+            snapshot
+                .prepare(
+                    "choice",
+                    count,
+                    None,
+                    Some(&crate::mode::Catalog::default()),
+                    &permit,
+                )
+                .unwrap()
         });
         assert_eq!(projection.matched, count);
         // Each worker row owns its label, styled path, path and match ranges.

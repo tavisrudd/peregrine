@@ -224,11 +224,14 @@ pub(crate) trait EntrySnapshot: Send + Sync + std::any::Any {
     fn initial_selection(&self) -> Option<&Path> {
         None
     }
+    /// `catalog` is the session catalog for icons and excerpt syntax; test
+    /// snapshots may ignore it.
     fn prepare(
         &self,
         query: &str,
         budget: usize,
         selected: Option<&Path>,
+        catalog: Option<&crate::mode::Catalog>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String>;
     /// Optional expensive query facts, independent of presentation geometry.
@@ -533,8 +536,9 @@ impl EntryQuery for LegacyQuery {
         catalog: Option<&crate::mode::Catalog>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
-        let _ = (columns, catalog);
-        self.snapshot.prepare(&self.query, budget, selected, permit)
+        let _ = columns;
+        self.snapshot
+            .prepare(&self.query, budget, selected, catalog, permit)
     }
 }
 pub(crate) struct EntryRow {
@@ -646,9 +650,11 @@ impl EntrySnapshot for crate::directory::Facts {
         query: &str,
         budget: usize,
         selected: Option<&Path>,
+        catalog: Option<&crate::mode::Catalog>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
-        let summary = self.summary(query, budget, selected, permit)?;
+        let catalog = catalog.ok_or("Directory listings require the session catalog")?;
+        let summary = self.summary_in(query, budget, selected, catalog, permit)?;
         project_directory(self, summary, None, false, permit)
     }
     fn start_query_session(&self, policy: EntryPolicy) -> Option<QuerySession> {
@@ -881,9 +887,15 @@ impl EntryQuery for DirectoryQueryProjection {
                 permit,
             );
         }
-        let summary =
-            self.facts
-                .project_reusing(&self.snapshot, budget, columns, selected, permit)?;
+        let catalog = catalog.ok_or("Directory listings require the session catalog")?;
+        let summary = self.facts.project_reusing(
+            &self.snapshot,
+            budget,
+            columns,
+            selected,
+            catalog,
+            permit,
+        )?;
         project_directory(
             &self.snapshot,
             summary,
@@ -905,7 +917,10 @@ fn project_occurrences(
     let mut rows = Vec::new();
     let mut matched = 0;
     let mut syntax_bytes = 0;
-    let syntax = super::faces::settings().syntax_theme;
+    let syntax = crate::directory::ExcerptSyntax {
+        theme: super::faces::settings().syntax_theme,
+        catalog,
+    };
     for (entry, hits) in query.content_groups() {
         permit.check()?;
         let path = snapshot.path(entry);
@@ -950,7 +965,7 @@ fn project_occurrences(
                 hit,
                 2,
                 &mut syntax_bytes,
-                syntax,
+                &syntax,
                 permit,
             );
             rows.push(EntryRow {

@@ -42,6 +42,7 @@ fn product(dropped: Option<mpsc::Sender<(std::thread::ThreadId, bool)>>) -> (Buf
             _: &str,
             _: usize,
             _: Option<&Path>,
+            _catalog: Option<&crate::mode::Catalog>,
             _: &WorkerPermit,
         ) -> Result<crate::tui::entry_view::EntryProjection, String> {
             Err("test snapshot never projects".into())

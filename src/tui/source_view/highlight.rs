@@ -33,12 +33,15 @@ use crate::tui::faces::{SyntaxColours, SyntaxTheme};
 
 /// Colour one bounded excerpt on its worker using the source view's grammars.
 /// A snippet starts a fresh parser: multiline context before it is unavailable.
-/// A supplied mode uses its capability; `None` keeps filename-selected syntect.
+/// The caller supplies the excerpt's selected mode. With `colours` a
+/// tree-sitter mode uses its capability; otherwise syntect uses the mode's
+/// syntax with the filename fallback.
 pub(crate) fn highlight_excerpt(
     text: &str,
     path: &Path,
     syntax: Option<SyntaxTheme>,
-    appearance: Option<(&'static crate::mode::MajorMode, SyntaxColours)>,
+    mode: &'static crate::mode::MajorMode,
+    colours: Option<SyntaxColours>,
     permit: &crate::worker::WorkerPermit,
 ) -> Option<String> {
     permit.check().ok()?;
@@ -48,7 +51,7 @@ pub(crate) fn highlight_excerpt(
     // Source workers already guard bat grammar panics; an optional excerpt
     // must use the same plaintext fallback rather than fail the directory query.
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        if let Some((mode, colours)) = appearance {
+        if let Some(colours) = colours {
             if let Some(colour) = mode.highlight().tree_sitter() {
                 let mut styled = String::new();
                 visit_tree_rows(
@@ -67,9 +70,6 @@ pub(crate) fn highlight_excerpt(
                 return Some(styled);
             }
         }
-        let mode = appearance
-            .map(|(mode, _)| mode)
-            .unwrap_or_else(|| crate::mode::builtin_mode_for(path));
         let assets = Assets::load();
         let mut highlighter = assets
             .highlighter_with_fallback(

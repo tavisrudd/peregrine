@@ -33,8 +33,26 @@ fn sparse_projection_matches_dense_oracle() {
                 let dense =
                     plan_with_topology(&facts, &query, budget, selected, true, &permit).unwrap();
                 for columns in [54, 100] {
-                    let sparse = format(&facts, &query, budget, columns, &sparse, &permit).unwrap();
-                    let dense = format(&facts, &query, budget, columns, &dense, &permit).unwrap();
+                    let sparse = format(
+                        &facts,
+                        &query,
+                        budget,
+                        columns,
+                        &sparse,
+                        &Default::default(),
+                        &permit,
+                    )
+                    .unwrap();
+                    let dense = format(
+                        &facts,
+                        &query,
+                        budget,
+                        columns,
+                        &dense,
+                        &Default::default(),
+                        &permit,
+                    )
+                    .unwrap();
                     assert_eq!(
                         (
                             sparse.matched,

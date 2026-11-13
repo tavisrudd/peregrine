@@ -19,7 +19,7 @@ use std::{
 
 pub(crate) use content::{ContentMatch, ContentScope};
 pub(crate) use query::{candidate_for, directory_candidate_for, QueryFacts, RetainedContent};
-pub(crate) use summary::append_content_excerpt;
+pub(crate) use summary::{append_content_excerpt, ExcerptSyntax};
 pub(crate) use summary::{RowKind, Summary};
 
 pub(crate) struct DirectorySource;
@@ -536,6 +536,8 @@ impl Facts {
         self.limit.is_some() || self.unreadable_directories != 0
     }
 
+    /// Test summary under an empty session catalog.
+    #[cfg(test)]
     pub(crate) fn summary(
         &self,
         query: &str,
@@ -543,7 +545,19 @@ impl Facts {
         selected: Option<&Path>,
         permit: &WorkerPermit,
     ) -> Result<Summary, String> {
-        summary::prepare(self, query, budget, selected, permit)
+        self.summary_in(query, budget, selected, &Default::default(), permit)
+    }
+
+    /// Icons and excerpt syntax select through the session `catalog`.
+    pub(crate) fn summary_in(
+        &self,
+        query: &str,
+        budget: usize,
+        selected: Option<&Path>,
+        catalog: &crate::mode::Catalog,
+        permit: &WorkerPermit,
+    ) -> Result<Summary, String> {
+        summary::prepare(self, query, budget, selected, catalog, permit)
     }
 
     pub(crate) fn relative_label(&self, entry: usize) -> String {

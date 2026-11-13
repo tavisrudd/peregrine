@@ -738,7 +738,13 @@ fn eligibility_keeps_ranked_limit_and_one_overflow_witness() {
     assert!(limited.source_notice().is_some());
     assert_eq!(
         limited
-            .prepare("", CHOICE_LIMIT + 10, None, &permit)
+            .prepare(
+                "",
+                CHOICE_LIMIT + 10,
+                None,
+                Some(&crate::mode::Catalog::default()),
+                &permit
+            )
             .unwrap()
             .matched,
         CHOICE_LIMIT

@@ -167,6 +167,7 @@ impl EntrySnapshot for Snapshot {
         query: &str,
         budget: usize,
         selected: Option<&Path>,
+        _catalog: Option<&crate::mode::Catalog>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
         self.project(query, budget, usize::MAX, selected, permit)

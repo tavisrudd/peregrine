@@ -37,6 +37,7 @@ pub(super) fn prepare(
     query: &str,
     budget: usize,
     selected: Option<&Path>,
+    catalog: &crate::mode::Catalog,
     permit: &WorkerPermit,
 ) -> Result<Summary, String> {
     let query = facts.prepare_query(
@@ -44,7 +45,7 @@ pub(super) fn prepare(
         ContentScope::default(),
         permit,
     )?;
-    project(facts, &query, budget, usize::MAX, selected, permit)
+    project(facts, &query, budget, usize::MAX, selected, catalog, permit)
 }
 
 pub(super) fn project(
@@ -53,10 +54,11 @@ pub(super) fn project(
     budget: usize,
     columns: usize,
     selected: Option<&Path>,
+    catalog: &crate::mode::Catalog,
     permit: &WorkerPermit,
 ) -> Result<Summary, String> {
     let plan = plan(facts, query, budget, selected, permit)?;
-    format(facts, query, budget, columns, &plan, permit)
+    format(facts, query, budget, columns, &plan, catalog, permit)
 }
 
 /// A projection-local index over the retained source identities. The dense
@@ -289,6 +291,7 @@ pub(super) fn format(
     budget: usize,
     columns: usize,
     plan: &Plan,
+    catalog: &crate::mode::Catalog,
     permit: &WorkerPermit,
 ) -> Result<Summary, String> {
     permit.check()?;
@@ -316,7 +319,10 @@ pub(super) fn format(
     // the head of the chain whose spread directory the item belongs to.
     let mut stack = vec![(0, false, 0, 0)];
     // The face of directory names leading a joined row.
-    let directory_face = crate::mode::builtin_listing_icon(Path::new(""), true).face;
+    let directory_face = catalog.listing_icon(Path::new(""), true).face;
+    // Icons select from each entry's real path, so full-path rules match;
+    // one buffer is reused for every row.
+    let mut entry_path = std::path::PathBuf::new();
     let mut prefix_chain = Vec::with_capacity(128);
     let mut prefix_text = String::with_capacity(128 * 5 + 4);
     while let Some((entry, after_children, level, head)) = stack.pop() {
@@ -415,10 +421,12 @@ pub(super) fn format(
                 segment = next_segment(&tree, visible, joined, segment, entry);
             }
         }
-        use std::os::unix::ffi::OsStrExt;
-        let basename =
-            std::ffi::OsStr::from_bytes(&facts.names[facts.nodes[tree.source(tail)].name()]);
-        let icon = crate::mode::builtin_listing_icon(Path::new(basename), tree.is_dir(tail));
+        let icon = if tree.is_dir(tail) {
+            catalog.listing_icon(Path::new(""), true)
+        } else {
+            facts.write_path(tree.source(tail), &mut entry_path);
+            catalog.listing_icon(&entry_path, false)
+        };
         // UTF-8 byte lengths bound the prefix, labels and icon. Connector
         // cells are derived only when a joined row fails this quick fit check.
         let label_budget = elision_label_budget(
@@ -619,7 +627,10 @@ pub(super) fn format(
             .unwrap_or(0);
         let excerpt_column = widest.saturating_add(4).min(columns / 2);
         let mut syntax_bytes = 0usize;
-        let syntax = crate::tui::faces::settings().syntax_theme;
+        let syntax = ExcerptSyntax {
+            theme: crate::tui::faces::settings().syntax_theme,
+            catalog,
+        };
         for row in &mut rows {
             permit.check()?;
             let Some(hit) = row.entry.and_then(|entry| query.content(entry)) else {
@@ -634,7 +645,7 @@ pub(super) fn format(
                 hit,
                 gap,
                 &mut syntax_bytes,
-                syntax,
+                &syntax,
                 permit,
             );
         }
@@ -1138,6 +1149,13 @@ fn omission_rows(facts: &Facts, entry: usize, shown: usize, omitted: usize) -> u
     usize::from(omitted != 0) + usize::from(facts.nodes[entry].state != Children::Complete)
 }
 
+/// How content excerpts are coloured: the syntax theme, and the session
+/// catalog that selects each excerpt's mode from its file.
+pub(crate) struct ExcerptSyntax<'a> {
+    pub(crate) theme: Option<crate::tui::faces::SyntaxTheme>,
+    pub(crate) catalog: &'a crate::mode::Catalog,
+}
+
 /// The tree and flat occurrence list share line-number faces, highlight offsets
 /// and bounded excerpt syntax preparation.
 pub(crate) fn append_content_excerpt(
@@ -1146,7 +1164,7 @@ pub(crate) fn append_content_excerpt(
     hit: &super::ContentMatch,
     gap: usize,
     syntax_bytes: &mut usize,
-    syntax: Option<crate::tui::faces::SyntaxTheme>,
+    syntax: &ExcerptSyntax<'_>,
     permit: &WorkerPermit,
 ) {
     let prefix = format!("{}{} ", " ".repeat(gap), hit.line);
@@ -1158,7 +1176,8 @@ pub(crate) fn append_content_excerpt(
     );
     let styled = if syntax_bytes.saturating_add(hit.extract.len()) <= 64 * 1024 {
         *syntax_bytes += hit.extract.len();
-        crate::tui::highlight_excerpt(&hit.extract, &hit.path, syntax, None, permit)
+        let mode = syntax.catalog.mode_for(&hit.path);
+        crate::tui::highlight_excerpt(&hit.extract, &hit.path, syntax.theme, mode, None, permit)
     } else {
         None
     };

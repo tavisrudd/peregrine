@@ -41,6 +41,7 @@ impl EntrySnapshot for Snapshot {
         _: &str,
         budget: usize,
         selected: Option<&Path>,
+        _catalog: Option<&crate::mode::Catalog>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
         Query(ReviewQuery {

@@ -251,7 +251,14 @@ fn selected_late_entry_only_visits_surviving_children() {
         let selected = facts.root.join(selected);
         super::super::PATH_LOOKUP_VISITS.with(|visits| visits.set(0));
         let result = query
-            .project_reusing(&facts, 20, 54, Some(&selected), &permit)
+            .project_reusing(
+                &facts,
+                20,
+                54,
+                Some(&selected),
+                &Default::default(),
+                &permit,
+            )
             .unwrap();
         let visits = super::super::PATH_LOOKUP_VISITS.with(|visits| visits.get());
         assert_eq!(query.matches.len(), 10);

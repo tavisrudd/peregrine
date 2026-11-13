@@ -2442,7 +2442,8 @@ pub(crate) fn org_source_globs() -> Vec<String> {
 
 /// Listing presentation follows the same mode loader and icon descriptors;
 /// the returned icon's `face` is the listing face.
-/// Reads only the built-in catalog; C1207 removes the remaining callers.
+/// Reads only the built-in catalog, for tests.
+#[cfg(test)]
 pub(crate) fn builtin_listing_icon(path: &Path, directory: bool) -> Icon {
     Catalog::BUILTIN.listing_icon(path, directory)
 }

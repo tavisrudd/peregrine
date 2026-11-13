@@ -658,6 +658,10 @@ window owners.
   member and included-source modes through it. The CLI creates the initial
   document's runtime before the session exists, so that runtime keeps the CLI
   startup catalog rather than the keymap's.
+  Directory listings and content excerpts receive the session catalog through
+  the entry projection: row icons select from each entry's full path, so
+  full-path rules match, and each excerpt is coloured by its file's selected
+  mode.
   The existing buffer admission passes the snapshot to entry and link companions;
   cold window-settings transfer retains it across projection replacement, and
   attached-window construction captures it with the shared interpretation.
