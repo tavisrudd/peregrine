@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1212
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1084, 2026-11-13
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :ID: org:01a1d428-c058-7486-b2d1-e80c487cf6f8
 :ADDED: [2026-11-13 Fri 02:06]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-13 Fri 04:10]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
 #+title: C1212 — Alias link in an included member opens the member as its own view
 #+date: 2026-11-13
