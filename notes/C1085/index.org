@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1085
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1046 review, 2026-11-04 (pre-existing)
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,31 @@
 :ADDED: [2026-11-04 Wed 13:30]
 :DEPENDS_ON: C1046
 :END:
+:CLOCK:
+CLOCK: [2026-11-13 Fri 05:14]--[2026-11-13 Fri 05:14] => 0:00
+CLOCK: [2026-11-13 Fri 05:15]--[2026-11-13 Fri 05:25] => 0:10
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1046 [2026-11-04 Wed 13:30]
   Agent: opus-5.5-medium
   Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b
 - Card state TODO → STARTED [2026-11-13 Fri 05:14]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+- Clock-in [2026-11-13 Fri 05:14]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d49a-6240-79c2-862d-d947183c4644
+- Clock-out [2026-11-13 Fri 05:14]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d49a-6240-79c2-862d-d947183c4644
+- Clock-in [2026-11-13 Fri 05:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d49a-6240-79c2-862d-d947183c4644
+- Clock-out [2026-11-13 Fri 05:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d49a-6240-79c2-862d-d947183c4644
+- Card state STARTED → DONE [2026-11-13 Fri 05:25]
+  Note: Landed 780c14a46 on the supervisor's diff check
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
@@ -54,10 +74,48 @@ Depends on C1046. Allowed paths: =src/tui/navigation/windows.rs= and its
 tests. Done when: a test with a buffer shown under an alias spelling finds
 its window.
 
-* TODO Identity-based window lookup
+* DONE Identity-based window lookup
 :PROPERTIES:
 :ID: org:01a1a841-72d1-740e-8c03-ae1c17461859
 :ADDED: [2026-11-04 Wed 13:30]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-13 Fri 05:25] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d49a-6240-79c2-862d-d947183c4644
+:END:
 
 Compare windows through the shared identity.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1d4d4-f7b7-7684-9096-e21fd06cad21
+:ADDED: [2026-11-13 Fri 05:14]
+:END:
+The lookup in [[file-rev:156194157:src/tui/navigation/windows.rs][windows.rs]] compares each registered key;
+=Navigation::visit_owner= already resolves registered and live visit
+spellings to the shared =BufferId= without I/O. =shows_resource= and the
+buffer list already use that owner. The lookup can compare the resolved ID
+to selected and attached windows without changing =navigation.rs=.
+
+The existing =two_spellings= fixture in
+[[file-rev:156194157:src/tui/navigation/tests/aliases.rs][the alias tests]] constructs the needed shared buffer and two-window
+visits. It is outside the allowed =windows.rs= test paths. May I add the
+regression to that existing fixture? Rebuilding it under =windows/= would
+duplicate setup. No source or test changes have been made.
+
+Supervisor decision: the navigation alias test module is in scope for
+reusing its fixture; =navigation.rs= remains outside scope.
+
+** Delivered
+:PROPERTIES:
+:ID: org:01a1d4de-c857-703f-b020-4fdb5a524d08
+:ADDED: [2026-11-13 Fri 05:25]
+:END:
+Window lookup resolves the requested visit through =Navigation::visit_owner=
+and compares the shared buffer ID, keeping selected-window and frame
+precedence. The existing two-spelling fixture covers the selected alias and
+a peer reached through either spelling, plus revision and missing paths.
+The new test failed on the base and passes with the fix; the existing
+live-window lookup test, alias suite, formatting, clippy and full workspace
+tests passed. Commit: =780c14a46=; net change +26 lines.
