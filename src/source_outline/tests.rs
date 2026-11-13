@@ -944,3 +944,63 @@ fn symbols_shortened_in_fixture() -> usize {
         .filter(|symbol| symbol.qualified.starts_with(ELIDED))
         .count()
 }
+
+#[test]
+fn qualification_reserves_complete_outputs_without_temporary_prefixes() {
+    let long = "p".repeat(QUALIFIED_MAX);
+    let label_spans = [span(0..1, LabelRole::Name)];
+    for separator in [" / ", "::", ""] {
+        for parent in [None, Some("p"), Some(long.as_str())] {
+            let parent_spans = [span(0..1, LabelRole::Name)];
+            let mut requested = None;
+            let ((text, spans), allocations) = crate::alloc_count::count_allocations(|| {
+                qualification::try_qualify_with_separator(
+                    separator,
+                    parent.map(|text| (text, parent_spans.as_slice())),
+                    "c",
+                    &label_spans,
+                    |bytes, slots| {
+                        requested = Some((bytes, slots));
+                        qualification::reserve(bytes, slots)
+                    },
+                )
+                .unwrap()
+            });
+            let expected = match parent {
+                None => "c".to_owned(),
+                Some("p") => format!("p{separator}c"),
+                Some(_) => format!("…{separator}c"),
+            };
+            assert_eq!(text, expected);
+            assert_eq!(requested, Some((text.len(), spans.len())));
+            assert_eq!(allocations, 2, "one string and one span reservation");
+            assert_eq!(&text[spans.last().unwrap().bytes.clone()], "c");
+        }
+    }
+}
+
+#[test]
+fn qualification_rejects_refused_or_undersized_storage() {
+    for slots in [false, true] {
+        let result = qualification::try_qualify_with_separator(
+            "::",
+            None,
+            "x",
+            &[span(0..1, LabelRole::Name)],
+            |bytes, count| {
+                qualification::reserve(
+                    if slots { bytes } else { usize::MAX },
+                    if slots { usize::MAX } else { count },
+                )
+            },
+        );
+        assert_eq!(result.unwrap_err(), "Outline allocation refused");
+    }
+    assert!(
+        qualification::try_qualify_with_separator("::", None, "x", &[], |_, _| Ok((
+            String::new(),
+            Vec::new()
+        )))
+        .is_err()
+    );
+}

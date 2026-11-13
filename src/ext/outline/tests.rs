@@ -23,6 +23,13 @@ fn artifact() -> &'static [u8] {
 pub(crate) fn guest_mode(
     parent: &'static MajorMode,
 ) -> (&'static MajorMode, &'static GuestOutline) {
+    guest_mode_with_reservation(parent, source_outline::qualification::reserve)
+}
+
+pub(crate) fn guest_mode_with_reservation(
+    parent: &'static MajorMode,
+    reserve: source_outline::qualification::Reservation,
+) -> (&'static MajorMode, &'static GuestOutline) {
     let (host, _reports) = Host::new(pere_ext::Pool::DEFAULT);
     let worker_host = Arc::clone(&host);
     let extension = super::super::tests::on_worker(move |permit| {
@@ -37,7 +44,9 @@ pub(crate) fn guest_mode(
             )
             .map_err(|error| error.to_string())
     });
-    let guest = Box::leak(Box::new(GuestOutline::new(host, extension)));
+    let mut guest = GuestOutline::new(host, extension);
+    guest.reserve_qualified = reserve;
+    let guest = Box::leak(Box::new(guest));
     let mut mode = MajorMode::derived(parent, "Guest outline fixture", None);
     mode.name = parent.name;
     mode.symbols = Some(guest);

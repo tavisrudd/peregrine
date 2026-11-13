@@ -470,8 +470,11 @@ do not interrupt host Rust decoding. Failure refuses the whole answer.
 The allocation allowance is the smaller of 256 MiB and 64 KiB plus 32 times
 source bytes plus word bytes plus heap bytes, with checked arithmetic.
 Before reserve or copy it charges fact, parent, symbol, alias and span slots,
-all materialized strings and qualified output, including temporary elision
-prefixes. Empty aliases still cost slots. The borrowed fact table retains
+all materialized strings and qualified output. Empty aliases still cost slots.
+The qualifier calculates complete string and span capacities, then requests
+charged fallible reservations before filling either output. Elision prefixes
+are written directly into that reserved output. Reservation refusal returns
+through the typed outline result and retains the previous complete publication. The borrowed fact table retains
 source/heap ranges until bounded materialization builds today's owned symbols.
 These cold worker allocations do not enter drawing.
 

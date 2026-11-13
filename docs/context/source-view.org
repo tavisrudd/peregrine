@@ -1260,5 +1260,8 @@ The JSON walk exposes =data::json_emit= as its shared emission boundary.
 Built-ins materialize symbols and the fixture packs generic ranges from that
 same traversal. Bounded qualification has one implementation in
 [[file-rev:ec6e94f04:crates/pere-ext/src/outline/qualify.rs][the shared qualifier]], compiled by both linkages; ordinary
-callers retain the default separator. The extension context describes the
+callers retain the default separator through a thin wrapper. The qualifier's
+fallible entry point requests complete reserved output storage before filling
+names and spans; the guest decoder charges those capacities and propagates
+reservation refusal. The extension context describes the
 packed contract, decoding budget and explicit fixture build/test commands.

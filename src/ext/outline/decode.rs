@@ -1,7 +1,7 @@
 //! Untrusted ranges are validated before materialization. Allocation accounting
 //! includes metadata slots and strings, including empty alias slots.
 use crate::{
-    source_outline::{qualify_with_separator, LabelRole, LabelSpan, Outcome, Symbol},
+    source_outline::{qualification, LabelRole, LabelSpan, Outcome, Symbol},
     worker::WorkerPermit,
 };
 use std::mem::size_of;
@@ -90,7 +90,13 @@ fn tick(permit: &WorkerPermit, n: usize) -> Result<(), String> {
     }
     Ok(())
 }
-pub(super) fn decode(words: &[u32], heap: &[u8], source: &[u8], permit: &WorkerPermit) -> Outcome {
+pub(super) fn decode(
+    words: &[u32],
+    heap: &[u8],
+    source: &[u8],
+    permit: &WorkerPermit,
+    reserve: qualification::Reservation,
+) -> Outcome {
     permit.check()?;
     if words.len() < HEADER || words[0] != 0x504f5554 || words[1] != 1 || words[5] != 0 {
         return Err(MALFORMED.into());
@@ -211,32 +217,21 @@ pub(super) fn decode(words: &[u32], heap: &[u8], source: &[u8], permit: &WorkerP
         let parent = fact
             .parent
             .map(|at| (&symbols[at].qualified[..], &symbols[at].qualified_spans[..]));
-        let parent_bytes = parent.map_or(0, |p| p.0.len());
-        let parent_spans = parent.map_or(0, |p| p.1.len());
-        let bytes = parent_bytes
-            .checked_add(fact.label.len())
-            .and_then(|n| n.checked_add(separator.len() * 2 + 3))
-            .ok_or(MALFORMED)?;
-        let slots = parent_spans.checked_add(spans.len()).ok_or(MALFORMED)?;
-        // Filtered inherited spans give collect a lower size hint. Geometric
-        // growth can exceed the next power of two when that hint is not itself
-        // a power of two; twice the total bounds every growth step.
-        let slots = if slots == 0 {
-            0
-        } else {
-            slots.checked_mul(2).ok_or(MALFORMED)?.max(4)
-        };
-        budget.charge(
-            bytes
-                .checked_add(slots.checked_mul(size_of::<LabelSpan>()).ok_or(MALFORMED)?)
-                .ok_or(MALFORMED)?,
-        )?;
-        // Non-default elision-prefix construction is also charged, before the
-        // shared qualifier allocates it.
-        budget.charge(separator.len() + 3)?;
         permit.check()?;
-        let (qualified, qualified_spans) =
-            qualify_with_separator(separator, parent, fact.label, &spans);
+        let (qualified, qualified_spans) = qualification::try_qualify_with_separator(
+            separator,
+            parent,
+            fact.label,
+            &spans,
+            |bytes, slots| {
+                budget.charge(
+                    bytes
+                        .checked_add(slots.checked_mul(size_of::<LabelSpan>()).ok_or(MALFORMED)?)
+                        .ok_or(MALFORMED)?,
+                )?;
+                reserve(bytes, slots)
+            },
+        )?;
         symbols.push(Symbol {
             preamble: fact.flags & 1 != 0,
             line: fact.line,

@@ -9,7 +9,13 @@ fn packed() -> (Vec<u32>, Vec<u8>) {
     )
 }
 fn read(words: &[u32], heap: &[u8], source: &[u8]) -> Outcome {
-    decode(words, heap, source, &WorkerPermit::for_test())
+    decode(
+        words,
+        heap,
+        source,
+        &WorkerPermit::for_test(),
+        qualification::reserve,
+    )
 }
 #[test]
 fn ranges_framing_and_utf8_are_checked() {
@@ -58,11 +64,11 @@ fn metadata_and_strings_are_charged_and_cancellation_is_observed() {
     let result = crate::worker::WorkerJob::spawn_with_deadline(
         "cancel decode",
         std::time::Duration::ZERO,
-        move |permit| decode(&bytes, &heap, b"x", permit),
+        move |permit| decode(&bytes, &heap, b"x", permit, qualification::reserve),
     )
     .wait_result();
     assert!(result.is_err());
-    assert!(decode(&words, b" / ", b"x", &permit).is_ok());
+    assert!(decode(&words, b" / ", b"x", &permit, qualification::reserve).is_ok());
     let mut words = words;
     words[4] = 65;
     assert!(read(&words, &[b'x'; 65], b"x").is_err());

@@ -25,6 +25,8 @@ pub(crate) struct GuestOutline {
     pub(crate) installed: Arc<Extension>,
     #[cfg(test)]
     pub(crate) calls: std::sync::atomic::AtomicUsize,
+    #[cfg(test)]
+    pub(crate) reserve_qualified: crate::source_outline::qualification::Reservation,
 }
 impl GuestOutline {
     pub(crate) fn new(host: Arc<Host>, extension: Arc<Extension>) -> Self {
@@ -33,6 +35,8 @@ impl GuestOutline {
             installed: extension,
             #[cfg(test)]
             calls: Default::default(),
+            #[cfg(test)]
+            reserve_qualified: crate::source_outline::qualification::reserve,
         }
     }
 }
@@ -69,6 +73,16 @@ impl Symbols for GuestOutline {
                         answer.heap.as_le_slice(&*store),
                         source,
                         &permit,
+                        {
+                            #[cfg(test)]
+                            {
+                                self.reserve_qualified
+                            }
+                            #[cfg(not(test))]
+                            {
+                                crate::source_outline::qualification::reserve
+                            }
+                        },
                     )
                     .map_err(pere_ext::wasmtime::Error::msg)
                 },

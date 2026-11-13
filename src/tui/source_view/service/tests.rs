@@ -60,3 +60,30 @@ fn trapping_guest_through_shared_dispatch_and_worker_retains_previous_publicatio
     assert!(!Arc::ptr_eq(&empty, &previous));
     assert!(empty.symbols.iter().all(|s| s.preamble));
 }
+
+#[cfg(feature = "ext")]
+#[test]
+#[ignore = "requires the source-built outline component"]
+fn qualification_reservation_refusal_retains_previous_publication() {
+    use source_outline::qualification::{reserve, Reservation};
+    // Capacity overflow deterministically exercises real try_reserve refusal,
+    // without exhausting the process allocator or introducing global fail state.
+    let refusals: [Reservation; 2] = [
+        |_, slots| reserve(usize::MAX, slots),
+        |bytes, _| reserve(bytes, usize::MAX),
+    ];
+    for refusal in refusals {
+        let (mode, guest) =
+            crate::ext::outline::tests::guest_mode_with_reservation(&JSON_MODE, refusal);
+        let (mut work, previous) = published();
+        submit(&mut work, mode, b"{\"new\":{}}");
+        let error = work.outcome().unwrap().err().unwrap();
+        assert!(error.contains("Outline allocation refused"), "{error}");
+        assert_eq!(guest.calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert!(
+            !work.published,
+            "refusal must not publish even an empty outline"
+        );
+        assert!(Arc::ptr_eq(work.ready.as_ref().unwrap(), &previous));
+    }
+}

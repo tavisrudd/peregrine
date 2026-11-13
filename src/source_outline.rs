@@ -77,10 +77,8 @@ const ELIDED: &str = "… / ";
 
 // The fixture compiles this same bounded qualifier; no guest-specific copy.
 #[path = "../crates/pere-ext/src/outline/qualify.rs"]
-mod qualification;
+pub(crate) mod qualification;
 pub(crate) use qualification::qualify;
-#[cfg(feature = "ext")]
-pub(crate) use qualification::qualify_with_separator;
 
 /// The names one outline entry is addressed by.
 #[derive(Default)]
