@@ -57,7 +57,7 @@ fn fixture_with_mode(mode: &'static MajorMode, fresh: &'static str) -> (Runtime,
         path: PathBuf::from("backend.txt"),
         fresh,
     });
-    let runtime = mode.create_runtime(&authority.path);
+    let runtime = mode.create_runtime(&authority.path, &Default::default());
     let mut resource = ResourceData::from_backend(b"Old host\n".to_vec(), None, "v1".into());
     Arc::get_mut(&mut resource).unwrap().authority = Some(authority.clone());
     runtime.initialize(&resource);

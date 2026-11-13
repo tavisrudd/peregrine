@@ -278,7 +278,7 @@ impl super::keymap::registry::Registry {
             search: None,
             column: None,
         };
-        prepare_file_mark_envelope(self.load_resource_envelope(&link, None, 120)?)
+        prepare_file_mark_envelope(self.load_resource_envelope(&link, None, 120)?, &self.modes)
     }
 }
 #[cfg(test)]
@@ -288,12 +288,14 @@ pub(super) fn file_mark_source(mark: &FileMark) -> io::Result<crate::document::P
 
 fn prepare_file_mark_envelope(
     envelope: crate::loading::Envelope,
+    catalog: &Arc<crate::mode::Catalog>,
 ) -> io::Result<crate::document::Prepared> {
     OutlineDocument::prepare_resource(
         envelope.mode,
         envelope.resource,
         &envelope.path,
         crate::document::Escapes::Dropped,
+        catalog,
     )
     .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
 }
@@ -630,7 +632,9 @@ pub(super) fn preview_mark(
         width,
         height,
         rows,
-        source.mode().create_runtime(&saved.path),
+        source
+            .mode()
+            .create_runtime(&saved.path, &Default::default()),
     )
 }
 pub(super) fn preview_mark_with_runtime(
@@ -771,7 +775,7 @@ pub(super) fn spawn_full_mark_view(
     width: usize,
     height: usize,
 ) -> super::preparation::StageSlot {
-    let runtime = source.mode().create_runtime(&path);
+    let runtime = source.mode().create_runtime(&path, &Default::default());
     spawn_full_mark_view_with_runtime(source, path, width, height, runtime)
 }
 pub(super) fn spawn_full_mark_view_with_runtime(

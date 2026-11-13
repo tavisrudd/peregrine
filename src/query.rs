@@ -1,6 +1,5 @@
 //! Read-only native queries. Modes supply structure; preparation owns evaluation.
 use crate::document::{LiteralSpan, Literals, Projection};
-use crate::mode::builtin_mode_for;
 use crate::org_node::{file_link, write_blocks, FileSpot, OrgBlock, OrgText};
 use crate::worker::WorkerPermit;
 use std::{
@@ -137,6 +136,7 @@ impl QueryIndex {
 fn evaluate(
     permit: &WorkerPermit,
     mode: &'static crate::mode::MajorMode,
+    catalog: &crate::mode::Catalog,
     document: Projection<'_>,
     host: Arc<Source>,
 ) -> Result<(Projection<'static>, QueryIndex), String> {
@@ -227,7 +227,8 @@ fn evaluate(
                 let spec = Spec::parse(&block.header)?;
                 let containing = containing(permit, &containing_source, &spec, mode)?;
                 let expr = spec.expr.bind(&containing.fields)?;
-                let records = records(permit, &containing_source, &spec, &mut cache, mode)?;
+                let records =
+                    records(permit, &containing_source, &spec, &mut cache, mode, catalog)?;
                 let mut selected = Vec::new();
                 for record in records.iter() {
                     permit.check()?;
@@ -240,7 +241,7 @@ fn evaluate(
                 selected.truncate(spec.limit);
                 let projection = if spec.format == "include" {
                     let (projection, origins) =
-                        include::present(permit, &host, block, &selected, total)?;
+                        include::present(permit, &host, block, &selected, total, catalog)?;
                     included_runs = origins;
                     projection
                 } else {
@@ -412,6 +413,7 @@ fn records(
     spec: &Spec,
     cache: &mut QueryIndex,
     mode: &'static crate::mode::MajorMode,
+    catalog: &crate::mode::Catalog,
 ) -> Result<Arc<Vec<Entry>>, String> {
     let origin = host.path.clone();
     let root = match spec.scope.as_str() {
@@ -453,7 +455,7 @@ fn records(
         let member_mode = if canonical == host.path {
             mode
         } else {
-            builtin_mode_for(&canonical)
+            catalog.mode_for(&canonical)
         };
         let Some(capability) = member_mode.query_entries() else {
             continue;

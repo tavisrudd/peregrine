@@ -24,6 +24,7 @@ fn exercise_document_startup(path: &std::path::Path, text: &str) {
         path,
         crate::document::Escapes::Dropped,
         true,
+        &Default::default(),
     )
     .unwrap();
     let _view = super::super::App::from_document_with_runtime(

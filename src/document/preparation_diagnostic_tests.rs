@@ -3,7 +3,7 @@ use super::*;
 fn watched_content_keeps_provider_origin_requirements() {
     let path = Path::new("provider-update-origins.org");
     let mode = &crate::mode::runtime::test_provider::DERIVED;
-    let runtime = mode.create_runtime(path);
+    let runtime = mode.create_runtime(path, &Default::default());
     let resource = crate::resource::ResourceData::new(b"* Host\n".to_vec(), None);
     let mut content = crate::mode::runtime::Content {
         resource,
@@ -50,7 +50,8 @@ fn canonical_content_diagnostics_survive_sections_and_report_once() {
         &crate::mode::ORG_MODE,
         &content,
         Path::new("/immutable/diagnostics.org"),
-        &crate::mode::ORG_MODE.create_runtime(Path::new("/immutable/diagnostics.org")),
+        &crate::mode::ORG_MODE
+            .create_runtime(Path::new("/immutable/diagnostics.org"), &Default::default()),
     )
     .unwrap();
     let section = document.section(0..6);

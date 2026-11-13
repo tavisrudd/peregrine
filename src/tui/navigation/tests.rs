@@ -4608,6 +4608,7 @@ fn returns_keep_the_revision_of_a_historical_file() {
         resource,
         &files.a,
         crate::document::Escapes::Dropped,
+        &Default::default(),
     )
     .unwrap();
     let document = DocumentBuffer::new(
@@ -6343,6 +6344,7 @@ fn provider_history_returns_to_resource_authority_instead_of_physical_origin() {
         resource.clone(),
         &address,
         crate::document::Escapes::Dropped,
+        &Default::default(),
     )
     .unwrap();
     let app = App::from_prepared(&prepared, &address, WIDTH, HEIGHT);

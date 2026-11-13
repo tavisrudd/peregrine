@@ -407,7 +407,7 @@ fn explicit_origin_gaps_keep_buffer_history_but_reject_physical_resolution() {
         &crate::mode::ORG_MODE,
         &content,
         path,
-        &crate::mode::ORG_MODE.create_runtime(path),
+        &crate::mode::ORG_MODE.create_runtime(path, &Default::default()),
     )
     .unwrap();
     let mut app = App::from_document(&document, path, 100, 30);

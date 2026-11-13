@@ -282,7 +282,8 @@ impl Queries {
                     let host = Arc::new(Source { path, resource });
                     let projection =
                         mode.prepare_with(source_text(&host), Some(&host.path), Escapes::Dropped);
-                    let (projection, index) = evaluate(permit, mode, projection, host.clone())?;
+                    let (projection, index) =
+                        evaluate(permit, mode, context.catalog(), projection, host.clone())?;
                     if let Some(error) = index.errors.first() {
                         return Err(error.clone());
                     }
@@ -350,7 +351,8 @@ impl Queries {
                     let host = cache.host.clone();
                     let projection =
                         mode.prepare_with(source_text(&host), Some(&host.path), cache.escapes);
-                    let (projection, index) = evaluate(permit, mode, projection, host.clone())?;
+                    let (projection, index) =
+                        evaluate(permit, mode, context.catalog(), projection, host.clone())?;
                     if let Some(error) = index.errors.first() {
                         return Err(error.clone());
                     }
@@ -445,7 +447,13 @@ impl Provider for Queries {
             resource: resource.clone(),
         });
         let projection = self.mode.prepare_with(source, Some(&path), escapes);
-        let (projection, cache) = evaluate(permit, self.mode, projection, host.clone())?;
+        let (projection, cache) = evaluate(
+            permit,
+            self.mode,
+            self.context.catalog(),
+            projection,
+            host.clone(),
+        )?;
         permit.check()?;
         let diagnostics = cache.errors.clone().into();
         self.admit_cache(ticket, cache, host, escapes, permit)?;

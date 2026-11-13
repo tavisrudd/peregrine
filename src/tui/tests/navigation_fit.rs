@@ -596,6 +596,7 @@ fn pending_reload_ignores_passive_pointer_and_cancels_intentional_input() {
         resource.clone(),
         path,
         crate::document::Escapes::Dropped,
+        &Default::default(),
     )
     .unwrap();
     let mut output = presenter::UiOutput::stdout();

@@ -2859,6 +2859,7 @@ fn start_document_preview_bounds_rows_and_matches_full_prefix() {
             crate::resource::ResourceData::from_file(text.as_bytes().to_vec(), None, &path),
             &path,
             crate::document::Escapes::Dropped,
+            &Default::default(),
         ).unwrap();
         for width in [100, 54] {
             let full = App::from_prepared(&prepared, &path, width, 20);

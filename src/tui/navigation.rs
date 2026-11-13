@@ -2144,7 +2144,12 @@ impl Navigation {
             self.mode_runtime_owner().suspend_runtime();
         }
         let transient = self.shows_transient();
-        let placeholder = App::placeholder(&self.current_path, self.app.width, self.app.height);
+        let placeholder = App::placeholder(
+            &self.current_path,
+            self.app.width,
+            self.app.height,
+            &self.registry.modes,
+        );
         let mut app = std::mem::replace(&mut self.app, placeholder);
         let source = self.switched_source.take();
         let stage_rx = self.stage_rx.take();
@@ -2246,8 +2251,14 @@ impl Navigation {
                 "installed resource matches its registered identity or spelling"
             );
         }
-        let placeholder = matches!(payload, Buffer::Source(_))
-            .then(|| App::placeholder(&key.0, self.app.width, self.app.height));
+        let placeholder = matches!(payload, Buffer::Source(_)).then(|| {
+            App::placeholder(
+                &key.0,
+                self.app.width,
+                self.app.height,
+                &self.registry.modes,
+            )
+        });
         match payload {
             Buffer::Document(document) => {
                 self.app = document.app;
@@ -2650,6 +2661,7 @@ impl Navigation {
                 resource,
                 &link.path,
                 crate::document::Escapes::Dropped,
+                &context.modes,
             )?;
             permit.check()?;
             let mut app = App::from_prepared(&prepared, &link.path, width, height);
@@ -3077,7 +3089,7 @@ impl Navigation {
             }
         };
         self.generated_at.insert(path.to_owned(), version);
-        let mut app = App::from_document(&contents, path, width, height);
+        let mut app = App::from_document_in(&contents, path, width, height, &self.registry.modes);
         if !mark.is_some_and(|mark| land_on_mark(&mut app, mark)) && generator.opens_at_end() {
             app.set_point_row(app.content_range().1.saturating_sub(1));
             app.keep_point_visible();
@@ -3607,7 +3619,8 @@ impl Navigation {
         if !self.has_kill_replacement() {
             // The caller restores the terminal and exits. Keep all payloads
             // unreachable without running their destructors on the exit path.
-            let placeholder = App::placeholder(&self.current_path, width, height);
+            let placeholder =
+                App::placeholder(&self.current_path, width, height, &self.registry.modes);
             let mut empty = Self::new_initial(
                 self.registry.clone(),
                 placeholder,
@@ -3935,17 +3948,18 @@ impl Navigation {
                         Some(envelope),
                     )))
                 } else {
+                    let context = self.registry.clone();
                     Ok(Finished::Next(OpenJob::spawn_file(
                         link,
                         "Resource source",
                         move |permit, link| {
-                            let mut view = SourceView::from_resource(
+                            let mut view = SourceView::from_resource_in(
                                 &link,
                                 envelope.mode,
-                                width,
-                                height,
+                                (width, height),
                                 None,
                                 envelope.resource,
+                                &context.modes,
                             )
                             .map_err(|error| error.to_string())?;
                             view.wait_for_first_viewport(permit)?;
@@ -4252,7 +4266,13 @@ impl PreviewedBuffer {
                 }
             }
             Buffer::Source(view) => {
-                let app = App::placeholder(&rest.key.0, view.panel_geometry().0, view.height);
+                let app = App::placeholder(
+                    &rest.key.0,
+                    view.panel_geometry().0,
+                    view.height,
+                    // The source buffer's own session catalog.
+                    view.buffer.runtime.catalog(),
+                );
                 DisplayedParts {
                     identity,
                     app,
@@ -4536,9 +4556,15 @@ impl super::keymap::registry::Registry {
                 }
             }
             let loaded = envelope.take().expect("loaded source envelope");
-            let mut view =
-                SourceView::from_resource(&link, mode, width, height, picker, loaded.resource)
-                    .map_err(|error| error.to_string())?;
+            let mut view = SourceView::from_resource_in(
+                &link,
+                mode,
+                (width, height),
+                picker,
+                loaded.resource,
+                &self.modes,
+            )
+            .map_err(|error| error.to_string())?;
             if let Landing::Mark(mark) = &landing {
                 super::buffer::LandOnMark::land_on_mark(&mut view, mark);
             }
@@ -4549,7 +4575,7 @@ impl super::keymap::registry::Registry {
         let contents = match &target.text {
             // A generated buffer's text is already its mode's projection.
             Some(text) => crate::document::Prepared {
-                runtime: mode.create_runtime(path),
+                runtime: mode.create_runtime(path, &self.modes),
                 document: OutlineDocument::from_generated(mode, (**text).clone())?,
             },
             None => {
@@ -4560,6 +4586,7 @@ impl super::keymap::registry::Registry {
                     loaded.resource,
                     path,
                     crate::document::Escapes::Dropped,
+                    &self.modes,
                 )
                 .map_err(|error| error.to_string())?
             }
@@ -4803,7 +4830,7 @@ fn prepare_document(
         if !reusable {
             return prepare_document(permit, context, link, id, DocumentFrom::Disk, width, height);
         }
-        match land_buried(&mut document, &link, wanted, &pulse) {
+        match land_buried(&mut document, &link, wanted, &pulse, &context.modes) {
             Ok(true) => {
                 return Ok(Opened::Document(Box::new(OpenedDocument {
                     key,
@@ -4829,12 +4856,13 @@ fn prepare_document(
                 resource,
                 &link.path,
                 crate::document::Escapes::Dropped,
+                &context.modes,
             )?,
             Some(target),
         ),
         None => match loaded.map_or_else(
             || context.load_document_goal(&link, wanted),
-            |envelope| document_goal_from_envelope(&link, wanted, envelope),
+            |envelope| document_goal_from_envelope(&link, wanted, envelope, &context.modes),
         ) {
             Ok(loaded) => loaded,
             Err(error) => return Ok(failed(error, None)),
@@ -4864,6 +4892,7 @@ fn land_buried(
     link: &FileLink,
     id: Option<&str>,
     pulse: &str,
+    catalog: &Arc<crate::mode::Catalog>,
 ) -> io::Result<bool> {
     let DocumentBuffer {
         app,
@@ -4887,8 +4916,18 @@ fn land_buried(
             match source {
                 Some(source) => link_target(link, raw, source)?,
                 None => {
-                    let source =
-                        OutlineDocument::from_source(app.buffer.major_mode(), raw, &link.path);
+                    let source = OutlineDocument::from_resource_with(
+                        app.buffer.major_mode(),
+                        crate::resource::ResourceData::from_file(
+                            raw.as_bytes().to_vec(),
+                            None,
+                            &link.path,
+                        ),
+                        &link.path,
+                        crate::document::Escapes::Dropped,
+                        catalog,
+                    )
+                    .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
                     link_target(link, raw, &source)?
                 }
             }
@@ -4906,7 +4945,12 @@ impl super::keymap::registry::Registry {
         link: &FileLink,
         id: Option<&str>,
     ) -> io::Result<(crate::document::Prepared, Option<InitialTarget>)> {
-        document_goal_from_envelope(link, id, self.load_resource_envelope(link, None, 120)?)
+        document_goal_from_envelope(
+            link,
+            id,
+            self.load_resource_envelope(link, None, 120)?,
+            &self.modes,
+        )
     }
 }
 #[cfg(test)]
@@ -4921,6 +4965,7 @@ fn document_goal_from_envelope(
     link: &FileLink,
     id: Option<&str>,
     envelope: crate::loading::Envelope,
+    catalog: &Arc<crate::mode::Catalog>,
 ) -> io::Result<(crate::document::Prepared, Option<InitialTarget>)> {
     let resource = envelope.resource;
     let source = OutlineDocument::prepare_resource(
@@ -4928,6 +4973,7 @@ fn document_goal_from_envelope(
         resource.clone(),
         &link.path,
         crate::document::Escapes::Dropped,
+        catalog,
     )
     .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
     let raw = resource

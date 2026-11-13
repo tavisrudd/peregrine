@@ -95,11 +95,12 @@ impl TargetPreparation for Preparation {
             content.projection.actions.provider = Some(self.0.provider.clone());
         }
         let document = crate::mode::inspection_document(content.projection)?;
-        let mut app = App::from_document(
+        let mut app = App::from_document_in(
             &document,
             std::path::Path::new(&content.label),
             request.width,
             request.height,
+            &request.registry.modes,
         );
         let mut related = self.0.provider.related_actions(self.0.id, permit)?;
         related.sort_unstable_by_key(|action| action.0);

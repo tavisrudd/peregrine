@@ -910,7 +910,9 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
             diagnostic!("pere: {problem}");
         }
     }
-    let initial_catalog = mode::Catalog::default();
+    // The CLI startup catalog: the session's own catalog does not exist yet,
+    // so runtimes prepared here keep this one (recorded limit, C1207).
+    let initial_catalog = std::sync::Arc::new(mode::Catalog::default());
     let resolved = if input_file == Path::new("-") {
         read_stdin_buffer(
             &initial_catalog,
@@ -970,9 +972,10 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
     let preferred = crate::paths::is_stdin_buffer(&file).then(|| initial_catalog.mode_for(&file));
     let load = {
         let _context = early_startup.as_ref().map(tui::EarlyStartup::enter);
+        let catalog = initial_catalog.clone();
         crate::worker::WorkerJob::spawn("Initial resource", move |permit| {
             let _stage = crate::event_trace::startup_stage("initial resource load");
-            initial_catalog
+            catalog
                 .load(
                     &load_path,
                     None,
@@ -1020,6 +1023,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
                     escape_time: args.escape_time,
                     early: early_startup,
                     full_usage: startup_full_usage,
+                    catalog: &initial_catalog,
                 },
             ) {
                 diagnostic!("pere: {error}");
@@ -1029,7 +1033,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
         }
         let resource = envelope.resource;
         let file = envelope.path;
-        let runtime = envelope.mode.create_runtime(&file);
+        let runtime = envelope.mode.create_runtime(&file, &initial_catalog);
         let diagnostics = runtime
             .prepare_literal(&resource, document::Escapes::Dropped)
             .unwrap_or_else(|error| {
@@ -1141,6 +1145,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
         .is_some_and(tui::EarlyStartup::full_usage);
     let preparation = {
         let _context = early_startup.as_ref().map(tui::EarlyStartup::enter);
+        let catalog = initial_catalog.clone();
         crate::worker::WorkerJob::spawn("Initial document", move |permit| {
             let _stage = tui::document_preparation_stage(full_usage);
             let prepared = document::OutlineDocument::prepare_resource_with_structure(
@@ -1149,6 +1154,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
                 &envelope.path,
                 escapes,
                 prepare_structure,
+                &catalog,
             )?;
             let source_location = source_coordinates
                 .map(|(line, column)| {
@@ -1240,6 +1246,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
                 escape_time: args.escape_time,
                 early: early_startup,
                 full_usage: startup_full_usage,
+                catalog: &initial_catalog,
             },
         ) {
             // The viewer never showed the warning, so it goes to stderr.

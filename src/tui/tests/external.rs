@@ -116,6 +116,7 @@ fn a_stdin_buffer_resolves_relative_links_against_its_directory() {
         orphan_resource,
         &unrelated.0,
         crate::document::Escapes::Dropped,
+        &Default::default(),
     )
     .unwrap();
     let orphan_app = crate::tui::App::from_prepared(&orphan, &unrelated.0, 80, 24);

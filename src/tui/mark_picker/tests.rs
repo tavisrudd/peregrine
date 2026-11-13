@@ -194,8 +194,8 @@ fn file_mark_preview_retains_the_loaded_resource_snapshot() {
         let envelope = super::super::load_resource_envelope(&link, None, 120)
             .map_err(|error| error.to_string())?;
         let captured = std::sync::Arc::clone(&envelope.resource);
-        let prepared =
-            super::prepare_file_mark_envelope(envelope).map_err(|error| error.to_string())?;
+        let prepared = super::prepare_file_mark_envelope(envelope, &Default::default())
+            .map_err(|error| error.to_string())?;
         Ok((prepared, captured))
     })
     .wait_result()

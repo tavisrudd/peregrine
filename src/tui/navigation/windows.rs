@@ -576,7 +576,12 @@ impl Navigation {
         if let Some(view) = self.source_view.take() {
             return Buffer::Source(Box::new(view));
         }
-        let placeholder = App::placeholder(&self.current_path, self.app.width, self.app.height);
+        let placeholder = App::placeholder(
+            &self.current_path,
+            self.app.width,
+            self.app.height,
+            &self.registry.modes,
+        );
         Buffer::Document(Box::new(DocumentBuffer {
             theme_stage_generation: (self.stage_rx.is_some()
                 && self.app.theme_generation != super::super::faces::generation())
@@ -601,7 +606,12 @@ impl Navigation {
                 self.source_view = None;
             }
             Buffer::Source(view) => {
-                self.app = App::placeholder(&self.current_path, self.app.width, self.app.height);
+                self.app = App::placeholder(
+                    &self.current_path,
+                    self.app.width,
+                    self.app.height,
+                    &self.registry.modes,
+                );
                 self.switched_source = None;
                 self.stage_rx = None;
                 self.partial_zoom = false;

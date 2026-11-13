@@ -377,8 +377,9 @@ impl OpenJob {
             if envelope.mode.document().is_some() {
                 return Ok(Opened::resolved(link, envelope));
             }
-            let mut view = SourceView::from_envelope(&link, envelope, width, height)
-                .map_err(|error| error.to_string())?;
+            let mut view =
+                SourceView::from_envelope(&link, envelope, width, height, &context.modes)
+                    .map_err(|error| error.to_string())?;
             view.wait_for_first_viewport(permit)?;
             Ok(Opened::source(view))
         })
@@ -461,9 +462,14 @@ impl super::keymap::registry::Registry {
             let resource =
                 resource.filter(|(data, _)| captured_resource_is_usable(&link, data, permit));
             let mut view = match resource {
-                Some((resource, _)) => {
-                    SourceView::from_resource(&link, mode, width, height, None, resource)
-                }
+                Some((resource, _)) => SourceView::from_resource_in(
+                    &link,
+                    mode,
+                    (width, height),
+                    None,
+                    resource,
+                    &context.modes,
+                ),
                 None => context.open_source_in_mode(&link, mode, width, height),
             }
             .map_err(|error| error.to_string())?;
@@ -600,23 +606,41 @@ pub(super) fn prepare_initial_source(
     width: usize,
     height: usize,
 ) -> WorkerJob<SourceView> {
-    prepare_initial_source_with_input(link, None, zoom, source_location, width, height)
+    prepare_initial_source_with_input(
+        link,
+        None,
+        Default::default(),
+        zoom,
+        source_location,
+        width,
+        height,
+    )
 }
 
 pub(super) fn prepare_initial_source_from_envelope(
     link: FileLink,
     envelope: crate::loading::Envelope,
+    catalog: Arc<crate::mode::Catalog>,
     zoom: Option<crate::navigation_target::JumpTarget>,
     source_location: Option<(usize, usize)>,
     width: usize,
     height: usize,
 ) -> WorkerJob<SourceView> {
-    prepare_initial_source_with_input(link, Some(envelope), zoom, source_location, width, height)
+    prepare_initial_source_with_input(
+        link,
+        Some(envelope),
+        catalog,
+        zoom,
+        source_location,
+        width,
+        height,
+    )
 }
 
 fn prepare_initial_source_with_input(
     link: FileLink,
     envelope: Option<crate::loading::Envelope>,
+    catalog: Arc<crate::mode::Catalog>,
     zoom: Option<crate::navigation_target::JumpTarget>,
     source_location: Option<(usize, usize)>,
     width: usize,
@@ -624,7 +648,7 @@ fn prepare_initial_source_with_input(
 ) -> WorkerJob<SourceView> {
     WorkerJob::spawn_waking("Source open", move |permit| {
         let mut view = match envelope {
-            Some(envelope) => SourceView::from_envelope(&link, envelope, width, height),
+            Some(envelope) => SourceView::from_envelope(&link, envelope, width, height, &catalog),
             None => {
                 #[cfg(test)]
                 {

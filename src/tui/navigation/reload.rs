@@ -348,7 +348,9 @@ impl Navigation {
             let mode_runtime = if let Some(update) = &update {
                 update.replacement_runtime().unwrap_or(mode_runtime)
             } else {
-                mode.create_runtime(&link.path)
+                // A fresh interpretation keeps the session catalog of the
+                // runtime it replaces.
+                mode.create_runtime(&link.path, mode_runtime.catalog())
             };
             let (primary, peers) = if mode.document().is_some() {
                 let contents = if let Some(update) = &update {

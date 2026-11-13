@@ -477,16 +477,50 @@ pub(in crate::tui) fn registered_mode_keymap() -> (Keymap, Command, &'static Maj
 pub(in crate::tui) fn registered_mode_keymap_for(
     parent: &'static MajorMode,
 ) -> (Keymap, Command, &'static MajorMode) {
+    registered_mode_keymap_with(DerivedMode::of(parent))
+}
+
+/// One derived-mode registration for the shared fixture: its parent, its
+/// file rules and the descriptor slots it sets itself (an icon, a special
+/// buffer, an xref family).
+#[derive(Clone, Copy)]
+pub(crate) struct DerivedMode {
+    pub parent: &'static MajorMode,
+    pub rules: &'static [crate::mode::Pattern<'static>],
+    pub adjust: fn(&mut MajorMode),
+}
+
+impl DerivedMode {
+    /// The parent's interpretation for the `.derived` suffix.
+    pub(crate) const fn of(parent: &'static MajorMode) -> Self {
+        fn unchanged(_: &mut MajorMode) {}
+        Self {
+            parent,
+            rules: &[crate::mode::Pattern::Extension("derived")],
+            adjust: unchanged,
+        }
+    }
+}
+
+pub(in crate::tui) fn registered_mode_keymap_with(
+    derived: DerivedMode,
+) -> (Keymap, Command, &'static MajorMode) {
     let (mut keymap, command) = registered_keymap(spec("hello"));
     let owner = keymap.claim_namespace("derived").unwrap();
-    let mut mode = mode_spec(
-        parent.name.local,
-        parent,
-        &[crate::mode::Pattern::Extension("derived")],
-    );
+    let mut mode = mode_spec(derived.parent.name.local, derived.parent, derived.rules);
     mode.descriptor.keys = Box::leak(vec![("C-c h", command)].into_boxed_slice());
+    (derived.adjust)(&mut mode.descriptor);
     let mode = keymap.register_mode(&owner, mode).unwrap();
     (keymap, command, mode)
+}
+
+/// The session catalog of [`registered_mode_keymap_with`], for owners
+/// outside the viewer that receive only the catalog.
+pub(crate) fn registered_catalog(
+    derived: DerivedMode,
+) -> (std::sync::Arc<crate::mode::Catalog>, &'static MajorMode) {
+    let (keymap, _, mode) = registered_mode_keymap_with(derived);
+    (keymap.registry().modes.clone(), mode)
 }
 
 #[test]

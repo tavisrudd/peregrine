@@ -279,6 +279,8 @@ pub(crate) struct FileStartup<'a> {
     pub escape_time: Option<u64>,
     pub early: Option<EarlyStartup>,
     pub full_usage: Option<bool>,
+    /// The CLI startup catalog that selected the initial resource's mode.
+    pub catalog: &'a std::sync::Arc<crate::mode::Catalog>,
 }
 
 pub(crate) fn run(
@@ -613,6 +615,7 @@ pub(crate) fn run_source(
         async_open::prepare_initial_source_from_envelope(
             link,
             envelope,
+            options.catalog.clone(),
             zoom_target,
             source_location,
             width as usize,
@@ -838,9 +841,10 @@ pub(super) fn initialize<'a>(
         stage_ends(source)
     };
     let first = stages[0];
+    let keymap = Keymap::document_defaults();
     let mode_runtime = initial_mode_runtime
         .clone()
-        .unwrap_or_else(|| source.mode().create_runtime(path));
+        .unwrap_or_else(|| source.mode().create_runtime(path, &keymap.registry().modes));
     let mut app = if zoom || fast_section.is_some() {
         let target = target
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "--zoom needs --jump"))?;
@@ -957,7 +961,6 @@ pub(super) fn initialize<'a>(
     );
     // What the window shows, its history and mark ring, and the buffers it
     // has left. Every file switch goes through `Navigation::switch_buffer`.
-    let keymap = Keymap::document_defaults();
     let mut nav = Navigation::new_initial(
         keymap.registry().clone(),
         app,

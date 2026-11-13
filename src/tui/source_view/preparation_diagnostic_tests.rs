@@ -18,7 +18,7 @@ fn literal_preparation_diagnostics_belong_to_shared_source_interpretation() {
         &crate::mode::RUST_MODE,
         (100, 30),
         resource,
-        crate::mode::RUST_MODE.create_runtime(&path),
+        crate::mode::RUST_MODE.create_runtime(&path, &Default::default()),
         diagnostics.clone(),
     )
     .unwrap();

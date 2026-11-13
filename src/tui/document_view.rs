@@ -241,18 +241,30 @@ pub(super) struct App {
 }
 
 impl App {
+    /// Test construction under an empty session catalog.
+    #[cfg(test)]
     pub(super) fn from_document(
         source: &OutlineDocument,
         path: &Path,
         width: usize,
         height: usize,
     ) -> Self {
+        Self::from_document_in(source, path, width, height, &Default::default())
+    }
+    /// `catalog` is the session catalog the new runtime keeps.
+    pub(super) fn from_document_in(
+        source: &OutlineDocument,
+        path: &Path,
+        width: usize,
+        height: usize,
+        catalog: &Arc<crate::mode::Catalog>,
+    ) -> Self {
         Self::from_document_with_runtime(
             source,
             path,
             width,
             height,
-            source.mode().create_runtime(path),
+            source.mode().create_runtime(path, catalog),
         )
     }
     pub(in crate::tui) fn from_document_with_runtime(
@@ -318,6 +330,7 @@ impl App {
             crate::resource::ResourceData::from_file(source.as_bytes().to_vec(), None, path),
             path,
             crate::document::Escapes::Dropped,
+            &Default::default(),
         )
         .expect("static document preparation");
         Self::from_prepared(&prepared, path, width, height).with_test_session()
@@ -336,13 +349,18 @@ impl App {
     ) -> Self {
         Self::from_document(document, path, width, height).with_test_session()
     }
-    pub(super) fn placeholder(path: &Path, width: usize, height: usize) -> Self {
+    pub(super) fn placeholder(
+        path: &Path,
+        width: usize,
+        height: usize,
+        catalog: &Arc<crate::mode::Catalog>,
+    ) -> Self {
         let document = OutlineDocument::from_projection(
             crate::mode::placeholder_mode(),
             crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
         )
         .expect("empty projection has no source mappings");
-        Self::from_document(&document, path, width, height)
+        Self::from_document_in(&document, path, width, height, catalog)
     }
 
     /// Show this window's view of a disk file under `visit`, the raw spelling
@@ -400,7 +418,7 @@ impl App {
                 crate::document::Projection::plain(source.into()),
             )
             .expect("valid test projection"),
-            major_mode.create_runtime(path),
+            major_mode.create_runtime(path, &Default::default()),
             path,
             width,
             height,

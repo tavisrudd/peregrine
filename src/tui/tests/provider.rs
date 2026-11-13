@@ -45,6 +45,7 @@ fn mode_provider_idle_harness() {
         resource.clone(),
         path,
         crate::document::Escapes::Dropped,
+        &Default::default(),
     )
     .unwrap();
     let text = "* Delivered while idle\nNo key was needed to publish this update.\n";
@@ -74,6 +75,7 @@ fn mode_provider_idle_harness() {
             escape_time: None,
             early: None,
             full_usage: None,
+            catalog: &Default::default(),
         },
     )
     .unwrap();

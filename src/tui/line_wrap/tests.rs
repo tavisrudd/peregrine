@@ -37,7 +37,12 @@ fn commands_share_the_buffer_override_and_preserve_it_through_reload() {
         b"alpha beta gamma delta epsilon zeta eta theta iota kappa\n",
     )]);
     let path = scratch.path().join("wide.txt");
-    let mut nav = Navigation::new(App::placeholder(&path, 30, 12), None, false, path.clone());
+    let mut nav = Navigation::new(
+        App::placeholder(&path, 30, 12, &Default::default()),
+        None,
+        false,
+        path.clone(),
+    );
     nav.source_layout = Defaults { style: Style::Off };
     let link = FileLink {
         path: path.clone(),

@@ -153,6 +153,9 @@ struct Applicability {
     activation: AtomicU64,
     latest: AtomicU64,
     acknowledged: AtomicU64,
+    /// The session catalog the runtime was created under; providers select
+    /// other files' modes through it, and replacements inherit it.
+    catalog: Arc<super::Catalog>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Ticket {
@@ -167,11 +170,19 @@ impl Ticket {
 impl Context {
     #[cfg(test)]
     pub(crate) fn for_test() -> Self {
+        Self::for_test_with(Arc::default())
+    }
+    #[cfg(test)]
+    pub(crate) fn for_test_with(catalog: Arc<super::Catalog>) -> Self {
         Self(Arc::new(Applicability {
             activation: AtomicU64::new(0),
             latest: AtomicU64::new(0),
             acknowledged: AtomicU64::new(0),
+            catalog,
         }))
+    }
+    pub(crate) fn catalog(&self) -> &Arc<super::Catalog> {
+        &self.0.catalog
     }
     pub(crate) fn request(&self) -> Ticket {
         Ticket {
@@ -235,11 +246,13 @@ impl Runtime {
         mode: &'static MajorMode,
         path: &Path,
         capability: Option<&'static dyn Preparation>,
+        catalog: &Arc<super::Catalog>,
     ) -> Self {
         let context = Context(Arc::new(Applicability {
             activation: AtomicU64::new(0),
             latest: AtomicU64::new(0),
             acknowledged: AtomicU64::new(0),
+            catalog: catalog.clone(),
         }));
         let provider = capability.map(|factory| factory.create(mode, path, context.clone()));
         Self(Arc::new(Owner {
@@ -253,6 +266,10 @@ impl Runtime {
             path: path.to_owned(),
         }))
     }
+    /// The session catalog this runtime was created under.
+    pub(crate) fn catalog(&self) -> &Arc<super::Catalog> {
+        self.0.context.catalog()
+    }
     pub(crate) fn initialize(&self, resource: &Arc<ResourceData>) {
         if self.0.input.set(()).is_ok() {
             if let Some(authority) = &resource.authority {
@@ -262,6 +279,7 @@ impl Runtime {
                         activation: AtomicU64::new(0),
                         latest: AtomicU64::new(0),
                         acknowledged: AtomicU64::new(0),
+                        catalog: self.0.context.catalog().clone(),
                     })),
                     cancel_pending: AtomicBool::new(false),
                     work: Mutex::new(Backend {
@@ -448,6 +466,7 @@ impl Runtime {
                     let ticket = owner.context.request();
                     let mode = self.0.mode;
                     let path = self.0.path.clone();
+                    let catalog = owner.context.catalog().clone();
                     backend.job = Some((
                         ticket,
                         crate::worker::WorkerJob::spawn_waking("Resource change", move |permit| {
@@ -455,7 +474,7 @@ impl Runtime {
                                 .read(permit, true)
                                 .map_err(|error| error.to_string())?;
                             permit.check()?;
-                            let runtime = mode.create_runtime(&path);
+                            let runtime = mode.create_runtime(&path, &catalog);
                             let prepared = runtime.prepare(
                                 resource.text().map_err(|error| error.to_string())?,
                                 &resource,

@@ -448,12 +448,15 @@ impl OutlineDocument {
         Arc::ptr_eq(&self.prepared, &other.prepared)
     }
 
+    /// Test preparation under an empty session catalog.
+    #[cfg(test)]
     pub(crate) fn from_source(mode: &'static MajorMode, source: &str, path: &Path) -> Self {
         Self::from_source_with(mode, source, path, Escapes::Dropped)
     }
 
     /// [`Self::from_source`] with `escapes` deciding what a Markdown
     /// backslash escape leaves in the text.
+    #[cfg(test)]
     pub(crate) fn from_source_with(
         mode: &'static MajorMode,
         source: &str,
@@ -462,16 +465,20 @@ impl OutlineDocument {
     ) -> Self {
         let resource =
             crate::resource::ResourceData::from_file(source.as_bytes().to_vec(), None, path);
-        Self::from_resource_with(mode, resource, path, escapes).expect("source is valid UTF-8")
+        Self::from_resource_with(mode, resource, path, escapes, &Default::default())
+            .expect("source is valid UTF-8")
     }
 
+    /// `catalog` is the session catalog the new runtime keeps for its
+    /// providers' own mode selection.
     pub(crate) fn prepare_resource(
         mode: &'static MajorMode,
         resource: Arc<crate::resource::ResourceData>,
         path: &Path,
         escapes: Escapes,
+        catalog: &Arc<crate::mode::Catalog>,
     ) -> Result<Prepared, String> {
-        Self::prepare_resource_with_structure(mode, resource, path, escapes, true)
+        Self::prepare_resource_with_structure(mode, resource, path, escapes, true, catalog)
     }
 
     /// Interactive and tree consumers need canonical structure before
@@ -482,8 +489,9 @@ impl OutlineDocument {
         path: &Path,
         escapes: Escapes,
         structure: bool,
+        catalog: &Arc<crate::mode::Catalog>,
     ) -> Result<Prepared, String> {
-        let runtime = mode.create_runtime(path);
+        let runtime = mode.create_runtime(path, catalog);
         let document = Self::from_runtime_with_structure(
             mode,
             resource,
@@ -501,7 +509,7 @@ impl OutlineDocument {
         resource: Arc<crate::resource::ResourceData>,
         path: &Path,
     ) -> Result<Self, String> {
-        Self::from_resource_with(mode, resource, path, Escapes::Dropped)
+        Self::from_resource_with(mode, resource, path, Escapes::Dropped, &Default::default())
     }
 
     pub(crate) fn from_resource_with(
@@ -509,8 +517,10 @@ impl OutlineDocument {
         resource: Arc<crate::resource::ResourceData>,
         path: &Path,
         escapes: Escapes,
+        catalog: &Arc<crate::mode::Catalog>,
     ) -> Result<Self, String> {
-        Self::from_runtime(mode, resource, path, mode.create_runtime(path), escapes)
+        let runtime = mode.create_runtime(path, catalog);
+        Self::from_runtime(mode, resource, path, runtime, escapes)
     }
 
     pub(crate) fn from_runtime(

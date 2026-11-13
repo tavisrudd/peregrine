@@ -3542,7 +3542,7 @@ fn a_preview_shown_in_the_second_window_names_that_window() {
     let size = session.frame.display.requested;
     let view = SourceView::open(&link, size.width, size.height).unwrap();
     assert_eq!(view.window_id, window::WindowId::FIRST);
-    let placeholder = App::placeholder(&link.path, size.width, size.height);
+    let placeholder = App::placeholder(&link.path, size.width, size.height, &Default::default());
     let (origin, _, _) = session
         .navigation
         .replace_window(placeholder, Some(view), None);

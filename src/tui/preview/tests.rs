@@ -1089,7 +1089,8 @@ fn suspended_preview_revokes_and_restores_mode_provider_lifecycle() {
     let selected = target("mode-provider-resume");
     preview.select(selected.clone(), 80, 20);
     settle(&mut preview);
-    let runtime = crate::mode::runtime::test_provider::MODE.create_runtime(&selected.key.0);
+    let runtime = crate::mode::runtime::test_provider::MODE
+        .create_runtime(&selected.key.0, &Default::default());
     let fixture = crate::mode::runtime::test_provider::fixture(&selected.key.0);
     let Placement::Auxiliary {
         shown: Some(shown), ..

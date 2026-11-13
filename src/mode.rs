@@ -175,13 +175,17 @@ impl MajorMode {
     /// A special buffer gets no preparation: its text is generated with its own
     /// face spans, literal rows and actions, which a re-parse of that text
     /// cannot reproduce, so no mode update may ever replace it.
-    pub(crate) fn create_runtime(&'static self, path: &Path) -> runtime::Runtime {
+    pub(crate) fn create_runtime(
+        &'static self,
+        path: &Path,
+        catalog: &std::sync::Arc<Catalog>,
+    ) -> runtime::Runtime {
         let preparation = if self.special().is_some() {
             None
         } else {
             self.lineage().find_map(|mode| mode.preparation)
         };
-        runtime::Runtime::new(self, path, preparation)
+        runtime::Runtime::new(self, path, preparation, catalog)
     }
 
     pub(crate) fn entries(

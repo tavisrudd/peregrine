@@ -139,7 +139,7 @@ pub(crate) static DERIVED: MajorMode = MajorMode {
 #[test]
 fn runtime_scheduler_hot_paths_do_not_allocate() {
     use std::{borrow::Cow, time::Duration};
-    let runtime = DERIVED.create_runtime(Path::new("runtime-allocation.org"));
+    let runtime = DERIVED.create_runtime(Path::new("runtime-allocation.org"), &Default::default());
     let fixture = fixture(Path::new("runtime-allocation.org"));
     let resource = ResourceData::new(b"* Prebuilt content\n".to_vec(), None);
     let content = Content {

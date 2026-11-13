@@ -5679,7 +5679,7 @@ fn assemble_entry_provider(
             pere_text::sanitize_label_owned(snapshot.root().to_string_lossy().into_owned())
         ))),
     )?;
-    let mut app = App::from_document(&document, &path, size.width, size.height);
+    let mut app = App::from_document_in(&document, &path, size.width, size.height, &registry.modes);
     if let Some(host) = host {
         app.frame_id = host.frame;
         app.window_id = host.window;

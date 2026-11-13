@@ -11,6 +11,7 @@ pub(super) fn present(
     block: &Block,
     selected: &[&Entry],
     total: usize,
+    catalog: &crate::mode::Catalog,
 ) -> Result<(Projection<'static>, Vec<Run>), String> {
     let host_path = host
         .resource
@@ -41,7 +42,7 @@ pub(super) fn present(
         permit.check()?;
         let source = &entry.source;
         let range = entry.start..entry.range.end;
-        let nested = match builtin_mode_for(&source.path).query_blocks() {
+        let nested = match catalog.mode_for(&source.path).query_blocks() {
             Some(capability) => capability.blocks(source_text(source), permit)?,
             None => Vec::new(),
         };

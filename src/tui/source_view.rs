@@ -2702,6 +2702,7 @@ impl SourceView {
         envelope: crate::loading::Envelope,
         width: usize,
         height: usize,
+        catalog: &Arc<crate::mode::Catalog>,
     ) -> io::Result<Self> {
         Self::from_loaded_resource(
             link,
@@ -2711,10 +2712,12 @@ impl SourceView {
             None,
             envelope.resource,
             envelope.styled.map(Arc::new),
-            None,
+            SourceRuntime::Create(catalog),
         )
     }
 
+    /// Test construction under an empty session catalog.
+    #[cfg(test)]
     pub(super) fn from_resource(
         link: &FileLink,
         major_mode: &'static MajorMode,
@@ -2723,6 +2726,25 @@ impl SourceView {
         picker: Option<buffer::PickerRows>,
         resource: Arc<crate::resource::ResourceData>,
     ) -> io::Result<Self> {
+        Self::from_resource_in(
+            link,
+            major_mode,
+            (width, height),
+            picker,
+            resource,
+            &Default::default(),
+        )
+    }
+
+    /// `catalog` is the session catalog the new runtime keeps.
+    pub(super) fn from_resource_in(
+        link: &FileLink,
+        major_mode: &'static MajorMode,
+        (width, height): (usize, usize),
+        picker: Option<buffer::PickerRows>,
+        resource: Arc<crate::resource::ResourceData>,
+        catalog: &Arc<crate::mode::Catalog>,
+    ) -> io::Result<Self> {
         if resource.revision != link.revision {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -2730,7 +2752,14 @@ impl SourceView {
             ));
         }
         Self::from_loaded_resource(
-            link, major_mode, width, height, picker, resource, None, None,
+            link,
+            major_mode,
+            width,
+            height,
+            picker,
+            resource,
+            None,
+            SourceRuntime::Create(catalog),
         )
     }
 
@@ -2757,7 +2786,7 @@ impl SourceView {
             None,
             resource,
             None,
-            Some((runtime, diagnostics)),
+            SourceRuntime::Prepared(runtime, diagnostics),
         )
     }
 
@@ -2770,10 +2799,7 @@ impl SourceView {
         picker: Option<buffer::PickerRows>,
         resource: Arc<crate::resource::ResourceData>,
         delta_rows: Option<Arc<Vec<String>>>,
-        existing_runtime: Option<(
-            crate::mode::runtime::Runtime,
-            crate::mode::runtime::Diagnostics,
-        )>,
+        runtime: SourceRuntime<'_>,
     ) -> io::Result<Self> {
         let _stage = crate::event_trace::stage("source view construction");
         // A tree-sitter mode colours without bat's grammars.
@@ -2869,10 +2895,10 @@ impl SourceView {
             Arc::clone(&worker_token),
             service::OutlineWork::new(outline_rx, outline_start),
         )?;
-        let (runtime, diagnostics) = match existing_runtime {
-            Some(prepared) => prepared,
-            None => {
-                let runtime = major_mode.create_runtime(&link.path);
+        let (runtime, diagnostics) = match runtime {
+            SourceRuntime::Prepared(runtime, diagnostics) => (runtime, diagnostics),
+            SourceRuntime::Create(catalog) => {
+                let runtime = major_mode.create_runtime(&link.path, catalog);
                 let diagnostics = runtime
                     .prepare_literal(&resource, crate::document::Escapes::Dropped)
                     .map_err(io::Error::other)?;
@@ -9477,7 +9503,7 @@ impl super::keymap::registry::Registry {
         height: usize,
     ) -> io::Result<SourceView> {
         let envelope = self.load_resource_envelope(link, None, width)?;
-        SourceView::from_envelope(link, envelope, width, height)
+        SourceView::from_envelope(link, envelope, width, height, &self.modes)
     }
 
     /// Open `link` as a buffer in `major_mode`.
@@ -9510,9 +9536,19 @@ impl super::keymap::registry::Registry {
             picker,
             resource,
             styled.map(Arc::new),
-            None,
+            SourceRuntime::Create(&self.modes),
         )
     }
+}
+
+/// A source view's interpretation authority: one already prepared by its
+/// caller, or a new one under the session catalog.
+enum SourceRuntime<'a> {
+    Prepared(
+        crate::mode::runtime::Runtime,
+        crate::mode::runtime::Diagnostics,
+    ),
+    Create(&'a Arc<crate::mode::Catalog>),
 }
 
 #[cfg(test)]

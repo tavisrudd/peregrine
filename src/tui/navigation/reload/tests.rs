@@ -818,6 +818,7 @@ fn provider_nav(
         resource,
         &file.path,
         crate::document::Escapes::Dropped,
+        &Default::default(),
     )
     .unwrap();
     let fixture = crate::mode::runtime::test_provider::fixture(&file.path);
@@ -1779,6 +1780,7 @@ fn independent_buffers_share_prepared_facts_but_have_distinct_feature_authoritie
         resource,
         &file.path,
         crate::document::Escapes::Dropped,
+        &Default::default(),
     )
     .unwrap();
     let first = App::from_prepared(&prepared, &file.path, 100, 30);
