@@ -64,8 +64,10 @@ turns on neither.
   the viewer's extension tests use it too; =calls= is the guest-call
   component (=noop=, =spin=, =recurse=, =grow=, =grow-ignoring=, =panic=).
 - [[file-rev:00fef9d15:src/ext.rs][prepare]]: the viewer's compile and lookup job.
-- =src/ext/host.rs= (=Host=, =Extension=, =FaultState=, =Report=): the
-  session's host, its engine, installed extensions and fault state.
+- [[file-rev:95453548e:src/ext/host.rs][The session host]]: its engine,
+  installed extensions, reports and fault state.
+- [[file-rev:95453548e:src/ext/manifest.rs][Manifest and Verified]]: lazy
+  metadata validation, pinned bytes and optional description checks.
 - =src/ext/call.rs= (=Host::call=, =Policy=, =GuestError=, =ErrorKind=): the
   guest-call wrapper.
 - [[file-rev:aa26dac89:src/ext/ticker.rs][Ticker and Ticking]]: the parked epoch ticker.
@@ -371,8 +373,9 @@ enter the host land with the first caller, the outline capability (C1112).
 
 * Manifest and configuration
 
-=src/ext/manifest.rs= owns lazy metadata validation and pinned component
-bytes. The existing =src/tui/config.rs= reader retains
+[[file-rev:95453548e:src/ext/manifest.rs][The manifest module]] owns lazy
+metadata validation and pinned component bytes. The existing
+[[file-rev:95453548e:src/tui/config.rs][configuration reader]] retains
 =[extensions].directories=, lexically joining relative paths to the
 configuration directory without filesystem probes. This plain path list
 exists in default builds too; only the =ext= feature builds the trigger
