@@ -1247,7 +1247,7 @@ contents, filesystem reads or separate render updates are needed.
 
 * Guest outline linkage
 
-The test-only =GuestOutline= implements the same =Symbols= capability as
+The test-only [[file-rev:f03bea3dc:src/ext/outline.rs][GuestOutline]] implements the same =Symbols= capability as
 built-ins. Shared parse dispatch, sanitization and PreparedOutline publication
 serve both; the tree, =M-t= picker, breadcrumb and links consume the same
 retained facts. Grammar remains an independent inherited capability, preserving
@@ -1257,6 +1257,6 @@ There is no production mode override; live activation belongs to C1115.
 The JSON walk exposes =data::json_emit= as its shared emission boundary.
 Built-ins materialize symbols and the fixture packs generic ranges from that
 same traversal. Bounded qualification has one implementation in
-=crates/pere-ext/src/outline/qualify.rs=, compiled by both linkages; ordinary
+[[file-rev:f03bea3dc:crates/pere-ext/src/outline/qualify.rs][the shared qualifier]], compiled by both linkages; ordinary
 callers retain the default separator. The extension context describes the
 packed contract, decoding budget and explicit fixture build/test commands.
