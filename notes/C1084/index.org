@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1084
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1046 review, 2026-11-04 (pre-existing)
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-13 Fri 01:37]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+- Card state STARTED → DONE [2026-11-13 Fri 02:06]
+  Note: Code already met the target after C1046; regression added in 1f6ace06c
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
@@ -51,10 +55,15 @@ Allowed paths: =src/tui/link_activation.rs=, =src/target_selection.rs= and
 their tests. Done when: a test shows no filesystem call on the UI thread for
 an included-member link, and follow still reaches the same targets.
 
-* TODO UI-thread canonicalize removed
+* DONE UI-thread canonicalize removed
 :PROPERTIES:
 :ID: org:01a1a841-728d-76d6-9059-62468d22031b
 :ADDED: [2026-11-04 Wed 13:30]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-13 Fri 02:06] \\
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
 
 Move the included-member same-file check onto the proved identity and a worker.

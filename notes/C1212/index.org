@@ -1,0 +1,70 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1212
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1084, 2026-11-13
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+:ID: org:01a1d428-c058-7486-b2d1-e80c487cf6f8
+:ADDED: [2026-11-13 Fri 02:06]
+:END:
+#+title: C1212 — Alias link in an included member opens the member as its own view
+#+date: 2026-11-13
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1d428-c058-7486-b2d1-e80b7c7a39a1
+:ADDED: [2026-11-13 Fri 02:06]
+:END:
+
+Org documents whose =pere-query= block includes member files with
+=:format include= (cards that list their group members). A link inside an
+included member that names the member through another path (a symlink
+alias, =[[file:alias.org::*Content]]=) reaches the right heading, but in a
+real terminal the viewer opens =member.org= as its own view instead of moving
+point within the host document where the member's text is shown. The unit
+test added by C1084 (=included_member_alias_follow_resolves_off_ui=) admits
+the same link as a destination in the host document, so the test and the
+terminal disagree.
+
+Why it matters: following a link inside an included member should stay in
+the document the user is reading when its target is shown there; leaving it
+loses the reader's place in the host.
+
+Target: find why the terminal path and the test path differ, decide which is
+right against the link rules in =docs/context/navigation-and-pickers.org=,
+and make them agree with a test that drives the real path.
+
+Reuse: the link activation and transaction owners in
+=src/tui/link_activation.rs= and =src/tui/link_transaction.rs=, and C1084's
+test fixture.
+
+Origin: C1084 terminal check, 2026-11-13.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1d428-c058-7486-b2d1-e80a53034a04
+:ADDED: [2026-11-13 Fri 02:06]
+:END:
+
+Allowed paths: =src/tui/link_activation.rs=, =src/tui/link_transaction.rs=,
+their tests, =docs/context/navigation-and-pickers.org=.
+
+Done when:
+- [ ] The cause of the difference is recorded under the task.
+- [ ] A test through the real activation path and a terminal check at 100
+  and 54 columns agree on where the link lands.
+
+Stop and record if: staying in the host or opening the member is a policy
+choice the link rules do not settle; bring the options.
+
+* TODO Alias link in an included member opens the member as its own view
+:PROPERTIES:
+:ID: org:01a1d428-c058-7486-b2d1-e80904db067b
+:ADDED: [2026-11-13 Fri 02:06]
+:END:
+
+Explain and resolve the difference between the test and the terminal.
