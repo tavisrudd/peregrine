@@ -599,3 +599,57 @@ fn help_keeps_shadowing_and_deduplicates_keys_across_maps() {
         .unwrap();
     assert_eq!(row.matches("C-c y").count(), 1, "{row}");
 }
+
+#[test]
+fn worker_help_preserves_plain_and_hosted_frozen_inputs() {
+    use crate::mode::{Generator, HostedHelp, HostedHelpInput};
+    struct Host;
+    impl HostedHelp for Host {
+        fn snapshot(&self) -> HostedHelpInput {
+            std::sync::Arc::new(|keymap, mode, picking| {
+                help_source_for(
+                    keymap,
+                    mode,
+                    Some(super::super::entry_view::EntryCapabilities::NARROWING),
+                    Some(Mode::Zoxide),
+                    picking,
+                )
+            })
+        }
+    }
+    let keymap = Keymap::document_defaults();
+    let log = crate::tui::message_log::MessageLog::default();
+    let defaults = std::sync::Arc::new(crate::resource::NavigationContext {
+        directory: "/captured/startup".into(),
+        project_root: None,
+    });
+    for mode in [&crate::mode::ORG_MODE, &crate::mode::RUST_MODE] {
+        for hosted in [false, true] {
+            for picking in [false, true] {
+                let session = SessionData {
+                    keymap: &keymap,
+                    mode,
+                    navigation: Some(&defaults),
+                    hosted_help: hosted.then_some(&Host as &dyn HostedHelp),
+                    hosted_pick_invocation: picking,
+                    ..SessionData::with_log(&log)
+                };
+                let expected = if hosted {
+                    Host.snapshot()(&keymap, mode, picking)
+                } else {
+                    help_source_for(&keymap, mode, None, None, false)
+                };
+                let actual = HelpBuffer.request(&session).prepare_for_test();
+                assert_eq!(actual.projection.text, expected.text);
+                assert_eq!(
+                    actual.projection.literal_view().iter().collect::<Vec<_>>(),
+                    expected.literal_view().iter().collect::<Vec<_>>()
+                );
+                assert!(std::sync::Arc::ptr_eq(
+                    actual.navigation.as_ref().unwrap(),
+                    &defaults
+                ));
+            }
+        }
+    }
+}

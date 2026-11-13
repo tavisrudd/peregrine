@@ -2773,3 +2773,207 @@ fn displayed_query_preparation_failure_reports_once_without_reloading_provider()
     assert!(preview.engine.auxiliary_ready());
     assert!(!preview.poll(), "failure is consumed once");
 }
+
+#[test]
+fn generated_preview_rejects_changed_input_before_publication() {
+    for (mode, present) in [
+        (&crate::mode::LOG_MODE, false),
+        (&crate::mode::HELP_MODE, false),
+        (&crate::mode::INTERACTION_STATS_MODE, false),
+        (&crate::mode::INTERACTION_STATS_MODE, true),
+    ] {
+        for from_generated in [false, true] {
+            let mut fixture = crate::tui::preview::GeneratedFixture::new(mode, present);
+            let path = if std::ptr::eq(mode, &crate::mode::LOG_MODE) {
+                crate::mode::LOG_PATH
+            } else if std::ptr::eq(mode, &crate::mode::HELP_MODE) {
+                crate::mode::HELP_PATH
+            } else {
+                crate::mode::INTERACTION_STATS_PATH
+            };
+            let capture = |fixture: &crate::tui::preview::GeneratedFixture| Target {
+                key: (path.into(), None),
+                landing: Landing::Start,
+                text: None,
+                preparation: Some(Arc::new(super::super::entry_view::Retired::new(
+                    mode.generator().unwrap().request(&fixture.session()),
+                ))),
+                search: None,
+            };
+            let mut nav = pointer_host();
+            if from_generated {
+                nav.open_generated(std::path::Path::new(path), &fixture.session(), 80, 24);
+                nav.finish_generated_for_test(80, 24);
+            }
+            let before = nav.app.source.to_string();
+            let mut preview = Preview::new(PreviewOptions::FIND_FILE, nav.key());
+            let gate = new_test_gate();
+            preview.test_load_gate = Some(gate.clone());
+            preview.select(capture(&fixture), &mut nav);
+            crate::test_fixtures::poll_until(
+                || {
+                    gate.1
+                        .load(std::sync::atomic::Ordering::Acquire)
+                        .then_some(())
+                },
+                "preview formatter hold",
+            );
+            fixture.mutate();
+            assert!(preview.generated_obsolete());
+            gate.0.store(true, std::sync::atomic::Ordering::Release);
+            crate::test_fixtures::poll_until(
+                || {
+                    preview.poll(&mut nav);
+                    preview.requested.is_none().then_some(())
+                },
+                "obsolete preview collection",
+            );
+            assert_eq!(&*nav.app.source, before);
+            assert!(preview.accept(&mut nav).is_none());
+            let fresh = capture(&fixture);
+            preview.select(fresh.clone(), &mut nav);
+            crate::test_fixtures::poll_until(
+                || {
+                    preview.poll(&mut nav);
+                    preview.shows(&fresh).then_some(())
+                },
+                "fresh preview publication",
+            );
+            assert_eq!(
+                preview.shown.as_ref().unwrap().target.key.0,
+                std::path::Path::new(path)
+            );
+            assert_eq!(nav.app.buffer.path(), std::path::Path::new(path));
+            fixture.mutate();
+            assert!(
+                !preview.ready_for(&fresh.key),
+                "a displayed old generation cannot satisfy Enter"
+            );
+            // Capturing fresh input must not make the old displayed candidate acceptable.
+            preview.select(capture(&fixture), &mut nav);
+            assert!(!preview.ready_for(&fresh.key));
+            assert!(preview.accept(&mut nav).is_none());
+            preview.restore(&mut nav);
+            if from_generated {
+                assert_eq!(&*nav.app.source, before);
+                assert!(
+                    nav.refresh_generated(&fixture.session()),
+                    "cancelled preview cannot stamp the original as current"
+                );
+                nav.finish_generated_for_test(80, 24);
+            }
+        }
+    }
+}
+
+/// Live generator authorities shared by open and preview ownership regressions.
+pub(crate) struct GeneratedFixture {
+    pub mode: &'static crate::mode::MajorMode,
+    pub log: crate::tui::message_log::MessageLog,
+    pub keymap: crate::tui::keymap::Keymap,
+    pub statistics: Option<(u64, std::sync::Arc<crate::document::Projection<'static>>)>,
+    pub revision: crate::mode::Generation,
+}
+impl GeneratedFixture {
+    pub fn new(mode: &'static crate::mode::MajorMode, present: bool) -> Self {
+        let mut fixture = Self {
+            mode,
+            log: Default::default(),
+            keymap: crate::tui::keymap::Keymap::document_defaults(),
+            statistics: None,
+            revision: Default::default(),
+        };
+        if std::ptr::eq(mode, &crate::mode::LOG_MODE) {
+            for index in 0..crate::tui::message_log::LOG_LIMIT {
+                fixture.log.push(format!("original entry {index}"));
+            }
+        }
+        if present {
+            fixture.statistics = Some((
+                1,
+                std::sync::Arc::new(crate::document::Projection::plain(
+                    "* Statistics\nOriginal frozen report\n".into(),
+                )),
+            ));
+        }
+        fixture
+    }
+    pub fn session(&self) -> crate::mode::SessionData<'_> {
+        crate::mode::SessionData {
+            keymap: &self.keymap,
+            mode: &crate::mode::ORG_MODE,
+            interaction_statistics: self
+                .statistics
+                .as_ref()
+                .map(|(version, projection)| (*version, projection)),
+            statistics_generation: Some(&self.revision),
+            ..crate::mode::SessionData::with_log(&self.log)
+        }
+    }
+    pub fn mutate(&mut self) {
+        if std::ptr::eq(self.mode, &crate::mode::LOG_MODE) {
+            self.log
+                .push(format!("Latest immutable input {}", self.log.generation()));
+        } else if std::ptr::eq(self.mode, &crate::mode::HELP_MODE) {
+            let namespace = format!("fresh-input-{}", self.keymap.bindings_revision());
+            let next = self
+                .keymap
+                .registration_source()
+                .prepare_registration(&namespace, &[], Vec::new())
+                .unwrap();
+            self.keymap.publish_registration(next);
+        } else {
+            let version = self
+                .statistics
+                .as_ref()
+                .map_or(1, |(version, _)| version + 1);
+            self.statistics = Some((
+                version,
+                std::sync::Arc::new(crate::document::Projection::plain(
+                    "* Statistics\nLatest immutable input\n".into(),
+                )),
+            ));
+            self.revision.advance();
+        }
+    }
+}
+
+#[test]
+fn generated_capture_is_constant_cost_and_retains_immutable_input() {
+    for (mode, present) in [
+        (&crate::mode::LOG_MODE, false),
+        (&crate::mode::HELP_MODE, false),
+        (&crate::mode::INTERACTION_STATS_MODE, false),
+        (&crate::mode::INTERACTION_STATS_MODE, true),
+    ] {
+        let mut fixture = GeneratedFixture::new(mode, present);
+        let session = fixture.session();
+        let (request, allocations) =
+            crate::alloc_count::count_allocations(|| mode.generator().unwrap().request(&session));
+        assert_eq!(
+            allocations, 1,
+            "one immutable formatter owner; capture cannot format"
+        );
+        let expected = request.prepare_for_test();
+        assert!(request.current());
+        fixture.mutate();
+        assert!(
+            !request.current(),
+            "owner mutation invalidates admission independently of a later request"
+        );
+        let actual = request.prepare_for_test();
+        assert_eq!(actual.projection.text, expected.projection.text);
+        assert_eq!(
+            actual.projection.literal_view().iter().collect::<Vec<_>>(),
+            expected
+                .projection
+                .literal_view()
+                .iter()
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(actual.projection.appearance, expected.projection.appearance);
+        let fresh = mode.generator().unwrap().request(&fixture.session());
+        assert!(fresh.current());
+        assert_ne!(request.identity(), fresh.identity());
+    }
+}

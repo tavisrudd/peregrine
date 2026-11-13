@@ -945,6 +945,8 @@ pub(super) enum GeneratedPrepared {
 }
 
 struct PendingGenerated {
+    input: Arc<super::entry_view::Retired<crate::mode::GeneratedRequest>>,
+    retries: u8,
     request: u64,
     version: u64,
     path: PathBuf,
@@ -1656,7 +1658,7 @@ impl Navigation {
         path: &Path,
         version: u64,
         mode: &'static MajorMode,
-        content: crate::mode::GeneratedContent,
+        input: Arc<super::entry_view::Retired<crate::mode::GeneratedRequest>>,
         action: GeneratedAction,
         refresh: Option<reload::GeneratedRefreshWork>,
         width: usize,
@@ -1673,6 +1675,7 @@ impl Navigation {
         };
         #[cfg(test)]
         let gate = take_worker_hold(HeldWorker::Generated);
+        let worker_input = input.clone();
         let job = OpenJob::spawn(
             path.display().to_string(),
             "Generated document",
@@ -1685,7 +1688,7 @@ impl Navigation {
                     }
                 }
                 permit.check()?;
-                let source = OutlineDocument::from_generated(mode, content)?;
+                let source = OutlineDocument::from_generated(mode, worker_input.prepare(permit)?)?;
                 permit.check()?;
                 let prepared = if let Some(work) = refresh {
                     GeneratedPrepared::Refresh(work.prepare(source, permit)?)
@@ -1708,12 +1711,60 @@ impl Navigation {
         .with_request(super::async_open::OpenRequest::Generated(request));
         self.pending_source_open = Some(job);
         self.pending_generated = Some(PendingGenerated {
+            input,
+            retries: 0,
             request,
             version,
             path: path.to_owned(),
             origin,
             action,
         });
+    }
+
+    /// Retry a stale input at collection, retaining the invocation context and frame.
+    pub(super) fn recapture_generated(&mut self, session: &SessionData) -> bool {
+        const MAX_RETRIES: u8 = 8;
+        let Some(pending) = &self.pending_generated else {
+            return false;
+        };
+        if pending.input.current()
+            || !self.pending_source_open.as_ref().is_some_and(|job| {
+                job.request() == super::async_open::OpenRequest::Generated(pending.request)
+            })
+        {
+            return false;
+        }
+        let pending = self.pending_generated.take().unwrap();
+        self.pending_source_open = None;
+        if !pending.origin.admits(self) || pending.retries >= MAX_RETRIES {
+            return true;
+        }
+        let mode = self.registry.modes.mode_for(&pending.path);
+        let generator = mode.generator().expect("pending generated mode");
+        let input = Arc::new(super::entry_view::Retired::new(
+            pending.input.recapture(generator, session),
+        ));
+        let (action, work) = match pending.action {
+            action @ GeneratedAction::Open { .. } => (action, None),
+            GeneratedAction::Refresh(_) => {
+                let Some((guard, work)) = self.capture_generated_refresh() else {
+                    return true;
+                };
+                (GeneratedAction::Refresh(Box::new(guard)), Some(work))
+            }
+        };
+        self.start_generated(
+            &pending.path,
+            generator.version(session),
+            mode,
+            input,
+            action,
+            work,
+            self.app.width,
+            self.app.height,
+        );
+        self.pending_generated.as_mut().unwrap().retries = pending.retries + 1;
+        true
     }
 
     /// Schedule a changed generated buffer, retaining the complete shown view.
@@ -1757,7 +1808,7 @@ impl Navigation {
             &path,
             version,
             self.major_mode(),
-            generator.content(session),
+            Arc::new(super::entry_view::Retired::new(generator.request(session))),
             GeneratedAction::Refresh(Box::new(guard)),
             Some(work),
             self.app.width,
@@ -1773,7 +1824,8 @@ impl Navigation {
         height: usize,
     ) -> Option<OpenJob> {
         let pending = self.pending_generated.take()?;
-        if !pending.origin.admits(self) {
+        if !pending.origin.admits(self) || !pending.input.current() {
+            drop(super::entry_view::Retired::new(prepared));
             return None;
         }
         match (pending.action, prepared) {
@@ -3262,7 +3314,7 @@ impl Navigation {
             path,
             version,
             mode,
-            generator.content(session),
+            Arc::new(super::entry_view::Retired::new(generator.request(session))),
             GeneratedAction::Open {
                 mark,
                 leave,
@@ -4393,7 +4445,7 @@ impl Navigation {
             &path,
             1,
             self.major_mode(),
-            content,
+            Arc::new(super::entry_view::Retired::new(content.into())),
             GeneratedAction::Refresh(Box::new(guard)),
             Some(work),
             self.app.width,
@@ -4703,7 +4755,7 @@ pub(super) fn load_preview(permit: &WorkerPermit, request: &Request) -> Result<B
 
 /// The shared loader for picker previews and offscreen startup buffers.
 impl super::keymap::registry::Registry {
-    fn load_buffer(
+    pub(super) fn load_buffer(
         self: &Arc<Self>,
         permit: &WorkerPermit,
         target: &super::preview::Target,

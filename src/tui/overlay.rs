@@ -113,19 +113,12 @@ macro_rules! take_overlay {
 }
 
 impl crate::mode::HostedHelp for Overlay {
-    fn help(
-        &self,
-        keymap: &super::keymap::Keymap,
-        mode: &'static crate::mode::MajorMode,
-        picking: bool,
-    ) -> crate::document::Projection<'static> {
-        super::help::help_source_for(
-            keymap,
-            mode,
-            self.entry_capabilities(),
-            self.key_mode(),
-            picking,
-        )
+    fn snapshot(&self) -> crate::mode::HostedHelpInput {
+        let entries = self.entry_capabilities();
+        let minor = self.key_mode();
+        std::sync::Arc::new(move |keymap, mode, picking| {
+            super::help::help_source_for(keymap, mode, entries, minor, picking)
+        })
     }
 }
 

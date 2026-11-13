@@ -18,7 +18,6 @@ use crate::mode::MajorMode;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-#[cfg(any(feature = "ext", test))]
 use crate::tui::entry_view::Retired;
 
 #[cfg(feature = "ext")]
@@ -48,13 +47,35 @@ pub(in crate::tui) struct Registration {
 #[cfg(any(feature = "ext", test))]
 struct PreparedRegistration {
     expected: Arc<Registry>,
-    snapshot: RegistrationSnapshot,
+    snapshot: BindingSnapshot,
 }
 
-#[cfg(any(feature = "ext", test))]
-struct RegistrationSnapshot {
+pub(in crate::tui) struct BindingSnapshot {
     bindings: Arc<super::KeyBindings>,
     registry: Arc<Registry>,
+}
+
+impl BindingSnapshot {
+    pub(in crate::tui) fn keymap(&self) -> super::Keymap {
+        super::Keymap {
+            bindings: self.bindings.clone(),
+            registry: self.registry.clone(),
+            bindings_generation: Default::default(),
+            state: super::KeyState::default(),
+            parked: Vec::new(),
+            generation: 0,
+            last_resolution: None,
+            last_key_sequence: None,
+        }
+    }
+}
+impl super::Keymap {
+    pub(in crate::tui) fn binding_snapshot(&self) -> Retired<BindingSnapshot> {
+        Retired::new(BindingSnapshot {
+            bindings: self.bindings.clone(),
+            registry: self.registry.clone(),
+        })
+    }
 }
 
 impl Default for Registry {
@@ -418,7 +439,7 @@ impl Registry {
 /// Cold worker input: immutable registration data, with no window key state.
 #[cfg(any(feature = "ext", test))]
 pub(in crate::tui) struct RegistrationSource {
-    snapshot: Retired<RegistrationSnapshot>,
+    snapshot: Retired<BindingSnapshot>,
 }
 
 #[cfg(any(feature = "ext", test))]
@@ -436,6 +457,7 @@ impl RegistrationSource {
         let mut candidate = super::Keymap {
             bindings: Arc::new((*self.snapshot.bindings).clone()),
             registry: Arc::new(self.snapshot.registry.successor()),
+            bindings_generation: Default::default(),
             state: super::KeyState::default(),
             parked: Vec::new(),
             generation: 0,
@@ -450,7 +472,7 @@ impl RegistrationSource {
         Ok(Registration {
             prepared: Retired::new(PreparedRegistration {
                 expected: self.snapshot.registry.clone(),
-                snapshot: RegistrationSnapshot {
+                snapshot: BindingSnapshot {
                     bindings: candidate.bindings,
                     registry: candidate.registry,
                 },
@@ -464,10 +486,7 @@ impl super::Keymap {
     #[allow(dead_code)] // Live extension activation awaits the user's decision.
     pub(in crate::tui) fn registration_source(&self) -> RegistrationSource {
         RegistrationSource {
-            snapshot: Retired::new(RegistrationSnapshot {
-                bindings: self.bindings.clone(),
-                registry: self.registry.clone(),
-            }),
+            snapshot: self.binding_snapshot(),
         }
     }
 
@@ -483,6 +502,7 @@ impl super::Keymap {
         std::mem::swap(&mut self.bindings, &mut prepared.snapshot.bindings);
         std::mem::swap(&mut self.registry, &mut prepared.snapshot.registry);
         self.generation = self.generation.wrapping_add(1);
+        self.bindings_generation.advance();
         Registration {
             prepared: Retired::new(prepared),
         }

@@ -11,6 +11,11 @@ use crossterm::event::{Event, MouseEventKind};
 use std::collections::HashMap;
 use std::time::Instant;
 
+pub(super) struct FrozenStatistics {
+    pub version: u64,
+    pub projection: std::sync::Arc<crate::document::Projection<'static>>,
+}
+
 /// One shared preview request, independent of the host tracker's completion.
 /// Its owner is supplied before request admission; completion never queries focus.
 pub(super) struct PreviewEvent {
@@ -288,7 +293,8 @@ fn usage_record(
 
 pub(super) struct Tracker {
     pub collector: Collector,
-    pub snapshot: Option<Snapshot>,
+    pub snapshot: Option<super::entry_view::Retired<FrozenStatistics>>,
+    pub(super) statistics_generation: crate::mode::Generation,
     pub snapshot_ready: bool,
     snapshot_request: Option<u64>,
     full_usage: bool,
@@ -348,6 +354,7 @@ impl Default for Tracker {
         Self {
             collector: Collector::default(),
             snapshot: None,
+            statistics_generation: Default::default(),
             snapshot_ready: false,
             snapshot_request: None,
             full_usage: false,
@@ -978,7 +985,11 @@ impl Tracker {
             .take()
             .is_some_and(|id| self.observed.contains_key(&id));
         if valid {
-            self.snapshot = Some(snapshot);
+            self.snapshot = Some(super::entry_view::Retired::new(FrozenStatistics {
+                version: snapshot.version,
+                projection: std::sync::Arc::new(snapshot.projection),
+            }));
+            self.statistics_generation.advance();
             self.snapshot_ready = true;
         }
         valid

@@ -190,6 +190,11 @@ pub(super) struct Target {
 }
 
 impl Target {
+    fn generated_current(&self) -> bool {
+        self.preparation
+            .as_ref()
+            .is_none_or(|input| input.current())
+    }
     fn same(&self, other: &Target) -> bool {
         self.same_buffer(other) && self.landing == other.landing && self.search == other.search
     }
@@ -243,6 +248,14 @@ pub(super) struct PreparationIdentity {
 /// A mode supplies a provider on the existing preview loading worker. Target
 /// identity covers every preparation input that affects its reusable contents.
 pub(super) trait TargetPreparation: Send + Sync {
+    /// Version of live generated text, recorded only when the preview is accepted.
+    fn content_version(&self) -> Option<u64> {
+        None
+    }
+    fn current(&self) -> bool {
+        true
+    }
+
     /// A producer may resolve to another resource on the worker. The loaded
     /// buffer owns its identity; a provisional request key is only for caching.
     fn loaded_key(&self, _request: &Request, buffer: &super::navigation::Buffer) -> BufferKey {
@@ -254,6 +267,42 @@ pub(super) trait TargetPreparation: Send + Sync {
         permit: &crate::worker::WorkerPermit,
         request: &Request,
     ) -> Result<super::navigation::Buffer, String>;
+}
+
+impl TargetPreparation for super::entry_view::Retired<crate::mode::GeneratedRequest> {
+    fn content_version(&self) -> Option<u64> {
+        Some(crate::mode::GeneratedRequest::content_version(self))
+    }
+    fn current(&self) -> bool {
+        crate::mode::GeneratedRequest::current(self)
+    }
+    fn identity(&self) -> PreparationIdentity {
+        let (producer, revision, options) = crate::mode::GeneratedRequest::identity(self);
+        PreparationIdentity {
+            producer,
+            revision,
+            options,
+        }
+    }
+    fn prepare(
+        &self,
+        permit: &crate::worker::WorkerPermit,
+        request: &Request,
+    ) -> Result<super::navigation::Buffer, String> {
+        let content = crate::mode::GeneratedRequest::prepare(self, permit)?;
+        let target = Target {
+            text: Some(Arc::new(content)),
+            preparation: None,
+            ..request.target.clone()
+        };
+        request.registry.load_buffer(
+            permit,
+            &target,
+            request.width,
+            request.height,
+            Some(request.picker),
+        )
+    }
 }
 
 /// A load for the worker.
@@ -729,6 +778,7 @@ pub(super) fn candidate_for_test(request: Request) -> OwnedBuffer {
 /// Each owner is polled once, without waiting or draining until completion.
 pub(super) fn poll_frame_boundary(runtime: &mut super::frame_state::SessionRuntime) -> bool {
     super::reconcile_entry_hosts(runtime);
+    runtime.refresh_generated_preview();
     let interval = runtime.frame.display.frame_rate.interval();
     let layout = runtime.navigation.app.frame_layout();
     let mut changed = false;
@@ -2322,8 +2372,14 @@ impl Preview {
     /// buffer shown as it was.
     pub(super) fn ready_for(&self, key: &BufferKey) -> bool {
         match &self.shown {
-            Some(shown) => shown.target.key == *key,
-            None => *key == self.origin_key,
+            Some(shown) => shown.target.key == *key && shown.target.generated_current(),
+            None => {
+                *key == self.origin_key
+                    && self
+                        .selected
+                        .as_ref()
+                        .is_none_or(|target| target.preparation.is_none())
+            }
         }
     }
 
@@ -2345,6 +2401,12 @@ impl Preview {
     }
 
     /// Preview `target`, the picker's new selection.
+    pub(super) fn generated_obsolete(&self) -> bool {
+        self.selected
+            .as_ref()
+            .is_some_and(|target| !target.generated_current())
+    }
+
     pub(super) fn select(&mut self, target: Target, nav: &mut Navigation) {
         self.source_layout = nav.source_layout;
         self.registry = Some(nav.registry.clone());
@@ -2436,7 +2498,7 @@ impl Preview {
                 }
             }
             self.restore_local(nav);
-            if target.key == self.origin_key && !is_mark(&target) {
+            if target.key == self.origin_key && !is_mark(&target) && target.preparation.is_none() {
                 self.show_window_buffer(nav);
                 return;
             }
@@ -2793,11 +2855,13 @@ impl Preview {
             match result {
                 Latest::Current(Ok(loaded)) => {
                     self.requested = None;
-                    self.set_pending(
-                        loaded.target,
-                        loaded.buffer,
-                        Kept::Loaded(Some(loaded.checked_at)),
-                    );
+                    if loaded.target.generated_current() {
+                        self.set_pending(
+                            loaded.target,
+                            loaded.buffer,
+                            Kept::Loaded(Some(loaded.checked_at)),
+                        );
+                    }
                 }
                 Latest::Stale(loaded) => {
                     // Finished before its cancel landed: shown only if the
@@ -2810,6 +2874,10 @@ impl Preview {
                     self.supersede(nav.as_deref_mut(), pending);
                 }
                 Latest::Current(Err(error)) => {
+                    if self.generated_obsolete() {
+                        self.requested = None;
+                        return Some(false);
+                    }
                     self.finish_timing(crate::event_trace::Outcome::Failed);
                     self.requested = None;
                     // Selecting it again tries again.
@@ -2832,6 +2900,11 @@ impl Preview {
         let Some(pending) = &mut self.pending else {
             return changed.then_some(false);
         };
+        if !pending.target.generated_current() {
+            let stale = self.pending.take().unwrap();
+            self.put_away_candidate(nav.as_deref_mut(), stale);
+            return Some(false);
+        }
         let (ready, _) = ready_candidate(pending, size, picker, self.frame_interval);
         if let Some(error) = pending.search_error.take() {
             self.error = Some(format!("Preview search failed: {error}"));
@@ -2851,7 +2924,9 @@ impl Preview {
         if let Some(superseded) = self.superseded.take() {
             self.put_away_candidate(nav.as_deref_mut(), superseded);
         }
-        self.install(nav, pending);
+        if !self.install(nav, pending) {
+            return Some(false);
+        }
         Some(std::mem::take(&mut self.pending_accept))
     }
 
@@ -2973,7 +3048,10 @@ impl Preview {
 
     /// Show `pending` in the window. The window's own buffer moves to the
     /// origin the first time; a preview shown before is put away.
-    fn install(&mut self, mut nav: Option<&mut Navigation>, pending: Box<Pending>) {
+    fn install(&mut self, mut nav: Option<&mut Navigation>, pending: Box<Pending>) -> bool {
+        if !pending.target.generated_current() {
+            return false;
+        }
         self.reset_interaction(nav.as_deref_mut());
         self.painted = None;
         if let Placement::Auxiliary { shown, ready, .. } = &mut self.placement {
@@ -2982,7 +3060,7 @@ impl Preview {
             if let Some(outgoing) = outgoing {
                 self.put_away_candidate(nav, outgoing);
             }
-            return;
+            return true;
         }
         let nav = nav.expect("window preview host");
         self.window_search = None;
@@ -3006,6 +3084,7 @@ impl Preview {
             rest,
             kept: pending.kept,
         });
+        true
     }
 
     /// Restore the same-buffer preview's origin without changing its focus.
@@ -3096,6 +3175,14 @@ impl Preview {
     /// holds only part of a document; its whole text renders in the
     /// background. `None` when the window's own buffer was on screen.
     pub(super) fn accept(&mut self, nav: &mut Navigation) -> Option<(BufferKey, OwnedBuffer)> {
+        if self.generated_obsolete()
+            || self
+                .shown
+                .as_ref()
+                .is_some_and(|shown| !shown.target.generated_current())
+        {
+            return None;
+        }
         self.finish_timing(crate::event_trace::Outcome::Cancelled);
         self.clear_window_search();
         self.reset_interaction(Some(nav));
@@ -3137,6 +3224,14 @@ impl Preview {
         buffer.view_mut().set_picker(None);
         if matches!(shown.kept, Kept::Loaded(_)) {
             buffer = buffer.completed(&key.0, width, height);
+        }
+        if let Some(version) = shown
+            .target
+            .preparation
+            .as_ref()
+            .and_then(|input| input.content_version())
+        {
+            nav.note_generated(&key.0, version);
         }
         Some((key, buffer))
     }
@@ -3279,3 +3374,5 @@ pub(super) fn gated_target_for_test(name: &str) -> (Target, Arc<std::sync::atomi
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(in crate::tui) use tests::GeneratedFixture;

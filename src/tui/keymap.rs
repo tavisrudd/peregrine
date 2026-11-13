@@ -592,6 +592,7 @@ pub(crate) struct KeyState {
 #[derive(Default)]
 pub(crate) struct Keymap {
     bindings: Arc<KeyBindings>,
+    bindings_generation: crate::mode::Generation,
     registry: Arc<registry::Registry>,
     state: KeyState,
     parked: Vec<(WindowId, KeyState)>,
@@ -612,6 +613,12 @@ pub(super) struct WhichKeyChoices {
 }
 
 impl Keymap {
+    pub(in crate::tui) fn input_version(&self) -> crate::mode::InputVersion {
+        self.bindings_generation.capture()
+    }
+    pub(in crate::tui) fn bindings_revision(&self) -> u64 {
+        self.bindings_generation.get()
+    }
     /// The same immutable snapshot the session lends to named consumers.
     pub(in crate::tui) fn registry(&self) -> &Arc<registry::Registry> {
         &self.registry
@@ -1220,6 +1227,7 @@ impl Keymap {
             .or_default()
             .typing_command = command;
         self.generation = self.generation.wrapping_add(1);
+        self.bindings_generation.advance();
     }
 
     /// Every key sequence `scope` binds, as `kbd` labels, with its
@@ -1311,6 +1319,7 @@ impl Keymap {
         }
         node.command = Some(command);
         self.generation = self.generation.wrapping_add(1);
+        self.bindings_generation.advance();
     }
 
     /// Make an existing binding the physical key of the page burst.

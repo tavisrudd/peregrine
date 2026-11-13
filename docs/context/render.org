@@ -218,8 +218,10 @@ publication rejects cancelled preparation instead of publishing partial facts.
 Generated document opens and refreshes use this same structural preparation
 on the existing open worker. The worker also constructs and renders the view;
 refresh uses the shared replacement mapping and prepares attached windows before
-Navigation publishes them. Generator content is still constructed on the UI
-thread before the worker starts. The shared replacement restoration retains
+Navigation publishes them. Generators capture immutable typed input on UI;
+formatting, projection copying and structural/view preparation run on the same
+worker. A captured input revision is checked before adoption, independently of
+request and origin identity. The shared replacement restoration retains
 window display settings and maps selected and previewed tree rows independently.
 For an unmatched tree identity it falls back to the old source offset, using the
 same native tree rebuild as other window replacements. When a tree is present,

@@ -72,7 +72,8 @@ fn frame_report_uses_the_displayed_buffer_mode_and_matching_location() {
         ),
     };
     let mut data = crate::mode::SessionData::with_log(&session.messages);
-    data.interaction_statistics = Some((snapshot.version, &snapshot.projection));
+    let projection = std::sync::Arc::new(snapshot.projection);
+    data.interaction_statistics = Some((snapshot.version, &projection));
     session
         .navigation
         .open_generated(stats_path, &data, width, height);

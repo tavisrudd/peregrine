@@ -1079,6 +1079,28 @@ impl SessionRuntime {
         Ok(())
     }
 
+    /// The single early open-result boundary can recapture live generator inputs.
+    pub(super) fn recapture_generated_open(&mut self) {
+        let (session, nav, _, _) = self.session_data();
+        nav.recapture_generated(&session);
+    }
+
+    /// Reuse the file picker's normal target selection at the frame boundary.
+    pub(super) fn refresh_generated_preview(&mut self) {
+        let stale = self
+            .frame
+            .input
+            .overlay
+            .preview_mut()
+            .is_some_and(|preview| preview.generated_obsolete());
+        if stale {
+            let (session, nav, overlay, display) = self.session_data();
+            if let Overlay::FilePicker(picker) = overlay {
+                picker.show_selection(nav, &session, display.requested.height);
+            }
+        }
+    }
+
     pub(super) fn session_data(
         &mut self,
     ) -> (
@@ -1096,6 +1118,7 @@ impl SessionRuntime {
                 .snapshot
                 .as_ref()
                 .map(|snapshot| (snapshot.version, &snapshot.projection)),
+            statistics_generation: Some(&self.frame.input.interaction_timing.statistics_generation),
             log: &self.messages,
             keymap: &self.frame.input.keymap,
             hosted_help: self

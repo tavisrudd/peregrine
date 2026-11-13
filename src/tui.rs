@@ -6810,6 +6810,7 @@ fn run_core_loop(
                         break 'turn Ok(Continue);
                     }
                 }
+                runtime.recapture_generated_open();
                 if let Some(async_open::OpenReady {
                     result: opened,
                     note,

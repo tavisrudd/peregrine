@@ -1232,13 +1232,156 @@ pub(crate) trait Special: Sync {
 }
 
 /// A suspended interaction can supply its own generated help context.
+pub(crate) type HostedHelpInput = std::sync::Arc<
+    dyn Fn(
+            &crate::tui::keymap::Keymap,
+            &'static MajorMode,
+            bool,
+        ) -> crate::document::Projection<'static>
+        + Send
+        + Sync,
+>;
+
 pub(crate) trait HostedHelp {
-    fn help(
+    fn snapshot(&self) -> HostedHelpInput;
+}
+
+impl HostedHelp for HostedHelpInput {
+    fn snapshot(&self) -> HostedHelpInput {
+        self.clone()
+    }
+}
+
+/// A generator owner's mutable input revision; captures retain only its clock.
+#[derive(Clone, Default)]
+pub(crate) struct Generation(std::sync::Arc<std::sync::atomic::AtomicU64>);
+impl Generation {
+    pub(crate) fn get(&self) -> u64 {
+        self.0.load(std::sync::atomic::Ordering::Acquire)
+    }
+    pub(crate) fn advance(&self) {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Release);
+    }
+    pub(crate) fn capture(&self) -> InputVersion {
+        InputVersion {
+            authority: self.clone(),
+            revision: self.get(),
+        }
+    }
+}
+#[derive(Clone)]
+pub(crate) struct InputVersion {
+    authority: Generation,
+    revision: u64,
+}
+impl InputVersion {
+    fn current(&self) -> bool {
+        self.authority.get() == self.revision
+    }
+}
+
+type Generate = dyn Fn(&crate::worker::WorkerPermit) -> Result<crate::document::Projection<'static>, String>
+    + Send
+    + Sync;
+
+/// Immutable formatting input, shared by ordinary opening and preview workers.
+#[derive(Clone)]
+pub(crate) struct GeneratedInput {
+    format: std::sync::Arc<Generate>,
+    version: Option<InputVersion>,
+}
+impl GeneratedInput {
+    pub(crate) fn new(
+        version: Option<InputVersion>,
+        format: impl Fn(&crate::worker::WorkerPermit) -> Result<crate::document::Projection<'static>, String>
+            + Send
+            + Sync
+            + 'static,
+    ) -> Self {
+        Self {
+            format: std::sync::Arc::new(format),
+            version,
+        }
+    }
+}
+
+/// One invocation context stays fixed across input-revision retries.
+#[derive(Clone)]
+pub(crate) struct GeneratedRequest {
+    input: GeneratedInput,
+    content_version: u64,
+    navigation: Option<std::sync::Arc<crate::resource::NavigationContext>>,
+    mode: &'static MajorMode,
+    hosted: Option<HostedHelpInput>,
+    picking: bool,
+}
+impl GeneratedRequest {
+    pub(crate) fn content_version(&self) -> u64 {
+        self.content_version
+    }
+    pub(crate) fn identity(&self) -> (crate::command_name::Name, u64, u64) {
+        (
+            self.mode.name,
+            self.input
+                .version
+                .as_ref()
+                .map_or(0, |version| version.revision),
+            self.picking as u64,
+        )
+    }
+    pub(crate) fn current(&self) -> bool {
+        self.input
+            .version
+            .as_ref()
+            .is_none_or(InputVersion::current)
+    }
+    pub(crate) fn prepare(
         &self,
-        keymap: &crate::tui::keymap::Keymap,
-        mode: &'static MajorMode,
-        picking: bool,
-    ) -> crate::document::Projection<'static>;
+        permit: &crate::worker::WorkerPermit,
+    ) -> Result<GeneratedContent, String> {
+        permit.check()?;
+        Ok(GeneratedContent {
+            projection: (self.input.format)(permit)?,
+            navigation: self.navigation.clone(),
+        })
+    }
+    pub(crate) fn recapture(&self, generator: &dyn Generator, session: &SessionData) -> Self {
+        let fixed = SessionData {
+            mode: self.mode,
+            hosted_help: self.hosted.as_ref().map(|host| host as &dyn HostedHelp),
+            hosted_pick_invocation: self.picking,
+            navigation: self.navigation.as_ref(),
+            ..*session
+        };
+        generator.request(&fixed)
+    }
+    #[cfg(test)]
+    pub(crate) fn prepare_for_test(&self) -> GeneratedContent {
+        let input = self.clone();
+        crate::worker::WorkerJob::spawn("generated fixture", move |permit| input.prepare(permit))
+            .wait_result()
+            .unwrap()
+    }
+}
+impl From<GeneratedContent> for GeneratedRequest {
+    fn from(content: GeneratedContent) -> Self {
+        let navigation = content.navigation;
+        // Explicit ready input has no live authority and performs no formatting.
+        let projection = std::sync::Arc::new(content.projection);
+        Self {
+            input: GeneratedInput::new(None, move |_| Ok((*projection).clone())),
+            content_version: 0,
+            navigation,
+            mode: &FUNDAMENTAL_MODE,
+            hosted: None,
+            picking: false,
+        }
+    }
+}
+impl From<crate::document::Projection<'static>> for GeneratedRequest {
+    fn from(projection: crate::document::Projection<'static>) -> Self {
+        GeneratedContent::from(projection).into()
+    }
 }
 
 /// The session's data that generated buffers read, handed to a
@@ -1252,7 +1395,11 @@ pub(crate) struct SessionData<'a> {
     /// The session's messages, which `*log*` shows.
     pub(crate) log: &'a crate::tui::message_log::MessageLog,
     /// An explicitly captured statistics snapshot; live recording never changes it.
-    pub(crate) interaction_statistics: Option<(u64, &'a crate::document::Projection<'static>)>,
+    pub(crate) interaction_statistics: Option<(
+        u64,
+        &'a std::sync::Arc<crate::document::Projection<'static>>,
+    )>,
+    pub(crate) statistics_generation: Option<&'a Generation>,
     /// The session's key bindings, which `*help*` lists.
     pub(crate) keymap: &'a crate::tui::keymap::Keymap,
     /// Help context for a suspended interaction.
@@ -1274,6 +1421,7 @@ impl<'a> SessionData<'a> {
             navigation: None,
             log,
             interaction_statistics: None,
+            statistics_generation: None,
             keymap: KEYMAP.get_or_init(crate::tui::keymap::Keymap::document_defaults),
             hosted_help: None,
             hosted_pick_invocation: false,
@@ -1289,11 +1437,15 @@ pub(crate) trait Generator: Sync {
         None
     }
 
-    /// Generated content carries filesystem defaults separately from source proof.
-    fn content(&self, session: &SessionData) -> GeneratedContent {
-        GeneratedContent {
-            projection: self.generate(session),
+    /// Capture input without formatting. Both opening owners use this request.
+    fn request(&self, session: &SessionData) -> GeneratedRequest {
+        GeneratedRequest {
+            input: self.snapshot(session),
+            content_version: self.version(session),
             navigation: session.navigation.cloned(),
+            mode: session.mode,
+            hosted: session.hosted_help.map(HostedHelp::snapshot),
+            picking: session.hosted_pick_invocation,
         }
     }
     /// A number that changes whenever the data the text is made from
@@ -1304,7 +1456,7 @@ pub(crate) trait Generator: Sync {
 
     /// The buffer's text, as its mode reads it: already the mode's
     /// projection, with the literal spans of its free text.
-    fn generate(&self, session: &SessionData) -> crate::document::Projection<'static>;
+    fn snapshot(&self, session: &SessionData) -> GeneratedInput;
 
     /// Whether the buffer opens at its end, where the newest data is (as
     /// `*log*` does), rather than at its start.
@@ -1362,14 +1514,23 @@ impl Generator for InteractionStatsBuffer {
             .map_or(0, |(version, _)| version)
     }
 
-    fn generate(&self, session: &SessionData) -> crate::document::Projection<'static> {
-        session.interaction_statistics.map_or_else(
-            || crate::document::Projection::generated(
-                "* Interaction statistics\nNo snapshot captured. Run M-x interaction-stats to capture one.\n".to_owned(),
-                Vec::new(),
-            ),
-            |(_, projection)| projection.clone(),
-        )
+    fn snapshot(&self, session: &SessionData) -> GeneratedInput {
+        let projection = session
+            .interaction_statistics
+            .map(|(_, value)| value.clone());
+        let version = session.statistics_generation.map(Generation::capture);
+        GeneratedInput::new(version, move |permit| {
+            permit.check()?;
+            #[cfg(test)]
+            assert!(crate::worker::WorkerPermit::current().is_some());
+            Ok(projection.as_ref().map_or_else(
+                || crate::document::Projection::generated(
+                    "* Interaction statistics\nNo snapshot captured. Run M-x interaction-stats to capture one.\n".to_owned(),
+                    Vec::new(),
+                ),
+                |projection| (**projection).clone(),
+            ))
+        })
     }
 }
 
@@ -2156,11 +2317,15 @@ impl Generator for TallyBuffer {
         session.log.generation()
     }
 
-    fn generate(&self, session: &SessionData) -> crate::document::Projection<'static> {
-        crate::document::Projection::generated(
-            format!("* Tally\n{} messages\n", session.log.entry_count()),
-            Vec::new(),
-        )
+    fn snapshot(&self, session: &SessionData) -> GeneratedInput {
+        let count = session.log.entry_count();
+        GeneratedInput::new(Some(session.log.input_version()), move |_| {
+            assert!(crate::worker::WorkerPermit::current().is_some());
+            Ok(crate::document::Projection::generated(
+                format!("* Tally\n{count} messages\n"),
+                Vec::new(),
+            ))
+        })
     }
 }
 

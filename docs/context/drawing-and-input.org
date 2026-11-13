@@ -130,7 +130,12 @@ refit; visit completion, window commands and buffer kill retain their own turn
 results and use that one deferred-input effect.
 
 =SessionRuntime::session_data= lends generated-buffer data alongside the
-mutable navigation, overlay and display facets. FrameEcho advances each echo
+mutable navigation, overlay and display facets. The open-result collection
+point calls =recapture_generated_open= to retry obsolete immutable generator
+input through the existing open job. Preview frame collection similarly
+recaptures a stale generated picker target through ordinary selection. Neither
+hook formats text or rebuilds a view on UI; publication also checks the input
+owner's revision. FrameEcho advances each echo
 phase at its existing loop boundary; FrameRuntime admits the corresponding
 animation once, or requests redraw alone for ordinary notice expiry. Pulse
 advances before wheel handling, while the two fades and notice expiry remain

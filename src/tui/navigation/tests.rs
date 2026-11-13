@@ -284,6 +284,7 @@ fn retained_buffers_do_not_participate_in_idle_readiness() {
     let log = message_log::MessageLog::default();
     let snapshot = crate::document::Projection::plain("* Statistics\nFrozen result\n".into());
     let mut session = SessionData::with_log(&log);
+    let snapshot = std::sync::Arc::new(snapshot);
     session.interaction_statistics = Some((1, &snapshot));
     nav.open_generated(
         Path::new(crate::mode::INTERACTION_STATS_PATH),
@@ -5529,6 +5530,7 @@ fn generated_open_and_refresh_keep_complete_view_until_worker_publication() {
     let statistics = crate::document::Projection::plain(
         "* Interaction statistics\nA complete statistics snapshot\n".into(),
     );
+    let statistics = std::sync::Arc::new(statistics);
     for path in [
         crate::mode::LOG_PATH,
         crate::mode::HELP_PATH,
@@ -5694,6 +5696,8 @@ fn generated_refresh_does_not_replace_an_unrelated_open() {
         Err("test complete".to_owned())
     }));
     assert!(!nav.generated_refresh_pending());
+    log.push("newer input cannot cancel the ordinary slot".to_owned());
+    assert!(!nav.recapture_generated(&SessionData::with_log(&log)));
     assert!(!nav.refresh_generated(&SessionData::with_log(&log)));
     assert_eq!(
         nav.pending_source_open.as_ref().unwrap().request(),
@@ -6651,3 +6655,95 @@ fn selected_provider_access_tracks_the_live_view_without_refresh_or_allocation()
 }
 
 mod aliases;
+
+#[test]
+fn generated_first_open_rejects_changed_input_and_collection_retries() {
+    let files = Files::new("generated-input-freshness");
+    for (mode, present) in [
+        (&crate::mode::LOG_MODE, false),
+        (&crate::mode::HELP_MODE, false),
+        (&crate::mode::INTERACTION_STATS_MODE, false),
+        (&crate::mode::INTERACTION_STATS_MODE, true),
+    ] {
+        for retry in [false, true] {
+            let mut fixture = crate::tui::preview::GeneratedFixture::new(mode, present);
+            let path = if std::ptr::eq(mode, &crate::mode::LOG_MODE) {
+                crate::mode::LOG_PATH
+            } else if std::ptr::eq(mode, &crate::mode::HELP_MODE) {
+                crate::mode::HELP_PATH
+            } else {
+                crate::mode::INTERACTION_STATS_PATH
+            };
+            let mut nav = navigation_at(&files.a);
+            let before = nav.app.source.to_string();
+            let release = hold_next_worker(HeldWorker::Generated);
+            nav.open_generated(Path::new(path), &fixture.session(), WIDTH, HEIGHT);
+            fixture.mutate();
+            release.send(()).unwrap();
+            if retry {
+                assert!(nav.recapture_generated(&fixture.session()));
+                assert_eq!(&*nav.app.source, before);
+                nav.finish_generated_for_test(WIDTH, HEIGHT);
+                assert_eq!(
+                    nav.generated_at.get(Path::new(path)),
+                    Some(&mode.generator().unwrap().version(&fixture.session()))
+                );
+                assert_eq!(nav.current_path, Path::new(path));
+            } else {
+                let ready = poll_until(|| nav.poll_open_job(), "obsolete generated open");
+                nav.finish_open(ready.result.unwrap(), WIDTH, HEIGHT)
+                    .unwrap();
+                assert_eq!(&*nav.app.source, before);
+                assert_eq!(nav.current_path, files.a);
+                assert!(!nav.generated_at.contains_key(Path::new(path)));
+            }
+        }
+    }
+}
+
+#[test]
+fn generated_open_revision_retries_are_bounded() {
+    let files = Files::new("generated-bounded-retry");
+    let mut nav = navigation_at(&files.a);
+    let mut log = MessageLog::default();
+    nav.open_generated(
+        Path::new(crate::mode::LOG_PATH),
+        &SessionData::with_log(&log),
+        WIDTH,
+        HEIGHT,
+    );
+    for revision in 0..9 {
+        log.push(format!("revision {revision}"));
+        assert!(nav.recapture_generated(&SessionData::with_log(&log)));
+        assert_eq!(nav.current_path, files.a);
+        assert_eq!(nav.pending_source_open.is_some(), revision < 8);
+    }
+    assert!(!nav.recapture_generated(&SessionData::with_log(&log)));
+}
+
+#[test]
+#[ignore = "quiet-host, pinned generated-help submission comparison"]
+fn generated_help_submission_profile() {
+    let files = Files::new("generated-help-submit-profile");
+    let mut nav = navigation_at(&files.a);
+    let log = MessageLog::default();
+    let keymap = crate::tui::keymap::Keymap::document_defaults();
+    let session = SessionData {
+        keymap: &keymap,
+        mode: &crate::mode::ORG_MODE,
+        ..SessionData::with_log(&log)
+    };
+    for sample in 0..70 {
+        let release = hold_next_worker(HeldWorker::Generated);
+        let (_, cost) = crate::directory::profile_harness::sample(|| {
+            nav.open_generated(Path::new(crate::mode::HELP_PATH), &session, WIDTH, HEIGHT);
+        });
+        // Cancel before releasing the gate: rendering is outside the sample.
+        nav.pending_source_open = None;
+        nav.pending_generated = None;
+        let _ = release.send(());
+        if sample >= 10 {
+            println!("generated_help_submit sample={} instructions={} cycles={} cpu_us={} wall_us={} allocations={}", sample - 10, cost.instructions.unwrap(), cost.cycles.unwrap(), cost.cpu_us, cost.wall_us, cost.allocations);
+        }
+    }
+}

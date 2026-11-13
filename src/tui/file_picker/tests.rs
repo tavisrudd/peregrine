@@ -1138,6 +1138,11 @@ fn a_generated_buffer_previews_the_text_its_mode_generates() {
             .unwrap(),
         &defaults,
     ));
+    nav.accept_picked((path, None), Buffer::Document(document));
+    assert!(
+        !nav.refresh_generated(&session),
+        "acceptance records the actual prepared input version"
+    );
 }
 
 /// A generated buffer opened by `?` or `g l` is made afresh, not

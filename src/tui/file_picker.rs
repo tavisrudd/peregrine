@@ -536,9 +536,9 @@ impl FilePicker {
         // the shown buffer then keeps, and it opens at its end when its
         // newest data is there.
         let generator = nav.registry.modes.mode_for(&path).generator();
-        let text = generator.map(|generator| {
-            nav.note_generated(&path, generator.version(session));
-            Arc::new(generator.content(session))
+        let preparation = generator.map(|generator| {
+            Arc::new(super::entry_view::Retired::new(generator.request(session)))
+                as Arc<dyn super::preview::TargetPreparation>
         });
         let landing = if generator.is_some_and(|generator| generator.opens_at_end()) {
             Landing::End
@@ -549,8 +549,8 @@ impl FilePicker {
             Target {
                 key: (path, None),
                 landing,
-                text,
-                preparation: None,
+                text: None,
+                preparation,
                 search: None,
             },
             nav,

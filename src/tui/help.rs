@@ -31,18 +31,28 @@ impl Special for HelpBuffer {
 }
 
 impl Generator for HelpBuffer {
-    /// The bindings are fixed for the session, so the text never goes
-    /// stale while shown: it is made when the buffer is shown from another
-    /// buffer, for that buffer's mode.
-    fn version(&self, _session: &SessionData) -> u64 {
-        0
+    /// Bindings and registry publication advance this input authority;
+    /// changing a window's active scopes or pending prefix does not.
+    fn version(&self, session: &SessionData) -> u64 {
+        session.keymap.bindings_revision()
     }
 
-    fn generate(&self, session: &SessionData) -> Projection<'static> {
-        match session.hosted_help {
-            Some(host) => host.help(session.keymap, session.mode, session.hosted_pick_invocation),
-            None => help_source_for(session.keymap, session.mode, None, None, false),
-        }
+    fn snapshot(&self, session: &SessionData) -> crate::mode::GeneratedInput {
+        let bindings = session.keymap.binding_snapshot();
+        let version = session.keymap.input_version();
+        let mode = session.mode;
+        let picking = session.hosted_pick_invocation;
+        let hosted = session.hosted_help.map(crate::mode::HostedHelp::snapshot);
+        crate::mode::GeneratedInput::new(Some(version), move |permit| {
+            permit.check()?;
+            #[cfg(test)]
+            assert!(crate::worker::WorkerPermit::current().is_some());
+            let keymap = bindings.keymap();
+            Ok(match &hosted {
+                Some(host) => host(&keymap, mode, picking),
+                None => help_source_for(&keymap, mode, None, None, false),
+            })
+        })
     }
 }
 

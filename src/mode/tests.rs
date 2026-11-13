@@ -428,7 +428,9 @@ fn interaction_statistics_generator_uses_only_the_captured_snapshot() {
     let generator = INTERACTION_STATS_MODE.generator().unwrap();
     assert_eq!(generator.version(&session), 0);
     assert!(generator
-        .generate(&session)
+        .request(&session)
+        .prepare_for_test()
+        .projection
         .contains("No snapshot captured"));
     let mut statistics = Statistics::default();
     statistics.record(
@@ -437,8 +439,9 @@ fn interaction_statistics_generator_uses_only_the_captured_snapshot() {
         std::time::Duration::from_millis(5),
     );
     let snapshot = statistics.snapshot(54);
-    session.interaction_statistics = Some((snapshot.version, &snapshot.projection));
-    let frozen = generator.generate(&session);
+    let projection = std::sync::Arc::new(snapshot.projection);
+    session.interaction_statistics = Some((snapshot.version, &projection));
+    let frozen = generator.request(&session).prepare_for_test().projection;
     assert_eq!(generator.version(&session), 1);
     statistics.record(
         Kind::Wheel,
@@ -446,11 +449,18 @@ fn interaction_statistics_generator_uses_only_the_captured_snapshot() {
         std::time::Duration::from_millis(8),
     );
     assert_eq!(generator.version(&session), 1);
-    assert_eq!(&*generator.generate(&session), &*frozen);
+    assert_eq!(
+        &*generator.request(&session).prepare_for_test().projection,
+        &*frozen
+    );
     let refreshed = statistics.snapshot(54);
-    session.interaction_statistics = Some((refreshed.version, &refreshed.projection));
+    let refreshed_projection = std::sync::Arc::new(refreshed.projection);
+    session.interaction_statistics = Some((refreshed.version, &refreshed_projection));
     assert_eq!(generator.version(&session), 2);
-    assert_ne!(&*generator.generate(&session), &*frozen);
+    assert_ne!(
+        &*generator.request(&session).prepare_for_test().projection,
+        &*frozen
+    );
     assert_eq!(
         INTERACTION_STATS_MODE
             .buffer_name(Path::new(INTERACTION_STATS_PATH))

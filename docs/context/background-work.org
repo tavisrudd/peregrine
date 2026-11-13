@@ -1080,7 +1080,13 @@ its streaming parser and hit limits without a runner-wide cumulative cap.
   prepared resource are rechecked before publication; the prior complete view
   remains visible during preparation. The worker renders the primary view and
   uses the shared replacement transaction to prepare refresh peers and restore
-  their captured state. Generator content is still made on the UI thread.
+  their captured state. Generators capture cheap immutable inputs before
+  submission and format on that same worker. Opening rechecks the input
+  owner's revision at adoption; the existing result-collection boundary can
+  recapture an obsolete request up to eight times without replacing its last
+  complete content. Preview uses its existing producer-preparation capability
+  and worker with the same immutable request and revision check. No additional
+  generated job or loading frame is introduced.
   A hosted menu suspended for help stays
   suspended until that open publishes or is cancelled, and its last complete
   frame remains presented while preparation runs. Ordinary open suppression

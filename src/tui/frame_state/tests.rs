@@ -2260,7 +2260,8 @@ fn displayed_resource_lookup_reuses_live_windows_and_ignores_buried_buffers() {
             ),
         };
         let mut data = crate::mode::SessionData::with_log(&runtime.messages);
-        data.interaction_statistics = Some((first.version, &first.projection));
+        let first_projection = std::sync::Arc::new(first.projection);
+        data.interaction_statistics = Some((first.version, &first_projection));
         runtime.navigation.open_generated(
             stats_path,
             &data,
@@ -2304,7 +2305,8 @@ fn displayed_resource_lookup_reuses_live_windows_and_ignores_buried_buffers() {
             ),
         };
         let mut data = crate::mode::SessionData::with_log(&runtime.messages);
-        data.interaction_statistics = Some((second.version, &second.projection));
+        let second_projection = std::sync::Arc::new(second.projection);
+        data.interaction_statistics = Some((second.version, &second_projection));
         assert!(runtime.navigation.refresh_generated(&data));
         runtime.navigation.finish_generated_for_test(
             runtime.frame.display.requested.width,

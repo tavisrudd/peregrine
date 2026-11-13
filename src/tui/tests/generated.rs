@@ -69,7 +69,8 @@ fn generated_help_links_land_in_the_same_snapshot_for_enter_and_pointer() {
             let contents = crate::mode::HELP_MODE
                 .generator()
                 .unwrap()
-                .content(&session);
+                .request(&session)
+                .prepare_for_test();
             let document =
                 crate::document::OutlineDocument::from_generated(&crate::mode::HELP_MODE, contents)
                     .unwrap();

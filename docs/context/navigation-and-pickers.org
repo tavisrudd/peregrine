@@ -2493,9 +2493,32 @@ toggles between those endpoints. Explicit directory launchers and provider
 browsing keep their chosen roots. Physical link/source coordinates do not
 override this policy.
 
+Generated buffers expose =Generator::snapshot= through an immutable
+=GeneratedRequest=. Help retains the registry owner's =BindingSnapshot= and
+fixed invocation context; only binding/registry publication changes its input
+revision. Log input retains a shared bounded ring root. Its chunks contain
+shared typed entries; capture is constant time, and a retained-root mutation
+copies at most 32 chunk handles and 32 entry handles, without cloning message
+payloads. The active ring still retains at most 1000 entries. Root, chunk and
+entry releases use the existing =Retired= drain. Statistics acceptance retains
+its already prepared projection by Arc and retires replaced snapshots; live
+sample recording does not invalidate a frozen report.
+
+The same worker formatter supplies generated opens, refreshes and buffer-picker
+previews. Preview adapts the request through =TargetPreparation=, whose default
+current-input policy accepts fixed producers. Generated preparation contributes
+its captured revision to target/cache identity and checks the live authority at
+installation and acceptance. Obsolete first-open and refresh inputs are
+recaptured at the existing open-result collection point with a bounded retry
+count. Picker frame collection reuses ordinary target selection to request a
+fresh snapshot; no obsolete candidate is installed in between. Mode, hosted
+help context, pick intent and filesystem defaults remain fixed for an open
+retry. Ordinary scope, prefix and focus changes do not invalidate help input.
+
 The session captures its launch directory once; =SessionData= borrows those
-immutable directory-only defaults, and a generator's =GeneratedContent= carries
-them into opening, refresh and picker preparation, including retained virtual
+immutable directory-only defaults, and a generator's =GeneratedRequest= carries
+them to the worker's =GeneratedContent= for opening, refresh and picker
+preparation, including retained virtual
 text for mark previews. Accepted generated resources retain the policy through
 history without a backing file, physical origin or project endpoint. Candidate
 previews do not replace the selected buffer's

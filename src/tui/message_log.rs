@@ -1,10 +1,11 @@
 //! The session's `*log*`: typed entries in a bounded ring buffer. Nothing
 //! is stored as text for display: each entry converts to an [`OrgNode`]
-//! (`From<&LogEntry>`), and [`MessageLog::org_source`] serializes them to
-//! Org, one heading per entry with its details as the body, when the
-//! `*log*` buffer is opened or the log changes while it is shown.
+//! (`From<&LogEntry>`). A retained ring snapshot serializes them on the
+//! existing preparation worker, one heading per entry with its details as
+//! the body, when `*log*` is opened or its input generation changes.
 
 use super::disk_log::{DiskLog, ShutdownReport};
+use super::entry_view::Retired;
 use super::frame_timing::FrameReport;
 use crate::document::Projection;
 use crate::mode::{Generator, SessionData, Special};
@@ -13,6 +14,7 @@ use crate::paths::display_home_path;
 use chrono::{DateTime, Local};
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// The path the `*log*` buffer is shown under. The `.org` extension gives
 /// it the Org view; the modeline and pickers call it `*log*`.
@@ -207,9 +209,9 @@ pub(crate) struct MessageLog {
     pub(super) background_notice_collections: usize,
     #[cfg(test)]
     pub(super) disk_failure_collections: usize,
-    entries: VecDeque<LogEntry>,
+    entries: LogSnapshot,
     /// Counts every change, so a shown `*log*` knows when to refresh.
-    generation: u64,
+    generation: crate::mode::Generation,
     /// The last notice text, so an echo message that stays on screen for
     /// several passes of the event loop is recorded once.
     last_notice: String,
@@ -218,6 +220,76 @@ pub(crate) struct MessageLog {
     fallbacks: VecDeque<(PathBuf, &'static str)>,
     /// The structured log on disk, when the user turned it on.
     pub(super) disk: Option<DiskLog>,
+}
+
+// Two bounded levels retain typed entries without copying their payloads.
+const LOG_CHUNK: usize = 32;
+type EntryHandle = Arc<Retired<LogEntry>>;
+#[derive(Clone)]
+struct LogChunk {
+    slots: [Option<EntryHandle>; LOG_CHUNK],
+}
+#[derive(Clone)]
+struct LogRing {
+    chunks: [Option<Arc<Retired<LogChunk>>>; LOG_LIMIT.div_ceil(LOG_CHUNK)],
+    start: usize,
+    len: usize,
+}
+#[derive(Clone)]
+struct LogSnapshot(Arc<Retired<LogRing>>);
+impl Default for LogSnapshot {
+    fn default() -> Self {
+        Self(Arc::new(Retired::new(LogRing {
+            chunks: std::array::from_fn(|_| None),
+            start: 0,
+            len: 0,
+        })))
+    }
+}
+impl LogSnapshot {
+    fn len(&self) -> usize {
+        self.0.len
+    }
+    fn iter(&self) -> impl Iterator<Item = &LogEntry> {
+        (0..self.0.len).map(|offset| {
+            let index = (self.0.start + offset) % LOG_LIMIT;
+            &***self.0.chunks[index / LOG_CHUNK].as_ref().unwrap().slots[index % LOG_CHUNK]
+                .as_ref()
+                .unwrap()
+        })
+    }
+    fn push(&mut self, entry: LogEntry) {
+        if Arc::get_mut(&mut self.0).is_none() {
+            self.0 = Arc::new(Retired::new((**self.0).clone()));
+        }
+        let ring = &mut **Arc::get_mut(&mut self.0).unwrap();
+        let index = (ring.start + ring.len) % LOG_LIMIT;
+        let chunk = ring.chunks[index / LOG_CHUNK].get_or_insert_with(|| {
+            Arc::new(Retired::new(LogChunk {
+                slots: std::array::from_fn(|_| None),
+            }))
+        });
+        if Arc::get_mut(chunk).is_none() {
+            *chunk = Arc::new(Retired::new((***chunk).clone()));
+        }
+        Arc::get_mut(chunk).unwrap().slots[index % LOG_CHUNK] = Some(Arc::new(Retired::new(entry)));
+        if ring.len == LOG_LIMIT {
+            ring.start = (ring.start + 1) % LOG_LIMIT;
+        } else {
+            ring.len += 1;
+        }
+    }
+    fn format(&self, permit: &crate::worker::WorkerPermit) -> Result<Projection<'static>, String> {
+        permit.check()?;
+        #[cfg(test)]
+        assert!(crate::worker::WorkerPermit::current().is_some());
+        Ok(write_document(
+            LEVEL_KEYWORDS,
+            self.iter().map(OrgNode::from),
+            self.len() * 80,
+            Spacing::Compact,
+        ))
+    }
 }
 
 impl MessageLog {
@@ -378,17 +450,14 @@ impl MessageLog {
     }
 
     fn push_entry(&mut self, level: Level, kind: EntryKind) {
-        if self.entries.len() == LOG_LIMIT {
-            self.entries.pop_front();
-        }
         let entry = LogEntry {
             at: Local::now(),
             level,
             kind,
         };
         self.forward_to_disk(&entry);
-        self.entries.push_back(entry);
-        self.generation += 1;
+        self.entries.push(entry);
+        self.generation.advance();
     }
 
     /// Turns the structured log on disk on: from now on every error and
@@ -443,7 +512,11 @@ impl MessageLog {
 
     /// Changes whenever an entry is added or evicted.
     pub(crate) fn generation(&self) -> u64 {
-        self.generation
+        self.generation.get()
+    }
+
+    pub(crate) fn input_version(&self) -> crate::mode::InputVersion {
+        self.generation.capture()
     }
 
     #[cfg(test)]
@@ -459,13 +532,12 @@ impl MessageLog {
     /// The Org text of the `*log*` buffer: the level keywords, then one
     /// heading per entry, `* LEVEL HH:MM:SS.mmm summary`, with any details
     /// as its body.
+    #[cfg(test)]
     pub(super) fn org_source(&self) -> Projection<'static> {
-        write_document(
-            LEVEL_KEYWORDS,
-            self.entries.iter().map(OrgNode::from),
-            self.entries.len() * 80,
-            Spacing::Compact,
-        )
+        let entries = self.entries.clone();
+        crate::worker::WorkerJob::spawn("log fixture", move |permit| entries.format(permit))
+            .wait_result()
+            .unwrap()
     }
 }
 
@@ -572,8 +644,11 @@ impl Generator for LogBuffer {
         session.log.generation()
     }
 
-    fn generate(&self, session: &SessionData) -> Projection<'static> {
-        session.log.org_source()
+    fn snapshot(&self, session: &SessionData) -> crate::mode::GeneratedInput {
+        let entries = session.log.entries.clone();
+        crate::mode::GeneratedInput::new(Some(session.log.input_version()), move |permit| {
+            entries.format(permit)
+        })
     }
 
     fn opens_at_end(&self) -> bool {

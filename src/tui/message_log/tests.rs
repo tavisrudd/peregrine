@@ -1,4 +1,6 @@
+use super::{write_document, LogBuffer, LogEntry, OrgNode, Spacing, LEVEL_KEYWORDS, LOG_CHUNK};
 use super::{EchoKind, EntryKind, Level, LinkEvent, MessageLog, LOG_LIMIT};
+use crate::mode::Generator;
 use crate::tui::tests::support as appearance;
 use std::path::{Path, PathBuf};
 
@@ -591,4 +593,97 @@ fn resolved_opening_links_to_its_file_and_line() {
              * INFO T Opening [[file:/srv/notes/sub/b.org::line:7][/srv/notes/sub/b.org]]…\n\
              * INFO T Opening [[file:/srv/notes/sub/c.org][/srv/notes/sub/c.org]]…\n"
     );
+}
+
+#[test]
+fn immutable_log_ring_wraps_with_bounded_copies_and_no_payload_clone() {
+    let mut log = MessageLog::default();
+    for index in 0..LOG_LIMIT {
+        log.push_entry(
+            Level::Info,
+            EntryKind::Notice {
+                text: format!("old {index} {}", "x".repeat(1024)),
+            },
+        );
+    }
+    let (_, capture_allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..100 {
+            let snapshot = std::hint::black_box(log.entries.clone());
+            for entry in snapshot.iter() {
+                std::hint::black_box(entry);
+            }
+        }
+    });
+    assert_eq!(capture_allocations, 0);
+    let retained = log.entries.clone();
+    let old_pointer = retained.iter().nth(1).unwrap() as *const LogEntry;
+    let next = "new immutable message".to_owned();
+    let (_, mutation_allocations) = crate::alloc_count::count_allocations(|| {
+        log.push_entry(Level::Info, EntryKind::Notice { text: next });
+    });
+    assert!(
+        mutation_allocations <= 3,
+        "{mutation_allocations}: one root, one chunk and one entry"
+    );
+    assert_eq!(log.entries.len(), LOG_LIMIT);
+    assert_eq!(retained.len(), LOG_LIMIT);
+    assert_eq!(
+        log.entries.iter().next().unwrap() as *const LogEntry,
+        old_pointer
+    );
+    assert!(
+        matches!(&retained.iter().next().unwrap().kind, EntryKind::Notice { text } if text.starts_with("old 0 "))
+    );
+    assert!(
+        matches!(&log.entries.iter().last().unwrap().kind, EntryKind::Notice { text } if text == "new immutable message")
+    );
+    for index in 0..LOG_LIMIT * 2 {
+        log.push_entry(
+            Level::Info,
+            EntryKind::Notice {
+                text: format!("wrapped {index}"),
+            },
+        );
+    }
+    assert_eq!(log.entries.len(), LOG_LIMIT);
+    assert!(
+        matches!(&retained.iter().last().unwrap().kind, EntryKind::Notice { text } if text.starts_with("old 999 "))
+    );
+    assert_eq!(retained.0.chunks.len(), LOG_LIMIT.div_ceil(LOG_CHUNK));
+    assert!(retained
+        .0
+        .chunks
+        .iter()
+        .flatten()
+        .all(|chunk| chunk.slots.len() == LOG_CHUNK));
+}
+
+#[test]
+fn worker_log_serialization_preserves_frozen_bytes_dates_and_literals() {
+    let mut log = MessageLog::default();
+    for entries in [0, LOG_LIMIT, LOG_LIMIT + 37] {
+        while log.generation() < entries as u64 {
+            log.push_entry(
+                Level::Info,
+                EntryKind::Notice {
+                    text: format!("* literal entry {}\n[[not-a-link]]", log.generation()),
+                },
+            );
+        }
+        let expected = write_document(
+            LEVEL_KEYWORDS,
+            log.entries.iter().map(OrgNode::from),
+            log.entries.len() * 80,
+            Spacing::Compact,
+        );
+        let actual = LogBuffer
+            .request(&crate::mode::SessionData::with_log(&log))
+            .prepare_for_test();
+        assert_eq!(actual.projection.text, expected.text);
+        assert_eq!(
+            actual.projection.literal_view().iter().collect::<Vec<_>>(),
+            expected.literal_view().iter().collect::<Vec<_>>()
+        );
+        assert!(actual.navigation.is_none());
+    }
 }
