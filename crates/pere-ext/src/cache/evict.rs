@@ -85,23 +85,40 @@ impl ArtifactCache {
         now: SystemTime,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Eviction, String> {
-        let marker = self.root.join(MARKER);
-        let last = fs::metadata(&marker).and_then(|m| m.modified());
-        if last.is_ok_and(|last| now.duration_since(last).unwrap_or_default() < policy.every) {
+        self.evict_with(policy, now, cancelled, &|| {})
+    }
+
+    /// [`Self::evict`], running `before_lock` between the first due check
+    /// and taking the lock, so a test can finish another pass there.
+    fn evict_with(
+        &self,
+        policy: &Policy,
+        now: SystemTime,
+        cancelled: &dyn Fn() -> bool,
+        before_lock: &dyn Fn(),
+    ) -> Result<Eviction, String> {
+        // A cheap check first, so a pass that is not due takes no lock.
+        if !self.due(policy, now) {
             return Ok(Eviction::NotDue);
         }
-        let listing = match fs::read_dir(&self.root) {
-            Ok(listing) => listing,
+        before_lock();
+        let lock = match self.open_lock() {
+            Ok(lock) => lock,
             // Nothing stored yet.
             Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Eviction::NotDue),
             Err(e) => return Err(format!("{}: {e}", self.root.display())),
         };
-        let lock = self
-            .open_lock()
-            .map_err(|e| format!("{}: {e}", self.root.display()))?;
         if lock.try_lock().is_err() {
             return Ok(Eviction::Busy);
         }
+        // Again under the lock: another process may have completed a pass
+        // since the first check.
+        if !self.due(policy, now) {
+            return Ok(Eviction::NotDue);
+        }
+        let marker = self.root.join(MARKER);
+        let listing =
+            fs::read_dir(&self.root).map_err(|e| format!("{}: {e}", self.root.display()))?;
         let current: HashSet<String> = Settings::ALL
             .iter()
             .map(|settings| Self::engine_dir_name(*settings))
@@ -140,6 +157,13 @@ impl ArtifactCache {
             leftovers: done.1,
             directories: done.2,
         })
+    }
+
+    /// Whether the last completed pass, recorded by the marker's mtime, is
+    /// at least [`Policy::every`] before `now` (or there was none).
+    fn due(&self, policy: &Policy, now: SystemTime) -> bool {
+        let last = fs::metadata(self.root.join(MARKER)).and_then(|m| m.modified());
+        !last.is_ok_and(|last| now.duration_since(last).unwrap_or_default() < policy.every)
     }
 }
 

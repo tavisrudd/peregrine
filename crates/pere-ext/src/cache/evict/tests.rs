@@ -188,3 +188,29 @@ fn an_empty_or_missing_cache_is_not_an_error() {
     assert_eq!(evict(&cache), Eviction::NotDue);
     assert!(!cache.root().exists(), "a pass created the cache root");
 }
+
+#[test]
+fn a_pass_completed_while_this_one_waited_for_the_lock_makes_it_not_due() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = cache(&dir);
+    ours(&cache, "first", 31);
+    let later = std::cell::RefCell::new(None);
+    // Another process completes a pass after this one found a pass due but
+    // before it took the lock; an entry then ages past the limit.
+    let other_process = || {
+        let other = ArtifactCache::new(cache.root().to_owned());
+        assert!(matches!(evict(&other), Eviction::Done { entries: 1, .. }));
+        *later.borrow_mut() = Some(ours(&cache, "later", 31));
+    };
+    let pass = cache.evict_with(
+        &Policy::default(),
+        SystemTime::now(),
+        &|| false,
+        &other_process,
+    );
+    assert_eq!(pass, Ok(Eviction::NotDue));
+    assert!(
+        present(later.borrow().as_ref().unwrap()),
+        "swept twice in one day"
+    );
+}

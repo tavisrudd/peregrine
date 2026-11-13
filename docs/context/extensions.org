@@ -243,7 +243,8 @@ them. Only names the cache writes are touched. There is no size budget
 When it runs: at the end of each =prepare= job, after its compiles, when a
 pass is due. The file =<root>/evicted= records the end of the last completed
 pass by its mtime; a pass runs when it is missing or a day old, otherwise
-the check is one =stat=. A cancelled pass (the predicate is checked before
+the check is one =stat=. The pass checks the marker again once it holds the
+lock, so a pass another process completed meanwhile makes it not due. A cancelled pass (the predicate is checked before
 each file) leaves the marker alone, so the next preparation runs it again.
 
 * Runtime engine
