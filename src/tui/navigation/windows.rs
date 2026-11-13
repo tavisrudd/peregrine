@@ -188,12 +188,8 @@ impl Navigation {
         path: &std::path::Path,
         revision: Option<&str>,
     ) -> Option<WindowRef> {
-        let matches = |id| {
-            self.store
-                .resource_snapshot(id)
-                .is_some_and(|key| key.0 == path && key.1.as_deref() == revision)
-        };
-        if self.selected_id.is_some_and(matches) {
+        let id = self.visit_owner(path, revision)?;
+        if self.selected_id == Some(id) {
             return Some(self.selected);
         }
         self.attached_windows
@@ -201,7 +197,7 @@ impl Navigation {
             .filter(|(reference, window)| {
                 reference.frame == self.selected.frame
                     && self.store.window_applicable(&window.attachment)
-                    && window.state.selected_id.is_some_and(matches)
+                    && window.state.selected_id == Some(id)
             })
             .map(|(reference, _)| *reference)
             .min_by_key(|reference| reference.window.slot())

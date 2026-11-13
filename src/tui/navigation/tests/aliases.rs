@@ -48,6 +48,36 @@ fn two_spellings(name: &str) -> TwoSpellings {
     }
 }
 
+#[test]
+fn window_lookup_finds_an_aliased_visit() {
+    let TwoSpellings {
+        files,
+        alias,
+        mut session,
+        primary,
+        peer,
+        ..
+    } = two_spellings("alias-window-lookup");
+    let nav = &session.navigation;
+    assert_eq!(nav.window_showing_resource(&alias, None), Some(peer));
+    assert_eq!(nav.window_showing_resource(&files.b, None), Some(peer));
+    assert_eq!(nav.window_showing_resource(&alias, Some("other")), None);
+
+    assert!(session.select_window(primary.window));
+    session
+        .navigation
+        .follow_now(&files.link(&files.a, None))
+        .unwrap();
+    let nav = &session.navigation;
+    assert_eq!(nav.window_showing_resource(&alias, None), Some(peer));
+    assert_eq!(nav.window_showing_resource(&files.b, None), Some(peer));
+    assert_eq!(nav.window_showing_resource(&files.a, None), Some(primary));
+    assert_eq!(
+        nav.window_showing_resource(&files.root.join("missing"), None),
+        None
+    );
+}
+
 fn view_path(view: &Buffer) -> &Path {
     match view {
         Buffer::Document(document) => document.app.buffer.path(),
