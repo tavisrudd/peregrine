@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1115
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C1108 extension host slice plan (2026-11-07)
 :CREATED_BY: opus-5.5-medium
@@ -51,6 +51,10 @@ CLOCK: [2026-11-13 Fri 06:11]--[2026-11-13 Fri 06:21] => 0:10
 - Clock-out [2026-11-13 Fri 06:21]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a1d4aa-6cf6-7c40-9b43-13cf03c916b9
+- Card state STARTED → WAITING [2026-11-13 Fri 06:23]
+  Note: Core landed 8718517b6; activation route, outline option and ext M-x/help rows need Tavis
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
 #+title: C1115 — Extension commands and derived modes in the registry
 #+date: 2026-11-07
