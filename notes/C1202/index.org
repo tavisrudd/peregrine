@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1202
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1109 result (C1132 recommendation), 2026-11-10
 :CREATED_BY: opus-5.5-medium
@@ -16,6 +16,10 @@
   Agent: opus-5.5-medium
   Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
 - Card state TODO → STARTED [2026-11-12 Thu 18:56]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+- Card state STARTED → DONE [2026-11-12 Thu 20:57]
+  Note: Landed d7b45ed90..19bc6f070; size budget on C1208
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
@@ -61,17 +65,22 @@ compiles several extensions in parallel with bounded threads; eviction tests
 for a stale engine key and an old entry, never removing a file another
 process just stored. =make test-ext= and the workspace gate pass.
 
-* TODO Compile pool and eviction
+* DONE Compile pool and eviction
 :PROPERTIES:
 :ID: org:01a1c80b-3e64-7067-9555-8713b95b4c79
 :ADDED: [2026-11-10 Tue 17:39]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-12 Thu 20:57] \\
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
 
 Add the compile pool and cache eviction.
 
 Done when:
-- [ ] The gate items hold.
-- [ ] The context doc describes the pool size, eviction rule and when it runs.
+- [x] The gate items hold.
+- [x] The context doc describes the pool size, eviction rule and when it runs.
 
 ** Plan
 :PROPERTIES:
@@ -440,13 +449,13 @@ Review fixes, round 1 (each test fails against the code before its fix):
 :ID: org:01a1d2f2-0d45-77b7-8b09-679c16aff0a4
 :ADDED: [2026-11-12 Thu 20:27]
 :END:
-Verdict: fix first. The plan commits =b8b7c5c43= and =25658f883= can
-land. Implementation =f67735f48= needs the three fixes below. The guard
-exception in =953d23e81= is justified; that commit can land with the fixes.
-Reviewed =887cfd40c..953d23e81=.
+Verdict: fix first. The plan commits =d7b45ed90= and =5976b7abb= can
+land. Implementation =1862e22af= needs the three fixes below. The guard
+exception in =55bafd8eb= is justified; that commit can land with the fixes.
+Reviewed =887cfd40c..55bafd8eb=.
 
 1. Medium: an all-hit preparation starts the compiler threads.
-   [[file-rev:953d23e81:crates/pere-ext/src/pool.rs][CompilePool::run_each]],
+   [[file-rev:55bafd8eb:crates/pere-ext/src/pool.rs][CompilePool::run_each]],
    line 91, initializes the pool before checking whether there is work.
    =ensure_all= calls =compile_each= even when every lookup hit, so the
    first warm preparation creates the pool despite the promised lazy
@@ -456,7 +465,7 @@ Reviewed =887cfd40c..953d23e81=.
 
 2. Medium: queued outer compiles can run recursively inside nested Rayon
    work, so thread count does not bound in-flight compiler state.
-   [[file-rev:953d23e81:crates/pere-ext/src/pool.rs][CompilePool::run_each]],
+   [[file-rev:55bafd8eb:crates/pere-ext/src/pool.rs][CompilePool::run_each]],
    lines 103-116, queues every request into the same pool that runs the
    compiler's internal parallel work. While waiting for nested work,
    Rayon may execute another queued outer task on that thread. Admission
@@ -469,7 +478,7 @@ Reviewed =887cfd40c..953d23e81=.
    Add coverage where nested work services another queued outer task.
 
 3. Medium: the daily throttle is checked outside the exclusive lock.
-   [[file-rev:953d23e81:crates/pere-ext/src/cache/evict.rs][evict]],
+   [[file-rev:55bafd8eb:crates/pere-ext/src/cache/evict.rs][evict]],
    lines 88-104: processes A and B both read an old marker, B pauses, A
    completes its sweep and updates the marker, then B acquires the lock
    and performs another full sweep immediately. Exclusion prevents data
@@ -520,8 +529,8 @@ Cranelift peak memory. No UI behavior changes on this branch.
 :ADDED: [2026-11-12 Thu 20:48]
 :END:
 Verdict: fix first. The three original findings are resolved, but
-=e610d8cd4= introduces a coordinator-unwind deadlock. =fc85692ad= can land.
-Reviewed only =953d23e81..fc85692ad= and the affected tests.
+=a7a43e0e4= introduces a coordinator-unwind deadlock. =29b8f324b= can land.
+Reviewed only =55bafd8eb..29b8f324b= and the affected tests.
 
 - Empty batches return before initializing the pool. Both the direct
   =an_empty_batch_starts_no_pool= guard and the fresh-session cached-request
@@ -540,7 +549,7 @@ Reviewed only =953d23e81..fc85692ad= and the affected tests.
 
 1. Medium: the bounded-submission loop leaves admission waiters blocked
    when its coordinator unwinds.
-   [[file-rev:fc85692ad:crates/pere-ext/src/pool.rs][run_each]],
+   [[file-rev:29b8f324b:crates/pere-ext/src/pool.rs][run_each]],
    lines 106-131: the old consuming iteration moved the receiver into the
    scope closure; the new =messages.recv()= loop only borrows the receiver
    owned outside it. If the cancellation predicate or completion callback
@@ -566,7 +575,7 @@ restored. No measurements or workspace gate were rerun.
 :ID: org:01a1d30c-c829-7602-a9db-4ea77ca927f9
 :ADDED: [2026-11-12 Thu 20:56]
 :END:
-Verdict: land =bd7e45bbc=. The coordinator-unwind finding is resolved.
+Verdict: land =19bc6f070=. The coordinator-unwind finding is resolved.
 
 The receiver now belongs to the coordinator closure, so its unwind drops
 queued admission reply senders before Rayon waits for the tasks. A task
