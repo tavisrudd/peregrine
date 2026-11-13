@@ -428,6 +428,7 @@ enum ViewMode {
 const CODE_HOLD_POLL: Duration = Duration::from_millis(1);
 
 impl App {
+    #[cold] // Keep session installation out of the warm accessor's inline budget.
     fn configure_registry(&mut self, registry: Arc<keymap::registry::Registry>) {
         if let Some(entries) = &mut self.entries {
             entries.set_registry(registry.clone());
