@@ -4371,6 +4371,27 @@ fn guest_key_deadline_reaches_one_log_entry_and_its_original_statistics_root() {
         1
     );
     let records = trace.records();
+    let moved = records
+        .iter()
+        .find_map(|record| match record {
+            Record::InputKey { id, key } if key.code == KeyCode::F(5) => Some(*id),
+            _ => None,
+        })
+        .unwrap();
+    let ended = records
+        .iter()
+        .find_map(|record| match record {
+            Record::EventEnded {
+                id,
+                outcome: crate::event_trace::Outcome::Presented,
+                ended,
+                ..
+            } if *id == moved => Some(*ended),
+            _ => None,
+        })
+        .expect("the guest key completes as Presented on its effect frame");
+    assert!(records.iter().any(|record| matches!(record,
+        Record::Presentation { id, at, .. } if *id == moved && *at == ended)));
     let id = records
         .iter()
         .find_map(|record| match record {

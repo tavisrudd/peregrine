@@ -1018,7 +1018,10 @@ Tree-only views and viewport previews answer with their selected position.
   Feature-gated guest collection runs beside existing early and post-pacing
   worker collection. Intentional input and resolved command admission revoke
   superseded work; unchanged idle turns inspect only bounded pending state and
-  the host report notification. The existing StageSlot/PreparedStage owner has
+  the host report notification. The shared interaction-readiness task
+  predicate retains a queued guest key through no-redraw turns until its effect
+  frame flushes. Phase observation and frame barriers use that same predicate;
+  collection notifications cannot complete the key as a no-op before adoption. The existing StageSlot/PreparedStage owner has
   an optional private transaction: effect point/fold preparation precedes live
   publication, and marks/messages wait for acceptance of the complete result.
   Native document fold failure policy remains unchanged.

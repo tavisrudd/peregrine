@@ -56,6 +56,14 @@ pub(super) fn task_pending(runtime: &SessionRuntime) -> bool {
 }
 
 fn task_pending_for<const FRAME: bool>(runtime: &SessionRuntime) -> bool {
+    #[cfg(feature = "ext")]
+    if runtime
+        .extensions
+        .as_ref()
+        .is_some_and(super::commands::guest::GuestCommands::pending)
+    {
+        return true;
+    }
     let navigation = &runtime.navigation;
     let input = &runtime.frame.input;
     navigation.stage_wait.is_some()

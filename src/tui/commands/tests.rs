@@ -695,6 +695,11 @@ fn guest_complete_registered_admission_and_full_queue_allocate_nothing() {
                 turn(locals.run(&mut runtime, command, named())),
                 Some("continue")
             );
+            assert!(crate::tui::interaction_readiness::task_pending(&runtime));
+            assert!(crate::tui::interaction_readiness::pending(&runtime));
+            assert!(!crate::tui::interaction_readiness::frame_complete(
+                &runtime, false
+            ));
         }
     });
     assert_eq!(allocations, 0);

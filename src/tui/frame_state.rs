@@ -1219,12 +1219,6 @@ impl SessionRuntime {
         external_pending: bool,
         diagnostic_pending: bool,
     ) {
-        #[cfg(feature = "ext")]
-        let external_pending = external_pending
-            || self
-                .extensions
-                .as_ref()
-                .is_some_and(commands::guest::GuestCommands::pending);
         let (task_ready, render_ready) =
             super::interaction_readiness::phases(self, external_pending);
         self.frame.input.interaction_timing.ready(

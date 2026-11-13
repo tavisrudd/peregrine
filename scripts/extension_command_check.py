@@ -205,22 +205,26 @@ def run_width(args, width):
         if args.measure and faults[0]["stop_overrun_ns"] > 2_000_000:
             raise AssertionError(f"runaway exceeded two ticks: {faults}")
         result = {"width": width, "frame_check": "pass", "guest_effect_frames": len(evidence)}
+        commands = {record["event_id"]: record["name"]
+                    for record in dump["retained_event_contexts"]["records"]
+                    if record["type"] == "command" and record["namespace"] == ["ext"]}
+        completed = {}
+        for _, name in roles:
+            completed[name] = [sample["completed_result_us"] for sample in dump["recent_samples"]
+                               if commands.get(sample["event_id"]) == name
+                               and sample["completed_result_us"] is not None][:args.samples]
+            if len(completed[name]) != args.samples:
+                raise AssertionError(f"missing completed-frame samples for {name}")
+        result["completed_frame_samples"] = {name: len(values) for name, values in completed.items()}
         if args.measure:
-            for name in ("next-word-line", "native-next-word-line", "native-null-next-word-line"):
+            for _, name in roles:
                 samples = [sample["adoption_ns"] for sample in proof
                            if sample["command"] == name and sample["adoption_ns"] is not None][:args.samples]
                 result[name] = {"samples": len(samples), "median_ns": statistics.median(samples),
                                 "p95_ns": sorted(samples)[int(0.95 * (len(samples) - 1))],
                                 "injection_to_observed_frame_median_ns": statistics.median(observations[name][:args.samples])}
-            commands = {record["event_id"]: record["name"]
-                        for record in dump["retained_event_contexts"]["records"]
-                        if record["type"] == "command" and record["namespace"] == ["ext"]}
-            for name in ("next-word-line", "native-next-word-line", "native-null-next-word-line"):
-                flush = [sample["completed_result_us"] for sample in dump["recent_samples"]
-                         if commands.get(sample["event_id"]) == name
-                         and sample["completed_result_us"] is not None][:args.samples]
-                if len(flush) != args.samples:
-                    raise AssertionError(f"missing completed-frame samples for {name}: {flush}")
+            for _, name in roles:
+                flush = completed[name]
                 result[name]["ingress_to_flush_median_us"] = statistics.median(flush)
                 result[name]["ingress_to_flush_p95_us"] = sorted(flush)[int(0.95 * (len(flush) - 1))]
             result["runaway"] = faults[0]
