@@ -85,54 +85,52 @@ Done when:
 :ADDED: [2026-11-12 Thu 19:08]
 :END:
 
-- Owner: one private rayon =ThreadPool= inside =InProcess= (new
-  =crates/pere-ext/src/pool.rs=, =CompilePool=), because Wasmtime's
+- Owner: one private rayon =ThreadPool= (=CompilePool=, new
+  =crates/pere-ext/src/pool.rs=) held by =InProcess=. Wasmtime's
   =parallel-compilation= splits one component's functions with rayon's
-  =par_iter=, which only a rayon pool can host; C1132 measured that
-  intra-component split as nearly all of the gain. The viewer's worker pool
-  cannot run =par_iter=, and it stays the owner of the job: cancellation,
-  deadline, low priority and tracing remain the =prepare= job's. No second
-  general pool: the rayon pool runs only Cranelift compiles.
-- Features: =rayon= (optional) and =wasmtime/parallel-compilation= are
-  turned on by =pere-ext='s =cranelift= feature, which only the viewer's
-  =ext= feature and =make test-ext= enable. Default builds compile neither.
+  =par_iter=, which only a rayon pool can host; the C1132 spike measured
+  that split as nearly all of the gain. The viewer's worker pool stays the
+  owner of the job: cancellation, deadline, low priority and tracing remain
+  the =prepare= job's. The pool runs only Cranelift compiles.
+- Features: optional =rayon= and =wasmtime/parallel-compilation= come only
+  through =pere-ext='s =cranelift= feature (the viewer's =ext=, =make
+  test-ext=). Default builds compile neither.
 - Size: two threads by default (=CompilePool::DEFAULT_THREADS=), clamped to
-  one to four (=MAX_THREADS=), per C1132. No user setting in this card: the
-  manifest and config are C1111's files; the constructor takes the count so
-  a later setting only passes it.
-- Lifetime: built lazily on the first compile (=OnceLock=), so a session
-  whose lookups all hit starts no thread; it lives as long as the
-  =InProcess= value (session-owned through =Arc<dyn Compile>=). Idle rayon
-  threads block on a condition variable with no timeout (rayon-core 1.13
-  =sleep=), so an idle pool never wakes. Threads are named =pere-ext-cc-N=.
-- Priority: a start handler lowers each thread to the worker pool's low-lane
-  nice value through its existing =set_nice= (=src/worker/pool.rs=, today
-  =pub(super)=). See the first question below.
+  one to four. No user setting here; the constructor takes the count.
+- Lifetime: built lazily on the first compile, so all-hit sessions start no
+  thread; it lives as long as the =InProcess= value. Idle rayon threads wait
+  on a condition variable with no timeout, so an idle pool does no periodic
+  work. Threads are named =pere-ext-cc-N=.
+- Priority: =InProcess::with_threads(count, init)= takes a thread
+  initializer. The viewer's one constructor, =ext::compiler()= in
+  =src/ext.rs=, passes the worker pool's low-lane priority helper (today's
+  =set_nice(LOW_NICE)=, made =pub(crate)= as granted). No second
+  =setpriority=. A viewer test reads a pool thread's nice value.
 - Every Cranelift compile runs inside the pool: =InProcess::compile= is
-  =pool.install(...)=, and the batch path runs each compile as a pool task,
-  so Wasmtime's =par_iter= always uses this pool, never rayon's global one
-  (one normal-priority thread per CPU). The runtime engine
-  (=runtime_engine=) sets =parallel_compilation(false)=: it never compiles,
-  and this keeps an accidental =Module::validate= on it off the global pool.
-- Batch interface: =Compile= gains =compile_each(batch, cancelled, done)=
-  with a sequential default (today's behaviour, used by test doubles and by a
-  later compile helper process). =InProcess= overrides it: the calling
-  thread (the =prepare= job's) opens =ThreadPool::in_place_scope=, keeps at
-  most the pool's thread count of compiles in flight, checks =cancelled=
-  itself before starting each, and receives results over a channel. So the
-  =WorkerPermit= (not =Send=) never leaves its thread and no worker change
-  is needed for cancellation.
-- =ensure_all= keeps its lookups and its signature. It passes the misses to
-  =compile_each=, and its =done= callback stores and loads each artifact on
-  the calling thread while the pool compiles the next.
-- Cancellation: a compile not yet started is =Prepared::Cancelled=; one in
-  flight finishes (Wasmtime cannot stop it) and is still stored, so the
-  work is not lost; the job then returns and its result is dropped as
-  today. A panic inside a compile is caught in its task and becomes
-  =Prepared::Failed= for that request, and the others go on.
-- Threads per artifact: artifacts are byte for byte identical at every
-  thread count (C1132), so the count stays out of the cache key; a test
-  checks it.
+  =pool.install(...)=, and the batch path spawns its tasks with the pool's
+  own =in_place_scope=, never the free =rayon::scope=. =runtime_engine= sets
+  =parallel_compilation(false)= for the pooled and the on-demand engine, so
+  nothing on the runtime side can reach rayon's global pool.
+- Batch interface: =Compile= gains =compile_each(batch, cancelled, done)=,
+  whose default compiles one after another (test doubles, a later helper
+  process). =InProcess= overrides it with =CompilePool::run_each=.
+  =ensure_all= keeps its lookups and signature; its =done= callback stores
+  and loads each artifact on the calling thread while the pool compiles the
+  next.
+- Cancellation boundary, an admission handshake: the coordinator (the
+  =prepare= job's thread, which holds the =WorkerPermit=) spawns every miss
+  as a pool task at once; the pool's thread count bounds how many run. A
+  task that starts sends an admission request carrying its own reply
+  channel and waits. The coordinator answers on its thread: it checks
+  =cancelled= (sticky once true) and replies go or stop. So no compile
+  starts after the coordinator has seen the job cancelled, the permit never
+  leaves its thread, no new token exists and nothing polls. A stopped task
+  is =Prepared::Cancelled=; an admitted compile finishes (Wasmtime cannot
+  stop it) and is stored. A panic in a compile is caught in its task and is
+  =Prepared::Failed=. If the coordinator unwinds, the tasks' reply senders
+  drop and waiting tasks take that as stop, so the scope cannot deadlock.
+- Artifacts are byte for byte identical at every thread count (C1132), so
+  the count stays out of the cache key; a test checks it.
 
 *** Eviction
 :PROPERTIES:
@@ -140,56 +138,59 @@ Done when:
 :ADDED: [2026-11-12 Thu 19:08]
 :END:
 
-- Owner: =ArtifactCache= in =cache.rs=, in the Wasmtime-free half, so its
-  tests run in the default workspace gate. A new =cache/evict.rs= holds the
-  policy and the pass.
-- "Unused" is measured by an access stamp: the artifact's mtime. Access
-  times are unreliable (=noatime=, =relatime=), and an artifact is never
-  rewritten in place, so its mtime is free. A verified read (=verify_open=)
-  already has the file open and its metadata; when the mtime is older than
-  one hour it sets it to now on the same descriptor (=File::set_modified=).
-  A fresh hit costs no system call; a stale one costs one =futimens=. A
-  store sets it implicitly.
-- Rule (C1132's numbers without its size budget, which the card does not
-  ask for; second question):
+The races are made impossible rather than handled: one cache-wide advisory
+lock file, =<root>/cache.lock=, through std's =File= locks.
 
-  | What                                         | Removed when                        |
-  |----------------------------------------------+-------------------------------------|
-  | Entry in another engine's directory          | unused for 7 days                   |
-  | Entry in one of this build's directories     | unused for 30 days                  |
-  | Temporary file, tombstone or orphan =.sum=   | older than 1 hour                   |
-  | Another engine's directory                   | empty after the pass (=rmdir=)      |
+| Operation                           | Lock                                  |
+|-------------------------------------+---------------------------------------|
+| Store (directory, =.sum=, artifact) | shared, blocking                      |
+| Hit stamp                           | shared, try; skip the stamp if busy   |
+| Eviction pass                       | exclusive, try; skip the pass if busy |
+| Lookup read                         | none                                  |
+
+- No store or stamp in any process overlaps a pass, so a pass removes an
+  entry's artifact and =.sum= together, every temporary file it sees is
+  a crash leftover, and crash recovery is the next pass's scan. No rename,
+  tombstone or hard link.
+- Damaged and refused entries are no longer removed by the lookup: the
+  miss is recompiled and the store's rename replaces both files. That
+  retires C1109's same-file removal guard (=remove=, =refuse=,
+  =still_there= for removal) instead of adding a second remover. An entry
+  whose recompile fails stays and, never stamped, ages out. The identity
+  check that tells a vanished entry from a damaged one stays.
+- Lookups take no lock. A reader that opened an artifact before a pass
+  unlinked it reads its bytes whole (loaded artifacts are copies, C1109);
+  one that finds the =.sum= gone with its artifact is a plain miss.
+- "Unused" is the artifact's mtime, an access stamp: access times are
+  unreliable (=noatime=, =relatime=) and an artifact is never rewritten in
+  place. A verified read that finds the mtime older than one hour sets it to
+  now on the descriptor it read, under the shared lock. Policy: a stamp
+  made before a pass starts keeps its entry; a hit overlapping a pass may
+  find its entry gone afterwards (it already holds the bytes) and the next
+  lookup recompiles. A fresh stamp costs no system call.
+- Rule (no size budget; that is C1208):
+
+  | What                                      | Removed when                     |
+  |-------------------------------------------+----------------------------------|
+  | Entry in another engine's directory       | unused for 7 days                |
+  | Entry in one of this build's directories  | unused for 30 days               |
+  | Temporary file or =.sum= without artifact | always (only crashes leave them) |
+  | Another engine's directory                | empty after the pass (=rmdir=)   |
 
   This build's directories are the =engine_dir_name= of every =Settings=
-  value. Another engine's entries get a grace period because another
-  installed viewer (=peregrine-preview=, an older profile) may still use
-  them. Only names the cache writes are touched (=<sha256>.cwasm=,
-  =<sha256>.sum=, temporaries, tombstones, engine directories); anything
-  else under the root is left alone.
-- Removal reuses and replaces the C1109 same-file guard (=remove=), one
-  routine for damaged, refused and evicted entries: rename the artifact to a
-  tombstone in the same directory (named by =write_atomic='s temporary-name
-  helper, so the leftover sweep knows one pattern), check that the tombstone
-  is the file the read or scan saw (device and inode) and, for eviction,
-  that its mtime did not move since the scan (a hit stamped it); if either
-  fails, put it back with =hard_link= (which never replaces a fresh store
-  that took the name meanwhile) and drop the tombstone; otherwise unlink it,
-  then unlink the =.sum= unless an artifact again holds the name. Only
-  rename and unlink, never truncate. This also closes the small window in
-  today's guard between the identity check and the unlink.
-- Concurrency between viewers: the pass takes a non-blocking lock
-  (=File::try_lock=, std) on =<root>/evict.lock= and skips if another
-  process holds it. The lock file's mtime records the last pass; a pass
-  within a day of it does nothing. Removing an entry another viewer is
-  using is safe: loaded artifacts are copies in memory (C1109), and a lookup
-  that finds the file gone is a plain miss.
-- Cancellation: the pass checks its =cancelled= predicate between entries.
-- When it runs: at the end of the =prepare= job, after its compiles, when
-  the daily check says a pass is due (one =stat= otherwise). The preparation
-  is the moment the viewer knows the cache is in use, it is already off the
-  UI thread on the low-priority lane, and it needs no new trigger or
-  session-owned job. A realistic cache (tens of entries) passes in well
-  under a millisecond (C1132: 0.24 ms at 100 entries). Third question.
+  value; the grace for others covers another installed viewer still using
+  them. Only names the cache writes are touched.
+- Throttle: a marker file =<root>/evicted= whose mtime is the end of the
+  last completed pass. A pass runs when the marker is missing (first use,
+  even when stores already created the lock file) or older than a day. A
+  cancelled pass returns before touching the marker, so it is not a
+  completed daily sweep. The pass polls =cancelled= between entries.
+- When: at the end of the =prepare= job, after its compiles, when the
+  marker says a pass is due; otherwise one =stat=. A test in
+  =src/ext/tests.rs= covers it.
+- No viewer before this card writes the cache outside test builds (the
+  =ext= feature is off in deployed builds), so no writer exists that
+  ignores the lock.
 
 *** Gate proofs
 :PROPERTIES:
@@ -197,50 +198,146 @@ Done when:
 :ADDED: [2026-11-12 Thu 19:08]
 :END:
 
-| Gate item                                    | Proof                                                                       |
-|----------------------------------------------+-----------------------------------------------------------------------------|
-| Default build has no Wasmtime or rayon       | =cargo tree= over the default workspace and =peregrine=, inverted on        |
-|                                              | =wasmtime= and =rayon=, finds neither; recorded in the delivered note       |
-| Several extensions compile in parallel,      | pool test with instrumented tasks: a two-party barrier proves two compiles  |
-| bounded threads                              | overlap, six tasks never exceed two in flight, every task runs on a         |
-|                                              | =pere-ext-cc-*= thread, and =rayon::current_num_threads()= is two inside a  |
-|                                              | task (so Wasmtime's =par_iter= is bounded); real Cranelift: =ensure_all=    |
-|                                              | over several fixture components at two threads gives the same bytes as one  |
-| Wasmtime never uses rayon's global pool      | integration test (its own process) compiles components and modules, then    |
-|                                              | =ThreadPoolBuilder::build_global= still succeeds                            |
-| Cancellation and panics                      | cancel after the first result: the rest are =Cancelled=, the one in flight  |
-|                                              | is stored; a panicking compile is =Failed= and the others are =Ready=       |
-| Eviction: stale engine key                   | foreign directory: an 8-day entry and the emptied directory go, a 1-day one |
-|                                              | stays                                                                       |
-| Eviction: old entry                          | this build's directory: a 31-day entry goes, a 29-day one stays             |
-| Never removes a file another process stored  | deterministic interleavings through the scan and removal steps: a store     |
-|                                              | replacing the entry after the scan, a store landing between the tombstone   |
-|                                              | rename and the check, and a hit stamp after the scan each leave a           |
-|                                              | readable entry with its =.sum=                                              |
-| Hit stamp, leftovers, throttle and lock      | stale stamp refreshed, fresh stamp untouched; old temporaries, tombstones   |
-|                                              | and orphan =.sum= go, fresh ones stay; a second pass within a day and a     |
-|                                              | pass under a held lock do nothing                                           |
-| =make test-ext= and the workspace gate       | run; the workspace gate once on the rebased tip                             |
+| Gate item                                   | Proof                                                                       |
+|---------------------------------------------+-----------------------------------------------------------------------------|
+| Default build has no Wasmtime or rayon      | inverted =cargo tree= over the default workspace finds neither              |
+| Several extensions compile in parallel,     | =CompilePool= test: a two-party barrier proves two compiles overlap, six    |
+| bounded threads                             | tasks never exceed two at once, all run on =pere-ext-cc-*= threads, and     |
+|                                             | =rayon::current_num_threads()= is two inside a task; real Cranelift:        |
+|                                             | =ensure_all= over several components at two threads matches one thread      |
+| Wasmtime never uses rayon's global pool     | integration test in its own process: single and batch compiles of           |
+|                                             | components and modules, then =ThreadPoolBuilder::build_global= succeeds     |
+| Cancellation boundary                       | one-thread pool, first compile held: cancel, release; the queued task is    |
+|                                             | refused at admission without entering the compiler, the admitted one is     |
+|                                             | stored; a panicking compile is =Failed=, the others =Ready=                 |
+| Pool threads at low priority                | viewer test reads a pool thread's nice value through =ext::compiler()=      |
+| Eviction: stale engine key                  | another engine's 8-day entry and its emptied directory go; a 1-day stays    |
+| Eviction: old entry                         | this build's 31-day entry goes, a 29-day one stays                          |
+| Never removes a file another process stored | a held shared lock (a store in flight) skips the pass and removes nothing;  |
+|                                             | a store waits for a held exclusive lock and its entry reads back whole;     |
+|                                             | a damaged entry is replaced by its recompile, not removed                   |
+| Stamp, leftovers, throttle                  | stale stamp refreshed, fresh untouched, skipped under a pass; leftovers go; |
+|                                             | missing marker runs, recent marker skips, a cancelled pass sets no marker   |
+| =make test-ext=, workspace gate             | run; the workspace gate once on the rebased tip                             |
 
 The context doc's compile interface, artifact cache and "Not built yet"
-sections are updated with the pool size, the eviction rule and when it runs.
+sections are updated with the pool size, the eviction rule and when it
+runs. The fast-build instruction guard runs once; it covers the default
+build only, since the changed code is behind the =ext= feature.
 
-*** Questions
+*** Decisions
 :PROPERTIES:
 :ID: org:01a1d2aa-45e2-77eb-ae81-6637eb23ebdf
 :ADDED: [2026-11-12 Thu 19:08]
 :END:
 
-1. Low priority for the pool threads needs the worker pool's =set_nice=
-   reachable from =src/ext.rs=: a one-line visibility change in
-   =src/worker.rs= / =src/worker/pool.rs= (a =pub(crate)= low-lane priority
-   helper), outside the allowed paths. Fallback inside scope: build the pool
-   only from the low-lane =prepare= job, whose threads inherit nice 10 on
-   Linux, with a test that a pool thread's nice equals the low lane's.
-2. The 256 MiB size budget from C1132 is left out, since the card names
-   only stale keys and age. Add it here or as a follow-up card?
-3. Running eviction at the end of =prepare= needs a test in
-   =src/ext/tests.rs=, outside the allowed paths (only =src/ext.rs= is
-   listed). The alternative is a separate =ext::evict= low-priority job that
-   C1112 starts after the first frame, which leaves eviction without a
-   caller until then.
+- The worker module's low-lane priority helper becomes =pub(crate)= for the
+  pool's thread initializer (granted).
+- No size budget here; it is C1208.
+- Eviction runs at the end of =prepare=, tested in =src/ext/tests.rs=.
+- Races are excluded by the cache-wide lock (supervisor's preference), not
+  handled by a tombstone protocol.
+
+** Plan review 2026-11-12
+:PROPERTIES:
+:ID: org:01a1d2ae-fb05-75b5-84e4-840c0d7902b0
+:ADDED: [2026-11-12 Thu 19:14]
+:END:
+Verdict: revise before coding. Reviewed =abf433d20= against =6c68c623b=,
+the production cache/compile owners and the C1132 spike. The specialized
+pool is justified; the proposed eviction protocol does not yet prove its
+fresh-entry gate. Four points require revision.
+
+1. High, checksum deletion is still racy. After tombstoning/removing the old
+   artifact, the remover observes its original name absent. Another process
+   then publishes a new checksum and artifact; the remover unlinks that
+   fresh checksum using its earlier absence observation. Alternatively a
+   store publishes its checksum first, the remover deletes it while the
+   artifact name is still absent, and the store then publishes its artifact.
+   Both schedules leave a just-stored entry unreadable. The eviction-only
+   lock excludes neither stores nor damaged/refused-entry removals. Orphan
+   checksum sweeping has the same issue. Specify a transaction shared with
+   writers or generation-safe pair retirement; conservatively retain sums
+   whose ownership cannot be proved. Add both sum-first-store schedules to
+   the deterministic tests. A harmless miss instead of unchecked loading is
+   memory-safe, but does not satisfy never removing a newly stored entry.
+2. High, rollback must preserve a displaced fresh artifact on errors. If
+   rename captures a replacement inode, a hard-link restore can fail for
+   reasons other than an existing destination. Dropping the tombstone then
+   destroys the replacement the pass promised to keep. Only a proven newer
+   occupant justifies discarding that displaced copy; otherwise retain it
+   and surface/retry the failure. Specify recovery from a crash after the
+   rename as well: blindly sweeping an old tombstone can destroy a fresh
+   artifact displaced before identity validation. Reserve tombstone names
+   atomically rather than trusting a generated PID/counter string: unlike
+   write_atomic's create_new, rename overwrites an existing destination.
+   Extend the same removal fixture with restore failure and preexisting
+   tombstone cases. No second temporary-name generator is needed.
+3. Medium, the hit-stamp proof overclaims its synchronization. A reader can
+   open the old inode, the remover can rename and check its unchanged mtime,
+   and the reader can stamp that descriptor immediately before the remover
+   unlinks it. A second stat does not make timestamp-check plus unlink
+   atomic. Specify either coordination for the promised retained-hit rule
+   or the narrower policy that only stamps observed before the last check
+   prevent eviction. Already copied loaded bytes remain valid, but that is
+   different from leaving a readable cache entry. Add this late-stamp
+   schedule alongside the existing after-scan/before-check case.
+4. Medium, distinguish compile admission from queued task execution. The
+   coordinator can check cancellation and enqueue two scoped tasks, while
+   nested Wasmtime Rayon work keeps the second outer task queued. Dropping
+   the job then cannot be observed by that task through the non-Send permit;
+   it may start before the coordinator receives the first completion.
+   Define the stopping boundary and protocol for queued-but-unstarted work.
+   Keep cancellation decisions on the owning thread through admission
+   handshakes, or supply an existing safe cancellation capability rather
+   than transferring WorkerPermit or inventing another token. A held-task
+   regression must cover cancellation before the second task enters the
+   compiler, and prove already admitted compiles finish and are stored.
+
+*** Shared owners and pool proof
+:PROPERTIES:
+:ID: org:01a1d2ae-fb04-70c0-b7fd-887002a670dc
+:ADDED: [2026-11-12 Thu 19:14]
+:END:
+Wasmtime 50.0.1's engine code uses into_par_iter when parallel compilation
+is enabled. A private Rayon pool is the appropriate executor for that
+internal fork/join work; the viewer worker pool remains the job owner.
+Rayon's [[https://docs.rs/rayon-core/1.13.0/rayon_core/struct.ThreadPool.html][ThreadPool contract]] confirms install and pool-specific in_place_scope
+keep spawned work on that pool while the in-place coordinator stays local.
+Use the pool-specific method, not the free scope function that can initialize
+Rayon's global registry. The bound must cover nested function tasks and
+concurrent prepare calls sharing one InProcess. No second compile engine
+map, scheduler or copy of compile-and-store is needed.
+
+The [[https://raw.githubusercontent.com/rayon-rs/rayon/v1.11.0/rayon-core/src/sleep/mod.rs][Rayon sleep implementation]] yields while settling, then waits on a
+condition variable without a timeout. That supports no periodic idle work,
+not a literal guarantee against OS spurious wakeups. Preserve lazy creation:
+all-hit lookups start no pool. The isolated global-pool probe and real
+component/module compiles complement the synthetic overlap/barrier check.
+
+The granted set_nice visibility change is sufficient authority to reuse
+that helper, but the leaf crate cannot import the application worker module.
+Name the thread-initializer callback supplied by the viewer to the leaf's
+pool constructor, using the existing low-lane priority owner. Test actual
+thread priority through that integration; do not add another setpriority
+implementation or silently ignore initialization failure in the claim.
+
+Replacing the old same-file remove routine for damage, refusal and eviction
+with one corrected retirement owner meets the duplication rule. Extract
+and reuse the existing write_atomic temporary-name mechanism for that owner;
+leave the cross-crate atomic-write/cache-root consolidation to C1203.
+
+Feature gating optional Rayon and Wasmtime parallel-compilation through
+cranelift preserves default builds. Verify the default workspace graph as
+planned. Disable runtime parallel compilation in pooled and on-demand
+fallback construction, and cover both single and batch compiler entry points
+in the global-pool probe. Keep byte parity across thread counts.
+
+The supervisor's three answers are accepted: explicit low priority through
+the existing helper, no size budget here, and eviction at the end of prepare
+with tests in its existing test module. Cancellation must not stamp a partial
+pass as a completed daily sweep; first use with a newly created lock file
+must run. Add those cases to the existing throttle/cancellation fixture.
+Use the standing instruction guard once and state its feature/path limits;
+C1132 timings are historical motivation, not this branch's performance proof.
+No build, benchmark, UI session or source edit was performed for this review.
