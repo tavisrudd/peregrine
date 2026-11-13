@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1172
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1155 re-review finding 4, 2026-11-09
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,52 @@
 :ADDED: [2026-11-09 Mon 17:04]
 :DEPENDS_ON: C1155
 :END:
+:CLOCK:
+CLOCK: [2026-11-13 Fri 05:51]--[2026-11-13 Fri 06:04] => 0:13
+CLOCK: [2026-11-13 Fri 06:04]--[2026-11-13 Fri 06:07] => 0:03
+CLOCK: [2026-11-13 Fri 06:07]--[2026-11-13 Fri 06:25] => 0:18
+CLOCK: [2026-11-13 Fri 06:25]--[2026-11-13 Fri 06:54] => 0:29
+CLOCK: [2026-11-13 Fri 06:55]--[2026-11-13 Fri 07:16] => 0:21
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1155 [2026-11-09 Mon 17:04]
   Agent: opus-5.5-medium
   Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 - Card state TODO → STARTED [2026-11-13 Fri 05:51]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+- Clock-in [2026-11-13 Fri 05:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d4f6-5c0a-7fc1-b7ef-40e46add9bac
+- Clock-out [2026-11-13 Fri 06:04]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d4f6-5c0a-7fc1-b7ef-40e46add9bac
+- Clock-in [2026-11-13 Fri 06:04]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d4f6-5c0a-7fc1-b7ef-40e46add9bac
+- Clock-out [2026-11-13 Fri 06:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d4f6-5c0a-7fc1-b7ef-40e46add9bac
+- Clock-in [2026-11-13 Fri 06:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d4f6-5c0a-7fc1-b7ef-40e46add9bac
+- Clock-out [2026-11-13 Fri 06:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d4f6-5c0a-7fc1-b7ef-40e46add9bac
+- Clock-in [2026-11-13 Fri 06:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d4f6-5c0a-7fc1-b7ef-40e46add9bac
+- Clock-out [2026-11-13 Fri 06:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d4f6-5c0a-7fc1-b7ef-40e46add9bac
+- Clock-in [2026-11-13 Fri 06:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d4f6-5c0a-7fc1-b7ef-40e46add9bac
+- Clock-out [2026-11-13 Fri 07:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d4f6-5c0a-7fc1-b7ef-40e46add9bac
+- Card state STARTED → DONE [2026-11-13 Fri 07:34]
+  Note: Landed 5539be96e..43d8756f2
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
@@ -41,10 +82,184 @@ Origin: C1155 re-review finding 4, 2026-11-09.
 
 Allowed paths: =src/tui.rs= (=point_link_span=), =src/tui/source_view.rs= (=link_at_point=), the shared link-fact interface, their tests, =README.md=, =docs/context/navigation-and-pickers.org=, =docs/context/source-view.org=. Gate: a source-view test that search to a comment URL then Enter opens it; one shared function; terminal check.
 
-* TODO Source views share the document link-at-point rule
+* DONE Source views share the document link-at-point rule
 :PROPERTIES:
 :ID: org:01a1c2c4-e8e4-700d-a588-54e3dc56f173
 :ADDED: [2026-11-09 Mon 17:04]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-13 Fri 07:15] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d4f6-5c0a-7fc1-b7ef-40e46add9bac
+:END:
 
 Move the link-at-point rule to one shared owner and make source views use it.
+
+The shared link-fact interface now selects the link holding point's displayed
+glyph, including after-affinity boundaries, for both source and document
+views. Searching for a comment URL and pressing Enter opens that URL. Copied
+row-end proof now accepts both affinities while motion lands after the glyph;
+restored before-affinity points remain addressable.
+
+Document behaviour changed as well: =C-e= followed by Enter at the end of a
+row with two bare URLs now selects the last URL. The base selected the first.
+Ordinary row-start and row-end motion and clicking trailing space reached the
+expected document positions. Source and document prompts at 100 and 54
+columns showed the second URL, and the opener stub received it. Screenshots
+were opened at both widths. The folded-source and restored-point regressions
+cover the two valid affinities; warm endpoint lookup and presented-click
+allocation checks remain at zero.
+
+The first two affinity lookup variants passed functional checks but failed
+the fast instruction guard; the single-scan variant increased narrow
+Org-motion median instructions per key by 0.16% against =main=. The final
+change defers decoding the extra affinity flag until the matching endpoint is
+considered. The repeated fast guard passed on core 18; the narrow Org median
+was 0.10% below control. This is an instruction comparison, not latency.
+The final branch tip passed formatting, clippy and the full workspace tests.
+
+The branch commits are =5539be96e=, =1ed7e575b=, =706cef166=,
+=287e2ee72= and =43d8756f2=.
+
+The supervisor granted one attribution pass and one row-end-only change.
+Callgrind compared non-native builds of =df564efec= and =287e2ee72= on the
+narrow Org up/down workload, 16 completed movements from an interior cell.
+The main UI-thread totals were 2,399,543 and 2,403,305 instructions.
+
+| Self instructions, function       | Control | Candidate |  Change |
+|-----------------------------------+---------+-----------+---------|
+| Cell image lookup                 |  61,330 |    64,722 |  +3,392 |
+| Row-end boundary producer        |   2,560 |     2,688 |    +128 |
+| Canvas correspondence capture    | 239,856 |   239,984 |    +128 |
+| Document line and column lookup  |     951 |     1,168 |    +217 |
+
+The first row is =Image::cell=, called 896 times in each arm: decoding the
+extra flag happened during ordinary interior movement, on every key, not only
+at copied row ends. The boundary row compares the renamed producer symbols.
+The two profiles also include variable background and presentation work, so
+the total difference is not a precise attribution of the hardware-counter
+result. Both profilers ran outside the checkout with core dumps disabled.
+The launcher returned =ENOSYS= for =PR_GET_AUXV= so Valgrind could initialize
+the Rust vDSO fallback.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1d502-0a7d-717a-83ef-2175e22a134a
+:ADDED: [2026-11-13 Fri 06:04]
+:END:
+The shared link rule now passes the search regression, which failed on the
+base by selecting the first URL. In a private terminal, searching for the
+second URL and pressing Enter selected it at both widths. The opened
+screenshots showed the expected browser prompt, and the opener stub received
+the second URL.
+
+A fresh source view with two URLs on one comment line still selects the first
+URL after =C-e= then Enter, even though point appears at the end of the second
+URL. The card names =C-e= as another affected case, while its allowed paths
+restrict source changes to =link_at_point=. The source motion and position
+producer may need investigation outside that scope. Should the scope be
+widened to investigate and repair this case? The uncommitted branch contains
+the shared rule and search regression; focused link tests and clippy pass.
+
+The supervisor granted the additional scope to investigate and fix source
+line-end motion and its point/affinity producer, including the generic
+movement primitive if it owns that affinity. The link rule must remain
+shared.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1d504-ea72-71e4-9a49-f4ee7c4fc1a4
+:ADDED: [2026-11-13 Fri 06:07]
+:END:
+The shared search fix is committed as =b6c99711a=. The line-end affinity is
+set by [[file-rev:b6c99711a:src/tui/canvas.rs][Canvas::capture_positions]],
+which gives a copied final glyph's boundary before affinity. Both document
+and source views use this producer. The generic cursor motion takes the
+proved boundary unchanged. An extended source cursor regression confirms
+that a copied line end has before affinity; it fails on the shared-fix
+commit.
+
+The granted paths do not include the shared canvas producer or its tests.
+May the scope include that owner and its tests to fix the boundary once and
+check document and source behaviour together? The regression is uncommitted.
+
+The supervisor granted the shared canvas boundary producer and its tests.
+The fix must preserve allocation-free drawing and use the fast guard on
+core 18; document line-end motion, selection and link activation are in
+the verification scope.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1d515-8fa3-75bd-982c-ef324b667213
+:ADDED: [2026-11-13 Fri 06:25]
+:END:
+The boundary change is committed as =c595c81dc=. Its focused cursor and
+canvas tests pass, including the new source and document link regression.
+The fast instruction guard passed on core 18. At both terminal widths,
+=C-e= then Enter now selects the second URL in source and Org. On the base,
+the same Org case selected the first URL. On an ordinary Org line, =C-a=,
+=C-e= and a click in trailing space all reached the expected endpoints.
+
+The full workspace gate exposed an existing endpoint proof regression in
+[[file-rev:63740d98ae57:src/tui/source_view/line_layout/tests.rs][the folded source test]]:
+a before-affinity point at a copied line end no longer has a matching
+presented cell. The shared cell lookup in
+[[file-rev:63740d98ae57:src/tui/cell_map.rs][cell_map.rs]] compares both byte
+and affinity, so changing the sole boundary to after affinity removes the
+before-affinity proof. This can affect restored or otherwise retained points,
+not only the test fixture. The current allowed paths do not include the
+shared cell map. May the scope include the shared cell map and its tests to
+preserve both valid endpoint affinities without adding a per-row allocation?
+
+The supervisor granted the shared cell map and its tests to preserve both
+valid affinities at copied line ends. The folded-source and restored-point
+cases must pass, with zero warm allocations and the fast guard on core 18.
+
+** Review 2026-11-13
+:PROPERTIES:
+:ID: org:01a1d553-f645-73c2-8b89-20e49322d33b
+:ADDED: [2026-11-13 Fri 07:33]
+:END:
+
+Verdict: land the complete branch through =43d8756f2=. No findings.
+
+[[file-rev:43d8756f2:src/tui/buffer.rs][link_at_position]]
+is the single point-link rule. Both views supply their existing displayed
+and source spans; neither adds a mode or view branch to selection. Document
+precedence is preserved, including the displayed glyph winning at touching
+links. Source parsing, sanitization and the row fallback retain their
+existing owners. The README source exception is removed.
+
+[[file-rev:43d8756f2:src/tui/canvas.rs][The shared correspondence producer]]
+now gives row-end motion after affinity and marks copied endpoints as
+supporting both affinities. The cell-map flag uses existing storage, with
+no extra row allocation or new per-glyph traversal. Interior cell decoding
+carries the existing flags without eagerly decoding the new bit. The extra
+lookup occurs only for a candidate at the requested byte; the dual flag is
+set only at copied row ends. Exact cell matches win over the endpoint
+fallback. The fallback grants keyboard proof without adding mouse authority.
+
+I reverted the source resolver to =df564efec= while keeping the regression:
+searching for the second comment URL then entering selected the first URL,
+failing the new assertion. Restoring the resolver passes. Cursor and cell-map
+checks also pass, including warm allocation assertions, restored before
+endpoints, folded-source endpoint proof, wrapped/truncated motion, document
+link precedence and trailing-pointer geometry. The review worktree is clean.
+
+The rebuilt debug binary passed private-terminal checks at 100 and 54
+columns with Rust and Org files. Search and C-e followed by Enter selected
+the second URL, and the browser stub received that target. Ordinary Org
+C-a/C-e reached the expected row endpoints; clicking trailing space retained
+the end, and mark/start motion retained the same row. Editor handoffs reached
+only the editor stub. I opened every screenshot: prompts named the second
+URL, text and modelines remained aligned, and the phone prompt fit. The
+private server and viewers are stopped.
+
+The documented change from first-link fallback to the last URL after
+row-end motion is correct: after affinity identifies the glyph immediately
+before point. The final fast-guard receipt compares clean =df564efec= and
+=43d8756f2= with the same Rust 1.99.0 bench-fast profile and passes all six
+cases against A/A. Earlier failed variants remain recorded. The callgrind
+attribution supports removing eager flag decoding from interior lookups;
+it is not a latency claim. I did not repeat the worker's completed workspace
+gate or measurements.
