@@ -2,13 +2,17 @@
 :PROPERTIES:
 :CARD_ID:  C1209
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1204 review, 2026-11-12
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :ID: org:01a1d2fe-eb57-77b9-9118-88749457b71a
 :ADDED: [2026-11-12 Thu 20:41]
+:END:
+:CLOCK:
+CLOCK: [2026-11-12 Thu 21:58]--[2026-11-12 Thu 21:58] => 0:00
+CLOCK: [2026-11-12 Thu 21:58]--[2026-11-12 Thu 22:24] => 0:26
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1204 [2026-11-12 Thu 20:41]
@@ -18,6 +22,22 @@
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 - Card state TODO → STARTED [2026-11-12 Thu 21:57]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+- Clock-in [2026-11-12 Thu 21:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d344-a84c-70f1-8c62-f921d19b9505
+- Clock-out [2026-11-12 Thu 21:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d344-a84c-70f1-8c62-f921d19b9505
+- Clock-in [2026-11-12 Thu 21:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d344-a84c-70f1-8c62-f921d19b9505
+- Clock-out [2026-11-12 Thu 22:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d344-a84c-70f1-8c62-f921d19b9505
+- Card state STARTED → DONE [2026-11-12 Thu 22:51]
+  Note: Landed 021f8f016
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
@@ -62,15 +82,92 @@ Allowed paths: =src/tui/document_view/projection.rs=,
 =docs/context/drawing-and-input.org=.
 
 Done when:
-- [ ] A test that fails on main asserts the source point survives the
+- [X] A test that fails on main asserts the source point survives the
   toggle from a wrapped continuation row, in the preview and the landing,
   at 100 and 54 columns.
-- [ ] Terminal check at both widths.
+- [X] Terminal check at both widths.
 
-* TODO Point on a wrapped paragraph row moves to its first row across d
+* DONE Point on a wrapped paragraph row moves to its first row across d
 :PROPERTIES:
 :ID: org:01a1d2fe-eb56-732e-bfa2-ff191a3e5b73
 :ADDED: [2026-11-12 Thu 20:41]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-12 Thu 22:24] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d344-a84c-70f1-8c62-f921d19b9505
+:END:
 
 Keep the source point across d from a wrapped continuation row.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1d345-8ad6-716e-9413-edb7669934ba
+:ADDED: [2026-11-12 Thu 21:58]
+:END:
+The existing =prepare_viewport_preview= owns held-point capture and resolves
+the held position against preview rows. =current_mark= carries that position
+into stage adoption; =retain_exact_mark= and shared state transfer restore
+source positions. Preview motion already owns cursor changes. The existing
+large-card fixture and staged-toggle test exercise this pipeline. Searches
+for point capture, restoration, retained rows, preparation, admission,
+prefetch and speculative work found no second owner to add or copy.
+
+First reproduce the review sequence on main and extend the existing fixture
+test to assert the exact source point in preview and after landing at both
+widths; record its failure on main. If it does not reproduce, stop. Otherwise
+extend the existing held-point capture to retain validated exact point on
+continuation rows, preserving explicit landing and fallback behavior. Check
+related cases, the fast instruction guard on core 18, and real terminals at
+100 and 54 columns; run required checks and document the result.
+
+The regression on unchanged main =50e897c68= reproduces the review's
+54-column sequence: after six half-page moves and line motion, the source
+point is byte 1461, but the staged preview holds no exact point. The
+preview assertion fails before landing.
+At 100 columns, a longer paragraph in the same fixture also fails on main:
+the exact continuation point at byte 2499 is absent from the preview.
+
+The staged preview now retains the validated source position for ordinary
+rows as well as generated rows. The regression passes at both widths in
+preview and after stage adoption. Projection tests and clippy pass. In
+private terminals at 100 and 54 columns, the toggled view kept point on the
+continuation row; opened screenshots showed the surrounding text intact.
+
+Commit =021f8f016= passes the full workspace tests, formatting and clippy.
+The core 18 fast instruction guard passes with its interleaved A/A null;
+it measures instruction counts, not latency.
+
+** Review 2026-11-12
+:PROPERTIES:
+:ID: org:01a1d375-d3a3-72b0-a270-b921b1584501
+:ADDED: [2026-11-12 Thu 22:51]
+:END:
+Verdict: land =021f8f016=. No defects found.
+
+The change extends the existing held-point capture in
+[[file-rev:021f8f016:src/tui/document_view/projection.rs][viewport preparation]];
+there is no second capture or restoration path. Explicit landings still
+supply their own anchor, and missing or invalid exact positions retain the
+existing fallback. The ordinary movement and paint loops are unchanged;
+the additional retained point is captured only during preview preparation.
+
+With the production file restored to =50e897c68=, the committed regression
+fails at 100 columns: the preview loses source byte 2499. A phone-only copy
+also fails at 54 columns, losing byte 1461. Restoring the fix passes both.
+Temporary review assertions additionally presented the preview and landed
+frames before checking their held source positions. Blank, paragraph-first
+and other non-blank row points also survived at both widths. All temporary
+source edits were restored.
+
+The exact-tip debug binary passed private-terminal checks on the large-card
+fixture at 100 and 54 columns after six page moves. Toggling in either
+direction preserved the continuation text and cursor cell, as well as the
+neighboring blank, first-row and other text-row cases. Both screenshots were
+opened; the continuation row and surrounding paragraphs remained intact.
+The private server and review scratch files were removed.
+
+The recorded fast guard compares =50e897c68= with =021f8f016= on core 18,
+with an interleaved A/A control, and passes all six cases. The reported
+workspace, formatting and clippy gates apply to the reviewed tip; they were
+not rerun as part of this review.
