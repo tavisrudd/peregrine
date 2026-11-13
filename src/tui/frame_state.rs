@@ -1097,9 +1097,9 @@ impl SessionRuntime {
             .preview_mut()
             .is_some_and(|preview| preview.generated_obsolete());
         if stale {
-            let (session, nav, overlay, display) = self.session_data();
+            let (session, nav, overlay, _) = self.session_data();
             if let Overlay::FilePicker(picker) = overlay {
-                picker.show_selection(nav, &session, display.requested.height);
+                picker.preview.recapture_generated(nav, &session);
             }
         }
     }

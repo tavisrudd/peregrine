@@ -6688,8 +6688,10 @@ fn generated_first_open_rejects_changed_input_and_collection_retries() {
                 assert_eq!(&*nav.app.source, before);
                 nav.finish_generated_for_test(WIDTH, HEIGHT);
                 assert_eq!(
-                    nav.generated_at.get(Path::new(path)),
-                    Some(&mode.generator().unwrap().version(&fixture.session()))
+                    nav.generated_at
+                        .get(Path::new(path))
+                        .map(|state| state.version),
+                    Some(mode.generator().unwrap().version(&fixture.session()))
                 );
                 assert_eq!(nav.current_path, Path::new(path));
             } else {
@@ -6749,4 +6751,36 @@ fn generated_help_submission_profile() {
             println!("generated_help_submit sample={} instructions={} cycles={} cpu_us={} wall_us={} allocations={}", sample - 10, cost.instructions.unwrap(), cost.cycles.unwrap(), cost.cpu_us, cost.wall_us, cost.allocations);
         }
     }
+}
+
+#[test]
+fn generated_refresh_and_collection_share_a_terminal_retry_budget() {
+    let files = Files::new("generated-refresh-budget");
+    let mut nav = navigation_at(&files.a);
+    let mut log = MessageLog::default();
+    nav.open_generated(
+        Path::new(crate::mode::LOG_PATH),
+        &SessionData::with_log(&log),
+        WIDTH,
+        HEIGHT,
+    );
+    nav.finish_generated_for_test(WIDTH, HEIGHT);
+    let complete = nav.app.source.to_string();
+    for revision in 0..24 {
+        log.push(format!("revision {revision}"));
+        nav.refresh_generated(&SessionData::with_log(&log));
+        nav.recapture_generated(&SessionData::with_log(&log));
+        assert_eq!(&*nav.app.source, complete);
+        assert_eq!(nav.pending_source_open.is_some(), revision < 8);
+    }
+    assert!(!nav.refresh_generated(&SessionData::with_log(&log)));
+    nav.follow_now(&files.link(&files.a, None)).unwrap();
+    nav.open_generated(
+        Path::new(crate::mode::LOG_PATH),
+        &SessionData::with_log(&log),
+        WIDTH,
+        HEIGHT,
+    );
+    nav.finish_generated_for_test(WIDTH, HEIGHT);
+    assert!(nav.app.source.contains("revision 23"));
 }

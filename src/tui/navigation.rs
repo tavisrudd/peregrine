@@ -944,9 +944,13 @@ pub(super) enum GeneratedPrepared {
     Refresh(reload::Reloaded),
 }
 
+struct GeneratedState {
+    version: u64,
+    input: Arc<super::entry_view::Retired<crate::mode::GeneratedRequest>>,
+}
+
 struct PendingGenerated {
     input: Arc<super::entry_view::Retired<crate::mode::GeneratedRequest>>,
-    retries: u8,
     request: u64,
     version: u64,
     path: PathBuf,
@@ -1079,7 +1083,7 @@ pub(super) struct Navigation {
     mode_views: BufferList,
     /// The data version each generated buffer (shown or buried) was last
     /// generated at, by path (see [`Generator::version`]).
-    generated_at: HashMap<PathBuf, u64>,
+    generated_at: HashMap<PathBuf, GeneratedState>,
     /// `core/survey-mode` toggles by buffer and a write's pending landing.
     pub(super) survey: super::survey::SurveyState,
     launcher_accepted_root: Option<PathBuf>,
@@ -1712,7 +1716,6 @@ impl Navigation {
         self.pending_source_open = Some(job);
         self.pending_generated = Some(PendingGenerated {
             input,
-            retries: 0,
             request,
             version,
             path: path.to_owned(),
@@ -1732,20 +1735,23 @@ impl Navigation {
 
     /// Retry a stale input at collection, retaining the invocation context and frame.
     pub(super) fn recapture_generated(&mut self, session: &SessionData) -> bool {
-        const MAX_RETRIES: u8 = 8;
         if !self.generated_recapture_needed() {
             return false;
         }
         let pending = self.pending_generated.take().unwrap();
         self.pending_source_open = None;
-        if !pending.origin.admits(self) || pending.retries >= MAX_RETRIES {
+        if !pending.origin.admits(self) {
             return true;
         }
         let mode = self.registry.modes.mode_for(&pending.path);
         let generator = mode.generator().expect("pending generated mode");
-        let input = Arc::new(super::entry_view::Retired::new(
-            pending.input.recapture(generator, session),
-        ));
+        let Some(input) = pending.input.recapture(generator, session) else {
+            return true;
+        };
+        let input = Arc::new(super::entry_view::Retired::new(input));
+        if let Some(state) = self.generated_at.get_mut(&pending.path) {
+            state.input = input.clone();
+        }
         let (action, work) = match pending.action {
             action @ GeneratedAction::Open { .. } => (action, None),
             GeneratedAction::Refresh(_) => {
@@ -1765,7 +1771,6 @@ impl Navigation {
             self.app.width,
             self.app.height,
         );
-        self.pending_generated.as_mut().unwrap().retries = pending.retries + 1;
         true
     }
 
@@ -1782,27 +1787,35 @@ impl Navigation {
             return false;
         };
         let version = generator.version(session);
-        if self.generated_at.get(&self.current_path) == Some(&version) {
+        if self
+            .generated_at
+            .get(&self.current_path)
+            .map(|state| state.version)
+            == Some(version)
+        {
             if self.generated_refresh_pending() {
                 self.pending_source_open = None;
                 self.pending_generated = None;
             }
             return false;
         }
-        if let Some(job) = &self.pending_source_open {
-            if !self.generated_refresh_pending() {
-                return false;
-            }
-            if self
-                .pending_generated
-                .as_ref()
-                .is_some_and(|pending| pending.version == version)
-                && matches!(job.request(), super::async_open::OpenRequest::Generated(_))
-            {
-                return false;
-            }
+        if self.pending_source_open.is_some() {
+            return self.generated_refresh_pending() && self.recapture_generated(session);
         }
+        let input = match self.generated_at.get(&self.current_path) {
+            Some(state) => {
+                let Some(input) = state.input.recapture(generator, session) else {
+                    return false;
+                };
+                input
+            }
+            None => generator.request(session),
+        };
+        let input = Arc::new(super::entry_view::Retired::new(input));
         let path = self.current_path.clone();
+        if let Some(state) = self.generated_at.get_mut(&path) {
+            state.input = input.clone();
+        }
         let Some((guard, work)) = self.capture_generated_refresh() else {
             return false;
         };
@@ -1810,7 +1823,7 @@ impl Navigation {
             &path,
             version,
             self.major_mode(),
-            Arc::new(super::entry_view::Retired::new(generator.request(session))),
+            input,
             GeneratedAction::Refresh(Box::new(guard)),
             Some(work),
             self.app.width,
@@ -1864,8 +1877,13 @@ impl Navigation {
                     return Some(job);
                 }
                 drop(self.buffers.take(&(pending.path.clone(), None)));
-                self.generated_at
-                    .insert(pending.path.clone(), pending.version);
+                self.generated_at.insert(
+                    pending.path.clone(),
+                    GeneratedState {
+                        version: pending.version,
+                        input: pending.input,
+                    },
+                );
                 self.switch_buffer(
                     (pending.path, None),
                     Buffer::Document(Box::new(DocumentBuffer::new(*app, source))),
@@ -1874,7 +1892,13 @@ impl Navigation {
             }
             (GeneratedAction::Refresh(guard), GeneratedPrepared::Refresh(reloaded)) => {
                 if self.finish_generated_refresh(*guard, reloaded) {
-                    self.generated_at.insert(pending.path, pending.version);
+                    self.generated_at.insert(
+                        pending.path,
+                        GeneratedState {
+                            version: pending.version,
+                            input: pending.input,
+                        },
+                    );
                 }
             }
             _ => {}
@@ -1885,8 +1909,14 @@ impl Navigation {
     /// Record that the generated buffer at `path` was just made from data
     /// at `version`, so a refresh once it is shown makes it again only when
     /// its data changed after that.
-    pub(super) fn note_generated(&mut self, path: &Path, version: u64) {
-        self.generated_at.insert(path.to_owned(), version);
+    pub(super) fn note_generated(&mut self, path: &Path, input: crate::mode::GeneratedRequest) {
+        self.generated_at.insert(
+            path.to_owned(),
+            GeneratedState {
+                version: input.content_version(),
+                input: Arc::new(super::entry_view::Retired::new(input)),
+            },
+        );
     }
 
     /// Whether the buffer on screen is a generated one, such as `*log*`.

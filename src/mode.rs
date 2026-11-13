@@ -1308,6 +1308,7 @@ impl GeneratedInput {
 /// One invocation context stays fixed across input-revision retries.
 #[derive(Clone)]
 pub(crate) struct GeneratedRequest {
+    retries: u8,
     input: GeneratedInput,
     content_version: u64,
     navigation: Option<std::sync::Arc<crate::resource::NavigationContext>>,
@@ -1345,7 +1346,14 @@ impl GeneratedRequest {
             navigation: self.navigation.clone(),
         })
     }
-    pub(crate) fn recapture(&self, generator: &dyn Generator, session: &SessionData) -> Self {
+    pub(crate) fn recapture(
+        &self,
+        generator: &dyn Generator,
+        session: &SessionData,
+    ) -> Option<Self> {
+        if self.retries >= 8 {
+            return None;
+        }
         let fixed = SessionData {
             mode: self.mode,
             hosted_help: self.hosted.as_ref().map(|host| host as &dyn HostedHelp),
@@ -1353,7 +1361,9 @@ impl GeneratedRequest {
             navigation: self.navigation.as_ref(),
             ..*session
         };
-        generator.request(&fixed)
+        let mut next = generator.request(&fixed);
+        next.retries = self.retries + 1;
+        Some(next)
     }
     #[cfg(test)]
     pub(crate) fn prepare_for_test(&self) -> GeneratedContent {
@@ -1369,6 +1379,7 @@ impl From<GeneratedContent> for GeneratedRequest {
         // Explicit ready input has no live authority and performs no formatting.
         let projection = std::sync::Arc::new(content.projection);
         Self {
+            retries: 0,
             input: GeneratedInput::new(None, move |_| Ok((*projection).clone())),
             content_version: 0,
             navigation,
@@ -1445,6 +1456,7 @@ pub(crate) trait Generator: Sync {
             ..*session
         };
         GeneratedRequest {
+            retries: 0,
             input: self.snapshot(&captured),
             content_version: self.version(session),
             navigation: session.navigation.cloned(),

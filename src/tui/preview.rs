@@ -249,7 +249,7 @@ pub(super) struct PreparationIdentity {
 /// identity covers every preparation input that affects its reusable contents.
 pub(super) trait TargetPreparation: Send + Sync {
     /// Version of live generated text, recorded only when the preview is accepted.
-    fn content_version(&self) -> Option<u64> {
+    fn generated_request(&self) -> Option<&crate::mode::GeneratedRequest> {
         None
     }
     fn current(&self) -> bool {
@@ -270,8 +270,8 @@ pub(super) trait TargetPreparation: Send + Sync {
 }
 
 impl TargetPreparation for super::entry_view::Retired<crate::mode::GeneratedRequest> {
-    fn content_version(&self) -> Option<u64> {
-        Some(crate::mode::GeneratedRequest::content_version(self))
+    fn generated_request(&self) -> Option<&crate::mode::GeneratedRequest> {
+        Some(self)
     }
     fn current(&self) -> bool {
         crate::mode::GeneratedRequest::current(self)
@@ -2407,6 +2407,32 @@ impl Preview {
             .is_some_and(|target| !target.generated_current())
     }
 
+    pub(super) fn recapture_generated(
+        &mut self,
+        nav: &mut Navigation,
+        session: &crate::mode::SessionData,
+    ) {
+        let Some(target) = &self.selected else {
+            return;
+        };
+        let Some(input) = target
+            .preparation
+            .as_ref()
+            .and_then(|input| input.generated_request())
+        else {
+            return;
+        };
+        let Some(generator) = nav.registry.modes.mode_for(&target.key.0).generator() else {
+            return;
+        };
+        let Some(input) = input.recapture(generator, session) else {
+            return;
+        };
+        let mut target = target.clone();
+        target.preparation = Some(Arc::new(Retired::new(input)));
+        self.select(target, nav);
+    }
+
     pub(super) fn select(&mut self, target: Target, nav: &mut Navigation) {
         self.source_layout = nav.source_layout;
         self.registry = Some(nav.registry.clone());
@@ -3225,13 +3251,13 @@ impl Preview {
         if matches!(shown.kept, Kept::Loaded(_)) {
             buffer = buffer.completed(&key.0, width, height);
         }
-        if let Some(version) = shown
+        if let Some(input) = shown
             .target
             .preparation
             .as_ref()
-            .and_then(|input| input.content_version())
+            .and_then(|input| input.generated_request())
         {
-            nav.note_generated(&key.0, version);
+            nav.note_generated(&key.0, input.clone());
         }
         Some((key, buffer))
     }

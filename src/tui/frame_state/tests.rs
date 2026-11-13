@@ -8808,3 +8808,36 @@ fn growing_minibuffer_keeps_point_in_the_shorter_window() {
         assert_eq!(cursor_rows(&session).height, before.height, "rust={rust}");
     }
 }
+
+#[test]
+fn generated_preview_frame_recapture_stops_under_continuous_input_changes() {
+    let fixture = Fixture::new("generated-preview-budget");
+    let mut runtime = session(&fixture, 100);
+    let before = runtime.navigation.app.source.to_string();
+    let mut picker = super::super::file_picker::FilePicker::marked_buffers(
+        &fixture.root.join("a.org"),
+        &[PathBuf::from(crate::mode::LOG_PATH)],
+        runtime.navigation.key(),
+    );
+    {
+        let (session, nav, _, _) = runtime.session_data();
+        picker.show_selection(nav, &session, 30);
+    }
+    runtime.frame.input.overlay = Overlay::FilePicker(Box::new(picker));
+    for revision in 0..24 {
+        runtime
+            .messages
+            .push(format!("preview revision {revision}"));
+        runtime.refresh_generated_preview();
+        assert_eq!(&*runtime.navigation.app.source, before);
+    }
+    for revision in 24..32 {
+        runtime
+            .messages
+            .push(format!("preview revision {revision}"));
+        let (_, allocations) =
+            crate::alloc_count::count_allocations(|| runtime.refresh_generated_preview());
+        assert_eq!(allocations, 0, "exhausted recapture submits no replacement");
+        assert_eq!(&*runtime.navigation.app.source, before);
+    }
+}

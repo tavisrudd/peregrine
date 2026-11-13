@@ -2511,9 +2511,14 @@ previews. Preview adapts the request through =TargetPreparation=, whose default
 current-input policy accepts fixed producers. Generated preparation contributes
 its captured revision to target/cache identity and checks the live authority at
 installation and acceptance. Obsolete first-open and refresh inputs are
-recaptured at the existing open-result collection point with a bounded retry
-count. Picker frame collection reuses ordinary target selection to request a
-fresh snapshot; no obsolete candidate is installed in between. Mode, hosted
+recaptured at the existing open-result collection point. GeneratedRequest owns
+one eight-recapture budget shared by automatic refresh, collection retry and
+picker frame recapture. Navigation retains that request lineage alongside the
+published version; successful automatic publication does not reset the budget.
+After exhaustion, automatic replacement is quiescent and complete prior content
+stays visible until a fresh explicit opening or picker selection. Picker
+recapture preserves the selected request lineage; no obsolete candidate is
+installed in between. Mode, hosted
 help context, pick intent and filesystem defaults remain fixed for an open
 retry. Ordinary scope, prefix and focus changes do not invalidate help input.
 
