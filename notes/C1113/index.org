@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1113
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1108 extension host slice plan (2026-11-07)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,77 @@
 :ID: org:01a1b855-dda9-77a1-affb-ed0d9150258a
 :ADDED: [2026-11-07 Sat 16:26]
 :END:
+:CLOCK:
+CLOCK: [2026-11-13 Fri 00:41]--[2026-11-13 Fri 00:44] => 0:03
+CLOCK: [2026-11-13 Fri 00:49]--[2026-11-13 Fri 00:53] => 0:04
+CLOCK: [2026-11-13 Fri 00:53]--[2026-11-13 Fri 02:16] => 1:23
+CLOCK: [2026-11-13 Fri 02:17]--[2026-11-13 Fri 02:42] => 0:25
+CLOCK: [2026-11-13 Fri 02:42]--[2026-11-13 Fri 03:02] => 0:20
+CLOCK: [2026-11-13 Fri 03:03]--[2026-11-13 Fri 03:08] => 0:05
+CLOCK: [2026-11-13 Fri 03:09]--[2026-11-13 Fri 03:39] => 0:30
+CLOCK: [2026-11-13 Fri 03:42]--[2026-11-13 Fri 03:44] => 0:02
+CLOCK: [2026-11-13 Fri 03:59]--[2026-11-13 Fri 04:25] => 0:26
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-13 Fri 00:32]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+- Clock-in [2026-11-13 Fri 00:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d3da-871f-7c71-8100-3f19f7277e9e
+- Clock-out [2026-11-13 Fri 00:44]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d3da-871f-7c71-8100-3f19f7277e9e
+- Clock-in [2026-11-13 Fri 00:49]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d3da-871f-7c71-8100-3f19f7277e9e
+- Clock-out [2026-11-13 Fri 00:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d3da-871f-7c71-8100-3f19f7277e9e
+- Clock-in [2026-11-13 Fri 00:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d3da-871f-7c71-8100-3f19f7277e9e
+- Clock-out [2026-11-13 Fri 02:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d3da-871f-7c71-8100-3f19f7277e9e
+- Clock-in [2026-11-13 Fri 02:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d431-faab-7e21-95bb-221200e5e83b
+- Clock-out [2026-11-13 Fri 02:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d431-faab-7e21-95bb-221200e5e83b
+- Clock-in [2026-11-13 Fri 02:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d431-faab-7e21-95bb-221200e5e83b
+- Clock-out [2026-11-13 Fri 03:02]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d431-faab-7e21-95bb-221200e5e83b
+- Clock-in [2026-11-13 Fri 03:03]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d431-faab-7e21-95bb-221200e5e83b
+- Clock-out [2026-11-13 Fri 03:08]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d431-faab-7e21-95bb-221200e5e83b
+- Clock-in [2026-11-13 Fri 03:09]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d431-faab-7e21-95bb-221200e5e83b
+- Clock-out [2026-11-13 Fri 03:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d431-faab-7e21-95bb-221200e5e83b
+- Clock-in [2026-11-13 Fri 03:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d431-faab-7e21-95bb-221200e5e83b
+- Clock-out [2026-11-13 Fri 03:44]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d431-faab-7e21-95bb-221200e5e83b
+- Clock-in [2026-11-13 Fri 03:59]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d431-faab-7e21-95bb-221200e5e83b
+- Clock-out [2026-11-13 Fri 04:25]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d431-faab-7e21-95bb-221200e5e83b
+- Card state STARTED → DONE [2026-11-13 Fri 04:26]
+  Note: Landed on main at 81cdf9510
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
@@ -155,12 +224,845 @@ Gate:
 - Checks per =AGENTS.md=, including the =ext= feature build; the default-feature
   instruction guard shows no change.
 
-* TODO Command interface, effects and adoption
+* DONE Command interface, effects and adoption
 :PROPERTIES:
 :ID: org:01a1b855-dda9-77a1-affb-ed0a0b0e0935
 :ADDED: [2026-11-07 Sat 16:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-13 Fri 03:43] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d431-faab-7e21-95bb-221200e5e83b
+- State "TODO"       from "DONE" [2026-11-13 Fri 04:05] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d431-faab-7e21-95bb-221200e5e83b
+- State "DONE"       from "TODO" [2026-11-13 Fri 04:25] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d431-faab-7e21-95bb-221200e5e83b
 :END:
 
 Define the command interface and the three effects, run the guest command on
 a worker, validate and adopt its effects at the executor boundary, and build
 the fixture. Stop at the gate.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1d3e5-6894-706c-aa77-06f1a7c5645e
+:ADDED: [2026-11-13 Fri 00:53]
+:END:
+The registered executor remains the sole admission and effect-adoption owner.
+The four points in the plan review bind the implementation below. Extend
+existing snapshot, mark, visibility and worker-publication owners; do not
+create another provider lifecycle or fold reducer.
+
+*** Admission and bounds
+:PROPERTIES:
+:ID: org:01a1d3e5-6894-706c-aa77-06f05b036c72
+:ADDED: [2026-11-13 Fri 00:53]
+:END:
+The counted boundary is the complete successful =commands::execute= route
+through =commands::registered= and its bounded enqueue, including availability
+and owner checks. Bootstrap reserves the session controller's 32 request
+slots before input. Admission copies command identity, WindowRef, BufferId,
+supersession epoch, prefix and original DeferredOwner; it creates no worker,
+channel, box, owned label, text copy or outline table. Queue overflow increments
+a refusal counter and sets a fixed notice code for later presentation.
+
+At early collection, after preceding transaction publication has settled,
+the capability captures immutable handles: a document's OutlineDocument,
+ResourceData and prepared outline Arc, or a source's ResourceData, source
+bytes and prepared symbol Arc. Cloning those handles does not copy payloads.
+Variable snapshot preparation, fallible reservation and WorkerJob submission
+happen here, outside counted admission, with the original trace owner entered.
+The controller owns each retained request and releases it on supersession.
+
+Bounds are 1 MiB sanitized UTF-8 text, 4,096 outline nodes, 64 effect records,
+16 KiB message bytes, 4,096 fold assignments and 32 queued invocations.
+Oversized snapshots are refused whole, without truncating source coordinates.
+Worker decoding checks declared sizes before bounded fallible reservations;
+fixed maxima make a second allocation-accounting framework unnecessary.
+Invalid tags, references, framing, UTF-8 boundaries or node indices refuse the
+whole answer. Message-arena exhaustion drops the message with a counted error;
+there is no fallback allocation. Tests fill every queue/arena and include the
+complete registered admission in count_allocations, rather than only enqueue.
+
+*** Repeats and freshness
+:PROPERTIES:
+:ID: org:01a1d3e5-6894-706c-aa77-06eff68aeda1
+:ADDED: [2026-11-13 Fri 00:53]
+:END:
+A repeat has the same registered descriptor and prefix, WindowRef, BufferId
+and immutable interpretation identity. Its queue ordinal is independent of
+the supersession epoch. Enqueuing a repeat advances only queue order; it does
+not obsolete its predecessor. A different semantic command or intentional
+unrelated input advances the supersession epoch, cancels the active WorkerJob
+and clears queued repeats. An unknown key is still unrelated intentional input.
+The input boundary records intent; classification uses the resolved command,
+without assuming a raw repeated key always resolves to the same operation.
+
+Each queued invocation captures its point and immutable snapshot only after
+its predecessor's entire transaction, including staged projection publication,
+has completed. A pending visibility stage delays capture, not just adoption.
+Thus the next absolute fold answer sees the canonical folds corresponding to
+the installed projection. Buffer/resource/preparation and fold-generation
+changes reject stale success and stale failure already published on a worker.
+No rejected result may move point, push marks, change folds or publish echo.
+Original per-invocation DeferredOwner attribution survives delayed submission.
+Tests use publication barriers for bursts, interposed commands and already
+published stale results; elapsed sleeps are not the correctness proof.
+
+*** Shared transaction
+:PROPERTIES:
+:ID: org:01a1d3e5-6894-706c-aa77-06ee3e1331c2
+:ADDED: [2026-11-13 Fri 00:53]
+:END:
+Snapshot node identity is an index in the invocation's immutable preorder node
+table plus its outline generation. Each adapter supplies a canonical fold key:
+source symbol index for source views, canonical prepared source offset for
+documents. Generic code neither infers mode nor recomputes heading structure.
+
+Extend the existing visibility owner with prepare/validate/publish operations
+for an absolute fold plan and exact target landing. Native absolute fold
+operations and guest adoption use these same capability operations. Existing
+fold_state merging remains the sole canonical reducer. Prepare a private
+candidate through the existing staged window owner; worker failure or stale
+publication leaves all live state unchanged. Whole-answer validation precedes
+preparation and every mutation. While another visibility stage is outstanding,
+the batch remains pending at the executor boundary with its existing witness.
+
+One executor publication installs the complete candidate, then pushes requested
+marks and publishes messages in effect order. Within the candidate, MovePoint
+sets exact byte/affinity; a requested mark captures the point before that move.
+SetFolds uses the canonical fold mapping. A later fold hiding a target uses the
+ordinary cursor-visibility anchor/proxy policy, retaining the exact source
+anchor; a later MovePoint follows ordinary explicit landing/reveal semantics.
+Marks and messages remain deferred until the final candidate is publishable.
+Parity covers Org, source, a large staged document and a refused mixed batch,
+checking exact byte/affinity, mark ring and canonical folds.
+
+*** Executable evidence
+:PROPERTIES:
+:ID: org:01a1d3e5-6894-706c-aa77-06ed6c9cefcc
+:ADDED: [2026-11-13 Fri 00:53]
+:END:
+Extend the existing scripted-loop fixture with test-only guest/native/runaway
+registration and an ignored terminal-driver test. The driver uses the normal
+bootstrap and run_core_loop, UiOutput::stdout and the actual terminal input
+source. Launch the built test executable in a private tmux server with
+=--ignored --exact= selecting that driver and =--nocapture --test-threads=1=.
+No production guest-fixture environment switch or second dispatcher is added.
+
+A small driver script prepares the guest component, launches that test at 100
+and 54 columns, injects the registered guest move/fold, equivalent native move/
+fold, repeat-burst, interposed native command and runaway key plan, captures
+screenshots and terminal bytes, and stops the private viewers. Reuse the
+existing frame checker parser for those captured bytes and assert that guest
+effect frames occurred. Preserve C1099's documented unrelated frame-check
+limitation as a failure or limitation, never silently count it as green.
+
+Deterministic regressions hold worker publications across newer input and
+buffer replacement; counters prove unrelated-input and parked-idle turns never
+enter the host or drain channels. The host's existing typed fault authority
+supplies one qualified-command fault, while the shared trace retains its cause.
+The guest budget begins on worker entry immediately before Host::call; record
+guest stop separately from result collection, log insertion and frame flush.
+The two-tick stop bound is evaluated only during the authorized quiet-host
+measurement, not as a wall-time unit-test deadline. Compare native and guest
+injection-to-adoption/flush latency beside C1099's 0.13 ms median, retaining
+observer limits. Report measure and wait for GO before this wall-time work.
+
+Run default/ext checks and the default fast instruction guard on core 17,
+with detached long jobs polled to completion. Feature-disabled host work is
+zero; the expected default instruction delta is zero. Record results and
+limits on this task, update allowed context docs, rebase and run the full
+workspace gate on the final tip before reporting ready.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1d3dd-5346-7167-bcb7-d9ef9b8c4c2c
+:ADDED: [2026-11-13 Fri 00:44]
+:END:
+The scope needs a narrow addition before implementation. The live early
+collection, post-pacing collection and intentional-input boundaries are in
+[[file-rev:2c3a57fa5:src/tui.rs][the existing loop]], outside the allowed paths. Putting adoption in an unrelated
+session predicate would conceal another effect loop. The generic interfaces
+also need an absolute-fold/snapshot bridge; current native folding branches
+in [[file-rev:2c3a57fa5:src/tui/visibility_dispatch.rs][visibility dispatch]], while point/landing capabilities live in
+[[file-rev:2c3a57fa5:src/tui/buffer.rs][buffer traits]] and
+[[file-rev:2c3a57fa5:src/tui/motion.rs][motion traits]]. Their document/source implementations own the
+required position and canonical fold details. Please authorize the minimal
+shared-interface adapters and loop hooks, with the C1210 open slot untouched,
+or identify the intended existing capability that fits the current scope.
+No code has changed.
+
+Supervisor's call, 2026-11-13: the scope additions above are granted.
+Minimal hooks may enter the existing early collection, post-pacing collection
+and intentional-input boundaries in =src/tui.rs=. Adoption stays alongside
+other worker-result collection, with small hunks clear of C1210's open-slot
+work. Generic adapters may extend the existing traits in =src/tui/buffer.rs=
+and =src/tui/motion.rs=, and =src/tui/visibility_dispatch.rs=. Document and
+source implementations answer through those capabilities; generic effect
+code must not branch per mode. Implementation waits for codex-3's plan review.
+
+** Plan review 2026-11-13
+:PROPERTIES:
+:ID: org:01a1d3e2-1405-7329-9412-f95ac21a1790
+:ADDED: [2026-11-13 Fri 00:49]
+:END:
+Verdict: revise before coding; four medium points. Reviewed the plan on
+=2c3a57fa5= and C1099's result. The supervisor's loop-hook and generic-adapter
+grants are accepted; no renewed scope approval is needed for those edits.
+
+1. Specify the allocation-free admission boundary and bounded storage.
+   The plan says admission copies fixed records, but does not say where the
+   immutable snapshot is captured or where WorkerJob is created.
+   [[file-rev:2c3a57fa5:src/worker.rs][WorkerJob::spawn_notifying_inner]]
+   creates a channel and boxes its job; spawning it inside counted admission
+   cannot meet zero allocations. Name the existing immutable resource and
+   outline handles the fixed request retains, the preallocated queue/arena
+   owner, and the later boundary that performs variable preparation and job
+   submission. Count the complete registered-command admission route, not
+   just an inner enqueue helper. State text, outline, effect, message-byte,
+   fold-assignment and repeat-queue bounds and refusal behavior, including
+   an oversized snapshot and full queue. Do not silently truncate text or
+   node coordinates. Decode bounded guest output before adoption, reusing
+   existing checked/fallible materialization owners rather than copying
+   the outline adapter's allocation machinery.
+
+2. Make the repeat/freshness state machine explicit.
+   Ordered same-command repeats and cancellation on unrelated input are the
+   right C1099 policy, but the plan also rejects a newer invocation
+   generation without defining which generation a queued repeat advances.
+   State the semantic-command/window/buffer identity used to recognize a
+   repeat, separate queue order from the supersession epoch, and capture each
+   repeated invocation's immutable snapshot only after its predecessor's
+   effects settle. For SetFolds, define whether that means canonical adoption
+   or staged projection completion and why the next snapshot is consistent.
+   Cover a burst in one input read, a different command interposed between
+   repeats, and stale success and failure already published before the newer
+   input or buffer-generation change. A stale result must not move point,
+   push a mark, change folds or publish an obsolete echo; cancellation must
+   reach active work, not merely discard its eventual result. Preserve each
+   invocation's original trace identity through deferred worker submission.
+
+3. Finish the generic effect transaction contract.
+   Naming CursorWindow, LandOnMark and a canonical fold reducer does not yet
+   define the bridge. Document folding uses canonical source offsets, while
+   source folding uses outline node indices; specify the snapshot's generic
+   node identity and how the existing owners map it to canonical folds.
+   Name the shared capability operations that both native operations and
+   effect adoption reach. Define ordering for a batch containing MovePoint,
+   push-mark and SetFolds, including a fold hiding the target, and what the
+   single executor adoption does while a visibility stage is outstanding.
+   Whole-answer validation must precede every mutation, and asynchronous
+   preparation failure must not leave only a prefix of the batch applied.
+   Extend existing fold publication/point restoration owners; do not add a
+   second fold reducer or per-mode effect loop. Parity tests should compare
+   source point and affinity, mark ring and canonical folds in Org and source
+   buffers, including a large staged document and a refused mixed batch.
+
+4. Supply an executable gate-to-evidence route.
+   [[file-rev:2c3a57fa5:src/tui/tests/loop_harness.rs][The scripted loop fixture]]
+   runs registered commands with in-memory terminal output; the normal debug
+   binary has no test-injected guest registration. Explain how the same
+   test-only registration reaches a real private terminal and the existing
+   frame checker without introducing a production fixture switch or second
+   dispatcher. Name the test driver, launch recipe and guest/native/runaway
+   key plan at 100 and 54 columns. Reuse the frame parser and assert on guest
+   effect frames, not a stock run that never invokes the guest. Map the other
+   gates to deterministic checks: publication barriers for stale results,
+   counters for unrelated-input isolation and parked idle state, and full
+   arena/queue controls alongside the allocation count. For the runaway,
+   distinguish guest stop from later log/adoption time, define the budget's
+   start and two-tick bound, and check one qualified-command fault report and
+   causal statistics attribution. Real stop/latency evidence needs the stated
+   measure/GO window; uncontrolled scheduling delays must not become a flaky
+   wall-time unit assertion. Preserve the existing no-mixed-frame limitations
+   recorded by C1099 rather than counting unrelated failures as green.
+
+The duplication search supports one registered executor route, Host::call,
+WorkerJob publication/cancellation, the existing typed message log, and the
+shared point/mark and visibility owners. Keep the loop hooks confined to
+collection and intentional-input boundaries, away from C1210's open slot.
+The session host may be constructed lazily without initializing its engine
+or ticker before a trigger; fault draining must remain notification-armed.
+Unrelated input may inspect the existing bounded pending/generation state,
+but must not enter the host, probe its maps or rediscover pending reports.
+
+No code, build, test, terminal session or measurement was run for this plan
+review. Live registry activation remains on C1115; the granted production
+host field and executor plumbing belong here as the card now records.
+
+** Question for supervisor: transaction publication
+:PROPERTIES:
+:ID: org:01a1d3e5-6894-706c-aa77-06ec262297c8
+:ADDED: [2026-11-13 Fri 00:53]
+:END:
+The revised plan exposes one further scope boundary for review point 3.
+[[file-rev:2c3a57fa5:src/tui/preparation.rs][stage_planned_view_change]]
+changes live folds and calls synchronize_buffer_state before starting its
+render worker. Its failed_view_stage deliberately retains that canonical
+mutation. Calling it for the fold half of a mixed guest batch would therefore
+leave a prefix applied on asynchronous preparation failure, violating the
+binding transaction requirement. Delaying marks and messages cannot repair it.
+
+The existing StageSlot/PreparedStage publication guard in
+[[file-rev:2c3a57fa5:src/tui/preparation/geometry.rs][the staged geometry owner]]
+is the shared owner to extend. A second private preparation/adoption path in
+the command controller would duplicate that owner. The granted paths include
+visibility dispatch and generic capability adapters, but neither of these
+preparation files. The protocol requires stopping when the shared fix crosses
+allowed paths. No source has changed and no build or measurement has started.
+
+Please add =src/tui/preparation.rs= and =src/tui/preparation/geometry.rs=
+(and their tests) for a prepare-before-canonical-publication transaction,
+shared by native absolute folds and guest effects. Their routed context docs,
+=docs/context/background-work.org= and =docs/context/drawing-and-input.org=,
+also need permission for any descriptions this changes. This is an additional
+scope request, not another plan review; the four review points remain binding.
+
+Supervisor's call, 2026-11-13: the preparation owner, its geometry module and
+their tests join the allowed paths, along with the background-work and drawing
+context documents for changed descriptions. Add prepare-before-canonical-
+publication as an explicit option on the existing StageSlot/PreparedStage
+owner, not a second command-controller preparation path. Native fold callers
+may use it only with unchanged visible success behavior. Any change from
+retaining canonical folds on failed native stages must be recorded here with
+its reason for branch review.
+
+** Session handoff
+:PROPERTIES:
+:ID: org:01a1d431-afab-756c-b887-ea51a6d684e7
+:ADDED: [2026-11-13 Fri 02:16]
+:END:
+WIP commit =90a45c851= saves the current implementation on
+=codex/codex-1/C1113= (net +2,937 lines). This is a handoff at the user's
+request, not a completed card gate. No rebase or final-tip gate was run.
+
+Done: bounded command WIT/decoder and Rust fixture; registered allocation-free
+admission; ordered repeats and stale-result guards; lazy host loading,
+notification-armed fault logging and causal timing; shared capability effect
+application; optional private transaction on StageSlot/PreparedStage; test-only
+terminal driver and executable frame-check script. Native document fold
+callers retain their existing eager path and failure behavior. Source absolute
+fold application reuses its native primitive. The transaction option adds no
+second preparation owner.
+
+Focused command tests passed (101 passed, two ignored); three component/loop
+regressions passed, including repeat/native parity and deadline-log trace
+attribution. Default clippy passed. Ext clippy passed before the latest edits;
+these results do not certify this WIP tip. Latest edits add the native-null
+fixture and six-order timing driver, which still need rebuilding and execution.
+
+In progress: inspect cancellation retirement and remaining queue.clear failure
+paths in the controller; cancel loader jobs immediately on supersession;
+strengthen mark-ring parity beyond length; confirm all bounded pressure cases.
+The real terminal script has not run. No screenshots or wall-time comparison
+have been produced. No default instruction guard or full workspace gate has
+run. Allowed context documents still need updates.
+
+Next: rebuild the guest component, check the latest decoder/controller changes,
+run the terminal script at both widths and open screenshots, then update the
+four allowed context docs and this task. Rebase onto main, run final default
+and ext checks plus the core-17 instruction guard. Report measure and wait for
+GO before any wall-time comparison against C1099; GO has not been granted.
+Preserve the other agents' paths and keep tui.rs hunks away from C1210.
+
+No C1113 detached jobs or private tmux servers are running. Disposable logs
+remain in the directory recorded in [[file:scratch.org][scratch notes]]. Latest useful files there are
+=command-tests.log=, =functional3.log=, =default-clippy.log= and
+=ext-clippy6.log=, with matching exit files. The guest component in the target
+cache predates the native-null edit. Retain these artifacts for continuation.
+
+** Implementation
+:PROPERTIES:
+:ID: org:01a1d440-e394-7523-a082-6051bb62cafa
+:ADDED: [2026-11-13 Fri 02:33]
+:END:
+
+The dispatcher now admits fixed guest requests without allocating, captures
+bounded immutable snapshots outside admission, and applies validated effects
+through shared point, mark and absolute-fold capabilities. Ordered repeats
+capture their next point only after the predecessor's complete transaction.
+Supersession cancels guest and loader jobs immediately; owned payload disposal
+uses the existing worker retirement owner. Deterministic barriers cover stale
+success and failure, resource replacement, queue pressure and loader
+cancellation. Parity compares exact byte/affinity and ordered mark locations,
+including nested source symbols and a large staged document.
+
+The StageSlot/PreparedStage option prepares a complete private candidate before
+canonical publication. Native document fold callers retain their existing
+failure behavior. Terminal checking exposed a missing ordinary jump-placement
+step in document effects: a correct exact point could be outside the viewport.
+The adapter now delegates to the existing mark-landing capability, with a
+viewport regression alongside the transaction tests.
+
+The default instruction estimate is zero additional host work per input turn:
+all guest controller hooks compile out without =ext=. The optional transaction
+branch is exercised only during staged preparation; the instruction guard still
+needs to check the resulting default binary layout.
+
+Latency and the two-tick deadline bound remain unmeasured pending quiet-host GO.
+
+The private-terminal command driver passes at 100 and 54 columns, with
+13 guest-effect frames checked at each width through the shared frame parser.
+The opened screenshots show the target in view, one current-line marker and
+intact modeline/echo layout. The driver exercises guest/native/null moves,
+absolute folds, a repeat burst, an interposed native command cancelling a
+runaway, one deadline fault and its qualified diagnostic/statistics identity.
+This is evidence for those guest-effect frames; it does not certify the
+standalone frame checker's unrelated cohorts or erase C1099's observer limits.
+
+The implementation is committed as =2b9683bfe= after rebasing on =7199d5bca=.
+Final default/ext workspace checks and the default instruction guard are in
+progress on that tip. No latency claim is made from the functional terminal run.
+
+** Question for supervisor: command completion
+:PROPERTIES:
+:ID: org:01a1d446-3027-7544-85ad-c6eeaba3807b
+:ADDED: [2026-11-13 Fri 02:38]
+:END:
+
+The functional terminal driver passes, but its retained statistics expose a
+completion gap: guest and native-mirror command events all finish as
+=no_change= before the effect frame. Their exact effects are displayed, but
+no =completed_result_us= sample exists for those events. This blocks the
+required ingress-to-flush comparison and must be fixed before measure/GO.
+
+The shared owner is
+[[file-rev:7199d5bca:src/tui/interaction_readiness.rs][interaction_readiness::task_pending_for]].
+Both successful-frame completion and the no-redraw completion path use its
+=pending= predicate. The current extension hook only augments
+=SessionRuntime::observe_readiness=, so it cannot keep the no-redraw path from
+closing a queued guest event. Adding checks separately in the runner would
+repeat the shared readiness policy, and the granted loop hooks cover
+collection and intentional input only.
+
+Please add =src/tui/interaction_readiness.rs= and its tests to allowed paths.
+The proposed fix adds the existing bounded guest-pending fact to that one
+shared task predicate and removes the redundant special case from
+=observe_readiness=. The existing loop fixture will assert that the original
+guest key ends as Presented on its effect frame, with a retained completed
+flush sample. No second completion owner or host probe is needed. No source
+has changed since this scope boundary was found.
+
+The first core-17 default instruction guard has also finished with =regress=,
+so this is not ready. Against =7199d5bca=, the candidate =2b9683bfe= adds
+0.0655% geometric instructions in the desktop Org case (corrected regression
+p = 0.00627); the other five cases pass. The largest A/A deviation is 0.119%,
+under the guard's 0.5% limit. This is a detected small increase, not evidence
+of no change. Both arms use Rust 1.99.0 and the same bench-fast profile;
+output/frame row populations agree. The six-order guard ran once; no extra
+rounds or arms were added. The default optional transaction representation
+is a concrete remaining hypothesis, since guest hooks themselves compile out.
+
+Final default clippy passed on =2b9683bfe=. The combined final-check shell
+ended with status 143 after clippy, before the workspace tests started; full
+default/ext workspace certification remains outstanding. Earlier focused ext
+checks, component parity and deadline attribution tests passed, as recorded
+above. All workers and private terminal drivers started for this continuation
+have finished. Quiet-host latency and stop-bound work has not started.
+
+Supervisor's calls, 2026-11-13: the shared interaction-readiness owner and its
+tests join the allowed paths. Add bounded guest pending to =task_pending_for=,
+remove the separate =observe_readiness= check, and assert completed guest-key
+presentation in the existing loop fixture.
+
+The supervisor accepts the 0.0655% instruction increase under the recorded
+C1011 rule, since it is below the A/A null's maximum deviation of 0.119%.
+That limit describes this run, not a claim of zero default cost. A cheap
+representation fix that retains one transaction owner is permitted, with at
+most one further guard run for that change. The supervisor identifies exit
+143 as the shell tool's timeout, not a test failure; final default and ext
+workspace tests must run detached and be polled to completion. Report measure
+for the C1099 latency comparison only after that work.
+
+The shared pending predicate now retains guest input through no-redraw turns
+and until its effect frame. The loop regression proves that the original guest
+key ends as Presented at its own presentation timestamp. The registered
+admission test checks task/frame readiness without allocation. The terminal
+driver also requires completed-frame retention for guest, native and native
+null commands in ordinary functional mode, without reporting timings. All six
+samples per arm are retained at both 100 and 54 columns; the opened screenshots
+retain the target, one marker, modeline and echo layout.
+
+The optional transaction's storage and branches now compile only for ext or
+unit tests, retaining the same StageSlot/PreparedStage owner. No default native
+fold behavior changes. Focused transaction/readiness tests, the guest loop
+regression and default/ext clippy passed before rebase. After rebasing onto
+=767f33581=, the commits are =684cdef25= (effects), =70409bdb1= (completion),
+and =8abb1d5a7= (default representation). Detached full workspace gates and the
+single authorized follow-up guard are running on that final tip.
+
+The single authorized follow-up instruction guard passes every case, comparing
+=767f33581= with =8abb1d5a7= on core 17, Rust 1.99.0, bench-fast. Geometric
+instruction deltas range from -0.0106% to +0.0215%; the largest A/A deviation
+is 0.0693%. Output/frame row populations agree. This supports the unchanged
+default-input estimate at the guard's resolution; it is not a claim that the
+implementation has zero cost. No further guard runs are planned.
+
+The full default run exposed one source-guard failure: the host getter named
+=extension= was classified as a filename-extension read at the new production
+caller. The getter and its callers now use =installed_extension=, describing
+namespace lookup explicitly; the loader guard passes without an exception.
+This naming change is compiled out of default production. The remaining
+workspace tests in that failed run passed. Final default/ext certification
+will run on the committed naming fix before measure is reported.
+
+The final committed tip is =8bab0fcda=, rebased on =767f33581=. Formatting,
+default/ext workspace clippy with warnings denied, both full workspace test
+suites, and the explicit source-built guest parity/stale-result/deadline loop
+tests pass on that exact tip. The detached gate completed successfully. The
+counter guard passed on its predecessor =8abb1d5a7=; the subsequent change is
+only the ext-only installed-component getter name, its callers and its
+context description. No extra counter comparison was run.
+
+The only remaining gate is the authorized quiet-host measurement: one complete
+six-order guest/native/native-null cohort at each of 100 and 54 columns, on
+core 17, through the existing terminal driver. Record admission-to-adoption,
+decoder-ingress-to-flush and injection-to-observed-frame separately, and the
+runaway callback's overrun against the two-tick bound. C1099's 0.13 ms median
+is retained as historical context: its release build and timing boundary are
+not interchangeable with this debug test executable or the terminal observer.
+The comparison command is prepared but has not run; measure is being reported
+before any wall-time work.
+
+** Quiet-host measurement
+:PROPERTIES:
+:ID: org:01a1d461-14e0-7547-ae07-547919a99425
+:ADDED: [2026-11-13 Fri 03:08]
+:END:
+
+Superseded by [[id:org:01a1d481-a671-7524-9517-477fc54c125f][the doorbell measurement]].
+
+Supervisor GO, 2026-11-13: other workers were held and no builds ran during
+the named core-17 cohort. The one six-order guest/native/native-null cohort
+at each width completed; no repeats, extra arms or extra runs were added.
+Measured code is =8bab0fcda=, Rust 1.99.0, unoptimized test profile, using
+normal bootstrap and terminal input through the test-only registrar.
+
+The runaway stop gate passes. The recorded latencies are materially slow:
+all three move arms take roughly one second, including admission-to-adoption.
+This is an unresolved common-path limitation, not demonstrated fast guest
+latency. The native null does not isolate the cause. No fix was attempted
+under this measurement-only instruction; this result is handed back for the
+supervisor's review rather than silently treated as a latency improvement.
+
+| Width | Arm    | Adopt p50 ms | Adopt p95 ms | Flush p50 ms | Flush p95 ms | Observed p50 ms |
+|-------+--------+--------------+--------------+--------------+--------------+-----------------|
+|   100 | Guest  |     1002.221 |     1026.641 |     1003.324 |     1027.871 |        1047.236 |
+|   100 | Native |      994.794 |     1013.897 |      995.822 |     1014.910 |        1036.206 |
+|   100 | Null   |     1003.903 |     1011.198 |     1004.962 |     1012.446 |        1038.653 |
+|    54 | Guest  |     1023.671 |     1053.815 |     1024.564 |     1054.668 |        1053.338 |
+|    54 | Native |     1033.522 |     1040.237 |     1034.551 |     1041.166 |        1058.636 |
+|    54 | Null   |     1024.899 |     1049.242 |     1025.861 |     1050.169 |        1063.170 |
+
+Adopt measures executor admission through complete effect adoption. Flush
+measures decoder ingress through the completed-result frame flush, from the
+retained interaction statistics. Observed measures injection through the
+Python observer seeing the effect frame; it includes tmux delivery, polling
+and parsing. Every arm retained its six completed-frame samples. Reported p95
+values are descriptive order statistics from this small cohort, not a
+population estimate or a significance claim. Native-null adoption ratios
+were 1.0092 at 100 columns and 0.9917 at 54 columns.
+
+The 50 ms runaway stopped 1.014699 ms past deadline at 100 columns and
+0.027150 ms past deadline at 54 columns, both below the two 1 ms ticks. These
+are guest callback stop timestamps, separate from collection, log insertion
+and frame flush. Qualified fault/statistics evidence and interposed native
+input checks passed. The frame parser checked 11 and 14 guest-effect frames;
+both opened screenshots show the target, one current-line marker, modeline
+and echo intact. This retains the previously recorded frame-observer limits.
+
+C1099's historical release-build ingress-to-flush guest medians were 0.13 ms
+at 100 columns and 0.13–0.18 ms at 54; native medians were 0.02 ms and
+0.03–0.05 ms respectively. The profiles, fixtures and native paths differ,
+so this is context rather than a controlled regression ratio. It does not
+explain away the current one-second common delay. In each width's first
+retained guest trace, worker work finishes within about 0.8 ms of ingress,
+followed by roughly 0.98–0.99 s before the next presentation. This supports
+investigating result collection/readiness; it does not identify the responsible
+owner without further work.
+
+The fixture corpus SHA-256 is
+=46773cda839cf56be2a19c728109ea6f029ba6327ca324ffccc1f1bf3b09e051=.
+Reproduction uses the committed command fixture build script, an ext test
+executable and =scripts/extension_command_check.py --samples 6 --cpu 17 --measure=
+at =8bab0fcda=, after quiet-host GO. No disposable artifacts are required.
+
+Measurement handback is ready as requested. The task heading remains open
+for review of the material latency limitation. Main advanced only in card/lane
+bookkeeping to =ce4638948= during the hold; the measured, fully checked source
+tip remains =8bab0fcda=. No additional rebase, build or measurement was run
+in this measurement-only window. No C1113 process or private tmux server
+remains running.
+
+Supervisor's call, 2026-11-13: the one-second delay is a C1113 defect to fix,
+not an accepted limitation. Confirm built-in versus registered-native behavior
+on the same binary, trace publication through the existing doorbell owner,
+add a deterministic existing-loop regression without a wall-clock threshold,
+run detached default/ext gates, then request measure for one latency rerun.
+
+The unchanged terminal executable confirms the separation: ordinary Down
+completed at ingress-to-flush 0.425 ms; registered native movement completed
+at 1,078.261 ms, with first response at 1,000.938 ms. This is a diagnostic
+single pair, not a quiet-host latency distribution.
+
+The command result already publishes through =WorkerJob::spawn_waking= and
+its =UiSender= notification context. The terminal registrar disabled
+=key_input::Session='s listener. Test builds also withhold the process-signal
+fallback, so those captured contexts had no doorbell owner and the loop
+collected their results on a fallback tick. The driver now installs the
+existing listener before bootstrap, as the production launcher does, and
+asserts that a published worker bit reaches that owner. No production wake
+logic, polling or timer is added. The existing scripted loop now requires
+both guest and registered-native movement frames through worker wakes,
+without delivering a blocking timeout turn to collect them.
+
+The fix is committed as =1887561a8= on =codex/codex-1/C1113=, rebased onto
+main =e7b179f07=. The tree is clean. Detached fmt, default/ext clippy,
+default/ext full workspace tests and the explicit guest/native doorbell loop
+regression all passed on that exact tip. The loop regression retains the
+original event's presentation attribution and the single deadline log entry.
+The terminal driver's startup assertion fails when its listener is disabled.
+
+The new change affects test wiring and coverage only; no additional production
+instruction guard was run. Requesting one quiet-host rerun of the same
+six-order guest/native/null cohort at 100 and 54 columns on core 17, including
+the runaway stop bound and the recorded C1099 comparison. The task remains
+open until that rerun and supervisor review. No latency cohort has been rerun
+since the supervisor's defect call.
+
+** Doorbell measurement
+:PROPERTIES:
+:ID: org:01a1d481-a671-7524-9517-477fc54c125f
+:ADDED: [2026-11-13 Fri 03:43]
+:END:
+
+Supervisor GO, 2026-11-13: the host was quiet for exactly one rerun of the
+same six-order guest/native/native-null cohort at both widths on core 17.
+Measured and fully checked tip is =1887561a8=, rebased onto main =e7b179f07=,
+with Rust 1.99.0 and the same unoptimized terminal test executable profile.
+
+The one-second delay is fixed. Connecting the terminal fixture to the existing
+listener doorbell brings guest ingress-to-flush medians to 3.525 ms at 100
+columns and 3.638 ms at 54, versus native 2.881 ms and 3.160 ms. Registered
+native and null commands also complete in milliseconds. The dispatcher and
+worker publication continue to use their existing owners.
+
+| Width | Arm    | Adopt p50 ms | Adopt p95 ms | Flush p50 ms | Flush p95 ms | Observed p50 ms |
+|-------+--------+--------------+--------------+--------------+--------------+-----------------|
+| 100   | Guest  | 2.643        | 2.814        | 3.525        | 3.859        | 43.167          |
+| 100   | Native | 2.147        | 2.427        | 2.881        | 3.403        | 38.475          |
+| 100   | Null   | 2.239        | 2.409        | 3.162        | 3.452        | 41.681          |
+| 54    | Guest  | 2.622        | 2.790        | 3.638        | 3.732        | 33.697          |
+| 54    | Native | 2.286        | 2.339        | 3.160        | 3.291        | 31.793          |
+| 54    | Null   | 2.203        | 2.453        | 2.969        | 3.355        | 32.968          |
+
+Adopt runs from executor admission to complete effect adoption. Flush runs
+from decoder ingress to completed-result frame flush. Observed runs from
+injection to the Python observer seeing that frame and includes tmux delivery,
+polling and parsing. Each arm retained all six completed-frame samples;
+p95 remains a descriptive small-cohort order statistic. Native-null adoption
+ratios are 1.0428 at 100 columns and 0.9640 at 54.
+
+The 50 ms runaway stopped 0.240153 ms past deadline at 100 columns and
+0.373512 ms at 54, both below two 1 ms ticks. Qualified fault logging and
+statistics identity, ordered repeats, folds and interposed input passed.
+The frame parser accepted ten guest-effect frames at each width. Both opened
+screenshots show the intended target, one current-line marker, contiguous
+rows, modeline and echo intact.
+
+C1099's historical release-build ingress-to-flush medians were 0.13 ms for
+guest at 100 columns and 0.13–0.18 ms at 54, with native 0.02 ms and
+0.03–0.05 ms. This debug registered-command path is slower in absolute terms;
+profiles, fixtures and native paths differ, so no controlled regression ratio
+is claimed. The present guest/native comparison is within one executable and
+cohort. The fallback-tick delay has been removed in all three arms.
+
+The card gate holds. The branch remains clean at =1887561a8=; its full
+default/ext suites, both clippy configurations and deterministic doorbell
+regression passed before GO. No source changes, builds or extra runs occurred
+during this measurement window. Reproduction uses the committed command
+fixture and =scripts/extension_command_check.py --samples 6 --cpu 17 --measure=
+at this tip after quiet-host GO. No private tmux server or worker remains.
+
+** Review 2026-11-13
+:PROPERTIES:
+:ID: org:01a1d48f-1638-7635-be25-613e2311e568
+:ADDED: [2026-11-13 Fri 03:58]
+:END:
+Verdict: fix first =d6edc1928=; two medium findings remain at =1887561a8=.
+The completion, default-stage representation, installed-getter naming and
+terminal-doorbell follow-ups (=d03b45478=, =84c281bb7=, =b1a158dce= and
+=1887561a8=) can land with those fixes.
+
+1. Medium: a document repeat burst loses its followers after a drawer toggle.
+   [[file-rev:1887561a8:src/tui/commands/guest.rs][Queued request validation]], lines 442–448, compares each admitted
+   outline generation with the generation after its predecessor publishes.
+   The transaction facade starts at generation zero, while
+   [[file-rev:1887561a8:src/tui/document_view/adoption.rs][stage adoption]], lines 56–68, preserves the old generation only inside
+   the tree-cache transfer branch. With no tree cache, an unchanged outline
+   therefore changes generation on the first guest publication. In the
+   existing twenty-repeat fixture, calling set_show_drawers(true) before
+   admission makes the adoption assertion fail: 1 rather than 20 commands
+   complete. The remaining nineteen are cancelled as stale. Preserve the
+   unchanged outline's generation through the shared preparation/adoption
+   owner independently of tree-cache transfer, and extend the repeat test
+   with a real drawer-policy change. Do not bypass external generation
+   invalidation or add a command-local selector. The facade generation reset
+   predates this card; losing queued guest commands is the new dependency
+   failure exposed by this integration.
+
+2. Medium: a completed source command can publish after a peer fold edit.
+   [[file-rev:1887561a8:src/tui/commands/guest.rs][Active result validation]], lines 209–219, compares the selected view's
+   cached witness. Its fold generation can still equal the invocation's
+   generation after another window changes the shared fold authority.
+   Source effects then apply directly without rejecting that stale answer.
+   Extending the existing source parity fixture reproduces this without
+   sleeps: publish a guest movement result, unfold the child from an attached
+   peer, assert that the selected source view is no longer shared_fresh,
+   then collect. The command still publishes a third adoption when the count
+   must remain two. Check the authoritative shared freshness before accepting
+   the result, using the existing SharedFreshness capability, and cancel the
+   stale answer rather than refreshing and applying it. Cover a peer change
+   between worker publication and executor collection with point, marks,
+   folds and echo assertions.
+
+The duplication review otherwise supports the chosen owners: registered
+execution admits the request, Host::call runs the guest, CommandEffects owns
+batch ordering, existing point/mark and absolute-fold primitives perform the
+operations, and StageSlot/PreparedStage owns document preparation and checked
+publication. There is no new generic per-mode branch. Native document folds
+still use their existing eager canonical publication and retain canonical
+folds on failed rendering; this is recorded correctly and is unchanged.
+The private transaction option leaves live point/folds/marks untouched before
+its candidate publishes. The tests cover mixed-batch abandonment and stale
+candidate rejection, but miss the two freshness cases above.
+
+Admission counts the full registered executor route, including queue pressure,
+and reserves request/retirement storage before input. Snapshot construction,
+fallible bounded decoding and worker submission occur later. Bootstrap creates
+the lazy session host without reading manifests or starting its engine/ticker.
+Idle collection checks bounded local state and the captured report signal;
+it neither enters Host nor probes channels without a report notification.
+Faults drain through the existing typed message log. The broad ext-module
+and worker dead-code expectations are removed; the remaining Permit-policy
+expectation explicitly belongs to test-only outline activation until C1115.
+
+The source-built guest/native comparison shares the fixture algorithm, decoder
+and effect capabilities, comparing exact point/affinity, mark order and folds.
+This proves guest transport parity with the native mirror; it is not an
+independent implementation of the command algorithm. The terminal driver now
+installs the normal listener before bootstrap, and its startup assertion plus
+the deterministic DoorbellFrame checks exercise real worker notification.
+
+Reviewer functional terminal checks passed at 100 and 54 columns, including
+moves, ordered repeats from the initial generation, folds, runaway logging,
+statistics attribution and completed frames. The shared frame parser accepted
+ten guest-effect frames per width. Both opened screenshots show the target,
+one current-line marker, contiguous rows, modeline and echo intact. The two
+additional fixture probes above fail on this tip. Their temporary edits were
+restored; no production code was changed. Scratch and private sessions were
+removed. No workspace suite or measurement was rerun.
+
+The final retained fast receipt compares clean 767f33581 and 8abb1d5a7 arms
+with Rust 1.99.0, the same bench-fast profile, CPU 17 and an A/A null; all six
+cases pass. Later production changes are ext-only. The earlier +0.0655%
+result has the supervisor's explicit acceptance and is not relabeled zero.
+The authorized doorbell latency rerun records guest flush medians around
+3.5–3.6 ms versus native 2.9–3.2 ms, and runaway stop overruns below 0.4 ms.
+Its unoptimized profile, six samples per arm and observer boundaries are
+stated correctly; C1099's release figures remain historical context rather
+than a controlled regression ratio. This review does not repeat that run.
+
+** Fix round 1
+:PROPERTIES:
+:ID: org:01a1d49b-72bf-737f-8cf4-0fe234bbfcdd
+:ADDED: [2026-11-13 Fri 04:11]
+:END:
+
+Supervisor's call, 2026-11-13: both review findings are binding. Adoption and
+preparation are granted for preserving unchanged outline generations; active
+source answers must consult SharedFreshness and cancel stale results. Extend
+the existing repeat and parity fixtures, commit each fix with net line changes,
+run detached default/ext gates after rebase and report fix1. No wall-time run
+is needed unless the hot path changes.
+
+Duplication search: =install_prepared_stage= already owns projection and
+outline-generation transfer, but nests that transfer in tree-cache reuse.
+Its prepared-document identity, source range and drawer policy prove an
+unchanged outline independently of tree rendering. Move the scalar generation
+retention to that shared adoption owner. =SharedFreshness::shared_fresh= already
+checks source folds against the authoritative shared version; use it in the
+existing active-result validation rather than rebuilding a witness or adding
+a command-local freshness mechanism. Reuse the existing twenty-repeat and
+source parity publication barriers for both regressions.
+
+Both extended fixtures reproduce the review defects before their fixes: the
+real drawer toggle leaves only one of twenty repeat adoptions, and the peer
+unfold lets a completed answer move the selected source point. The outline
+fix preserves generation from canonical preparation, source range and drawer
+policy independently of companion cache reuse. Its default regression covers
+geometry with and without a tree and rejects generation inheritance from a
+replacement preparation. Existing explicit generation invalidation coverage
+remains intact.
+
+The source fix adds the existing shared-freshness check to active validation.
+The parity fixture holds an already-published answer across a peer unfold and
+checks selected point, marks, local folds, echo and adoption count. It also
+requires the selected view to remain stale after cancellation and the peer to
+remain authoritative, proving collection did not refresh and apply the answer.
+
+Delivered in =604c478ef= and =81cdf9510=, respectively:
+[[file-rev:604c478ef:src/tui/document_view/adoption.rs][shared stage adoption]]
+and [[file-rev:81cdf9510:src/tui/commands/guest.rs][active result validation]].
+The final tip is =81cdf9510=, rebased onto main =3e9364d7c=, with a clean tree.
+Detached fmt, default/ext clippy, full default/ext workspace tests and the
+explicit source-built repeat, parity and deadline/doorbell fixtures all pass
+on that exact tip. Both new regression cases failed before their fixes.
+
+Functional terminal checks passed at 100 and 54 columns with measurement mode
+disabled: moves, ordered repeats, folds, runaway diagnostics, interposed input
+and completed-frame statistics remain correct. The shared parser accepted ten
+guest-effect frames per width. Both opened screenshots show the target with
+one current-line marker, contiguous rows, intact modeline and command echo.
+No private viewer or background job remains.
+
+No common input/idle/draw hot path or per-row loop was added. The changes are
+constant-size stage-adoption facts and an active-answer freshness check, so no
+new wall-time run was made, per the supervisor's call. Both review findings
+are fixed and the gate holds again.
+
+** Re-review 2026-11-13
+:PROPERTIES:
+:ID: org:01a1d4a8-6f65-7413-a7dd-1ffa86a52e4a
+:ADDED: [2026-11-13 Fri 04:26]
+:END:
+Verdict: land =604c478ef= and =81cdf9510=. Both findings are resolved;
+no remaining findings in this narrow scope.
+
+[[file-rev:604c478ef:src/tui/document_view/adoption.rs][Shared stage adoption]] retains the outline generation when prepared
+identity, source range and drawer policy are unchanged, independently of
+companion cache reuse. The twenty-repeat fixture now starts with a real
+set_show_drawers change and no tree cache, then requires all twenty adoptions
+and source line 21. The shared geometry regression covers both absent and
+present trees and refuses generation inheritance from replacement preparation.
+External invalidation remains effective: the existing published-result test
+still advances outline_generation and requires point and marks to remain
+unchanged. Neither the queued nor active generation comparison was removed.
+
+[[file-rev:81cdf9510:src/tui/commands/guest.rs][Active result validation]] now asks the existing SharedFreshness capability
+before consulting the cached witness or applying effects. Failure follows
+the existing cancellation/retirement path, without refreshing the stale view.
+The source parity fixture holds a published answer across a peer unfold and
+checks point, marks, local folds, echo and adoption count remain unchanged.
+It also proves the selected view remains stale while the peer's edit stays
+authoritative. This directly covers the reviewed failure without a sleep.
+
+No command-local selector, generation mechanism or per-mode branch was added.
+The changes extend the two shared owners named in the review. The worker
+records both regressions failing before their fixes and default/ext gates
+passing on 81cdf9510. This re-review inspected the fixes and assertions;
+it did not rerun builds, tests, terminal checks or measurements. The diff
+passes whitespace checking.
