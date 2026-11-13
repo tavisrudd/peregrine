@@ -2977,3 +2977,120 @@ fn generated_capture_is_constant_cost_and_retains_immutable_input() {
         assert_ne!(request.identity(), fresh.identity());
     }
 }
+
+#[test]
+fn obsolete_loaded_and_prepared_generated_previews_retire_off_ui() {
+    struct Probe {
+        input: Retired<crate::mode::GeneratedRequest>,
+        dropped: std::sync::mpsc::Sender<(std::thread::ThreadId, bool)>,
+    }
+    impl TargetPreparation for Probe {
+        fn current(&self) -> bool {
+            self.input.current()
+        }
+        fn identity(&self) -> PreparationIdentity {
+            TargetPreparation::identity(&self.input)
+        }
+        fn prepare(
+            &self,
+            permit: &crate::worker::WorkerPermit,
+            request: &Request,
+        ) -> Result<super::super::navigation::Buffer, String> {
+            TargetPreparation::prepare(&self.input, permit, request)
+        }
+    }
+    impl Drop for Probe {
+        fn drop(&mut self) {
+            let _ = self.dropped.send((
+                std::thread::current().id(),
+                crate::worker::WorkerPermit::current().is_some(),
+            ));
+        }
+    }
+    for prepared in [false, true] {
+        let mut fixture = GeneratedFixture::new(&crate::mode::LOG_MODE, false);
+        let mut nav = pointer_host();
+        let before = nav.app.source.to_string();
+        let mut preview = Preview::new(PreviewOptions::BUFFERS, nav.key());
+        let (send, received) = std::sync::mpsc::channel();
+        let input = crate::mode::LOG_MODE
+            .generator()
+            .unwrap()
+            .request(&fixture.session());
+        let target = Target {
+            key: (crate::mode::LOG_PATH.into(), None),
+            landing: Landing::End,
+            text: None,
+            search: None,
+            preparation: Some(Arc::new(Probe {
+                input: Retired::new(input),
+                dropped: send,
+            })),
+        };
+        let request = Request {
+            registry: nav.registry.clone(),
+            target,
+            width: 80,
+            height: 20,
+            picker: preview.picker(),
+        };
+        let mut loaded =
+            crate::worker::WorkerJob::spawn("obsolete preview fixture", move |permit| {
+                load_request(permit, request, &PreviewClock::default())
+            })
+            .wait_result()
+            .unwrap();
+        loaded.buffer = nav.admit_provider(loaded.buffer);
+        let runtime = loaded.buffer.runtime().unwrap();
+        if prepared {
+            let mut pending = preview.pending_for(
+                loaded.target,
+                loaded.buffer,
+                Kept::Loaded(Some(loaded.checked_at)),
+            );
+            crate::test_fixtures::poll_until(
+                || {
+                    ready_candidate(
+                        &mut pending,
+                        (80, 20),
+                        preview.picker(),
+                        preview.frame_interval,
+                    )
+                    .0
+                    .then_some(())
+                },
+                "prepared obsolete fixture",
+            );
+            fixture.mutate();
+            assert!(!preview.install(Some(&mut nav), pending));
+        } else {
+            let slot = std::sync::Mutex::new(Some(loaded));
+            let mut worker =
+                LatestWorker::spawn("obsolete loaded fixture", move |_, _: Request| {
+                    Ok(slot.lock().unwrap().take().unwrap())
+                });
+            worker.request(Request {
+                registry: nav.registry.clone(),
+                target: self::target("unrelated"),
+                width: 80,
+                height: 20,
+                picker: preview.picker(),
+            });
+            worker.wait_finished();
+            preview.worker = Some(worker);
+            fixture.mutate();
+            preview.poll(&mut nav);
+        }
+        assert!(
+            nav.store.availability(runtime).is_err(),
+            "lease is revoked immediately on UI"
+        );
+        let (thread, worker_owned) = received.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_ne!(thread, std::thread::current().id());
+        assert!(
+            worker_owned,
+            "the complete rejected payload is owned by the retirement drain"
+        );
+        assert_eq!(&*nav.app.source, before);
+    }
+}

@@ -2887,6 +2887,15 @@ impl Preview {
                             loaded.buffer,
                             Kept::Loaded(Some(loaded.checked_at)),
                         );
+                    } else {
+                        drop(
+                            RetainedPreview::Loaded(
+                                loaded.target,
+                                loaded.buffer,
+                                Kept::Loaded(Some(loaded.checked_at)),
+                            )
+                            .retain(),
+                        );
                     }
                 }
                 Latest::Stale(loaded) => {
@@ -3076,6 +3085,7 @@ impl Preview {
     /// origin the first time; a preview shown before is put away.
     fn install(&mut self, mut nav: Option<&mut Navigation>, pending: Box<Pending>) -> bool {
         if !pending.target.generated_current() {
+            drop(RetainedPreview::Prepared(pending, None).retain());
             return false;
         }
         self.reset_interaction(nav.as_deref_mut());

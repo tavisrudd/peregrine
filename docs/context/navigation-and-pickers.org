@@ -2521,6 +2521,9 @@ recapture preserves the selected request lineage; no obsolete candidate is
 installed in between. Mode, hosted
 help context, pick intent and filesystem defaults remain fixed for an open
 retry. Ordinary scope, prefix and focus changes do not invalidate help input.
+Rejected loaded and prepared preview products use RetainedPreview::retain:
+the provider lease is revoked on UI, while the complete payload is destroyed
+under the shared Retired worker drain.
 
 The session captures its launch directory once; =SessionData= borrows those
 immutable directory-only defaults, and a generator's =GeneratedRequest= carries
