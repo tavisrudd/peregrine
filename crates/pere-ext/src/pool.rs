@@ -107,12 +107,17 @@ impl CompilePool {
         // The pool's own scope: its tasks run on this pool, while the closure
         // below runs here, on the calling thread.
         pool.in_place_scope(|scope| {
+            // Owned here, not borrowed: if `cancelled` or `done` panics, the
+            // unwind drops the receiver and every admission request queued in
+            // it before the scope waits for its tasks.
+            let messages = messages;
             let submit = |index: usize| {
                 let sender = sender.clone();
                 scope.spawn(move |_| {
                     let (reply, admission) = mpsc::sync_channel(1);
-                    // A coordinator that unwound drops its receiver and the
-                    // queued reply senders: both read as "stop".
+                    // A coordinator that unwound has dropped its receiver,
+                    // and with it any reply sender queued there: the failed
+                    // send and the closed reply both read as "stop".
                     if sender.send(Message::Admit(reply)).is_err() || admission.recv() != Ok(true) {
                         return;
                     }

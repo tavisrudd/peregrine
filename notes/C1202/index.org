@@ -429,6 +429,12 @@ Review fixes, round 1 (each test fails against the code before its fix):
 - The pass checks the daily marker again under the lock:
   =a_pass_completed_while_this_one_waited_for_the_lock_makes_it_not_due=.
 
+- The coordinator owns the result receiver inside the scope, so a panic in
+  the cancellation predicate or completion callback drops queued admission
+  requests and releases waiting tasks before the scope joins them:
+  =a_panicking_coordinator_releases_tasks_waiting_for_admission= (with a
+  watchdog; it times out against the borrowed receiver).
+
 ** Review 2026-11-12
 :PROPERTIES:
 :ID: org:01a1d2f2-0d45-77b7-8b09-679c16aff0a4
@@ -507,3 +513,50 @@ compiled through a temporary Rayon-only feature to isolate it from
 Wasmtime. All temporary source and manifest edits were restored. The
 nested-work probe establishes reentrant outer tasks, not a measurement of
 Cranelift peak memory. No UI behavior changes on this branch.
+
+** Re-review 2026-11-12
+:PROPERTIES:
+:ID: org:01a1d305-4722-77db-8620-3b4d0ad81434
+:ADDED: [2026-11-12 Thu 20:48]
+:END:
+Verdict: fix first. The three original findings are resolved, but
+=e610d8cd4= introduces a coordinator-unwind deadlock. =fc85692ad= can land.
+Reviewed only =953d23e81..fc85692ad= and the affected tests.
+
+- Empty batches return before initializing the pool. Both the direct
+  =an_empty_batch_starts_no_pool= guard and the fresh-session cached-request
+  test exercise that boundary; the latter also requires every result to
+  be a hit.
+- Submission now keeps at most the thread count of compiles outstanding,
+  replacing one only after its result arrives. The nested-work regression
+  exercises reentrant Rayon scheduling with one and two threads. Admission
+  still checks cancellation on the caller, remains sticky, and lets an
+  admitted compile finish. No slot semaphore or other capacity wait was
+  added inside Rayon.
+- The marker is rechecked under the exclusive lock, before directory
+  scanning. The interleaving test completes another pass between the first
+  check and acquisition, then proves the second pass leaves an aged entry
+  alone. Both checks use the same due-policy owner.
+
+1. Medium: the bounded-submission loop leaves admission waiters blocked
+   when its coordinator unwinds.
+   [[file-rev:fc85692ad:crates/pere-ext/src/pool.rs][run_each]],
+   lines 106-131: the old consuming iteration moved the receiver into the
+   scope closure; the new =messages.recv()= loop only borrows the receiver
+   owned outside it. If the cancellation predicate or completion callback
+   panics while another task awaits admission, scope teardown waits for
+   that task, while its queued reply sender remains held by the still-live
+   receiver. The receiver cannot drop until the scope returns. This also
+   invalidates the unwind-safety comment beside the admission receive.
+   Move receiver ownership into the coordinator closure so unwinding drops
+   queued replies before Rayon joins its tasks. Keep the submission bound
+   and admission handshake, and add a coordinator-panic regression.
+
+Validation: the unchanged new empty-batch, nested-work and interleaved-pass
+regressions passed in an isolated Rayon-only test build. The Wasmtime-backed
+cached-request test was reviewed, not rerun. A two-task, two-thread liveness
+probe panicked on the first cancellation check, caught the coordinator
+panic outside =run_each=, and failed to return within five seconds. Moving
+only the receiver into the closure made that same probe complete
+immediately. These temporary control, test and manifest edits were all
+restored. No measurements or workspace gate were rerun.

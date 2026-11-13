@@ -199,3 +199,33 @@ fn an_empty_batch_starts_no_pool() {
     );
     assert!(!pool.started());
 }
+
+#[test]
+fn a_panicking_coordinator_releases_tasks_waiting_for_admission() {
+    // Run on another thread, so a deadlock fails the test instead of
+    // hanging it.
+    let (finished, outcome) = mpsc::channel();
+    std::thread::spawn(move || {
+        let pool = CompilePool::new(2, None);
+        let panicked = catch_unwind(AssertUnwindSafe(|| {
+            pool.run_each(
+                2,
+                &|_| Ok(()),
+                &|| {
+                    // Both tasks start at once on the two threads; give the
+                    // second time to queue its admission request behind the
+                    // first, then fail while answering the first.
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                    panic!("predicate failed")
+                },
+                &mut |_, _: Result<(), String>| {},
+            )
+        }))
+        .is_err();
+        let _ = finished.send(panicked);
+    });
+    let panicked = outcome
+        .recv_timeout(std::time::Duration::from_secs(30))
+        .expect("run_each deadlocked after its coordinator panicked");
+    assert!(panicked, "the coordinator's panic was not propagated");
+}
