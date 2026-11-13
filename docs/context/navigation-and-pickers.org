@@ -2514,9 +2514,13 @@ installation and acceptance. Obsolete first-open and refresh inputs are
 recaptured at the existing open-result collection point. GeneratedRequest owns
 one eight-recapture budget shared by automatic refresh, collection retry and
 picker frame recapture. Navigation retains that request lineage alongside the
-published version; successful automatic publication does not reset the budget.
-After exhaustion, automatic replacement is quiescent and complete prior content
-stays visible until a fresh explicit opening or picker selection. Picker
+published version. Accepting a current complete open, refresh or preview
+resets its budget, so ordinary settled updates continue without a lifetime
+limit. Stale replacements of one unfinished request share the bound. After
+exhaustion, automatic replacement is quiescent and complete prior content
+stays visible until a fresh explicit opening or picker selection. Repeating
+the shown generated buffer's opening command explicitly starts a fresh budget
+and refreshes it through the same preparation owner. Picker
 recapture preserves the selected request lineage; no obsolete candidate is
 installed in between. Mode, hosted
 help context, pick intent and filesystem defaults remain fixed for an open

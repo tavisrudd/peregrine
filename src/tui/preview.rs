@@ -3083,10 +3083,22 @@ impl Preview {
 
     /// Show `pending` in the window. The window's own buffer moves to the
     /// origin the first time; a preview shown before is put away.
-    fn install(&mut self, mut nav: Option<&mut Navigation>, pending: Box<Pending>) -> bool {
+    fn install(&mut self, mut nav: Option<&mut Navigation>, mut pending: Box<Pending>) -> bool {
         if !pending.target.generated_current() {
             drop(RetainedPreview::Prepared(pending, None).retain());
             return false;
+        }
+        if let Some(input) = pending
+            .target
+            .preparation
+            .as_ref()
+            .and_then(|input| input.generated_request())
+        {
+            let input = Arc::new(Retired::new(input.fresh_budget()));
+            pending.target.preparation = Some(input);
+            if self.is_selected(&pending.target) {
+                self.selected = Some(pending.target.clone());
+            }
         }
         self.reset_interaction(nav.as_deref_mut());
         self.painted = None;

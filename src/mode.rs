@@ -1317,6 +1317,13 @@ pub(crate) struct GeneratedRequest {
     picking: bool,
 }
 impl GeneratedRequest {
+    /// A settled complete update or explicit invocation starts a fresh budget.
+    pub(crate) fn fresh_budget(&self) -> Self {
+        let mut input = self.clone();
+        input.retries = 0;
+        input
+    }
+
     pub(crate) fn content_version(&self) -> u64 {
         self.content_version
     }

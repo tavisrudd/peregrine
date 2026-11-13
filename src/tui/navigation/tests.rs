@@ -6774,7 +6774,6 @@ fn generated_refresh_and_collection_share_a_terminal_retry_budget() {
         assert_eq!(nav.pending_source_open.is_some(), revision < 8);
     }
     assert!(!nav.refresh_generated(&SessionData::with_log(&log)));
-    nav.follow_now(&files.link(&files.a, None)).unwrap();
     nav.open_generated(
         Path::new(crate::mode::LOG_PATH),
         &SessionData::with_log(&log),
@@ -6783,4 +6782,40 @@ fn generated_refresh_and_collection_share_a_terminal_retry_budget() {
     );
     nav.finish_generated_for_test(WIDTH, HEIGHT);
     assert!(nav.app.source.contains("revision 23"));
+}
+
+#[test]
+fn generated_settled_log_and_statistics_refreshes_start_fresh_budgets() {
+    let files = Files::new("generated-settled-budgets");
+    for (mode, path) in [
+        (&crate::mode::LOG_MODE, crate::mode::LOG_PATH),
+        (
+            &crate::mode::INTERACTION_STATS_MODE,
+            crate::mode::INTERACTION_STATS_PATH,
+        ),
+    ] {
+        let mut fixture = crate::tui::preview::GeneratedFixture::new(mode, true);
+        let mut nav = navigation_at(&files.a);
+        nav.open_generated(Path::new(path), &fixture.session(), WIDTH, HEIGHT);
+        nav.finish_generated_for_test(WIDTH, HEIGHT);
+        for revision in 0..12 {
+            fixture.mutate();
+            assert!(
+                nav.refresh_generated(&fixture.session()),
+                "settled revision {revision}"
+            );
+            nav.finish_generated_for_test(WIDTH, HEIGHT);
+            assert!(nav.app.source.contains("Latest immutable input"));
+            let expected = mode
+                .generator()
+                .unwrap()
+                .request(&fixture.session())
+                .prepare_for_test();
+            assert_eq!(&*nav.app.source, expected.projection.text.as_ref());
+            assert_eq!(
+                nav.generated_at.get(Path::new(path)).unwrap().version,
+                mode.generator().unwrap().version(&fixture.session())
+            );
+        }
+    }
 }

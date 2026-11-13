@@ -952,7 +952,6 @@ struct GeneratedState {
 struct PendingGenerated {
     input: Arc<super::entry_view::Retired<crate::mode::GeneratedRequest>>,
     request: u64,
-    version: u64,
     path: PathBuf,
     origin: super::link_transaction::OriginGuard,
     action: GeneratedAction,
@@ -1660,7 +1659,6 @@ impl Navigation {
     fn start_generated(
         &mut self,
         path: &Path,
-        version: u64,
         mode: &'static MajorMode,
         input: Arc<super::entry_view::Retired<crate::mode::GeneratedRequest>>,
         action: GeneratedAction,
@@ -1717,7 +1715,6 @@ impl Navigation {
         self.pending_generated = Some(PendingGenerated {
             input,
             request,
-            version,
             path: path.to_owned(),
             origin,
             action,
@@ -1763,7 +1760,6 @@ impl Navigation {
         };
         self.start_generated(
             &pending.path,
-            generator.version(session),
             mode,
             input,
             action,
@@ -1821,7 +1817,6 @@ impl Navigation {
         };
         self.start_generated(
             &path,
-            version,
             self.major_mode(),
             input,
             GeneratedAction::Refresh(Box::new(guard)),
@@ -1877,13 +1872,7 @@ impl Navigation {
                     return Some(job);
                 }
                 drop(self.buffers.take(&(pending.path.clone(), None)));
-                self.generated_at.insert(
-                    pending.path.clone(),
-                    GeneratedState {
-                        version: pending.version,
-                        input: pending.input,
-                    },
-                );
+                self.note_generated(&pending.path, (**pending.input).clone());
                 self.switch_buffer(
                     (pending.path, None),
                     Buffer::Document(Box::new(DocumentBuffer::new(*app, source))),
@@ -1892,13 +1881,7 @@ impl Navigation {
             }
             (GeneratedAction::Refresh(guard), GeneratedPrepared::Refresh(reloaded)) => {
                 if self.finish_generated_refresh(*guard, reloaded) {
-                    self.generated_at.insert(
-                        pending.path,
-                        GeneratedState {
-                            version: pending.version,
-                            input: pending.input,
-                        },
-                    );
+                    self.note_generated(&pending.path, (**pending.input).clone());
                 }
             }
             _ => {}
@@ -1914,7 +1897,7 @@ impl Navigation {
             path.to_owned(),
             GeneratedState {
                 version: input.content_version(),
-                input: Arc::new(super::entry_view::Retired::new(input)),
+                input: Arc::new(super::entry_view::Retired::new(input.fresh_budget())),
             },
         );
     }
@@ -3320,6 +3303,14 @@ impl Navigation {
         height: usize,
     ) {
         if self.current_path == path {
+            if let Some(state) = self.generated_at.get_mut(path) {
+                state.input = Arc::new(super::entry_view::Retired::new(state.input.fresh_budget()));
+            }
+            if self.generated_refresh_pending() {
+                self.pending_source_open = None;
+                self.pending_generated = None;
+            }
+            self.refresh_generated(session);
             return;
         }
         self.show_generated(path, None, Leave::FORWARD, session, width, height);
@@ -3341,10 +3332,8 @@ impl Navigation {
         let Some(generator) = mode.generator() else {
             return;
         };
-        let version = generator.version(session);
         self.start_generated(
             path,
-            version,
             mode,
             Arc::new(super::entry_view::Retired::new(generator.request(session))),
             GeneratedAction::Open {
@@ -4475,7 +4464,6 @@ impl Navigation {
         let path = self.current_path.clone();
         self.start_generated(
             &path,
-            1,
             self.major_mode(),
             Arc::new(super::entry_view::Retired::new(content.into())),
             GeneratedAction::Refresh(Box::new(guard)),

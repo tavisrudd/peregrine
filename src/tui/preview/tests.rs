@@ -3094,3 +3094,28 @@ fn obsolete_loaded_and_prepared_generated_previews_retire_off_ui() {
         assert_eq!(&*nav.app.source, before);
     }
 }
+
+#[test]
+fn generated_settled_preview_updates_start_fresh_budgets() {
+    let mut fixture = GeneratedFixture::new(&crate::mode::LOG_MODE, false);
+    let generator = crate::mode::LOG_MODE.generator().unwrap();
+    let mut nav = pointer_host();
+    let mut preview = Preview::new(PreviewOptions::BUFFERS, nav.key());
+    let mut target = self::target("settled-generated-preview");
+    target.key = (crate::mode::LOG_PATH.into(), None);
+    target.text = None;
+    target.preparation = Some(Arc::new(Retired::new(
+        generator.request(&fixture.session()),
+    )));
+    preview.select(target, &mut nav);
+    preview.settle(&mut nav);
+    for _ in 0..12 {
+        fixture.mutate();
+        preview.recapture_generated(&mut nav, &fixture.session());
+        preview.settle(&mut nav);
+        let expected = generator.request(&fixture.session()).prepare_for_test();
+        assert_eq!(&*nav.app.source, expected.projection.text.as_ref());
+        assert!(!preview.generated_obsolete());
+    }
+    preview.restore(&mut nav);
+}
