@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1214
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1210 measurement, 2026-11-13
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,42 @@
 :ID: org:01a1d449-3764-70c1-90b8-0f27cccf6a2d
 :ADDED: [2026-11-13 Fri 02:42]
 :END:
+:CLOCK:
+CLOCK: [2026-11-13 Fri 03:10]--[2026-11-13 Fri 03:10] => 0:00
+CLOCK: [2026-11-13 Fri 03:10]--[2026-11-13 Fri 03:39] => 0:29
+CLOCK: [2026-11-13 Fri 03:44]--[2026-11-13 Fri 04:03] => 0:19
+CLOCK: [2026-11-13 Fri 04:03]--[2026-11-13 Fri 04:06] => 0:03
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-13 Fri 03:09]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+- Clock-in [2026-11-13 Fri 03:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d462-4e50-7381-8590-a7cec36b61ce
+- Clock-out [2026-11-13 Fri 03:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d462-4e50-7381-8590-a7cec36b61ce
+- Clock-in [2026-11-13 Fri 03:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d462-4e50-7381-8590-a7cec36b61ce
+- Clock-out [2026-11-13 Fri 03:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d462-4e50-7381-8590-a7cec36b61ce
+- Clock-in [2026-11-13 Fri 03:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d462-4e50-7381-8590-a7cec36b61ce
+- Clock-out [2026-11-13 Fri 04:03]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d462-4e50-7381-8590-a7cec36b61ce
+- Clock-in [2026-11-13 Fri 04:03]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d462-4e50-7381-8590-a7cec36b61ce
+- Clock-out [2026-11-13 Fri 04:06]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d462-4e50-7381-8590-a7cec36b61ce
+- Card state STARTED → DONE [2026-11-13 Fri 04:09]
+  Note: Landed 6c5d1f384
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
@@ -54,15 +88,127 @@ Allowed paths: =src/tui/help.rs=, =src/tui/keymap.rs= (only the step the
 profile names), their tests, =docs/context/navigation-and-pickers.org=.
 
 Done when:
-- [ ] The growing step is named with its profile under the task.
-- [ ] Instructions for the 10,000-binding case fall to within a small multiple
+- [X] The growing step is named with its profile under the task.
+- [X] Instructions for the 10,000-binding case fall to within a small multiple
   of the default help's cost per output byte; default help output unchanged
   byte for byte.
 
-* TODO Help generation grows quadratically with the number of bindings
+* DONE Help generation grows quadratically with the number of bindings
 :PROPERTIES:
 :ID: org:01a1d449-3764-70c1-90b8-0f245b20a377
 :ADDED: [2026-11-13 Fri 02:42]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-13 Fri 04:05] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d462-4e50-7381-8590-a7cec36b61ce
+:END:
 
 Find and remove the quadratic step in help generation.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1d463-523d-751d-ab56-3d8e969e62e7
+:ADDED: [2026-11-13 Fri 03:10]
+:END:
+Reuse the C1210 generator probe and its 10000-binding keymap to dump default
+help and profile one non-native build with callgrind, outside the main
+checkout and with core dumps disabled. Record the growing step and its profile
+here before changing its owner. Stop if the step or its clean shared fix lies
+outside the allowed paths or in another worker's files.
+
+The code search found =Keymap::bindings_of= as the shared ordered binding
+enumerator; =effective_bindings_for= in help owns scope shadowing and is also
+used by =CommandBindings= for the command palette. Help's =Row= owns command
+grouping and key deduplication, and =mode_section= uses the same row owner.
+Both effective-binding shadow checks and row key checks currently scan vectors;
+the profile will decide which owner to extend without duplicating behavior.
+Preserve ordering, shadowing and hosted contexts, with focused regression
+coverage. Compare default help dumps byte for byte and pinned core 18
+instructions per output byte for default and 10000 bindings. Run the required
+checks and performance comparison before handoff.
+
+** Profile
+:PROPERTIES:
+:ID: org:01a1d46f-7912-71ec-a758-8e7d0297347c
+:ADDED: [2026-11-13 Fri 03:23]
+:END:
+The non-native callgrind run used the C1210 generator and its 10000 extra
+function-key bindings. It counted 10.86 billion instructions including fixture
+setup. Scope shadowing in =effective_bindings_for= accounted for 9.52 billion
+inclusive instructions (87.6%); its per-binding scan compares every earlier
+key. The shared =Row::add= key deduplication scan accounted for another
+1.24 billion (11.5%). Both live in the help owner and grow quadratically.
+
+** Outcome
+:PROPERTIES:
+:ID: org:01a1d478-1d49-74de-acdb-178fc68f295e
+:ADDED: [2026-11-13 Fri 03:33]
+:END:
+Scope shadowing now tracks previously seen keys in the existing effective
+binding owner. The shared help row sorts its keys before removing duplicates,
+so duplicate checks do not rescan a growing row. Earlier scopes still win;
+command grouping and displayed key order remain unchanged.
+
+The non-native control measured about 9.13 billion instructions per
+large generation before the fix, differenced across one and two repetitions.
+
+With the C1210 generator fixture on a non-native profiling build, core 18
+counts after the fix were differenced across 10 and 20 repetitions using
+three-run medians. Default help cost 26.58 million instructions for 36840
+bytes (722 per byte); 10000 extra bindings cost 629.86 million for 235240
+bytes (2678 per byte), 3.71 times the default cost per byte. The default
+before and after dumps compare byte for byte. The stress case remains more
+expensive per byte; sorted binding enumeration and repeated help lookups are
+included in this result. The existing shadowing and duplicate behavior has
+regression coverage.
+
+The retained release print guard compared =e7b179f07cac= and =6c5d1f384cc5=
+on core 18 over six interleaved rounds. All outputs matched. Candidate median
+user-instruction ratios ranged from 0.99965 to 1.00110; the corresponding
+A/A medians ranged from 0.99949 to 1.00033. This guard covers ordinary print
+workloads, not help generation. Other workers were building, so wall-time and
+cycle figures were excluded as directed by the supervisor. Formatting,
+workspace clippy and the full workspace tests pass.
+
+** Review 2026-11-13
+:PROPERTIES:
+:ID: org:01a1d498-b671-71fa-8b6d-b3f768e162a1
+:ADDED: [2026-11-13 Fri 04:09]
+:END:
+Verdict: land =6c5d1f384=. No blocking findings.
+
+Both profiled quadratic scans are removed in [[file-rev:6c5d1f384:src/tui/help.rs][the existing help owner]].
+Effective binding discovery retains its scope traversal and output vector;
+the local set only answers whether a key was already encountered. It never
+supplies output order. Row key deduplication now follows the existing sort.
+The shared key_order ends with lexical comparison, so identical strings are
+adjacent and dedup preserves the previous displayed ordering. Minor-mode
+annotations and command grouping are unchanged. There is no retained cache,
+second selector or parallel deduplication policy. The added regression covers
+scope precedence and duplicate keys contributed by different minor maps.
+
+The recorded default before/after dumps are byte-identical. The source audit
+supports that result: the first scope still wins and row output retains the
+same sorted unique keys. No key dispatch or repaint caller is changed;
+effective bindings are prepared when generating help or opening the command
+palette, rather than on each typed key.
+
+The 3.71 times default instructions per output byte is acceptable for this
+card's small-multiple gate. The large fixture improves from about 9.13 billion
+to 629.86 million instructions, about 14.5 times less work. Sorted binding
+enumeration, row sorting and repeated help binding lookups remain; their costs
+are not proportional to the same descriptive-output bytes in the two inputs.
+Those explain why exact per-byte equality is not expected, without claiming
+a separately measured attribution for every remaining instruction. This
+fixture adds many bindings to one command; it does not establish scaling for
+an equally large number of distinct registered commands.
+
+The retained release receipt uses clean e7b179f07 and 6c5d1f384 arms, Rust
+1.99.0, CPU 18 and six interleaved rounds with an A/A control. Print outputs
+match and the recorded instruction ratios agree with its summary. The card
+correctly excludes wall time and cycles while other workers were building,
+and distinguishes this ordinary-print guard from help-generation evidence.
+This review inspected source, tests and the retained receipt; it did not
+repeat builds, tests, dump generation or measurements. The branch diff passes
+whitespace checking.
