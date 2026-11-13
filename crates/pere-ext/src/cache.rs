@@ -22,9 +22,8 @@
 
 use std::ffi::OsStr;
 use std::fs::{File, OpenOptions};
-use std::io::{ErrorKind, Read, Write};
+use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
 use sha2::{Digest, Sha256};
@@ -45,11 +44,10 @@ pub struct Entry {
     pub sum: PathBuf,
 }
 
-/// The name endings of an entry's artifact and checksum files, and of a
-/// store's temporary files (which also start with a dot).
+/// The name endings of an entry's artifact and checksum files. A store's
+/// temporary files end in [`pere_text::fs::TEMPORARY_SUFFIX`].
 pub(crate) const ARTIFACT_SUFFIX: &str = ".cwasm";
 pub(crate) const SUM_SUFFIX: &str = ".sum";
-pub(crate) const TEMPORARY_SUFFIX: &str = ".tmp";
 
 impl Entry {
     /// The entry for content hash `content` in engine directory `dir`.
@@ -140,9 +138,6 @@ fn hex(bytes: &[u8]) -> String {
 /// viewers of either version that share the cache.
 const CACHE_REVISION: &str = "1";
 
-/// Distinguishes temporary files of concurrent stores in one process.
-static NEXT_TEMPORARY: AtomicU64 = AtomicU64::new(0);
-
 /// The lock file every store, stamp and eviction pass coordinates on.
 const LOCK: &str = "cache.lock";
 
@@ -161,10 +156,7 @@ impl ArtifactCache {
         xdg_cache_home: Option<&OsStr>,
         home: Option<&Path>,
     ) -> Result<PathBuf, String> {
-        xdg_cache_home
-            .filter(|value| !value.is_empty())
-            .map(PathBuf::from)
-            .or_else(|| home.map(|home| home.join(".cache")))
+        pere_text::fs::xdg_dir(xdg_cache_home, home, ".cache")
             .map(|dir| dir.join("peregrine/wasm"))
             .ok_or_else(|| "no cache directory (set XDG_CACHE_HOME or HOME)".to_owned())
     }
@@ -308,22 +300,7 @@ fn still_there(entry: &Entry, identity: Identity) -> bool {
 }
 
 fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    let name = path
-        .file_name()
-        .and_then(OsStr::to_str)
-        .ok_or_else(|| format!("{}: no file name", path.display()))?;
-    let temporary = path.with_file_name(format!(
-        ".{name}.{}.{}{TEMPORARY_SUFFIX}",
-        std::process::id(),
-        NEXT_TEMPORARY.fetch_add(1, Ordering::Relaxed)
-    ));
-    let written = File::create_new(&temporary)
-        .and_then(|mut file| file.write_all(bytes))
-        .and_then(|()| std::fs::rename(&temporary, path));
-    written.map_err(|e| {
-        let _ = std::fs::remove_file(&temporary);
-        format!("{}: {e}", path.display())
-    })
+    pere_text::fs::write_atomic(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 mod evict;

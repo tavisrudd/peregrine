@@ -111,7 +111,7 @@ impl CommandHistory {
             if let Some(dir) = path.parent() {
                 std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
             }
-            crate::paths::replace_file(&path, text.as_bytes())
+            pere_text::fs::write_atomic(&path, text.as_bytes())
                 .map_err(|error| format!("{}: {error}", path.display()))
         }));
     }

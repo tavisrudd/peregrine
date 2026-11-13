@@ -18,9 +18,7 @@ use std::io::ErrorKind;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
-use super::{
-    valid_content_hash, ArtifactCache, Entry, ARTIFACT_SUFFIX, SUM_SUFFIX, TEMPORARY_SUFFIX,
-};
+use super::{valid_content_hash, ArtifactCache, Entry, ARTIFACT_SUFFIX, SUM_SUFFIX};
 use crate::settings::Settings;
 
 /// The marker whose mtime records the end of the last completed pass.
@@ -207,7 +205,7 @@ fn sweep(
                 leftovers += 1;
             }
         } else if name.starts_with('.')
-            && name.ends_with(TEMPORARY_SUFFIX)
+            && name.ends_with(pere_text::fs::TEMPORARY_SUFFIX)
             && fs::remove_file(&path).is_ok()
         {
             // A store's temporary file: with no store running, a crash's.

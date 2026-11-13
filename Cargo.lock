@@ -1523,6 +1523,7 @@ name = "pere-ext"
 version = "0.1.0"
 dependencies = [
  "crc32fast",
+ "pere-text",
  "rayon",
  "sha2",
  "tempfile",

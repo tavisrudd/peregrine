@@ -1174,7 +1174,7 @@ Tree-only views and viewport previews answer with their selected position.
 - =src/tui/command_history.rs=: the M-x history, the commands accepted
   from M-x, most recent first, distinct and bounded, in =command-history= in
   the state directory. Workers read it at startup and write it after each
-  accepted command (temp file and rename, through =paths::replace_file=,
+  accepted command (temp file and rename, through =pere_text::fs::write_atomic=,
   shared with the faces state). The survey writer in =src/tui/survey.rs=
   keeps its own stricter path, since it rewrites a user's file: it also
   syncs the temporary file, copies the file's permissions and compares the

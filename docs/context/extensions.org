@@ -158,7 +158,8 @@ $XDG_CACHE_HOME/peregrine/wasm/<settings>-<engine12>/<sha256 of the wasm>.sum
   for that, and the cache refuses anything that is not 64 lowercase hex
   digits before it becomes part of a path.
 - =ArtifactCache::default_root= takes the startup capture of
-  =XDG_CACHE_HOME= and =HOME=; nothing here reads the environment.
+  =XDG_CACHE_HOME= and =HOME= and resolves it through =pere_text::fs::xdg_dir=;
+  nothing here reads the environment.
 
 Lookup (=ArtifactCache::lookup=, built on =read_verified=):
 
@@ -192,9 +193,9 @@ a process that has it mapped (SIGBUS, seen on C1132).
 
 Store: under the cache lock held shared (blocking while a pass runs), the
 engine directory is created, then the =.sum=, then the artifact, each
-written to a temporary file
-in the same directory, named with the process id and a per-process counter,
-and renamed into place. A crash between the renames leaves an artifact
+written through =pere_text::fs::write_atomic=, the one atomic file write
+the viewer shares (a temporary file in the same directory, named with the
+process id and a per-process counter, renamed into place). A crash between the renames leaves an artifact
 without a matching =.sum=, which fails its check and is recompiled, never one
 that loads unchecked. Two concurrent stores of one entry write the same
 bytes (Cranelift is deterministic), so either order leaves a loadable entry.

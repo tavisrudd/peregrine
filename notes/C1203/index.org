@@ -71,3 +71,51 @@ Merge the atomic write and cache-directory helpers into one leaf owner.
 
 Done when:
 - [ ] The gate items hold and the old copies are gone.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1d3ef-1c74-7607-bd64-b82afdb50a67
+:ADDED: [2026-11-13 Fri 01:03]
+:END:
+Home: a =fs= module in =crates/pere-text=, not a new crate. pere-text has no
+dependencies, both callers already depend on or can cheaply depend on it, and
+a new crate would add a manifest, a lockfile entry and a routing row for two
+small functions. =pere-text= gains =write_atomic= (temporary
+=.NAME.PID.COUNTER.tmp=, =create_new=, rename; =io::Result=) and =xdg_dir=
+(non-empty XDG value, else home plus a relative directory).
+- =pere-ext= cache: =write_atomic= wraps the shared one for its string error,
+  =default_root= calls =xdg_dir=, =TEMPORARY_SUFFIX= is re-exported; its
+  counter goes.
+- Viewer: =paths::replace_file= is deleted; its three callers (faces state,
+  command history) call the shared write. The git-config XDG fallback in
+  =StartupPaths::new= calls =xdg_dir=.
+- Finding: the card names a cache-directory fallback in =src/bootstrap.rs=,
+  but no such file exists. The viewer's other XDG fallbacks (config and state
+  directories) live in =src/tui/bootstrap.rs=, which C1113 holds in flight;
+  they can call =xdg_dir= once that lands.
+- Tests: the same-path two-thread test and the XDG test live in
+  =crates/pere-text/src/fs/tests.rs=; the pere-ext tests stay unchanged.
+
+** Delivered
+:PROPERTIES:
+:ID: org:01a1d3ef-9a2b-7c10-8e44-5b6d2f0c7a31
+:ADDED: [2026-11-13 Fri 01:40]
+:END:
+=pere_text::fs= now owns =write_atomic= (temporary =.NAME.PID.COUNTER.tmp=,
+created exclusively, renamed into place) and =xdg_dir=. The viewer's
+=paths::replace_file= is gone; the faces state write and the command-history
+write call the shared function. The pere-ext cache keeps its string error
+and cache-wide lock through a one-line wrapper over the shared write, and
+=default_root= and the git-config XDG fallback in =StartupPaths::new= call
+=xdg_dir=. Default builds still contain no Wasmtime or rayon.
+
+| Gate item                                  | Result                                                         |
+|--------------------------------------------+----------------------------------------------------------------|
+| Both callers use the one helper            | Yes: viewer (faces, command history) and pere-ext cache         |
+| Same path from two threads, both whole     | =two_threads_writing_one_path_leave_one_whole_payload=         |
+| Production code shrinks                    | Net one fewer production line; fewer code lines excluding docs |
+| Old copies and tests                       | Copies deleted; pere-ext tests unchanged and passing           |
+
+Open: the config and state directory fallbacks in =src/tui/bootstrap.rs=
+are the same rule and can call =xdg_dir= once that file is free of C1113.
+There is no =src/bootstrap.rs=; the card's path was stale.

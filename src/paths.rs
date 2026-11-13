@@ -12,16 +12,6 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 use std::{env, fs};
 
-/// Replaces the file at `path` with `contents` through a temporary file
-/// beside it, renamed into place, so a reader never sees a partial file.
-pub(crate) fn replace_file(path: &Path, contents: &[u8]) -> io::Result<()> {
-    let temporary = path.with_extension(format!("tmp.{}", std::process::id()));
-    fs::write(&temporary, contents)?;
-    fs::rename(&temporary, path).inspect_err(|_| {
-        let _ = fs::remove_file(&temporary);
-    })
-}
-
 /// One immutable startup path capture, shared with the environment owner.
 pub(crate) struct StartupPaths {
     pub(crate) home: Option<PathBuf>,
@@ -43,10 +33,7 @@ impl StartupPaths {
     ) -> Self {
         // Potential inputs in ignore's lookup order, including its fallbacks.
         let global = var("GIT_CONFIG_GLOBAL").filter(|value| !value.is_empty());
-        let xdg = var("XDG_CONFIG_HOME")
-            .filter(|value| !value.is_empty())
-            .map(PathBuf::from)
-            .or_else(|| git_home.map(|home| home.join(".config")));
+        let xdg = pere_text::fs::xdg_dir(var("XDG_CONFIG_HOME").as_deref(), git_home, ".config");
         let system = var("GIT_CONFIG_SYSTEM")
             .filter(|value| !value.is_empty())
             .map_or_else(|| PathBuf::from("/etc/gitconfig"), PathBuf::from);

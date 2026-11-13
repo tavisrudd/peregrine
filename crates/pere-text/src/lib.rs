@@ -2,6 +2,7 @@
 //! Sanitation preserves source byte offsets; labels are safe on one line.
 
 use std::borrow::Cow;
+pub mod fs;
 
 /// Display cells from a column to the next four-column tab stop.
 #[inline]
