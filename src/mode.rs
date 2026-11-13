@@ -2455,7 +2455,8 @@ pub(crate) fn builtin_mode_for(path: &Path) -> &'static MajorMode {
 }
 
 /// Content declarations and signatures are interpreted only by the loader.
-/// Reads only the built-in catalog; C1207 removes the remaining callers.
+/// Reads only the built-in catalog, for tests.
+#[cfg(test)]
 pub(crate) fn builtin_mode_for_content(path: &Path, content: &[u8]) -> &'static MajorMode {
     Catalog::BUILTIN.mode_for_content(path, content)
 }

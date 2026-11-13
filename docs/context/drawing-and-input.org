@@ -558,7 +558,8 @@ the gap.
 - =src/tui/hover_title.rs=: one frame-owned controller decorates accepted
   link-hover facts from any buffer, header or auxiliary provider. It retains
   target-only echo while a cancellable worker resolves the destination and
-  reads its bounded title prefix. A title arrives through the same echo
+  reads its bounded title prefix; the hover target carries the session catalog,
+  which selects the destination's mode for its title. A title arrives through the same echo
   compositor and changes only the echo row. The =link-target-title= face is
   independent of the target foreground; width and theme changes refit cached
   text without another read. Notice, overlay and prompt priority is unchanged.

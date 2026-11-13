@@ -1,6 +1,15 @@
 use super::*;
 
 fn source<'a>(path: &'a Path, resource: &'a Arc<ResourceData>, target: &'a str) -> Target<'a> {
+    static EMPTY: std::sync::OnceLock<Arc<crate::mode::Catalog>> = std::sync::OnceLock::new();
+    source_in(path, resource, target, EMPTY.get_or_init(Arc::default))
+}
+fn source_in<'a>(
+    path: &'a Path,
+    resource: &'a Arc<ResourceData>,
+    target: &'a str,
+    catalog: &'a Arc<crate::mode::Catalog>,
+) -> Target<'a> {
     Target {
         window: WindowRef::PRIMARY,
         source: Source {
@@ -10,6 +19,7 @@ fn source<'a>(path: &'a Path, resource: &'a Arc<ResourceData>, target: &'a str) 
             document: None,
             offset: None,
         },
+        catalog,
     }
 }
 fn settle(controller: &mut Controller, target: Target<'_>) {
@@ -226,4 +236,27 @@ fn warm_hover_and_echo_are_allocation_free_and_narrow_labels_keep_both_parts() {
     let text = pere_text::strip_ansi(controller.echo(Some(target), 16).unwrap().styled.unwrap());
     assert!(text.contains(" — "));
     assert!(super::super::visible_width(&text) <= 16);
+}
+
+#[test]
+fn titles_come_from_the_mode_the_session_catalog_selects() {
+    let fixture = crate::test_fixtures::FixtureDir::new(&[
+        ("origin.org", b"* Origin\n"),
+        ("doc.derived", b"#+title: Registered title\n* Target\n"),
+    ]);
+    let path = fixture.path().join("origin.org");
+    let resource = ResourceData::from_file(b"* Origin\n".to_vec(), None, &path);
+    let (registered, _) = crate::tui::keymap::registry::registered_catalog(
+        crate::tui::keymap::registry::DerivedMode::of(&crate::mode::ORG_MODE),
+    );
+    let builtin = Arc::default();
+    for (catalog, expected) in [
+        (&registered, "file:doc.derived — Registered title"),
+        (&builtin, "file:doc.derived"),
+    ] {
+        let target = source_in(&path, &resource, "file:doc.derived", catalog);
+        let mut controller = Controller::default();
+        settle(&mut controller, target);
+        assert_eq!(controller.echo(Some(target), 100).unwrap().plain, expected);
+    }
 }

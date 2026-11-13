@@ -29,6 +29,8 @@ pub(super) struct Source<'a> {
 pub(super) struct Target<'a> {
     window: WindowRef,
     source: Source<'a>,
+    /// The session catalog that selects the linked file's mode.
+    catalog: &'a Arc<crate::mode::Catalog>,
 }
 
 pub(super) fn target<'a>(
@@ -52,7 +54,11 @@ pub(super) fn target<'a>(
     } else {
         nav.parked_view(window)?.view().hover_title()
     }?;
-    Some(Target { window, source })
+    Some(Target {
+        window,
+        source,
+        catalog: &nav.registry.modes,
+    })
 }
 
 struct Capture {
@@ -182,12 +188,15 @@ impl Controller {
                     (source.path.to_owned(), source.resource.revision.clone()),
                 );
                 let cache = self.cache.clone();
+                let catalog = target.catalog.clone();
                 self.job = Some(WorkerJob::spawn_waking_with_deadline(
                     "Link hover title",
                     Duration::from_secs(2),
                     move |permit| {
                         // Metadata is optional; failed resolution/read/deadline never becomes a notice.
-                        Ok(load_title(&preparation, &cache, permit).ok().flatten())
+                        Ok(load_title(&preparation, &catalog, &cache, permit)
+                            .ok()
+                            .flatten())
                     },
                 ));
             }
@@ -244,6 +253,7 @@ impl Controller {
 
 fn load_title(
     preparation: &LinkPreparation,
+    catalog: &crate::mode::Catalog,
     cache: &Mutex<VecDeque<Entry>>,
     permit: &WorkerPermit,
 ) -> Result<Option<Arc<str>>, String> {
@@ -272,7 +282,7 @@ fn load_title(
                 }
                 Err(_) => return Ok(None),
             };
-            let mode = crate::mode::builtin_mode_for_content(&path, &bytes);
+            let mode = catalog.mode_for_content(&path, &bytes);
             mode.document()
                 .and_then(|document| document.title_with_line(text))
                 .and_then(|(_, title)| {
