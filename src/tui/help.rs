@@ -13,6 +13,7 @@ use crate::command_name::{Name, NameDisplay};
 use crate::document::Projection;
 use crate::mode::{Generator, MajorMode, SessionData, Special};
 use crate::org_node::{write_document, OrgBlock, OrgInline, OrgNode, OrgText, Spacing};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 /// The `*help*` buffer's special capability: its text is generated from
@@ -383,9 +384,7 @@ impl Row {
 
     fn add(rows: &mut Vec<Row>, command: Command, keys: String, minor: Option<Mode>) {
         let row = Self::entry(rows, command);
-        if !row.keys.contains(&keys) {
-            row.keys.push(keys);
-        }
+        row.keys.push(keys);
         if let Some(mode) = minor {
             if !row.minors.contains(&mode) {
                 row.minors.push(mode);
@@ -397,6 +396,7 @@ impl Row {
     /// A command only some minor modes bind says where it works.
     fn cells(mut self, in_buffer: bool) -> Vec<OrgText> {
         self.keys.sort_by(|left, right| key_order(left, right));
+        self.keys.dedup();
         let mut doc = format!(
             "{} — {}",
             self.command.identity().render(NameDisplay::Qualified),
@@ -512,10 +512,11 @@ fn effective_bindings_for(
                 .map(|name| (Scope::Major(name), Some(name))),
         )
         .chain(std::iter::once((Scope::Global, None)));
-    let mut out: Vec<(String, Command, Option<Name>)> = Vec::new();
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
     for (scope, name) in scopes {
         for (keys, command) in keymap.bindings_of(scope, inputs) {
-            if !out.iter().any(|(bound, _, _)| *bound == keys) {
+            if seen.insert(keys.clone()) {
                 out.push((keys, command, name));
             }
         }

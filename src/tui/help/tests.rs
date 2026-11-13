@@ -569,3 +569,33 @@ fn registered_help_groups_share_rows_bindings_and_section_links() {
     assert_eq!(help.matches("* Example commands\n").count(), 1);
     assert!(help.contains("[[*Example commands][Example commands]]"));
 }
+
+#[test]
+fn help_keeps_shadowing_and_deduplicates_keys_across_maps() {
+    let mut keymap = Keymap::document_defaults();
+    keymap
+        .bind_kbd_in(Scope::Global, "C-c z", Command::Help)
+        .unwrap();
+    keymap
+        .bind_kbd_in(Scope::Override, "C-c z", Command::Quit)
+        .unwrap();
+    keymap
+        .bind_kbd_in(Scope::Minor(Mode::Isearch), "C-c y", Command::Help)
+        .unwrap();
+    keymap
+        .bind_kbd_in(Scope::Minor(Mode::Minibuffer), "C-c y", Command::Help)
+        .unwrap();
+    let bindings = effective_bindings(&keymap, &crate::mode::ORG_MODE);
+    let matching: Vec<_> = bindings
+        .iter()
+        .filter(|(keys, _, _)| keys == "C-c z")
+        .collect();
+    assert_eq!(matching.len(), 1);
+    assert_eq!(matching[0].1, Command::Quit);
+    let help = help_source(&keymap, &crate::mode::ORG_MODE);
+    let row = help
+        .lines()
+        .find(|line| line.contains("core/describe-bindings —"))
+        .unwrap();
+    assert_eq!(row.matches("C-c y").count(), 1, "{row}");
+}
