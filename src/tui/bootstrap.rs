@@ -16,6 +16,7 @@ use super::{
 };
 use crate::document::OutlineDocument;
 use crossterm::terminal;
+use pere_text::fs::xdg_dir;
 use std::{
     collections::VecDeque,
     io::{self, IsTerminal, Write},
@@ -66,15 +67,10 @@ impl StartupPaths {
             working_directory.map_err(|error| error.to_string()),
             &mut var,
         ));
-        let config_dir = var("XDG_CONFIG_HOME")
-            .filter(|value| !value.is_empty())
-            .map(PathBuf::from)
-            .or_else(|| shared.home.as_ref().map(|home| home.join(".config")))
+        let home = shared.home.as_deref();
+        let config_dir = xdg_dir(var("XDG_CONFIG_HOME").as_deref(), home, ".config")
             .map(|dir| dir.join("peregrine"));
-        let state_dir = var("XDG_STATE_HOME")
-            .filter(|value| !value.is_empty())
-            .map(PathBuf::from)
-            .or_else(|| shared.home.as_ref().map(|home| home.join(".local/state")))
+        let state_dir = xdg_dir(var("XDG_STATE_HOME").as_deref(), home, ".local/state")
             .map(|dir| dir.join("peregrine"));
         let faces_file = var("PERE_FACES")
             .filter(|value| !value.is_empty())
