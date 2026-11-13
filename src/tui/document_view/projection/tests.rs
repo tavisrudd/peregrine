@@ -896,6 +896,40 @@ fn a_staged_toggle_preview_frame_is_the_landed_frame() {
                     .0
                     .cursor();
                 assert!(preview_cursor.is_some(), "preview cursor must be visible");
+                {
+                    use crate::tui::{
+                        canvas::Canvas, presenter::ScreenPresenter, window::WindowPaint,
+                    };
+                    let buffer = nav
+                        .displayed_identity
+                        .as_ref()
+                        .unwrap()
+                        .runtime()
+                        .unwrap()
+                        .buffer;
+                    let mut canvas = Canvas::new(width, 30);
+                    let mut presenter = ScreenPresenter::default();
+                    let mut paint = || {
+                        canvas.begin_frame(width, 30);
+                        canvas.positions.buffer = Some(buffer);
+                        let layout = nav.app.frame_layout();
+                        canvas.request_cursor(nav.app.projected_cursor(layout, Some(buffer)));
+                        nav.app.draw_in(&mut canvas, layout).unwrap();
+                        presenter
+                            .present(&mut std::io::sink(), &mut canvas)
+                            .unwrap();
+                        assert_eq!(canvas.cursor(), preview_cursor);
+                    };
+                    for _ in 0..3 {
+                        paint();
+                    }
+                    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                        for _ in 0..20 {
+                            paint();
+                        }
+                    });
+                    assert_eq!(allocations, 0, "warm preview paint at width {width}");
+                }
                 let stage = nav.stage_rx.take().expect("the toggle is staged");
                 nav.app.adopt_stage(stage.recv().unwrap());
                 assert_eq!(nav.app.show_drawers, drawers);
@@ -1047,10 +1081,9 @@ fn preview_motion_across_the_header_boundary_keeps_point_drawn() {
 }
 
 /// Attribution only: the time to build a viewport preview at the start of a
-/// titled card (`PERE_PREVIEW_FILE`), which renders with positions for its
-/// generated rows, against the same file with its metadata heading and
-/// title keyword renamed, which has no generated rows and renders without
-/// positions (`meta_points` 0).
+/// titled card (`PERE_PREVIEW_FILE`) against the same file with its metadata
+/// heading and title keyword renamed, which has no generated metadata rows
+/// (`meta_points` 0). Both previews retain positions.
 #[test]
 #[ignore = "manual viewport preview cost at a titled file's start"]
 fn preview_cost_at_a_titled_file_start() {
@@ -1059,7 +1092,7 @@ fn preview_cost_at_a_titled_file_start() {
     let plain =
         card.replacen("* COMMENT meta", "* Plain meta", 1)
             .replacen("#+title:", "#+subtitle:", 1);
-    for (label, text) in [("positioned", &card), ("plain", &plain)] {
+    for (label, text) in [("metadata", &card), ("no-metadata", &plain)] {
         let app = App::new(text, &path, 100, 30);
         let mut times = (0..41)
             .map(|_| {
