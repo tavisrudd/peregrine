@@ -11,6 +11,12 @@
 :ADDED: [2026-11-07 Sat 16:26]
 :DEPENDS_ON: C1200 C1207
 :END:
+:CLOCK:
+CLOCK: [2026-11-13 Fri 04:28]--[2026-11-13 Fri 04:32] => 0:04
+CLOCK: [2026-11-13 Fri 04:40]--[2026-11-13 Fri 05:30] => 0:50
+CLOCK: [2026-11-13 Fri 05:42]--[2026-11-13 Fri 06:10] => 0:28
+CLOCK: [2026-11-13 Fri 06:11]--[2026-11-13 Fri 06:21] => 0:10
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1200 [2026-11-10 Tue 17:10]
   Agent: opus-5.5-medium
@@ -21,6 +27,30 @@
 - Card state TODO → STARTED [2026-11-13 Fri 04:28]
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+- Clock-in [2026-11-13 Fri 04:28]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d4aa-6cf6-7c40-9b43-13cf03c916b9
+- Clock-out [2026-11-13 Fri 04:32]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d4aa-6cf6-7c40-9b43-13cf03c916b9
+- Clock-in [2026-11-13 Fri 04:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d4aa-6cf6-7c40-9b43-13cf03c916b9
+- Clock-out [2026-11-13 Fri 05:30]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d4aa-6cf6-7c40-9b43-13cf03c916b9
+- Clock-in [2026-11-13 Fri 05:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d4aa-6cf6-7c40-9b43-13cf03c916b9
+- Clock-out [2026-11-13 Fri 06:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d4aa-6cf6-7c40-9b43-13cf03c916b9
+- Clock-in [2026-11-13 Fri 06:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d4aa-6cf6-7c40-9b43-13cf03c916b9
+- Clock-out [2026-11-13 Fri 06:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d4aa-6cf6-7c40-9b43-13cf03c916b9
 :END:
 #+title: C1115 — Extension commands and derived modes in the registry
 #+date: 2026-11-07
@@ -109,3 +139,513 @@ regression stays at zero; a real-terminal check at desktop and phone width.
 Once the C1097 registry has an implementation card, refine this card's paths
 and register extension commands and derived modes through it. Stop at the
 gate.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1d4ad-bd44-726c-8ba5-1d67344d33b7
+:ADDED: [2026-11-13 Fri 04:31]
+:END:
+Planning only on =d0f93434d=; Cargo 1.99.0 confirmed. Reuse
+[[file:../C1200/index.org][the session registry]] and
+[[file:../C1207/index.org][the catalog caller consolidation]]. The Context above predates them.
+
+Duplication search found these shared owners; extend them rather than add
+another registrar, mode selector, loader, dispatcher or capability adapter:
+- [[file-rev:d0f93434d:src/tui/keymap/registry.rs][Registry]] owns namespace handles, shared name admission, descriptors,
+  help groups and session identity. Its registration APIs reject shared
+  snapshots. The name interner owns spelling storage; Catalog owns rules.
+- [[file-rev:d0f93434d:src/tui/keymap.rs][Keymap]] owns bindings and input state. Help and M-x already enumerate
+  registered descriptors through CommandStack; scripting and buttons share
+  the qualified-name index. No new lookup is needed.
+- [[file-rev:d0f93434d:src/ext/manifest.rs][Manifest]] owns bounded reads, pins, retained verified bytes and optional
+  describe agreement. It currently declares only commands and built-in
+  outline targets, with no derived-mode or interactive-spec records.
+- [[file-rev:d0f93434d:src/tui/commands/guest.rs][GuestCommands]] owns the session host, lazy manifest/artifact/install
+  stages, cancellation, worker retirement and notification-armed collection.
+  Its current trigger needs a command already injected into the registry.
+  Generalize this installation pipeline for discovery; do not copy it.
+- [[file-rev:d0f93434d:src/mode.rs][MajorMode]] owns inheritance and Catalog owns selection. GuestOutline is
+  already a worker-only Symbols implementation; SourceService owns outline
+  publication, retained rows and failure retention. Preview, preparation,
+  admission, prefetch and speculative requests already retain snapshots;
+  none should gain a second selector or guest lifecycle.
+
+Proposed allowed paths, subject to plan approval: =src/command_name.rs= for
+cloning interner indexes; =src/tui/keymap.rs= and =src/tui/keymap/registry.rs=
+for snapshot extension and atomic registration; =src/mode.rs= for descriptor
+provenance; =src/ext.rs= and =src/ext/= for metadata and existing adapters;
+=src/tui/commands.rs= and =src/tui/commands/guest.rs= for discovery and the
+existing executor; =src/tui/frame_state.rs= for one session publication
+method, without the in-flight test literal; =src/tui/navigation.rs= for its
+catalog publication boundary; =src/tui/help.rs= for shared generated help;
+=src/tui/tests/loop_harness.rs= and existing owner test modules;
+=crates/pere-ext/src/fixture.rs= and the existing command/outline guest
+fixtures if their manifest/describe coverage needs extending; =README.md=,
+the extensions, navigation, drawing/input and source-view context docs.
+Exclude all C1090 files; stop before any further scope expansion.
+
+Revised boundaries after the four binding plan-review points:
+1. Host and registry form one future installation transaction. Generalize
+   Host's existing checked installer into private preparation and guarded
+   publication; the candidate retains verified content identity, linked
+   component, namespace and complete registration data. Validate declared
+   exports/signatures through the existing command/outline typed adapters,
+   as well as optional describe, before commit. No worker installs into the
+   live host map. Commit only after the SessionRuntime snapshot guard passes;
+   publish host availability, registry/catalog, bindings and installed
+   bookkeeping together, with no remaining fallible step. Existing namespace
+   claims refuse a different pin; same-pin reload is an idempotent no-op.
+   Each configured extension is its own transaction; a bad extension does
+   not discard other successful extensions. Barrier tests retain old metadata
+   and executable behavior across stale candidates, late record failures and
+   malformed exports. The authorized core does not install a component or
+   claim to validate executable exports; this host integration stays deferred.
+2. The expected immutable Registry Arc is the cold publication token, distinct
+   from stable session identity. A candidate carries only successor registry
+   and binding data, never KeyState, active/parked prefixes or focus. The
+   SessionRuntime publication method verifies the expected token against all
+   three current owners, then installs data in keymap, session and Navigation
+   in one UI turn. Prepare by extending Registry/Keymap's existing APIs;
+   preserve interned references and session identity. Tests hold candidates
+   across prefix/focus changes, reject stale and foreign publications, retain
+   old commands and captured picker/load catalogs, and select the successor
+   for fresh requests and explicit mode entry. Existing buffers and pickers
+   retain catalogs by the supervisor's accepted decision, without repairs.
+3. Live Symbols overrides are eligible only for ordinary source parents:
+   no Document, generated/special buffer or EntrySource parent. Org-derived
+   document trees use prepared heading facts and cannot advertise a Symbols
+   override. Reject unsupported outline-bearing modes before whole-extension
+   publication. Once approved, provenance follows the actual supplying slot
+   along MajorMode's parent chain; native inherited slots name their native
+   supplier. Configured pinned guests must prove tree/picker/header execution,
+   inherited grammar/highlight/xref and typed failure retention, plus zero
+   guest calls/allocations on warm redraw. Reuse the current adapters/walks.
+   The authorized core parses outline metadata but refuses every live outline
+   registration; it never installs a GuestOutline Symbols slot.
+4. Discovery has its own DeferredOwner in the existing installation owner.
+   Unrelated native input continues and completes at its own frame; it does
+   not cancel discovery or inherit discovery's foreground barrier. Repeated
+   loads coalesce onto the active discovery intent; quit cancels unfinished
+   discovery. The load event completes only at its own guarded publication
+   or refusal, retaining qualified command and original attribution. Extend
+   the shared interaction-readiness owner with owner-specific pending facts;
+   do not add a second effect loop or global loading barrier. Add
+   =src/tui/interaction_readiness.rs= and its tests to proposed future scope.
+   Barrier/doorbell loop tests prove native completion while discovery is
+   held, then the load event's own completion without fallback timeout turns.
+   Trigger, lifecycle and readiness wiring remain deferred in this core.
+
+Supervisor's bounded authorization, 2026-11-13: implement manifest command
+and derived-mode metadata, atomic whole-extension registration into a private
+successor registry/catalog, and generation-guarded publication of keymap,
+session and Navigation data, with tests. No load-extensions, describe-mode or
+GuestOutline wiring until Tavis's answers. This core has no production caller
+before activation is authorized. Keep the task open and report question with
+=core-done:= after checks. Extend existing owner fixtures; no parallel plan.
+
+Activation options: (A) explicit =M-x load-extensions= after startup;
+(B) automatic discovery on first M-x/help/outline request; (C) registration
+from a compiled startup image before snapshots are shared. Recommend A for
+this card: it gives a real installation route without pre-frame I/O or
+rebuilding an open palette. B needs palette/query retention and an outline
+trigger even before mode metadata is known. C is the eventual startup route,
+but its image producer/consumer is outside this card. A is a proposal, not
+a recorded user decision.
+
+For A, add one ext-only named core command using the ordinary dispatcher.
+The existing installation pipeline reads configured directories on workers,
+validates pinned metadata, prepares retained bytes and checks installation.
+Build a private successor of the current registry/bindings through the same
+registration APIs, preserving session identity, old descriptor references,
+namespace claims and interned text. Clone Catalog only at this cold boundary.
+Validate the whole extension's commands, modes, keys and parents before
+publication; failure must consume no visible root or partial records. Match
+optional describe mode records to manifest names/parents/docs; preserve the
+historical ABI and empty grant policy. Command exports use the existing
+command/run ABI and C1113 executor, including its repeat and freshness rules.
+
+Publish the successor keymap, session and Navigation snapshots together on
+the UI collection turn, guarded by the starting registry generation. Retain
+key-prefix/window state. Discovery uses the existing pending/wake owner,
+not per-input scans or locks; distinguish discovery lifetime from guest-call
+supersession in that owner. Keep the complete prior screen while preparing,
+then echo completion or a qualified refusal through the existing log.
+Existing interpretations, in-flight requests and open pickers retain their
+captured catalog; newly created requests use the successor. Do not silently
+remode existing buffers. Reopen a picker to see new rules; enter a derived
+mode explicitly on an existing buffer, or open a fresh matching file.
+The supervisor accepts this retained-catalog policy (2026-11-13).
+Do not propagate the successor recursively into retained owners.
+
+Extend manifest metadata with named derived modes, built-in parents, loader
+rules, optional outline override and command interactive requirements/binding.
+Resolve names through Registry; inherit all untouched slots through MajorMode.
+The existing help compositor supplies namespace groups and mode lineage.
+Search found no describe-mode command: recommend an ext-only named command
+using that same generated-help owner, with capability provenance obtained
+from the MajorMode parent chain. This intentionally adds control rows to
+ext-build M-x/help; preserve every existing built-in row and the complete
+default-build dumps. Approval must settle this exception to the literal
+unchanged-output gate before coding.
+
+Outline choice, independently of A/B/C: (1) register commands and derived
+modes with inherited native capabilities, keeping GuestOutline test-only;
+(2) activate GuestOutline only when an installed derived mode explicitly
+names that override. Recommend 2, subject to Tavis's decision: it completes
+the single-capability contract without silently overriding a built-in mode.
+Use GuestOutline in the derived descriptor's Symbols slot, backed by the
+same installed host; ordinary outline workers remain the only callers.
+Configured file rules may then select that mode for future opens, including
+replacing a built-in suffix. Under 1, refuse an outline-bearing live mode
+whole with an explicit reason rather than pretend its override is active.
+No choice is assumed while awaiting review and Tavis's activation answer.
+
+Default builds: unchanged names, output and mode selection, retained plain
+configuration paths, no manifest reads or Wasmtime. Ext builds under A gain
+the two named controls; after explicit successful loading, qualified guest
+commands appear in M-x/help and their bindings invoke C1113. Derived modes
+become selectable by name and rules. Under outline option 1 they inherit
+native outlines; under option 2 their tree, symbol picker and breadcrumbs
+use the guest, retaining inherited grammar/highlighting/xref. Startup and
+untriggered ext sessions never read manifests or instantiate extensions.
+
+Validation extends existing registry and guest-loop fixtures: atomic mixed
+registration failures, reserved/duplicate/foreign roots, snapshot identity,
+old-reference validity, manifest/describe agreement, derived suffix/override
+selection and inherited capabilities. Drive configured discovery, then key
+and M-x invocation in the real loop without injected guest registration.
+Compare built-in dumps with the approved ext-control additions separated.
+Check zero warm dispatch/admission allocations and unrelated-input isolation.
+If outline option 2 is selected, extend existing conformance/warm-redraw tests
+and check actual guest tree/picker/header activation at 100 and 54 columns.
+Check terminal discovery/help/keys/mode entry at both widths and open
+screenshots, after reading the UI-testing context.
+Expected default per-key added work is zero; run the named bench_fast guard
+with A/A on core 17. Run fmt, covering tests, warning-free default/ext clippy,
+ext gates and final rebased-tip workspace tests, with the required PATH
+prefix and unchanged CARGO_TARGET_DIR. Commits name C1115 and net line delta.
+Stop after this task's gate; no latency distribution without measure/GO.
+
+** Plan review 2026-11-13
+:PROPERTIES:
+:ID: org:01a1d4b4-b0d3-7665-a84f-bf6e2aaa1f61
+:ADDED: [2026-11-13 Fri 04:39]
+:END:
+Verdict: revise before coding; four medium points. Reviewed on d0f93434d,
+assuming activation A, outline option 2 and the two ext-only control rows,
+as requested. These remain recommendations pending Tavis, not approvals.
+The supervisor has already accepted retained catalogs for existing buffers
+and pickers; record that call instead of asking for it again.
+
+1. Define one transaction across host installation and registry publication.
+   [[file-rev:d0f93434d:src/ext/host.rs][Host::install_checked]] inserts into the live namespace map before returning,
+   and [[file-rev:d0f93434d:src/tui/commands/guest.rs][guest command execution]] resolves the installed component by namespace.
+   Building a private registry afterward is not sufficient: a rejected or
+   stale load could replace the component called by already-visible commands
+   while leaving their old metadata installed. Name the private candidate
+   and guarded commit boundary covering component availability, namespace,
+   commands, modes, bindings and installed bookkeeping. Generalize the existing
+   pipeline and host owner rather than add another installer. State repeated
+   load/same-pin/different-pin policy and whether one bad configured extension
+   rejects its own transaction or the whole discovery cohort. Before commit,
+   validate declared command/outline exports and signatures through their
+   existing typed adapter owners; optional describe agreement alone does not
+   prove those exports exist. Barrier tests should reject a stale candidate
+   after another publication, a late mixed-record failure and a missing or
+   wrong-signature export, with all old metadata and executable behavior intact.
+
+2. Specify the snapshot token and the actual publication operation.
+   Stable session identity preserves old references, so it cannot also be
+   the changing publication generation. Capture the expected immutable registry
+   snapshot or a distinct cold publication token; check it at the one
+   SessionRuntime commit of keymap, session registry and Navigation registry.
+   The worker should prepare registration/binding data, not restore a captured
+   whole Keymap over newer input state. Preserve the current active and parked
+   window prefixes, scopes and admission state while installing the new data.
+   Preserve existing buffer/runtime/picker catalogs as already decided; avoid
+   recursively calling configure_registry on those retained owners. Extend
+   existing publication fixtures to hold a candidate across input/focus changes,
+   reject an obsolete candidate, retain old descriptors/foreign-session refusal,
+   and prove an old picker/in-flight load uses its old catalog while a new
+   request and explicit mode entry use the successor. No per-input generation
+   scans, locks or second selector should implement this boundary.
+
+3. Bound the live outline override to a consumer that actually uses it.
+   [[file-rev:d0f93434d:src/tui/source_view/service.rs][SourceService]] consumes the Symbols capability. An Org-derived mode
+   follows the document path and its prepared heading facts instead; assigning
+   GuestOutline to its Symbols slot would not make its tree use that override.
+   State the eligible parent/capability contract and refuse an unsupported
+   outline-bearing mode whole during registration, or identify the existing
+   shared document capability that would implement it within scope. Do not
+   publish an apparently active override that its view ignores. Define provenance
+   from the actual supplying slot/parent, including inherited native slots.
+   Use configured, pinned fixture metadata with real exports to prove mode
+   selection, explicit entry, guest tree/picker/header calls, inherited grammar,
+   highlighting and M-. backends, typed failure retention and zero guest calls
+   or allocations on warm redraw. Reuse the existing decoder, qualifier and
+   guest fixture walks; keep unsupported-parent and missing-export refusals
+   inside the same whole-extension transaction.
+
+4. Define discovery lifetime and interaction completion together.
+   The plan correctly separates discovery from guest-call supersession, but
+   [[file-rev:d0f93434d:src/tui/interaction_readiness.rs][task_pending_for]] currently treats GuestCommands::pending as a global
+   foreground barrier, including its loading stages. If discovery survives
+   unrelated input, native movement can inherit that barrier until installation
+   finishes. If loading is merely excluded, the load command can instead finish
+   before its own result, repeating C1113's completion gap. State cancellation,
+   foreground ownership and completion rules for load-extensions, repeated loads,
+   unrelated keys and quit. Reuse the existing readiness/owner mechanisms;
+   include interaction_readiness.rs and its tests in the proposed scope if
+   needed rather than add an effect loop or scattered readiness checks.
+   Hold discovery at a worker barrier, deliver native input and assert its
+   own completed frame while loading remains pending; then release discovery
+   and verify the load's qualified completion/refusal and original attribution.
+   Exercise configured discovery through the real listener/doorbell and loop,
+   without injecting guest registration or relying on fallback timeout turns.
+
+The proposed registry/interner, keymap, mode, manifest/host, executor,
+SessionRuntime, Navigation and generated-help owners otherwise match the
+intended changes. M-x already reads registered mode commands through
+CommandStack; it needs no second registry. Keep namespace admission in the
+existing handles and parser/read/hash work in their current owners. The
+readiness issue above is the concrete missing scope owner identified here;
+stop for grants if implementation discovers another one.
+
+The remaining gate route is sound once those barriers are specified: compare
+complete default-build dumps byte for byte; in ext builds account for exactly
+the two proposed controls and the fixture's installed records, preserving all
+other built-in rows. Count the existing full warm dispatch/admission boundary,
+check idle/unrelated-input host isolation, run the named fast guard with A/A,
+and drive discovery, help, binding invocation and derived mode activation at
+100 and 54 columns with opened screenshots. Keep one generated-help compositor
+and unchanged default Wasmtime-free dependencies. No code, build, test,
+terminal session or measurement was run for this plan review.
+
+** Core
+:PROPERTIES:
+:ID: org:01a1d4e1-cad5-72d4-9294-e886931a5293
+:ADDED: [2026-11-13 Fri 05:28]
+:END:
+The authorized core is complete on =4b4dc241e=, rebased onto =2ae5e779f=.
+[[file-rev:19f79bfd1:src/tui/keymap/registry.rs][The registration core]]
+lands in =19f79bfd1= (net +822 lines); =4b4dc241e= links its committed
+implementation (net +4 lines). The worktree is clean. No activation trigger,
+describe-mode command or GuestOutline Symbols slot is wired.
+
+The manifest now carries derived-mode declarations, literal loader rules,
+command bindings and the shared typed interactive requirements. Built-in
+parents become validated descriptor references during parsing. Optional
+historical describe records must agree on mode names, parents and docs,
+with empty faces. Qualified-name splitting and requirement data have one
+neutral owner, shared with the existing registrar and executor.
+
+Registration prepares a private successor through the existing namespace,
+command, mode and binding admission APIs. A late mixed-record failure leaves
+all live records and root claims unchanged. The expected immutable registry
+Arc is separate from stable session identity. One SessionRuntime publication
+checks keymap, session and Navigation against that token and installs only
+registration data; current prefixes, scopes and parked state stay live.
+Existing buffers, pickers and captured load requests keep their catalogs.
+Fresh Navigation requests and explicit mode replacements use the successor.
+
+Regressions cover mixed-record failure, reserved and foreign ownership,
+stale publication, prior descriptor execution, input/focus changes across a
+held worker candidate, retained picker/load catalogs and explicit mode entry.
+Inherited grammar, highlighting, native symbols and xref backends retain
+their parent identities. The existing warm resolution and full registered
+executor allocation checks now run after successor publication and stay zero.
+The configuration test changes only its existing metadata destructuring;
+no configuration or picker production behavior changes.
+
+Formatting, default and ext workspace clippy with warnings denied, and both
+full workspace test suites pass on the rebased tip. The final full default
+and ext runs pass on exact tip =4b4dc241e=. Wasmtime remains feature-gated;
+there are no Cargo dependency or target-directory changes.
+
+The default fast instruction guard compares clean =2ae5e779f= against
+=4b4dc241e= with Rust 1.99.0, the common bench-fast profile and core 17.
+All six Org/source/statistics cases at 170x48 and 54x30 pass against A/A.
+Geometric instruction ratios range from 0.9998924 to 1.0002935; the largest
+null deviation is 0.0709%. Frame row populations match in all arms. This
+supports no detected regression at the guard's resolution, not a speedup
+claim. No latency measurement was run. The tracked input SHA-256 values are:
+- [[file-rev:4b4dc241e:docs/context/render.org][Org input]]:
+  =b7ec2a0012acc5bd4f79b29e5a4a2e932ff42483b3f1d3be5450a05cfc06eceb=
+- [[file-rev:4b4dc241e:src/tui.rs][Source input]]:
+  =5d6e89e3845a847e08f40dab22ad99b20fffb1919d48ae6c2f17b87945b0420d=
+The statistics input is generated by the committed guard. Reproduce from
+the bench shell in a checkout of =4b4dc241e=:
+
+#+begin_src sh
+# Compare committed control and core through the existing A/A guard.
+export PATH=$HOME/.cargo/bin:$PATH; python3 scripts/bench_fast.py \
+  2ae5e779f 4b4dc241e --cpu 17 --label C1115-core
+#+end_src
+
+This checkpoint does not claim the live-installation gate. Checked host and
+registry commit, executable export/signature validation, discovery ownership
+and completion, configured terminal discovery and capability provenance
+remain in the reviewed activation plan. The metadata core installs no
+component and refuses every outline-bearing live registration pending the
+decision; unsupported document/entry/special parents get a specific refusal.
+No production caller can activate these records yet.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1d4e1-cad5-72d4-9294-e885690991e5
+:ADDED: [2026-11-13 Fri 05:28]
+:END:
+Please relay Tavis's choices on activation route A, outline option 2 and
+the ext-only M-x/help control-row exception. Those are recommendations,
+not decisions. The supervisor's accepted retained-catalog policy is
+implemented and needs no renewed approval. The core checkpoint is checked;
+the task remains open until the approved activation route meets its gate.
+
+** Review 2026-11-13
+:PROPERTIES:
+:ID: org:01a1d4ee-6706-7371-bda9-e5d2963e5b8d
+:ADDED: [2026-11-13 Fri 05:42]
+:END:
+
+Verdict: fix first for =19f79bfd1=; the documentation-only =4b4dc241e=
+can accompany its correction. This reviews the authorized metadata and
+publication core, not the pending activation gate.
+
+1. Medium: registration publication destroys bulk data on the UI thread.
+   [[file-rev:4b4dc241e:src/tui/keymap/registry.rs::453][The binding replacement]]
+   releases the previous binding tree immediately. Once preparation has
+   finished, its captured source need no longer retain that tree, so a
+   successful commit recursively destroys storage proportional to the
+   installed bindings. A temporary destructor assertion on the existing
+   session-registration fixture confirmed that the old KeyBindings reaches
+   its final drop without a WorkerPermit during publication. Independently,
+   [[file-rev:4b4dc241e:src/tui/frame_state.rs::1068][the obsolete-candidate return]]
+   drops the rejected successor's bindings and registry on the UI thread.
+   Successful replacement can also release the final old registry owner.
+   Route displaced data and rejected candidates through the existing
+   [[file-rev:4b4dc241e:src/tui/entry_view.rs::1343][Retired ownership wrapper and shared drain]],
+   covering the final Arc release rather than just one temporary clone.
+   Add ownership regressions for successful publication and stale rejection.
+   Neither the warm allocation checks nor the motion guard covers this
+   cold publication work. No latency magnitude was measured.
+
+The remaining core checks pass. Manifest records use shared name and
+interactive metadata owners. Private successor preparation reuses the
+existing registry admissions and Catalog; late command, binding and mode
+failures cannot publish partial records or consume a live namespace claim.
+The expected registry Arc is a publication token distinct from stable
+session identity. The three-owner guard precedes all mutations, while the
+commit preserves current and parked prefixes, scopes and input state.
+Existing buffers, pickers and captured requests retain their catalogs;
+fresh requests and explicit mode entry use the successor.
+
+The deferred host transaction, executable-export checks, discovery
+completion and GuestOutline activation remain outside this checkpoint.
+The inactive production entry points are the explicitly authorized core
+for the pending trigger, with specific dead-code comments; no additional
+installation pipeline, catalog selector or help generator was introduced.
+
+I compared the existing full built-in help and M-x dump fixture on actual
+base =2ae5e779f= and tip =4b4dc241e=: their outputs are byte-identical.
+The recorded full default/ext checks and clean six-case fast guard support
+the stated conclusions; I did not rerun those suites or measurements.
+The temporary ownership probe failed as described and was removed; the
+review worktree is restored. No terminal activation was claimed for this
+intentionally unwired core.
+
+** Fix round 1
+:PROPERTIES:
+:ID: org:01a1d4f6-ca34-7630-a43f-68b5276e0c41
+:ADDED: [2026-11-13 Fri 05:51]
+:END:
+
+Corrected in =80c01a741= (net +178 lines). Captured, displaced and rejected
+registration snapshots now retain worker-owned destruction through the
+existing shared retirement drain. The worktree is clean, and no activation
+trigger, describe-mode command or GuestOutline wiring has been added.
+
+[[file-rev:80c01a741:src/tui/keymap/registry.rs][The snapshot carriers]]
+wrap both captures and prepared results in the existing Retired owner.
+Valid publication swaps only registration data and returns the displaced
+keymap data with its old token still protected. The session moves its old
+registry and Navigation's old registry into the same retirement bundle before
+releasing any displaced owner. Rejection and late capture release retain
+that ownership automatically. No temporary clone stands in for the final
+Arc release, and no new drop thread or retirement queue is introduced.
+
+[[file-rev:80c01a741:src/tui/frame_state/tests/registration.rs][The existing session fixture]]
+now observes actual Registry and KeyBindings destruction after their bulk
+fields, rather than a marker alongside a shared Arc. Publication with the
+worker capture already released, stale rejection including its old token,
+and late capture release all reproduced UI-thread destruction before the
+fix. They pass afterward in default and ext builds, observing another
+thread with a WorkerPermit for each final snapshot destructor. Existing
+snapshot, prefix/focus and zero-allocation executor checks also pass.
+
+Formatting, default/ext clippy with warnings denied, affected tests and both
+full workspace suites pass. The final full default and ext runs were detached
+and completed successfully on exact tip =80c01a741=. No latency or additional
+counter comparison was run for this cold ownership correction.
+
+Still awaiting Tavis's activation route, outline option and ext-only control
+row decision. The earlier Question for supervisor remains pending; the
+accepted retained-catalog policy and the reviewed activation boundaries are
+unchanged.
+
+** Re-review 2026-11-13
+:PROPERTIES:
+:ID: org:01a1d508-9b48-71a1-94d9-1f89df493c70
+:ADDED: [2026-11-13 Fri 06:11]
+:END:
+
+Verdict: land =80c01a741= for the authorized core. The retirement finding
+is resolved; no new findings within this narrow re-review.
+
+[[file-rev:80c01a741:src/tui/keymap/registry.rs][Captured and prepared registration data]]
+retain the existing Retired owner. Valid publication swaps bindings and
+registry data without releasing the displaced owners or old publication
+token. The session moves its registry and Navigation's registry into the
+same retirement bundle before submitting it. Stale rejection and a capture
+released after publication also retire their final references through the
+shared drain. Nested Retired destruction on a worker releases immediately
+under its existing WorkerPermit. No replacement queue or drop thread was
+added.
+
+[[file-rev:80c01a741:src/tui/frame_state/tests/registration.rs][The ownership regressions]]
+observe the actual Registry and KeyBindings final destructors, after their
+bulk fields. They require both a different thread and WorkerPermit, covering
+successful publication after capture release, obsolete rejection including
+the old token, and late capture cancellation. Publishing a first successor
+avoids the bootstrap buffer retaining the registry being observed. Clone
+implementations reset the test probes, so notifications cannot come from
+an unrelated copied snapshot. These checks directly address the original
+failure and do not depend on a timing window.
+
+The worker records before/after failures and passes, plus completed default
+and ext suites on exact tip =80c01a741=. I reviewed the ownership paths and
+regressions without repeating those suites or measurements. Input-state
+publication remains data-only; the trigger, describe-mode and outline
+wiring remain deliberately absent pending Tavis.
+
+** Core rebase
+:PROPERTIES:
+:ID: org:01a1d511-8d41-72ce-b573-f57877800cff
+:ADDED: [2026-11-13 Fri 06:20]
+:END:
+The approved core is ready to land on =8718517b6=, rebased without
+conflicts onto main =63740d98a=. No additional C1115 source changes were
+needed. The rebased commits are =e53dc471d= (metadata and publication),
+=f21535824= (implementation links), and =8718517b6= (snapshot retirement).
+Earlier results and reviews retain their original historical revisions.
+
+Cargo 1.99.0 was selected with rustup first on PATH. Formatting, default
+and ext workspace clippy with warnings denied, and the full default and ext
+workspace suites all pass on exact tip =8718517b6=. The checks ran detached
+and completed successfully after refreshing the embedded corpus. The
+worktree is clean and main remains an ancestor. Temporary run directories
+have been removed; retained comparison executables remain in the cache.
+
+This readiness applies to the approved core only. The card and its activation
+work remain open pending Tavis's activation route, live-outline choice and
+ext-only control-row decision. No trigger, describe-mode command or guest
+outline slot has been wired.
