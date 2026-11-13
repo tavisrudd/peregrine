@@ -3,7 +3,7 @@
 
 use super::{execute, Executed, Executor, Invocation};
 #[cfg(feature = "ext")]
-use crate::tui::buffer::BufferMarks;
+use crate::tui::buffer::{BufferMarks, CommandEffects, SharedFreshness};
 use crate::tui::frame_state::{rust_session, session, show, Fixture, SessionRuntime, Turn};
 use crate::tui::keymap::Command;
 use crate::tui::navigation::PendingVisit;
@@ -921,6 +921,45 @@ fn guest_and_native_effects_share_point_marks_and_staged_fold_publication() {
             if !source {
                 assert_eq!(guest.navigation.app.folded, native.navigation.app.folded);
             }
+        }
+        if source {
+            // The worker's answer is complete, but has not reached collection.
+            gl.run(&mut guest, gc[0], named()).unwrap();
+            super::guest::collect(&mut guest);
+            guest.extensions.as_mut().unwrap().wait_ready_for_test();
+            let selected = guest.navigation.selected_view();
+            let point = selected.underlying_point();
+            let marks = selected.own_marks();
+            let folds = selected.command_fold_keys();
+            let message = echo(&guest);
+            let adoptions = guest.extensions.as_ref().unwrap().adoptions;
+            assert_eq!(adoptions, 2);
+            let child = *folds.first().expect("parity folded the child");
+            let mut peer = guest
+                .navigation
+                .source_view
+                .as_ref()
+                .unwrap()
+                .attached_view(54, 30);
+            peer.set_fold_for_test(child, false);
+            let peer_folds = peer.command_fold_keys();
+            assert!(!peer_folds.contains(&child));
+            assert!(peer.shared_fresh());
+            assert!(!guest.navigation.selected_view().shared_fresh());
+
+            guest_fixture::settle(&mut guest);
+            let selected = guest.navigation.selected_view();
+            assert_eq!(selected.underlying_point(), point);
+            assert_eq!(selected.own_marks(), marks);
+            assert_eq!(selected.command_fold_keys(), folds);
+            assert_eq!(echo(&guest), message);
+            assert_eq!(guest.extensions.as_ref().unwrap().adoptions, adoptions);
+            assert!(!guest.extensions.as_ref().unwrap().pending());
+            // Cancellation must not refresh the stale view and apply its answer,
+            // nor overwrite the peer's authoritative fold edit.
+            assert!(!selected.shared_fresh());
+            assert!(peer.shared_fresh());
+            assert_eq!(peer.command_fold_keys(), peer_folds);
         }
     }
 }

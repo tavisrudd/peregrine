@@ -537,6 +537,9 @@ input cancels active work and loading immediately and retires owned payloads
 through the existing worker retirement owner. Queue pressure refuses new work
 with a counted notice. Result adoption validates window, buffer, immutable
 snapshot, point, outline and fold/projection witnesses before any live effect.
+The selected view must also pass =SharedFreshness= against its shared buffer
+authority. A peer fold edit cancels an already-published answer; collection
+does not refresh a stale view and apply that answer to the newer state.
 
 Document effects use the existing StageSlot/PreparedStage private transaction
 option. Source effects use the same scalar landing and absolute-fold primitive

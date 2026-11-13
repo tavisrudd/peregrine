@@ -210,6 +210,7 @@ impl GuestCommands {
         let nav = &runtime.navigation;
         nav.selected_window_ref() == active.request.window
             && nav.selected_id == Some(active.request.buffer)
+            && nav.selected_view().shared_fresh()
             && nav
                 .selected_view()
                 .command_witness(active.request.buffer)
