@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1112
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1108 extension host slice plan (2026-11-07)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,63 @@
 :ID: org:01a1b855-dd5f-7593-8c58-ffebdd64372d
 :ADDED: [2026-11-07 Sat 16:26]
 :END:
+:CLOCK:
+CLOCK: [2026-11-12 Thu 21:20]--[2026-11-12 Thu 21:23] => 0:03
+CLOCK: [2026-11-12 Thu 21:23]--[2026-11-12 Thu 21:24] => 0:01
+CLOCK: [2026-11-12 Thu 21:35]--[2026-11-12 Thu 21:36] => 0:01
+CLOCK: [2026-11-12 Thu 21:37]--[2026-11-12 Thu 23:21] => 1:44
+CLOCK: [2026-11-12 Thu 23:22]--[2026-11-12 Thu 23:47] => 0:25
+CLOCK: [2026-11-12 Thu 23:48]--[2026-11-12 Thu 23:50] => 0:02
+CLOCK: [2026-11-12 Thu 23:56]--[2026-11-13 Fri 00:26] => 0:30
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-12 Thu 21:19]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+- Clock-in [2026-11-12 Thu 21:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d322-2e95-7b42-93fe-c206643aeb47
+- Clock-out [2026-11-12 Thu 21:23]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d322-2e95-7b42-93fe-c206643aeb47
+- Clock-in [2026-11-12 Thu 21:23]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d322-2e95-7b42-93fe-c206643aeb47
+- Clock-out [2026-11-12 Thu 21:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d322-2e95-7b42-93fe-c206643aeb47
+- Clock-in [2026-11-12 Thu 21:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d322-2e95-7b42-93fe-c206643aeb47
+- Clock-out [2026-11-12 Thu 21:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d322-2e95-7b42-93fe-c206643aeb47
+- Clock-in [2026-11-12 Thu 21:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d322-2e95-7b42-93fe-c206643aeb47
+- Clock-out [2026-11-12 Thu 23:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d322-2e95-7b42-93fe-c206643aeb47
+- Clock-in [2026-11-12 Thu 23:22]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d391-9593-77e0-a100-f58c86065179
+- Clock-out [2026-11-12 Thu 23:47]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d391-9593-77e0-a100-f58c86065179
+- Clock-in [2026-11-12 Thu 23:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d391-9593-77e0-a100-f58c86065179
+- Clock-out [2026-11-12 Thu 23:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d391-9593-77e0-a100-f58c86065179
+- Clock-in [2026-11-12 Thu 23:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d391-9593-77e0-a100-f58c86065179
+- Clock-out [2026-11-13 Fri 00:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d391-9593-77e0-a100-f58c86065179
+- Card state STARTED → DONE [2026-11-13 Fri 00:28]
+  Note: Landed on main at 7934e4a77; live activation in C1115
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
@@ -157,12 +212,580 @@ Gate:
 - The default-feature instruction guard (=scripts/bench_fast.py=) shows no
   change; checks per =AGENTS.md=, including the =ext= feature build.
 
-* TODO Outline contract, adapter and fixture
+* DONE Outline contract, adapter and fixture
 :PROPERTIES:
 :ID: org:01a1b855-dd5f-7593-8c58-ffe85b7e222e
 :ADDED: [2026-11-07 Sat 16:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-12 Thu 23:50] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d391-9593-77e0-a100-f58c86065179
 :END:
 
 Define the generic range encoding, lift the adapter and in-place decode,
 build the fixture guest, and port the conformance, corpus and warm-path tests.
 Ask the user about the activation route before wiring it. Stop at the gate.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1d324-bc90-761c-8ae2-158433bb8b96
+:ADDED: [2026-11-12 Thu 21:22]
+:END:
+Revised to the supervisor's decisions and binding review below.
+The caller-path scope decision below is resolved; implementation is in progress.
+Rust is 1.99.0; base is =2ff2382b8=.
+
+Reuse search covered symbol dispatch, range decoding, qualification, retained
+rows, preparation, admission, prefetch, speculative work, thread ownership,
+report publication and session construction. Extend these shared owners:
+
+- [[file-rev:2ff2382b8:src/source_outline.rs][source_outline]] owns sanitization and bounded qualification.
+  Extend =qualify= with a separator argument; built-in callers retain today's
+  separator. Reuse its ancestry and truncation rules in the decoder.
+- [[file-rev:2ff2382b8:src/source_outline/data.rs][data::json]] owns the JSON walk.
+  Compile that walk into the fixture, using the granted minimal adaptation
+  if needed. Do not copy C1106's separate JSON range walk.
+- [[file-rev:2ff2382b8:src/ext/host.rs][Host]] owns runtime identity, installation, reports and quarantine;
+  [[file-rev:2ff2382b8:src/ext/call.rs][Host::call]] owns guest entry and interruption.
+  The adapter uses =Policy::Permit= and a fresh instance on its worker.
+- [[file-rev:2ff2382b8:src/ext/manifest.rs][manifest]] owns pinned metadata and retained component bytes;
+  [[file-rev:2ff2382b8:src/ext.rs][ext::prepare]] owns cache lookup, compilation and eviction.
+  Test fixtures reuse these owners without a live trigger or registry route.
+- [[file-rev:2ff2382b8:src/tui/source_view/service.rs][SourceService]] owns outline publication and failure;
+  retained tree rows already avoid guest calls during redraw. Extend its
+  existing outcome consumer to preserve a previously published outline on
+  typed failure, while accepting a successful empty outline.
+
+1. Define =peregrine:ext@0.1.0= with an =outline= interface and packed range
+   answer: line/extents/depth, generic flags, source-or-heap name and label
+   ranges, aliases, optional scope, spans and separator. JSON array labels
+   are guest output, never host rules. Lift bulk lists as =WasmList= views
+   inside =Host::call=; keep handed-over buffers until instance drop.
+   No bounded-symbols export or live activation.
+2. Lift the adapter and in-place decode from C1106, with C1124's checks:
+   lengths before copying, whole records, known flags, checked ranges and
+   UTF-8 boundaries, ordered starts, line and parent extents, depth steps,
+   at most source bytes plus one entries, and 1 KiB strings. Validate plain
+   range facts first; charge every materialized string and span to a checked
+   input-proportional budget before building =Vec<Symbol>=. Refuse a malformed
+   answer whole. Carry the same typed result through Symbols, shared dispatch,
+   WorkerJob and the existing service outcome consumer. Remove failed-worker
+   default-to-empty conversion. Prove actual guest trap retention end to end
+   with a previously published PreparedOutline, and separately prove that a
+   successful empty answer replaces it. Cover built-in worker failure too.
+3. Build the fixture outside the workspace under =crates/pere-ext/guests/=,
+   compiling the shared walk with tree-sitter 0.27 and the keep allocator.
+   Keep the measured release settings: LTO, one codegen unit and C =-O3=.
+   Extend the existing fixture assembler for malicious replies and traps;
+   reuse test polling helpers. Add no workspace dependency or binary blob.
+4. Run one built-in/guest conformance suite, tracked-JSON parity and 3 KB,
+   300 KB and 4 MB synthetic inputs whole and at eight cuts. Add decoder
+   property/amplification checks, trap retention and backend parity coverage.
+   Port warm tree redraw tests at 100 and 54 columns, requiring zero
+   allocations and zero guest calls. No session or input-loop changes.
+5. Update the two allowed context docs. Run formatting, covering tests,
+   warning-free default/ext clippy, ext gates and final workspace tests on
+   the rebased tip. Run the default fast instruction guard on core 17.
+   Request =measure= and await GO for interleaved guest/native job ratios
+   with an A/A null on C1096 inputs. Use its cohorts rounded to whole
+   six-order cycles (402, 66, 24 and 12 rounds); report ratios of mean complete
+   WorkerJob times, including handoff and result disposal. Live-activation
+   terminal checks are
+   deferred with activation. Run long jobs detached and poll; every commit
+   records its net line change. Stop at this card's gate.
+
+*** Packed framing and budget
+:PROPERTIES:
+:ID: org:01a1d331-6afa-7463-a12a-c513de0849ec
+:ADDED: [2026-11-12 Thu 21:36]
+:END:
+All words are unsigned 32-bit integers. The answer has two bulk lists,
+=words= and =heap=, lifted as views. No owned guest string is lifted.
+
+The six-word header is magic =0x504f5554=, version =1=, entry count,
+separator heap offset, separator byte length, and reserved zero. The entry
+count must equal the number of records parsed to the exact end and be at
+most source byte length plus one. The separator is a UTF-8 heap range of
+at most 64 bytes, validated before copying; empty separators are valid.
+
+Each record has sixteen fixed words: total record words, line, end line,
+depth, flags, name tag/offset/length, label tag/offset/length, scope
+tag/offset/length, alias count and label-span count. Its trailing data is
+three words per alias (tag/offset/length), then three words per label span
+(start/end/role). Checked framing is =16 + 3 * aliases + 3 * spans=.
+Only flag bit zero (preamble) is defined; all other bits are rejected.
+Range tags are zero for source and one for heap. Label tag two means the
+name, with offset and length zero. Scope tag two means absent, also with
+zero offset and length. Other tags and reserved values are rejected.
+Span roles are zero for keyword and one for name; spans are sorted,
+disjoint, within the label and on UTF-8 boundaries. All referenced strings
+are UTF-8, at most 1 KiB, with checked offsets, including empty aliases.
+Every record is validated before materialization; malformed answers fail whole.
+
+The host's logical allocation allowance in bytes is:
+
+#+begin_example
+answer = checked_add(checked_mul(words.len(), 4), heap.len())
+base = checked_add(source.len(), answer)
+budget = min(256 MiB, checked_add(64 KiB, checked_mul(base, 32)))
+#+end_example
+
+Overflow refuses the answer. A single remaining-budget counter is debited
+before every reserve, allocation or copy: fact slots by =size_of<Fact>()=,
+parent-stack slots by =size_of<usize>()=, Symbol slots by
+=size_of<Symbol>()=, alias slots by =size_of<String>()=, span slots by
+=size_of<LabelSpan>()=, and every owned string by its allocated capacity.
+Charge input/heap copies, the separator and qualified strings too. Compute
+qualified output length and inherited span count with checked arithmetic
+before invoking the shared formatter; charge their complete capacities.
+Grow vectors only with explicit charged reservations; no implicit push growth.
+No string-byte-only allowance exempts empty aliases or span metadata.
+Use fallible reservation and reject allocation refusal. Poll WorkerPermit
+at least every 256 validated/materialized records or metadata items and
+before bulk reserve/copy; Rust decoding cannot rely on Wasmtime epochs.
+
+Extend the single qualifier with a separator option and preserve the default
+wrapper for built-ins. Elision is =ellipsis + separator=. An overlong path
+with a nonempty separator retains the nearest complete suffix that fits;
+an empty separator has no component delimiter, so elide the entire parent
+when it cannot fit. A root label is unchanged. Charge the measured output
+capacity before formatting; do not copy the qualifier in the adapter.
+Regressions include nondefault/empty separators, excessive separators and
+spans, empty-alias amplification, framing/count overflow and cancellation.
+
+*** Activation decision
+:PROPERTIES:
+:ID: org:01a1d324-bc90-761c-8ae2-158325e0d698
+:ADDED: [2026-11-12 Thu 21:22]
+:END:
+The options presented were test-only adapter access with live activation
+on C1115 (recommended), or an immediate manifest override of a built-in
+mode's outline. The supervisor selected option 1 pending Tavis's answer;
+he has asked Tavis about option 2. Do not wire option 2 without a new decision.
+
+** Supervisor decisions
+:PROPERTIES:
+:ID: org:01a1d324-bc90-761c-8ae2-1582aab067be
+:ADDED: [2026-11-12 Thu 21:22]
+:END:
+Supervisor's calls, 2026-11-12:
+
+- Implement the contract and adapter reachable from tests only. Live
+  activation stays on C1115 unless Tavis chooses option 2; the supervisor
+  has asked him. No live trigger, registry handoff or mode override here.
+- The items moved from C1110 now belong to C1115: the session host field,
+  bootstrap construction, =*log*= fault draining, unrelated-input-turn test,
+  and removal of the =expect(dead_code)= attributes. The supervisor recorded
+  that transfer on C1115. They are removed from this implementation plan;
+  leave the corresponding production paths and expectations unchanged.
+- Granted: extend =source_outline::qualify= to accept a guest-supplied
+  separator, retaining today's separator for built-in callers, and minimally
+  edit =src/source_outline/data.rs= if compiling the fixture's shared walk
+  requires it. Use one owner rather than copying either behaviour.
+
+The test-only route removes the proposed bootstrap, worker-attribute and
+live session-to-outline scope requests. The supervisor subsequently granted the shared typed-failure path and existing
+service outcome consumer, as recorded below.
+C1206/C1207 paths remain untouched.
+
+** Plan review 2026-11-12
+:PROPERTIES:
+:ID: org:01a1d32f-aba5-7512-9d75-fce5d7780dc2
+:ADDED: [2026-11-12 Thu 21:34]
+:END:
+Verdict: revise before coding. Reviewed the plan on =2ff2382b8= and the
+C1105, C1106 and C1124 results. The supervisor's test-only activation and
+scope decisions stand; do not reopen the activation question here.
+
+1. High: specify the real failure-to-publication handoff.
+   =Symbols::symbols= returns =Vec<Symbol>=, and
+   [[file-rev:2ff2382b8:src/source_outline.rs][parse]], line 482, also has
+   no error result and defaults a failed worker result to an empty vector.
+   SourceService's ordinary outline job publishes that vector as success.
+   C1106's adapter similarly used =unwrap_or_default=. Keeping a typed
+   error only in an inherent adapter method therefore does not establish
+   trap retention through the shared dispatch/publication route.
+   Name the test-owned bridge from an actual trapping guest's typed result
+   through WorkerJob and the existing outline outcome consumer, with a
+   previously installed PreparedOutline. Distinguish that failure from a
+   successful empty outline. Do not count an adapter error assertion plus
+   an unrelated scripted service failure as the end-to-end gate, add a
+   side channel, or silently convert a refusal to an empty success. If the
+   intended proof requires a production trait/service change, record the
+   needed decision under the supervisor's existing stop rule; retain the
+   selected test-only boundary rather than inventing another dispatch.
+
+2. Medium: make the packed-answer allocation bound explicit for metadata
+   as well as string bytes. The generic format adds aliases, optional
+   scope, label spans and a separator to C1106's fixed seven-word records.
+   Define their record framing, count/tag/reserved-bit rules and separator
+   representation before using the format on both sides. A single entry
+   with many empty aliases can allocate a large vector while copying zero
+   string bytes; the source-byte entry cap does not bound that vector.
+   Charge fact/entry slots, alias-vector slots, span-vector slots and every
+   materialized label/name/scope/qualified string before reserve or copy,
+   using checked arithmetic and a stated budget formula and limits.
+   Bound and validate the separator before lifting it into owned text;
+   update the shared qualification/elision rules for non-default and empty
+   separators without cloning the formatter. Validate referenced UTF-8 and
+   character boundaries, and refuse the whole answer on any violation.
+   Poll the permit during validation/materialization: the Wasmtime epoch
+   does not preempt Rust decoding. Include empty-alias amplification,
+   excessive spans/separators, count overflow and cancellation cases in
+   the property/regression coverage, alongside malformed ranges and depth.
+
+The reuse choices otherwise fit. Keep one JSON traversal in data::json;
+its current push builds owned Symbol fields, so the minimal adaptation
+must expose a shared emission/packing boundary rather than import C1106's
+separate range traversal. Built-in construction and host decode should use
+one bounded qualifier and one sanitization owner. A default-separator
+wrapper can preserve existing built-in callers. The guest fixture may
+perform JSON-specific naming, but no JSON flags or label reconstruction
+belong in the generic host decoder. No guest query is compiled in the host.
+
+The success gates are testable without live activation: run the same
+conformance oracle through both implementations and generic dispatch;
+compare all tracked JSON plus 3 KB, 300 KB and 4 MB inputs, whole and at
+eight cuts. Ensure the fixture component is built from committed sources
+before the explicit guest-test command; ported ignored tests must actually
+run. Build the outside-workspace fixture before entering host test gates,
+not through a nested build that waits on the same host-wide lock. Record
+the reproducible build/test entry point without a cached-binary prerequisite.
+
+For warm redraw, first prove a cold guest call occurred, then require zero
+additional calls and allocations at both widths using retained source-view
+fixtures. Pin the guest-backed mode's M-. backend selection against its
+built-in parent with the grammar capability retained; changing Symbols
+must not remove grammar. Keep the fast guard and the separately authorized
+interleaved job comparison with its A/A null; record the ratio rather than
+turning the spike's figures into a threshold.
+
+Session host construction, log draining, input-turn coverage and dead-code
+cleanup remain on C1115. C1206's production chrome/preview/document-outline
+owners are untouched. C1207 owns runtime/catalog carriers, including the
+outer source-view module; coordinate shared source-view tests and context
+text without widening this card into those carriers. No code, build or
+measurement was run for this plan review.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1d331-6afa-7463-a12a-c512191b9269
+:ADDED: [2026-11-12 Thu 21:36]
+:END:
+Supervisor's call, 2026-11-12: carry typed failure through the shared outline
+path instead of defaulting a failed worker to an empty vector. Granted the
+parse/dispatch failure result in =src/source_outline.rs= and the outcome
+consumer in =src/tui/source_view/service.rs=, with their tests. Every Symbols
+implementation and caller must use that one result; no side channel or
+second dispatch. Prove retention with an actual trapping fixture through
+WorkerJob and the existing consumer, distinct from successful empty output.
+
+The signature search finds necessary edits outside those explicit grants:
+=Symbols::symbols= is declared in =src/mode.rs=; its implementations include
+=src/commit_outline.rs= and =src/source_outline/tags.rs=. Returning a Result
+from the shared parse also requires its consumers in =src/headless.rs=,
+=src/target_selection.rs=, =src/tui/source_view/reload.rs=,
+=src/tui/source_view.rs= and =src/tui/source_view/highlight.rs=, plus their
+existing tests. The outer source-view and highlight owners are explicitly
+in flight on C1207. The tree-sharing callback in highlight currently takes
+a successful vector, so it must propagate failure rather than flatten it.
+
+Please grant these minimal signature/result-propagation edits and coordinate
+the C1207 owner handoff, or identify the intended already-authorized route.
+No changes to these paths have been made. A private fallible adapter entry
+would repeat the dispatch and fail the binding end-to-end requirement.
+
+Supervisor's call, 2026-11-12: granted the Symbols declaration in
+=src/mode.rs=, implementations in =src/commit_outline.rs= and
+=src/source_outline/tags.rs=, and consumers in =src/headless.rs=,
+=src/target_selection.rs=, =src/tui/source_view/reload.rs=,
+=src/tui/source_view.rs= and =src/tui/source_view/highlight.rs=, with existing
+tests, for typed-result signatures and propagation only. Callers without a
+failure path handle errors explicitly at their own boundary, preserving
+visible behaviour; shared code never silently defaults failure to empty.
+The tree-sharing callback propagates failure. C1207 concurrently owns mode
+selectors and source/highlight files: keep hunks minimal; the second card
+to land rebases. Scope question resolved; continue implementation.
+
+** Implementation
+:PROPERTIES:
+:ID: org:01a1d368-cf8b-753d-a984-edfc9be4b6f6
+:ADDED: [2026-11-12 Thu 22:37]
+:END:
+The test-only outline contract and adapter are committed in =f03bea3dc=;
+=fdc36c6c6= links their committed sources. Live activation, session host
+construction, report draining and dead-code cleanup remain on C1115.
+
+The adapter uses the shared Symbols result and Host::call. Built-ins and
+guests pass through the same dispatch and sanitization. Shared-tree failures
+propagate rather than retrying as empty success. The service outcome owner
+retains its previous complete PreparedOutline on a failed job and replaces
+it on successful empty output. The JSON fixture and built-in share one
+traversal and one bounded qualifier. The decoder validates generic range
+facts before charging and materializing strings and metadata.
+
+The source-built guest passes the shared conformance cases, all tracked
+JSON and the synthetic whole/cut corpus through 4 MB. Backend selection is
+unchanged under a guest outline. A real trapping fixture passes through
+WorkerJob and the existing outcome consumer, retaining the previous complete
+publication; successful empty output replaces it. Warm guest tree redraws
+at 100 and 54 columns make no allocations and no additional guest calls,
+after proving the cold call occurred. Decoder property/regression coverage
+includes range framing, UTF-8, metadata and string amplification, semantic
+spans, separators and cancellation.
+
+The private terminal check exercised JSON tree selection, symbol search,
+breadcrumbs, search cancellation and resizing. All three screenshots were
+opened: the wide tree and contents agreed on the selected child and header;
+the phone tree and contents retained readable labels and the same breadcrumb.
+There was no escape residue. The private server and viewers are stopped.
+
+Remaining gate: the physical-line bound correction and its regression,
+final workspace/feature checks, the default instruction guard on CPU 17,
+and the separately approved guest/native job-ratio measurement. No wall-time
+measurement has started.
+
+** Budget handoff
+:PROPERTIES:
+:ID: org:01a1d391-2efc-7215-b718-3c3c60ae0f94
+:ADDED: [2026-11-12 Thu 23:21]
+:END:
+The implementation is committed; the task is not at its acceptance gate.
+The default two-hour task budget is spent. Current branch tip is
+=334ac520b=, rebased without conflict onto main =ea36da0ae=.
+
+Current commits are =d0dc13e55= (contract, adapter and typed failure path),
+=8660c7491= (source links), =02304fbe2= (installed-handle naming),
+=ec6e94f04= (physical line bounds) and =334ac520b= (evidence cohorts).
+The earlier commit hashes above predate this rebase. Uncommitted changes
+only refresh the two context documents' source pins to =ec6e94f04=.
+
+The final decoder correction rejects empty-source and virtual trailing-line
+entries. A property test checks its accepted line coordinates against the
+existing resource line index. Decoder checks and the complete guest parity
+corpus pass after this correction. The file-type guard passes after naming
+the guest handle =installed=. Default and feature clippy pass, and
+=make test-ext= passes. The first full workspace run had only that naming
+guard failure; the exact-tip full workspace rerun is pending.
+
+The first fast instruction guard passes on CPU 17, comparing main
+=50e897c68= with =fdc36c6c6= using Rust 1.99.0 and matching fast profiles.
+All six cases meet equivalence; geometric ratios range from 0.999403 to
+1.000064, and the largest A/A deviation is 0.0842 percent. The overall guard
+verdict is improved; no substantial speed improvement is claimed. The plan's
+warm-path model adds no per-frame guest work. A fresh comparison against the
+new main base is queued because main advanced after that comparison.
+
+Remaining work is validation and measurement: finish the queued exact-tip
+workspace and feature checks, rebuilt fixture functional checks and refreshed
+instruction guard; commit the source-pin refresh after its checks; validate
+the final reported tip; finish preparing the release ratio executable; then
+request =state=measure= and wait for GO before running job ratios. No wall-time
+job-ratio measurement has run and no GO has been requested.
+
+Detached checks continue under the host-wide lock. At handoff its owner is
+codex-2's active release-test build, not a stale lock. Check their completion
+before restarting jobs. Their status files distinguish completed checks from
+queued ones. The implementation and UI findings above remain the useful
+record; cache locations and disposable run state stay in scratch.
+
+** Validation checkpoint
+:PROPERTIES:
+:ID: org:01a1d3a9-0461-71e2-8843-2a5ec8093ff9
+:ADDED: [2026-11-12 Thu 23:47]
+:END:
+Current tip is =51d5043d4= on main =ea36da0ae=. The source-pin refresh is
+committed; the worktree is clean. Formatting, default warning-free clippy,
+full workspace tests and =make test-ext= pass on this exact tip. The explicit
+source-built fixture suite also passes on this tip: conformance and corpus
+parity, definition backend preservation, warm redraw and real trap retention.
+The separate documentation-filter command matched no tests; it supplies no
+validation evidence. The full workspace suite covers the corpus instead.
+
+The refreshed default fast instruction guard passes all six cases on CPU 17,
+comparing main =ea36da0ae= with implementation tip =334ac520b=. Both frozen
+arms use Rust 1.99.0 and the same fast profile. Geometric instruction ratios
+range from 0.999477 to 1.000112; the largest A/A deviation is 0.117 percent.
+This is equivalence evidence, without a speed improvement claim. The final
+commit changes only the two context documents' revision pins, so this guard
+covers its unchanged implementation.
+
+The release extension test executable is built and frozen from =334ac520b=;
+its only uncommitted inputs were the documentation pin refresh now committed
+in =51d5043d4=. No implementation differs from the validated tip. The fixture
+component was rebuilt from the committed source before the functional suite.
+
+The remaining gate is the guest/native complete-job comparison. Request a
+quiet-host GO on CPU 17 for the existing =guest_outline_job_ratios= test,
+with native, guest and independent native A/A arms in six rotating orders.
+The approved cohorts are 402, 66, 24 and 12 rounds. Means include WorkerJob
+handoff and result disposal. No ratio measurement has run. The task remains
+open, and live activation remains on C1115.
+
+** Job-ratio result
+:PROPERTIES:
+:ID: org:01a1d3ab-fa40-73bc-8349-2a29de6a8acb
+:ADDED: [2026-11-12 Thu 23:50]
+:END:
+The supervisor authorized the quiet-host comparison on 2026-11-12. The one
+approved run completed successfully on CPU 17 in 43.32 seconds, using the
+frozen release executable described above, Rust 1.99.0 and the rebuilt
+fixture component. No extra rounds or comparisons were added.
+
+| Input bytes | Rounds | Guest/native | Native A/A |
+|-------------+--------+--------------+------------|
+|        1810 |    402 |      1.95791 |    0.98122 |
+|       99092 |     66 |      1.93860 |    0.99870 |
+|     1000219 |     24 |      1.83670 |    0.99539 |
+|     4000092 |     12 |      1.85449 |    0.99761 |
+
+These are ratios of mean complete WorkerJob times, including handoff and
+result disposal, after one discarded warm-up per arm. Native, guest and
+independent native-null arms used all six orders. The short-input null is
+1.88 percent below unity; the other nulls differ by at most 0.47 percent.
+The comparison records roughly 1.84 to 1.96 times native job cost; it does
+not establish sub-percent precision or isolate guest boundary overhead.
+The one-minute host load average fell from 3.36 to 2.42 during the run.
+
+All card gates for the selected test-only route now hold. The branch remains
+=51d5043d4=; rebasing onto current main =ea36da0ae= was a no-op, so its
+existing exact-tip workspace and feature checks remain valid. Live activation
+and its terminal checks remain deferred to C1115 by the supervisor's call.
+
+** Review 2026-11-12
+:PROPERTIES:
+:ID: org:01a1d3b0-d4d4-73b7-b016-9b1488f1c8ac
+:ADDED: [2026-11-12 Thu 23:55]
+:END:
+Verdict: fix first =d0dc13e55=; one medium defect. The follow-up commits
+=8660c7491=, =02304fbe2=, =ec6e94f04=, =334ac520b= and =51d5043d4= have
+no separate findings. Reviewed tip =51d5043d4= against main =ea36da0ae=.
+
+1. Medium: qualification bypasses fallible allocation.
+   [[file-rev:51d5043d4:src/ext/outline/decode.rs][decode.rs]], lines 229–239,
+   charges an output allowance but then calls
+   [[file-rev:51d5043d4:crates/pere-ext/src/outline/qualify.rs][the shared qualifier]],
+   whose lines 25, 37, 56–59 and 65–76 use infallible =concat=,
+   =to_owned=, =to_vec=, =String::with_capacity= and =collect=.
+   A valid packed answer reaching one of those allocations under allocator
+   refusal aborts the viewer instead of returning an outline error through
+   WorkerJob. A logical budget charge does not reserve physical memory or
+   make those allocations fallible. This misses the recorded packed-budget
+   requirement to reject allocation refusal and avoid implicit vector growth.
+   Extend the one qualifier with fallibly reserved output storage or a
+   fallible entry point, retaining a wrapper for built-ins; do not copy its
+   ancestry/elision logic into the adapter. Charge and reserve the complete
+   string and span capacities before filling them. Add a deterministic
+   reservation-refusal regression proving that failure returns through the
+   typed outline path without a successful publication.
+
+The first plan-review point is resolved. Guest traps pass through the real
+Symbols dispatch and WorkerJob into the existing OutlineWork consumer.
+Failure retains its previous complete publication; successful empty output
+replaces it. The shared-tree callback propagates failure without retrying
+or publishing empty output. No outline-failure default-to-empty conversion
+remains in the audited shared callers. Symbol links retain their text
+fallback; headless and target-selection callers propagate errors, and reload
+uses its existing error result. Built-in successful outline construction is
+unchanged apart from the shared qualifier's relocation.
+
+Duplication review finds one symbol dispatch, one JSON traversal with an
+emission boundary, one packed validation path and one bounded qualifier.
+Framing, reserved tags/bits, physical source lines, parent extents, UTF-8,
+metadata slots, aliases, spans and checked budget arithmetic are otherwise
+covered. Guest installation remains test-only; session activation and report
+draining stay on C1115. Default production dependencies are unchanged.
+
+The exact-tip workspace, default clippy, extension gate and explicit guest
+suite logs pass. The latter actually runs conformance/corpus parity, backend
+pinning, warm redraw at both widths and real trap retention. The fast receipt
+compares clean =ea36da0ae= and =334ac520b= arms with matching Rust 1.99.0
+fast profiles, CPU 17 and an interleaved A/A control; all six cases pass.
+The last commit changes documentation pins only. The approved complete-job
+comparison supports the recorded 1.84–1.96 guest/native ratio, with the
+short-input A/A deviation of 1.88 percent stated rather than hidden.
+No build, test, terminal session or measurement was started for this review;
+live guest terminal activation remains deferred by the supervisor's decision.
+
+** Fix round 1 plan
+:PROPERTIES:
+:ID: org:01a1d3b2-e16e-744c-848f-b1392eeeb3f3
+:ADDED: [2026-11-12 Thu 23:57]
+:END:
+The binding review grants the qualifier correction. Reuse search found one
+ancestry/elision owner in the shared qualifier, fallible decoder reservations
+in Budget, and the existing OutlineWork publication fixture. Extend those
+owners: calculate complete output capacities in the qualifier, request charged
+fallible storage before filling it, and keep built-in wrappers thin. Remove
+the decoder's estimated growth allowance. An instance-local reservation seam
+will force real try_reserve capacity refusal through GuestOutline, Symbols,
+WorkerJob and the existing outcome consumer, retaining the prior publication.
+
+** Fix round 1 result
+:PROPERTIES:
+:ID: org:01a1d3cd-25c9-73e7-9e57-985e590f7ed0
+:ADDED: [2026-11-13 Fri 00:26]
+:END:
+The allocation-refusal finding is fixed in =7934e4a77= (net +142 lines).
+The [[file-rev:7934e4a77:crates/pere-ext/src/outline/qualify.rs][shared qualifier]] owns all ancestry and elision decisions. Its fallible
+entry point calculates complete string and span capacities before asking for
+storage; the decoder charges those capacities, and the shared reservation
+helper uses try_reserve_exact for both outputs. Filling cannot grow either
+output implicitly. Elision writes directly into reserved output without a
+temporary prefix. Built-in callers retain a thin default-separator wrapper.
+
+The deterministic regression forces real string and span capacity-overflow
+refusals through an instance-local GuestOutline reservation hook. Both cases
+enter the guest, fail through Symbols and WorkerJob, and reach the existing
+OutlineWork consumer as an error. No successful publication occurs, and the
+previous PreparedOutline remains installed. Additional qualifier coverage
+checks complete reservation sizes, rejected undersized storage and exactly
+two cold allocations for names with semantic spans.
+
+Formatting, default clippy, make test-ext, the explicit source-built fixture
+suite and full workspace tests pass on exact tip =7934e4a77= with Rust 1.99.0.
+The fixture suite includes the new refusal regression as well as corpus
+parity, backend preservation, real trap retention and warm redraw. Rebase
+onto current main =ea36da0ae= is a no-op; the worktree is clean.
+
+The refreshed fast guard passes all six cases on CPU 17 with matching Rust
+1.99.0 fast profiles, comparing =ea36da0ae= with =7934e4a77=. Instruction
+ratios range from 0.999679 to 1.000183; the largest A/A deviation is 0.229
+percent. This is equivalence evidence. The earlier job-ratio result predates
+this correction; no additional wall-time comparison was run.
+
+** Re-review 2026-11-13
+:PROPERTIES:
+:ID: org:01a1d3ce-99e6-732c-a72f-6b14474bc47d
+:ADDED: [2026-11-13 Fri 00:28]
+:END:
+Verdict: land =7934e4a77=. The allocation-refusal finding is resolved;
+no remaining defects in the requested scope.
+
+The [[file-rev:7934e4a77:crates/pere-ext/src/outline/qualify.rs][shared qualifier]]
+contains the only ancestry and elision logic. Its fallible entry point
+calculates checked final byte and span counts, requests empty reserved
+storage once, and rejects undersized storage before filling. The built-in
+entry point is a thin default-separator wrapper. Elision writes directly
+into the final string, with no allocated temporary prefix or collecting
+vector that can grow implicitly.
+
+The decoder charges both complete capacities before the shared reservation
+helper calls try_reserve_exact. Other materialized strings and metadata
+retain their existing charged fallible reservations. Refusal propagates
+through the ordinary outline result rather than the built-in wrapper.
+
+The regression extends the existing guest and publication fixtures with an
+instance-local test hook. Separate string and span capacity-overflow cases
+exercise real reservation errors, prove a guest call occurred, and carry
+failure through Symbols and WorkerJob to the existing outcome consumer.
+Both assert no successful publication and pointer identity of the retained
+previous PreparedOutline. Qualifier tests also check exact requested sizes,
+undersized-storage rejection and allocation counts for default, nondefault
+and empty separators across root, retained-parent and elided-parent cases.
+
+The exact-tip guest log runs and passes the refusal regression; workspace,
+clippy and extension gate logs also pass. No build, test or measurement was
+rerun for this narrow source and evidence review. The reviewer worktree
+remains clean.
