@@ -582,11 +582,11 @@ impl FrameComposer {
         }
         let first = rect.y / 64;
         let last = (rect.bottom() - 1) / 64;
-        for word in first..=last {
-            let base = word * 64;
+        for (offset, bits) in self.dirty_rows[first..=last].iter_mut().enumerate() {
+            let base = (first + offset) * 64;
             let from = rect.y.saturating_sub(base);
             let to = (rect.bottom() - base).min(64);
-            self.dirty_rows[word] |= (u64::MAX << from) & (u64::MAX >> (64 - to));
+            *bits |= (u64::MAX << from) & (u64::MAX >> (64 - to));
         }
     }
 

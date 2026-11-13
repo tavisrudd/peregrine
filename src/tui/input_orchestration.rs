@@ -75,10 +75,7 @@ pub(super) fn wait_for_input(
     }
     // A coalesced wake is not a count of requests. Give a ready terminal
     // event its normal turn; otherwise admit another request next pass.
-    if controller_ready() && !poll(Duration::ZERO)? {
-        return Ok(false);
-    }
-    Ok(true)
+    Ok(!controller_ready() || poll(Duration::ZERO)?)
 }
 
 /// Owner bits name results but cannot gate collection. A publication with a

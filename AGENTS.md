@@ -314,7 +314,7 @@ scripts/guarded-cargo test --workspace      # default-members covers the leaf cr
 scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
 ```
 
-The tracked `rust-toolchain.toml` pins Rust 1.99.0 with rustfmt and clippy, so plain
+The tracked `rust-toolchain.toml` pins Rust 1.100.0 with rustfmt and clippy, so plain
 `cargo` and `scripts/guarded-cargo` select it in every worktree; set no
 `RUSTUP_TOOLCHAIN` override. The Nix package builds with the rustc of the flake's
 locked nixpkgs, which can differ; it is not a performance arm.
