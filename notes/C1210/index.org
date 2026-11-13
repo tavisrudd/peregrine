@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1210
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1206, 2026-11-12
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,98 @@
 :ID: org:01a1d319-c787-72eb-af66-0c1fb076defe
 :ADDED: [2026-11-12 Thu 21:10]
 :END:
+:CLOCK:
+CLOCK: [2026-11-12 Thu 22:58]--[2026-11-12 Thu 22:58] => 0:00
+CLOCK: [2026-11-12 Thu 22:59]--[2026-11-12 Thu 23:19] => 0:20
+CLOCK: [2026-11-12 Thu 23:19]--[2026-11-12 Thu 23:39] => 0:20
+CLOCK: [2026-11-12 Thu 23:39]--[2026-11-12 Thu 23:40] => 0:01
+CLOCK: [2026-11-12 Thu 23:40]--[2026-11-12 Thu 23:41] => 0:01
+CLOCK: [2026-11-12 Thu 23:41]--[2026-11-12 Thu 23:42] => 0:01
+CLOCK: [2026-11-12 Thu 23:42]--[2026-11-13 Fri 01:20] => 1:38
+CLOCK: [2026-11-13 Fri 01:30]--[2026-11-13 Fri 01:31] => 0:01
+CLOCK: [2026-11-13 Fri 01:32]--[2026-11-13 Fri 01:36] => 0:04
+CLOCK: [2026-11-13 Fri 01:37]--[2026-11-13 Fri 02:06] => 0:29
+CLOCK: [2026-11-13 Fri 02:07]--[2026-11-13 Fri 02:11] => 0:04
+CLOCK: [2026-11-13 Fri 02:11]--[2026-11-13 Fri 02:41] => 0:30
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-12 Thu 22:57]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+- Clock-in [2026-11-12 Thu 22:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d37b-ecc4-7fa0-bd9d-019646e100a4
+- Clock-out [2026-11-12 Thu 22:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d37b-ecc4-7fa0-bd9d-019646e100a4
+- Clock-in [2026-11-12 Thu 22:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d37b-ecc4-7fa0-bd9d-019646e100a4
+- Clock-out [2026-11-12 Thu 23:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d37b-ecc4-7fa0-bd9d-019646e100a4
+- Clock-in [2026-11-12 Thu 23:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d37b-ecc4-7fa0-bd9d-019646e100a4
+- Clock-out [2026-11-12 Thu 23:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d37b-ecc4-7fa0-bd9d-019646e100a4
+- Clock-in [2026-11-12 Thu 23:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d37b-ecc4-7fa0-bd9d-019646e100a4
+- Clock-out [2026-11-12 Thu 23:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d37b-ecc4-7fa0-bd9d-019646e100a4
+- Clock-in [2026-11-12 Thu 23:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d37b-ecc4-7fa0-bd9d-019646e100a4
+- Clock-out [2026-11-12 Thu 23:41]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d37b-ecc4-7fa0-bd9d-019646e100a4
+- Clock-in [2026-11-12 Thu 23:41]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d37b-ecc4-7fa0-bd9d-019646e100a4
+- Clock-out [2026-11-12 Thu 23:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d37b-ecc4-7fa0-bd9d-019646e100a4
+- Clock-in [2026-11-12 Thu 23:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d37b-ecc4-7fa0-bd9d-019646e100a4
+- Clock-out [2026-11-13 Fri 01:20]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d37b-ecc4-7fa0-bd9d-019646e100a4
+- Clock-in [2026-11-13 Fri 01:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d37b-ecc4-7fa0-bd9d-019646e100a4
+- Clock-out [2026-11-13 Fri 01:31]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d37b-ecc4-7fa0-bd9d-019646e100a4
+- Clock-in [2026-11-13 Fri 01:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d37b-ecc4-7fa0-bd9d-019646e100a4
+- Clock-out [2026-11-13 Fri 01:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d37b-ecc4-7fa0-bd9d-019646e100a4
+- Clock-in [2026-11-13 Fri 01:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d37b-ecc4-7fa0-bd9d-019646e100a4
+- Clock-out [2026-11-13 Fri 02:06]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d37b-ecc4-7fa0-bd9d-019646e100a4
+- Clock-in [2026-11-13 Fri 02:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d37b-ecc4-7fa0-bd9d-019646e100a4
+- Clock-out [2026-11-13 Fri 02:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d37b-ecc4-7fa0-bd9d-019646e100a4
+- Clock-in [2026-11-13 Fri 02:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d37b-ecc4-7fa0-bd9d-019646e100a4
+- Clock-out [2026-11-13 Fri 02:41]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d37b-ecc4-7fa0-bd9d-019646e100a4
+- Card state STARTED → DONE [2026-11-13 Fri 02:44]
+  Note: Landed on main at 767f33581; generator input on C1213
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
@@ -62,15 +152,459 @@ opening and refresh), their tests, =docs/context/render.org=,
 =docs/context/background-work.org=.
 
 Done when:
-- [ ] The facts build time for the largest realistic generated buffer is
+- [X] The facts build time for the largest realistic generated buffer is
   recorded.
-- [ ] Either generated buffers prepare their facts on a worker with no
+- [X] Either generated buffers prepare their facts on a worker with no
   loading state, or the card records why the cost does not justify it.
 
-* TODO Generated buffers build their source facts on the UI thread
+* DONE Generated buffers build their source facts on the UI thread
 :PROPERTIES:
 :ID: org:01a1d319-c787-72eb-af66-0c1c052e158d
 :ADDED: [2026-11-12 Thu 21:10]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-13 Fri 01:20] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d37b-ecc4-7fa0-bd9d-019646e100a4
+- State "TODO"       from "DONE" [2026-11-13 Fri 01:31] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d37b-ecc4-7fa0-bd9d-019646e100a4
+- State "DONE"       from "TODO" [2026-11-13 Fri 02:41] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d37b-ecc4-7fa0-bd9d-019646e100a4
+:END:
 
 Measure the cost, then move the build to a worker if it matters.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1d37c-b093-7145-8182-ba5f40b563af
+:ADDED: [2026-11-12 Thu 22:58]
+:END:
+Compare the actual generators and their retention limits to identify the
+largest realistic generated buffer and representative sizes. Measure only
+its structural facts build, using the existing preparation code and a
+bounded test-only probe if needed. Pin instruction counts to core 18; request
+a quiet-host GO before one wall-time measurement. Record the workload,
+results, limitations and recommendation here before any production change.
+
+The shared facts owner is =OutlineDocument::prepare_structure=, which calls
+=SourceFacts::build_with_context=; file-backed preparation already runs it on
+a worker. Generated opening and refresh both call =from_generated= in
+Navigation. Existing =OpenJob= and =WorkerJob= own asynchronous preparation
+and publication; retained preview admission and entry prefetch are separate
+lifecycles, not additional facts builders. If the measurement warrants work,
+extend the existing document preparation and Navigation publication path,
+keeping the prior complete view until adoption. Check cancellation, stale
+results, refresh point and folds through existing shared mechanisms; stop for
+a question if their clean reuse requires changes outside the allowed paths.
+
+** Measurement
+:PROPERTIES:
+:ID: org:01a1d38f-b8b9-7481-be55-8aa3a20c843b
+:ADDED: [2026-11-12 Thu 23:19]
+:END:
+On revision =ea36da0a=, a release test probe generated actual log and
+statistics projections, then called the same context-aware facts builder as
+=OutlineDocument::prepare_structure=. Three pinned core 18 instruction runs
+at 100 and 200 repetitions were differenced by their medians; the difference
+includes facts destruction, and excludes projection generation.
+
+| Workload                    |  Bytes | Lines | Instructions per build |
+|-----------------------------+--------+-------+------------------------|
+| 100 file-opening log items  |  13408 |   101 |                6620475 |
+| 1000 file-opening log items | 136709 |  1001 |               67117500 |
+| 4096 statistics samples     |   8631 |   120 |                 591820 |
+
+The log's 1000-entry ring is the largest of these ordinary generated views.
+Individual messages can be larger; this is a representative file-opening
+workload, not an upper bound. The statistics snapshot uses width 100 and its
+default 4096-sample retention. These counts alone do not establish elapsed
+time or end-to-end opening latency.
+
+A separate =perf stat= run counted user instructions and user cycles for 200
+builds on core 18. The totals include generator and test setup and facts
+destruction; dividing by 200 amortizes, but does not subtract, setup. The
+10,000-entry stress input repeats an actual 1000-entry log projection ten
+times with its literal spans. It exceeds the real log retention limit.
+
+| Log entries | Bytes   | Instructions/build | Cycles/build | At 2 GHz |
+|-------------+---------+--------------------+--------------+----------|
+|        1000 |  136709 |           67226895 |     19914023 |  9.96 ms |
+|       10000 | 1400370 |          693680692 |    213935721 | 106.97 ms |
+
+The time column divides counted cycles by the processor's 2 GHz Zen 5c
+base clock ([[https://www.amd.com/en/products/processors/laptop/ryzen/ai-300-series/amd-ryzen-ai-9-hx-370.html][AMD specifications]]). It is an order-of-magnitude estimate,
+not measured elapsed time: actual frequency, scheduling and other UI work
+change latency. The probe does not include full opening, rendering or
+projection generation. The larger case took about 10.7 times the cycles.
+
+Recommendation: move facts preparation to the existing worker path and
+retain the previous complete view until adoption. The realistic full log's
+estimated 9.96 ms consumes a substantial part of a 16 ms frame before the
+remaining opening and drawing work; larger messages can increase the cost.
+
+
+** Decision
+:PROPERTIES:
+:ID: org:01a1d3a2-1583-75c7-9c1d-47fe2b853f70
+:ADDED: [2026-11-12 Thu 23:39]
+:END:
+The supervisor directed generated facts preparation through the existing
+file-backed worker and Navigation publication path, with one preparation
+owner and no second job type. The prior complete view remains visible during
+opening and refresh; a newer request cancels the old =WorkerJob= by drop.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1d3a2-f26f-75ec-ac1a-ae5cc107c66e
+:ADDED: [2026-11-12 Thu 23:40]
+:END:
+May the allowed paths expand to the shared event-loop integration and its
+tests, particularly =src/tui.rs=, plus any shared open-result consumers
+needed by the existing publication path? The current event loop suppresses
+=refresh_generated= whenever =pending_source_open= is occupied. Reusing
+that slot for a refresh therefore prevents observing a newer generator
+version until the old result lands, so the requested supersession and
+cancellation cannot be enforced there. The same slot also applies ordinary
+open cancellation and completion effects. A separate refresh polling owner
+would duplicate that lifecycle and conflict with the one-owner decision.
+
+The supervisor granted =src/tui.rs= and its tests for narrow shared-open
+integration: generated cancellation, version checks and publication. A
+refresh-suppression policy change beyond generated buffers still requires
+a question.
+
+** Question on existing tests
+:PROPERTIES:
+:ID: org:01a1d3a3-b25b-72c6-aae5-5536ee8dc41d
+:ADDED: [2026-11-12 Thu 23:41]
+:END:
+May the allowed paths also include =src/tui/frame_state/tests.rs= and
+=src/tui/file_picker/tests.rs= for adapting their existing generated-buffer
+checks to await the shared open result? Those tests assert immediately
+after =open_generated= or =refresh_generated= that the new buffer and text
+are already installed. Asynchronous publication necessarily invalidates
+those assertions. The file-picker production file remains untouched.
+
+The supervisor granted minimal changes to =src/tui/frame_state/tests.rs=
+and =src/tui/file_picker/tests.rs= to await publication without weakening
+the existing assertions. The file-picker production code remains untouched.
+
+** Question on open request identity
+:PROPERTIES:
+:ID: org:01a1d3a4-5e05-75a9-b376-957007208c04
+:ADDED: [2026-11-12 Thu 23:42]
+:END:
+May the shared =OpenJob= in =src/tui/async_open.rs= gain typed request
+identity, with its tests, so Navigation can tell whether its pending
+generated request still owns the shared open slot? The slot is replaced and
+cancelled directly by several existing file and link paths. A separate
+Navigation flag can outlive that job and would let a generated refresh
+cancel an unrelated open. Encoding a marker in the user-facing target or
+landing note would misuse presentation data as an identity side channel.
+The proposed shared identity keeps the same =OpenJob= and =WorkerJob=;
+only generated requests use it to decide whether a newer version replaces
+the current job. Ordinary open suppression and cancellation stay unchanged.
+
+The supervisor granted typed request identity on the existing =OpenJob=
+in =src/tui/async_open.rs= and its tests. This keeps one job type and lets
+generated refreshes distinguish their current request from later file opens.
+
+** Outcome
+:PROPERTIES:
+:ID: org:01a1d3fe-3e21-7343-98f2-96f7d0db40c4
+:ADDED: [2026-11-13 Fri 01:20]
+:END:
+The preparation scope below is superseded by the worker-rendering fix in
+=767f33581=; its original validation remains historical evidence.
+
+[[file-rev:40ca9f3b7:src/tui/navigation.rs][Generated document preparation]] now runs through the shared open worker.
+Navigation admits the completed document only for the initiating window and
+resource. A newer generated revision drops the old job; an unrelated open
+keeps its own slot. Opening and refresh retain the prior complete view,
+including the held hosted-menu frame, until publication. Refresh carries the
+existing point, window start, folds and echo behavior.
+
+Worker-ownership and held-publication tests cover help, log and interaction
+statistics, superseding requests and unrelated opens. Hosted-menu return,
+workspace tests, formatting and workspace clippy pass. Real terminal checks
+at 100 and 54 columns opened and inspected screenshots of all three views;
+log and statistics refreshed in place. Help has a fixed session version, so
+its regeneration was checked by leaving and reopening it.
+
+The core 18 fast instruction guard passed all six cases against =bf07ca91f=.
+An earlier candidate showed a repeatable roughly 0.02% phone-width Org
+instruction increase; consolidating the hosted-help state check reduced the
+final comparison to about 0.004%, within the observed A/A variation. The guard
+compares steady motion, not generated-buffer opening latency.
+
+** Generator projection cost
+:PROPERTIES:
+:ID: org:01a1d426-d443-7271-8320-2074b9dbb90c
+:ADDED: [2026-11-13 Fri 02:04]
+:END:
+The remaining UI-thread generator call was measured separately in an
+optimized test build. The probe invokes each actual generator, with a
+1000-entry file-opening log, the default help keymap, and a synthetic help
+keymap with 10000 distinct extra bindings. The enlarged help is a stress
+case, not a typical configuration; its bindings share a command and appear
+in the real help projection. The log remains at its actual retention cap.
+
+| Generator workload     | Output bytes | Instructions | Cycles     | At 2 GHz |
+|------------------------+--------------+--------------+------------+----------|
+| 1000 log entries       |       210929 |     17130585 |    3845633 |  1.92 ms |
+| Default help           |        36840 |     25653890 |   12508041 |  6.25 ms |
+| Help, 10000 bindings   |       235240 |   9138839678 | 2254297730 | 1127 ms  |
+
+Three core 18 counter runs at each of two repetition counts were differenced
+by their medians, excluding fixture setup while including projection disposal.
+Cycles divided by the processor's nominal 2 GHz give an order-of-magnitude
+estimate, not wall time. The synthetic help workload exceeds the requested
+1 ms follow-up threshold by a wide margin. Generator input ownership remains
+outside this fix as directed by the supervisor.
+
+** Review 2026-11-13
+:PROPERTIES:
+:ID: org:01a1d407-7d4c-7042-89cd-7cbdce0c9833
+:ADDED: [2026-11-13 Fri 01:30]
+:END:
+Verdict: fix first =40ca9f3b7=; one performance finding.
+
+1. High: generated publication still performs full-buffer preparation on UI.
+   [[file-rev:40ca9f3b7:src/tui/navigation.rs][finish_generated]], lines 1769–1776,
+   constructs App::from_document_in after the worker returns only an
+   OutlineDocument. Refresh similarly calls App::with_literals in
+   apply_generated_view, lines 1323–1338. Both constructors build the outline
+   and synchronously reflow all rows; reflow supplies no row limit to
+   render_positioned. Thus opening or refreshing a large log still does
+   buffer-sized rendering and allocation on the UI thread. A temporary
+   ownership assertion in the actual render_rows path fails when the shared
+   generated-open fixture finishes publication: the render has no worker
+   permit. The existing worker assertion only proves entry to the facts
+   closure, not the ownership of the rest of preparation.
+   Reuse the existing file-backed prepared-document/view worker path and
+   publish its complete prepared result through OpenJob. Carry refresh state
+   into that preparation with the existing applicability checks, so UI
+   adoption does not reconstruct the whole App. Move the prefix/fold decision
+   off UI too; source.starts_with(app.source) currently scans the buffer on
+   refresh. The pre-submit generator.content(session) call also formats or
+   clones buffer-sized content synchronously, so the requested no-scaling
+   claim needs a worker-owned immutable generator input or retained prepared
+   content, not just a worker around from_generated. Extend ownership checks
+   to cover preparation through adoption and keep the current no-loading
+   behavior. Do not add a second generated job or rendering implementation.
+
+The facts constructor itself is correctly moved to the shared worker, and
+OpenJob remains the job owner. Its typed request identity prevents a pending
+refresh from replacing a later ordinary open. Refresh versions are checked
+before open-result collection, replacement drops the old WorkerJob, and the
+origin guard checks window/resource/preparation identity before success is
+installed. No stale publication defect was found in those paths.
+
+The changed existing tests add publication waits and retain their outcome
+assertions. Refresh still captures current point and window start at adoption,
+follows the tail when appropriate, retains prefix-compatible folds, and
+carries echo/window state through the existing reducer. Held-publication
+coverage keeps the previous complete document authoritative.
+
+The exact-tip debug binary was checked in private terminals at 100 and 54
+columns: help/log/statistics opened and returned, statistics refreshed, and
+a new logged echo refreshed the log in place. All screenshots were opened;
+they show complete content at both widths. Replayed synchronized output had
+no empty body across the observed transitions, including refresh. This is a
+functional observation, not an opening-latency measurement or proof for every
+possible interleaving. The private server, viewers, scratch and temporary
+ownership probe were removed; the reviewer worktree is clean.
+
+The final fast receipt uses clean bf07ca91f and 40ca9f3b7 arms, matching Rust
+1.99.0 fast profiles and CPU 18, with an interleaved A/A null. All six cases
+pass. As the card says, this checks steady motion, not the buffer-sized
+opening/adoption work above. No measurement was rerun.
+
+** Question on worker-owned generator input
+:PROPERTIES:
+:ID: org:01a1d408-c702-7795-ae7b-4d61e603978a
+:ADDED: [2026-11-13 Fri 01:31]
+:END:
+May this fix also change =src/mode.rs=, =src/tui/message_log.rs=,
+=src/tui/keymap.rs=, =src/tui/help.rs=, =src/tui/overlay.rs=,
+=src/tui/interaction_timing.rs= and =src/tui/frame_state.rs=, plus their
+tests and routed context docs? These owners are outside the four paths
+authorized for the fix round.
+
+=Generator::content= takes borrowed =SessionData=; it cannot move that
+borrow into a =WorkerJob=. The log owns a mutable =VecDeque= of non-clone
+entries, so a worker needs an immutable retained snapshot maintained by the
+log owner without a buffer-sized UI copy. Help borrows the keymap and a
+non-Send hosted overlay; their owners need to expose immutable, worker-owned
+help inputs. The statistics tracker owns a snapshot whose =Projection= clone
+copies its text and appearance; retaining the accepted snapshot by =Arc=
+would let the frame lend a cheap owned reference. The mode capability must
+carry these inputs generically so Navigation does not branch on buffer kind.
+
+The proposed shared owner remains =OpenJob= and the existing document/view
+preparation path. No production changes have been made in this fix round.
+
+The supervisor split the work: this card moves view preparation, rendering,
+refresh-state carry and the prefix/fold decision to the existing worker.
+=generator.content(session)= remains on UI while its input owners are held by
+C1113. Measure that generation separately for 1000 and 10000 log entries
+and for help; report if the 10000-entry estimate exceeds about 1 ms. The
+ownership assertion covers preparation through adoption, excluding generation.
+
+** Question on shared peer preparation
+:PROPERTIES:
+:ID: org:01a1d40c-aa5f-77ae-acf9-15452d50b4fa
+:ADDED: [2026-11-13 Fri 01:36]
+:END:
+May =src/tui/navigation/reload.rs= and its tests be added to the fix scope
+so generated refresh can reuse the existing file-backed replacement and
+peer-window preparation? Its =CapturedWindow=, =WindowReloadState=, shared
+mapping, applicability checks and worker preparation are private to that
+module. The current generated refresh calls =rebind_attached_windows=, which
+can call =build_window_view= and render an attached peer on UI. Preparing
+only the selected window would leave the review finding for split windows;
+copying the peer transaction into Navigation would create a second owner.
+
+The requested 10000-entry log generation measurement also needs a workload
+choice: the real =MessageLog= ring retains at most 1000 entries, and its
+owner is held by C1113. May the 10000-entry figure be an explicitly labeled
+sum of ten 1000-entry calls to the actual generator? It measures ten batches,
+not a single 10000-entry buffer. A literal 10000-entry log fixture requires
+a temporary test-only capacity or constructor in =src/tui/message_log.rs=.
+
+The supervisor granted =src/tui/navigation/reload.rs= and its tests for
+reusing the shared peer replacement path. The log measurement uses the real
+1000-entry cap. The 10000 scaling point uses a real generator capable of
+reaching it, such as long-session statistics or help, not stitched batches.
+
+** Question on obsolete refresh tests
+:PROPERTIES:
+:ID: org:01a1d428-ad1b-7081-9b39-a60ce24d504a
+:ADDED: [2026-11-13 Fri 02:06]
+:END:
+The old synchronous =refresh_generated_view= is called directly by tests in
+=src/tui/message_log/tests.rs= and =src/tui/tests/companion.rs=. After the
+worker change, retaining it for those tests leaves a second, test-only copy
+of the refresh behavior and does not test the production path. Removing it
+also leaves =App::with_literals= used only by tests, which fails the required
+production clippy check unless its definition in =src/tui/document_view.rs=
+is made test-only or its remaining callers are migrated.
+
+May this fix migrate those existing tests to the shared generated open and
+refresh path, preserving their assertions, and make the now test-only
+constructor test-only in =src/tui/document_view.rs=? The message-log owner is
+held by C1113; its test file would need coordination or the supervisor's
+explicit grant. No production message-log code needs to change. The current
+implementation and counter results are retained uncommitted pending the answer.
+
+The supervisor granted migrating those test callers through the shared
+worker-backed generated open and refresh path, preserving the assertions,
+and marking =App::with_literals= test-only. Only the message-log tests, not
+the production message-log owner, are in the added scope.
+
+** Question on shared tree and window restoration
+:PROPERTIES:
+:ID: org:01a1d42c-f230-757f-9e99-2b5b7298e69a
+:ADDED: [2026-11-13 Fri 02:11]
+:END:
+The migrated assertions exposed a design gap in the shared replacement path.
+=src/tui/document_view/reload.rs= captures and restores the selected tree row,
+but conflates the independently previewed row with that selection. Its node
+map also drops an unmatched selection where the existing window rebuild falls
+back to the old source offset. It does not retain all window display settings
+covered by the existing refresh test. The worker-backed log tail, folds,
+highlight and search-deferral test passes; the settings and three tree
+identity tests fail with their original assertions.
+
+May the fix extend =src/tui/document_view/reload.rs= and
+=src/tui/document_view/projection.rs=, with their tests, to share the existing
+tree selection and preview matching and restore the captured window settings
+on the worker? If the shared layout record needs the preview identity, this
+also needs =src/tui/state_transfer.rs= and its tests. These are the existing
+restoration owners; copying their matching or adding a generated-only tree
+restoration would violate the one-implementation rule. The migrated tests and
+other changes remain uncommitted pending the supervisor's decision.
+
+The supervisor granted the shared document reload and projection owners,
+plus the shared layout record if needed, and their tests. Both file-backed
+reloads and generated refreshes must use the same restoration. Add a
+file-backed regression for each gap and record the visible reload changes.
+
+File-backed reloads now preserve separate selected and previewed tree rows
+through unique identity mapping, use the old source offset when either identity
+is ambiguous or missing, and retain window companion and picker display
+settings. Background updates retain the recenter cycle; an explicit reload
+continues to restart that cycle as an interactive command. A change to the
+captured settings or preview while a reload is pending invalidates its result. These behaviors use the same restoration
+as generated refreshes and are covered through file-backed reload tests.
+
+A temporary assertion in the actual row renderer required a worker permit
+while the held-publication fixture opened and refreshed help, log and
+interaction statistics; it passed. The permanent test also checks that
+adoption installs the worker's rendered rows for the primary and peer views.
+
+** Fix outcome
+:PROPERTIES:
+:ID: org:01a1d448-bb15-76af-a0ea-45c778f33eaa
+:ADDED: [2026-11-13 Fri 02:41]
+:END:
+[[file-rev:767f33581:src/tui/navigation.rs][Generated opens and refreshes]] publish complete worker-prepared views through
+the existing open job. The shared replacement worker carries point, viewport,
+fold and window state, makes the prefix decision, and prepares attached peer
+views. A stale capture is rejected and the previous complete content remains
+visible until a current replacement is ready. Generator content still runs on
+the UI thread by the supervisor's split decision; its measured cost above
+exceeds the follow-up threshold for the synthetic 10000-binding help case.
+
+The full workspace tests, formatting and workspace clippy passed on the
+rebased tip. The core 18 fast instruction guard passed against =40ae79237=;
+it measures steady motion rather than generated-buffer opening latency. A
+private terminal at 100 and 54 columns opened and reopened help, refreshed
+the log after a new entry, and refreshed the statistics snapshot. All six
+screenshots were opened and showed complete content. Worker ownership was
+checked at the renderer and through installation, including attached peers.
+
+** Re-review 2026-11-13
+:PROPERTIES:
+:ID: org:01a1d44b-4597-726c-a5d1-952eb0b2c6eb
+:ADDED: [2026-11-13 Fri 02:44]
+:END:
+Verdict: land =767f33581=. The prior finding is resolved within the
+supervisor's revised scope. No new blocking findings.
+
+[[file-rev:767f33581:src/tui/navigation.rs][Generated publication]] now receives the worker's complete rendered App.
+Opening adopts it directly; a changed terminal size resubmits preparation
+through OpenJob rather than reconstructing on UI. Refresh uses the
+[[file-rev:767f33581:src/tui/navigation/reload.rs][shared document replacement worker]], including attached peer views and
+the prefix/fold decision. Adoption checks the captured state, installs the
+prepared views, and carries settings without constructing or reflowing an
+App. A changed point rejects the old result and allows a fresh request.
+The synchronous refresh implementation is deleted.
+
+The ownership coverage distinguishes preparation from adoption: worker
+entry assertions cover generated preparation, the reported temporary row
+renderer assertion covers actual rendering, and the permanent publication
+helper checks that the primary and peer rendered-row Arcs survive adoption
+unchanged. Held-publication coverage retains the previous complete view.
+The migrated log and companion tests use that production transaction and
+retain their original tail, fold, point, highlight, search-deferral, window
+setting and tree-identity assertions.
+
+[[file-rev:767f33581:src/tui/document_view/reload.rs][Shared restoration]] retains selected and previewed tree rows separately,
+then reuses the existing checked window-state transfer and identity matcher
+in [[file-rev:767f33581:src/tui/document_view/projection.rs][projection restoration]]. It preserves unmatched-node offset fallback and
+captures the existing window-setting policies rather than copying their
+assignment logic. The local reload capture carries preview identity; no
+state_transfer.rs change was needed. File-backed regressions cover distinct
+selection/preview, unmatched identity, window settings, changed pending
+captures, and background recenter preservation. The card records the visible
+reload changes and the explicit-reload recenter reset.
+
+Generator content remains on UI by the supervisor's split decision, with
+its follow-up on C1213; this is not a claim that all buffer-sized work has
+left UI. The recorded large-help generation cost makes that limitation
+material. This narrow re-review inspected the implementation and regression
+assertions, and the diff passes whitespace checking. It did not rerun the
+reported workspace checks, terminal checks, ownership probe or measurements.

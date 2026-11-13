@@ -1,0 +1,63 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1214
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1210 measurement, 2026-11-13
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+:ID: org:01a1d449-3764-70c1-90b8-0f27cccf6a2d
+:ADDED: [2026-11-13 Fri 02:42]
+:END:
+#+title: C1214 — Help generation grows quadratically with the number of bindings
+#+date: 2026-11-13
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1d449-3764-70c1-90b8-0f26b1e2fd18
+:ADDED: [2026-11-13 Fri 02:42]
+:END:
+
+Global: the =*help*= buffer, generated from the keymap. C1210 measured its
+generator with pinned instruction counts: the default keymap costs about
+25.7 million instructions for 36,840 output bytes, while a synthetic keymap
+with 10,000 extra bindings costs about 9.1 billion instructions for 235,240
+bytes, roughly 360 times the work for 6 times the output. That points to a
+step that grows with the square of the number of bindings (for example a
+lookup or deduplication scan per binding over all bindings).
+
+Why it matters: extension commands (C1115) and user bindings will grow the
+keymap; help that slows quadratically turns into seconds of blocked work.
+
+Target: help generation scales roughly linearly with the bindings it lists.
+Profile once (callgrind on a non-native build with the 10,000-binding
+fixture), name the step that grows, and fix it in its owner.
+
+Reuse: C1210's generator measurement probe and its synthetic keymap.
+
+Origin: C1210 measurement, 2026-11-13.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1d449-3764-70c1-90b8-0f257f2c4505
+:ADDED: [2026-11-13 Fri 02:42]
+:END:
+
+Allowed paths: =src/tui/help.rs=, =src/tui/keymap.rs= (only the step the
+profile names), their tests, =docs/context/navigation-and-pickers.org=.
+
+Done when:
+- [ ] The growing step is named with its profile under the task.
+- [ ] Instructions for the 10,000-binding case fall to within a small multiple
+  of the default help's cost per output byte; default help output unchanged
+  byte for byte.
+
+* TODO Help generation grows quadratically with the number of bindings
+:PROPERTIES:
+:ID: org:01a1d449-3764-70c1-90b8-0f245b20a377
+:ADDED: [2026-11-13 Fri 02:42]
+:END:
+
+Find and remove the quadratic step in help generation.

@@ -1,0 +1,78 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1213
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1210, 2026-11-13
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+:ID: org:01a1d449-370a-7690-9f51-885cc4894c40
+:ADDED: [2026-11-13 Fri 02:42]
+:DEPENDS_ON: C1113 C1210
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1113 C1210 [2026-11-13 Fri 02:42]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+:END:
+#+title: C1213 — Generator input for generated buffers runs on a worker
+#+date: 2026-11-13
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1d449-370a-7690-9f51-885b0c85450f
+:ADDED: [2026-11-13 Fri 02:42]
+:END:
+
+Global: generated buffers (=*help*=, =*log*=, =*interaction-stats*=). C1210
+moved their facts, view preparation and refresh decisions to a worker, but
+each generator still formats its text on the UI thread
+(=generator.content(session)=) from live session state before the job is
+submitted. Measured with pinned cycle counts at a nominal 2 GHz, the default
+=*help*= costs about 6.3 ms and a full 1000-entry =*log*= about 1.9 ms on the
+UI thread, per open or refresh.
+
+Why it matters: a third of a frame for every =*help*= open is input latency
+the user feels, against the rule that the UI thread does no work that scales
+with content (=performance.org=).
+
+Target: each generator receives an immutable snapshot of its input (the
+keymap bindings, the message log entries, the statistics), taken cheaply on
+the UI thread, and formats its text on the worker that already prepares the
+buffer. No loading state: the window keeps its last complete content.
+
+Reuse: C1210's worker preparation and publication path through =OpenJob=;
+the existing immutable snapshot types where a generator's owner has one.
+
+Origin: C1210's generator measurement, 2026-11-13; deferred because the
+generator owners (=src/tui/message_log.rs=, =src/tui/frame_state.rs=) were
+held by C1113.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1d449-370a-7690-9f51-885aabdfed1a
+:ADDED: [2026-11-13 Fri 02:42]
+:END:
+
+Allowed paths: the generator owners (=src/mode.rs= generated modes,
+=src/tui/message_log.rs=, =src/tui/keymap.rs=, =src/tui/help.rs=,
+=src/tui/overlay.rs=, =src/tui/interaction_timing.rs=,
+=src/tui/frame_state.rs=), =src/tui/navigation.rs= generated opening, their
+tests, the routed context docs.
+
+Done when:
+- [ ] Opening and refreshing each generated buffer runs no formatting on the
+  UI thread (an ownership assertion through the real path).
+- [ ] The UI-thread cost of opening the default =*help*= is recorded before
+  and after.
+- [ ] No loading state; terminal check at 100 and 54 columns.
+
+* TODO Generator input for generated buffers runs on a worker
+:PROPERTIES:
+:ID: org:01a1d449-370a-7690-9f51-885963fdf498
+:ADDED: [2026-11-13 Fri 02:42]
+:END:
+
+Snapshot each generator's input and format it on the worker.

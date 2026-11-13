@@ -1017,6 +1017,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-13 Fri 00:53] [[file:../C1207/index.org][C1207]] — Landed on main at 37ae6b79b
 - [2026-11-13 Fri 01:35] [[file:../C1203/index.org][C1203]] — Landed 0a30e56d8; bootstrap fallbacks on C1211
 - [2026-11-13 Fri 02:06] [[file:../C1084/index.org][C1084]] — Code already met the target after C1046; regression added in 1f6ace06c
+- [2026-11-13 Fri 02:44] [[file:../C1210/index.org][C1210]] — Landed on main at 767f33581; generator input on C1213
 * meta
 :PROPERTIES:
 :LANE:     peregrine
