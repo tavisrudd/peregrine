@@ -370,6 +370,11 @@ cancellation boundary is an admission handshake on the job's thread.
   removal routine instead of adding a second remover.
 - =ext::prepare= runs the pass after its compiles; the =evicted= marker
   keeps it to once a day and is written only by a completed pass.
+- Two repository-wide source guards scan =crates/*/src/=: the file-type
+  guard is satisfied by naming the cache's file endings once as constants
+  (=Entry::in_dir=), and the UI-channel guard
+  (=src/tui/tests/bootstrap.rs=) gets a commented allowlist entry for the
+  pool's coordinator channels, which never reach the UI.
 - Context doc: =docs/context/extensions.org= gains "Compile pool" and
   "Eviction" sections (pool size, eviction rule, when it runs).
 
@@ -406,7 +411,9 @@ Limits and open points:
   always keep their entry.
 - The size budget is C1208; a user setting for the thread count waits for
   the extension config (C1111).
-- No timing was measured on this branch; the C1132 figures in the context
-  doc are the spike's. The default-build instruction guard covers only code
-  outside the =ext= feature, where this card changes two small functions in
-  the worker pool.
+- No compile timing was measured on this branch; the C1132 figures in the
+  context doc are the spike's. The default-build instruction guard
+  (=scripts/bench_fast.py=, main against this branch) passed on every
+  motion workload, all ratios within 0.03 percent of one with an A/A null of
+  the same size; it covers only the default build, where this card adds two
+  =ext=-gated functions to the worker pool, and none of the =ext= code.

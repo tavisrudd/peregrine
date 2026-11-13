@@ -242,7 +242,8 @@ use this primitive. Worker
 requests and disk output are not UI results; a production-source guard scans
 all Rust sources under =src/= and =crates/*/src/=. Its commented allowlist
 permits non-UI requests, worker-only RPC/pipe replies, the dump's worker-only
-acknowledgement, collector trace transport and the shared primitive itself;
+acknowledgement, collector trace transport, the extension compile pool's
+coordinator channels and the shared primitive itself;
 other bare constructors and sends
 are rejected.
 

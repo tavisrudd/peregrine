@@ -18,7 +18,9 @@ use std::io::ErrorKind;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
-use super::{valid_content_hash, ArtifactCache};
+use super::{
+    valid_content_hash, ArtifactCache, Entry, ARTIFACT_SUFFIX, SUM_SUFFIX, TEMPORARY_SUFFIX,
+};
 use crate::settings::Settings;
 
 /// The marker whose mtime records the end of the last completed pass.
@@ -164,32 +166,37 @@ fn sweep(
             continue;
         };
         let path = item.path();
-        if let Some(hash) = name
-            .strip_suffix(".cwasm")
-            .filter(|h| valid_content_hash(h))
-        {
+        if let Some(hash) = content_of(name, ARTIFACT_SUFFIX) {
             let unused = item
                 .metadata()
                 .and_then(|m| m.modified())
                 .map(|used| now.duration_since(used).unwrap_or_default());
             if unused.is_ok_and(|unused| unused >= limit) && fs::remove_file(&path).is_ok() {
                 // Its pair goes with it; no store can run meanwhile.
-                let _ = fs::remove_file(dir.join(format!("{hash}.sum")));
+                let _ = fs::remove_file(Entry::in_dir(dir, hash).sum);
                 entries += 1;
             }
-        } else if let Some(hash) = name.strip_suffix(".sum").filter(|h| valid_content_hash(h)) {
-            let orphan = fs::symlink_metadata(dir.join(format!("{hash}.cwasm")))
+        } else if let Some(hash) = content_of(name, SUM_SUFFIX) {
+            let orphan = fs::symlink_metadata(Entry::in_dir(dir, hash).artifact)
                 .is_err_and(|e| e.kind() == ErrorKind::NotFound);
             if orphan && fs::remove_file(&path).is_ok() {
                 leftovers += 1;
             }
-        } else if name.starts_with('.') && name.ends_with(".tmp") && fs::remove_file(&path).is_ok()
+        } else if name.starts_with('.')
+            && name.ends_with(TEMPORARY_SUFFIX)
+            && fs::remove_file(&path).is_ok()
         {
             // A store's temporary file: with no store running, a crash's.
             leftovers += 1;
         }
     }
     Some((entries, leftovers))
+}
+
+/// The content hash a cache file name `name` carries before `suffix`.
+fn content_of<'a>(name: &'a str, suffix: &str) -> Option<&'a str> {
+    name.strip_suffix(suffix)
+        .filter(|hash| valid_content_hash(hash))
 }
 
 #[cfg(test)]

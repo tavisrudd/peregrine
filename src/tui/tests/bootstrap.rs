@@ -371,6 +371,16 @@ fn ui_channel_violations(path: &str, source: &str) -> Vec<String> {
                 ("src/frontend/transport.rs", "send", "send:self.outgoing")
                 | ("src/frontend/transport.rs", "disconnect" | "message", "send:pending")
                 | ("src/xref/lsp.rs", "read_messages", "send:waiting") => true,
+                // The extension compile pool's coordinator and its tasks talk
+                // over two private channels (admission requests and results,
+                // and each task's admission reply); all of it stays on the
+                // worker job that owns the preparation, never the UI.
+                ("crates/pere-ext/src/pool.rs", "run_each", "channel") => {
+                    let count = constructors.entry(function.clone()).or_default();
+                    *count += 1;
+                    *count <= 2
+                }
+                ("crates/pere-ext/src/pool.rs", "run_each", "send:sender" | "send:reply") => true,
                 // These are methods writing protocol messages, not channel sends.
                 ("src/frontend/transport.rs", "error" | "reply" | "request_operation", "send:self")
                 | ("src/xref/lsp.rs", "notify" | "request", "send:self") => true,

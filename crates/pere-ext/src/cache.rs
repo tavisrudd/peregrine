@@ -45,6 +45,22 @@ pub struct Entry {
     pub sum: PathBuf,
 }
 
+/// The name endings of an entry's artifact and checksum files, and of a
+/// store's temporary files (which also start with a dot).
+pub(crate) const ARTIFACT_SUFFIX: &str = ".cwasm";
+pub(crate) const SUM_SUFFIX: &str = ".sum";
+pub(crate) const TEMPORARY_SUFFIX: &str = ".tmp";
+
+impl Entry {
+    /// The entry for content hash `content` in engine directory `dir`.
+    pub(crate) fn in_dir(dir: &Path, content: &str) -> Self {
+        Self {
+            artifact: dir.join(format!("{content}{ARTIFACT_SUFFIX}")),
+            sum: dir.join(format!("{content}{SUM_SUFFIX}")),
+        }
+    }
+}
+
 /// Why a lookup did not produce a loaded artifact. Each is recompiled.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Miss {
@@ -179,11 +195,10 @@ impl ArtifactCache {
         if !valid_content_hash(content) {
             return Err(format!("not a SHA-256 content hash: {content:?}"));
         }
-        let dir = self.root.join(Self::engine_dir_name(settings));
-        Ok(Entry {
-            artifact: dir.join(format!("{content}.cwasm")),
-            sum: dir.join(format!("{content}.sum")),
-        })
+        Ok(Entry::in_dir(
+            &self.root.join(Self::engine_dir_name(settings)),
+            content,
+        ))
     }
 
     /// Read the artifact once and check it against its `.sum`. A missing
@@ -298,7 +313,7 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
         .and_then(OsStr::to_str)
         .ok_or_else(|| format!("{}: no file name", path.display()))?;
     let temporary = path.with_file_name(format!(
-        ".{name}.{}.{}.tmp",
+        ".{name}.{}.{}{TEMPORARY_SUFFIX}",
         std::process::id(),
         NEXT_TEMPORARY.fetch_add(1, Ordering::Relaxed)
     ));
