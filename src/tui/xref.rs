@@ -65,6 +65,8 @@ pub(super) enum Action {
 enum Request {
     Symbols {
         mode: &'static MajorMode,
+        /// The session catalog, captured when the UI starts the search.
+        catalog: Arc<crate::mode::Catalog>,
         search: Search,
         origin_line: usize,
         source: Option<Arc<ResourceBytes>>,
@@ -205,7 +207,12 @@ fn inferred_identifier(mode: &'static MajorMode, line: &str, column: Option<usiz
 impl XrefPicker {
     /// The picker for the symbol at point in `view`, the window's buffer
     /// `origin_key`, with its search started.
-    pub(super) fn new(view: &SourceView, origin_key: BufferKey, search: Search) -> Self {
+    pub(super) fn new(
+        view: &SourceView,
+        origin_key: BufferKey,
+        search: Search,
+        catalog: Arc<crate::mode::Catalog>,
+    ) -> Self {
         // Only in-memory work here: this runs on the UI thread.
         let context = view.xref_context();
         let origin = context.path;
@@ -220,6 +227,7 @@ impl XrefPicker {
             resolved: false,
             request: Request::Symbols {
                 mode,
+                catalog,
                 search,
                 origin_line: context.line,
                 source: Some(context.source),
@@ -329,6 +337,7 @@ impl XrefPicker {
             move |permit| match request {
                 Request::Symbols {
                     mode,
+                    catalog,
                     search,
                     origin_line,
                     source,
@@ -349,6 +358,7 @@ impl XrefPicker {
                         origin,
                         origin_line,
                         mode,
+                        catalog,
                         root,
                         source,
                         point,

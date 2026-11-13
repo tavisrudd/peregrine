@@ -1695,8 +1695,14 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   arbitrary Ex commands and regex execution are not part of the contract.
 - =core/xref-dumb-jump= (=src/xref/dumb_jump.rs=) owns project search.
   Static mode data supplies a =TagsGrammar= and the mode's grammar (=MajorMode::grammar=).
-  Ripgrep streams NUL-delimited candidate paths from a literal name prefilter;
-  each candidate is read as one coherent bounded snapshot and confirmed by
+  Ripgrep streams NUL-delimited candidate paths from a literal name prefilter
+  under =Catalog::file_globs=, a conservative discovery filter over the
+  extension and file-name rules of the query's search family. The query
+  carries the session catalog, captured when the UI starts the search; a
+  candidate or hit counts only when that catalog selects a mode of the family,
+  which also supplies the candidate's grammar. Whole-path rules name virtual
+  buffers and get no glob.
+  Each candidate is read as one coherent bounded snapshot and confirmed by
   =src/xref/tags.rs=. That shared query traversal also supplies declaration
   facts to =src/source_outline/tags.rs=; no UI, worker lifecycle or query engine
   is duplicated per language. Queries compile once per static descriptor;

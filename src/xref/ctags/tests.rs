@@ -5,6 +5,7 @@ use std::path::Path;
 
 fn query(root: &Path, name: &str) -> XrefQuery {
     XrefQuery {
+        catalog: Default::default(),
         identifier: name.to_owned(),
         origin: root.join("caller.txt"),
         origin_line: 1,

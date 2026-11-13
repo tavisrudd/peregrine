@@ -2414,7 +2414,8 @@ fn git_show_location_with_name<'a>(
     Some((path.parent()?.parent()?.parent()?, sha))
 }
 
-/// [`Catalog::file_globs`] over the built-in rules.
+/// [`Catalog::file_globs`] over the built-in rules, for tests.
+#[cfg(test)]
 pub(crate) fn file_globs(mode: &'static MajorMode) -> Vec<String> {
     Catalog::BUILTIN.file_globs(mode)
 }
@@ -2434,7 +2435,8 @@ pub(crate) fn builtin_listing_icon(path: &Path, directory: bool) -> Icon {
 }
 
 /// The major mode a buffer visiting `path` starts in.
-/// Reads only the built-in catalog; C1207 removes the remaining callers.
+/// Reads only the built-in catalog, for tests.
+#[cfg(test)]
 pub(crate) fn builtin_mode_for(path: &Path) -> &'static MajorMode {
     Catalog::BUILTIN.mode_for(path)
 }
@@ -2540,6 +2542,17 @@ impl Catalog {
     /// searches that stay within one file type; see [`Self::discovery_globs`].
     pub(crate) fn file_globs(&self, mode: &'static MajorMode) -> Vec<String> {
         self.discovery_globs(|rule| rule.xref_family() == mode.xref_family())
+    }
+
+    /// The mode this catalog selects for `path` when it is in `mode`'s search
+    /// family: the final authority behind [`Self::file_globs`].
+    pub(crate) fn in_search_family(
+        &self,
+        path: &Path,
+        mode: &'static MajorMode,
+    ) -> Option<&'static MajorMode> {
+        let selected = self.mode_for(path);
+        (selected.xref_family() == mode.xref_family()).then_some(selected)
     }
 
     /// Globs for the files whose text is Org as written, such as `*.org`,

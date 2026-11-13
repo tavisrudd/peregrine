@@ -4509,7 +4509,12 @@ fn start_xref_search(runtime: &mut frame_state::SessionRuntime, command: ViewCom
         } else {
             crate::xref::Search::Definitions
         };
-        let picker = XrefPicker::new(view, runtime.navigation.key(), search);
+        let picker = XrefPicker::new(
+            view,
+            runtime.navigation.key(),
+            search,
+            runtime.navigation.registry.modes.clone(),
+        );
         // Nothing shows until the search ends; only a choice opens the picker.
         if picker.waiting() {
             runtime.frame.input.xref_pending = Some(picker);

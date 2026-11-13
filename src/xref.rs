@@ -39,6 +39,8 @@ pub(crate) struct XrefQuery {
     pub(crate) origin_line: usize,
     /// The origin buffer's major mode.
     pub(crate) mode: &'static MajorMode,
+    /// The session catalog that selects each candidate file's mode.
+    pub(crate) catalog: Arc<crate::mode::Catalog>,
     /// The project the search covers.
     pub(crate) root: PathBuf,
     /// The origin buffer's text, for backends that read it.

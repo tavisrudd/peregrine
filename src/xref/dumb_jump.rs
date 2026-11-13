@@ -269,7 +269,7 @@ fn search_tags(permit: &WorkerPermit, query: &XrefQuery) -> Result<Vec<Location>
         "--case-sensitive",
         "--max-filesize=2M",
     ]);
-    search_globs(&mut command, query.mode);
+    search_globs(&mut command, query);
     command.arg("--").arg(&query.identifier).arg(&query.root);
     let mut pending = Vec::new();
     let mut found = Vec::new();
@@ -293,10 +293,14 @@ fn search_tags(permit: &WorkerPermit, query: &XrefQuery) -> Result<Vec<Location>
                     failure = Some(error);
                     return false;
                 }
-                // The loader selects each candidate's grammar, including derived
-                // modes in one search family such as TypeScript and TSX.
-                let candidate_mode = crate::mode::builtin_mode_for(&path);
-                let Some((grammar, language)) = candidate_mode.tags() else {
+                // The session catalog selects each candidate's grammar, including
+                // derived modes in one search family such as TypeScript and TSX;
+                // a file it gives another family is not a candidate.
+                let Some((grammar, language)) = query
+                    .catalog
+                    .in_search_family(&path, query.mode)
+                    .and_then(|mode| mode.tags())
+                else {
                     continue;
                 };
                 match super::project_tags::read(&path, grammar, &language, permit) {
@@ -366,9 +370,13 @@ fn search_tags(permit: &WorkerPermit, query: &XrefQuery) -> Result<Vec<Location>
     Ok(locations)
 }
 
-fn search_globs(command: &mut Command, mode: &'static MajorMode) {
+/// Discovery globs only narrow the search; hits and candidates are kept
+/// only when the session catalog selects a mode of the query's family.
+fn search_globs(command: &mut Command, query: &XrefQuery) {
     command.args(
-        crate::mode::file_globs(mode)
+        query
+            .catalog
+            .file_globs(query.mode)
             .iter()
             .map(|glob| format!("--glob={glob}")),
     );
@@ -450,7 +458,7 @@ fn run_search<T>(
         "--max-columns-preview",
         "--max-filesize=2M",
     ]);
-    search_globs(&mut command, mode);
+    search_globs(&mut command, query);
     command.arg("--").arg(pattern).arg(root);
     let mut hits = Vec::new();
     let mut seen = HashSet::new();
@@ -462,7 +470,14 @@ fn run_search<T>(
             let mut start = 0;
             while let Some(end) = pending[start..].iter().position(|byte| *byte == b'\n') {
                 let line = String::from_utf8_lossy(&pending[start..start + end]);
-                if let Some(hit) = hit_from_json(&line, root, &query.identifier, mode) {
+                if let Some(hit) =
+                    hit_from_json(&line, root, &query.identifier, mode).filter(|hit| {
+                        query
+                            .catalog
+                            .in_search_family(&hit.location.path, mode)
+                            .is_some()
+                    })
+                {
                     if seen.insert((hit.location.path.clone(), hit.location.line)) {
                         hits.extend(confirm(hit));
                     }
