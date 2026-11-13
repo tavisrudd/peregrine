@@ -149,14 +149,7 @@ fn spawn_call(
 }
 
 fn wait<T>(job: &WorkerJob<T>) -> T {
-    let due = Instant::now() + PATIENCE;
-    loop {
-        if let Some(result) = job.poll() {
-            return result.unwrap();
-        }
-        assert!(Instant::now() < due, "the call never ended");
-        std::thread::sleep(Duration::from_millis(1));
-    }
+    crate::test_fixtures::poll_until_within(|| job.poll(), "the call", PATIENCE).unwrap()
 }
 
 fn call(
@@ -171,12 +164,10 @@ fn kind(result: Result<Option<u32>, GuestError>) -> ErrorKind {
     result.unwrap_err().kind
 }
 
-fn wait_until(what: &str, condition: impl Fn() -> bool) {
-    let due = Instant::now() + PATIENCE;
-    while !condition() {
-        assert!(Instant::now() < due, "never: {what}");
-        std::thread::sleep(Duration::from_micros(200));
-    }
+/// Wait for `condition`, failing after [`PATIENCE`]; shared with the
+/// ticker's tests.
+pub(super) fn wait_until(what: &str, condition: impl Fn() -> bool) {
+    crate::test_fixtures::poll_until_within(|| condition().then_some(()), what, PATIENCE);
 }
 
 fn drain(reports: &UiReceiver<Report>) -> Vec<Report> {

@@ -5,9 +5,9 @@
 //! hanging; no assertion depends on timing.
 
 use std::sync::{mpsc, Mutex};
-use std::time::Instant;
 
 use super::*;
+use crate::ext::tests::wait_until;
 
 /// Holds the ticker thread at one chosen step until released.
 struct Gate {
@@ -69,14 +69,6 @@ impl Harness {
 
     fn release(&self) {
         self.release.send(()).unwrap();
-    }
-}
-
-fn wait_until(what: &str, condition: impl Fn() -> bool) {
-    let due = Instant::now() + Duration::from_secs(10);
-    while !condition() {
-        assert!(Instant::now() < due, "never: {what}");
-        std::thread::sleep(Duration::from_micros(200));
     }
 }
 

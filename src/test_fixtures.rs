@@ -367,8 +367,18 @@ fn isolated_test_passed(output: &std::process::Output) -> bool {
 }
 
 /// Wait only for availability; preserve the polled value, including any error.
-pub(crate) fn poll_until<T>(mut poll: impl FnMut() -> Option<T>, label: &str) -> T {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+pub(crate) fn poll_until<T>(poll: impl FnMut() -> Option<T>, label: &str) -> T {
+    poll_until_within(poll, label, std::time::Duration::from_secs(10))
+}
+
+/// [`poll_until`] with its own bound. The bound only turns a hang into a
+/// failure; a test must not depend on it for timing.
+pub(crate) fn poll_until_within<T>(
+    mut poll: impl FnMut() -> Option<T>,
+    label: &str,
+    within: std::time::Duration,
+) -> T {
+    let deadline = std::time::Instant::now() + within;
     loop {
         if let Some(value) = poll() {
             return value;
