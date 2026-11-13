@@ -135,6 +135,7 @@ Commits, one owner group each:
 | Warmed picker draw with registered    | Allocates only the matcher at 100 and 54 columns           |
 | Fast dispatch guard, core 19          | Pass; all six cases at or below control                    |
 | Full workspace tests, fmt, clippy     | Pass on =503839159=                                        |
+| =make test-ext= (extension features)  | Pass on =503839159= with cargo 1.99.0                      |
 | Private terminal, 100 and 54 columns  | Directory, excerpts, buffer picker, file info as before    |
 
 The tests extend the shared registration fixture in the registry tests with
@@ -462,3 +463,72 @@ viewport-preview or document-outline owners: the query carrier edit is in
 integration. C1111's manifest, config and host files are untouched; preserve
 its namespace/lazy-trigger contract in any shared context documentation.
 This was a source-and-plan review; no code, build or measurement was run.
+
+** Review 2026-11-13
+:PROPERTIES:
+:ID: org:01a1d3c2-a22b-77d1-b3af-e053890f1270
+:ADDED: [2026-11-13 Fri 00:15]
+:END:
+Verdict: fix first; one medium defect in the shared glob conversion added by
+=2d90c9b34= and consumed by =2eb6a5829=. The other implementation commits
+have no separate findings. Reviewed code =503839159= against =ea36da0ae=,
+with the delivered notes at =85be8ec8e=.
+
+1. Medium: literal file rules become executable glob syntax.
+   [[file-rev:503839159:src/mode.rs][Catalog::discovery_globs]], lines 2523–2532,
+   interpolates extension text and copies Name rules directly into ripgrep
+   globs, although Pattern matches those strings literally. Register an
+   Org-derived mode with =Pattern::Name("note[1]")= and put a file-level ID
+   in that file: the catalog selects the registered mode, but the actual
+   ID lookup returns NotFound because =note[1]= matches =note1= as a glob.
+   A temporary regression through the shared registration fixture and
+   =paths::resolve_input_path= reproduces this on the reviewed tip. The same
+   conversion feeds xref discovery, so final catalog filtering cannot recover
+   excluded files there either. Leading negation or malformed bracket text
+   can also change or invalidate the discovery filter. Encode literal rule
+   text for ripgrep's glob grammar in this one owner, preserving only the
+   wildcard deliberately added for Extension rules. Extend the shared
+   filename-rule coverage with metacharacters and verify real discovery;
+   do not add separate matching logic to either consumer. The temporary
+   review test was removed after the proof.
+
+The four plan-review points are otherwise implemented. Stdin suffix naming
+uses the supplied catalog and checks its resulting selection. Org-ID lookup
+carries the catalog from CLI startup, ordinary navigation and shared
+preview/hover requests, and final catalog selection enforces overrides.
+Directory icons receive full candidate paths. Picker labels and icons are
+prepared together and painting only reads the cached icon; the existing
+allocation fixture now exercises registered candidates at both widths.
+
+Reuse and carrier audit finds one catalog and selector. Query providers keep
+it in their existing runtime Context, and replacement runtimes inherit it.
+Metadata, hover, xref and collector jobs capture their existing owner's
+catalog or selected mode before work is scheduled. Frozen interaction details
+retain the request catalog without changing trace records or per-key capture.
+The shared C1200 registration fixture is extended rather than copied. The
+extra windows.rs hunks only pass that catalog to App::placeholder.
+
+The built-in constant, migration selectors and free glob/stdin shims are
+all test-only. The remaining direct built-in rule readers are the shared
+selector itself and the explicitly excluded MIME/type-name lookup and
+inventory; built-in descriptor/registry seeds are not automatic loaders.
+No further production convenience path substituting a default catalog was
+found. The CLI pre-session runtime and request-time interaction-label limits
+remain as the supervisor recorded them.
+
+The filename-only family restriction is correct under the existing rule
+that xref searches stay in the selected mode's family. Searching every
+language merely because that family has no extension rule was accidental.
+Make fragments with other names need loader rules admitting them to the
+family. Makefile itself currently has no tags capability, so this does not
+add a built-in dumb-jump backend to it.
+
+The fast receipt matches clean base =ea36da0ae= and candidate =503839159=,
+Rust 1.99.0, the same fast profile and CPU 19. All six cases pass against
+an interleaved A/A null; the card's small instruction deltas support its
+no-regression conclusion, not a speedup claim. Recorded default workspace,
+formatting and clippy gates were not rerun. The exact-tip debug binary
+passed directory content excerpts, source opening, buffer picking and file
+information at 100 and 54 columns. Opened screenshots showed the expected
+Rust icons, syntax, labels and readable phone layout. The private server,
+viewers and review scratch were cleaned up; the reviewer worktree is clean.
