@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1194
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C1158 result and review, 2026-11-10
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a1c756-dc8f-74f6-857f-4c28f79afa18
 :ADDED: [2026-11-10 Tue 14:22]
 :END:
+:CLOCK:
+CLOCK: [2026-11-13 Fri 07:43]--[2026-11-13 Fri 07:43] => 0:00
+CLOCK: [2026-11-13 Fri 07:44]--[2026-11-13 Fri 07:45] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-13 Fri 07:41]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+- Clock-in [2026-11-13 Fri 07:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d555-d944-7531-be4f-5b85f9689561
+- Clock-out [2026-11-13 Fri 07:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d555-d944-7531-be4f-5b85f9689561
+- Clock-in [2026-11-13 Fri 07:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d555-d944-7531-be4f-5b85f9689561
+- Clock-out [2026-11-13 Fri 07:45]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d555-d944-7531-be4f-5b85f9689561
+- Card state STARTED → WAITING [2026-11-13 Fri 07:45]
+  Note: Paging through a page of only table borders: options on the card; needs Tavis
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
@@ -77,3 +97,44 @@ Done when:
 - [ ] Motion fast-build guard shows no regression against main.
 - [ ] Terminal check at 100 and 54 columns on a file with tables and
   blocks.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1d55d-4fb2-77bc-8192-8646bd1ecf73
+:ADDED: [2026-11-13 Fri 07:43]
+:END:
+The shared [[file-rev:c0fb48959:src/tui/motion.rs][PointMotion]] owns row
+motion; the document position adapter supplies row boundaries and
+[[file-rev:c0fb48959:src/tui/cursor_dispatch.rs][cursor dispatch]] owns the
+nearest-cell fallback. The existing cursor engine also skips rows without
+painted stops. The change should extend the shared motion owner and reuse
+those position proofs.
+
+The required removal of =unproven_content_row= also breaks its diagnostic
+caller in [[file-rev:c0fb48959:src/tui/interaction_diagnostics.rs][interaction diagnostics]],
+which is outside the allowed paths. May that file and its tests be included
+to remove the obsolete diagnostic field? The existing border regression is
+in [[file-rev:c0fb48959:src/tui/cursor_tests.rs][cursor tests]]; please also
+confirm that shared test file is included as the card's named regression.
+No source changes have been made.
+
+Supervisor's call: include =src/tui/interaction_diagnostics.rs= and
+=src/tui/cursor_tests.rs=, with their tests. Remove the obsolete diagnostic
+only if its case is impossible; retain any rejection reason still reachable.
+
+** Paging stop condition
+:PROPERTIES:
+:ID: org:01a1d55e-e37b-7394-95ef-8174b7e884d8
+:ADDED: [2026-11-13 Fri 07:45]
+:END:
+A valid Org table containing a data row, 40 consecutive separator lines,
+and another data row renders more than a screen of border-only rows. At
+100 by 30, =SPC= lands inside the border run; skipping forward to the next
+proved row would move point visibly farther than a page. This is the
+card's stated paging-distance stop condition, so no implementation was
+attempted.
+
+The updated border regression in the worktree fails on main: moving one
+row leaves point on the border instead of the next data row. The regression
+is uncommitted. The terminal reproduction used the installed viewer; no
+candidate or performance comparison was made.
