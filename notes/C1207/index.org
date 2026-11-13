@@ -539,3 +539,34 @@ passed directory content excerpts, source opening, buffer picking and file
 information at 100 and 54 columns. Opened screenshots showed the expected
 Rust icons, syntax, labels and readable phone layout. The private server,
 viewers and review scratch were cleaned up; the reviewer worktree is clean.
+
+** Re-review 2026-11-13
+:PROPERTIES:
+:ID: org:01a1d3e5-571d-770b-9d16-4b5c7e0d1202
+:ADDED: [2026-11-13 Fri 00:53]
+:END:
+Verdict: land =9c4a84a21=. The literal-glob finding is resolved; no
+remaining defects in the requested scope. Reviewed the rebased code and
+notes at =670c87cb3=.
+
+[[file-rev:9c4a84a21:src/mode.rs][glob_literal]] is the single encoding owner
+used by Catalog::discovery_globs for both filename and extension text.
+It escapes brackets, stars, question marks, braces, backslashes and
+exclamation marks, including a leading negation character. Only the
+Extension prefix contributes an unescaped wildcard. Neither the Org-ID nor
+xref consumer changes its matching logic; final catalog selection remains
+the authority.
+
+The tests extend the existing registration and filesystem/project fixtures.
+Real resolve_input_path coverage exercises all the listed metacharacters,
+including unmatched brackets and a backslash; xref discovery exercises a
+bracketed name and leading exclamation mark. Both check exact destinations
+and include a glob-shaped decoy. The recorded escaping-disabled failures
+fit the original reproduced defect: bare bracket syntax either excludes
+the literal file or invalidates discovery, and the xref decoy is rejected
+by final catalog selection rather than substituting for the missing file.
+
+The rebased full-workspace log explicitly passes both new regressions;
+formatting, clippy and extension gate statuses also pass. No build, test,
+terminal session or measurement was rerun for this narrow source and
+evidence review. The reviewer worktree is clean.
