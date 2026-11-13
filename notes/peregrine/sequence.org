@@ -118,7 +118,6 @@ lowest risk to highest.
 The uniform rows migration (Tavis approved the C1077 design, 2026-11-09)
 comes first in this group, in slice order.
 
-- [[file:../C1194/index.org][C1194]] — Row motions never leave point unset on decoration rows.
 - [[file:../C1159/index.org][C1159]] — Physical coordinates through origins.
 - [[file:../C1160/index.org][C1160]] — Indicator glyphs as readable text or decoration.
 - [[file:../C1168/index.org][C1168]] — LaTeX environments carry source runs.
