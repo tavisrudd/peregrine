@@ -341,3 +341,72 @@ must run. Add those cases to the existing throttle/cancellation fixture.
 Use the standing instruction guard once and state its feature/path limits;
 C1132 timings are historical motivation, not this branch's performance proof.
 No build, benchmark, UI session or source edit was performed for this review.
+
+** Delivered
+:PROPERTIES:
+:ID: org:01a1d2c5-2600-7112-bc15-2efb33b10871
+:ADDED: [2026-11-12 Thu 19:38]
+:END:
+
+Extension compiles run side by side on a private two-thread rayon pool at
+the worker pool's low priority, with Wasmtime's parallel compilation on and
+bounded by the same pool, and the artifact cache evicts unused entries at
+the end of each preparation, at most daily. Both follow the revised plan:
+races between eviction and stores or stamps are excluded by one cache-wide
+advisory lock rather than handled by a rename protocol, and the
+cancellation boundary is an admission handshake on the job's thread.
+
+- Pool: =CompilePool= (=crates/pere-ext/src/pool.rs=) owned by
+  =InProcess=; =Compile::compile_each= with a sequential default;
+  =ensure_all= stores and loads each result on the job thread as it
+  arrives. The viewer's constructor is =ext::compiler=, whose threads run
+  the worker pool's =lower_priority= (now =pub(crate)=, the one owner of the
+  low-lane nice value). The runtime engine turns parallel compilation off.
+- Eviction: =ArtifactCache::evict=
+  (=crates/pere-ext/src/cache/evict.rs=)
+  under =cache.lock= held exclusive (try), with stores and hit stamps
+  holding it shared. Lookups no longer remove damaged or refused entries;
+  the recompile's store replaces them, which retired C1109's same-file
+  removal routine instead of adding a second remover.
+- =ext::prepare= runs the pass after its compiles; the =evicted= marker
+  keeps it to once a day and is written only by a completed pass.
+- Context doc: =docs/context/extensions.org= gains "Compile pool" and
+  "Eviction" sections (pool size, eviction rule, when it runs).
+
+| Gate item                                   | Evidence                                                                         |
+|---------------------------------------------+----------------------------------------------------------------------------------|
+| Default build has no Wasmtime or rayon      | =cargo tree --workspace -e normal,build -i= finds neither =wasmtime=, =rayon=    |
+|                                             | nor =rayon-core=; with =--features ext= rayon appears under =pere-ext=           |
+| Several compiles in parallel, bounded       | =several_compiles_run_side_by_side_on_the_pools_bounded_threads= (barrier,       |
+| threads                                     | at most two at once, =pere-ext-cc-*= threads, nested =rayon::join= sees two);    |
+|                                             | =several_components_compile_in_parallel_with_the_bytes_of_one_thread=            |
+| Never rayon's global pool                   | =compiles_leave_rayons_global_pool_unstarted= (own process, single and batch     |
+|                                             | entry points); fails when =compile= skips the pool (mutation checked)            |
+| Cancellation boundary                       | =a_task_queued_when_the_job_is_cancelled_never_starts_its_compile=;              |
+|                                             | =a_panicking_compile_is_an_error_and_the_others_finish=                          |
+| Low priority                                | =the_compile_pool_runs_at_the_worker_pools_low_priority= (viewer, Linux)         |
+| Eviction: stale engine key                  | =another_engines_entries_go_after_a_week_unused_and_its_emptied_directory_...=   |
+| Eviction: old entry                         | =this_builds_entries_go_after_thirty_days_unused=                                |
+| Never removes a file another process stored | =a_pass_never_overlaps_a_store=, =a_store_waits_for_an_eviction_pass_to_finish=, |
+|                                             | =damaged_entries_are_misses_left_for_the_recompile_to_replace=                   |
+| Stamp, leftovers, throttle, cancellation    | =a_hit_refreshes_only_a_stale_last_use_stamp=,                                   |
+|                                             | =no_stamp_while_an_eviction_pass_holds_the_lock=,                                |
+|                                             | =crash_leftovers_go_and_other_files_stay=,                                       |
+|                                             | =a_pass_runs_at_most_once_a_day_and_first_on_a_new_cache=,                       |
+|                                             | =a_cancelled_pass_does_not_count_as_done=                                        |
+| Runs at the end of a preparation            | =prepare_ends_with_an_eviction_pass=                                             |
+| =make test-ext=, workspace gate             | both pass; the workspace gate on the rebased tip                                 |
+
+Limits and open points:
+
+- The store-waits test checks over a 50 ms window that a store blocked by a
+  held pass has written nothing; the lock itself is the kernel's =flock=.
+- A hit that overlaps a pass may lose its entry after reading it (it holds
+  the bytes; the next lookup recompiles). Stamps made before a pass started
+  always keep their entry.
+- The size budget is C1208; a user setting for the thread count waits for
+  the extension config (C1111).
+- No timing was measured on this branch; the C1132 figures in the context
+  doc are the spike's. The default-build instruction guard covers only code
+  outside the =ext= feature, where this card changes two small functions in
+  the worker pool.

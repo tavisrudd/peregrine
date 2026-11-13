@@ -1,6 +1,6 @@
 use super::*;
 use crate::settings::{Compiler, Kind, Mode};
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 const SETTINGS: Settings = Settings::new(Mode::Deadline, Compiler::Cranelift, Kind::Component);
 
@@ -118,7 +118,7 @@ fn absent_entry_is_a_miss_not_damage() {
 }
 
 #[test]
-fn damaged_entries_are_refused_and_removed() {
+fn damaged_entries_are_misses_left_for_the_recompile_to_replace() {
     let dir = tempfile::tempdir().unwrap();
     type Damage = fn(&Entry, &[u8]);
     let cases: [(&str, Damage); 4] = [
@@ -143,8 +143,13 @@ fn damaged_entries_are_refused_and_removed() {
         damage(&entry, &bytes);
         let reason = damaged(cache.read_verified(&entry));
         assert!(!reason.is_empty(), "{name}");
-        assert!(!entry.artifact.exists(), "{name}: artifact kept");
-        assert!(!entry.sum.exists(), "{name}: sum kept");
+        assert!(
+            entry.artifact.exists(),
+            "{name}: a lookup removed the artifact"
+        );
+        // The recompile's store replaces both files.
+        cache.store(&entry, &bytes).unwrap();
+        assert_eq!(cache.read_verified(&entry).unwrap().bytes, bytes, "{name}");
     }
 }
 
@@ -168,17 +173,75 @@ fn entry_removed_between_open_and_checksum_read_is_absent() {
     assert!(entry.artifact.exists(), "removed the newer artifact");
 }
 
+fn modified(path: &Path) -> SystemTime {
+    std::fs::metadata(path).unwrap().modified().unwrap()
+}
+
+fn set_modified(path: &Path, when: SystemTime) {
+    File::options()
+        .write(true)
+        .open(path)
+        .unwrap()
+        .set_modified(when)
+        .unwrap();
+}
+
 #[test]
-fn removal_spares_a_newer_entry_stored_meanwhile() {
+fn a_hit_refreshes_only_a_stale_last_use_stamp() {
+    let dir = tempfile::tempdir().unwrap();
+    let (cache, entry, _) = stored(dir.path());
+    let recent = SystemTime::now() - STAMP_INTERVAL / 2;
+    set_modified(&entry.artifact, recent);
+    cache.read_verified(&entry).unwrap();
+    assert_eq!(
+        modified(&entry.artifact),
+        recent,
+        "a fresh stamp was rewritten"
+    );
+
+    let old = SystemTime::now() - 3 * STAMP_INTERVAL;
+    set_modified(&entry.artifact, old);
+    cache.read_verified(&entry).unwrap();
+    assert!(modified(&entry.artifact) > recent, "a stale stamp was kept");
+}
+
+#[test]
+fn no_stamp_while_an_eviction_pass_holds_the_lock() {
     let dir = tempfile::tempdir().unwrap();
     let (cache, entry, bytes) = stored(dir.path());
-    let verified = cache.read_verified(&entry).unwrap();
-    // Another process stores the entry again: a new file under the name.
-    cache.store(&entry, &bytes).unwrap();
-    assert_eq!(
-        cache.refuse(&entry, verified, "refused".into()),
-        Miss::Refused("refused".into())
-    );
+    let old = SystemTime::now() - 3 * STAMP_INTERVAL;
+    set_modified(&entry.artifact, old);
+    let pass = cache.open_lock().unwrap();
+    pass.try_lock().unwrap();
+    // The read still succeeds; only the stamp waits for a later hit.
+    assert_eq!(cache.read_verified(&entry).unwrap().bytes, bytes);
+    assert_eq!(modified(&entry.artifact), old);
+    drop(pass);
+    cache.read_verified(&entry).unwrap();
+    assert!(modified(&entry.artifact) > old);
+}
+
+#[test]
+fn a_store_waits_for_an_eviction_pass_to_finish() {
+    let dir = tempfile::tempdir().unwrap();
+    let (cache, entry, bytes) = stored(dir.path());
+    std::fs::remove_file(&entry.artifact).unwrap();
+    std::fs::remove_file(&entry.sum).unwrap();
+    let pass = cache.open_lock().unwrap();
+    pass.try_lock().unwrap();
+    let (started, began) = std::sync::mpsc::channel();
+    std::thread::scope(|scope| {
+        let store = scope.spawn(|| {
+            started.send(()).unwrap();
+            cache.store(&entry, &bytes).unwrap();
+        });
+        began.recv().unwrap();
+        // Whatever the store has reached, it has written nothing yet.
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        assert!(!entry.sum.exists() && !entry.artifact.exists());
+        drop(pass);
+        store.join().unwrap();
+    });
     assert_eq!(cache.read_verified(&entry).unwrap().bytes, bytes);
 }
 

@@ -6,7 +6,7 @@ use std::sync::Arc;
 use wasmtime::component::Component;
 use wasmtime::{Engine, Module};
 
-use crate::cache::{ArtifactCache, Miss};
+use crate::cache::{ArtifactCache, Entry, Miss};
 use crate::compile::Compile;
 use crate::settings::{Kind, Settings};
 
@@ -108,7 +108,7 @@ pub enum Prepared {
 
 impl ArtifactCache {
     /// Read, verify and load a cached artifact. A damaged or refused entry
-    /// is removed so that a compile replaces it.
+    /// is left in place: the compile that follows the miss replaces it.
     pub fn lookup(&self, engine: &Engine, settings: Settings, content: &str) -> Found {
         let entry = match self.entry(settings, content) {
             Ok(entry) => entry,
@@ -121,14 +121,16 @@ impl ArtifactCache {
         match load_bytes(engine, settings.kind, &verified.bytes) {
             Ok(loaded) => Found::Hit(loaded),
             Err(Refusal::Limits(reason)) => Found::Declined(reason),
-            Err(Refusal::Artifact(reason)) => Found::Miss(self.refuse(&entry, verified, reason)),
+            Err(Refusal::Artifact(reason)) => Found::Miss(Miss::Refused(reason)),
         }
     }
 
     /// Prepare every request of one preparation: look each up, then compile
-    /// the misses one after another, store each and load it from the bytes
-    /// just compiled. `cancelled` is checked before each lookup and each
-    /// compile; Wasmtime cannot stop a compile already running.
+    /// the misses through [`Compile::compile_each`] (side by side, for
+    /// [`crate::InProcess`]), and store and load each on the calling thread
+    /// as it arrives, from the bytes just compiled. `cancelled` is checked
+    /// before each lookup and before each compile starts; Wasmtime cannot
+    /// stop a compile already running, which is still stored.
     ///
     /// Blocks for as long as the compiles take; the viewer runs it as one
     /// low-priority worker job.
@@ -152,39 +154,43 @@ impl ArtifactCache {
                     outcome: Outcome::Hit,
                 }),
                 Found::Declined(reason) => prepared.push(Prepared::Declined(reason)),
-                Found::Miss(miss) => {
-                    misses.push((index, miss));
-                    prepared.push(Prepared::Cancelled);
-                }
+                Found::Miss(miss) => match self.entry(request.settings, &request.content) {
+                    Ok(entry) => {
+                        misses.push((index, entry, Some(miss)));
+                        prepared.push(Prepared::Cancelled);
+                    }
+                    Err(e) => prepared.push(Prepared::Failed(e)),
+                },
             }
         }
-        for (index, miss) in misses {
-            if cancelled() {
-                break;
-            }
-            prepared[index] = self.compile_and_store(compiler, engine, &requests[index], miss);
-        }
+        let batch: Vec<(&[u8], Settings)> = misses
+            .iter()
+            .map(|(index, _, _)| (&*requests[*index].wasm, requests[*index].settings))
+            .collect();
+        compiler.compile_each(&batch, cancelled, &mut |item, compiled| {
+            let (index, entry, miss) = &mut misses[item];
+            let miss = miss.take().unwrap_or(Miss::Absent);
+            prepared[*index] = self.finish(engine, &requests[*index], entry, miss, compiled);
+        });
         prepared
     }
 
-    fn compile_and_store(
+    /// Store a compiled artifact and load it from the compiled bytes.
+    fn finish(
         &self,
-        compiler: &dyn Compile,
         engine: &Engine,
         request: &Request,
+        entry: &Entry,
         miss: Miss,
+        compiled: Result<Vec<u8>, String>,
     ) -> Prepared {
-        let entry = match self.entry(request.settings, &request.content) {
-            Ok(entry) => entry,
-            Err(e) => return Prepared::Failed(e),
-        };
-        let artifact = match compiler.compile(&request.wasm, request.settings) {
+        let artifact = match compiled {
             Ok(artifact) => artifact,
             Err(e) => return Prepared::Failed(format!("compile: {e}")),
         };
         // Stored before loading, so an artifact the pool declines is kept
         // and the next lookup declines it without compiling again.
-        let stored = self.store(&entry, &artifact);
+        let stored = self.store(entry, &artifact);
         match load_bytes(engine, request.settings.kind, &artifact) {
             Ok(artifact) => Prepared::Ready {
                 artifact,

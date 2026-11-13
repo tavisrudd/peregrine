@@ -63,17 +63,32 @@ pub fn runtime_engine(settings: Settings, pool: Pool) -> Result<(Engine, Allocat
         .total_memories(pool.slots)
         .total_tables(pool.slots)
         .max_memory_size(pool.memory);
-    let mut config = settings.config();
+    let mut config = runtime_config(settings);
     config.allocation_strategy(InstanceAllocationStrategy::Pooling(pooling));
     match Engine::new(&config) {
         Ok(engine) => Ok((engine, Allocator::Pooled)),
         Err(pooled) => {
             let reason = format!("{pooled:#}");
-            Engine::new(&settings.config())
+            Engine::new(&runtime_config(settings))
                 .map(|engine| (engine, Allocator::OnDemand { reason }))
                 .map_err(|e| format!("{e:#}"))
         }
     }
+}
+
+/// [`Settings::config`] for an engine that never compiles: with the
+/// compiler linked, parallel compilation is off, so nothing done with this
+/// engine (a validation, say) can start rayon's global pool. The setting
+/// does not change compiled code.
+fn runtime_config(settings: Settings) -> wasmtime::Config {
+    #[cfg(feature = "cranelift")]
+    {
+        let mut config = settings.config();
+        config.parallel_compilation(false);
+        config
+    }
+    #[cfg(not(feature = "cranelift"))]
+    settings.config()
 }
 
 #[cfg(all(test, feature = "cranelift"))]

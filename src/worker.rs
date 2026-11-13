@@ -39,6 +39,10 @@ mod pool;
 #[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
 pub(crate) use pool::hop_access as hop_pool;
 mod terminal_session;
+#[cfg(all(test, feature = "ext"))]
+pub(crate) use pool::has_low_priority;
+#[cfg(feature = "ext")]
+pub(crate) use pool::lower_priority;
 use pool::Lane;
 pub(crate) use pool::{current_thread_name, prewarm};
 pub(crate) use terminal_session::{ReleasedTerminal, TerminalReclaim, TerminalSnapshot};

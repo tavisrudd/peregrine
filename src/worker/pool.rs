@@ -429,6 +429,20 @@ fn nice() -> Option<i32> {
     }
 }
 
+/// Gives the calling thread the low lane's CPU priority: for threads the
+/// worker pool does not own that do low-priority work, such as the
+/// extension compile pool's.
+#[cfg(feature = "ext")]
+pub(crate) fn lower_priority() {
+    set_nice(LOW_NICE);
+}
+
+/// The calling thread's nice value, if it is the low lane's.
+#[cfg(all(test, feature = "ext"))]
+pub(crate) fn has_low_priority() -> bool {
+    nice() == Some(LOW_NICE)
+}
+
 /// Lowers the calling thread's CPU priority. On Linux the nice value belongs
 /// to the thread.
 pub(super) fn set_nice(value: i32) {

@@ -11,15 +11,17 @@ the window plan (=docs/window-and-position-plan-2026-09-28.org=).
 * Build layout
 
 The host is off by default. A default build, and the default
-=--workspace= gate, have no Wasmtime in their dependency graph.
+=--workspace= gate, have no Wasmtime and no rayon in their dependency graph.
 
-| Piece                             | Where                              | Built when                             |
-|-----------------------------------+------------------------------------+----------------------------------------|
-| Settings, layout, checksum, store | =crates/pere-ext=, no feature      | always (a default workspace member)    |
-| Artifact loading and lookup       | =pere-ext= feature =wasmtime=      | =make test-ext=, or the viewer's =ext= |
-| =InProcess= (Cranelift)           | =pere-ext= feature =cranelift=     | =make test-ext=, or the viewer's =ext= |
-| Runtime engine                    | =pere-ext= feature =wasmtime=      | =make test-ext=, or the viewer's =ext= |
-| Host, ticker and guest calls      | =src/ext/=, viewer feature =ext=   | =make test-ext=                        |
+| Piece                             | Where                            | Built when                             |
+|-----------------------------------+----------------------------------+----------------------------------------|
+| Settings, layout, checksum, store | =crates/pere-ext=, no feature    | always (a default workspace member)    |
+| Eviction                          | =crates/pere-ext=, no feature    | always (a default workspace member)    |
+| Artifact loading and lookup       | =pere-ext= feature =wasmtime=    | =make test-ext=, or the viewer's =ext= |
+| =InProcess= (Cranelift)           | =pere-ext= feature =cranelift=   | =make test-ext=, or the viewer's =ext= |
+| Compile pool (rayon)              | =pere-ext= feature =cranelift=   | =make test-ext=, or the viewer's =ext= |
+| Runtime engine                    | =pere-ext= feature =wasmtime=    | =make test-ext=, or the viewer's =ext= |
+| Host, ticker and guest calls      | =src/ext/=, viewer feature =ext= | =make test-ext=                        |
 
 The split keeps the code that needs only Wasmtime in the leaf crate, so a
 later compile helper binary can depend on that crate alone instead of the
@@ -34,8 +36,10 @@ build is large: run it through the target, which goes through
 Wasmtime is pinned exactly (===50.0.1=) in =crates/pere-ext/Cargo.toml=, and
 =WASMTIME_VERSION= repeats it for the cache key; the test
 =pinned_wasmtime_version_matches_the_lockfile= fails when they disagree.
-Cargo.lock lists Wasmtime's crates even though a default build never
-compiles them, so the Nix build vendors them too.
+Cargo.lock lists Wasmtime's crates and rayon even though a default build
+never compiles them, so the Nix build vendors them too. =cranelift= turns on
+both =rayon= and Wasmtime's =parallel-compilation= feature; =wasmtime= alone
+turns on neither.
 
 * Modules
 
@@ -46,6 +50,10 @@ compiles them, so the Nix build vendors them too.
 - [[file-rev:00fef9d15:crates/pere-ext/src/cache.rs][ArtifactCache, Entry, Miss and Verified]]:
   the layout, the checksum, the verified read, removal and the atomic store,
   all without Wasmtime.
+- =crates/pere-ext/src/cache/evict.rs= (=ArtifactCache::evict=, =Policy=,
+  =Eviction=): the eviction pass.
+- =crates/pere-ext/src/pool.rs= (=CompilePool=, =ThreadStart=): the private
+  compile pool.
 - [[file-rev:00fef9d15:crates/pere-ext/src/load.rs][load_bytes, lookup and ensure_all]]:
   loading, the pool-limit classification and compile-and-store.
 - =crates/pere-ext/src/runtime.rs= (=runtime_engine=, =Pool=, =Allocator=):
@@ -78,9 +86,43 @@ compiled code. The runtime engine (=runtime_engine=) starts from it and adds onl
 settings that do not change code, such as the instance pool, or its loads
 are refused.
 
-Compiles are single-threaded: Wasmtime's =parallel-compilation= feature is
-off. Turning it on without a private bounded pool would run compiles on
-rayon's global pool, one normal-priority thread per CPU (finding on C1132).
+=Compile::compile_each= compiles a batch and reports each result on the
+calling thread; its default runs the compiles one after another, and
+=InProcess= runs them side by side on its compile pool.
+
+* Compile pool
+
+=CompilePool= (=crates/pere-ext/src/pool.rs=) is one private rayon pool per
+=InProcess=, and every Cranelift compile runs on it: =compile= through
+=install=, =compile_each= as tasks of the pool's own =in_place_scope=.
+Wasmtime's =parallel-compilation= splits one component's functions with
+=par_iter=, which inside the pool stays there, so one number bounds both a
+component's internal parallelism and several components side by side.
+Outside a pool that =par_iter= would start rayon's global pool, one
+normal-priority thread per CPU; the runtime engine therefore turns parallel
+compilation off (it never compiles), and an integration test in its own
+process (=crates/pere-ext/tests/global_pool.rs=) checks that compiles leave
+the global pool unstarted.
+
+- Size: =CompilePool::DEFAULT_THREADS= (two), clamped to one to
+  =MAX_THREADS= (four). In the C1132 spike two threads cut a miss for the
+  outline guest pair from 163 to 88 ms and for the Steel guest from 2.6 to
+  1.4 s, for 4 and 43 MiB more compiler peak memory. There is no user
+  setting yet. Artifacts are identical at every thread count, so the count
+  is not in the cache key.
+- The pool's threads start on its first compile (a session whose lookups
+  all hit starts none), are named =pere-ext-cc-N=, and wait on a condition
+  variable without a timeout while idle. The viewer's one constructor,
+  =ext::compiler= (pool from =ext::compile_pool=), gives each thread the
+  worker pool's low-lane priority through =worker::lower_priority=.
+- Cancellation, through an admission handshake: =run_each= queues every
+  task at once and the pool's thread count bounds how many run. A task that
+  starts asks the calling thread (the =prepare= job's, which holds the
+  =WorkerPermit=) for admission and waits; the calling thread checks the
+  cancellation predicate then and answers. No compile starts after the job
+  is seen cancelled, the permit never leaves its thread, and nothing polls.
+  An admitted compile runs to its end, since Wasmtime cannot stop one, and
+  is still stored. A panic in a compile is that request's =Failed= value.
 
 * Artifact cache
 
@@ -126,14 +168,19 @@ Lookup (=ArtifactCache::lookup=, built on =read_verified=):
    configured maximum of N in the pooling allocator". Each wording has its
    own test, so an upgrade that rewords one fails =make test-ext=. Any other
    refusal (another execution mode, a stale engine) is a miss.
+5. A verified artifact whose mtime, its last-use stamp, is more than an
+   hour old gets the current time, set on the descriptor that was read,
+   under the cache lock held shared; while an eviction pass holds the lock
+   the stamp is skipped.
 
-Damaged and refused entries are removed and recompiled. Removal only ever
-unlinks, and only if the artifact is still the file that was read (same
-device and inode), so it never takes a fresh entry another process stored
-meanwhile. Truncating or rewriting a cache file in place would kill a
-process that has it mapped (SIGBUS, seen on C1132).
+A lookup removes nothing. Damaged and refused entries are recompiled, and
+the store replaces both files. Only an eviction pass removes files, and
+only by unlinking: truncating or rewriting a cache file in place would kill
+a process that has it mapped (SIGBUS, seen on C1132).
 
-Store: the =.sum= first, then the artifact, each written to a temporary file
+Store: under the cache lock held shared (blocking while a pass runs), the
+engine directory is created, then the =.sum=, then the artifact, each
+written to a temporary file
 in the same directory, named with the process id and a per-process counter,
 and renamed into place. A crash between the renames leaves an artifact
 without a matching =.sum=, which fails its check and is recompiled, never one
@@ -150,13 +197,49 @@ interpreter guest) it costs about 0.2 ms against about 4.7 ms for SHA-256;
 the ignored test =checksum_cost= measures both.
 
 =ArtifactCache::ensure_all= prepares every request of one preparation: it
-looks each up, then compiles the misses one after another in the same call,
-stores each, and loads each from the bytes just compiled rather than from the
-file (a concurrent removal cannot fail it). A failed store still returns the
-loaded artifact, marked as not cached. A cancellation predicate is checked
-before each lookup and each compile; Wasmtime cannot stop a compile already running. Every
-failure is a value (=Prepared::Failed=, =Declined=, =Cancelled=); missing
-=HOME=, an unwritable directory and a compile error never panic.
+looks each up, then passes the misses to =Compile::compile_each=, and stores
+and loads each result on the calling thread as it arrives, from the bytes
+just compiled rather than from the file (a concurrent removal cannot fail
+it). A failed store still returns the loaded artifact, marked as not
+cached. A cancellation predicate is checked before each lookup and before
+each compile starts. Every failure is a value (=Prepared::Failed=,
+=Declined=, =Cancelled=); missing =HOME=, an unwritable directory and a
+compile error never panic.
+
+* Eviction
+
+=ArtifactCache::evict= (=crates/pere-ext/src/cache/evict.rs=) removes what
+nobody uses. =<root>/cache.lock= is an advisory lock shared by every
+process: a store and a hit's stamp hold it shared, a pass holds it
+exclusive, taken without waiting, and is skipped (=Eviction::Busy=) when
+anyone holds it. So no store or stamp overlaps a pass in any process: a
+pass removes an entry's artifact and =.sum= together, every temporary file
+it finds was left by a crash, and crash recovery is the next pass's scan.
+Lookups take no lock: one that opened an artifact before a pass unlinked it
+still reads it whole (loaded artifacts are copies), and one that finds the
+entry gone is a plain miss.
+
+| What                                       | Removed when             |
+|--------------------------------------------+--------------------------|
+| Entry in another engine's directory        | unused for 7 days        |
+| Entry in one of this build's directories   | unused for 30 days       |
+| Temporary file, or =.sum= without artifact | always                   |
+| Another engine's directory                 | when the pass emptied it |
+
+"Unused" is the time since the artifact's last-use stamp (its mtime; access
+times are unreliable under =noatime= and =relatime=). A stamp made before a
+pass started keeps its entry; a hit that overlaps a pass may find its entry
+gone afterwards, and the next lookup recompiles. This build's directories
+are the =engine_dir_name= of each of =Settings::ALL=; another engine's
+entries get a grace period because another installed viewer may still use
+them. Only names the cache writes are touched. There is no size budget
+(C1208).
+
+When it runs: at the end of each =prepare= job, after its compiles, when a
+pass is due. The file =<root>/evicted= records the end of the last completed
+pass by its mtime; a pass runs when it is missing or a day old, otherwise
+the check is one =stat=. A cancelled pass (the predicate is checked before
+each file) leaves the marker alone, so the next preparation runs it again.
 
 * Runtime engine
 
@@ -219,9 +302,10 @@ identity check, for components to install and for extensions to call. The linker
 imports.
 
 =ext::prepare= runs =ensure_all= as one =WorkerJob::spawn_low_priority= job
-on the host's engine (creating it if this is the first use) and returns the
-job, so neither a lookup nor a compile runs on the calling thread; the job's
-permit is the cancellation predicate. A hit therefore also waits for the
+on the host's engine (creating it if this is the first use), then an
+eviction pass when one is due, and returns the job, so neither a lookup, a
+compile nor a pass runs on the calling thread; the job's permit is the
+cancellation predicate, asked only on the job's thread. A hit therefore also waits for the
 low-priority lane; a caller that needs hits sooner can split the lookups
 into a normal-priority job.
 
@@ -282,6 +366,6 @@ enter the host land with the first caller, the outline capability (C1112).
 * Not built yet
 
 - The session's host field and the report drain into =*log*= (C1112).
-- The private two-thread compile pool and Wasmtime's parallel compilation,
-  and cache eviction, both recommended by C1132.
+- A user setting for the compile pool's thread count, and the cache's size
+  budget (C1208).
 - The compile helper process measured on C1107.

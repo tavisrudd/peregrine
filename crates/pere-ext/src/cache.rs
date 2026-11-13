@@ -13,12 +13,19 @@
 //! The `.sum` holds a checksum of the artifact: Wasmtime's own load check
 //! covers the header and engine metadata but not the code, and a damaged
 //! code byte can crash the process inside `deserialize`.
+//!
+//! `<root>/cache.lock` is an advisory lock shared by every process: a store
+//! and a hit's last-use stamp hold it shared, an eviction pass
+//! ([`ArtifactCache::evict`]) holds it exclusive. A pass therefore never
+//! overlaps a store or a stamp. Lookups take no lock and never remove
+//! anything: a damaged entry is replaced by the store after its recompile.
 
 use std::ffi::OsStr;
-use std::fs::File;
+use std::fs::{File, OpenOptions};
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, SystemTime};
 
 use sha2::{Digest, Sha256};
 
@@ -45,13 +52,12 @@ pub enum Miss {
     /// removed or replaced it).
     Absent,
     /// The artifact is unreadable, its `.sum` is missing or wrong, or the
-    /// checksum does not match the bytes read. The entry was removed, except
-    /// when the artifact could not even be opened or examined (such as
-    /// permission denied), where nothing identifies the file to remove.
+    /// checksum does not match the bytes read. The entry stays until the
+    /// recompile's store replaces it.
     Damaged(String),
     /// The checksum matched, but Wasmtime refused the artifact for this
     /// engine (another execution mode, a stale engine, a CPU feature it
-    /// lacks). The entry was removed.
+    /// lacks). The entry stays until the recompile's store replaces it.
     Refused(String),
 }
 
@@ -61,11 +67,10 @@ pub enum Miss {
 #[derive(Debug)]
 pub struct Verified {
     pub bytes: Vec<u8>,
-    identity: Identity,
 }
 
-/// Which file a read saw, so a removal does not take a newer file that
-/// another process stored under the same name meanwhile.
+/// Which file a read saw, so a `.sum` that vanished with its artifact is
+/// told apart from one missing beside an artifact still there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Identity {
     device: u64,
@@ -122,6 +127,13 @@ const CACHE_REVISION: &str = "1";
 /// Distinguishes temporary files of concurrent stores in one process.
 static NEXT_TEMPORARY: AtomicU64 = AtomicU64::new(0);
 
+/// The lock file every store, stamp and eviction pass coordinates on.
+const LOCK: &str = "cache.lock";
+
+/// A hit refreshes its entry's last-use stamp (the artifact's mtime) only
+/// when the stamp is older than this, so most hits write nothing.
+pub(crate) const STAMP_INTERVAL: Duration = Duration::from_secs(60 * 60);
+
 impl ArtifactCache {
     pub fn new(root: PathBuf) -> Self {
         Self { root }
@@ -174,9 +186,10 @@ impl ArtifactCache {
         })
     }
 
-    /// Read the artifact once and check it against its `.sum`. A damaged
-    /// entry is removed; a missing one, or one that vanishes while it is
-    /// read, is [`Miss::Absent`] and left alone.
+    /// Read the artifact once and check it against its `.sum`. A missing
+    /// entry, or one that vanishes while it is read, is [`Miss::Absent`].
+    /// Nothing is removed. A verified artifact whose last-use stamp is older
+    /// than an hour gets a fresh one.
     pub fn read_verified(&self, entry: &Entry) -> Result<Verified, Miss> {
         let file = match File::open(&entry.artifact) {
             Ok(file) => file,
@@ -192,13 +205,14 @@ impl ArtifactCache {
     /// Separate so a test can remove the entry between the open and the
     /// `.sum` read, as another process would.
     fn verify_open(&self, entry: &Entry, mut file: File) -> Result<Verified, Miss> {
-        let identity = match file.metadata() {
-            Ok(metadata) => Identity::of(&metadata),
+        let metadata = match file.metadata() {
+            Ok(metadata) => metadata,
             Err(e) => return Err(Miss::Damaged(format!("stat: {e}"))),
         };
+        let identity = Identity::of(&metadata);
         let mut bytes = Vec::new();
         if let Err(e) = file.read_to_end(&mut bytes) {
-            return Err(self.discard(entry, identity, format!("read: {e}")));
+            return Err(Miss::Damaged(format!("read: {e}")));
         }
         let expected = match std::fs::read_to_string(&entry.sum) {
             Ok(sum) => sum,
@@ -207,51 +221,70 @@ impl ArtifactCache {
             Err(e) if e.kind() == ErrorKind::NotFound && !still_there(entry, identity) => {
                 return Err(Miss::Absent)
             }
-            Err(e) => return Err(self.discard(entry, identity, format!("checksum file: {e}"))),
+            Err(e) => return Err(Miss::Damaged(format!("checksum file: {e}"))),
         };
         if expected != checksum(&bytes) {
-            return Err(self.discard(entry, identity, "checksum mismatch".to_owned()));
+            return Err(Miss::Damaged("checksum mismatch".to_owned()));
         }
-        Ok(Verified { bytes, identity })
+        if let Ok(modified) = metadata.modified() {
+            self.stamp(&file, modified, SystemTime::now());
+        }
+        Ok(Verified { bytes })
     }
 
-    /// Remove an entry whose verified artifact Wasmtime refused.
-    pub fn refuse(&self, entry: &Entry, verified: Verified, reason: String) -> Miss {
-        self.remove(entry, verified.identity);
-        Miss::Refused(reason)
-    }
-
-    fn discard(&self, entry: &Entry, identity: Identity, reason: String) -> Miss {
-        self.remove(entry, identity);
-        Miss::Damaged(reason)
-    }
-
-    /// Unlink the entry if its artifact is still the file that was read.
-    /// Only ever unlink: a process that mapped the old file keeps running
-    /// it, while truncating it in place would kill that process.
-    fn remove(&self, entry: &Entry, identity: Identity) {
-        if !still_there(entry, identity) {
+    /// Record a use of the artifact open as `file`: set its mtime to `now`
+    /// when it is older than [`STAMP_INTERVAL`]. The stamp holds the lock
+    /// shared and is skipped while an eviction pass holds it, so a pass sees
+    /// every stamp made before it started. A failed stamp only makes the
+    /// entry look older.
+    fn stamp(&self, file: &File, modified: SystemTime, now: SystemTime) {
+        if now
+            .duration_since(modified)
+            .map_or(true, |age| age < STAMP_INTERVAL)
+        {
             return;
         }
-        let _ = std::fs::remove_file(&entry.artifact);
-        // A fresh artifact stored meanwhile keeps its `.sum`.
-        if std::fs::symlink_metadata(&entry.artifact).is_err() {
-            let _ = std::fs::remove_file(&entry.sum);
+        let Ok(lock) = self.open_lock() else {
+            return;
+        };
+        if lock.try_lock_shared().is_ok() {
+            let _ = file.set_modified(now);
         }
     }
 
-    /// Write an entry whole: the `.sum`, then the artifact, each written
-    /// to a unique temporary file in the same directory and renamed into
-    /// place. A crash between the renames leaves an artifact that fails its
-    /// check and is recompiled, never one that loads unchecked.
+    /// Open (creating it if needed) the lock file. The root must exist.
+    pub(crate) fn open_lock(&self) -> std::io::Result<File> {
+        OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(self.root.join(LOCK))
+    }
+
+    /// Write an entry whole, holding the lock shared so no eviction pass
+    /// runs meanwhile: the `.sum`, then the artifact, each written to a
+    /// unique temporary file in the same directory and renamed into place.
+    /// A crash between the renames leaves an artifact that fails its check
+    /// and is recompiled, never one that loads unchecked.
     pub fn store(&self, entry: &Entry, artifact: &[u8]) -> Result<(), String> {
         let dir = entry
             .artifact
             .parent()
             .ok_or_else(|| format!("{}: no parent directory", entry.artifact.display()))?;
+        let root = &self.root;
+        std::fs::create_dir_all(root).map_err(|e| format!("{}: {e}", root.display()))?;
+        let lock = self
+            .open_lock()
+            .and_then(|lock| lock.lock_shared().map(|()| lock))
+            .map_err(|e| format!("{}: {e}", root.join(LOCK).display()))?;
+        // Created under the lock: a pass may remove an empty directory of
+        // another engine, which is this one for another viewer.
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         write_atomic(&entry.sum, checksum(artifact).as_bytes())?;
-        write_atomic(&entry.artifact, artifact)
+        let stored = write_atomic(&entry.artifact, artifact);
+        drop(lock);
+        stored
     }
 }
 
@@ -277,6 +310,9 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
         format!("{}: {e}", path.display())
     })
 }
+
+mod evict;
+pub use evict::{Eviction, Policy};
 
 #[cfg(test)]
 mod tests;

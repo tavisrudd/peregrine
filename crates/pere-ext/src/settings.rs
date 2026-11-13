@@ -33,6 +33,15 @@ pub struct Settings {
 }
 
 impl Settings {
+    /// Every settings value this build knows: the cache directories it may
+    /// use.
+    pub const ALL: [Self; 4] = [
+        Self::new(Mode::Deadline, Compiler::Cranelift, Kind::Component),
+        Self::new(Mode::Deadline, Compiler::Cranelift, Kind::Module),
+        Self::new(Mode::Free, Compiler::Cranelift, Kind::Component),
+        Self::new(Mode::Free, Compiler::Cranelift, Kind::Module),
+    ];
+
     pub const fn new(mode: Mode, compiler: Compiler, kind: Kind) -> Self {
         Self {
             mode,

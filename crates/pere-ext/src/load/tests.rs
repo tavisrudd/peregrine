@@ -362,3 +362,43 @@ fn failures_are_values() {
         }
     }
 }
+
+#[test]
+fn several_components_compile_in_parallel_with_the_bytes_of_one_thread() {
+    let requests: Vec<Request> = (0..4u8)
+        .map(|salt| request(COMPONENT, fixture::component(&[b'p', salt], Some(1))))
+        .chain([request(MODULE, fixture::module(b"pm", None))])
+        .collect();
+    let artifacts = |threads: usize| -> Vec<Vec<u8>> {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = ArtifactCache::new(dir.path().join("wasm"));
+        let compiler = InProcess::new(crate::CompilePool::new(threads, None));
+        let component = engine(COMPONENT);
+        let module = engine(MODULE);
+        let mut out = Vec::new();
+        for (engine, kind) in [(&component, Kind::Component), (&module, Kind::Module)] {
+            let batch: Vec<Request> = requests
+                .iter()
+                .filter(|r| r.settings.kind == kind)
+                .cloned()
+                .collect();
+            for prepared in cache.ensure_all(&compiler, engine, &batch, &|| false) {
+                assert!(matches!(
+                    prepared,
+                    Prepared::Ready {
+                        outcome: Outcome::Compiled { stored: Ok(()), .. },
+                        ..
+                    }
+                ));
+            }
+            out.extend(
+                batch
+                    .iter()
+                    .map(|r| std::fs::read(entry_of(&cache, r).artifact).unwrap()),
+            );
+        }
+        out
+    };
+    // Thread count is not part of the cache key: it must not change a byte.
+    assert_eq!(artifacts(2), artifacts(1));
+}

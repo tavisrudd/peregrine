@@ -260,6 +260,47 @@ fn prepare_compiles_misses_off_the_calling_thread() {
 }
 
 #[test]
+#[cfg(target_os = "linux")]
+fn the_compile_pool_runs_at_the_worker_pools_low_priority() {
+    let pool = compile_pool();
+    let low = pool.install(crate::worker::has_low_priority).unwrap();
+    assert!(low, "a compile pool thread kept the caller's priority");
+}
+
+#[test]
+fn prepare_ends_with_an_eviction_pass() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("wasm");
+    // An entry another engine (another Wasmtime version, say) left unused
+    // for a week and a day.
+    let stale_dir = root.join("deadline-cranelift-component-000000000000");
+    std::fs::create_dir_all(&stale_dir).unwrap();
+    let stale = stale_dir.join(format!("{}.cwasm", content_hash(b"stale")));
+    std::fs::write(&stale, b"artifact").unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(&stale)
+        .unwrap()
+        .set_modified(std::time::SystemTime::now() - Duration::from_secs(8 * 24 * 60 * 60))
+        .unwrap();
+    let cache = Arc::new(ArtifactCache::new(root.clone()));
+    let (host, _reports) = Host::new(SMALL);
+    let wasm = fixture::calls();
+    let request = Request {
+        settings: host::SETTINGS,
+        content: content_hash(&wasm),
+        wasm: wasm.as_slice().into(),
+    };
+    let prepared = prepare(host, cache.clone(), compiler(), vec![request.clone()])
+        .wait_result()
+        .unwrap();
+    assert!(matches!(prepared[..], [Prepared::Ready { .. }]));
+    assert!(!stale_dir.exists(), "the stale engine's entry was kept");
+    let entry = cache.entry(request.settings, &request.content).unwrap();
+    assert!(entry.artifact.exists(), "the pass removed the fresh entry");
+}
+
+#[test]
 fn a_host_refuses_an_extension_installed_on_another_host() {
     let (owner, _owner_reports, extension) = setup("demo");
     let foreign = |host: &Arc<Host>| {
