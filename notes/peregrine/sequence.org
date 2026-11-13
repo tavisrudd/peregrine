@@ -66,6 +66,7 @@ C1105.
 - [[file:../C1112/index.org][C1112]] — Guest outline through the host adapter.
 - [[file:../C1113/index.org][C1113]] — Guest command effects through the dispatcher.
 - [[file:../C1114/index.org][C1114]] — Extension startup guard and default-on decision.
+- [[file:../C1207/index.org][C1207]] — Every mode selection goes through the session catalog (after C1200).
 - [[file:../C1115/index.org][C1115]] — Extension commands and derived modes in the registry.
 - [[file:../C1201/index.org][C1201]] — Registered minor modes and contexts with a per-window active set (after C1200).
 

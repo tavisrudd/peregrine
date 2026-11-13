@@ -1,0 +1,93 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1207
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1200 fix round 2 caller inventory, 2026-11-12
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+:ID: org:01a1d268-4779-7091-8078-1057b90b6b4d
+:ADDED: [2026-11-12 Thu 17:56]
+:DEPENDS_ON: C1200
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1200 [2026-11-12 Thu 17:57]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+:END:
+#+title: C1207 — Every mode selection goes through the session catalog
+#+date: 2026-11-12
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1d268-4779-7091-8078-10565d243531
+:ADDED: [2026-11-12 Thu 17:56]
+:END:
+
+Global: how the viewer picks a buffer's major mode outside the main loading
+path. C1200 gave each session an immutable mode catalog that holds the
+built-in modes plus any modes an extension registers, and moved resource
+loading, previews, link targets and navigation onto it. Ten other production
+owners still choose a mode, an icon or a label through selectors that read only
+the built-in catalog (renamed with a =builtin_= prefix by C1200 so the bypass
+is visible): other-file and included-source query capability selection
+(=src/query.rs=, =src/query/include.rs=), directory and filename listing icons
+(=src/directory/summary.rs=), file picker candidates, icons and labels
+(=src/tui/file_picker.rs=), buffer list labels
+(=src/tui/navigation/buffer_list.rs=), Org-ID eligibility in file information
+(=src/tui/file_info/fetch.rs=), hover titles (=src/tui/hover_title.rs=),
+resource labels in interaction details (=src/tui/interaction_details.rs=),
+excerpt fallback syntax in source highlighting
+(=src/tui/source_view/highlight.rs=), and candidate-file grammar selection in
+xref (=src/xref/dumb_jump.rs=).
+
+Why it matters: once an extension registers a mode (C1115 is the first
+production registrar), each of these would treat a registered file type as
+fundamental: wrong icon and label, no query capability, no outline title, no
+xref grammar. Nothing registers a mode today, so no user sees it yet.
+
+Target: no production code can select a mode without the session catalog or
+the prepared document's own mode; the =builtin_= selectors become test-only,
+so the compiler rejects any new bypass. The neutral query provider and the
+directory summary have no session catalog today; carry it through their
+existing owners (=src/query/provider.rs=, =src/mode/runtime.rs=) rather than
+substituting another catalog. Resource labels for interaction statistics
+capture the actual mode's label before the statistics worker formats it.
+
+Reuse: the session registry snapshot and =mode::Catalog= from C1200, the
+existing request and context carriers of each owner.
+
+Origin: the caller inventory in C1200's fix round 2, 2026-11-12.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1d268-4779-7091-8078-1055481897e9
+:ADDED: [2026-11-12 Thu 17:56]
+:END:
+
+Allowed paths: the ten owners named in Context, their request and context
+carriers, =src/query/provider.rs=, =src/mode/runtime.rs=, =src/mode.rs= (making
+the =builtin_= selectors test-only), their tests, and the routed context docs.
+
+Done when:
+- [ ] The =builtin_= selectors compile only under =cfg(test)=.
+- [ ] A test per owner group registers a derived mode for a new suffix and
+  asserts the registered mode's icon, label, query capability, title or
+  grammar is used.
+- [ ] The fast key-dispatch guard passes against its A/A null; the change is
+  cold-path only.
+
+Stop and record if: an owner has no path to a session (a worker with no
+session context); bring the options rather than adding a global catalog.
+
+* TODO Every mode selection goes through the session catalog
+:PROPERTIES:
+:ID: org:01a1d268-4779-7091-8078-1054479521b7
+:ADDED: [2026-11-12 Thu 17:56]
+:END:
+
+Route each owner in Context through the session catalog or the prepared
+document's mode, owner group by owner group, one commit each; then make the
+=builtin_= selectors test-only.
