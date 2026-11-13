@@ -159,7 +159,7 @@ pub fn malformed_describe() -> Vec<u8> {
     let mut wasm = calls();
     let mut export = vec![1, 0];
     name_bytes(&mut export, "describe");
-    export.extend_from_slice(&[1, 0, 0]);
+    export.extend_from_slice(&[0x01, 0x00, 0x00]);
     section(&mut wasm, 11, &export);
     wasm
 }
@@ -204,7 +204,7 @@ fn description(namespace: &str, commands: &[(&str, &str)], runaway: bool) -> Vec
     let mut module = b"\0asm\x01\0\0\0".to_vec();
     section(&mut module, 1, &[1, 0x60, 0, 1, 0x7f]); // () -> i32
     section(&mut module, 3, &[1, 0]);
-    section(&mut module, 5, &[1, 0, 1]); // one memory page
+    section(&mut module, 5, &[0x01, 0x00, 0x01]); // one memory page
     let mut exports = vec![2];
     name_bytes(&mut exports, "describe");
     exports.extend_from_slice(&[0, 0]);
@@ -273,12 +273,14 @@ fn description(namespace: &str, commands: &[(&str, &str)], runaway: bool) -> Vec
     ); // 7 manifest
     section(&mut wasm, 7, &types);
     export_type(&mut wasm, "manifest", 7); // 8 named manifest
-    section(&mut wasm, 7, &[1, 0x40, 0, 0, 8]); // 9 func() -> manifest
-                                                // Lift core function 0 with memory 0, type 9.
+
+    // Type 9: func() -> manifest.
+    section(&mut wasm, 7, &[1, 0x40, 0, 0, 8]);
+    // Lift core function 0 with memory 0, type 9.
     section(&mut wasm, 8, &[1, 0, 0, 0, 1, 3, 0, 9]);
     let mut export = vec![1, 0];
     name_bytes(&mut export, "describe");
-    export.extend_from_slice(&[1, 0, 0]);
+    export.extend_from_slice(&[0x01, 0x00, 0x00]);
     section(&mut wasm, 11, &export);
     wasm
 }
