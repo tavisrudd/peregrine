@@ -486,6 +486,6 @@ fn a_guest_call_is_a_worker_task_attributed_to_its_extension() {
         })
     };
     assert!(attributed("pere.task.name", "Extension call"));
-    assert!(attributed(crate::worker::TASK_EXTENSION, "demo"));
+    assert!(attributed(crate::worker::TASK_NAMESPACE, "demo"));
     assert!(attributed(crate::worker::TASK_CALL, "noop"));
 }

@@ -291,7 +291,7 @@ Expected net change about +1,800 lines, more than half of it tests.
   is in flight on C1200. No session integration here.
 - Telemetry. =WorkerPermit::trace_extension_task(label, ExtensionTask {
   namespace, call }, work)= goes through the existing =trace_task= body and
-  adds two attributes, =pere.task.extension= and =pere.task.call=, as
+  adds two attributes, =pere.task.namespace= and =pere.task.call=, as
   =&'static str= beside =pere.task.name=, so no label is formatted and
   nothing allocates per call. The namespace is the extension's one
   top-level namespace, already static like =Namespace= segments; interning
@@ -481,6 +481,11 @@ Deviations from the revised plan:
   code matches the tip, which passed every check.
 - The ticker rereads its predicates just before parking (a separate fix):
   the test hook's channel wait consumed the park token in one test run.
+- Two source guards in the workspace tests shaped the final names: the
+  ticker's start handshake is a =Barrier=, since production code may not
+  create =mpsc= channels outside the UI publication channels, and the
+  telemetry attribute is =pere.task.namespace= (not =.extension=, which the
+  file-type guard reserves for the mode loader).
 
 Open for C1112: the session field holding the host, draining =Report= into
 =*log*= with the existing =push_error= and =push_warning=, the

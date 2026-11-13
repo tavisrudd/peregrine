@@ -206,7 +206,7 @@ impl WorkerTrace {
 
 /// The worker-task attribute naming the extension whose guest code a task
 /// runs: its one top-level namespace.
-pub(crate) const TASK_EXTENSION: &str = "pere.task.extension";
+pub(crate) const TASK_NAMESPACE: &str = "pere.task.namespace";
 /// The worker-task attribute naming the capability or command called.
 pub(crate) const TASK_CALL: &str = "pere.task.call";
 
@@ -313,7 +313,7 @@ impl WorkerPermit {
         let mut scope = TraceCapture::capture().install(true, label);
         if let (Some(extension), Some(_)) = (extension, &scope.span) {
             use crate::event_trace::{attribute, AttributeValue::Text};
-            attribute(TASK_EXTENSION, Text(extension.namespace));
+            attribute(TASK_NAMESPACE, Text(extension.namespace));
             attribute(TASK_CALL, Text(extension.call));
         }
         let result = work();

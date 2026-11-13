@@ -400,7 +400,7 @@ fn extension_tasks_carry_their_extension_and_call() {
         attributes(guest),
         [
             ("pere.task.name", "Extension call"),
-            (TASK_EXTENSION, "demo"),
+            (TASK_NAMESPACE, "demo"),
             (TASK_CALL, "outline"),
         ]
     );

@@ -1154,21 +1154,21 @@ fn stages(
 #[derive(Clone, Copy, Default)]
 struct TaskName {
     name: Option<&'static str>,
-    extension: Option<&'static str>,
+    namespace: Option<&'static str>,
     call: Option<&'static str>,
 }
 
 impl TaskName {
     const KEYS: [&'static str; 3] = [
         "pere.task.name",
-        crate::worker::TASK_EXTENSION,
+        crate::worker::TASK_NAMESPACE,
         crate::worker::TASK_CALL,
     ];
 
     fn observe(&mut self, key: &str, value: &'static str) {
         match key {
             "pere.task.name" => self.name = Some(value),
-            crate::worker::TASK_EXTENSION => self.extension = Some(value),
+            crate::worker::TASK_NAMESPACE => self.namespace = Some(value),
             crate::worker::TASK_CALL => self.call = Some(value),
             _ => {}
         }
@@ -1177,15 +1177,15 @@ impl TaskName {
     /// Whether nothing more can be learnt: an extension task has all three
     /// attributes; an ordinary one only its name.
     fn complete(&self) -> bool {
-        self.name.is_some() && self.extension.is_some() && self.call.is_some()
+        self.name.is_some() && self.namespace.is_some() && self.call.is_some()
     }
 
-    /// `name`, or `name · extension/call` for guest code.
+    /// `name`, or `name · namespace/call` for guest code.
     fn render(self, missing: &str) -> String {
         let name = self.name.unwrap_or(missing);
-        match (self.extension, self.call) {
-            (Some(extension), Some(call)) => format!("{name} · {extension}/{call}"),
-            (Some(extension), None) => format!("{name} · {extension}"),
+        match (self.namespace, self.call) {
+            (Some(namespace), Some(call)) => format!("{name} · {namespace}/{call}"),
+            (Some(namespace), None) => format!("{name} · {namespace}"),
             _ => name.to_owned(),
         }
     }

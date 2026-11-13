@@ -20,7 +20,7 @@
 //! so no cycle keeps either alive.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{mpsc, Arc};
+use std::sync::{Arc, Barrier, OnceLock};
 use std::thread::Thread;
 use std::time::Duration;
 
@@ -46,7 +46,8 @@ struct Shared {
     engine: Engine,
     in_flight: AtomicUsize,
     stop: AtomicBool,
-    thread: Thread,
+    /// Set by the thread itself before [`Ticker::start`] returns.
+    thread: OnceLock<Thread>,
     /// Epoch increments made, and whether the thread is parked (or about to
     /// park): read by tests and the measurements.
     ticks: AtomicU64,
@@ -67,6 +68,13 @@ impl Shared {
 
     #[cfg(not(test))]
     fn step(&self, _: Step) {}
+
+    fn unpark(&self) {
+        self.thread
+            .get()
+            .expect("the ticker thread publishes its handle before start returns")
+            .unpark();
+    }
 
     fn run(&self) {
         loop {
@@ -128,34 +136,37 @@ impl Ticker {
     }
 
     fn start_inner(engine: Engine, #[cfg(test)] hook: Option<Hook>) -> Self {
-        let (send, receive) = mpsc::sync_channel(1);
-        crate::worker::spawn_dedicated("pere-ext-epoch", move || {
-            let shared = Arc::new(Shared {
-                engine,
-                in_flight: AtomicUsize::new(0),
-                stop: AtomicBool::new(false),
-                thread: std::thread::current(),
-                ticks: AtomicU64::new(0),
-                parked: AtomicBool::new(false),
-                #[cfg(test)]
-                exited: AtomicBool::new(false),
-                #[cfg(test)]
-                hook,
-            });
-            if send.send(Arc::clone(&shared)).is_ok() {
-                shared.run();
-            }
+        let shared = Arc::new(Shared {
+            engine,
+            in_flight: AtomicUsize::new(0),
+            stop: AtomicBool::new(false),
+            thread: OnceLock::new(),
+            ticks: AtomicU64::new(0),
+            parked: AtomicBool::new(false),
             #[cfg(test)]
-            shared.exited.store(true, Ordering::SeqCst);
+            exited: AtomicBool::new(false),
+            #[cfg(test)]
+            hook,
         });
-        let shared = receive.recv().expect("the epoch ticker thread started");
+        let started = Arc::new(Barrier::new(2));
+        let thread_shared = Arc::clone(&shared);
+        let thread_started = Arc::clone(&started);
+        crate::worker::spawn_dedicated("pere-ext-epoch", move || {
+            let _ = thread_shared.thread.set(std::thread::current());
+            thread_started.wait();
+            drop(thread_started);
+            thread_shared.run();
+            #[cfg(test)]
+            thread_shared.exited.store(true, Ordering::SeqCst);
+        });
+        started.wait();
         Self { shared }
     }
 
     /// Keep the epoch advancing until the guard drops.
     pub(crate) fn arm(&self) -> Ticking {
         if self.shared.in_flight.fetch_add(1, Ordering::SeqCst) == 0 {
-            self.shared.thread.unpark();
+            self.shared.unpark();
         }
         Ticking {
             shared: Arc::clone(&self.shared),
@@ -182,7 +193,7 @@ impl Ticker {
 impl Drop for Ticker {
     fn drop(&mut self) {
         self.shared.stop.store(true, Ordering::SeqCst);
-        self.shared.thread.unpark();
+        self.shared.unpark();
     }
 }
 

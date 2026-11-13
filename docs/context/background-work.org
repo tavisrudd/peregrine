@@ -857,7 +857,7 @@ checks cancellation before entering, records success or error and restores the
 parent context on exit. Entry preparation names root resolution, loading,
 provider assembly, query facts, projection and installation independently.
 =WorkerPermit::trace_extension_task= is the same helper for guest code: the
-task span also carries =pere.task.extension= (the extension's namespace) and
+task span also carries =pere.task.namespace= (the extension's namespace) and
 =pere.task.call= (the capability or command) as static attributes, and the
 statistics report shows such a task as =name · extension/call=.
 Named command identity is one atomic copy-only record, so loss or eviction cannot
