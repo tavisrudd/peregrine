@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1090
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1074 agent, 2026-11-04 (pre-existing)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,35 @@
 :ID: org:01a1a8a5-daae-7768-b76e-3b59a12f04ee
 :ADDED: [2026-11-04 Wed 15:20]
 :END:
+:CLOCK:
+CLOCK: [2026-11-13 Fri 04:17]--[2026-11-13 Fri 04:18] => 0:01
+CLOCK: [2026-11-13 Fri 04:18]--[2026-11-13 Fri 04:30] => 0:12
+CLOCK: [2026-11-13 Fri 04:30]--[2026-11-13 Fri 04:42] => 0:12
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-13 Fri 04:12]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+- Clock-in [2026-11-13 Fri 04:17]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d49a-6240-79c2-862d-d947183c4644
+- Clock-out [2026-11-13 Fri 04:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d49a-6240-79c2-862d-d947183c4644
+- Clock-in [2026-11-13 Fri 04:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d49a-6240-79c2-862d-d947183c4644
+- Clock-out [2026-11-13 Fri 04:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d49a-6240-79c2-862d-d947183c4644
+- Clock-in [2026-11-13 Fri 04:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d49a-6240-79c2-862d-d947183c4644
+- Clock-out [2026-11-13 Fri 04:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d49a-6240-79c2-862d-d947183c4644
+- Card state STARTED → DONE [2026-11-13 Fri 04:48]
+  Note: Landed 1f576ed20
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
@@ -49,10 +76,114 @@ Allowed paths: =src/tui/entry_view.rs= and its status rendering, with their
 tests. Done when: a test at 54 columns shows no mid-word cut, and a tmux check
 at 100 and 54 columns.
 
-* TODO Fitted status line
+* DONE Fitted status line
 :PROPERTIES:
 :ID: org:01a1a8a5-daae-7768-b76e-3b562dd2fdcb
 :ADDED: [2026-11-04 Wed 15:20]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-13 Fri 04:41] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d49a-6240-79c2-862d-d947183c4644
+:END:
 
 Fit the directory search status to the width without mid-word cuts.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1d4a1-0d7f-7427-b0ef-5dba81b8cce1
+:ADDED: [2026-11-13 Fri 04:18]
+:END:
+The entry view constructs the status, but the shared minibuffer painter
+knows the actual remaining width only after it draws the query.
+[[file-rev:3e9364d7c:src/tui/frame_echo.rs][FrameEcho]] currently hard-cuts every notice;
+[[file-rev:3e9364d7c:src/tui/window.rs][MinibufferNotice]] carries text, gap and face, but no fitting policy.
+The shared =LabelFit= and canvas elision already provide the fitting and
+ellipsis primitives; the tree and modeline use these existing owners.
+
+A directory-only policy needs an explicit notice option passed through
+=MinibufferNotice= and applied by the shared painter. That changes
+=window.rs=, outside the named paths, and its struct literal in
+=frame_state/tests.rs=, which is in the C1113 exclusion. Fitting in the
+entry view would duplicate the query painter's row and width calculation.
+Applying the new policy to every notice would change unrelated behavior.
+
+May the scope include =window.rs= and the affected test literal, after
+coordination with C1113? I recommend the explicit option and shared
+painter, retaining existing behavior for other notices.
+
+Supervisor decision: scope includes =window.rs=, =frame_echo.rs= and the
+one affected struct-literal line in =frame_state/tests.rs=. Other notices
+keep their existing fitting behavior.
+
+** Question on context docs
+:PROPERTIES:
+:ID: org:01a1d4ac-06de-7743-9905-11982afd4862
+:ADDED: [2026-11-13 Fri 04:30]
+:END:
+The docs check found two statements that now describe the old hard cut:
+[[file-rev:3e9364d7c:docs/context/navigation-and-pickers.org][navigation and pickers]] and
+[[file-rev:3e9364d7c:docs/context/drawing-and-input.org][drawing and input]]. May I update those two lines to describe the
+opt-in whole-part fitting? They are outside the granted paths.
+
+The 54-column regression failed on the base with =· limit= and passes
+with the uncommitted fix; its wide and allocation checks also pass. The
+remaining checks and final terminal screenshots are pending.
+
+Supervisor decision: context documentation made stale by the change is
+always in scope.
+
+** Delivered
+:PROPERTIES:
+:ID: org:01a1d4b6-e5f9-705e-83f7-618cd0bafa19
+:ADDED: [2026-11-13 Fri 04:41]
+:END:
+Directory match status keeps its count and complete trailing parts when they
+fit, then marks omitted parts with an ellipsis. Other notices retain their
+previous fitting. The 54-column regression failed on the base with a cut
+flag and passes with the fix; the fitted draw allocates nothing when warm.
+
+Private terminal checks at 54 and 100 columns showed the elided and full
+status respectively; both screenshots were opened. Formatting, clippy and
+the full workspace tests passed on the rebased tip. The fast instruction
+guard passed; its motion workload does not directly exercise this status.
+Commit: =1f576ed20=.
+
+** Review 2026-11-13
+:PROPERTIES:
+:ID: org:01a1d4bc-54d9-74b9-8aba-f2bf63447111
+:ADDED: [2026-11-13 Fri 04:47]
+:END:
+Verdict: land =1f576ed20=. No blocking findings.
+
+The directory count opts into an explicit fitting policy on
+[[file-rev:1f576ed20:src/tui/window.rs][MinibufferNotice]]. The shared
+[[file-rev:1f576ed20:src/tui/frame_echo.rs][minibuffer painter]] alone knows the available columns after query placement.
+It uses LabelFit to retain the longest complete leading set of status parts,
+reserving room for the omitted-parts indicator. If even the leading count
+needs shortening, the existing canvas elision handles it. No second Unicode
+cutter or query-width calculation was added. Count priority and part ordering
+are retained. Clip remains the constructor default and the policy for all
+non-count notices; their painting path and face behavior are unchanged.
+
+The new phone-width regression was run with all changed production owners
+restored to parent d0f93434d, plus its matching old frame-state test literal.
+It fails with the row ending in =limited scan · limit=. Restoring the fix
+makes that same test pass, including its wide-output and zero warm allocation
+assertions. Temporary source changes were restored; the worktree is clean.
+
+The exact-tip debug binary was driven through =x d= with a small directory
+fixture exceeding the scan depth bound. Filename queries and content queries
+with the normal occurrence toggle exercised real limited-scan status.
+Opened screenshots at 100, 54, 40 and 32 columns show respectively the full
+content status, =5 matches · limited scan · line content …=,
+=5 matches · limited scan …= and =5 matches …=. The query, selected result,
+preview and modeline remain legible. The ordinary filename query also keeps
+its complete flag whenever the allocated second row has room. All private
+sessions and reviewer scratch were removed.
+
+The retained fast receipt compares clean d0f93434d and 1f576ed20 arms with
+Rust 1.99.0, matching bench-fast profiles and an A/A control; all six cases
+pass. Its steady-motion workload does not directly exercise this status,
+as the card correctly records. No measurement or workspace suite was rerun.
+The branch diff passes whitespace checking.
