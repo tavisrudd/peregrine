@@ -1218,6 +1218,8 @@ and source proof come from one place. The comment parser retains its next bare
 URL and bracket-opener candidates, including failed searches, across links,
 avoiding repeated suffix searches. The search worker keeps one projector for
 its pass. Initial projection and reflow share one projector workspace per job.
+Link selection at point uses the shared =LineLinks= boundary rule over the
+comment parser's displayed and source spans, including after-affinity points.
 Fixed wrapping policy is resolved before the line loop;
 measured glyphs, break opportunities and producer-position scratch are reused.
 Published rows remain independently owned and preserve their existing source

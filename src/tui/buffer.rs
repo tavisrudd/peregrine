@@ -206,6 +206,36 @@ pub(super) struct PreviewLink<'a> {
     pub minimum_columns: usize,
 }
 
+/// Select the link holding point's displayed glyph, then a link containing
+/// the boundary or its source position. The two spans may use different bytes.
+pub(super) fn link_at_position<T>(
+    links: &[T],
+    boundary: Option<usize>,
+    source: usize,
+    after: bool,
+    spans: impl Fn(&T) -> ((usize, usize), (usize, usize)),
+) -> Option<&T> {
+    links
+        .iter()
+        .find(|link| {
+            let (shown, _) = spans(link);
+            boundary.is_some_and(|byte| {
+                if after {
+                    shown.0 < byte && byte <= shown.1
+                } else {
+                    shown.0 <= byte && byte < shown.1
+                }
+            })
+        })
+        .or_else(|| {
+            links.iter().find(|link| {
+                let (shown, target) = spans(link);
+                boundary.is_some_and(|byte| shown.0 <= byte && byte < shown.1)
+                    || !after && target.0 <= source && source < target.1
+            })
+        })
+}
+
 pub(super) trait LineLinks {
     fn supports_link_preview(&self) -> bool {
         false

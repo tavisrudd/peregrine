@@ -8529,17 +8529,26 @@ impl buffer::LineLinks for SourceView {
         }
         let (raw, start) = source_link_line(self)?;
         let raw = raw.trim_end_matches(['\r', '\n']);
-        let byte = self.source_point()?.byte().checked_sub(start)?;
-        CommentLinks::parse_with_syntax(raw, 0, self.buffer.comment_link_syntax)
-            .links
-            .iter()
-            .find(|link| link.source.contains(&byte))
-            .map(|link| buffer::SelectedLink {
-                anchor: false,
-                target: pere_text::sanitize_text(std::borrow::Cow::Borrowed(&link.target))
-                    .into_owned(),
-                prepared_offset: None,
-            })
+        let point = self.source_point()?;
+        let byte = point.byte().checked_sub(start)?;
+        let links = CommentLinks::parse_with_syntax(raw, 0, self.buffer.comment_link_syntax);
+        buffer::link_at_position(
+            &links.links,
+            Some(byte),
+            byte,
+            point.affinity() == crate::document::Affinity::After,
+            |link| {
+                (
+                    (link.shown.start, link.shown.end),
+                    (link.source.start, link.source.end),
+                )
+            },
+        )
+        .map(|link| buffer::SelectedLink {
+            anchor: false,
+            target: pere_text::sanitize_text(std::borrow::Cow::Borrowed(&link.target)).into_owned(),
+            prepared_offset: None,
+        })
     }
 
     fn first_link_on_line(&self) -> Option<buffer::SelectedLink> {

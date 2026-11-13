@@ -2511,20 +2511,8 @@ impl App {
         let byte = boundary
             .filter(|(row, _)| *row == self.cursor)
             .map(|(_, byte)| byte);
-        let on_glyph = |hit: &&crate::render::RowLink| {
-            byte.is_some_and(|byte| {
-                if after {
-                    hit.plain.0 < byte && byte <= hit.plain.1
-                } else {
-                    hit.plain.0 <= byte && byte < hit.plain.1
-                }
-            })
-        };
-        links.iter().find(on_glyph).or_else(|| {
-            links.iter().find(|hit| {
-                byte.is_some_and(|byte| hit.plain.0 <= byte && byte < hit.plain.1)
-                    || !after && hit.drawn.target.0 <= local && local < hit.drawn.target.1
-            })
+        buffer::link_at_position(links, byte, local, after, |hit| {
+            (hit.plain, hit.drawn.target)
         })
     }
 

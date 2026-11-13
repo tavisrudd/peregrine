@@ -8132,6 +8132,25 @@ fn restarting_symbol_picker_clears_query_without_replacing_its_origin() {
 }
 
 #[test]
+fn search_to_comment_url_then_enter_opens_that_url() {
+    use super::super::buffer::LineLinks;
+
+    let (mut view, path) = open_ready(
+        "search-comment-url",
+        "rs",
+        "// https://first.example https://second.example\n",
+        None,
+    );
+    key(&mut view, KeyCode::Char('/'), KeyModifiers::NONE);
+    for ch in "https://second.example".chars() {
+        key(&mut view, KeyCode::Char(ch), KeyModifiers::NONE);
+    }
+    key(&mut view, KeyCode::Enter, KeyModifiers::NONE);
+    assert_eq!(view.enter_link().unwrap().target, "https://second.example");
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
 fn bare_urls_in_source_comments_are_links() {
     let targets = |raw: &str| -> Vec<(usize, usize, String)> {
         CommentLinks::parse(raw, 0)
