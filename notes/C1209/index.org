@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1209
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1204 review, 2026-11-12
 :CREATED_BY: opus-5.5-medium
@@ -15,6 +15,9 @@
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 - DEPENDS_ON C1204 → (none) [2026-11-12 Thu 20:53]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+- Card state TODO → STARTED [2026-11-12 Thu 21:57]
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
