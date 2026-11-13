@@ -62,7 +62,6 @@ The user promoted the extension host slices (2026-11-09), in this order after
 C1105.
 
 - [[file:../C1114/index.org][C1114]] — Extension startup guard and default-on decision.
-- [[file:../C1115/index.org][C1115]] — Extension commands and derived modes in the registry.
 - [[file:../C1201/index.org][C1201]] — Registered minor modes and contexts with a per-window active set (after C1200).
 - [[file:../C1208/index.org][C1208]] — Size budget for the extension artifact cache (after C1202).
 
