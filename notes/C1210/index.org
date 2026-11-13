@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1210
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1206, 2026-11-12
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :ID: org:01a1d319-c787-72eb-af66-0c1fb076defe
 :ADDED: [2026-11-12 Thu 21:10]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-12 Thu 22:57]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
 #+title: C1210 — Generated buffers build their source facts on the UI thread
 #+date: 2026-11-12
