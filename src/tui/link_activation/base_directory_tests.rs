@@ -299,3 +299,62 @@ fn relative_links_resolve_from_the_visited_spelling() {
         );
     }
 }
+
+/// A same-file selector inside an included member resolves its alias on the
+/// link worker, never on the UI thread, and lands in the member's text.
+#[cfg(unix)]
+#[test]
+fn included_member_alias_follow_resolves_off_ui() {
+    let host = "* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C14\n:END:\n* Members\n#+BEGIN: pere-query :scope \".\" :entries files :query \"(contains GROUPS $CARD_ID)\" :format include :columns \"@title,CARD_ID\" :sort \"@title\"\nold rows\n#+END:\n";
+    let member = "#+title: Member\n* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C22\n:GROUPS: C14\n:END:\n* Content\n[[file:alias.org::*Content][alias]]\nMember body\n";
+    let fixture = crate::test_fixtures::FixtureDir::new(&[
+        ("host.org", host.as_bytes()),
+        ("member.org", member.as_bytes()),
+    ]);
+    let root = std::fs::canonicalize(fixture.path()).unwrap();
+    std::os::unix::fs::symlink(root.join("member.org"), root.join("alias.org")).unwrap();
+    let path = root.join("host.org");
+    let resource = crate::resource::ResourceData::from_file(host.as_bytes().to_vec(), None, &path);
+    let document = OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource, &path).unwrap();
+    let offset = document
+        .find("alias")
+        .unwrap_or_else(|| panic!("included link in {:?}", &*document));
+    let mut nav = Navigation::new(
+        App::from_document(&document, &path, 80, 24),
+        None,
+        false,
+        path.clone(),
+    );
+    let before = crate::target_selection::tests::canonicalizations();
+    let job = activate_document_link(
+        &mut nav,
+        &document,
+        LinkActivation {
+            link: "file:alias.org::*Content".into(),
+            prepared_offset: Some(offset),
+            external: false,
+            pointer: None,
+        },
+        &mut MessageLog::default(),
+        &mut Overlay::default(),
+        ScreenSize {
+            width: 80,
+            height: 24,
+        },
+    );
+    assert_eq!(
+        crate::target_selection::tests::canonicalizations(),
+        before,
+        "included-member activation must not canonicalize on the UI thread"
+    );
+    let job = job.expect("alias resolution runs on the worker");
+    let Opened::LinkResolved(completion) =
+        crate::test_fixtures::poll_until(|| job.poll(), "link completion").unwrap()
+    else {
+        panic!("link completion")
+    };
+    assert!(matches!(
+        link_transaction::admit(&mut nav, &mut MessageLog::default(), *completion),
+        Some(navigation::LinkDestination::PreparedHere { .. })
+    ));
+}

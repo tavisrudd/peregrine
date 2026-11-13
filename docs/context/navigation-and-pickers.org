@@ -1298,7 +1298,9 @@ relative links, and a relative =BASE-DIRECTORY= re-anchored by
 =LinkTarget::rebase=, from the visit (=origins::Snapshot::visited_elsewhere=);
 included members and mounted origins keep their authority. The two worker
 same-file checks share =target_selection::same_file=, which resolves only
-the candidate against the origin's proved identity. A saved mark whose
+the candidate against the origin's proved identity; an included member's
+links use its own resource's identity and reach the worker the same way
+(regression: =included_member_alias_follow_resolves_off_ui=). A saved mark whose
 buffer is gone follows its raw spelling as it resolves now: a retargeted
 symlink opens the new target at the saved line (Tavis, 2026-11-04).
 Multiple CLI files use =navigation::StartupBuffers=. After the first usable

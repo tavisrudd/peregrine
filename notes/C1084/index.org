@@ -58,3 +58,29 @@ an included-member link, and follow still reaches the same targets.
 :END:
 
 Move the included-member same-file check onto the proved identity and a worker.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1d41a-fd72-7712-973f-a766320ac5aa
+:ADDED: [2026-11-13 Fri 01:51]
+:END:
+Production code already meets the target: =document_facts= defers every
+selector whose lexical check fails to the link worker, and the worker uses
+=target_selection::same_file= against the member resource's proved identity.
+The missing piece is the gate, so add a regression test that follows an
+alias link inside a real included member, counts UI-thread canonicalizations
+and asserts the worker completes the same-file follow.
+
+** Delivered
+:PROPERTIES:
+:ID: org:01a1d41a-fd72-7712-973f-a76540319267
+:ADDED: [2026-11-13 Fri 01:51]
+:END:
+No production change. The test =included_member_alias_follow_resolves_off_ui=
+(base_directory_tests) shows zero UI-thread canonicalizations for an
+included-member alias link and a worker completion to a prepared same-file
+destination. Existing link tests are unchanged. Because production code did
+not change, the instruction guard has nothing to compare; it was not run. A
+private-tmux follow of an alias link inside an included member at 100 and 54
+columns lands on the target heading; the logging stubs for the external
+openers stayed empty.
