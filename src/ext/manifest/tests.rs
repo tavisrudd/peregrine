@@ -80,6 +80,85 @@ fn historical_describe_cannot_register_undeclared_derived_modes() {
     assert!(!manifest.agrees(&description));
 }
 
+#[test]
+fn derived_metadata_has_literal_rules_and_typed_interactive_requirements() {
+    let text = declaration(
+        &[],
+        "\
+[[modes]]
+name='ext/json-mode'
+parent='core/json-mode'
+label='Extension JSON'
+doc='Use extension JSON.'
+rules=[{kind='extension',text='xjson'}, {kind='name',text='note[1]'}, {kind='path',text='/virtual'}]
+[[capabilities]]
+kind='outline'
+mode='ext/json-mode'
+[[capabilities]]
+kind='command'
+name='ext/hello'
+doc='Hello.'
+binding='C-c h'
+[capabilities.interactive]
+requires=['window-input','outline']
+standalone-pick=false
+",
+    );
+    let manifest = Manifest::parse(&text).unwrap();
+    assert_eq!(manifest.modes()[0].rules.len(), 3);
+    assert!(matches!(
+        manifest.modes()[0].rules[1].pattern(),
+        crate::mode::Pattern::Name("note[1]")
+    ));
+    let Capability::Command {
+        interactive,
+        binding,
+        ..
+    } = &manifest.capabilities()[1]
+    else {
+        panic!("command metadata")
+    };
+    assert_eq!(
+        interactive.requires,
+        [
+            crate::command_name::Requirement::WindowInput,
+            crate::command_name::Requirement::Outline
+        ]
+    );
+    assert_eq!(binding.as_deref(), Some("C-c h"));
+    for invalid in [
+        text.replace("ext/json-mode", "ext//json-mode"),
+        text.replace("core/json-mode", "core/no-parent"),
+        text.replace("label='Extension JSON'", "label=''"),
+        text.replace("doc='Use extension JSON.'", "doc=''"),
+        text.replace("text='xjson'", "text=''"),
+        text.replace("kind='name'", "kind='regex'"),
+        text.replace("'window-input'", "'unknown-requirement'"),
+        text.replace("standalone-pick=false", "unknown=false"),
+    ] {
+        assert!(Manifest::parse(&invalid).is_err(), "{invalid}");
+    }
+    let mut description = Description {
+        namespace: "ext".into(),
+        commands: vec![DescribedCommand {
+            name: "ext/hello".into(),
+            doc: "Hello.".into(),
+        }],
+        modes: vec![DescribedMode {
+            name: "ext/json-mode".into(),
+            parent: "core/json-mode".into(),
+            doc: "Use extension JSON.".into(),
+            faces: Vec::new(),
+        }],
+    };
+    assert!(manifest.agrees(&description));
+    description.modes[0].parent = "core/org-mode".into();
+    assert!(!manifest.agrees(&description));
+    description.modes[0].parent = "core/json-mode".into();
+    description.modes[0].faces.push("keyword".into());
+    assert!(!manifest.agrees(&description));
+}
+
 /// Use the shared compile/load and host owners; each failure is checked
 /// before any candidate can be retrieved for an ordinary capability call.
 fn install_fixture(wasm: Vec<u8>, metadata: String, expected: Option<&'static str>) {

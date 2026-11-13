@@ -11,7 +11,7 @@ use serde::Deserialize;
 
 use super::call::{ErrorKind, GuestError, Policy};
 use super::host::{Extension, Host, SETTINGS};
-use crate::command_name::{Interner, NameDisplay};
+use crate::command_name::{InteractiveSpec, Interner, NameDisplay};
 use crate::worker::{WorkerJob, WorkerPermit};
 
 const MANIFEST_LIMIT: usize = 1024 * 1024;
@@ -22,8 +22,54 @@ const DESCRIBE_BUDGET: Duration = Duration::from_millis(50);
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub(crate) enum Capability {
-    Outline { mode: String },
-    Command { name: String, doc: String },
+    Outline {
+        mode: String,
+    },
+    Command {
+        name: String,
+        doc: String,
+        #[serde(default)]
+        interactive: InteractiveSpec,
+        #[serde(default)]
+        binding: Option<String>,
+    },
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct DerivedMode {
+    #[serde(rename = "name")]
+    pub(crate) qualified: String,
+    #[serde(deserialize_with = "deserialize_parent")]
+    pub(crate) parent: &'static crate::mode::MajorMode,
+    pub(crate) label: String,
+    pub(crate) doc: String,
+    #[serde(default)]
+    pub(crate) rules: Vec<FileRule>,
+}
+
+/// Owned manifest representation of the mode loader's literal patterns.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(
+    tag = "kind",
+    content = "text",
+    rename_all = "kebab-case",
+    deny_unknown_fields
+)]
+pub(crate) enum FileRule {
+    Extension(String),
+    Name(String),
+    Path(String),
+}
+
+impl FileRule {
+    pub(crate) fn pattern(&self) -> crate::mode::Pattern<'_> {
+        match self {
+            Self::Extension(text) => crate::mode::Pattern::Extension(text),
+            Self::Name(text) => crate::mode::Pattern::Name(text),
+            Self::Path(text) => crate::mode::Pattern::Path(text),
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -34,6 +80,8 @@ struct Declaration {
     sha256: String,
     #[serde(default)]
     capabilities: Vec<Capability>,
+    #[serde(default)]
+    modes: Vec<DerivedMode>,
     #[serde(default)]
     grants: Vec<String>,
 }
@@ -46,6 +94,7 @@ pub(crate) struct Manifest {
     component: PathBuf,
     sha256: String,
     capabilities: Vec<Capability>,
+    modes: Vec<DerivedMode>,
 }
 
 impl Manifest {
@@ -66,21 +115,33 @@ impl Manifest {
         if !raw.grants.is_empty() {
             return Err("grants: no host access is available".into());
         }
+        for mode in &raw.modes {
+            validate_name(&mode.qualified)?;
+            if mode.label.trim().is_empty() || mode.doc.trim().is_empty() {
+                return Err("a derived mode needs a label and documentation".into());
+            }
+            for rule in &mode.rules {
+                let text = match rule {
+                    FileRule::Extension(text) | FileRule::Name(text) | FileRule::Path(text) => text,
+                };
+                if text.is_empty() || text.chars().any(char::is_control) {
+                    return Err("a mode rule needs nonempty literal text without controls".into());
+                }
+            }
+        }
         for capability in &raw.capabilities {
             match capability {
                 Capability::Outline { mode } => {
-                    if !crate::mode::MODES
-                        .iter()
-                        .any(|builtin| builtin.name.render(NameDisplay::Qualified) == *mode)
+                    if !raw.modes.iter().any(|derived| derived.qualified == *mode)
+                        && builtin_mode(mode).is_none()
                     {
-                        return Err(format!("outline: unknown built-in mode {mode:?}"));
+                        return Err(format!(
+                            "outline: unknown declared or built-in mode {mode:?}"
+                        ));
                     }
                 }
-                Capability::Command { name, doc } => {
-                    let mut parts: Vec<_> = name.split('/').collect();
-                    let local = parts.pop().unwrap_or_default();
-                    Interner::validate_namespace(&parts)?;
-                    Interner::validate_local(local)?;
+                Capability::Command { name, doc, .. } => {
+                    validate_name(name)?;
                     if doc.trim().is_empty() {
                         return Err(format!("command {name}: a doc string is required"));
                     }
@@ -92,6 +153,7 @@ impl Manifest {
             component: raw.component,
             sha256: raw.sha256,
             capabilities: raw.capabilities,
+            modes: raw.modes,
         })
     }
 
@@ -103,12 +165,16 @@ impl Manifest {
         &self.capabilities
     }
 
+    pub(crate) fn modes(&self) -> &[DerivedMode] {
+        &self.modes
+    }
+
     fn agrees(&self, described: &Description) -> bool {
         let commands: Vec<_> = self
             .capabilities
             .iter()
             .filter_map(|capability| match capability {
-                Capability::Command { name, doc } => Some(DescribedCommand {
+                Capability::Command { name, doc, .. } => Some(DescribedCommand {
                     name: name.clone(),
                     doc: doc.clone(),
                 }),
@@ -119,9 +185,41 @@ impl Manifest {
             == &Description {
                 namespace: self.namespace.clone(),
                 commands,
-                modes: Vec::new(),
+                modes: self
+                    .modes
+                    .iter()
+                    .map(|mode| DescribedMode {
+                        name: mode.qualified.clone(),
+                        parent: mode.parent.name.render(NameDisplay::Qualified),
+                        doc: mode.doc.clone(),
+                        faces: Vec::new(),
+                    })
+                    .collect(),
             }
     }
+}
+
+fn builtin_mode(name: &str) -> Option<&'static crate::mode::MajorMode> {
+    crate::mode::MODES
+        .iter()
+        .copied()
+        .find(|mode| mode.name.render(NameDisplay::Qualified) == name)
+}
+
+fn deserialize_parent<'de, D>(deserializer: D) -> Result<&'static crate::mode::MajorMode, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let name = String::deserialize(deserializer)?;
+    builtin_mode(&name)
+        .ok_or_else(|| serde::de::Error::custom(format!("unknown built-in parent {name}")))
+}
+
+fn validate_name(name: &str) -> Result<(), String> {
+    let (parts, local) = crate::command_name::split_qualified(name)
+        .ok_or_else(|| format!("invalid qualified name {name:?}"))?;
+    Interner::validate_namespace(&parts)?;
+    Interner::validate_local(local)
 }
 
 /// Retains the exact bytes checked against the pin, never a pathname to reopen
@@ -241,7 +339,7 @@ fn read(directory: &Path, permit: &WorkerPermit) -> Result<Verified, String> {
 }
 
 // Exact C1101 describe records. Outlines are not part of that historical ABI;
-// this slice accepts no derived modes, so its `modes` must be empty.
+// derived modes declare the same name/parent/doc records with empty faces.
 #[derive(ComponentType, Lift, PartialEq, Eq)]
 #[component(record)]
 #[component(wasmtime_crate = pere_ext::wasmtime)]

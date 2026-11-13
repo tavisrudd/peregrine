@@ -1,5 +1,5 @@
 #+title: Extensions
-#+routes: crates/pere-ext/* src/ext.rs src/ext/*
+#+routes: src/tui/keymap/registry/extension.rs crates/pere-ext/* src/ext.rs src/ext/*
 
 This document covers the WebAssembly extension host in the native viewer: the
 engine settings an artifact depends on, the compile interface, the cache of
@@ -410,11 +410,19 @@ Each directory holds =manifest.toml=. Required fields are =namespace=,
 =core= reserved; command names may nest. The component path is relative,
 without parent components; the pin is 64 lowercase hexadecimal digits.
 Optional =capabilities= entries have =kind= of =outline= (a qualified
-built-in =mode=) or =command= (a qualified =name= and nonempty =doc=).
+built-in or declared derived =mode=) or =command= (a qualified =name= and
+nonempty =doc=). Commands also accept an optional =binding= and an
+=interactive= record: =requires= uses the shared typed requirement vocabulary,
+defaulting to =window-input=, and =standalone-pick= defaults to false.
+Optional =modes= records declare a qualified =name=, a built-in =parent=,
+nonempty =label= and =doc=, and literal =rules=. A rule has =kind= of
+=extension=, =name= or =path=, with nonempty =text= containing no controls.
 The optional =grants= list must be empty. Unknown fields, capabilities and
 nonempty grants are refused. Provided capabilities do not grant host access.
 Unique roots and command ownership are admitted by the session registry,
 using =Keymap::claim_namespace= and the returned handle, before sharing.
+The metadata-only successor transaction can claim roots after startup in a
+private copy; it publishes no partial claim, command, mode or binding.
 
 The worker reads coherent bounded snapshots through the existing loading
 owner: at most 1 MiB for the manifest and 64 MiB for its component. It
@@ -437,11 +445,20 @@ a record with =namespace: string=, =commands: list<command>= and
 =modes: list<mode>=. A command record has =name= and =doc= strings. A mode
 record has =name=, =parent= and =doc= strings and =faces: list<string>=.
 The component derives bind those records directly. Namespace and ordered
-command name/doc records must match the manifest, and =modes= must be
-empty because this slice registers no derived modes. This historical ABI
+command name/doc records must match the manifest. Derived mode name, parent
+and documentation records must also agree, with empty =faces=. This historical ABI
 contains no outline field; outlines are declared in the manifest alone.
 An absent export is optional. A wrong export kind, wrong signature,
 failed guest call or metadata disagreement leaves the candidate unpublished.
+
+The registry's manifest adapter prepares command descriptors and derived mode
+rules using the existing registration APIs. It does not install a component,
+validate executable exports or initiate discovery. Every outline-bearing
+registration is refused pending the activation decision. An override without
+a named derived mode is refused; a document, entry or special parent cannot
+claim the source-only Symbols consumer. Live trigger, checked host/registry
+commit and capability provenance remain on C1115; its decision-independent
+core alone has no production caller. GuestOutline remains test-only.
 
 * Not built yet
 

@@ -3413,12 +3413,24 @@ being built. Configuring the list alone does not activate an extension.
 Each directory holds `manifest.toml` and its pinned component. The manifest
 specifies a unique top-level `namespace` (`core` is reserved), `component` as a
 relative path without `..`, and `sha256` as 64 lowercase hexadecimal digits.
-Optional `capabilities` declare `kind = "outline"` with a qualified built-in
+Optional `capabilities` declare `kind = "outline"` with a qualified
 `mode`, or `kind = "command"` with a qualified `name` and `doc`. Names may nest
 beneath the extension's root; session registration enforces ownership. `grants`
 must be empty: no host imports are available yet. An unknown capability or grant,
 an incorrect pin, or a disagreement with an optional `describe` export refuses
 the candidate before it is installed.
+
+The metadata format also accepts `modes` records with a qualified `name`, a
+built-in `parent`, `label`, `doc` and optional literal `rules`. Each rule has
+`kind` (`extension`, `name` or `path`) and `text`. Commands may declare a
+`binding` and an `interactive` table with `requires` and `standalone-pick`.
+The default requirement is `window-input`. Accepted requirements are
+`window-input`, `document`, `outline`, `links`, `survey-write`, `reload`,
+`mode-update`, `editor`, `file-info`, `multiple-windows`, `can-split`, `narrowed`
+and `tree-visible`; `standalone-pick` defaults to false.
+These records prepare an atomic successor catalog; live activation is pending.
+Outline metadata may name a declared derived mode, but live outline registration
+is currently refused, including document parents whose trees use heading facts.
 
 ### Faces and colours
 

@@ -1,3 +1,5 @@
+mod registration;
+
 #[test]
 fn prefix_help_delay_does_not_hold_keymap_activation_completion() {
     let fixture = Fixture::new("prefix-activation-timing");

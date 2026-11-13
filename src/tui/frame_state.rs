@@ -1053,6 +1053,29 @@ pub(super) fn hold_window_frame(
 }
 
 impl SessionRuntime {
+    /// Publish only registration data on the UI thread. Existing buffers,
+    /// pickers and worker requests retain their captured immutable catalogs.
+    #[cfg(any(feature = "ext", test))]
+    #[allow(dead_code)] // Live activation awaits the user's decision on C1115.
+    pub(in crate::tui) fn publish_registration(
+        &mut self,
+        registration: keymap::registry::Registration,
+    ) -> Result<(), String> {
+        if !registration.expects(&self.registry)
+            || !registration.expects(self.frame.input.keymap.registry())
+            || !registration.expects(&self.navigation.registry)
+        {
+            return Err(
+                "Extension registration snapshot is obsolete or belongs to another session".into(),
+            );
+        }
+        let registry = registration.registry().clone();
+        self.frame.input.keymap.publish_registration(registration);
+        self.registry = registry.clone();
+        self.navigation.registry = registry;
+        Ok(())
+    }
+
     pub(super) fn session_data(
         &mut self,
     ) -> (

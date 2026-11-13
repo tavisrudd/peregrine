@@ -18,6 +18,9 @@ use crate::mode::MajorMode;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+#[cfg(feature = "ext")]
+mod extension;
+
 /// The session's command records and the index of their qualified names.
 /// Binding trees borrow this same immutable snapshot; they do not own records.
 pub(crate) struct Registry {
@@ -28,6 +31,15 @@ pub(crate) struct Registry {
     by_name: HashMap<String, Command>,
     commands: Vec<Command>,
     globals: Vec<Command>,
+}
+
+/// Prepared registration data, without any active or parked input state.
+/// The expected snapshot is a publication token, not the stable session identity.
+#[cfg(any(feature = "ext", test))]
+pub(in crate::tui) struct Registration {
+    pub(super) expected: Arc<Registry>,
+    pub(super) bindings: Arc<super::KeyBindings>,
+    pub(super) registry: Arc<Registry>,
 }
 
 impl Default for Registry {
@@ -59,40 +71,7 @@ pub(in crate::tui) struct ExtensionNamespace {
     root: &'static str,
 }
 
-/// Requirements use the same immutable facts as built-in availability.
-#[derive(Clone, Copy, Debug)]
-#[allow(dead_code)] // C1115 maps manifest requirements to these existing facts.
-pub(in crate::tui) enum Requirement {
-    WindowInput,
-    Document,
-    Outline,
-    Links,
-    SurveyWrite,
-    Reload,
-    ModeUpdate,
-    Editor,
-    FileInfo,
-    MultipleWindows,
-    CanSplit,
-    Narrowed,
-    TreeVisible,
-}
-
-/// A registered command's capability declaration and invocation policy.
-#[derive(Clone, Debug)]
-pub(in crate::tui) struct InteractiveSpec {
-    pub requires: Vec<Requirement>,
-    pub standalone_pick: bool,
-}
-
-impl Default for InteractiveSpec {
-    fn default() -> Self {
-        Self {
-            requires: vec![Requirement::WindowInput],
-            standalone_pick: false,
-        }
-    }
-}
+pub(in crate::tui) use crate::command_name::{InteractiveSpec, Requirement};
 
 impl InteractiveSpec {
     pub(in crate::tui) fn available(&self, context: &CommandContext) -> bool {
@@ -184,6 +163,18 @@ impl RecordedCommand {
 }
 
 impl Registry {
+    #[cfg(any(feature = "ext", test))]
+    fn successor(&self) -> Self {
+        Self {
+            names: self.names.clone(),
+            modes: Arc::new((*self.modes).clone()),
+            identity: self.identity.clone(),
+            roots: self.roots.clone(),
+            by_name: self.by_name.clone(),
+            commands: self.commands.clone(),
+            globals: self.globals.clone(),
+        }
+    }
     #[allow(dead_code)] // C1115 consumes the complete session catalog.
     pub(in crate::tui) fn commands(&self) -> impl Iterator<Item = Command> + '_ {
         self.commands.iter().copied()
@@ -405,6 +396,77 @@ impl Registry {
     }
 }
 
+/// Cold worker input: immutable registration data, with no window key state.
+#[cfg(any(feature = "ext", test))]
+pub(in crate::tui) struct RegistrationSource {
+    bindings: Arc<super::KeyBindings>,
+    registry: Arc<Registry>,
+}
+
+#[cfg(any(feature = "ext", test))]
+impl RegistrationSource {
+    /// Prepare a whole extension privately. All records use the ordinary
+    /// namespace, command, mode and binding admission owners. A late refusal
+    /// drops the successor, leaving even the root claim unpublished.
+    #[allow(dead_code)] // Live extension activation awaits the user's decision.
+    pub(in crate::tui) fn prepare_registration(
+        &self,
+        root: &str,
+        commands: &[CommandSpec<'_>],
+        modes: Vec<ModeSpec<'_>>,
+    ) -> Result<Registration, String> {
+        let mut candidate = super::Keymap {
+            bindings: Arc::new((*self.bindings).clone()),
+            registry: Arc::new(self.registry.successor()),
+            state: super::KeyState::default(),
+            parked: Vec::new(),
+            generation: 0,
+            last_resolution: None,
+            last_key_sequence: None,
+        };
+        let owner = candidate.claim_namespace(root)?;
+        candidate.register_commands(&owner, commands)?;
+        for mode in modes {
+            candidate.register_mode(&owner, mode)?;
+        }
+        Ok(Registration {
+            expected: self.registry.clone(),
+            bindings: candidate.bindings,
+            registry: candidate.registry,
+        })
+    }
+}
+
+#[cfg(any(feature = "ext", test))]
+impl super::Keymap {
+    #[allow(dead_code)] // Live extension activation awaits the user's decision.
+    pub(in crate::tui) fn registration_source(&self) -> RegistrationSource {
+        RegistrationSource {
+            bindings: self.bindings.clone(),
+            registry: self.registry.clone(),
+        }
+    }
+
+    /// Called only by the session's guarded commit. Preserve all current input
+    /// state, including prefixes entered after preparation began.
+    pub(in crate::tui) fn publish_registration(&mut self, registration: Registration) {
+        self.bindings = registration.bindings;
+        self.registry = registration.registry;
+        self.generation = self.generation.wrapping_add(1);
+    }
+}
+
+#[cfg(any(feature = "ext", test))]
+impl Registration {
+    pub(in crate::tui) fn expects(&self, registry: &Arc<Registry>) -> bool {
+        Arc::ptr_eq(&self.expected, registry)
+    }
+
+    pub(in crate::tui) fn registry(&self) -> &Arc<Registry> {
+        &self.registry
+    }
+}
+
 /// A body that runs a command in place of the executor's shared match.
 pub(in crate::tui) type Route = fn(&mut SessionRuntime, Command) -> Executed;
 
@@ -621,5 +683,8 @@ pub(in crate::tui) use tests::{
     native_runs, registered_keymap, registered_mode_keymap, registered_mode_keymap_for,
     registered_mode_keymap_with, spec,
 };
+
+#[cfg(test)]
+pub(in crate::tui) use tests::registration::prepare as prepare_fixture_registration;
 #[cfg(test)]
 pub(crate) use tests::{registered_catalog, DerivedMode};

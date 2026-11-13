@@ -65,7 +65,7 @@ impl NameDisplay {
 
 /// Session-lifetime storage for non-built-in names. Records are never unloaded;
 /// command references may outlive a registry snapshot, just like static modes.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Interner {
     texts: std::collections::HashSet<&'static str>,
     paths: std::collections::HashSet<&'static [&'static str]>,
@@ -134,4 +134,51 @@ impl Name {
     pub(crate) fn render(self, display: NameDisplay) -> String {
         display.render(self.namespace, self.local)
     }
+}
+
+/// Declared command requirements; the executor evaluates its current owner facts.
+#[derive(Clone, Copy, Debug, serde::Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum Requirement {
+    WindowInput,
+    Document,
+    Outline,
+    Links,
+    SurveyWrite,
+    Reload,
+    ModeUpdate,
+    Editor,
+    FileInfo,
+    MultipleWindows,
+    CanSplit,
+    Narrowed,
+    TreeVisible,
+}
+
+/// A registered command's capability declaration and invocation policy.
+#[derive(Clone, Debug, serde::Deserialize, PartialEq, Eq)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub(crate) struct InteractiveSpec {
+    pub requires: Vec<Requirement>,
+    pub standalone_pick: bool,
+}
+
+impl Default for InteractiveSpec {
+    fn default() -> Self {
+        Self {
+            requires: vec![Requirement::WindowInput],
+            standalone_pick: false,
+        }
+    }
+}
+
+/// A qualified name split at its last `/`: the segments of the namespace
+/// and the local part (`<mode>-<cmd>` or `<cmd>`), as a key binding in a
+/// user's config would write it.
+#[cfg(any(feature = "ext", test))]
+pub(crate) fn split_qualified(text: &str) -> Option<(Vec<&str>, &str)> {
+    let (path, local) = text.rsplit_once(Namespace::SEPARATOR)?;
+    let segments: Vec<_> = path.split(Namespace::SEPARATOR).collect();
+    (!local.is_empty() && segments.iter().all(|segment| !segment.is_empty()))
+        .then_some((segments, local))
 }

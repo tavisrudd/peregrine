@@ -4,6 +4,8 @@ use crate::mode::{DIRECTORY_MODE, MARKDOWN_MODE, MODES, ORG_MODE, RUST_MODE};
 use crate::tui::entry_view::EntryCapabilities;
 use crate::tui::keymap::{Keymap, Scope};
 
+pub(super) mod registration;
+
 /// The minor modes whose map sits above the minibuffer's editing map.
 fn under_minibuffer(mode: Mode) -> bool {
     matches!(
@@ -390,6 +392,11 @@ fn registered_keys_and_declared_requirements_allocate_nothing_warm() {
     let mut hello = spec("hello");
     hello.binding = Some("C-c h");
     let (mut keymap, hello) = registered_keymap(hello);
+    let next = keymap
+        .registration_source()
+        .prepare_registration("next", &[], Vec::new())
+        .unwrap();
+    keymap.publish_registration(next);
     let context = CommandContext::for_mode(&ORG_MODE);
     keymap.set_modes(&ORG_MODE, &[], &[]);
     let mut press = || {

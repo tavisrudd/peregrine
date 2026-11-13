@@ -1,5 +1,5 @@
 #+title: Navigation and pickers
-#+routes: src/key_column.rs src/key_column/* src/tui/prepared_action.rs src/tui/link_activation.rs src/tui/link_resolution.rs src/tui/link_transaction.rs src/tui/frame_present.rs src/tui/bootstrap.rs src/target_selection.rs src/navigation_target.rs src/selection.rs src/command_name.rs src/file_link.rs src/tui/zoxide.rs src/tui/zoxide/* src/tui/selection.rs src/tui/pick_invocation.rs src/tui/entry_pointer.rs src/directory.rs src/directory/* src/tui/entry_view.rs src/tui/entry_view/* src/tui/navigation.rs src/tui/visit_ring.rs src/tui/navigation/* src/tui/buffer_store.rs src/tui/buffer_store/* src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/link_preview* src/tui/preview_point.rs src/tui/buffer.rs src/tui/orderless.rs src/search_pattern.rs src/search_pattern/* src/tui/overlay.rs src/tui/confirm.rs src/tui/survey.rs src/tui/text_prompt.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/import_guard.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/file_picker/* src/tui/root_policy.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs src/tui/choice_list.rs src/tui/frame_state.rs src/tui/mark_ring.rs src/tui/fold_state.rs src/mode/* src/document/origins.rs src/tui/state_transfer.rs src/tui/document_view/search_transfer.rs src/tui/store_link.rs src/tui/kill.rs src/xref.rs src/xref/* src/tui/search_worker.rs
+#+routes: src/tui/keymap/registry/extension.rs src/key_column.rs src/key_column/* src/tui/prepared_action.rs src/tui/link_activation.rs src/tui/link_resolution.rs src/tui/link_transaction.rs src/tui/frame_present.rs src/tui/bootstrap.rs src/target_selection.rs src/navigation_target.rs src/selection.rs src/command_name.rs src/file_link.rs src/tui/zoxide.rs src/tui/zoxide/* src/tui/selection.rs src/tui/pick_invocation.rs src/tui/entry_pointer.rs src/directory.rs src/directory/* src/tui/entry_view.rs src/tui/entry_view/* src/tui/navigation.rs src/tui/visit_ring.rs src/tui/navigation/* src/tui/buffer_store.rs src/tui/buffer_store/* src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/link_preview* src/tui/preview_point.rs src/tui/buffer.rs src/tui/orderless.rs src/search_pattern.rs src/search_pattern/* src/tui/overlay.rs src/tui/confirm.rs src/tui/survey.rs src/tui/text_prompt.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/import_guard.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/file_picker/* src/tui/root_policy.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs src/tui/choice_list.rs src/tui/frame_state.rs src/tui/mark_ring.rs src/tui/fold_state.rs src/mode/* src/document/origins.rs src/tui/state_transfer.rs src/tui/document_view/search_transfer.rs src/tui/store_link.rs src/tui/kill.rs src/xref.rs src/xref/* src/tui/search_worker.rs
 
 The selected provider is borrowed through =Navigation::selected_view= and its
 mutable counterpart. Preview access reuses that selection while preserving its
@@ -330,6 +330,20 @@ window owners.
   through the shared typed diagnostic log.
   [[file:../../notes/C1115/index.org][C1115]] is the first production
   registrar; feature-gated guest execution uses the registered executor.
+  The registration core can prepare a private successor from an immutable
+  =RegistrationSource= containing registry and binding data only. It retains
+  session identity and existing descriptor references, clones the catalog at
+  this cold boundary, and uses ordinary namespace/name/binding admission.
+  A whole-extension failure publishes nothing, including its root claim.
+  =SessionRuntime::publish_registration= checks the expected registry Arc
+  against keymap, session and Navigation before installing the successor in
+  all three. Active and parked key state is preserved. Existing buffers,
+  pickers and load requests retain their captured catalog; fresh requests
+  use the successor. No provider borrowing performs a catalog repair.
+  The manifest bridge and publication method have no production activation
+  caller yet; C1115 awaits the trigger and live-outline decisions.
+  =src/tui/keymap/registry/extension.rs= adapts validated manifest metadata
+  into that transaction; the extension host still owns executable checks.
 - [[file-rev:2e44cb87:src/file_link.rs][src/file_link.rs]]: shared =file:= and =file-rev:= target parsing and lexical
   path mapping. Viewer resolution and standalone link maintenance use the same
   syntax; resource origin and repository selection remain with their callers.

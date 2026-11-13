@@ -38,6 +38,36 @@ fn test_origin() -> (PathBuf, Option<String>) {
     (PathBuf::from("/nonexistent/pere-picker-origin.org"), None)
 }
 
+#[test]
+fn open_picker_keeps_its_catalog_across_registration_publication() {
+    use crate::tui::frame_state::{session, Fixture};
+    use crate::tui::keymap::registry::prepare_fixture_registration;
+    let fixture = Fixture::new("picker-registration");
+    let mut runtime = session(&fixture, 100);
+    let file = fixture.path("new.derived");
+    fs::write(&file, "* Registered heading\n").unwrap();
+    let picker = |catalog| {
+        FilePicker::marked_buffers_with_navigation(
+            &file,
+            std::slice::from_ref(&file),
+            test_origin(),
+            None,
+            catalog,
+        )
+    };
+    let old = picker(runtime.registry.modes.clone());
+    let pending = prepare_fixture_registration(runtime.frame.input.keymap.registration_source());
+    runtime.publish_registration(pending).unwrap();
+    let fresh = picker(runtime.registry.modes.clone());
+    assert!(!std::sync::Arc::ptr_eq(&old.catalog, &fresh.catalog));
+    assert_ne!(old.catalog.mode_for(&file), fresh.catalog.mode_for(&file));
+    assert_eq!(
+        fresh.catalog.mode_for(&file).name.namespace.segments(),
+        &["ext"]
+    );
+    assert_ne!(old.labels[0].icon.glyph, fresh.labels[0].icon.glyph);
+}
+
 /// A window on `origin`, `height` rows tall.
 fn window(origin: &Path, height: usize) -> Navigation {
     let app = App::new("* Origin\n", origin, 80, height);

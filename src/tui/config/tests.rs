@@ -112,7 +112,7 @@ fn manifest_roots_and_nested_names_use_the_existing_unshared_registry() {
     let owner = keymap.claim_namespace(metadata.namespace()).unwrap();
     assert!(keymap.claim_namespace(metadata.namespace()).is_err());
     assert!(keymap.claim_namespace("core").is_err());
-    let Capability::Command { name, doc } = &metadata.capabilities()[0] else {
+    let Capability::Command { name, doc, .. } = &metadata.capabilities()[0] else {
         panic!("command fixture");
     };
     let mut path: Vec<_> = name.split('/').collect();

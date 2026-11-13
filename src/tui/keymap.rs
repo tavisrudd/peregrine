@@ -482,16 +482,8 @@ impl Mode {
     const SUFFIX: &'static str = "-mode";
 }
 
-/// A qualified name split at its last `/`: the segments of the namespace
-/// and the local part (`<mode>-<cmd>` or `<cmd>`), as a key binding in a
-/// user's config would write it.
-#[cfg(test)]
-pub(crate) fn split_qualified(text: &str) -> Option<(Vec<&str>, &str)> {
-    let (path, local) = text.rsplit_once(Namespace::SEPARATOR)?;
-    let segments: Vec<_> = path.split(Namespace::SEPARATOR).collect();
-    (!local.is_empty() && segments.iter().all(|segment| !segment.is_empty()))
-        .then_some((segments, local))
-}
+#[cfg(any(feature = "ext", test))]
+pub(crate) use crate::command_name::split_qualified;
 
 /// What a command is called: the namespace it lives in, the mode whose map
 /// owns it (none for a command in the global map) and its short name.
@@ -570,7 +562,7 @@ pub(super) enum Context {
 
 /// The binding trees of every scope: built once, then shared, immutable, by
 /// every window's [`Keymap`].
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct KeyBindings {
     maps: HashMap<Scope, KeyNode>,
 }
@@ -707,7 +699,7 @@ impl Keymap {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct KeyNode {
     /// Printable fallback belongs to a mode map, never a concrete key.
     typing_command: Option<Command>,

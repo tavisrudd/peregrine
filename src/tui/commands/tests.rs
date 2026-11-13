@@ -655,6 +655,14 @@ fn registered_execution_has_no_warm_allocations() {
     let mut command = spec("no-op");
     command.body = CommandBody::Native(no_op);
     let command = install_registered(&mut runtime, command);
+    let next = runtime
+        .frame
+        .input
+        .keymap
+        .registration_source()
+        .prepare_registration("next", &[], Vec::new())
+        .unwrap();
+    runtime.publish_registration(next).unwrap();
     let mut locals = Locals::new(&runtime);
     assert_eq!(
         turn(locals.run(&mut runtime, command, named())),
