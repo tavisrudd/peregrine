@@ -342,6 +342,12 @@ window owners.
   all three. Active and parked key state is preserved. Existing buffers,
   pickers and load requests retain their captured catalog; fresh requests
   use the successor. No provider borrowing performs a catalog repair.
+  Captures and prepared candidates retain the shared =Retired= ownership
+  wrapper. Publication moves every displaced keymap, session and Navigation
+  reference, including the old snapshot token, into the same retirement
+  bundle before release. Rejected candidates and late capture cancellation
+  also release their final snapshot references through the existing worker
+  drain; no new drop thread or UI-side bulk destructor is introduced.
   The manifest bridge and publication method have no production activation
   caller yet; C1115 awaits the trigger and live-outline decisions.
   [[file-rev:19f79bfd1:src/tui/keymap/registry/extension.rs][The manifest adapter]]

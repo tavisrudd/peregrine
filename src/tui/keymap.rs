@@ -562,9 +562,21 @@ pub(super) enum Context {
 
 /// The binding trees of every scope: built once, then shared, immutable, by
 /// every window's [`Keymap`].
-#[derive(Clone, Default)]
+#[derive(Default)]
 pub(crate) struct KeyBindings {
     maps: HashMap<Scope, KeyNode>,
+    #[cfg(test)]
+    retirement_probe: std::sync::Mutex<Option<registry::RetirementProbe>>,
+}
+
+impl Clone for KeyBindings {
+    fn clone(&self) -> Self {
+        Self {
+            maps: self.maps.clone(),
+            #[cfg(test)]
+            retirement_probe: Default::default(),
+        }
+    }
 }
 
 /// One window's active scope stack and pending prefix. Each window owns its

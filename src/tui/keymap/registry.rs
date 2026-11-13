@@ -18,6 +18,9 @@ use crate::mode::MajorMode;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+#[cfg(any(feature = "ext", test))]
+use crate::tui::entry_view::Retired;
+
 #[cfg(feature = "ext")]
 mod extension;
 
@@ -31,15 +34,27 @@ pub(crate) struct Registry {
     by_name: HashMap<String, Command>,
     commands: Vec<Command>,
     globals: Vec<Command>,
+    #[cfg(test)]
+    retirement_probe: std::sync::Mutex<Option<RetirementProbe>>,
 }
 
 /// Prepared registration data, without any active or parked input state.
 /// The expected snapshot is a publication token, not the stable session identity.
 #[cfg(any(feature = "ext", test))]
 pub(in crate::tui) struct Registration {
-    pub(super) expected: Arc<Registry>,
-    pub(super) bindings: Arc<super::KeyBindings>,
-    pub(super) registry: Arc<Registry>,
+    prepared: Retired<PreparedRegistration>,
+}
+
+#[cfg(any(feature = "ext", test))]
+struct PreparedRegistration {
+    expected: Arc<Registry>,
+    snapshot: RegistrationSnapshot,
+}
+
+#[cfg(any(feature = "ext", test))]
+struct RegistrationSnapshot {
+    bindings: Arc<super::KeyBindings>,
+    registry: Arc<Registry>,
 }
 
 impl Default for Registry {
@@ -60,6 +75,8 @@ impl Default for Registry {
             by_name,
             commands,
             globals: Vec::new(),
+            #[cfg(test)]
+            retirement_probe: Default::default(),
         }
     }
 }
@@ -173,6 +190,8 @@ impl Registry {
             by_name: self.by_name.clone(),
             commands: self.commands.clone(),
             globals: self.globals.clone(),
+            #[cfg(test)]
+            retirement_probe: Default::default(),
         }
     }
     #[allow(dead_code)] // C1115 consumes the complete session catalog.
@@ -399,8 +418,7 @@ impl Registry {
 /// Cold worker input: immutable registration data, with no window key state.
 #[cfg(any(feature = "ext", test))]
 pub(in crate::tui) struct RegistrationSource {
-    bindings: Arc<super::KeyBindings>,
-    registry: Arc<Registry>,
+    snapshot: Retired<RegistrationSnapshot>,
 }
 
 #[cfg(any(feature = "ext", test))]
@@ -416,8 +434,8 @@ impl RegistrationSource {
         modes: Vec<ModeSpec<'_>>,
     ) -> Result<Registration, String> {
         let mut candidate = super::Keymap {
-            bindings: Arc::new((*self.bindings).clone()),
-            registry: Arc::new(self.registry.successor()),
+            bindings: Arc::new((*self.snapshot.bindings).clone()),
+            registry: Arc::new(self.snapshot.registry.successor()),
             state: super::KeyState::default(),
             parked: Vec::new(),
             generation: 0,
@@ -430,9 +448,13 @@ impl RegistrationSource {
             candidate.register_mode(&owner, mode)?;
         }
         Ok(Registration {
-            expected: self.registry.clone(),
-            bindings: candidate.bindings,
-            registry: candidate.registry,
+            prepared: Retired::new(PreparedRegistration {
+                expected: self.snapshot.registry.clone(),
+                snapshot: RegistrationSnapshot {
+                    bindings: candidate.bindings,
+                    registry: candidate.registry,
+                },
+            }),
         })
     }
 }
@@ -442,28 +464,39 @@ impl super::Keymap {
     #[allow(dead_code)] // Live extension activation awaits the user's decision.
     pub(in crate::tui) fn registration_source(&self) -> RegistrationSource {
         RegistrationSource {
-            bindings: self.bindings.clone(),
-            registry: self.registry.clone(),
+            snapshot: Retired::new(RegistrationSnapshot {
+                bindings: self.bindings.clone(),
+                registry: self.registry.clone(),
+            }),
         }
     }
 
     /// Called only by the session's guarded commit. Preserve all current input
-    /// state, including prefixes entered after preparation began.
-    pub(in crate::tui) fn publish_registration(&mut self, registration: Registration) {
-        self.bindings = registration.bindings;
-        self.registry = registration.registry;
+    /// state, including prefixes entered after preparation began. Return every
+    /// displaced reference, including the old token, under worker retirement;
+    /// the session bundles its other displaced references before releasing it.
+    pub(in crate::tui) fn publish_registration(
+        &mut self,
+        registration: Registration,
+    ) -> Registration {
+        let mut prepared = registration.prepared.into_inner();
+        std::mem::swap(&mut self.bindings, &mut prepared.snapshot.bindings);
+        std::mem::swap(&mut self.registry, &mut prepared.snapshot.registry);
         self.generation = self.generation.wrapping_add(1);
+        Registration {
+            prepared: Retired::new(prepared),
+        }
     }
 }
 
 #[cfg(any(feature = "ext", test))]
 impl Registration {
     pub(in crate::tui) fn expects(&self, registry: &Arc<Registry>) -> bool {
-        Arc::ptr_eq(&self.expected, registry)
+        Arc::ptr_eq(&self.prepared.expected, registry)
     }
 
     pub(in crate::tui) fn registry(&self) -> &Arc<Registry> {
-        &self.registry
+        &self.prepared.snapshot.registry
     }
 }
 
@@ -685,6 +718,9 @@ pub(in crate::tui) use tests::{
 };
 
 #[cfg(test)]
-pub(in crate::tui) use tests::registration::prepare as prepare_fixture_registration;
+pub(in crate::tui) use tests::registration::{
+    prepare as prepare_fixture_registration, watch_registration, watch_registration_source,
+    RetirementProbe,
+};
 #[cfg(test)]
 pub(crate) use tests::{registered_catalog, DerivedMode};

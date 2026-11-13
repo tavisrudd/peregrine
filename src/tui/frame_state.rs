@@ -1070,9 +1070,12 @@ impl SessionRuntime {
             );
         }
         let registry = registration.registry().clone();
-        self.frame.input.keymap.publish_registration(registration);
-        self.registry = registry.clone();
-        self.navigation.registry = registry;
+        let keymap = self.frame.input.keymap.publish_registration(registration);
+        let session = std::mem::replace(&mut self.registry, registry.clone());
+        let navigation = std::mem::replace(&mut self.navigation.registry, registry);
+        // Move every displaced owner before submitting retirement. Retiring a
+        // clone could race the remaining UI-side final Arc release.
+        drop(entry_view::Retired::new((keymap, session, navigation)));
         Ok(())
     }
 

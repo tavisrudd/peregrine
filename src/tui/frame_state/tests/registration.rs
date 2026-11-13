@@ -1,6 +1,78 @@
 use super::*;
 use crate::tui::keymap::registry::prepare_fixture_registration;
 
+fn assert_registration_retirement(stale: bool, hold_capture: bool) {
+    use crate::tui::keymap::registry::{watch_registration, watch_registration_source};
+    use crate::worker::WorkerJob;
+    let fixture = Fixture::new("registration-retirement");
+    let mut runtime = session(&fixture, 100);
+    // The original buffer deliberately keeps its bootstrap snapshot. Publish a
+    // first successor so the next replacement can release its final registry.
+    let first = prepare_fixture_registration(runtime.frame.input.keymap.registration_source());
+    runtime.publish_registration(first).unwrap();
+    let mut source = Some(runtime.frame.input.keymap.registration_source());
+    let pending = source
+        .as_ref()
+        .unwrap()
+        .prepare_registration("next", &[], Vec::new())
+        .unwrap();
+    let mut observed = vec![watch_registration_source(source.as_ref().unwrap())];
+    if stale {
+        observed.insert(0, watch_registration(&pending));
+        let winner = source
+            .as_ref()
+            .unwrap()
+            .prepare_registration("winner", &[], Vec::new())
+            .unwrap();
+        runtime.publish_registration(winner).unwrap();
+    }
+    if !hold_capture {
+        // Release the worker's capture before the UI turn. A retained capture
+        // must not accidentally keep the old binding tree alive during commit.
+        let source = source.take();
+        WorkerJob::spawn("Release registration capture", move |_| {
+            drop(source);
+            Ok(())
+        })
+        .wait_result()
+        .unwrap();
+    }
+    let ui_thread = std::thread::current().id();
+    assert_eq!(runtime.publish_registration(pending).is_err(), stale);
+    // Also cover a cancelled capture becoming the final owner after commit.
+    drop(source);
+    for receiver in observed {
+        let mut kinds = Vec::new();
+        for _ in 0..2 {
+            let (kind, thread, worker_owned) =
+                receiver.recv_timeout(Duration::from_secs(10)).unwrap();
+            assert_ne!(
+                thread, ui_thread,
+                "{kind} bulk storage freed on the UI turn"
+            );
+            assert!(worker_owned, "{kind} must retire under WorkerPermit");
+            kinds.push(kind);
+        }
+        kinds.sort_unstable();
+        assert_eq!(kinds, ["bindings", "registry"]);
+    }
+}
+
+#[test]
+fn registration_retirement_publication_frees_final_snapshots_on_worker() {
+    assert_registration_retirement(false, false);
+}
+
+#[test]
+fn registration_retirement_stale_rejection_frees_final_snapshots_on_worker() {
+    assert_registration_retirement(true, false);
+}
+
+#[test]
+fn registration_retirement_late_capture_drop_frees_final_snapshots_on_worker() {
+    assert_registration_retirement(false, true);
+}
+
 #[test]
 fn registration_publication_rejects_obsolete_and_foreign_snapshots_whole() {
     let fixture = Fixture::new("registration-publication");
