@@ -424,20 +424,21 @@ telemetry; aa26dac89 ticker; 840d8353f ticker recheck before parking;
 2dbdeba73 host, instance cache, call wrapper, reports and quarantine; the
 commit holding this note adds the wall-time evidence harness.
 
-| Gate item                                         | Result | Evidence                                                                                                                                                   |
-|---------------------------------------------------+--------+------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Runaway guest trapped by deadline plus two ticks  | Met    | Logical: =a_runaway_guest_ends_at_its_job_deadline=, =the_earlier_of_budget_and_job_deadline_ends_the_call=; wall time below: max 739 µs past the deadline |
-| Dropping its job traps it within two ticks        | Met    | Logical: =cancelling_or_dropping_the_job_stops_a_running_guest=; wall time below: max 751 µs after the drop                                                |
-| UI channel lag within the native-spin control     | Met    | Two-core run below: guest medians 3.1 to 5.2 µs, native 2.4 to 2.9 µs (0.5 to 2.5 µs apart), no load 4.7 to 20 µs                                          |
-| No ticks while idle                               | Met    | Ticker race tests; 0 ticks over a 2 s idle window after calls                                                                                              |
-| Unrelated input turn does not enter the host      | Moved  | To C1112 with the session field (supervisor's decision): the session does not hold the host yet                                                            |
-| UI thread never creates the engine or an instance | Met    | Both need =&WorkerPermit=; =the_engine_and_instances_are_made_on_workers_only=                                                                             |
-| Memory-limit trap and guest panic, typed, logged  | Met    | =memory_limit_and_traps_are_typed_and_reported_once= (one report each naming the namespace); the =*log*= drain is C1112's                                  |
-| Quarantined extension not called again            | Met    | =repeated_faults_quarantine_the_namespace_for_the_session=, =a_late_success_keeps_the_latch_and_held_admission_is_refused=                                 |
-| Interruptible settings only (review point 1)      | Met    | =only_interruptible_components_are_installed=, =the_runtime_refuses_settings_it_cannot_interrupt=                                                          |
-| Statistics show the call attributed               | Met    | =a_guest_call_is_a_worker_task_attributed_to_its_extension=, =guest_code_tasks_are_attributed_to_their_extension=                                          |
-| Warm instantiation plus a trivial call            | Shown  | p50 2.0 µs, p90 2.1 µs through the full wrapper (C1095: 2.7 to 2.9 µs without the wrapper); evidence, not a floor                                          |
-| Checks, including the =ext= feature build         | Met    | fmt, clippy with =-D warnings= default and with =ext= and =cranelift=, extension tests, workspace tests on the rebased tip                                 |
+| Gate item                                         | Result    | Evidence                                                                                                                                                   |
+|---------------------------------------------------+-----------+------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Runaway guest trapped by deadline plus two ticks  | Met       | Logical: =a_runaway_guest_ends_at_its_job_deadline=, =the_earlier_of_budget_and_job_deadline_ends_the_call=; wall time below: max 739 µs past the deadline |
+| Dropping its job traps it within two ticks        | Met       | Logical: =cancelling_or_dropping_the_job_stops_a_running_guest=; wall time below: max 751 µs after the drop                                                |
+| UI channel lag within the native-spin control     | Not shown | Both runs invalid (later guest arms hit quarantine); harness fixed, not rerun: outside the narrowed gate                                                   |
+| No ticks while idle                               | Met       | Ticker race tests; 0 ticks over a 2 s idle window after calls                                                                                              |
+| Unrelated input turn does not enter the host      | Moved     | To C1112 with the session field (supervisor's decision): the session does not hold the host yet                                                            |
+| UI thread never creates the engine or an instance | Met       | Both need =&WorkerPermit=; =the_engine_and_instances_are_made_on_workers_only=                                                                             |
+| Memory-limit trap and guest panic, typed, logged  | Met       | =memory_limit_and_traps_are_typed_and_reported_once= (one report each naming the namespace); the =*log*= drain is C1112's                                  |
+| Quarantined extension not called again            | Met       | =repeated_faults_quarantine_the_namespace_for_the_session=, =a_late_success_keeps_the_latch_and_held_admission_is_refused=                                 |
+| Extension runs only on its own host (review)      | Met       | =a_host_refuses_an_extension_installed_on_another_host= (cold and initialized hosts, before arming or instantiating)                                       |
+| Interruptible settings only (review point 1)      | Met       | =only_interruptible_components_are_installed=, =the_runtime_refuses_settings_it_cannot_interrupt=                                                          |
+| Statistics show the call attributed               | Met       | =a_guest_call_is_a_worker_task_attributed_to_its_extension=, =guest_code_tasks_are_attributed_to_their_extension=                                          |
+| Warm instantiation plus a trivial call            | Shown     | p50 2.0 µs, p90 2.1 µs through the full wrapper (C1095: 2.7 to 2.9 µs without the wrapper); evidence, not a floor                                          |
+| Checks, including the =ext= feature build         | Met       | fmt, clippy with =-D warnings= default and with =ext= and =cranelift=, extension tests, workspace tests on the rebased tip                                 |
 
 Wall-time evidence, release build, run with the =ext::tests::evidence=
 ignored tests (command in their module comment), load average 0.8 to 0.9.
@@ -449,17 +450,16 @@ test thread, the worker and the ticker do not share one core:
 | Deadline to return, runaway guest, 50 runs | 34.8 µs  | 310.2 µs | 625.0 µs | 738.6 µs |
 | Job drop to return, runaway guest, 50 runs | 508.5 µs | 548.5 µs | 718.1 µs | 750.5 µs |
 
-| UI lag per round (two cores, six rounds) | Medians        | Highest p90 |
-|------------------------------------------+----------------+-------------|
-| Runaway guest on a worker                | 3.1 to 5.2 µs  | 20.9 µs     |
-| Native spin on a worker                  | 2.4 to 2.9 µs  | 5.3 µs      |
-| No worker                                | 4.7 to 20.0 µs | 21.1 µs     |
-
 Both overshoots fall within one 1 ms tick, as the ticker's design predicts
-(the next epoch check after the deadline or the cancellation). Under a
-runaway guest the UI lag median sits 0.5 to 2.5 µs above the native spin and
-at or below the no-load arm, whose idle cores sleep more deeply (the same
-pattern as C1095).
+(the next epoch check after the deadline or the cancellation).
+
+UI lag under a runaway guest is not established. Both UI-lag runs were
+invalid: all six guest arms shared one namespace, every completed spin was a
+fault, so from the fourth guest arm on the namespace was quarantined and
+those arms measured an admission refusal, not a spinning guest. The
+harness now installs a namespace per guest arm and asserts each spun to its
+deadline. UI lag is outside the narrowed gate, so it was not rerun; a
+replacement measurement needs a quiet-host window.
 
 The earlier run pinned to one core is not gate evidence. There the test
 thread, the worker and the ticker share core 19, so their wakeups correlate:
@@ -491,3 +491,107 @@ Open for C1112: the session field holding the host, draining =Report= into
 =*log*= with the existing =push_error= and =push_warning=, the
 unrelated-input-turn regression, and removing the module-level
 =expect(dead_code)= in =src/ext.rs= and on =trace_extension_task=.
+
+** Review 2026-11-12
+:PROPERTIES:
+:ID: org:01a1d245-a44a-723a-b1bf-3e9b073e77bb
+:ADDED: [2026-11-12 Thu 17:19]
+:END:
+Verdict: fix first. Per-commit verdicts on the final branch:
+- =c9256d052= and =fd1ef70df=: land, planning and revised contract.
+- =b902db204=: land, runtime settings and allocator fallback.
+- =586f72dba=: land, shared hand-assembled call fixture.
+- =6f2d727a2=: fix first for the default guard in finding 4.
+- =158519f9b= and =55e0b12bd=: land together, ticker and predicate recheck.
+- =f347373f0=: fix first, findings 1 and 3.
+- =7e7b76bde=: fix first, invalid UI-lag evidence in finding 2.
+- =fc1da8962=: land, Barrier publication and attribute naming.
+
+1. High, [[file-rev:fc1da8962:src/ext/call.rs][call.rs]], line 271: the store uses extension.pre.engine(), but the
+   armed ticker and memory policy come from self, without verifying that the
+   extension belongs to that host. Source-level reproduction: install an
+   extension in host A, initialize host B, then call B with A's extension.
+   A noop executes successfully; a spin guest observes A's epoch while only
+   B's ticker advances, so neither its deadline nor cancellation interrupts
+   it. With B uninitialized, ticker() instead panics at
+   [[file-rev:fc1da8962:src/ext/host.rs][host.rs]], line 172. Bind each extension to its owning runtime and
+   reject a foreign handle before arming or instantiating, using the existing
+   engine-identity authority. Add cold- and initialized-host refusal cases
+   using noop, so the broken regression cannot leave a spinning worker.
+2. Medium, [[file-rev:fc1da8962:src/ext/tests/evidence.rs][evidence.rs]], line 227: all six UI-lag guest rounds share one
+   namespace. Each completed spin reaches Deadline and counts as a fault;
+   after three such rounds the namespace is quarantined. Later guest arms
+   can therefore measure admission refusal rather than guest load, and both
+   the call error and job result are discarded. Use a fresh namespace per
+   guest arm and assert that it ran to the intended deadline. Correct the
+   Delivered UI-lag Met claim: the current cohort is invalid, and its guest
+   p90 of 20.9 microseconds versus native 5.3 does not establish the stated
+   native-control bound. UI lag is absent from this request's narrowed gate,
+   so retracting the unsupported claim does not require another wall-time
+   run. Any replacement measurement still needs measure/GO approval.
+3. Medium, [[file-rev:fc1da8962:src/ext/tests.rs][ext/tests.rs]], line 174: wait_until copies the predicate poll,
+   watchdog and 200-microsecond sleep loop already introduced in
+   [[file-rev:fc1da8962:src/ext/ticker/tests.rs][ticker/tests.rs]], line 75. Only the watchdog duration differs.
+   Share one test helper with a timeout option and retain all coordinated
+   cases. This is copied test setup under the binding duplication rule;
+   production WorkerJob ownership need not change.
+4. Medium, [[id:org:01a1d223-93ae-74cf-8ae5-4b16c024cec2][Delivered checks]], line 440: no default fast instruction guard or
+   A/A result is recorded. This is not wholly feature-gated work:
+   trace_task's common implementation and the statistics formatter change in
+   default builds. Run and record the standing bench_fast guard on the
+   finished tip against its main control, with its null and conclusion.
+   The Wasm wall-time harness and fmt/clippy/tests do not replace it.
+
+*** Plan and gate assessment
+:PROPERTIES:
+:ID: org:01a1d245-a44a-723a-b1bf-3e9aa9795bb2
+:ADDED: [2026-11-12 Thu 17:19]
+:END:
+Free settings are refused before linking; the host also checks a loaded
+component's engine. Budget chooses the earlier deadline, cancellation takes
+precedence, and admission happens before instantiation. Limiter breaches
+return typed Stop errors at the failing operation; trap classification uses
+downcasts, not error text. Namespace-owned FaultState survives reinstall,
+serializes accounting and never clears a latched quarantine on late success.
+The admission/accounting hooks cover the intended concurrency ordering.
+
+The ticker protocol is sound for its own runtime. The thread publishes its
+handle before the Barrier releases construction. SeqCst state publication
+precedes unpark; predicates are reread immediately before park and after the
+timed wait. The 55e0b12bd recheck handles a token consumed inside the blocking
+test hook. Shutdown publishes stop and unparks without a UI join; shared
+state owns no host, so there is no retention cycle. The remaining ownership
+hole is finding 1, outside that park protocol.
+
+Production reuses WorkerJob/WorkerPermit control, spawn_dedicated,
+ui_channel and one trace_task_for implementation. TaskName shares attribute
+interpretation and rendering between report surfaces. The only copied
+mechanism identified is the test waiter above. Feature guards keep Wasmtime
+out of default builds. The module-level expect(dead_code) has a specific
+first-caller reason and a recorded C1112 removal task; it is acceptable while
+the session field and log drain are deliberately absent.
+
+The recorded deadline maximum, 738.6 microseconds, and drop maximum,
+750.5 microseconds, are below two 1 ms ticks for those measured samples.
+They support the narrowed interruption gate, not a scheduler-independent
+bound. The recorded idle observation is zero ticks over two seconds; the
+warm-call number is evidence only. Logical tests cover stop kinds,
+admission, quarantine and ticker decisions without timing assertions.
+Finding 2 concerns the separate UI-lag claim, not those overshoot figures.
+
+*** Review validation
+:PROPERTIES:
+:ID: org:01a1d245-a449-710a-a646-ec09f49d5b6d
+:ADDED: [2026-11-12 Thu 17:19]
+:END:
+The default viewer builds successfully. Private tmux checks at 100 and 54
+columns exercised statistics capture, search, worker-task labels, detail
+rows, resize and return to the source buffer. All screenshots were opened;
+ordinary task labels and surrounding report text remain readable. Guest
+attribution itself is covered by the recorded producer/report tests; no
+session guest caller exists yet. The worker records default and extension
+checks, but finding 4 remains unproven. No wall-time measurements or full
+workspace tests were rerun. Findings 1 and 2 follow from the call ownership
+and harness control flow; no runaway cross-host experiment was launched.
+The private server and viewers are stopped, and review source is unchanged.
+No separate pre-existing bug was identified.

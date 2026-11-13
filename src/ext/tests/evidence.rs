@@ -157,20 +157,26 @@ fn evidence_warm_instantiate_and_call() {
 /// sends its send time over a worker-to-UI channel every millisecond; this
 /// thread records the receipt lag while a worker runs a runaway guest, a
 /// native spin, or nothing.
-fn ui_lag(host: &Arc<Host>, extension: &Arc<Extension>, arm: &str) -> String {
+fn ui_lag(host: &Arc<Host>, arm: &str, round: usize) -> String {
     let window = Duration::from_millis(1200);
     let job: Option<WorkerJob<()>> = match arm {
         "guest" => {
+            // Each runaway call is a fault: a namespace per arm keeps every
+            // guest arm clear of quarantine, so each one really spins.
+            let namespace: &'static str = Box::leak(format!("lag-{round}").into_boxed_str());
+            let extension = install(host, namespace);
             let host = Arc::clone(host);
-            let extension = Arc::clone(extension);
             Some(WorkerJob::spawn_with_deadline(
                 "Evidence guest",
                 Duration::from_millis(1500),
                 move |permit| {
-                    let _ = host.call(permit, &extension, "spin", Policy::Permit, |s, i| {
-                        i.get_typed_func::<(), ()>(&mut *s, "spin")?
-                            .call(&mut *s, ())
-                    });
+                    let error = host
+                        .call(permit, &extension, "spin", Policy::Permit, |s, i| {
+                            i.get_typed_func::<(), ()>(&mut *s, "spin")?
+                                .call(&mut *s, ())
+                        })
+                        .unwrap_err();
+                    assert_eq!(error.kind, ErrorKind::Deadline, "the guest did not spin");
                     Ok(())
                 },
             ))
@@ -216,7 +222,7 @@ fn ui_lag(host: &Arc<Host>, extension: &Arc<Extension>, arm: &str) -> String {
     stop.store(true, Ordering::Relaxed);
     pinger.join().unwrap();
     if let Some(job) = job {
-        let _ = job.wait_result();
+        job.wait_result().unwrap();
     }
     spread(lag)
 }
@@ -224,7 +230,7 @@ fn ui_lag(host: &Arc<Host>, extension: &Arc<Extension>, arm: &str) -> String {
 #[test]
 #[ignore = "measurement"]
 fn evidence_ui_lag_under_a_runaway_guest() {
-    let (host, _reports, extension) = setup("demo");
+    let (host, _reports) = Host::new(SMALL);
     for round in 0..6 {
         let arms = if round % 2 == 0 {
             ["guest", "native", "none"]
@@ -232,7 +238,7 @@ fn evidence_ui_lag_under_a_runaway_guest() {
             ["native", "guest", "none"]
         };
         for arm in arms {
-            println!("round {round} {arm}: {}", ui_lag(&host, &extension, arm));
+            println!("round {round} {arm}: {}", ui_lag(&host, arm, round));
         }
     }
 }
