@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1196
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C1158 result and review, 2026-11-10
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a1c756-dd14-73b6-96d7-eaeb770c92dc
 :ADDED: [2026-11-10 Tue 14:22]
 :END:
+:CLOCK:
+CLOCK: [2026-11-12 Thu 14:10]--[2026-11-12 Thu 14:10] => 0:00
+CLOCK: [2026-11-12 Thu 14:11]--[2026-11-12 Thu 14:13] => 0:02
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-12 Thu 14:09]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+- Clock-in [2026-11-12 Thu 14:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d198-4098-75f1-80a8-ee01efb5a8f6
+- Clock-out [2026-11-12 Thu 14:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d198-4098-75f1-80a8-ee01efb5a8f6
+- Clock-in [2026-11-12 Thu 14:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d198-4098-75f1-80a8-ee01efb5a8f6
+- Clock-out [2026-11-12 Thu 14:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d198-4098-75f1-80a8-ee01efb5a8f6
+- Card state STARTED → WAITING [2026-11-12 Thu 18:55]
+  Note: Options and recommendation recorded; needs Tavis's choice
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
@@ -68,7 +88,66 @@ is a user decision.
 Reproduce, explain which rule produces the blank rows, and propose the fix.
 
 Done when:
-- [ ] The cause is recorded under this task with the options and a
+- [X] The cause is recorded under this task with the options and a
   recommendation for the user.
 - [ ] After the user's choice, a test and a terminal check at 100 and 54
   columns show no blank rows at the top after =d=.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1d199-274f-7728-901f-92bce8f59146
+:ADDED: [2026-11-12 Thu 14:10]
+:END:
+Reproduce the toggle on C1010 at 100 and 54 columns in a private terminal,
+inspect screen text and screenshots, and trace the resulting viewport and
+header rules. The existing owners found are =GeometryRows= for reflow
+capture and restoration, the projection preview's screen offset, and the
+shared =HeaderLine= policy through document chrome. Compare two or three
+choices by what each keeps visible, recommend one, and request the user's
+decision before changing behavior. Extend the applicable existing shared
+owner only after that decision; do not add a parallel implementation.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1d19b-ac17-75db-afea-80a08de97272
+:ADDED: [2026-11-12 Thu 14:13]
+:END:
+At 100 and 54 columns, opening [[file:../C1010/index.org][C1010]], moving Down twice, and
+pressing =d= leaves point on =Context= on its original third screen row.
+The title and groups rows disappear; two empty rows precede the heading.
+Screen captures and screenshots agree at both widths.
+
+Showing metadata inserts the previously hidden =COMMENT meta= subtree above
+point. The bounded projection preview in
+[[file-rev:87609c13f:src/tui/document_view/projection.rs][projection.rs]]
+places the new point row at the old screen offset; the shared geometry
+restoration in [[file-rev:87609c13f:src/tui/document_view/reload.rs][reload.rs]]
+retains that relationship when the full projection lands. The resulting
+viewport is past the opening heading, so the header row is allocated under
+the existing beginning-of-file rule. The shared
+[[file-rev:87609c13f:src/tui/header_line.rs][header line]] omits the visible
+=Context= heading from its breadcrumb, leaving that row empty. The next
+empty row is the source blank line just before =Context=, not padding.
+
+Which policy should =d= use?
+
+1. Keep the beginning in view when it was already visible and point still
+   fits after the toggle; otherwise place point at the top of the body. A
+   short drawer leaves title, groups and metadata visible with =Context=
+   moved down. C1010 has a long metadata subtree, so its title scrolls off
+   and =Context= moves to the top instead of retaining the two blank rows.
+2. Keep point on its screen row and put front matter or a heading label in
+   the header. Here =Context= stays on row three and the title remains off
+   screen; the source blank line still remains, so this alone does not meet
+   the no-blank-rows gate. It also changes the breadcrumb policy.
+3. Keep point visible but place the first heading at the top when the toggle
+   would otherwise expose this blank area. Here =Context= moves up and the
+   title and preceding metadata remain off screen. This avoids the empty
+   rows but sacrifices the beginning even though it was visible before.
+
+I recommend option 1: preserve the beginning when both it and point fit,
+then place point at the top if the expanded metadata is too long. It keeps
+useful context where possible and removes the blank rows in this case.
+Farther down the document, retain the existing point-offset policy. The exact shared restoration path and its allowed-path fit must
+be checked after the choice; if it requires changes outside the card's
+scope, stop rather than duplicate it.

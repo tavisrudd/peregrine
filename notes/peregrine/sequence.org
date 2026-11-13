@@ -61,8 +61,6 @@ C424, which reshapes mode command registration.
 The user promoted the extension host slices (2026-11-09), in this order after
 C1105.
 
-- [[file:../C1202/index.org][C1202]] — Extension compile pool and artifact cache eviction (after C1109).
-- [[file:../C1111/index.org][C1111]] — Extension manifest, namespace and grants.
 - [[file:../C1112/index.org][C1112]] — Guest outline through the host adapter.
 - [[file:../C1113/index.org][C1113]] — Guest command effects through the dispatcher.
 - [[file:../C1114/index.org][C1114]] — Extension startup guard and default-on decision.
@@ -80,7 +78,6 @@ C1105.
 :END:
 
 - [[file:../C1204/index.org][C1204]] — d toggle mid-document moves a point left on a blank row by PgDn one row down.
-- [[file:../C1205/index.org][C1205]] — Cursor shows during a staged viewport preview frame (after C1195).
 - [[file:../C1206/index.org][C1206]] — Header line blank in staged preview frames after crossing into the meta heading (after C1195).
 
 

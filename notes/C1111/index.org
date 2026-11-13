@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1111
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1108 extension host slice plan (2026-11-07)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120/agent:a2c6a04f6d5f5bfeb
 :ID: org:01a1b855-dd15-7630-8315-6678085925c3
 :ADDED: [2026-11-07 Sat 16:26]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-12 Thu 18:56]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
 #+title: C1111 — Extension manifest, namespace and grants
 #+date: 2026-11-07

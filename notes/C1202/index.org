@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1202
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1109 result (C1132 recommendation), 2026-11-10
 :CREATED_BY: opus-5.5-medium
@@ -15,6 +15,9 @@
 - DEPENDS_ON (none) → C1109 [2026-11-10 Tue 17:39]
   Agent: opus-5.5-medium
   Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+- Card state TODO → STARTED [2026-11-12 Thu 18:56]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
 #+title: C1202 — Extension compile pool and artifact cache eviction
 #+date: 2026-11-10
