@@ -134,7 +134,8 @@ fn a_stdin_buffer_resolves_relative_links_against_its_directory() {
         true,
         &permit
     ));
-    let mut info = crate::tui::file_info::FileInfo::open(path.clone(), None);
+    let mut info =
+        crate::tui::file_info::FileInfo::open(path.clone(), None, &crate::mode::ORG_MODE);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     while info.error().is_none() && std::time::Instant::now() < deadline {
         info.poll();

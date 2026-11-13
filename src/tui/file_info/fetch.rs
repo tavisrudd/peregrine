@@ -20,10 +20,11 @@ pub(super) fn load(
     permit: &WorkerPermit,
     path: &Path,
     selected_id: Option<String>,
+    mode: &'static crate::mode::MajorMode,
 ) -> Result<FileFacts, String> {
     let metadata = MetadataFacts::read(path, permit)?;
     let id = selected_id
-        .or_else(|| file_org_id(path))
+        .or_else(|| file_org_id(path, mode))
         .map(sanitize_label_owned);
     Ok(FileFacts {
         path: display_home_path(path),
@@ -86,8 +87,8 @@ pub(super) fn selection_info(path: &Path, permit: &WorkerPermit) -> Result<Selec
     })
 }
 
-fn file_org_id(path: &Path) -> Option<String> {
-    if !crate::mode::builtin_mode_for(path).org_source() {
+fn file_org_id(path: &Path, mode: &'static crate::mode::MajorMode) -> Option<String> {
+    if !mode.org_source() {
         return None;
     }
     let mut bytes = Vec::new();

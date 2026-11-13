@@ -1318,7 +1318,7 @@ fn frames_that_change_more_than_point_paint_every_row() {
             // An overlay draws over the body: neither its frames nor the
             // first frame after it closes keep rows.
             session.frame.input.overlay =
-                Overlay::FileInfo(file_info::FileInfo::open(fixture.path("a.org"), None));
+                Overlay::FileInfo(file_info::FileInfo::open(fixture.path("a.org"), None, &crate::mode::ORG_MODE));
             assert!(!publish_checked(&mut session, &context).0);
             session.frame.input.overlay = Overlay::None;
             assert!(!publish_checked(&mut session, &context).0);
@@ -1810,7 +1810,7 @@ fn split_retention_invalidations_match_full_repaint() {
                     }
                     "cover/uncover" => {
                         session.frame.input.overlay = Overlay::FileInfo(
-                            file_info::FileInfo::open(fixture.path("a.org"), None));
+                            file_info::FileInfo::open(fixture.path("a.org"), None, &crate::mode::ORG_MODE));
                         publish_checked(&mut session, "overlay covers a split");
                         session.frame.input.overlay = Overlay::None;
                     }
@@ -1968,7 +1968,7 @@ fn ineligible_terminal_scrolls_use_row_writes() {
                 settle_retention_layout(&mut session);
             }
             "cover" => session.frame.input.overlay = Overlay::FileInfo(
-                file_info::FileInfo::open(fixture.path("a.org"), None)),
+                file_info::FileInfo::open(fixture.path("a.org"), None, &crate::mode::ORG_MODE)),
             "stale witness" => session.frame.display.canvas.positions.failed(),
             _ => unreachable!(),
         }
@@ -2416,7 +2416,7 @@ fn accepted_surface_tracks_entry_and_full_cover_providers() {
         let mut file_session = session(&fixture, width);
         let mut output = TestOutput::new();
         present(&mut file_session, &mut output).unwrap();
-        file_session.frame.input.overlay = Overlay::FileInfo(file_info::FileInfo::open(fixture.path("a.org"), None));
+        file_session.frame.input.overlay = Overlay::FileInfo(file_info::FileInfo::open(fixture.path("a.org"), None, &crate::mode::ORG_MODE));
         assert!(super::Turn::Redraw.apply(&mut file_session.frame.display.redraw).is_none());
         assert!(!file_session.accepted_windows_ready());
         present(&mut file_session, &mut output).unwrap();

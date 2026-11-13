@@ -119,7 +119,7 @@ fn in_xref() {
 #[test]
 fn in_the_file_info_panel() {
     // The panel keeps every key it gets, so the override must run first.
-    let mut info = FileInfo::open(std::env::temp_dir(), None);
+    let mut info = FileInfo::open(std::env::temp_dir(), None, crate::mode::placeholder_mode());
     let key = meta_minus(KeyModifiers::ALT, KeyEventKind::Press);
     assert_eq!(info.handle(&key), FileInfoAction::Keep);
     assert_quits(&crate::mode::ORG_MODE, &[]);

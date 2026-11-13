@@ -420,10 +420,9 @@ pub(super) fn command_overlay(
             } else {
                 None
             };
-            Some(Overlay::FileInfo(FileInfo::open(
-                nav.location().path,
-                selected_id,
-            )))
+            let path = nav.location().path;
+            let mode = nav.registry.modes.mode_for(&path);
+            Some(Overlay::FileInfo(FileInfo::open(path, selected_id, mode)))
         }
         ViewCommand::LoadTheme | ViewCommand::EnableTheme | ViewCommand::DisableTheme => {
             let purpose = match command {

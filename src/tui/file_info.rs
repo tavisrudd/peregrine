@@ -52,10 +52,16 @@ impl FileInfo {
             && (resource.backing_path.is_some() || resource.revision.is_some())
     }
 
-    pub(super) fn open(path: PathBuf, selected_id: Option<String>) -> Self {
+    /// `mode` is the session catalog's mode for `path`, selected by the
+    /// caller; the worker asks it whether the file's text is Org.
+    pub(super) fn open(
+        path: PathBuf,
+        selected_id: Option<String>,
+        mode: &'static crate::mode::MajorMode,
+    ) -> Self {
         let label = crate::paths::stdin_name(&path).unwrap_or_else(|| display_home_path(&path));
         let job = WorkerJob::spawn("File info", move |permit| {
-            fetch::load(permit, &path, selected_id)
+            fetch::load(permit, &path, selected_id, mode)
         });
         Self {
             job: Some(job),

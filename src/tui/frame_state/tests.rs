@@ -819,8 +819,11 @@ fn frame_owns_styling_clock_and_preserves_it_under_covering_overlay() {
     assert_eq!(session.frame.display.styling_hold_since, None);
 
     session.frame.display.styling_hold_since = Some(started);
-    session.frame.input.overlay =
-        Overlay::FileInfo(file_info::FileInfo::open(fixture.path("a.org"), None));
+    session.frame.input.overlay = Overlay::FileInfo(file_info::FileInfo::open(
+        fixture.path("a.org"),
+        None,
+        &crate::mode::ORG_MODE,
+    ));
     assert!(!session.hold_visible_window_frame(now));
     assert_eq!(
         session.frame.display.styling_hold_since,

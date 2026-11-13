@@ -18,7 +18,11 @@ fn git_history_overflow_reaches_file_info_error() {
     let fixture = FixtureDir::new(&[("source.org", b"* Source\n")]);
     fixture.executable("git", b"#!/bin/sh\nhead -c 1048577 /dev/zero\n");
     fixture.prepend_to_path();
-    let mut info = crate::tui::file_info::FileInfo::open(fixture.path().join("source.org"), None);
+    let mut info = crate::tui::file_info::FileInfo::open(
+        fixture.path().join("source.org"),
+        None,
+        &crate::mode::ORG_MODE,
+    );
     let until = std::time::Instant::now() + Duration::from_secs(5);
     while !info.poll() {
         assert!(std::time::Instant::now() < until, "file info never settled");
@@ -109,6 +113,28 @@ fn the_file_id_survives_a_character_split_at_the_read_limit() {
     source.push_str("\n* Heading\n");
     std::fs::write(&path, &source).unwrap();
     assert!(!source.is_char_boundary(64 * 1024));
-    assert_eq!(file_org_id(&path).as_deref(), Some("file-level-id"));
+    assert_eq!(
+        file_org_id(&path, crate::mode::mode_for(&path)).as_deref(),
+        Some("file-level-id")
+    );
     std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn file_level_ids_follow_the_session_catalog_mode() {
+    use crate::tui::keymap::registry::registered_mode_keymap_for;
+    let fixture = FixtureDir::new(&[(
+        "note.derived",
+        b":PROPERTIES:\n:ID: registered-id\n:END:\n* Heading\n",
+    )]);
+    let path = fixture.path().join("note.derived");
+    let (keymap, _, registered) = registered_mode_keymap_for(&crate::mode::ORG_MODE);
+    // The overlay selects through the session catalog the worker then asks.
+    let mode = keymap.registry().modes.mode_for(&path);
+    assert_eq!(mode, registered);
+    let facts = super::load(&WorkerPermit::for_test(), &path, None, mode).unwrap();
+    assert_eq!(facts.id.as_deref(), Some("registered-id"));
+    let builtin = crate::mode::Catalog::default().mode_for(&path);
+    let facts = super::load(&WorkerPermit::for_test(), &path, None, builtin).unwrap();
+    assert_eq!(facts.id, None);
 }
