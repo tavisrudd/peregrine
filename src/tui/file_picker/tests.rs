@@ -65,7 +65,8 @@ fn queued_release_scan(picker: &mut FilePicker, files: Vec<PathBuf>) {
     let ranks = picker.candidate_ranks.clone();
     let ticket = picker.release_ticket.clone();
     let mut job = super::WorkerJob::spawn("picker-release-test-result", move |permit| {
-        let result = super::prepare_scan_result(permit, &root, &ranks, files, None);
+        let result =
+            super::prepare_scan_result(permit, &root, &ranks, files, None, &Default::default());
         drop(ranks);
         let mut result = result?;
         result.release_ticket = ticket;
@@ -217,7 +218,11 @@ fn drawn_file_icon_retains_strict_measured_boundary() {
     let path = PathBuf::from("x.org");
     let mut picker = FilePicker::from_directory(Path::new("/nonexistent"), test_origin());
     picker.candidates = vec![path.clone()];
-    picker.labels = vec!["x.org".into()];
+    picker.labels = vec![super::candidate_label(
+        &picker.catalog,
+        Path::new(""),
+        &path,
+    )];
     picker.matches = vec![0];
     let glyph = crate::mode::mode_for(&path).icon().glyph;
     let boundary = crate::tui::visible_width(glyph) + 4;
@@ -1046,10 +1051,14 @@ fn a_generated_buffer_previews_the_text_its_mode_generates() {
     let (origin, _) = test_origin();
     let tally = PathBuf::from(crate::mode::TALLY_PATH);
     let mut picker = FilePicker::marked_buffers(&origin, &[], test_origin());
-    picker.labels.push("*tally*".to_owned());
+    picker.labels.push(super::candidate_label(
+        &picker.catalog,
+        Path::new(""),
+        &tally,
+    ));
     picker.candidates.push(tally.clone());
     picker.matches.push(0);
-    assert_eq!(picker.labels, ["*tally*"]);
+    assert_eq!(picker.labels[0].text, "*tally*");
     let mut nav = window(&origin, 24);
     let defaults = std::sync::Arc::new(crate::resource::NavigationContext {
         directory: "/session-launch".into(),
@@ -1641,7 +1650,14 @@ fn prepared_scan_job(
     let root = picker.root.clone();
     let existing_ranks = picker.candidate_ranks.clone();
     super::WorkerJob::spawn(name, move |permit| {
-        super::prepare_scan_result(permit, &root, &existing_ranks, files, None)
+        super::prepare_scan_result(
+            permit,
+            &root,
+            &existing_ranks,
+            files,
+            None,
+            &Default::default(),
+        )
     })
 }
 
@@ -1922,6 +1938,7 @@ fn a_failed_scan_still_ranks_the_known_files() {
         false,
         &picker.candidate_ranks,
         picker.release_ticket.clone(),
+        picker.catalog.clone(),
     ));
     finish_scan(&mut picker);
     assert_eq!(picker.candidates, [later, first]);
@@ -1967,7 +1984,7 @@ fn ranking_preparation_is_bounded_and_repeated_filtering_reuses_match_capacity()
         .collect();
     let ranks: Vec<_> = candidates
         .iter()
-        .map(|path| candidate_facts(root, path).1)
+        .map(|path| candidate_facts(&Default::default(), root, path).1)
         .collect();
     let permit = super::WorkerPermit::for_test();
     let (ranked, preparation_allocations) =
@@ -1981,7 +1998,7 @@ fn ranking_preparation_is_bounded_and_repeated_filtering_reuses_match_capacity()
     let mut picker = FilePicker::from_directory(root, test_origin());
     picker.candidates = candidates;
     (picker.labels, picker.candidate_ranks) =
-        super::prepare_candidate_facts(root, &picker.candidates);
+        super::prepare_candidate_facts(&picker.catalog, root, &picker.candidates);
     picker.ranked_candidates = ranked
         .into_iter()
         .map(|candidate| match candidate {
@@ -2224,7 +2241,14 @@ fn a_project_scan_lists_no_binary_files() {
     ] {
         fs::write(root.join(name), bytes).unwrap();
     }
-    let scan = super::scan_project(&super::WorkerPermit::for_test(), &root, true, &[]).unwrap();
+    let scan = super::scan_project(
+        &super::WorkerPermit::for_test(),
+        &root,
+        true,
+        &[],
+        &Default::default(),
+    )
+    .unwrap();
     let names: Vec<_> = scan
         .files
         .iter()
@@ -2269,7 +2293,7 @@ fn a_timed_out_scan_is_a_partial_listing_not_an_error() {
     let job = super::WorkerJob::spawn_with_deadline(
         "Project scan",
         std::time::Duration::ZERO,
-        move |permit| super::scan_project(permit, &scan_root, true, &[]),
+        move |permit| super::scan_project(permit, &scan_root, true, &[], &Default::default()),
     );
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     let result = loop {
@@ -2669,6 +2693,7 @@ fn published_navigation_overrides_virtual_defaults_and_keeps_explicit_roots() {
         &HashSet::new(),
         test_origin(),
         Some(&navigation),
+        Default::default(),
     );
     assert_eq!(picker.root, root);
     assert_eq!(picker.root_policy.invocation_directory, home);
@@ -2683,20 +2708,28 @@ fn published_navigation_overrides_virtual_defaults_and_keeps_explicit_roots() {
         &[],
         &HashSet::new(),
         test_origin(),
-        Some(explicit.clone()),
-        Some(&navigation),
+        (Some(explicit.clone()), Some(&navigation)),
+        Default::default(),
     );
     assert_eq!(explicit_picker.root, explicit);
     assert_eq!(explicit_picker.root_policy.project_root, Some(root.clone()));
     let launcher = FilePicker::from_directory(&explicit, test_origin());
     assert_eq!(launcher.root, explicit);
-    let default = FilePicker::with_navigation(&current, &[], &HashSet::new(), test_origin(), None);
+    let default = FilePicker::with_navigation(
+        &current,
+        &[],
+        &HashSet::new(),
+        test_origin(),
+        None,
+        Default::default(),
+    );
     assert_eq!(default.root, explicit);
     let marks = FilePicker::marked_buffers_with_navigation(
         &current,
         &[current.clone(), target],
         test_origin(),
         Some(&navigation),
+        Default::default(),
     );
     assert_eq!(marks.root, root);
     assert_eq!(marks.match_count(), 2);
@@ -2718,6 +2751,7 @@ fn directory_only_navigation_does_not_infer_a_project_from_the_resource_uri() {
         &HashSet::new(),
         test_origin(),
         Some(&navigation),
+        Default::default(),
     );
     assert_eq!(picker.root, navigation.directory);
     assert_eq!(
@@ -2732,18 +2766,28 @@ fn directory_only_navigation_does_not_infer_a_project_from_the_resource_uri() {
 /// A picker under `$HOME` with long nested labels, so the root label shows
 /// `~` and every row label truncates at phone width.
 fn drawing_picker(query: &str) -> FilePicker {
+    drawing_picker_in(query, Default::default(), "rs")
+}
+
+/// [`drawing_picker`] under `catalog`, its candidates named with `extension`.
+fn drawing_picker_in(
+    query: &str,
+    catalog: std::sync::Arc<crate::mode::Catalog>,
+    extension: &str,
+) -> FilePicker {
     let home = PathBuf::from(std::env::var_os("HOME").expect("HOME is set for tests"));
     let root = home.join("pere-c707");
     let mut picker = FilePicker::from_directory(&root, test_origin());
+    picker.catalog = catalog;
     picker.candidates = (0..40)
         .map(|index| {
             root.join(format!(
-                "gamma-directory/delta-directory/epsilon-directory/file-{index:02}.rs"
+                "gamma-directory/delta-directory/epsilon-directory/file-{index:02}.{extension}"
             ))
         })
         .collect();
     (picker.labels, picker.candidate_ranks) =
-        super::prepare_candidate_facts(&root, &picker.candidates);
+        super::prepare_candidate_facts(&picker.catalog, &root, &picker.candidates);
     picker.ranked_candidates = (0..picker.candidates.len()).collect();
     picker.query = query.to_owned();
     picker.input_cursor = query.len();
@@ -2807,8 +2851,26 @@ fn resolved_commands_own_file_query_and_cancellation() {
 /// C172 owns: no scope label, prompt, row label or range allocation.
 #[test]
 fn warmed_draw_allocates_only_the_matcher() {
-    for width in [100, 54] {
-        let picker = drawing_picker("file");
+    fn marked(mode: &mut crate::mode::MajorMode) {
+        mode.icon = Some(crate::mode::Icon {
+            glyph: "Ж",
+            ..crate::mode::RUST_MODE.icon()
+        });
+    }
+    let (registered, _) = crate::tui::keymap::registry::registered_catalog(
+        crate::tui::keymap::registry::DerivedMode {
+            adjust: marked,
+            ..crate::tui::keymap::registry::DerivedMode::of(&crate::mode::RUST_MODE)
+        },
+    );
+    // Registered candidates keep the icon chosen when they were prepared.
+    for (width, catalog, extension) in [
+        (100, Default::default(), "rs"),
+        (54, Default::default(), "rs"),
+        (100, registered.clone(), "derived"),
+        (54, registered.clone(), "derived"),
+    ] {
+        let picker = drawing_picker_in("file", catalog, extension);
         let screen = ScreenSize { width, height: 30 };
         let layout = test_layout(screen);
         let mut canvas = Canvas::new(width, 30);
@@ -2831,6 +2893,7 @@ fn warmed_draw_allocates_only_the_matcher() {
         }
         assert!(first.contains("file-"), "{first:?}");
         assert_eq!(first.contains('…'), width == 54, "{first:?}");
+        assert_eq!(first.contains('Ж'), extension == "derived", "{first:?}");
         assert_eq!(
             drawn, matcher,
             "width {width}: draw allocated {drawn} times, the matcher {matcher}"
@@ -2923,7 +2986,7 @@ fn shared_history_narrows_file_results_and_invalidates_replaced_candidates() {
             .ranked_candidates
             .iter()
             .copied()
-            .filter(|&index| matcher.matches(&picker.labels[index]))
+            .filter(|&index| matcher.matches(&picker.labels[index].text))
             .collect::<Vec<_>>()
     };
     assert_eq!(picker.matches, full(&picker));
@@ -2962,8 +3025,14 @@ fn recent_files_list_as_last_known_and_a_gone_one_drops_after_the_check() {
     let mut nav = window(&a, 30);
     fs::remove_file(&gone).unwrap();
     let recent = [gone.clone(), b.clone()];
-    let mut picker =
-        FilePicker::with_navigation(&a, &recent, nav.known_absent(), test_origin(), None);
+    let mut picker = FilePicker::with_navigation(
+        &a,
+        &recent,
+        nav.known_absent(),
+        test_origin(),
+        None,
+        Default::default(),
+    );
     // Nothing is known gone yet, so building the picker lists the deleted
     // file: it never asked the disk.
     assert_eq!(
@@ -2989,13 +3058,27 @@ fn recent_files_list_as_last_known_and_a_gone_one_drops_after_the_check() {
     assert!(!picker.candidate_paths().contains(&gone));
     assert_eq!(picker.selected_path(), Some(b.as_path()));
     // The next picker leaves the known-gone file out from the start.
-    let again = FilePicker::with_navigation(&a, &recent, nav.known_absent(), test_origin(), None);
+    let again = FilePicker::with_navigation(
+        &a,
+        &recent,
+        nav.known_absent(),
+        test_origin(),
+        None,
+        Default::default(),
+    );
     assert_eq!(again.candidate_paths(), [a.clone(), b.clone()]);
     // A later check covers it again, so a recreated file returns.
     fs::write(&gone, b"* Back\n").unwrap();
     nav.check_files(again.candidate_paths().to_vec());
     assert!(finish_existence_check(&mut nav));
-    let back = FilePicker::with_navigation(&a, &recent, nav.known_absent(), test_origin(), None);
+    let back = FilePicker::with_navigation(
+        &a,
+        &recent,
+        nav.known_absent(),
+        test_origin(),
+        None,
+        Default::default(),
+    );
     assert_eq!(back.candidate_paths(), [a, gone, b]);
 }
 
@@ -3020,6 +3103,7 @@ fn a_recent_file_gone_after_the_scan_drops_from_the_ranked_matches() {
         nav.known_absent(),
         test_origin(),
         None,
+        Default::default(),
     );
     finish_scan(&mut picker);
     picker.query = "rs".to_owned();
@@ -3050,4 +3134,26 @@ fn a_recent_file_gone_after_the_scan_drops_from_the_ranked_matches() {
     assert_eq!(picker.query, "rs");
     assert_eq!(picker.selected_path(), Some(y.as_path()));
     assert_eq!(picker.ranked_candidates.len(), picker.candidates.len());
+}
+
+#[test]
+fn recent_candidates_take_their_mode_from_the_session_catalog() {
+    use crate::tui::keymap::registry::{registered_catalog, DerivedMode};
+    let fixture = crate::test_fixtures::FixtureDir::new(&[
+        (".git/config", b"[core]\n"),
+        ("a.org", b"* A\n"),
+        ("x.derived", b"launcher\n"),
+    ]);
+    let root = fixture.path();
+    let (a, launcher) = (root.join("a.org"), root.join("x.derived"));
+    let recent = [launcher.clone()];
+    let listed = |catalog| {
+        FilePicker::with_navigation(&a, &recent, &HashSet::new(), test_origin(), None, catalog)
+            .candidate_paths()
+            .to_vec()
+    };
+    assert_eq!(listed(Default::default()), [a.clone(), launcher.clone()]);
+    // A registered mode derived from the transient launcher visits no file.
+    let (registered, _) = registered_catalog(DerivedMode::of(&crate::mode::FILES_MODE));
+    assert_eq!(listed(registered), [a]);
 }

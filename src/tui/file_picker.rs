@@ -17,7 +17,7 @@ use super::{
 use super::{search_ui, source_view, ScreenSize, ViewCommand};
 use crate::document::project_root;
 use crate::file_link::map_path;
-use crate::mode::{builtin_mode_for, SessionData};
+use crate::mode::{Catalog, SessionData};
 use crate::paths::display_home_path;
 use crate::platform::ffi::OsStrExt;
 use crossterm::event::{Event, KeyEventKind};
@@ -77,14 +77,18 @@ fn candidate_rank(relative: &Path) -> CandidateRank {
 
 /// Prepare a candidate's display label and order facts from one root-relative
 /// path calculation. Filtering itself only uses the cached label and rank.
-fn candidate_facts(root: &Path, path: &Path) -> (String, CandidateRank) {
+fn candidate_facts(catalog: &Catalog, root: &Path, path: &Path) -> (CandidateLabel, CandidateRank) {
     let relative = path.strip_prefix(root).unwrap_or(path);
-    candidate_facts_for_relative(path, relative)
+    candidate_facts_for_relative(catalog, path, relative)
 }
 
-fn candidate_facts_for_relative(path: &Path, relative: &Path) -> (String, CandidateRank) {
+fn candidate_facts_for_relative(
+    catalog: &Catalog,
+    path: &Path,
+    relative: &Path,
+) -> (CandidateLabel, CandidateRank) {
     let rank = candidate_rank(relative);
-    (candidate_label_for_relative(path, relative), rank)
+    (candidate_label_for_relative(catalog, path, relative), rank)
 }
 
 /// Merge already-cached and worker-discovered ranks into the file sort order.
@@ -206,8 +210,11 @@ pub(super) struct FilePicker {
     /// The remembered invocation and project endpoints for this picker.
     root_policy: super::root_policy::RootPolicy,
     candidates: Vec<PathBuf>,
-    /// Display label of each candidate, computed once per candidate and root.
-    labels: Vec<String>,
+    /// Display label and icon of each candidate, computed once per candidate
+    /// and root from the mode the session catalog selects for it.
+    labels: Vec<CandidateLabel>,
+    /// The session catalog that selects each candidate's mode.
+    catalog: Arc<Catalog>,
     /// Relative-path sort keys, aligned with `candidates` and `labels`.
     candidate_ranks: Vec<CandidateRank>,
     /// Candidate indices ordered for nonempty project-file queries. The scan
@@ -528,7 +535,7 @@ impl FilePicker {
         // generator makes the text the preview copies, at the data version
         // the shown buffer then keeps, and it opens at its end when its
         // newest data is there.
-        let generator = builtin_mode_for(&path).generator();
+        let generator = nav.registry.modes.mode_for(&path).generator();
         let text = generator.map(|generator| {
             nav.note_generated(&path, generator.version(session));
             Arc::new(generator.content(session))
@@ -554,7 +561,14 @@ impl FilePicker {
     /// buffer on screen.
     #[cfg(test)]
     pub(super) fn new(current: &Path, recent: &[PathBuf], origin: BufferKey) -> Self {
-        Self::with_navigation(current, recent, &HashSet::new(), origin, None)
+        Self::with_navigation(
+            current,
+            recent,
+            &HashSet::new(),
+            origin,
+            None,
+            Default::default(),
+        )
     }
 
     /// Find file from `current`, listing `recent` first except the files in
@@ -566,8 +580,16 @@ impl FilePicker {
         known_absent: &HashSet<PathBuf>,
         origin: BufferKey,
         navigation: Option<&crate::resource::NavigationContext>,
+        catalog: Arc<Catalog>,
     ) -> Self {
-        Self::starting_at(current, recent, known_absent, origin, None, navigation)
+        Self::starting_at(
+            current,
+            recent,
+            known_absent,
+            origin,
+            (None, navigation),
+            catalog,
+        )
     }
 
     /// A picker for the buffer `current`, searching from `root` when given
@@ -579,8 +601,8 @@ impl FilePicker {
         recent: &[PathBuf],
         known_absent: &HashSet<PathBuf>,
         origin: BufferKey,
-        root: Option<PathBuf>,
-        navigation: Option<&crate::resource::NavigationContext>,
+        (root, navigation): (Option<PathBuf>, Option<&crate::resource::NavigationContext>),
+        catalog: Arc<Catalog>,
     ) -> Self {
         let root_policy = super::root_policy::RootPolicy::resolve(current, navigation, |path| {
             Ok::<_, std::convert::Infallible>(project_root(path))
@@ -597,7 +619,7 @@ impl FilePicker {
         let mut candidate_ranks = Vec::new();
         let mut seen = HashSet::new();
         for path in std::iter::once(current).chain(recent.iter().map(PathBuf::as_path)) {
-            if known_absent.contains(path) || !visits_a_file(path) {
+            if known_absent.contains(path) || !visits_a_file(&catalog, path) {
                 continue;
             }
             let Ok(relative) = path.strip_prefix(&root) else {
@@ -606,7 +628,7 @@ impl FilePicker {
             if known_junk(relative) || !seen.insert(path.to_owned()) {
                 continue;
             }
-            let (label, rank) = candidate_facts_for_relative(path, relative);
+            let (label, rank) = candidate_facts_for_relative(&catalog, path, relative);
             candidates.push(path.to_owned());
             labels.push(label);
             candidate_ranks.push(rank);
@@ -615,7 +637,13 @@ impl FilePicker {
         let show_hidden = hidden_by_default(&root);
         let ranked_candidates = (0..candidates.len()).collect();
         let release_ticket = Some(release::Ticket::new());
-        let scan_job = spawn_scan(&root, show_hidden, &candidate_ranks, release_ticket.clone());
+        let scan_job = spawn_scan(
+            &root,
+            show_hidden,
+            &candidate_ranks,
+            release_ticket.clone(),
+            catalog.clone(),
+        );
         let mut roots = VisitRing::default();
         roots.push_oldest(RootVisit {
             root: root.clone(),
@@ -628,6 +656,7 @@ impl FilePicker {
             root,
             root_policy,
             labels,
+            catalog,
             candidates,
             candidate_ranks,
             ranked_candidates,
@@ -657,14 +686,14 @@ impl FilePicker {
             &[],
             &HashSet::new(),
             origin,
-            Some(directory.to_owned()),
-            None,
+            (Some(directory.to_owned()), None),
+            Default::default(),
         )
     }
 
     #[cfg(test)]
     pub(super) fn marked_buffers(current: &Path, marks: &[PathBuf], origin: BufferKey) -> Self {
-        Self::marked_buffers_with_navigation(current, marks, origin, None)
+        Self::marked_buffers_with_navigation(current, marks, origin, None, Default::default())
     }
 
     pub(super) fn marked_buffers_with_navigation(
@@ -672,6 +701,7 @@ impl FilePicker {
         marks: &[PathBuf],
         origin: BufferKey,
         navigation: Option<&crate::resource::NavigationContext>,
+        catalog: Arc<Catalog>,
     ) -> Self {
         let mut root_policy =
             super::root_policy::RootPolicy::resolve(current, navigation, |path| {
@@ -688,13 +718,14 @@ impl FilePicker {
         let matches = (0..candidates.len()).collect();
         let labels = candidates
             .iter()
-            .map(|path| candidate_label(&root, path))
+            .map(|path| candidate_label(&catalog, &root, path))
             .collect();
         Self {
             kind: PickerKind::MarkedBuffers,
             root,
             root_policy,
             labels,
+            catalog,
             candidates,
             candidate_ranks: Vec::new(),
             ranked_candidates: Vec::new(),
@@ -730,7 +761,7 @@ impl FilePicker {
         self.filter_history.clear();
         self.labels = candidates
             .iter()
-            .map(|path| candidate_label(&self.root, path))
+            .map(|path| candidate_label(&self.catalog, &self.root, path))
             .collect();
         self.candidates = candidates;
         self.refilter(selected.as_deref());
@@ -765,7 +796,7 @@ impl FilePicker {
         self.scan_job.is_some() || self.preview.interaction_waiting()
     }
 
-    fn push_candidate(&mut self, path: PathBuf, label: String, rank: CandidateRank) {
+    fn push_candidate(&mut self, path: PathBuf, label: CandidateLabel, rank: CandidateRank) {
         self.labels.push(label);
         self.candidate_ranks.push(rank);
         self.candidates.push(path);
@@ -1027,6 +1058,7 @@ impl FilePicker {
             self.show_hidden,
             &self.candidate_ranks,
             self.release_ticket.clone(),
+            self.catalog.clone(),
         ));
         let shown = self.root.clone();
         let listed = self.root_visit();
@@ -1040,6 +1072,7 @@ impl FilePicker {
     fn drop_stale_candidates(&mut self) {
         self.filter_history.clear();
         let root = &self.root;
+        let catalog = &self.catalog;
         let show_hidden = self.show_hidden;
         let mut labels = Vec::with_capacity(self.candidates.len());
         let mut candidate_ranks = Vec::with_capacity(self.candidates.len());
@@ -1050,7 +1083,7 @@ impl FilePicker {
             if !show_hidden && is_hidden(relative) {
                 return false;
             }
-            let (label, rank) = candidate_facts_for_relative(path, relative);
+            let (label, rank) = candidate_facts_for_relative(catalog, path, relative);
             labels.push(label);
             candidate_ranks.push(rank);
             true
@@ -1101,6 +1134,7 @@ impl FilePicker {
                 self.show_hidden,
                 &self.candidate_ranks,
                 self.release_ticket.clone(),
+                self.catalog.clone(),
             ));
         }
         self.refilter(selected.as_deref());
@@ -1125,6 +1159,7 @@ impl FilePicker {
             self.show_hidden,
             &self.candidate_ranks,
             self.release_ticket.clone(),
+            self.catalog.clone(),
         ));
         true
     }
@@ -1158,7 +1193,7 @@ impl FilePicker {
             ranked,
             &mut self.matches,
             ordinary.chain(ordered.iter().copied()),
-            |index, matcher| matcher.matches(&self.labels[index]),
+            |index, matcher| matcher.matches(&self.labels[index].text),
         );
         self.selected = keep
             .and_then(|path| {
@@ -1246,19 +1281,18 @@ impl FilePicker {
         let matcher =
             Orderless::with_options(&self.query, crate::search_pattern::QueryOptions::PATH);
         for (display_row, &index) in self.matches[first..].iter().take(rows).enumerate() {
-            let path = &self.candidates[index];
             let crate::mode::Icon {
                 glyph,
                 face: icon_face,
                 ..
-            } = builtin_mode_for(path).icon();
+            } = self.labels[index].icon;
             let presentation = ResponsivePolicy::file_icon(IconLabelRequest {
                 allocated_columns: width,
                 glyph_cells: visible_width(glyph),
             });
             let show_icon = presentation.show_glyph;
             compact_path_label_into(
-                &self.labels[index],
+                &self.labels[index].text,
                 presentation.label_cells,
                 &mut cache.label,
             );
@@ -1313,40 +1347,50 @@ fn buffer_candidates(paths: &[PathBuf]) -> Vec<PathBuf> {
 }
 
 #[cfg(test)]
-fn prepare_candidate_facts(root: &Path, paths: &[PathBuf]) -> (Vec<String>, Vec<CandidateRank>) {
+fn prepare_candidate_facts(
+    catalog: &Catalog,
+    root: &Path,
+    paths: &[PathBuf],
+) -> (Vec<CandidateLabel>, Vec<CandidateRank>) {
     let mut labels = Vec::with_capacity(paths.len());
     let mut ranks = Vec::with_capacity(paths.len());
     for path in paths {
-        let (label, rank) = candidate_facts(root, path);
+        let (label, rank) = candidate_facts(catalog, root, path);
         labels.push(label);
         ranks.push(rank);
     }
     (labels, ranks)
 }
 
-fn candidate_label(root: &Path, path: &Path) -> String {
-    let relative = path.strip_prefix(root).unwrap_or(path);
-    candidate_label_for_relative(path, relative)
+/// A candidate's display label and icon, both from the one mode selection
+/// made when the candidate is prepared; painting reuses them.
+struct CandidateLabel {
+    text: String,
+    icon: crate::mode::Icon,
 }
 
-fn candidate_label_for_relative(path: &Path, relative: &Path) -> String {
-    if let Some(uri) = crate::frontend::label(path) {
-        return uri;
+fn candidate_label(catalog: &Catalog, root: &Path, path: &Path) -> CandidateLabel {
+    let relative = path.strip_prefix(root).unwrap_or(path);
+    candidate_label_for_relative(catalog, path, relative)
+}
+
+fn candidate_label_for_relative(catalog: &Catalog, path: &Path, relative: &Path) -> CandidateLabel {
+    let mode = catalog.mode_for(path);
+    let text = crate::frontend::label(path)
+        .or_else(|| crate::paths::stdin_name(path))
+        .or_else(|| mode.buffer_name(path))
+        .unwrap_or_else(|| display_home_path(relative));
+    CandidateLabel {
+        text,
+        icon: mode.icon(),
     }
-    if let Some(name) = crate::paths::stdin_name(path) {
-        return name;
-    }
-    if let Some(name) = builtin_mode_for(path).buffer_name(path) {
-        return name;
-    }
-    display_home_path(relative)
 }
 
 /// Worker-prepared file labels and rank order for a project scan. `notice`
 /// says why its listing may be incomplete.
 struct ScanResult {
     files: Vec<PathBuf>,
-    labels: Vec<String>,
+    labels: Vec<CandidateLabel>,
     file_ranks: Vec<CandidateRank>,
     ranked: Vec<CandidateSource>,
     existing_count: usize,
@@ -1378,6 +1422,7 @@ fn prepare_scan_result(
     existing_ranks: &[CandidateRank],
     files: Vec<PathBuf>,
     notice: Option<String>,
+    catalog: &Catalog,
 ) -> Result<ScanResult, String> {
     let mut labels = Vec::with_capacity(files.len());
     let mut file_ranks = Vec::with_capacity(files.len());
@@ -1385,7 +1430,7 @@ fn prepare_scan_result(
         if index % 256 == 0 && permit.cancelled() {
             return Err("cancelled".to_owned());
         }
-        let (label, rank) = candidate_facts(root, path);
+        let (label, rank) = candidate_facts(catalog, root, path);
         labels.push(label);
         file_ranks.push(rank);
     }
@@ -1425,6 +1470,7 @@ fn spawn_scan(
     hidden: bool,
     existing_ranks: &[CandidateRank],
     release_ticket: Option<release::Ticket>,
+    catalog: Arc<Catalog>,
 ) -> WorkerJob<ScanResult> {
     let scan_root = root.to_owned();
     let existing_ranks = existing_ranks.to_vec();
@@ -1433,11 +1479,16 @@ fn spawn_scan(
         // lifetime ticket, including when scanning panics.
         let scan_ticket = release_ticket;
         let scan_ranks = existing_ranks;
-        let result = match scan_project(permit, &scan_root, hidden, &scan_ranks) {
+        let result = match scan_project(permit, &scan_root, hidden, &scan_ranks, &catalog) {
             Ok(result) => Ok(result),
-            Err(error) if !permit.cancelled() => {
-                prepare_scan_result(permit, &scan_root, &scan_ranks, Vec::new(), Some(error))
-            }
+            Err(error) if !permit.cancelled() => prepare_scan_result(
+                permit,
+                &scan_root,
+                &scan_ranks,
+                Vec::new(),
+                Some(error),
+                &catalog,
+            ),
             Err(error) => Err(error),
         };
         drop(scan_ranks);
@@ -1459,13 +1510,14 @@ fn scan_project(
     root: &Path,
     hidden: bool,
     existing_ranks: &[CandidateRank],
+    catalog: &Catalog,
 ) -> Result<ScanResult, String> {
     if let Some(uri) = crate::frontend::uri(root) {
         let client = crate::frontend::active().ok_or("controller disconnected")?;
         let files = client
             .list(permit, &uri)
             .map_err(|error| error.to_string())?;
-        return prepare_scan_result(permit, root, existing_ranks, files, None);
+        return prepare_scan_result(permit, root, existing_ranks, files, None, catalog);
     }
     let (mut files, timed_out) = rg_files(permit, root, &[], false, hidden)?;
     let mut notice = timed_out.then(|| "Project scan timed out; the list is partial".to_owned());
@@ -1485,7 +1537,7 @@ fn scan_project(
     files.retain(|path| !crate::mode::is_binary(path));
     files.sort();
     files.dedup();
-    prepare_scan_result(permit, root, existing_ranks, files, notice)
+    prepare_scan_result(permit, root, existing_ranks, files, notice, catalog)
 }
 
 fn include_listing(

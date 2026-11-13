@@ -618,7 +618,8 @@ mod tests;
 
 #[cfg(test)]
 pub(in crate::tui) use tests::{
-    native_runs, registered_keymap, registered_mode_keymap, registered_mode_keymap_for, spec,
+    native_runs, registered_keymap, registered_mode_keymap, registered_mode_keymap_for,
+    registered_mode_keymap_with, spec,
 };
 #[cfg(test)]
 pub(crate) use tests::{registered_catalog, DerivedMode};

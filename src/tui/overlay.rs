@@ -346,6 +346,7 @@ fn project_file_picker(
         nav.known_absent(),
         nav.key(),
         context.as_deref(),
+        nav.registry.modes.clone(),
     );
     // The picker lists its recent files as last known now; one deleted
     // since drops out when the check's answer arrives.
@@ -370,6 +371,7 @@ fn marked_buffer_picker(
         &paths,
         nav.key(),
         context.as_deref(),
+        nav.registry.modes.clone(),
     );
     picker.adjust_viewport(nav, height);
     picker

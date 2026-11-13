@@ -720,3 +720,20 @@ fn building_the_list_allocates_once_per_entry() {
     let bound = 64 * (6 + list.entries.len() as u64);
     assert!(allocations <= bound, "{allocations} > {bound}");
 }
+
+#[test]
+fn unloaded_buffers_take_their_mode_from_the_session_catalog() {
+    use crate::tui::keymap::registry::{registered_mode_keymap_with, DerivedMode};
+    let files = Files::new("registered");
+    let mut nav = files.navigation("a.org");
+    let launcher = files.path("x.derived");
+    nav.reserve_background(&launcher);
+    // Without the registration a `.derived` file is an ordinary file.
+    assert!(paths(&nav).contains(&launcher));
+    assert!(visits_a_file(&nav.registry.modes, &launcher));
+    // A registered mode derived from the transient launcher is never listed.
+    let (keymap, _, _) = registered_mode_keymap_with(DerivedMode::of(&crate::mode::FILES_MODE));
+    nav.registry = keymap.registry().clone();
+    assert!(!paths(&nav).contains(&launcher));
+    assert!(!visits_a_file(&nav.registry.modes, &launcher));
+}

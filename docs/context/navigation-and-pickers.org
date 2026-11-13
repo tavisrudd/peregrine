@@ -662,6 +662,11 @@ window owners.
   the entry projection: row icons select from each entry's full path, so
   full-path rules match, and each excerpt is coloured by its file's selected
   mode.
+  The file pickers keep the session catalog they were opened with. Each
+  candidate's mode is selected once when its facts are prepared (on the UI
+  thread or the scan worker); its label and icon are stored with the candidate
+  and painting reuses them. Unloaded entries in the buffer list take their mode
+  from the same catalog.
   The existing buffer admission passes the snapshot to entry and link companions;
   cold window-settings transfer retains it across projection replacement, and
   attached-window construction captures it with the shared interpretation.

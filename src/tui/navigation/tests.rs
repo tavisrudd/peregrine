@@ -5639,6 +5639,7 @@ fn generated_refresh_retains_launch_directory_and_ordinary_buffer_defaults() {
         nav.known_absent(),
         nav.key(),
         nav.filesystem_navigation_context().as_deref(),
+        Default::default(),
     );
     assert_eq!(picker.root(), defaults.directory);
     let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
