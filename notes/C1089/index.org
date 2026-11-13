@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1089
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1046 agent, 2026-11-04 (seen on branch; main unchecked)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 82f0c428-583d-424f-8c95-565f6eada67b
 :ID: org:01a1a875-77e8-7218-98a9-2866a199efd1
 :ADDED: [2026-11-04 Wed 14:27]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-13 Fri 07:47]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
 #+title: C1089 — Link preview mode turns off after q back to a buried document
 #+date: 2026-11-04
