@@ -1,0 +1,29 @@
+[package]
+name = "pere-outline-guest"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wit-bindgen = { version = "0.46", default-features = false, features = ["macros", "realloc"] }
+# The host's grammar and JSON decoder. The runtime is one minor version
+# ahead of the host's 0.26.13: on wasm32-unknown-unknown, 0.26 compiles a
+# separate C heap from tree-sitter-language (0.1.7 and earlier) that
+# corrupts memory once a parse grows past small inputs, and 0.1.8 refuses
+# it; 0.27 forwards C allocation to Rust's allocator.
+tree-sitter = "=0.27.1"
+tree-sitter-json = "=0.24.8"
+serde_json = "=1.0.154"
+tree-sitter-language = "=0.1.9"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace]

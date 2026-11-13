@@ -72,7 +72,7 @@ fn nested_ranges_build_qualified_labels_and_line_extents() {
 #[test]
 fn haskell_outline_nests_constructors_fields_and_methods() {
     let source = b"module Example where\ndata Thing = Rec { field :: Int }\nclass C a where\n  method :: a -> Int\ndata Pair a = a `MkPair` a\nleft `combine` right = left\nuse x y = x `notDefinition` y\n";
-    let symbols = crate::source_outline::parse(&mode::HASKELL_MODE, source);
+    let symbols = crate::source_outline::parse(&mode::HASKELL_MODE, source).unwrap();
     let facts: Vec<_> = symbols
         .iter()
         .map(|s| (s.name.as_str(), s.depth, s.line, s.end_line))
@@ -168,7 +168,7 @@ fn registered_tag_modes_build_outlines_through_the_shared_parse_path() {
     ];
 
     for (major_mode, source, expected, excluded) in cases {
-        let symbols = crate::source_outline::parse(major_mode, source);
+        let symbols = crate::source_outline::parse(major_mode, source).unwrap();
         assert!(
             symbols.iter().any(|symbol| symbol.name == *expected),
             "{} should outline {expected:?}: {symbols:?}",
@@ -202,7 +202,7 @@ fn lean_theorems_keep_their_kind_and_exact_qualified_name() {
             .unwrap()
     );
     assert_eq!(facts.len(), 3);
-    let symbols = crate::source_outline::parse(mode, source);
+    let symbols = crate::source_outline::parse(mode, source).unwrap();
     let labels = symbols
         .iter()
         .map(|symbol| symbol.qualified.as_str())
@@ -244,7 +244,7 @@ Inner text.
 \end{verbatim}
 \label{sec:inner}
 "#;
-    let symbols = crate::source_outline::parse(&mode::LATEX_MODE, source);
+    let symbols = crate::source_outline::parse(&mode::LATEX_MODE, source).unwrap();
     let by_name = |name: &str| {
         symbols
             .iter()

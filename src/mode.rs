@@ -771,7 +771,7 @@ impl Eq for Grammar {}
 /// A mode whose text has a symbol outline, as imenu's index.
 pub(crate) trait Symbols: Sync {
     /// The symbols of `source`, in order, with their nesting depth.
-    fn symbols(&self, source: &[u8]) -> Vec<Symbol>;
+    fn symbols(&self, source: &[u8]) -> crate::source_outline::Outcome;
 
     /// Whether cold synchronous callers must enter the shared worker envelope.
     fn requires_worker(&self) -> bool {
@@ -796,8 +796,13 @@ pub(crate) trait Symbols: Sync {
     /// The symbols of `source` walked from `root`, a parse of all of it with
     /// [`Self::tree_grammar`]'s grammar that its owner made anyway (the source
     /// view parses once for outline and colours); None when the outline
-    /// does not come from such a tree.
-    fn tree_symbols(&self, _root: tree_sitter::Node<'_>, _source: &[u8]) -> Option<Vec<Symbol>> {
+    /// does not come from such a tree. A returned failure stops the job;
+    /// it must not fall back to a second parse or an empty publication.
+    fn tree_symbols(
+        &self,
+        _root: tree_sitter::Node<'_>,
+        _source: &[u8],
+    ) -> Option<crate::source_outline::Outcome> {
         None
     }
 

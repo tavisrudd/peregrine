@@ -81,7 +81,7 @@ fn bounded_resolution_matches_the_whole_outline() {
         if !wanted.contains(&owner) {
             continue;
         }
-        let whole = parse(&RUST_MODE, text.as_bytes());
+        let whole = parse(&RUST_MODE, text.as_bytes()).unwrap();
         for query in queries(&whole) {
             total += 1;
             bounded += usize::from(same_as_whole(path, text.as_bytes(), &whole, &query));
@@ -96,7 +96,7 @@ fn bounded_resolution_matches_the_whole_outline() {
 fn names_in_strings_comments_and_nested_items_resolve_as_whole() {
     let source = "//! fn target() is described here.\n\
             #[cfg(test)]\nmod tests {\n    /// target in a doc comment\n    fn target() {}\n\n    const FIXTURE: &str = r#\"\nfn target() {}\nmod other { fn target() {} }\n\"#;\n\n    struct Outer;\n    impl Outer {\n        fn inner(&self) {\n            fn nested() { let _ = '{'; }\n        }\n    }\n}\nfn other() -> &'static str {\n    \"fn target() {}\"\n}\nfn twice() {}\nmod again {\n    pub fn twice() {}\n}\nfn r#match() {}\nfn chained() -> String {\n    let v = {\n        fn helper() {}\n        helper()\n    }\n    .to_string();\n    v\n}\nfn after_where<T>()\nwhere\n    T: Copy,\n{\n    let _target = 1;\n}\n";
-    let whole = parse(&RUST_MODE, source.as_bytes());
+    let whole = parse(&RUST_MODE, source.as_bytes()).unwrap();
     for query in queries(&whole)
         .into_iter()
         .filter(|query| !query.to_ascii_lowercase().contains("r#"))

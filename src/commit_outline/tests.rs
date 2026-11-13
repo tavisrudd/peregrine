@@ -4,6 +4,7 @@ use crate::test_fixtures::fixture;
 fn shape(text: &[u8]) -> Vec<(usize, usize, usize, String)> {
     CommitOutline
         .symbols(text)
+        .unwrap()
         .into_iter()
         .map(|symbol| (symbol.depth, symbol.line, symbol.end_line, symbol.label))
         .collect()
@@ -63,7 +64,9 @@ fn lines_are_one_based_and_ranges_tile_the_buffer() {
 
 #[test]
 fn qualified_names_join_file_and_hunk() {
-    let symbols = CommitOutline.symbols(fixture!("tests/fixtures/commit/real.plain.txt").1);
+    let symbols = CommitOutline
+        .symbols(fixture!("tests/fixtures/commit/real.plain.txt").1)
+        .unwrap();
     assert_eq!(symbols[3].qualified, "Files / src/tui.rs");
     assert_eq!(symbols[4].qualified, "Files / src/tui.rs / 7309: fn historical_file_exists(path: &Path, revision: &str) -> bool {");
     assert_eq!(symbols[4].name, "7309");
@@ -91,7 +94,9 @@ fn renames_binary_files_and_new_files_show_their_path() {
         assert_eq!(got[0], "Summary: Second: rename, binary, edit");
         assert_eq!(got[1..], want);
     }
-    let symbols = CommitOutline.symbols(fixture!("tests/fixtures/commit/rename.plain.txt").1);
+    let symbols = CommitOutline
+        .symbols(fixture!("tests/fixtures/commit/rename.plain.txt").1)
+        .unwrap();
     let renamed = symbols
         .iter()
         .find(|symbol| symbol.label.contains('→'))
@@ -162,7 +167,7 @@ fn a_commit_without_a_diff_has_only_its_summary() {
     ] {
         assert_eq!(shape(text), [(0, 1, 7, "Summary: empty commit".to_owned())]);
     }
-    assert!(CommitOutline.symbols(b"").is_empty());
+    assert!(CommitOutline.symbols(b"").unwrap().is_empty());
 }
 
 #[test]

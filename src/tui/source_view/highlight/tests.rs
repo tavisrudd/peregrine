@@ -1485,7 +1485,10 @@ fn outlines(
         &crate::worker::WorkerPermit::for_test(),
     )
     .unwrap();
-    (shared.unwrap(), crate::source_outline::parse(mode, source))
+    (
+        shared.unwrap(),
+        crate::source_outline::parse(mode, source).unwrap(),
+    )
 }
 
 #[test]
@@ -1607,5 +1610,48 @@ fn ordered_rows_parse_prefix_once_and_preserve_multiline_context() {
         highlighter.parsed_lines(),
         5,
         "each prefix row is parsed once"
+    );
+}
+
+#[test]
+fn a_shared_outline_failure_is_propagated_without_empty_publication() {
+    struct FailedTree;
+    impl crate::mode::Symbols for FailedTree {
+        fn symbols(&self, _: &[u8]) -> crate::source_outline::Outcome {
+            // Falling back after a shared-parse failure would hide it.
+            Ok(Vec::new())
+        }
+        fn tree_grammar(&self) -> Option<&'static crate::mode::Grammar> {
+            crate::mode::RUST_MODE.grammar()
+        }
+        fn tree_symbols(
+            &self,
+            _: tree_sitter::Node<'_>,
+            _: &[u8],
+        ) -> Option<crate::source_outline::Outcome> {
+            Some(Err("shared outline failure".into()))
+        }
+    }
+    static FAILURE: FailedTree = FailedTree;
+    let mut mode =
+        crate::mode::MajorMode::derived(&crate::mode::RUST_MODE, "Failed shared outline", None);
+    mode.symbols = Some(&FAILURE);
+    let mode = Box::leak(Box::new(mode));
+    let source = b"fn complete() {}\n";
+    let mut published = false;
+    let error = parse_whole(
+        mode.highlight().tree_sitter().unwrap(),
+        mode,
+        source,
+        &crate::resource::line_starts(source),
+        Some(&mut |_| published = true),
+        &mut |_| {},
+        &crate::worker::WorkerPermit::for_test(),
+    )
+    .unwrap_err();
+    assert_eq!(error, "shared outline failure");
+    assert!(
+        !published,
+        "failed tree callback published an empty outline"
     );
 }

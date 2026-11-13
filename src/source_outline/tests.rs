@@ -3,7 +3,7 @@ use std::path::Path;
 
 /// The outline of `source` in the mode the loader picks for `path`.
 fn parse(path: &Path, source: &[u8]) -> Vec<Symbol> {
-    super::parse(crate::mode::mode_for(path), source)
+    super::parse(crate::mode::mode_for(path), source).unwrap()
 }
 
 #[test]
@@ -12,7 +12,8 @@ fn rust_declaration_roles_cover_nested_and_unicode_labels() {
         &crate::mode::RUST_MODE,
         "struct Café;\nimpl<T> Display for Café { fn show(&self) {} }\nconst READY: bool = true;\n"
             .as_bytes(),
-    );
+    )
+    .unwrap();
     let roles = |symbol: &Symbol, qualified: bool| {
         let (label, spans) = if qualified {
             (&symbol.qualified, &symbol.qualified_spans)
@@ -44,7 +45,7 @@ fn rust_declaration_roles_cover_nested_and_unicode_labels() {
                 .all(|pair| pair[0].bytes.end <= pair[1].bytes.start));
         }
     }
-    let other = super::parse(&crate::mode::PYTHON_MODE, b"def run():\n    pass\n");
+    let other = super::parse(&crate::mode::PYTHON_MODE, b"def run():\n    pass\n").unwrap();
     assert!(other[0].label_spans.is_empty());
     assert!(other[0].qualified_spans.is_empty());
 }
@@ -186,7 +187,8 @@ fn json_outline_on_worker(source: String) -> Vec<Symbol> {
         Ok(super::parse(
             crate::mode::mode_for(Path::new("deep.json")),
             source.as_bytes(),
-        ))
+        )
+        .unwrap())
     })
     .wait_result()
     .unwrap()
@@ -548,7 +550,12 @@ fn whole_and_by_piece(
     let mut parser = grammar.parser().unwrap();
     let tree = parser.parse(source, None).unwrap();
     let whole = (grammar.outline)(tree.root_node(), source);
-    (whole, grammar.symbols_by_piece(&mut parser, source, piece))
+    (
+        whole,
+        grammar
+            .symbols_by_piece(&mut parser, source, piece)
+            .unwrap(),
+    )
 }
 
 #[test]

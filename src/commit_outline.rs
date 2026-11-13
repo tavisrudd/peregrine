@@ -23,8 +23,8 @@ use crate::source_outline::Symbol;
 pub(crate) struct CommitOutline;
 
 impl Symbols for CommitOutline {
-    fn symbols(&self, source: &[u8]) -> Vec<Symbol> {
-        outline(&String::from_utf8_lossy(source))
+    fn symbols(&self, source: &[u8]) -> crate::source_outline::Outcome {
+        Ok(outline(&String::from_utf8_lossy(source)))
     }
 }
 

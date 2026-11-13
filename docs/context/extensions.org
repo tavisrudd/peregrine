@@ -369,7 +369,7 @@ error.
 
 Nothing drains the reports into =*log*= yet: the session field holding the
 host, that drain and the regression proving an unrelated input turn does not
-enter the host land with the first caller, the outline capability (C1112).
+enter the host belong to the live activation work on C1115.
 
 * Manifest and configuration
 
@@ -385,9 +385,9 @@ bridge, so it cannot pull Wasmtime into default builds.
 outline request (for any mode) or extension-command discovery request.
 The trigger needs no prior knowledge of manifests: the worker examines
 all configured directories before a caller selects applicable metadata.
-Live callers remain with C1112/C1113. C1115 owns installation into the live
-session registry; C1111 returns metadata and tests admission on an unshared
-=Keymap= through its existing namespace handle. There is no second root
+Outline activation belongs to C1115; command discovery remains on C1113.
+C1115 owns installation into the live session registry; C1111 returns
+metadata and tests admission on an unshared =Keymap= through its existing namespace handle. There is no second root
 registry or nested-ownership validator.
 
 Each directory holds =manifest.toml=. Required fields are =namespace=,
@@ -430,7 +430,66 @@ failed guest call or metadata disagreement leaves the candidate unpublished.
 
 * Not built yet
 
-- The session's host field and the report drain into =*log*= (C1112).
+- The session's host field and the report drain into =*log*= (C1115).
 - A user setting for the compile pool's thread count, and the cache's size
   budget (C1208).
 - The compile helper process measured on C1107.
+
+* Outline contract and test linkage
+
+The =ext::outline::GuestOutline= adapter implements the ordinary =Symbols=
+capability and requires its caller's worker permit. It calls =Host::call=
+with =Policy::Permit= and decodes the answer before the fresh instance drops.
+There is no live manifest override or session trigger yet: C1115 owns live
+activation, session host construction, report draining and dead-code cleanup.
+The existing host reports and quarantine remain the only fault authority.
+
+=crates/pere-ext/wit/outline.wit= defines =peregrine:ext@0.1.0= and its
+=outline= interface. The answer is two lists, words and heap, lifted through
+=WasmList= views rather than copied by generated bindings. Its six-word
+header and length-framed records encode generic ranges, labels, aliases,
+optional scope and label spans. The separator is a bounded heap range.
+JSON array names and labels are prepared by the guest; the host derives
+nothing specific to JSON. Returned buffers remain allocated until instance
+drop. There is no bounded-symbols export and no guest query compilation.
+
+The decoder validates every record before materialization: known tags and
+flags, checked framing, ordered source lines and parent extents, preorder
+depth, UTF-8 range and span boundaries, at most source bytes plus one entries,
+1 KiB strings and a separator of at most 64 bytes. Reserved values must be
+zero. It polls the worker permit while validating and materializing; epochs
+do not interrupt host Rust decoding. Failure refuses the whole answer.
+
+The allocation allowance is the smaller of 256 MiB and 64 KiB plus 32 times
+source bytes plus word bytes plus heap bytes, with checked arithmetic.
+Before reserve or copy it charges fact, parent, symbol, alias and span slots,
+all materialized strings and qualified output, including temporary elision
+prefixes. Empty aliases still cost slots. The borrowed fact table retains
+source/heap ranges until bounded materialization builds today's owned symbols.
+These cold worker allocations do not enter drawing.
+
+The shared qualifier is compiled directly from
+=crates/pere-ext/src/outline/qualify.rs= by both linkages; the default wrapper
+keeps the built-in separator. Nondefault separators use the same bounded
+ancestry and span rules. Empty separators elide the entire overlong parent
+rather than inventing component boundaries.
+
+The fixture in =crates/pere-ext/guests/outline/= compiles the host's
+=data::json_emit= traversal over tree-sitter 0.27, with the keep-buffers
+allocator. Its source-range optimization probes a bounded node prefix;
+otherwise identical strings use the heap. The host and guest share one walk,
+not the separate historical range traversal. The outside-workspace fixture
+must be built before explicit guest tests; no test invokes a nested Cargo
+build while holding the host-wide lock:
+
+#+begin_src sh
+# Build the fixture with the existing target environment or cache target symlink.
+export PATH=$HOME/.cargo/bin:$PATH; crates/pere-ext/guests/outline/build.sh
+# Use the component emitted by that script; select functional tests, not ratios.
+export PATH=$HOME/.cargo/bin:$PATH; PERE_OUTLINE_COMPONENT="${CARGO_TARGET_DIR:-$(realpath target)/outline-fixture}/outline.component.wasm" scripts/guarded-cargo test --features ext --bin pere -- --ignored guest_outline_conformance guest_outline_preserves warm_guest_outline trapping_guest_through_shared
+#+end_src
+
+The ignored =guest_outline_job_ratios= test uses the C1096 inputs and an
+interleaved native/guest/native A/A comparison. It requires a quiet-host GO;
+run it separately on the assigned core. Ordinary decoder and built-in failure
+regressions remain in the feature/default test gates without a component.

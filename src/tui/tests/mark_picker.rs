@@ -426,7 +426,7 @@ fn commit_target_renders_git_show_and_draws_current_line() {
     } else {
         assert!(colored.iter().all(|line| !line.contains("\x1b[")));
     }
-    let outline = crate::source_outline::parse(&crate::mode::GIT_SHOW_MODE, &plain);
+    let outline = crate::source_outline::parse(&crate::mode::GIT_SHOW_MODE, &plain).unwrap();
     let labels: Vec<&str> = outline.iter().map(|symbol| symbol.label.as_str()).collect();
     assert_eq!(labels[0], "Summary: preview fixture");
     assert!(labels.contains(&"example.txt"), "{labels:?}");

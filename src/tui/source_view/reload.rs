@@ -534,7 +534,7 @@ impl<'a> Map<'a> {
             Some(outline) => outline,
             None => {
                 parsed = prepare_outline(
-                    source_outline::parse(state.mode, &state.resource.bytes),
+                    source_outline::parse(state.mode, &state.resource.bytes)?,
                     state.resource.line_starts.len(),
                     state.mode,
                 );

@@ -775,7 +775,7 @@ pub(crate) fn select_source_symbol(
     if let Some(selected) = select_bounded_symbol(mode, source, target) {
         return selected;
     }
-    let symbols = source_outline::parse(mode, source);
+    let symbols = source_outline::parse(mode, source)?;
     let index = select_symbol(mode, &symbols, target, total_lines)?;
     Ok((symbols, index))
 }

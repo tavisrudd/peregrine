@@ -259,7 +259,7 @@ fn c631_measure() {
     // The outline as the source view prepares it today (pieces for large files).
     let mode = crate::mode::mode_for(&path);
     let outline: Vec<Duration> = (0..reps.min(3))
-        .map(|_| time(|| crate::source_outline::parse(mode, &source)).1)
+        .map(|_| time(|| crate::source_outline::parse(mode, &source).unwrap()).1)
         .collect();
     println!("outline.parse_today_ms={}", ms(median(outline)));
 
@@ -1349,7 +1349,7 @@ fn c636_one_parse() {
         );
         // Control: the outline parse and syntect's pass over every chunk.
         let outline: Vec<Duration> = (0..reps().min(3))
-            .map(|_| time(|| crate::source_outline::parse(mode, &source)).1)
+            .map(|_| time(|| crate::source_outline::parse(mode, &source).unwrap()).1)
             .collect();
         let base = c_heap();
         let mut highlighter = assets

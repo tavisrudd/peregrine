@@ -969,7 +969,7 @@ pub(super) fn parse_whole(
     permit.check()?;
     let Some(tree) = tree else {
         if let Some(outline) = outline {
-            outline(crate::source_outline::parse(mode, source));
+            outline(crate::source_outline::parse(mode, source)?);
         }
         runs(None);
         return Ok(());
@@ -981,10 +981,13 @@ pub(super) fn parse_whole(
             .symbols()
             .and_then(|symbols| symbols.tree_grammar())
             .is_some_and(|outline| outline == colour.grammar);
-        let symbols = shared
+        let symbols = match shared
             .then(|| crate::source_outline::parse_tree(mode, tree.root_node(), source))
             .flatten()
-            .unwrap_or_else(|| crate::source_outline::parse(mode, source));
+        {
+            Some(symbols) => symbols?,
+            None => crate::source_outline::parse(mode, source)?,
+        };
         permit.check()?;
         outline(symbols);
     }

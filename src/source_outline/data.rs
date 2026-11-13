@@ -41,10 +41,10 @@ fn json_string<'a>(node: Node<'_>, source: &'a [u8]) -> Cow<'a, str> {
 
 /// The label shown for an entry and the names a `symbol:` path segment
 /// matches for it.
-struct Entry {
-    label: String,
-    name: String,
-    aliases: Vec<String>,
+pub(super) struct Entry {
+    pub(super) label: String,
+    pub(super) name: String,
+    pub(super) aliases: Vec<String>,
 }
 
 impl Entry {
@@ -320,7 +320,7 @@ fn json_walk(
     grammar: &JsonGrammar,
     cursor: &mut TreeCursor<'_>,
     source: &[u8],
-    result: &mut Vec<Symbol>,
+    emit: &mut impl FnMut(Node<'_>, usize, Entry, Option<usize>) -> usize,
 ) {
     let array = match grammar.kind(cursor.node()) {
         JsonKind::Object => false,
@@ -350,10 +350,10 @@ fn json_walk(
                     truncated = true;
                     let entry =
                         Entry::named(format!("… nesting beyond {JSON_MAX_DEPTH} levels omitted"));
-                    push(result, node, depth, entry, parent);
+                    emit(node, depth, entry, parent);
                 }
             } else {
-                let index = push(result, node, depth, entry, parent);
+                let index = emit(node, depth, entry, parent);
                 // The container to list next, with the cursor on it.
                 let (container, climb) = match value {
                     None => (Some(node), 1),
@@ -394,19 +394,29 @@ fn json_walk(
 
 pub(crate) fn json(root: Node<'_>, source: &[u8]) -> Vec<Symbol> {
     let mut result = Vec::new();
+    json_emit(root, source, |node, depth, entry, parent| {
+        push(&mut result, node, depth, entry, parent)
+    });
+    result
+}
+
+/// The same JSON traversal with a caller-owned emission boundary.
+pub(super) fn json_emit(
+    root: Node<'_>,
+    source: &[u8],
+    mut emit: impl FnMut(Node<'_>, usize, Entry, Option<usize>) -> usize,
+) {
     let grammar = JsonGrammar::new(root);
     let mut cursor = root.walk();
-    // The document's first named child is the value the outline lists.
     if !cursor.goto_first_child() {
-        return result;
+        return;
     }
     while !cursor.node().is_named() {
         if !cursor.goto_next_sibling() {
-            return result;
+            return;
         }
     }
-    json_walk(&grammar, &mut cursor, source, &mut result);
-    result
+    json_walk(&grammar, &mut cursor, source, &mut emit);
 }
 
 fn toml_pair(

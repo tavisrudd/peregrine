@@ -2795,11 +2795,12 @@ impl SourceView {
                 // not have, fall back to the first line naming the symbol;
                 // the file still opens, and the echo area says why.
                 let resolved = if major_mode.symbols().is_some() {
-                    let symbols = source_outline::parse(major_mode, &bytes);
-                    let resolved = source_outline::resolve_target(&symbols, search);
-                    initial_outline = Some(symbols);
-                    resolved.and_then(|line| {
-                        line.ok_or_else(|| format!("source symbol {search:?} not found"))
+                    source_outline::parse(major_mode, &bytes).and_then(|symbols| {
+                        let resolved = source_outline::resolve_target(&symbols, search);
+                        initial_outline = Some(symbols);
+                        resolved.and_then(|line| {
+                            line.ok_or_else(|| format!("source symbol {search:?} not found"))
+                        })
                     })
                 } else {
                     Err("no outline for this file type".to_owned())

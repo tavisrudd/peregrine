@@ -176,7 +176,7 @@ pub(crate) fn print_source_outline(
             crate::target_selection::select_source_symbol(mode, bytes, target, lines.len())?;
         (symbols, Some(index))
     } else {
-        (crate::source_outline::parse(mode, bytes), None)
+        (crate::source_outline::parse(mode, bytes)?, None)
     };
     let mut output = Vec::new();
     if tree {

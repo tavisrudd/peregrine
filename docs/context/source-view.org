@@ -252,9 +252,14 @@ document facade. Resize continues to retain source caches and native owners.
   Cold callers whose =Symbols= capability requires a worker enter one generic
   envelope through =source_outline::parse=; existing grammar modes retain their
   preparation contract. Callers already in a worker reuse their permit. The interface still
-  returns an empty outline on parse/query failure or an oversized tags source.
-  Static-query fixtures gate every registered grammar; runtime diagnostic
-  propagation remains an existing limitation of the vector-returning interface.
+  returns =Outcome=, distinguishing failure from a successful empty outline.
+  Tags-query errors, parser failure and failed worker completion propagate
+  through this shared result rather than defaulting to an empty vector.
+  Static-query fixtures gate every registered grammar. SourceService retains
+  its last complete PreparedOutline separately from the current failure;
+  a successful empty publication replaces it, while failure does not.
+  Headless output, target selection and reload handle errors at their existing
+  result boundaries. Structural source opening retains its text-search fallback.
   =src/tui/source_view/highlight.rs=: syntax operations used by the interpretation
   worker: syntect's =ChunkHighlighter=, a tree-sitter mode's =TreeHighlighter=,
   and =parse_whole=, the one whole parse of a tree-sitter source.
@@ -1239,3 +1244,19 @@ storage presence, snapshot applicability, projected-row membership and physical
 origin. These owner-supplied facts are captured only when a command is rejected,
 along with the frame's accepted projection and pending movement. No source
 contents, filesystem reads or separate render updates are needed.
+
+* Guest outline linkage
+
+The test-only =GuestOutline= implements the same =Symbols= capability as
+built-ins. Shared parse dispatch, sanitization and PreparedOutline publication
+serve both; the tree, =M-t= picker, breadcrumb and links consume the same
+retained facts. Grammar remains an independent inherited capability, preserving
+the parent mode's definition backends when its outline is replaced in tests.
+There is no production mode override; live activation belongs to C1115.
+
+The JSON walk exposes =data::json_emit= as its shared emission boundary.
+Built-ins materialize symbols and the fixture packs generic ranges from that
+same traversal. Bounded qualification has one implementation in
+=crates/pere-ext/src/outline/qualify.rs=, compiled by both linkages; ordinary
+callers retain the default separator. The extension context describes the
+packed contract, decoding budget and explicit fixture build/test commands.

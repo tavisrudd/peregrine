@@ -1,0 +1,29 @@
+package peregrine:ext@0.1.0;
+
+/// A generic outline answer. All ranges and spans are UTF-8 byte coordinates.
+interface outline {
+  /// Header (six u32 words): magic 0x504f5554, version 1, entry count,
+  /// separator heap offset, separator length (at most 64), reserved zero.
+  /// Each entry starts with sixteen words: record word length, line, end-line,
+  /// depth, flags, name tag/offset/length, label tag/offset/length,
+  /// scope tag/offset/length, alias count A, label-span count S.
+  /// Then A triples (tag/offset/length), then S triples (start/end/role).
+  /// Record length is exactly 16+3*A+3*S; records consume the entire list.
+  /// Flag bit 0 means preamble; other bits must be zero. Range tags 0 and 1
+  /// select source and heap. Label tag 2 reuses the name, scope tag 2 is none;
+  /// tag 2 requires zero offset/length. Span roles 0/1 mean keyword/name.
+  /// Entries are preorder, depths rise by at most one, first depth is zero.
+  /// Lines are 1-based, ordered, within the source and parent's extent.
+  /// There are at most source.len()+1 entries; strings are at most 1024 bytes.
+  /// Spans are nonempty, sorted, disjoint, and within the label. Unknown tags,
+  /// flags, overflow, bad ranges or UTF-8 reject the whole answer.
+  /// Handed-over buffers stay allocated until the call's instance is dropped.
+  record packed {
+    words: list<u32>,
+    heap: list<u8>,
+  }
+  symbols: func(source: list<u8>) -> packed;
+}
+world outline-mode {
+  export outline;
+}

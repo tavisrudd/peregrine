@@ -10969,3 +10969,63 @@ fn cut_symbol_rows_end_with_an_ellipsis_and_fitting_rows_do_not() {
     assert_eq!(crate::tui::label_width(cut.trim_end()), 20, "{cut}");
     std::fs::remove_file(path).unwrap();
 }
+
+#[cfg(feature = "ext")]
+#[test]
+#[ignore = "requires the source-built outline component"]
+fn warm_guest_outline_tree_redraw_neither_allocates_nor_calls_the_guest() {
+    use super::super::ScreenPresenter;
+    // Its own guest, so other tests' calls do not reach its counter.
+    let (guest_mode, guest) = crate::ext::outline::tests::guest_mode(&crate::mode::JSON_MODE);
+    let source = crate::ext::outline::tests::synthetic(80_000);
+    let fixture = crate::test_fixtures::FixtureDir::new(&[("guest.json", source.as_bytes())]);
+    let path = fixture.path().join("guest.json");
+    let calls = || guest.calls.load(std::sync::atomic::Ordering::SeqCst);
+    let link = FileLink {
+        path: path.clone(),
+        revision: None,
+        line: None,
+        search: None,
+        column: None,
+    };
+    let mut outlines = Vec::new();
+    for mode in [&crate::mode::JSON_MODE, guest_mode] {
+        for width in [100, 54] {
+            let before = calls();
+            let mut view = SourceView::open_in_mode(&link, mode, 80, 24).unwrap();
+            view.wait_for_outline();
+            assert_eq!(
+                calls() > before,
+                std::ptr::eq(mode, guest_mode),
+                "only the guest mode calls the guest"
+            );
+            outlines.push(Arc::clone(&view.buffer.outline));
+            view.resize(width, 30);
+            view.set_tree_only(true);
+            let mut frame = Canvas::default();
+            let mut presenter = ScreenPresenter::default();
+            let mut output = Vec::with_capacity(65536);
+            let mut sweep = |view: &mut SourceView| {
+                for step in 0..40 {
+                    view.symbol_tree()
+                        .move_point(if step < 20 { 1 } else { -1 });
+                    frame.begin_frame(width, 30);
+                    view.draw(&mut frame).unwrap();
+                    output.clear();
+                    presenter.present(&mut output, &mut frame).unwrap();
+                }
+            };
+            sweep(&mut view);
+            let before_draw = calls();
+            let (_, count) = crate::alloc_count::count_allocations(|| sweep(&mut view));
+            assert_eq!(
+                count, 0,
+                "warm tree redraw allocated in {} at {width}",
+                mode.label
+            );
+            assert_eq!(calls(), before_draw, "warm tree redraw called the guest");
+        }
+    }
+    assert!(outlines[0].len() > 100);
+    assert!(outlines.iter().all(|outline| **outline == *outlines[0]));
+}

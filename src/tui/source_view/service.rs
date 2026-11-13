@@ -16,7 +16,9 @@ pub(super) struct OutlineWork {
     results: crate::worker::UiReceiver<PreparedOutline>,
     start: Option<crate::worker::UiSender<PreparedOutline>>,
     job: Option<WorkerJob<()>>,
-    ready: Option<Result<Arc<PreparedOutline>, Arc<str>>>,
+    ready: Option<Arc<PreparedOutline>>,
+    failure: Option<Arc<str>>,
+    published: bool,
     whole: Option<WholeParse>,
 }
 
@@ -50,10 +52,51 @@ impl OutlineWork {
             start,
             job: None,
             ready: None,
+            failure: None,
+            published: false,
             whole: None,
         }
     }
+    /// One outcome consumer for every outline producer. Failure is retained
+    /// separately from the last complete publication; an empty success is
+    /// still a new complete publication.
+    fn adopt(&mut self, outline: PreparedOutline) {
+        self.ready = Some(Arc::new(outline));
+        self.failure = None;
+        self.published = true;
+    }
+    fn collect_publication(&mut self) {
+        if let Ok(outline) = self.results.try_recv() {
+            self.adopt(outline);
+        }
+    }
+    fn snapshot(&self) -> Option<Result<Arc<PreparedOutline>, Arc<str>>> {
+        self.failure
+            .clone()
+            .map(Err)
+            .or_else(|| self.ready.clone().map(Ok))
+    }
+    fn outcome(&mut self) -> Option<Result<Arc<PreparedOutline>, Arc<str>>> {
+        // Settled subscribers borrow the retained result without probing a
+        // channel. A replacement job explicitly reopens result collection.
+        if self.job.is_none() && (self.ready.is_some() || self.failure.is_some()) {
+            return self.snapshot();
+        }
+        self.collect_publication();
+        if let Some(result) = self.job.as_ref().and_then(WorkerJob::poll) {
+            self.job = None;
+            // A publication can race the first receive, but precedes job completion.
+            self.collect_publication();
+            if !self.published {
+                self.failure = Some(Arc::from(result.err().unwrap_or_else(|| {
+                    "Source outline worker ended without an outline".to_owned()
+                })));
+            }
+        }
+        self.snapshot()
+    }
 }
+
 struct Subscriber {
     epoch: usize,
     result: crate::worker::UiSender<HighlightResult>,
@@ -629,6 +672,7 @@ impl SourceDemand {
         let fallback = ColourFallback { whole, sent: false };
         #[cfg(test)]
         let failure = OUTLINE_FAILURE.replace(0);
+        state.outline.published = false;
         state.outline.job = Some(WorkerJob::spawn("Source outline", move |permit| {
             // Bind the guard before any fallible work, including test failures.
             let mut fallback = fallback;
@@ -641,7 +685,7 @@ impl SourceDemand {
 
             permit.check()?;
             let Some(whole) = &fallback.whole else {
-                let symbols = source_outline::parse(mode, &source);
+                let symbols = source_outline::parse(mode, &source)?;
                 permit.check()?;
                 let prepared = prepare_outline(symbols, total, mode);
                 permit.check()?;
@@ -687,25 +731,7 @@ impl SourceDemand {
             .state
             .lock()
             .expect("source service is not poisoned");
-        let work = &mut state.outline;
-        if work.ready.is_none() {
-            if let Ok(outline) = work.results.try_recv() {
-                work.ready = Some(Ok(Arc::new(outline)));
-            }
-        }
-        if let Some(result) = work.job.as_ref().and_then(WorkerJob::poll) {
-            work.job = None;
-            // The callback can precede completion, or race the first receive.
-            if work.ready.is_none() {
-                work.ready = Some(match work.results.try_recv() {
-                    Ok(outline) => Ok(Arc::new(outline)),
-                    Err(_) => Err(Arc::from(result.err().unwrap_or_else(|| {
-                        "Source outline worker ended without an outline".to_owned()
-                    }))),
-                });
-            }
-        }
-        work.ready.clone()
+        state.outline.outcome()
     }
     #[cfg(test)]
     pub(super) fn outline_started(&self) -> bool {
@@ -729,9 +755,9 @@ impl SourceDemand {
             .state
             .lock()
             .expect("source service is not poisoned");
-        if state.outline.ready.is_none() {
+        if state.outline.ready.is_none() && state.outline.failure.is_none() {
             if let Ok(outline) = state.outline.results.recv() {
-                state.outline.ready = Some(Ok(Arc::new(outline)));
+                state.outline.adopt(outline);
             }
         }
     }
@@ -877,3 +903,6 @@ impl HighlightResult {
         result
     }
 }
+
+#[cfg(test)]
+mod tests;

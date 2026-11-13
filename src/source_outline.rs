@@ -14,6 +14,9 @@ mod tags;
 pub(crate) use nesting::{rust as rust_nesting, NestingScan};
 pub(crate) use tags::TagsOutline;
 
+/// An outline failure is distinct from a successfully empty outline.
+pub(crate) type Outcome = Result<Vec<Symbol>, String>;
+
 /// Semantic label ranges supplied by the mode, independent of a tree or picker.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum LabelRole {
@@ -69,70 +72,15 @@ impl Symbol {
 /// qualified name costs at most this much beyond its own label, whatever
 /// its depth.
 pub(crate) const QUALIFIED_MAX: usize = 256;
-
-/// What replaces the ancestors a shortened qualified name leaves out.
+#[cfg(test)]
 const ELIDED: &str = "… / ";
 
-/// The qualified name of an entry labelled `label` under `parent` (that
-/// entry's own qualified name and spans), with `label_spans` shifted to
-/// their place after the parent's. A name longer than [`QUALIFIED_MAX`]
-/// keeps the nearest ancestors that fit, after [`ELIDED`]; when none fits
-/// it is the elision and the label alone. The name depends only on the
-/// entry's ancestry, so every outline of the same entry (whole, by piece or
-/// bounded) names it alike. One function for every mode that nests.
-pub(crate) fn qualify(
-    parent: Option<(&str, &[LabelSpan])>,
-    label: &str,
-    label_spans: &[LabelSpan],
-) -> (String, Vec<LabelSpan>) {
-    const SEPARATOR: &str = " / ";
-    // Spans start at or after `from` in their text, which begins at `to` in
-    // the qualified name.
-    let moved = |from: usize, to: usize| {
-        move |span: &LabelSpan| LabelSpan {
-            bytes: span.bytes.start - from + to..span.bytes.end - from + to,
-            role: span.role,
-        }
-    };
-    let Some((parent, parent_spans)) = parent else {
-        return (label.to_owned(), label_spans.to_vec());
-    };
-    let tail = SEPARATOR.len() + label.len();
-    // The start of the parent's part that is kept, and what goes before it.
-    let (keep, prefix) = if parent.len() + tail <= QUALIFIED_MAX {
-        (0, "")
-    } else {
-        let room = QUALIFIED_MAX.saturating_sub(ELIDED.len() + tail);
-        let fits = parent
-            .match_indices(SEPARATOR)
-            .map(|(at, _)| at + SEPARATOR.len())
-            .find(|start| parent.len() - start <= room);
-        match fits {
-            Some(start) => (start, ELIDED),
-            None => {
-                let mut qualified = String::with_capacity(ELIDED.len() + label.len());
-                qualified.push_str(ELIDED);
-                qualified.push_str(label);
-                let spans = label_spans.iter().map(moved(0, ELIDED.len())).collect();
-                return (qualified, spans);
-            }
-        }
-    };
-    let kept = &parent[keep..];
-    let mut qualified = String::with_capacity(prefix.len() + kept.len() + tail);
-    qualified.push_str(prefix);
-    qualified.push_str(kept);
-    qualified.push_str(SEPARATOR);
-    let label_at = qualified.len();
-    qualified.push_str(label);
-    let spans = parent_spans
-        .iter()
-        .filter(|span| span.bytes.start >= keep)
-        .map(moved(keep, prefix.len()))
-        .chain(label_spans.iter().map(moved(0, label_at)))
-        .collect();
-    (qualified, spans)
-}
+// The fixture compiles this same bounded qualifier; no guest-specific copy.
+#[path = "../crates/pere-ext/src/outline/qualify.rs"]
+mod qualification;
+pub(crate) use qualification::qualify;
+#[cfg(feature = "ext")]
+pub(crate) use qualification::qualify_with_separator;
 
 /// The names one outline entry is addressed by.
 #[derive(Default)]
@@ -214,7 +162,7 @@ impl TreeOutline {
     /// a cut inside an item leaves an unterminated string, comment or block,
     /// so it is refused and the piece ends earlier or grows. The last piece
     /// is used as it parses.
-    fn symbols_by_piece(&self, parser: &mut Parser, source: &[u8], piece: usize) -> Vec<Symbol> {
+    fn symbols_by_piece(&self, parser: &mut Parser, source: &[u8], piece: usize) -> Outcome {
         let piece = piece.max(2);
         let mut result = Vec::new();
         let (mut start, mut rows_before, mut size) = (0usize, 0usize, piece);
@@ -229,7 +177,7 @@ impl TreeOutline {
             let mut used = None;
             for end in ends.into_iter().chain(cuts.filter(|_| !last)) {
                 let Some(tree) = parser.parse(&source[start..end], None) else {
-                    return result;
+                    return Err("Outline piece parse stopped".into());
                 };
                 let root = tree.root_node();
                 if last || !root.has_error() {
@@ -254,7 +202,7 @@ impl TreeOutline {
             start = end;
             size = piece;
         }
-        result
+        Ok(result)
     }
 }
 
@@ -267,8 +215,8 @@ impl Symbols for TreeOutline {
         self.by_piece
     }
 
-    fn tree_symbols(&self, root: Node<'_>, source: &[u8]) -> Option<Vec<Symbol>> {
-        Some((self.outline)(root, source))
+    fn tree_symbols(&self, root: Node<'_>, source: &[u8]) -> Option<Outcome> {
+        Some(Ok((self.outline)(root, source)))
     }
 
     fn bounded_symbols(&self, source: &[u8], words: &[&str]) -> Option<Vec<Symbol>> {
@@ -276,17 +224,13 @@ impl Symbols for TreeOutline {
         bounded::symbols(self, nesting, source, words)
     }
 
-    fn symbols(&self, source: &[u8]) -> Vec<Symbol> {
-        let Some(mut parser) = self.parser() else {
-            return Vec::new();
-        };
+    fn symbols(&self, source: &[u8]) -> Outcome {
+        let mut parser = self.parser().ok_or("Could not initialize outline parser")?;
         if self.by_piece && source.len() > PIECE_BYTES {
             return self.symbols_by_piece(&mut parser, source, PIECE_BYTES);
         }
-        let Some(tree) = parser.parse(source, None) else {
-            return Vec::new();
-        };
-        (self.outline)(tree.root_node(), source)
+        let tree = parser.parse(source, None).ok_or("Outline parse stopped")?;
+        Ok((self.outline)(tree.root_node(), source))
     }
 }
 
@@ -479,9 +423,9 @@ fn names(node: Node<'_>, source: &[u8]) -> Option<Names> {
 /// can turn the text `\u001b` into a real ESC byte even though the source
 /// bytes were already sanitized. A mode without a symbol outline has no
 /// symbols.
-pub(crate) fn parse(mode: &'static MajorMode, source: &[u8]) -> Vec<Symbol> {
+pub(crate) fn parse(mode: &'static MajorMode, source: &[u8]) -> Outcome {
     if mode.symbols().is_none() {
-        return Vec::new();
+        return Ok(Vec::new());
     }
     if mode
         .symbols()
@@ -494,18 +438,17 @@ pub(crate) fn parse(mode: &'static MajorMode, source: &[u8]) -> Vec<Symbol> {
         let bytes = source.to_vec();
         return crate::worker::WorkerJob::spawn("Source outline preparation", move |permit| {
             permit.check()?;
-            Ok(parse(mode, &bytes))
+            parse(mode, &bytes)
         })
-        .wait_result()
-        .unwrap_or_default();
+        .wait_result();
     }
     #[cfg(test)]
     parse_probe::record(source);
     let mut symbols = mode
         .symbols()
-        .map_or_else(Vec::new, |outline| outline.symbols(source));
+        .map_or_else(|| Ok(Vec::new()), |outline| outline.symbols(source))?;
     sanitize_symbols(&mut symbols);
-    symbols
+    Ok(symbols)
 }
 
 /// The symbol outline of `source` walked from `root`, a parse of all of it
@@ -515,12 +458,14 @@ pub(crate) fn parse_tree(
     mode: &'static MajorMode,
     root: Node<'_>,
     source: &[u8],
-) -> Option<Vec<Symbol>> {
-    let mut symbols = mode.symbols()?.tree_symbols(root, source)?;
-    #[cfg(test)]
-    parse_probe::record(source);
-    sanitize_symbols(&mut symbols);
-    Some(symbols)
+) -> Option<Outcome> {
+    let answer = mode.symbols()?.tree_symbols(root, source)?;
+    Some(answer.map(|mut symbols| {
+        #[cfg(test)]
+        parse_probe::record(source);
+        sanitize_symbols(&mut symbols);
+        symbols
+    }))
 }
 
 fn sanitize_symbols(symbols: &mut [Symbol]) {
@@ -841,7 +786,7 @@ pub(crate) fn resolve_target_in(
         Some(BoundedTarget { symbols, resolved }) => {
             resolved.map(|index| index.map(|index| symbols[index].line))
         }
-        None => resolve_target(&parse(mode, source), search),
+        None => resolve_target(&parse(mode, source)?, search),
     }
 }
 

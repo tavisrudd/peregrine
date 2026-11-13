@@ -605,7 +605,8 @@ fn collection_profile_child(force: bool) {
             crate::worker::with_job(&permit.control, || {
                 let source = ITEM.repeat(SOURCE_BYTES / ITEM.len() + 1);
                 let symbols =
-                    crate::source_outline::parse(&crate::mode::RUST_MODE, source.as_bytes());
+                    crate::source_outline::parse(&crate::mode::RUST_MODE, source.as_bytes())
+                        .unwrap();
                 assert!(symbols.len() > 1000);
                 std::hint::black_box(symbols.len());
             });

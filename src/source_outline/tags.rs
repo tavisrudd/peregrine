@@ -43,10 +43,9 @@ impl Symbols for TagsOutline {
         true
     }
 
-    fn symbols(&self, source: &[u8]) -> Vec<Symbol> {
-        WorkerPermit::current()
-            .and_then(|permit| self.try_symbols(source, &permit).ok())
-            .unwrap_or_default()
+    fn symbols(&self, source: &[u8]) -> super::Outcome {
+        let permit = WorkerPermit::current().ok_or("Outline requires a worker")?;
+        self.try_symbols(source, &permit)
     }
 }
 
