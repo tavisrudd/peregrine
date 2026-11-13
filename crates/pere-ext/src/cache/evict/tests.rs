@@ -74,7 +74,8 @@ fn another_engines_entries_go_after_a_week_unused_and_its_emptied_directory_with
         Eviction::Done {
             entries: 1,
             leftovers: 0,
-            directories: 1
+            directories: 1,
+            over_budget: false
         }
     );
     assert!(gone(&stale));
@@ -100,7 +101,8 @@ fn this_builds_entries_go_after_thirty_days_unused() {
         Eviction::Done {
             entries: 1,
             leftovers: 0,
-            directories: 0
+            directories: 0,
+            over_budget: false
         }
     );
     assert!(gone(&old));
@@ -141,7 +143,8 @@ fn crash_leftovers_go_and_other_files_stay() {
         Eviction::Done {
             entries: 0,
             leftovers: 2,
-            directories: 0
+            directories: 0,
+            over_budget: false
         }
     );
     assert!(!orphan.exists() && !temporary.exists());
@@ -213,4 +216,93 @@ fn a_pass_completed_while_this_one_waited_for_the_lock_makes_it_not_due() {
         present(later.borrow().as_ref().unwrap()),
         "swept twice in one day"
     );
+}
+
+#[test]
+fn budget_removes_oldest_pairs_and_keeps_recent_entries() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = cache(&dir);
+    let oldest = ours(&cache, "oldest", 5);
+    let older_other = theirs(&cache, "older-other", 4);
+    let newer = ours(&cache, "newer", 2);
+    let recent = ours(&cache, "recent", 0);
+    let size = |entry: &Entry| {
+        fs::metadata(&entry.artifact).unwrap().len() + fs::metadata(&entry.sum).unwrap().len()
+    };
+    let policy = Policy {
+        max_bytes: size(&newer) + size(&recent),
+        ..Policy::default()
+    };
+
+    let store = cache.open_lock().unwrap();
+    store.lock_shared().unwrap();
+    assert_eq!(
+        cache.evict(&policy, SystemTime::now(), &|| false),
+        Ok(Eviction::Busy)
+    );
+    assert!(present(&oldest) && present(&older_other));
+    drop(store);
+    let result = cache.evict(&policy, SystemTime::now(), &|| false).unwrap();
+    assert_eq!(
+        result,
+        Eviction::Done {
+            entries: 2,
+            leftovers: 0,
+            directories: 1,
+            over_budget: false
+        }
+    );
+    assert!(gone(&oldest) && gone(&older_other));
+    assert!(present(&newer) && present(&recent));
+}
+
+#[test]
+fn recent_entries_can_leave_the_cache_over_budget() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = cache(&dir);
+    let old = ours(&cache, "old", 2);
+    let recent = ours(&cache, "recent", 0);
+    let now = SystemTime::now();
+    set_modified(&recent.artifact, now - DAY + Duration::from_secs(60));
+    let policy = Policy {
+        max_bytes: 1,
+        ..Policy::default()
+    };
+    let result = cache.evict(&policy, now, &|| false).unwrap();
+    assert_eq!(
+        result,
+        Eviction::Done {
+            entries: 1,
+            leftovers: 0,
+            directories: 0,
+            over_budget: true
+        }
+    );
+    assert!(gone(&old));
+    assert!(present(&recent));
+}
+
+#[test]
+fn default_budget_limits_a_sparse_large_artifact() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = cache(&dir);
+    let old = ours(&cache, "large", 2);
+    let recent = ours(&cache, "recent", 0);
+    File::options()
+        .write(true)
+        .open(&old.artifact)
+        .unwrap()
+        .set_len(256 * 1024 * 1024)
+        .unwrap();
+    set_modified(&old.artifact, ago(2));
+    assert!(matches!(
+        evict(&cache),
+        Eviction::Done {
+            entries: 1,
+            over_budget: false,
+            ..
+        }
+    ));
+    assert!(gone(&old));
+    assert!(present(&recent));
 }

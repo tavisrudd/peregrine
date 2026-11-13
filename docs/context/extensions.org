@@ -245,8 +245,12 @@ pass started keeps its entry; a hit that overlaps a pass may find its entry
 gone afterwards, and the next lookup recompiles. This build's directories
 are the =engine_dir_name= of each of =Settings::ALL=; another engine's
 entries get a grace period because another installed viewer may still use
-them. Only names the cache writes are touched. There is no size budget
-(C1208).
+them. After age and stale-engine removal, the pass budgets artifacts and
+checksums to 256 MiB, removing the least recently stamped entries first.
+Entries stamped within the last 24 hours stay; if they leave the cache over
+budget, the pass reports that outcome without error. A size it cannot
+determine is reported conservatively as over budget. Only names the cache
+writes are touched.
 
 When it runs: at the end of each =prepare= job, after its compiles, when a
 pass is due. The file =<root>/evicted= records the end of the last completed
