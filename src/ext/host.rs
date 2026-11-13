@@ -101,9 +101,9 @@ pub(crate) struct Extension {
     pub(super) faults: Arc<FaultState>,
 }
 
-struct Runtime {
-    engine: Engine,
-    ticker: Ticker,
+pub(super) struct Runtime {
+    pub(super) engine: Engine,
+    pub(super) ticker: Ticker,
 }
 
 /// One per session. Constructing it allocates the report channel and
@@ -162,15 +162,23 @@ impl Host {
             .map_err(Clone::clone)
     }
 
-    /// The ticker of an engine that exists: every installed extension was
-    /// prepared on it.
-    pub(super) fn ticker(&self) -> &Ticker {
-        &self
-            .runtime
+    /// This host's runtime if `engine` is its engine: the one identity
+    /// check for components to install and for installed extensions to
+    /// call. `None` for a host whose engine does not exist yet.
+    pub(super) fn runtime_of(&self, engine: &Engine) -> Option<&Runtime> {
+        self.runtime
             .get()
             .and_then(|runtime| runtime.as_ref().ok())
-            .expect("an installed extension implies the engine")
-            .ticker
+            .filter(|runtime| Engine::same(&runtime.engine, engine))
+    }
+
+    /// The ticker, once the engine exists.
+    #[cfg(test)]
+    pub(super) fn ticker(&self) -> Option<&Ticker> {
+        self.runtime
+            .get()
+            .and_then(|runtime| runtime.as_ref().ok())
+            .map(|runtime| &runtime.ticker)
     }
 
     /// Prepare `artifact`, compiled with `settings`, as the extension
@@ -201,12 +209,13 @@ impl Host {
                 "a core module, the host runs only components".to_owned(),
             )));
         };
-        let engine = self.engine(permit).map_err(|e| error(ErrorKind::Host(e)))?;
-        if !Engine::same(component.engine(), engine) {
+        self.engine(permit).map_err(|e| error(ErrorKind::Host(e)))?;
+        let Some(runtime) = self.runtime_of(component.engine()) else {
             return Err(error(ErrorKind::Host(
                 "loaded into another engine".to_owned(),
             )));
-        }
+        };
+        let engine = &runtime.engine;
         let pre = Linker::<Guest>::new(engine)
             .instantiate_pre(&component)
             .map_err(|e| error(ErrorKind::Host(format!("{e:#}"))))?;

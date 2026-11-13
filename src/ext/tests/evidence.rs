@@ -82,7 +82,7 @@ fn evidence_deadline_and_cancellation_overshoot() {
                 Ok(())
             })
         };
-        wait_until("in flight", || host.ticker().in_flight() == 1);
+        wait_until("in flight", || host.ticker().unwrap().in_flight() == 1);
         let cancelled = Instant::now();
         drop(job);
         wait_until("returned", || returned.lock().unwrap().is_some());
@@ -109,10 +109,10 @@ fn evidence_no_ticks_while_idle() {
             Duration::from_millis(5),
         ));
     }
-    wait_until("parked", || host.ticker().parked());
-    let before = host.ticker().ticks();
+    wait_until("parked", || host.ticker().unwrap().parked());
+    let before = host.ticker().unwrap().ticks();
     std::thread::sleep(Duration::from_secs(2));
-    let after = host.ticker().ticks();
+    let after = host.ticker().unwrap().ticks();
     println!(
         "ticks during calls {before}; over a 2 s idle window {}",
         after - before

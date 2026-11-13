@@ -269,6 +269,34 @@ fn prepare_compiles_misses_off_the_calling_thread() {
 }
 
 #[test]
+fn a_host_refuses_an_extension_installed_on_another_host() {
+    let (owner, _owner_reports, extension) = setup("demo");
+    let foreign = |host: &Arc<Host>| {
+        let error = call(host, &extension, "noop").unwrap_err();
+        assert_eq!(
+            error.kind,
+            ErrorKind::Host("installed on another host".to_owned())
+        );
+        assert_eq!(host.probe.instances(), 0);
+    };
+    // A cold host has no engine: it refuses without making one.
+    let (cold, cold_reports) = Host::new(SMALL);
+    foreign(&cold);
+    assert!(cold.ticker().is_none());
+    assert_eq!(*cold.probe.engine_thread.lock().unwrap(), None);
+    // An initialized host has its own engine and ticker.
+    let (warm, warm_reports) = Host::new(SMALL);
+    install(&warm, "other");
+    foreign(&warm);
+    assert_eq!(warm.ticker().unwrap().in_flight(), 0);
+    // Not guest faults: nothing is reported or counted.
+    assert_eq!(drain(&cold_reports), []);
+    assert_eq!(drain(&warm_reports), []);
+    assert!(!extension.faults.quarantined());
+    assert_eq!(call(&owner, &extension, "noop"), Ok(Some(7)));
+}
+
+#[test]
 fn only_interruptible_components_are_installed() {
     let (host, _reports) = Host::new(SMALL);
     let installed = Arc::clone(&host);
@@ -357,7 +385,7 @@ fn admission_refuses_cancelled_and_expired_calls_without_instantiating() {
 #[test]
 fn cancelling_or_dropping_the_job_stops_a_running_guest() {
     let (host, reports, extension) = setup("demo");
-    let ticker = || host.ticker();
+    let ticker = || host.ticker().unwrap();
     let job = spawn_call(&host, &extension, "spin", Policy::Permit, PATIENCE);
     wait_until("the call is in flight", || ticker().in_flight() == 1);
     job.cancel();

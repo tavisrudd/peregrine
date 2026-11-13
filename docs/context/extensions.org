@@ -214,7 +214,8 @@ namespace: one =InstancePre= per extension, cached by namespace, replacing an
 earlier installation. Only =host::SETTINGS= artifacts (interruptible
 components) are installed; anything else is =ErrorKind::Refused= before
 linking. A component loaded into another engine is a host error rather than
-Wasmtime's cross-engine panic. The linker is empty until capabilities add
+Wasmtime's cross-engine panic. =Host::runtime_of= is the one engine
+identity check, for components to install and for extensions to call. The linker is empty until capabilities add
 imports.
 
 =ext::prepare= runs =ensure_all= as one =WorkerJob::spawn_low_priority= job
@@ -231,9 +232,10 @@ gets a fresh store and instance from the extension's =InstancePre=, and a
 =body= closure makes the typed export call.
 
 1. Admission, before anything is instantiated: a quarantined namespace is
-   refused (=Quarantined=), then a cancelled job (=Cancelled=), then an
-   effective deadline already passed (=Deadline=). Admission refusals are
-   not faults.
+   refused (=Quarantined=), then an extension installed on another host
+   (=Host=: its store would use an engine this host's ticker never
+   advances), then a cancelled job (=Cancelled=), then an effective deadline
+   already passed (=Deadline=). Admission refusals are not faults.
 2. The ticker is armed from before instantiation until the call returns.
 3. The store gets the memory limiter and the epoch callback, then the
    instance is made and =body= runs inside

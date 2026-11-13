@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use pere_ext::wasmtime::component::Instance;
 use pere_ext::wasmtime::{self, ResourceLimiter, Store, Trap, UpdateDeadline};
 
-use super::host::{Extension, Host};
+use super::host::{Extension, Host, Runtime};
 use crate::worker::{ExtensionTask, WorkerPermit};
 
 /// The worker-task name of a guest call; the extension and the call are its
@@ -203,6 +203,13 @@ impl Host {
         if extension.faults.quarantined() {
             return Err(error(ErrorKind::Quarantined));
         }
+        // An extension runs only on the host that installed it: its store
+        // must use the engine this host's ticker advances.
+        let Some(runtime) = self.runtime_of(extension.pre.engine()) else {
+            return Err(error(ErrorKind::Host(
+                "installed on another host".to_owned(),
+            )));
+        };
         let start = Instant::now();
         let deadline = match policy {
             Policy::Permit => permit.deadline(),
@@ -223,7 +230,7 @@ impl Host {
         };
         let mut outcome = None;
         let traced = permit.trace_extension_task(TASK, task, || {
-            let result = self.run(extension, deadline, body);
+            let result = self.run(runtime, extension, deadline, body);
             let status = match &result {
                 Ok(_) => Ok(()),
                 Err(kind) => Err(error(kind.clone()).to_string()),
@@ -261,17 +268,18 @@ impl Host {
         }
     }
 
-    /// Instantiate and run, with the ticker armed throughout.
+    /// Instantiate and run on `runtime`, the extension's own, with its
+    /// ticker armed throughout.
     fn run<R>(
         &self,
+        runtime: &Runtime,
         extension: &Extension,
         deadline: Option<Instant>,
         body: impl FnOnce(&mut Store<Guest>, &Instance) -> wasmtime::Result<R>,
     ) -> Result<R, ErrorKind> {
-        let engine = extension.pre.engine();
-        let _ticking = self.ticker().arm();
+        let _ticking = runtime.ticker.arm();
         let mut store = Store::new(
-            engine,
+            &runtime.engine,
             Guest {
                 limiter: Limiter {
                     memory: self.pool().memory,
