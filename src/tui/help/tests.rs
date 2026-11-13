@@ -639,7 +639,14 @@ fn worker_help_preserves_plain_and_hosted_frozen_inputs() {
                 } else {
                     help_source_for(&keymap, mode, None, None, false)
                 };
-                let actual = HelpBuffer.request(&session).prepare_for_test();
+                let (request, allocations) =
+                    crate::alloc_count::count_allocations(|| HelpBuffer.request(&session));
+                assert_eq!(
+                    allocations,
+                    if hosted { 2 } else { 1 },
+                    "capture hosted context once, plus one formatter owner"
+                );
+                let actual = request.prepare_for_test();
                 assert_eq!(actual.projection.text, expected.text);
                 assert_eq!(
                     actual.projection.literal_view().iter().collect::<Vec<_>>(),

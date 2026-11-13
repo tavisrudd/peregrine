@@ -2496,7 +2496,9 @@ override this policy.
 Generated buffers expose =Generator::snapshot= through an immutable
 =GeneratedRequest=. Help retains the registry owner's =BindingSnapshot= and
 fixed invocation context; only binding/registry publication changes its input
-revision. Log input retains a shared bounded ring root. Its chunks contain
+revision. A hosted menu context is captured once and shared by formatting and
+retry. Ordinary request capture allocates one formatter owner; hosted help adds
+one context owner, independently of the number of bindings. Log input retains a shared bounded ring root. Its chunks contain
 shared typed entries; capture is constant time, and a retained-root mutation
 copies at most 32 chunk handles and 32 entry handles, without cloning message
 payloads. The active ring still retains at most 1000 entries. Root, chunk and

@@ -1439,12 +1439,17 @@ pub(crate) trait Generator: Sync {
 
     /// Capture input without formatting. Both opening owners use this request.
     fn request(&self, session: &SessionData) -> GeneratedRequest {
+        let hosted = session.hosted_help.map(HostedHelp::snapshot);
+        let captured = SessionData {
+            hosted_help: hosted.as_ref().map(|host| host as &dyn HostedHelp),
+            ..*session
+        };
         GeneratedRequest {
-            input: self.snapshot(session),
+            input: self.snapshot(&captured),
             content_version: self.version(session),
             navigation: session.navigation.cloned(),
             mode: session.mode,
-            hosted: session.hosted_help.map(HostedHelp::snapshot),
+            hosted,
             picking: session.hosted_pick_invocation,
         }
     }
