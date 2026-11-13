@@ -1010,8 +1010,14 @@ pub(super) struct DisplayedParts {
 /// Detached payloads stay alive until the replacement frame has flushed.
 #[derive(Default)]
 struct DetachedBuffers {
-    providers: Vec<OwnedBuffer>,
+    providers: Vec<super::entry_view::Retired<OwnedBuffer>>,
     views: Vec<Buffer>,
+}
+impl DetachedBuffers {
+    fn retire_provider(&mut self, mut buffer: OwnedBuffer) {
+        buffer.cancel_for_retirement();
+        self.providers.push(super::entry_view::Retired::new(buffer));
+    }
 }
 type DeferredDisposal = super::entry_view::Retirement<DetachedBuffers>;
 
@@ -2924,6 +2930,13 @@ impl Navigation {
         }
     }
 
+    /// Cancel rejected work now; release its document on the disposal worker.
+    fn retire_rejected_document(&mut self, buffer: Provider<DocumentBuffer>) {
+        self.disposal
+            .pending()
+            .retire_provider(buffer.map(|document| Buffer::Document(Box::new(document))));
+    }
+
     /// The one way the window changes buffer: record the location left as
     /// `leave` says, retain it according to its mode lifetime, and show `next`
     /// as `key`. Temporary views close only after the replacement is ready.
@@ -2961,10 +2974,9 @@ impl Navigation {
         }
         self.leave_marks(leave.point);
         let killed = leave.kill.then(|| self.key());
-        if let Some((key, mut buffer)) = self.take_shown() {
+        if let Some((key, buffer)) = self.take_shown() {
             if leave.kill {
-                buffer.cancel_for_retirement();
-                self.disposal.pending().providers.push(buffer);
+                self.disposal.pending().retire_provider(buffer);
             } else {
                 if ephemeral {
                     self.close_departed(key, buffer);
@@ -3708,9 +3720,8 @@ impl Navigation {
         }
         for list in [&mut self.buffers, &mut self.mode_views] {
             if let Some(index) = list.buried.iter().position(|entry| &entry.key == key) {
-                let mut buffer = list.buried.remove(index).buffer;
-                buffer.cancel_for_retirement();
-                self.disposal.pending().providers.push(buffer);
+                let buffer = list.buried.remove(index).buffer;
+                self.disposal.pending().retire_provider(buffer);
             }
         }
         self.file_history.retain(|entry| !marks_key(entry, key));
@@ -4092,7 +4103,11 @@ impl Navigation {
                 (Opened::Document(opened), Some((link, id)))
                     if matches!(&opened.buffer, Provider::Returned(_)) =>
                 {
-                    Opened::RetainedDocumentOpen(Box::new(RetainedDocumentOpen { opened, link, id }))
+                    Opened::RetainedDocumentOpen(Box::new(RetainedDocumentOpen {
+                        opened,
+                        link,
+                        id,
+                    }))
                 }
                 (opened, _) => opened,
             })
@@ -4113,6 +4128,7 @@ impl Navigation {
                 if self.installable(&opened.buffer) {
                     return self.finish_open(Opened::Document(opened), width, height);
                 }
+                self.retire_rejected_document(opened.buffer);
                 let context = self.registry.clone();
                 Ok(Finished::Next(OpenJob::spawn_file(
                     link,
@@ -4187,10 +4203,11 @@ impl Navigation {
                     buffer,
                     duplicate,
                 } = *opened;
-                let mut buffer = buffer.map(|doc| Buffer::Document(Box::new(doc)));
                 if !self.installable(&buffer) {
+                    self.retire_rejected_document(buffer);
                     return Err(io::Error::other("Prepared buffer is no longer live"));
                 }
+                let mut buffer = buffer.map(|doc| Buffer::Document(Box::new(doc)));
                 if let Buffer::Document(doc) = buffer.payload_mut() {
                     doc.app.record_link_landing();
                 }

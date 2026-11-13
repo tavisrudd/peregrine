@@ -3335,7 +3335,7 @@ fn kill_cancels_document_jobs_before_the_replacement_frame() {
         crate::mode::runtime::RequestUpdate::Inactive
     ));
     let provider = &nav.disposal.pending().providers[0];
-    let Buffer::Document(document) = &**provider else {
+    let Buffer::Document(document) = &***provider else {
         panic!("killed document")
     };
     assert!(!document.app.search_work_pending());

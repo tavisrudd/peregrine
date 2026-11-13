@@ -686,12 +686,56 @@ fn a_kill_during_a_pending_alias_open_never_resurrects_the_buffer() {
     else {
         panic!("the alias opens off the UI thread");
     };
-    let opened = wait_for_opened(&job);
-    assert!(matches!(&opened, Opened::RetainedDocumentOpen(_)));
+    let mut opened = wait_for_opened(&job);
+    let Opened::RetainedDocumentOpen(retained) = &mut opened else {
+        panic!("retained document result expected")
+    };
+    // Give the rejected document a unique projection so its final owner is
+    // observable independently of the other window's shared render cache.
+    retained.opened.buffer.app.view = Arc::new(super::super::super::entry_view::Retired::new(
+        crate::render::RenderOutput::default(),
+    ));
+    let projection = Arc::downgrade(&retained.opened.buffer.app.view);
+    assert_eq!(Arc::strong_count(&retained.opened.buffer.app.view), 1);
     nav.forget_killed_buffer(&(files.b.clone(), None));
     nav.forget_killed_buffer(&(alias.clone(), None));
     assert!(!nav.store.is_canonical(id));
+    let (entered, entry) = std::sync::mpsc::channel();
+    let (release, held) = std::sync::mpsc::channel();
+    nav.disposal.gate = Some(Box::new(move || {
+        entered
+            .send((
+                std::thread::current().id(),
+                WorkerPermit::current().is_some(),
+            ))
+            .unwrap();
+        held.recv_timeout(Duration::from_secs(10)).unwrap();
+    }));
     let mut result = nav.finish_open(opened, WIDTH, HEIGHT).unwrap();
+    assert!(
+        projection.upgrade().is_some(),
+        "rejected projection waits for retirement"
+    );
+    nav.after_entry_present(crate::tui::ScreenSize {
+        width: WIDTH,
+        height: HEIGHT,
+    });
+    let (thread, worker_owned) = entry.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert_ne!(thread, std::thread::current().id());
+    assert!(worker_owned);
+    assert!(
+        projection.upgrade().is_some(),
+        "worker still owns projection"
+    );
+    release.send(()).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while projection.upgrade().is_some() {
+        assert!(
+            Instant::now() < deadline,
+            "worker releases the rejected projection"
+        );
+        std::thread::yield_now();
+    }
     while let Finished::Next(job) = result {
         result = nav
             .finish_open(wait_for_opened(&job), WIDTH, HEIGHT)
@@ -709,6 +753,49 @@ fn a_kill_during_a_pending_alias_open_never_resurrects_the_buffer() {
     assert_eq!(nav.selected_id, Some(fresh));
     assert_eq!(nav.key(), (alias, None));
     assert!(!nav.store.is_canonical(id));
+}
+
+#[test]
+fn rejected_document_open_uses_the_same_disposal_owner() {
+    let TwoSpellings {
+        files,
+        alias,
+        mut session,
+        primary,
+        ..
+    } = two_spellings("alias-rejected-document");
+    assert!(session.select_window(primary.window));
+    let nav = &mut session.navigation;
+    nav.follow_now(&files.link(&files.a, None)).unwrap();
+    let Follow::Open(job) = nav.follow_document_link(&files.link(&alias, None), WIDTH, HEIGHT)
+    else {
+        panic!("the alias opens off the UI thread");
+    };
+    let Opened::RetainedDocumentOpen(mut retained) = wait_for_opened(&job) else {
+        panic!("retained document result expected")
+    };
+    retained.opened.buffer.app.view = Arc::new(super::super::super::entry_view::Retired::new(
+        crate::render::RenderOutput::default(),
+    ));
+    let projection = Arc::downgrade(&retained.opened.buffer.app.view);
+    nav.forget_killed_buffer(&(files.b.clone(), None));
+    nav.forget_killed_buffer(&(alias, None));
+    assert!(nav
+        .finish_open(Opened::Document(retained.opened), WIDTH, HEIGHT)
+        .is_err());
+    assert!(projection.upgrade().is_some());
+    nav.after_entry_present(crate::tui::ScreenSize {
+        width: WIDTH,
+        height: HEIGHT,
+    });
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while projection.upgrade().is_some() {
+        assert!(
+            Instant::now() < deadline,
+            "worker releases the rejected projection"
+        );
+        std::thread::yield_now();
+    }
 }
 
 /// An explicit mode on the buffer stays its own interpretation: another
