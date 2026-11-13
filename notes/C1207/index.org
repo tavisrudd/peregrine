@@ -95,6 +95,76 @@ Route each owner in Context through the session catalog or the prepared
 document's mode, owner group by owner group, one commit each; then make the
 =builtin_= selectors test-only.
 
+** Delivered
+:PROPERTIES:
+:ID: org:01a1d3b9-d220-7076-af9a-e546cfcff853
+:ADDED: [2026-11-13 Fri 00:05]
+:END:
+Every production mode selection now goes through a session catalog or the
+prepared document's mode. =Catalog::BUILTIN=, the four =builtin_= selectors
+and the free =file_globs=, =org_source_globs= and =stdin_path= shims compile
+only for tests, so a new bypass fails the production build. Ready for review
+on rebased tip =503839159= (main =ea36da0ae=).
+
+Commits, one owner group each:
+- =5bd927b6c= (net +304 lines): query member and included-source modes. The
+  runtime's provider context keeps its creating session's catalog;
+  replacement runtimes inherit it. Runtime creators pass the catalog they
+  hold; the granted carrier files change only to pass it.
+- =2afd86956= (net +360 lines): directory listing icons from each entry's
+  full path, through the entry projection's existing catalog; content
+  excerpts get their selected mode.
+- =ee2de2ab8= (net +185 lines): file picker labels and icons chosen once with
+  the candidate facts; painting reuses them. Unloaded buffer list entries.
+- =f12850f00= (net +43 lines): file information's Org-ID eligibility.
+- =effbf85e4= (net +45 lines): hover titles, through the hover target.
+- =2d90c9b34= (net +229 lines): Org ID lookup (CLI, =id:= following, shared
+  preview and hover resolution) and stdin naming. Globs are a discovery
+  superset; the catalog's selected mode decides.
+- =08f953263= (net +116 lines): interaction resource labels, through the
+  collector request; dumps and the frozen chart details keep it.
+- =2eb6a5829= (net +110 lines): xref discovery globs, candidate grammar and
+  hit filtering.
+- =503839159= (net +3 lines): the test-only switch.
+
+| Gate                                  | Result                                                     |
+|---------------------------------------+------------------------------------------------------------|
+| =builtin_= selectors test-only        | Production build and zero-warning clippy pass without them |
+| Registered-mode test per owner group  | Pass; each also asserts the built-in catalog's old result  |
+| Rule overrides and full-path rules    | Pass for Org IDs, xref and directory icons                 |
+| Warmed picker draw with registered    | Allocates only the matcher at 100 and 54 columns           |
+| Fast dispatch guard, core 19          | Pass; all six cases at or below control                    |
+| Full workspace tests, fmt, clippy     | Pass on =503839159=                                        |
+| Private terminal, 100 and 54 columns  | Directory, excerpts, buffer picker, file info as before    |
+
+The tests extend the shared registration fixture in the registry tests with
+optional rules and descriptor slots, and expose its catalog outside the
+viewer without copying the registration.
+
+Fast guard: =ea36da0ae= against =503839159=, Rust 1.99.0, bench shell, core
+19, A/A null. Instruction ratios 0.99921 to 0.99992, maximum null deviation
+0.063%, regression p (Holm) 1.0 everywhere; two cases report "improved",
+which is within noise of a cold-path change, not a speedup claim.
+
+#+begin_src sh
+nix develop .#bench --command choom -n 1000 -- python3 scripts/bench_fast.py ea36da0ae 503839159 --cpu 19 --label C1207
+#+end_src
+
+Recorded limits:
+- The initial document's and initial source view's runtimes are created
+  before the session exists and keep the CLI startup catalog.
+- Interaction labels reflect the catalog at request time, not a mode the
+  user chose for that buffer by hand.
+- Whole-path rules name virtual buffers and get no discovery glob; a
+  file-name rule whose extension already has a glob adds none. A family
+  with only file-name rules now restricts its search to those names.
+- =src/tui/navigation/windows.rs= also changed, only to pass the catalog to
+  =App::placeholder=.
+
+Nothing registers a mode in production yet (C1115), so the terminal checks
+exercise built-in behaviour: icons, excerpt colours, picker labels and file
+information are unchanged at both widths.
+
 ** Plan
 :PROPERTIES:
 :ID: org:01a1d316-5d61-764d-bed1-63bfe88ab798
