@@ -1011,6 +1011,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-12 Thu 20:53] [[file:../C1204/index.org][C1204]] — CANCELLED: Drift not reproducible on main after C1195's final rounds; unverified fix kept on archive/C1204-blank-row-toggle
 - [2026-11-12 Thu 20:57] [[file:../C1202/index.org][C1202]] — Landed d7b45ed90..19bc6f070; size budget on C1208
 - [2026-11-12 Thu 21:17] [[file:../C1111/index.org][C1111]] — Landed on main at 0261752e3; live installation is C1115
+- [2026-11-12 Thu 21:52] [[file:../C1206/index.org][C1206]] — Landed 507b56551
 * meta
 :PROPERTIES:
 :LANE:     peregrine

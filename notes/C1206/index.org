@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1206
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1195 fix round, 2026-11-10
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,52 @@
 :ADDED: [2026-11-10 Tue 18:32]
 :DEPENDS_ON: C1195
 :END:
+:CLOCK:
+CLOCK: [2026-11-12 Thu 20:57]--[2026-11-12 Thu 20:57] => 0:00
+CLOCK: [2026-11-12 Thu 20:59]--[2026-11-12 Thu 21:09] => 0:10
+CLOCK: [2026-11-12 Thu 21:09]--[2026-11-12 Thu 21:10] => 0:01
+CLOCK: [2026-11-12 Thu 21:10]--[2026-11-12 Thu 21:39] => 0:29
+CLOCK: [2026-11-12 Thu 21:48]--[2026-11-12 Thu 21:52] => 0:04
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1195 [2026-11-10 Tue 18:32]
   Agent: opus-5.5-medium
   Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
 - Card state TODO → STARTED [2026-11-12 Thu 20:56]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+- Clock-in [2026-11-12 Thu 20:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d30c-a455-7660-9b0a-c73403d7837e
+- Clock-out [2026-11-12 Thu 20:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d30c-a455-7660-9b0a-c73403d7837e
+- Clock-in [2026-11-12 Thu 20:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d30c-a455-7660-9b0a-c73403d7837e
+- Clock-out [2026-11-12 Thu 21:09]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d30c-a455-7660-9b0a-c73403d7837e
+- Clock-in [2026-11-12 Thu 21:09]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d30c-a455-7660-9b0a-c73403d7837e
+- Clock-out [2026-11-12 Thu 21:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d30c-a455-7660-9b0a-c73403d7837e
+- Clock-in [2026-11-12 Thu 21:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d30c-a455-7660-9b0a-c73403d7837e
+- Clock-out [2026-11-12 Thu 21:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d30c-a455-7660-9b0a-c73403d7837e
+- Clock-in [2026-11-12 Thu 21:48]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d30c-a455-7660-9b0a-c73403d7837e
+- Clock-out [2026-11-12 Thu 21:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d30c-a455-7660-9b0a-c73403d7837e
+- Card state STARTED → DONE [2026-11-12 Thu 21:52]
+  Note: Landed 507b56551
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
@@ -60,15 +101,187 @@ owner, =src/tui/document_outline.rs=, their tests,
 
 Stop and record if: the fix needs per-key work on the non-preview path.
 
-* TODO Preview header text
+* DONE Preview header text
 :PROPERTIES:
 :ID: org:01a1c83c-265b-71b0-8cc3-93af04612454
 :ADDED: [2026-11-10 Tue 18:32]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-12 Thu 21:39] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d30c-a455-7660-9b0a-c73403d7837e
 :END:
 
 Header text during preview frames matches the landed frame.
 
 Done when:
-- [ ] A test moves past the header boundary during a staged =d= toggle and
+- [X] A test moves past the header boundary during a staged =d= toggle and
   asserts the preview's header text equals the landed frame's.
-- [ ] Fast-build guard shows no regression.
+- [X] Fast-build guard shows no regression.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1d30d-ae00-7742-94b4-d5dab95b77d5
+:ADDED: [2026-11-12 Thu 20:57]
+:END:
+Search found the shared =HeaderOutline= adapter and header cache in
+=src/tui/document_view/chrome.rs= and =src/tui/header_line.rs=; the adapter
+currently selects from the landed outline during a preview. The viewport
+preview is prepared in =src/tui/document_view/projection.rs=;
+=prepared_outline_items= and the buffer heading facts in
+=src/tui/document_outline.rs= already apply drawer visibility. Highlight
+prefetch and admission own code styling, not heading selection. Extend the
+existing document header adapter and preview preparation to use matching
+heading facts, retaining the shared header as the sole presentation owner.
+Avoid per-key work outside the preview; stop if that is required.
+
+First reproduce the blank header on main in a private terminal, then extend
+the staged preview regression fixture to compare the preview header with the
+landed header and record its failure on main. If reproduction fails, stop.
+After the fix, run the regression, required checks and core 18 fast guard;
+check terminal frames and opened screenshots at 100 and 54 columns.
+
+** Baseline reproduction
+:PROPERTIES:
+:ID: org:01a1d312-77fe-73cd-a445-d64a206fd9d2
+:ADDED: [2026-11-12 Thu 21:02]
+:END:
+On the assigned main baseline =8f990639a=, a private 100-column terminal
+opened a large card with 100 metadata fields. Toggling =d= and moving down
+across the header boundary showed a blank header above the fields during
+the preview; the landed frame showed =COMMENT meta=. The staged-motion
+regression fails on that baseline at width 100: the preview header is blank
+and the landed header is =COMMENT meta=.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1d318-a266-73f6-bd5f-5493da40fddd
+:ADDED: [2026-11-12 Thu 21:09]
+:END:
+The preview needs a drawer-matched header outline without constructing the
+whole document outline on the UI thread. The existing prepared outline
+builder scans and copies every heading in its requested range; limiting it
+to the preview slice loses ancestors above that slice. The immutable heading
+facts contain parent indices, but finding the preceding visible heading with
+drawers hidden can scan an unbounded run of metadata headings. A shared
+precomputed visibility index would live outside the allowed paths.
+
+Should this card extend its scope to that shared index, or is there an
+existing bounded owner or proof to use for the preview header? The failing
+regression remains uncommitted in the worktree; no fix has been written.
+
+*** Supervisor decision
+:PROPERTIES:
+:ID: org:01a1d319-746f-76f2-a274-e61c77884b64
+:ADDED: [2026-11-12 Thu 21:10]
+:END:
+The supervisor authorized extending the immutable heading facts and their
+tests with a precomputed visibility index, provided those facts are built
+off the UI thread. The landed path must share the index if it walks the same
+run, with no new per-key or per-row work on that path. Record the index's
+memory cost per heading.
+
+The facts owner is [[file-rev:8f990639a:src/document/structure.rs][src/document/structure.rs]]. The stop condition applies:
+[[file-rev:8f990639a:src/tui/navigation.rs][generated buffer opening and refresh]] call =OutlineDocument::from_generated=
+synchronously on the UI path. In [[file-rev:8f990639a:src/document.rs][src/document.rs]], that constructor calls
+=finish_preparation(true)=, which calls =prepare_structure= and builds
+=SourceFacts=. File-backed interactive preparation is worker-owned, but
+generated buffers also build the same facts on the UI thread. No facts or
+production code have been changed.
+
+*** Supervisor follow-up
+:PROPERTIES:
+:ID: org:01a1d319-dee5-74bf-a6fb-4ee77eab3edc
+:ADDED: [2026-11-12 Thu 21:10]
+:END:
+The supervisor authorized proceeding: fill visibility during the existing
+heading pass. File-backed staged previews have worker-built facts. Compare
+instructions for generated-buffer fact construction on control and tip;
+stop if the added cost exceeds about one percent. The existing synchronous
+generated-buffer build is outside this card.
+
+** Generated facts cost
+:PROPERTIES:
+:ID: org:01a1d31f-d742-7589-b352-5de9ad2b0e82
+:ADDED: [2026-11-12 Thu 21:17]
+:END:
+The index adds one =usize= per heading: eight bytes on this 64-bit host.
+A core 18 instruction comparison built =*help*= facts 500 times in the
+debug test profile, including test setup and teardown. Control runs used
+2,521,130,485 and 2,520,891,094 user instructions; the candidate used
+2,521,184,058, about 0.01% above their mean. This is below the supervisor's
+rough one-percent stop threshold; the comparison includes harness overhead.
+
+** Terminal check
+:PROPERTIES:
+:ID: org:01a1d329-f7cb-71d2-bd20-a8e53eaead3c
+:ADDED: [2026-11-12 Thu 21:28]
+:END:
+At 100 and 54 columns, the staged drawer toggle and downward motion showed
+=COMMENT meta= above the metadata rows; the landed frame kept that header.
+The opened screenshots showed aligned header, body and modeline. Toggling
+drawers off at phone width returned to the title and contents.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a1d333-f0b0-7409-aaaf-3fe82e24977f
+:ADDED: [2026-11-12 Thu 21:39]
+:END:
+The full workspace tests and clippy pass at commit =507b56551=. The core 18
+fast-build instruction guard passes with its control-null comparison; it
+covers document, source and generated statistics motion at wide and phone
+widths. It does not measure the transient staged preview itself.
+
+** Review 2026-11-12
+:PROPERTIES:
+:ID: org:01a1d33c-08c7-7673-8470-6812b3752ce6
+:ADDED: [2026-11-12 Thu 21:48]
+:END:
+Verdict: land =507b56551=. No findings. The reviewed change is the five-file
+commit on =2ff2382b8=; its two production files are otherwise unchanged from
+the assigned =8f990639a= baseline.
+
+Duplication: HeaderOutline and HeaderLine remain the single header owner
+and ancestor walk. The small HeaderItem adapter borrows the same prepared
+heading display data for preview and landed labels/faces. It does not build
+another outline or copy a heading run. Preview entry selection uses a
+binary search, one visible-predecessor lookup when metadata is hidden, and
+the existing parent walk. Metadata visibility propagates through parents
+before the predecessor is recorded, so hidden subtrees are skipped in
+constant time. Initial hidden headings use a checked missing-index sentinel.
+Section-base checks keep parent offsets within the current source slice.
+
+The landed header already uses its filtered prepared outline and cached
+interval; it does not walk the hidden metadata run, so it has no such walk
+to replace with the index. Its lookup and visibility keep those existing
+owners. The added adapter branches select borrowed data; there is no new
+non-preview heading scan, per-row loop, source check or allocation.
+
+Facts construction adds one usize per heading, eight bytes on this host,
+filled during the existing parent/extent pass. The reported generated-help
+comparison is about 0.0069%, rounding to 0.01%, above the two controls' mean.
+It is below the supervisor's threshold, with the recorded limitation that
+setup and teardown are included. The retained fast-guard receipt compares
+=2ff2382b8= with =507b56551= on core 18, using matching fast arms and the
+control-null arm. All six cases pass; geometric ratios range from about
+0.99953 to 0.99999. It covers ordinary motion, not staged-preview cost.
+No measurement was rerun.
+
+The committed header regression was verified with both production files
+restored from =8f990639a= (and the new index-only test removed for that
+build). It fails at 100 columns with a blank preview header versus
+COMMENT meta after landing; a width-isolated copy fails identically at 54.
+After restoring the tip, the committed regression passes at both widths.
+The worker's full workspace/clippy gate on the tip was inspected, not rerun.
+
+The exact-tip debug viewer opened a large Org card with a long metadata
+drawer at 100 and 54 columns. Toggling d and moving through the boundary
+showed COMMENT meta above the property rows; settled frames kept it.
+Toggling drawers off hid the fields again. Both screenshots were opened:
+header, body and modeline were aligned and readable. The private server and
+viewers were stopped, scratch removed, and all temporary review edits
+restored. The review worktree is clean; no card state was changed.
+
+The supervisor's review returned no findings. The branch was already based
+on current main; formatting, clippy and the full workspace tests were rerun
+and passed on =507b56551= with Cargo 1.99.0.

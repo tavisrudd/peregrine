@@ -82,6 +82,18 @@ Allowed paths: settled when the C1097 implementation card exists; expected
 =src/command_name.rs=, =src/tui/keymap.rs=, =src/tui/help.rs=, the mode loader,
 =src/ext/=, =README.md= and the navigation and extensions context docs.
 
+Moved here from [[file:../C1112/index.org][C1112]] (supervisor's call,
+2026-11-12; first moved from C1110), because C1112 lands the outline
+contract reachable from tests only and this card adds the first live
+activation route: the session field that holds the extension host, with its
+production construction in =src/tui/bootstrap.rs=; a drain of the host's
+fault reports into =*log*= through the existing =push_error= and
+=push_warning= in =src/tui/message_log.rs=; a test that an unrelated input
+turn never enters the extension host; and removing the =expect(dead_code)=
+attributes in =src/ext.rs= and on =trace_extension_task= in
+=src/worker.rs=. =src/tui/frame_state.rs=, =src/tui/bootstrap.rs=,
+=src/tui/message_log.rs= and =src/worker.rs= join the allowed paths for them.
+
 Depends on the C1097 implementation card, [[file:../C424/index.org][C424]],
 [[file:../C1112/index.org][C1112]] and [[file:../C1113/index.org][C1113]].
 
