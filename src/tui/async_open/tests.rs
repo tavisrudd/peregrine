@@ -220,6 +220,7 @@ fn open_deadline_names_the_target() {
     let (inner, _send) = WorkerJob::expired_for_test();
     let job = OpenJob {
         inner: inner.into(),
+        request: OpenRequest::Ordinary,
         target: "src/example.rs".to_owned(),
         file: None,
         note: None,

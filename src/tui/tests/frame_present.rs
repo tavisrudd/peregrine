@@ -52,6 +52,7 @@ fn frame_report_uses_the_displayed_buffer_mode_and_matching_location() {
         width,
         height,
     );
+    session.navigation.finish_generated_for_test(width, height);
 
     // A dispatch map can outlive the displayed buffer's major mode.
     session.frame.input.keymap.set_modes(
@@ -75,6 +76,7 @@ fn frame_report_uses_the_displayed_buffer_mode_and_matching_location() {
     session
         .navigation
         .open_generated(stats_path, &data, width, height);
+    session.navigation.finish_generated_for_test(width, height);
     session
         .frame
         .input

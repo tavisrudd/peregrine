@@ -313,10 +313,17 @@ pub(super) fn captured_resource_is_usable(
     resource.retained_file_is_usable(&link.path, link.revision.as_deref(), true, permit)
 }
 
-/// A file opening off the UI thread for a followed link: a source view, a
-/// document buffer or a link's resolved target, as [`Opened`] says.
+/// The identity of a request in the shared open slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum OpenRequest {
+    Ordinary,
+    Generated(u64),
+}
+
+/// An open running off the UI thread, including generated documents.
 pub(super) struct OpenJob {
     inner: SourceJob,
+    request: OpenRequest,
     target: String,
     /// The working-tree file and line this open goes to, once a link is
     /// resolved, so `*log*` can link to it. `None` for a link still to be
@@ -343,6 +350,7 @@ impl OpenJob {
     ) -> Self {
         Self {
             inner: WorkerJob::spawn_waking(label, work).into(),
+            request: OpenRequest::Ordinary,
             target,
             file: None,
             note: None,
@@ -390,6 +398,7 @@ impl OpenJob {
     pub(super) fn resume(link: &FileLink, inner: SourceJob) -> Self {
         Self {
             target: display_home_path(&link.path),
+            request: OpenRequest::Ordinary,
             inner,
             file: resolved_file(link),
             note: None,
@@ -399,6 +408,15 @@ impl OpenJob {
     /// This open, saying `note` in the echo area once it lands.
     pub(super) fn with_note(self, note: Option<String>) -> Self {
         Self { note, ..self }
+    }
+
+    pub(super) fn with_request(mut self, request: OpenRequest) -> Self {
+        self.request = request;
+        self
+    }
+
+    pub(super) fn request(&self) -> OpenRequest {
+        self.request
     }
 
     /// The note to show once the open lands.

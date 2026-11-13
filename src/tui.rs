@@ -3532,19 +3532,18 @@ fn poll_loop_visit(
     nav.poll_visit(pending, screen)
 }
 
-/// Refresh a shown generated buffer, unless a visit or a source open (such
-/// as a followed link) is pending: either may leave this buffer, and when it
-/// lands it checks that the buffer it left is unchanged, so a rebuild now
-/// would supersede it (`q` or a link followed in `*log*` would be dropped).
-/// The buffer is made again when shown, or refreshed here once a failed
-/// visit or open leaves it on screen.
+/// Refresh a shown generated buffer unless an unrelated open or visit is
+/// pending. A pending generated refresh may be replaced by a newer version;
+/// ordinary opens keep their existing suppression and publication policy.
 #[inline(never)]
 fn refresh_loop_generated(
     data: &crate::mode::SessionData<'_>,
     nav: &mut Navigation,
     visit: &Option<PendingVisit>,
 ) -> bool {
-    visit.is_none() && nav.pending_source_open.is_none() && nav.refresh_generated(data)
+    visit.is_none()
+        && (nav.pending_source_open.is_none() || nav.generated_refresh_pending())
+        && nav.refresh_generated(data)
 }
 
 /// Show what an open job prepared. A failed link is reported in the echo
@@ -5814,13 +5813,19 @@ fn run_core_loop(
     }
     loop {
         let turn: io::Result<Turn> = 'turn: {
-            if runtime
+            let hosted_help = runtime
                 .frame
                 .input
                 .suspended_menu
                 .as_ref()
-                .is_some_and(|menu| menu.help)
+                .is_some_and(|menu| menu.help);
+            let hosted_help_pending = hosted_help
+                && runtime
+                    .navigation
+                    .generated_open_pending(Path::new(crate::mode::HELP_PATH));
+            if hosted_help
                 && runtime.navigation.current_path != Path::new(crate::mode::HELP_PATH)
+                && !hosted_help_pending
                 && !runtime.navigation.staging()
                 && pending_visit.is_none()
             {
@@ -6570,15 +6575,18 @@ fn run_core_loop(
                 // After a divider drag, a window waiting for its rows shows its
                 // old rows as a ghost rather than holding the frame.
                 let ghosting = runtime.ghosting();
+                // A hosted help request has suspended its menu for the worker.
+                // Retain the last presented frame until help can replace it.
                 let window_held = early_event.is_none()
-                    && if let Some(host) = runtime.frame.input.overlay.entry_host_mut() {
-                        host.entries_mut().holding_preview_frame()
-                    } else {
-                        !ghosting
-                            && (companion_pending
-                                || geometry_pending
-                                || runtime.hold_visible_window_frame(Instant::now()))
-                    };
+                    && (hosted_help_pending
+                        || if let Some(host) = runtime.frame.input.overlay.entry_host_mut() {
+                            host.entries_mut().holding_preview_frame()
+                        } else {
+                            !ghosting
+                                && (companion_pending
+                                    || geometry_pending
+                                    || runtime.hold_visible_window_frame(Instant::now()))
+                        });
                 if window_held {
                     runtime.frame.display.timer.hold(Instant::now());
                     early_event = try_io!('turn, runtime.frame.input.poll_input(
@@ -6586,11 +6594,14 @@ fn run_core_loop(
                         key_input::poll,
                         key_input::read_observed,
                     ));
-                    if early_event.is_none() && !runtime.frame.input.has_deferred_input() {
+                    if early_event.is_none()
+                        && !hosted_help_pending
+                        && !runtime.frame.input.has_deferred_input()
+                    {
                         break 'turn Ok(Continue);
                     }
                 }
-                if early_event.is_none() {
+                if early_event.is_none() && !hosted_help_pending {
                     runtime.observe_readiness(
                         Instant::now(),
                         pending_visit.is_some() || pending_entries.is_some(),
@@ -6859,7 +6870,10 @@ fn run_core_loop(
                             break 'turn Ok(Redraw);
                         }
                         Ok(opened) => {
-                            runtime.navigation.app.echo_message = None;
+                            let generated = matches!(&opened, Opened::Generated(_));
+                            if !generated {
+                                runtime.navigation.app.echo_message = None;
+                            }
                             if let Some(service) = &mut runtime.frontend {
                                 service.opened(&opened);
                             }
@@ -6885,7 +6899,9 @@ fn run_core_loop(
                                     None
                                 }
                             };
-                            runtime.finish_open_effects();
+                            if !generated {
+                                runtime.finish_open_effects();
+                            }
                             // The note waits for a chained open to land and
                             // is dropped with a failure.
                             match (note, runtime.navigation.pending_source_open.take()) {

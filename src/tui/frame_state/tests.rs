@@ -1962,6 +1962,7 @@ fn hosted_menu_returns_after_help() {
         display.requested.width,
         display.requested.height,
     );
+    runtime.navigation.finish_generated_for_test(100, 30);
     let visit = runtime.navigation.bury_buffer(100, 30).unwrap();
     runtime.navigation.finish_visit_for_test(visit, 100, 30);
     let suspended = runtime.frame.input.suspended_menu.as_mut().unwrap();
@@ -2261,6 +2262,10 @@ fn displayed_resource_lookup_reuses_live_windows_and_ignores_buried_buffers() {
             runtime.frame.display.requested.width,
             runtime.frame.display.requested.height,
         );
+        runtime.navigation.finish_generated_for_test(
+            runtime.frame.display.requested.width,
+            runtime.frame.display.requested.height,
+        );
         let stats_reference = runtime.navigation.selected_window_ref();
         assert_eq!(
             runtime.navigation.window_showing_resource(stats_path, None),
@@ -2296,6 +2301,10 @@ fn displayed_resource_lookup_reuses_live_windows_and_ignores_buried_buffers() {
         let mut data = crate::mode::SessionData::with_log(&runtime.messages);
         data.interaction_statistics = Some((second.version, &second.projection));
         assert!(runtime.navigation.refresh_generated(&data));
+        runtime.navigation.finish_generated_for_test(
+            runtime.frame.display.requested.width,
+            runtime.frame.display.requested.height,
+        );
         assert!(runtime.navigation.app.source.contains("Refreshed snapshot"));
         assert_eq!(runtime.frame.selection.windows().len(), 2);
         assert!(runtime.select_window(source_window.window));
@@ -3588,11 +3597,13 @@ fn a_refreshed_generated_buffer_keeps_its_window_identity() {
             width,
             height,
         );
+        session.navigation.finish_generated_for_test(width, height);
         assert_eq!(session.navigation.app.window_id, second);
         session.messages.push("second".to_owned());
         assert!(session
             .navigation
             .refresh_generated(&crate::mode::SessionData::with_log(&session.messages)));
+        session.navigation.finish_generated_for_test(width, height);
         assert_eq!(
             session.navigation.app.window_id, second,
             "{command:?}: the refreshed view stays in its window"

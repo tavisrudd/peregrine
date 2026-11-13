@@ -215,6 +215,8 @@ indices. The structural provider reuses the shared Org scanner and heading
 splitter, retains hidden descendants and property ownership, and uses the
 existing reference parser where structural parity is unproved. Worker
 publication rejects cancelled preparation instead of publishing partial facts.
+Generated document opens and refreshes use this same structural preparation
+on the existing open worker before Navigation publishes the new document.
 
 App construction receives that canonical document before outline projection.
 Drawer visibility and sections select its records; the tree and formatted

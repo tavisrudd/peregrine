@@ -1059,6 +1059,15 @@ its streaming parser and hit limits without a runner-wide cumulative cap.
   delivers only the newest (the latest request's own, else the newest
   stale one), so fast loads that finish between polls never queue up
   behind the selection.
+- Generated document opens and refreshes use the existing =OpenJob= slot and
+  =WorkerJob= preparation. Typed request identity lets a changed generated
+  version cancel only its own pending refresh. The initiating window and
+  prepared resource are rechecked before publication; the prior complete view
+  remains visible during preparation. A hosted menu suspended for help stays
+  suspended until that open publishes or is cancelled, and its last complete
+  frame remains presented while preparation runs. Ordinary open suppression
+  is unchanged.
+
 - Following a link to an Org or Markdown file, resolving an =id:= link and
   returning to an unbuffered file read, parse and render in an =OpenJob= off
   the UI thread, like a source file. Debt: a link into the document on

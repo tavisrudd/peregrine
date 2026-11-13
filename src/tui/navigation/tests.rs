@@ -291,6 +291,7 @@ fn retained_buffers_do_not_participate_in_idle_readiness() {
         WIDTH,
         HEIGHT,
     );
+    nav.finish_generated_for_test(WIDTH, HEIGHT);
     crate::tui::key_input::assert_rearmed_wait_for_test();
     let visit = nav.bury_buffer(WIDTH, HEIGHT).expect("return to document");
     finish_pending_visit(&mut nav, visit);
@@ -1679,7 +1680,16 @@ fn finish_pending_visit(nav: &mut Navigation, visit: Visit) {
                 _ => panic!("a visit opens a source view or a document"),
             }
         }
-        Visit::Shown => {}
+        Visit::Shown => {
+            if nav.pending_source_open.as_ref().is_some_and(|job| {
+                matches!(
+                    job.request(),
+                    super::super::async_open::OpenRequest::Generated(_)
+                )
+            }) {
+                nav.finish_generated_for_test(WIDTH, HEIGHT);
+            }
+        }
         Visit::Failed(_, error) => panic!("{error}"),
     }
 }
@@ -5512,6 +5522,116 @@ fn another_switch_after_stepping_puts_its_buffer_first() {
 }
 
 #[test]
+fn generated_open_and_refresh_keep_complete_view_until_worker_publication() {
+    let files = Files::new("generated-worker-publication");
+    let mut log = MessageLog::default();
+    log.push("initial log entry".to_owned());
+    let statistics = crate::document::Projection::plain(
+        "* Interaction statistics\nA complete statistics snapshot\n".into(),
+    );
+    for path in [
+        crate::mode::LOG_PATH,
+        crate::mode::HELP_PATH,
+        crate::mode::INTERACTION_STATS_PATH,
+    ] {
+        let mut nav = navigation_at(&files.a);
+        let before = nav.app.source.to_string();
+        let mut session = SessionData::with_log(&log);
+        session.interaction_statistics = Some((1, &statistics));
+        let release = hold_next_worker(HeldWorker::Generated);
+        nav.open_generated(Path::new(path), &session, WIDTH, HEIGHT);
+        assert_eq!(nav.current_path, files.a);
+        assert_eq!(&*nav.app.source, before);
+        let mut canvas = crate::tui::canvas::Canvas::new(WIDTH, HEIGHT);
+        nav.app.draw(&mut canvas).unwrap();
+        assert!(pere_text::strip_ansi(&canvas.ansi()).contains("Alpha"));
+        assert!(nav.pending_source_open.is_some());
+        release.send(()).unwrap();
+        nav.finish_generated_for_test(WIDTH, HEIGHT);
+        assert_eq!(nav.current_path, Path::new(path));
+        assert!(!nav.app.source.is_empty());
+
+        // Force a new revision for fixed generators too; the existing view
+        // must remain authoritative while its replacement is being prepared.
+        nav.generated_at.remove(Path::new(path));
+        let before = nav.app.source.to_string();
+        let cursor = nav.app.cursor;
+        let top = nav.app.top;
+        let release = hold_next_worker(HeldWorker::Generated);
+        assert!(nav.refresh_generated(&session));
+        assert_eq!(&*nav.app.source, before);
+        let mut canvas = crate::tui::canvas::Canvas::new(WIDTH, HEIGHT);
+        nav.app.draw(&mut canvas).unwrap();
+        assert!(!pere_text::strip_ansi(&canvas.ansi()).trim().is_empty());
+        assert_eq!((nav.app.cursor, nav.app.top), (cursor, top));
+        release.send(()).unwrap();
+        nav.finish_generated_for_test(WIDTH, HEIGHT);
+        assert!(!nav.app.source.is_empty());
+        assert_eq!((nav.app.cursor, nav.app.top), (cursor, top));
+    }
+}
+
+#[test]
+fn newer_generated_refresh_cancels_the_previous_request() {
+    let files = Files::new("generated-worker-supersede");
+    let mut nav = navigation_at(&files.a);
+    let mut log = MessageLog::default();
+    log.push("initial".to_owned());
+    nav.open_generated(
+        Path::new(crate::mode::LOG_PATH),
+        &SessionData::with_log(&log),
+        WIDTH,
+        HEIGHT,
+    );
+    nav.finish_generated_for_test(WIDTH, HEIGHT);
+    let before = nav.app.source.to_string();
+    log.push("old pending entry".to_owned());
+    let release = hold_next_worker(HeldWorker::Generated);
+    assert!(nav.refresh_generated(&SessionData::with_log(&log)));
+    let first = nav.pending_source_open.as_ref().unwrap().request();
+    log.push("newest entry".to_owned());
+    assert!(nav.refresh_generated(&SessionData::with_log(&log)));
+    assert_ne!(nav.pending_source_open.as_ref().unwrap().request(), first);
+    assert_eq!(&*nav.app.source, before);
+    drop(release);
+    nav.finish_generated_for_test(WIDTH, HEIGHT);
+    assert!(nav.app.source.contains("newest entry"));
+    assert!(!nav.refresh_generated(&SessionData::with_log(&log)));
+}
+
+#[test]
+fn generated_refresh_does_not_replace_an_unrelated_open() {
+    let files = Files::new("generated-refresh-unrelated-open");
+    let mut nav = navigation_at(&files.a);
+    let mut log = MessageLog::default();
+    log.push("initial".to_owned());
+    nav.open_generated(
+        Path::new(crate::mode::LOG_PATH),
+        &SessionData::with_log(&log),
+        WIDTH,
+        HEIGHT,
+    );
+    nav.finish_generated_for_test(WIDTH, HEIGHT);
+    log.push("changed".to_owned());
+    let release_generated = hold_next_worker(HeldWorker::Generated);
+    assert!(nav.refresh_generated(&SessionData::with_log(&log)));
+    let (release, wait) = mpsc::channel::<()>();
+    nav.pending_source_open = Some(OpenJob::spawn("other".into(), "test open", move |_| {
+        let _ = wait.recv();
+        Err("test complete".to_owned())
+    }));
+    assert!(!nav.generated_refresh_pending());
+    assert!(!nav.refresh_generated(&SessionData::with_log(&log)));
+    assert_eq!(
+        nav.pending_source_open.as_ref().unwrap().request(),
+        super::super::async_open::OpenRequest::Ordinary
+    );
+    drop(release_generated);
+    drop(release);
+    nav.pending_source_open = None;
+}
+
+#[test]
 fn the_log_takes_part_and_is_rebuilt_only_when_it_changed() {
     let files = Files::new("step-log");
     let mut nav = navigation_at(&files.a);
@@ -5526,6 +5646,7 @@ fn the_log_takes_part_and_is_rebuilt_only_when_it_changed() {
         Leave::FORWARD,
     );
     assert!(nav.refresh_generated(&SessionData::with_log(&log)));
+    nav.finish_generated_for_test(WIDTH, HEIGHT);
     nav.follow_now(&files.link(&files.b, None)).unwrap();
     assert_eq!(
         window_order(&nav),
@@ -5541,6 +5662,7 @@ fn the_log_takes_part_and_is_rebuilt_only_when_it_changed() {
     // A new entry rebuilds it once.
     log.push("second".to_owned());
     assert!(nav.refresh_generated(&SessionData::with_log(&log)));
+    nav.finish_generated_for_test(WIDTH, HEIGHT);
     assert!(nav.app.source.contains("second"));
     assert!(!nav.refresh_generated(&SessionData::with_log(&log)));
     step(&mut nav, true);
@@ -5569,6 +5691,7 @@ fn refreshing_a_generated_buffer_closes_its_explicit_inspection_with_its_space()
     let mut log = MessageLog::default();
     log.push("first".to_owned());
     nav.open_generated(path, &SessionData::with_log(&log), WIDTH, HEIGHT);
+    nav.finish_generated_for_test(WIDTH, HEIGHT);
     nav.app
         .show_prepared_action(crate::tui::prepared_action::Action {
             provider: std::sync::Arc::new(Detail),
@@ -5578,6 +5701,7 @@ fn refreshing_a_generated_buffer_closes_its_explicit_inspection_with_its_space()
     assert!(nav.app.frame_layout().link_preview.is_some());
     log.push("second".to_owned());
     assert!(nav.refresh_generated(&SessionData::with_log(&log)));
+    nav.finish_generated_for_test(WIDTH, HEIGHT);
     // The pane's content and its reserved space leave together.
     assert!(!nav.app.explicit_preview());
     assert!(nav.app.link_preview.is_none());
@@ -5596,9 +5720,11 @@ fn refreshed_generated_snapshot_returns_without_reopening_a_file() {
     let mut log = MessageLog::default();
     log.push("first".to_owned());
     nav.open_generated(path, &SessionData::with_log(&log), WIDTH, HEIGHT);
+    nav.finish_generated_for_test(WIDTH, HEIGHT);
     let original = nav.app.buffer.prepared_document().revision();
     log.push("a second entry changes the generated snapshot length".to_owned());
     assert!(nav.refresh_generated(&SessionData::with_log(&log)));
+    nav.finish_generated_for_test(WIDTH, HEIGHT);
     let refreshed = nav.app.buffer.prepared_document().clone();
     assert_ne!(original, refreshed.revision());
     assert_eq!(
@@ -5639,6 +5765,7 @@ fn generated_refresh_retains_launch_directory_and_ordinary_buffer_defaults() {
     let mut session = SessionData::with_log(&log);
     session.navigation = Some(&defaults);
     nav.open_generated(path, &session, WIDTH, HEIGHT);
+    nav.finish_generated_for_test(WIDTH, HEIGHT);
     let id = nav.selected_id;
     let old = nav.app.buffer.prepared_document().revision();
     assert!(Arc::ptr_eq(
@@ -5649,6 +5776,7 @@ fn generated_refresh_retains_launch_directory_and_ordinary_buffer_defaults() {
     let mut session = SessionData::with_log(&log);
     session.navigation = Some(&defaults);
     assert!(nav.refresh_generated(&session));
+    nav.finish_generated_for_test(WIDTH, HEIGHT);
     assert_ne!(nav.app.buffer.prepared_document().revision(), old);
     assert_eq!(nav.selected_id, id);
     assert!(Arc::ptr_eq(
@@ -5701,6 +5829,7 @@ fn a_second_generated_buffer_is_refreshed_and_stepped_to_through_its_mode() {
     );
     assert!(nav.shows_generated());
     assert!(nav.refresh_generated(&SessionData::with_log(&log)));
+    nav.finish_generated_for_test(WIDTH, HEIGHT);
     assert!(nav.app.source.contains("1 messages"), "{}", nav.app.source);
     assert!(!nav.refresh_generated(&SessionData::with_log(&log)));
     nav.follow_now(&files.link(&files.b, None)).unwrap();
@@ -5721,6 +5850,7 @@ fn a_second_generated_buffer_is_refreshed_and_stepped_to_through_its_mode() {
     assert!(!nav.refresh_generated(&SessionData::with_log(&log)));
     log.push("third".to_owned());
     assert!(nav.refresh_generated(&SessionData::with_log(&log)));
+    nav.finish_generated_for_test(WIDTH, HEIGHT);
     assert!(nav.app.source.contains("3 messages"), "{}", nav.app.source);
 }
 
@@ -5747,9 +5877,11 @@ fn a_generated_buffer_refresh_keeps_its_echo_message() {
         Leave::FORWARD,
     );
     assert!(nav.refresh_generated(&SessionData::with_log(&log)));
+    nav.finish_generated_for_test(WIDTH, HEIGHT);
     nav.app.echo_message = Some("Open link in browser? y/N".to_owned().into());
     log.note_echo("Open link in browser? y/N", EchoKind::Logged);
     assert!(nav.refresh_generated(&SessionData::with_log(&log)));
+    nav.finish_generated_for_test(WIDTH, HEIGHT);
     assert!(nav.app.source.contains("Open link"), "{}", nav.app.source);
     assert_eq!(
         nav.app.echo_message.as_deref(),

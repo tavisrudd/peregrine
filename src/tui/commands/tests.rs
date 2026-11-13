@@ -430,6 +430,7 @@ fn editor_handoff_names_the_selected_view_location() {
     let mut generated = session(&fixture, 100);
     let mut locals = Locals::new(&generated);
     turn(locals.run(&mut generated, Command::Help, named()));
+    generated.navigation.finish_generated_for_test(100, 30);
     assert!(!palette_offers_editor(&mut generated, &mut locals));
     assert_eq!(
         turn(locals.run(&mut generated, Command::EditInEditor, named())),

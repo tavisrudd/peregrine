@@ -869,6 +869,7 @@ pub(super) enum Opened {
     Source(Provider<Box<SourceView>>),
     /// A document buffer that already lands on the link or mark, for `key`.
     Document(Box<OpenedDocument>),
+    Generated(Box<OutlineDocument>),
     /// The text of the file on screen, for a link that lands in it.
     Text(Box<LinkText>),
     /// The file an `id:` link names, found below the search root.
@@ -916,6 +917,23 @@ pub(super) struct OpenedDocument {
     buffer: Provider<DocumentBuffer>,
     /// The other files that hold the ID, for an `id:` link.
     duplicate: Option<DuplicateId>,
+}
+
+enum GeneratedAction {
+    Open {
+        mark: Option<Mark>,
+        leave: Leave,
+        at_end: bool,
+    },
+    Refresh,
+}
+
+struct PendingGenerated {
+    request: u64,
+    version: u64,
+    path: PathBuf,
+    origin: super::link_transaction::OriginGuard,
+    action: GeneratedAction,
 }
 
 /// A followed link's file text and where the link lands in it.
@@ -1005,6 +1023,8 @@ pub(super) struct Navigation {
     pub(super) entry_origin_checks: std::cell::Cell<usize>,
     /// The existing single latest-open slot; parked windows do not own jobs.
     pub(super) pending_source_open: Option<OpenJob>,
+    pending_generated: Option<PendingGenerated>,
+    next_generated_request: u64,
     pub(super) store: BufferStore,
     pub(super) primary: WindowState,
     /// The window whose state the live fields hold: the selected window.
@@ -1272,6 +1292,7 @@ impl super::visit_ring::RingEntry for FileMark {
 /// prefix of the new (nothing was dropped from its start). A search, the
 /// tree, help or narrowing is left alone, and the refresh waits for it to
 /// end, without generating: returns whether the buffer was rebuilt.
+#[cfg(test)]
 pub(super) fn refresh_generated_view(
     app: &mut App,
     generate: impl FnOnce() -> crate::mode::GeneratedContent,
@@ -1286,6 +1307,13 @@ pub(super) fn refresh_generated_view(
             return false;
         }
     };
+    apply_generated_view(app, source)
+}
+
+fn apply_generated_view(app: &mut App, source: OutlineDocument) -> bool {
+    if !matches!(app.mode, ViewMode::Contents) || app.narrowed_to.is_some() {
+        return false;
+    }
     let folded = if source.starts_with(&*app.source) {
         std::mem::take(&mut app.folded)
     } else {
@@ -1340,6 +1368,8 @@ pub(super) enum HeldWorker {
     DocumentReturn,
     /// The worker that resolves a followed link.
     LinkResolution,
+    /// The generated document preparation worker.
+    Generated,
 }
 
 #[cfg(test)]
@@ -1495,6 +1525,8 @@ impl Navigation {
             #[cfg(test)]
             entry_origin_checks: std::cell::Cell::new(0),
             pending_source_open: None,
+            pending_generated: None,
+            next_generated_request: 0,
             store,
             primary: WindowState {
                 selected_id,
@@ -1615,44 +1647,166 @@ impl Navigation {
         }
     }
 
-    /// A generated buffer on screen follows its data: its mode's generator
-    /// makes its text again when the session data it reads changed since
-    /// the text was made. A picker's preview of one in the window is left
-    /// alone: it is not the window's buffer, and the picker made its text.
-    /// Returns whether the screen changed.
+    /// Whether this slot still owns the shown generated buffer's refresh.
+    pub(super) fn generated_refresh_pending(&self) -> bool {
+        self.pending_generated.as_ref().is_some_and(|pending| {
+            matches!(pending.action, GeneratedAction::Refresh)
+                && self.pending_source_open.as_ref().is_some_and(|job| {
+                    job.request() == super::async_open::OpenRequest::Generated(pending.request)
+                })
+        })
+    }
+
+    pub(super) fn generated_open_pending(&self, path: &Path) -> bool {
+        self.pending_generated.as_ref().is_some_and(|pending| {
+            pending.path == path
+                && matches!(pending.action, GeneratedAction::Open { .. })
+                && self.pending_source_open.as_ref().is_some_and(|job| {
+                    job.request() == super::async_open::OpenRequest::Generated(pending.request)
+                })
+        })
+    }
+
+    fn start_generated(
+        &mut self,
+        path: &Path,
+        version: u64,
+        mode: &'static MajorMode,
+        content: crate::mode::GeneratedContent,
+        action: GeneratedAction,
+    ) {
+        self.next_generated_request = self.next_generated_request.wrapping_add(1);
+        let request = self.next_generated_request;
+        let origin = super::link_transaction::OriginGuard::capture(self);
+        #[cfg(test)]
+        let gate = take_worker_hold(HeldWorker::Generated);
+        let job = OpenJob::spawn(
+            path.display().to_string(),
+            "Generated document",
+            move |permit| {
+                #[cfg(test)]
+                {
+                    assert!(crate::worker::WorkerPermit::current().is_some());
+                    if let Some(gate) = gate {
+                        let _ = gate.recv();
+                    }
+                }
+                permit.check()?;
+                let document = OutlineDocument::from_generated(mode, content)?;
+                permit.check()?;
+                Ok(Opened::Generated(Box::new(document)))
+            },
+        )
+        .with_request(super::async_open::OpenRequest::Generated(request));
+        self.pending_source_open = Some(job);
+        self.pending_generated = Some(PendingGenerated {
+            request,
+            version,
+            path: path.to_owned(),
+            origin,
+            action,
+        });
+    }
+
+    /// Schedule a changed generated buffer, retaining the complete shown view.
     pub(super) fn refresh_generated(&mut self, session: &SessionData) -> bool {
-        if self.source_view.is_some() || self.app.buffer.path() != self.current_path {
+        if self.source_view.is_some()
+            || self.app.buffer.path() != self.current_path
+            || !matches!(self.app.mode, ViewMode::Contents)
+            || self.app.narrowed_to.is_some()
+        {
             return false;
         }
         let Some(generator) = self.major_mode().generator() else {
             return false;
         };
         let version = generator.version(session);
-        if self.generated_at.get(&self.current_path) == Some(&version)
-            || !refresh_generated_view(&mut self.app, || generator.content(session))
-        {
+        if self.generated_at.get(&self.current_path) == Some(&version) {
+            if self.generated_refresh_pending() {
+                self.pending_source_open = None;
+                self.pending_generated = None;
+            }
             return false;
         }
-        // The refreshed view and its retained whole source must name one
-        // immutable revision. Otherwise bury/return mistakes the new view for
-        // a partial projection of the previous generated snapshot.
-        let source = self.app.buffer.prepared_document().clone();
-        if let Some(runtime) = self
-            .displayed_identity
-            .as_ref()
-            .and_then(ProviderIdentity::runtime)
-        {
-            self.store
-                .admit_resource(runtime, source.resource().clone())
-                .expect("shown generated runtime remains available");
+        if let Some(job) = &self.pending_source_open {
+            if !self.generated_refresh_pending() {
+                return false;
+            }
+            if self
+                .pending_generated
+                .as_ref()
+                .is_some_and(|pending| pending.version == version)
+                && matches!(job.request(), super::async_open::OpenRequest::Generated(_))
+            {
+                return false;
+            }
         }
-        self.stage_rx = None;
-        self.partial_zoom = false;
-        self.fold_return = None;
-        self.switched_source = Some(source);
-        self.rebind_attached_windows();
-        self.generated_at.insert(self.current_path.clone(), version);
+        let path = self.current_path.clone();
+        self.start_generated(
+            &path,
+            version,
+            self.major_mode(),
+            generator.content(session),
+            GeneratedAction::Refresh,
+        );
         true
+    }
+
+    fn finish_generated(&mut self, source: OutlineDocument, width: usize, height: usize) {
+        let Some(pending) = self.pending_generated.take() else {
+            return;
+        };
+        if !pending.origin.admits(self) {
+            return;
+        }
+        match pending.action {
+            GeneratedAction::Open {
+                mark,
+                leave,
+                at_end,
+            } => {
+                let mut app = App::from_document_in(
+                    &source,
+                    &pending.path,
+                    width,
+                    height,
+                    &self.registry.modes,
+                );
+                if !mark.is_some_and(|mark| land_on_mark(&mut app, mark)) && at_end {
+                    app.set_point_row(app.content_range().1.saturating_sub(1));
+                    app.keep_point_visible();
+                }
+                drop(self.buffers.take(&(pending.path.clone(), None)));
+                self.generated_at
+                    .insert(pending.path.clone(), pending.version);
+                self.switch_buffer(
+                    (pending.path, None),
+                    Buffer::Document(Box::new(DocumentBuffer::new(app, source))),
+                    leave,
+                );
+            }
+            GeneratedAction::Refresh => {
+                if !apply_generated_view(&mut self.app, source) {
+                    return;
+                }
+                let source = self.app.buffer.prepared_document().clone();
+                if let Some(runtime) = self
+                    .displayed_identity
+                    .as_ref()
+                    .and_then(ProviderIdentity::runtime)
+                {
+                    self.store
+                        .admit_resource(runtime, source.resource().clone())
+                        .expect("shown generated runtime remains available");
+                }
+                self.stage_rx = None;
+                self.partial_zoom = false;
+                self.fold_return = None;
+                self.switched_source = Some(source);
+                self.rebind_attached_windows();
+                self.generated_at.insert(pending.path, pending.version);
+            }
+        }
     }
 
     /// Record that the generated buffer at `path` was just made from data
@@ -3047,9 +3201,8 @@ impl Navigation {
     /// Show the generated buffer at `path` (`*log*`, `*help*`), which its
     /// mode's generator makes from `session` now, replacing any buried copy:
     /// point on `mark` if it lands, else at the end for a buffer that opens
-    /// there. The text is in memory, so the window switches at once, with no
-    /// pending visit and no intermediate frame. Already on it, the window
-    /// stays, as Emacs's `view-echo-area-messages` does.
+    /// there. The current view remains until preparation finishes. Already on
+    /// it, the window stays, as Emacs's `view-echo-area-messages` does.
     pub(super) fn open_generated(
         &mut self,
         path: &Path,
@@ -3060,7 +3213,6 @@ impl Navigation {
         if self.current_path == path {
             return;
         }
-        drop(self.buffers.take(&(path.to_owned(), None)));
         self.show_generated(path, None, Leave::FORWARD, session, width, height);
     }
 
@@ -3072,8 +3224,8 @@ impl Navigation {
         mark: Option<Mark>,
         leave: Leave,
         session: &SessionData,
-        width: usize,
-        height: usize,
+        _width: usize,
+        _height: usize,
     ) {
         super::interaction_context::requested_destination(path);
         let mode = self.registry.modes.mode_for(path);
@@ -3081,23 +3233,16 @@ impl Navigation {
             return;
         };
         let version = generator.version(session);
-        let contents = match OutlineDocument::from_generated(mode, generator.content(session)) {
-            Ok(contents) => contents,
-            Err(error) => {
-                self.echo(error);
-                return;
-            }
-        };
-        self.generated_at.insert(path.to_owned(), version);
-        let mut app = App::from_document_in(&contents, path, width, height, &self.registry.modes);
-        if !mark.is_some_and(|mark| land_on_mark(&mut app, mark)) && generator.opens_at_end() {
-            app.set_point_row(app.content_range().1.saturating_sub(1));
-            app.keep_point_visible();
-        }
-        self.switch_buffer(
-            (path.to_owned(), None),
-            Buffer::Document(Box::new(DocumentBuffer::new(app, contents))),
-            leave,
+        self.start_generated(
+            path,
+            version,
+            mode,
+            generator.content(session),
+            GeneratedAction::Open {
+                mark,
+                leave,
+                at_end: generator.opens_at_end(),
+            },
         );
     }
 
@@ -3937,6 +4082,10 @@ impl Navigation {
         height: usize,
     ) -> io::Result<Finished> {
         match opened {
+            Opened::Generated(source) => {
+                self.finish_generated(*source, width, height);
+                Ok(Finished::Done(None))
+            }
             Opened::Resolved(resolved) => {
                 let ResolvedResource { link, envelope } = *resolved;
                 if envelope.mode.document().is_some() {
@@ -4137,7 +4286,14 @@ impl Navigation {
     #[cfg(test)]
     pub(super) fn finish_visit_for_test(&mut self, visit: Visit, width: usize, height: usize) {
         let mut slot = match visit {
-            Visit::Shown => return,
+            Visit::Shown => {
+                if self.pending_source_open.as_ref().is_some_and(|job| {
+                    matches!(job.request(), super::async_open::OpenRequest::Generated(_))
+                }) {
+                    self.finish_generated_for_test(width, height);
+                }
+                return;
+            }
             Visit::Pending(pending) => Some(pending),
             Visit::Failed(_, error) => panic!("{error}"),
         };
@@ -4156,6 +4312,17 @@ impl Navigation {
             assert!(std::time::Instant::now() < deadline, "visit did not finish");
             std::thread::yield_now();
         }
+    }
+
+    #[cfg(test)]
+    pub(super) fn finish_generated_for_test(&mut self, width: usize, height: usize) {
+        let ready = crate::test_fixtures::poll_until(|| self.poll_open_job(), "generated open");
+        let opened = ready.result.expect("generated preparation");
+        assert!(matches!(opened, Opened::Generated(_)));
+        assert!(matches!(
+            self.finish_open(opened, width, height),
+            Ok(Finished::Done(_))
+        ));
     }
 
     #[cfg(test)]

@@ -70,6 +70,7 @@ fn paths(nav: &Navigation) -> Vec<PathBuf> {
 fn generated(nav: &mut Navigation, path: &str, messages: &MessageLog) {
     let session = SessionData::with_log(messages);
     nav.open_generated(Path::new(path), &session, WIDTH, HEIGHT);
+    nav.finish_generated_for_test(WIDTH, HEIGHT);
 }
 
 fn return_to(nav: &mut Navigation, key: BufferKey) {

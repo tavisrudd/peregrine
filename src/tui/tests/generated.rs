@@ -6,9 +6,8 @@ use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::path::Path;
 
 /// `?`, `M-x describe-bindings` and `g l` switch the window to the
-/// generated buffer in the one step, through the buffer switch every
-/// open goes through: no picker or pending state stands between, and
-/// `q` returns to the buffer they were used from.
+/// generated buffer through the shared open and buffer switch; `q` returns
+/// to the buffer they were used from.
 #[test]
 fn generated_buffers_open_directly_and_q_returns() {
     let messages = crate::tui::message_log::MessageLog::default();
@@ -32,6 +31,7 @@ fn generated_buffers_open_directly_and_q_returns() {
             let session =
                 super::support::generated_session(&messages, &keymap, nav.major_mode(), &defaults);
             nav.open_generated(generated, &session, 80, 24);
+            nav.finish_generated_for_test(80, 24);
             assert_eq!(nav.current_path, generated, "{path:?}");
             assert!(nav.shows_generated());
             let Some(visit) = nav.bury_buffer(80, 24) else {
@@ -87,6 +87,7 @@ fn generated_help_links_land_in_the_same_snapshot_for_enter_and_pointer() {
                     session =
                         super::support::generated_session(&messages, &keymap, mode, &defaults);
                     nav.open_generated(Path::new(crate::mode::HELP_PATH), &session, width, 30);
+                    nav.finish_generated_for_test(width, 30);
                     let revision = nav.app.buffer.prepared_document().revision();
                     let id = nav.selected_id;
                     nav.app.set_point_row(hit.row);

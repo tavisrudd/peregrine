@@ -1135,6 +1135,7 @@ fn a_generated_buffer_is_made_afresh_over_its_buried_copy() {
     );
     let session = SessionData::with_log(&messages);
     nav.open_generated(&tally, &session, 80, 24);
+    nav.finish_generated_for_test(80, 24);
     assert_eq!(nav.current_path, tally);
     assert!(nav.app.source.contains("1 messages"), "{}", nav.app.source);
     assert!(!nav.refresh_generated(&session));
