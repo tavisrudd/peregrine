@@ -108,7 +108,6 @@ lowest risk to highest.
 - [[file:../C1061/index.org][C1061]] — Confirmation overlay copies the key-mode activation (after C1022, C424).
 - [[file:../C1211/index.org][C1211]] — Config and state directory fallbacks use the shared XDG helper (after C1203, C1113).
 - [[file:../C1083/index.org][C1083]] — Snapshot hold cancellation test hits its watchdog under load.
-- [[file:../C1084/index.org][C1084]] — Included-member link checks canonicalize on the UI thread.
 - [[file:../C1085/index.org][C1085]] — Window lookup by resource compares keys, not visits (after C1046).
 - [[file:../C1089/index.org][C1089]] — Link preview mode turns off after q back to a buried document.
 - [[file:../C1090/index.org][C1090]] — Directory search status line is hard-cut at phone width.
