@@ -103,14 +103,17 @@ fn install_fixture(wasm: Vec<u8>, metadata: String, expected: Option<&'static st
             Some(expected) => {
                 let error = result.err().expect("fixture must be refused").to_string();
                 assert!(error.contains(expected), "{error}");
-                assert!(host.extension("ext").is_none());
+                assert!(host.installed_extension("ext").is_none());
                 if matches!(expected, "ungranted-operation" | "not a component function") {
                     assert_eq!(host.probe.instances(), 0);
                 }
             }
             None => {
                 let installed = result.map_err(|e| e.to_string())?;
-                assert!(Arc::ptr_eq(&installed, &host.extension("ext").unwrap()));
+                assert!(Arc::ptr_eq(
+                    &installed,
+                    &host.installed_extension("ext").unwrap()
+                ));
             }
         }
         Ok(())

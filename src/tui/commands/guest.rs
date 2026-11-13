@@ -493,7 +493,7 @@ impl GuestCommands {
                 return command::tests::native(call, &snapshot, permit).map(Ok);
             }
             let extension = host
-                .extension(namespace)
+                .installed_extension(namespace)
                 .ok_or("Extension command component is not installed")?;
             Ok(command::run(
                 &host, &extension, call, &snapshot, BUDGET, permit,

@@ -308,7 +308,9 @@ publishes one =Report::OnDemandAllocator=.
 
 =Host::install= prepares a loaded component as the extension owning a
 namespace: one =InstancePre= per extension, cached by namespace, replacing an
-earlier installation only after its optional validation succeeds. Only =host::SETTINGS= artifacts (interruptible
+earlier installation only after its optional validation succeeds.
+=Host::installed_extension= returns a previously installed component by
+namespace for worker calls. Only =host::SETTINGS= artifacts (interruptible
 components) are installed; anything else is =ErrorKind::Refused= before
 linking. A component loaded into another engine is a host error rather than
 Wasmtime's cross-engine panic. =Host::runtime_of= is the one engine

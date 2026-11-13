@@ -183,7 +183,7 @@ fn the_engine_and_instances_are_made_on_workers_only() {
     assert_ne!(made_on, std::thread::current().id());
     assert_eq!(call(&host, &extension, "noop"), Ok(Some(7)));
     assert_eq!(host.probe.instances(), 1);
-    assert!(host.extension("demo").is_some());
+    assert!(host.installed_extension("demo").is_some());
 }
 
 #[test]
@@ -193,7 +193,10 @@ fn checked_installation_keeps_candidates_private_and_preserves_previous_on_refus
         let loaded = load_bytes(host.engine(permit)?, Kind::Component, calls_artifact()).unwrap();
         let result = host.install_checked(permit, "checked", host::SETTINGS, loaded, |candidate| {
             assert!(!std::ptr::eq(candidate, original.as_ref()));
-            assert!(Arc::ptr_eq(&host.extension("checked").unwrap(), &original));
+            assert!(Arc::ptr_eq(
+                &host.installed_extension("checked").unwrap(),
+                &original
+            ));
             Err(GuestError {
                 namespace: "checked",
                 call: "describe",
@@ -202,7 +205,10 @@ fn checked_installation_keeps_candidates_private_and_preserves_previous_on_refus
             })
         });
         assert!(result.is_err());
-        assert!(Arc::ptr_eq(&host.extension("checked").unwrap(), &original));
+        assert!(Arc::ptr_eq(
+            &host.installed_extension("checked").unwrap(),
+            &original
+        ));
         Ok(())
     });
 }
@@ -378,7 +384,7 @@ fn only_interruptible_components_are_installed() {
     for refusal in refusals {
         assert!(matches!(refusal.unwrap().kind, ErrorKind::Refused(_)));
     }
-    assert!(host.extension("free").is_none());
+    assert!(host.installed_extension("free").is_none());
     assert_eq!(host.probe.instances(), 0);
 }
 

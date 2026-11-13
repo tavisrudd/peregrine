@@ -271,7 +271,7 @@ impl Host {
     }
 
     /// The installed extension owning `namespace`.
-    pub(crate) fn extension(&self, namespace: &str) -> Option<Arc<Extension>> {
+    pub(crate) fn installed_extension(&self, namespace: &str) -> Option<Arc<Extension>> {
         self.extensions
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
