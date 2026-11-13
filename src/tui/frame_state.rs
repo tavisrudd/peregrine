@@ -1081,6 +1081,9 @@ impl SessionRuntime {
 
     /// The single early open-result boundary can recapture live generator inputs.
     pub(super) fn recapture_generated_open(&mut self) {
+        if !self.navigation.generated_recapture_needed() {
+            return;
+        }
         let (session, nav, _, _) = self.session_data();
         nav.recapture_generated(&session);
     }

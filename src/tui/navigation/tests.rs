@@ -6677,8 +6677,11 @@ fn generated_first_open_rejects_changed_input_and_collection_retries() {
             let mut nav = navigation_at(&files.a);
             let before = nav.app.source.to_string();
             let release = hold_next_worker(HeldWorker::Generated);
+            assert!(!nav.generated_recapture_needed());
             nav.open_generated(Path::new(path), &fixture.session(), WIDTH, HEIGHT);
+            assert!(!nav.generated_recapture_needed());
             fixture.mutate();
+            assert!(nav.generated_recapture_needed());
             release.send(()).unwrap();
             if retry {
                 assert!(nav.recapture_generated(&fixture.session()));

@@ -1721,17 +1721,19 @@ impl Navigation {
         });
     }
 
+    pub(super) fn generated_recapture_needed(&self) -> bool {
+        self.pending_generated.as_ref().is_some_and(|pending| {
+            !pending.input.current()
+                && self.pending_source_open.as_ref().is_some_and(|job| {
+                    job.request() == super::async_open::OpenRequest::Generated(pending.request)
+                })
+        })
+    }
+
     /// Retry a stale input at collection, retaining the invocation context and frame.
     pub(super) fn recapture_generated(&mut self, session: &SessionData) -> bool {
         const MAX_RETRIES: u8 = 8;
-        let Some(pending) = &self.pending_generated else {
-            return false;
-        };
-        if pending.input.current()
-            || !self.pending_source_open.as_ref().is_some_and(|job| {
-                job.request() == super::async_open::OpenRequest::Generated(pending.request)
-            })
-        {
+        if !self.generated_recapture_needed() {
             return false;
         }
         let pending = self.pending_generated.take().unwrap();

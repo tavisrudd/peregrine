@@ -132,7 +132,9 @@ results and use that one deferred-input effect.
 =SessionRuntime::session_data= lends generated-buffer data alongside the
 mutable navigation, overlay and display facets. The open-result collection
 point calls =recapture_generated_open= to retry obsolete immutable generator
-input through the existing open job. Preview frame collection similarly
+input through the existing open job. Navigation's shared stale-request
+predicate skips session capture on unrelated collection turns. Preview frame
+collection similarly
 recaptures a stale generated picker target through ordinary selection. Neither
 hook formats text or rebuilds a view on UI; publication also checks the input
 owner's revision. FrameEcho advances each echo
