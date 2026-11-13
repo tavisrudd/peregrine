@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1211
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1203, 2026-11-13
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,24 @@
 :ADDED: [2026-11-13 Fri 01:21]
 :DEPENDS_ON: C1113 C1203
 :END:
+:CLOCK:
+CLOCK: [2026-11-13 Fri 04:50]--[2026-11-13 Fri 05:00] => 0:10
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1113 C1203 [2026-11-13 Fri 01:21]
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 - Card state TODO → STARTED [2026-11-13 Fri 04:49]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+- Clock-in [2026-11-13 Fri 04:50]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d49a-6240-79c2-862d-d947183c4644
+- Clock-out [2026-11-13 Fri 05:00]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d49a-6240-79c2-862d-d947183c4644
+- Card state STARTED → DONE [2026-11-13 Fri 05:01]
+  Note: Landed 628aa8820
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
@@ -57,14 +70,67 @@ Allowed paths: =src/tui/bootstrap.rs=, its tests, the context doc that names
 these lookups.
 
 Done when:
-- [ ] The configuration and state fallbacks call =xdg_dir=; the copies are
+- [X] The configuration and state fallbacks call =xdg_dir=; the copies are
   gone and production code shrinks.
-- [ ] Existing startup path tests pass unchanged.
+- [X] Existing startup path tests pass unchanged.
 
-* TODO Config and state directory fallbacks use the shared XDG helper
+* DONE Config and state directory fallbacks use the shared XDG helper
 :PROPERTIES:
 :ID: org:01a1d3ff-85e5-735f-9475-188a952724a2
 :ADDED: [2026-11-13 Fri 01:21]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-13 Fri 05:00] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d49a-6240-79c2-862d-d947183c4644
+:END:
 
 Replace the two fallbacks with calls to =xdg_dir=.
+
+** Ownership
+:PROPERTIES:
+:ID: org:01a1d4be-8459-7273-bae8-46ad47cc31cc
+:ADDED: [2026-11-13 Fri 04:50]
+:END:
+=pere_text::fs::xdg_dir= owns nonempty XDG selection and the home-relative
+fallback. The Git config capture and extension cache already call it. The
+viewer startup capture duplicates the rule for config and state, then adds
+the =peregrine= directory. Replace only those two copies with calls to the
+shared owner; retain startup capture order and the existing path tests.
+
+** Delivered
+:PROPERTIES:
+:ID: org:01a1d4c8-1327-712b-b17e-750cf6c5bf49
+:ADDED: [2026-11-13 Fri 05:00]
+:END:
+Both captured directory fallbacks use =pere_text::fs::xdg_dir=, preserving
+startup capture and the =peregrine= suffix. Production code shrank by four
+lines. The unchanged startup tests, formatting, clippy and full workspace
+tests passed. Commit: =628aa8820=.
+
+** Review 2026-11-13
+:PROPERTIES:
+:ID: org:01a1d4c8-c9b9-779c-b829-9fb9cc4dc3c4
+:ADDED: [2026-11-13 Fri 05:01]
+:END:
+Verdict: land =628aa8820=. No findings.
+
+Both [[file-rev:628aa8820:src/tui/bootstrap.rs][startup fallbacks]] now call the existing
+[[file-rev:628aa8820:crates/pere-text/src/fs.rs][xdg_dir owner]] and retain the peregrine suffix. The old selection copies
+are gone. Only bootstrap.rs changes; production shrinks by four lines and
+all existing tests remain unchanged.
+
+The helper performs the same nonempty check, PathBuf conversion and lazy
+home-relative join as the old expressions. Empty or absent XDG falls back to
+the captured HOME; with HOME absent that yields None. A nonempty XDG value
+still wins without HOME. Relative values remain relative, with no new
+normalization or absolute-path requirement. Empty HOME and non-UTF-8 path
+values likewise keep their previous Path semantics. The capture callback's
+call order is unchanged, and the account fallback used for Git configuration
+is not substituted for the viewer's captured HOME.
+
+The existing startup tests cover empty XDG fallback, explicit paths, absent
+HOME/XDG and fixture-directory isolation; the card records them and the full
+gate passing unchanged. This review checked source equivalence and the test
+assertions without repeating builds or tests. The branch diff passes
+whitespace checking.

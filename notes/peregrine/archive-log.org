@@ -1021,6 +1021,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-13 Fri 04:09] [[file:../C1214/index.org][C1214]] — Landed 6c5d1f384
 - [2026-11-13 Fri 04:26] [[file:../C1113/index.org][C1113]] — Landed on main at 81cdf9510
 - [2026-11-13 Fri 04:48] [[file:../C1090/index.org][C1090]] — Landed 1f576ed20
+- [2026-11-13 Fri 05:01] [[file:../C1211/index.org][C1211]] — Landed 628aa8820
 * meta
 :PROPERTIES:
 :LANE:     peregrine
