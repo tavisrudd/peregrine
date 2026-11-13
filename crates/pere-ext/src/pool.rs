@@ -73,14 +73,17 @@ impl CompilePool {
     /// Run `task` for each index in `0..count` on the pool and report each
     /// result to `done` on the calling thread, as it arrives.
     ///
-    /// Every task is queued at once; the pool's thread count bounds how many
-    /// run. A task that starts first asks the calling thread for admission,
-    /// and the calling thread checks `cancelled` then (once true, it stays
-    /// true): so no task starts its work after the caller has seen the
-    /// cancellation, and `cancelled` never leaves the calling thread. A
-    /// refused task reports nothing. An admitted task runs to its end, since
-    /// a compile cannot be stopped midway, and is reported. A panic in a task
-    /// is reported as its error.
+    /// At most the pool's thread count of tasks is submitted at a time; the
+    /// next is submitted when one ends. That, not the thread count, bounds
+    /// the tasks in flight: rayon may run a queued task inside another's
+    /// nested work on the same thread. A task that starts asks the calling
+    /// thread for admission, and the calling thread checks `cancelled` then
+    /// (once true, it stays true): so no task starts its work after the
+    /// caller has seen the cancellation, and `cancelled` never leaves the
+    /// calling thread. A refused task reports nothing. An admitted task runs
+    /// to its end, since a compile cannot be stopped midway, and is
+    /// reported. A panic in a task is reported as its error. With no tasks
+    /// the pool is not started.
     pub fn run_each<T: Send>(
         &self,
         count: usize,
@@ -88,6 +91,9 @@ impl CompilePool {
         cancelled: &dyn Fn() -> bool,
         done: &mut dyn FnMut(usize, Result<T, String>),
     ) {
+        if count == 0 {
+            return;
+        }
         let pool = match self.pool() {
             Ok(pool) => pool,
             Err(e) => {
@@ -101,7 +107,7 @@ impl CompilePool {
         // The pool's own scope: its tasks run on this pool, while the closure
         // below runs here, on the calling thread.
         pool.in_place_scope(|scope| {
-            for index in 0..count {
+            let submit = |index: usize| {
                 let sender = sender.clone();
                 scope.spawn(move |_| {
                     let (reply, admission) = mpsc::sync_channel(1);
@@ -114,20 +120,43 @@ impl CompilePool {
                         .unwrap_or_else(|panic| Err(panic_text(panic.as_ref())));
                     let _ = sender.send(Message::Done(index, result));
                 });
+            };
+            let mut next = count.min(self.threads);
+            for index in 0..next {
+                submit(index);
             }
-            drop(sender);
+            let mut in_flight = next;
             let mut stopped = false;
-            // Ends once every task has ended and dropped its sender.
-            for message in messages {
+            while in_flight > 0 {
+                let Ok(message) = messages.recv() else {
+                    break;
+                };
                 match message {
                     Message::Admit(reply) => {
                         stopped = stopped || cancelled();
                         let _ = reply.send(!stopped);
+                        if stopped {
+                            // Refused: it ends without reporting.
+                            in_flight -= 1;
+                        }
                     }
-                    Message::Done(index, result) => done(index, result),
+                    Message::Done(index, result) => {
+                        in_flight -= 1;
+                        done(index, result);
+                        if !stopped && next < count {
+                            submit(next);
+                            next += 1;
+                            in_flight += 1;
+                        }
+                    }
                 }
             }
         });
+    }
+
+    #[cfg(test)]
+    pub(crate) fn started(&self) -> bool {
+        self.pool.get().is_some()
     }
 }
 

@@ -402,3 +402,30 @@ fn several_components_compile_in_parallel_with_the_bytes_of_one_thread() {
     // Thread count is not part of the cache key: it must not change a byte.
     assert_eq!(artifacts(2), artifacts(1));
 }
+
+#[test]
+fn a_preparation_of_cached_requests_starts_no_compile_threads() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = ArtifactCache::new(dir.path().join("wasm"));
+    let engine = engine(COMPONENT);
+    let requests = [
+        request(COMPONENT, fixture::component(b"warm one", None)),
+        request(COMPONENT, fixture::component(b"warm two", None)),
+    ];
+    cache.ensure_all(&InProcess::default(), &engine, &requests, &|| false);
+    // A fresh session's compiler, every lookup a hit.
+    let fresh = InProcess::default();
+    for prepared in cache.ensure_all(&fresh, &engine, &requests, &|| false) {
+        assert!(matches!(
+            prepared,
+            Prepared::Ready {
+                outcome: Outcome::Hit,
+                ..
+            }
+        ));
+    }
+    assert!(
+        !fresh.pool_started(),
+        "an all-hit preparation started the pool"
+    );
+}

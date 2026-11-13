@@ -417,3 +417,93 @@ Limits and open points:
   motion workload, all ratios within 0.03 percent of one with an A/A null of
   the same size; it covers only the default build, where this card adds two
   =ext=-gated functions to the worker pool, and none of the =ext= code.
+
+Review fixes, round 1 (each test fails against the code before its fix):
+
+- An empty batch returns before the pool starts:
+  =an_empty_batch_starts_no_pool=,
+  =a_preparation_of_cached_requests_starts_no_compile_threads=.
+- At most the thread count of compiles is submitted at a time, the next on
+  each completion, admission unchanged:
+  =nested_work_never_runs_more_compiles_than_threads=.
+- The pass checks the daily marker again under the lock:
+  =a_pass_completed_while_this_one_waited_for_the_lock_makes_it_not_due=.
+
+** Review 2026-11-12
+:PROPERTIES:
+:ID: org:01a1d2f2-0d45-77b7-8b09-679c16aff0a4
+:ADDED: [2026-11-12 Thu 20:27]
+:END:
+Verdict: fix first. The plan commits =b8b7c5c43= and =25658f883= can
+land. Implementation =f67735f48= needs the three fixes below. The guard
+exception in =953d23e81= is justified; that commit can land with the fixes.
+Reviewed =887cfd40c..953d23e81=.
+
+1. Medium: an all-hit preparation starts the compiler threads.
+   [[file-rev:953d23e81:crates/pere-ext/src/pool.rs][CompilePool::run_each]],
+   line 91, initializes the pool before checking whether there is work.
+   =ensure_all= calls =compile_each= even when every lookup hit, so the
+   first warm preparation creates the pool despite the promised lazy
+   lifetime. Return before pool initialization for an empty batch, and
+   cover a fresh compiler preparing only cached requests. A review probe
+   calling =run_each(0, ...)= found the pool initialized.
+
+2. Medium: queued outer compiles can run recursively inside nested Rayon
+   work, so thread count does not bound in-flight compiler state.
+   [[file-rev:953d23e81:crates/pere-ext/src/pool.rs][CompilePool::run_each]],
+   lines 103-116, queues every request into the same pool that runs the
+   compiler's internal parallel work. While waiting for nested work,
+   Rayon may execute another queued outer task on that thread. Admission
+   currently approves it, retaining the first compile's stack and state.
+   A one-thread review probe with eight tasks, each yielding to Rayon
+   before returning, observed eight active tasks. The existing barrier
+   test does not exercise this schedule. Keep at most the configured
+   number of outer compiles submitted until completion, while retaining
+   the admission handshake; do not add a blocking semaphore inside Rayon.
+   Add coverage where nested work services another queued outer task.
+
+3. Medium: the daily throttle is checked outside the exclusive lock.
+   [[file-rev:953d23e81:crates/pere-ext/src/cache/evict.rs][evict]],
+   lines 88-104: processes A and B both read an old marker, B pauses, A
+   completes its sweep and updates the marker, then B acquires the lock
+   and performs another full sweep immediately. Exclusion prevents data
+   loss but does not enforce the recorded at-most-daily rule. Recheck the
+   marker after acquiring the exclusive lock, before scanning, and cover
+   a pass completed between the first marker read and lock acquisition.
+
+The four plan-review concerns are resolved by the new removal protocol.
+Stores hold the shared lock across directory creation, both atomic writes
+and temporary-file cleanup. Stamps use the same lock, and all artifact,
+checksum and leftover removal belongs to the exclusive eviction pass.
+There is no remaining lookup remover or tombstone recovery path. Skipping
+an overlapping hit's stamp matches the explicitly narrowed retention rule.
+A damaged or refused lookup recompiles; a successful store renames over
+both old files, and loading uses verified bytes or the just-compiled bytes.
+Compile or store failure can leave the old entry, but does not load it
+unchecked. The repair tests cover subsequent hits after replacement.
+
+Duplication: the existing =write_atomic= still owns temporary naming and
+publication; eviction adds no name generator. Cross-crate atomic-write
+consolidation remains on C1203. The viewer initializer reuses the worker
+pool's priority policy. The private admission/result channels are local
+to =run_each= and never escape to UI collection; the bounded, named
+allowlist in the publication guard is appropriate. UI publication remains
+through =WorkerJob=. Cancellation is checked on the permit-owning thread
+at admission, and admitted work still finishes and stores.
+
+The 50 ms store-waits assertion is not a load-sensitive deadline: a slow
+store cannot make correct locking fail. It can, however, pass without
+exercising the lock if the store thread is descheduled immediately after
+its started message. Treat it as a smoke check rather than deterministic
+proof; prefer a coordinated lock-attempt fixture when extending coverage.
+The shared-lock refusal test and source transaction establish the current
+exclusion argument independently of that window.
+
+Validation: optional dependency wiring keeps the default build free of
+Wasmtime and Rayon. The worker records passing =make test-ext= and the
+workspace gate, and the default fast guard; these were not rerun. The two
+review probes above failed against the unchanged pool implementation,
+compiled through a temporary Rayon-only feature to isolate it from
+Wasmtime. All temporary source and manifest edits were restored. The
+nested-work probe establishes reentrant outer tasks, not a measurement of
+Cranelift peak memory. No UI behavior changes on this branch.

@@ -157,3 +157,45 @@ fn the_thread_count_is_bounded_and_threads_start_lazily_with_the_hook() {
     }
     assert_eq!(started.load(Ordering::SeqCst), 3);
 }
+
+#[test]
+fn nested_work_never_runs_more_compiles_than_threads() {
+    for threads in [1, 2] {
+        let pool = CompilePool::new(threads, None);
+        let seen = Seen::default();
+        let task = |index: usize| -> Result<usize, String> {
+            seen.enter();
+            // Nested work that waits lets rayon run queued jobs on this
+            // thread, as Wasmtime's parallel compilation does.
+            for _ in 0..8 {
+                rayon::join(rayon::yield_now, rayon::yield_now);
+                rayon::yield_now();
+            }
+            seen.leave();
+            Ok(index)
+        };
+        let mut finished = 0;
+        pool.run_each(8, &task, &|| false, &mut |_, result| {
+            result.unwrap();
+            finished += 1;
+        });
+        assert_eq!(finished, 8);
+        assert!(
+            seen.most.load(Ordering::SeqCst) <= threads,
+            "{} compiles in flight on {threads} threads",
+            seen.most.load(Ordering::SeqCst)
+        );
+    }
+}
+
+#[test]
+fn an_empty_batch_starts_no_pool() {
+    let pool = CompilePool::new(2, None);
+    pool.run_each(
+        0,
+        &|_| Ok(()),
+        &|| false,
+        &mut |_, _: Result<(), String>| panic!("nothing to report"),
+    );
+    assert!(!pool.started());
+}

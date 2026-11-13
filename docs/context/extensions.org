@@ -110,13 +110,18 @@ the global pool unstarted.
   1.4 s, for 4 and 43 MiB more compiler peak memory. There is no user
   setting yet. Artifacts are identical at every thread count, so the count
   is not in the cache key.
-- The pool's threads start on its first compile (a session whose lookups
-  all hit starts none), are named =pere-ext-cc-N=, and wait on a condition
+- The pool's threads start on its first compile (a batch with no misses
+  returns before touching the pool, so a session whose lookups all hit
+  starts none), are named =pere-ext-cc-N=, and wait on a condition
   variable without a timeout while idle. The viewer's one constructor,
   =ext::compiler= (pool from =ext::compile_pool=), gives each thread the
   worker pool's low-lane priority through =worker::lower_priority=.
-- Cancellation, through an admission handshake: =run_each= queues every
-  task at once and the pool's thread count bounds how many run. A task that
+- In flight: =run_each= submits at most the pool's thread count of
+  compiles and submits the next only when one ends. The thread count alone
+  would not bound them: while a thread waits inside nested rayon work it
+  may run another queued compile on top of the first, keeping both
+  compilers' state alive.
+- Cancellation, through an admission handshake: a task that
   starts asks the calling thread (the =prepare= job's, which holds the
   =WorkerPermit=) for admission and waits; the calling thread checks the
   cancellation predicate then and answers. No compile starts after the job

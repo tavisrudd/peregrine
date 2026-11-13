@@ -62,6 +62,12 @@ impl InProcess {
         }
     }
 
+    /// Whether the pool has started its threads.
+    #[cfg(test)]
+    pub(crate) fn pool_started(&self) -> bool {
+        self.pool.started()
+    }
+
     fn engine(&self, settings: Settings) -> Result<wasmtime::Engine, String> {
         let mut engines = self.engines.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(engine) = engines.get(&settings) {
