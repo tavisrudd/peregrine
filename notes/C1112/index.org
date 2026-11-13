@@ -121,6 +121,14 @@ Allowed paths: =crates/pere-ext/= (the WIT package and the guest fixture),
 =src/tui/source_view/tests.rs= for the warm-path test,
 =docs/context/extensions.org=, =docs/context/source-view.org=.
 
+Moved here from [[file:../C1110/index.org][C1110]] (supervisor's call,
+2026-11-12), with =src/tui/frame_state.rs= and =src/tui/message_log.rs= added
+to the allowed paths for them: the session field that holds the extension
+host; a drain of the host's fault reports into =*log*= through the existing
+=push_error= and =push_warning=; a test that an unrelated input turn never
+enters the extension host; and removing the =expect(dead_code)= attributes in
+=src/ext.rs= and on =trace_extension_task= once this first caller exists.
+
 Depends on [[file:../C1105/index.org][C1105]] (without it a guest outline
 changes the mode's =M-.= backends), [[file:../C1110/index.org][C1110]] and
 [[file:../C1111/index.org][C1111]].

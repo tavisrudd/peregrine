@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1110
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1108 extension host slice plan (2026-11-07)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a1b855-dccf-717f-b6ea-5a67350be261
 :ADDED: [2026-11-07 Sat 16:26]
 :END:
+:CLOCK:
+CLOCK: [2026-11-12 Thu 14:18]--[2026-11-12 Thu 14:19] => 0:01
+CLOCK: [2026-11-12 Thu 17:02]--[2026-11-12 Thu 17:20] => 0:18
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-12 Thu 14:09]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+- Clock-in [2026-11-12 Thu 14:18]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d198-3e1b-7932-ab42-92502e994d88
+- Clock-out [2026-11-12 Thu 14:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d198-3e1b-7932-ab42-92502e994d88
+- Clock-in [2026-11-12 Thu 17:02]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d198-3e1b-7932-ab42-92502e994d88
+- Clock-out [2026-11-12 Thu 17:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d198-3e1b-7932-ab42-92502e994d88
+- Card state STARTED → DONE [2026-11-12 Thu 17:43]
+  Note: Landed c9256d052..46966a3eb
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
@@ -142,10 +162,15 @@ Gate:
   2.9 µs), not as a floor. Checks per =AGENTS.md=, including the =ext= feature
   build.
 
-* TODO Engine, pool, ticker and call wrapper
+* DONE Engine, pool, ticker and call wrapper
 :PROPERTIES:
 :ID: org:01a1b855-dccf-717f-b6ea-5a64e5a94e99
 :ADDED: [2026-11-07 Sat 16:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-12 Thu 17:43] \\
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
 
 Build the lazy engine, the instance cache, the parked epoch ticker and the
