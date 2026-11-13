@@ -52,6 +52,8 @@ pub(in crate::tui) enum Step {
     /// after the frame showing the input.
     FrameWithAll(&'static [&'static str]),
     FrameWithout(&'static str),
+    /// Reach this frame using worker doorbells, without a blocking timeout turn.
+    DoorbellFrame(&'static str),
     /// The latest frame shows the text, whether or not an earlier step
     /// already checked it; otherwise wait for a new frame that does. For a
     /// command that redraws only when it changes what is shown.
@@ -257,6 +259,7 @@ impl Source for Script {
                 }
                 Some(
                     step @ (Step::Frame(_)
+                    | Step::DoorbellFrame(_)
                     | Step::FrameWithout(_)
                     | Step::FrameWithAll(_)
                     | Step::Shown(_)),
@@ -265,7 +268,9 @@ impl Source for Script {
                         frame.rows.iter().any(|row| row.contains(text))
                     };
                     let wanted = |frame: &TestFrame| match step {
-                        Step::Frame(text) | Step::Shown(text) => shows(frame, text),
+                        Step::Frame(text) | Step::Shown(text) | Step::DoorbellFrame(text) => {
+                            shows(frame, text)
+                        }
                         Step::FrameWithout(text) => !shows(frame, text),
                         Step::FrameWithAll(texts) => texts.iter().all(|text| shows(frame, text)),
                         _ => unreachable!(),
@@ -280,6 +285,15 @@ impl Source for Script {
                         self.steps.pop_front();
                     } else {
                         drop(output);
+                        if matches!(step, Step::DoorbellFrame(_)) && !timeout.is_zero() {
+                            // The watchdog bounds a broken fixture; no timeout turn is
+                            // delivered to the loop to collect a missing notification.
+                            assert!(
+                                Self::wait_for_wake(Duration::from_secs(5))?,
+                                "registered effect requires a fallback timeout: {step:?}"
+                            );
+                            return Ok(PollResult::Worker);
+                        }
                         return self.wait(timeout);
                     }
                 }
@@ -4287,7 +4301,7 @@ fn registered_command_runs_by_key_and_by_m_x() {
             key(KeyCode::Char('c'), KeyModifiers::CONTROL),
         ),
         Step::Input(Duration::ZERO, key(KeyCode::Char('h'), KeyModifiers::NONE)),
-        Step::Frame("Registered run 1"),
+        Step::DoorbellFrame("Registered run 1"),
     ]);
     steps.extend(named_command_steps("ext/hello"));
     steps.extend([Step::Frame("Registered run 2"), quit_key()]);
@@ -4312,7 +4326,14 @@ fn guest_command_terminal_driver() {
         crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &text, &path);
     let mut output = tui::presenter::UiOutput::stdout();
     let guard = tui::presenter::TerminalGuard::new(&output).unwrap();
-    let input = tui::key_input::Session::start(false, None, Duration::from_millis(10)).unwrap();
+    let input = tui::key_input::Session::start(true, None, Duration::from_millis(10)).unwrap();
+    // Worker result channels capture this owner during bootstrap. A disabled
+    // listener leaves test builds with only their withheld signal fallback.
+    crate::wake::NotificationContext::capture().publish(crate::wake::WORKER_RESULTS);
+    assert_ne!(
+        key_input::pending_worker_bits() & crate::wake::WORKER_RESULTS,
+        0
+    );
     let mut initialized = tui::bootstrap::initialize(
         &source,
         &path,
@@ -4355,7 +4376,9 @@ fn guest_key_deadline_reaches_one_log_entry_and_its_original_statistics_root() {
         [
             Step::Frame("Alpha"),
             Step::Input(Duration::ZERO, key(KeyCode::F(5), KeyModifiers::NONE)),
-            Step::Frame("Command next-word-line: effects applied"),
+            Step::DoorbellFrame("Command next-word-line: effects applied"),
+            Step::Input(Duration::ZERO, key(KeyCode::F(8), KeyModifiers::NONE)),
+            Step::DoorbellFrame("Command native-next-word-line: effects applied"),
             Step::Input(Duration::ZERO, key(KeyCode::F(7), KeyModifiers::NONE)),
             Step::Frame("deadline"),
             Step::Input(Duration::ZERO, key(KeyCode::Down, KeyModifiers::NONE)),
@@ -4368,7 +4391,7 @@ fn guest_key_deadline_reaches_one_log_entry_and_its_original_statistics_root() {
     assert_eq!(log.matches("ext/spin:").count(), 1, "{log}");
     assert_eq!(
         initialized.runtime.extensions.as_ref().unwrap().adoptions,
-        1
+        2
     );
     let records = trace.records();
     let moved = records

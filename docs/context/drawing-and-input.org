@@ -3063,6 +3063,8 @@ transaction; its basename action is a no-op.
 The test-only loop harness installs a scoped scripted =Source= behind the
 existing decoder and a headless instance of the real input listener. Worker
 readiness and collection use the listener's =UiWake=; the production source
-and transports remain unchanged. A memory transport shares size and output
-state across clones. The successful frame transaction exposes its composed
+and transports remain unchanged. =DoorbellFrame= barriers allow nonblocking
+probes but require worker wakes for every blocking wait until the effect frame;
+they never feed a fallback timeout turn to the loop. A memory transport shares
+size and output state across clones. The successful frame transaction exposes its composed
 canvas to that transport only in test builds, after a successful flush.

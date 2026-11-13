@@ -548,8 +548,12 @@ document folds retain their existing eager canonical-publication behavior.
 The Rust command fixture and terminal registration remain test-only until
 C1115 connects manifests to the live registry. Build the fixture explicitly
 before tests with =crates/pere-ext/guests/command/build.sh=. The ignored
-=guest_command_terminal_driver= uses normal bootstrap, terminal input and the
-real loop. =scripts/extension_command_check.py= drives guest/native commands,
+=guest_command_terminal_driver= installs the real input listener before
+bootstrap so result channels capture its doorbell. Its startup assertion
+requires a published worker bit on that owner; the scripted loop also requires
+guest and registered-native effect frames without blocking timeout turns.
+The driver uses normal bootstrap, terminal input and the real loop.
+=scripts/extension_command_check.py= drives guest/native commands,
 ordered repeats and deadline faults at desktop and phone widths, reusing the
 frame-check parser. Its =--measure= latency and two-tick stop check require a
 quiet-host GO; ordinary execution checks completed frames and screenshots.
