@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1216
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Rust 1.100 follow-up review 2026-11-13 (user approved)
 :CREATED_BY: opus-5.5-medium
@@ -14,6 +14,10 @@
 - Card state TODO → STARTED [2026-11-13 Fri 22:55]
   Agent: opus-5.5-medium
   Session-ID: 8d6e1f0f-6101-4cbe-9e80-83155f6176c3
+- Card state STARTED → DONE [2026-11-14 Sat 14:13]
+  Note: 98da8c993 c7e1f1d9b
+  Agent: opus-5.5-medium
+  Session-ID: a7cf888b-3f50-4978-8b50-4cf325703049
 :END:
 #+title: C1216 — Move the workspace to the 2024 edition
 #+date: 2026-11-13
@@ -72,10 +76,15 @@ was read, and those kept or simplified are noted under the first task; each
 new =unsafe= around =set_var= has a SAFETY comment; a =scripts/bench_fast.py=
 instruction guard with output parity shows no change.
 
-* TODO Edition migration
+* DONE Edition migration
 :PROPERTIES:
 :ID: org:01a1d89e-199a-74e8-8773-498a2e219c88
 :ADDED: [2026-11-13 Fri 22:53]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-14 Sat 14:13] \\
+  Agent: opus-5.5-medium
+  Session-ID: a7cf888b-3f50-4978-8b50-4cf325703049
 :END:
 
 Run =cargo fix --edition= per crate, set =edition = "2024"=, and resolve what
@@ -130,10 +139,15 @@ The 2024 rustfmt style sorts imports in ASCII order, which moved
 =sync_channel= last in the disk log's import and in the matching allowlist
 string of the publication-channel scan test.
 
-* TODO Let chains
+* DONE Let chains
 :PROPERTIES:
 :ID: org:01a1d89f-938b-74d2-95d7-f7c84dd4a700
 :ADDED: [2026-11-13 Fri 22:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-14 Sat 14:13] \\
+  Agent: opus-5.5-medium
+  Session-ID: a7cf888b-3f50-4978-8b50-4cf325703049
 :END:
 
 Apply clippy's let-chain collapses (=collapsible_if=, =collapsible_match=)
