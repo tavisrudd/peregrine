@@ -2736,12 +2736,20 @@ CLI output keeps its existing layout.
 Configuration files use `conf-mode`: `.conf`, `.ini`, `.cfg`, `.properties`,
 `.desktop`, systemd unit files (`.service`, `.socket`, `.timer`, `.target`,
 `.mount`, `.automount`, `.network`, `.netdev`), and `.env`, `.editorconfig`,
-`.gitconfig`, `.gitmodules`, `.npmrc`, `.yarnrc` and files named `config`.
-Existing filename rules
+`.gitconfig`, `.gitmodules`, `.npmrc`, `.yarnrc`, files named `config`, and the
+other configuration names Emacs recognizes (`Pipfile`, `.flake8`, `.hgrc`,
+`.mailmap`, `.Xresources`). Existing filename rules
 choose specialized grammars, including INI, nginx, Git and environment files.
 Unrecognized configuration filenames use conservative generic configuration
 highlighting for comments and quoted values. Source buffers, previews and directory
 content excerpts share these rules; highlighting preserves the file's exact text.
+
+File names follow the stock Emacs rules for the modes peregrine has: shell
+startup files such as `.bashrc`, `.zshrc` and `.profile` and `PKGBUILD` open
+in the shell mode, `go.work` with the Go module files, `Containerfile` as a
+Dockerfile, `.mk` and `.am` as makefiles, `.emacs` as Emacs Lisp, and
+`SConstruct` as Python. A shebang naming any common shell, `make` or
+`emacs --script` picks the matching mode.
 
 Automatic mode selection reads the already loaded text, with no extra file probe.
 Explicit mode choices and provider MIME types take precedence. For ordinary files,

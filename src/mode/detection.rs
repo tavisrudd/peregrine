@@ -136,8 +136,12 @@ fn interpreter(command: &str) -> Option<&'static MajorMode> {
         Some(&super::PYTHON_MODE)
     } else {
         match name {
-            "sh" | "bash" | "dash" | "ksh" | "zsh" => Some(&super::BASH_MODE),
-            "node" | "nodejs" => Some(&super::JS_MODE),
+            "sh" | "sh5" | "bash" | "bash2" | "rbash" | "dash" | "ash" | "csh" | "jsh" | "ksh"
+            | "wsh" | "zsh" | "mksh" | "dtksh" | "pdksh" | "wksh" | "es" | "tcsh" | "itcsh"
+            | "oash" | "rc" | "rpm" => Some(&super::BASH_MODE),
+            "node" | "nodejs" | "gjs" | "rhino" => Some(&super::JS_MODE),
+            "make" => Some(&super::MAKEFILE_MODE),
+            "emacs" => Some(&super::EMACS_LISP_MODE),
             "nu" => Some(&super::NUSHELL_MODE),
             _ => None,
         }

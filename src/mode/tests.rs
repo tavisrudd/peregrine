@@ -42,6 +42,46 @@ fn configuration_names_share_format_detection_and_only_fallback_to_conf() {
 }
 
 #[test]
+fn emacs_file_names_and_extensions_select_their_modes() {
+    for (name, expected) in [
+        ("go.work", &GO_MODULE_MODE),
+        ("Containerfile", &DOCKERFILE_MODE),
+        ("SConstruct", &PYTHON_MODE),
+        ("stubs.pyi", &PYTHON_MODE),
+        ("home/.bashrc", &BASH_MODE),
+        (".zshrc", &BASH_MODE),
+        (".profile", &BASH_MODE),
+        ("PKGBUILD", &BASH_MODE),
+        ("prompt.zsh", &BASH_MODE),
+        ("login.csh", &BASH_MODE),
+        (".emacs", &EMACS_LISP_MODE),
+        ("state.eld", &EMACS_LISP_MODE),
+        ("rules.mk", &MAKEFILE_MODE),
+        ("Makefile.am", &MAKEFILE_MODE),
+        ("Pipfile", &CONF_MODE),
+        (".flake8", &CONF_MODE),
+        (".hgrc", &CONF_MODE),
+        (".mailmap", &CONF_MODE),
+        (".Xresources", &CONF_MODE),
+        ("note.letter", &TEXT_MODE),
+        ("paper.ltx", &LATEX_MODE),
+        ("refs.bbl", &LATEX_MODE),
+        ("widget.hh", &CPP_MODE),
+        ("widget.hxx", &CPP_MODE),
+        ("widget.c++", &CPP_MODE),
+        ("glue.xs", &C_MODE),
+        ("theme.scss", &CSS_MODE),
+        ("page.xhtml", &HTML_MODE),
+        ("scan.tiff", &IMAGE_MODE),
+        ("favicon.ico", &IMAGE_MODE),
+        ("app.jar", &ARCHIVE_MODE),
+        ("pkg.deb", &ARCHIVE_MODE),
+    ] {
+        assert_eq!(mode_for(Path::new(name)), expected, "{name}");
+    }
+}
+
+#[test]
 fn directory_mode_has_entries_without_org_action_capabilities() {
     assert!(DIRECTORY_MODE.entries().is_some());
     assert!(DIRECTORY_MODE.document().is_some());

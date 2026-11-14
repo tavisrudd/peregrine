@@ -197,3 +197,24 @@ fn license_extensions_retain_text_capabilities() {
     );
     assert!(super::super::TEXT_MODE.comment_links().is_some());
 }
+
+#[test]
+fn emacs_interpreters_select_their_modes() {
+    for (text, expected) in [
+        ("#!/bin/csh -f\n", &super::super::BASH_MODE),
+        ("#!/usr/bin/env tcsh\n", &super::super::BASH_MODE),
+        ("#!/bin/mksh\n", &super::super::BASH_MODE),
+        ("#!/usr/bin/make -f\n", &super::super::MAKEFILE_MODE),
+        (
+            "#!/usr/bin/env -S emacs --script\n",
+            &super::super::EMACS_LISP_MODE,
+        ),
+        ("#!/usr/bin/gjs\n", &super::super::JS_MODE),
+    ] {
+        assert_eq!(
+            mode_for_content(Path::new("script"), text),
+            expected,
+            "{text}"
+        );
+    }
+}

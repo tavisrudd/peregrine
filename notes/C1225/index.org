@@ -103,10 +103,15 @@ expected mode in the modeline.
 
 Add the =Pattern::Name("config")= rule and extend the test. One commit.
 
-* TODO Emacs name, extension and interpreter rules
+* DONE Emacs name, extension and interpreter rules
 :PROPERTIES:
 :ID: org:01a1dbfa-f620-7212-b33b-58f85520075c
 :ADDED: [2026-11-14 Sat 14:33]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-14 Sat 14:37] \\
+  Agent: opus-5.5-medium
+  Session-ID: a7cf888b-3f50-4978-8b50-4cf325703049
 :END:
 Add the missing exact-name, extension and shebang-interpreter entries listed
 under Context. One commit.
