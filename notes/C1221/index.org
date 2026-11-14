@@ -1,0 +1,66 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1221
+:LANE:     peregrine
+:TODO_STATE: WAITING
+:MODE:     CONTRACT
+:ORIGIN:   Rust 1.100 follow-up review 2026-11-13 (user approved)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 8d6e1f0f-6101-4cbe-9e80-83155f6176c3
+:ID: org:01a1d89e-1af7-7526-a9c1-a052cba9e1d9
+:ADDED: [2026-11-13 Fri 22:53]
+:END:
+:LOGBOOK:
+- Card state TODO → WAITING [2026-11-13 Fri 22:55]
+  Note: Needs rustc 1.99/1.100 in the Nix build; follows C1215's compiler decision
+  Agent: opus-5.5-medium
+  Session-ID: 8d6e1f0f-6101-4cbe-9e80-83155f6176c3
+:END:
+#+title: C1221 — Adopt Rust 1.99 and 1.100 small std APIs
+#+date: 2026-11-13
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1d89e-1af7-7526-a9c1-a05110d41518
+:ADDED: [2026-11-13 Fri 22:53]
+:END:
+
+Global; no UI change. Blocked on the compiler decision in
+[[file:../C1215/index.org][C1215]]: these APIs need Rust 1.99 or 1.100,
+and the Nix build that =make deploy= installs uses rustc 1.98.1.
+
+Small simplifications that become available then:
+- =LocalKey<Cell<T>>::update= (1.99) replaces the thread-local counter idiom
+  =X.with(|c| c.set(c.get() + 1))= (a handful of sites, including the test
+  allocation counter).
+- =str::trim_prefix= and =trim_suffix= (1.100) replace
+  =s.strip_prefix(p).unwrap_or(s)= (several dozen sites).
+- =Box::map=, =Rc::map=, =Arc::map=, =Vec::from_fn= and =bool::toggle=
+  (1.100) where they shorten existing code.
+- The never type =!= (1.100) can replace =std::convert::Infallible= in the
+  few places that name it.
+
+Target: each idiom uses the std API, with the workspace =rust-version= at
+1.100.
+
+Origin: review of what Rust 1.100 lets the code base simplify, 2026-11-13.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1d89e-1af7-7526-a9c1-a0509fda4639
+:ADDED: [2026-11-13 Fri 22:53]
+:END:
+
+Allowed paths: any source file holding one of the idioms.
+
+Gate: fmt, clippy, the full workspace tests; starts only after C1215's
+compiler decision lands on main.
+
+* TODO Small std API adoptions
+:PROPERTIES:
+:ID: org:01a1d89e-1af7-7526-a9c1-a04f5b03145d
+:ADDED: [2026-11-13 Fri 22:53]
+:END:
+
+Convert each idiom listed in Context. One commit per API family.

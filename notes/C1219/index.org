@@ -1,0 +1,73 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1219
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Rust 1.100 follow-up review 2026-11-13 (user approved)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 8d6e1f0f-6101-4cbe-9e80-83155f6176c3
+:ID: org:01a1d89e-1a6e-7260-9405-c919d51496db
+:ADDED: [2026-11-13 Fri 22:53]
+:END:
+#+title: C1219 — Adopt assert_matches and map_or_default
+#+date: 2026-11-13
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1d89e-1a6e-7260-9405-c918f9707030
+:ADDED: [2026-11-13 Fri 22:53]
+:END:
+
+Global, mostly unit tests; no UI change.
+
+Tests use =assert!(matches!(value, Pattern))= in several hundred places. On
+failure it reports only that the expression was false, not the value, so a
+failing run has to be repeated with extra printing. =assert_matches!= and
+=debug_assert_matches!= (stable since Rust 1.96, at =std::assert_matches=)
+print the value with =Debug=.
+
+Separately, production code has around a hundred
+=.map_or(<default>, f)= calls whose default is the type's =Default= value
+(=0=, =false=, an empty =String= or =Vec=) and a few
+=.map(f).unwrap_or_default()= chains. =Option::map_or_default= and
+=Result::map_or_default= (stable since 1.98) say this directly.
+
+Target: tests use =assert_matches!= wherever the matched type implements
+=Debug= (others stay as they are); the exact-default =map_or= forms use
+=map_or_default=; the workspace =rust-version= rises to 1.98, which the Nix
+build's rustc 1.98.1 meets.
+
+Origin: review of what Rust 1.100 lets the code base simplify, 2026-11-13.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1d89e-1a6e-7260-9405-c91791cdee31
+:ADDED: [2026-11-13 Fri 22:53]
+:END:
+
+Allowed paths: test files for the first task; any source file for the
+second; =Cargo.toml= =rust-version= and its comment.
+
+Gate: fmt, clippy, the full workspace tests. Mechanical change only: no
+assertion's meaning changes, and a =map_or= stays when its default is not
+exactly =Default::default()=.
+
+* TODO assert_matches in tests
+:PROPERTIES:
+:ID: org:01a1d89e-1a6e-7260-9405-c9168e16207e
+:ADDED: [2026-11-13 Fri 22:53]
+:END:
+
+Convert =assert!(matches!(...))= (and its negation, where a clear form
+exists) to =assert_matches!=. One commit.
+
+* TODO map_or_default
+:PROPERTIES:
+:ID: org:01a1d89f-93c1-710c-95a9-6ee05a2fa68e
+:ADDED: [2026-11-13 Fri 22:54]
+:END:
+
+Convert exact-default =map_or= and =map(...).unwrap_or_default()= calls.
+One commit.

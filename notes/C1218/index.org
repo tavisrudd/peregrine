@@ -1,0 +1,65 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1218
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Rust 1.100 follow-up review 2026-11-13 (user approved)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 8d6e1f0f-6101-4cbe-9e80-83155f6176c3
+:ID: org:01a1d89e-1a26-757c-b023-9af70e6dcff7
+:ADDED: [2026-11-13 Fri 22:53]
+:END:
+#+title: C1218 — Checked substring offsets with substr_range
+#+date: 2026-11-13
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1d89e-1a26-757c-b023-9af6feb78f12
+:ADDED: [2026-11-13 Fri 22:53]
+:END:
+
+Global, mostly the Org and Markdown renderer (paragraphs, tables, code
+blocks, the fused writer), document structure, the Org scanner, file links,
+target selection, the mark picker and bootstrap, plus a few tests; no UI
+change.
+
+About 28 places compute where a sub-slice starts inside its parent with
+=sub.as_ptr() as usize - whole.as_ptr() as usize=, for example in
+[[file-rev:69245c1d:src/render/table.rs][table.rs]], [[file-rev:69245c1d:src/org_scan.rs][org_scan.rs]] and
+[[file-rev:69245c1d:src/document/structure.rs][structure.rs]]. That is right only while =sub= borrows from
+=whole=. If a refactor passes a string built or trimmed from somewhere else,
+the result is a wrong offset or a =usize= underflow (a panic in debug, a
+wrapped value in release) with nothing naming the cause.
+
+Rust 1.98 stabilizes =str::substr_range= and =[T]::subslice_range=: the same
+constant-time pointer comparison, returning =Option<Range<usize>>= that is
+=None= when =sub= is not inside =whole=. Target: every site uses them, with
+an =expect= naming the borrow it relies on (or real handling where =None=
+can occur), and the workspace =rust-version= rises to 1.98, which the Nix
+build's rustc 1.98.1 meets.
+
+Origin: review of what Rust 1.100 lets the code base simplify, 2026-11-13.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1d89e-1a26-757c-b023-9af5f6384105
+:ADDED: [2026-11-13 Fri 22:53]
+:END:
+
+Allowed paths: the files holding the pointer-offset sites; =Cargo.toml=
+=rust-version= and its comment.
+
+Gate: fmt, clippy, the full workspace tests; renderer output unchanged
+(=--print= output parity) and a =scripts/bench_fast.py= instruction guard
+with no regression, since several sites run per row.
+
+* TODO Checked offsets
+:PROPERTIES:
+:ID: org:01a1d89e-1a26-757c-b023-9af4f3262f8c
+:ADDED: [2026-11-13 Fri 22:53]
+:END:
+
+Replace each pointer-difference offset with =substr_range= or
+=subslice_range=. One commit.

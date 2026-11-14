@@ -1,0 +1,95 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1216
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   Rust 1.100 follow-up review 2026-11-13 (user approved)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 8d6e1f0f-6101-4cbe-9e80-83155f6176c3
+:ID: org:01a1d89e-199a-74e8-8773-498d749ff390
+:ADDED: [2026-11-13 Fri 22:53]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-13 Fri 22:55]
+  Agent: opus-5.5-medium
+  Session-ID: 8d6e1f0f-6101-4cbe-9e80-83155f6176c3
+:END:
+#+title: C1216 — Move the workspace to the 2024 edition
+#+date: 2026-11-13
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1d89e-199a-74e8-8773-498c911f4676
+:ADDED: [2026-11-13 Fri 22:53]
+:END:
+
+Global: every crate in the repository, no UI screen.
+
+Today every manifest says =edition = "2021"=: the root crate, =pere-render=,
+=pere-text=, =pere-input=, =pere-ext=, the two WebAssembly guests under
+=crates/pere-ext/guests/= and the two browser-demo probes. Edition 2021 has
+no =if let ... && let ...= chains, so [[file-rev:69245c1d:AGENTS.md][AGENTS.md]] forbids them and the
+code base carries many nested =if let= pyramids that a chain would flatten.
+
+The 2024 edition (stable since Rust 1.85; let chains since 1.88) is
+available both to the pinned 1.100 toolchain and to the Nix build's rustc
+1.98.1, so it can land on main now. Besides let chains it tightens unsafe
+code: =extern= blocks must be written =unsafe extern=, an unsafe operation
+inside an =unsafe fn= needs its own =unsafe= block, and =std::env::set_var=
+and =remove_var= become unsafe (a handful of test call sites). It also moves
+when temporaries drop: a temporary in an =if let= scrutinee now drops before
+the =else= branch, and temporaries in a block's tail expression drop before
+the block's locals. A lock guard or other guard created in such a position
+can therefore drop earlier than today. Other changes: =gen= is reserved,
+return-position =impl Trait= captures all lifetimes in scope, and never-type
+fallback changes.
+
+Target: every crate on edition 2024, clippy clean under the 2024 lints (its
+=collapsible_if= now suggests let chains), and the agent rules updated to
+allow let chains. =cargo fix --edition= performs the mechanical migration,
+including rewrites that keep the old drop order where it might matter;
+=cargo clippy --fix= applies the collapses.
+
+Origin: review of what Rust 1.100 lets the code base simplify, 2026-11-13.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1d89e-199a-74e8-8773-498b602f23c0
+:ADDED: [2026-11-13 Fri 22:53]
+:END:
+
+Allowed paths: every =Cargo.toml= edition line (not =vendor/=); any Rust
+source the migration or clippy touches; the let-chain rule line in
+=AGENTS.md=, =scripts/supervisor/PROTOCOL.md= and
+=scripts/supervisor/REVIEW.md=.
+
+Gate: fmt, clippy with =-D warnings= and the full workspace tests pass; the
+two guests and two probes still compile for their targets; every drop-order
+rewrite that =cargo fix= proposed (=if_let_rescope=, =tail_expr_drop_order=)
+was read, and those kept or simplified are noted under the first task; each
+new =unsafe= around =set_var= has a SAFETY comment; a =scripts/bench_fast.py=
+instruction guard with output parity shows no change.
+
+* TODO Edition migration
+:PROPERTIES:
+:ID: org:01a1d89e-199a-74e8-8773-498a2e219c88
+:ADDED: [2026-11-13 Fri 22:53]
+:END:
+
+Run =cargo fix --edition= per crate, set =edition = "2024"=, and resolve what
+it leaves. Read each drop-order rewrite: keep the =match= form where a guard
+or lock must outlive the branch, and return to plain =if let= where the
+earlier drop is harmless or better. Note the non-obvious cases here.
+One commit.
+
+* TODO Let chains
+:PROPERTIES:
+:ID: org:01a1d89f-938b-74d2-95d7-f7c84dd4a700
+:ADDED: [2026-11-13 Fri 22:54]
+:END:
+
+Apply clippy's let-chain collapses (=collapsible_if=, =collapsible_match=)
+and replace the edition 2021 rule in the agent guide and the supervisor
+protocol and review docs with one that allows let chains. One commit.

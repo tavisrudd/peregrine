@@ -1,0 +1,84 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1217
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   Rust 1.100 follow-up review 2026-11-13 (user approved)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 8d6e1f0f-6101-4cbe-9e80-83155f6176c3
+:ID: org:01a1d89e-19df-7676-86df-f4ce602ff8f2
+:ADDED: [2026-11-13 Fri 22:53]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-13 Fri 22:55]
+  Agent: opus-5.5-medium
+  Session-ID: 8d6e1f0f-6101-4cbe-9e80-83155f6176c3
+:END:
+#+title: C1217 — Raw-borrow syntax and new lint findings
+#+date: 2026-11-13
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1d89e-19df-7676-86df-f4cdcb6e0f6f
+:ADDED: [2026-11-13 Fri 22:53]
+:END:
+
+Global: unsafe code in the input ring, the code-page prefetch and several
+tests, plus two unused items; no UI screen.
+
+Rust 1.99 adds an allow-by-default lint, =raw_borrows_via_references=. It
+flags =&x as *const T= and =&mut x as *mut T=, where the code makes a
+reference only to cast it to a raw pointer at once. The reference still
+asserts Rust's aliasing and validity rules for that moment, which the unsafe
+code does not intend; =&raw const x= and =&raw mut x= (stable since 1.82)
+make the raw pointer directly. Run over the workspace, the lint fires in the
+input ring's record header copy in [[file-rev:69245c1d:src/tui/input_ring.rs][input_ring.rs]], in the
+=dl_iterate_phdr= call in [[file-rev:69245c1d:src/tui/bootstrap/code_pages.rs][code_pages.rs]], and in
+tests (code-page tests, frame-state tests, preview tests, the directory
+profile harness).
+
+Rust 1.97 adds an allow-by-default lint, =dead_code_pub_in_binary=, for
+unused =pub= items in a binary crate. With both lints on, clippy also
+reported an unused trait in [[file-rev:69245c1d:crates/pere-ext/src/compile.rs][compile.rs]] and unused
+associated constants in [[file-rev:69245c1d:crates/pere-render/src/cell.rs][cell.rs]].
+
+Target: every hit uses =&raw=; =raw_borrows_via_references= is enabled as a
+warning in each workspace manifest's =[lints.rust]= so clippy's
+=-D warnings= keeps new hits out; the unused items are deleted (or kept with
+the reason noted); =dead_code_pub_in_binary= is enabled too if the root
+crate is clean under it. The Nix build's rustc 1.98.1 only warns on lint
+names it does not know, and its build does not deny warnings.
+
+Origin: review of what Rust 1.100 lets the code base simplify, 2026-11-13.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1d89e-19df-7676-86df-f4cc48421d39
+:ADDED: [2026-11-13 Fri 22:53]
+:END:
+
+Allowed paths: the files holding the lint hits and the unused items, and the
+workspace manifests' =[lints.rust]= tables.
+
+Gate: clippy clean with the lints enabled; fmt; tests of the touched
+modules, including the input ring and code-page tests.
+
+* TODO Raw borrows
+:PROPERTIES:
+:ID: org:01a1d89e-19df-7676-86df-f4cb9d337c31
+:ADDED: [2026-11-13 Fri 22:53]
+:END:
+
+Rewrite every =raw_borrows_via_references= hit with =&raw const= or
+=&raw mut= and enable the lint. One commit.
+
+* TODO Unused items
+:PROPERTIES:
+:ID: org:01a1d89f-93a1-7204-8061-bcd1e8f05e9a
+:ADDED: [2026-11-13 Fri 22:54]
+:END:
+
+Delete the unused trait and constants, or record why one stays, and enable
+=dead_code_pub_in_binary= if the root crate is clean under it. One commit.

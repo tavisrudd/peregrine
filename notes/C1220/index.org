@@ -1,0 +1,63 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1220
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Rust 1.100 follow-up review 2026-11-13 (user approved)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 8d6e1f0f-6101-4cbe-9e80-83155f6176c3
+:ID: org:01a1d89e-1ab3-75b4-8034-2a21486fe8ab
+:ADDED: [2026-11-13 Fri 22:53]
+:END:
+#+title: C1220 — Format escape-code numbers with format_into
+#+date: 2026-11-13
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1d89e-1ab3-75b4-8034-2a205f7627ba
+:ADDED: [2026-11-13 Fri 22:53]
+:END:
+
+Global draw path: the canvas and presenter that write terminal escape codes
+for every frame.
+
+=push_decimal= in [[file-rev:69245c1d:src/tui/canvas.rs][canvas.rs]] writes a =u32= in decimal by
+recursion, one digit per call. It formats the numbers in colour and cursor
+escape codes, so it runs many times per drawn frame. The presenter also
+formats its scroll-region escape with =write!=.
+
+Rust 1.98 stabilizes =fmt::NumBuffer= and the integer =format_into= method:
+std's table-driven decimal formatter, writing into a stack buffer with no
+=fmt= dispatch. Target: =push_decimal= keeps its signature as the single
+entry point and uses =format_into= inside; the presenter's =write!= uses it
+too if it runs per frame. Adopt it if the comparison shows no regression:
+less custom code is the gain, and a measured speed-up is a bonus. Revert it
+if it costs instructions. The workspace =rust-version= rises to 1.98, which
+the Nix build's rustc 1.98.1 meets.
+
+Origin: review of what Rust 1.100 lets the code base simplify, 2026-11-13.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1d89e-1ab3-75b4-8034-2a1f0e95cc9f
+:ADDED: [2026-11-13 Fri 22:53]
+:END:
+
+Allowed paths: =src/tui/canvas.rs=, =src/tui/presenter.rs=, their tests,
+=Cargo.toml= =rust-version=.
+
+Gate: a full retained release comparison through =scripts/retain-bin.sh=
+and =scripts/bench_ab.py= with an A/A null, output parity and the
+=source_scroll_harness=, per =docs/context/measurement.org=; the allocation
+regressions still pass; the result is recorded under the task.
+
+* TODO Std integer formatting
+:PROPERTIES:
+:ID: org:01a1d89e-1ab3-75b4-8034-2a1e96562085
+:ADDED: [2026-11-13 Fri 22:53]
+:END:
+
+Switch =push_decimal= to =format_into=, measure, and keep or revert on the
+numbers. One commit.

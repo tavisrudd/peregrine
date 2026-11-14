@@ -64,6 +64,15 @@ C1105.
 - [[file:../C1114/index.org][C1114]] — Extension startup guard and default-on decision.
 - [[file:../C1201/index.org][C1201]] — Registered minor modes and contexts with a per-window active set (after C1200).
 
+The user approved the Rust 1.100 simplification follow-ups (2026-11-13), run
+in Opus sub-agents. The 2024 edition move (C1216) touches every file, so
+these start from main once it lands. C1221 waits on C1215's compiler
+decision.
+
+- [[file:../C1218/index.org][C1218]] — Checked substring offsets with substr_range (after C1216).
+- [[file:../C1219/index.org][C1219]] — Adopt assert_matches and map_or_default (after C1216).
+- [[file:../C1220/index.org][C1220]] — Format escape-code numbers with format_into (after C1216).
+
 
 
 
