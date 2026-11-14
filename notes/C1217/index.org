@@ -82,3 +82,12 @@ Rewrite every =raw_borrows_via_references= hit with =&raw const= or
 
 Delete the unused trait and constants, or record why one stays, and enable
 =dead_code_pub_in_binary= if the root crate is clean under it. One commit.
+
+Both items stay. The lint reported them only in the =pere-ext= and
+=pere-render= library test targets: a test harness compiles the library as a
+binary, so public items that only other crates use look dead there. The
+=Compile= trait is =pere-ext='s compile interface, used by =src/ext.rs= and
+its tests; the =Face= attribute constants are used by the viewer's painters
+and tests. The root crate, binary and tests included, is clean, so only its
+=[lints.rust]= table warns on =dead_code_pub_in_binary=; the library crates
+leave it off.
