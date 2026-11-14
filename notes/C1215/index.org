@@ -1,0 +1,118 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1215
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-11-13: research Rust 1.100 alloc/drop features to simplify unsafe code
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 8d6e1f0f-6101-4cbe-9e80-83155f6176c3
+:ID: org:01a1d893-73cf-731a-8e18-0fdbdc8cada5
+:ADDED: [2026-11-13 Fri 22:41]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-13 Fri 22:42]
+  Agent: opus-5.5-medium
+  Session-ID: 8d6e1f0f-6101-4cbe-9e80-83155f6176c3
+:END:
+#+title: C1215 — Replace hand-written drop guards with std DropGuard
+#+date: 2026-11-13
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1d893-73cf-731a-8e18-0fdaa66173c6
+:ADDED: [2026-11-13 Fri 22:41]
+:END:
+
+Global: background work, the terminal editor handoff and test helpers, no
+UI screen.
+
+Rust 1.100.0, which the repository now pins, stabilizes two allocation and
+drop features. =std::mem::DropGuard= wraps a value and runs a closure on it
+when the guard drops; =DropGuard::dismiss= returns the value without running
+the closure, and the guard derefs to the value. The =Allocator= trait
+(=allocator_api=) is now stable with =Global=, =System=, =AllocError= and the
+=Box::new_in=, =Box::from_raw_in=, =Vec::new_in= and =Vec::with_capacity_in=
+constructors. The installed toolchain's own documentation
+(=rustc --print sysroot=, =share/doc/rust/html/std=) is the source: each item
+says "Stable since Rust version 1.100.0".
+
+Today the code base has many small hand-written guard types: a unit or
+one-field struct plus an =impl Drop= that runs one action, used once in one
+function. Several carry an =armed=, =active= or =sent= flag that the normal
+path clears so that the drop does nothing. The one guard that matters for
+unsafe code is the SIGTTOU mask guard =SignalMask= in
+[[file-rev:a8df0369:src/worker/terminal_session.rs][terminal_session.rs]]:
+it repeats the same unsafe =pthread_sigmask= restore call in =restore= and in
+=Drop=, behind an =active= flag. That duplication is how such guards rot: a
+fix to one path misses the other.
+
+Target: each single-use guard becomes a =DropGuard= with the action inline,
+and each armed flag becomes =DropGuard::dismiss=. =SignalMask= keeps exactly
+one unsafe restore call, shared by the normal path (which reports its error)
+and the unwind path (which ignores it).
+
+The =Allocator= API offers nothing here. All three of our allocators must see
+every allocation in the process, so they stay =#[global_allocator]=
+implementations of =GlobalAlloc=:
+- the test counting allocator in
+  [[file-rev:a8df0369:src/alloc_count.rs][alloc_count.rs]] counts allocations
+  made inside std and third-party crates, which never take an allocator
+  parameter;
+- the browser probe counter in
+  [[file-rev:a8df0369:browser-demo/probe/src/allocations.rs][allocations.rs]]
+  counts the same way;
+- the outline guest's keep allocator in
+  [[file-rev:a8df0369:crates/pere-ext/guests/outline/src/alloc.rs][alloc.rs]]
+  skips freeing the two returned list buffers, which wit-bindgen's generated
+  post-return code frees through the global allocator; wit-bindgen's =Vec=
+  types do not carry an allocator parameter.
+The remaining unsafe blocks are system calls, the lock-free input ring and
+foreign callbacks, which neither feature changes.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1d893-73cf-731a-8e18-0fd9a8d58f50
+:ADDED: [2026-11-13 Fri 22:41]
+:END:
+
+Allowed paths: the files that hold the converted guards and their tests;
+=docs/context/background-work.org= if a line in it names a removed guard.
+
+In scope: guards that are built once in one function and run one action.
+Out of scope, kept as named types: guards returned from an API or carrying a
+=!Send= marker (=JobName=, =TaskContext=, =CommandGuard=,
+=SuppressionGuard=, =NotificationScope=); types that own an operating-system
+resource and have other methods (=UiWake=, =SignalPipe=, =FatalSignals=, the
+test =mmap= owners); =ColourFallback=, whose flag is set from inside a borrowed
+closure, where a =Cell= would add more than the guard removes.
+
+Gate: behaviour unchanged; the existing tests for each touched area pass;
+fmt and clippy clean; a fast-build instruction guard through
+=scripts/bench_fast.py= shows no change for the worker paths.
+
+* TODO SIGTTOU mask guard
+:PROPERTIES:
+:ID: org:01a1d893-73ce-76a4-bd67-ac21d51abca6
+:ADDED: [2026-11-13 Fri 22:41]
+:END:
+
+Replace =SignalMask= with a =DropGuard= around the saved =sigset_t= and one
+=set_mask= helper that holds the only unsafe restore call.
+
+* TODO Single-use guards
+:PROPERTIES:
+:ID: org:01a1d894-26eb-7048-8094-f1ad1f0698fb
+:ADDED: [2026-11-13 Fri 22:42]
+:END:
+
+Convert, each with its comment kept on the guard:
+- =RetirementDrain= in the entry view (armed flag becomes =dismiss=);
+- =ClearOnPanic=, =StopReaders= and =ResultEnd= in the worker;
+- =RingOnDrop= in the UI channel;
+- =CancelOnDrop= in the interaction dump;
+- =Reset= in the search pattern occurrence counter;
+- test guards =BatchOverride=, =Cleanup=, =KillOnDrop= and =GateGuard=.
+Skip any whose conversion reads worse than the struct, with the reason noted
+here.
