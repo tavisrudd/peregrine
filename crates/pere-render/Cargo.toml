@@ -11,3 +11,6 @@ description = "Pure retained-cell and overlay primitives for peregrine"
 [[bench]]
 name = "paint"
 harness = false
+
+[lints.rust]
+raw_borrows_via_references = "warn"

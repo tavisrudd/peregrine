@@ -33,3 +33,6 @@ pere-text = { path = "../pere-text" }
 
 [dev-dependencies]
 tempfile = "3.27"
+
+[lints.rust]
+raw_borrows_via_references = "warn"

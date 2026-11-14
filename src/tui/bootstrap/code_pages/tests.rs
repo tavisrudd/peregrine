@@ -56,7 +56,7 @@ fn main_mapping_contains_our_code_and_never_contains_writable_data() {
     let function = executable_ranges as *const () as usize;
     assert!(ranges.iter().any(|range| range.contains(&function)));
     let heap = Box::new(0u8);
-    let address = &*heap as *const u8 as usize;
+    let address = &raw const *heap as usize;
     assert!(ranges.iter().all(|range| !range.contains(&address)));
 }
 
@@ -112,7 +112,7 @@ fn null_program_headers_are_rejected() {
         invalid: false,
     };
     // SAFETY: both pointers remain valid for the synchronous callback.
-    let result = unsafe { collect(&mut info, 0, (&mut walk as *mut MappingWalk).cast()) };
+    let result = unsafe { collect(&mut info, 0, (&raw mut walk).cast()) };
     assert_eq!(result, 1);
     assert!(walk.found && walk.invalid && walk.ranges.is_empty());
 }

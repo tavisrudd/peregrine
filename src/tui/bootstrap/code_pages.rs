@@ -146,7 +146,7 @@ fn executable_ranges() -> io::Result<Vec<Range<usize>>> {
     // SAFETY: collect only borrows walk during this synchronous call, copies
     // ranges from the loader and returns. Population happens after the loader
     // lock has been released, never inside its callback.
-    unsafe { libc::dl_iterate_phdr(Some(collect), (&mut walk as *mut MappingWalk).cast()) };
+    unsafe { libc::dl_iterate_phdr(Some(collect), (&raw mut walk).cast()) };
     if !walk.found || walk.invalid || walk.ranges.is_empty() {
         return Err(io::Error::other(
             "main executable has no readable text mapping",

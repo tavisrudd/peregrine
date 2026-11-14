@@ -8533,9 +8533,9 @@ fn echo_phases_transition_independently_and_reuse_position_label() {
 fn borrowed_session_data_uses_live_owners_without_allocating() {
     let fixture = Fixture::new("borrowed-session-data");
     let mut runtime = session(&fixture, 100);
-    let log = &runtime.messages as *const _;
-    let keymap = &runtime.frame.input.keymap as *const _;
-    let defaults = &runtime.navigation_defaults as *const _;
+    let log = &raw const runtime.messages;
+    let keymap = &raw const runtime.frame.input.keymap;
+    let defaults = &raw const runtime.navigation_defaults;
     let mode = runtime.navigation.major_mode();
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..100 {

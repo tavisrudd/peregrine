@@ -113,7 +113,7 @@ impl Storage {
         // Record is exactly 32 initialized bytes, with no padding.
         unsafe {
             std::ptr::copy_nonoverlapping(
-                (&record as *const Record).cast::<u8>(),
+                (&raw const record).cast::<u8>(),
                 self.pointer().add(index),
                 HEADER,
             );

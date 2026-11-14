@@ -11,6 +11,7 @@ name = "pere"
 path = "src/main.rs"
 
 [lints.rust]
+raw_borrows_via_references = "warn"
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_vendor, values("wasmer"))'] }
 
 [workspace]

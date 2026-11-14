@@ -1793,12 +1793,8 @@ fn resizing_refits_the_same_provider_without_reloading() {
         .buffer
         .payload()
     {
-        super::super::navigation::Buffer::Document(document) => {
-            (&**document as *const super::super::navigation::DocumentBuffer) as usize
-        }
-        super::super::navigation::Buffer::Source(source) => {
-            (&**source as *const super::super::SourceView) as usize
-        }
+        super::super::navigation::Buffer::Document(document) => (&raw const **document) as usize,
+        super::super::navigation::Buffer::Source(source) => (&raw const **source) as usize,
     };
     let before = address(&preview);
     preview.resize(32, 10);

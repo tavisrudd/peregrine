@@ -7,3 +7,6 @@ publish = false
 description = "Pure text sanitation and ANSI escape utilities for peregrine"
 
 [dependencies]
+
+[lints.rust]
+raw_borrows_via_references = "warn"

@@ -65,16 +65,7 @@ fn thread_counter(config: u64) -> Option<OwnedFd> {
     };
     // SAFETY: `attr` is a valid version-zero attribute; pid 0 and cpu -1 name
     // the calling thread on any CPU; no group and no flags.
-    let fd = unsafe {
-        libc::syscall(
-            libc::SYS_perf_event_open,
-            &attr as *const PerfEventAttr,
-            0,
-            -1,
-            -1,
-            0,
-        )
-    };
+    let fd = unsafe { libc::syscall(libc::SYS_perf_event_open, &raw const attr, 0, -1, -1, 0) };
     // SAFETY: a nonnegative result is a new descriptor that only we own.
     (fd >= 0).then(|| unsafe { OwnedFd::from_raw_fd(fd as i32) })
 }
