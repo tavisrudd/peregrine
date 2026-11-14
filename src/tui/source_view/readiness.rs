@@ -26,10 +26,11 @@ impl ViewportReadiness {
     }
 
     pub(super) fn get(&self, key: Key, compute: impl FnOnce() -> bool) -> bool {
-        if let Some((generation, cached, ready)) = self.entry.get() {
-            if generation == self.generation && key == cached {
-                return ready;
-            }
+        if let Some((generation, cached, ready)) = self.entry.get()
+            && generation == self.generation
+            && key == cached
+        {
+            return ready;
         }
         #[cfg(test)]
         self.computations.set(self.computations.get() + 1);

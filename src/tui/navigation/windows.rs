@@ -48,10 +48,11 @@ impl AttachedWindow {
         if self.state.selected_id.is_some() {
             saved.path.clone_from(&self.state.current_path);
         }
-        if self.view.is_memory_only() && self.view.major_mode().generator().is_none() {
-            if let Some(runtime) = self.state.runtime {
-                saved.target = super::super::mark_ring::ReturnTarget::Retained(runtime.buffer);
-            }
+        if self.view.is_memory_only()
+            && self.view.major_mode().generator().is_none()
+            && let Some(runtime) = self.state.runtime
+        {
+            saved.target = super::super::mark_ring::ReturnTarget::Retained(runtime.buffer);
         }
         saved
     }
@@ -754,10 +755,11 @@ impl Navigation {
                 return true;
             }
         }
-        if kill && !shown {
-            if let Some(key) = key {
-                self.forget_killed_buffer(&key);
-            }
+        if kill
+            && !shown
+            && let Some(key) = key
+        {
+            self.forget_killed_buffer(&key);
         }
         if kill {
             let mut view = window.view;

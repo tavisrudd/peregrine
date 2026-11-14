@@ -2723,10 +2723,10 @@ impl Catalog {
         let accepted = || self.all_rules().filter(|(_, mode)| accepts(mode));
         let mut extensions: Vec<&str> = Vec::new();
         for (pattern, _) in accepted() {
-            if let Pattern::Extension(extension) = pattern {
-                if !extensions.contains(extension) {
-                    extensions.push(extension);
-                }
+            if let Pattern::Extension(extension) = pattern
+                && !extensions.contains(extension)
+            {
+                extensions.push(extension);
             }
         }
         // Rule text matches literally; only the `*` of `*.EXT` is a wildcard.

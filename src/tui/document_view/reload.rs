@@ -523,12 +523,12 @@ impl State {
         app.pointer_tree = None;
         if let Some(tree) = app.tree_cache.as_mut() {
             tree.state.shown = layout.companion.shown;
-            if let Some((offset, screen)) = layout.companion.selection {
-                if let Some(entry) = tree.offsets.iter().position(|found| *found == offset) {
-                    tree.cursor = entry;
-                    tree.top = entry.saturating_sub(screen);
-                    tree.state.previewed = (!layout.companion.accepting).then_some(entry);
-                }
+            if let Some((offset, screen)) = layout.companion.selection
+                && let Some(entry) = tree.offsets.iter().position(|found| *found == offset)
+            {
+                tree.cursor = entry;
+                tree.top = entry.saturating_sub(screen);
+                tree.state.previewed = (!layout.companion.accepting).then_some(entry);
             }
             tree.state.accepting = layout.companion.accepting;
             tree.state.hide_after_accept = layout.companion.hide_after_accept;

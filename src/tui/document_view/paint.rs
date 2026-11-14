@@ -281,18 +281,17 @@ impl App {
                             .occurrences
                             .selected()
                             .filter(|occurrence| occurrence.row == row)
-                    }) {
-                        if let Some(search) = self.search() {
-                            search_ui::patch_byte_spans(
-                                canvas,
-                                y,
-                                &search.occurrences.paint_spans
-                                    [occurrence.paint_start..occurrence.paint_end],
-                                0,
-                                None,
-                                true,
-                            );
-                        }
+                    }) && let Some(search) = self.search()
+                    {
+                        search_ui::patch_byte_spans(
+                            canvas,
+                            y,
+                            &search.occurrences.paint_spans
+                                [occurrence.paint_start..occurrence.paint_end],
+                            0,
+                            None,
+                            true,
+                        );
                     }
                     let pulse = self.link_flash.as_ref().filter(|_| pulsing);
                     let pulse_columns = pulse.and_then(|pulse| canvas.pulse_columns(&pulse.needle));
@@ -305,10 +304,10 @@ impl App {
                     if let (Some(pulse), Some(columns)) = (pulse, pulse_columns) {
                         super::super::pulse::paint(canvas, y, pulse, now, under, Some(columns));
                     }
-                    if self.viewport_preview.is_none() {
-                        if let Some(selection) = &inspection {
-                            selection.paint(self.view.row_actions(row), canvas, y);
-                        }
+                    if self.viewport_preview.is_none()
+                        && let Some(selection) = &inspection
+                    {
+                        selection.paint(self.view.row_actions(row), canvas, y);
                     }
                     if let Some((_, start, end)) =
                         hovered.filter(|(hover_row, _, _)| *hover_row == row)

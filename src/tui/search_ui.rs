@@ -507,13 +507,12 @@ impl SearchSession {
             } else {
                 row_range.start + index
             };
-            if let Some(producer) = rows.producer(row, false) {
-                if self
+            if let Some(producer) = rows.producer(row, false)
+                && self
                     .occurrences
                     .append_row(row, producer.displayed_text(), &matcher)
-                {
-                    self.candidate_work.push(row);
-                }
+            {
+                self.candidate_work.push(row);
             }
         }
         rows.check()?;
@@ -522,15 +521,14 @@ impl SearchSession {
         self.candidate_query.clone_from(&self.query);
         self.occurrences
             .select_from(anchor.0, anchor.1, self.direction < 0);
-        if let Some((row, start)) = previous {
-            if let Some(index) = self
+        if let Some((row, start)) = previous
+            && let Some(index) = self
                 .occurrences
                 .occurrences
                 .iter()
                 .position(|occurrence| occurrence.row == row && occurrence.start == start)
-            {
-                self.occurrences.select_physical(index);
-            }
+        {
+            self.occurrences.select_physical(index);
         }
         Ok(())
     }
@@ -1637,10 +1635,10 @@ fn query_cursor_columns(
         return Some((from, to));
     }
     for (byte, ch) in visible[..cursor_start].char_indices().rev() {
-        if let Some((from, to)) = canvas.byte_columns(byte, byte + ch.len_utf8()) {
-            if from < to {
-                return Some((from, to));
-            }
+        if let Some((from, to)) = canvas.byte_columns(byte, byte + ch.len_utf8())
+            && from < to
+        {
+            return Some((from, to));
         }
     }
     None
@@ -1719,10 +1717,10 @@ pub(super) fn patch_byte_span(
     end: usize,
     selected: bool,
 ) {
-    if let Some((from, to)) = canvas.byte_columns(start, end) {
-        if from < to {
-            canvas.patch(row, from, to, match_patch(selected));
-        }
+    if let Some((from, to)) = canvas.byte_columns(start, end)
+        && from < to
+    {
+        canvas.patch(row, from, to, match_patch(selected));
     }
 }
 

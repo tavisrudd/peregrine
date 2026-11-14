@@ -455,52 +455,51 @@ impl Runtime {
                     return Some(update);
                 }
             }
-            if backend.job.is_none() {
-                if let Some(change) = owner
+            if backend.job.is_none()
+                && let Some(change) = owner
                     .authority
                     .change()
                     .filter(|change| Some(*change) != backend.attempted)
-                {
-                    backend.attempted = Some(change);
-                    let authority = owner.authority.clone();
-                    let ticket = owner.context.request();
-                    let mode = self.0.mode;
-                    let path = self.0.path.clone();
-                    let catalog = owner.context.catalog().clone();
-                    backend.job = Some((
-                        ticket,
-                        crate::worker::WorkerJob::spawn_waking("Resource change", move |permit| {
-                            let resource = authority
-                                .read(permit, true)
-                                .map_err(|error| error.to_string())?;
-                            permit.check()?;
-                            let runtime = mode.create_runtime(&path, &catalog);
-                            let prepared = runtime.prepare(
-                                resource.text().map_err(|error| error.to_string())?,
-                                &resource,
-                                Escapes::Dropped,
-                            )?;
-                            let PreparedProjection {
-                                projection,
-                                diagnostics,
-                            } = prepared;
-                            let projection = Projection {
-                                appearance: projection.appearance,
-                                actions: projection.actions,
-                                text: std::borrow::Cow::Owned(projection.text.into_owned()),
-                                literals: projection.literals,
-                                origins: projection.origins,
-                            };
-                            let content = Content {
-                                resource,
-                                projection,
-                                diagnostics,
-                            };
-                            permit.check()?;
-                            Ok((Arc::new(content), runtime))
-                        }),
-                    ));
-                }
+            {
+                backend.attempted = Some(change);
+                let authority = owner.authority.clone();
+                let ticket = owner.context.request();
+                let mode = self.0.mode;
+                let path = self.0.path.clone();
+                let catalog = owner.context.catalog().clone();
+                backend.job = Some((
+                    ticket,
+                    crate::worker::WorkerJob::spawn_waking("Resource change", move |permit| {
+                        let resource = authority
+                            .read(permit, true)
+                            .map_err(|error| error.to_string())?;
+                        permit.check()?;
+                        let runtime = mode.create_runtime(&path, &catalog);
+                        let prepared = runtime.prepare(
+                            resource.text().map_err(|error| error.to_string())?,
+                            &resource,
+                            Escapes::Dropped,
+                        )?;
+                        let PreparedProjection {
+                            projection,
+                            diagnostics,
+                        } = prepared;
+                        let projection = Projection {
+                            appearance: projection.appearance,
+                            actions: projection.actions,
+                            text: std::borrow::Cow::Owned(projection.text.into_owned()),
+                            literals: projection.literals,
+                            origins: projection.origins,
+                        };
+                        let content = Content {
+                            resource,
+                            projection,
+                            diagnostics,
+                        };
+                        permit.check()?;
+                        Ok((Arc::new(content), runtime))
+                    }),
+                ));
             }
         }
         let provider = self.0.provider.as_ref()?;
@@ -579,10 +578,10 @@ impl Runtime {
             .flatten()
     }
     pub(crate) fn activate(&self) {
-        if !self.0.active.swap(true, Ordering::AcqRel) {
-            if let Some(provider) = &self.0.provider {
-                provider.resume();
-            }
+        if !self.0.active.swap(true, Ordering::AcqRel)
+            && let Some(provider) = &self.0.provider
+        {
+            provider.resume();
         }
     }
     pub(crate) fn same(&self, other: &Self) -> bool {
@@ -628,10 +627,9 @@ impl Update {
                 .fetch_max(self.generation.request, Ordering::AcqRel);
             if previous < self.generation.request
                 && Arc::ptr_eq(&self.context.0, &self.runtime.0.context.0)
+                && let Some(provider) = &self.runtime.0.provider
             {
-                if let Some(provider) = &self.runtime.0.provider {
-                    provider.acknowledge(self.generation);
-                }
+                provider.acknowledge(self.generation);
             }
         }
     }

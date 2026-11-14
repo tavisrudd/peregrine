@@ -484,27 +484,27 @@ impl Literal {
         while let Some((byte, c)) = chars.next() {
             let start = index;
             index += 1;
-            if first.matches(c) {
-                if let Some(end) = literal_end(&text[byte..], start, needle) {
-                    if self.boundary
-                        && (text[..byte].chars().next_back().is_some_and(word_char)
-                            || text[byte..]
-                                .chars()
-                                .nth(needle.len())
-                                .is_some_and(word_char))
-                    {
-                        continue;
-                    }
-                    found = true;
-                    if matched(start, end) {
-                        return true;
-                    }
-                    // Continue after the match.
-                    for _ in index..end {
-                        chars.next();
-                    }
-                    index = index.max(end);
+            if first.matches(c)
+                && let Some(end) = literal_end(&text[byte..], start, needle)
+            {
+                if self.boundary
+                    && (text[..byte].chars().next_back().is_some_and(word_char)
+                        || text[byte..]
+                            .chars()
+                            .nth(needle.len())
+                            .is_some_and(word_char))
+                {
+                    continue;
                 }
+                found = true;
+                if matched(start, end) {
+                    return true;
+                }
+                // Continue after the match.
+                for _ in index..end {
+                    chars.next();
+                }
+                index = index.max(end);
             }
             if anchored {
                 break;
@@ -616,10 +616,10 @@ impl Style {
                         push_range(out, index, index + 1, merge_adjacent);
                     }
                 });
-                if found.is_none() {
-                    if let Some(out) = &mut output {
-                        out.truncate(before);
-                    }
+                if found.is_none()
+                    && let Some(out) = &mut output
+                {
+                    out.truncate(before);
                 }
                 found.is_some()
             }
@@ -631,10 +631,10 @@ impl Style {
                         push_range(out, index, index + 1, merge_adjacent);
                     }
                 });
-                if found.is_none() {
-                    if let Some(out) = &mut output {
-                        out.truncate(before);
-                    }
+                if found.is_none()
+                    && let Some(out) = &mut output
+                {
+                    out.truncate(before);
                 }
                 found.is_some()
             }
@@ -711,11 +711,11 @@ impl Style {
                     let first = usize::from(groups);
                     let last = if groups { captures.len() } else { 1 };
                     for index in first..last {
-                        if let Some((start, end)) = captures.get(index) {
-                            if visit(start..end) {
-                                stopped = true;
-                                break;
-                            }
+                        if let Some((start, end)) = captures.get(index)
+                            && visit(start..end)
+                        {
+                            stopped = true;
+                            break;
                         }
                     }
                     stopped

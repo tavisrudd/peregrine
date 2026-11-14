@@ -287,12 +287,11 @@ fn file_changed(path: &std::path::Path) {
 fn watch_paths(resources: &[Arc<ResourceData>]) -> Vec<PathBuf> {
     let mut paths = Vec::new();
     for resource in resources {
-        if resource.revision.is_none() {
-            if let Some(path) = &resource.backing_path {
-                if !paths.contains(path) {
-                    paths.push(path.clone());
-                }
-            }
+        if resource.revision.is_none()
+            && let Some(path) = &resource.backing_path
+            && !paths.contains(path)
+        {
+            paths.push(path.clone());
         }
     }
     paths

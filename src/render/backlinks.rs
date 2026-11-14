@@ -124,10 +124,10 @@ fn backlinks_classified(
     }
     for &(start, end) in &structure.multiline_links {
         permit.check()?;
-        if let Some(target) = bracket_target(source, start..end) {
-            if resolves_to_anchor(source, target.clone(), name, &mut resolved, &mut resolve) {
-                matches.push(target);
-            }
+        if let Some(target) = bracket_target(source, start..end)
+            && resolves_to_anchor(source, target.clone(), name, &mut resolved, &mut resolve)
+        {
+            matches.push(target);
         }
     }
     matches.sort_unstable_by_key(|range| (range.start, range.end));

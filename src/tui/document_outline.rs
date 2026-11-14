@@ -435,10 +435,10 @@ impl HeadingLabels<'_> {
         items: impl Iterator<Item = &'b OutlineItem> + Clone,
     ) -> crate::render::OutlineRows {
         #[cfg(test)]
-        if let Some(gate) = &self.gate {
-            if !self.gated.replace(true) {
-                gate.hold();
-            }
+        if let Some(gate) = &self.gate
+            && !self.gated.replace(true)
+        {
+            gate.hold();
         }
         let count = items.clone().count();
         let rows = self.rows(items.clone());
@@ -634,10 +634,10 @@ pub(super) fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem
                         .partition_point(|offset| *offset <= before)
                         .checked_sub(1)
                         .map(|index| hidden_headings[index]);
-                    if let Some(heading) = headings.before(before) {
-                        if hidden.is_none_or(|offset| offset < heading.offset) {
-                            ids.insert(heading.offset, id.to_owned());
-                        }
+                    if let Some(heading) = headings.before(before)
+                        && hidden.is_none_or(|offset| offset < heading.offset)
+                    {
+                        ids.insert(heading.offset, id.to_owned());
                     }
                 }
             }
@@ -1087,10 +1087,8 @@ impl App {
 
     pub(super) fn set_tree_only(&mut self, tree: bool) {
         self.tree_visible = tree;
-        if tree {
-            if let Some(companion) = &mut self.tree_cache {
-                companion.state.shown = true;
-            }
+        if tree && let Some(companion) = &mut self.tree_cache {
+            companion.state.shown = true;
         }
         if !tree {
             self.set_tree_search(None);
@@ -1289,12 +1287,12 @@ impl App {
                 links.push((*row, row_links.next().unwrap().1));
             }
             rendered_row += 1;
-            if !text.is_empty() {
-                if let Some(fold) = tree.folded.get(item.offset) {
-                    text.push_str(faces::FOLD_MARKER.ansi);
-                    text.push_str(fold.mark());
-                    text.push_str("\x1b[0m");
-                }
+            if !text.is_empty()
+                && let Some(fold) = tree.folded.get(item.offset)
+            {
+                text.push_str(faces::FOLD_MARKER.ansi);
+                text.push_str(fold.mark());
+                text.push_str("\x1b[0m");
             }
             text
         });
@@ -1450,25 +1448,23 @@ impl App {
 
 impl App {
     pub(super) fn exit_tree_with_selection(&mut self, open_heading: bool) {
-        if open_heading {
-            if let Some(offset) = self
+        if open_heading
+            && let Some(offset) = self
                 .tree_cache
                 .as_ref()
                 .and_then(|tree| tree.source_anchor(tree.cursor))
-            {
-                if self.folded.contains(&offset) {
-                    let mut folded = self.folded.clone();
-                    folded.reveal(offset, false);
-                    self.stage_start = Some(self.plan_stage(
-                        (
-                            self.show_drawers,
-                            folded,
-                            Some(heading_source_line(self, offset) - self.source_line_base),
-                        ),
-                        false,
-                    ));
-                }
-            }
+            && self.folded.contains(&offset)
+        {
+            let mut folded = self.folded.clone();
+            folded.reveal(offset, false);
+            self.stage_start = Some(self.plan_stage(
+                (
+                    self.show_drawers,
+                    folded,
+                    Some(heading_source_line(self, offset) - self.source_line_base),
+                ),
+                false,
+            ));
         }
         window::synchronize_companion(self);
         window::focus_companion(self, false, false);
@@ -1570,11 +1566,11 @@ impl App {
 
     #[cfg(test)]
     pub(super) fn wait_tree_labels(&mut self) {
-        if let Some(tree) = self.tree_cache.as_mut() {
-            if tree.label_work.pending() {
-                tree.label_work.wait_ready();
-                self.poll_tree_labels();
-            }
+        if let Some(tree) = self.tree_cache.as_mut()
+            && tree.label_work.pending()
+        {
+            tree.label_work.wait_ready();
+            self.poll_tree_labels();
         }
     }
 
@@ -1645,10 +1641,8 @@ impl App {
         }
         let row = search.matches.get(search.selected).copied();
         tree.state.query_ready();
-        if preview {
-            if let Some(row) = row {
-                self.select_tree_match(row);
-            }
+        if preview && let Some(row) = row {
+            self.select_tree_match(row);
         }
     }
 }
@@ -1783,16 +1777,16 @@ impl App {
                 self.tree_search_step(amount, false)
             }
             crate::tui::search_ui::SearchKeyAction::Edit => {
-                if let Some(key) = key {
-                    if self.tree_search_mut().is_some_and(|search| {
+                if let Some(key) = key
+                    && self.tree_search_mut().is_some_and(|search| {
                         crate::tui::search_ui::edit_query(
                             &mut search.query,
                             &mut search.input_cursor,
                             key,
                         ) == crate::tui::search_ui::QueryEdit::Changed
-                    }) {
-                        self.refresh_tree_search();
-                    }
+                    })
+                {
+                    self.refresh_tree_search();
                 }
             }
             crate::tui::search_ui::SearchKeyAction::EditCommand(_) => {

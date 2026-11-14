@@ -134,10 +134,10 @@ impl QuitWait {
         if now >= due {
             let mut keep_open = None;
             for saver in savers.iter_mut() {
-                if saver.saving() {
-                    if let Some(notice) = saver.late() {
-                        keep_open.get_or_insert(notice);
-                    }
+                if saver.saving()
+                    && let Some(notice) = saver.late()
+                {
+                    keep_open.get_or_insert(notice);
                 }
             }
             return match keep_open {

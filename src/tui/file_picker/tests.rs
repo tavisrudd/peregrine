@@ -2426,10 +2426,10 @@ fn preview_follows_a_held_key_during_the_run() {
         picker.show_selection(&mut nav, &SessionData::with_log(&MessageLog::default()), 24);
         std::thread::sleep(std::time::Duration::from_millis(15));
         while picker.preview.poll(&mut nav).is_some() {}
-        if let Some(line) = nav.app.outline.first() {
-            if shown.last() != Some(&line.path) {
-                shown.push(line.path.clone());
-            }
+        if let Some(line) = nav.app.outline.first()
+            && shown.last() != Some(&line.path)
+        {
+            shown.push(line.path.clone());
         }
         picker.step(1, false);
     }

@@ -488,10 +488,10 @@ impl Client {
         self.controls_waiting.load(Ordering::Acquire) != 0 || self.changes.has_pending()
     }
     pub(crate) fn take(&self) -> Option<QueuedControl> {
-        if self.changes.has_pending() {
-            if let Ok(changed) = self.changed.try_lock() {
-                let _ = changed.try_recv();
-            }
+        if self.changes.has_pending()
+            && let Ok(changed) = self.changed.try_lock()
+        {
+            let _ = changed.try_recv();
         }
         if !self.needs_poll() {
             return None;
@@ -594,14 +594,13 @@ impl Client {
                 if let Some(initial) = configuration
                     .as_ref()
                     .and_then(|config| config.initial_resource.as_ref())
+                    && (initial.uri == uri || initial.canonical == uri)
                 {
-                    if initial.uri == uri || initial.canonical == uri {
-                        let mut data = initial.data.lock().unwrap();
-                        if !revision.as_deref().is_some_and(|revision| {
-                            data.as_ref().and_then(|row| row["revision"].as_str()) == Some(revision)
-                        }) {
-                            *data = None;
-                        }
+                    let mut data = initial.data.lock().unwrap();
+                    if !revision.as_deref().is_some_and(|revision| {
+                        data.as_ref().and_then(|row| row["revision"].as_str()) == Some(revision)
+                    }) {
+                        *data = None;
                     }
                 }
                 for ((requested, pin), slot) in resources.iter_mut() {
@@ -804,16 +803,15 @@ impl Client {
     ) -> io::Result<Value> {
         let operation = Operation::new(permit);
         let provider = self.provider(&operation, uri, false)?;
-        if uri == target {
-            if let Some(initial) = self
+        if uri == target
+            && let Some(initial) = self
                 .registration
                 .get()
                 .and_then(|config| config.initial_resource.as_ref())
-            {
-                if initial.uri == uri && initial.data.lock().unwrap().is_some() {
-                    return Ok(json!({"uri":initial.canonical}));
-                }
-            }
+            && initial.uri == uri
+            && initial.data.lock().unwrap().is_some()
+        {
+            return Ok(json!({"uri":initial.canonical}));
         }
         self.request_operation(
             &operation,

@@ -283,24 +283,22 @@ fn resolve(
         let around = crate::source_outline::item_around(source, point);
         // An item covering much of the file saves little over the parse
         // that follows when it holds no local binding.
-        if around.len() <= source.len() / 4 {
-            if let Some(tree) = parse_clean(&[around])? {
-                match analyse(grammar, query, &tree, source, point, name, permit)? {
-                    Outcome::Pass => return Ok(None),
-                    Outcome::Found {
-                        start,
-                        file_level: false,
-                    } => return Ok(Some(start)),
-                    Outcome::Found { .. } | Outcome::NotFound => {}
-                }
+        if around.len() <= source.len() / 4
+            && let Some(tree) = parse_clean(&[around])?
+        {
+            match analyse(grammar, query, &tree, source, point, name, permit)? {
+                Outcome::Pass => return Ok(None),
+                Outcome::Found {
+                    start,
+                    file_level: false,
+                } => return Ok(Some(start)),
+                Outcome::Found { .. } | Outcome::NotFound => {}
             }
         }
     }
     let mut tree = None;
-    if partial {
-        if let Some(items) = relevant_items(source, point, name) {
-            tree = parse_clean(&items)?;
-        }
+    if partial && let Some(items) = relevant_items(source, point, name) {
+        tree = parse_clean(&items)?;
     }
     let tree = match tree {
         Some(tree) => tree,

@@ -342,14 +342,14 @@ fn write_all(
                 }
                 // The append lock serializes size admission among shared-lock
                 // holders, so simultaneous appenders cannot exceed the hard cap.
-                if let Some(_append) = LogLock::try_acquire(append_lock, true)? {
-                    if let Some(_shared) = LogLock::try_acquire(lock, false)? {
-                        refresh_file(&mut file, &path)?;
-                        let current = file.as_mut().expect("opened");
-                        if current.metadata()?.len().saturating_add(length) <= hard_cap {
-                            current.write_all(bytes.as_bytes())?;
-                            break;
-                        }
+                if let Some(_append) = LogLock::try_acquire(append_lock, true)?
+                    && let Some(_shared) = LogLock::try_acquire(lock, false)?
+                {
+                    refresh_file(&mut file, &path)?;
+                    let current = file.as_mut().expect("opened");
+                    if current.metadata()?.len().saturating_add(length) <= hard_cap {
+                        current.write_all(bytes.as_bytes())?;
+                        break;
                     }
                 }
                 std::thread::sleep(Duration::from_millis(1));

@@ -399,15 +399,15 @@ fn names(node: Node<'_>, source: &[u8]) -> Option<Names> {
         "static_item" => "static",
         other => other,
     };
-    if node.kind() == "method_declaration" {
-        if let Some(receiver) = go_receiver(node, source) {
-            return Some(Names {
-                label: format!("{kind} ({receiver}) {text}"),
-                name: text,
-                aliases: Vec::new(),
-                scope: Some(receiver),
-            });
-        }
+    if node.kind() == "method_declaration"
+        && let Some(receiver) = go_receiver(node, source)
+    {
+        return Some(Names {
+            label: format!("{kind} ({receiver}) {text}"),
+            name: text,
+            aliases: Vec::new(),
+            scope: Some(receiver),
+        });
     }
     Some(Names {
         label: format!("{kind} {text}"),
@@ -519,18 +519,19 @@ fn rust_label_spans(node: Node<'_>, label: &str) -> Vec<LabelSpan> {
     }];
     let mut name_start = keyword.len();
     // The parser's impl formatter inserts this separator for trait impls.
-    if node.kind() == "impl_item" && node.child_by_field_name("trait").is_some() {
-        if let Some(at) = label.rfind(" for ") {
-            spans.push(LabelSpan {
-                bytes: name_start..at + 1,
-                role: LabelRole::Name,
-            });
-            spans.push(LabelSpan {
-                bytes: at + 1..at + 4,
-                role: LabelRole::Keyword,
-            });
-            name_start = at + 4;
-        }
+    if node.kind() == "impl_item"
+        && node.child_by_field_name("trait").is_some()
+        && let Some(at) = label.rfind(" for ")
+    {
+        spans.push(LabelSpan {
+            bytes: name_start..at + 1,
+            role: LabelRole::Name,
+        });
+        spans.push(LabelSpan {
+            bytes: at + 1..at + 4,
+            role: LabelRole::Keyword,
+        });
+        name_start = at + 4;
     }
     spans.push(LabelSpan {
         bytes: name_start..label.len(),

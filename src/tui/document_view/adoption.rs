@@ -59,19 +59,16 @@ impl App {
                     })
             && self.paragraph_layout.headings() == previous.paragraph_layout.headings()
             && self.theme_generation == previous.theme_generation
-        {
-            if let (Some(old), Some(next)) =
+            && let (Some(old), Some(next)) =
                 (previous.tree_cache.as_mut(), self.tree_cache.as_mut())
-            {
-                if old.folded.same_snapshot(&previous.folded) {
-                    next.lines = std::mem::take(&mut old.lines);
-                    next.transfer_links_from(old);
-                    // Keep worker-prepared labels when the old cache is empty;
-                    // otherwise retire the worker cache with the displaced view.
-                    if next.transfer_labels_from(old) {
-                        self.outline = previous.outline.clone();
-                    }
-                }
+            && old.folded.same_snapshot(&previous.folded)
+        {
+            next.lines = std::mem::take(&mut old.lines);
+            next.transfer_links_from(old);
+            // Keep worker-prepared labels when the old cache is empty;
+            // otherwise retire the worker cache with the displaced view.
+            if next.transfer_labels_from(old) {
+                self.outline = previous.outline.clone();
             }
         }
         // A compatible prepared stage has complete matches. If the displayed

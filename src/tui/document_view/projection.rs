@@ -1163,15 +1163,15 @@ impl App {
                 }
             }
         }
-        if let Some(position) = precise_point {
-            if let Some(row) = self.view.row_for_position(
+        if let Some(position) = precise_point
+            && let Some(row) = self.view.row_for_position(
                 self.buffer.prepared_document(),
                 self.source_byte_base,
                 &position,
-            ) {
-                self.cursor = row;
-                self.point = Some(position);
-            }
+            )
+        {
+            self.cursor = row;
+            self.point = Some(position);
         }
         if self.point.is_none() {
             self.set_point_row(self.cursor);

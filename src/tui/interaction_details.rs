@@ -894,10 +894,9 @@ impl<'a> TraceIndex<'a> {
                 mode,
                 name,
             } = *record
+                && super::interaction_context::is_statistics_name(namespace, mode, name)
             {
-                if super::interaction_context::is_statistics_name(namespace, mode, name) {
-                    index.excluded.insert(context.event_id);
-                }
+                index.excluded.insert(context.event_id);
             }
             let id = match *record {
                 Record::EventStarted { id, .. }
@@ -939,10 +938,10 @@ impl<'a> TraceIndex<'a> {
                     context.event_id
                 }
             };
-            if let Record::EventEnded { started, ended, .. } = *record {
-                if started <= ended {
-                    index.bounds.insert(id, (started, ended));
-                }
+            if let Record::EventEnded { started, ended, .. } = *record
+                && started <= ended
+            {
+                index.bounds.insert(id, (started, ended));
             }
             if let Record::EventStarted { origin, .. } = *record {
                 index.starts.insert(id);
@@ -1228,13 +1227,12 @@ fn tasks(
             key,
             value: AttributeValue::Text(value),
         } = **record
+            && TaskName::KEYS.contains(&key)
         {
-            if TaskName::KEYS.contains(&key) {
-                labels
-                    .entry(context.span_id)
-                    .or_default()
-                    .observe(key, value);
-            }
+            labels
+                .entry(context.span_id)
+                .or_default()
+                .observe(key, value);
         }
     }
     let mut spans = Vec::new();
@@ -1498,17 +1496,15 @@ fn event_details(
             key,
             value: AttributeValue::Text(value),
         } = **record
+            && context.span_id == Context::root(id).span_id
+            && matches!(
+                key,
+                "pere.timer.reason" | "pere.event.reason" | "pere.task.name"
+            )
+            && !causes.contains(&value)
+            && causes.len() < MAX_TASKS
         {
-            if context.span_id == Context::root(id).span_id
-                && matches!(
-                    key,
-                    "pere.timer.reason" | "pere.event.reason" | "pere.task.name"
-                )
-                && !causes.contains(&value)
-                && causes.len() < MAX_TASKS
-            {
-                causes.push(value);
-            }
+            causes.push(value);
         }
     }
     if !causes.is_empty() {
@@ -1567,10 +1563,9 @@ fn event_details(
                     continue;
                 }
                 if let Some(position) = PHASES.iter().position(|(candidate, _)| *candidate == phase)
+                    && let Some(interval) = clipped((start, end), bounds)
                 {
-                    if let Some(interval) = clipped((start, end), bounds) {
-                        phases[position].push(interval);
-                    }
+                    phases[position].push(interval);
                 }
             }
         }

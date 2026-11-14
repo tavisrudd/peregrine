@@ -3682,31 +3682,29 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                             padding,
                         );
                     }
-                    if MAPPED {
-                        if let Some(row) = row {
-                            if table.joined.enabled() {
-                                let start = self.text.len();
-                                let first = table.joined.capture_window(
-                                    &table.visual_provenance,
-                                    row.1..row.2,
-                                    start,
-                                    &mut self.paragraph.layout,
-                                );
-                                let _ = first;
-                                table.joined.compose_window_classified(
-                                    &table.visual_provenance,
-                                    row.1..row.2,
-                                    start,
-                                    &mut self.provenance,
-                                );
-                            } else {
-                                table.conversion.compose_window_classified(
-                                    &table.visual_provenance,
-                                    row.1..row.2,
-                                    self.text.len(),
-                                    &mut self.provenance,
-                                );
-                            }
+                    if MAPPED && let Some(row) = row {
+                        if table.joined.enabled() {
+                            let start = self.text.len();
+                            let first = table.joined.capture_window(
+                                &table.visual_provenance,
+                                row.1..row.2,
+                                start,
+                                &mut self.paragraph.layout,
+                            );
+                            let _ = first;
+                            table.joined.compose_window_classified(
+                                &table.visual_provenance,
+                                row.1..row.2,
+                                start,
+                                &mut self.provenance,
+                            );
+                        } else {
+                            table.conversion.compose_window_classified(
+                                &table.visual_provenance,
+                                row.1..row.2,
+                                self.text.len(),
+                                &mut self.provenance,
+                            );
                         }
                     }
                     self.text.push_str(text);
@@ -3877,11 +3875,11 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         if lower {
             self.head.make_ascii_lowercase();
         }
-        if !(is("src") || is("export")) {
-            if let Some(language) = qualifier {
-                self.head.push(' ');
-                self.head.push_str(language);
-            }
+        if !(is("src") || is("export"))
+            && let Some(language) = qualifier
+        {
+            self.head.push(' ');
+            self.head.push_str(language);
         }
         self.head.push(' ');
         super::code::block_label_mapped::<MAPPED>(
@@ -3997,11 +3995,11 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         };
         if self.row_limit_reached() {
             let rows = self.rows();
-            if let Some(span) = self.code_blocks.last_mut() {
-                if span.end_row == 0 {
-                    span.end_row = rows;
-                    span.end_byte = after;
-                }
+            if let Some(span) = self.code_blocks.last_mut()
+                && span.end_row == 0
+            {
+                span.end_row = rows;
+                span.end_byte = after;
             }
             return Ok(line_no);
         }
@@ -4714,17 +4712,17 @@ fn copy_cell<const MAPPED: bool>(
     let mut at = 0;
     while at < content.len() {
         let rest = &content[at..];
-        if let Some(after) = rest.strip_prefix("\x1b[") {
-            if let Some(end) = after.find('m') {
-                let escape = &rest[..end + 3];
-                if escape == "\x1b[0m" {
-                    style.clear();
-                } else {
-                    style.push_str(escape);
-                }
-                at += end + 3;
-                continue;
+        if let Some(after) = rest.strip_prefix("\x1b[")
+            && let Some(end) = after.find('m')
+        {
+            let escape = &rest[..end + 3];
+            if escape == "\x1b[0m" {
+                style.clear();
+            } else {
+                style.push_str(escape);
             }
+            at += end + 3;
+            continue;
         }
         // The text up to the next escape shares one style.
         let run = memchr::memchr(0x1b, &rest.as_bytes()[1..]).map_or(rest.len(), |next| next + 1);
@@ -4795,18 +4793,18 @@ fn wrap_cell<const MAPPED: bool>(
     let mut at = 0;
     while at < content.len() {
         let rest = &content[at..];
-        if let Some(after) = rest.strip_prefix("\x1b[") {
-            if let Some(end) = after.find('m') {
-                let escape = &rest[..end + 3];
-                if escape == "\x1b[0m" {
-                    style.clear();
-                } else {
-                    style.push_str(escape);
-                }
-                at += end + 3;
-                changed = true;
-                continue;
+        if let Some(after) = rest.strip_prefix("\x1b[")
+            && let Some(end) = after.find('m')
+        {
+            let escape = &rest[..end + 3];
+            if escape == "\x1b[0m" {
+                style.clear();
+            } else {
+                style.push_str(escape);
             }
+            at += end + 3;
+            changed = true;
+            continue;
         }
         if std::mem::take(&mut changed) {
             let (start, stop) = style_ranges[style_index];

@@ -142,13 +142,12 @@ impl Invocation {
                 entries.pick_notice("Directory results are excluded by --types".to_owned());
                 return None;
             }
-            if let Some(candidate) = entries.focused_candidate() {
-                if !members
+            if let Some(candidate) = entries.focused_candidate()
+                && !members
                     .iter()
                     .any(|member| member.target == candidate.target)
-                {
-                    members.push(candidate);
-                }
+            {
+                members.push(candidate);
             }
         }
         if members.is_empty() {

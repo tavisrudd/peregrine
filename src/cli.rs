@@ -1008,10 +1008,10 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
     // The document viewer shows the warning itself, where stderr would stay
     // hidden under it; every other path prints it.
     let mut duplicate = resolved.duplicate;
-    if !(interactive && mode.document().is_some()) {
-        if let Some(duplicate) = duplicate.take() {
-            diagnostic!("pere: {}", duplicate.details);
-        }
+    if !(interactive && mode.document().is_some())
+        && let Some(duplicate) = duplicate.take()
+    {
+        diagnostic!("pere: {}", duplicate.details);
     }
     if mode.document().is_none() {
         if interactive {
@@ -1107,18 +1107,18 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
             } else {
                 io::stdout().write_all(&output)
             };
-            if let Err(error) = result {
-                if error.kind() != io::ErrorKind::BrokenPipe {
-                    diagnostic!("pere: {error}");
-                    process::exit(1);
-                }
+            if let Err(error) = result
+                && error.kind() != io::ErrorKind::BrokenPipe
+            {
+                diagnostic!("pere: {error}");
+                process::exit(1);
             }
         } else if style.decorations == Decorations::Plain || args.print && !args.pretty {
-            if let Err(error) = io::stdout().write_all(&bytes) {
-                if error.kind() != io::ErrorKind::BrokenPipe {
-                    diagnostic!("pere: {error}");
-                    process::exit(1);
-                }
+            if let Err(error) = io::stdout().write_all(&bytes)
+                && error.kind() != io::ErrorKind::BrokenPipe
+            {
+                diagnostic!("pere: {error}");
+                process::exit(1);
             }
         } else {
             if let Err(error) = print_pretty(bytes) {
@@ -1224,11 +1224,11 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
         };
         match result {
             Ok(tree) => {
-                if let Err(error) = io::stdout().write_all(tree.as_bytes()) {
-                    if error.kind() != io::ErrorKind::BrokenPipe {
-                        diagnostic!("failed to write tree: {error}");
-                        process::exit(1);
-                    }
+                if let Err(error) = io::stdout().write_all(tree.as_bytes())
+                    && error.kind() != io::ErrorKind::BrokenPipe
+                {
+                    diagnostic!("failed to write tree: {error}");
+                    process::exit(1);
                 }
             }
             Err(error) => {
@@ -1273,11 +1273,10 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
     } else if let Err(error) = io::stdout().write_all(
         mode.render_preview(&source, width, style.color, style.decorations)
             .as_bytes(),
-    ) {
-        if error.kind() != io::ErrorKind::BrokenPipe {
-            diagnostic!("failed to write preview: {error}");
-            process::exit(1);
-        }
+    ) && error.kind() != io::ErrorKind::BrokenPipe
+    {
+        diagnostic!("failed to write preview: {error}");
+        process::exit(1);
     }
     if !interactive && preparation_failed {
         process::exit(1);

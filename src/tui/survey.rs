@@ -932,24 +932,25 @@ pub(super) fn poll(
         }
         redraw = true;
     }
-    if !busy(nav) && nav.survey.prompt_origin.is_none() && overlay.is_none() && pending.is_none() {
-        if let Some(command) = nav.survey.queued.pop_front() {
-            nav.survey.replaying = true;
-            dispatch(nav, overlay, command);
-            nav.survey.replaying = false;
-            if !nav.survey.queued.is_empty() {
-                crate::wake::result_ready();
-            }
-            redraw = true;
+    if !busy(nav)
+        && nav.survey.prompt_origin.is_none()
+        && overlay.is_none()
+        && pending.is_none()
+        && let Some(command) = nav.survey.queued.pop_front()
+    {
+        nav.survey.replaying = true;
+        dispatch(nav, overlay, command);
+        nav.survey.replaying = false;
+        if !nav.survey.queued.is_empty() {
+            crate::wake::result_ready();
         }
+        redraw = true;
     }
     if !busy(nav) && nav.survey.queued.is_empty() && nav.survey.prompt_origin.is_none() {
         nav.survey.origin = None;
     }
-    if redraw {
-        if let Some(error) = nav.survey.retained_notice.clone() {
-            nav.echo(error);
-        }
+    if redraw && let Some(error) = nav.survey.retained_notice.clone() {
+        nav.echo(error);
     }
     redraw
 }

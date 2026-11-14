@@ -590,10 +590,10 @@ fn compact_hover(result: &Value) -> Option<String> {
             if let Some(line) = hover_line(text, true) {
                 return Some(line);
             }
-            if item.get("language").is_some() {
-                if let Some(line) = hover_line(text, false) {
-                    return Some(line);
-                }
+            if item.get("language").is_some()
+                && let Some(line) = hover_line(text, false)
+            {
+                return Some(line);
             }
         }
     }
@@ -708,10 +708,10 @@ fn read_message(reader: &mut impl BufRead) -> io::Result<Option<Value>> {
         if line.is_empty() {
             break;
         }
-        if let Some((name, value)) = line.split_once(':') {
-            if name.eq_ignore_ascii_case("content-length") {
-                length = value.trim().parse::<usize>().ok();
-            }
+        if let Some((name, value)) = line.split_once(':')
+            && name.eq_ignore_ascii_case("content-length")
+        {
+            length = value.trim().parse::<usize>().ok();
         }
     }
     let length = length.ok_or_else(|| io::Error::other("message without Content-Length"))?;

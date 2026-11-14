@@ -221,10 +221,10 @@ pub(super) fn input_context(
 /// A burst follower executes under its own ingress identity even while the
 /// outer dispatch still has the first event's thread-local context installed.
 pub(super) fn input_command(input: &super::interaction_input::InputEvent, command: Command) {
-    if trace::enabled() {
-        if let Some(record) = input_command_record(input, command) {
-            trace::emit(record);
-        }
+    if trace::enabled()
+        && let Some(record) = input_command_record(input, command)
+    {
+        trace::emit(record);
     }
 }
 
@@ -247,27 +247,27 @@ pub(super) fn resource_record(
 }
 
 pub(super) fn destination(context: Option<Context>, path: &std::path::Path) {
-    if trace::enabled() {
-        if let Some(context) = context {
-            trace::emit(resource_record(
-                context.event_id,
-                trace::ResourceRole::Destination,
-                path,
-            ));
-        }
+    if trace::enabled()
+        && let Some(context) = context
+    {
+        trace::emit(resource_record(
+            context.event_id,
+            trace::ResourceRole::Destination,
+            path,
+        ));
     }
 }
 
 /// Semantic selection before loading is evidence of intent, not adoption.
 pub(super) fn requested_destination(path: &std::path::Path) {
-    if trace::enabled() {
-        if let Some(context) = trace::current() {
-            trace::emit(resource_record(
-                context.event_id,
-                trace::ResourceRole::RequestedDestination,
-                path,
-            ));
-        }
+    if trace::enabled()
+        && let Some(context) = trace::current()
+    {
+        trace::emit(resource_record(
+            context.event_id,
+            trace::ResourceRole::RequestedDestination,
+            path,
+        ));
     }
 }
 

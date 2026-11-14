@@ -476,10 +476,10 @@ impl Provider for Queries {
         if self.park_pending.swap(false, Ordering::AcqRel) {
             self.park(cached.clone(), &mut state);
         }
-        if self.resume_pending.swap(false, Ordering::AcqRel) {
-            if let Some(cache) = state.parked.take() {
-                self.start(cache, &mut state, true);
-            }
+        if self.resume_pending.swap(false, Ordering::AcqRel)
+            && let Some(cache) = state.parked.take()
+        {
+            self.start(cache, &mut state, true);
         }
         if self.initial_pending.swap(false, Ordering::AcqRel) && state.job.is_none() {
             self.start_initial(&mut cached, &mut state);
@@ -637,11 +637,11 @@ impl Provider for Queries {
         self.park_pending.store(true, Ordering::Release);
         // Workers never lock refresh state. If another nonblocking caller has
         // it, the intent survives and is applied before any resumed delivery.
-        if let Ok(cache) = self.cache.try_lock() {
-            if let Ok(mut state) = self.refresh.try_lock() {
-                self.park(cache.clone(), &mut state);
-                self.park_pending.store(false, Ordering::Release);
-            }
+        if let Ok(cache) = self.cache.try_lock()
+            && let Ok(mut state) = self.refresh.try_lock()
+        {
+            self.park(cache.clone(), &mut state);
+            self.park_pending.store(false, Ordering::Release);
         }
     }
     fn resume(&self) {

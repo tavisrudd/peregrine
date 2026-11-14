@@ -339,14 +339,13 @@ fn search_tags(permit: &WorkerPermit, query: &XrefQuery) -> Result<Vec<Location>
     if permit.cancelled() {
         return Err("Definition search cancelled".to_owned());
     }
-    if let Some(error) = failure {
-        if found.is_empty()
+    if let Some(error) = failure
+        && (found.is_empty()
             || !permit
                 .deadline()
-                .is_some_and(|due| std::time::Instant::now() >= due)
-        {
-            return Err(error);
-        }
+                .is_some_and(|due| std::time::Instant::now() >= due))
+    {
+        return Err(error);
     }
     match output.ended {
         Ended::Cancelled => return Err("Definition search cancelled".to_owned()),
@@ -477,10 +476,9 @@ fn run_search<T>(
                             .in_search_family(&hit.location.path, mode)
                             .is_some()
                     })
+                    && seen.insert((hit.location.path.clone(), hit.location.line))
                 {
-                    if seen.insert((hit.location.path.clone(), hit.location.line)) {
-                        hits.extend(confirm(hit));
-                    }
+                    hits.extend(confirm(hit));
                 }
                 start += end + 1;
                 if hits.len() >= limit {

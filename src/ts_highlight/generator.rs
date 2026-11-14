@@ -212,10 +212,10 @@ pub(crate) fn split_patterns(query: &str) -> Vec<&str> {
             _ => {}
         }
         at += 1;
-        if !byte.is_ascii_whitespace() {
-            if let Some(span) = spans.last_mut() {
-                span.end = at;
-            }
+        if !byte.is_ascii_whitespace()
+            && let Some(span) = spans.last_mut()
+        {
+            span.end = at;
         }
     }
     spans.into_iter().map(|span| &query[span]).collect()

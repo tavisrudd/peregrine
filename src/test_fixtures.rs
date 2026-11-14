@@ -206,13 +206,12 @@ fn test_module_declarations(text: &str) -> Vec<(&str, Option<&str>)> {
             .or_else(|| line.strip_prefix("pub(super) "))
             .or_else(|| line.strip_prefix("pub "))
             .unwrap_or(line);
-        if test {
-            if let Some(name) = item
+        if test
+            && let Some(name) = item
                 .strip_prefix("mod ")
                 .and_then(|rest| rest.strip_suffix(';'))
-            {
-                found.push((name, path));
-            }
+        {
+            found.push((name, path));
         }
         (test, path) = (false, None);
     }

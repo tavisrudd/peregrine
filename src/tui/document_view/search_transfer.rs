@@ -292,15 +292,15 @@ impl Capture {
                 .map(&mut unique_position)
                 .transpose()?
                 .flatten();
-            if let (Some(start), Some(end)) = (mapped_start, mapped_end) {
-                if let (Some(start), Some(end)) = (start.exact, end.exact) {
-                    native.session.restore_unique_occurrence(
-                        &mut corpus,
-                        &(start, end),
-                        Some((self.occurrence_state, self.match_count)),
-                        || permit.check(),
-                    )?;
-                }
+            if let (Some(start), Some(end)) = (mapped_start, mapped_end)
+                && let (Some(start), Some(end)) = (start.exact, end.exact)
+            {
+                native.session.restore_unique_occurrence(
+                    &mut corpus,
+                    &(start, end),
+                    Some((self.occurrence_state, self.match_count)),
+                    || permit.check(),
+                )?;
             }
             native.selected = 0;
         } else {

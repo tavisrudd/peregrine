@@ -202,18 +202,15 @@ impl JsonGrammar {
             if node.is_named()
                 && self.kind(node) == JsonKind::Pair
                 && self.may_end_with(node, source, b"\"")
+                && let (Some(key), Some(value)) = self.pair_fields(cursor)
+                && self.kind(value) == JsonKind::String
+                && matches!(
+                    &*json_string(key, source),
+                    "name" | "label" | "id" | "title" | "key"
+                )
             {
-                if let (Some(key), Some(value)) = self.pair_fields(cursor) {
-                    if self.kind(value) == JsonKind::String
-                        && matches!(
-                            &*json_string(key, source),
-                            "name" | "label" | "id" | "title" | "key"
-                        )
-                    {
-                        name = Some(compact(&json_string(value, source)));
-                        break;
-                    }
-                }
+                name = Some(compact(&json_string(value, source)));
+                break;
             }
             if !cursor.goto_next_sibling() {
                 break;
@@ -532,11 +529,11 @@ fn toml_scanning(root: Node<'_>, source: &[u8], mut parent_step: impl FnMut()) -
             name: own_name,
             aliases: Vec::new(),
         };
-        if node.kind() == "table_array_element" {
-            if let Some(name) = table_name(node, source) {
-                entry.label.push_str(&format!(" · {name}"));
-                entry.aliases.push(name);
-            }
+        if node.kind() == "table_array_element"
+            && let Some(name) = table_name(node, source)
+        {
+            entry.label.push_str(&format!(" · {name}"));
+            entry.aliases.push(name);
         }
         let index = push(&mut result, node, depth, entry, parent_index);
         // Only the enclosing chain grows: an earlier sibling element of the

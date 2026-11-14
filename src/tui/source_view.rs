@@ -546,10 +546,8 @@ fn next_bare_url(
             .chars()
             .next_back()
             .is_some_and(char::is_alphanumeric);
-        if !glued {
-            if let Some(len) = crate::render::bare_url_len(&raw[start..]) {
-                return Some((start, start + len));
-            }
+        if !glued && let Some(len) = crate::render::bare_url_len(&raw[start..]) {
+            return Some((start, start + len));
         }
         at = start + 4;
     }
@@ -3152,10 +3150,10 @@ impl SourceView {
             view.restore_external_mark(mark.source_mark());
             view.frame_id = reference.frame;
             view.window_id = reference.window;
-            if let Err(error) = view.wait_for_first_viewport(permit) {
-                if permit.cancelled() {
-                    return Err(error);
-                }
+            if let Err(error) = view.wait_for_first_viewport(permit)
+                && permit.cancelled()
+            {
+                return Err(error);
             }
             Ok(super::navigation::PreparedBuffer {
                 view: super::navigation::Buffer::Source(Box::new(view)),
@@ -3493,27 +3491,24 @@ impl SourceView {
         if let Some((_, column)) = self
             .point_column
             .filter(|(old_line, _)| *old_line == line && self.point == line)
+            && let Some(previous) = self.source_point()
+            && let Some(column) = count_from(previous.byte(), column)
         {
-            if let Some(previous) = self.source_point() {
-                if let Some(column) = count_from(previous.byte(), column) {
-                    return Some(column);
-                }
-            }
+            return Some(column);
         }
         let start = *self.buffer.line_starts.get(line.checked_sub(1)?)?;
-        if Arc::ptr_eq(&self.buffer.source, &self.buffer.resource.bytes) {
-            if let Some((base, column)) = self.literal_lines.get(line - 1).and_then(|literal| {
+        if Arc::ptr_eq(&self.buffer.source, &self.buffer.resource.bytes)
+            && let Some((base, column)) = self.literal_lines.get(line - 1).and_then(|literal| {
                 let part = literal.row_for_raw_byte(byte.checked_sub(start)?, affinity)?;
                 let column = *self.literal_columns.get(line - 1)?.get(part)?;
                 let run = literal.rows.get(part)?.positions.iter().find(|run| {
                     run.kind != crate::render::provenance::Kind::Hidden && !run.rendered.is_empty()
                 })?;
                 Some((start + run.source.start, column))
-            }) {
-                if let Some(column) = count_from(base, column) {
-                    return Some(column);
-                }
-            }
+            })
+            && let Some(column) = count_from(base, column)
+        {
+            return Some(column);
         }
         count_from(start, 1)
     }
@@ -3564,10 +3559,9 @@ impl SourceView {
                 && (mouse.column as usize)
                     .checked_sub(body.x)
                     .is_some_and(|col| col < body.width)
-        }) {
-            if let Some(direction) = wheel_direction(mouse.kind) {
-                self.scroll(direction);
-            }
+        }) && let Some(direction) = wheel_direction(mouse.kind)
+        {
+            self.scroll(direction);
         }
     }
 
@@ -4235,11 +4229,11 @@ impl SourceView {
         if self.visible.row_of(line).is_some() {
             return;
         }
-        if let Some((start, end)) = self.zoom_extent() {
-            if line < start || line > end {
-                self.zoom = None;
-                self.zoom_pending = None;
-            }
+        if let Some((start, end)) = self.zoom_extent()
+            && (line < start || line > end)
+        {
+            self.zoom = None;
+            self.zoom_pending = None;
         }
         let before = self.folded.clone();
         self.folded.retain(|index| {
@@ -4601,10 +4595,8 @@ impl SourceView {
         }
         let selected = search.matches.get(search.selected).copied();
         self.tree.query_ready();
-        if preview {
-            if let Some(index) = selected {
-                self.select_tree_match(index);
-            }
+        if preview && let Some(index) = selected {
+            self.select_tree_match(index);
         }
         Ok(())
     }
@@ -4613,11 +4605,11 @@ impl SourceView {
         if !self.tree.search_ready() {
             return;
         }
-        if let Some(search) = self.tree_search_mut() {
-            if search.step(amount, wrap) {
-                let index = search.matches[search.selected];
-                self.select_tree_match(index);
-            }
+        if let Some(search) = self.tree_search_mut()
+            && search.step(amount, wrap)
+        {
+            let index = search.matches[search.selected];
+            self.select_tree_match(index);
         }
     }
 
@@ -5277,11 +5269,11 @@ impl SourceView {
                     let restore = completion.source.restore.clone();
                     drop(completion.source);
                     let publication = completion.publication.into_inner();
-                    if let Some(reveal) = publication.reveal {
-                        if !self.install_search_reveal(reveal) {
-                            self.refresh_search();
-                            continue;
-                        }
+                    if let Some(reveal) = publication.reveal
+                        && !self.install_search_reveal(reveal)
+                    {
+                        self.refresh_search();
+                        continue;
                     }
                     if let Some(restore) = restore {
                         let old_undo = self
@@ -5322,20 +5314,19 @@ impl SourceView {
                     } else {
                         self.search_mut().unwrap().session.selected_anchors = publication.anchors;
                     }
-                    if let Some(selected) = publication.selected {
-                        if let Some(crate::position::SnapshotPosition::Literal(position)) = self
+                    if let Some(selected) = publication.selected
+                        && let Some(crate::position::SnapshotPosition::Literal(position)) = self
                             .search()
                             .and_then(|search| search.session.selected_endpoint())
                             .cloned()
-                        {
-                            self.point = selected.row;
-                            if self.install_source_anchor(super::cell_map::Hit {
-                                byte: position.byte(),
-                                affinity: position.affinity(),
-                            }) {
-                                self.cursor_visibility.explicit_motion();
-                                self.center_point(false);
-                            }
+                    {
+                        self.point = selected.row;
+                        if self.install_source_anchor(super::cell_map::Hit {
+                            byte: position.byte(),
+                            affinity: position.affinity(),
+                        }) {
+                            self.cursor_visibility.explicit_motion();
+                            self.center_point(false);
                         }
                     }
                     self.request_visible();
@@ -5627,10 +5618,10 @@ impl SourceView {
             A::Page(amount) => self.step_search(amount, false),
             A::Complete => self.complete_selected_search_word(),
             A::Edit => {
-                if let Some(key) = key {
-                    if self.search_mut().unwrap().edit(key) == QueryEdit::Changed {
-                        self.refresh_search();
-                    }
+                if let Some(key) = key
+                    && self.search_mut().unwrap().edit(key) == QueryEdit::Changed
+                {
+                    self.refresh_search();
                 }
             }
             A::EditCommand(_) => {
@@ -5763,14 +5754,12 @@ impl SourceView {
             A::Step { amount, wrap } => self.step_tree_search(amount, wrap),
             A::Page(amount) => self.step_tree_search(amount, false),
             A::Edit => {
-                if let Some(key) = key {
-                    if let Some(search) = self.tree_search_mut() {
-                        if edit_query(&mut search.query, &mut search.input_cursor, key)
-                            == QueryEdit::Changed
-                        {
-                            self.refresh_tree_search();
-                        }
-                    }
+                if let Some(key) = key
+                    && let Some(search) = self.tree_search_mut()
+                    && edit_query(&mut search.query, &mut search.input_cursor, key)
+                        == QueryEdit::Changed
+                {
+                    self.refresh_tree_search();
                 }
             }
             A::EditCommand(_) => {
@@ -6514,11 +6503,12 @@ impl SourceView {
             }
             changed = true;
         }
-        if collect && !self.outline_ready {
-            if let Some(outline) = self.request.outline() {
-                self.adopt_outline(outline);
-                changed = true;
-            }
+        if collect
+            && !self.outline_ready
+            && let Some(outline) = self.request.outline()
+        {
+            self.adopt_outline(outline);
+            changed = true;
         }
         // Take a bounded number of worker results per poll, so no producer
         // can keep the UI thread from drawing; the rest wait for the next
@@ -6873,14 +6863,13 @@ impl SourceView {
     ) -> bool {
         self.refresh_buffer_state();
         let was_tree = self.tree_only();
-        if let Event::Key(key) = input {
-            if self.search().is_none()
-                && self.picker.is_none()
-                && super::window::companion_key(self, key)
-            {
-                self.request_visible();
-                return false;
-            }
+        if let Event::Key(key) = input
+            && self.search().is_none()
+            && self.picker.is_none()
+            && super::window::companion_key(self, key)
+        {
+            self.request_visible();
+            return false;
         }
         let close = self.handle_input(input, presented_mouse, point_input);
         super::window::synchronize_companion(self);
@@ -6917,79 +6906,45 @@ impl SourceView {
                 self.clear_hover();
             }
         }
-        if let Event::Mouse(mouse) = input {
-            if let Some((layout, target)) = presented_mouse {
-                if self.tree_only()
-                    && layout.panel_input(target)
-                    && wheel_direction(mouse.kind).is_none()
-                {
-                    return false;
-                }
-                if !self.tree_only()
-                    && (layout.panel_input(target)
-                        || target == MouseTarget::Frame(layout.frame)
-                            && (self.search().is_some() || self.picker.is_some()))
-                {
-                    if self.search().is_none() && self.picker.is_none() {
-                        if let Some(direction) = wheel_direction(mouse.kind) {
-                            self.clear_hover();
-                            self.scroll(direction);
-                        }
-                        return false;
-                    }
-                    let candidate = layout.candidate_input(mouse, target);
-                    if !candidate || wheel_direction(mouse.kind).is_some() {
-                        self.clear_hover();
-                    }
-                    // Search links were painted in frame candidate coordinates.
-                    // Prompt/echo misses must never inspect window-body links.
-                    if self.search().is_some() && candidate {
-                        if matches!(
-                            mouse.kind,
-                            MouseEventKind::Moved | MouseEventKind::Down(MouseButton::Left)
-                        ) {
-                            self.update_hover(mouse);
-                        } else if wheel_direction(mouse.kind).is_some() {
-                            self.clear_hover();
-                        }
-                        if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
-                            if let Some(hit) = self.link_hit_at(mouse) {
-                                self.pending_link = Some((
-                                    hit.target.clone(),
-                                    mouse.modifiers.contains(KeyModifiers::ALT),
-                                ));
-                                return false;
-                            }
-                        }
-                    }
-                    self.handle_picker_mouse(mouse, layout, target);
-                    return false;
-                }
+        if let Event::Mouse(mouse) = input
+            && let Some((layout, target)) = presented_mouse
+        {
+            if self.tree_only()
+                && layout.panel_input(target)
+                && wheel_direction(mouse.kind).is_none()
+            {
+                return false;
             }
-        }
-        if let Event::Mouse(mouse) = &input {
-            if let Some((layout, target)) = presented_mouse.filter(|_| !self.tree_only()) {
-                if self.header_mouse(*mouse, layout.header_input(target)) {
+            if !self.tree_only()
+                && (layout.panel_input(target)
+                    || target == MouseTarget::Frame(layout.frame)
+                        && (self.search().is_some() || self.picker.is_some()))
+            {
+                if self.search().is_none() && self.picker.is_none() {
+                    if let Some(direction) = wheel_direction(mouse.kind) {
+                        self.clear_hover();
+                        self.scroll(direction);
+                    }
                     return false;
                 }
-                let link_mouse = link_pointer(*mouse, layout, target);
-                if matches!(
-                    mouse.kind,
-                    MouseEventKind::Moved | MouseEventKind::Down(MouseButton::Left)
-                ) {
-                    if let Some(link_mouse) = link_mouse {
-                        self.update_hover(link_mouse);
-                    } else {
-                        self.clear_hover();
-                    }
-                } else if matches!(
-                    mouse.kind,
-                    MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
-                ) {
+                let candidate = layout.candidate_input(mouse, target);
+                if !candidate || wheel_direction(mouse.kind).is_some() {
                     self.clear_hover();
                 }
-                if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
-                    if let Some(hit) = link_mouse.and_then(|mouse| self.link_hit_at(mouse)) {
+                // Search links were painted in frame candidate coordinates.
+                // Prompt/echo misses must never inspect window-body links.
+                if self.search().is_some() && candidate {
+                    if matches!(
+                        mouse.kind,
+                        MouseEventKind::Moved | MouseEventKind::Down(MouseButton::Left)
+                    ) {
+                        self.update_hover(mouse);
+                    } else if wheel_direction(mouse.kind).is_some() {
+                        self.clear_hover();
+                    }
+                    if mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                        && let Some(hit) = self.link_hit_at(mouse)
+                    {
                         self.pending_link = Some((
                             hit.target.clone(),
                             mouse.modifiers.contains(KeyModifiers::ALT),
@@ -6997,6 +6952,40 @@ impl SourceView {
                         return false;
                     }
                 }
+                self.handle_picker_mouse(mouse, layout, target);
+                return false;
+            }
+        }
+        if let Event::Mouse(mouse) = &input
+            && let Some((layout, target)) = presented_mouse.filter(|_| !self.tree_only())
+        {
+            if self.header_mouse(*mouse, layout.header_input(target)) {
+                return false;
+            }
+            let link_mouse = link_pointer(*mouse, layout, target);
+            if matches!(
+                mouse.kind,
+                MouseEventKind::Moved | MouseEventKind::Down(MouseButton::Left)
+            ) {
+                if let Some(link_mouse) = link_mouse {
+                    self.update_hover(link_mouse);
+                } else {
+                    self.clear_hover();
+                }
+            } else if matches!(
+                mouse.kind,
+                MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
+            ) {
+                self.clear_hover();
+            }
+            if mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                && let Some(hit) = link_mouse.and_then(|mouse| self.link_hit_at(mouse))
+            {
+                self.pending_link = Some((
+                    hit.target.clone(),
+                    mouse.modifiers.contains(KeyModifiers::ALT),
+                ));
+                return false;
             }
         }
         if self.tree_only() {
@@ -7817,14 +7806,13 @@ impl SourceView {
                             if let (Some(first), Some(last)) = (
                                 occurrences.first(),
                                 occurrences.get(count.saturating_sub(1)),
-                            ) {
-                                if count > 0 {
-                                    let paints = &search.occurrences.paint_spans
-                                        [first.paint_start..last.paint_end];
-                                    super::search_ui::patch_byte_spans(
-                                        canvas, screen_row, paints, 0, None, false,
-                                    );
-                                }
+                            ) && count > 0
+                            {
+                                let paints = &search.occurrences.paint_spans
+                                    [first.paint_start..last.paint_end];
+                                super::search_ui::patch_byte_spans(
+                                    canvas, screen_row, paints, 0, None, false,
+                                );
                             }
                         }
                     } else {
@@ -7984,16 +7972,14 @@ impl SourceView {
                         &faces::LINE_WRAP_INDICATOR,
                     );
                 }
-                if !truncated {
-                    if let Some(literal) = literal.filter(|row| row.indent > 0) {
-                        canvas.text_face(
-                            screen_row,
-                            literal.indent - 1,
-                            "↪",
-                            1,
-                            &faces::LINE_WRAP_CONTINUATION,
-                        );
-                    }
+                if !truncated && let Some(literal) = literal.filter(|row| row.indent > 0) {
+                    canvas.text_face(
+                        screen_row,
+                        literal.indent - 1,
+                        "↪",
+                        1,
+                        &faces::LINE_WRAP_CONTINUATION,
+                    );
                 }
                 let under = if selected {
                     current_line.draw(
@@ -8031,15 +8017,14 @@ impl SourceView {
                         );
                     }
                 }
-                if let Some((hover_row, start, end)) = self.hovered_link {
-                    if hover_row == local_row
-                        && self
-                            .visible_links
-                            .iter()
-                            .any(|hit| hit.row == hover_row && hit.start == start && hit.end == end)
-                    {
-                        canvas.patch(screen_row, start, end, Patch::face(&faces::LINK_HOVER));
-                    }
+                if let Some((hover_row, start, end)) = self.hovered_link
+                    && hover_row == local_row
+                    && self
+                        .visible_links
+                        .iter()
+                        .any(|hit| hit.row == hover_row && hit.start == start && hit.end == end)
+                {
+                    canvas.patch(screen_row, start, end, Patch::face(&faces::LINK_HOVER));
                 }
             }
         }

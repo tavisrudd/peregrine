@@ -60,10 +60,10 @@ impl<K: Copy + PartialEq> LayoutCache<K> {
     pub(super) fn get(&self, key: K, resolve: impl FnOnce() -> FrameLayout) -> FrameLayout {
         // Compare the key in place; copying the entire cached key/layout just
         // to test a hit defeats the prepared layout's purpose.
-        if let Some((previous, layout)) = self.cached.borrow().as_ref() {
-            if previous == &key {
-                return *layout;
-            }
+        if let Some((previous, layout)) = self.cached.borrow().as_ref()
+            && previous == &key
+        {
+            return *layout;
         }
         let layout = resolve();
         *self.cached.borrow_mut() = Some((key, layout));
@@ -1544,21 +1544,21 @@ pub(super) fn draw_windows(
     if planned {
         let paint = view.sample_body_paint(canvas, &layout, now);
         canvas.plan_body(layout, paint);
-        if canvas.body_shifted() {
-            if let Some(hits) = view.retained_link_hits() {
-                hits.retain_mut(|hit| {
-                    let Some(row) = hit
-                        .row
-                        .checked_add(layout.rects.total.y)
-                        .and_then(|row| canvas.shifted_body_row(row))
-                        .and_then(|row| row.checked_sub(layout.rects.total.y))
-                    else {
-                        return false;
-                    };
-                    hit.row = row;
-                    true
-                });
-            }
+        if canvas.body_shifted()
+            && let Some(hits) = view.retained_link_hits()
+        {
+            hits.retain_mut(|hit| {
+                let Some(row) = hit
+                    .row
+                    .checked_add(layout.rects.total.y)
+                    .and_then(|row| canvas.shifted_body_row(row))
+                    .and_then(|row| row.checked_sub(layout.rects.total.y))
+                else {
+                    return false;
+                };
+                hit.row = row;
+                true
+            });
         }
     }
     let body_needed = if layout.tree {
@@ -1989,10 +1989,10 @@ fn focus_companion_inner(view: &mut dyn CompanionView, tree: bool, cancel: bool)
         // any stage adoption, rather than trusting the cached preview alone.
         if !cancel {
             let contents = view.contents_entry();
-            if let Some(companion) = view.companion_mut() {
-                if contents != Some(companion.cursor) {
-                    companion.previewed = None;
-                }
+            if let Some(companion) = view.companion_mut()
+                && contents != Some(companion.cursor)
+            {
+                companion.previewed = None;
             }
         }
         if !cancel
@@ -2292,12 +2292,12 @@ fn accept_companion_entry(view: &mut dyn CompanionView, entry: usize, hide: bool
 /// Reflect that landing without previewing the old tree selection back into it.
 pub(super) fn reflect_contents_point(view: &mut dyn CompanionView) {
     view.ensure_companion();
-    if let Some(entry) = view.contents_entry_or_first() {
-        if let Some(tree) = view.companion_mut() {
-            tree.cursor = entry;
-            tree.previewed = Some(entry);
-            tree.top = tree.top.min(entry);
-        }
+    if let Some(entry) = view.contents_entry_or_first()
+        && let Some(tree) = view.companion_mut()
+    {
+        tree.cursor = entry;
+        tree.previewed = Some(entry);
+        tree.top = tree.top.min(entry);
     }
 }
 
@@ -2311,21 +2311,21 @@ pub(super) fn synchronize_companion(view: &mut dyn CompanionView) {
                 .min(tree.cursor)
                 .max(tree.cursor.saturating_sub(height.saturating_sub(1)));
             let entry = tree.cursor;
-            if tree.previewed != Some(entry) {
-                if let Some(row) = view.selected_row(entry) {
-                    view.point_to_row(row);
-                    view.place_jump();
-                    view.companion_mut().unwrap().previewed = Some(entry);
-                    if view.companion().unwrap().accepting {
-                        if view.tree_focused() {
-                            focus_companion(view, false, false);
-                        } else {
-                            let tree = view.companion_mut().unwrap();
-                            tree.accepting = false;
-                            let origin = tree.origin.take();
-                            if let Some(origin) = origin {
-                                record_companion_jump(view, origin);
-                            }
+            if tree.previewed != Some(entry)
+                && let Some(row) = view.selected_row(entry)
+            {
+                view.point_to_row(row);
+                view.place_jump();
+                view.companion_mut().unwrap().previewed = Some(entry);
+                if view.companion().unwrap().accepting {
+                    if view.tree_focused() {
+                        focus_companion(view, false, false);
+                    } else {
+                        let tree = view.companion_mut().unwrap();
+                        tree.accepting = false;
+                        let origin = tree.origin.take();
+                        if let Some(origin) = origin {
+                            record_companion_jump(view, origin);
                         }
                     }
                 }

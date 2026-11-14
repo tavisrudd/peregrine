@@ -191,14 +191,13 @@ impl ArtifactCache {
             if entry
                 .used
                 .is_some_and(|used| now.duration_since(used).unwrap_or_default() >= DAY)
+                && let Some(sum_removed) = remove_entry(&entry.artifact, &entry.sum)
             {
-                if let Some(sum_removed) = remove_entry(&entry.artifact, &entry.sum) {
-                    total = total.saturating_sub(entry.artifact_size);
-                    if sum_removed {
-                        total = total.saturating_sub(entry.sum_size);
-                    }
-                    done.0 += 1;
+                total = total.saturating_sub(entry.artifact_size);
+                if sum_removed {
+                    total = total.saturating_sub(entry.sum_size);
                 }
+                done.0 += 1;
             }
         }
         for dir in other_dirs {

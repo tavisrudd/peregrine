@@ -1135,10 +1135,10 @@ impl RenderOutput {
         row: usize,
     ) -> Option<(usize, usize)> {
         match self.recipe_query(document, base, Some(position), |layout| {
-            if let Some(boundary) = layout.source_boundary(position.byte(), position.affinity()) {
-                if self.row_at_boundary(boundary.rendered, position.affinity()) == Some(row) {
-                    return Some(boundary);
-                }
+            if let Some(boundary) = layout.source_boundary(position.byte(), position.affinity())
+                && self.row_at_boundary(boundary.rendered, position.affinity()) == Some(row)
+            {
+                return Some(boundary);
             }
             layout.replacement_boundary_on_row(
                 self.recipe_window(row)?,
@@ -1598,10 +1598,9 @@ impl RenderOutput {
     ) -> Option<(usize, usize)> {
         if let Some(boundary) =
             self.plain_boundary_for_position_kind_legacy(document, base, position, true)
+            && boundary.0 == row
         {
-            if boundary.0 == row {
-                return Some(boundary);
-            }
+            return Some(boundary);
         }
         let (revision, map_base) = self.map_revision.as_ref()?;
         if revision != position.revision() || *revision != document.revision() || *map_base != base
@@ -1958,16 +1957,16 @@ impl RenderOutput {
                     );
                     plain.push_str(&text[plain_from..at]);
                     plain_from = at + 1;
-                    if let (Some(target), Some(from)) = (active, start) {
-                        if columns.column() > from {
-                            links.push(RowLink {
-                                row,
-                                start: from,
-                                end: columns.column(),
-                                plain: (plain_link_start, plain.len() - plain_row_start),
-                                drawn: target,
-                            });
-                        }
+                    if let (Some(target), Some(from)) = (active, start)
+                        && columns.column() > from
+                    {
+                        links.push(RowLink {
+                            row,
+                            start: from,
+                            end: columns.column(),
+                            plain: (plain_link_start, plain.len() - plain_row_start),
+                            drawn: target,
+                        });
                     }
                     rows.push((row_start, at));
                     plain_rows.push((plain_row_start, plain.len()));
@@ -2030,18 +2029,17 @@ impl RenderOutput {
                         active = take(true).filter(|_| mapped(row));
                         start = active.map(|_| columns.column());
                         plain_link_start = plain.len() - plain_row_start;
-                    } else if sequence == b"\x1b[0m" {
-                        if let (Some(target), Some(from)) = (active.take(), start.take()) {
-                            if columns.column() > from {
-                                links.push(RowLink {
-                                    row,
-                                    start: from,
-                                    end: columns.column(),
-                                    plain: (plain_link_start, plain.len() - plain_row_start),
-                                    drawn: target,
-                                });
-                            }
-                        }
+                    } else if sequence == b"\x1b[0m"
+                        && let (Some(target), Some(from)) = (active.take(), start.take())
+                        && columns.column() > from
+                    {
+                        links.push(RowLink {
+                            row,
+                            start: from,
+                            end: columns.column(),
+                            plain: (plain_link_start, plain.len() - plain_row_start),
+                            drawn: target,
+                        });
                     }
                     plain_from = end;
                     at = end;
@@ -2106,16 +2104,16 @@ impl RenderOutput {
                 plain.len(),
             );
             plain.push_str(&text[plain_from..]);
-            if let (Some(target), Some(from)) = (active, start) {
-                if columns.column() > from {
-                    links.push(RowLink {
-                        row,
-                        start: from,
-                        end: columns.column(),
-                        plain: (plain_link_start, plain.len() - plain_row_start),
-                        drawn: target,
-                    });
-                }
+            if let (Some(target), Some(from)) = (active, start)
+                && columns.column() > from
+            {
+                links.push(RowLink {
+                    row,
+                    start: from,
+                    end: columns.column(),
+                    plain: (plain_link_start, plain.len() - plain_row_start),
+                    drawn: target,
+                });
             }
             rows.push((row_start, bytes.len()));
             plain_rows.push((plain_row_start, plain.len()));
@@ -2199,15 +2197,15 @@ impl RenderOutput {
             self.recipe_index_layout = self.map_revision.as_ref().map(|_| self.map_layout);
             // Window rows, bound to their document's positions, hold the
             // readable-glyph invariant in every test that lays them out.
-            if self.map_revision.is_some() {
-                if let Some(glyph) = self.readable_glyph_audit(|_, _| {}) {
-                    panic!(
-                        "readable glyph {:?} on row {} has no copied or replacement run: {:?}",
-                        glyph.glyph,
-                        glyph.row,
-                        self.plain_row(glyph.row)
-                    );
-                }
+            if self.map_revision.is_some()
+                && let Some(glyph) = self.readable_glyph_audit(|_, _| {})
+            {
+                panic!(
+                    "readable glyph {:?} on row {} has no copied or replacement run: {:?}",
+                    glyph.glyph,
+                    glyph.row,
+                    self.plain_row(glyph.row)
+                );
             }
         }
     }
@@ -3233,15 +3231,15 @@ fn scan_org(
                 node.kind(),
                 SyntaxKind::ENTITY | SyntaxKind::SUPERSCRIPT | SyntaxKind::SUBSCRIPT
             );
-        if node.kind() == SyntaxKind::ITALIC {
-            if let Some((mask, parse_text)) = mask.as_mut() {
-                let range = node.text_range();
-                let (start, end): (usize, usize) = (range.start().into(), range.end().into());
-                if italic_hides_markup(source, start, end, &mut blank_line) {
-                    let bytes = mask.get_or_insert_with(|| parse_text.as_bytes().to_vec());
-                    bytes[start] = b'x';
-                    bytes[end - 1] = b'x';
-                }
+        if node.kind() == SyntaxKind::ITALIC
+            && let Some((mask, parse_text)) = mask.as_mut()
+        {
+            let range = node.text_range();
+            let (start, end): (usize, usize) = (range.start().into(), range.end().into());
+            if italic_hides_markup(source, start, end, &mut blank_line) {
+                let bytes = mask.get_or_insert_with(|| parse_text.as_bytes().to_vec());
+                bytes[start] = b'x';
+                bytes[end - 1] = b'x';
             }
         }
         if org_object
@@ -3852,11 +3850,11 @@ fn bare_urls(
         while link.is_some_and(|(_, end)| end <= at) {
             link = link.and_then(|(_, end)| next_bracket_link(line, end));
         }
-        if let Some((start, end)) = link {
-            if start <= at {
-                from = end;
-                continue;
-            }
+        if let Some((start, end)) = link
+            && start <= at
+        {
+            from = end;
+            continue;
         }
         if line[..at]
             .chars()
@@ -5586,21 +5584,20 @@ fn render_drawer_line_into<const MAPPED: bool, E>(
         provenance::appearance_if::<MAPPED>(out, runs, "\x1b[0m");
         return Ok(());
     }
-    if drawer.properties {
-        if let Some(after_first) = trimmed.strip_prefix(':') {
-            if let Some(end) = after_first.find(':') {
-                let key_end = end + 2;
-                provenance::appearance_if::<MAPPED>(out, runs, theme.face(PROPERTY_KEY_COLOR).ansi);
-                provenance::copy_if::<MAPPED>(out, runs, &trimmed[..key_end], offset + leading);
-                provenance::appearance_if::<MAPPED>(out, runs, "\x1b[0m");
-                return value(
-                    (&trimmed[key_end..], offset + leading + key_end),
-                    theme.face(PROPERTY_VALUE_COLOR).ansi,
-                    out,
-                    runs,
-                );
-            }
-        }
+    if drawer.properties
+        && let Some(after_first) = trimmed.strip_prefix(':')
+        && let Some(end) = after_first.find(':')
+    {
+        let key_end = end + 2;
+        provenance::appearance_if::<MAPPED>(out, runs, theme.face(PROPERTY_KEY_COLOR).ansi);
+        provenance::copy_if::<MAPPED>(out, runs, &trimmed[..key_end], offset + leading);
+        provenance::appearance_if::<MAPPED>(out, runs, "\x1b[0m");
+        return value(
+            (&trimmed[key_end..], offset + leading + key_end),
+            theme.face(PROPERTY_VALUE_COLOR).ansi,
+            out,
+            runs,
+        );
     }
     const CLOCK: &str = "CLOCK:";
     if let Some(rest) = trimmed.strip_prefix(CLOCK) {
@@ -6118,19 +6115,19 @@ impl<const MAPPED: bool> WrapArena<MAPPED> {
             if word.tabs {
                 word_width = word.width_with_tabs(current_width + gap);
             }
-            if let Some(bounds) = row_words {
-                if current_width + word_width + gap > width {
-                    self.end_row(out, row_start, Some(bounds));
-                    if self.at_row_limit() {
-                        return;
-                    }
-                    row_start = out.len();
-                    self.start_continuation(out, &continuation);
-                    current_width = prefix;
-                    row_words = None;
-                    if word.tabs {
-                        word_width = word.width_with_tabs(current_width);
-                    }
+            if let Some(bounds) = row_words
+                && current_width + word_width + gap > width
+            {
+                self.end_row(out, row_start, Some(bounds));
+                if self.at_row_limit() {
+                    return;
+                }
+                row_start = out.len();
+                self.start_continuation(out, &continuation);
+                current_width = prefix;
+                row_words = None;
+                if word.tabs {
+                    word_width = word.width_with_tabs(current_width);
                 }
             }
             if break_words && row_words.is_none() && current_width + word_width > width {
@@ -6615,21 +6612,20 @@ impl GlyphColumns {
         let width = UnicodeWidthChar::width(ch).unwrap_or(0);
         let joined = continues_glyph(self.previous, ch);
         self.previous = ch;
-        if let Some(last) = &mut self.last {
-            if width == 0 || joined {
-                let widened = ch == '\u{fe0f}'
-                    && last.width == 1
-                    && last.base.is_some_and(emoji_presentation);
-                if widened {
-                    last.width = 2;
-                    self.column += 1;
-                }
-                last.base = None;
-                return GlyphAdvance::Append {
-                    start: last.column,
-                    widened,
-                };
+        if let Some(last) = &mut self.last
+            && (width == 0 || joined)
+        {
+            let widened =
+                ch == '\u{fe0f}' && last.width == 1 && last.base.is_some_and(emoji_presentation);
+            if widened {
+                last.width = 2;
+                self.column += 1;
             }
+            last.base = None;
+            return GlyphAdvance::Append {
+                start: last.column,
+                widened,
+            };
         }
         if width == 0 {
             return GlyphAdvance::Ignore;
@@ -6873,13 +6869,12 @@ fn push_formatted_with<
     if !MAPPED {
         correspondence = None;
     }
-    if let Some((_, _, _, recipe)) = correspondence.as_mut() {
-        if recipe
+    if let Some((_, _, _, recipe)) = correspondence.as_mut()
+        && recipe
             .as_ref()
             .is_some_and(|recipe| !recipe.joined.enabled())
-        {
-            *recipe = None;
-        }
+    {
+        *recipe = None;
     }
     let valid = correspondence
         .as_mut()
@@ -7147,31 +7142,29 @@ fn emit_formatted_rows<
             window: from..to,
             destination: out.len(),
         });
-        if MAPPED {
-            if let Some((_, source, output)) = correspondence.as_mut() {
-                if TABS {
-                    rows.translated.clear();
-                    provenance::compose_window_classified(
-                        &mut rows.translated,
-                        &rows.provenance,
-                        source,
-                        from..to,
-                        0,
-                    );
-                    for run in &mut rows.tab_provenance {
-                        run.rendered.start += out.len();
-                        run.rendered.end += out.len();
-                    }
-                    provenance::compose_classified(output, &rows.tab_provenance, &rows.translated);
-                } else {
-                    provenance::compose_window_classified(
-                        output,
-                        &rows.provenance,
-                        source,
-                        from..to,
-                        out.len(),
-                    );
+        if MAPPED && let Some((_, source, output)) = correspondence.as_mut() {
+            if TABS {
+                rows.translated.clear();
+                provenance::compose_window_classified(
+                    &mut rows.translated,
+                    &rows.provenance,
+                    source,
+                    from..to,
+                    0,
+                );
+                for run in &mut rows.tab_provenance {
+                    run.rendered.start += out.len();
+                    run.rendered.end += out.len();
                 }
+                provenance::compose_classified(output, &rows.tab_provenance, &rows.translated);
+            } else {
+                provenance::compose_window_classified(
+                    output,
+                    &rows.provenance,
+                    source,
+                    from..to,
+                    out.len(),
+                );
             }
         }
         out.push_str(&piece);
@@ -7273,14 +7266,14 @@ impl ListContext {
             while self.stack.last().is_some_and(|item| item.1 <= offset) {
                 self.stack.pop();
             }
-            if let Some((bullet, text)) = marker {
-                if let Some(item) = facts.items(offset + base).first() {
-                    while self.stack.last().is_some_and(|parent| parent.2 >= bullet) {
-                        self.stack.pop();
-                    }
-                    self.stack
-                        .push((offset, item.end.saturating_sub(base), bullet, text));
+            if let Some((bullet, text)) = marker
+                && let Some(item) = facts.items(offset + base).first()
+            {
+                while self.stack.last().is_some_and(|parent| parent.2 >= bullet) {
+                    self.stack.pop();
                 }
+                self.stack
+                    .push((offset, item.end.saturating_sub(base), bullet, text));
             }
         } else {
             if walk.lines.is_none() {

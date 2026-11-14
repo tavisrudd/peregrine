@@ -1652,10 +1652,10 @@ impl Keymap {
             );
         }
         let resolved = self.resolve_with_evidence(std::iter::once(key.into()));
-        if resolved.0 == Resolution::Unbound {
-            if let Some((command, evidence)) = self.typing_fallback(key) {
-                return (Resolution::Command(command), Some(evidence));
-            }
+        if resolved.0 == Resolution::Unbound
+            && let Some((command, evidence)) = self.typing_fallback(key)
+        {
+            return (Resolution::Command(command), Some(evidence));
         }
         resolved
     }
@@ -1748,12 +1748,12 @@ impl Keymap {
 
     pub(super) fn feed(&mut self, key: KeyEvent) -> Resolution {
         let resolution = self.feed_chord(key.into());
-        if resolution == Resolution::Unbound {
-            if let Some((command, evidence)) = self.typing_fallback(key) {
-                self.last_resolution = Some(evidence);
-                self.last_key_sequence = ResolvedKeySequence::capture(&[key.into()]);
-                return Resolution::Command(command);
-            }
+        if resolution == Resolution::Unbound
+            && let Some((command, evidence)) = self.typing_fallback(key)
+        {
+            self.last_resolution = Some(evidence);
+            self.last_key_sequence = ResolvedKeySequence::capture(&[key.into()]);
+            return Resolution::Command(command);
         }
         resolution
     }

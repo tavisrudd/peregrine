@@ -337,12 +337,11 @@ impl Repository {
                 .strip_prefix("line:")
                 .unwrap_or(search)
                 .parse::<usize>()
+                && (line == 0 || line > source.lines().count())
             {
-                if line == 0 || line > source.lines().count() {
-                    return Ok(Repair::Unresolved(
-                        "line target is outside the pinned file".to_owned(),
-                    ));
-                }
+                return Ok(Repair::Unresolved(
+                    "line target is outside the pinned file".to_owned(),
+                ));
             }
             if let Err(error) = (self.validate)(source, path, search) {
                 return Ok(Repair::Unresolved(format!(
@@ -427,10 +426,10 @@ impl Auditor<'_> {
             candidates.push(file.filename);
         } else {
             for base in [current.parent().unwrap_or(&self.root), &self.root] {
-                if let Some(path) = map_path(base, filename) {
-                    if !candidates.contains(&path) {
-                        candidates.push(path);
-                    }
+                if let Some(path) = map_path(base, filename)
+                    && !candidates.contains(&path)
+                {
+                    candidates.push(path);
                 }
             }
         }

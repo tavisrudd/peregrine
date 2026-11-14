@@ -180,10 +180,10 @@ impl CodeWorkset {
         // published during frame pacing must belong to this frame, even
         // when ordinary idle collection was skipped for queued input.
         self.poll(caches);
-        if let Some(proof) = self.visible {
-            if (proof.first, proof.end) == (first, end) {
-                return (proof.waiting, self.generation != before);
-            }
+        if let Some(proof) = self.visible
+            && (proof.first, proof.end) == (first, end)
+        {
+            return (proof.waiting, self.generation != before);
         }
         #[cfg(test)]
         {
@@ -225,10 +225,10 @@ impl CodeWorkset {
         first: usize,
         end: usize,
     ) -> bool {
-        if let Some(proof) = self.visible {
-            if (proof.first, proof.end) == (first, end) {
-                return proof.waiting;
-            }
+        if let Some(proof) = self.visible
+            && (proof.first, proof.end) == (first, end)
+        {
+            return proof.waiting;
         }
         // A changed viewport can be queried before styling admission has
         // submitted its demand. Preserve the existing foreground-only answer.

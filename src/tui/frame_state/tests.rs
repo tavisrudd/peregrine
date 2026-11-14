@@ -2685,22 +2685,21 @@ fn keymap_char_motion_crosses_wrapped_markdown_image() {
         };
         dispatch_and_drain(&mut runtime, command, right);
         let after = motion::CursorWindow::visual_point(&runtime.navigation.app).cloned();
-        if let (Some(before), Some(after)) = (before, after) {
-            if before.target.row != after.target.row
-                && before.target.column > 40
-                && before.target.column > after.target.column
-            {
-                let keymap::Resolution::Command(command) =
-                    runtime.frame.input.keymap.resolve_single(left)
-                else {
-                    panic!("left binding");
-                };
-                dispatch_and_drain(&mut runtime, command, left);
-                let back = motion::CursorWindow::visual_point(&runtime.navigation.app).unwrap();
-                assert_eq!(back.target, before.target);
-                crossed = true;
-                break;
-            }
+        if let (Some(before), Some(after)) = (before, after)
+            && before.target.row != after.target.row
+            && before.target.column > 40
+            && before.target.column > after.target.column
+        {
+            let keymap::Resolution::Command(command) =
+                runtime.frame.input.keymap.resolve_single(left)
+            else {
+                panic!("left binding");
+            };
+            dispatch_and_drain(&mut runtime, command, left);
+            let back = motion::CursorWindow::visual_point(&runtime.navigation.app).unwrap();
+            assert_eq!(back.target, before.target);
+            crossed = true;
+            break;
         }
     }
     assert!(crossed, "right must cross the image's soft wrap");

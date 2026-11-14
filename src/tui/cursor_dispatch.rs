@@ -142,10 +142,10 @@ fn content_anchor(runtime: &mut SessionRuntime, witness: &Witness, hit: Hit) -> 
 }
 
 pub(super) fn capture_projection(view: &mut impl CursorWindow) {
-    if let Some(hit) = view.underlying_point() {
-        if let Some(state) = view.visibility_state() {
-            state.capture_before_projection(hit);
-        }
+    if let Some(hit) = view.underlying_point()
+        && let Some(state) = view.visibility_state()
+    {
+        state.capture_before_projection(hit);
     }
 }
 

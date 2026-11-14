@@ -111,14 +111,14 @@ fn local_variables(catalog: &Catalog, tail: &str) -> Option<&'static MajorMode> 
         if value.eq_ignore_ascii_case("End:") {
             return mode;
         }
-        if let Some((key, name)) = value.split_once(':') {
-            if key.trim().eq_ignore_ascii_case("mode") {
-                let selected = named(catalog, name)?;
-                if mode.is_some_and(|previous| !std::ptr::eq(previous, selected)) {
-                    return None;
-                }
-                mode = Some(selected);
+        if let Some((key, name)) = value.split_once(':')
+            && key.trim().eq_ignore_ascii_case("mode")
+        {
+            let selected = named(catalog, name)?;
+            if mode.is_some_and(|previous| !std::ptr::eq(previous, selected)) {
+                return None;
             }
+            mode = Some(selected);
         }
     }
     None

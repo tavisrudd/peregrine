@@ -12,10 +12,10 @@ pub(super) fn capture(
     point_byte: Option<usize>,
     action: Option<u32>,
 ) {
-    if let Some(context) = trace::current().filter(|_| trace::enabled()) {
-        if let Some(record) = target_record(context, layout, serial, region, point_byte, action) {
-            trace::emit(record);
-        }
+    if let Some(context) = trace::current().filter(|_| trace::enabled())
+        && let Some(record) = target_record(context, layout, serial, region, point_byte, action)
+    {
+        trace::emit(record);
     }
 }
 

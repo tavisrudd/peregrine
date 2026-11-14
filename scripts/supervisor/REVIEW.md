@@ -48,9 +48,10 @@ and the card's "Done when" items. Load the card with
 4. Performance (`performance.org`): no allocation, formatting or
    run-constant branching in hot loops; no blocking on the UI thread;
    background work bounded and cancellable through `WorkerJob`.
-5. Rules: edition 2021, no unexplained `#[allow]`, one fix per commit,
-   docs updated for every added, renamed or removed name, unsigned
-   commits, no attribution lines, changes inside the card's allowed paths.
+5. Rules: edition 2024 (let chains, not nested `if let`), no unexplained
+   `#[allow]`, one fix per commit, docs updated for every added, renamed or
+   removed name, unsigned commits, no attribution lines, changes inside the
+   card's allowed paths.
 6. UI-visible changes: drive the debug binary on a private tmux server at
    100 and 54 columns with scratch XDG directories, exercise the change and
    the features around it, and open every screenshot you take.

@@ -428,13 +428,13 @@ impl Tracker {
         if self.observed.contains_key(&stamp.id) {
             return true;
         }
-        if let Event::Key(key) = input.event {
-            if stamp.kind == Kind::Key {
-                trace::emit(Record::InputKey {
-                    id: EventId(stamp.id),
-                    key,
-                });
-            }
+        if let Event::Key(key) = input.event
+            && stamp.kind == Kind::Key
+        {
+            trace::emit(Record::InputKey {
+                id: EventId(stamp.id),
+                key,
+            });
         }
         if let Event::Mouse(mouse) = input.event {
             trace::emit(Record::InputMouse {
@@ -443,13 +443,13 @@ impl Tracker {
             });
         }
         let inserted = self.insert(stamp, event_group(&input.event, stamp.kind), false);
-        if let Some(mut wait) = input.wait {
-            if let Some(observed) = self.observed.get_mut(&stamp.id) {
-                wait.cpu = observed
-                    .usage
-                    .and_then(|usage| (usage.cpu != u32::MAX).then_some(usage.cpu));
-                observed.wait = Some(wait);
-            }
+        if let Some(mut wait) = input.wait
+            && let Some(observed) = self.observed.get_mut(&stamp.id)
+        {
+            wait.cpu = observed
+                .usage
+                .and_then(|usage| (usage.cpu != u32::MAX).then_some(usage.cpu));
+            observed.wait = Some(wait);
         }
         if let Some(until) = input.escape_wait.filter(|until| *until >= stamp.started) {
             if let Some(value) = self.observed.get_mut(&stamp.id) {
@@ -604,10 +604,10 @@ impl Tracker {
 
     /// Terminal classification survives command metadata eviction and reordering.
     pub(super) fn exclude_statistics_command(&mut self) {
-        if let Some(context) = self.current_context() {
-            if let Some(observation) = self.observed.get_mut(&context.event_id.0) {
-                observation.class = trace::EventClass::Diagnostic;
-            }
+        if let Some(context) = self.current_context()
+            && let Some(observation) = self.observed.get_mut(&context.event_id.0)
+        {
+            observation.class = trace::EventClass::Diagnostic;
         }
     }
 
@@ -657,14 +657,14 @@ impl Tracker {
     }
 
     fn replace_pending(&mut self, group: usize, id: u64, now: Instant) {
-        if let Some(old) = self.pending[group].replace(id) {
-            if old != id {
-                trace::emit(Record::Link {
-                    context: Context::root(EventId(id)),
-                    target: Context::root(EventId(old)),
-                });
-                self.record(old, Outcome::Coalesced, now);
-            }
+        if let Some(old) = self.pending[group].replace(id)
+            && old != id
+        {
+            trace::emit(Record::Link {
+                context: Context::root(EventId(id)),
+                target: Context::root(EventId(old)),
+            });
+            self.record(old, Outcome::Coalesced, now);
         }
     }
 
@@ -770,10 +770,10 @@ impl Tracker {
     }
 
     pub(super) fn discard(&mut self, input: InputEvent, outcome: Outcome, now: Instant) {
-        if self.observe(&input) {
-            if let Some(stamp) = input.stamp {
-                self.record(stamp.id, outcome, now);
-            }
+        if self.observe(&input)
+            && let Some(stamp) = input.stamp
+        {
+            self.record(stamp.id, outcome, now);
         }
         trace::post_event();
     }
@@ -788,14 +788,13 @@ impl Tracker {
     /// Feedback already shown for this cause retains ordinary completion.
     pub(super) fn no_change_foreground(&mut self, now: Instant) {
         let candidate = self.current_context().map(|context| context.event_id);
-        if let Some(id) = candidate {
-            if self
+        if let Some(id) = candidate
+            && self
                 .observed
                 .get(&id.0)
                 .is_some_and(|value| value.first_response.is_none())
-            {
-                self.complete_event(id, Outcome::NoChange, now);
-            }
+        {
+            self.complete_event(id, Outcome::NoChange, now);
         }
     }
 
@@ -870,15 +869,15 @@ impl Tracker {
     pub(super) fn feedback(&mut self, now: Instant, changed: bool) {
         if changed {
             for id in self.pending.into_iter().flatten() {
-                if let Some(value) = self.observed.get_mut(&id) {
-                    if value.first_response.is_none() {
-                        value.first_response = Some(now);
-                        trace::emit(Record::Milestone {
-                            id: EventId(id),
-                            name: Milestone::FirstResponse,
-                            at: now,
-                        });
-                    }
+                if let Some(value) = self.observed.get_mut(&id)
+                    && value.first_response.is_none()
+                {
+                    value.first_response = Some(now);
+                    trace::emit(Record::Milestone {
+                        id: EventId(id),
+                        name: Milestone::FirstResponse,
+                        at: now,
+                    });
                 }
             }
         }
@@ -1003,47 +1002,47 @@ impl Tracker {
     }
 
     fn ensure_start(&mut self, id: u64) {
-        if let Some(value) = self.observed.get_mut(&id) {
-            if !value.started_recorded {
-                trace::emit(Record::EventStarted {
-                    id: EventId(id),
-                    origin: origin(value.kind),
-                    at: value.started,
-                });
-                let context = Context::root(EventId(id));
-                trace::emit(Record::Attribute {
-                    context,
-                    key: "pere.event.id",
-                    value: trace::AttributeValue::U64(id),
-                });
-                trace::emit(Record::Attribute {
-                    context,
-                    key: "pere.event.origin",
-                    value: trace::AttributeValue::Text(match value.kind {
-                        Kind::AsyncPreview => "async_preview",
-                        Kind::Startup => "startup",
-                        Kind::Key => "key",
-                        Kind::Mouse => "mouse",
-                        Kind::Wheel => "wheel",
-                        Kind::Resize => "resize",
-                        Kind::Focus => "focus",
-                        Kind::Paste => "paste",
-                        Kind::Timer => "timer",
-                        Kind::File => "file",
-                        Kind::Socket => "socket",
-                        Kind::Worker => "worker",
-                    }),
-                });
-                trace::emit(Record::Attribute {
-                    context,
-                    key: "pere.event.user_input",
-                    value: trace::AttributeValue::Bool(matches!(
-                        value.kind,
-                        Kind::Key | Kind::Mouse | Kind::Wheel | Kind::Paste
-                    )),
-                });
-                value.started_recorded = true;
-            }
+        if let Some(value) = self.observed.get_mut(&id)
+            && !value.started_recorded
+        {
+            trace::emit(Record::EventStarted {
+                id: EventId(id),
+                origin: origin(value.kind),
+                at: value.started,
+            });
+            let context = Context::root(EventId(id));
+            trace::emit(Record::Attribute {
+                context,
+                key: "pere.event.id",
+                value: trace::AttributeValue::U64(id),
+            });
+            trace::emit(Record::Attribute {
+                context,
+                key: "pere.event.origin",
+                value: trace::AttributeValue::Text(match value.kind {
+                    Kind::AsyncPreview => "async_preview",
+                    Kind::Startup => "startup",
+                    Kind::Key => "key",
+                    Kind::Mouse => "mouse",
+                    Kind::Wheel => "wheel",
+                    Kind::Resize => "resize",
+                    Kind::Focus => "focus",
+                    Kind::Paste => "paste",
+                    Kind::Timer => "timer",
+                    Kind::File => "file",
+                    Kind::Socket => "socket",
+                    Kind::Worker => "worker",
+                }),
+            });
+            trace::emit(Record::Attribute {
+                context,
+                key: "pere.event.user_input",
+                value: trace::AttributeValue::Bool(matches!(
+                    value.kind,
+                    Kind::Key | Kind::Mouse | Kind::Wheel | Kind::Paste
+                )),
+            });
+            value.started_recorded = true;
         }
     }
 

@@ -1099,11 +1099,11 @@ impl TreeSearch {
         } else if key.code == KeyCode::Backspace {
             self.query.pop();
             return SearchAction::Changed;
-        } else if matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT) {
-            if let Some(ch) = typed_char(key) {
-                self.query.push(ch);
-                return SearchAction::Changed;
-            }
+        } else if matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
+            && let Some(ch) = typed_char(key)
+        {
+            self.query.push(ch);
+            return SearchAction::Changed;
         }
         SearchAction::None
     }

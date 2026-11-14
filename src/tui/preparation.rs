@@ -177,10 +177,11 @@ pub(super) fn stage_planned_view_change(nav: &mut Navigation, plan: document_vie
             .prepare_viewport_preview(show_drawers, &folded, anchor)
     };
     nav.app.stage_landing = None;
-    if preview.is_none() && !searching {
-        if let Some(line) = anchor {
-            nav.app.retain_stage_landing(line);
-        }
+    if preview.is_none()
+        && !searching
+        && let Some(line) = anchor
+    {
+        nav.app.retain_stage_landing(line);
     }
     nav.app.pending_view = Some((nav.app.show_drawers, nav.app.folded.clone()));
     nav.app.viewport_preview = preview;

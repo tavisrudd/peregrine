@@ -579,10 +579,10 @@ impl Drop for TerminalGuard {
     fn drop(&mut self) {
         if self.active {
             crate::worker::kill_child_groups();
-            if let Some(snapshot) = self.snapshot.take() {
-                if snapshot.restore().is_err() {
-                    return;
-                }
+            if let Some(snapshot) = self.snapshot.take()
+                && snapshot.restore().is_err()
+            {
+                return;
             }
             let _ = external::leave_terminal(&mut self.output);
         }
@@ -713,12 +713,11 @@ fn merge_damage_deadline<const ENABLED: bool, T: DamageDeadline>(
     presenter: &ScreenPresenter,
     ordinary: &mut Option<T>,
 ) {
-    if ENABLED {
-        if let Some(due) = presenter.damage_deadline() {
-            if ordinary.is_none_or(|old| due < old.time()) {
-                *ordinary = Some(T::restore(due));
-            }
-        }
+    if ENABLED
+        && let Some(due) = presenter.damage_deadline()
+        && ordinary.is_none_or(|old| due < old.time())
+    {
+        *ordinary = Some(T::restore(due));
     }
 }
 
@@ -837,11 +836,11 @@ impl ScreenPresenter {
     /// newly painted gap. Real paint wins where the two sources overlap.
     #[allow(dead_code)] // Admission hook for C760; no terminal shifting exists yet.
     pub(super) fn record_shifted_damage(&mut self, region: pere_render::Rect) {
-        if let Some(overlay) = self.damage.as_deref_mut() {
-            if overlay.mode != DamageMode::Off {
-                overlay.now = Instant::now();
-                overlay.mark(region, DamageKind::Shift);
-            }
+        if let Some(overlay) = self.damage.as_deref_mut()
+            && overlay.mode != DamageMode::Off
+        {
+            overlay.now = Instant::now();
+            overlay.mark(region, DamageKind::Shift);
         }
     }
     /// A presenter with the startup-captured transport policy.
@@ -1829,12 +1828,12 @@ pub(super) fn resume_screen(
     if deferred_event.is_some() {
         return;
     }
-    if let Ok((width, height)) = output.size() {
-        if (width as usize, height as usize) != (screen.width, screen.height) {
-            *deferred_event = Some(super::interaction_input::InputEvent::synthetic(
-                Event::Resize(width, height),
-            ));
-        }
+    if let Ok((width, height)) = output.size()
+        && (width as usize, height as usize) != (screen.width, screen.height)
+    {
+        *deferred_event = Some(super::interaction_input::InputEvent::synthetic(
+            Event::Resize(width, height),
+        ));
     }
 }
 

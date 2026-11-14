@@ -827,14 +827,13 @@ fn local_event(event: Event, region: Option<(usize, usize)>) -> Event {
     let Event::Mouse(mut mouse) = event else {
         return event;
     };
-    if let Some((origin, height)) = region {
-        if let Some(row) = (mouse.row as usize)
+    if let Some((origin, height)) = region
+        && let Some(row) = (mouse.row as usize)
             .checked_sub(origin)
             .filter(|row| *row < height)
-        {
-            mouse.row = row as u16;
-            return Event::Mouse(mouse);
-        }
+    {
+        mouse.row = row as u16;
+        return Event::Mouse(mouse);
     }
     Event::Key(KeyEvent::new_with_kind(
         KeyCode::Null,
@@ -1071,10 +1070,10 @@ impl Decoder {
             Event::Resize(..) => Some(Kind::Resize),
             Event::Paste(_) => Some(Kind::Paste),
         };
-        if let Some(window) = &self.activity {
-            if kind.is_some_and(arms_monitored_wait) {
-                window.extend(decoded.ready_at);
-            }
+        if let Some(window) = &self.activity
+            && kind.is_some_and(arms_monitored_wait)
+        {
+            window.extend(decoded.ready_at);
         }
         let mut input = match (kind, escape_wait) {
             (Some(kind), Some(until)) => {

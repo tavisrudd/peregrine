@@ -163,10 +163,10 @@ impl Origins {
         let body = self.body().len();
         let generated = Self(Arc::new(runs), None);
         generated.validate(text)?;
-        if let (Some(last), Some(first)) = (self.0.last(), generated.0.first()) {
-            if first.prepared.start < last.prepared.end {
-                return Err("generated runs overlap prepared text".into());
-            }
+        if let (Some(last), Some(first)) = (self.0.last(), generated.0.first())
+            && first.prepared.start < last.prepared.end
+        {
+            return Err("generated runs overlap prepared text".into());
         }
         let mut all = Vec::with_capacity(self.0.len() + generated.0.len());
         all.extend(self.0.iter().cloned());
@@ -466,10 +466,10 @@ impl Origins {
                     },
                     || permit.check(),
                 )?;
-                if let Some(candidate) = candidate {
-                    if found.replace(candidate).is_some() {
-                        return Ok(None);
-                    }
+                if let Some(candidate) = candidate
+                    && found.replace(candidate).is_some()
+                {
+                    return Ok(None);
                 }
             }
         }

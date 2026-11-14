@@ -62,17 +62,17 @@ pub(super) fn merge_edits<S: FoldSnapshot>(
 ) {
     before.visit(|key, value| {
         let next = after.value(key);
-        if next != Some(value) {
-            if let Some(key) = key.checked_add(origin) {
-                canonical.assign(key, next);
-            }
+        if next != Some(value)
+            && let Some(key) = key.checked_add(origin)
+        {
+            canonical.assign(key, next);
         }
     });
     after.visit(|key, value| {
-        if before.value(key).is_none() {
-            if let Some(key) = key.checked_add(origin) {
-                canonical.assign(key, Some(value));
-            }
+        if before.value(key).is_none()
+            && let Some(key) = key.checked_add(origin)
+        {
+            canonical.assign(key, Some(value));
         }
     });
 }
@@ -162,10 +162,10 @@ impl<V: Copy + Eq> FoldUndo<V> {
             return;
         };
         for (&key, &(before, produced)) in &**changes {
-            if let Some(local) = key.checked_sub(origin) {
-                if current.value(local) == before {
-                    current.assign(local, produced);
-                }
+            if let Some(local) = key.checked_sub(origin)
+                && current.value(local) == before
+            {
+                current.assign(local, produced);
             }
         }
     }
@@ -174,10 +174,10 @@ impl<V: Copy + Eq> FoldUndo<V> {
             return;
         };
         for (&key, &(before, produced)) in &*changes {
-            if let Some(local) = key.checked_sub(origin) {
-                if current.value(local) == produced {
-                    current.assign(local, before);
-                }
+            if let Some(local) = key.checked_sub(origin)
+                && current.value(local) == produced
+            {
+                current.assign(local, before);
             }
         }
     }

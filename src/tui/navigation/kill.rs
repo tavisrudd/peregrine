@@ -245,14 +245,14 @@ impl KillVisit {
                         continue;
                     }
                     let window = &mut state.windows[index];
-                    if let Some(Err(error)) = window.result.take() {
-                        if let Some(mark) = &window.mark {
-                            window.notice = Some(format!(
-                                "Window {} fallback: {}: {error}",
-                                window.reference.window.slot(),
-                                display_home_path(&mark.path)
-                            ));
-                        }
+                    if let Some(Err(error)) = window.result.take()
+                        && let Some(mark) = &window.mark
+                    {
+                        window.notice = Some(format!(
+                            "Window {} fallback: {}: {error}",
+                            window.reference.window.slot(),
+                            display_home_path(&mark.path)
+                        ));
                     }
                     let mark = window
                         .history

@@ -41,10 +41,10 @@ pub(super) fn wait_for_input(
     if owners.link_preview && !poll(Duration::from_millis(1))? {
         return Ok(false);
     }
-    if let Some(due) = input.which_key_due {
-        if !poll(due.saturating_duration_since(Instant::now()))? {
-            return Ok(false);
-        }
+    if let Some(due) = input.which_key_due
+        && !poll(due.saturating_duration_since(Instant::now()))?
+    {
+        return Ok(false);
     }
     if let Some((_, Some(until))) = &echo.notice {
         let remaining = until.saturating_duration_since(Instant::now());
@@ -52,10 +52,10 @@ pub(super) fn wait_for_input(
             return Ok(false);
         }
     }
-    if let Some(notice) = &echo.position_notice {
-        if !poll(tail_wait(notice.until_next_phase(Instant::now())))? {
-            return Ok(false);
-        }
+    if let Some(notice) = &echo.position_notice
+        && !poll(tail_wait(notice.until_next_phase(Instant::now())))?
+    {
+        return Ok(false);
     }
     if echo.mtime_notice.is_some() && !poll(tail_wait(Duration::from_millis(100)))? {
         return Ok(false);
@@ -68,10 +68,10 @@ pub(super) fn wait_for_input(
     if owners.startup_buffers && !poll(Duration::from_millis(16))? {
         return Ok(false);
     }
-    if let Some(interval) = entry_ready() {
-        if !poll(interval)? {
-            return Ok(false);
-        }
+    if let Some(interval) = entry_ready()
+        && !poll(interval)?
+    {
+        return Ok(false);
     }
     // A coalesced wake is not a count of requests. Give a ready terminal
     // event its normal turn; otherwise admit another request next pass.
@@ -116,15 +116,15 @@ pub(super) fn read_terminal(
     flash_due: Option<Instant>,
     wheel_due: Option<Instant>,
 ) -> io::Result<Option<InputEvent>> {
-    if let Some(due) = flash_due {
-        if !key_input::poll(due.saturating_duration_since(Instant::now()))? {
-            return Ok(None);
-        }
+    if let Some(due) = flash_due
+        && !key_input::poll(due.saturating_duration_since(Instant::now()))?
+    {
+        return Ok(None);
     }
-    if let Some(due) = wheel_due {
-        if !key_input::poll(due.saturating_duration_since(Instant::now()))? {
-            return Ok(None);
-        }
+    if let Some(due) = wheel_due
+        && !key_input::poll(due.saturating_duration_since(Instant::now()))?
+    {
+        return Ok(None);
     }
     let mut worker_ready = false;
     let resize = resize_events::missed_resize(
@@ -241,10 +241,9 @@ pub(super) fn normalise_input(
             ..
         })
     ) && matches!(input, Event::Key(_) | Event::Mouse(_))
+        && let Some(service) = &mut runtime.frontend
     {
-        if let Some(service) = &mut runtime.frontend {
-            service.input_supersedes(&mut runtime.navigation.pending_source_open);
-        }
+        service.input_supersedes(&mut runtime.navigation.pending_source_open);
     }
     // Override keys (`M--` quits) run before startup, overlays, pickers,
     // prompts and searches see the key. Returning drops every job and

@@ -312,13 +312,11 @@ fn execute(
     }
     // A program may reach its first tty read before the parent handoff and
     // stop on SIGTTIN. Resume only after it owns the foreground group.
-    if let Some(pid) = rustix::process::Pid::from_raw(pid) {
-        if let Err(error) = rustix::process::kill_process_group(pid, rustix::process::Signal::CONT)
-        {
-            if error != rustix::io::Errno::SRCH {
-                return Err(error.into());
-            }
-        }
+    if let Some(pid) = rustix::process::Pid::from_raw(pid)
+        && let Err(error) = rustix::process::kill_process_group(pid, rustix::process::Signal::CONT)
+        && error != rustix::io::Errno::SRCH
+    {
+        return Err(error.into());
     }
     #[cfg(test)]
     if PANIC_AFTER_HANDOFF.replace(false) {

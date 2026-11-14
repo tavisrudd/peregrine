@@ -35,10 +35,10 @@ struct ColourFallback {
 }
 impl Drop for ColourFallback {
     fn drop(&mut self) {
-        if !self.sent {
-            if let Some(whole) = &self.whole {
-                let _ = whole.worker.send(WorkerInput::Colours(None));
-            }
+        if !self.sent
+            && let Some(whole) = &self.whole
+        {
+            let _ = whole.worker.send(WorkerInput::Colours(None));
         }
     }
 }
@@ -564,16 +564,15 @@ impl SourceDemand {
                 self.service.publications.fetch_add(1, Ordering::Release);
             }
         }
-        if request.full_pass && SourceService::full_ready(&state) {
-            if let Some(complete) = &state.complete {
-                if subscriber
-                    .result
-                    .publish(complete.for_epoch(request.epoch))
-                    .is_ok()
-                {
-                    self.service.publications.fetch_add(1, Ordering::Release);
-                }
-            }
+        if request.full_pass
+            && SourceService::full_ready(&state)
+            && let Some(complete) = &state.complete
+            && subscriber
+                .result
+                .publish(complete.for_epoch(request.epoch))
+                .is_ok()
+        {
+            self.service.publications.fetch_add(1, Ordering::Release);
         }
         let subscriber = state
             .subscribers
@@ -689,11 +688,11 @@ impl SourceDemand {
                 permit.check()?;
                 let prepared = prepare_outline(symbols, total, mode);
                 permit.check()?;
-                if let Some(send) = send {
-                    if send.publish(prepared).is_ok() {
-                        publications.fetch_add(1, Ordering::Release);
-                        crate::wake::result_ready();
-                    }
+                if let Some(send) = send
+                    && send.publish(prepared).is_ok()
+                {
+                    publications.fetch_add(1, Ordering::Release);
+                    crate::wake::result_ready();
                 }
                 return Ok(());
             };
@@ -703,11 +702,11 @@ impl SourceDemand {
                 .clone()
                 .unwrap_or_else(|| Arc::new(crate::resource::line_starts(&source)));
             let mut outline = |symbols| {
-                if let Some(send) = &send {
-                    if send.publish(prepare_outline(symbols, total, mode)).is_ok() {
-                        publications.fetch_add(1, Ordering::Release);
-                        crate::wake::result_ready();
-                    }
+                if let Some(send) = &send
+                    && send.publish(prepare_outline(symbols, total, mode)).is_ok()
+                {
+                    publications.fetch_add(1, Ordering::Release);
+                    crate::wake::result_ready();
                 }
             };
             highlight::parse_whole(
@@ -755,10 +754,11 @@ impl SourceDemand {
             .state
             .lock()
             .expect("source service is not poisoned");
-        if state.outline.ready.is_none() && state.outline.failure.is_none() {
-            if let Ok(outline) = state.outline.results.recv() {
-                state.outline.adopt(outline);
-            }
+        if state.outline.ready.is_none()
+            && state.outline.failure.is_none()
+            && let Ok(outline) = state.outline.results.recv()
+        {
+            state.outline.adopt(outline);
         }
     }
     pub(super) fn disconnected(&self) -> bool {

@@ -51,24 +51,24 @@ pub(crate) fn highlight_excerpt(
     // Source workers already guard bat grammar panics; an optional excerpt
     // must use the same plaintext fallback rather than fail the directory query.
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        if let Some(colours) = colours {
-            if let Some(colour) = mode.highlight().tree_sitter() {
-                let mut styled = String::new();
-                visit_tree_rows(
-                    text.as_bytes(),
-                    mode,
-                    colour,
-                    colours,
-                    permit,
-                    |row, ending| {
-                        styled.push_str(row);
-                        debug_assert!(ending.is_empty());
-                        Ok(())
-                    },
-                )
-                .ok()?;
-                return Some(styled);
-            }
+        if let Some(colours) = colours
+            && let Some(colour) = mode.highlight().tree_sitter()
+        {
+            let mut styled = String::new();
+            visit_tree_rows(
+                text.as_bytes(),
+                mode,
+                colour,
+                colours,
+                permit,
+                |row, ending| {
+                    styled.push_str(row);
+                    debug_assert!(ending.is_empty());
+                    Ok(())
+                },
+            )
+            .ok()?;
+            return Some(styled);
         }
         let assets = Assets::load();
         let mut highlighter = assets
@@ -598,13 +598,13 @@ impl<'a> ChunkHighlighter<'a> {
             } else {
                 None
             };
-            if let Some(region) = embedded.as_ref() {
-                if state.embedded.is_none() {
-                    state.embedded = Some(EmbeddedState {
-                        parse: ParseState::new(region.syntax),
-                        highlight: HighlightState::new(&self.highlighter, ScopeStack::new()),
-                    });
-                }
+            if let Some(region) = embedded.as_ref()
+                && state.embedded.is_none()
+            {
+                state.embedded = Some(EmbeddedState {
+                    parse: ParseState::new(region.syntax),
+                    highlight: HighlightState::new(&self.highlighter, ScopeStack::new()),
+                });
             }
 
             let line = self.line(index);
@@ -629,10 +629,8 @@ impl<'a> ChunkHighlighter<'a> {
                 for _ in regions {}
                 Vec::new()
             };
-            if too_long {
-                if let Some(first) = base.first_mut() {
-                    first.1 = &line;
-                }
+            if too_long && let Some(first) = base.first_mut() {
+                first.1 = &line;
             }
 
             if let Some(region) = embedded {
@@ -854,10 +852,10 @@ impl<'a> ChunkHighlighter<'a> {
             .copied()
             .unwrap_or(self.source.len());
         let line = String::from_utf8_lossy(&self.source[start..end]);
-        if index == 0 {
-            if let Some(stripped) = line.strip_prefix('\u{feff}') {
-                return stripped.to_owned().into();
-            }
+        if index == 0
+            && let Some(stripped) = line.strip_prefix('\u{feff}')
+        {
+            return stripped.to_owned().into();
         }
         line
     }

@@ -524,16 +524,16 @@ fn heading_named(source: &str, title: &str) -> Option<usize> {
 }
 
 pub(crate) fn search_line_in_bytes(content: &[u8], search: &str) -> io::Result<usize> {
-    if let Ok(line) = search.parse::<usize>() {
-        if line > 0 {
-            return Ok(line);
-        }
+    if let Ok(line) = search.parse::<usize>()
+        && line > 0
+    {
+        return Ok(line);
     }
     let search = search.strip_prefix("line:").unwrap_or(search);
-    if let Ok(line) = search.parse::<usize>() {
-        if line > 0 {
-            return Ok(line);
-        }
+    if let Ok(line) = search.parse::<usize>()
+        && line > 0
+    {
+        return Ok(line);
     }
     let search = search
         .strip_prefix("<<")
@@ -580,10 +580,10 @@ pub(crate) fn org_file_search_target(
     path: &Path,
     search: &str,
 ) -> io::Result<InitialTarget> {
-    if let Ok(line) = search.parse::<usize>() {
-        if line > 0 {
-            return Ok(InitialTarget::Jump(JumpTarget::Line(line)));
-        }
+    if let Ok(line) = search.parse::<usize>()
+        && line > 0
+    {
+        return Ok(InitialTarget::Jump(JumpTarget::Line(line)));
     }
     let target = search
         .strip_prefix("<<")

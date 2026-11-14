@@ -539,10 +539,10 @@ impl App {
                 }
             }
         };
-        if let Some(keyword) = item.keyword {
-            if let Some(start) = plain[..title_start].find(keyword) {
-                append(0, keyword, start);
-            }
+        if let Some(keyword) = item.keyword
+            && let Some(start) = plain[..title_start].find(keyword)
+        {
+            append(0, keyword, start);
         }
         append(prefix, &label[prefix..], title_start);
     }

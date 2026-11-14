@@ -3102,14 +3102,13 @@ fn opened_young_preview_after_disk_edit(entry: bool, same_buffer: Option<bool>) 
         session.frame.optional_dirty |= FILE_RESULTS_DIRTY;
         super::super::poll_loop_file_monitor(&mut session);
         super::super::poll_loop_opening_reload(&mut session, &mut pending);
-        if let Some(update) = session.navigation.poll_visit(&mut pending, screen) {
-            if matches!(
+        if let Some(update) = session.navigation.poll_visit(&mut pending, screen)
+            && matches!(
                 update,
                 super::super::navigation::VisitUpdate::Reloaded { installed: true }
             ) {
                 break;
             }
-        }
         assert!(Instant::now() < deadline, "opening reload did not finish");
         std::thread::yield_now();
     }

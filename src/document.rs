@@ -1687,12 +1687,12 @@ fn markdown_projection(
             Event::End(TagEnd::Link) => {
                 if let Some((start, end, destination, label, literals, title_start)) = link.take() {
                     if let Some(title_start) = title_start {
-                        if !source[start..end].contains('\n') {
-                            if let Some(heading) = heading.as_mut() {
-                                let title_end = heading.2.len();
-                                if title_start < title_end {
-                                    heading.5.push((title_start, title_end, destination));
-                                }
+                        if !source[start..end].contains('\n')
+                            && let Some(heading) = heading.as_mut()
+                        {
+                            let title_end = heading.2.len();
+                            if title_start < title_end {
+                                heading.5.push((title_start, title_end, destination));
                             }
                         }
                     } else {
@@ -2344,10 +2344,11 @@ fn markdown_link_target(destination: &str, headings: &StableHashMap<String, Stri
     if markdown_has_absolute_uri_scheme(destination) {
         return destination.to_owned();
     }
-    if let Some((path, anchor)) = destination.split_once('#') {
-        if !path.is_empty() && !anchor.is_empty() {
-            return format!("file:{path}::#{anchor}");
-        }
+    if let Some((path, anchor)) = destination.split_once('#')
+        && !path.is_empty()
+        && !anchor.is_empty()
+    {
+        return format!("file:{path}::#{anchor}");
     }
     format!("file:{destination}")
 }

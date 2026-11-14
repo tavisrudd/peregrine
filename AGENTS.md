@@ -363,7 +363,8 @@ checkout and worktree:
   co-author or attribution lines. Stage explicit paths only.
 - The fix, its regression test, its doc updates, and its card and finding
   state changes land in the same commit.
-- Edition 2021: no `if let ... && let` chains.
+- Edition 2024: chain conditions with `if let ... && let` instead of nesting
+  `if let` blocks (clippy's `collapsible_if` asks for the chain).
 - Widths: use `unicode-width`; guard `usize` subtraction for narrow terminals.
 - Tests: assert on ANSI-stripped text, not escape codes; no leftover `eprintln!`.
 - Tests live outside their module (Tavis, 2026-10-28): `foo.rs` declares

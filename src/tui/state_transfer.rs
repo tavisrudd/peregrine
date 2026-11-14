@@ -152,10 +152,10 @@ impl TreeSearchCapture {
         search: &mut super::outline_tree::TreeSearch,
         row: impl Fn(usize) -> Option<usize>,
     ) {
-        if let Some(selected) = self.selected.and_then(row) {
-            if let Ok(index) = search.matches.binary_search(&selected) {
-                search.selected = index;
-            }
+        if let Some(selected) = self.selected.and_then(row)
+            && let Ok(index) = search.matches.binary_search(&selected)
+        {
+            search.selected = index;
         }
     }
 }

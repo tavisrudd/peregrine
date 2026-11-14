@@ -858,11 +858,11 @@ impl FilePicker {
                     .flatten();
                 // A root revisited from the history selects the file it was
                 // left on once the scan lists it, unless the selection moved.
-                if let Some(wanted) = self.wanted_selection.take() {
-                    if wanted.landed == selected_path {
-                        selected_path = Some(wanted.path);
-                        self.selection_explicit = true;
-                    }
+                if let Some(wanted) = self.wanted_selection.take()
+                    && wanted.landed == selected_path
+                {
+                    selected_path = Some(wanted.path);
+                    self.selection_explicit = true;
                 }
                 self.filter_history.clear();
                 let mut seen: HashSet<_> = self.candidates.iter().cloned().collect();

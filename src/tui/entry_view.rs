@@ -3323,34 +3323,33 @@ impl EntryWindow {
         self.root_segments.hover = None;
         if self.presentation == EntryPresentation::Navigation
             && !self.snapshot.narrows_directories()
-        {
-            if let Some(row) = prepared.projection.rows.first_mut().filter(|row| {
+            && let Some(row) = prepared.projection.rows.first_mut().filter(|row| {
                 row.level == 0
                     && row
                         .target
                         .as_ref()
                         .is_some_and(|(path, directory)| *directory && path == self.snapshot.root())
-            }) {
-                let icon = self.buffer.mode.icon().in_listing();
-                let shift = self.root_path.text[..self.root_path.basename_start]
-                    .chars()
-                    .count();
-                for (start, end) in &mut row.highlights {
-                    *start += shift;
-                    *end += shift;
-                }
-                // C1001 owns segment layout and hover painting for both chrome surfaces.
-                let start = super::visible_width(icon.glyph) + 1;
-                super::segment_targets::path_layout(
-                    &self.root_path.text,
-                    &self.root_path.text,
-                    self.snapshot.root(),
-                    start,
-                    true,
-                    &mut self.root_segments.targets,
-                );
-                row.text = Self::root_row_text(&self.root_path, icon, &self.root_segments);
+            })
+        {
+            let icon = self.buffer.mode.icon().in_listing();
+            let shift = self.root_path.text[..self.root_path.basename_start]
+                .chars()
+                .count();
+            for (start, end) in &mut row.highlights {
+                *start += shift;
+                *end += shift;
             }
+            // C1001 owns segment layout and hover painting for both chrome surfaces.
+            let start = super::visible_width(icon.glyph) + 1;
+            super::segment_targets::path_layout(
+                &self.root_path.text,
+                &self.root_path.text,
+                self.snapshot.root(),
+                start,
+                true,
+                &mut self.root_segments.targets,
+            );
+            row.text = Self::root_row_text(&self.root_path, icon, &self.root_segments);
         }
         self.notice_is_error = false;
         self.notice_is_match_count = false;
@@ -3376,13 +3375,13 @@ impl EntryWindow {
         if let Some(size) = prepared.size {
             self.size = size;
         }
-        if let Some(layout) = self.fitted_layout {
-            if self.adopt_geometry(layout) {
-                // A new selection may add a preview and change the listing's
-                // width. This projection continues the accepted query; polling
-                // has no ambient input context from which to reconstruct it.
-                self.schedule_for(context, reason);
-            }
+        if let Some(layout) = self.fitted_layout
+            && self.adopt_geometry(layout)
+        {
+            // A new selection may add a preview and change the listing's
+            // width. This projection continues the accepted query; polling
+            // has no ambient input context from which to reconstruct it.
+            self.schedule_for(context, reason);
         }
         self.keep_visible();
         self.select_preview_for(context);
@@ -3665,10 +3664,10 @@ impl EntryWindow {
             }
         }
         if dirty & ENTRY_REFRESH != 0 {
-            if self.refresh_ready.is_none() {
-                if let Some(result) = self.refresh.as_ref().and_then(WorkerJob::poll) {
-                    self.refresh_ready = Some(result);
-                }
+            if self.refresh_ready.is_none()
+                && let Some(result) = self.refresh.as_ref().and_then(WorkerJob::poll)
+            {
+                self.refresh_ready = Some(result);
             }
             if self.refresh_ready.is_some() {
                 let buffer = self.buffer.clone();
@@ -4309,32 +4308,32 @@ impl EntryWindow {
                 };
             }
             EntryOperation::Refresh => {
-                if self.unprepared {
-                    if let Some(launch) = self.launch_retry() {
-                        return Action::RetryLauncher(launch, self.refresh_policy);
-                    }
+                if self.unprepared
+                    && let Some(launch) = self.launch_retry()
+                {
+                    return Action::RetryLauncher(launch, self.refresh_policy);
                 }
                 self.refresh(self.refresh_policy);
             }
             EntryOperation::Hidden => {
                 let mut policy = self.refresh_policy;
                 policy.hidden = !policy.hidden;
-                if self.unprepared {
-                    if let Some(launch) = self.launch_retry() {
-                        self.refresh_policy = policy;
-                        return Action::RetryLauncher(launch, policy);
-                    }
+                if self.unprepared
+                    && let Some(launch) = self.launch_retry()
+                {
+                    self.refresh_policy = policy;
+                    return Action::RetryLauncher(launch, policy);
                 }
                 self.refresh(policy);
             }
             EntryOperation::Ignore => {
                 let mut policy = self.refresh_policy;
                 policy.no_ignore = !policy.no_ignore;
-                if self.unprepared {
-                    if let Some(launch) = self.launch_retry() {
-                        self.refresh_policy = policy;
-                        return Action::RetryLauncher(launch, policy);
-                    }
+                if self.unprepared
+                    && let Some(launch) = self.launch_retry()
+                {
+                    self.refresh_policy = policy;
+                    return Action::RetryLauncher(launch, policy);
                 }
                 self.refresh(policy);
             }
@@ -4358,17 +4357,17 @@ impl EntryWindow {
             EntryOperation::Accept => {
                 // The same first-click identity gates immediate and replayed
                 // acceptance. Pending rows defer this check until they install.
-                if !self.pending_rows() {
-                    if let Some(target) = self.pending_click_target.take() {
-                        let Some(index) = self.selectable_path_index(&target, false) else {
-                            self.pending_accept = false;
-                            return Action::Handled;
-                        };
-                        if index != self.selected {
-                            self.select_index(index);
-                            if self.pending_rows() {
-                                self.pending_click_target = Some(target);
-                            }
+                if !self.pending_rows()
+                    && let Some(target) = self.pending_click_target.take()
+                {
+                    let Some(index) = self.selectable_path_index(&target, false) else {
+                        self.pending_accept = false;
+                        return Action::Handled;
+                    };
+                    if index != self.selected {
+                        self.select_index(index);
+                        if self.pending_rows() {
+                            self.pending_click_target = Some(target);
                         }
                     }
                 }
@@ -4828,10 +4827,10 @@ impl EntryWindow {
                 },
             },
             |row, end| {
-                if end > 0 {
-                    if let Some(painted) = self.preview_painted_ends.get_mut(row) {
-                        *painted = end;
-                    }
+                if end > 0
+                    && let Some(painted) = self.preview_painted_ends.get_mut(row)
+                {
+                    *painted = end;
                 }
             },
         );
@@ -5201,12 +5200,11 @@ fn load_entry_preview(
     rows: usize,
     permit: &WorkerPermit,
 ) -> Result<Arc<dyn EntrySnapshot>, String> {
-    if source.reuse_preview_facts() {
-        if let Some(parent) = parent {
-            if let Some(snapshot) = Arc::clone(parent).retained_preview(root, rows, permit)? {
-                return Ok(snapshot);
-            }
-        }
+    if source.reuse_preview_facts()
+        && let Some(parent) = parent
+        && let Some(snapshot) = Arc::clone(parent).retained_preview(root, rows, permit)?
+    {
+        return Ok(snapshot);
     }
     source.load_preview(root, policy, rows, permit)
 }
@@ -6191,20 +6189,20 @@ impl Opening {
                         )
                     });
                 if !nav.switch_buffer(key, buffer, leave) {
-                    if let Some(entries) = &mut nav.app.entries {
-                        if entries.opening_pending() {
-                            entries.fail_opening("Could not install the directory view".to_owned());
-                        }
+                    if let Some(entries) = &mut nav.app.entries
+                        && entries.opening_pending()
+                    {
+                        entries.fail_opening("Could not install the directory view".to_owned());
                     }
                 } else if let Some(record) = destination {
                     crate::event_trace::emit(record);
                 }
             }
             Err(error) => {
-                if let Some(entries) = &mut nav.app.entries {
-                    if entries.opening_pending() {
-                        entries.fail_opening(error.clone());
-                    }
+                if let Some(entries) = &mut nav.app.entries
+                    && entries.opening_pending()
+                {
+                    entries.fail_opening(error.clone());
                 }
                 nav.echo(error);
             }

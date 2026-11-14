@@ -363,10 +363,10 @@ impl BufferStore {
     fn retire(&mut self, id: BufferId) -> Result<(), IdentityError> {
         let record = self.record(id)?;
         let key = record.key.clone();
-        if let Some(identity) = record.identity.clone() {
-            if self.identities.get(&identity) == Some(&id) {
-                self.identities.remove(&identity);
-            }
+        if let Some(identity) = record.identity.clone()
+            && self.identities.get(&identity) == Some(&id)
+        {
+            self.identities.remove(&identity);
         }
         if self.canonical.get(&key) == Some(&id) {
             self.canonical.remove(&key);
@@ -551,10 +551,10 @@ impl BufferStore {
             .ok_or(IdentityError::InvalidRuntime)?;
         member.resource_epoch = Some(record.resource_epoch);
         if let Some(previous) = retargeted {
-            if let Some(previous) = previous {
-                if self.identities.get(&previous) == Some(&runtime.buffer) {
-                    self.identities.remove(&previous);
-                }
+            if let Some(previous) = previous
+                && self.identities.get(&previous) == Some(&runtime.buffer)
+            {
+                self.identities.remove(&previous);
             }
             if self.is_canonical(runtime.buffer) {
                 self.index_identity(runtime.buffer);

@@ -173,13 +173,12 @@ fn plain_files(lines: &[&str], from: usize) -> Vec<Symbol> {
             if let Some(file) = files.last_mut() {
                 *file = file_symbol(file.line, format!("{old_path} → {to}"), to);
             }
-        } else if line.starts_with("@@") {
-            if let Some((start, context)) = parse_hunk_header(line) {
-                if let Some(file) = files.iter().rev().find(|symbol| symbol.depth == 1) {
-                    let hunk = hunk_symbol(index + 1, file, start, context);
-                    files.push(hunk);
-                }
-            }
+        } else if line.starts_with("@@")
+            && let Some((start, context)) = parse_hunk_header(line)
+            && let Some(file) = files.iter().rev().find(|symbol| symbol.depth == 1)
+        {
+            let hunk = hunk_symbol(index + 1, file, start, context);
+            files.push(hunk);
         }
     }
     files
@@ -193,18 +192,16 @@ fn same_path(rest: &str) -> &str {
     const OLD_PREFIX: &str = "a/";
     const NEW_PREFIX: &str = " b/";
     let prefixes = OLD_PREFIX.len() + NEW_PREFIX.len();
-    if let Some(half) = rest.len().checked_sub(prefixes).map(|length| length / 2) {
-        if let (Some(old), Some(new)) = (
+    if let Some(half) = rest.len().checked_sub(prefixes).map(|length| length / 2)
+        && let (Some(old), Some(new)) = (
             rest.get(OLD_PREFIX.len()..OLD_PREFIX.len() + half),
             rest.get(half + prefixes..),
-        ) {
-            if rest.starts_with(OLD_PREFIX)
-                && rest[OLD_PREFIX.len() + half..].starts_with(NEW_PREFIX)
-                && old == new
-            {
-                return old;
-            }
-        }
+        )
+        && rest.starts_with(OLD_PREFIX)
+        && rest[OLD_PREFIX.len() + half..].starts_with(NEW_PREFIX)
+        && old == new
+    {
+        return old;
     }
     rest.rfind(NEW_PREFIX)
         .map_or(rest, |at| &rest[at + NEW_PREFIX.len()..])
@@ -248,14 +245,13 @@ fn delta_files(lines: &[&str], from: usize) -> Vec<Symbol> {
             lines.get(index + 1),
             lines.get(index + 2),
             file,
-        ) {
-            if bottom.ends_with('┘') && mid.ends_with('│') {
-                if let Some((start, context)) = parse_box_row(mid) {
-                    let hunk = hunk_symbol(index + 1, &files[at], start, context);
-                    files.push(hunk);
-                    index += 2;
-                }
-            }
+        ) && bottom.ends_with('┘')
+            && mid.ends_with('│')
+            && let Some((start, context)) = parse_box_row(mid)
+        {
+            let hunk = hunk_symbol(index + 1, &files[at], start, context);
+            files.push(hunk);
+            index += 2;
         }
         index += 1;
     }
@@ -288,11 +284,11 @@ fn parse_box_row(row: &str) -> Option<(&str, &str)> {
 fn delta_file_label(row: &str) -> (String, String) {
     let row = row.trim();
     for prefix in ["renamed: ", "copied: "] {
-        if let Some(rest) = row.strip_prefix(prefix) {
-            if let Some((old, new)) = rest.split_once('⟶') {
-                let (old, new) = (old.trim(), new.trim());
-                return (format!("{old} → {new}"), new.to_owned());
-            }
+        if let Some(rest) = row.strip_prefix(prefix)
+            && let Some((old, new)) = rest.split_once('⟶')
+        {
+            let (old, new) = (old.trim(), new.trim());
+            return (format!("{old} → {new}"), new.to_owned());
         }
     }
     let row = ["added: ", "removed: "]

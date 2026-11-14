@@ -352,10 +352,9 @@ fn dispatch_entries(
         if let Some(path) = entries
             .root_segment(local_column)
             .filter(|path| *path != entries.root())
+            && let Some(root) = root
         {
-            if let Some(root) = root {
-                *root = Some((path.to_owned(), false));
-            }
+            *root = Some((path.to_owned(), false));
         }
         return true;
     }

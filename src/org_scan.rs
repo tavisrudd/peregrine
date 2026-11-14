@@ -54,10 +54,11 @@ pub(crate) fn property_source_section<'a>(
     for line in lines(source) {
         match line.kind {
             LineKind::Heading(heading) => {
-                if let Some((_, level, end)) = &mut selected {
-                    if end.is_none() && heading.level <= *level {
-                        *end = Some(line.offset);
-                    }
+                if let Some((_, level, end)) = &mut selected
+                    && end.is_none()
+                    && heading.level <= *level
+                {
+                    *end = Some(line.offset);
                 }
                 current = (line.offset, heading.level);
             }
@@ -307,13 +308,13 @@ fn heading_parts_with<const CHECKED: bool>(
         }
     }
     let mut priority_range = None;
-    if bytes.get(at) == Some(&b'[') && bytes.get(at + 1) == Some(&b'#') {
-        if let Some(ch) = line[at + 2..].chars().next() {
-            if bytes.get(at + 2 + ch.len_utf8()) == Some(&b']') {
-                priority_range = Some(at..at + 3 + ch.len_utf8());
-                at = skip_heading_space::<CHECKED>(bytes, at + 3 + ch.len_utf8(), check)?;
-            }
-        }
+    if bytes.get(at) == Some(&b'[')
+        && bytes.get(at + 1) == Some(&b'#')
+        && let Some(ch) = line[at + 2..].chars().next()
+        && bytes.get(at + 2 + ch.len_utf8()) == Some(&b']')
+    {
+        priority_range = Some(at..at + 3 + ch.len_utf8());
+        at = skip_heading_space::<CHECKED>(bytes, at + 3 + ch.len_utf8(), check)?;
     }
     let rest = if CHECKED {
         let mut end = line.len();
@@ -1345,10 +1346,10 @@ pub(crate) fn survey_keyword(source: &str) -> bool {
             LineKind::Heading(_) => return false,
             LineKind::Text => {
                 let text = line.text.trim();
-                if let Some(prefix) = text.get(..SURVEY_KEYWORD.len()) {
-                    if prefix.eq_ignore_ascii_case(SURVEY_KEYWORD) {
-                        return text[SURVEY_KEYWORD.len()..].trim() == "t";
-                    }
+                if let Some(prefix) = text.get(..SURVEY_KEYWORD.len())
+                    && prefix.eq_ignore_ascii_case(SURVEY_KEYWORD)
+                {
+                    return text[SURVEY_KEYWORD.len()..].trim() == "t";
                 }
             }
             _ => {}

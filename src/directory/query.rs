@@ -365,14 +365,14 @@ impl Scratch {
         state: &mut Option<LabelPrefix>,
     ) -> bool {
         let parent = facts.nodes[entry].parent().expect("non-root entry");
-        if let Some(prefix) = state.as_ref() {
-            if prefix.parent == parent {
-                text.truncate(prefix.bytes);
-                chain.truncate(prefix.ancestors);
-                text.push_str(facts.label(entry));
-                chain.push(entry);
-                return false;
-            }
+        if let Some(prefix) = state.as_ref()
+            && prefix.parent == parent
+        {
+            text.truncate(prefix.bytes);
+            chain.truncate(prefix.ancestors);
+            text.push_str(facts.label(entry));
+            chain.push(entry);
+            return false;
         }
         facts.write_relative_label(entry, text, chain);
         *state = Some(LabelPrefix {

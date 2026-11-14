@@ -299,13 +299,12 @@ pub(crate) fn display_path(path: &Path) -> String {
             candidate.join(name).is_file()
         };
         exists(".git") || (is_dir("notes") && is_file("AGENTS.md"))
-    }) {
-        if let Ok(relative) = absolute.strip_prefix(root) {
-            // The project root itself has an empty relative path; label it by
-            // its home-relative path rather than with a blank.
-            if !relative.as_os_str().is_empty() {
-                return pere_text::sanitize_label_owned(relative.display().to_string());
-            }
+    }) && let Ok(relative) = absolute.strip_prefix(root)
+    {
+        // The project root itself has an empty relative path; label it by
+        // its home-relative path rather than with a blank.
+        if !relative.as_os_str().is_empty() {
+            return pere_text::sanitize_label_owned(relative.display().to_string());
         }
     }
     display_home_path(&absolute)
@@ -390,16 +389,15 @@ pub(crate) fn home_relative_path(path: &Path) -> String {
 }
 
 fn home_relative_path_in(path: &Path, home: Option<&Path>) -> String {
-    if path.is_absolute() {
-        if let Some(home) = home {
-            if let Ok(relative) = path.strip_prefix(home) {
-                return if relative.as_os_str().is_empty() {
-                    "~".to_owned()
-                } else {
-                    format!("~/{}", relative.display())
-                };
-            }
-        }
+    if path.is_absolute()
+        && let Some(home) = home
+        && let Ok(relative) = path.strip_prefix(home)
+    {
+        return if relative.as_os_str().is_empty() {
+            "~".to_owned()
+        } else {
+            format!("~/{}", relative.display())
+        };
     }
     path.display().to_string()
 }

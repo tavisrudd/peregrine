@@ -503,12 +503,11 @@ impl super::keymap::registry::Registry {
 /// worker to relinquish the same lease, instead of opening another provider.
 pub(super) fn resume_buried_source(receipt: Arc<SourceReceipt>, target: ResumeTarget) -> SourceJob {
     resume_source_with(receipt, target, |view, permit| {
-        if view.resume_highlighting() {
-            if let Err(error) = view.wait_for_first_viewport(permit) {
-                if permit.cancelled() {
-                    return Err(error);
-                }
-            }
+        if view.resume_highlighting()
+            && let Err(error) = view.wait_for_first_viewport(permit)
+            && permit.cancelled()
+        {
+            return Err(error);
         }
         Ok(())
     })

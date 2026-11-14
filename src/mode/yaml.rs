@@ -416,12 +416,13 @@ pub(super) fn embedded_regions(
         byte = line.next;
         number += 1;
         let Some(kind) = kind else {
-            if !was_flow && flow.depth == 0 && line.text.len() <= 16 * 1024 {
-                if let Some((start, quote)) = direct_scalar_quote(line.text) {
-                    if !close_quote(&line.text[start..], quote, cancelled)? {
-                        quoted = Some(quote);
-                    }
-                }
+            if !was_flow
+                && flow.depth == 0
+                && line.text.len() <= 16 * 1024
+                && let Some((start, quote)) = direct_scalar_quote(line.text)
+                && !close_quote(&line.text[start..], quote, cancelled)?
+            {
+                quoted = Some(quote);
             }
             continue;
         };

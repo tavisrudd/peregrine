@@ -580,12 +580,11 @@ fn directory_row_double_click_uses_keymap_and_enter_acceptance() {
             while root.is_none() {
                 entries.fit(layout);
                 entries.poll();
-                if entries.take_pending_accept() {
-                    if let super::super::entry_view::Action::EnterDirectory(path) =
+                if entries.take_pending_accept()
+                    && let super::super::entry_view::Action::EnterDirectory(path) =
                         entries.named_command(Command::MenuAccept)
-                    {
-                        root = Some((path, true));
-                    }
+                {
+                    root = Some((path, true));
                 }
                 assert!(Instant::now() < deadline);
                 std::thread::sleep(std::time::Duration::from_millis(1));

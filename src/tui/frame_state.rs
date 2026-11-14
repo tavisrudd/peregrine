@@ -624,11 +624,12 @@ impl FrameInput {
     /// Release one queued event only after the caller's readiness barriers
     /// have cleared and no earlier deferred intent still owns the turn.
     pub(super) fn release_typeahead_if(&mut self, ready: bool) -> bool {
-        if ready && !self.has_deferred_input() {
-            if let Some(event) = self.typeahead.pop_front() {
-                self.deferred_event = Some(event);
-                return true;
-            }
+        if ready
+            && !self.has_deferred_input()
+            && let Some(event) = self.typeahead.pop_front()
+        {
+            self.deferred_event = Some(event);
+            return true;
         }
         false
     }
@@ -1463,29 +1464,28 @@ impl SessionRuntime {
         if matches!(
             mouse.kind,
             MouseEventKind::Down(MouseButton::Left) | MouseEventKind::Moved
-        ) {
-            if let window::MouseTarget::HorizontalLine(owner) = line {
-                let placed = std::iter::once(&self.frame.display.presented)
-                    .chain(self.frame.display.others.iter())
-                    .find(|layout| layout.window == owner);
-                let view = if owner == self.frame.selection.selected() {
-                    Some(self.navigation.window())
-                } else {
-                    self.navigation
-                        .parked_view(self.reference(owner))
-                        .map(|view| view.view())
-                };
-                if let (Some(layout), Some(view)) = (placed, view) {
-                    if modeline_filename_hit(
-                        view,
-                        layout.rects.modeline.width,
-                        mouse.row as usize,
-                        column.saturating_sub(layout.rects.modeline.x),
-                        layout.rects.modeline.y,
-                    ) {
-                        return false;
-                    }
-                }
+        ) && let window::MouseTarget::HorizontalLine(owner) = line
+        {
+            let placed = std::iter::once(&self.frame.display.presented)
+                .chain(self.frame.display.others.iter())
+                .find(|layout| layout.window == owner);
+            let view = if owner == self.frame.selection.selected() {
+                Some(self.navigation.window())
+            } else {
+                self.navigation
+                    .parked_view(self.reference(owner))
+                    .map(|view| view.view())
+            };
+            if let (Some(layout), Some(view)) = (placed, view)
+                && modeline_filename_hit(
+                    view,
+                    layout.rects.modeline.width,
+                    mouse.row as usize,
+                    column.saturating_sub(layout.rects.modeline.x),
+                    layout.rects.modeline.y,
+                )
+            {
+                return false;
             }
         }
         super::pointer_context::route(
@@ -2023,20 +2023,19 @@ impl SessionRuntime {
             mouse,
         );
         let reference = self.reference(other.window);
-        if let Some(runtime) = self.navigation.parked_runtime(reference) {
-            if let Some(view) = self.navigation.parked_view(reference) {
-                let witness = view.position_witness(runtime.buffer, other);
-                if self
-                    .frame
-                    .display
-                    .accepted_parked
-                    .iter()
-                    .any(|(owner, shown)| *owner == runtime && *shown == witness)
-                {
-                    if let Some(key) = self.navigation.store.resource_snapshot(runtime.buffer) {
-                        super::pointer_context::owner(view.major_mode(), &key.0);
-                    }
-                }
+        if let Some(runtime) = self.navigation.parked_runtime(reference)
+            && let Some(view) = self.navigation.parked_view(reference)
+        {
+            let witness = view.position_witness(runtime.buffer, other);
+            if self
+                .frame
+                .display
+                .accepted_parked
+                .iter()
+                .any(|(owner, shown)| *owner == runtime && *shown == witness)
+                && let Some(key) = self.navigation.store.resource_snapshot(runtime.buffer)
+            {
+                super::pointer_context::owner(view.major_mode(), &key.0);
             }
         }
         if mouse.kind == MouseEventKind::Moved {
@@ -2349,10 +2348,10 @@ impl SessionRuntime {
             }
             let reference = self.reference(id);
             if let Some(view) = self.navigation.parked_view_mut(reference) {
-                if self.frame.optional_dirty & PREVIEW_READY_DIRTY != 0 {
-                    if let Some(entries) = view.entry_window() {
-                        entries.dirty |= super::entry_view::ENTRY_DELIVERY;
-                    }
+                if self.frame.optional_dirty & PREVIEW_READY_DIRTY != 0
+                    && let Some(entries) = view.entry_window()
+                {
+                    entries.dirty |= super::entry_view::ENTRY_DELIVERY;
                 }
                 changed |= view.poll_geometry(interval);
             }
@@ -3191,20 +3190,19 @@ impl FrameRuntime {
                 }
             }
         }
-        if let Some(window::MouseTarget::HorizontalLine(id)) = hot_line {
-            if let Some(placed) = std::iter::once(&layout)
+        if let Some(window::MouseTarget::HorizontalLine(id)) = hot_line
+            && let Some(placed) = std::iter::once(&layout)
                 .chain(self.display.others.iter())
                 .find(|placed| placed.window == id)
-            {
-                let rect = placed.rects.modeline;
-                let mut region = self.display.canvas.region(rect);
-                region.patch(
-                    0,
-                    0,
-                    rect.width,
-                    canvas::Patch::face(&faces::VERTICAL_BORDER_HIGHLIGHT),
-                );
-            }
+        {
+            let rect = placed.rects.modeline;
+            let mut region = self.display.canvas.region(rect);
+            region.patch(
+                0,
+                0,
+                rect.width,
+                canvas::Patch::face(&faces::VERTICAL_BORDER_HIGHLIGHT),
+            );
         }
         Ok(())
     }

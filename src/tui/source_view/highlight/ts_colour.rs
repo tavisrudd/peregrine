@@ -530,14 +530,13 @@ fn window_start(
     lookback: usize,
 ) -> usize {
     let lookback = target.saturating_sub(lookback)..target;
-    if rule.items {
-        if let Some(line) = lookback
+    if rule.items
+        && let Some(line) = lookback
             .clone()
             .rev()
             .find(|line| crate::source_outline::starts_item(source, starts[*line]))
-        {
-            return line;
-        }
+    {
+        return line;
     }
     let opens = |line: usize| {
         let bytes = line_bytes(source, starts, line);

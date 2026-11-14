@@ -317,10 +317,10 @@ impl Statistics {
             let count = &mut self.feedback_counts[kind as usize][outcome as usize];
             *count = count.saturating_add(1);
         }
-        if self.recent.len() == self.recent_capacity {
-            if let Some(id) = self.recent.pop_front().and_then(|sample| sample.event_id) {
-                self.recent_index.remove(id);
-            }
+        if self.recent.len() == self.recent_capacity
+            && let Some(id) = self.recent.pop_front().and_then(|sample| sample.event_id)
+        {
+            self.recent_index.remove(id);
         }
         if let Some(id) = event_id {
             self.recent_index.insert(id, self.version);
@@ -561,11 +561,11 @@ impl Statistics {
         }
         impl<E, F: FnMut() -> Result<(), E>> std::io::Write for CheckedWriter<'_, E, F> {
             fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-                if self.writes.is_multiple_of(256) {
-                    if let Err(error) = (self.check)() {
-                        self.error = Some(error);
-                        return Err(std::io::Error::other("cancelled"));
-                    }
+                if self.writes.is_multiple_of(256)
+                    && let Err(error) = (self.check)()
+                {
+                    self.error = Some(error);
+                    return Err(std::io::Error::other("cancelled"));
                 }
                 self.writes += 1;
                 self.out.extend_from_slice(bytes);
@@ -1566,15 +1566,16 @@ fn distribution_lines(
         );
         let start = line.text.find('│').unwrap() + '│'.len_utf8();
         for (x, (offset, c)) in line.text[start..].char_indices().enumerate() {
-            if c != ' ' && c != '┊' {
-                if let Some(id) = action_ids[x] {
-                    line.actions.push(crate::document::actions::SourceAction {
-                        hover: false,
-                        start: start + offset,
-                        end: start + offset + c.len_utf8(),
-                        id,
-                    });
-                }
+            if c != ' '
+                && c != '┊'
+                && let Some(id) = action_ids[x]
+            {
+                line.actions.push(crate::document::actions::SourceAction {
+                    hover: false,
+                    start: start + offset,
+                    end: start + offset + c.len_utf8(),
+                    id,
+                });
             }
         }
         output.push(line);
@@ -2118,18 +2119,18 @@ impl TimelinePlot {
                         face: faces::STATS_MEMORY,
                         background: None,
                     });
-                    if let Some(builder) = builder.as_mut() {
-                        if let Some(id) = builder.group(
+                    if let Some(builder) = builder.as_mut()
+                        && let Some(id) = builder.group(
                             "Timeline column contributors".into(),
                             self.column_members(column).iter().copied(),
-                        ) {
-                            actions.push(crate::document::actions::SourceAction {
-                                hover: false,
-                                start,
-                                end,
-                                id,
-                            });
-                        }
+                        )
+                    {
+                        actions.push(crate::document::actions::SourceAction {
+                            hover: false,
+                            start,
+                            end,
+                            id,
+                        });
                     }
                 }
             }
@@ -2150,22 +2151,21 @@ impl TimelinePlot {
                 for (column, (offset, character)) in text[prefix..].char_indices().enumerate() {
                     let cell_index = row * self.columns + column;
                     let cell = &self.cells[cell_index];
-                    if cell.count != 0 {
-                        if let Some(builder) = builder.as_mut() {
-                            if let Some(id) = builder.group(
-                                "Timeline contributors".into(),
-                                self.members[self.member_ranges[cell_index].clone()]
-                                    .iter()
-                                    .copied(),
-                            ) {
-                                actions.push(crate::document::actions::SourceAction {
-                                    hover: false,
-                                    start: prefix + offset,
-                                    end: prefix + offset + character.len_utf8(),
-                                    id,
-                                });
-                            }
-                        }
+                    if cell.count != 0
+                        && let Some(builder) = builder.as_mut()
+                        && let Some(id) = builder.group(
+                            "Timeline contributors".into(),
+                            self.members[self.member_ranges[cell_index].clone()]
+                                .iter()
+                                .copied(),
+                        )
+                    {
+                        actions.push(crate::document::actions::SourceAction {
+                            hover: false,
+                            start: prefix + offset,
+                            end: prefix + offset + character.len_utf8(),
+                            id,
+                        });
                     }
                     let face = if cell.count != 0 {
                         Some(cell.face())

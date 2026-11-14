@@ -41,12 +41,13 @@ fn queries(whole: &[Symbol]) -> Vec<String> {
             queries.push(format!("heading:{name}"));
             queries.push(format!("symbol:{}", name.to_ascii_uppercase()));
         }
-        if symbol.depth > 0 && stack.iter().all(Option::is_some) {
-            if let Some(name) = &plain {
-                let parents: Vec<&str> = stack.iter().flatten().map(String::as_str).collect();
-                queries.push(format!("heading:{}/{name}", parents.join("/")));
-                queries.push(format!("*{}/{name}", parents[parents.len() - 1]));
-            }
+        if symbol.depth > 0
+            && stack.iter().all(Option::is_some)
+            && let Some(name) = &plain
+        {
+            let parents: Vec<&str> = stack.iter().flatten().map(String::as_str).collect();
+            queries.push(format!("heading:{}/{name}", parents.join("/")));
+            queries.push(format!("*{}/{name}", parents[parents.len() - 1]));
         }
         stack.push(plain);
     }

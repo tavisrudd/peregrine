@@ -2557,10 +2557,10 @@ pub(in crate::tui) fn test_dump_sender() -> (
     let (sender, requests) = mpsc::sync_channel::<Request>(1);
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        if let Ok(request) = requests.recv() {
-            if let RequestKind::Dump(transaction) = request.kind {
-                let _ = tx.send(transaction);
-            }
+        if let Ok(request) = requests.recv()
+            && let RequestKind::Dump(transaction) = request.kind
+        {
+            let _ = tx.send(transaction);
         }
     });
     (

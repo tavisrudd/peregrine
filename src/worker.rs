@@ -113,10 +113,9 @@ impl Drop for ResultEnd {
         self.control.producer_ended.store(true, Ordering::Release);
         if !self.control.result_ready.load(Ordering::Acquire)
             && !self.control.cancelled.load(Ordering::Relaxed)
+            && let Some(notify) = self.notify
         {
-            if let Some(notify) = self.notify {
-                notify();
-            }
+            notify();
         }
     }
 }
@@ -662,10 +661,9 @@ impl OwnedChild {
             Ok(Some(_)) => {
                 if let Err(error) =
                     rustix::process::kill_process_group(pid, rustix::process::Signal::CONT)
+                    && error != rustix::io::Errno::SRCH
                 {
-                    if error != rustix::io::Errno::SRCH {
-                        return Err(error.into());
-                    }
+                    return Err(error.into());
                 }
             }
             Err(error) if error == rustix::io::Errno::CHILD && self.leader_status().is_some() => {
@@ -979,12 +977,12 @@ fn drain_pipe(
 }
 
 fn append_output(into: &mut Vec<u8>, chunk: &[u8], maximum: Option<usize>) {
-    if let Some(maximum) = maximum {
-        if into.capacity() - into.len() < chunk.len() {
-            let needed = into.len() + chunk.len();
-            let capacity = needed.max(into.capacity().saturating_mul(2)).min(maximum);
-            into.reserve_exact(capacity - into.len());
-        }
+    if let Some(maximum) = maximum
+        && into.capacity() - into.len() < chunk.len()
+    {
+        let needed = into.len() + chunk.len();
+        let capacity = needed.max(into.capacity().saturating_mul(2)).min(maximum);
+        into.reserve_exact(capacity - into.len());
     }
     into.extend_from_slice(chunk);
 }
@@ -1129,25 +1127,25 @@ fn run_command_with_policy(
     let mut ended = settled(ended, child.finish());
     let grace = Instant::now() + PIPE_GRACE;
     let mut complete = true;
-    if !matches!(ended, Ended::Stopped | Ended::Cancelled) {
-        if let Some(receive) = &stdout {
-            loop {
-                if Instant::now() >= grace {
-                    complete = false;
-                    break;
-                }
-                match receive.recv_timeout(grace.saturating_duration_since(Instant::now())) {
-                    Ok(chunk) => {
-                        if !collect_stdout(&chunk) {
-                            ended = Ended::Stopped;
-                            break;
-                        }
-                    }
-                    Err(RecvTimeoutError::Disconnected) => break,
-                    Err(RecvTimeoutError::Timeout) => {
-                        complete = false;
+    if !matches!(ended, Ended::Stopped | Ended::Cancelled)
+        && let Some(receive) = &stdout
+    {
+        loop {
+            if Instant::now() >= grace {
+                complete = false;
+                break;
+            }
+            match receive.recv_timeout(grace.saturating_duration_since(Instant::now())) {
+                Ok(chunk) => {
+                    if !collect_stdout(&chunk) {
+                        ended = Ended::Stopped;
                         break;
                     }
+                }
+                Err(RecvTimeoutError::Disconnected) => break,
+                Err(RecvTimeoutError::Timeout) => {
+                    complete = false;
+                    break;
                 }
             }
         }

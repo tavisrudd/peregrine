@@ -766,13 +766,10 @@ pub(super) fn publish<Storage: AsRef<FrameScratch>>(
             frame.input.replay_after_present.as_ref(),
             Some(frame_state::ReplayAfterPresent::Press(_))
         )
-    {
-        if let Some(frame_state::ReplayAfterPresent::Press(event)) =
+        && let Some(frame_state::ReplayAfterPresent::Press(event)) =
             frame.input.replay_after_present.take()
-        {
-            frame.input.deferred_event =
-                Some(super::interaction_input::InputEvent::synthetic(event));
-        }
+    {
+        frame.input.deferred_event = Some(super::interaction_input::InputEvent::synthetic(event));
     }
     let wait = frame.display.timer.wait;
     if let Some(outlier) = frame.display.timer.presented(writing, Instant::now()) {

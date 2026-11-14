@@ -297,15 +297,15 @@ impl Index {
                         });
                     }
                 }
-                if let Some((first, last)) = replacement {
-                    if raw_start < raw_end {
-                        self.occurrences.push(Occurrence {
-                            placement,
-                            row: row_index,
-                            first,
-                            last,
-                        });
-                    }
+                if let Some((first, last)) = replacement
+                    && raw_start < raw_end
+                {
+                    self.occurrences.push(Occurrence {
+                        placement,
+                        row: row_index,
+                        first,
+                        last,
+                    });
                 }
             }
             self.rows.push(row_first..self.occurrences.len());
@@ -617,16 +617,14 @@ impl Layout {
         affinity: Affinity,
     ) -> Option<RawBoundary> {
         let row = self.positions.row_index(self, &window)?;
-        if let Some(occurrence) = self.positions.selected(self, byte, affinity) {
-            if let Some(boundary) = self.positions.boundary(self, occurrence, byte) {
-                if self
-                    .positions
-                    .boundary_row(self, boundary.rendered, affinity)
-                    == Some(row)
-                {
-                    return Some(boundary);
-                }
-            }
+        if let Some(occurrence) = self.positions.selected(self, byte, affinity)
+            && let Some(boundary) = self.positions.boundary(self, occurrence, byte)
+            && self
+                .positions
+                .boundary_row(self, boundary.rendered, affinity)
+                == Some(row)
+        {
+            return Some(boundary);
         }
         self.replacement_boundary_on_row(window, byte, affinity)
     }
@@ -695,10 +693,10 @@ impl Layout {
         let at = index.copies.partition_point(|(reference, _)| {
             index.visible(self, *reference, plain).source.start <= byte
         });
-        if let Some((_, longest)) = at.checked_sub(1).and_then(|at| index.copies.get(at)) {
-            if byte <= index.visible(self, *longest, plain).source.end {
-                return Some(SourceBoundary { byte, affinity });
-            }
+        if let Some((_, longest)) = at.checked_sub(1).and_then(|at| index.copies.get(at))
+            && byte <= index.visible(self, *longest, plain).source.end
+        {
+            return Some(SourceBoundary { byte, affinity });
         }
         let at = index
             .replacements
@@ -803,10 +801,10 @@ mod tests {
         let mut rows = Vec::new();
         for (index, row) in layout.rows.iter().enumerate() {
             rows.push((row.rendered.start, row.rendered.end - 1));
-            if let Some(next) = layout.rows.get(index + 1) {
-                if next.rendered.start > row.rendered.end {
-                    rows.push((row.rendered.end, next.rendered.start - 1));
-                }
+            if let Some(next) = layout.rows.get(index + 1)
+                && next.rendered.start > row.rendered.end
+            {
+                rows.push((row.rendered.end, next.rendered.start - 1));
             }
         }
         rows

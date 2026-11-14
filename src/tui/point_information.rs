@@ -105,15 +105,15 @@ impl Controller {
             changed = true;
         }
         let generation = super::faces::generation();
-        if let Some(value) = &mut self.value {
-            if value.generation != generation {
-                // A completed hover still provides current plain text. Only
-                // its colors (or an in-flight style-only job) are obsolete.
-                self.job = None;
-                value.generation = generation;
-                changed |= value.styled.take().is_some();
-                self.due = Some(now);
-            }
+        if let Some(value) = &mut self.value
+            && value.generation != generation
+        {
+            // A completed hover still provides current plain text. Only
+            // its colors (or an in-flight style-only job) are obsolete.
+            self.job = None;
+            value.generation = generation;
+            changed |= value.styled.take().is_some();
+            self.due = Some(now);
         }
         if self.due.is_some_and(|due| due <= now) {
             self.due = None;

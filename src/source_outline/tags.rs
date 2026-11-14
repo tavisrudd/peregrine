@@ -122,13 +122,13 @@ fn build_symbols(
         };
         let depth = parents.len().saturating_sub(usize::from(same_extent));
 
-        if let Some(parent) = parents.last().filter(|_| !same_extent) {
-            if definition.bytes.end > extents[*parent].end {
-                return Err(format!(
-                    "crossing tags declaration extent {:?} inside {:?}",
-                    definition.bytes, extents[*parent]
-                ));
-            }
+        if let Some(parent) = parents.last().filter(|_| !same_extent)
+            && definition.bytes.end > extents[*parent].end
+        {
+            return Err(format!(
+                "crossing tags declaration extent {:?} inside {:?}",
+                definition.bytes, extents[*parent]
+            ));
         }
 
         let name = std::str::from_utf8(&source[definition.name.clone()])

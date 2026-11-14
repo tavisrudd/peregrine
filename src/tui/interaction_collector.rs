@@ -534,10 +534,10 @@ impl Aggregate {
             self.refresh_memory(Instant::now(), false);
         }
         self.records = self.records.saturating_add(1);
-        if let Some(id) = super::interaction_event_context::record_event_id(record) {
-            if !self.statistics.observe_context(id, record) {
-                self.pending_contexts.observe(id, record);
-            }
+        if let Some(id) = super::interaction_event_context::record_event_id(record)
+            && !self.statistics.observe_context(id, record)
+        {
+            self.pending_contexts.observe(id, record);
         }
         if let Record::Presentation {
             id,
@@ -580,12 +580,11 @@ impl Aggregate {
                         let starts = &self.starts;
                         self.start_order.retain(|id| starts.contains_key(id));
                     }
-                    if self.start_order.len() == MATCH_CAPACITY {
-                        if let Some(old) = self.start_order.pop_front() {
-                            if self.starts.remove(&old).is_some() {
-                                self.starts_evicted = self.starts_evicted.saturating_add(1);
-                            }
-                        }
+                    if self.start_order.len() == MATCH_CAPACITY
+                        && let Some(old) = self.start_order.pop_front()
+                        && self.starts.remove(&old).is_some()
+                    {
+                        self.starts_evicted = self.starts_evicted.saturating_add(1);
                     }
                     self.start_order.push_back(id);
                     self.starts.insert(id, at);
@@ -599,12 +598,11 @@ impl Aggregate {
                         let ends = &self.pending_ends;
                         self.end_order.retain(|id| ends.contains_key(id));
                     }
-                    if self.end_order.len() == MATCH_CAPACITY {
-                        if let Some(old) = self.end_order.pop_front() {
-                            if self.pending_ends.remove(&old).is_some() {
-                                self.ends_evicted = self.ends_evicted.saturating_add(1);
-                            }
-                        }
+                    if self.end_order.len() == MATCH_CAPACITY
+                        && let Some(old) = self.end_order.pop_front()
+                        && self.pending_ends.remove(&old).is_some()
+                    {
+                        self.ends_evicted = self.ends_evicted.saturating_add(1);
                     }
                     self.end_order.push_back(id);
                     self.pending_ends.insert(id, record);
@@ -652,10 +650,10 @@ impl Aggregate {
                 }
                 let now = Instant::now();
                 let refreshed = self.full_usage && self.refresh_memory(now, true);
-                if !self.full_usage || refreshed {
-                    if let Some((kib, age_ms, sampled_at)) = self.memory_samples.latest(now) {
-                        self.statistics.record_memory(kib, age_ms, sampled_at);
-                    }
+                if (!self.full_usage || refreshed)
+                    && let Some((kib, age_ms, sampled_at)) = self.memory_samples.latest(now)
+                {
+                    self.statistics.record_memory(kib, age_ms, sampled_at);
                 }
             } else {
                 self.pending_contexts.take(*id);
@@ -674,11 +672,11 @@ impl Aggregate {
     /// An idle sample goes to its own ring on a wall-time axis. It is never an
     /// interaction record: no ordinal, no trace record, no latency statistics.
     fn idle_memory_sample(&mut self, now: Instant, since_epoch: Duration) {
-        if self.refresh_memory(now, false) {
-            if let Some((kib, _, sampled_at)) = self.memory_samples.latest(now) {
-                let at_ms = u32::try_from(since_epoch.as_millis()).unwrap_or(u32::MAX);
-                self.statistics.record_idle_memory(at_ms, kib, sampled_at);
-            }
+        if self.refresh_memory(now, false)
+            && let Some((kib, _, sampled_at)) = self.memory_samples.latest(now)
+        {
+            let at_ms = u32::try_from(since_epoch.as_millis()).unwrap_or(u32::MAX);
+            self.statistics.record_idle_memory(at_ms, kib, sampled_at);
         }
     }
 

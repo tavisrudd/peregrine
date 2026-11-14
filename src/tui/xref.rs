@@ -312,11 +312,11 @@ impl XrefPicker {
             self.echo = None;
             return;
         }
-        if let Request::Symbols { mode, .. } = &self.request {
-            if !self.query.chars().all(|ch| mode.symbol_char(ch)) {
-                self.echo = Some("Enter one identifier to search".to_owned());
-                return;
-            }
+        if let Request::Symbols { mode, .. } = &self.request
+            && !self.query.chars().all(|ch| mode.symbol_char(ch))
+        {
+            self.echo = Some("Enter one identifier to search".to_owned());
+            return;
         }
         self.echo = None;
         let resolved = self

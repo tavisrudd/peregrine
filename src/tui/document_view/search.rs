@@ -417,19 +417,18 @@ impl App {
                     if let crate::tui::search_ui::SearchFinish::Accepted(Some(
                         crate::position::SnapshotPosition::Prepared(position),
                     )) = search.session.finish(true)
+                        && let Some(row) = row
                     {
-                        if let Some(row) = row {
-                            landing_line =
-                                position
-                                    .byte()
-                                    .checked_sub(self.source_byte_base)
-                                    .map(|byte| {
-                                        self.facts
-                                            .source_line_offsets
-                                            .partition_point(|start| *start <= byte)
-                                    });
-                            self.install_search_point(row, position);
-                        }
+                        landing_line =
+                            position
+                                .byte()
+                                .checked_sub(self.source_byte_base)
+                                .map(|byte| {
+                                    self.facts
+                                        .source_line_offsets
+                                        .partition_point(|start| *start <= byte)
+                                });
+                        self.install_search_point(row, position);
                     }
                     if search.mode == SearchMode::Lines {
                         let before = self.folded.clone();
@@ -866,13 +865,12 @@ impl App {
             search.line_anchor = selected.row;
         }
         if is_line_search {
-            if moved {
-                if let Some(candidate) = self
+            if moved
+                && let Some(candidate) = self
                     .search()
                     .and_then(|search| search.occurrences.selected().map(|selected| selected.row))
-                {
-                    self.preview_search_candidate(SearchMode::Lines, candidate);
-                }
+            {
+                self.preview_search_candidate(SearchMode::Lines, candidate);
             }
         } else if moved {
             self.move_search_match(direction as isize, false);

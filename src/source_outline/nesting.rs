@@ -109,19 +109,19 @@ fn rust_scanning(source: &[u8], mut parent_step: impl FnMut()) -> Option<Nesting
     let mut at = 0usize;
     while at < len {
         let byte = source[at];
-        if let Some(start) = line_start {
-            if !byte.is_ascii_whitespace() {
-                line_start = None;
-                let opener = !matches!(byte, b'}' | b')' | b']');
-                // Directly inside a brace, not a parenthesis or bracket.
-                let list = match open.last() {
-                    None => Some(0),
-                    Some(Some(block)) => Some(block + 1),
-                    Some(None) => None,
-                };
-                if let (true, true, Some(list)) = (item_edge, opener, list) {
-                    starts[list].push(start);
-                }
+        if let Some(start) = line_start
+            && !byte.is_ascii_whitespace()
+        {
+            line_start = None;
+            let opener = !matches!(byte, b'}' | b')' | b']');
+            // Directly inside a brace, not a parenthesis or bracket.
+            let list = match open.last() {
+                None => Some(0),
+                Some(Some(block)) => Some(block + 1),
+                Some(None) => None,
+            };
+            if let (true, true, Some(list)) = (item_edge, opener, list) {
+                starts[list].push(start);
             }
         }
         match byte {

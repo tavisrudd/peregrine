@@ -743,23 +743,18 @@ fn execute_prepared_here(
                         app.view
                             .nearest_visible_position(document, app.source_byte_base, &point)
                     });
-                if let Some(position) = visible {
-                    if let Some(row) =
+                if let Some(position) = visible
+                    && let Some(row) =
                         app.view
                             .row_for_position(document, app.source_byte_base, &position)
-                    {
-                        if app.view.contains_position(
-                            document,
-                            app.source_byte_base,
-                            row,
-                            &position,
-                        ) {
-                            app.cursor = row;
-                            app.point = Some(position);
-                            app.visual_point = None;
-                            app.keep_point_visible();
-                        }
-                    }
+                    && app
+                        .view
+                        .contains_position(document, app.source_byte_base, row, &position)
+                {
+                    app.cursor = row;
+                    app.point = Some(position);
+                    app.visual_point = None;
+                    app.keep_point_visible();
                 }
             }
             nav.app.widen_to_cursor();

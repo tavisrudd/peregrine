@@ -149,23 +149,22 @@ impl FileMark {
             .exact
             .as_ref()
             .and_then(crate::position::SnapshotPosition::prepared)
+            && let Some(origin) = position.origin()
         {
-            if let Some(origin) = position.origin() {
-                let (line, column) = origin.line_column();
-                let exact = position.copied_origin().and_then(|copied| {
-                    crate::position::LiteralPosition::new(
-                        &copied.source.resource,
-                        copied.offset,
-                        position.affinity(),
-                    )
-                });
-                return SourceMark {
-                    exact,
-                    line,
-                    column,
-                    screen_offset: self.mark.screen_offset,
-                };
-            }
+            let (line, column) = origin.line_column();
+            let exact = position.copied_origin().and_then(|copied| {
+                crate::position::LiteralPosition::new(
+                    &copied.source.resource,
+                    copied.offset,
+                    position.affinity(),
+                )
+            });
+            return SourceMark {
+                exact,
+                line,
+                column,
+                screen_offset: self.mark.screen_offset,
+            };
         }
         SourceMark {
             exact: self

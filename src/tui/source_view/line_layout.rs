@@ -57,11 +57,10 @@ impl SourceView {
         if let Some(line) = self
             .literal_style_line
             .filter(|_| self.literal_style_job.is_some())
+            && !(first..end).any(|row| self.visible.line_at(row) == Some(line))
         {
-            if !(first..end).any(|row| self.visible.line_at(row) == Some(line)) {
-                self.literal_style_job = None;
-                self.literal_style_line = None;
-            }
+            self.literal_style_job = None;
+            self.literal_style_line = None;
         }
         if self.literal_style_job.is_some() {
             return;

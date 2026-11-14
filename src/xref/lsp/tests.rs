@@ -251,11 +251,11 @@ fn fake_server(
                 }
                 _ => None,
             };
-            if let (Some(result), Some(id)) = (reply, message.get("id")) {
-                if message.get("method").is_some() {
-                    let reply = json!({"jsonrpc": "2.0", "id": id, "result": result});
-                    write_message(&mut writer, &reply).unwrap();
-                }
+            if let (Some(result), Some(id)) = (reply, message.get("id"))
+                && message.get("method").is_some()
+            {
+                let reply = json!({"jsonrpc": "2.0", "id": id, "result": result});
+                write_message(&mut writer, &reply).unwrap();
             }
             let done = message.get("method").and_then(Value::as_str) == Some("exit");
             seen.push(message);

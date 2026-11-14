@@ -339,10 +339,9 @@ fn embedded_links_drop_when_point_leaves_and_reject_new_snapshots() {
         // The fitted ellipsis is chrome, never part of an embedded target.
         if let Some((_, LabelFit::Cut { width: fitted, .. })) =
             header.cache.as_deref().expect("laid out").fits.first()
+            && *fitted > 0
         {
-            if *fitted > 0 {
-                assert!(header.link_hit(fitted - 1, &revision).is_none());
-            }
+            assert!(header.link_hit(fitted - 1, &revision).is_none());
         }
     }
 }

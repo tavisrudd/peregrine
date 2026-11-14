@@ -147,17 +147,16 @@ pub(super) fn apply_to_pool_thread() {
     if let Some(Ok(PoolCapture {
         mask: Some(mask), ..
     })) = POOL_PLAN.get()
+        && let Ok(current) = CpuMask::current()
     {
-        if let Ok(current) = CpuMask::current() {
-            let confined = CpuMask(
-                mask.iter()
-                    .copied()
-                    .filter(|cpu| current.0.contains(cpu))
-                    .collect(),
-            );
-            if confined.0.len() >= MIN_POOL_CPUS {
-                let _ = confined.apply_or_restore(&current);
-            }
+        let confined = CpuMask(
+            mask.iter()
+                .copied()
+                .filter(|cpu| current.0.contains(cpu))
+                .collect(),
+        );
+        if confined.0.len() >= MIN_POOL_CPUS {
+            let _ = confined.apply_or_restore(&current);
         }
     }
 }
@@ -251,12 +250,12 @@ impl StartupAffinity {
     }
 
     pub(super) fn restore(&self) {
-        if let Err(error) = self.mask.apply() {
-            if !self.warned.swap(true, Ordering::Relaxed) {
-                (self.report)(format!(
-                    "CPU affinity restoration: {error}; continuing with available CPUs"
-                ));
-            }
+        if let Err(error) = self.mask.apply()
+            && !self.warned.swap(true, Ordering::Relaxed)
+        {
+            (self.report)(format!(
+                "CPU affinity restoration: {error}; continuing with available CPUs"
+            ));
         }
     }
 }
@@ -368,18 +367,17 @@ fn read_topology_at(root: &std::path::Path) -> io::Result<Vec<Cpu>> {
             let entry = entry?;
             let name = entry.file_name();
             let name = name.to_string_lossy();
-            if let Some(suffix) = name.strip_prefix("cpu") {
-                if suffix
+            if let Some(suffix) = name.strip_prefix("cpu")
+                && suffix
                     .as_bytes()
                     .first()
                     .is_some_and(|byte| byte.is_ascii_digit() || *byte == b'-' || *byte == b'+')
-                {
-                    ids.push(
-                        suffix
-                            .parse()
-                            .map_err(|_| io::Error::other("invalid CPU id"))?,
-                    );
-                }
+            {
+                ids.push(
+                    suffix
+                        .parse()
+                        .map_err(|_| io::Error::other("invalid CPU id"))?,
+                );
             }
         }
         ids.sort_unstable();

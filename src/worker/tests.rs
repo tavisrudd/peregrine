@@ -1140,70 +1140,69 @@ fn named_thread_constructors(source: &str) -> Result<Vec<String>, String> {
                 })?,
             );
         }
-        if node.kind() == "call_expression" {
-            if let Some(function) = node
+        if node.kind() == "call_expression"
+            && let Some(function) = node
                 .child_by_field_name("function")
                 .filter(|function| matches!(function.kind(), "identifier" | "scoped_identifier"))
-            {
-                let path: String = source[function.byte_range()]
-                    .chars()
-                    .filter(|ch| !ch.is_whitespace())
-                    .collect();
-                if matches!(
-                    path.as_str(),
-                    "thread::Builder::new"
-                        | "std::thread::Builder::new"
-                        | "::std::thread::Builder::new"
-                ) {
-                    let mut receiver = node;
-                    let mut named = false;
-                    loop {
-                        while receiver
-                            .parent()
-                            .is_some_and(|parent| parent.kind() == "parenthesized_expression")
-                        {
-                            receiver = receiver.parent().unwrap();
-                        }
-                        let method = receiver
-                            .parent()
-                            .filter(|parent| parent.kind() == "field_expression")
-                            .and_then(|field| {
-                                field
-                                    .parent()
-                                    .filter(|call| call.kind() == "call_expression")
-                                    .map(|call| (field, call))
-                            });
-                        let Some((field, call)) = method else {
-                            return Err(format!(
-                                "thread builder without spawn at byte {}",
-                                node.start_byte()
-                            ));
-                        };
-                        let name = field.child_by_field_name("field").unwrap();
-                        match &source[name.byte_range()] {
-                            "name" => {
-                                named = true;
-                                collect_name(source, call, &mut names);
-                            }
-                            "spawn" => {
-                                if !named {
-                                    return Err(format!(
-                                        "unnamed thread builder at byte {}",
-                                        node.start_byte()
-                                    ));
-                                }
-                                break;
-                            }
-                            _ => {}
-                        }
-                        receiver = call;
+        {
+            let path: String = source[function.byte_range()]
+                .chars()
+                .filter(|ch| !ch.is_whitespace())
+                .collect();
+            if matches!(
+                path.as_str(),
+                "thread::Builder::new"
+                    | "std::thread::Builder::new"
+                    | "::std::thread::Builder::new"
+            ) {
+                let mut receiver = node;
+                let mut named = false;
+                loop {
+                    while receiver
+                        .parent()
+                        .is_some_and(|parent| parent.kind() == "parenthesized_expression")
+                    {
+                        receiver = receiver.parent().unwrap();
                     }
-                } else if matches!(
-                    path.rsplit("::").next(),
-                    Some("spawn_named" | "try_spawn_named" | "spawn_dedicated")
-                ) {
-                    collect_name(source, node, &mut names);
+                    let method = receiver
+                        .parent()
+                        .filter(|parent| parent.kind() == "field_expression")
+                        .and_then(|field| {
+                            field
+                                .parent()
+                                .filter(|call| call.kind() == "call_expression")
+                                .map(|call| (field, call))
+                        });
+                    let Some((field, call)) = method else {
+                        return Err(format!(
+                            "thread builder without spawn at byte {}",
+                            node.start_byte()
+                        ));
+                    };
+                    let name = field.child_by_field_name("field").unwrap();
+                    match &source[name.byte_range()] {
+                        "name" => {
+                            named = true;
+                            collect_name(source, call, &mut names);
+                        }
+                        "spawn" => {
+                            if !named {
+                                return Err(format!(
+                                    "unnamed thread builder at byte {}",
+                                    node.start_byte()
+                                ));
+                            }
+                            break;
+                        }
+                        _ => {}
+                    }
+                    receiver = call;
                 }
+            } else if matches!(
+                path.rsplit("::").next(),
+                Some("spawn_named" | "try_spawn_named" | "spawn_dedicated")
+            ) {
+                collect_name(source, node, &mut names);
             }
         }
         if cursor.goto_first_child() {

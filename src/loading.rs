@@ -316,12 +316,12 @@ pub(crate) fn read_raw_checked_bounded(
                 SnapshotError::TooLarge,
             ));
         }
-        if let Some(maximum) = maximum {
-            if bytes.capacity() - bytes.len() < count {
-                let needed = bytes.len() + count;
-                let capacity = needed.max(bytes.capacity().saturating_mul(2)).min(maximum);
-                bytes.reserve_exact(capacity - bytes.len());
-            }
+        if let Some(maximum) = maximum
+            && bytes.capacity() - bytes.len() < count
+        {
+            let needed = bytes.len() + count;
+            let capacity = needed.max(bytes.capacity().saturating_mul(2)).min(maximum);
+            bytes.reserve_exact(capacity - bytes.len());
         }
         bytes.extend_from_slice(&chunk[..count]);
     }

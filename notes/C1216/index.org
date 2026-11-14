@@ -139,3 +139,10 @@ string of the publication-channel scan test.
 Apply clippy's let-chain collapses (=collapsible_if=, =collapsible_match=)
 and replace the edition 2021 rule in the agent guide and the supervisor
 protocol and review docs with one that allows let chains. One commit.
+
+=clippy --fix= collapsed only nested =if= blocks without an =else=, and
+reported no =collapsible_match=. A collapse keeps drop order: a =let=
+scrutinee's temporaries lived to the end of the inner body before and live
+to the end of the chained body now, and a plain boolean operand of =&&=
+still drops its temporaries (such as the =lock()= guard in the frontend
+transport's initial-resource check) before the body runs.

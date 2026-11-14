@@ -685,10 +685,10 @@ fn run(
         }
         let active = command & 3 == RUN;
         if active {
-            if let Some((flags, at)) = resize {
-                if producer.status(ring::RESIZE, flags, 0, at) {
-                    resize = None;
-                }
+            if let Some((flags, at)) = resize
+                && producer.status(ring::RESIZE, flags, 0, at)
+            {
+                resize = None;
             }
             for _ in 0..4 {
                 match producer.read(

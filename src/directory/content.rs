@@ -719,12 +719,12 @@ fn file_occurrence_bytes(
             line_at(span.end - 1)
         };
         for index in first..=last {
-            if (index - first) % 256 == 0 {
-                if let Err(error) = permit.check() {
-                    cancelled = Some(error);
-                    interrupted = true;
-                    return true;
-                }
+            if (index - first) % 256 == 0
+                && let Err(error) = permit.check()
+            {
+                cancelled = Some(error);
+                interrupted = true;
+                return true;
             }
             let line_start = starts.get(index).copied().unwrap_or(0);
             let byte = if span.start == span.end {

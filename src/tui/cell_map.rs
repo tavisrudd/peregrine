@@ -429,19 +429,18 @@ impl Row {
         self.mouse_bytes.resize(width, 0);
     }
     fn claim(&mut self, columns: Range<usize>, handle: usize, witness: &Witness) {
-        if let Some(last) = self.owners.last_mut() {
-            if last.handle == handle {
-                let overlaps =
-                    columns.start <= last.columns.end && columns.end >= last.columns.start;
-                let empty_gap = columns.start > last.columns.end
-                    && self.cells[last.columns.end..columns.start]
-                        .iter()
-                        .all(Option::is_none);
-                if overlaps || empty_gap {
-                    last.columns.start = last.columns.start.min(columns.start);
-                    last.columns.end = last.columns.end.max(columns.end);
-                    return;
-                }
+        if let Some(last) = self.owners.last_mut()
+            && last.handle == handle
+        {
+            let overlaps = columns.start <= last.columns.end && columns.end >= last.columns.start;
+            let empty_gap = columns.start > last.columns.end
+                && self.cells[last.columns.end..columns.start]
+                    .iter()
+                    .all(Option::is_none);
+            if overlaps || empty_gap {
+                last.columns.start = last.columns.start.min(columns.start);
+                last.columns.end = last.columns.end.max(columns.end);
+                return;
             }
         }
         self.owners.push(RowOwner {
@@ -757,10 +756,9 @@ impl Draft {
             &mut self.used,
             self.width,
             row,
-        ) {
-            if let Some(cells) = row.cells.get_mut(columns) {
-                cells.fill(None);
-            }
+        ) && let Some(cells) = row.cells.get_mut(columns)
+        {
+            cells.fill(None);
         }
     }
 }
@@ -1096,15 +1094,14 @@ impl PresentedCells {
         };
         for to in &mut self.pending.rows[..self.pending.used] {
             let row = to.frame_row;
-            if kept.row(row) {
-                if let Some(from) = self
+            if kept.row(row)
+                && let Some(from) = self
                     .accepted
                     .rows
                     .get(row)
                     .filter(|from| from.epoch >= since)
-                {
-                    to.copy_owner(from, witness, witness, handle, self.pending.width);
-                }
+            {
+                to.copy_owner(from, witness, witness, handle, self.pending.width);
             }
         }
         self.pending

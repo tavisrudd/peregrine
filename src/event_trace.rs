@@ -1176,10 +1176,9 @@ pub(crate) fn emit(record: Record) {
     if let Some(recorder) = RECORDER
         .get()
         .filter(|recorder| recorder.shared.active.load(Ordering::Relaxed))
+        && !SUPPRESSED.get()
     {
-        if !SUPPRESSED.get() {
-            emit_to(recorder, record);
-        }
+        emit_to(recorder, record);
     }
 }
 fn emit_to(recorder: &Recorder, record: Record) {
@@ -1403,10 +1402,10 @@ impl SpanGuard {
 }
 impl Drop for SpanGuard {
     fn drop(&mut self) {
-        if self.started.is_some() {
-            if let Some(record) = self.completed_record(Instant::now()) {
-                emit(record);
-            }
+        if self.started.is_some()
+            && let Some(record) = self.completed_record(Instant::now())
+        {
+            emit(record);
         }
         self.guard.take();
     }

@@ -1096,17 +1096,15 @@ fn measure_literal<'a, const CHECKED: bool, const MAPPED: bool, const HIDDEN: bo
                 .expect("mapped source evidence")
                 .record::<HIDDEN>(ch, span.clone(), false, positions, check)?;
         }
-        if joined {
-            if let Some(last) = glyphs.last_mut() {
-                last.bytes.end = text.len();
-                last.plain.end = span.end;
-                last.canvas.end = canvas_bytes;
-                last.characters += 1;
-                let new_width = crate::render::visible_width(&text[last.bytes.clone()]);
-                last.width = new_width;
-                pending = text.len();
-                continue;
-            }
+        if joined && let Some(last) = glyphs.last_mut() {
+            last.bytes.end = text.len();
+            last.plain.end = span.end;
+            last.canvas.end = canvas_bytes;
+            last.characters += 1;
+            let new_width = crate::render::visible_width(&text[last.bytes.clone()]);
+            last.width = new_width;
+            pending = text.len();
+            continue;
         }
         let size = unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0);
         glyphs.push(LiteralGlyph {
@@ -1122,10 +1120,8 @@ fn measure_literal<'a, const CHECKED: bool, const MAPPED: bool, const HIDDEN: bo
     if let Some(last) = glyphs.last_mut() {
         last.bytes.end = text.len();
     }
-    if HIDDEN {
-        if let Some(evidence) = evidence.as_mut() {
-            evidence.skip_hidden(plain.plain.len(), positions, check)?;
-        }
+    if HIDDEN && let Some(evidence) = evidence.as_mut() {
+        evidence.skip_hidden(plain.plain.len(), positions, check)?;
     }
     if evidence
         .as_ref()
@@ -1836,33 +1832,32 @@ impl LiteralLine {
             let window = glyphs[first].plain.start..glyphs[end - 1].plain.end;
             let mut row_positions = Vec::new();
             if oversized {
-                if let Some(evidence) = &evidence {
-                    if evidence.complete() {
-                        let first_run =
-                            positions.partition_point(|run| run.rendered.end <= window.start);
-                        let overlapping = positions[first_run..]
-                            .iter()
-                            .take_while(|run| run.rendered.start < window.end);
-                        let mut span: Option<std::ops::Range<usize>> = None;
-                        for run in overlapping {
-                            let source = run.source_slice(
-                                run.rendered.start.max(window.start)
-                                    ..run.rendered.end.min(window.end),
-                            );
-                            span = Some(span.map_or(source.clone(), |span| {
-                                span.start.min(source.start)..span.end.max(source.end)
-                            }));
-                        }
-                        if let Some(source) = span {
-                            crate::render::provenance::push(
-                                &mut row_positions,
-                                crate::render::provenance::Run {
-                                    kind: crate::render::provenance::Kind::Replacement,
-                                    rendered: 0.."�".len(),
-                                    source,
-                                },
-                            );
-                        }
+                if let Some(evidence) = &evidence
+                    && evidence.complete()
+                {
+                    let first_run =
+                        positions.partition_point(|run| run.rendered.end <= window.start);
+                    let overlapping = positions[first_run..]
+                        .iter()
+                        .take_while(|run| run.rendered.start < window.end);
+                    let mut span: Option<std::ops::Range<usize>> = None;
+                    for run in overlapping {
+                        let source = run.source_slice(
+                            run.rendered.start.max(window.start)..run.rendered.end.min(window.end),
+                        );
+                        span = Some(span.map_or(source.clone(), |span| {
+                            span.start.min(source.start)..span.end.max(source.end)
+                        }));
+                    }
+                    if let Some(source) = span {
+                        crate::render::provenance::push(
+                            &mut row_positions,
+                            crate::render::provenance::Run {
+                                kind: crate::render::provenance::Kind::Replacement,
+                                rendered: 0.."�".len(),
+                                source,
+                            },
+                        );
                     }
                 }
             } else if MAPPED {
@@ -2044,17 +2039,16 @@ impl LiteralLine {
             }],
             &backing.positions[first_run..last_run],
         );
-        if plain_bytes.end == self.plain.len() {
-            if let Some(terminator) = self
+        if plain_bytes.end == self.plain.len()
+            && let Some(terminator) = self
                 .rows
                 .last()
                 .and_then(|row| row.positions.last())
                 .filter(|run| run.kind == crate::render::provenance::Kind::Hidden)
-            {
-                let mut terminator = terminator.clone();
-                terminator.rendered = plain_bytes.len()..plain_bytes.len();
-                positions.push(terminator);
-            }
+        {
+            let mut terminator = terminator.clone();
+            terminator.rendered = plain_bytes.len()..plain_bytes.len();
+            positions.push(terminator);
         }
         let character = self.rows[state_index].characters.start
             + backing.glyphs[*state_first..first]

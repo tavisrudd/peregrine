@@ -215,29 +215,27 @@ pub(super) fn block_label_mapped<const MAPPED: bool>(
         if let Some((opener, base, fields)) = fields {
             let mut start = 1;
             for field in fields.into_iter().flatten() {
-                if start <= at && at < start + field.len() {
-                    if let Some(original) =
+                if start <= at
+                    && at < start + field.len()
+                    && let Some(original) =
                         field.get(at - start..).and_then(|rest| rest.chars().next())
-                    {
-                        if ch == original || ch.eq_ignore_ascii_case(&original) {
-                            let source =
-                                base + (field.as_ptr() as usize - opener.as_ptr() as usize) + at
-                                    - start;
-                            let mut buffer = [0; 4];
-                            let glyph = ch.encode_utf8(&mut buffer);
-                            if ch == original {
-                                super::provenance::copy_if::<MAPPED>(text, runs, glyph, source);
-                            } else {
-                                super::provenance::replacement_if::<MAPPED>(
-                                    text,
-                                    runs,
-                                    glyph,
-                                    source..source + original.len_utf8(),
-                                );
-                            }
-                            proven = true;
-                        }
+                    && (ch == original || ch.eq_ignore_ascii_case(&original))
+                {
+                    let source =
+                        base + (field.as_ptr() as usize - opener.as_ptr() as usize) + at - start;
+                    let mut buffer = [0; 4];
+                    let glyph = ch.encode_utf8(&mut buffer);
+                    if ch == original {
+                        super::provenance::copy_if::<MAPPED>(text, runs, glyph, source);
+                    } else {
+                        super::provenance::replacement_if::<MAPPED>(
+                            text,
+                            runs,
+                            glyph,
+                            source..source + original.len_utf8(),
+                        );
                     }
+                    proven = true;
                 }
                 start += field.len() + 1;
             }

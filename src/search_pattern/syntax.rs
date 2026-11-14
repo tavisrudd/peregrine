@@ -100,11 +100,12 @@ fn content_separator(source: &str) -> Option<usize> {
                 escaped = true;
                 continue;
             }
-            if scalar == '[' && bare {
-                if let Some(end) = class_end(&token[at + 1..]) {
-                    protected_until = at + 1 + end;
-                    continue;
-                }
+            if scalar == '['
+                && bare
+                && let Some(end) = class_end(&token[at + 1..])
+            {
+                protected_until = at + 1 + end;
+                continue;
             }
             if scalar == '#' {
                 return Some(start + at);

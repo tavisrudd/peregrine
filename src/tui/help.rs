@@ -399,10 +399,10 @@ impl Row {
     fn add(rows: &mut Vec<Row>, command: Command, keys: String, minor: Option<Mode>) {
         let row = Self::entry(rows, command);
         row.keys.push(keys);
-        if let Some(mode) = minor {
-            if !row.minors.contains(&mode) {
-                row.minors.push(mode);
-            }
+        if let Some(mode) = minor
+            && !row.minors.contains(&mode)
+        {
+            row.minors.push(mode);
         }
     }
 

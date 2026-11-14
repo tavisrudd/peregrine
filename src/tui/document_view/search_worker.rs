@@ -217,17 +217,17 @@ impl SearchSource for Source {
         }
         // A failed nonempty query keeps the last displayed point and viewport.
         // A selected result below may replace them; empty input restores origin.
-        if let Some(mark) = self.point.as_ref() {
-            if let Some(row) = app.row_for_mark(mark) {
-                app.set_point_row(row);
-                app.retain_exact_mark(mark);
-                app.top = row.saturating_sub(mark.screen_offset);
-                // Reveal only a point that left the window: re-placing one
-                // already shown could clamp the top across the header's
-                // boundary and move the kept viewport.
-                if !crate::tui::motion::PointMotion::window_rows(&app).shows_point() {
-                    app.keep_point_visible();
-                }
+        if let Some(mark) = self.point.as_ref()
+            && let Some(row) = app.row_for_mark(mark)
+        {
+            app.set_point_row(row);
+            app.retain_exact_mark(mark);
+            app.top = row.saturating_sub(mark.screen_offset);
+            // Reveal only a point that left the window: re-placing one
+            // already shown could clamp the top across the header's
+            // boundary and move the kept viewport.
+            if !crate::tui::motion::PointMotion::window_rows(&app).shows_point() {
+                app.keep_point_visible();
             }
         }
         let selected_start = (query.direction > 0)
@@ -290,24 +290,23 @@ impl SearchSource for Source {
                     point,
                 )
             });
-        if let Some((row, start)) = selected_start {
-            if let Some(index) = session
+        if let Some((row, start)) = selected_start
+            && let Some(index) = session
                 .occurrences
                 .occurrences
                 .iter()
                 .position(|at| at.row == row && at.start == start)
-            {
-                session.occurrences.select_physical(index);
-                let (from, to) = app.content_range();
-                let mut rows = super::search::DocumentSearchRows {
-                    view: &app.view,
-                    document: app.buffer.prepared_document(),
-                    base: app.source_byte_base,
-                    row_range: from..to,
-                    permit: Some(permit),
-                };
-                session.capture_selected_anchors(&mut rows);
-            }
+        {
+            session.occurrences.select_physical(index);
+            let (from, to) = app.content_range();
+            let mut rows = super::search::DocumentSearchRows {
+                view: &app.view,
+                document: app.buffer.prepared_document(),
+                base: app.source_byte_base,
+                row_range: from..to,
+                permit: Some(permit),
+            };
+            session.capture_selected_anchors(&mut rows);
         }
         let selected = session.occurrences.selected();
         let empty = session.query.is_empty();

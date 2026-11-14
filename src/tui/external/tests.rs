@@ -195,20 +195,20 @@ pub(super) mod link_handoff {
                     contents.as_deref().map(String::from_utf8_lossy)
                 )
             };
-            if let Some(bytes) = contents.as_deref() {
-                if bytes.contains(&b'\n') {
-                    let pid = bytes.strip_suffix(b"\n").and_then(|digits| {
-                        if digits.is_empty() || !digits.iter().all(u8::is_ascii_digit) {
-                            return None;
-                        }
-                        std::str::from_utf8(digits)
-                            .ok()?
-                            .parse::<libc::pid_t>()
-                            .ok()
-                            .filter(|pid| *pid > 0)
-                    });
-                    return pid.ok_or_else(|| diagnostic("invalid completed PID"));
-                }
+            if let Some(bytes) = contents.as_deref()
+                && bytes.contains(&b'\n')
+            {
+                let pid = bytes.strip_suffix(b"\n").and_then(|digits| {
+                    if digits.is_empty() || !digits.iter().all(u8::is_ascii_digit) {
+                        return None;
+                    }
+                    std::str::from_utf8(digits)
+                        .ok()?
+                        .parse::<libc::pid_t>()
+                        .ok()
+                        .filter(|pid| *pid > 0)
+                });
+                return pid.ok_or_else(|| diagnostic("invalid completed PID"));
             }
             if Instant::now() >= deadline {
                 return Err(diagnostic("timed out waiting for complete PID"));

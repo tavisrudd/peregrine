@@ -261,28 +261,23 @@ impl App {
         if let Some(offset) = mark
             .heading_offset
             .and_then(|offset| offset.checked_sub(self.source_byte_base))
-        {
-            if let Ok(index) = self
+            && let Ok(index) = self
                 .outline
                 .binary_search_by_key(&offset, |item| item.offset)
+        {
+            let heading_line = self
+                .facts
+                .source_line_offsets
+                .partition_point(|start| *start <= offset);
+            if let Some(line) = heading_line.checked_add(mark.line_in_heading)
+                && let Some(&line_offset) =
+                    self.facts.source_line_offsets.get(line.saturating_sub(1))
+                && self
+                    .outline
+                    .get(index + 1)
+                    .is_none_or(|next| line_offset < next.offset)
             {
-                let heading_line = self
-                    .facts
-                    .source_line_offsets
-                    .partition_point(|start| *start <= offset);
-                if let Some(line) = heading_line.checked_add(mark.line_in_heading) {
-                    if let Some(&line_offset) =
-                        self.facts.source_line_offsets.get(line.saturating_sub(1))
-                    {
-                        if self
-                            .outline
-                            .get(index + 1)
-                            .is_none_or(|next| line_offset < next.offset)
-                        {
-                            return Some(line);
-                        }
-                    }
-                }
+                return Some(line);
             }
         }
         let source_line = mark
@@ -310,14 +305,13 @@ impl App {
             .exact
             .as_ref()
             .and_then(crate::position::SnapshotPosition::prepared)
-        {
-            if let Some(row) = self.view.row_for_position(
+            && let Some(row) = self.view.row_for_position(
                 self.buffer.prepared_document(),
                 self.source_byte_base,
                 position,
-            ) {
-                return Some(row);
-            }
+            )
+        {
+            return Some(row);
         }
         let local_line = self.local_line_for_mark(mark)?;
         let target_offset = self.facts.source_line_offsets[local_line - 1];
@@ -343,10 +337,11 @@ impl App {
         &self,
         row: usize,
     ) -> Option<crate::document::origins::Origin> {
-        if row == self.cursor && self.viewport_preview.is_none() {
-            if let Some(position) = self.exact_point() {
-                return self.buffer.prepared_document().resolve_position(position);
-            }
+        if row == self.cursor
+            && self.viewport_preview.is_none()
+            && let Some(position) = self.exact_point()
+        {
+            return self.buffer.prepared_document().resolve_position(position);
         }
         let line = self.mark_at(row, self.top)?.source_line;
         let document = self.buffer.prepared_document();
@@ -358,10 +353,10 @@ impl App {
     }
 
     pub(in crate::tui) fn editor_origin(&self) -> Option<crate::document::origins::Origin> {
-        if self.viewport_preview.is_none() {
-            if let Some(position) = self.source_point() {
-                return self.buffer.prepared_document().resolve_position(position);
-            }
+        if self.viewport_preview.is_none()
+            && let Some(position) = self.source_point()
+        {
+            return self.buffer.prepared_document().resolve_position(position);
         }
         let line = self.current_mark()?.source_line;
         let (line, column) = if self.viewport_preview.is_some() {

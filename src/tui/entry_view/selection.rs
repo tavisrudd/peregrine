@@ -205,11 +205,11 @@ impl EntryWindow {
         if refresh.is_none() {
             self.dirty |= ENTRY_COLLECTION;
         }
-        if let Some(refresh) = refresh {
-            if refresh != self.validation_revision {
-                self.validation_revision = refresh;
-                changed |= session.invalidate_validation();
-            }
+        if let Some(refresh) = refresh
+            && refresh != self.validation_revision
+        {
+            self.validation_revision = refresh;
+            changed |= session.invalidate_validation();
         }
         let current = self.collection.as_ref().is_some_and(|value| {
             value.session_id == session.id()

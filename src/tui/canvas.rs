@@ -1748,12 +1748,11 @@ impl Canvas {
 
     fn finish_body_record(&mut self) {
         self.body.painting = false;
-        if let Some(index) = self.body.record_index {
-            if let Some((kept, record)) = self.body.kept.zip(self.positions.pending_paint_at(index))
-            {
-                self.kept_bodies
-                    .push((kept, record.body().expect("body record").witness.proven()));
-            }
+        if let Some(index) = self.body.record_index
+            && let Some((kept, record)) = self.body.kept.zip(self.positions.pending_paint_at(index))
+        {
+            self.kept_bodies
+                .push((kept, record.body().expect("body record").witness.proven()));
         }
     }
 
@@ -1889,10 +1888,10 @@ impl Canvas {
     /// another window needs a merge with its newly staged proof columns.
     pub(super) fn keep_presented_body(&mut self) {
         for (kept, witness) in &self.kept_bodies {
-            if let Some(witness) = witness {
-                if kept.overlap.is_none() {
-                    self.positions.keep_region(witness, kept.painted, None);
-                }
+            if let Some(witness) = witness
+                && kept.overlap.is_none()
+            {
+                self.positions.keep_region(witness, kept.painted, None);
             }
         }
     }
@@ -2508,43 +2507,42 @@ impl Canvas {
         // Omitted source bytes have no painted hit, but a producer may prove
         // their exact displayed boundary (for example a stripped CRLF). Use
         // the existing decoder geometry, never an inferred source column.
-        if cursor.is_none() {
-            if let Some(request) = request {
-                if let CursorBoundary::Source { byte, .. } = request.boundary {
-                    let boundary = runs.iter().find_map(|run| {
-                        (run.kind == crate::render::provenance::Kind::Hidden
-                            && run.rendered.is_empty()
-                            && run.source.start <= byte
-                            && byte <= run.source.end
-                            && run.rendered.start <= plain_len)
-                            .then_some(run.rendered.start)
-                    });
-                    let column = boundary.and_then(|boundary| {
-                        if boundary == plain_len {
-                            Some(
-                                self.columns
-                                    .last()
-                                    .map_or(witness.body.x, |character| usize::from(character.end)),
-                            )
-                        } else {
-                            let index = self
-                                .columns
-                                .partition_point(|character| (character.byte as usize) < boundary);
-                            self.columns
-                                .get(index)
-                                .filter(|character| character.byte as usize == boundary)
-                                .map(|character| usize::from(character.start))
-                        }
-                    });
-                    if let Some(column) = column.filter(|column| {
-                        row >= witness.body.y
-                            && row < witness.body.y.saturating_add(witness.body.height)
-                            && *column >= witness.body.x
-                            && *column < witness.body.x.saturating_add(witness.body.width)
-                    }) {
-                        cursor = Some((column, row));
-                    }
+        if cursor.is_none()
+            && let Some(request) = request
+            && let CursorBoundary::Source { byte, .. } = request.boundary
+        {
+            let boundary = runs.iter().find_map(|run| {
+                (run.kind == crate::render::provenance::Kind::Hidden
+                    && run.rendered.is_empty()
+                    && run.source.start <= byte
+                    && byte <= run.source.end
+                    && run.rendered.start <= plain_len)
+                    .then_some(run.rendered.start)
+            });
+            let column = boundary.and_then(|boundary| {
+                if boundary == plain_len {
+                    Some(
+                        self.columns
+                            .last()
+                            .map_or(witness.body.x, |character| usize::from(character.end)),
+                    )
+                } else {
+                    let index = self
+                        .columns
+                        .partition_point(|character| (character.byte as usize) < boundary);
+                    self.columns
+                        .get(index)
+                        .filter(|character| character.byte as usize == boundary)
+                        .map(|character| usize::from(character.start))
                 }
+            });
+            if let Some(column) = column.filter(|column| {
+                row >= witness.body.y
+                    && row < witness.body.y.saturating_add(witness.body.height)
+                    && *column >= witness.body.x
+                    && *column < witness.body.x.saturating_add(witness.body.width)
+            }) {
+                cursor = Some((column, row));
             }
         }
         // Empty content may be surrounded by a block border or indentation.
@@ -2583,16 +2581,16 @@ impl Canvas {
                 affinity: crate::document::Affinity::Before,
             };
             self.positions.boundary(owner, row, column, hit);
-            if cursor.is_none() {
-                if let Some(request) = request {
-                    let proved = match request.boundary {
-                        CursorBoundary::Source { byte, .. } => byte == hit.byte,
-                        CursorBoundary::Display(byte) => byte == boundary,
-                        CursorBoundary::Cell(target) => target == column && request.point == hit,
-                    };
-                    if proved {
-                        cursor = Some((column, row));
-                    }
+            if cursor.is_none()
+                && let Some(request) = request
+            {
+                let proved = match request.boundary {
+                    CursorBoundary::Source { byte, .. } => byte == hit.byte,
+                    CursorBoundary::Display(byte) => byte == boundary,
+                    CursorBoundary::Cell(target) => target == column && request.point == hit,
+                };
+                if proved {
+                    cursor = Some((column, row));
                 }
             }
         }

@@ -829,10 +829,10 @@ impl NotificationContext {
         #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
         {
             let resolved = self.session.as_ref().and_then(|session| {
-                if session.generation.load(Ordering::Acquire) == self.generation {
-                    if let Some(notifier) = &self.notifier {
-                        return Some(std::sync::Arc::clone(notifier));
-                    }
+                if session.generation.load(Ordering::Acquire) == self.generation
+                    && let Some(notifier) = &self.notifier
+                {
+                    return Some(std::sync::Arc::clone(notifier));
                 }
                 session
                     .active
@@ -849,11 +849,11 @@ impl NotificationContext {
         signal_transport();
     }
     pub(crate) fn drained(&self) -> bool {
-        if let Some(session) = &self.session {
-            if session.ui == std::thread::current().id() {
-                session.retry.store(true, Ordering::Release);
-                return true;
-            }
+        if let Some(session) = &self.session
+            && session.ui == std::thread::current().id()
+        {
+            session.retry.store(true, Ordering::Release);
+            return true;
         }
         false
     }

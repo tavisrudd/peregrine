@@ -702,12 +702,11 @@ impl Navigation {
                 self.app.recenter.reset();
             }
         }
-        if let Some((_, previous)) = previous.as_mut() {
-            if let Buffer::Document(previous) = previous.payload_mut() {
-                if self.source_view.is_none() {
-                    self.app.adopt_link_preview_from(&mut previous.app);
-                }
-            }
+        if let Some((_, previous)) = previous.as_mut()
+            && let Buffer::Document(previous) = previous.payload_mut()
+            && self.source_view.is_none()
+        {
+            self.app.adopt_link_preview_from(&mut previous.app);
         }
         drop(previous);
         self.install_reload_windows(old, peers);
@@ -780,10 +779,8 @@ impl Navigation {
         let stale = self
             .resource_snapshot()
             .is_some_and(|(resource, _)| resource.stale());
-        if stale {
-            if let Some(visit) = self.reload(width, height) {
-                return Some(visit);
-            }
+        if stale && let Some(visit) = self.reload(width, height) {
+            return Some(visit);
         }
         self.recenter_current();
         None

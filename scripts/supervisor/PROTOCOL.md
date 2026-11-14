@@ -106,8 +106,9 @@ to the supervisor, not to you.
   keeps every good test (one that fails on a real defect and asserts
   behaviour a user or caller depends on); merge its setup, not its cases.
 - Carry data in types, never in process-global side channels.
-- Edition 2021 (no `if let ... && let` chains); no `#[allow(...)]` without a
-  comment saying why; widths with `unicode-width`; guard `usize` subtraction.
+- Edition 2024 (`if let ... && let` chains, not nested `if let`); no
+  `#[allow(...)]` without a comment saying why; widths with `unicode-width`;
+  guard `usize` subtraction.
 - Tests assert on ANSI-stripped text, must fail on broken code, and leave no
   `eprintln!`. New per-row or per-frame loops get a `count_allocations` test.
 - Background work goes through `WorkerJob::spawn`; external tools through

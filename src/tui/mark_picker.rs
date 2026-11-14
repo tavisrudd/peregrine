@@ -890,13 +890,14 @@ impl MarkPicker {
                     panel.candidates.y,
                     panel.candidates.height,
                 );
-                if !refresh_preview && wheel_direction(mouse.kind).is_some() {
-                    if let Some(target) = mouse_target {
-                        if let Some(view) = &mut nav.source_view {
-                            view.picker_wheel(mouse, presented_layout, target);
-                        } else {
-                            nav.app.picker_wheel(mouse, presented_layout, target);
-                        }
+                if !refresh_preview
+                    && wheel_direction(mouse.kind).is_some()
+                    && let Some(target) = mouse_target
+                {
+                    if let Some(view) = &mut nav.source_view {
+                        view.picker_wheel(mouse, presented_layout, target);
+                    } else {
+                        nav.app.picker_wheel(mouse, presented_layout, target);
                     }
                 }
             }

@@ -651,26 +651,26 @@ fn wrap_table_cell<const MAPPED: bool, R: TableRecipeSink>(
     let mut style = String::new();
     let mut style_index = 0;
     while !rest.is_empty() {
-        if let Some(after) = rest.strip_prefix("\x1b[") {
-            if let Some(end) = after.find('m') {
-                let escape = &rest[..end + 3];
-                if escape == "\x1b[0m" {
-                    style.clear();
-                } else {
-                    style.push_str(escape);
-                }
-                rest = &rest[end + 3..];
-                if styles[style_index] != style {
-                    style_index = styles
-                        .iter()
-                        .position(|known| *known == style)
-                        .unwrap_or_else(|| {
-                            styles.push(style.clone());
-                            styles.len() - 1
-                        });
-                }
-                continue;
+        if let Some(after) = rest.strip_prefix("\x1b[")
+            && let Some(end) = after.find('m')
+        {
+            let escape = &rest[..end + 3];
+            if escape == "\x1b[0m" {
+                style.clear();
+            } else {
+                style.push_str(escape);
             }
+            rest = &rest[end + 3..];
+            if styles[style_index] != style {
+                style_index = styles
+                    .iter()
+                    .position(|known| *known == style)
+                    .unwrap_or_else(|| {
+                        styles.push(style.clone());
+                        styles.len() - 1
+                    });
+            }
+            continue;
         }
         let ch = rest.chars().next().unwrap();
         let at = content.len() - rest.len();

@@ -671,13 +671,13 @@ impl Telemetry {
             Err(error) => (None, Some(format!("CPU affinity: {error}"))),
         };
         affinity_warning = affinity_warning.or_else(|| environment.pool_affinity_error.clone());
-        if let Some(plan) = &affinity {
-            if let Err(error) = plan.apply_ui(external::push_notice) {
-                affinity_warning = Some(format!(
-                    "UI CPU affinity: {error}; using inherited placement"
-                ));
-                affinity = None;
-            }
+        if let Some(plan) = &affinity
+            && let Err(error) = plan.apply_ui(external::push_notice)
+        {
+            affinity_warning = Some(format!(
+                "UI CPU affinity: {error}; using inherited placement"
+            ));
+            affinity = None;
         }
         let mut interaction_timing = super::interaction_timing::Tracker::default();
         let collector_warning = interaction_timing

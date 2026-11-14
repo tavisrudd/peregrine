@@ -206,10 +206,10 @@ impl LinkTarget {
     /// on `to`, the directory of the spelling a window visits (window plan,
     /// =decision-resource-alias-identity=). Other bases are unchanged.
     pub(crate) fn rebase(&mut self, from: &Path, to: &Path) {
-        if let Some(file) = &mut self.file {
-            if let Some(base) = file.base.as_ref().and_then(|base| base.rebased(from, to)) {
-                file.base = Some(base);
-            }
+        if let Some(file) = &mut self.file
+            && let Some(base) = file.base.as_ref().and_then(|base| base.rebased(from, to))
+        {
+            file.base = Some(base);
         }
     }
     pub(crate) fn resolved_file(

@@ -2127,14 +2127,14 @@ impl Navigation {
     }
 
     pub(super) fn location_target(&self) -> super::mark_ring::ReturnTarget {
-        if self.is_virtual() && self.major_mode().generator().is_none() {
-            if let Some(runtime) = self
+        if self.is_virtual()
+            && self.major_mode().generator().is_none()
+            && let Some(runtime) = self
                 .displayed_identity
                 .as_ref()
                 .and_then(ProviderIdentity::runtime)
-            {
-                return super::mark_ring::ReturnTarget::Retained(runtime.buffer);
-            }
+        {
+            return super::mark_ring::ReturnTarget::Retained(runtime.buffer);
         }
         super::mark_ring::ReturnTarget::Resource
     }
@@ -2231,10 +2231,10 @@ impl Navigation {
                 None
             }
         });
-        if let Some(entries) = entries {
-            if entries.prefetch_preview_after_present() {
-                self.optional_dirty |= super::frame_state::PREVIEW_READY_DIRTY;
-            }
+        if let Some(entries) = entries
+            && entries.prefetch_preview_after_present()
+        {
+            self.optional_dirty |= super::frame_state::PREVIEW_READY_DIRTY;
         }
         if has_entries {
             if matches {
@@ -2570,19 +2570,20 @@ impl Navigation {
         if let Some(view) = &mut self.source_view {
             view.commit_worker_view();
             view.resume_highlighting();
-        } else if !self.partial_zoom && self.stage_rx.is_none() {
-            if let Some(source) = self.switched_source.as_ref() {
-                let (width, height) = (self.app.width, self.app.height);
-                self.stage_rx = complete_partial(
-                    &mut self.app,
-                    source,
-                    &self.primary.current_path,
-                    width,
-                    height,
-                );
-                if self.stage_rx.is_some() {
-                    self.fold_return = None;
-                }
+        } else if !self.partial_zoom
+            && self.stage_rx.is_none()
+            && let Some(source) = self.switched_source.as_ref()
+        {
+            let (width, height) = (self.app.width, self.app.height);
+            self.stage_rx = complete_partial(
+                &mut self.app,
+                source,
+                &self.primary.current_path,
+                width,
+                height,
+            );
+            if self.stage_rx.is_some() {
+                self.fold_return = None;
             }
         }
         self.rebind_attached_windows();
@@ -2625,52 +2626,51 @@ impl Navigation {
             return Visit::Shown;
         }
         let key = self.key();
-        if let Some(mut next) = self.mode_views.take(&key) {
-            if next.major_mode() == mode
-                && next.runtime().is_some_and(|runtime| {
-                    self.store.validate(runtime) == Ok(super::buffer_store::Availability::Ui)
-                        && self.store.resource_applicable(runtime)
-                })
+        if let Some(mut next) = self.mode_views.take(&key)
+            && next.major_mode() == mode
+            && next.runtime().is_some_and(|runtime| {
+                self.store.validate(runtime) == Ok(super::buffer_store::Availability::Ui)
+                    && self.store.resource_applicable(runtime)
+            })
+        {
+            let saved = self.location();
+            let resource = next.payload().resource_data();
+            if resource.authority.is_none()
+                && resource.backing_path.is_some()
+                && resource.revision.is_none()
             {
-                let saved = self.location();
-                let resource = next.payload().resource_data();
-                if resource.authority.is_none()
-                    && resource.backing_path.is_some()
-                    && resource.revision.is_none()
-                {
-                    let runtime = next.runtime().unwrap();
-                    let allow_missing = next.payload().can_restore_missing(&key);
-                    let origin = super::link_transaction::OriginGuard::capture(self);
-                    self.mode_views.bury(key.clone(), next);
-                    let job = WorkerJob::spawn_waking("Validate retained mode", move |permit| {
-                        let usable = resource.retained_file_is_usable(
-                            &key.0,
-                            key.1.as_deref(),
-                            allow_missing,
-                            permit,
-                        );
-                        permit.check()?;
-                        Ok(Opened::RetainedMode(Box::new(RetainedMode {
-                            runtime,
-                            resource,
-                            mode,
-                            usable,
-                        })))
-                    });
-                    return Visit::Pending(PendingVisit {
-                        origin: Some(Box::new(origin)),
-                        saved,
-                        route: Return::ModeToggle,
-                        reload: None,
-                        job: job.into(),
-                    });
-                }
-                let view = next.view_mut();
-                view.fit(width, height);
-                view.restore_on_mark(&saved);
-                self.exchange_mode(next);
-                return Visit::Shown;
+                let runtime = next.runtime().unwrap();
+                let allow_missing = next.payload().can_restore_missing(&key);
+                let origin = super::link_transaction::OriginGuard::capture(self);
+                self.mode_views.bury(key.clone(), next);
+                let job = WorkerJob::spawn_waking("Validate retained mode", move |permit| {
+                    let usable = resource.retained_file_is_usable(
+                        &key.0,
+                        key.1.as_deref(),
+                        allow_missing,
+                        permit,
+                    );
+                    permit.check()?;
+                    Ok(Opened::RetainedMode(Box::new(RetainedMode {
+                        runtime,
+                        resource,
+                        mode,
+                        usable,
+                    })))
+                });
+                return Visit::Pending(PendingVisit {
+                    origin: Some(Box::new(origin)),
+                    saved,
+                    route: Return::ModeToggle,
+                    reload: None,
+                    job: job.into(),
+                });
             }
+            let view = next.view_mut();
+            view.fit(width, height);
+            view.restore_on_mark(&saved);
+            self.exchange_mode(next);
+            return Visit::Shown;
         }
         self.prepare_major_mode(mode, width, height, Return::ModeToggle)
     }
@@ -2956,34 +2956,33 @@ impl Navigation {
         let returned = matches!(provider, Provider::Returned(_));
         let runtime = provider.runtime();
         self.buffers.bury(key, provider);
-        if returned {
-            if let Some(entry) = self
+        if returned
+            && let Some(entry) = self
                 .buffers
                 .buried
                 .iter_mut()
                 .find(|entry| entry.buffer.runtime() == runtime)
-            {
-                if let Provider::Returned(returned) = &entry.buffer {
-                    self.store
-                        .commit_return(returned.lease())
-                        .expect("retained runtime remains checked out");
-                }
-                let index = self
-                    .buffers
-                    .buried
-                    .iter()
-                    .position(|entry| entry.buffer.runtime() == runtime)
-                    .unwrap();
-                let mut entry = self.buffers.buried.remove(index);
-                entry.buffer = entry.buffer.returned_to_ui();
-                if let Buffer::Source(view) = &mut *entry.buffer {
-                    if publish {
-                        view.commit_worker_view();
-                    }
-                }
-                entry.buffer.view_mut().pause_highlighting();
-                self.buffers.buried.insert(index, entry);
+        {
+            if let Provider::Returned(returned) = &entry.buffer {
+                self.store
+                    .commit_return(returned.lease())
+                    .expect("retained runtime remains checked out");
             }
+            let index = self
+                .buffers
+                .buried
+                .iter()
+                .position(|entry| entry.buffer.runtime() == runtime)
+                .unwrap();
+            let mut entry = self.buffers.buried.remove(index);
+            entry.buffer = entry.buffer.returned_to_ui();
+            if let Buffer::Source(view) = &mut *entry.buffer
+                && publish
+            {
+                view.commit_worker_view();
+            }
+            entry.buffer.view_mut().pause_highlighting();
+            self.buffers.buried.insert(index, entry);
         }
     }
 
@@ -3034,10 +3033,10 @@ impl Navigation {
         };
         let ephemeral = self.major_mode().closes_on_departure();
         let left = (!leave.kill && !self.shows_transient() && !ephemeral).then(|| self.location());
-        if leave.history {
-            if let Some(location) = &left {
-                self.remember(location.clone());
-            }
+        if leave.history
+            && let Some(location) = &left
+        {
+            self.remember(location.clone());
         }
         self.leave_marks(leave.point);
         let killed = leave.kill.then(|| self.key());
@@ -3906,10 +3905,10 @@ impl Navigation {
     /// Show the source view a pending visit prepared.
     pub(super) fn finish_visit(&mut self, route: Return, view: impl IntoSourceProvider) {
         let view = view.into_source_provider();
-        if let Some(origin) = &view.resume_origin {
-            if !self.resume_runtime_applicable(view.runtime(), origin.active) {
-                return;
-            }
+        if let Some(origin) = &view.resume_origin
+            && !self.resume_runtime_applicable(view.runtime(), origin.active)
+        {
+            return;
         }
         let mut provider = view.map(Buffer::Source);
         if !self.installable(&provider) {
@@ -3924,10 +3923,10 @@ impl Navigation {
             self.replace_shown(provider);
             return;
         }
-        if route == Return::MarkRing {
-            if let Buffer::Source(view) = provider.payload_mut() {
-                view.pulse_current_line();
-            }
+        if route == Return::MarkRing
+            && let Buffer::Source(view) = provider.payload_mut()
+        {
+            view.pulse_current_line();
         }
         let key = match provider.payload() {
             Buffer::Source(view) => view.mark_key(),
@@ -4537,10 +4536,10 @@ impl Navigation {
         height: usize,
     ) -> io::Result<()> {
         let key = next.mark_key();
-        if let Some(origin) = &next.resume_origin {
-            if !self.resume_runtime_applicable(next.runtime(), origin.active) {
-                return Err(io::Error::other("Prepared buffer is no longer live"));
-            }
+        if let Some(origin) = &next.resume_origin
+            && !self.resume_runtime_applicable(next.runtime(), origin.active)
+        {
+            return Err(io::Error::other("Prepared buffer is no longer live"));
         }
         let next = next.map(Buffer::Source);
         if !self.installable(&next) {
@@ -5452,10 +5451,10 @@ impl super::keymap::registry::Registry {
             Option<std::time::SystemTime>,
         )>,
     ) -> Result<Arc<crate::resource::ResourceData>, String> {
-        if let Some((resource, _)) = captured {
-            if super::async_open::captured_resource_is_usable(link, &resource, permit) {
-                return Ok(resource);
-            }
+        if let Some((resource, _)) = captured
+            && super::async_open::captured_resource_is_usable(link, &resource, permit)
+        {
+            return Ok(resource);
         }
         self.load_buffer_resource(link, self.modes.mode_for(&link.path), 120)
             .map(|(resource, _)| resource)

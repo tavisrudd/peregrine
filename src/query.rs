@@ -699,23 +699,22 @@ impl QueryEntries for OrgQueries {
                     } else {
                         current.map(|index| &mut entries[index].fields)
                     };
-                    if let Some(fields) = fields {
-                        if fields
+                    if let Some(fields) = fields
+                        && fields
                             .insert(key.to_ascii_uppercase(), value.into())
                             .is_some()
-                        {
-                            return Err(format!(
-                                "{}: duplicate property {key}",
-                                source.path.display()
-                            ));
-                        }
+                    {
+                        return Err(format!(
+                            "{}: duplicate property {key}",
+                            source.path.display()
+                        ));
                     }
                 }
                 LineKind::Text if in_meta || entries.is_empty() => {
-                    if let Some((key, value)) = line.text.split_once(':') {
-                        if key.eq_ignore_ascii_case("#+TITLE") {
-                            file.fields.insert("@title".into(), value.trim().into());
-                        }
+                    if let Some((key, value)) = line.text.split_once(':')
+                        && key.eq_ignore_ascii_case("#+TITLE")
+                    {
+                        file.fields.insert("@title".into(), value.trim().into());
                     }
                 }
                 _ => {}

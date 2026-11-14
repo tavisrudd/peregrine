@@ -907,13 +907,12 @@ impl App {
         if self.cursor_visibility.motion_epochs() != companion.motion_epochs {
             companion.owner = Some(self.cursor_visibility.motion_owner());
         }
-        if let Some((hover_revision, span, owner)) = companion.hover_owner.take() {
-            if hovered_fact.is_some()
-                && self.hovered_link == Some(span)
-                && hover_revision == revision
-            {
-                companion.owner = Some(owner);
-            }
+        if let Some((hover_revision, span, owner)) = companion.hover_owner.take()
+            && hovered_fact.is_some()
+            && self.hovered_link == Some(span)
+            && hover_revision == revision
+        {
+            companion.owner = Some(owner);
         }
         companion.point_row = self.cursor;
         companion.motion_epochs = self.cursor_visibility.motion_epochs();

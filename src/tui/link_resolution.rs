@@ -167,11 +167,9 @@ fn related_map(permit: &WorkerPermit, current: &Path, roots: &[PathBuf]) -> io::
             } else if let Some((from, to)) = line
                 .strip_prefix("map ")
                 .and_then(|value| value.split_once(" => "))
+                && let (Some(from), Some(to)) = (map_path(directory, from), map_path(directory, to))
             {
-                if let (Some(from), Some(to)) = (map_path(directory, from), map_path(directory, to))
-                {
-                    map.paths.push((from, to));
-                }
+                map.paths.push((from, to));
             }
         }
         if Some(directory) == outermost {

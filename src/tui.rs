@@ -458,10 +458,8 @@ impl buffer::LineLinks for App {
         self.entries.is_none() && self.buffer.prepared_document().mode().document().is_some()
     }
     fn preview_link(&self, hover: bool) -> Option<buffer::PreviewLink<'_>> {
-        if hover {
-            if let Some(fact) = self.hovered_preview_link() {
-                return Some(fact);
-            }
+        if hover && let Some(fact) = self.hovered_preview_link() {
+            return Some(fact);
         }
         if self.tree_only() || self.viewport_preview.is_some() {
             return None;
@@ -472,23 +470,21 @@ impl buffer::LineLinks for App {
         self.preview_link_fact(hit)
     }
     fn hovered_preview_link(&self) -> Option<buffer::PreviewLink<'_>> {
-        if let Some(tree) = self.tree_cache.as_ref() {
-            if let Some((row, start, end)) = tree.hovered {
-                if let Some((_, link)) = tree
-                    .row_links(row)
-                    .iter()
-                    .find(|(_, link)| link.start == start && link.end == end)
-                {
-                    return Some(buffer::PreviewLink {
-                        target: &link.target,
-                        anchor: link.anchor,
-                        card: false,
-                        owned: true,
-                        minimum_columns: 0,
-                        prepared_offset: self.source_byte_base.checked_add(link.offset)?,
-                    });
-                }
-            }
+        if let Some(tree) = self.tree_cache.as_ref()
+            && let Some((row, start, end)) = tree.hovered
+            && let Some((_, link)) = tree
+                .row_links(row)
+                .iter()
+                .find(|(_, link)| link.start == start && link.end == end)
+        {
+            return Some(buffer::PreviewLink {
+                target: &link.target,
+                anchor: link.anchor,
+                card: false,
+                owned: true,
+                minimum_columns: 0,
+                prepared_offset: self.source_byte_base.checked_add(link.offset)?,
+            });
         }
         if let Some(link) = self
             .header
@@ -609,11 +605,11 @@ impl OutlineMotion for App {
     /// Moving up from the heading the window is narrowed to narrows to
     /// its parent instead.
     fn zoom_out_from(&mut self, entry: usize, parent: Option<usize>) -> bool {
-        if let Some(parent) = parent {
-            if self.narrowed_to == Some(self.view.headings[entry].offset) {
-                self.narrowed_to = Some(self.view.headings[parent].offset);
-                self.update_narrow_range();
-            }
+        if let Some(parent) = parent
+            && self.narrowed_to == Some(self.view.headings[entry].offset)
+        {
+            self.narrowed_to = Some(self.view.headings[parent].offset);
+            self.update_narrow_range();
         }
         false
     }
@@ -1313,13 +1309,12 @@ impl App {
     }
 
     fn push_mark_if_point_changed(&mut self, before: Option<Mark>) {
-        if let Some(before) = before {
-            if self
+        if let Some(before) = before
+            && self
                 .current_mark()
                 .is_some_and(|after| !after.same_location(&before))
-            {
-                self.push_mark(before);
-            }
+        {
+            self.push_mark(before);
         }
     }
 
@@ -1418,10 +1413,10 @@ impl App {
         let before = self.cursor;
         let mark = self.current_mark();
         self.apply_move(edge);
-        if self.cursor != before {
-            if let Some(mark) = mark {
-                self.push_mark(mark);
-            }
+        if self.cursor != before
+            && let Some(mark) = mark
+        {
+            self.push_mark(mark);
         }
     }
 
@@ -1576,10 +1571,10 @@ impl App {
         let (show, folded) = self.toggled_drawers();
         self.folded = folded;
         self.set_show_drawers(show);
-        if let Some(source_line) = source_line {
-            if let Some(row) = self.view.first_row_at_or_after(source_line) {
-                self.set_point_row(row);
-            }
+        if let Some(source_line) = source_line
+            && let Some(row) = self.view.first_row_at_or_after(source_line)
+        {
+            self.set_point_row(row);
         }
         self.top = self.clamp_top(self.cursor.saturating_sub(screen_offset));
     }
@@ -2377,26 +2372,26 @@ impl App {
                 return true;
             }
             let panel = layout.frame_panel();
-            if let Some(search) = self.search_mut() {
-                if search.mouse(
+            if let Some(search) = self.search_mut()
+                && search.mouse(
                     mouse.kind,
                     mouse.row as usize,
                     panel.candidates.y,
                     panel.candidates.height,
-                ) {
-                    search.rebase_if_wrapped();
-                    let candidate = if search.mode == SearchMode::Lines {
-                        search
-                            .occurrences
-                            .selected()
-                            .map(|occurrence| occurrence.row)
-                    } else {
-                        search.matches.get(search.selected).copied()
-                    };
-                    let mode = search.mode;
-                    if let Some(candidate) = candidate {
-                        self.preview_search_candidate(mode, candidate);
-                    }
+                )
+            {
+                search.rebase_if_wrapped();
+                let candidate = if search.mode == SearchMode::Lines {
+                    search
+                        .occurrences
+                        .selected()
+                        .map(|occurrence| occurrence.row)
+                } else {
+                    search.matches.get(search.selected).copied()
+                };
+                let mode = search.mode;
+                if let Some(candidate) = candidate {
+                    self.preview_search_candidate(mode, candidate);
                 }
             }
             return true;
@@ -2571,13 +2566,13 @@ impl App {
             echo: &mut self.echo_message,
         }
         .update(fact, buffer::HoverMiss::ReplaceEcho);
-        if self.hovered_link != previous_hover {
-            if let Some(companion) = self.link_preview.as_mut() {
-                companion.record_hover(
-                    self.hovered_link,
-                    self.buffer.prepared_document().revision(),
-                );
-            }
+        if self.hovered_link != previous_hover
+            && let Some(companion) = self.link_preview.as_mut()
+        {
+            companion.record_hover(
+                self.hovered_link,
+                self.buffer.prepared_document().revision(),
+            );
         }
         changed
     }
@@ -3033,16 +3028,16 @@ fn restore_fold_point(app: &mut App, saved: &FoldReturn) {
             }
         }
         app.set_point_row(row);
-        if let Some(position) = &saved.exact {
-            if position.revision() == &app.buffer.prepared_document().revision() {
-                app.point = Some(position.clone());
-                if let Some(row) = app.view.row_for_position(
-                    app.buffer.prepared_document(),
-                    app.source_byte_base,
-                    position,
-                ) {
-                    app.cursor = row;
-                }
+        if let Some(position) = &saved.exact
+            && position.revision() == &app.buffer.prepared_document().revision()
+        {
+            app.point = Some(position.clone());
+            if let Some(row) = app.view.row_for_position(
+                app.buffer.prepared_document(),
+                app.source_byte_base,
+                position,
+            ) {
+                app.cursor = row;
             }
         }
         app.top = app.clamp_top(app.cursor.saturating_sub(screen_offset));
@@ -3359,11 +3354,11 @@ fn follow_id_elsewhere(origin: &Path, id: &str, catalog: Arc<crate::mode::Catalo
 #[inline(always)]
 fn take_navigation_work(nav: &mut Navigation, dirty: &mut u32) {
     if nav.optional_dirty != 0 {
-        if nav.optional_dirty & frame_state::FILE_SUBSCRIPTION_DIRTY != 0 {
-            if let Some(entries) = nav.app.entries.as_mut() {
-                entries.dirty |= entry_view::ENTRY_GEOMETRY | entry_view::ENTRY_DELIVERY;
-                *dirty |= frame_state::PREVIEW_READY_DIRTY;
-            }
+        if nav.optional_dirty & frame_state::FILE_SUBSCRIPTION_DIRTY != 0
+            && let Some(entries) = nav.app.entries.as_mut()
+        {
+            entries.dirty |= entry_view::ENTRY_GEOMETRY | entry_view::ENTRY_DELIVERY;
+            *dirty |= frame_state::PREVIEW_READY_DIRTY;
         }
         *dirty |= nav.optional_dirty;
         nav.optional_dirty = 0;
@@ -3402,15 +3397,15 @@ fn poll_loop_opening_reload(
     runtime: &mut frame_state::SessionRuntime,
     pending: &mut Option<PendingVisit>,
 ) {
-    if pending.is_none() {
-        if let Some(opening) = runtime.file_monitor.take_reload() {
-            let size = runtime.frame.display.requested;
-            if let Some(visit) = runtime
-                .navigation
-                .reload_opening(opening, size.width, size.height)
-            {
-                runtime.navigation.settle(visit, Return::Reload, pending);
-            }
+    if pending.is_none()
+        && let Some(opening) = runtime.file_monitor.take_reload()
+    {
+        let size = runtime.frame.display.requested;
+        if let Some(visit) = runtime
+            .navigation
+            .reload_opening(opening, size.width, size.height)
+        {
+            runtime.navigation.settle(visit, Return::Reload, pending);
         }
     }
 }
@@ -4019,15 +4014,15 @@ fn classify_file_link(
             other,
         });
     }
-    if let Some(revision) = file.revision.as_deref() {
-        if historical_object_is_tree(permit, &file.path, revision)? {
-            return Ok(navigation::LinkDestination::HistoricalDirectory {
-                path: file.path,
-                revision: revision.to_owned(),
-                origin,
-                window,
-            });
-        }
+    if let Some(revision) = file.revision.as_deref()
+        && historical_object_is_tree(permit, &file.path, revision)?
+    {
+        return Ok(navigation::LinkDestination::HistoricalDirectory {
+            path: file.path,
+            revision: revision.to_owned(),
+            origin,
+            window,
+        });
     }
     Ok(navigation::LinkDestination::File {
         link: file,
@@ -4932,10 +4927,10 @@ fn restore_hosted_menu(runtime: &mut frame_state::SessionRuntime) -> bool {
         return false;
     }
     runtime.frame.input.overlay = suspended.overlay;
-    if suspended.help {
-        if let Some(work) = runtime.frame.input.overlay.background_work_mut() {
-            work.capture_origin(&runtime.navigation);
-        }
+    if suspended.help
+        && let Some(work) = runtime.frame.input.overlay.background_work_mut()
+    {
+        work.capture_origin(&runtime.navigation);
     }
     runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
     runtime.frame.display.redraw.request();
@@ -5130,11 +5125,11 @@ fn observe_attached_frame_barrier(
     let ingress = key_input::barrier_progress(generation);
     let serial = runtime.frame.display.presenter.presented_serial();
     let service = runtime.frontend.as_mut().unwrap();
-    if let (Some(original), Some(current)) = (&service.output_input_epoch, &epoch) {
-        if original != current {
-            service.output_certifiable = false;
-            service.completed_serial = None;
-        }
+    if let (Some(original), Some(current)) = (&service.output_input_epoch, &epoch)
+        && original != current
+    {
+        service.output_certifiable = false;
+        service.completed_serial = None;
     }
     let Some(barrier) = service.barrier.as_ref() else {
         return;
@@ -5473,17 +5468,16 @@ fn poll_frontend_requests(
         if service.initialized
             && runtime.navigation.pending_source_open.is_none()
             && service.pending.is_none()
+            && let Some(uri) = frontend_uri.take()
         {
-            if let Some(uri) = frontend_uri.take() {
-                runtime.navigation.pending_source_open = Some(runtime.navigation.resolve_resource(
-                    uri,
-                    None,
-                    None,
-                    None,
-                    None,
-                    runtime.frame.display.requested.width,
-                ));
-            }
+            runtime.navigation.pending_source_open = Some(runtime.navigation.resolve_resource(
+                uri,
+                None,
+                None,
+                None,
+                None,
+                runtime.frame.display.requested.width,
+            ));
         }
     }
     false
@@ -5540,16 +5534,16 @@ fn reconcile_entry_hosts(
     } else {
         None
     };
-    if !visible || origin.is_none() {
-        if let Some(entries) = &mut runtime.navigation.app.entries {
-            entries.cancel_preview_prefetch();
-        }
+    if (!visible || origin.is_none())
+        && let Some(entries) = &mut runtime.navigation.app.entries
+    {
+        entries.cancel_preview_prefetch();
     }
-    if let Some(host) = runtime.frame.input.overlay.entry_host_mut() {
-        if origin.is_none() || !host.admission_applicable(&runtime.navigation) {
-            host.entries_mut().cancel_preview_prefetch();
-            return None;
-        }
+    if let Some(host) = runtime.frame.input.overlay.entry_host_mut()
+        && (origin.is_none() || !host.admission_applicable(&runtime.navigation))
+    {
+        host.entries_mut().cancel_preview_prefetch();
+        return None;
     }
     origin
 }
@@ -6392,16 +6386,16 @@ fn run_core_loop(
                     }
                 }
             }
-            if let Overlay::FileInfo(info) = &mut runtime.frame.input.overlay {
-                if info.poll() {
-                    if let Some(error) = info.error() {
-                        runtime
-                            .frame
-                            .echo
-                            .notice(format!("File info: {error}"), Duration::from_secs(5));
-                    }
-                    runtime.frame.display.redraw.request();
+            if let Overlay::FileInfo(info) = &mut runtime.frame.input.overlay
+                && info.poll()
+            {
+                if let Some(error) = info.error() {
+                    runtime
+                        .frame
+                        .echo
+                        .notice(format!("File info: {error}"), Duration::from_secs(5));
                 }
+                runtime.frame.display.redraw.request();
             }
             runtime.frame.tick_echo(frame_echo::EchoPhase::Mtime, now);
             runtime
@@ -6411,15 +6405,16 @@ fn run_core_loop(
             // A document the fused render refused is noted in `*log*`, once
             // per file and construct, when its whole text has rendered (not
             // for an earlier stage of a large file, cut mid-element).
-            if runtime.navigation.source_view.is_none() && !runtime.navigation.staging() {
-                if let Some((what, line)) = runtime.navigation.app.take_render_fallback() {
-                    runtime.messages.push_render_fallback(
-                        runtime.navigation.app.buffer.path(),
-                        runtime.navigation.app.buffer.major_mode(),
-                        line,
-                        what,
-                    );
-                }
+            if runtime.navigation.source_view.is_none()
+                && !runtime.navigation.staging()
+                && let Some((what, line)) = runtime.navigation.app.take_render_fallback()
+            {
+                runtime.messages.push_render_fallback(
+                    runtime.navigation.app.buffer.path(),
+                    runtime.navigation.app.buffer.major_mode(),
+                    line,
+                    what,
+                );
             }
             runtime.frame.tick_echo(frame_echo::EchoPhase::Notice, now);
             if runtime.frame.echo.last_path.as_ref() != Some(&runtime.navigation.current_path) {
@@ -6711,25 +6706,25 @@ fn run_core_loop(
             }
             crate::event_trace::flush_after_frame();
             runtime.navigation.poll_source_returns();
-            if poll_frontend_requests(runtime, &mut pending_visit, &mut frontend_uri) {
-                if let QuitDecision::Turn(turn) = runtime.request_external_quit(Instant::now()) {
-                    break 'turn Ok(turn);
-                }
+            if poll_frontend_requests(runtime, &mut pending_visit, &mut frontend_uri)
+                && let QuitDecision::Turn(turn) = runtime.request_external_quit(Instant::now())
+            {
+                break 'turn Ok(turn);
             }
             let mut mode_updates_allowed = pending_visit.is_none()
                 && runtime.frame.input.overlay.is_none()
                 && runtime.navigation.pending_source_open.is_none();
-            if mode_updates_allowed {
-                if let Some(visit) = poll_loop_mode_update(
+            if mode_updates_allowed
+                && let Some(visit) = poll_loop_mode_update(
                     &mut runtime.navigation,
                     &mut runtime.frame.optional_dirty,
                     runtime.frame.display.requested,
-                ) {
-                    runtime
-                        .navigation
-                        .settle(visit, Return::Reload, &mut pending_visit);
-                    mode_updates_allowed = false;
-                }
+                )
+            {
+                runtime
+                    .navigation
+                    .settle(visit, Return::Reload, &mut pending_visit);
+                mode_updates_allowed = false;
             }
             // Late publication keeps its original input and deadline eligibility.
             let controller_backlog = runtime
@@ -6764,33 +6759,32 @@ fn run_core_loop(
                 // before a header hold or pulse deadline can put the loop to sleep.
                 let companion_waiting = runtime.navigation.source_view.is_none()
                     && runtime.navigation.app.link_preview_waiting();
-                if let Some((due, reason, class)) = pulse_due.filter(|_| !companion_waiting) {
-                    if !try_io!('turn, key_input::poll(due.saturating_duration_since(Instant::now())))
-                    {
-                        if reason == "damage-overlay" {
-                            try_io!('turn, runtime.frame.display.presenter.tick_damage_on_screen(
-                                output,
-                                Instant::now(),
-                                runtime.frame.display.surface,
-                            ));
-                            break 'turn Ok(Continue);
-                        }
-                        // Run the ordinary result collection on each animation
-                        // deadline. Its waits are disabled for this already-paced
-                        // frame, so one pending job cannot delay the others.
-                        match class {
-                            crate::event_trace::EventClass::Interaction => {
-                                runtime.frame.input.timer(due, reason)
-                            }
-                            crate::event_trace::EventClass::Animation => {
-                                runtime.frame.input.animation(due, reason)
-                            }
-                            crate::event_trace::EventClass::Diagnostic => {
-                                unreachable!("readiness deadlines are not diagnostic commands")
-                            }
-                        }
-                        deadline_frame = true;
+                if let Some((due, reason, class)) = pulse_due.filter(|_| !companion_waiting)
+                    && !try_io!('turn, key_input::poll(due.saturating_duration_since(Instant::now())))
+                {
+                    if reason == "damage-overlay" {
+                        try_io!('turn, runtime.frame.display.presenter.tick_damage_on_screen(
+                            output,
+                            Instant::now(),
+                            runtime.frame.display.surface,
+                        ));
+                        break 'turn Ok(Continue);
                     }
+                    // Run the ordinary result collection on each animation
+                    // deadline. Its waits are disabled for this already-paced
+                    // frame, so one pending job cannot delay the others.
+                    match class {
+                        crate::event_trace::EventClass::Interaction => {
+                            runtime.frame.input.timer(due, reason)
+                        }
+                        crate::event_trace::EventClass::Animation => {
+                            runtime.frame.input.animation(due, reason)
+                        }
+                        crate::event_trace::EventClass::Diagnostic => {
+                            unreachable!("readiness deadlines are not diagnostic commands")
+                        }
+                    }
+                    deadline_frame = true;
                 }
                 if runtime.navigation.pending_initial_source.is_some() {
                     if try_io!('turn, poll_loop_initial_source(
@@ -7003,41 +6997,39 @@ fn run_core_loop(
                 {
                     break 'turn Ok(Continue);
                 }
-                if !deadline_frame {
-                    if let Some(interval) = runtime
+                if !deadline_frame
+                    && let Some(interval) = runtime
                         .frame
                         .input
                         .overlay
                         .background_work_mut()
                         .and_then(|work| work.wait_interval())
-                    {
-                        if !try_io!('turn, key_input::poll(interval)) {
-                            break 'turn Ok(Continue);
-                        }
-                    }
+                    && !try_io!('turn, key_input::poll(interval))
+                {
+                    break 'turn Ok(Continue);
                 }
-                if let Overlay::FilePicker(picker) = &mut runtime.frame.input.overlay {
-                    if picker.poll_scan() {
-                        if let Some(notice) = picker.scan_notice() {
-                            runtime.messages.push_warning(notice.to_owned());
-                        }
-                        // The scan may have changed the selection (in launcher
-                        // mode it makes the first one); preview it.
-                        let (session, navigation, overlay, display) = runtime.session_data();
-                        if let Overlay::FilePicker(picker) = overlay {
-                            picker.show_selection(navigation, &session, display.requested.height);
-                        }
-                        break 'turn Ok(Redraw);
+                if let Overlay::FilePicker(picker) = &mut runtime.frame.input.overlay
+                    && picker.poll_scan()
+                {
+                    if let Some(notice) = picker.scan_notice() {
+                        runtime.messages.push_warning(notice.to_owned());
                     }
+                    // The scan may have changed the selection (in launcher
+                    // mode it makes the first one); preview it.
+                    let (session, navigation, overlay, display) = runtime.session_data();
+                    if let Overlay::FilePicker(picker) = overlay {
+                        picker.show_selection(navigation, &session, display.requested.height);
+                    }
+                    break 'turn Ok(Redraw);
                 }
-                if let Overlay::MarkPicker(picker) = &mut runtime.frame.input.overlay {
-                    if picker.poll_labels() {
-                        picker.show_selection(
-                            &mut runtime.navigation,
-                            runtime.frame.display.requested.height,
-                        );
-                        break 'turn Ok(Redraw);
-                    }
+                if let Overlay::MarkPicker(picker) = &mut runtime.frame.input.overlay
+                    && picker.poll_labels()
+                {
+                    picker.show_selection(
+                        &mut runtime.navigation,
+                        runtime.frame.display.requested.height,
+                    );
+                    break 'turn Ok(Redraw);
                 }
                 // The one preview pipeline of every picker: take a loaded
                 // preview, and publish it once its rows are styled.
@@ -7120,13 +7112,12 @@ fn run_core_loop(
                 ) {
                     break 'turn Ok(Redraw);
                 }
-                if let Some(view) = &runtime.navigation.source_view {
-                    if view.waiting()
-                        && !deadline_frame
-                        && !try_io!('turn, key_input::poll(Duration::from_millis(16)))
-                    {
-                        break 'turn Ok(Continue);
-                    }
+                if let Some(view) = &runtime.navigation.source_view
+                    && view.waiting()
+                    && !deadline_frame
+                    && !try_io!('turn, key_input::poll(Duration::from_millis(16)))
+                {
+                    break 'turn Ok(Continue);
                 }
                 if runtime
                     .navigation
@@ -7325,10 +7316,10 @@ fn run_core_loop(
                         (Some(event), false, None, false)
                     }
                 };
-            if event.is_some() {
-                if let Some(service) = runtime.frontend.as_mut() {
-                    service.input_read(runtime.frame.display.presenter.presented_serial());
-                }
+            if event.is_some()
+                && let Some(service) = runtime.frontend.as_mut()
+            {
+                service.input_read(runtime.frame.display.presenter.presented_serial());
             }
             let mut event_input = if let Some(event) = event {
                 if runtime.frame.admit_terminal_wake(
@@ -7384,13 +7375,13 @@ fn run_core_loop(
                 crate::event_trace::WorkKind::Collected,
                 collected_this_pass,
             );
-            if matches!(event_input.as_ref(), Some(Event::Key(_))) {
-                if let Some(context) = crate::event_trace::current() {
-                    crate::event_trace::emit(crate::event_trace::Record::OwnerMode {
-                        id: context.event_id,
-                        mode: runtime.navigation.major_mode().name,
-                    });
-                }
+            if matches!(event_input.as_ref(), Some(Event::Key(_)))
+                && let Some(context) = crate::event_trace::current()
+            {
+                crate::event_trace::emit(crate::event_trace::Record::OwnerMode {
+                    id: context.event_id,
+                    mode: runtime.navigation.major_mode().name,
+                });
             }
             let mut tree_link = None;
             let (mouse_target, cancelled_step, cancelled_mode_toggle, pending_redraw) =
@@ -7693,15 +7684,12 @@ fn run_core_loop(
                             && runtime.navigation.app.viewport_preview.is_none()
                             && !runtime.frame.display.presented.tree
                             && !runtime.frame.input.overlay.is_menu()
-                        {
-                            if let Some(witness) = runtime
+                            && let Some(witness) = runtime
                                 .navigation
                                 .position_witness(runtime.frame.display.presented)
-                            {
-                                if !runtime.frame.display.canvas.positions.current(&witness) {
-                                    break 'turn Ok(Redraw);
-                                }
-                            }
+                            && !runtime.frame.display.canvas.positions.current(&witness)
+                        {
+                            break 'turn Ok(Redraw);
                         }
                         if matches!(routed.target, window::MouseTarget::Companion(_))
                             && !runtime.frame.input.overlay.is_menu()
@@ -8134,26 +8122,21 @@ fn run_core_loop(
                         && runtime.frame.input.which_key_visible
                         && runtime.frame.input.overlay.is_none()
                         && runtime.navigation.window().minibuffer_prompt().is_none()
+                        && let Some(key) = original_key
+                        && let Some((command, evidence)) =
+                            runtime.frame.input.keymap.which_key_resolution(key)
+                        && runtime.frame.display.prefix_menu.command(command)
                     {
-                        if let Some(key) = original_key {
-                            if let Some((command, evidence)) =
-                                runtime.frame.input.keymap.which_key_resolution(key)
-                            {
-                                if runtime.frame.display.prefix_menu.command(command) {
-                                    interaction_context::resolution(Some(evidence));
-                                    runtime.admit_command(command);
-                                    break 'turn Ok(Redraw);
-                                }
-                            }
-                        }
+                        interaction_context::resolution(Some(evidence));
+                        runtime.admit_command(command);
+                        break 'turn Ok(Redraw);
                     }
                     if from_deferred
                         && (deferred_named.is_some()
                             || runtime.frame.input.deferred_command.is_some())
+                        && let Some(service) = &mut runtime.frontend
                     {
-                        if let Some(service) = &mut runtime.frontend {
-                            service.dispatched();
-                        }
+                        service.dispatched();
                     }
                     let mut resolution = if let Some(command) = deferred_named.or(palette_command) {
                         KeyResolution::Command(command)
@@ -8165,25 +8148,25 @@ fn run_core_loop(
                             .input
                             .resolve_key(original_key.expect("key command"), from_deferred)
                     };
-                    if runtime.navigation.primary.pick_invocation.is_some() {
-                        if let KeyResolution::Command(command) = resolution {
-                            if !pick_invocation::Invocation::eligible(
-                                command,
-                                true,
-                                runtime.frame.input.overlay.entry_capabilities().is_some(),
-                            ) {
-                                runtime
-                                    .navigation
-                                    .echo("This command is unavailable during picking".to_owned());
-                                break 'turn Ok(Redraw);
-                            }
-                            resolution = match command {
-                                ViewCommand::PickerCancel => {
-                                    KeyResolution::Command(ViewCommand::BuryBuffer)
-                                }
-                                _ => resolution,
-                            };
+                    if runtime.navigation.primary.pick_invocation.is_some()
+                        && let KeyResolution::Command(command) = resolution
+                    {
+                        if !pick_invocation::Invocation::eligible(
+                            command,
+                            true,
+                            runtime.frame.input.overlay.entry_capabilities().is_some(),
+                        ) {
+                            runtime
+                                .navigation
+                                .echo("This command is unavailable during picking".to_owned());
+                            break 'turn Ok(Redraw);
                         }
+                        resolution = match command {
+                            ViewCommand::PickerCancel => {
+                                KeyResolution::Command(ViewCommand::BuryBuffer)
+                            }
+                            _ => resolution,
+                        };
                     }
                     if let KeyResolution::Command(command) = resolution {
                         if overlay::hosted_refuses(runtime, command) {
@@ -8222,15 +8205,15 @@ fn run_core_loop(
                         cancelled_step: cancelled_step.as_ref(),
                         cancelled_mode_toggle,
                     };
-                    if let KeyResolution::Command(command) = resolution {
-                        if let Some(turn) = commands::entry_window(
+                    if let KeyResolution::Command(command) = resolution
+                        && let Some(turn) = commands::entry_window(
                             command,
                             invocation,
                             runtime,
                             &mut pending_entries,
-                        ) {
-                            break 'turn Ok(turn);
-                        }
+                        )
+                    {
+                        break 'turn Ok(turn);
                     }
                     if runtime.frame.input.overlay.is_none()
                         && matches!(
@@ -8242,21 +8225,20 @@ fn run_core_loop(
                             KeyResolution::Command(command) => Some(command),
                             _ => None,
                         };
-                        if let Some((owner, pending)) = pending_search_command_state(runtime) {
-                            if (pending || runtime.frame.input.pending_search_command.is_some())
-                                && runtime.frame.input.executing_search_command.is_none()
-                                && search_command_needs_results(command, original_key)
-                            {
-                                runtime.frame.input.hold_search_command(
-                                    owner,
-                                    command.expect("only named search actions depend on results"),
-                                    event_input.clone().unwrap_or_else(|| {
-                                        Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE))
-                                    }),
-                                    original_key.is_none(),
-                                );
-                                break 'turn Ok(Continue);
-                            }
+                        if let Some((owner, pending)) = pending_search_command_state(runtime)
+                            && (pending || runtime.frame.input.pending_search_command.is_some())
+                            && runtime.frame.input.executing_search_command.is_none()
+                            && search_command_needs_results(command, original_key)
+                        {
+                            runtime.frame.input.hold_search_command(
+                                owner,
+                                command.expect("only named search actions depend on results"),
+                                event_input.clone().unwrap_or_else(|| {
+                                    Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE))
+                                }),
+                                original_key.is_none(),
+                            );
+                            break 'turn Ok(Continue);
                         }
                         let handled = runtime
                             .navigation
@@ -8317,86 +8299,81 @@ fn run_core_loop(
                 Some(input) => input,
                 None => break 'turn Ok(Continue),
             };
-            if !runtime.frame.input.overlay.is_menu() && !runtime.frame.input.has_deferred_input() {
-                if let Some(burst) = ScrollBurst::from_event(&input)
+            if !runtime.frame.input.overlay.is_menu()
+                && !runtime.frame.input.has_deferred_input()
+                && let Some(burst) = ScrollBurst::from_event(&input)
                     .filter(|burst| admitted_scroll || burst.wheel_direction().is_some())
-                {
-                    let view = runtime.navigation.selected_view();
-                    let tree_wheel = burst.wheel_direction().is_some()
-                        && matches!(mouse_target, Some(window::MouseTarget::Companion(_)))
-                        && view.selected_input_mode().is_none();
-                    let body = (view.scroll_body_enabled() || tree_wheel)
-                        && match burst {
-                            ScrollBurst::Wheel(_, row) => mouse_target
-                                .and_then(|target| {
-                                    runtime.frame.display.presented.body_input(target)
-                                })
-                                .is_some_and(|body| {
-                                    body.contains(
-                                        match input {
-                                            Event::Mouse(mouse) => mouse.column as usize,
-                                            _ => 0,
-                                        },
-                                        row as usize,
-                                    )
-                                }),
-                            _ => view.frame_layout().rects.body.height > 0,
-                        };
-                    if body {
-                        let count = try_io!('turn, collect_scroll_burst(
-                            burst,
-                            &mut runtime.frame.input,
-                            runtime.frame.display.presented,
-                            mouse_target,
-                        ));
-                        if count > 1 {
-                            // The inputs coalesced into this burst came fast.
-                            runtime.navigation.pace.scrolled(Instant::now());
-                        }
-                        if count > 1
-                            || burst.wheel_direction().is_some()
-                            || matches!(burst, ScrollBurst::Page(_))
-                        {
-                            let page = runtime.navigation.selected_view_mut().window_rows().height;
-                            let amount = match burst {
-                                ScrollBurst::Wheel(direction, _) => {
-                                    // The burst holds only ticks over this target.
-                                    let target = mouse_target.filter(|target| {
-                                        !matches!(target, window::MouseTarget::Frame(_))
-                                    });
-                                    runtime.frame.input.wheel_amount(
-                                        target,
-                                        &mut runtime.navigation.pace,
-                                        direction,
-                                        count,
-                                        Instant::now(),
-                                    )
-                                }
-                                ScrollBurst::Page(direction) => runtime.frame.input.page_ramp.push(
+            {
+                let view = runtime.navigation.selected_view();
+                let tree_wheel = burst.wheel_direction().is_some()
+                    && matches!(mouse_target, Some(window::MouseTarget::Companion(_)))
+                    && view.selected_input_mode().is_none();
+                let body = (view.scroll_body_enabled() || tree_wheel)
+                    && match burst {
+                        ScrollBurst::Wheel(_, row) => mouse_target
+                            .and_then(|target| runtime.frame.display.presented.body_input(target))
+                            .is_some_and(|body| {
+                                body.contains(
+                                    match input {
+                                        Event::Mouse(mouse) => mouse.column as usize,
+                                        _ => 0,
+                                    },
+                                    row as usize,
+                                )
+                            }),
+                        _ => view.frame_layout().rects.body.height > 0,
+                    };
+                if body {
+                    let count = try_io!('turn, collect_scroll_burst(
+                        burst,
+                        &mut runtime.frame.input,
+                        runtime.frame.display.presented,
+                        mouse_target,
+                    ));
+                    if count > 1 {
+                        // The inputs coalesced into this burst came fast.
+                        runtime.navigation.pace.scrolled(Instant::now());
+                    }
+                    if count > 1
+                        || burst.wheel_direction().is_some()
+                        || matches!(burst, ScrollBurst::Page(_))
+                    {
+                        let page = runtime.navigation.selected_view_mut().window_rows().height;
+                        let amount = match burst {
+                            ScrollBurst::Wheel(direction, _) => {
+                                // The burst holds only ticks over this target.
+                                let target = mouse_target.filter(|target| {
+                                    !matches!(target, window::MouseTarget::Frame(_))
+                                });
+                                runtime.frame.input.wheel_amount(
+                                    target,
                                     &mut runtime.navigation.pace,
                                     direction,
                                     count,
-                                    page,
                                     Instant::now(),
-                                ),
-                                _ => burst.amount(count, page),
-                            };
-                            if burst.wheel_direction().is_some() {
-                                let tree = mouse_target.map(|target| {
-                                    matches!(target, window::MouseTarget::Companion(_))
-                                });
-                                wheel_pane(runtime.navigation.selected_view_mut(), tree, amount);
-                            } else {
-                                runtime
-                                    .navigation
-                                    .selected_view_mut()
-                                    .apply_scroll_burst(burst, amount);
-                                window::synchronize_companion(
-                                    runtime.navigation.selected_view_mut(),
-                                );
+                                )
                             }
-                            break 'turn Ok(Redraw);
+                            ScrollBurst::Page(direction) => runtime.frame.input.page_ramp.push(
+                                &mut runtime.navigation.pace,
+                                direction,
+                                count,
+                                page,
+                                Instant::now(),
+                            ),
+                            _ => burst.amount(count, page),
+                        };
+                        if burst.wheel_direction().is_some() {
+                            let tree = mouse_target
+                                .map(|target| matches!(target, window::MouseTarget::Companion(_)));
+                            wheel_pane(runtime.navigation.selected_view_mut(), tree, amount);
+                        } else {
+                            runtime
+                                .navigation
+                                .selected_view_mut()
+                                .apply_scroll_burst(burst, amount);
+                            window::synchronize_companion(runtime.navigation.selected_view_mut());
                         }
+                        break 'turn Ok(Redraw);
                     }
                 }
             }

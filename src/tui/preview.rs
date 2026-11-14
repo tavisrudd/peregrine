@@ -794,21 +794,21 @@ pub(super) fn poll_frame_boundary(runtime: &mut super::frame_state::SessionRunti
         entries.dirty |= super::entry_view::ENTRY_PREVIEW;
         changed |= entries.poll();
     }
-    if !runtime.frame.input.has_deferred_input() {
-        if let Some(preview) = runtime.frame.input.overlay.preview_mut() {
-            preview.set_frame_interval(interval);
-            if let Some(accept) = preview.poll(&mut runtime.navigation) {
-                if accept {
-                    runtime.frame.input.deferred_event =
-                        Some(super::interaction_input::InputEvent::synthetic(
-                            crossterm::event::Event::Key(crossterm::event::KeyEvent::new(
-                                crossterm::event::KeyCode::Enter,
-                                crossterm::event::KeyModifiers::NONE,
-                            )),
-                        ));
-                }
-                changed = true;
+    if !runtime.frame.input.has_deferred_input()
+        && let Some(preview) = runtime.frame.input.overlay.preview_mut()
+    {
+        preview.set_frame_interval(interval);
+        if let Some(accept) = preview.poll(&mut runtime.navigation) {
+            if accept {
+                runtime.frame.input.deferred_event =
+                    Some(super::interaction_input::InputEvent::synthetic(
+                        crossterm::event::Event::Key(crossterm::event::KeyEvent::new(
+                            crossterm::event::KeyCode::Enter,
+                            crossterm::event::KeyModifiers::NONE,
+                        )),
+                    ));
             }
+            changed = true;
         }
     }
     changed
@@ -1028,10 +1028,10 @@ impl AuxiliaryPreview {
         else {
             return;
         };
-        if let super::navigation::Buffer::Document(document) = shown.buffer.payload_mut() {
-            if let Some(flash) = document.app.link_flash.as_mut() {
-                flash.started = Instant::now() - super::pulse::LINK_PULSE_DURATION;
-            }
+        if let super::navigation::Buffer::Document(document) = shown.buffer.payload_mut()
+            && let Some(flash) = document.app.link_flash.as_mut()
+        {
+            flash.started = Instant::now() - super::pulse::LINK_PULSE_DURATION;
         }
     }
 
@@ -1228,16 +1228,15 @@ impl AuxiliaryPreview {
     }
 
     pub(super) fn select(&mut self, target: Target, width: usize, height: usize) {
-        if std::mem::take(&mut self.suspended) {
-            if let Placement::Auxiliary {
+        if std::mem::take(&mut self.suspended)
+            && let Placement::Auxiliary {
                 shown: Some(shown),
                 ready,
                 ..
             } = &mut self.engine.placement
-            {
-                shown.resume();
-                *ready = false;
-            }
+        {
+            shown.resume();
+            *ready = false;
         }
         self.resize(width, height);
         let changed =
@@ -2109,10 +2108,11 @@ impl Preview {
     ) {
         self.pending_paint = None;
         self.staged_timing = None;
-        if !nav.staging() && !nav.window().geometry_pending() {
-            if let Some(witness) = nav.position_witness(layout) {
-                self.stage_paint(witness, layout);
-            }
+        if !nav.staging()
+            && !nav.window().geometry_pending()
+            && let Some(witness) = nav.position_witness(layout)
+        {
+            self.stage_paint(witness, layout);
         }
     }
     /// Pointer-only fixtures need no lifecycle completion clock.
@@ -2132,16 +2132,14 @@ impl Preview {
                 layout,
                 serial,
             });
-        if let (Some(at), Some(generation), Some(_)) = (at, generation, &self.painted) {
-            if self
+        if let (Some(at), Some(generation), Some(_)) = (at, generation, &self.painted)
+            && self
                 .timing
                 .as_ref()
                 .is_some_and(|timing| timing.generation == generation)
-            {
-                if let Some(mut timing) = self.timing.take() {
-                    timing.presented(serial.expect("painted preview has a serial"), at);
-                }
-            }
+            && let Some(mut timing) = self.timing.take()
+        {
+            timing.presented(serial.expect("painted preview has a serial"), at);
         }
     }
     /// Relative wheel movement may continue before another frame is painted;
@@ -2298,10 +2296,10 @@ impl Preview {
     /// A click accepts the displayed provider even while another candidate loads.
     pub(super) fn accept_point(&mut self, nav: &mut Navigation, mark: &FileMark) {
         self.interaction = None;
-        if let Some((key, buffer)) = self.accept(nav) {
-            if nav.accept_picked(key, buffer) {
-                nav.window_mut().land_on_mark(mark);
-            }
+        if let Some((key, buffer)) = self.accept(nav)
+            && nav.accept_picked(key, buffer)
+        {
+            nav.window_mut().land_on_mark(mark);
         }
     }
 
@@ -2467,10 +2465,10 @@ impl Preview {
         self.timing = self.timing_owner.and_then(|owner| {
             super::interaction_timing::PreviewEvent::begin(owner, self.request_generation, cause)
         });
-        if self.prefetch_enabled {
-            if let Some(timing) = &mut self.timing {
-                timing.set_prefetch_hit(false);
-            }
+        if self.prefetch_enabled
+            && let Some(timing) = &mut self.timing
+        {
+            timing.set_prefetch_hit(false);
         }
         let _timing = self.enter_timing();
         self.selected = Some(target.clone());
@@ -2489,38 +2487,37 @@ impl Preview {
             } else if self
                 .auxiliary_shown()
                 .is_some_and(|shown| shown.target.same_buffer(&target))
+                && let Placement::Auxiliary { shown, ready, .. } = &mut self.placement
             {
-                if let Placement::Auxiliary { shown, ready, .. } = &mut self.placement {
-                    let outgoing = shown.take().unwrap();
-                    *ready = false;
-                    self.put_away_candidate(None, outgoing);
-                }
+                let outgoing = shown.take().unwrap();
+                *ready = false;
+                self.put_away_candidate(None, outgoing);
             }
         }
         if matches!(self.placement, Placement::Window) {
             let nav = nav.as_deref_mut().expect("window preview host");
-            if target.key == self.origin_key {
-                if let Landing::Mark(mark) = &target.landing {
-                    self.stop_loading(Some(nav));
-                    self.show_origin(nav);
-                    if self.local_origin.is_none() {
-                        self.local_origin = Some(nav.location());
-                    }
-                    nav.window_mut().set_picker(Some(PickerRows {
-                        contents_only: false,
-                        ..self.picker()
-                    }));
-                    let before = nav.window_mut().capture_mark_visibility();
-                    let landed = nav.window_mut().preview_mark(mark);
-                    if let Some(before) = before {
-                        nav.window_mut()
-                            .record_mark_visibility(before, &mut self.local_visibility);
-                    }
-                    if landed {
-                        self.search_window(&target, nav);
-                        self.local_target = Some(target);
-                        return;
-                    }
+            if target.key == self.origin_key
+                && let Landing::Mark(mark) = &target.landing
+            {
+                self.stop_loading(Some(nav));
+                self.show_origin(nav);
+                if self.local_origin.is_none() {
+                    self.local_origin = Some(nav.location());
+                }
+                nav.window_mut().set_picker(Some(PickerRows {
+                    contents_only: false,
+                    ..self.picker()
+                }));
+                let before = nav.window_mut().capture_mark_visibility();
+                let landed = nav.window_mut().preview_mark(mark);
+                if let Some(before) = before {
+                    nav.window_mut()
+                        .record_mark_visibility(before, &mut self.local_visibility);
+                }
+                if landed {
+                    self.search_window(&target, nav);
+                    self.local_target = Some(target);
+                    return;
                 }
             }
             self.restore_local(nav);
@@ -2528,31 +2525,31 @@ impl Preview {
                 self.show_window_buffer(nav);
                 return;
             }
-            if let Some(shown) = &self.shown {
-                if shown.target.same_buffer(&target) {
-                    self.reset_interaction(Some(nav));
-                    let shown = self.shown.as_ref().expect("shown preview");
-                    let landed = if is_mark(&target) {
-                        match displayed_resource(nav) {
-                            Some(resource) => land_retained(&target, &resource, nav.window_mut()),
-                            None => Err("Preview snapshot is no longer available".to_owned()),
-                        }
-                    } else {
-                        Ok(shown.target.landing == target.landing)
-                    };
-                    match landed {
-                        Ok(true) => {
-                            self.search_window(&target, nav);
-                            self.shown.as_mut().unwrap().target = target;
-                            self.stop_loading(Some(nav));
-                            return;
-                        }
-                        Err(error) => {
-                            self.fail_landing(error, Some(nav));
-                            return;
-                        }
-                        Ok(false) => {}
+            if let Some(shown) = &self.shown
+                && shown.target.same_buffer(&target)
+            {
+                self.reset_interaction(Some(nav));
+                let shown = self.shown.as_ref().expect("shown preview");
+                let landed = if is_mark(&target) {
+                    match displayed_resource(nav) {
+                        Some(resource) => land_retained(&target, &resource, nav.window_mut()),
+                        None => Err("Preview snapshot is no longer available".to_owned()),
                     }
+                } else {
+                    Ok(shown.target.landing == target.landing)
+                };
+                match landed {
+                    Ok(true) => {
+                        self.search_window(&target, nav);
+                        self.shown.as_mut().unwrap().target = target;
+                        self.stop_loading(Some(nav));
+                        return;
+                    }
+                    Err(error) => {
+                        self.fail_landing(error, Some(nav));
+                        return;
+                    }
+                    Ok(false) => {}
                 }
             }
         } else if self
@@ -2717,17 +2714,17 @@ impl Preview {
         retained: RetainedPreview,
         mut nav: Option<&mut Navigation>,
     ) {
-        if retained.target().same(&target) {
-            if let RetainedPreview::Prepared(mut candidate, key) = retained {
-                candidate.resume();
-                if key.is_some() {
-                    if let Some(timing) = &mut self.timing {
-                        timing.set_prefetch_hit(true);
-                    }
-                }
-                self.pending = Some(candidate);
-                return;
+        if retained.target().same(&target)
+            && let RetainedPreview::Prepared(mut candidate, key) = retained
+        {
+            candidate.resume();
+            if key.is_some()
+                && let Some(timing) = &mut self.timing
+            {
+                timing.set_prefetch_hit(true);
             }
+            self.pending = Some(candidate);
+            return;
         }
         let (_, mut buffer, kept) = retained.into_parts();
         let resource = buffer.payload().resource_data();
@@ -3137,20 +3134,20 @@ impl Preview {
 
     /// Restore the same-buffer preview's origin without changing its focus.
     fn restore_local(&mut self, nav: &mut Navigation) {
-        if self.shown.is_none() {
-            if let Some(origin) = self.local_origin.take() {
-                let before = self
-                    .local_visibility
-                    .as_ref()
-                    .and_then(|_| nav.window_mut().capture_mark_visibility());
-                nav.window_mut().restore_on_mark(&origin);
-                if let Some(before) = before {
-                    nav.window_mut()
-                        .record_mark_visibility(before, &mut self.local_visibility);
-                }
-                if let Some(undo) = self.local_visibility.take() {
-                    nav.window_mut().undo_mark_visibility(undo);
-                }
+        if self.shown.is_none()
+            && let Some(origin) = self.local_origin.take()
+        {
+            let before = self
+                .local_visibility
+                .as_ref()
+                .and_then(|_| nav.window_mut().capture_mark_visibility());
+            nav.window_mut().restore_on_mark(&origin);
+            if let Some(before) = before {
+                nav.window_mut()
+                    .record_mark_visibility(before, &mut self.local_visibility);
+            }
+            if let Some(undo) = self.local_visibility.take() {
+                nav.window_mut().undo_mark_visibility(undo);
             }
         }
         if self.local_target.take().is_some() {
@@ -3319,21 +3316,20 @@ impl Preview {
             .as_ref()
             .map(|shown| &shown.target)
             .or(self.local_target.as_ref());
-        if self.interaction.is_none() {
-            if let Some(Target {
+        if self.interaction.is_none()
+            && let Some(Target {
                 landing: Landing::Mark(mark),
                 ..
             }) = visible_target
-            {
-                let before = self
-                    .local_target
-                    .as_ref()
-                    .and_then(|_| nav.window_mut().capture_mark_visibility());
-                nav.window_mut().land_on_mark(mark);
-                if let Some(before) = before {
-                    nav.window_mut()
-                        .record_mark_visibility(before, &mut self.local_visibility);
-                }
+        {
+            let before = self
+                .local_target
+                .as_ref()
+                .and_then(|_| nav.window_mut().capture_mark_visibility());
+            nav.window_mut().land_on_mark(mark);
+            if let Some(before) = before {
+                nav.window_mut()
+                    .record_mark_visibility(before, &mut self.local_visibility);
             }
         }
     }
