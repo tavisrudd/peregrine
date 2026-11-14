@@ -2736,7 +2736,8 @@ CLI output keeps its existing layout.
 Configuration files use `conf-mode`: `.conf`, `.ini`, `.cfg`, `.properties`,
 `.desktop`, systemd unit files (`.service`, `.socket`, `.timer`, `.target`,
 `.mount`, `.automount`, `.network`, `.netdev`), and `.env`, `.editorconfig`,
-`.gitconfig`, `.gitmodules`, `.npmrc` and `.yarnrc`. Existing filename rules
+`.gitconfig`, `.gitmodules`, `.npmrc`, `.yarnrc` and files named `config`.
+Existing filename rules
 choose specialized grammars, including INI, nginx, Git and environment files.
 Unrecognized configuration filenames use conservative generic configuration
 highlighting for comments and quoted values. Source buffers, previews and directory

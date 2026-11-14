@@ -2493,6 +2493,7 @@ static RULES: &[(Pattern<'static>, &MajorMode)] = &[
     (Pattern::Name(".gitmodules"), &CONF_MODE),
     (Pattern::Name(".npmrc"), &CONF_MODE),
     (Pattern::Name(".yarnrc"), &CONF_MODE),
+    (Pattern::Name("config"), &CONF_MODE),
     (Pattern::Extension("rs"), &RUST_MODE),
     (Pattern::Extension("py"), &PYTHON_MODE),
     (Pattern::Extension("js"), &JS_MODE),

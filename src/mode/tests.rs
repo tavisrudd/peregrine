@@ -24,6 +24,8 @@ fn configuration_names_share_format_detection_and_only_fallback_to_conf() {
         ".gitmodules",
         ".npmrc",
         ".yarnrc",
+        "config",
+        "app/config",
     ] {
         let mode = mode_for(Path::new(name));
         assert_eq!(mode, &CONF_MODE, "{name}");
@@ -34,6 +36,9 @@ fn configuration_names_share_format_detection_and_only_fallback_to_conf() {
     assert_eq!(mode_for(Path::new("unknown.document")), &FUNDAMENTAL_MODE);
     assert_eq!(mode_for(Path::new("data.toml")), &TOML_MODE);
     assert_eq!(mode_for(Path::new("data.yaml")), &YAML_MODE);
+    assert_eq!(mode_for(Path::new("config.toml")), &TOML_MODE);
+    assert_eq!(mode_for(Path::new("configs")), &FUNDAMENTAL_MODE);
+    assert!(file_globs(&CONF_MODE).contains(&"config".to_owned()));
 }
 
 #[test]

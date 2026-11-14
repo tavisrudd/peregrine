@@ -47,8 +47,32 @@ globs, so the new name joins conf-mode's search family without further
 code. The configuration test in [[file-rev:2d527ab30:src/mode/tests.rs][src/mode/tests.rs]] lists every
 conf-mode name.
 
-Emacs's rule also covers suffixed forms such as =app.conf.local= and the
-=.config= extension; those are out of scope here (=.config= is often XML).
+The same gap exists for other names Emacs recognizes, compared against the
+stock tables of Emacs 31 (=emacs -Q=: =auto-mode-alist=,
+=interpreter-mode-alist=, =magic-fallback-mode-alist=) for the modes
+peregrine has:
+
+- Extensions and names: shell startup files (=.bashrc=, =.zshrc=,
+  =.profile=, =PKGBUILD=, =.zsh=, =.csh=), Python stubs and SCons files,
+  =go.work=, =.mk= makefiles, =Containerfile=, more C++ header forms, TeX
+  and LaTeX auxiliaries, Emacs init files (=.emacs=), more image and
+  archive formats, =.scss= and =.less=, and configuration files such as
+  =Pipfile=, =.flake8=, =.hgrc=, =.mailmap= and =.Xresources=.
+- Patterns: Emacs matches names by regular expression (any name ending in
+  =makefile=, =Dockerfile.prod=, =app.conf.local=, =config.local=), and full
+  paths for system files under =/etc= (=fstab=, =hosts=, =pam.d/*=).
+- Backup and version suffixes: Emacs strips =~=, =.orig=, =.bak=, =.in=
+  and version numbers and retries, so =Makefile.in= is a makefile and
+  =main.c.orig= is C.
+- Interpreters: more shells (=csh=, =tcsh=, =mksh=), =make= and =emacs
+  --script= shebangs.
+- Content signatures, used only when no name rule matches: image and zip
+  signatures and an HTML doctype.
+
+Out of scope: modes peregrine does not have (Ruby, Perl, XML and others),
+Emacs's case-sensitive =.C= and =.H= C++ forms (our extensions ignore case),
+yacc and lex files in C mode, document formats Emacs shows in doc-view, and
+opening compressed files decompressed.
 
 Origin: user request, 2026-11-14.
 
@@ -58,15 +82,51 @@ Origin: user request, 2026-11-14.
 :ADDED: [2026-11-14 Sat 14:28]
 :END:
 
-Allowed paths: =src/mode.rs=, =src/mode/tests.rs=, =README.md= where it lists
-conf-mode names, and the context doc that lists them. Gate: the test covers
-=config= and a nested =dir/config=; fmt, clippy and the mode tests pass; a
-real =config= file shows "Config" in the modeline in tmux.
+Allowed paths: =src/mode.rs=, =src/mode/detection.rs=, their tests,
+=README.md= where it describes file type rules, and
+=docs/context/navigation-and-pickers.org= where it describes the mode
+loader. Gate: tests cover each new rule kind and a sample of each table
+addition; fmt, clippy and the full tests pass; in tmux, a =config= file,
+a shell startup file, =Makefile.in= and an extensionless image show the
+expected mode in the modeline.
 
-* TODO Name rule for config
+* DONE Name rule for config
 :PROPERTIES:
 :ID: org:01a1dbf6-4e87-75c7-9e2c-4f905706392f
 :ADDED: [2026-11-14 Sat 14:28]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-14 Sat 14:33] \\
+  Agent: opus-5.5-medium
+  Session-ID: a7cf888b-3f50-4978-8b50-4cf325703049
+:END:
 
 Add the =Pattern::Name("config")= rule and extend the test. One commit.
+
+* TODO Emacs name, extension and interpreter rules
+:PROPERTIES:
+:ID: org:01a1dbfa-f620-7212-b33b-58f85520075c
+:ADDED: [2026-11-14 Sat 14:33]
+:END:
+Add the missing exact-name, extension and shebang-interpreter entries listed
+under Context. One commit.
+
+* TODO Name globs, system paths and backup suffixes
+:PROPERTIES:
+:ID: org:01a1dbfa-f620-7212-b33b-58f7db509241
+:ADDED: [2026-11-14 Sat 14:33]
+:END:
+Add file-name glob and whole-path glob rule kinds, rules for the Emacs
+regular-expression names and =/etc= files, and suffix stripping that
+retries the name without its backup or version suffix, ordered as in Emacs:
+specific rules first, then stripping, then the generic configuration and
+=Dockerfile.*= globs. Search discovery uses the name globs directly.
+One commit.
+
+* TODO Content signatures as a fallback
+:PROPERTIES:
+:ID: org:01a1dbfa-f620-7212-b33b-58f6400eff2b
+:ADDED: [2026-11-14 Sat 14:33]
+:END:
+When no name rule matches, pick the image, archive or HTML mode from the
+file's first bytes, as Emacs's =magic-fallback-mode-alist= does. One commit.
