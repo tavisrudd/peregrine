@@ -2754,7 +2754,9 @@ any name ending in `makefile`, `Dockerfile.prod`, `app.conf.local`,
 `index.html.erb`, and system files such as `/etc/fstab` and `/etc/pam.d/*`.
 A backup or version suffix (`~`, `.~2~`, `.orig`, `.in`, `.bak`, `.1.2`) is
 ignored when nothing matches the full name, so `Makefile.in` is a makefile
-and `main.c.orig` is C.
+and `main.c.orig` is C. When no name rule matches, an image or zip signature
+or an HTML document start in the first bytes picks the image, archive or HTML
+mode.
 
 Automatic mode selection reads the already loaded text, with no extra file probe.
 Explicit mode choices and provider MIME types take precedence. For ordinary files,

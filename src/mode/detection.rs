@@ -31,6 +31,7 @@ pub(super) fn mode_for_bytes(catalog: &Catalog, path: &Path, content: &[u8]) -> 
         .or_else(|| local_variables(catalog, tail))
         .or_else(|| shebang(head))
         .or_else(|| magic(head, filename))
+        .or_else(|| fallback_signature(prefix, head, filename))
         .unwrap_or(filename)
 }
 
@@ -181,6 +182,58 @@ fn magic(head: &str, filename: &MajorMode) -> Option<&'static MajorMode> {
     } else {
         None
     }
+}
+
+/// Emacs's `magic-fallback-mode-alist`: when no file name rule matched, an
+/// image or zip signature or an HTML document start picks the mode.
+fn fallback_signature(
+    prefix: &[u8],
+    head: &str,
+    filename: &MajorMode,
+) -> Option<&'static MajorMode> {
+    if !std::ptr::eq(filename, &super::FUNDAMENTAL_MODE) {
+        return None;
+    }
+    const IMAGES: &[&[u8]] = &[
+        b"\x89PNG\r\n\x1a\n",
+        b"\xff\xd8\xff",
+        b"GIF87a",
+        b"GIF89a",
+        b"II*\0",
+        b"MM\0*",
+    ];
+    let webp = prefix.len() >= 12 && prefix.starts_with(b"RIFF") && &prefix[8..12] == b"WEBP";
+    if webp || IMAGES.iter().any(|signature| prefix.starts_with(signature)) {
+        Some(&super::IMAGE_MODE)
+    } else if prefix.starts_with(b"PK\x03\x04") || prefix.starts_with(b"PK\x05\x06") {
+        Some(&super::ARCHIVE_MODE)
+    } else if html_start(head) {
+        Some(&super::HTML_MODE)
+    } else {
+        None
+    }
+}
+
+/// Whether `head` starts an HTML document: after an optional XML
+/// declaration and comments, an HTML doctype or an `<html` element.
+fn html_start(head: &str) -> bool {
+    let mut rest = head.trim_start_matches('\u{feff}').trim_start();
+    if rest.starts_with("<?xml")
+        && let Some((_, after)) = rest.split_once("?>")
+    {
+        rest = after.trim_start();
+    }
+    while let Some(comment) = rest.strip_prefix("<!--") {
+        let Some((_, after)) = comment.split_once("-->") else {
+            return false;
+        };
+        rest = after.trim_start();
+    }
+    let starts = |tag: &str| {
+        rest.get(..tag.len())
+            .is_some_and(|text| text.eq_ignore_ascii_case(tag))
+    };
+    starts("<!doctype html") || starts("<html")
 }
 
 #[cfg(test)]

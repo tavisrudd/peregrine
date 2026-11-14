@@ -133,10 +133,15 @@ specific rules first, then stripping, then the generic configuration and
 =Dockerfile.*= globs. Search discovery uses the name globs directly.
 One commit.
 
-* TODO Content signatures as a fallback
+* DONE Content signatures as a fallback
 :PROPERTIES:
 :ID: org:01a1dbfa-f620-7212-b33b-58f6400eff2b
 :ADDED: [2026-11-14 Sat 14:33]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-14 Sat 14:46] \\
+  Agent: opus-5.5-medium
+  Session-ID: a7cf888b-3f50-4978-8b50-4cf325703049
 :END:
 When no name rule matches, pick the image, archive or HTML mode from the
 file's first bytes, as Emacs's =magic-fallback-mode-alist= does. One commit.

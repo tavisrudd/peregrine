@@ -218,3 +218,37 @@ fn emacs_interpreters_select_their_modes() {
         );
     }
 }
+
+#[test]
+fn signatures_pick_a_mode_only_when_no_name_rule_matched() {
+    let catalog = &Catalog::BUILTIN;
+    for (name, bytes, expected) in [
+        (
+            "photo",
+            b"\x89PNG\r\n\x1a\n\0\0".as_slice(),
+            &super::super::IMAGE_MODE,
+        ),
+        ("photo", b"\xff\xd8\xff\xe0", &super::super::IMAGE_MODE),
+        ("anim", b"GIF89a", &super::super::IMAGE_MODE),
+        ("pic", b"RIFF\0\0\0\0WEBPVP8 ", &super::super::IMAGE_MODE),
+        ("bundle", b"PK\x03\x04", &super::super::ARCHIVE_MODE),
+        ("page", b"<!DOCTYPE html>\n<p>", &super::super::HTML_MODE),
+        (
+            "page",
+            b"<?xml version=\"1.0\"?>\n<!-- c -->\n<HTML>",
+            &super::super::HTML_MODE,
+        ),
+        // A name rule wins over a signature.
+        ("notes.txt", b"<html>", &super::super::TEXT_MODE),
+        ("photo.rs", b"\x89PNG\r\n\x1a\n", &super::super::RUST_MODE),
+        // Not a signature.
+        ("plain", b"PK is a word", &super::super::FUNDAMENTAL_MODE),
+        ("plain", b"<!-- unclosed", &super::super::FUNDAMENTAL_MODE),
+    ] {
+        assert_eq!(
+            mode_for_bytes(catalog, Path::new(name), bytes),
+            expected,
+            "{name}"
+        );
+    }
+}
