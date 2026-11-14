@@ -1,0 +1,60 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1224
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1216 probe build check, 2026-11-14
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a7cf888b-3f50-4978-8b50-4cf325703049
+:ID: org:01a1dbe9-474f-7291-b5f0-b04984f87924
+:ADDED: [2026-11-14 Sat 14:14]
+:END:
+#+title: C1224 — Browser primitive probe lockfile lacks pere-input
+#+date: 2026-11-14
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1dbe9-474f-7291-b5f0-b048dba96743
+:ADDED: [2026-11-14 Sat 14:14]
+:END:
+
+Browser demo build; no viewer screen.
+
+=python3 browser-demo/build.py --mode probe= builds the primitive probe
+([[file-rev:fb480e0ce:browser-demo/probe/src/main.rs][browser-demo/probe/src/main.rs]]), which exercises the WASIX platform
+primitives independently of the viewer. The build passes =--locked=, and it
+fails on main because the committed =browser-demo/probe/Cargo.lock= has no
+entry for =pere-input=, which the probe now depends on. Without =--locked= it
+compiles, so the code is fine and only the lockfile is stale. While it is
+stale, the probe cannot be rebuilt reproducibly to check a platform change.
+
+Target: the probe lockfile matches its manifest, so =build.py --mode probe=
+passes with =--locked=. The build script's =--refresh-lock= covers only the
+viewer and check modes; regenerate the probe lock with an unlocked build
+(the lock is written next to =browser-demo/probe/Cargo.toml=) and review that
+the diff only adds =pere-input= and what it pulls in. See the build notes in
+[[file-rev:fb480e0ce:docs/context/browser-demo.org][docs/context/browser-demo.org]].
+
+Origin: found by the C1216 probe build check, 2026-11-14.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1dbe9-474f-7291-b5f0-b0474390d60f
+:ADDED: [2026-11-14 Sat 14:14]
+:END:
+
+Allowed paths: =browser-demo/probe/Cargo.lock=, and =browser-demo/build.py=
+plus =docs/context/browser-demo.org= only if the refresh path for the probe
+lock is extended. Gate: =build.py --mode probe= passes unchanged (with
+=--locked=).
+
+* TODO Refresh the probe lockfile
+:PROPERTIES:
+:ID: org:01a1dbe9-474f-7291-b5f0-b046d777335d
+:ADDED: [2026-11-14 Sat 14:14]
+:END:
+
+Regenerate the lock, check its diff, and rebuild the probe with
+=--locked=. One commit.

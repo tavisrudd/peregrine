@@ -1,0 +1,56 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1223
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1216 full workspace test run, 2026-11-14
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a7cf888b-3f50-4978-8b50-4cf325703049
+:ID: org:01a1dbe9-4709-74d5-9f4e-e7bb90524864
+:ADDED: [2026-11-14 Sat 14:14]
+:END:
+#+title: C1223 — Plain-print render test fails on main
+#+date: 2026-11-14
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1dbe9-4709-74d5-9f4e-e7bac5798d11
+:ADDED: [2026-11-14 Sat 14:14]
+:END:
+
+Global: the application unit tests, no UI screen.
+
+The render test =plain_print_shows_stars_blocks_and_tables_as_org_writes_them=
+in [[file-rev:fb480e0ce:src/render/tests.rs][src/render/tests.rs]] fails on main. Its last
+assertion prints the =AGENTS.md= fixture and expects the code-check block to
+read =cargo fmt --check= followed directly by =scripts/guarded-cargo test=.
+Commit =a8df03695= (cargo-deny in =make test=) inserted a =cargo deny check=
+line between them in [[file-rev:fb480e0ce:AGENTS.md][AGENTS.md]], so the assertion is stale; the
+printer itself is not implicated. The full workspace gate is red until it is
+fixed, which makes every card's gate report one known failure.
+
+Target: the assertion checks the Markdown fence still prints as an Org
+source block without depending on the exact line order of =AGENTS.md=, for
+example by asserting =#+begin_src sh\ncargo fmt --check\n= only.
+
+Origin: found by the C1216 and C1217 full workspace test runs, 2026-11-14.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1dbe9-4709-74d5-9f4e-e7b9a4c79e0b
+:ADDED: [2026-11-14 Sat 14:14]
+:END:
+
+Allowed paths: =src/render/tests.rs=. Gate: the test passes, and the full
+application tests pass.
+
+* TODO Fix the stale AGENTS.md assertion
+:PROPERTIES:
+:ID: org:01a1dbe9-4708-7486-80b4-7f8e7ed859a2
+:ADDED: [2026-11-14 Sat 14:14]
+:END:
+
+Loosen or update the assertion so it no longer pins the line after
+=cargo fmt --check=. One commit.
