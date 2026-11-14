@@ -83,6 +83,7 @@ start from main. C1221 waits on C1215's compiler decision.
 
 - [[file:../C1223/index.org][C1223]] — Stale AGENTS.md assertion keeps the workspace tests red.
 - [[file:../C1224/index.org][C1224]] — Browser primitive probe lockfile lacks pere-input.
+- [[file:../C1226/index.org][C1226]] — Generic conf highlighting colours only the first keyword.
 
 
 

@@ -1,0 +1,66 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1226
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1225 terminal check, 2026-11-14
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a7cf888b-3f50-4978-8b50-4cf325703049
+:ID: org:01a1dc08-3393-762c-b97e-0dd311dfe144
+:ADDED: [2026-11-14 Sat 14:48]
+:END:
+#+title: C1226 — Generic conf highlighting colours only the first keyword
+#+date: 2026-11-14
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1dc08-3393-762c-b97e-0dd240fe77d6
+:ADDED: [2026-11-14 Sat 14:48]
+:END:
+
+Source view of a file in =conf-mode= (core/conf-mode, label "Config") whose
+name has no format-specific grammar, for example =app.conf= or a file named
+=config=.
+
+Today the generic configuration highlighting (=ConfigHighlight=, which falls
+back to the "Conf" syntax when no filename rule picks a grammar) colours a
+space-separated file inconsistently: in a file of =set $name value= lines,
+only the first line's =set= gets the keyword face and later identical lines
+stay plain, and =#= comment lines after the first few (such as
+=### Section= or =# note=) are not dimmed. The same text with a =.conf=
+extension shows the same pattern, so the fault is in the shared generic
+highlighting, not in mode selection. Readers lose the comment and keyword
+cues in exactly the files conf-mode is for.
+
+Target: every =#= comment line is dimmed, and keyword or quoted-value
+colouring is either consistent across identical lines or absent. Find why
+the state differs after the first line (a syntax that treats the first line
+as a section header, or highlight state carried across lines) before
+choosing between fixing the fallback and narrowing it to comments and
+quoted values, as [[file-rev:1951c0513:README.md][README.md]] already promises.
+
+Reuse: =ConfigHighlight= and the =fallback_syntax= hook of the
+=Highlight= trait in [[file-rev:1951c0513:src/mode.rs][src/mode.rs]].
+
+Origin: seen in the C1225 terminal check, 2026-11-14.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1dc08-3393-762c-b97e-0dd10d0cbdde
+:ADDED: [2026-11-14 Sat 14:48]
+:END:
+
+Allowed paths: the conf highlighting in =src/mode.rs= and its tests, and the
+source-view highlighting it delegates to. Gate: a test with repeated
+keyword lines and several comment lines asserts consistent faces; a tmux
+check of a =.conf= file at 100 and 54 columns shows them.
+
+* TODO Consistent generic conf faces
+:PROPERTIES:
+:ID: org:01a1dc08-3393-762c-b97e-0dd0df23f706
+:ADDED: [2026-11-14 Sat 14:48]
+:END:
+
+Diagnose the first-line difference, then fix or narrow the fallback. One commit.
