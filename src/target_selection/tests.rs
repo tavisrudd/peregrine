@@ -20,9 +20,11 @@ fn lexical_file_identity_shares_selector_parsing_without_filesystem_access() {
         let (_, search, same) = lexical_file_selector(path, target).unwrap();
         assert!(same);
         assert_eq!(search, "*Destination");
-        assert!(internal_link("* Destination\n", path, target)
-            .unwrap()
-            .is_some());
+        assert!(
+            internal_link("* Destination\n", path, target)
+                .unwrap()
+                .is_some()
+        );
     }
     assert!(
         !lexical_file_selector(path, "file:alias.org::*Destination")
@@ -63,9 +65,11 @@ fn prepared_selection_rebases_sections_and_rejects_replacement() {
     let replacement =
         OutlineDocument::from_source(&crate::mode::ORG_MODE, text, Path::new("n.org"));
     assert!(selected.local_range(&replacement).is_none());
-    assert!(selected
-        .local_range(&document.section(0..range.start))
-        .is_none());
+    assert!(
+        selected
+            .local_range(&document.section(0..range.start))
+            .is_none()
+    );
 }
 
 #[test]

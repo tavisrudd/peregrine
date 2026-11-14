@@ -40,11 +40,7 @@ pub(super) fn path_token(before: &str) -> &str {
         .find(|(_, ch)| !ch.is_alphanumeric() && !"_/$~.@:{}+-".contains(*ch))
         .map_or(0, |(start, ch)| start + ch.len_utf8());
     let token = &before[start..];
-    if token.starts_with('-') {
-        ""
-    } else {
-        token
-    }
+    if token.starts_with('-') { "" } else { token }
 }
 
 #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]

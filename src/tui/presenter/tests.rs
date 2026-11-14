@@ -104,9 +104,11 @@ fn clipboard_sequence_is_osc_52_with_padded_base64() {
         b"\x1b]52;c;W1tmaWxlOn4vYS5vcmddXQ==\x07"
     );
     let mut output = Vec::new();
-    assert!(ScreenPresenter::default()
-        .set_clipboard(&mut output, "hi")
-        .unwrap());
+    assert!(
+        ScreenPresenter::default()
+            .set_clipboard(&mut output, "hi")
+            .unwrap()
+    );
     assert_eq!(output, b"\x1b]52;c;aGk=\x07");
 }
 
@@ -120,9 +122,11 @@ fn clipboard_text_past_the_limit_is_not_sent() {
     let long = "x".repeat(CLIPBOARD_LIMIT / 4 * 3 + 1);
     assert!(clipboard_sequence(&long).is_none());
     let mut output = Vec::new();
-    assert!(!ScreenPresenter::default()
-        .set_clipboard(&mut output, &long)
-        .unwrap());
+    assert!(
+        !ScreenPresenter::default()
+            .set_clipboard(&mut output, &long)
+            .unwrap()
+    );
     assert!(output.is_empty());
 }
 
@@ -346,25 +350,29 @@ fn damage_sources_distinguish_paint_from_terminal_changes() {
     presenter.present(&mut Vec::new(), &mut canvas).unwrap();
     assert_eq!(presenter.last_written().rows, 0);
     assert!(presenter.damage_deadline().is_none());
-    assert!(presenter
-        .damage
-        .as_ref()
-        .unwrap()
-        .cells
-        .iter()
-        .all(Option::is_none));
+    assert!(
+        presenter
+            .damage
+            .as_ref()
+            .unwrap()
+            .cells
+            .iter()
+            .all(Option::is_none)
+    );
     presenter.cycle_damage();
     presenter.present(&mut Vec::new(), &mut canvas).unwrap();
     assert_eq!(presenter.last_written().rows, 0);
     assert_eq!(presenter.last_written().bytes, 0);
     assert!(presenter.damage_deadline().is_some());
-    assert!(presenter
-        .damage
-        .as_ref()
-        .unwrap()
-        .cells
-        .iter()
-        .all(Option::is_some));
+    assert!(
+        presenter
+            .damage
+            .as_ref()
+            .unwrap()
+            .cells
+            .iter()
+            .all(Option::is_some)
+    );
 }
 
 #[test]
@@ -391,13 +399,15 @@ fn damage_tick_skips_an_image_whose_terminal_size_changed() {
         .tick_damage_on_screen(&mut current, after_fade, screen)
         .unwrap();
     assert!(presenter.damage_deadline().is_none());
-    assert!(presenter
-        .damage
-        .as_ref()
-        .unwrap()
-        .cells
-        .iter()
-        .all(Option::is_none));
+    assert!(
+        presenter
+            .damage
+            .as_ref()
+            .unwrap()
+            .cells
+            .iter()
+            .all(Option::is_none)
+    );
 }
 
 #[test]
@@ -460,10 +470,12 @@ fn damage_fade_restores_wide_clusters_without_feedback() {
     let mut decoded = Canvas::new(4, 1);
     decoded.text(0, 0, std::str::from_utf8(&output).unwrap(), 4);
     assert_eq!(decoded.row_text(0), canvas.row_text(0));
-    assert!(decoded
-        .row(0)
-        .iter()
-        .all(|cell| cell.bg == canvas::DEFAULT_COLOR));
+    assert!(
+        decoded
+            .row(0)
+            .iter()
+            .all(|cell| cell.bg == canvas::DEFAULT_COLOR)
+    );
     assert!(presenter.damage_deadline().is_none());
     output.clear();
     presenter
@@ -535,13 +547,15 @@ fn damage_terminal_invalidation_retires_the_old_fade_deadline() {
     assert!(presenter.damage_deadline().is_some());
     presenter.invalidate();
     assert!(presenter.damage_deadline().is_none());
-    assert!(presenter
-        .damage
-        .as_ref()
-        .unwrap()
-        .cells
-        .iter()
-        .all(Option::is_none));
+    assert!(
+        presenter
+            .damage
+            .as_ref()
+            .unwrap()
+            .cells
+            .iter()
+            .all(Option::is_none)
+    );
     let mut output = Vec::new();
     presenter
         .tick_damage(&mut output, Instant::now() + DAMAGE_FADE)
@@ -573,10 +587,12 @@ fn damage_off_mid_fade_restores_cells_and_retires_storage() {
     assert!(presenter.damage.is_none());
     let mut decoded = Canvas::new(3, 1);
     decoded.text(0, 0, std::str::from_utf8(&output).unwrap(), 3);
-    assert!(decoded
-        .row(0)
-        .iter()
-        .all(|cell| cell.bg == canvas::DEFAULT_COLOR));
+    assert!(
+        decoded
+            .row(0)
+            .iter()
+            .all(|cell| cell.bg == canvas::DEFAULT_COLOR)
+    );
 }
 
 #[test]
@@ -653,14 +669,16 @@ fn damage_idle_output_stops_after_full_resize_damage() {
             let at = presenter.damage.as_ref().unwrap().now;
             let serial = presenter.presented_serial();
             let modeline = 27;
-            assert!(presenter
-                .damage
-                .as_ref()
-                .unwrap()
-                .cells
-                .iter()
-                .enumerate()
-                .all(|(index, tint)| tint.is_none() || index / width == modeline));
+            assert!(
+                presenter
+                    .damage
+                    .as_ref()
+                    .unwrap()
+                    .cells
+                    .iter()
+                    .enumerate()
+                    .all(|(index, tint)| tint.is_none() || index / width == modeline)
+            );
             let mut restores = 0;
             for step in 1..=32 {
                 let mut output = Vec::new();
@@ -730,13 +748,15 @@ fn damage_byte_budget_defers_work_and_still_retires_every_tint() {
     }
     assert!(writes > 0);
     assert!(presenter.damage_deadline().is_none());
-    assert!(presenter
-        .damage
-        .as_ref()
-        .unwrap()
-        .cells
-        .iter()
-        .all(Option::is_none));
+    assert!(
+        presenter
+            .damage
+            .as_ref()
+            .unwrap()
+            .cells
+            .iter()
+            .all(Option::is_none)
+    );
 }
 
 #[test]
@@ -756,11 +776,13 @@ fn damage_quarter_screen_budget_uses_only_the_full_repaint_indicator() {
         }
         assert!(overlay.full_repaint);
         overlay.encode(&canvas, 0, &mut Vec::new());
-        assert!(overlay
-            .cells
-            .iter()
-            .enumerate()
-            .all(|(index, tint)| tint.is_none() || index / 20 == 6));
+        assert!(
+            overlay
+                .cells
+                .iter()
+                .enumerate()
+                .all(|(index, tint)| tint.is_none() || index / 20 == 6)
+        );
     }
 }
 
@@ -774,13 +796,15 @@ fn damage_slow_flush_suppresses_new_overlay_writes() {
     canvas.text(0, 0, "Body", 4);
     presenter.present(&mut io::sink(), &mut canvas).unwrap();
     assert!(presenter.damage_deadline().is_none());
-    assert!(presenter
-        .damage
-        .as_ref()
-        .unwrap()
-        .cells
-        .iter()
-        .all(Option::is_none));
+    assert!(
+        presenter
+            .damage
+            .as_ref()
+            .unwrap()
+            .cells
+            .iter()
+            .all(Option::is_none)
+    );
 }
 
 #[test]
@@ -812,13 +836,15 @@ fn damage_backpressure_defers_a_tick_without_writing() {
         unreachable!()
     };
     assert!(tty.borrow().buffer().is_empty());
-    assert!(presenter
-        .damage
-        .as_ref()
-        .unwrap()
-        .cells
-        .iter()
-        .any(Option::is_some));
+    assert!(
+        presenter
+            .damage
+            .as_ref()
+            .unwrap()
+            .cells
+            .iter()
+            .any(Option::is_some)
+    );
 
     // With the same accepted image, becoming ready must restore the tint
     // and retire the deadline. Advance the supplied clock, without sleeping.
@@ -835,13 +861,15 @@ fn damage_backpressure_defers_a_tick_without_writing() {
         .unwrap();
     assert!(presenter.damage_deadline().is_none());
     assert!(!presenter.bytes.is_empty(), "ready ticks restore the image");
-    assert!(presenter
-        .damage
-        .as_ref()
-        .unwrap()
-        .cells
-        .iter()
-        .all(Option::is_none));
+    assert!(
+        presenter
+            .damage
+            .as_ref()
+            .unwrap()
+            .cells
+            .iter()
+            .all(Option::is_none)
+    );
 }
 
 #[test]
@@ -855,9 +883,11 @@ fn shifted_damage_hook_keeps_newly_painted_gap_red() {
     let overlay = presenter.damage.as_mut().unwrap();
     overlay.written(0, 0, 1);
     assert!(matches!(overlay.cells[0].unwrap().kind, DamageKind::Paint));
-    assert!(overlay.cells[1..4]
-        .iter()
-        .all(|slot| matches!(slot.unwrap().kind, DamageKind::Shift)));
+    assert!(
+        overlay.cells[1..4]
+            .iter()
+            .all(|slot| matches!(slot.unwrap().kind, DamageKind::Shift))
+    );
 }
 
 fn contains(output: &[u8], part: &[u8]) -> bool {
@@ -885,9 +915,11 @@ fn presentation_authority_advances_only_after_successful_writes() {
     // An unchanged body or an echo-only update still has complete authority.
     present(&mut presenter, frame(&["body"], 20, 4));
     assert_eq!(presenter.presented_serial(), Some(first + 1));
-    assert!(presenter
-        .present(&mut Disconnected, &mut frame(&["new body"], 20, 4))
-        .is_err());
+    assert!(
+        presenter
+            .present(&mut Disconnected, &mut frame(&["new body"], 20, 4))
+            .is_err()
+    );
     assert_eq!(presenter.presented_serial(), None);
     presenter.focus_gained(&frame(&["new body"], 20, 4));
     present(&mut presenter, frame(&["new body"], 20, 4));
@@ -1120,9 +1152,11 @@ fn failed_paint_after_hiding_cursor_retries_a_complete_frame() {
     };
     present(&mut presenter, at("original body"));
     let mut output = FailAfterHide::default();
-    assert!(presenter
-        .present(&mut output, &mut at("changed body"))
-        .is_err());
+    assert!(
+        presenter
+            .present(&mut output, &mut at("changed body"))
+            .is_err()
+    );
     assert!(output.bytes.ends_with(b"\x1b[?25l"));
     assert!(!presenter.cursor_known);
     assert_eq!(presenter.presented_serial(), None);
@@ -1465,7 +1499,7 @@ fn tmux_refresh_coalesces_reaps_and_cancels() {
     ) {
         return;
     }
-    use crate::test_fixtures::{poll_until, FixtureDir};
+    use crate::test_fixtures::{FixtureDir, poll_until};
     let fixture = FixtureDir::new(&[("init", b"")]);
     fixture.executable(
         "tmux",
@@ -1483,7 +1517,9 @@ fi
 "##,
     );
     fixture.prepend_to_path();
-    std::env::set_var("PERE_REFRESH_TEST", fixture.path());
+    // SAFETY: this runs in the run_isolated child, which runs only this test,
+    // before it starts any thread that reads the environment.
+    unsafe { std::env::set_var("PERE_REFRESH_TEST", fixture.path()) };
     let read_pids = || std::fs::read_to_string(fixture.path().join("pids")).unwrap_or_default();
     let alive = |pid: i32| {
         rustix::process::test_kill_process(rustix::process::Pid::from_raw(pid).unwrap()).is_ok()

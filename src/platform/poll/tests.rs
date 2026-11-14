@@ -1,4 +1,4 @@
-use super::{poll, Slot};
+use super::{Slot, poll};
 use std::io::Write;
 use std::os::fd::AsFd;
 use std::os::unix::net::UnixStream;

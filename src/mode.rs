@@ -27,12 +27,12 @@ use crate::source_outline::{self, Symbol, TagsOutline, TreeOutline};
 use crate::ts_highlight::TreeSitterColour;
 use crate::tui::{faces, faces::FaceId, keymap::Command};
 use crate::xref::{
+    XrefBackend,
     ctags::Ctags,
-    dumb_jump::{rules as definition_rules, rules::DefinitionRules, DumbJump},
+    dumb_jump::{DumbJump, rules as definition_rules, rules::DefinitionRules},
     locals::{Locals, LocalsGrammar},
     lsp::{LanguageServer, Lsp, RaMultiplex},
     tags::TagsGrammar,
-    XrefBackend,
 };
 use std::{
     borrow::Cow,
@@ -1293,10 +1293,12 @@ pub(crate) struct GeneratedInput {
 impl GeneratedInput {
     pub(crate) fn new(
         version: Option<InputVersion>,
-        format: impl Fn(&crate::worker::WorkerPermit) -> Result<crate::document::Projection<'static>, String>
-            + Send
-            + Sync
-            + 'static,
+        format: impl Fn(
+            &crate::worker::WorkerPermit,
+        ) -> Result<crate::document::Projection<'static>, String>
+        + Send
+        + Sync
+        + 'static,
     ) -> Self {
         Self {
             format: std::sync::Arc::new(format),

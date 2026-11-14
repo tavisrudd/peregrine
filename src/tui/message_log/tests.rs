@@ -1,5 +1,5 @@
-use super::{write_document, LogBuffer, LogEntry, OrgNode, Spacing, LEVEL_KEYWORDS, LOG_CHUNK};
-use super::{EchoKind, EntryKind, Level, LinkEvent, MessageLog, LOG_LIMIT};
+use super::{EchoKind, EntryKind, LOG_LIMIT, Level, LinkEvent, MessageLog};
+use super::{LEVEL_KEYWORDS, LOG_CHUNK, LogBuffer, LogEntry, OrgNode, Spacing, write_document};
 use crate::mode::Generator;
 use crate::tui::tests::support as appearance;
 use std::path::{Path, PathBuf};
@@ -499,11 +499,12 @@ fn a_shown_log_follows_new_entries_at_the_tail_and_keeps_folds() {
         pere_text::strip_ansi(&last).ends_with("Opened b.org"),
         "{last:?}"
     );
-    assert!(!nav
-        .app
-        .rows()
-        .iter()
-        .any(|line| line.contains("at frame one")));
+    assert!(
+        !nav.app
+            .rows()
+            .iter()
+            .any(|line| line.contains("at frame one"))
+    );
     // Point elsewhere stays on its row.
     nav.app.jump_to_heading(nav.app.outline[2].offset).unwrap();
     let cursor = nav.app.cursor;
@@ -532,7 +533,7 @@ fn a_shown_log_follows_new_entries_at_the_tail_and_keeps_folds() {
 
 #[test]
 fn a_frame_outlier_is_a_perf_heading_with_phases_and_context() {
-    use super::super::frame_timing::{report_path, FrameContext, FrameReport, Phases, Trigger};
+    use super::super::frame_timing::{FrameContext, FrameReport, Phases, Trigger, report_path};
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use std::time::Duration;
     let mut log = MessageLog::default();
@@ -650,12 +651,14 @@ fn immutable_log_ring_wraps_with_bounded_copies_and_no_payload_clone() {
         matches!(&retained.iter().last().unwrap().kind, EntryKind::Notice { text } if text.starts_with("old 999 "))
     );
     assert_eq!(retained.0.chunks.len(), LOG_LIMIT.div_ceil(LOG_CHUNK));
-    assert!(retained
-        .0
-        .chunks
-        .iter()
-        .flatten()
-        .all(|chunk| chunk.slots.len() == LOG_CHUNK));
+    assert!(
+        retained
+            .0
+            .chunks
+            .iter()
+            .flatten()
+            .all(|chunk| chunk.slots.len() == LOG_CHUNK)
+    );
 }
 
 #[test]

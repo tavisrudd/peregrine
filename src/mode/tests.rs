@@ -44,9 +44,11 @@ fn directory_mode_has_entries_without_org_action_capabilities() {
     assert!(DIRECTORY_MODE.query_blocks().is_none());
     assert!(DIRECTORY_MODE.query_entries().is_none());
     assert!(DIRECTORY_MODE.survey().is_none());
-    assert!(!DIRECTORY_MODE
-        .lineage_names()
-        .any(|name| name == ORG_MODE.name));
+    assert!(
+        !DIRECTORY_MODE
+            .lineage_names()
+            .any(|name| name == ORG_MODE.name)
+    );
 }
 
 #[test]
@@ -382,13 +384,17 @@ fn capabilities_are_inherited_along_the_parent_chain() {
     assert!(HELP_MODE.is_generated() && HELP_MODE.derives_from(&ORG_MODE));
     assert!(HELP_MODE.org_source());
     assert!(LOG_MODE.generator().is_some_and(|log| log.opens_at_end()));
-    assert!(HELP_MODE
-        .generator()
-        .is_some_and(|help| !help.opens_at_end()));
+    assert!(
+        HELP_MODE
+            .generator()
+            .is_some_and(|help| !help.opens_at_end())
+    );
     assert!(!ORG_MODE.is_generated());
-    assert!(GIT_SHOW_MODE
-        .special()
-        .is_some_and(|special| special.load(Path::new("x"), 80).is_some()));
+    assert!(
+        GIT_SHOW_MODE
+            .special()
+            .is_some_and(|special| special.load(Path::new("x"), 80).is_some())
+    );
     assert!(FILES_MODE.is_transient());
     assert!(!LOG_MODE.is_transient());
     assert!(TALLY_MODE.is_generated());
@@ -427,11 +433,13 @@ fn interaction_statistics_generator_uses_only_the_captured_snapshot() {
     let mut session = SessionData::with_log(&log);
     let generator = INTERACTION_STATS_MODE.generator().unwrap();
     assert_eq!(generator.version(&session), 0);
-    assert!(generator
-        .request(&session)
-        .prepare_for_test()
-        .projection
-        .contains("No snapshot captured"));
+    assert!(
+        generator
+            .request(&session)
+            .prepare_for_test()
+            .projection
+            .contains("No snapshot captured")
+    );
     let mut statistics = Statistics::default();
     statistics.record(
         Kind::Key,
@@ -524,9 +532,11 @@ fn every_mode_is_registered_once_with_a_unique_name() {
 fn only_the_loader_names_file_types_or_modes() {
     let sources = crate::test_fixtures::SOURCES;
     assert!(sources.len() > 10, "found {}", sources.len());
-    assert!(sources
-        .iter()
-        .any(|(path, _)| *path == "crates/pere-render/src/lib.rs"));
+    assert!(
+        sources
+            .iter()
+            .any(|(path, _)| *path == "crates/pere-render/src/lib.rs")
+    );
     for (path, text) in sources {
         // Test-only modules have no production code, and the loader is
         // the one place that may name file types.
@@ -910,7 +920,7 @@ fn grammar_names_match_the_parsers_own() {
 
 #[test]
 fn stdin_names_round_trip_through_a_registered_mode() {
-    use crate::tui::keymap::registry::{registered_catalog, DerivedMode};
+    use crate::tui::keymap::registry::{DerivedMode, registered_catalog};
     let (catalog, registered) = registered_catalog(DerivedMode::of(&ORG_MODE));
     let dir = Path::new("/stdin-directory");
     let path = catalog.stdin_path(dir, registered);

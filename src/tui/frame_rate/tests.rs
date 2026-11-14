@@ -73,10 +73,10 @@ fn cli_overrides_configuration_and_explicit_rates_survive_resize() {
 #[test]
 fn the_menu_selects_the_current_policy_and_applies_the_chosen_one() {
     use crate::tui::choice_list::{
-        tests::{key, test_layout},
         Action, ChoiceEffects,
+        tests::{key, test_layout},
     };
-    use crate::tui::{message_log::MessageLog, navigation::Navigation, App};
+    use crate::tui::{App, message_log::MessageLog, navigation::Navigation};
     use crossterm::event::KeyCode;
     use std::path::Path;
 

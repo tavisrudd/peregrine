@@ -1,7 +1,7 @@
 //! Breadcrumb hover, tree chrome and file names.
 
-use crate::tui::motion::PointMotion;
 use crate::tui::App;
+use crate::tui::motion::PointMotion;
 use crossterm::event::{KeyModifiers, MouseEvent, MouseEventKind};
 use std::path::Path;
 

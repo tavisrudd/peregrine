@@ -222,14 +222,16 @@ fn stale_marker_fits_shared_widths_and_is_not_a_filename_hit() {
                     .len()
             });
             assert_eq!(count, 0);
-            assert!(!pere_text::strip_ansi(cache.text(
-                buffer.modeline_path(),
-                mode,
-                columns,
-                false,
-                ""
-            ))
-            .contains("(stale)"));
+            assert!(
+                !pere_text::strip_ansi(cache.text(
+                    buffer.modeline_path(),
+                    mode,
+                    columns,
+                    false,
+                    ""
+                ))
+                .contains("(stale)")
+            );
         }
     }
 }

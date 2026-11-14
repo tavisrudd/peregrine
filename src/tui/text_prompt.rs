@@ -5,10 +5,10 @@
 
 use super::buffer::{PickerPanel, PickerRows};
 use super::{
+    App, SEARCH_PROMPT_STYLE,
     canvas::Canvas,
     source_view::{self, SourceView},
     window::FrameLayout,
-    App, SEARCH_PROMPT_STYLE,
 };
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 

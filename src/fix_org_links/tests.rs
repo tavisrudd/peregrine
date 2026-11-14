@@ -161,9 +161,11 @@ fn symlink_swap_after_staging_is_refused_without_touching_target() {
     })
     .unwrap_err();
     assert!(error.contains("not a regular file"), "{error}");
-    assert!(std::fs::symlink_metadata(&edits[0].path)
-        .unwrap()
-        .is_symlink());
+    assert!(
+        std::fs::symlink_metadata(&edits[0].path)
+            .unwrap()
+            .is_symlink()
+    );
     for edit in &edits[1..] {
         assert_eq!(std::fs::read(&edit.path).unwrap(), edit.original);
     }

@@ -292,10 +292,11 @@ fn narrow_unicode_rows_preserve_destinations_and_visible_match_spans() {
                 crate::render::visible_width(&text) <= width,
                 "{width}: {text}"
             );
-            assert!(row
-                .highlights
-                .iter()
-                .all(|&(a, b)| a < b && b <= text.chars().count()));
+            assert!(
+                row.highlights
+                    .iter()
+                    .all(|&(a, b)| a < b && b <= text.chars().count())
+            );
         }
         assert_eq!(
             view.selected.as_deref(),
@@ -316,11 +317,13 @@ fn admission_bounds_nodes_depth_and_bytes_before_expansion() {
     assert!(build(vec!["/a/b/c".into()], limits).is_ok());
     assert!(build(vec!["/a/b/c/d".into()], limits).is_err());
     assert!(build(vec!["/a".into(), "/b".into(), "/c".into()], limits).is_ok());
-    assert!(build(
-        vec!["/a".into(), "/b".into(), "/c".into(), "/d".into()],
-        limits
-    )
-    .is_err());
+    assert!(
+        build(
+            vec!["/a".into(), "/b".into(), "/c".into(), "/d".into()],
+            limits
+        )
+        .is_err()
+    );
     let depth = TreeLimits {
         nodes: 100,
         depth: 3,
@@ -336,11 +339,13 @@ fn admission_bounds_nodes_depth_and_bytes_before_expansion() {
         bytes: 1_000,
     };
     assert!(build(vec!["/a".into()], bytes).is_ok());
-    assert!(build(
-        vec![PathBuf::from(format!("/{}", "a".repeat(1_000)))],
-        bytes
-    )
-    .is_err());
+    assert!(
+        build(
+            vec![PathBuf::from(format!("/{}", "a".repeat(1_000)))],
+            bytes
+        )
+        .is_err()
+    );
     let overflow = TreeLimits {
         bytes: usize::MAX,
         ..limits

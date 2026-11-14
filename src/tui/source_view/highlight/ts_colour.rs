@@ -618,10 +618,8 @@ fn error_before(node: Node<'_>, limit: usize, text: &[u8]) -> bool {
         });
     }
     let mut walk = node.walk();
-    let found = node
-        .children(&mut walk)
-        .any(|child| error_before(child, limit, text));
-    found
+    node.children(&mut walk)
+        .any(|child| error_before(child, limit, text))
 }
 
 /// A parse of the lines `lines` alone; node offsets are `base` bytes into

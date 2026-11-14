@@ -7,13 +7,13 @@ use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-use pere_ext::wasmtime::component::{InstancePre, Linker};
 use pere_ext::wasmtime::Engine;
-use pere_ext::{runtime_engine, Allocator, Compiler, Kind, Loaded, Mode, Pool, Settings};
+use pere_ext::wasmtime::component::{InstancePre, Linker};
+use pere_ext::{Allocator, Compiler, Kind, Loaded, Mode, Pool, Settings, runtime_engine};
 
 use super::call::{ErrorKind, Guest, GuestError};
 use super::ticker::Ticker;
-use crate::worker::{ui_channel, UiReceiver, UiSender, WorkerPermit};
+use crate::worker::{UiReceiver, UiSender, WorkerPermit, ui_channel};
 
 /// The settings of every artifact the host runs: components compiled with
 /// epoch checks, so the ticker can stop them.

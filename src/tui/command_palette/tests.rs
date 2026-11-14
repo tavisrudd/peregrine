@@ -14,8 +14,8 @@ fn test_layout(height: usize) -> crate::tui::window::FrameLayout {
 use super::{Action, CommandPalette, Entry, SearchSelection, ViewCommand};
 use crate::command_name::{NameDisplay, Namespace};
 use crate::mode::{MARKDOWN_MODE, ORG_MODE};
-use crate::tui::keymap::{CommandName, Keymap, Mode, Resolution};
 use crate::tui::App;
+use crate::tui::keymap::{CommandName, Keymap, Mode, Resolution};
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
 
@@ -303,14 +303,18 @@ fn state_commands_require_the_invoking_state_and_revalidate_before_effects() {
     }
     context.tree_focused = false;
     palette = CommandPalette::for_context(&keymap, &context, &[]);
-    assert!(palette
-        .entries
-        .iter()
-        .any(|entry| entry.command == ViewCommand::HideTree));
-    assert!(!palette
-        .entries
-        .iter()
-        .any(|entry| entry.command == ViewCommand::AcceptTree));
+    assert!(
+        palette
+            .entries
+            .iter()
+            .any(|entry| entry.command == ViewCommand::HideTree)
+    );
+    assert!(
+        !palette
+            .entries
+            .iter()
+            .any(|entry| entry.command == ViewCommand::AcceptTree)
+    );
     context.narrowed = false;
     assert!(!palette.accepts(ViewCommand::Widen, &context));
     context.mode = &crate::mode::RUST_MODE;
@@ -395,14 +399,18 @@ fn qualified_directory_commands_and_content_scope_keep_safe_named_dispatch() {
     assert!(ViewCommand::PageDown.available(&context));
     context.window_input = false; // A frame overlay, not the directory query, owns input.
     let palette = CommandPalette::for_context(&Keymap::document_defaults(), &context, &[]);
-    assert!(!palette
-        .entries
-        .iter()
-        .any(|entry| entry.command == ViewCommand::EntryNextMatch));
-    assert!(!palette
-        .entries
-        .iter()
-        .any(|entry| entry.command == ViewCommand::FindFileToggleRoot));
+    assert!(
+        !palette
+            .entries
+            .iter()
+            .any(|entry| entry.command == ViewCommand::EntryNextMatch)
+    );
+    assert!(
+        !palette
+            .entries
+            .iter()
+            .any(|entry| entry.command == ViewCommand::FindFileToggleRoot)
+    );
 }
 
 #[test]
@@ -669,16 +677,20 @@ fn descriptions_match_only_with_an_ampersand() {
         let entry = &palette.entries[*index];
         format!("{} {}", entry.name, entry.qualified()).contains("log")
     }));
-    assert!(!palette
-        .matches
-        .iter()
-        .any(|index| palette.entries[*index].command == ViewCommand::ShowLog));
+    assert!(
+        !palette
+            .matches
+            .iter()
+            .any(|index| palette.entries[*index].command == ViewCommand::ShowLog)
+    );
     palette.query = "&log".to_owned();
     palette.refresh();
-    assert!(palette
-        .matches
-        .iter()
-        .any(|index| palette.entries[*index].command == ViewCommand::ShowLog));
+    assert!(
+        palette
+            .matches
+            .iter()
+            .any(|index| palette.entries[*index].command == ViewCommand::ShowLog)
+    );
     // The qualified name still matches as a name.
     palette.query = "core/messages".to_owned();
     palette.refresh();
@@ -703,14 +715,18 @@ fn orderless_command_completion() {
 #[test]
 fn m_x_shows_names_without_core_and_matches_with_or_without_it() {
     let mut palette = palette_for(&ORG_MODE);
-    assert!(palette
-        .entries
-        .iter()
-        .all(|entry| !entry.name.starts_with("core/")));
-    assert!(palette
-        .entries
-        .iter()
-        .all(|entry| entry.qualified().starts_with("core/")));
+    assert!(
+        palette
+            .entries
+            .iter()
+            .all(|entry| !entry.name.starts_with("core/"))
+    );
+    assert!(
+        palette
+            .entries
+            .iter()
+            .all(|entry| entry.qualified().starts_with("core/"))
+    );
     for query in ["find-project-file", "core/find-project-file"] {
         palette.query = query.to_owned();
         palette.refresh();
@@ -1225,7 +1241,7 @@ fn dump_builtin_help_and_palette() {
 
 #[test]
 fn registry_snapshot_supplies_help_palette_and_eligibility() {
-    use crate::tui::keymap::registry::{registered_keymap, spec, Requirement};
+    use crate::tui::keymap::registry::{Requirement, registered_keymap, spec};
     let mut hello = spec("hello");
     hello.binding = Some("C-c h");
     let (keymap, hello) = registered_keymap(hello);

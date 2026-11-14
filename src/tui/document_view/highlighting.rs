@@ -1,8 +1,8 @@
 //! Document-window syntax demand and the shared styling/preview capabilities.
 //! Worker, runtime and companion lifetimes retain their existing owners.
 
-use super::viewport_preview::ViewportPreview;
 use super::App;
+use super::viewport_preview::ViewportPreview;
 use crate::render::{CodeHighlightCache, RenderOutput};
 use crate::tui::{buffer, window};
 

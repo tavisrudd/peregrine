@@ -110,15 +110,17 @@ fn named_entry_folds_do_not_replay_rebound_arrows() {
                     crate::tui::keymap::registry::builtin_commands().any(|named| named == command)
                 );
             }
-            assert!(run_visibility_command(
-                &mut nav,
-                &document,
-                None,
-                ViewCommand::FoldEntry,
-                screen,
-                None
-            )
-            .is_none());
+            assert!(
+                run_visibility_command(
+                    &mut nav,
+                    &document,
+                    None,
+                    ViewCommand::FoldEntry,
+                    screen,
+                    None
+                )
+                .is_none()
+            );
             assert!(nav.app.folded.contains(&offset));
             assert!(nav.fold_return.is_some());
 
@@ -126,15 +128,17 @@ fn named_entry_folds_do_not_replay_rebound_arrows() {
             // action itself and returns no newly interpreted arrow.
             nav.app.record_resize(width, 24);
             nav.stage_rx = Some(spawn_view_update(&nav.app));
-            assert!(run_visibility_command(
-                &mut nav,
-                &document,
-                None,
-                ViewCommand::PopMark,
-                screen,
-                None
-            )
-            .is_none());
+            assert!(
+                run_visibility_command(
+                    &mut nav,
+                    &document,
+                    None,
+                    ViewCommand::PopMark,
+                    screen,
+                    None
+                )
+                .is_none()
+            );
             assert_eq!(nav.stage_wait, Some(ViewCommand::UnfoldEntry));
             let stage = nav.stage_rx.take().unwrap().recv().unwrap();
             nav.app.adopt_stage(stage);

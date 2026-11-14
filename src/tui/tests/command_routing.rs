@@ -6,8 +6,8 @@ use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::tui::keymap::Command;
 use crate::tui::navigation::Navigation;
 use crate::tui::{
-    run_visibility_command, spawn_view_update, widen_partial_zoom_command, zoom_source_section,
-    App, ScreenSize,
+    App, ScreenSize, run_visibility_command, spawn_view_update, widen_partial_zoom_command,
+    zoom_source_section,
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
@@ -113,27 +113,31 @@ fn named_up_heading_widens_a_partial_zoom_only_at_its_root() {
     let mut nav = Navigation::new(app, None, true, path.to_owned());
 
     nav.app.start_search(1);
-    assert!(!widen_partial_zoom_command(
-        &mut nav,
-        &document,
-        Some(&target),
-        Command::UpHeading,
-        80,
-        24,
-    )
-    .unwrap());
+    assert!(
+        !widen_partial_zoom_command(
+            &mut nav,
+            &document,
+            Some(&target),
+            Command::UpHeading,
+            80,
+            24,
+        )
+        .unwrap()
+    );
     assert!(nav.partial_zoom);
     nav.app.cancel_search();
 
-    assert!(widen_partial_zoom_command(
-        &mut nav,
-        &document,
-        Some(&target),
-        Command::UpHeading,
-        80,
-        24,
-    )
-    .unwrap());
+    assert!(
+        widen_partial_zoom_command(
+            &mut nav,
+            &document,
+            Some(&target),
+            Command::UpHeading,
+            80,
+            24,
+        )
+        .unwrap()
+    );
     assert!(!nav.partial_zoom);
     assert_eq!(nav.app.source.len(), raw.len());
     assert_eq!(

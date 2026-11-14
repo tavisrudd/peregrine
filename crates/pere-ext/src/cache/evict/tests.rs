@@ -1,5 +1,5 @@
 use super::*;
-use crate::cache::{content_hash, Entry};
+use crate::cache::{Entry, content_hash};
 use crate::settings::{Compiler, Kind, Mode};
 
 const SETTINGS: Settings = Settings::new(Mode::Deadline, Compiler::Cranelift, Kind::Component);

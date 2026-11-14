@@ -230,13 +230,15 @@ fn completion_and_terminal_declarations_are_independent_and_validated() {
             Ok(expected)
         );
     }
-    assert!(Settings {
-        terminal: Some(TerminalUse::Session),
-        completion: Some(Completion::Detached),
-        describe: false,
-    }
-    .policy(Policy::Detached)
-    .is_err());
+    assert!(
+        Settings {
+            terminal: Some(TerminalUse::Session),
+            completion: Some(Completion::Detached),
+            describe: false,
+        }
+        .policy(Policy::Detached)
+        .is_err()
+    );
     assert_eq!(
         Settings::default().policy(Policy::TerminalSession),
         Ok(Policy::TerminalSession)

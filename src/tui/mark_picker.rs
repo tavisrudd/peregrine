@@ -15,7 +15,8 @@ use super::window::{
     MouseTarget, ResponsivePolicy,
 };
 use super::{
-    async_open::{spawn_named, WorkerJob, WorkerPermit},
+    App, FileLink, FileMark, Orderless, ScreenSize,
+    async_open::{WorkerJob, WorkerPermit, spawn_named},
     canvas::Canvas,
     modeline_file_label,
     motion::OutlineMotion,
@@ -23,18 +24,17 @@ use super::{
     preview::{Landing, Preview, PreviewOptions, Target},
     promote_mark,
     search_ui::{
-        self, draw_result, first_visible_match, selection_counter, SearchSelection,
-        PROMPT_STYLE as SEARCH_PROMPT_STYLE,
+        self, PROMPT_STYLE as SEARCH_PROMPT_STYLE, SearchSelection, draw_result,
+        first_visible_match, selection_counter,
     },
-    source_line_offsets, wheel_direction, zoom_source_section, App, FileLink, FileMark, Orderless,
-    ScreenSize,
+    source_line_offsets, wheel_direction, zoom_source_section,
 };
 use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::{
     document::{OutlineDocument, Projection},
     mode::MajorMode,
     paths::display_path,
-    render::{document_title, render_view_with_source_highlighting, visible_width, TodoKeywords},
+    render::{TodoKeywords, document_title, render_view_with_source_highlighting, visible_width},
 };
 use crossterm::event::{Event, KeyEventKind};
 use std::{borrow::Cow, collections::HashMap, io, path::PathBuf, sync::Arc};

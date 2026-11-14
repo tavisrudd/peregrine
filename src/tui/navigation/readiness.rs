@@ -1,7 +1,7 @@
 //! Bounded collection by the existing navigation authorities. The runner keeps
 //! input admission, frame effects and the selected-window visit coordinator.
 use super::*;
-use crate::tui::{async_open, ScreenSize};
+use crate::tui::{ScreenSize, async_open};
 
 pub(in crate::tui) enum VisitUpdate {
     Killed {

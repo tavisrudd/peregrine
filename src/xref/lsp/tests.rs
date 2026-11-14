@@ -53,14 +53,18 @@ fn cancelled_readiness_probe_does_not_cache_a_negative_result() {
     drop(job);
     release_tx.send(()).unwrap();
     assert!(done_rx.recv_timeout(Duration::from_secs(2)).unwrap());
-    assert!(!NOT_SERVING
-        .lock()
-        .unwrap()
-        .as_ref()
-        .is_some_and(|idle| idle.contains_key(&key)));
-    assert!(session(&SERVER, &key.0, &WorkerPermit::for_test())
-        .unwrap()
-        .is_none());
+    assert!(
+        !NOT_SERVING
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|idle| idle.contains_key(&key))
+    );
+    assert!(
+        session(&SERVER, &key.0, &WorkerPermit::for_test())
+            .unwrap()
+            .is_none()
+    );
     assert_eq!(PROBE_CALLS.load(Ordering::Relaxed), 2);
     NOT_SERVING.lock().unwrap().as_mut().unwrap().remove(&key);
 }
@@ -92,11 +96,13 @@ fn probe_capture_error_is_not_cached_as_a_cold_server() {
             .expect("overflow must reach the backend error owner");
         assert_eq!(error, "stdout exceeded capture limit of 3 bytes");
     }
-    assert!(!NOT_SERVING
-        .lock()
-        .unwrap()
-        .as_ref()
-        .is_some_and(|idle| idle.contains_key(&(root.to_owned(), SERVER.language_id))));
+    assert!(
+        !NOT_SERVING
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|idle| idle.contains_key(&(root.to_owned(), SERVER.language_id)))
+    );
 }
 
 #[test]
@@ -572,12 +578,14 @@ fn a_hover_reply_for_a_superseded_document_version_is_discarded() {
         restored_version, 3,
         "restoring bytes still advances the version"
     );
-    assert!(session
-        .opened
-        .lock()
-        .unwrap()
-        .get(&uri)
-        .is_some_and(|(version, _)| *version == restored_version));
+    assert!(
+        session
+            .opened
+            .lock()
+            .unwrap()
+            .get(&uri)
+            .is_some_and(|(version, _)| *version == restored_version)
+    );
     assert_eq!(hover.join().unwrap(), None);
     assert_eq!(
         session.hover(&RUST, path, first, 4, &permit).as_deref(),

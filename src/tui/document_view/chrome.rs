@@ -1,14 +1,14 @@
 //! Window projection queries and shared header/modeline/title adapters.
 
-use super::position::line_at_or_above;
 use super::App;
+use super::position::line_at_or_above;
 use crate::render::{HeadingRow, RenderOutput};
 #[cfg(test)]
 use crate::tui::modeline;
 use crate::tui::outline_tree::TreeEntries;
 use crate::tui::{
-    faces, header_line, HeaderAnchor, HeaderLine, HeaderOutline, MajorMode, ModelineCache,
-    ModelineData, PositionData, WithHeader,
+    HeaderAnchor, HeaderLine, HeaderOutline, MajorMode, ModelineCache, ModelineData, PositionData,
+    WithHeader, faces, header_line,
 };
 use std::path::Path;
 #[cfg(test)]
@@ -96,9 +96,11 @@ impl App {
     /// offsets ascend.
     pub(in crate::tui) fn shown_heading(&self, offset: usize) -> Option<&HeadingRow> {
         let headings = &self.view.headings;
-        debug_assert!(headings
-            .windows(2)
-            .all(|pair| pair[0].offset < pair[1].offset));
+        debug_assert!(
+            headings
+                .windows(2)
+                .all(|pair| pair[0].offset < pair[1].offset)
+        );
         headings
             .get(headings.partition_point(|heading| heading.offset < offset))
             .filter(|heading| heading.offset == offset)

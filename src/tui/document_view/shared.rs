@@ -1,8 +1,8 @@
 //! Buffer-wide fold authority; projections retain only window-local snapshots.
 use super::*;
 use std::sync::{
-    atomic::{AtomicU64, Ordering},
     Mutex,
+    atomic::{AtomicU64, Ordering},
 };
 
 impl super::super::buffer::SharedFreshness for App {
@@ -246,7 +246,8 @@ impl App {
     /// Capture shared interpretation facts; constructing rows can run on a worker.
     pub(in crate::tui) fn capture_attached_view(
         &self,
-    ) -> impl FnOnce(usize, usize, Option<std::ops::Range<usize>>) -> App + Send + 'static {
+    ) -> impl FnOnce(usize, usize, Option<std::ops::Range<usize>>) -> App + Send + 'static + use<>
+    {
         let buffer = self.buffer.clone();
         let entries = self
             .entries

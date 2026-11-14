@@ -425,5 +425,8 @@ fn row_compare_harness() {
         }
     }
     let elapsed = start.elapsed().as_nanos();
-    println!("backend={} width={width} case={case} iterations={iterations} elapsed_ns={elapsed} checksum={checksum}", backend.name);
+    println!(
+        "backend={} width={width} case={case} iterations={iterations} elapsed_ns={elapsed} checksum={checksum}",
+        backend.name
+    );
 }

@@ -30,10 +30,15 @@ fn warm_openers_start_no_additional_workers() {
     listener.set_nonblocking(true).unwrap();
     fixture.executable("xdg-open", b"#!/bin/sh\nprintf '%s\\n' \"$1\" >> \"$PERE_OPENER_STUB_LOG\"\nexec \"$PERE_OPENER_TEST_EXE\" --exact worker::pool::tests::warm_openers_start_no_additional_workers\n");
     fixture.prepend_to_path();
-    std::env::set_var("PERE_OPENER_TEST_EXE", std::env::current_exe().unwrap());
-    std::env::set_var("PERE_OPENER_STUB_SOCKET", &socket);
     let log = fixture.path().join("opened.log");
-    std::env::set_var("PERE_OPENER_STUB_LOG", &log);
+    // SAFETY: this runs in the run_isolated child, which runs only this test,
+    // and no thread that reads the environment has started yet: the worker
+    // lane below is created after these writes.
+    unsafe {
+        std::env::set_var("PERE_OPENER_TEST_EXE", std::env::current_exe().unwrap());
+        std::env::set_var("PERE_OPENER_STUB_SOCKET", &socket);
+        std::env::set_var("PERE_OPENER_STUB_LOG", &log);
+    }
     let inherited = super::super::CpuMask::current().unwrap();
     preserve_startup_affinity(inherited.clone(), |_| {});
     let pool = lane(Lane::Normal);

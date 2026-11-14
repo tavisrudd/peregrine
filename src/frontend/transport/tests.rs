@@ -320,11 +320,13 @@ fn canonical_change_during_initial_producer_read_cannot_publish_stale_host() {
     );
     assert!(worker.wait_result().err().unwrap().contains("superseded"));
     let resources = connection.client.resources.lock().unwrap();
-    assert!(resources
-        .get(&("vfs://cards/launch".into(), None))
-        .unwrap()
-        .snapshot
-        .is_none());
+    assert!(
+        resources
+            .get(&("vfs://cards/launch".into(), None))
+            .unwrap()
+            .snapshot
+            .is_none()
+    );
 }
 
 #[test]
@@ -332,16 +334,20 @@ fn initial_envelope_metadata_uses_ordinary_read_validation() {
     let mut initial = launch_resource();
     initial["navigation"] = json!({"directory":"relative/path"});
     let (connection, _controller) = connection_with_initial(Some(initial));
-    assert!(read(connection.client.clone(), "vfs://cards/launch", None)
-        .wait_result()
-        .is_err());
-    assert!(connection
-        .client
-        .resources
-        .lock()
-        .unwrap()
-        .values()
-        .all(|slot| slot.snapshot.is_none()));
+    assert!(
+        read(connection.client.clone(), "vfs://cards/launch", None)
+            .wait_result()
+            .is_err()
+    );
+    assert!(
+        connection
+            .client
+            .resources
+            .lock()
+            .unwrap()
+            .values()
+            .all(|slot| slot.snapshot.is_none())
+    );
 }
 
 #[test]
@@ -370,13 +376,15 @@ fn read_reply_rejects_text_above_snapshot_ceiling() {
     );
     let error = read_result.err().expect("oversized text was accepted");
     assert!(error.contains("snapshot limit"), "{error}");
-    assert!(connection
-        .client
-        .resources
-        .lock()
-        .unwrap()
-        .values()
-        .all(|slot| slot.snapshot.is_none()));
+    assert!(
+        connection
+            .client
+            .resources
+            .lock()
+            .unwrap()
+            .values()
+            .all(|slot| slot.snapshot.is_none())
+    );
 }
 
 #[test]
@@ -439,11 +447,13 @@ fn snapshot_ceiling_is_inclusive_and_cache_overflow_releases_old_text() {
         retained_snapshot_bytes(resources.values().filter_map(|slot| slot.snapshot.as_ref())),
         MAX_CACHED_BYTES
     );
-    assert!(resources
-        .get(&("vfs://cards/old".to_owned(), None))
-        .unwrap()
-        .snapshot
-        .is_none());
+    assert!(
+        resources
+            .get(&("vfs://cards/old".to_owned(), None))
+            .unwrap()
+            .snapshot
+            .is_none()
+    );
     assert!(Arc::ptr_eq(
         resources
             .get(&("vfs://cards/ceiling".to_owned(), None))
@@ -496,11 +506,13 @@ fn uncached_packet_keeps_its_original_and_change_tracking_under_the_budget() {
     );
     {
         let mut resources = connection.client.resources.lock().unwrap();
-        assert!(resources
-            .get(&("vfs://cards/packet".to_owned(), None))
-            .unwrap()
-            .snapshot
-            .is_none());
+        assert!(
+            resources
+                .get(&("vfs://cards/packet".to_owned(), None))
+                .unwrap()
+                .snapshot
+                .is_none()
+        );
         assert_eq!(
             retained_snapshot_bytes(resources.values().filter_map(|slot| slot.snapshot.as_ref())),
             MAX_CACHED_BYTES / 2 + 1
@@ -692,13 +704,15 @@ fn notification_supersedes_inflight_read_without_mutating_pinned_snapshot() {
         json!({"uri":"vfs://cards/a.org","revision":"old","text":"Old\n"}),
     );
     assert!(old.wait_result().err().unwrap().contains("superseded"));
-    assert!(connection
-        .client
-        .resources
-        .lock()
-        .unwrap()
-        .values()
-        .all(|slot| slot.snapshot.is_none()));
+    assert!(
+        connection
+            .client
+            .resources
+            .lock()
+            .unwrap()
+            .values()
+            .all(|slot| slot.snapshot.is_none())
+    );
 }
 
 #[test]
@@ -797,16 +811,20 @@ fn operation_deadline_bounds_service_requests_and_initialization() {
         assert_eq!(permit.deadline(), None);
         let mut operation = Operation::new(permit);
         operation.deadline = Instant::now();
-        assert!(client
-            .provider(&operation, "vfs://cards/a.org", false)
-            .unwrap_err()
-            .to_string()
-            .contains("timed out"));
-        assert!(client
-            .request_operation(&operation, "fs.read", Value::Null)
-            .unwrap_err()
-            .to_string()
-            .contains("timed out"));
+        assert!(
+            client
+                .provider(&operation, "vfs://cards/a.org", false)
+                .unwrap_err()
+                .to_string()
+                .contains("timed out")
+        );
+        assert!(
+            client
+                .request_operation(&operation, "fs.read", Value::Null)
+                .unwrap_err()
+                .to_string()
+                .contains("timed out")
+        );
         assert!(client.pending.lock().unwrap().is_empty());
         Ok(())
     });

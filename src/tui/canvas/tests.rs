@@ -96,16 +96,20 @@ fn scoped_attribute_suppression_covers_writes_patches_and_copy_without_allocatin
                 },
             );
             for row in 0..3 {
-                assert!(canvas
-                    .row(row)
-                    .iter()
-                    .all(|cell| cell.attrs & Face::UNDERLINE == 0));
+                assert!(
+                    canvas
+                        .row(row)
+                        .iter()
+                        .all(|cell| cell.attrs & Face::UNDERLINE == 0)
+                );
             }
             canvas.copy_from(&source);
-            assert!(canvas
-                .row(0)
-                .iter()
-                .all(|cell| cell.attrs & Face::UNDERLINE == 0));
+            assert!(
+                canvas
+                    .row(0)
+                    .iter()
+                    .all(|cell| cell.attrs & Face::UNDERLINE == 0)
+            );
             assert_ne!(canvas.row(0)[0].attrs & Face::BOLD, 0);
             Err::<(), ()>(())
         })
@@ -865,17 +869,21 @@ fn region_tabs_styles_and_cluster_row_clearing() {
         assert_eq!(region.char_columns(0, 1), Some((3, 4)));
         assert_eq!(region.char_columns(1, 2), Some((4, 7)));
         assert_eq!(region.char_columns(2, 3), Some((7, 8)));
-        assert!(region.row(0)[4..7]
-            .iter()
-            .all(|cell| cell.glyph == u32::from(b' ')));
+        assert!(
+            region.row(0)[4..7]
+                .iter()
+                .all(|cell| cell.glyph == u32::from(b' '))
+        );
         region.clear_row(0);
         assert_eq!(region.text_mapped(0, 3, "a\tb", 3), 6);
         assert_eq!(region.plain(), "a\t");
         assert_eq!(region.char_columns(1, 2), Some((4, 6)));
         assert_eq!(region.char_columns(2, 3), None);
-        assert!(region.row(0)[4..6]
-            .iter()
-            .all(|cell| cell.glyph == u32::from(b' ')));
+        assert!(
+            region.row(0)[4..6]
+                .iter()
+                .all(|cell| cell.glyph == u32::from(b' '))
+        );
         region.clear_row(0);
         assert_eq!(
             region.text_styled(

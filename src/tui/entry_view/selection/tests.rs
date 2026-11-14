@@ -164,11 +164,13 @@ fn independent_provider_reviews_hidden_stale_members() {
     window.selection_command(Command::PickerReviewSelection, Some(&mut session));
     settle(&mut window, &mut session);
     assert_eq!(window.projection.rows.len(), 3);
-    assert!(window
-        .projection
-        .rows
-        .iter()
-        .all(|row| row.gutter.marker == Some('!')));
+    assert!(
+        window
+            .projection
+            .rows
+            .iter()
+            .all(|row| row.gutter.marker == Some('!'))
+    );
     window.selection_command(Command::PickerToggleSelection, Some(&mut session));
     settle(&mut window, &mut session);
     assert_eq!(session.members().len(), 2);
@@ -257,14 +259,18 @@ fn indicator_preparation_allocations_follow_visible_rows() {
             "{count} rows used {allocations} allocations"
         );
         assert_eq!(prepared.collection_status, collection_status(count, count));
-        assert!(prepared
-            .projection
-            .rows
-            .iter()
-            .zip(original)
-            .all(|(row, (text, highlights))| {
-                row.text == text && row.highlights == highlights && row.gutter.background.is_some()
-            }));
+        assert!(
+            prepared
+                .projection
+                .rows
+                .iter()
+                .zip(original)
+                .all(|(row, (text, highlights))| {
+                    row.text == text
+                        && row.highlights == highlights
+                        && row.gutter.background.is_some()
+                })
+        );
     }
 }
 #[test]
@@ -325,9 +331,11 @@ fn warm_selection_poll_and_indicator_draw_allocate_nothing() {
         assert_eq!(canvas.glyph(marker, &mut scratch), Some("›"));
         assert_eq!(marker.fg, selected_style.fg);
         assert_eq!(marker.bg, indicator_bg);
-        assert!(canvas
-            .row_text(layout.rects.modeline.y)
-            .contains("3 selected"));
+        assert!(
+            canvas
+                .row_text(layout.rects.modeline.y)
+                .contains("3 selected")
+        );
     }
 }
 

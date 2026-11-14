@@ -1,7 +1,7 @@
 //! Wheels, candidates and tree double-click.
 
 use crate::tui::motion::PointMotion;
-use crate::tui::{first_visible_match, App, Canvas, HEADER_ROWS};
+use crate::tui::{App, Canvas, HEADER_ROWS, first_visible_match};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::path::Path;
 

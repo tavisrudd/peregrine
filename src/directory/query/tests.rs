@@ -285,8 +285,10 @@ fn empty_file_query_has_constant_cold_allocation_count() {
                     .prepare_query_view(&query, ContentScope::Line, false, &permit)
                     .unwrap()
             });
-            assert!(allocations <= 2,
-                "empty predicates allocate only the two fact arrays, not per-entry labels or spans: {entries} entries allocated {allocations}");
+            assert!(
+                allocations <= 2,
+                "empty predicates allocate only the two fact arrays, not per-entry labels or spans: {entries} entries allocated {allocations}"
+            );
             assert_eq!(prepared.matches.iter().count(), entries);
             assert!(prepared.spans.is_empty() && prepared.offsets.is_empty());
         }
@@ -788,10 +790,12 @@ fn empty_and_whitespace_file_queries_preserve_content_eligibility_and_ranges() {
                 "same-line matches retain one excerpt"
             );
             assert_eq!(plain.content[0].extract_highlights, [(0, 6), (7, 13)]);
-            assert!(plain
-                .content
-                .iter()
-                .all(|hit| !hit.extract_highlights.is_empty()));
+            assert!(
+                plain
+                    .content
+                    .iter()
+                    .all(|hit| !hit.extract_highlights.is_empty())
+            );
         } else {
             assert_eq!(plain.matches.iter().count(), facts.len() - 1);
         }
@@ -962,10 +966,12 @@ fn lookup_spelling_preserves_aliases_and_parent_components() {
     let path = PathBuf::from("/base/link/../file.rs");
     let candidate = candidate_for(path.clone(), None, "file.rs".to_owned());
     assert_eq!(candidate.target, Target::File(path.clone()));
-    assert!(candidate
-        .id
-        .key
-        .starts_with(path.as_os_str().as_encoded_bytes()));
+    assert!(
+        candidate
+            .id
+            .key
+            .starts_with(path.as_os_str().as_encoded_bytes())
+    );
     let collapsed = candidate_for(PathBuf::from("/base/file.rs"), None, "file.rs".to_owned());
     assert_ne!(candidate.id, collapsed.id);
     let alias = candidate_for(PathBuf::from("/base/alias.rs"), None, "file.rs".to_owned());

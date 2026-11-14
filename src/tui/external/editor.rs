@@ -1,5 +1,5 @@
 //! Startup-owned editor provider policy and worker-only request preparation.
-use super::{editor_launch, EditorLaunch};
+use super::{EditorLaunch, editor_launch};
 use crate::worker::{WorkerJob, WorkerPermit};
 use std::{
     path::{Path, PathBuf},
@@ -345,7 +345,7 @@ impl Controller {
                     return Ok(Some(Update {
                         result: Err(error),
                         resumed: false,
-                    }))
+                    }));
                 }
                 Ok(prepared) => {
                     let _context = self.context.map(crate::event_trace::context_guard);

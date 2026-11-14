@@ -1,8 +1,8 @@
 //! One named inspection behavior over immutable producer action facts.
 use super::{
+    App,
     navigation::{Buffer, DocumentBuffer},
     preview::{Landing, PreparationIdentity, Request, Target, TargetPreparation},
-    App,
 };
 use crate::{
     document::actions::{ActionId, ActionProvider},

@@ -332,10 +332,12 @@ fn query_prompt_keeps_fitting_text_and_tracks_cursor_positions() {
         draw_one_row(&mut canvas, "Long label:", "query", 5, width);
         assert!(super::super::visible_width(&canvas.row_text(0)) <= width);
         if width > 0 {
-            assert!(canvas
-                .row(0)
-                .iter()
-                .any(|cell| cell.bg != super::super::canvas::DEFAULT_COLOR));
+            assert!(
+                canvas
+                    .row(0)
+                    .iter()
+                    .any(|cell| cell.bg != super::super::canvas::DEFAULT_COLOR)
+            );
         }
     }
 }
@@ -353,9 +355,11 @@ fn draw_one_row(canvas: &mut Canvas, label: &str, query: &str, cursor: usize, wi
 }
 
 fn assert_cursor_cells(canvas: &Canvas, from: usize, to: usize) {
-    assert!(canvas.row(0)[from..to]
-        .iter()
-        .all(|cell| cell.bg != super::super::canvas::DEFAULT_COLOR));
+    assert!(
+        canvas.row(0)[from..to]
+            .iter()
+            .all(|cell| cell.bg != super::super::canvas::DEFAULT_COLOR)
+    );
 }
 
 #[test]

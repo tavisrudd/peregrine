@@ -1,5 +1,5 @@
 use super::super::{
-    classified_line_spans, next_bracket_link, visible_source, InlineSpan, InlineWorkspace,
+    InlineSpan, InlineWorkspace, classified_line_spans, next_bracket_link, visible_source,
 };
 use crate::folds::Folds;
 use orgize::SyntaxKind;
@@ -42,9 +42,11 @@ fn reference_work(line: &str, kind: &str) -> usize {
             line.matches("https://open.test").count() * 2
         );
     }
-    assert!(spans
-        .windows(2)
-        .all(|pair| (pair[0].0, usize::MAX - pair[0].1) <= (pair[1].0, usize::MAX - pair[1].1)));
+    assert!(
+        spans
+            .windows(2)
+            .all(|pair| (pair[0].0, usize::MAX - pair[0].1) <= (pair[1].0, usize::MAX - pair[1].1))
+    );
     workspace.work.visits
 }
 

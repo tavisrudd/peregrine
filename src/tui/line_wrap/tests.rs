@@ -31,7 +31,7 @@ fn commands_are_named_and_follow_the_mode_projection_capability() {
 #[test]
 fn commands_share_the_buffer_override_and_preserve_it_through_reload() {
     use crate::mode::FUNDAMENTAL_MODE;
-    use crate::tui::{navigation::Visit, App, FileLink, SourceView};
+    use crate::tui::{App, FileLink, SourceView, navigation::Visit};
     let scratch = crate::test_fixtures::FixtureDir::new(&[(
         "wide.txt",
         b"alpha beta gamma delta epsilon zeta eta theta iota kappa\n",
@@ -74,21 +74,24 @@ fn commands_share_the_buffer_override_and_preserve_it_through_reload() {
     assert!(nav.finish_reload(*pending.reload.unwrap(), opened));
     let restored = nav.source_view.as_ref().unwrap();
     assert_eq!(restored.buffer.line_wrap.local(), Some(Style::Indented));
-    assert!(restored
-        .buffer
-        .line_wrap
-        .shares_storage(&peer.buffer.line_wrap));
+    assert!(
+        restored
+            .buffer
+            .line_wrap
+            .shares_storage(&peer.buffer.line_wrap)
+    );
     assert_eq!(restored.mark().column, mark.column);
     dispatch(&mut nav, Command::LineWrapReset);
     assert_eq!(peer.buffer.line_wrap.local(), None);
     assert!(!peer.buffer.line_wrap.effective());
-    assert!(!nav
-        .source_view
-        .as_ref()
-        .unwrap()
-        .buffer
-        .line_wrap
-        .effective());
+    assert!(
+        !nav.source_view
+            .as_ref()
+            .unwrap()
+            .buffer
+            .line_wrap
+            .effective()
+    );
 }
 
 #[test]

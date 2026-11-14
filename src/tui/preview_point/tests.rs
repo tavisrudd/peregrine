@@ -93,31 +93,35 @@ fn stale_projection_and_blank_rows_are_rejected_without_motion() {
     let committed = witness(&nav);
     let before = nav.app.preview_location(&key);
     let mut projection = PointProjection::default();
-    assert!(projection
-        .click(
-            &mut nav.app,
-            &key,
-            &committed,
-            layout,
-            committed.body.y + committed.body.height - 1,
-            committed.body.x
-        )
-        .unwrap()
-        .is_none());
+    assert!(
+        projection
+            .click(
+                &mut nav.app,
+                &key,
+                &committed,
+                layout,
+                committed.body.y + committed.body.height - 1,
+                committed.body.x
+            )
+            .unwrap()
+            .is_none()
+    );
     assert_eq!(nav.app.preview_location(&key), before);
     let mut stale = committed.clone();
     stale.top += 1;
-    assert!(projection
-        .click(
-            &mut nav.app,
-            &key,
-            &stale,
-            layout,
-            committed.body.y + 1,
-            committed.body.x
-        )
-        .unwrap()
-        .is_none());
+    assert!(
+        projection
+            .click(
+                &mut nav.app,
+                &key,
+                &stale,
+                layout,
+                committed.body.y + 1,
+                committed.body.x
+            )
+            .unwrap()
+            .is_none()
+    );
     assert_eq!(nav.app.preview_location(&key), before);
 }
 
@@ -230,17 +234,19 @@ fn included_resource_click_is_rejected_before_point_mutation() {
     let key = (path.to_owned(), None);
     let before = nav.app.preview_location(&key);
     let mut projection = PointProjection::default();
-    assert!(projection
-        .click(
-            &mut nav.app,
-            &key,
-            &committed,
-            layout,
-            committed.body.y + 1,
-            committed.body.x
-        )
-        .unwrap()
-        .is_none());
+    assert!(
+        projection
+            .click(
+                &mut nav.app,
+                &key,
+                &committed,
+                layout,
+                committed.body.y + 1,
+                committed.body.x
+            )
+            .unwrap()
+            .is_none()
+    );
     assert_eq!(nav.app.preview_location(&key), before);
 }
 

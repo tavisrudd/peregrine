@@ -2,7 +2,7 @@ use super::super::entry_view::{EntryLaunch, EntryRootStart};
 use super::super::keymap::Command;
 use super::super::{App, ScreenSize};
 use super::*;
-use crate::test_fixtures::{fixture, FixtureDir};
+use crate::test_fixtures::{FixtureDir, fixture};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
 use std::time::{Duration, Instant};

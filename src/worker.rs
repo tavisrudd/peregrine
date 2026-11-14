@@ -3,13 +3,13 @@
 use std::{
     io::{self, Read, Write},
     marker::PhantomData,
-    panic::{catch_unwind, AssertUnwindSafe},
+    panic::{AssertUnwindSafe, catch_unwind},
     process::{Command, ExitStatus, Stdio},
     rc::Rc,
     sync::{
-        atomic::{fence, AtomicBool, AtomicU64, Ordering},
-        mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError},
         Arc, Mutex, PoisonError,
+        atomic::{AtomicBool, AtomicU64, Ordering, fence},
+        mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError},
     },
     thread,
     time::{Duration, Instant},
@@ -33,17 +33,17 @@ pub(crate) fn capture_pool_affinity(enabled: bool) -> std::io::Result<()> {
     affinity::capture_pool(enabled)
 }
 mod ui_channel;
-pub(crate) use ui_channel::{ui_channel, ui_sync_channel, UiReceiver, UiSender};
+pub(crate) use ui_channel::{UiReceiver, UiSender, ui_channel, ui_sync_channel};
 
 mod pool;
 #[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
 pub(crate) use pool::hop_access as hop_pool;
 mod terminal_session;
+use pool::Lane;
 #[cfg(all(test, feature = "ext"))]
 pub(crate) use pool::has_low_priority;
 #[cfg(feature = "ext")]
 pub(crate) use pool::lower_priority;
-use pool::Lane;
 pub(crate) use pool::{current_thread_name, prewarm};
 pub(crate) use terminal_session::{ReleasedTerminal, TerminalReclaim, TerminalSnapshot};
 
@@ -310,7 +310,7 @@ impl WorkerPermit {
         self.check()?;
         let mut scope = TraceCapture::capture().install(true, label);
         if let (Some(extension), Some(_)) = (extension, &scope.span) {
-            use crate::event_trace::{attribute, AttributeValue::Text};
+            use crate::event_trace::{AttributeValue::Text, attribute};
             attribute(TASK_NAMESPACE, Text(extension.namespace));
             attribute(TASK_CALL, Text(extension.call));
         }

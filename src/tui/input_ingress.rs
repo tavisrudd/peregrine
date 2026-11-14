@@ -1,5 +1,5 @@
 //! UI-owned lazy input decoding and bounded retention for filtered queries.
-use crossterm::event::{ingress as bridge, Event, InternalEvent};
+use crossterm::event::{Event, InternalEvent, ingress as bridge};
 use std::{
     cell::Cell,
     io,

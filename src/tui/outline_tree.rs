@@ -1,4 +1,7 @@
 //! One outline tree controller, over the entries a buffer exposes.
+#[cfg(test)]
+use super::Canvas;
+use super::Orderless;
 use super::canvas::{Patch, RowCanvas};
 use super::current_line::{CurrentLineFrame, CurrentLineOptions};
 use super::faces;
@@ -6,10 +9,7 @@ use super::motion::{
     MotionOptions, Move, Moved, OutlineLevels, OutlineMotion, PointMotion, RecenterCycle,
     WindowRows,
 };
-use super::search_ui::{match_patch_with, SearchSelection};
-#[cfg(test)]
-use super::Canvas;
-use super::Orderless;
+use super::search_ui::{SearchSelection, match_patch_with};
 use std::{
     borrow::Cow,
     ops::Range,
@@ -376,8 +376,8 @@ pub(super) fn write_preamble(label: &str, text: &mut String) {
     text.push_str("\x1b[0m");
 }
 
-use crate::target_selection::entries_started_by;
 pub(super) use crate::target_selection::OutlineExtents;
+use crate::target_selection::entries_started_by;
 
 /// In an uncontained gap, select the following entry. Within an enclosing
 /// parent, only a following child takes precedence over that parent.

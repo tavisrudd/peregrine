@@ -2,14 +2,14 @@
 
 use super::support::plain_rows;
 use crate::navigation_target::{InitialTarget, JumpTarget};
-use crate::tui::keymap::Command as ViewCommand;
 use crate::tui::App;
+use crate::tui::keymap::Command as ViewCommand;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
 
 #[test]
 fn release_and_modifier_events_are_dropped_before_dispatch() {
-    use crate::tui::{ignored_input, KeyEventKind, KeyResolution, Keymap};
+    use crate::tui::{KeyEventKind, KeyResolution, Keymap, ignored_input};
     use crossterm::event::{Event, ModifierKeyCode};
     let press = |code, modifiers| Event::Key(KeyEvent::new(code, modifiers));
     let release = |code, modifiers| {
@@ -131,29 +131,33 @@ fn zoom_widening_keys_leave_an_open_search_alone() {
 
     // `/t` searches the zoomed section; `t` is text, not the tree.
     nav.app.key(key('/'));
-    assert!(!widen_partial_zoom_command(
-        &mut nav,
-        &document,
-        Some(&target),
-        ViewCommand::ToggleTree,
-        80,
-        24
-    )
-    .unwrap());
+    assert!(
+        !widen_partial_zoom_command(
+            &mut nav,
+            &document,
+            Some(&target),
+            ViewCommand::ToggleTree,
+            80,
+            24
+        )
+        .unwrap()
+    );
     nav.app.key(key('t'));
     assert_eq!(nav.app.search().unwrap().query, "t");
     assert!(nav.partial_zoom);
 
     nav.app.cancel_search();
-    assert!(widen_partial_zoom_command(
-        &mut nav,
-        &document,
-        Some(&target),
-        ViewCommand::ToggleTree,
-        80,
-        24
-    )
-    .unwrap());
+    assert!(
+        widen_partial_zoom_command(
+            &mut nav,
+            &document,
+            Some(&target),
+            ViewCommand::ToggleTree,
+            80,
+            24
+        )
+        .unwrap()
+    );
     assert!(!nav.partial_zoom);
     assert!(nav.app.tree_only());
     assert!(nav.app.tree_cache.as_ref().unwrap().state.shown);
@@ -164,7 +168,7 @@ fn zoom_widening_keys_leave_an_open_search_alone() {
 /// widen it to the whole document.
 #[test]
 fn narrowing_toggle_widens_a_zoom_section() {
-    use crate::tui::{navigation::Navigation, run_narrowing, zoom_source_section, ScreenSize};
+    use crate::tui::{ScreenSize, navigation::Navigation, run_narrowing, zoom_source_section};
     let path = Path::new("t.org");
     let raw = "* Top\ntop text\n** Sub A\nsub text\n* Other\nother text\n";
     let document = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, raw, path);

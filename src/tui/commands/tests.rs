@@ -1,10 +1,10 @@
 //! The executor's route, fall-through and loop effects, through the same
 //! `execute` call the event loop makes.
 
-use super::{execute, Executed, Executor, Invocation};
+use super::{Executed, Executor, Invocation, execute};
 #[cfg(feature = "ext")]
 use crate::tui::buffer::{BufferMarks, CommandEffects, SharedFreshness};
-use crate::tui::frame_state::{rust_session, session, show, Fixture, SessionRuntime, Turn};
+use crate::tui::frame_state::{Fixture, SessionRuntime, Turn, rust_session, session, show};
 use crate::tui::keymap::Command;
 use crate::tui::navigation::PendingVisit;
 use crate::tui::tests::support::TestOutput;
@@ -501,7 +501,7 @@ fn an_open_mark_picker_keeps_pop_mark() {
 // The loop's gate refuses, before admission, what the menu does not offer.
 #[test]
 fn the_hosted_menu_runs_before_the_route() {
-    use crate::tui::overlay::{hosted_refuses, Overlay};
+    use crate::tui::overlay::{Overlay, hosted_refuses};
     let fixture = Fixture::new("executor-hosted");
     let mut runtime = session(&fixture, 100);
     let mut locals = Locals::new(&runtime);
@@ -572,7 +572,7 @@ fn assert_command_refusal(
 
 #[test]
 fn registered_commands_share_native_routing_and_capability_refusal() {
-    use crate::tui::keymap::registry::{native_runs, spec, Requirement};
+    use crate::tui::keymap::registry::{Requirement, native_runs, spec};
     for source in [false, true] {
         let fixture = Fixture::new("registered-execution");
         let mut runtime = if source {
@@ -618,7 +618,7 @@ fn registered_commands_share_native_routing_and_capability_refusal() {
 #[test]
 #[cfg(not(feature = "ext"))]
 fn guest_records_remain_explicitly_unsupported() {
-    use crate::tui::keymap::registry::{native_runs, spec, CommandBody, GuestExport};
+    use crate::tui::keymap::registry::{CommandBody, GuestExport, native_runs, spec};
     let fixture = Fixture::new("guest-record");
     let mut runtime = session(&fixture, 100);
     let mut guest = spec("guest");
@@ -639,14 +639,16 @@ fn guest_records_remain_explicitly_unsupported() {
         &runtime,
         crate::tui::interaction_diagnostics::CommandRefusal::UnsupportedGuestBody,
     );
-    assert!(echo(&runtime)
-        .unwrap()
-        .contains("Guest command unavailable"));
+    assert!(
+        echo(&runtime)
+            .unwrap()
+            .contains("Guest command unavailable")
+    );
 }
 
 #[test]
 fn registered_execution_has_no_warm_allocations() {
-    use crate::tui::keymap::registry::{spec, CommandBody};
+    use crate::tui::keymap::registry::{CommandBody, spec};
     fn no_op(_: &mut SessionRuntime, _: Command) -> Executed {
         Ok(Some(Turn::Continue))
     }
@@ -681,7 +683,7 @@ fn registered_execution_has_no_warm_allocations() {
 
 #[cfg(feature = "ext")]
 fn guest_command(runtime: &mut SessionRuntime, name: &'static str) -> Command {
-    use crate::tui::keymap::registry::{spec, CommandBody, GuestExport};
+    use crate::tui::keymap::registry::{CommandBody, GuestExport, spec};
     let mut command = spec(name);
     command.body = CommandBody::GuestExport(GuestExport {
         component: 0,

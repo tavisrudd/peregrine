@@ -126,9 +126,11 @@ pub(super) fn assert_cancelled_when(
         .unwrap();
     drop(job);
     release_tx.send(()).unwrap();
-    assert!(result_rx
-        .recv_timeout(std::time::Duration::from_secs(3))
-        .unwrap());
+    assert!(
+        result_rx
+            .recv_timeout(std::time::Duration::from_secs(3))
+            .unwrap()
+    );
 }
 
 #[test]
@@ -472,11 +474,13 @@ fn branches_share_rows_and_immediate_omissions_fit_budget() {
         assert!(shown >= 1);
         assert_eq!(shown + omitted, 10);
     }
-    assert!(summary
-        .rows
-        .iter()
-        .filter(|row| matches!(row.kind, RowKind::Unlisted(_)))
-        .all(|row| row.entry.is_none()));
+    assert!(
+        summary
+            .rows
+            .iter()
+            .filter(|row| matches!(row.kind, RowKind::Unlisted(_)))
+            .all(|row| row.entry.is_none())
+    );
 }
 
 #[test]
@@ -567,12 +571,14 @@ fn folded_directories_carry_an_inline_marker_instead_of_an_omission_row() {
     let row = &summary.rows[1];
     let plain = pere_text::strip_ansi(&row.text);
     assert!(plain.ends_with("alpha/ …"), "{plain:?}");
-    assert!(row.highlights.iter().any(|(start, end)| plain
-        .chars()
-        .skip(*start)
-        .take(end - start)
-        .collect::<String>()
-        == "alp"));
+    assert!(row.highlights.iter().any(|(start, end)| {
+        plain
+            .chars()
+            .skip(*start)
+            .take(end - start)
+            .collect::<String>()
+            == "alp"
+    }));
 }
 
 /// The text a highlight span covers in a row's ANSI-stripped text.
@@ -640,10 +646,12 @@ fn single_match_directories_compact_onto_one_row_within_the_budget() {
         );
         assert_eq!(highlighted(row), ["org"], "{plain:?}");
     }
-    assert!(summary
-        .rows
-        .iter()
-        .any(|row| row.kind == RowKind::Unlisted(292)));
+    assert!(
+        summary
+            .rows
+            .iter()
+            .any(|row| row.kind == RowKind::Unlisted(292))
+    );
     // A previously selected card file keeps its compacted row.
     assert!(summary.rows.iter().any(|row| row.entry == summary.selected));
     let last = tree.0.join("notes/C300/index.org");
@@ -658,14 +666,18 @@ fn single_match_directories_compact_onto_one_row_within_the_budget() {
     // The unfiltered overview, where every entry matches, keeps each
     // directory on its own row.
     let overview = facts.summary("", 12, None, &permit).unwrap();
-    assert!(overview
-        .rows
-        .iter()
-        .all(|row| !pere_text::strip_ansi(&row.text).contains("/index.org")));
-    assert!(overview
-        .rows
-        .iter()
-        .any(|row| pere_text::strip_ansi(&row.text).ends_with("C1/ …")));
+    assert!(
+        overview
+            .rows
+            .iter()
+            .all(|row| !pere_text::strip_ansi(&row.text).contains("/index.org"))
+    );
+    assert!(
+        overview
+            .rows
+            .iter()
+            .any(|row| pere_text::strip_ansi(&row.text).ends_with("C1/ …"))
+    );
 }
 
 /// The plain text of each row.
@@ -1270,22 +1282,22 @@ fn orderless_reveals_unlisted_descendant_and_projects_ancestor_highlights() {
             .iter()
             .find(|row| row.text.contains(expected))
             .unwrap();
-        assert!(row
-            .highlights
-            .iter()
-            .any(|(start, end)| pere_text::strip_ansi(&row.text)
+        assert!(row.highlights.iter().any(|(start, end)| {
+            pere_text::strip_ansi(&row.text)
                 .chars()
                 .skip(*start)
                 .take(end - start)
                 .collect::<String>()
-                == expected));
+                == expected
+        }));
     }
     // alpha and deep hold only the match: one compacted row, since the
     // four-row tree overflows three.
-    assert!(first.rows.iter().any(|row| pere_text::strip_ansi(&row.text)
-        .ends_with(" alpha/deep/needle.rs")
-        && row.kind == RowKind::Match
-        && row.entry == Some(needle)));
+    assert!(first.rows.iter().any(|row| {
+        pere_text::strip_ansi(&row.text).ends_with(" alpha/deep/needle.rs")
+            && row.kind == RowKind::Match
+            && row.entry == Some(needle)
+    }));
 }
 
 #[test]
@@ -1316,10 +1328,12 @@ fn orderless_negation_and_affixes_keep_existing_matching_semantics() {
         facts.path(summary.selected.unwrap()),
         tree.0.join("alpha/needle.rs")
     );
-    assert!(!summary
-        .rows
-        .iter()
-        .any(|row| row.text.contains("test-needle")));
+    assert!(
+        !summary
+            .rows
+            .iter()
+            .any(|row| row.text.contains("test-needle"))
+    );
 }
 
 #[test]
@@ -1429,14 +1443,18 @@ fn limits_report_partial_and_protected_selection_can_overflow() {
     let summary = facts
         .summary("", 5, None, &WorkerPermit::for_test())
         .unwrap();
-    assert!(summary
-        .rows
-        .iter()
-        .any(|row| row.kind == RowKind::Unexplored));
-    assert!(summary
-        .rows
-        .iter()
-        .any(|row| row.kind == RowKind::Unlisted(2)));
+    assert!(
+        summary
+            .rows
+            .iter()
+            .any(|row| row.kind == RowKind::Unexplored)
+    );
+    assert!(
+        summary
+            .rows
+            .iter()
+            .any(|row| row.kind == RowKind::Unlisted(2))
+    );
     assert!(!pere_text::strip_ansi(&summary.rows[1].text).ends_with("…"));
     let full = tree.facts();
     let target = tree.0.join("branch/file9.rs");
@@ -1587,19 +1605,27 @@ fn styled_tree_connectors_and_icons_preserve_unicode_match_offsets() {
         .iter()
         .map(|row| pere_text::strip_ansi(&row.text))
         .collect();
-    assert!(plain
-        .iter()
-        .any(|row| row.starts_with(" ├─ ") && row.ends_with("alpha/")));
-    assert!(plain
-        .iter()
-        .any(|row| row.starts_with(" │  └─ ") && row.ends_with("βneedle.rs")));
-    assert!(plain
-        .iter()
-        .any(|row| row.starts_with(" └─ ") && row.ends_with("zeta/")));
+    assert!(
+        plain
+            .iter()
+            .any(|row| row.starts_with(" ├─ ") && row.ends_with("alpha/"))
+    );
+    assert!(
+        plain
+            .iter()
+            .any(|row| row.starts_with(" │  └─ ") && row.ends_with("βneedle.rs"))
+    );
+    assert!(
+        plain
+            .iter()
+            .any(|row| row.starts_with(" └─ ") && row.ends_with("zeta/"))
+    );
     let icon = crate::mode::listing_icon(Path::new("βneedle.rs"), false);
-    assert!(plain
-        .iter()
-        .any(|row| row.contains(icon.glyph) && row.ends_with("βneedle.rs")));
+    assert!(
+        plain
+            .iter()
+            .any(|row| row.contains(icon.glyph) && row.ends_with("βneedle.rs"))
+    );
     let matched = facts
         .summary("βneedle", 30, None, &WorkerPermit::for_test())
         .unwrap();
@@ -1609,12 +1635,14 @@ fn styled_tree_connectors_and_icons_preserve_unicode_match_offsets() {
         .find(|row| row.text.contains("βneedle.rs"))
         .unwrap();
     let label = pere_text::strip_ansi(&row.text);
-    assert!(row.highlights.iter().any(|&(start, end)| label
-        .chars()
-        .skip(start)
-        .take(end - start)
-        .collect::<String>()
-        == "βneedle"));
+    assert!(row.highlights.iter().any(|&(start, end)| {
+        label
+            .chars()
+            .skip(start)
+            .take(end - start)
+            .collect::<String>()
+            == "βneedle"
+    }));
 }
 
 /// Each row's plain text, level and kind: everything a summary shows.
@@ -1732,16 +1760,21 @@ fn preview_source_respects_hidden_policy_and_marks_the_depth_boundary() {
         )
         .unwrap();
     assert!(!visible.rows.iter().any(|row| row.text.contains("too-deep")));
-    assert!(!visible
-        .rows
-        .iter()
-        .any(|row| row.text.contains(".hidden.org")));
+    assert!(
+        !visible
+            .rows
+            .iter()
+            .any(|row| row.text.contains(".hidden.org"))
+    );
     // The depth boundary folds the last scanned directory inline, on its own
     // selectable row, with no omission row.
-    assert!(visible
-        .rows
-        .iter()
-        .any(|row| pere_text::strip_ansi(&row.text).ends_with("three/ …") && row.target.is_some()));
+    assert!(
+        visible
+            .rows
+            .iter()
+            .any(|row| pere_text::strip_ansi(&row.text).ends_with("three/ …")
+                && row.target.is_some())
+    );
     assert!(visible.rows.iter().all(|row| row.target.is_some()));
     let snapshot = DirectorySource
         .load_preview(
@@ -1754,18 +1787,20 @@ fn preview_source_respects_hidden_policy_and_marks_the_depth_boundary() {
             &permit,
         )
         .unwrap();
-    assert!(snapshot
-        .prepare(
-            "",
-            30,
-            None,
-            Some(&crate::mode::Catalog::default()),
-            &permit
-        )
-        .unwrap()
-        .rows
-        .iter()
-        .any(|row| row.text.contains(".hidden.org")));
+    assert!(
+        snapshot
+            .prepare(
+                "",
+                30,
+                None,
+                Some(&crate::mode::Catalog::default()),
+                &permit
+            )
+            .unwrap()
+            .rows
+            .iter()
+            .any(|row| row.text.contains(".hidden.org"))
+    );
 }
 
 #[test]
@@ -1839,17 +1874,20 @@ fn trailing_slash_preserves_content_eligibility_and_highlight_coordinates() {
         assert_eq!(summary.matched, expected);
         for row in &summary.rows {
             let plain = pere_text::strip_ansi(&row.text);
-            assert!(row
-                .highlights
-                .iter()
-                .all(|&(start, end)| start <= end && end <= plain.chars().count()));
+            assert!(
+                row.highlights
+                    .iter()
+                    .all(|&(start, end)| start <= end && end <= plain.chars().count())
+            );
         }
         if text.ends_with("needle") {
-            assert!(summary
-                .rows
-                .iter()
-                .filter(|row| row.kind == RowKind::Match)
-                .all(|row| !facts.is_dir(row.entry.unwrap())));
+            assert!(
+                summary
+                    .rows
+                    .iter()
+                    .filter(|row| row.kind == RowKind::Match)
+                    .all(|row| !facts.is_dir(row.entry.unwrap()))
+            );
         }
     }
 }
@@ -1900,10 +1938,12 @@ fn content_eligibility_uses_one_line_and_retains_existing_tree_context() {
     assert!(pere_text::strip_ansi(&matched[0].text).contains("2 foo Bar"));
     // The result fits, so its directory keeps a row of its own.
     assert!(pere_text::strip_ansi(&matched[0].text).contains(" good.rs"));
-    assert!(summary
-        .rows
-        .iter()
-        .any(|row| pere_text::strip_ansi(&row.text).ends_with(" src/")));
+    assert!(
+        summary
+            .rows
+            .iter()
+            .any(|row| pere_text::strip_ansi(&row.text).ends_with(" src/"))
+    );
     let hit = prepared.content(matched[0].entry.unwrap()).unwrap();
     assert_eq!((hit.byte, hit.line), (6, 2));
     assert_eq!(prepared.content_scope(), Some(ContentScope::Line));
@@ -2021,12 +2061,14 @@ fn content_excerpts_align_with_a_responsive_gap_and_unicode_match_offsets() {
             let at = plain.find("1 ").unwrap();
             starts.push(UnicodeWidthStr::width(&plain[..at]));
             assert!(starts.last().unwrap() < &columns);
-            assert!(row.highlights.iter().any(|&(start, end)| plain
-                .chars()
-                .skip(start)
-                .take(end - start)
-                .collect::<String>()
-                == "needle"));
+            assert!(row.highlights.iter().any(|&(start, end)| {
+                plain
+                    .chars()
+                    .skip(start)
+                    .take(end - start)
+                    .collect::<String>()
+                    == "needle"
+            }));
         }
         assert!(starts.windows(2).all(|pair| pair[0] == pair[1]));
     }
@@ -2392,31 +2434,39 @@ fn retained_preview_uses_completed_snapshot_and_pending_subtrees_fall_back() {
         .unwrap()
         .unwrap();
     let fresh = Facts::scan_preview(&root, Policy::default(), 20, &permit).unwrap();
-    assert!(shown_rows(&reused.summary("", 20, None, &permit).unwrap())
-        .iter()
-        .any(|row| row.0.contains("old.org")));
-    assert!(!shown_rows(&reused.summary("", 20, None, &permit).unwrap())
-        .iter()
-        .any(|row| row.0.contains("new.org")));
-    assert!(shown_rows(&fresh.summary("", 20, None, &permit).unwrap())
-        .iter()
-        .any(|row| row.0.contains("new.org")));
+    assert!(
+        shown_rows(&reused.summary("", 20, None, &permit).unwrap())
+            .iter()
+            .any(|row| row.0.contains("old.org"))
+    );
+    assert!(
+        !shown_rows(&reused.summary("", 20, None, &permit).unwrap())
+            .iter()
+            .any(|row| row.0.contains("new.org"))
+    );
+    assert!(
+        shown_rows(&fresh.summary("", 20, None, &permit).unwrap())
+            .iter()
+            .any(|row| row.0.contains("new.org"))
+    );
     let mut incomplete = retained;
     let child = incomplete
         .find_path(&root, |_| true, &permit)
         .unwrap()
         .unwrap();
     incomplete.nodes[child].state = Children::Pending;
-    assert!(incomplete
-        .retained_preview(&root, 20, &permit)
-        .unwrap()
-        .is_none());
+    assert!(
+        incomplete
+            .retained_preview(&root, 20, &permit)
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[test]
 fn listing_icons_and_excerpt_syntax_select_through_the_session_catalog() {
     use crate::search_pattern::syntax::DirectoryQuery;
-    use crate::tui::keymap::registry::{registered_catalog, DerivedMode};
+    use crate::tui::keymap::registry::{DerivedMode, registered_catalog};
     let tree = Tree::new();
     tree.file("a.derived");
     tree.file("named.txt");

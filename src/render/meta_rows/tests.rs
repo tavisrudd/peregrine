@@ -1,6 +1,6 @@
 use super::super::{
-    provenance::Kind, render_reference_with_policy, Decorations, Drawn, ParagraphLayout,
-    RenderInput, RenderOutput, RendererImpl,
+    Decorations, Drawn, ParagraphLayout, RenderInput, RenderOutput, RendererImpl, provenance::Kind,
+    render_reference_with_policy,
 };
 use super::MetaRows;
 use crate::folds::Folds;

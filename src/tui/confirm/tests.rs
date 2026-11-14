@@ -50,12 +50,14 @@ fn infeasible_box_keeps_wrap_cache_and_feasible_box_uses_full_frame() {
     assert_eq!(normal.outer, 76);
     let old_width = confirmation.wrapped_width;
     let old_rows = confirmation.wrapped.clone();
-    assert!(confirmation
-        .layout(ScreenSize {
-            width: 5,
-            height: 4
-        })
-        .is_none());
+    assert!(
+        confirmation
+            .layout(ScreenSize {
+                width: 5,
+                height: 4
+            })
+            .is_none()
+    );
     assert_eq!(
         (confirmation.wrapped_width, &confirmation.wrapped),
         (old_width, &old_rows)
@@ -207,14 +209,18 @@ fn the_countdown_steps_each_second_and_answers_no_at_the_deadline() {
     assert_eq!(confirmation.due(), start + second);
     assert_eq!(confirmation.tick(start + second / 2), Tick::Unchanged);
     assert_eq!(confirmation.tick(start + second), Tick::Changed);
-    assert!(drawn(&mut confirmation, 100, 30)
-        .iter()
-        .any(|row| row.contains("Cancels in 4 s")));
+    assert!(
+        drawn(&mut confirmation, 100, 30)
+            .iter()
+            .any(|row| row.contains("Cancels in 4 s"))
+    );
     assert_eq!(confirmation.due(), start + 2 * second);
     assert_eq!(confirmation.tick(start + 4 * second), Tick::Changed);
-    assert!(drawn(&mut confirmation, 100, 30)
-        .iter()
-        .any(|row| row.contains("Cancels in 1 s")));
+    assert!(
+        drawn(&mut confirmation, 100, 30)
+            .iter()
+            .any(|row| row.contains("Cancels in 1 s"))
+    );
     assert_eq!(confirmation.due(), start + TIMEOUT);
     assert_eq!(
         confirmation.tick(start + TIMEOUT - Duration::from_millis(1)),

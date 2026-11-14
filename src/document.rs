@@ -152,7 +152,10 @@ impl<'a> LiteralView<'a> {
 
     /// The spans wholly inside the viewed text's `range`, sorted, by
     /// offsets in the viewed text.
-    pub(crate) fn within(&self, range: Range<usize>) -> impl Iterator<Item = LiteralSpan> + 'a {
+    pub(crate) fn within(
+        &self,
+        range: Range<usize>,
+    ) -> impl Iterator<Item = LiteralSpan> + 'a + use<'a> {
         let (start, end) = (self.base + range.start, self.base + range.end);
         let first = self.spans.partition_point(|span| span.start < start);
         let last = first + self.spans[first..].partition_point(|span| span.end <= end);
@@ -168,7 +171,7 @@ impl<'a> LiteralView<'a> {
     pub(crate) fn intersecting(
         &self,
         range: Range<usize>,
-    ) -> impl Iterator<Item = LiteralSpan> + 'a {
+    ) -> impl Iterator<Item = LiteralSpan> + 'a + use<'a> {
         let (start, end) = (self.base + range.start, self.base + range.end);
         let first = self.spans.partition_point(|span| span.end <= start);
         let last = if start >= end {
@@ -185,7 +188,7 @@ impl<'a> LiteralView<'a> {
     }
 
     /// Each span, sorted, by offsets in the viewed text.
-    pub(crate) fn iter(&self) -> impl Iterator<Item = LiteralSpan> + 'a {
+    pub(crate) fn iter(&self) -> impl Iterator<Item = LiteralSpan> + 'a + use<'a> {
         let base = self.base;
         self.spans.iter().map(move |span| LiteralSpan {
             start: span.start - base,

@@ -13,7 +13,7 @@ use super::quit_wait::PendingSave;
 use super::text_prompt::{Purpose, TextPrompt};
 use super::*;
 use crate::navigation_target::{InitialTarget, JumpTarget};
-use crate::org_scan::{SurveyFacts, SURVEY_ARROW};
+use crate::org_scan::{SURVEY_ARROW, SurveyFacts};
 use crate::resource::ResourceData;
 
 /// An answer to one question.
@@ -299,8 +299,8 @@ impl WritePending {
     fn spawn(
         landing: Landing,
         work: impl FnOnce(&WorkerPermit) -> (Result<(), String>, Option<crate::resource::FileStamp>)
-            + Send
-            + 'static,
+        + Send
+        + 'static,
     ) -> Self {
         let (send, result) = crate::worker::ui_channel(crate::wake::WORKER_RESULTS);
         let job = WorkerJob::spawn_waking("Survey save", move |permit| {

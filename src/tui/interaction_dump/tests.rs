@@ -74,10 +74,12 @@ fn disk_is_used_only_after_an_explicit_request_and_each_dump_is_exact() {
     let receiver = request(&mut controller);
     assert!(controller.pending());
     let (sender, _) = test_dump_sender();
-    assert!(controller
-        .request(sender)
-        .unwrap_err()
-        .contains("already running"));
+    assert!(
+        controller
+            .request(sender)
+            .unwrap_err()
+            .contains("already running")
+    );
     write(receiver, json);
     let first = finish(&mut controller).unwrap();
     assert_eq!(fs::read_to_string(&first).unwrap(), json);
@@ -119,10 +121,12 @@ fn existing_files_are_never_replaced_and_worker_errors_are_reported() {
 fn missing_directory_is_explicit_and_idle_polling_allocates_nothing() {
     let mut controller = Controller::default();
     let (sender, _) = test_dump_sender();
-    assert!(controller
-        .request(sender)
-        .unwrap_err()
-        .contains("No state directory"));
+    assert!(
+        controller
+            .request(sender)
+            .unwrap_err()
+            .contains("No state directory")
+    );
     let ((), allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..1000 {
             assert!(!controller.pending());

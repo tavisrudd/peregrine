@@ -4,7 +4,7 @@
 //! events, with a generous bound only so a broken protocol fails instead of
 //! hanging; no assertion depends on timing.
 
-use std::sync::{mpsc, Mutex};
+use std::sync::{Mutex, mpsc};
 
 use super::*;
 use crate::ext::tests::wait_until;

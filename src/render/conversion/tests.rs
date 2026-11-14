@@ -235,31 +235,33 @@ fn split_leases_keep_only_requested_hidden_edge_exclusions() {
     );
     for (text, source) in [("a", "*a*"), ("b", "*b*")] {
         let mut conversion = Conversion::default();
-        assert!(conversion
-            .append(
-                text,
-                &[
-                    Run {
-                        kind: Kind::Hidden,
-                        rendered: 0..0,
-                        source: 0..1
-                    },
-                    Run {
-                        kind: Kind::Copied,
-                        rendered: 0..1,
-                        source: 1..2
-                    },
-                    Run {
-                        kind: Kind::Hidden,
-                        rendered: 1..1,
-                        source: 2..3
-                    },
-                ],
-                0..text.len(),
-                source,
-                0
-            )
-            .is_some());
+        assert!(
+            conversion
+                .append(
+                    text,
+                    &[
+                        Run {
+                            kind: Kind::Hidden,
+                            rendered: 0..0,
+                            source: 0..1
+                        },
+                        Run {
+                            kind: Kind::Copied,
+                            rendered: 0..1,
+                            source: 1..2
+                        },
+                        Run {
+                            kind: Kind::Hidden,
+                            rendered: 1..1,
+                            source: 2..3
+                        },
+                    ],
+                    0..text.len(),
+                    source,
+                    0
+                )
+                .is_some()
+        );
         joined.admit(&conversion, joined.segments.len());
     }
     let mut layout = Layout::default();
@@ -875,9 +877,11 @@ fn generated_inline_classification_rejects_missing_producer_proof() {
                         }
                         let mut incomplete = runs.clone();
                         incomplete.remove(removed);
-                        assert!(conversion
-                            .append(&text, &incomplete, 0..text.len(), &source, 0)
-                            .is_none());
+                        assert!(
+                            conversion
+                                .append(&text, &incomplete, 0..text.len(), &source, 0)
+                                .is_none()
+                        );
                         assert!(conversion == before, "rejection must be transactional");
                     }
                 }
@@ -900,21 +904,27 @@ fn rejected_accumulator_cannot_shift_later_authority() {
         source: 5..9,
     };
     let mut conversion = Conversion::default();
-    assert!(conversion
-        .append("first", &[first], 0..5, source, 0)
-        .is_some());
+    assert!(
+        conversion
+            .append("first", &[first], 0..5, source, 0)
+            .is_some()
+    );
     assert!(conversion.append("missing", &[], 0..7, source, 0).is_none());
     conversion.reject();
-    assert!(conversion
-        .append("last", std::slice::from_ref(&last), 0..4, source, 0)
-        .is_none());
+    assert!(
+        conversion
+            .append("last", std::slice::from_ref(&last), 0..4, source, 0)
+            .is_none()
+    );
     let mut authority = Vec::new();
     conversion.positions_window(0..20, 0, &mut authority);
     assert!(authority.is_empty());
     conversion.clear();
-    assert!(conversion
-        .append("last", &[last], 0..4, source, 0)
-        .is_some());
+    assert!(
+        conversion
+            .append("last", &[last], 0..4, source, 0)
+            .is_some()
+    );
 }
 
 #[test]
@@ -1132,9 +1142,11 @@ fn joined_rejection_never_proves_a_separator_to_later_content() {
         "rejected content and both separators remain unproved"
     );
     layout.positions_window(12..15, &mut runs);
-    assert!(runs
-        .iter()
-        .any(|run| run.kind == Kind::Copied && run.rendered == (12..15) && run.source == (12..15)));
+    assert!(
+        runs.iter().any(|run| run.kind == Kind::Copied
+            && run.rendered == (12..15)
+            && run.source == (12..15))
+    );
 
     let mut partial = Layout::default();
     let first = joined.capture(
@@ -1201,9 +1213,10 @@ fn unsupported_join_gaps_preserve_output_without_source_authority() {
         conversion.positions_window(3..4, 0, &mut runs);
         assert!(runs.is_empty());
         conversion.positions_window(4..7, 0, &mut runs);
-        assert!(runs
-            .iter()
-            .any(|run| run.kind == Kind::Copied && run.source == (next..next + 3)));
+        assert!(
+            runs.iter()
+                .any(|run| run.kind == Kind::Copied && run.source == (next..next + 3))
+        );
     }
 }
 
@@ -1392,9 +1405,11 @@ fn false_copy_or_appearance_classification_is_rejected() {
             source: 1..99,
         },
     ] {
-        assert!(conversion
-            .append("text", &[run], 0..4, "other", 0)
-            .is_none());
+        assert!(
+            conversion
+                .append("text", &[run], 0..4, "other", 0)
+                .is_none()
+        );
     }
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..32 {

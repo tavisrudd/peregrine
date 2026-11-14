@@ -347,7 +347,9 @@ fn an_empty_search_suffix_is_preserved_with_and_without_a_repair() {
     repo.write("target.org", "* Target\n");
     let pin = repo.commit("target");
     let short = repo.git(&["rev-parse", "--short=8", &pin]);
-    let links = format!("[[file-rev:{short}:target.org::][unchanged]]\n[[file-rev:{pin}:target.org::][shortened]]\n");
+    let links = format!(
+        "[[file-rev:{short}:target.org::][unchanged]]\n[[file-rev:{pin}:target.org::][shortened]]\n"
+    );
     repo.write("links.org", &links);
     repo.commit("links");
     let output = repo.pere(&["fix-org-links", "links.org"]);
@@ -448,10 +450,16 @@ fn authored_base_is_authoritative_and_renames_keep_its_relative_spelling() {
     let short = repo.git(&["rev-parse", "--short=8", &pin]);
     repo.git(&["rm", "historical/new.org"]);
     repo.commit("remove renamed target");
-    let original = format!(":PROPERTIES:\n:BASE-DIRECTORY: historical\n:END:\n[[file-rev:{pin}:old.org::chosen][renamed]]\n[[file-rev:{pin}:only-root.org][must stay unresolved]]\n");
+    let original = format!(
+        ":PROPERTIES:\n:BASE-DIRECTORY: historical\n:END:\n[[file-rev:{pin}:old.org::chosen][renamed]]\n[[file-rev:{pin}:only-root.org][must stay unresolved]]\n"
+    );
     let absolute = repo.0.join("only-root.org");
     let base = repo.0.join("historical");
-    let original = format!("{original}* Invalid declaration\n:PROPERTIES:\n:BASE-DIRECTORY:\n:END:\n[[file-rev:{pin}:only-root.org][invalid base]]\n[[file-rev:{pin}:{}][absolute bypass]]\n** Absolute override\n:PROPERTIES:\n:BASE-DIRECTORY: {}\n:END:\n[[file-rev:{pin}:old.org::chosen][valid override]]\n", absolute.display(), base.display());
+    let original = format!(
+        "{original}* Invalid declaration\n:PROPERTIES:\n:BASE-DIRECTORY:\n:END:\n[[file-rev:{pin}:only-root.org][invalid base]]\n[[file-rev:{pin}:{}][absolute bypass]]\n** Absolute override\n:PROPERTIES:\n:BASE-DIRECTORY: {}\n:END:\n[[file-rev:{pin}:old.org::chosen][valid override]]\n",
+        absolute.display(),
+        base.display()
+    );
     repo.write("links.org", &original);
     repo.commit("links");
     let expected = original

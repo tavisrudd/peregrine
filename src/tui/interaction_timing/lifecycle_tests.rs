@@ -16,7 +16,11 @@ fn key(id: u64, started: Instant) -> InputEvent {
 #[test]
 fn preview_lifecycle_capture_enter_and_completion_allocate_nothing() {
     if !crate::test_fixtures::run_isolated(
-        "tui::interaction_timing::lifecycle_tests::preview_lifecycle_capture_enter_and_completion_allocate_nothing", |_| {}) { return; }
+        "tui::interaction_timing::lifecycle_tests::preview_lifecycle_capture_enter_and_completion_allocate_nothing",
+        |_| {},
+    ) {
+        return;
+    }
     let _reader = trace::start_session(256, 64, Instant::now()).unwrap();
     let initiating = Context::root(trace::new_event_id());
     let _context = trace::context_guard(initiating);
@@ -280,9 +284,11 @@ fn a_lone_esc_starts_with_its_decoder_wait_as_its_own_phase() {
         ]
     );
     tracker.enter(key(2, dispatch), dispatch);
-    assert!(!tracker.closed_phases[2..]
-        .iter()
-        .any(|(phase, ..)| *phase == Phase::EscapeWait));
+    assert!(
+        !tracker.closed_phases[2..]
+            .iter()
+            .any(|(phase, ..)| *phase == Phase::EscapeWait)
+    );
 }
 
 #[test]

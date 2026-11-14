@@ -19,7 +19,7 @@ use std::{
     sync::{Mutex, OnceLock},
 };
 
-use bat::{assets::HighlightingAssets, SyntaxMapping};
+use bat::{SyntaxMapping, assets::HighlightingAssets};
 use syntect::{
     highlighting::{
         Color, FontStyle, HighlightIterator, HighlightState, Highlighter, Style, Theme,

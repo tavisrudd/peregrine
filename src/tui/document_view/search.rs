@@ -2,11 +2,11 @@
 //! Fields, callers and control flow retain their existing owners.
 
 use crate::tui::motion::{OutlineMotion, PointMotion};
-use crate::tui::{faces, half_page, STAGED_FOLD_BYTES};
 use crate::tui::{
-    initial_search_selection, search_ui, App, Folds, HeadingRow, MatchedRows, Orderless, Search,
-    SearchMode, SearchSelection, ViewMode,
+    App, Folds, HeadingRow, MatchedRows, Orderless, Search, SearchMode, SearchSelection, ViewMode,
+    initial_search_selection, search_ui,
 };
+use crate::tui::{STAGED_FOLD_BYTES, faces, half_page};
 use crossterm::event::KeyEvent;
 
 pub(in crate::tui) struct DocumentSearchRows<'a> {

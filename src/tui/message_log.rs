@@ -9,7 +9,7 @@ use super::entry_view::Retired;
 use super::frame_timing::FrameReport;
 use crate::document::Projection;
 use crate::mode::{Generator, SessionData, Special};
-use crate::org_node::{file_link, write_document, FileSpot, OrgBlock, OrgNode, OrgText, Spacing};
+use crate::org_node::{FileSpot, OrgBlock, OrgNode, OrgText, Spacing, file_link, write_document};
 use crate::paths::display_home_path;
 use chrono::{DateTime, Local};
 use std::collections::VecDeque;
@@ -586,11 +586,9 @@ impl From<&LogEntry> for OrgNode {
                     others.len() + 1
                 )
                 .into();
-                node.body.push(OrgBlock::Paragraph(vec![format!(
-                    "Below {}:",
-                    display_home_path(root)
-                )
-                .into()]));
+                node.body.push(OrgBlock::Paragraph(vec![
+                    format!("Below {}:", display_home_path(root)).into(),
+                ]));
                 node.body.push(OrgBlock::List(
                     std::iter::once(OrgText::from(link(chosen)).with(" (opened)"))
                         .chain(others.iter().map(|file| link(file).into()))
@@ -613,12 +611,14 @@ impl From<&LogEntry> for OrgNode {
                 node.title = OrgText::from(format!("{stamp} Reference render of "))
                     .with(file_link(path, line.map(FileSpot::Line), name.as_deref()))
                     .with(format!(": {what}"));
-                node.body.push(OrgBlock::Paragraph(vec![format!(
-                    "The fused render does not cover {what}{}, so the reference \
+                node.body.push(OrgBlock::Paragraph(vec![
+                    format!(
+                        "The fused render does not cover {what}{}, so the reference \
                      renderer drew the file.",
-                    line.map_or_else(String::new, |line| format!(" (line {line})"))
-                )
-                .into()]));
+                        line.map_or_else(String::new, |line| format!(" (line {line})"))
+                    )
+                    .into(),
+                ]));
             }
         }
         node

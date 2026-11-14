@@ -12,17 +12,17 @@ fn test_layout(screen: crate::tui::ScreenSize) -> crate::tui::window::FrameLayou
 }
 
 use super::{
-    candidate_facts, ranked_order, Action, CandidateSource, FilePicker, RootChange,
-    SearchSelection, SessionData,
+    Action, CandidateSource, FilePicker, RootChange, SearchSelection, SessionData, candidate_facts,
+    ranked_order,
 };
 use crate::tui::label::color_directory_segments;
 use crate::tui::message_log::MessageLog;
 use crate::tui::navigation::buffer_list::finish_existence_check;
 use crate::tui::tests::support as appearance;
 use crate::tui::{
+    App, ScreenSize,
     canvas::Canvas,
     navigation::{Buffer, Navigation},
-    App, ScreenSize,
 };
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use std::{
@@ -40,7 +40,7 @@ fn test_origin() -> (PathBuf, Option<String>) {
 
 #[test]
 fn open_picker_keeps_its_catalog_across_registration_publication() {
-    use crate::tui::frame_state::{session, Fixture};
+    use crate::tui::frame_state::{Fixture, session};
     use crate::tui::keymap::registry::prepare_fixture_registration;
     let fixture = Fixture::new("picker-registration");
     let mut runtime = session(&fixture, 100);
@@ -903,10 +903,12 @@ fn included_directory_keeps_files_when_a_symlink_target_is_missing() {
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
     assert!(picker.echo().is_none(), "{:?}", picker.echo());
-    assert!(picker
-        .candidates
-        .iter()
-        .any(|path| path.ends_with("notes/review.org")));
+    assert!(
+        picker
+            .candidates
+            .iter()
+            .any(|path| path.ends_with("notes/review.org"))
+    );
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -1048,7 +1050,9 @@ fn marked_buffers_keep_virtual_resources_and_refresh_their_selection() {
     picker.refresh();
     picker.selected = 1;
     assert_eq!(picker.selected_path(), Some(second.as_path()));
-    assert!(picker.refresh_buffers(&[second.clone(), first.clone(), second.clone(), file.clone(),]));
+    assert!(
+        picker.refresh_buffers(&[second.clone(), first.clone(), second.clone(), file.clone(),])
+    );
     assert_eq!(picker.query, "cards");
     assert_eq!(picker.match_count(), 2);
     assert_eq!(picker.candidates, [second.clone(), first, file]);
@@ -1273,22 +1277,30 @@ fn project_scan_honors_gitignore_includes_and_generated_cache_exclusions() {
         assert!(std::time::Instant::now() < deadline);
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
-    assert!(picker
-        .candidates
-        .iter()
-        .any(|path| path.ends_with("src/main.rs")));
-    assert!(picker
-        .candidates
-        .iter()
-        .any(|path| path.ends_with("notes/plan.org")));
-    assert!(!picker
-        .candidates
-        .iter()
-        .any(|path| path.ends_with("ignored.py")));
-    assert!(!picker
-        .candidates
-        .iter()
-        .any(|path| path.ends_with("cache.pyc")));
+    assert!(
+        picker
+            .candidates
+            .iter()
+            .any(|path| path.ends_with("src/main.rs"))
+    );
+    assert!(
+        picker
+            .candidates
+            .iter()
+            .any(|path| path.ends_with("notes/plan.org"))
+    );
+    assert!(
+        !picker
+            .candidates
+            .iter()
+            .any(|path| path.ends_with("ignored.py"))
+    );
+    assert!(
+        !picker
+            .candidates
+            .iter()
+            .any(|path| path.ends_with("cache.pyc"))
+    );
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -1310,9 +1322,11 @@ fn binary_preview_keeps_the_current_view_and_reports_an_error() {
     picker.preview.settle(&mut nav);
     assert!(nav.source_view.is_none());
     assert_eq!(nav.app.buffer.path(), origin);
-    assert!(picker
-        .echo()
-        .is_some_and(|status| status.contains("binary file")));
+    assert!(
+        picker
+            .echo()
+            .is_some_and(|status| status.contains("binary file"))
+    );
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -2340,10 +2354,12 @@ fn a_timed_out_scan_is_a_partial_listing_not_an_error() {
         std::thread::sleep(std::time::Duration::from_millis(1));
     };
     let scanned = result.expect("a timed-out scan still returns its listing");
-    assert!(scanned
-        .notice
-        .as_ref()
-        .is_some_and(|notice| notice.contains("partial")));
+    assert!(
+        scanned
+            .notice
+            .as_ref()
+            .is_some_and(|notice| notice.contains("partial"))
+    );
 }
 
 #[cfg(unix)]
@@ -2367,10 +2383,12 @@ fn a_failed_include_scan_keeps_the_main_listing() {
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
     fs::set_permissions(root.join("locked"), fs::Permissions::from_mode(0o755)).unwrap();
-    assert!(picker
-        .candidates
-        .iter()
-        .any(|path| path.ends_with("src/main.rs")));
+    assert!(
+        picker
+            .candidates
+            .iter()
+            .any(|path| path.ends_with("src/main.rs"))
+    );
     assert!(
         picker
             .echo()
@@ -3174,7 +3192,7 @@ fn a_recent_file_gone_after_the_scan_drops_from_the_ranked_matches() {
 
 #[test]
 fn recent_candidates_take_their_mode_from_the_session_catalog() {
-    use crate::tui::keymap::registry::{registered_catalog, DerivedMode};
+    use crate::tui::keymap::registry::{DerivedMode, registered_catalog};
     let fixture = crate::test_fixtures::FixtureDir::new(&[
         (".git/config", b"[core]\n"),
         ("a.org", b"* A\n"),

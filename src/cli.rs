@@ -4,8 +4,8 @@
 use crate::document;
 use crate::input_safety;
 use crate::mode;
-use crate::paths::{display_home_path, resolve_input_path, Resolved};
-use crate::render::{install_worker_panic_hook, render, Decorations, FillColumns, FILL_COLUMNS};
+use crate::paths::{Resolved, display_home_path, resolve_input_path};
+use crate::render::{Decorations, FILL_COLUMNS, FillColumns, install_worker_panic_hook, render};
 use crate::tui;
 use clap::builder::styling::{AnsiColor, Effects, Styles};
 use clap::{FromArgMatches, Parser};
@@ -732,7 +732,9 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
     let mut print_frontend = None;
     if let Some(fd) = args.frontend_fd {
         if args.frontend_error(peek).is_some() {
-            diagnostic!("pere: --frontend-fd needs an initial URI; printing needs exactly one and peek is unsupported");
+            diagnostic!(
+                "pere: --frontend-fd needs an initial URI; printing needs exactly one and peek is unsupported"
+            );
             process::exit(2);
         }
         let printing = !args.tui

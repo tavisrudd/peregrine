@@ -1,7 +1,7 @@
 //! Card facts, title rows, correspondence and preview rendering.
 
 use super::support::plain_rows;
-use crate::tui::{motion::PointMotion, App, Canvas};
+use crate::tui::{App, Canvas, motion::PointMotion};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
 
@@ -14,9 +14,11 @@ fn card_title_prefix_uses_prepared_metadata_and_standard_faces() {
         assert!(pere_text::strip_ansi(&title).starts_with("Title: DONE A long review title"));
         let mut canvas = Canvas::new(width, 1);
         canvas.text(0, 0, &title, width);
-        assert!(canvas
-            .row_text(0)
-            .starts_with("Title: DONE A long review title"));
+        assert!(
+            canvas
+                .row_text(0)
+                .starts_with("Title: DONE A long review title")
+        );
         assert_eq!(
             canvas.palette.rgb_of(canvas.row(0)[7].fg),
             crate::tui::faces::ORG_DONE.get().fg
@@ -296,9 +298,11 @@ fn title_row_shifts_headings_code_links_and_folds_together() {
     assert!(rows.iter().any(|row| row.contains("Key")));
     let block = &app.view.code_blocks[0];
     assert!(block.start_row > 0);
-    assert!(rows[block.start_row..=block.end_row]
-        .iter()
-        .any(|row| row.contains("echo hi")));
+    assert!(
+        rows[block.start_row..=block.end_row]
+            .iter()
+            .any(|row| row.contains("echo hi"))
+    );
     let mut frame = Canvas::new(54, 18);
     app.draw(&mut frame).unwrap();
     let drawn: Vec<_> = (0..frame.height())
@@ -367,13 +371,15 @@ fn title_row_renders_markup_and_shortens_at_narrow_width() {
         "- Not a list"
     );
     assert_eq!(crate::render::plain_title_text("[[]]"), "");
-    assert!(!plain_rows(&App::new(
-        "#+TITLE: [[]]\n* Root\n",
-        Path::new("x.org"),
-        80,
-        24
-    ))[0]
-        .contains("Title:"));
+    assert!(
+        !plain_rows(&App::new(
+            "#+TITLE: [[]]\n* Root\n",
+            Path::new("x.org"),
+            80,
+            24
+        ))[0]
+            .contains("Title:")
+    );
 
     let wide_title = format!("{}end", "Wide title words ".repeat(8));
     assert!(wide_title.len() > 130);
@@ -744,9 +750,11 @@ fn cards_without_group_properties_render_as_before() {
     let app = App::new(&plain, Path::new("notes/C776/index.org"), 100, 24);
     let rows = app.plain_rows();
     assert_eq!(rows[0], "Title: STARTED Review");
-    assert!(!rows
-        .iter()
-        .any(|row| row.contains("Groups:") || row.contains("Depends on:")));
+    assert!(
+        !rows
+            .iter()
+            .any(|row| row.contains("Groups:") || row.contains("Depends on:"))
+    );
     assert_eq!(rows[1], "● Body");
     assert_eq!(app.link_hits().len(), 1);
     assert_eq!(app.view.source_lines[0], None);

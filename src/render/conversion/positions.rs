@@ -1031,9 +1031,11 @@ mod tests {
             for _ in 0..32 {
                 assert!(layout.source_boundary(4137, Affinity::After).is_some());
                 assert!(layout.boundary_on_row(0..2, 41, Affinity::Before).is_some());
-                assert!(layout
-                    .nearest_visible(2049, Affinity::Before, &plain)
-                    .is_some());
+                assert!(
+                    layout
+                        .nearest_visible(2049, Affinity::Before, &plain)
+                        .is_some()
+                );
                 assert!(layout.row_endpoint(0..2, true, &plain).is_some());
             }
         });

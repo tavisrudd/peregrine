@@ -598,10 +598,12 @@ fn sample_owned_identity_survives_complete_raw_trace_eviction() {
             at,
         });
     }
-    assert!(!aggregate
-        .trace
-        .iter()
-        .any(|record| matches!(record, Record::Command { .. })));
+    assert!(
+        !aggregate
+            .trace
+            .iter()
+            .any(|record| matches!(record, Record::Command { .. }))
+    );
     let permit = WorkerPermit::for_test();
     let report = aggregate
         .statistics
@@ -903,11 +905,13 @@ fn excluded_classes_remain_raw_but_never_enter_interaction_statistics() {
             exported["interaction_population"]["excluded_classes"],
             json!(["animation", "diagnostic"])
         );
-        assert!(exported["trace"]["records"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|record| record["type"] == "event_ended" && record["class"] == "animation"));
+        assert!(
+            exported["trace"]["records"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|record| record["type"] == "event_ended" && record["class"] == "animation")
+        );
     }
 }
 
@@ -930,9 +934,11 @@ fn pending_presentation_evidence_has_a_fixed_bound() {
     assert_eq!(aggregate.pending_presentations.len(), MATCH_CAPACITY);
     assert_eq!(aggregate.presentation_order.len(), MATCH_CAPACITY);
     assert!(!aggregate.pending_presentations.contains_key(&EventId(0)));
-    assert!(aggregate
-        .pending_presentations
-        .contains_key(&EventId(MATCH_CAPACITY as u64)));
+    assert!(
+        aggregate
+            .pending_presentations
+            .contains_key(&EventId(MATCH_CAPACITY as u64))
+    );
 }
 
 #[test]
@@ -978,10 +984,12 @@ fn last_presentation_fields_are_retained_and_unknown_stays_unknown() {
     assert_eq!(records[1]["kept_body_rows"], false);
     assert!(records[2]["rows_written"].is_null());
     assert!(records[2]["kept_body_rows"].is_null());
-    assert!(!aggregate
-        .trace
-        .iter()
-        .any(|record| matches!(record, Record::Presentation { .. })));
+    assert!(
+        !aggregate
+            .trace
+            .iter()
+            .any(|record| matches!(record, Record::Presentation { .. }))
+    );
     // Late presentation evidence updates the exact retained event only.
     aggregate.record(Record::Presentation {
         id: EventId(1),
@@ -1055,12 +1063,14 @@ fn presentation_export_preserves_changed_flag_and_shared_output_counts() {
         .iter()
         .find(|event| event["name"] == "presentation")
         .unwrap();
-    assert!(event["attributes"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|attribute| attribute["key"] == "pere.presentation.changed"
-            && attribute["value"]["boolValue"] == false));
+    assert!(
+        event["attributes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|attribute| attribute["key"] == "pere.presentation.changed"
+                && attribute["value"]["boolValue"] == false)
+    );
     for (key, value) in [
         ("pere.presentation.frame", "7"),
         ("pere.presentation.serial", "42"),
@@ -1414,10 +1424,12 @@ fn missing_start_retention_is_bounded_and_explicitly_counted() {
             .len(),
         MATCH_CAPACITY
     );
-    assert!(exported["resourceSpans"][0]["scopeSpans"][0]["spans"]
-        .as_array()
-        .unwrap()
-        .is_empty());
+    assert!(
+        exported["resourceSpans"][0]["scopeSpans"][0]["spans"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[test]

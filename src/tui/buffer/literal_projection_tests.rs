@@ -89,16 +89,18 @@ fn reused_projection_preserves_source_proof_and_resets_cancelled_work() {
                     // Cancellation may leave glyphs and producer runs in
                     // scratch, but must never contaminate the next result.
                     let mut checks = 0;
-                    assert!(projector
-                        .project_source_checked(styled, source, || {
-                            checks += 1;
-                            if checks >= 2 {
-                                Err("cancelled".to_owned())
-                            } else {
-                                Ok(())
-                            }
-                        },)
-                        .is_err());
+                    assert!(
+                        projector
+                            .project_source_checked(styled, source, || {
+                                checks += 1;
+                                if checks >= 2 {
+                                    Err("cancelled".to_owned())
+                                } else {
+                                    Ok(())
+                                }
+                            },)
+                            .is_err()
+                    );
                     let actual = projector
                         .project_source_checked(styled, source, || Ok(()))
                         .unwrap();
@@ -385,12 +387,13 @@ fn literal_positions_prove_wrapped_unicode_tabs_and_sanitized_controls() {
         }
         for ch in ['\t', '\u{80}', '\u{202e}', '\r'] {
             let byte = raw.find(ch).unwrap();
-            assert!(line
-                .rows
-                .iter()
-                .flat_map(|row| &row.positions)
-                .any(|run| run.kind == Kind::Replacement
-                    && run.source == (byte..byte + ch.len_utf8())));
+            assert!(
+                line.rows
+                    .iter()
+                    .flat_map(|row| &row.positions)
+                    .any(|run| run.kind == Kind::Replacement
+                        && run.source == (byte..byte + ch.len_utf8()))
+            );
         }
     }
     // Plain copied text coalesces into one run per output row, not per cell.
@@ -515,21 +518,24 @@ fn literal_hidden_source_preserves_copied_unicode_tabs_and_terminators() {
                 "{width}: {byte}"
             );
         }
-        assert!(line.rows[0]
-            .positions
-            .iter()
-            .any(|run| run.kind == Kind::Copied && run.source.start == 0));
+        assert!(
+            line.rows[0]
+                .positions
+                .iter()
+                .any(|run| run.kind == Kind::Copied && run.source.start == 0)
+        );
         for row in &line.rows {
             let plain = pere_text::strip_ansi(&row.text);
             for run in row.positions.iter().filter(|run| run.kind == Kind::Copied) {
                 assert_eq!(&plain[run.rendered.clone()], &raw[run.source.clone()]);
             }
         }
-        assert!(line
-            .rows
-            .iter()
-            .flat_map(|row| &row.positions)
-            .any(|run| run.kind == Kind::Hidden && run.source == hidden[0]));
+        assert!(
+            line.rows
+                .iter()
+                .flat_map(|row| &row.positions)
+                .any(|run| run.kind == Kind::Hidden && run.source == hidden[0])
+        );
         assert_eq!(
             line.rows
                 .last()
@@ -544,14 +550,18 @@ fn literal_hidden_source_preserves_copied_unicode_tabs_and_terminators() {
     }
     let line = LiteralLine::project_source_for_slicing_checked(shown, source, || Ok(())).unwrap();
     let slice = line.slice_columns(0, 54);
-    assert!(slice
-        .positions
-        .iter()
-        .any(|run| run.kind == Kind::Copied && run.source.start == 0));
-    assert!(slice
-        .positions
-        .iter()
-        .any(|run| run.kind == Kind::Copied && run.source.contains(&label)));
+    assert!(
+        slice
+            .positions
+            .iter()
+            .any(|run| run.kind == Kind::Copied && run.source.start == 0)
+    );
+    assert!(
+        slice
+            .positions
+            .iter()
+            .any(|run| run.kind == Kind::Copied && run.source.contains(&label))
+    );
 }
 
 #[test]
@@ -611,10 +621,12 @@ fn literal_hidden_source_rejects_invalid_claims_and_unclaimed_changes() {
         || Ok(()),
     )
     .unwrap();
-    assert!(line.rows[0]
-        .positions
-        .iter()
-        .all(|run| run.kind == crate::render::provenance::Kind::Hidden));
+    assert!(
+        line.rows[0]
+            .positions
+            .iter()
+            .all(|run| run.kind == crate::render::provenance::Kind::Hidden)
+    );
     assert_eq!(line.rows[0].positions.last().unwrap().source.end, raw.len());
 }
 
@@ -699,14 +711,17 @@ fn literal_rows_keep_tabs_clusters_and_sgr_across_boundaries() {
         canvas.text(index, 0, &row.text, 5);
         assert_eq!(canvas.row(index)[0].attrs, pere_render::Face::BOLD);
     }
-    assert!(line
-        .rows
-        .iter()
-        .all(|row| crate::render::visible_width(&row.text) <= 5));
-    assert!(!line
-        .rows
-        .iter()
-        .any(|row| pere_text::strip_ansi(&row.text).starts_with('\u{301}')));
+    assert!(
+        line.rows
+            .iter()
+            .all(|row| crate::render::visible_width(&row.text) <= 5)
+    );
+    assert!(
+        !line
+            .rows
+            .iter()
+            .any(|row| pere_text::strip_ansi(&row.text).starts_with('\u{301}'))
+    );
     assert_eq!(line.row_at_column(4), 1);
     for width in 0..=2 {
         let narrow = LiteralLine::project("表xyz", width);
@@ -714,8 +729,10 @@ fn literal_rows_keep_tabs_clusters_and_sgr_across_boundaries() {
         assert!(!narrow.rows.last().unwrap().continued);
     }
     let emoji = LiteralLine::project("abc👩\u{200d}💻def", 5);
-    assert!(emoji
-        .rows
-        .iter()
-        .any(|row| row.text.contains("👩\u{200d}💻")));
+    assert!(
+        emoji
+            .rows
+            .iter()
+            .any(|row| row.text.contains("👩\u{200d}💻"))
+    );
 }

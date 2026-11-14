@@ -18,10 +18,11 @@ fn choices_are_only_zoxide_paths_and_preserve_raw_lookup_spelling() {
         )
         .unwrap();
     assert_eq!(all.matched, 2);
-    assert!(all.rows.iter().any(|row| row
-        .target
-        .as_ref()
-        .is_some_and(|(path, _)| path.as_os_str() == Path::new("/a/link/../x").as_os_str())));
+    assert!(all.rows.iter().any(|row| {
+        row.target
+            .as_ref()
+            .is_some_and(|(path, _)| path.as_os_str() == Path::new("/a/link/../x").as_os_str())
+    }));
     let projection = snapshot
         .prepare(
             "directory",
@@ -119,15 +120,17 @@ fn invalid_query_retains_no_false_matches() {
         &WorkerPermit::for_test(),
     )
     .unwrap();
-    assert!(snapshot
-        .prepare(
-            "/[/",
-            30,
-            None,
-            Some(&crate::mode::Catalog::default()),
-            &WorkerPermit::for_test()
-        )
-        .is_err());
+    assert!(
+        snapshot
+            .prepare(
+                "/[/",
+                30,
+                None,
+                Some(&crate::mode::Catalog::default()),
+                &WorkerPermit::for_test()
+            )
+            .is_err()
+    );
 }
 #[test]
 fn compact_rows_match_hidden_full_paths_and_retain_exact_targets() {
@@ -188,15 +191,16 @@ fn menu_applicability_borrows_registered_and_fallback_identity() {
                 .unwrap()
                 .buffer;
             nav.store.kill(id).unwrap();
-            assert!(nav
-                .entry_origin_key(
+            assert!(
+                nav.entry_origin_key(
                     ScreenSize {
                         width: 100,
                         height: 30
                     },
                     nav.major_mode()
                 )
-                .is_none());
+                .is_none()
+            );
         }
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..100 {
@@ -268,10 +272,11 @@ fn hosted_input_passes_unsupported_commands_and_completes_once() {
         context.hosted_mode,
         false,
     );
-    assert!(help
-        .text
-        .lines()
-        .any(|line| line.contains("core/directory-parent") && line.contains("C-l")));
+    assert!(
+        help.text
+            .lines()
+            .any(|line| line.contains("core/directory-parent") && line.contains("C-l"))
+    );
     assert!(help.text.contains("core/directory-refresh"));
     assert!(help.text.contains("core/zoxide-select-row"));
     assert!(!help.text.contains("core/split-window-right"));
@@ -982,7 +987,7 @@ fn asynchronous_projects_toggle_settles_without_the_preview() {
 
 #[test]
 fn late_selected_preview_publication_keeps_its_cause_and_exact_target() {
-    use crate::event_trace::{context_guard, new_event_id, Context};
+    use crate::event_trace::{Context, context_guard, new_event_id};
     static GATED: GatedPreviewSource = GatedPreviewSource {
         open: std::sync::atomic::AtomicBool::new(false),
     };
@@ -1311,12 +1316,13 @@ fn refresh_tree_limit_retains_installed_choices_and_recovers() {
         wait_for(&mut menu, |menu| {
             menu.entries.selected_target().is_some() && menu.entries.acceptance_ready()
         });
-        assert!(menu
-            .entries
-            .minibuffer_notice()
-            .unwrap()
-            .text
-            .contains("4,096 choices"));
+        assert!(
+            menu.entries
+                .minibuffer_notice()
+                .unwrap()
+                .text
+                .contains("4,096 choices")
+        );
         assert!(menu.error().is_none());
         assert!(menu.echo().unwrap().contains("4,096 choices"));
         menu.paste("no-such-choice");
@@ -1325,12 +1331,13 @@ fn refresh_tree_limit_retains_installed_choices_and_recovers() {
         assert!(notice.contains("0 matches") && notice.contains("4,096 choices"));
         menu.command(Command::ZoxideProjects, Some(null_key()));
         wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
-        assert!(menu
-            .entries
-            .minibuffer_notice()
-            .unwrap()
-            .text
-            .contains("4,096 choices"));
+        assert!(
+            menu.entries
+                .minibuffer_notice()
+                .unwrap()
+                .text
+                .contains("4,096 choices")
+        );
         menu.command(Command::ZoxideProjects, Some(null_key()));
         wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
         assert!(!menu.entries.projects_only());
@@ -1349,9 +1356,10 @@ fn refresh_tree_limit_retains_installed_choices_and_recovers() {
         REFRESH_SOURCE.0.store(true, Ordering::SeqCst);
         menu.entries.command(Command::EntryRefresh, null_key());
         wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
-        assert!(menu
-            .error()
-            .is_some_and(|error| error.contains("Path tree exceeds")));
+        assert!(
+            menu.error()
+                .is_some_and(|error| error.contains("Path tree exceeds"))
+        );
         let notice = menu.entries.minibuffer_notice().unwrap().text;
         assert!(notice.contains("Path tree exceeds"));
         assert!(!notice.contains("4,096 choices"));

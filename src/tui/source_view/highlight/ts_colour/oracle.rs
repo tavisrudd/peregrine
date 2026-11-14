@@ -11,12 +11,12 @@ use std::{collections::BTreeSet, ops::Range, path::PathBuf};
 use syntect::highlighting::Theme;
 use tree_sitter::{Parser, Query, QueryCursor, StreamingIterator, Tree};
 
-use super::{partial, ColourRuns, Palette, WindowRule, LOOKBACK};
-use crate::ts_highlight::generator::{
-    capture_diff, generated_captures, query_captures, split_patterns, Generated, GENERATED,
-    RUST_FIXTURE,
-};
+use super::{ColourRuns, LOOKBACK, Palette, WindowRule, partial};
 use crate::ts_highlight::TreeSitterColour;
+use crate::ts_highlight::generator::{
+    GENERATED, Generated, RUST_FIXTURE, capture_diff, generated_captures, query_captures,
+    split_patterns,
+};
 use crate::tui::faces::SyntaxFaces;
 
 /// Rows in a sampled viewport.

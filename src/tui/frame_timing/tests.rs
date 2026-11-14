@@ -1,4 +1,4 @@
-use super::{FrameTimer, Trigger, FRAME_BUDGET};
+use super::{FRAME_BUDGET, FrameTimer, Trigger};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::time::{Duration, Instant};
 
@@ -41,19 +41,23 @@ fn a_wake_that_only_refreshed_the_log_is_not_reported() {
     timer.drawing(start);
     timer.log_refreshed();
     timer.canvas(start + Duration::from_millis(20));
-    assert!(timer
-        .presented(
-            start + Duration::from_millis(21),
-            start + Duration::from_millis(22)
-        )
-        .is_none());
+    assert!(
+        timer
+            .presented(
+                start + Duration::from_millis(21),
+                start + Duration::from_millis(22)
+            )
+            .is_none()
+    );
     let mut timer = FrameTimer::default();
     timer.drawing(start);
     timer.canvas(start + Duration::from_millis(20));
-    assert!(timer
-        .presented(
-            start + Duration::from_millis(21),
-            start + Duration::from_millis(22)
-        )
-        .is_some());
+    assert!(
+        timer
+            .presented(
+                start + Duration::from_millis(21),
+                start + Duration::from_millis(22)
+            )
+            .is_some()
+    );
 }

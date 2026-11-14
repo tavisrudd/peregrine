@@ -2,7 +2,7 @@
 
 use super::support::rgb;
 use crate::navigation_target::{InitialTarget, JumpTarget};
-use crate::tui::{link_target_needle, App, Canvas, LinkPulse};
+use crate::tui::{App, Canvas, LinkPulse, link_target_needle};
 use std::{path::Path, time::Duration};
 
 #[test]
@@ -57,7 +57,7 @@ fn custom_id_link_pulses_its_headline() {
 
 #[test]
 fn file_link_custom_id_pulses_remote_headline() {
-    use crate::test_fixtures::{fixture, FixtureDir};
+    use crate::test_fixtures::{FixtureDir, fixture};
     let dir = FixtureDir::new(&[
         fixture!("examples/link-test/links.org"),
         fixture!("examples/link-test/other.org"),
@@ -262,7 +262,7 @@ fn line_fallback_pulses_text_without_padding() {
 
 #[test]
 fn first_cell_underlay_does_not_spread_across_the_landing_pulse() {
-    use crate::tui::pulse::{paint, PulseUnderlay};
+    use crate::tui::pulse::{PulseUnderlay, paint};
     let mut pulse = LinkPulse::new(1, "target".into());
     let now = pulse.started + Duration::from_millis(550);
     let color = [38, 38, 38];

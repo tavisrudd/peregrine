@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     document::Affinity,
-    tui::{canvas::Rect, App, Navigation},
+    tui::{App, Navigation, canvas::Rect},
 };
 use std::path::Path;
 

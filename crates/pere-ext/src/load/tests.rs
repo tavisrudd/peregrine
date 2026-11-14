@@ -2,7 +2,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::*;
-use crate::cache::{content_hash, Entry};
+use crate::cache::{Entry, content_hash};
 use crate::compile::InProcess;
 use crate::fixture;
 use crate::settings::{Compiler, Mode};

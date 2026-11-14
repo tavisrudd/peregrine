@@ -14,9 +14,9 @@
 //! opens the current file again if it returns: the revision is a fallback.
 
 use super::{
+    App,
     buffer::{self, PointHeading, PointPlace},
     kill::{CopyContext, CopyKind},
-    App,
 };
 use crate::mode::MajorMode;
 use std::{path::Path, sync::Arc};

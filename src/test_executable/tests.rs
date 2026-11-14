@@ -1,5 +1,5 @@
 use super::test_executable::copy_executable;
-use super::{publish_executable, FixtureDir, InheritedWriter};
+use super::{FixtureDir, InheritedWriter, publish_executable};
 use std::process::Command;
 
 fn status_of(path: &std::path::Path) -> std::io::Result<Option<i32>> {

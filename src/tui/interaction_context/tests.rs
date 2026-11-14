@@ -120,13 +120,15 @@ fn resource_capture_preserves_non_utf8_path_bytes_without_conversion() {
     };
     assert_eq!(&bytes[..original_len as usize], b"/root/file-\xff.rs");
     assert!(!truncated);
-    assert!(super::super::interaction_details::resource_label(
-        &crate::mode::Catalog::default(),
-        original_len,
-        &bytes,
-        truncated,
-    )
-    .contains("\\xff"));
+    assert!(
+        super::super::interaction_details::resource_label(
+            &crate::mode::Catalog::default(),
+            original_len,
+            &bytes,
+            truncated,
+        )
+        .contains("\\xff")
+    );
 }
 
 #[test]
@@ -232,10 +234,12 @@ fn burst_metadata_uses_the_follower_stamp_instead_of_the_outer_dispatch_context(
     });
     assert_eq!(allocations, 0);
     assert_eq!(trace::current(), Some(outer));
-    assert!(input_command_record(
-        &InputEvent::synthetic(follower.event.clone()),
-        Command::LineDown
-    )
-    .is_none());
+    assert!(
+        input_command_record(
+            &InputEvent::synthetic(follower.event.clone()),
+            Command::LineDown
+        )
+        .is_none()
+    );
     assert_eq!(follower.stamp.as_ref().unwrap().id, 101);
 }

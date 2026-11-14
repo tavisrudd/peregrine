@@ -810,9 +810,11 @@ mod tests {
         assert!(grown.total.height >= first.total.height + 2);
         assert!(grown.total.width >= first.total.width + 4);
         assert!(after.iter().all(|(_, pane)| pane.body.height >= 1));
-        assert!(after
-            .iter()
-            .all(|(_, pane)| pane.total.width >= FrameModel::MIN_WIDTH));
+        assert!(
+            after
+                .iter()
+                .all(|(_, pane)| pane.total.width >= FrameModel::MIN_WIDTH)
+        );
         assert_eq!(frame.windows[0].point, point);
     }
 
@@ -856,9 +858,11 @@ mod tests {
             .total
             .width;
         assert!(after >= before + 4);
-        assert!(panes
-            .iter()
-            .all(|(_, pane)| pane.total.width >= FrameModel::MIN_WIDTH));
+        assert!(
+            panes
+                .iter()
+                .all(|(_, pane)| pane.total.width >= FrameModel::MIN_WIDTH)
+        );
     }
 
     #[test]
@@ -972,16 +976,18 @@ mod tests {
             BufferId::LAUNCHER
         );
         assert_eq!(session.frames[other_frame.0].windows[0].buffer, second);
-        assert!(session
-            .frames
-            .iter()
-            .flat_map(|frame| &frame.windows)
-            .all(|window| window.buffer != first
-                && window.point.buffer == window.buffer
-                && !window
-                    .previous_views
-                    .iter()
-                    .any(|view| view.buffer == first)));
+        assert!(
+            session
+                .frames
+                .iter()
+                .flat_map(|frame| &frame.windows)
+                .all(|window| window.buffer != first
+                    && window.point.buffer == window.buffer
+                    && !window
+                        .previous_views
+                        .iter()
+                        .any(|view| view.buffer == first))
+        );
         assert!(!session.close_buffer(first));
         assert!(!session.revisit_selected(first));
     }
@@ -1004,10 +1010,12 @@ mod tests {
             window: sibling,
         };
         assert!(session.focus_window(sibling_ref));
-        assert!(session.frames[0].windows[0]
-            .keymaps
-            .pending_prefix
-            .is_empty());
+        assert!(
+            session.frames[0].windows[0]
+                .keymaps
+                .pending_prefix
+                .is_empty()
+        );
         assert_eq!(session.frames[0].windows[0].keymaps.major, MapId(1));
         assert_eq!(session.frames[0].windows[0].keymaps.minors, vec![MapId(2)]);
         assert_eq!(
@@ -1021,10 +1029,12 @@ mod tests {
             .pending_prefix
             .push(u32::from('g'));
         assert!(session.select_frame(other_frame));
-        assert!(session.frames[0].windows[sibling.slot()]
-            .keymaps
-            .pending_prefix
-            .is_empty());
+        assert!(
+            session.frames[0].windows[sibling.slot()]
+                .keymaps
+                .pending_prefix
+                .is_empty()
+        );
         assert_eq!(
             session.frames[other_frame.0].windows[0].keymaps.major,
             MapId(0)
@@ -1080,19 +1090,23 @@ mod tests {
         );
         assert_eq!(session.selected_window(), second);
         assert_eq!(session.modeline_style(second), ModelineStyle::Inactive);
-        assert!(session.frames[0].windows[sibling.slot()]
-            .keymaps
-            .pending_prefix
-            .is_empty());
+        assert!(
+            session.frames[0].windows[sibling.slot()]
+                .keymaps
+                .pending_prefix
+                .is_empty()
+        );
         session.frames[0]
             .minibuffer_keymaps
             .pending_prefix
             .push(u32::from('g'));
         assert!(session.focus_window(second));
-        assert!(session.frames[0]
-            .minibuffer_keymaps
-            .pending_prefix
-            .is_empty());
+        assert!(
+            session.frames[0]
+                .minibuffer_keymaps
+                .pending_prefix
+                .is_empty()
+        );
         assert_eq!(session.modeline_style(second), ModelineStyle::Active);
 
         assert!(session.focus_window(elsewhere));
@@ -1127,10 +1141,12 @@ mod tests {
         let mut frame = FrameModel::new(first, point, 80, 24);
         frame.windows[0].keymaps.pending_prefix.push(u32::from('x'));
         let sibling = frame.split_selected(Axis::Columns).unwrap();
-        assert!(frame.windows[sibling.slot()]
-            .keymaps
-            .pending_prefix
-            .is_empty());
+        assert!(
+            frame.windows[sibling.slot()]
+                .keymaps
+                .pending_prefix
+                .is_empty()
+        );
 
         frame.windows[0].show(second, SourcePos::start(second));
         assert!(frame.windows[0].show_saved(first));
@@ -1146,10 +1162,12 @@ mod tests {
         assert!(frame.select_window(right));
         assert!(frame.resize_selected(Axis::Columns, isize::MIN));
         assert_eq!(frame.layout().len(), 2);
-        assert!(frame
-            .layout()
-            .iter()
-            .all(|(_, pane)| pane.total.width >= FrameModel::MIN_WIDTH));
+        assert!(
+            frame
+                .layout()
+                .iter()
+                .all(|(_, pane)| pane.total.width >= FrameModel::MIN_WIDTH)
+        );
     }
 
     #[test]
@@ -1176,10 +1194,12 @@ mod tests {
         assert_eq!(panel.candidates.height, 18);
         assert_eq!(panel.echo.y, 39);
         assert_eq!(panel.echo.height, 1);
-        assert!(frame
-            .layout()
-            .iter()
-            .all(|(_, pane)| pane.modeline.y < panel.input.y));
+        assert!(
+            frame
+                .layout()
+                .iter()
+                .all(|(_, pane)| pane.modeline.y < panel.input.y)
+        );
     }
 
     #[test]
@@ -1219,10 +1239,12 @@ mod tests {
             .pending_prefix
             .push(u32::from('x'));
         assert!(session.focus_window(origin_window));
-        assert!(session.frames[host.0]
-            .minibuffer_keymaps
-            .pending_prefix
-            .is_empty());
+        assert!(
+            session.frames[host.0]
+                .minibuffer_keymaps
+                .pending_prefix
+                .is_empty()
+        );
     }
 
     #[test]

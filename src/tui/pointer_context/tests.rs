@@ -69,15 +69,17 @@ fn pointer_evidence_requires_serial_and_keeps_exact_window_generation() {
     let mut layout = layout();
     layout.window = WindowId::new(7, 4);
     let context = Context::root(trace::EventId(9));
-    assert!(target_record(
-        context,
-        layout,
-        None,
-        PointerRegion::PreparedAction,
-        Some(77),
-        Some(3)
-    )
-    .is_none());
+    assert!(
+        target_record(
+            context,
+            layout,
+            None,
+            PointerRegion::PreparedAction,
+            Some(77),
+            Some(3)
+        )
+        .is_none()
+    );
     let record = target_record(
         context,
         layout,

@@ -43,10 +43,14 @@ impl Drop for Fixture {
     }
 }
 fn member(id: &str, groups: &str, title: &str) -> String {
-    format!("#+title: {title}\n* COMMENT meta\n:PROPERTIES:\n:CARD_ID: {id}\n:GROUPS: {groups}\n:END:\n* Content λ\n[[file:relative.org][member link]]\nBody\n")
+    format!(
+        "#+title: {title}\n* COMMENT meta\n:PROPERTIES:\n:CARD_ID: {id}\n:GROUPS: {groups}\n:END:\n* Content λ\n[[file:relative.org][member link]]\nBody\n"
+    )
 }
 fn host(format: &str) -> String {
-    format!("* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C14\n:END:\n* Members\nBefore\n#+BEGIN: pere-query :scope \".\" :entries files :query \"(contains GROUPS $CARD_ID)\" :format {format} :columns \"@title,CARD_ID\" :sort \"@title\"\nold rows\n#+END:\n* After\nTail\n")
+    format!(
+        "* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C14\n:END:\n* Members\nBefore\n#+BEGIN: pere-query :scope \".\" :entries files :query \"(contains GROUPS $CARD_ID)\" :format {format} :columns \"@title,CARD_ID\" :sort \"@title\"\nold rows\n#+END:\n* After\nTail\n"
+    )
 }
 #[test]
 fn query_provider_prepares_tables_lists_empty_results_and_errors() {
@@ -67,7 +71,7 @@ fn query_provider_prepares_tables_lists_empty_results_and_errors() {
 }
 #[test]
 fn query_members_select_their_mode_through_the_session_catalog() {
-    use crate::tui::keymap::registry::{registered_catalog, DerivedMode};
+    use crate::tui::keymap::registry::{DerivedMode, registered_catalog};
     let (registered, _) = registered_catalog(DerivedMode::of(&crate::mode::ORG_MODE));
     let builtin: Arc<crate::mode::Catalog> = Arc::default();
     let fixture = Fixture::new();
@@ -530,23 +534,27 @@ fn query_refresh_detects_membership_and_preserves_host_until_reload() {
         state.due = Some(std::time::Instant::now());
     }
     let effect = wait_effect(&provider);
-    assert!(effect
-        .result
-        .as_ref()
-        .unwrap()
-        .projection
-        .contains("New member"));
+    assert!(
+        effect
+            .result
+            .as_ref()
+            .unwrap()
+            .projection
+            .contains("New member")
+    );
     provider.acknowledge(effect.generation);
     provider.poll();
     std::fs::remove_file(extra).unwrap();
     assert_eq!(provider.request_update(), runtime::RequestUpdate::Queued);
     let effect = wait_effect(&provider);
-    assert!(!effect
-        .result
-        .as_ref()
-        .unwrap()
-        .projection
-        .contains("New member"));
+    assert!(
+        !effect
+            .result
+            .as_ref()
+            .unwrap()
+            .projection
+            .contains("New member")
+    );
     let old = effect.generation;
     assert_eq!(provider.request_update(), runtime::RequestUpdate::Queued);
     assert!(!provider.context.current(old));
@@ -580,12 +588,14 @@ fn query_refresh_parks_unpolled_cache_and_preserves_contended_suspend_intent() {
         }
         std::thread::yield_now();
     };
-    assert!(update
-        .content
-        .as_ref()
-        .unwrap()
-        .projection
-        .contains("After resume"));
+    assert!(
+        update
+            .content
+            .as_ref()
+            .unwrap()
+            .projection
+            .contains("After resume")
+    );
     assert!(Arc::ptr_eq(
         &update.content.as_ref().unwrap().resource,
         &resource
@@ -634,11 +644,13 @@ fn query_refresh_error_keeps_last_cache_and_reports_once_until_acknowledged() {
     assert!(provider.due().is_some());
     std::fs::write(&member_path, member("C22", "C14", "Repaired")).unwrap();
     assert_eq!(provider.request_update(), runtime::RequestUpdate::Queued);
-    assert!(wait_effect(&provider)
-        .result
-        .unwrap()
-        .projection
-        .contains("Repaired"));
+    assert!(
+        wait_effect(&provider)
+            .result
+            .unwrap()
+            .projection
+            .contains("Repaired")
+    );
 }
 
 #[test]
@@ -666,12 +678,14 @@ fn query_refresh_independent_runtime_adopts_host_and_disables_literal_only_input
         }
         std::thread::yield_now();
     };
-    assert!(update
-        .content
-        .as_ref()
-        .unwrap()
-        .projection
-        .contains("Indirect member"));
+    assert!(
+        update
+            .content
+            .as_ref()
+            .unwrap()
+            .projection
+            .contains("Indirect member")
+    );
     assert!(Arc::ptr_eq(
         &update.content.as_ref().unwrap().resource,
         &resource
@@ -728,12 +742,14 @@ fn query_refresh_initial_dependency_error_has_a_retained_host_retry() {
         }
         std::thread::yield_now();
     };
-    assert!(failure
-        .content
-        .as_ref()
-        .err()
-        .unwrap()
-        .contains("duplicate property"));
+    assert!(
+        failure
+            .content
+            .as_ref()
+            .err()
+            .unwrap()
+            .contains("duplicate property")
+    );
     failure.acknowledge();
     mode_runtime.poll();
     fixture.write("member.org", &member("C22", "C14", "Recovered"));
@@ -747,12 +763,14 @@ fn query_refresh_initial_dependency_error_has_a_retained_host_retry() {
         }
         std::thread::yield_now();
     };
-    assert!(update
-        .content
-        .as_ref()
-        .unwrap()
-        .projection
-        .contains("Recovered"));
+    assert!(
+        update
+            .content
+            .as_ref()
+            .unwrap()
+            .projection
+            .contains("Recovered")
+    );
     assert!(Arc::ptr_eq(
         &update.content.as_ref().unwrap().resource,
         &resource
@@ -784,11 +802,13 @@ fn query_refresh_suspend_cancels_owned_job_before_resumed_work() {
     assert!(finish.recv().unwrap().is_err());
     fixture.write("member.org", &member("C22", "C14", "After cancellation"));
     provider.resume();
-    assert!(wait_effect(&provider)
-        .result
-        .unwrap()
-        .projection
-        .contains("After cancellation"));
+    assert!(
+        wait_effect(&provider)
+            .result
+            .unwrap()
+            .projection
+            .contains("After cancellation")
+    );
 }
 
 #[test]

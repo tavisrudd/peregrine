@@ -4,7 +4,7 @@
 //! the marks are plain `Instant`s and nothing is allocated or formatted. A
 //! frame over budget becomes a [`FrameReport`] for `*log*`, without an echo.
 
-use crate::org_node::{duration_label, OrgBlock, OrgNode, OrgPath, ToOrgNode};
+use crate::org_node::{OrgBlock, OrgNode, OrgPath, ToOrgNode, duration_label};
 use crossterm::event::{Event, KeyEvent, MouseEventKind};
 use serde::Serialize;
 use std::path::PathBuf;

@@ -1,8 +1,8 @@
 //! Buffer-owned source folds; each window caches its own visibility projection.
 use super::*;
 use std::sync::{
-    atomic::{AtomicU64, Ordering},
     Mutex,
+    atomic::{AtomicU64, Ordering},
 };
 
 impl super::super::buffer::SharedFreshness for SourceView {

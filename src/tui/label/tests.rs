@@ -1,4 +1,4 @@
-use super::{compact_path_label, compact_path_label_into, label_width, push_elided, LabelFit};
+use super::{LabelFit, compact_path_label, compact_path_label_into, label_width, push_elided};
 use std::borrow::Cow;
 
 /// The tail-keeping rule as it was written with a `Vec<char>`.

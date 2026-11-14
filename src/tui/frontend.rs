@@ -2,7 +2,7 @@
 use super::window::CompanionView;
 use super::*;
 use crate::frontend::{Client, Target};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 pub(super) struct Pending {

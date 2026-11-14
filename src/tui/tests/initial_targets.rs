@@ -1,7 +1,7 @@
 //! Jump parsing and outline-ID interpretation.
 
 use crate::navigation_target::{InitialTarget, JumpTarget, ResolvedSource};
-use crate::tui::{buffer::LandOnMark, initial_source_mark, App, SearchMode};
+use crate::tui::{App, SearchMode, buffer::LandOnMark, initial_source_mark};
 use std::path::Path;
 
 #[test]
@@ -36,14 +36,16 @@ fn initial_jump_targets_use_raw_lines_org_ids_and_heading_matches() {
     assert_eq!(app.search().unwrap().mode, SearchMode::Lines);
     assert_eq!(app.search().unwrap().query, "needle");
     assert_eq!(app.view.source_lines[app.cursor], Some(9));
-    assert!(app
-        .apply_initial_target(&InitialTarget::Jump(JumpTarget::Line(99)))
-        .is_err());
-    assert!(app
-        .apply_initial_target(&InitialTarget::Jump(JumpTarget::Id(
+    assert!(
+        app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Line(99)))
+            .is_err()
+    );
+    assert!(
+        app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Id(
             "org:missing".to_owned()
         )))
-        .is_err());
+        .is_err()
+    );
 }
 
 #[test]

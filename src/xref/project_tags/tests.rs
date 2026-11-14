@@ -54,16 +54,20 @@ fn entry_and_byte_limits_evict_oldest_facts() {
         );
     }
     assert_eq!(cache.entries.len(), MAX_ENTRIES);
-    assert!(cache
-        .get(Path::new("candidate-0"), &stamp, &RUST_TAGS)
-        .is_none());
-    assert!(cache
-        .get(
-            Path::new(&format!("candidate-{MAX_ENTRIES}")),
-            &stamp,
-            &RUST_TAGS
-        )
-        .is_some());
+    assert!(
+        cache
+            .get(Path::new("candidate-0"), &stamp, &RUST_TAGS)
+            .is_none()
+    );
+    assert!(
+        cache
+            .get(
+                Path::new(&format!("candidate-{MAX_ENTRIES}")),
+                &stamp,
+                &RUST_TAGS
+            )
+            .is_some()
+    );
 
     let mut cache = Cache::default();
     let long = "x".repeat(MAX_FACT_BYTES / 2 + 1);
@@ -115,10 +119,12 @@ fn cancelled_worker_cannot_publish_facts() {
     drop(job);
     resume_tx.send(()).unwrap();
     assert!(matches!(result_rx.recv().unwrap(), Err(Error::Tags(error)) if error == "cancelled"));
-    assert!(cache()
-        .lock()
-        .unwrap()
-        .get(&path, &stamp, &RUST_TAGS)
-        .is_none());
+    assert!(
+        cache()
+            .lock()
+            .unwrap()
+            .get(&path, &stamp, &RUST_TAGS)
+            .is_none()
+    );
     std::fs::remove_file(path).unwrap();
 }

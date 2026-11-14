@@ -8,10 +8,12 @@ fn typed_target_keeps_delimiters_in_directory_separate_from_selector() {
     assert_eq!(file.filename, Path::new("/project/base::named/item.org"));
     assert_eq!(file.revision.as_deref(), Some("AbCd1234"));
     assert_eq!(file.selector, "id:chosen");
-    assert!(target
-        .wire_text(&permit)
-        .unwrap_err()
-        .contains("cannot represent"));
+    assert!(
+        target
+            .wire_text(&permit)
+            .unwrap_err()
+            .contains("cannot represent")
+    );
     let plain = LinkTarget::new(
         "file-rev:AbCd1234:item.org::id:chosen",
         Some(LinkDirectory::root("/project/base".into())),

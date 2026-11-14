@@ -5,7 +5,7 @@ use crate::resource::{DiskState, FileStamp, ResourceData};
 use std::{
     collections::HashMap,
     path::PathBuf,
-    sync::{mpsc, Arc},
+    sync::{Arc, mpsc},
     thread,
     time::{Duration, Instant},
 };

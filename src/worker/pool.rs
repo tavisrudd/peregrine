@@ -33,10 +33,10 @@
 use std::{
     cell::Cell,
     io,
-    panic::{catch_unwind, AssertUnwindSafe},
+    panic::{AssertUnwindSafe, catch_unwind},
     sync::{
-        atomic::{AtomicBool, AtomicUsize, Ordering},
         Arc, Condvar, Mutex, OnceLock, PoisonError,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     thread,
 };
@@ -369,7 +369,7 @@ fn return_free_pages() {
 
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 fn collect_free_pages(force: bool) {
-    extern "C" {
+    unsafe extern "C" {
         // mimalloc's own entry point, linked through the `mimalloc` crate;
         fn mi_collect(force: bool);
     }

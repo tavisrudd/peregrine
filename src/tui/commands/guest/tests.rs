@@ -1,5 +1,5 @@
 use super::*;
-use crate::tui::keymap::registry::{spec, CommandBody, GuestExport};
+use crate::tui::keymap::registry::{CommandBody, GuestExport, spec};
 
 pub(in crate::tui) fn install(runtime: &mut SessionRuntime) -> Vec<ViewCommand> {
     let mut keymap = keymap::Keymap::document_defaults();

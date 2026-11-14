@@ -1,6 +1,6 @@
 //! Source-state restoration for an explicit disk refresh.
 use super::*;
-use crate::position::{unique_matches, LineMap};
+use crate::position::{LineMap, unique_matches};
 
 #[derive(Clone)]
 pub(in crate::tui) struct State {

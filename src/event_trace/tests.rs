@@ -254,13 +254,15 @@ fn concurrent_producers_recover_a_poisoned_free_pool_without_losing_batches() {
     let (recorder, mut reader) = transport(DEFAULT_CAPTURE_CAPACITY, 2);
     std::thread::scope(|scope| {
         let recorder = &recorder;
-        assert!(scope
-            .spawn(move || {
-                let _guard = recorder.recycled.lock().unwrap();
-                panic!("test poison while the free channel is still valid");
-            })
-            .join()
-            .is_err());
+        assert!(
+            scope
+                .spawn(move || {
+                    let _guard = recorder.recycled.lock().unwrap();
+                    panic!("test poison while the free channel is still valid");
+                })
+                .join()
+                .is_err()
+        );
     });
     let begin = Barrier::new(3);
     let finished = Barrier::new(3);

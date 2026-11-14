@@ -106,7 +106,7 @@ pub(super) fn load(paths: &super::bootstrap::StartupPaths) -> Config {
                     crate::paths::display_home_path(&path)
                 )],
                 ..Config::default()
-            }
+            };
         }
     };
     let mut config = parse(&text, paths.state_dir.as_deref());

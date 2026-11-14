@@ -290,12 +290,13 @@ fn d_toggles_drawers_in_org_mode_only() {
     // The statistics mode binds no `d` itself, so it inherits Org's.
     map.set_modes(&crate::mode::INTERACTION_STATS_MODE, &[], &[]);
     assert_eq!(map.feed(d), Resolution::Command(Command::ToggleDrawers));
-    assert!(map
-        .where_is(
+    assert!(
+        map.where_is(
             Scope::Major(crate::mode::INTERACTION_STATS_MODE.name),
             Command::DumpInteractionStats,
         )
-        .is_empty());
+        .is_empty()
+    );
     assert!(Command::all().any(|listed| listed == Command::DumpInteractionStats));
 }
 
@@ -308,12 +309,13 @@ fn interaction_statistics_uses_global_recenter_and_snapshot_binding() {
         map.feed(refresh),
         Resolution::Command(Command::RecenterOrReload)
     );
-    assert!(map
-        .where_is(
+    assert!(
+        map.where_is(
             Scope::Major(crate::mode::INTERACTION_STATS_MODE.name),
             Command::RefreshInteractionStats,
         )
-        .is_empty());
+        .is_empty()
+    );
     map.set_modes(&ORG_MODE, &[], &[]);
     assert_eq!(
         map.feed(refresh),
@@ -333,10 +335,14 @@ fn interaction_statistics_uses_global_recenter_and_snapshot_binding() {
             .render(NameDisplay::Qualified),
         "core/interaction-stats"
     );
-    assert!(crate::tui::keymap::registry::builtin_commands()
-        .any(|named| named == Command::InteractionStats));
-    assert!(crate::tui::keymap::registry::builtin_commands()
-        .any(|named| named == Command::RefreshInteractionStats));
+    assert!(
+        crate::tui::keymap::registry::builtin_commands()
+            .any(|named| named == Command::InteractionStats)
+    );
+    assert!(
+        crate::tui::keymap::registry::builtin_commands()
+            .any(|named| named == Command::RefreshInteractionStats)
+    );
     assert_eq!(
         Command::RefreshInteractionStats
             .identity()
@@ -1193,8 +1199,10 @@ fn directory_toggle_root_is_mode_only_named_and_shadows_global_xref() {
         map.feed(KeyEvent::new(KeyCode::Char('f'), KeyModifiers::CONTROL)),
         Resolution::Command(Command::EntryToggleRoot)
     );
-    assert!(crate::tui::keymap::registry::builtin_commands()
-        .any(|command| command == Command::EntryToggleRoot));
+    assert!(
+        crate::tui::keymap::registry::builtin_commands()
+            .any(|command| command == Command::EntryToggleRoot)
+    );
     assert_eq!(
         Command::EntryToggleRoot.identity().mode,
         Some(Mode::EntrySearch)
@@ -1469,8 +1477,10 @@ fn a_qualified_name_splits_at_its_last_slash() {
 
 #[test]
 fn built_ins_are_all_in_core() {
-    assert!(crate::tui::keymap::registry::builtin_commands()
-        .any(|command| command == Command::FindFileToggleRoot));
+    assert!(
+        crate::tui::keymap::registry::builtin_commands()
+            .any(|command| command == Command::FindFileToggleRoot)
+    );
     for command in Command::all() {
         assert_eq!(command.identity().namespace, Namespace::CORE);
     }
@@ -1853,9 +1863,10 @@ fn resize_defaults_resolve_through_the_global_map_and_can_be_rebound() {
         );
     }
     let map = Keymap::document_defaults();
-    assert!(map
-        .where_is(Scope::Global, Command::ShrinkWindow)
-        .is_empty());
+    assert!(
+        map.where_is(Scope::Global, Command::ShrinkWindow)
+            .is_empty()
+    );
     assert_eq!(
         Command::ShrinkWindow
             .identity()
@@ -2345,9 +2356,10 @@ fn question_mark_opens_help_from_every_buffer() {
     let mut map = Keymap::document_defaults();
     assert_eq!(map.where_is(Scope::Global, Command::Help), ["?"]);
     for mode in crate::mode::MODES {
-        assert!(map
-            .where_is(Scope::Major(mode.name), Command::Help)
-            .is_empty());
+        assert!(
+            map.where_is(Scope::Major(mode.name), Command::Help)
+                .is_empty()
+        );
         map.set_modes(mode, &[], &[]);
         for modifiers in [KeyModifiers::NONE, KeyModifiers::SHIFT] {
             assert_eq!(
@@ -2485,18 +2497,22 @@ fn f_is_a_prefix_for_fold_depth_in_outline_modes() {
     // The prefix exposes each bound continuation through the resolver.
     feed(&mut map, KeyCode::Char('f'));
     let choices = map.which_key_choices().unwrap();
-    assert!(choices
-        .entries
-        .iter()
-        .any(|choice| choice.key == "0" && choice.command == Some(Command::FoldLevel(0))));
-    assert!(choices
-        .entries
-        .iter()
-        .any(|choice| choice.key == "<right>" && choice.command == Some(Command::FoldMoreLevels)));
-    assert!(choices
-        .entries
-        .iter()
-        .any(|choice| choice.key == "<left>" && choice.command == Some(Command::FoldFewerLevels)));
+    assert!(
+        choices
+            .entries
+            .iter()
+            .any(|choice| choice.key == "0" && choice.command == Some(Command::FoldLevel(0)))
+    );
+    assert!(
+        choices.entries.iter().any(
+            |choice| choice.key == "<right>" && choice.command == Some(Command::FoldMoreLevels)
+        )
+    );
+    assert!(
+        choices.entries.iter().any(
+            |choice| choice.key == "<left>" && choice.command == Some(Command::FoldFewerLevels)
+        )
+    );
     // Every digit shares one name and one doc.
     assert!(Command::FoldLevel(2).is_same_command(Command::FoldLevel(5)));
     assert!(!Command::FoldLevel(2).is_same_command(Command::FoldMoreLevels));
@@ -2602,14 +2618,18 @@ fn which_key_lists_only_effective_continuations_and_keeps_prefix() {
     );
     let choices = map.which_key_choices().unwrap();
     assert_eq!(choices.prefix, "x");
-    assert!(choices
-        .entries
-        .iter()
-        .any(|choice| choice.key == "z" && choice.command == Some(Command::Quit)));
-    assert!(choices
-        .entries
-        .iter()
-        .any(|choice| choice.key == "f" && choice.command == Some(crate::mode::OPEN_DIRECTORY)));
+    assert!(
+        choices
+            .entries
+            .iter()
+            .any(|choice| choice.key == "z" && choice.command == Some(Command::Quit))
+    );
+    assert!(
+        choices
+            .entries
+            .iter()
+            .any(|choice| choice.key == "f" && choice.command == Some(crate::mode::OPEN_DIRECTORY))
+    );
     assert_eq!(
         map.feed(KeyEvent::new(KeyCode::Char('f'), KeyModifiers::NONE)),
         Resolution::Command(crate::mode::OPEN_DIRECTORY)
@@ -2630,12 +2650,13 @@ fn which_key_controls_defer_to_pending_binding_and_override() {
     assert_eq!(map.which_key_control(next), None);
     map.bind_kbd_in(Scope::Override, "<next>", Command::Quit)
         .unwrap();
-    assert!(!map
-        .which_key_choices()
-        .unwrap()
-        .entries
-        .iter()
-        .any(|choice| choice.key == "<next>"));
+    assert!(
+        !map.which_key_choices()
+            .unwrap()
+            .entries
+            .iter()
+            .any(|choice| choice.key == "<next>")
+    );
 }
 #[test]
 fn control_l_recenters_tree_and_keeps_local_menu_bindings() {
@@ -2831,8 +2852,10 @@ fn picker_mode_activation_uses_entry_window_capability() {
             .render(NameDisplay::Qualified),
         "core/picker-mode"
     );
-    assert!(crate::tui::keymap::registry::builtin_commands()
-        .any(|command| command == Command::PickerMode));
+    assert!(
+        crate::tui::keymap::registry::builtin_commands()
+            .any(|command| command == Command::PickerMode)
+    );
 
     for mode in [&ORG_MODE, &crate::mode::DIRECTORY_MODE] {
         let mut context = CommandContext::for_mode(mode);
@@ -2868,8 +2891,10 @@ fn zoxide_jump_is_named_and_bound_in_each_invoking_interface() {
         Mode::Zoxide.name().render(NameDisplay::Qualified),
         "core/zoxide-mode"
     );
-    assert!(crate::tui::keymap::registry::builtin_commands()
-        .any(|command| command == Command::ZoxideJump));
+    assert!(
+        crate::tui::keymap::registry::builtin_commands()
+            .any(|command| command == Command::ZoxideJump)
+    );
 
     for mode in [&ORG_MODE, &crate::mode::DIRECTORY_MODE] {
         let mut context = CommandContext::for_mode(mode);

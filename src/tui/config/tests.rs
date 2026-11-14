@@ -34,7 +34,7 @@ fn configured_trigger_validates_on_worker_and_prepares_the_retained_bytes() {
     use crate::ext::{self, call::Policy, host::Host};
     use crate::test_fixtures::FixtureDir;
     use crate::worker::WorkerJob;
-    use pere_ext::{content_hash, fixture, ArtifactCache, InProcess, Pool, Prepared};
+    use pere_ext::{ArtifactCache, InProcess, Pool, Prepared, content_hash, fixture};
     use std::sync::Arc;
 
     let wasm = fixture::calls();
@@ -101,7 +101,7 @@ fn configured_trigger_validates_on_worker_and_prepares_the_retained_bytes() {
 #[test]
 fn manifest_roots_and_nested_names_use_the_existing_unshared_registry() {
     use crate::ext::manifest::{Capability, Manifest};
-    use crate::tui::keymap::{registry, Keymap};
+    use crate::tui::keymap::{Keymap, registry};
 
     let text = crate::ext::manifest::fixture_manifest(
         &[],
@@ -150,7 +150,12 @@ fn editor_provider_declarations_validate_independently_and_reject_detached_termi
 fn telemetry_settings_accept_bounds_and_reject_each_invalid_value() {
     assert_eq!(parse("", None).telemetry, Telemetry::default());
     for (capture, queued, span, recent) in [(32, 1, 256, 64), (256, 1024, 262_144, 65_536)] {
-        let config = parse(&format!("[telemetry]\ncapture-capacity={capture}\nqueued-batches={queued}\nspan-capacity={span}\nrecent-capacity={recent}"), None);
+        let config = parse(
+            &format!(
+                "[telemetry]\ncapture-capacity={capture}\nqueued-batches={queued}\nspan-capacity={span}\nrecent-capacity={recent}"
+            ),
+            None,
+        );
         assert!(config.problems.is_empty());
         assert_eq!(
             config.telemetry,

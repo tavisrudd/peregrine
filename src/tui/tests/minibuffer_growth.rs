@@ -1,7 +1,7 @@
 //! The frame's minibuffer wraps long input and grows, through the real loop
 //! (C1149).
 
-use super::loop_harness::{initialize_document_script, key, Script, Step};
+use super::loop_harness::{Script, Step, initialize_document_script, key};
 use super::support::{TestFrame, TestOutput};
 use crate::tui::{self, key_input};
 use crossterm::event::{Event, KeyCode, KeyModifiers};
@@ -118,7 +118,7 @@ fn minibuffer_wraps_long_input_grows_and_shrinks_back() {
 #[test]
 fn directory_search_grows_the_echo_rows_and_shrinks_back() {
     use super::loop_harness::{press, typed};
-    use crate::tui::frame_state::{session, Fixture};
+    use crate::tui::frame_state::{Fixture, session};
     if !crate::test_fixtures::run_isolated(
         "tui::tests::minibuffer_growth::directory_search_grows_the_echo_rows_and_shrinks_back",
         |_| {},

@@ -1,4 +1,4 @@
-use super::super::{parse, resolve_bounded, resolve_symbol, BoundedTarget};
+use super::super::{BoundedTarget, parse, resolve_bounded, resolve_symbol};
 use super::*;
 use crate::mode::RUST_MODE;
 use crate::target_selection::OutlineLevels;
@@ -129,10 +129,12 @@ fn unbalanced_sources_and_spaced_names_fall_back_to_the_whole_parse() {
     assert!(resolve_bounded(&RUST_MODE, b"fn f() {\n", "heading:f").is_none());
     assert!(resolve_bounded(&RUST_MODE, b"fn f() {}\n", "heading:fn f").is_none());
     assert!(resolve_bounded(&RUST_MODE, b"fn f() {}\n", "heading:Display for X").is_none());
-    assert!(resolve_bounded(
-        &crate::mode::PYTHON_MODE,
-        b"def f():\n  pass\n",
-        "heading:f"
-    )
-    .is_none());
+    assert!(
+        resolve_bounded(
+            &crate::mode::PYTHON_MODE,
+            b"def f():\n  pass\n",
+            "heading:f"
+        )
+        .is_none()
+    );
 }

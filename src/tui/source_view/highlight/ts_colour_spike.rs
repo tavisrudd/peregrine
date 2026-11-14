@@ -28,12 +28,13 @@ use tree_sitter::{
     Language, Parser, Point, Query, QueryCursor, Range as TsRange, StreamingIterator, Tree,
 };
 
-use super::ts_colour::{
-    oracle::{parser as grammar_parser, Colouring, GeneratedRows, VIEW_ROWS},
-    partial, scope_for, WindowRule, LOOKBACK,
-};
 use super::Assets;
-use crate::ts_highlight::generator::{generated, grammar_queries, query_tokens, QueryToken};
+use super::ts_colour::{
+    LOOKBACK, WindowRule,
+    oracle::{Colouring, GeneratedRows, VIEW_ROWS, parser as grammar_parser},
+    partial, scope_for,
+};
+use crate::ts_highlight::generator::{QueryToken, generated, grammar_queries, query_tokens};
 
 /// The Rust query with its refinements, or the crate's query alone.
 fn rust_colouring(theme: &Theme, refine: bool) -> Colouring {
@@ -715,11 +716,12 @@ fn classify_pattern(text: &str) -> PatternClass {
     let item = |tokens: &[QueryToken<'_>]| -> Option<((String, bool), usize)> {
         match tokens {
             [QueryToken::Str(token), ..] => Some(((token.clone(), false), 1)),
-            [QueryToken::Open('('), QueryToken::Word(kind), QueryToken::Close(')'), ..]
-                if *kind != "_" && !kind.ends_with(':') =>
-            {
-                Some(((kind.to_string(), true), 3))
-            }
+            [
+                QueryToken::Open('('),
+                QueryToken::Word(kind),
+                QueryToken::Close(')'),
+                ..,
+            ] if *kind != "_" && !kind.ends_with(':') => Some(((kind.to_string(), true), 3)),
             _ => None,
         }
     };

@@ -1,13 +1,13 @@
 //! Cursor regressions use producer cells accepted by the real presenter.
 use super::{
+    App, Navigation,
     buffer::BufferMarks,
     canvas::Canvas,
     cell_map::{Hit, Witness},
-    cursor_motion::{move_cursor, CursorCommand, CursorState, Outcome},
+    cursor_motion::{CursorCommand, CursorState, Outcome, move_cursor},
     motion::{CursorWindow, VisualPoint},
     presenter::ScreenPresenter,
     window::WindowPaint,
-    App, Navigation,
 };
 use crate::document::Affinity;
 use std::{io, path::Path};
@@ -45,8 +45,8 @@ pub(super) fn present(nav: &mut Navigation, width: usize) -> (Canvas, Witness) {
 
 fn source(text: &str, width: usize) -> (super::SourceView, Canvas, Witness) {
     use super::{
-        buffer_store::{BufferStore, Provisional},
         FileLink, SourceView,
+        buffer_store::{BufferStore, Provisional},
     };
     let path = Path::new("cursor.rs");
     let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
@@ -406,8 +406,8 @@ fn row_boundaries_follow_wrapped_display_rows() {
 #[test]
 fn wrapped_source_row_boundaries_stay_on_the_displayed_continuation() {
     use super::{
-        buffer_store::{BufferStore, Provisional},
         FileLink, SourceView,
+        buffer_store::{BufferStore, Provisional},
     };
     for (width, indent, body) in [100, 54, 12].into_iter().flat_map(|width| {
         [
@@ -624,10 +624,10 @@ fn restored_before_affinity_at_source_line_end_keeps_a_proved_cell() {
 #[test]
 fn truncated_source_motion_replays_horizontal_slices_before_changing_lines() {
     use super::{
-        buffer_store::{BufferId, BufferStore, Provisional},
-        cursor_motion::{move_cursor_in_window, Continuation},
-        line_wrap::LineWrapOwner,
         FileLink, SourceView,
+        buffer_store::{BufferId, BufferStore, Provisional},
+        cursor_motion::{Continuation, move_cursor_in_window},
+        line_wrap::LineWrapOwner,
     };
 
     fn run(
@@ -896,7 +896,9 @@ fn copied_multiline_link_labels_keep_each_displayed_source_byte() {
             (previous.column, previous.row)
         );
         let hidden = text.find("https://").unwrap();
-        assert!(!(hidden..hidden + "https://hidden.example".len()).contains(&state.target.hit.byte));
+        assert!(
+            !(hidden..hidden + "https://hidden.example".len()).contains(&state.target.hit.byte)
+        );
     }
     nav.app.put_cell_point(VisualPoint {
         witness,
@@ -1060,13 +1062,15 @@ fn motion_reaches_every_letter_of_the_title_row() {
         words + "words".len() - 1
     );
     // A point with source authority takes no nearest-cell start.
-    assert!(nearest_start(
-        &nav.app,
-        &canvas.positions,
-        &witness,
-        CursorCommand::NextRow
-    )
-    .is_none());
+    assert!(
+        nearest_start(
+            &nav.app,
+            &canvas.positions,
+            &witness,
+            CursorCommand::NextRow
+        )
+        .is_none()
+    );
 }
 
 /// Motion has no start rule for an unset point, so every view starts with
@@ -1126,10 +1130,12 @@ fn document_hide_reveal_restores_content_without_adding_marks() {
     nav.app.set_fold(Some(true));
     let (hidden, witness) = present(&mut nav, 80);
     assert_ne!(nav.app.underlying_point(), Some(original.target.hit));
-    assert!(hidden
-        .positions
-        .cell_for_hit(&witness, original.target.hit)
-        .is_none());
+    assert!(
+        hidden
+            .positions
+            .cell_for_hit(&witness, original.target.hit)
+            .is_none()
+    );
     let proxy = nav.app.underlying_point();
     let epochs = nav.app.cursor_visibility.motion_epochs();
     let top = nav.app.top;
@@ -1145,10 +1151,12 @@ fn document_hide_reveal_restores_content_without_adding_marks() {
     nav.app.set_fold(Some(false));
     let (revealed, witness) = present(&mut nav, 80);
     assert_eq!(nav.app.underlying_point(), Some(original.target.hit));
-    assert!(revealed
-        .positions
-        .cell_for_hit(&witness, original.target.hit)
-        .is_some());
+    assert!(
+        revealed
+            .positions
+            .cell_for_hit(&witness, original.target.hit)
+            .is_some()
+    );
     assert_eq!(nav.app.own_marks().len(), marks);
 }
 
@@ -1201,8 +1209,8 @@ fn deliberate_cell_motion_cancels_document_hidden_point_restoration() {
 #[test]
 fn source_hide_reveal_and_motion_keep_window_local_restoration() {
     use super::{
-        buffer_store::{BufferStore, Provisional},
         FileLink, SourceView,
+        buffer_store::{BufferStore, Provisional},
     };
     let text = format!(
         "// Intro\n// More\n\n\tfn example() {{\n    let content = \"界\";\n}}\nfn other() {{}}\n{}",
@@ -1364,7 +1372,10 @@ fn source_hide_reveal_and_motion_keep_window_local_restoration() {
 #[test]
 fn enter_prefers_the_link_under_the_visible_point_and_falls_back_on_the_row() {
     use super::buffer::LineLinks;
-    let text = format!("* Heading\n{}界 [[https://first.example][firstlabel]] and [[https://second.example][secondlabel]] tail\n", "prefix ".repeat(7));
+    let text = format!(
+        "* Heading\n{}界 [[https://first.example][firstlabel]] and [[https://second.example][secondlabel]] tail\n",
+        "prefix ".repeat(7)
+    );
     let joined = "* Heading\n👩‍💻 [[https://first.example][firstlabel]] and [[https://second.example][secondlabel]] tail\n";
     for text in [&*text, joined] {
         for width in [100, 54] {
@@ -1473,22 +1484,26 @@ fn after_text_pointer_uses_the_same_end_cell_as_end_of_line() {
             )
             .unwrap();
         assert_eq!(clicked, end.target);
-        assert!(canvas
-            .positions
-            .pointer_cell(
-                &witness,
-                end.target.row,
-                witness.body.x + witness.body.width
-            )
-            .is_none());
-        assert!(canvas
-            .positions
-            .pointer_cell(
-                &witness,
-                witness.body.y + witness.body.height,
-                end.target.column
-            )
-            .is_none());
+        assert!(
+            canvas
+                .positions
+                .pointer_cell(
+                    &witness,
+                    end.target.row,
+                    witness.body.x + witness.body.width
+                )
+                .is_none()
+        );
+        assert!(
+            canvas
+                .positions
+                .pointer_cell(
+                    &witness,
+                    witness.body.y + witness.body.height,
+                    end.target.column
+                )
+                .is_none()
+        );
         super::cursor_dispatch::install_stop(
             &mut nav.app,
             VisualPoint {
@@ -1593,10 +1608,12 @@ fn styled_heading_and_checkbox_content_survives_presentation_and_reflow() {
             // The heading layout inserts a separator before the cookie, which
             // is chrome rather than a second source spelling of that cookie.
             let first = at(&canvas, &witness, text.find(cookie).unwrap());
-            assert!(canvas
-                .positions
-                .cell_at(&witness, first.target.row, first.target.column - 1)
-                .is_none());
+            assert!(
+                canvas
+                    .positions
+                    .cell_at(&witness, first.target.row, first.target.column - 1)
+                    .is_none()
+            );
             let star = at(&canvas, &witness, 0);
             assert_eq!(
                 step(&canvas, &witness, star, CursorCommand::RowEnd)
@@ -1633,9 +1650,9 @@ fn styled_heading_and_checkbox_content_survives_presentation_and_reflow() {
 #[test]
 fn focused_document_and_source_trees_move_down_and_back_up_at_both_widths() {
     use super::{
+        FileLink, SourceView,
         keymap::Command,
         window::{self, CompanionView},
-        FileLink, SourceView,
     };
     fn roundtrip(view: &mut impl CompanionView) {
         assert!(window::companion_command(view, Command::ToggleTree));
@@ -1769,10 +1786,12 @@ fn unproved_body_clicks_preserve_point_viewport_marks_and_hidden_restoration() {
         let top = nav.app.top;
         let marks = nav.app.own_marks().len();
         canvas.positions.failed();
-        assert!(canvas
-            .positions
-            .pointer_cell(&witness, witness.body.y, witness.body.x)
-            .is_none());
+        assert!(
+            canvas
+                .positions
+                .pointer_cell(&witness, witness.body.y, witness.body.x)
+                .is_none()
+        );
         let layout = nav.app.frame_layout();
         nav.app.mouse_in_with_position(
             MouseEvent {
@@ -1896,9 +1915,9 @@ fn unproved_body_clicks_preserve_point_viewport_marks_and_hidden_restoration() {
 #[test]
 fn warm_presented_click_admission_allocates_nothing_for_documents_and_sources() {
     use super::{
+        FileLink, SourceView,
         buffer_store::{BufferStore, Provisional},
         window::MouseTarget,
-        FileLink, SourceView,
     };
     use crossterm::event::{Event, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
     let mouse = |point: &VisualPoint| MouseEvent {
@@ -2141,20 +2160,24 @@ fn retained_keyboard_stop_reveals_its_content_after_continuation_scrolling() {
         goal_column: None,
     };
     nav.app.top = 45;
-    assert!(retained
-        .projected(
-            &nav.app
-                .position_witness(retained.witness.buffer, nav.app.frame_layout()),
-            retained.target.hit
-        )
-        .is_none());
+    assert!(
+        retained
+            .projected(
+                &nav.app
+                    .position_witness(retained.witness.buffer, nav.app.frame_layout()),
+                retained.target.hit
+            )
+            .is_none()
+    );
     super::cursor_dispatch::install_stop(&mut nav.app, retained.clone(), true);
     let (canvas, witness) = present(&mut nav, 54);
     assert_eq!(nav.app.underlying_point(), Some(retained.target.hit));
-    assert!(canvas
-        .positions
-        .cell_for_hit(&witness, retained.target.hit)
-        .is_some());
+    assert!(
+        canvas
+            .positions
+            .cell_for_hit(&witness, retained.target.hit)
+            .is_some()
+    );
     assert!(canvas.cursor().is_some());
 }
 

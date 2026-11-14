@@ -47,9 +47,11 @@ mod tests {
         }
         output.source_first_lines.insert(0, None);
         output.source_lines.insert(0, None);
-        assert!(output
-            .recipe_source_boundary(&document, 0, &point)
-            .is_none());
+        assert!(
+            output
+                .recipe_source_boundary(&document, 0, &point)
+                .is_none()
+        );
         output.index_rows();
         assert_eq!(
             output
@@ -77,12 +79,12 @@ mod tests {
     #[test]
     fn global_recipe_queries_match_producer_and_visible_boundaries() {
         let fixtures = [
-        "* TODO Heading\nA *styled* sentence and [[file:target][a long link label with 界 and more wrapping words]].\n\nNext paragraph.\n",
-        "* Tables\n| | a long [[file:target][linked cell label with words]] | 42 |\n| missing |\n|---+---+---|\nFollowing paragraph.\n",
-        "* Blocks\n#+BEGIN_EXAMPLE long-qualifier\n,* quoted 界 words words words words words\nabcdefghijk\tZ\n\n#+end_example\nFollowing paragraph.\n",
-        "* Drawers\n:PROPERTIES:\n:ID: example\n\n:END:\nBefore\n[[file:x][ ]]\nAfter.\n",
-        "* Math\nBefore \\alpha and $x^2$.\n\\[\nx^2 + y^2\n\\]\nAfter.\n",
-    ];
+            "* TODO Heading\nA *styled* sentence and [[file:target][a long link label with 界 and more wrapping words]].\n\nNext paragraph.\n",
+            "* Tables\n| | a long [[file:target][linked cell label with words]] | 42 |\n| missing |\n|---+---+---|\nFollowing paragraph.\n",
+            "* Blocks\n#+BEGIN_EXAMPLE long-qualifier\n,* quoted 界 words words words words words\nabcdefghijk\tZ\n\n#+end_example\nFollowing paragraph.\n",
+            "* Drawers\n:PROPERTIES:\n:ID: example\n\n:END:\nBefore\n[[file:x][ ]]\nAfter.\n",
+            "* Math\nBefore \\alpha and $x^2$.\n\\[\nx^2 + y^2\n\\]\nAfter.\n",
+        ];
         let path = Path::new("recipe-queries.org");
         for source in fixtures {
             for prefix in ["", "* Earlier\nOutside the rendered section.\n"] {
@@ -135,7 +137,10 @@ mod tests {
                                         let new = output
                                             .recipe_source_boundary(&document, base, &position)
                                             .map(|boundary| (boundary.kind, boundary.rendered));
-                                        assert_eq!(new, old, "source {source:?}, width {width}, color {color}, base {base}, byte {byte}, affinity {affinity:?}");
+                                        assert_eq!(
+                                            new, old,
+                                            "source {source:?}, width {width}, color {color}, base {base}, byte {byte}, affinity {affinity:?}"
+                                        );
                                         assert_eq!(
                                             output.row_for_position(&document, base, &position),
                                             output.row_for_position_legacy(
@@ -155,7 +160,10 @@ mod tests {
                                             );
                                         let new = boundary
                                             .map(|boundary| (boundary.byte, boundary.affinity));
-                                        assert_eq!(new, old, "nearest: source {source:?}, width {width}, color {color}, base {base}, byte {byte}, affinity {affinity:?}");
+                                        assert_eq!(
+                                            new, old,
+                                            "nearest: source {source:?}, width {width}, color {color}, base {base}, byte {byte}, affinity {affinity:?}"
+                                        );
                                         assert_eq!(
                                             output
                                                 .nearest_visible_position(
@@ -180,7 +188,10 @@ mod tests {
                                                 .and_then(|boundary| {
                                                     output.plain_boundary_at(row, boundary.rendered)
                                                 });
-                                            assert_eq!(new, old, "row boundary: source {source:?}, width {width}, row {row}, base {base}, byte {byte}, affinity {affinity:?}");
+                                            assert_eq!(
+                                                new, old,
+                                                "row boundary: source {source:?}, width {width}, row {row}, base {base}, byte {byte}, affinity {affinity:?}"
+                                            );
                                             assert_eq!(
                                                 output.plain_boundary_on_row_for_position(
                                                     &document, base, &position, row
@@ -196,12 +207,16 @@ mod tests {
                                                 )
                                             );
                                             assert_eq!(
-                                        output.conversion_layout.contains_on_row(
-                                            window, base + byte, affinity,
-                                        ),
-                                        output.contains_position_legacy(&document, base, row, &position),
-                                        "row membership: source {source:?}, width {width}, row {row}, base {base}, byte {byte}, affinity {affinity:?}"
-                                    );
+                                                output.conversion_layout.contains_on_row(
+                                                    window,
+                                                    base + byte,
+                                                    affinity,
+                                                ),
+                                                output.contains_position_legacy(
+                                                    &document, base, row, &position
+                                                ),
+                                                "row membership: source {source:?}, width {width}, row {row}, base {base}, byte {byte}, affinity {affinity:?}"
+                                            );
                                         }
                                     }
                                 }
@@ -226,7 +241,10 @@ mod tests {
                                                 &output.index.plain_segments,
                                             )
                                             .map(|boundary| (boundary.byte, boundary.affinity));
-                                        assert_eq!(new, old, "row endpoint: source {source:?}, width {width}, row {row}, base {base}, after {after}");
+                                        assert_eq!(
+                                            new, old,
+                                            "row endpoint: source {source:?}, width {width}, row {row}, base {base}, after {after}"
+                                        );
                                         assert_eq!(
                                             output
                                                 .row_boundary_position(&document, base, row, after)
@@ -272,39 +290,53 @@ mod tests {
         let point = document
             .position(source.find("Body").unwrap(), Affinity::Before)
             .unwrap();
-        assert!(output
-            .recipe_source_boundary(&document, 0, &point)
-            .is_none());
+        assert!(
+            output
+                .recipe_source_boundary(&document, 0, &point)
+                .is_none()
+        );
         output.index_rows();
-        assert!(output
-            .recipe_source_boundary(&document, 0, &point)
-            .is_some());
+        assert!(
+            output
+                .recipe_source_boundary(&document, 0, &point)
+                .is_some()
+        );
         output.bind_positions(&document, 0);
-        assert!(output
-            .recipe_source_boundary(&document, 0, &point)
-            .is_some());
+        assert!(
+            output
+                .recipe_source_boundary(&document, 0, &point)
+                .is_some()
+        );
         assert!(output.recipe_source_boundary(&other, 0, &point).is_none());
-        assert!(output
-            .recipe_source_boundary(&document, 1, &point)
-            .is_none());
+        assert!(
+            output
+                .recipe_source_boundary(&document, 1, &point)
+                .is_none()
+        );
         let generation = output.map_layout;
         output.map_layout += 1;
-        assert!(output
-            .recipe_source_boundary(&document, 0, &point)
-            .is_none());
+        assert!(
+            output
+                .recipe_source_boundary(&document, 0, &point)
+                .is_none()
+        );
         output.map_layout = generation;
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..64 {
-                assert!(output
-                    .recipe_source_boundary(&document, 0, &point)
-                    .is_some());
+                assert!(
+                    output
+                        .recipe_source_boundary(&document, 0, &point)
+                        .is_some()
+                );
             }
         });
         assert_eq!(allocations, 0);
         output.shift_position_layout(2);
-        assert!(output
-            .recipe_source_boundary(&document, 0, &point)
-            .is_none());
+        assert!(
+            output
+                .recipe_source_boundary(&document, 0, &point)
+                .is_none()
+        );
     }
     #[test]
     fn public_queries_reject_stale_generation_and_mutated_index() {
@@ -337,15 +369,21 @@ mod tests {
         assert!(output.row_for_position(&document, 0, &point).is_some());
         output.map_layout += 1;
         assert!(output.row_for_position(&document, 0, &point).is_none());
-        assert!(output
-            .nearest_visible_position(&document, 0, &point)
-            .is_none());
-        assert!(output
-            .row_boundary_position(&document, 0, 1, false)
-            .is_none());
-        assert!(output
-            .row_for_position_legacy(&document, 0, &point)
-            .is_some());
+        assert!(
+            output
+                .nearest_visible_position(&document, 0, &point)
+                .is_none()
+        );
+        assert!(
+            output
+                .row_boundary_position(&document, 0, 1, false)
+                .is_none()
+        );
+        assert!(
+            output
+                .row_for_position_legacy(&document, 0, &point)
+                .is_some()
+        );
         output.map_layout -= 1;
         output.conversion_layout.shift(1);
         assert!(output.row_for_position(&document, 0, &point).is_none());
@@ -357,7 +395,10 @@ mod tests {
     #[test]
     fn markdown_and_incomplete_recipes_preserve_public_query_oracles() {
         for (path, source) in [
-            ("query.md", "# Heading\nA **bold** line with [link](target).\n\n```text\na\tb\n```\n\n| left | right |\n| --- | --- |\n| cell | words |\n"),
+            (
+                "query.md",
+                "# Heading\nA **bold** line with [link](target).\n\n```text\na\tb\n```\n\n| left | right |\n| --- | --- |\n| cell | words |\n",
+            ),
             ("query.org", "* Heading\nAlpha words.\n\nBeta words.\n"),
         ] {
             let path = Path::new(path);
@@ -365,29 +406,70 @@ mod tests {
             for width in [100, 54, 18] {
                 for color in [false, true] {
                     let folds = Folds::new();
-                    let input = RenderInput { theme: crate::tui::faces::current(),  source, width, color, folded: &folds, show_drawers: true, highlight_source_blocks: false,
-                        layout: ParagraphLayout::for_mode(crate::mode::mode_for(path)), literals: LiteralView::NONE, todo: None, meta: None };
-                    let mut output = render_reference_with_conversions::<true>(&input, Some((document.conversion_facts(), 0)));
+                    let input = RenderInput {
+                        theme: crate::tui::faces::current(),
+                        source,
+                        width,
+                        color,
+                        folded: &folds,
+                        show_drawers: true,
+                        highlight_source_blocks: false,
+                        layout: ParagraphLayout::for_mode(crate::mode::mode_for(path)),
+                        literals: LiteralView::NONE,
+                        todo: None,
+                        meta: None,
+                    };
+                    let mut output = render_reference_with_conversions::<true>(
+                        &input,
+                        Some((document.conversion_facts(), 0)),
+                    );
                     output.index_rows();
                     output.bind_positions(&document, 0);
                     for incomplete in [false, true] {
                         if incomplete {
                             output.conversion_layout.clear();
                             // An admitted source-free first row cannot prove later source rows.
-                            if let Some(window) = output.recipe_window(0) { output.conversion_layout.register_row(window, 0); }
+                            if let Some(window) = output.recipe_window(0) {
+                                output.conversion_layout.register_row(window, 0);
+                            }
                             output.index_rows();
                             output.bind_positions(&document, 0);
                             assert!(!output.recipe_source_complete);
                         }
-                        for byte in source.char_indices().map(|(at, _)| at).chain([source.len()]) {
+                        for byte in source
+                            .char_indices()
+                            .map(|(at, _)| at)
+                            .chain([source.len()])
+                        {
                             for affinity in [Affinity::Before, Affinity::After] {
                                 let point = document.position(byte, affinity).unwrap();
-                                let pair = |point: Option<crate::document::PreparedPosition>| point.map(|point| (point.byte(), point.affinity()));
-                                assert_eq!(pair(output.nearest_visible_position(&document, 0, &point)), pair(output.nearest_visible_position_legacy(&document, 0, &point)));
-                                assert_eq!(output.row_for_position(&document, 0, &point), output.row_for_position_legacy(&document, 0, &point));
+                                let pair = |point: Option<crate::document::PreparedPosition>| {
+                                    point.map(|point| (point.byte(), point.affinity()))
+                                };
+                                assert_eq!(
+                                    pair(output.nearest_visible_position(&document, 0, &point)),
+                                    pair(
+                                        output
+                                            .nearest_visible_position_legacy(&document, 0, &point)
+                                    )
+                                );
+                                assert_eq!(
+                                    output.row_for_position(&document, 0, &point),
+                                    output.row_for_position_legacy(&document, 0, &point)
+                                );
                                 for row in 0..output.row_count() {
-                                    assert_eq!(output.contains_position(&document, 0, row, &point), output.contains_position_legacy(&document, 0, row, &point));
-                                    assert_eq!(output.plain_boundary_on_row_for_position(&document, 0, &point, row), output.plain_boundary_on_row_for_position_legacy(&document, 0, &point, row));
+                                    assert_eq!(
+                                        output.contains_position(&document, 0, row, &point),
+                                        output.contains_position_legacy(&document, 0, row, &point)
+                                    );
+                                    assert_eq!(
+                                        output.plain_boundary_on_row_for_position(
+                                            &document, 0, &point, row
+                                        ),
+                                        output.plain_boundary_on_row_for_position_legacy(
+                                            &document, 0, &point, row
+                                        )
+                                    );
                                 }
                             }
                         }
@@ -468,16 +550,22 @@ mod tests {
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..32 {
                 assert!(output.row_for_position(&document, 0, &point).is_some());
-                assert!(output
-                    .nearest_visible_position(&document, 0, &point)
-                    .is_some());
+                assert!(
+                    output
+                        .nearest_visible_position(&document, 0, &point)
+                        .is_some()
+                );
                 assert!(output.contains_position(&document, 0, 0, &point));
-                assert!(output
-                    .plain_boundary_on_row_for_position(&document, 0, &point, 0)
-                    .is_some());
-                assert!(output
-                    .row_boundary_position(&document, 0, 0, false)
-                    .is_some());
+                assert!(
+                    output
+                        .plain_boundary_on_row_for_position(&document, 0, &point, 0)
+                        .is_some()
+                );
+                assert!(
+                    output
+                        .row_boundary_position(&document, 0, 0, false)
+                        .is_some()
+                );
             }
         });
         assert_eq!(allocations, 0);

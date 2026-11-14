@@ -183,11 +183,12 @@ fn asynchronous_previews_have_only_their_own_distribution() {
     let mut changed = stats.recent.clone();
     changed[1].elapsed_us = 40;
     let other = Fixture::plot(&changed, stats.version, 24);
-    assert!(plot
-        .cells
-        .iter()
-        .zip(&other.cells)
-        .all(|(a, b)| a.band == b.band));
+    assert!(
+        plot.cells
+            .iter()
+            .zip(&other.cells)
+            .all(|(a, b)| a.band == b.band)
+    );
     let dump: serde_json::Value = serde_json::from_str(&stats.dump_json()).unwrap();
     assert_eq!(dump["recent_samples"][1]["kind"], "async_preview");
 }
@@ -239,10 +240,12 @@ fn startup_is_grey_and_separate_from_interaction_percentiles_but_selectable() {
                 })
                 .collect();
             assert!(!number_faces.is_empty());
-            assert!(number_faces
-                .iter()
-                .all(|span| span.face == faces::STATS_TABLE_COMMAND
-                    || span.face == faces::STATS_TABLE_EVENT));
+            assert!(
+                number_faces
+                    .iter()
+                    .all(|span| span.face == faces::STATS_TABLE_COMMAND
+                        || span.face == faces::STATS_TABLE_EVENT)
+            );
         }
         let plot = Fixture::plot(&samples, 3, 24);
         let cell = plot
@@ -526,9 +529,11 @@ fn command_categories_separate_known_origins_from_missing_dispatch_and_survive_c
     }
     let charts = Fixture::charts(&groups);
     for group in groups.iter().filter(|group| group.command && group.unnamed) {
-        assert!(charts
-            .iter()
-            .any(|chart| chart.name == group.name && chart.members == group.members));
+        assert!(
+            charts
+                .iter()
+                .any(|chart| chart.name == group.name && chart.members == group.members)
+        );
     }
     assert_eq!(
         charts
@@ -752,10 +757,12 @@ fn timeline_reference_labels_axes_and_dots_use_their_own_faces() {
             );
         }
     }
-    assert!(!ordinary
-        .faces
-        .iter()
-        .any(|span| span.start < axis_column(&ordinary.text) + '┤'.len_utf8()));
+    assert!(
+        !ordinary
+            .faces
+            .iter()
+            .any(|span| span.start < axis_column(&ordinary.text) + '┤'.len_utf8())
+    );
 }
 
 #[test]
@@ -786,12 +793,14 @@ fn frame_reference_legend_is_colored_and_does_not_replace_event_faces() {
     let reference = &lines[timeline_row(8_333) / 4];
     let start = axis_column(&reference.text) + timeline_axis(&reference.text).unwrap().1.len_utf8();
     let (offset, character) = reference.text[start..].char_indices().nth(1).unwrap();
-    assert!(reference
-        .faces
-        .iter()
-        .any(|span| span.start == start + offset
-            && span.end == start + offset + character.len_utf8()
-            && span.face == faces::STATS_KEY));
+    assert!(
+        reference
+            .faces
+            .iter()
+            .any(|span| span.start == start + offset
+                && span.end == start + offset + character.len_utf8()
+                && span.face == faces::STATS_KEY)
+    );
 }
 
 #[test]
@@ -829,9 +838,10 @@ fn summary_table_uses_compact_greyscale_values_and_separate_unicode_unit_faces()
         let rows = Fixture::summary(&groups, width - 6);
         assert_eq!(rows[0].faces.len(), 1);
         assert_eq!(rows[0].faces[0].face, faces::STATS_TABLE_HEADER);
-        assert!(rows
-            .iter()
-            .all(|row| unicode_width::UnicodeWidthStr::width(row.text.as_str()) <= width - 6));
+        assert!(
+            rows.iter()
+                .all(|row| unicode_width::UnicodeWidthStr::width(row.text.as_str()) <= width - 6)
+        );
         assert!(
             unicode_width::UnicodeWidthStr::width(rows[0].text.as_str()) <= 74,
             "wide tables must stay compact"
@@ -897,9 +907,11 @@ fn chart_annotations_retain_exact_members_and_use_full_allocated_width() {
         for row in rows {
             crate::document::actions::validate_spans(&row.text, &row.actions).unwrap();
             for action in row.actions {
-                assert!(row.text[action.start..action.end]
-                    .chars()
-                    .all(|c| ('⠀'..='⣿').contains(&c)));
+                assert!(
+                    row.text[action.start..action.end]
+                        .chars()
+                        .all(|c| ('⠀'..='⣿').contains(&c))
+                );
             }
         }
         let snapshot = stats.snapshot(width);
@@ -1052,17 +1064,23 @@ fn distribution_matches_reference_axes_markers_and_responsive_widths() {
         ] {
             assert!(joined.contains(marker), "missing {marker}: {joined}");
         }
-        assert!(lines
-            .iter()
-            .all(|line| unicode_width::UnicodeWidthStr::width(line.text.as_str()) <= width - 6));
-        assert!(lines
-            .iter()
-            .flat_map(|line| &line.faces)
-            .any(|span| span.face == faces::STATS_DISTRIBUTION));
-        assert!(!lines
-            .iter()
-            .flat_map(|line| &line.faces)
-            .any(|span| span.face == faces::STATS_KEY));
+        assert!(
+            lines
+                .iter()
+                .all(|line| unicode_width::UnicodeWidthStr::width(line.text.as_str()) <= width - 6)
+        );
+        assert!(
+            lines
+                .iter()
+                .flat_map(|line| &line.faces)
+                .any(|span| span.face == faces::STATS_DISTRIBUTION)
+        );
+        assert!(
+            !lines
+                .iter()
+                .flat_map(|line| &line.faces)
+                .any(|span| span.face == faces::STATS_KEY)
+        );
         for (label, face) in [
             ("120fps", faces::STATS_120FPS),
             ("60fps", faces::STATS_GUIDE),
@@ -1115,9 +1133,11 @@ fn distribution_matches_reference_axes_markers_and_responsive_widths() {
             }),
             "8,333 us guide missing or uncolored"
         );
-        assert!(lines
-            .iter()
-            .any(|line| unicode_width::UnicodeWidthStr::width(line.text.as_str()) >= width - 12));
+        assert!(
+            lines.iter().any(
+                |line| unicode_width::UnicodeWidthStr::width(line.text.as_str()) >= width - 12
+            )
+        );
         assert!(!joined.contains('\x1b'));
     }
 }
@@ -1462,26 +1482,33 @@ fn memory_plot_shares_timeline_columns_and_timeline_has_no_memory_marks() {
         let gutter = axis_display_column(&styled[0].text);
         for line in &styled[..TIMELINE_ROWS] {
             let prefix = axis_column(&line.text) + timeline_axis(&line.text).unwrap().1.len_utf8();
-            assert!(line.text[prefix..]
-                .chars()
-                .all(|c| c == ' ' || c == '┄' || ('⠁'..='⣿').contains(&c)));
+            assert!(
+                line.text[prefix..]
+                    .chars()
+                    .all(|c| c == ' ' || c == '┄' || ('⠁'..='⣿').contains(&c))
+            );
             assert_eq!(line.text[prefix..].chars().count(), plot.columns);
-            assert!(line
-                .faces
-                .iter()
-                .all(|span| span.face != faces::STATS_MEMORY));
+            assert!(
+                line.faces
+                    .iter()
+                    .all(|span| span.face != faces::STATS_MEMORY)
+            );
         }
         assert_eq!(
             styled[TIMELINE_ROWS].text,
             format!("       ├{}", "─".repeat(plot.columns))
         );
         let memory = &styled[TIMELINE_ROWS + 1..TIMELINE_ROWS + 1 + MEMORY_ROWS];
-        assert!(memory[0]
-            .text
-            .starts_with(&format!("{:>6} │", compact_kib(high))));
-        assert!(memory[MEMORY_ROWS - 1]
-            .text
-            .starts_with(&format!("{:>6} │", compact_kib(low))));
+        assert!(
+            memory[0]
+                .text
+                .starts_with(&format!("{:>6} │", compact_kib(high)))
+        );
+        assert!(
+            memory[MEMORY_ROWS - 1]
+                .text
+                .starts_with(&format!("{:>6} │", compact_kib(low)))
+        );
         for line in memory {
             // Same x origin: the gutter is the timeline's.
             assert_eq!(axis_display_column(&line.text), gutter);
@@ -1504,9 +1531,11 @@ fn memory_plot_shares_timeline_columns_and_timeline_has_no_memory_marks() {
             timeline.sort_unstable();
             assert!(!timeline.is_empty(), "column {column}");
             assert_eq!(timeline, plot.column_members(column), "column {column}");
-            assert!(timeline
-                .iter()
-                .all(|index| stats.recent[*index].outcome == Outcome::Presented));
+            assert!(
+                timeline
+                    .iter()
+                    .all(|index| stats.recent[*index].outcome == Outcome::Presented)
+            );
             let sampled = timeline
                 .iter()
                 .any(|index| stats.recent[*index].memory_kib != 0);
@@ -1598,10 +1627,11 @@ fn memory_plot_cells_select_the_events_of_the_timeline_column_above() {
             expected.sort_unstable_by_key(|id| id.0);
             assert_eq!(provider.related_actions(*id, permit)?, expected);
             let list = provider.prepare(*id, permit)?;
-            assert!(list
-                .projection
-                .text
-                .contains(&format!("{} retained contributors", counts[*column])));
+            assert!(
+                list.projection
+                    .text
+                    .contains(&format!("{} retained contributors", counts[*column]))
+            );
         }
         // A timeline cell links to the memory cells of its own column.
         for (column, id) in &timeline {
@@ -1737,9 +1767,11 @@ fn memory_sampling_button_names_the_applicable_command() {
         let provider = projection.actions.provider.as_ref().unwrap();
         assert_eq!(provider.button(id), Some(command));
         assert!(!provider.preview_on_point(id));
-        assert!(provider
-            .prepare(id, &crate::worker::WorkerPermit::for_test())
-            .is_err());
+        assert!(
+            provider
+                .prepare(id, &crate::worker::WorkerPermit::for_test())
+                .is_err()
+        );
     }
 }
 
@@ -1858,19 +1890,23 @@ fn event_types_survive_shared_braille_cells_and_frozen_projection() {
     let plot = Fixture::plot(&stats.recent, stats.version, 1);
     let cell = &plot.cells[timeline_row(100) / 4];
     assert_eq!(cell.face(), faces::STATS_MIXED);
-    assert!(origin_legend(&stats.recent, &plot)
-        .iter()
-        .any(|line| line.text.contains("Mixed")));
+    assert!(
+        origin_legend(&stats.recent, &plot)
+            .iter()
+            .any(|line| line.text.contains("Mixed"))
+    );
     stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(100));
     let plot = Fixture::plot(&stats.recent, stats.version, 1);
     assert_eq!(plot.cells[timeline_row(100) / 4].face(), Kind::Key.face());
     let frozen = stats.snapshot(54).projection;
     assert!(!frozen.appearance.is_empty());
-    assert!(frozen
-        .appearance
-        .iter()
-        .all(|span| frozen.text.is_char_boundary(span.start)
-            && frozen.text.is_char_boundary(span.end)));
+    assert!(
+        frozen
+            .appearance
+            .iter()
+            .all(|span| frozen.text.is_char_boundary(span.start)
+                && frozen.text.is_char_boundary(span.end))
+    );
     let text = frozen.text.clone();
     stats.record(Kind::Worker, Outcome::Presented, Duration::from_millis(50));
     assert_eq!(
@@ -1924,10 +1960,12 @@ fn percentiles_are_background_bands_and_event_color_is_independent_of_latency() 
     let plot = Fixture::plot(&stats.recent, stats.version, 1);
     let styled = plot.styled_lines();
     for face in [faces::STATS_P50, faces::STATS_P75, faces::STATS_P95] {
-        assert!(styled
-            .iter()
-            .flat_map(|line| &line.faces)
-            .any(|span| span.background == Some(face)));
+        assert!(
+            styled
+                .iter()
+                .flat_map(|line| &line.faces)
+                .any(|span| span.background == Some(face))
+        );
     }
     for (row, line) in styled.iter().take(TIMELINE_ROWS).enumerate() {
         assert!(!line.text.chars().any(|ch| matches!(ch, '─' | '┈' | '╌')));

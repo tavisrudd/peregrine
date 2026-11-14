@@ -1,5 +1,5 @@
 use super::{
-    initial_target, normalize_file_locations, output_style, Cli, OutputChoice, OutputStyle,
+    Cli, OutputChoice, OutputStyle, initial_target, normalize_file_locations, output_style,
 };
 use crate::render::Decorations;
 use clap::{Command, CommandFactory, Parser};
@@ -131,9 +131,11 @@ fn directory_snapshot_error_uses_the_diagnostic_writer() {
     let mut output = Vec::new();
     super::write_diagnostic(&mut output, format_args!("{error}\n")).unwrap();
     assert!(!output.contains(&0x1b) && !output.contains(&0x07));
-    assert!(String::from_utf8(output)
-        .unwrap()
-        .contains("directory-?]0;title?"));
+    assert!(
+        String::from_utf8(output)
+            .unwrap()
+            .contains("directory-?]0;title?")
+    );
 }
 
 fn help_text(mut command: Command, width: usize, long: bool) -> String {
@@ -227,9 +229,11 @@ fn subcommand_help_uses_its_invocation_and_keeps_shared_options() {
             super::parse_invocation(["pere", "peek", help_flag].map(std::ffi::OsString::from))
                 .unwrap_err();
         assert_eq!(peek_error.kind(), clap::error::ErrorKind::DisplayHelp);
-        assert!(peek_error
-            .to_string()
-            .contains("Usage: pere peek TARGET [FILE] [OPTIONS]"));
+        assert!(
+            peek_error
+                .to_string()
+                .contains("Usage: pere peek TARGET [FILE] [OPTIONS]")
+        );
     }
     for help_flag in ["-h", "--help"] {
         let error = super::parse_invocation(
@@ -237,9 +241,11 @@ fn subcommand_help_uses_its_invocation_and_keeps_shared_options() {
         )
         .unwrap_err();
         assert_eq!(error.kind(), clap::error::ErrorKind::DisplayHelp);
-        assert!(error
-            .to_string()
-            .contains("Usage: pere peek TARGET [FILE] [OPTIONS]"));
+        assert!(
+            error
+                .to_string()
+                .contains("Usage: pere peek TARGET [FILE] [OPTIONS]")
+        );
     }
     let (literal, peek) = super::parse_invocation(
         ["pere", "peek", "42", "--", "--help"].map(std::ffi::OsString::from),
@@ -300,13 +306,15 @@ fn file_location_admission_normalizes_all_paths_and_respects_explicit_targets() 
         .unwrap(),
         Some(InitialTarget::Search(_))
     ));
-    assert!(initial_target(
-        &Cli::try_parse_from(["pere", "x.org", "--print"]).unwrap(),
-        Some(&location),
-        true,
-    )
-    .unwrap()
-    .is_none());
+    assert!(
+        initial_target(
+            &Cli::try_parse_from(["pere", "x.org", "--print"]).unwrap(),
+            Some(&location),
+            true,
+        )
+        .unwrap()
+        .is_none()
+    );
     let redirected = output_style(OutputChoice {
         print: false,
         plain: false,
@@ -315,13 +323,15 @@ fn file_location_admission_normalizes_all_paths_and_respects_explicit_targets() 
         color_forced: false,
     });
     assert!(redirected.to_stdout);
-    assert!(initial_target(
-        &Cli::try_parse_from(["pere", "x.org"]).unwrap(),
-        Some(&location),
-        redirected.to_stdout,
-    )
-    .unwrap()
-    .is_none());
+    assert!(
+        initial_target(
+            &Cli::try_parse_from(["pere", "x.org"]).unwrap(),
+            Some(&location),
+            redirected.to_stdout,
+        )
+        .unwrap()
+        .is_none()
+    );
     let mut literal = vec![files.path().join("literal.org:7")];
     assert!(normalize_file_locations(&mut literal).is_none());
     assert_eq!(literal[0], files.path().join("literal.org:7"));
@@ -492,16 +502,20 @@ fn pick_directory_resolution_retains_raw_lookup_spelling() {
         std::fs::canonicalize(&root).unwrap(),
         fixture.path().join("actual")
     );
-    assert!(pick_invocation(&["pere", "pick", "file.txt"])
-        .unwrap()
-        .unwrap()
-        .launch(fixture.path())
-        .is_err());
-    assert!(pick_invocation(&["pere", "pick", "-"])
-        .unwrap()
-        .unwrap()
-        .launch(fixture.path())
-        .is_err());
+    assert!(
+        pick_invocation(&["pere", "pick", "file.txt"])
+            .unwrap()
+            .unwrap()
+            .launch(fixture.path())
+            .is_err()
+    );
+    assert!(
+        pick_invocation(&["pere", "pick", "-"])
+            .unwrap()
+            .unwrap()
+            .launch(fixture.path())
+            .is_err()
+    );
     let raw_name = std::ffi::OsString::from_vec(b"raw-\xff".to_vec());
     let args = super::parse_pick_invocation(&["pere".into(), "pick".into(), raw_name.clone()])
         .unwrap()
@@ -711,17 +725,19 @@ fn multiple_files_preserve_arguments_and_target_the_first_file() {
 fn multiple_files_reject_stdout_and_stdin_combinations() {
     for flag in ["--print", "--plain", "--pretty", "--tree", "--bench"] {
         let args = Cli::try_parse_from(["pere", "one.org", "two.md", flag]).unwrap();
-        assert!(args
-            .multiple_files_error()
-            .unwrap_err()
-            .contains("interactive viewer"));
+        assert!(
+            args.multiple_files_error()
+                .unwrap_err()
+                .contains("interactive viewer")
+        );
     }
     for files in [["-", "two.md"], ["one.org", "-"]] {
         let args = Cli::try_parse_from(["pere", files[0], files[1]]).unwrap();
-        assert!(args
-            .multiple_files_error()
-            .unwrap_err()
-            .contains("standard input"));
+        assert!(
+            args.multiple_files_error()
+                .unwrap_err()
+                .contains("standard input")
+        );
     }
 }
 

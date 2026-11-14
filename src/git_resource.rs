@@ -1,7 +1,7 @@
 //! Immutable Git resource reads and commit decoration, independent of views.
 //! Callers retain address parsing, repository policy and result admission.
 
-use crate::worker::{run_command, Ended, WorkerPermit};
+use crate::worker::{Ended, WorkerPermit, run_command};
 use std::{
     io,
     path::Path,

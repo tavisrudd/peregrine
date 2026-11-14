@@ -1,6 +1,6 @@
 use super::{
-    file_link, write_document, FileSpot, OrgBlock, OrgInline, OrgNode, OrgPath, OrgText, Spacing,
-    ToOrgNode,
+    FileSpot, OrgBlock, OrgInline, OrgNode, OrgPath, OrgText, Spacing, ToOrgNode, file_link,
+    write_document,
 };
 use crate::folds::Folds;
 use serde::Serialize;
@@ -62,7 +62,7 @@ fn render_projection(
 
 #[test]
 fn generated_literal_rows_hide_only_the_writer_escape_with_producer_correspondence() {
-    use super::{write_blocks, StyledLine};
+    use super::{StyledLine, write_blocks};
     let projection = write_blocks(
         &[OrgBlock::StyledLiteral(vec![StyledLine {
             text: "E99 \u{200b} user".into(),
@@ -82,7 +82,7 @@ fn generated_literal_rows_hide_only_the_writer_escape_with_producer_corresponden
 }
 #[test]
 fn styled_action_bytes_follow_safe_literal_serialization_only() {
-    use super::{write_blocks, StyledLine};
+    use super::{StyledLine, write_blocks};
     use crate::document::actions::{ActionId, SourceAction};
     let projection = write_blocks(
         &[OrgBlock::StyledLiteral(vec![
@@ -314,15 +314,17 @@ fn free_text_shows_link_syntax_literally_and_typed_paths_stay_links() {
 fn outside_text_can_never_become_a_link() {
     let hostile = "\u{E000}file:/etc/passwd][x\u{E001} [[file:/etc/passwd][y]] [[[a]]] [";
     let mut node = OrgNode::new(None, OrgText::from(hostile).with("[[b][c]]").with("[["));
-    node.body.push(OrgBlock::Paragraph(vec![OrgText::from("[")
-        .with("[")
-        .with(hostile)]));
+    node.body.push(OrgBlock::Paragraph(vec![
+        OrgText::from("[").with("[").with(hostile),
+    ]));
     // A link whose parts the syntax cannot carry shows its label only.
-    node.body.push(OrgBlock::List(vec![OrgInline::Link {
-        target: "file:/a]][b".to_owned(),
-        label: "[[z]]".to_owned(),
-    }
-    .into()]));
+    node.body.push(OrgBlock::List(vec![
+        OrgInline::Link {
+            target: "file:/a]][b".to_owned(),
+            label: "[[z]]".to_owned(),
+        }
+        .into(),
+    ]));
     let source = write_document("", [node], 0, Spacing::Compact);
     // Every `[[` in the source is a link written by the serializer, and
     // there is none: each is split by a zero-width space.
@@ -357,7 +359,7 @@ fn blank_spacing_separates_headings_and_blocks() {
 
 #[test]
 fn styled_literal_rows_render_without_a_frame_or_block_background() {
-    use super::{write_blocks, StyledLine};
+    use super::{StyledLine, write_blocks};
     use crate::tui::faces;
     let lines = [
         "Count  min  p50",
@@ -401,20 +403,24 @@ fn styled_literal_rows_render_without_a_frame_or_block_background() {
             "unexpected frame: {plain}"
         );
         assert!(rendered.code_blocks.is_empty());
-        assert!(projection
-            .appearance
-            .iter()
-            .all(|face| face.background.is_none()));
-        assert!(plain
-            .lines()
-            .all(|row| unicode_width::UnicodeWidthStr::width(row) <= width));
+        assert!(
+            projection
+                .appearance
+                .iter()
+                .all(|face| face.background.is_none())
+        );
+        assert!(
+            plain
+                .lines()
+                .all(|row| unicode_width::UnicodeWidthStr::width(row) <= width)
+        );
     }
     crate::document::validate_appearance(&projection, &projection.appearance).unwrap();
 }
 
 #[test]
 fn styled_literal_preserves_canonical_unicode_and_structural_text() {
-    use super::{write_blocks, StyledLine};
+    use super::{StyledLine, write_blocks};
     use crate::mode::SourceFace;
     use crate::tui::faces;
     let lines = ["⠿界e\u{301}", "  ,* literal", "#+end_example"];
@@ -437,10 +443,12 @@ fn styled_literal_preserves_canonical_unicode_and_structural_text() {
         100,
     );
     assert_eq!(projection.appearance.len(), lines.len());
-    assert!(projection
-        .appearance
-        .iter()
-        .all(|span| span.background == Some(faces::ORG_BLOCK)));
+    assert!(
+        projection
+            .appearance
+            .iter()
+            .all(|span| span.background == Some(faces::ORG_BLOCK))
+    );
     assert_eq!(
         &projection[projection.appearance[0].start..projection.appearance[0].end],
         lines[0]
@@ -459,7 +467,7 @@ fn styled_literal_preserves_canonical_unicode_and_structural_text() {
 
 #[test]
 fn styled_literal_discards_faces_when_line_sanitation_or_validation_changes_them() {
-    use super::{write_blocks, StyledLine};
+    use super::{StyledLine, write_blocks};
     use crate::mode::SourceFace;
     use crate::tui::faces;
     let projection = write_blocks(

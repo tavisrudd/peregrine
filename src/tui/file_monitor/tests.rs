@@ -189,12 +189,13 @@ fn obsolete_subscription_cannot_mark_a_reloaded_resource() {
     // delivery channel; an old event cannot reach the replacement.
     monitor.reconcile(std::iter::empty());
     assert!(monitor.job.is_none());
-    assert!(send
-        .send(Observation {
+    assert!(
+        send.send(Observation {
             subscription: 7,
             kind: ObservationKind::Changed(file.path.clone(), DiskState::Missing)
         })
-        .is_err());
+        .is_err()
+    );
 }
 #[test]
 fn renewal_preserves_observations_and_warm_polling_allocates_nothing() {
@@ -256,14 +257,18 @@ fn focus_only_resource_reorder_keeps_subscription_without_allocating() {
         monitor.receive.is_some(),
         "focus reorder replaced its receiver"
     );
-    assert!(monitor
-        .resources
-        .iter()
-        .any(|resource| Arc::ptr_eq(resource, &selected_resource)));
-    assert!(monitor
-        .resources
-        .iter()
-        .any(|resource| Arc::ptr_eq(resource, &parked_resource)));
+    assert!(
+        monitor
+            .resources
+            .iter()
+            .any(|resource| Arc::ptr_eq(resource, &selected_resource))
+    );
+    assert!(
+        monitor
+            .resources
+            .iter()
+            .any(|resource| Arc::ptr_eq(resource, &parked_resource))
+    );
 }
 
 #[test]
@@ -302,8 +307,8 @@ fn disconnected_monitor_stops_after_one_retry() {
 fn shared_file_is_watched_once_and_preview_owns_visible_freshness() {
     use crate::document::OutlineDocument;
     use crate::tui::{
-        navigation::{Buffer, DocumentBuffer, IntoOwnedBuffer, Navigation, PreviewedBuffer},
         App,
+        navigation::{Buffer, DocumentBuffer, IntoOwnedBuffer, Navigation, PreviewedBuffer},
     };
     let file = File::new("preview");
     let origin_resource = file.resource();

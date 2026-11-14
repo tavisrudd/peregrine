@@ -3,12 +3,12 @@ use super::protocol::{self, Configuration, Request};
 use crate::platform::net::UnixStream;
 use crate::resource::ResourceData;
 use crate::worker::{WorkerJob, WorkerPermit};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::io::{self, Read, Write};
 use std::os::fd::{AsFd, FromRawFd};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{mpsc, Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex, Weak, mpsc};
 use std::time::{Duration, Instant};
 
 const MAX_RECORD: usize = 32 * 1024 * 1024;

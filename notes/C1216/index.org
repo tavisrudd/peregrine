@@ -84,6 +84,52 @@ or lock must outlive the branch, and return to plain =if let= where the
 earlier drop is harmless or better. Note the non-obvious cases here.
 One commit.
 
+** Drop-order review
+:PROPERTIES:
+:ID: org:01a1dbda-4243-73fb-8cae-693137bf900d
+:ADDED: [2026-11-14 Sat 13:57]
+:END:
+
+Every =if let= that =cargo fix= rewrote to a =match= (=if_let_rescope=) went
+back to plain =if let=; no site keeps the =match= form. In each one the
+scrutinee is an owned value that the pattern moves into the taken branch: an
+=Option= from =take()=, =pop()=, =poll()=, =recover()= or =recv()=, a
+=PreparedRevision= (an =Arc= handle) passed by reference to
+=hovered_link=, or an =Arc= catalogue clone passed to =dump_sender=. The
+only lock among them, =buffer.current.try_lock()= in the entry view's
+refresh, binds its guard in the =Ok= branch; the =else= branch receives
+only the =WouldBlock= or =Poisoned= error, so ending that temporary before
+the =else= branch releases nothing it relied on. The rewrite also changed
+macro fragments from =expr= to =expr_2021=; those went back to =expr=,
+since no caller passes a =const= block or an =_= expression.
+
+=tail_expr_drop_order= has no automatic rewrite; each warning was read and
+none needed a change. Most are a =while let= or =match= whose scrutinee is
+moved into its binding, so nothing drops at the new point. The cases worth
+knowing:
+
+- The disk log's appender ([[file-rev:dc0495dd9:src/tui/disk_log.rs][disk_log.rs]]) nests the shared log
+  lock inside the append lock. The guards are named bindings
+  (=_append=, =_shared=), not temporaries, so they still drop in reverse
+  order at the end of their blocks; only the =Result= wrappers around
+  them drop earlier.
+- The interaction collector's request loop and the entry view's preview
+  refresh hold trace context guards (=_context=, =_cause=) while a
+  =PublishedBatch= or =Option<Target>= temporary ends. The batch now
+  returns its buffer to the recycle channel inside the context rather than
+  after it; the recycle send is not traced, so the order makes no
+  observable difference.
+- The bootstrap constructors end with =..Startup::default()=, whose
+  unused default fields (an empty receiver, no jobs, no disk log) now drop
+  before the local =empty= document. None of them owns work or a lock.
+
+Edition 2024 makes =std::env::set_var= unsafe. Its callers are tests that
+run inside a =run_isolated= child, which runs one test, and set the
+environment before that test starts a thread; each =unsafe= block says so.
+The 2024 rustfmt style sorts imports in ASCII order, which moved
+=sync_channel= last in the disk log's import and in the matching allowlist
+string of the publication-channel scan test.
+
 * TODO Let chains
 :PROPERTIES:
 :ID: org:01a1d89f-938b-74d2-95d7-f7c84dd4a700

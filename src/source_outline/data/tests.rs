@@ -174,9 +174,11 @@ fn json_corpus() -> Vec<(String, Vec<u8>)> {
         })
         .map(|path| (path.display().to_string(), std::fs::read(&path).unwrap()))
         .collect();
-    assert!(documents
-        .iter()
-        .any(|(path, _)| path.ends_with("json-deep-keys.json")));
+    assert!(
+        documents
+            .iter()
+            .any(|(path, _)| path.ends_with("json-deep-keys.json"))
+    );
     let synthetic = crate::source_outline::tests::synthetic_json(100_000);
     documents.push(("synthetic".to_owned(), synthetic.into_bytes()));
     let depth = 300;

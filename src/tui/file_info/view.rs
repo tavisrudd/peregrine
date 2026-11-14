@@ -1,6 +1,6 @@
 //! Width-aware presentation of already fetched file facts. No filesystem or subprocess work.
 
-use super::{model::GitEntry, FileInfo};
+use super::{FileInfo, model::GitEntry};
 use crate::tui::{
     canvas::{Canvas, Patch},
     faces::{self, FaceId},

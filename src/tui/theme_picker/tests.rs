@@ -1,10 +1,10 @@
-use super::{open, Purpose};
+use super::{Purpose, open};
+use crate::tui::App;
 use crate::tui::choice_list::{
-    tests::{key, test_layout},
     Action,
+    tests::{key, test_layout},
 };
 use crate::tui::faces::{self, FacesFile, ThemeStack};
-use crate::tui::App;
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
 
@@ -244,9 +244,11 @@ fn enabling_a_theme_that_shows_markers_rewraps_the_document() {
         hidden_rows[0].trim_end(),
         crate::render::with_bullets("{1} A bold head")
     );
-    assert!(hidden_rows[1]
-        .trim_start()
-        .starts_with("Some bold and code words"));
+    assert!(
+        hidden_rows[1]
+            .trim_start()
+            .starts_with("Some bold and code words")
+    );
     assert!(link_aligned(&app), "{:?}", app.plain_rows());
     assert!(!app.matches("bold and code").is_empty());
     assert!(app.matches("~code~").is_empty());
@@ -262,9 +264,11 @@ fn enabling_a_theme_that_shows_markers_rewraps_the_document() {
         app.plain_rows()[0].trim_end(),
         crate::render::with_bullets("{1} A *bold* head")
     );
-    assert!(app.plain_rows()[1]
-        .trim_start()
-        .starts_with("Some *bold* and ~code~ words"));
+    assert!(
+        app.plain_rows()[1]
+            .trim_start()
+            .starts_with("Some *bold* and ~code~ words")
+    );
     // The wider text wraps earlier: the link now starts a row's end.
     assert!(hidden_rows[1].contains("a link"), "{hidden_rows:?}");
     assert!(

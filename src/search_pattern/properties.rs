@@ -1,4 +1,4 @@
-use super::{syntax::Query, Candidate, OccurrenceScratch, Orderless, QueryOptions};
+use super::{Candidate, OccurrenceScratch, Orderless, QueryOptions, syntax::Query};
 use proptest::prelude::*;
 
 #[test]
@@ -303,11 +303,7 @@ fn atom() -> impl Strategy<Value = String> {
             10 => format!("{word}.?[a-z]"),
             _ => format!("&~{word}"),
         };
-        if negated {
-            format!("!{atom}")
-        } else {
-            atom
-        }
+        if negated { format!("!{atom}") } else { atom }
     })
 }
 

@@ -22,7 +22,7 @@ fn install(slot: &mut StageSlot, app: &mut App) -> bool {
             StagePoll::Ready(prepared) => {
                 return prepared
                     .install(app)
-                    .unwrap_or_else(|_| panic!("ready stage changed"))
+                    .unwrap_or_else(|_| panic!("ready stage changed"));
             }
             StagePoll::Failed | StagePoll::Superseded => panic!("current stage was rejected"),
             StagePoll::Pending => {}
@@ -182,8 +182,8 @@ fn a_published_absolute_fold_candidate_cannot_replace_a_newer_fold_generation() 
 #[test]
 fn c307_actual_resize_producer_retains_accepted_member_byte_and_fresh_hits() {
     use crate::document::{
-        origins::{Mapping, Origins, Run, Snapshot},
         Projection,
+        origins::{Mapping, Origins, Run, Snapshot},
     };
     let member_text = "first physical line\nrepeat λ界 selected text\nlast physical line\n";
     let member = Arc::new(Snapshot {
@@ -324,10 +324,11 @@ fn geometry_slot_rejects_old_derived_provenance_at_dequeue_and_in_flight() {
         let new = replacement(&app);
         assert!(Arc::ptr_eq(new.buffer.resource(), app.buffer.resource()));
         assert!(new.buffer.runtime().same(app.buffer.runtime()));
-        assert!(!new
-            .buffer
-            .prepared_document()
-            .shares_prepared(app.buffer.prepared_document()));
+        assert!(
+            !new.buffer
+                .prepared_document()
+                .shares_prepared(app.buffer.prepared_document())
+        );
         app = new;
         assert!(matches!(slot.poll(&mut app), StagePoll::Superseded));
         assert!(app.source.contains("New derived result"));
@@ -497,11 +498,15 @@ fn geometry_slot_finishes_pending_companion_acceptance_after_worker_retry() {
             .key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         assert!(install(&mut slot, &mut nav.app));
         window::synchronize_companion(&mut nav.app);
-        assert!(!nav.app.tree_only(), "width {width}: accepting {}, previewed {:?}, cursor {}, root folded {}, child rendered {}",
+        assert!(
+            !nav.app.tree_only(),
+            "width {width}: accepting {}, previewed {:?}, cursor {}, root folded {}, child rendered {}",
             nav.app.tree_cache.as_ref().unwrap().state.accepting,
             nav.app.tree_cache.as_ref().unwrap().state.previewed,
             nav.app.tree_cache.as_ref().unwrap().cursor,
-            nav.app.folded.contains(&0), nav.app.view.plain_rows().any(|row| row.contains("Child")));
+            nav.app.folded.contains(&0),
+            nav.app.view.plain_rows().any(|row| row.contains("Child"))
+        );
         assert!(nav.app.tree_cache.as_ref().unwrap().state.shown);
         assert!(!nav.app.tree_cache.as_ref().unwrap().state.accepting);
     }
@@ -614,10 +619,11 @@ fn geometry_slot_retries_drawer_policy_with_fresh_outline_and_reveal_cache() {
                 .any(|row| row.contains("secret needle")),
             shown
         );
-        assert!(!app
-            .full_plain_lines
-            .iter()
-            .any(|row| row.contains("obsolete")));
+        assert!(
+            !app.full_plain_lines
+                .iter()
+                .any(|row| row.contains("obsolete"))
+        );
     }
 }
 

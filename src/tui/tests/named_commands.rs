@@ -113,7 +113,7 @@ fn selected_embedded_work_retains_stage_and_geometry_facts() {
 
 #[test]
 fn selected_document_reports_a_missing_outline() {
-    use crate::tui::{buffer::SelectedView, App};
+    use crate::tui::{App, buffer::SelectedView};
     let view = App::new("plain text\n", std::path::Path::new("plain.org"), 80, 24);
     assert_eq!(view.outline_unavailable(), Some("No outline for this file"));
 }

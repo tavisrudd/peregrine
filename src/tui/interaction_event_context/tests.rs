@@ -216,9 +216,11 @@ fn semantic_context_is_fixed_and_observation_allocates_nothing() {
     let mut records = VecDeque::new();
     evidence.append_records(id, &mut records);
     assert_eq!(records.len(), 3);
-    assert!(records
-        .iter()
-        .all(|record| record_event_id(*record) == Some(id)));
+    assert!(
+        records
+            .iter()
+            .all(|record| record_event_id(*record) == Some(id))
+    );
 }
 
 #[test]
@@ -253,12 +255,14 @@ fn newest_command_is_atomic_and_replayed_map_resets_sequence() {
     });
     let mut records = VecDeque::new();
     evidence.append_records(id, &mut records);
-    assert!(!records
-        .iter()
-        .any(|record| matches!(record, Record::KeySequence { .. })));
+    assert!(
+        !records
+            .iter()
+            .any(|record| matches!(record, Record::KeySequence { .. }))
+    );
     assert!(records.iter().any(|record| matches!(
         record,
-        Record::Command {
+        &Record::Command {
             namespace: &["new"],
             mode: None,
             name: "new",

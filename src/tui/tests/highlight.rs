@@ -310,10 +310,12 @@ fn a_frame_is_held_until_code_on_screen_is_highlighted() {
     }
     let mut frame = Canvas::new(app.width, app.height);
     app.draw(&mut frame).unwrap();
-    assert!(frame
-        .text_rows()
-        .join("\n")
-        .contains("let value_3: u32 = 3;"));
+    assert!(
+        frame
+            .text_rows()
+            .join("\n")
+            .contains("let value_3: u32 = 3;")
+    );
 
     // Scrolling to a block not yet highlighted holds too.
     app.top = app.view.code_blocks[1].start_row;

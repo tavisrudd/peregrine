@@ -1,6 +1,6 @@
 //! Startup visibility, fold depth, children and narrowed levels.
 
-use super::support::{alt, outline_offset, plain_rows, FOUR_LEVELS_ORG};
+use super::support::{FOUR_LEVELS_ORG, alt, outline_offset, plain_rows};
 use crate::folds::Folds;
 use crate::tui::keymap::Command as ViewCommand;
 use crate::tui::{App, FoldLanding};

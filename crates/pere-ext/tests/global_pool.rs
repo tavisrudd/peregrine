@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use pere_ext::wasmtime::Engine;
-use pere_ext::{content_hash, fixture, ArtifactCache, Compile, InProcess, Request};
+use pere_ext::{ArtifactCache, Compile, InProcess, Request, content_hash, fixture};
 use pere_ext::{Compiler, Kind, Mode, Settings};
 
 #[test]

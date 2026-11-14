@@ -735,7 +735,7 @@ pub(crate) fn select_symbol(
         }
         crate::navigation_target::JumpTarget::Id(_)
         | crate::navigation_target::JumpTarget::Anchor(_) => {
-            return Err("source files support line and heading jump targets".to_owned())
+            return Err("source files support line and heading jump targets".to_owned());
         }
     };
     Ok(selected)

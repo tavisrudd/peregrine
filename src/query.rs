@@ -1,6 +1,6 @@
 //! Read-only native queries. Modes supply structure; preparation owns evaluation.
 use crate::document::{LiteralSpan, Literals, Projection};
-use crate::org_node::{file_link, write_blocks, FileSpot, OrgBlock, OrgText};
+use crate::org_node::{FileSpot, OrgBlock, OrgText, file_link, write_blocks};
 use crate::worker::WorkerPermit;
 use std::{
     borrow::Cow,
@@ -179,7 +179,7 @@ fn evaluate(
         {
             return Err(
                 "Native queries require an original-document context for generated input".into(),
-            )
+            );
         }
         None => host.clone(),
     };
@@ -500,11 +500,12 @@ fn present(spec: &Spec, selected: &[&Entry], total: usize) -> Result<Projection<
         blocks.push(OrgBlock::Paragraph(vec!["No matches".into()]));
     }
     let mut group = None;
-    let mut table = vec![spec
-        .columns
-        .iter()
-        .map(|field| OrgText::from(field.as_str()))
-        .collect()];
+    let mut table = vec![
+        spec.columns
+            .iter()
+            .map(|field| OrgText::from(field.as_str()))
+            .collect(),
+    ];
     for record in selected {
         if let Some(field) = &spec.group {
             let value = record.value(field).unwrap_or("");
@@ -512,16 +513,17 @@ fn present(spec: &Spec, selected: &[&Entry], total: usize) -> Result<Projection<
                 if table.len() > 1 {
                     blocks.push(OrgBlock::Table(std::mem::replace(
                         &mut table,
-                        vec![spec
-                            .columns
-                            .iter()
-                            .map(|field| OrgText::from(field.as_str()))
-                            .collect()],
+                        vec![
+                            spec.columns
+                                .iter()
+                                .map(|field| OrgText::from(field.as_str()))
+                                .collect(),
+                        ],
                     )));
                 }
-                blocks.push(OrgBlock::Paragraph(
-                    vec![format!("{field}: {value}").into()],
-                ));
+                blocks.push(OrgBlock::Paragraph(vec![
+                    format!("{field}: {value}").into(),
+                ]));
                 group = Some(value);
             }
         }
@@ -558,11 +560,9 @@ fn present(spec: &Spec, selected: &[&Entry], total: usize) -> Result<Projection<
         blocks.push(OrgBlock::Table(table));
     }
     if total > selected.len() {
-        blocks.push(OrgBlock::Paragraph(vec![format!(
-            "Showing {} of {total} matches (truncated)",
-            selected.len()
-        )
-        .into()]));
+        blocks.push(OrgBlock::Paragraph(vec![
+            format!("Showing {} of {total} matches (truncated)", selected.len()).into(),
+        ]));
     }
     Ok(write_blocks(&blocks, selected.len() * 128))
 }

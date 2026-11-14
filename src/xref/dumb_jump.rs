@@ -7,7 +7,7 @@
 pub(crate) mod rules;
 
 use self::rules::{CharLiteral, LineSyntax};
-use super::{Answer, Location, XrefBackend, XrefQuery, SEARCH_DEADLINE};
+use super::{Answer, Location, SEARCH_DEADLINE, XrefBackend, XrefQuery};
 use crate::mode::MajorMode;
 
 use crate::command_name::Name;
@@ -354,7 +354,7 @@ fn search_tags(permit: &WorkerPermit, query: &XrefQuery) -> Result<Vec<Location>
         Ended::Exited(status)
             if !status.success() && status.code() != Some(1) && found.is_empty() =>
         {
-            return Err(format!("rg exited with {status}"))
+            return Err(format!("rg exited with {status}"));
         }
         _ => {}
     }

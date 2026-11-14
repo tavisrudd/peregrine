@@ -11,7 +11,10 @@ fn restored_source_isearch_line_faces_follow_mapped_interior_origin() {
         search: None,
         column: None,
     };
-    let old = format!("// Heading\n// needle BEFORE\n// gap\n// needle ORIGIN {} needle\n// gap\n// needle AFTER\n", "padding ".repeat(7));
+    let old = format!(
+        "// Heading\n// needle BEFORE\n// gap\n// needle ORIGIN {} needle\n// gap\n// needle AFTER\n",
+        "padding ".repeat(7)
+    );
     let inserted = format!("// intro\n// more\n{old}");
     for width in [100, 54] {
         let resource = crate::resource::ResourceData::new(old.as_bytes().to_vec(), None);
@@ -161,11 +164,13 @@ fn compact_source_and_symbol_captures_skip_result_vectors_and_share_undo() {
         crate::alloc_count::count_allocations(|| SearchCapture::new(&search, None, None));
     assert_eq!(allocations, 1);
     assert!(captured.native.matches.is_empty());
-    assert!(captured
-        .native
-        .layout
-        .undo
-        .same_snapshot(&search.layout.undo));
+    assert!(
+        captured
+            .native
+            .layout
+            .undo
+            .same_snapshot(&search.layout.undo)
+    );
     let picker = SymbolPicker {
         query: "symbol".into(),
         input_cursor: 3,
@@ -287,9 +292,10 @@ fn content_search_transfer_preserves_source_text_symbol_and_tree_returns() {
                 let search = new.search().unwrap();
                 assert_eq!((search.input_cursor, search.direction), (7, -1));
                 let selected_row = search.occurrences.selected().unwrap().row;
-                assert!(new
-                    .source_line_bytes(selected_row - 1)
-                    .contains("focused 12"));
+                assert!(
+                    new.source_line_bytes(selected_row - 1)
+                        .contains("focused 12")
+                );
             } else if kind == 1 {
                 let picker = new.picker.as_ref().unwrap();
                 assert_eq!(picker.input_cursor, 6);

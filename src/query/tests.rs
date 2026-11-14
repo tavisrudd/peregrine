@@ -79,16 +79,20 @@ fn all_hidden_files_keep_the_original_fallback_and_file_metadata_policy() {
         assert_eq!(file.value("CARD_ID"), metadata.then_some("C14"));
     }
     let ambiguous = "* COMMENT meta\n* MeTa\n";
-    assert!(indexed(ambiguous, true, true)
-        .err()
-        .unwrap()
-        .contains("ambiguous file metadata"));
+    assert!(
+        indexed(ambiguous, true, true)
+            .err()
+            .unwrap()
+            .contains("ambiguous file metadata")
+    );
     assert!(indexed(ambiguous, false, false).unwrap().is_empty());
     let duplicate = "* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C14\n:CARD_ID: C15\n:END:\n";
-    assert!(indexed(duplicate, true, true)
-        .err()
-        .unwrap()
-        .contains("duplicate property CARD_ID"));
+    assert!(
+        indexed(duplicate, true, true)
+            .err()
+            .unwrap()
+            .contains("duplicate property CARD_ID")
+    );
 }
 
 #[test]

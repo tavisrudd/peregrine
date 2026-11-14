@@ -1,11 +1,11 @@
 //! Passive link selection over the shared preview engine and frame policy.
 use super::{
+    App, Navigation,
     buffer::{LineLinks, PreviewLink, SelectedLink},
     canvas::{Canvas, Rect},
     motion::PointMotion,
     preview::{AuxiliaryPreview, PreviewOptions, PreviewReadiness, Target},
     window::{FrameLayout, LinkPreviewSpace},
-    App, Navigation,
 };
 use crate::document::{OutlineDocument, PreparedRevision};
 use std::{collections::VecDeque, io, time::Duration};

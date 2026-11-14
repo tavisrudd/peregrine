@@ -11,13 +11,13 @@ use crate::navigation_target::{InitialTarget, JumpTarget, ResolvedSource};
 use crate::org_scan::list_item_indent;
 use crate::paths::display_home_path;
 use crate::render::{
-    document_title, heading_style, visible_source, visible_width, CodeHighlightCache, HeadingRow,
-    RenderOutput,
+    CodeHighlightCache, HeadingRow, RenderOutput, document_title, heading_style, visible_source,
+    visible_width,
 };
 #[cfg(test)]
 use crate::target_selection::internal_link;
 use crate::target_selection::{
-    anchor_source_line, search_line_in_bytes, zoom_source_section, InternalLink,
+    InternalLink, anchor_source_line, search_line_in_bytes, zoom_source_section,
 };
 use chrono::{DateTime, Datelike, Local};
 use crossterm::event::{
@@ -28,7 +28,7 @@ use std::{
     collections::{HashMap, VecDeque},
     io,
     path::{Path, PathBuf},
-    sync::{mpsc, Arc},
+    sync::{Arc, mpsc},
     time::{Duration, Instant},
 };
 use unicode_width::UnicodeWidthChar;
@@ -41,8 +41,8 @@ pub(crate) use bootstrap::capture_startup_environment;
 mod startup_timing;
 use bootstrap::Startup;
 pub(crate) use bootstrap::{
-    run, run_directory_launcher, run_frontend, run_pick, run_source, take_terminal_input,
-    EarlyStartup, FileStartup,
+    EarlyStartup, FileStartup, run, run_directory_launcher, run_frontend, run_pick, run_source,
+    take_terminal_input,
 };
 pub(crate) use interaction_timing::full_usage_requested;
 pub(crate) use startup_timing::document_preparation_stage;
@@ -77,9 +77,9 @@ mod interaction_event_context;
 mod mark_ring;
 mod pointer_context;
 mod visit_ring;
-use document_view::viewport_preview::ViewportPreview;
 use document_view::App;
-use mark_ring::{file_location, promote_mark, FileMark, GlobalMarkRing};
+use document_view::viewport_preview::ViewportPreview;
+use mark_ring::{FileMark, GlobalMarkRing, file_location, promote_mark};
 mod entry_pointer;
 pub(crate) mod entry_view;
 pub(crate) mod faces;
@@ -109,14 +109,14 @@ pub(crate) mod keymap;
 mod kill;
 mod label;
 mod link_activation;
+use link_activation::{
+    LinkActivation, activate_selected_link, activate_selected_link_other, run_org_enter,
+    run_org_enter_other,
+};
 #[cfg(test)]
 use link_activation::{
     activate_document_link, activate_document_link_other, activate_source_link,
     activate_source_link_other, org_enter_link,
-};
-use link_activation::{
-    activate_selected_link, activate_selected_link_other, run_org_enter, run_org_enter_other,
-    LinkActivation,
 };
 mod interaction_chart_selection;
 mod interaction_collector;
@@ -142,9 +142,9 @@ mod segment_targets;
 use crate::panic_report;
 mod pick_invocation;
 mod pulse;
+use pulse::LinkPulse;
 #[cfg(test)]
 use pulse::draw_link_pulse;
-use pulse::LinkPulse;
 mod point_information;
 mod position_notice;
 mod preparation;
@@ -180,20 +180,20 @@ mod xref;
 mod zoxide;
 #[cfg(test)]
 use crate::target_selection::org_file_search_target;
-use async_open::{spawn_named, OpenJob, WorkerJob, WorkerPermit};
+use async_open::{OpenJob, WorkerJob, WorkerPermit, spawn_named};
 use canvas::{Canvas, Patch};
 use choice_list::Action as ChoiceAction;
 use command_palette::{Action as PaletteAction, CommandPalette};
 use confirm::{Answer, ConfirmAction, Confirmation, Response as ConfirmResponse, Tick};
 use current_line::{CurrentLine, CurrentLineHighlight, CurrentLineOptions, LineContext};
+#[cfg(test)]
+use document_outline::{DocumentTreeLabels, clip_outline_path};
 use document_outline::{
-    buffer_outline_items, colored_outline_path, prepared_outline_items,
-    prepared_outline_items_checked, OutlineItem, TreeOutline,
+    OutlineItem, TreeOutline, buffer_outline_items, colored_outline_path, prepared_outline_items,
+    prepared_outline_items_checked,
 };
 #[cfg(test)]
 use document_outline::{build_tree_outline, outline_items};
-#[cfg(test)]
-use document_outline::{clip_outline_path, DocumentTreeLabels};
 use file_info::Action as FileInfoAction;
 use file_picker::Action as FilePickerAction;
 #[cfg(test)]
@@ -204,10 +204,10 @@ use header_line::{HeaderAnchor, HeaderLine, HeaderOutline, WithHeader};
 #[cfg(test)]
 use input_orchestration::MinorModes;
 use input_orchestration::{
-    active_minor_modes, cancels_pending_open, clears_buffer_echo, clears_echo,
-    collect_scroll_burst, ignored_input, poll_before_scroll_tail, select_input_window,
-    typeahead_input, wheel_pane, window_minor_mode, with_buffer_minor_modes, PageRamp, ScrollBurst,
-    TypeaheadInput, WheelRamp, MAX_TYPEAHEAD,
+    MAX_TYPEAHEAD, PageRamp, ScrollBurst, TypeaheadInput, WheelRamp, active_minor_modes,
+    cancels_pending_open, clears_buffer_echo, clears_echo, collect_scroll_burst, ignored_input,
+    poll_before_scroll_tail, select_input_window, typeahead_input, wheel_pane, window_minor_mode,
+    with_buffer_minor_modes,
 };
 use input_pace::{InputPace, Motion};
 use interaction_input::InputEvent;
@@ -219,18 +219,18 @@ use keymap::{Command as ViewCommand, Keymap, Mode as KeyMode, Resolution as KeyR
 use label::label_width;
 #[cfg(test)]
 use label::push_elided;
-use mark_picker::{open_mark_picker, Action as MarkPickerAction, Ring as MarkRing};
+use mark_picker::{Action as MarkPickerAction, Ring as MarkRing, open_mark_picker};
 use message_log::{Echo, EchoKind, LinkEvent, MessageLog};
 #[cfg(test)]
 pub(super) use modeline::buffer_label;
+use modeline::{ModelineCache, ModelineData, modeline_file_label, modeline_filename_hit};
 #[cfg(test)]
 use modeline::{compact_current_year_prefix, modeline};
-use modeline::{modeline_file_label, modeline_filename_hit, ModelineCache, ModelineData};
 #[cfg(test)]
 use motion::scroll_key_move;
 use motion::{
-    entry_after, half_page, MotionOptions, Move, Moved, OutlineLevels, OutlineMotion, PointMotion,
-    RecenterCycle, WindowRows,
+    MotionOptions, Move, Moved, OutlineLevels, OutlineMotion, PointMotion, RecenterCycle,
+    WindowRows, entry_after, half_page,
 };
 use narrowing::Narrowing;
 use navigation::{Finished, Follow, Navigation, Opened, PendingVisit, Return};
@@ -240,7 +240,7 @@ use outline_tree::SearchAction;
 use outline_tree::{
     Companion, OutlineTree, TreeEntries, TreeRows, TreeSearch, TreeViewport, TreeWindow,
 };
-use overlay::{command_overlay, Overlay};
+use overlay::{Overlay, command_overlay};
 use position_notice::{NoticeFade, PositionData, PositionNotice};
 #[cfg(test)]
 use preparation::spawn_view_update;
@@ -248,14 +248,14 @@ use preparation::{fit_shown_document, run_search_stage, stage_view_change};
 // Tests fit the selected view directly, as `settle_windows` does.
 #[cfg(test)]
 use preparation::fit_active_view;
-use presenter::{resume_screen, ScreenPresenter, UiOutput};
+use presenter::{ScreenPresenter, UiOutput, resume_screen};
 use resize_events::{coalesce_ready_resizes, resize_on_size_change};
 #[cfg(test)]
 use search_ui::line_result_rows as line_search_result_rows;
 use search_ui::{
-    draw_result, first_visible_match, fixed_panel_rows,
-    initial_selection as initial_search_selection, line_indicator, match_patch, selection_counter,
-    wheel_direction, MatchedRows, SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
+    MatchedRows, PROMPT_STYLE as SEARCH_PROMPT_STYLE, SearchSelection, draw_result,
+    first_visible_match, fixed_panel_rows, initial_selection as initial_search_selection,
+    line_indicator, match_patch, selection_counter, wheel_direction,
 };
 use source_view::{SourceMark, SourceView};
 #[cfg(test)]
@@ -7470,10 +7470,12 @@ fn run_core_loop(
                             routed.target,
                             mouse,
                         );
-                        debug_assert!(runtime
-                            .frame
-                            .selection
-                            .owns(runtime.frame.display.presented));
+                        debug_assert!(
+                            runtime
+                                .frame
+                                .selection
+                                .owns(runtime.frame.display.presented)
+                        );
                         if mouse.kind == MouseEventKind::Down(MouseButton::Left)
                             && matches!(routed.target, window::MouseTarget::Window(_))
                             && runtime
@@ -8305,7 +8307,7 @@ fn run_core_loop(
                             }
                         }
                         KeyResolution::Unbound if runtime.frame.input.overlay.is_none() => {
-                            break 'turn Ok(Continue)
+                            break 'turn Ok(Continue);
                         }
                         KeyResolution::Unbound => {}
                     }

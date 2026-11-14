@@ -39,11 +39,13 @@ fn title_arrives_without_removing_target_and_refreshes_only_on_reentry() {
     let target = source(&path, &resource, "file:target.org");
     let mut controller = Controller::default();
     controller.poll(Some(target));
-    assert!(controller
-        .echo(Some(target), 54)
-        .unwrap()
-        .plain
-        .starts_with("file:target.org"));
+    assert!(
+        controller
+            .echo(Some(target), 54)
+            .unwrap()
+            .plain
+            .starts_with("file:target.org")
+    );
     controller.wait_ready();
     controller.poll(Some(target));
     let echo = controller.echo(Some(target), 54).unwrap();
@@ -116,12 +118,14 @@ fn title_cache_is_bounded_and_theme_changes_only_restyle_cached_text() {
         settle(&mut controller, source(&path, &resource, &label));
     }
     assert_eq!(controller.cache.lock().unwrap().len(), 32);
-    assert!(controller
-        .cache
-        .lock()
-        .unwrap()
-        .iter()
-        .all(|entry| !entry.path.ends_with("target-0.org")));
+    assert!(
+        controller
+            .cache
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|entry| !entry.path.ends_with("target-0.org"))
+    );
     let target = source(&path, &resource, "file:target-32.org");
     controller.echo(Some(target), 100);
     let generation = controller.style_key.unwrap().1;

@@ -1,8 +1,8 @@
 //! Conservative maintenance of revision-pinned links in tracked Org files.
 //! Git facts are read on one bounded worker; only a completed plan may write.
 
-use crate::file_link::{map_path, parsed_file_target, LinkTarget};
-use crate::worker::{run_command, WorkerJob, WorkerPermit};
+use crate::file_link::{LinkTarget, map_path, parsed_file_target};
+use crate::worker::{WorkerJob, WorkerPermit, run_command};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -330,7 +330,7 @@ impl Repository {
                 Err(_) => {
                     return Ok(Repair::Unresolved(
                         "search target is not UTF-8 text".to_owned(),
-                    ))
+                    ));
                 }
             };
             if let Ok(line) = search

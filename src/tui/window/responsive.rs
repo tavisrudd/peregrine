@@ -12,8 +12,8 @@ pub(in crate::tui) use presentation::{
 };
 
 use super::{
-    CompanionLayout, FrameId, FrameLayout, PanelRects, PanelRequest, Rect, ScreenSize, WindowId,
-    WindowRects, HEADER_ROWS,
+    CompanionLayout, FrameId, FrameLayout, HEADER_ROWS, PanelRects, PanelRequest, Rect, ScreenSize,
+    WindowId, WindowRects,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

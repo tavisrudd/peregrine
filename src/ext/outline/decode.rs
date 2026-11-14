@@ -1,7 +1,7 @@
 //! Untrusted ranges are validated before materialization. Allocation accounting
 //! includes metadata slots and strings, including empty alias slots.
 use crate::{
-    source_outline::{qualification, LabelRole, LabelSpan, Outcome, Symbol},
+    source_outline::{LabelRole, LabelSpan, Outcome, Symbol, qualification},
     worker::WorkerPermit,
 };
 use std::mem::size_of;

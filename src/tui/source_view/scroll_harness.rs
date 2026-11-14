@@ -468,7 +468,13 @@ fn run_scroll(
     eprintln!(
         "{} {}{} size={}x{} steps={} lines={}-{} frame_us p50={} p95={} p99={} max={} over_8ms={} output_kib={} output_bytes={} eligible_frames={} shifted_frames={} terminal_scroll_frames={} cache_misses={} warmup_ms={} settle_ms={} full_cache={} worst_step={} worst_handle_us={} worst_poll_us={} worst_draw_us={}",
         input.name(),
-        if preparation == Preparation::Cold { "cold" } else if view.full_eligible { "warm" } else { "settled" },
+        if preparation == Preparation::Cold {
+            "cold"
+        } else if view.full_eligible {
+            "warm"
+        } else {
+            "settled"
+        },
         if sweep { " sweep" } else { "" },
         width,
         height,

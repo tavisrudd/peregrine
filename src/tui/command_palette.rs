@@ -8,8 +8,8 @@ use super::search_ui;
 use super::search_ui::SearchSelection;
 use super::window::{FrameLayout, ResponsivePolicy};
 use super::{
-    canvas::Canvas, search_ui::draw_result, selection_counter, App, Orderless, ScreenSize,
-    SourceView, ViewCommand, SEARCH_PROMPT_STYLE,
+    App, Orderless, SEARCH_PROMPT_STYLE, ScreenSize, SourceView, ViewCommand, canvas::Canvas,
+    search_ui::draw_result, selection_counter,
 };
 use crate::command_name::NameDisplay;
 #[cfg(test)]

@@ -186,7 +186,7 @@ fn prepared_entry_labels_preserve_paths_without_input_filesystem_probes() {
             let _repeated = EntryChrome::prepare(
                 worker_snapshot.root(),
                 &prepared.projection.rows,
-                &worker_snapshot.0 .0.as_ref().unwrap().labels,
+                &worker_snapshot.0.0.as_ref().unwrap().labels,
                 permit,
             )?;
             assert_eq!(
@@ -611,10 +611,11 @@ fn spread_directory_rows_select_preview_open_and_step_as_their_files() {
         assert!(row.matched);
         assert!(entries.matches.contains(&selectable));
     }
-    assert!(!entries.projection.rows.iter().any(|row| row
-        .target
-        .as_ref()
-        .is_some_and(|target| target.0 == fixture.0.join("pair"))));
+    assert!(!entries.projection.rows.iter().any(|row| {
+        row.target
+            .as_ref()
+            .is_some_and(|target| target.0 == fixture.0.join("pair"))
+    }));
     // Match stepping, preview and opening act on each file.
     entries.select_index(x);
     assert!(entries.step_match(true));
@@ -1074,12 +1075,14 @@ fn keyboard_selection_skips_omissions_and_root_accept_is_noop() {
         window.command(Command::MenuAccept, key(KeyCode::Enter)),
         Action::Handled
     ));
-    assert!(window
-        .projection
-        .rows
-        .iter()
-        .enumerate()
-        .all(|(row, _)| window.projection.source_anchor(row).is_none()));
+    assert!(
+        window
+            .projection
+            .rows
+            .iter()
+            .enumerate()
+            .all(|(row, _)| window.projection.source_anchor(row).is_none())
+    );
 }
 
 #[test]
@@ -1227,12 +1230,16 @@ fn failed_replacement_keeps_preview_and_reports_error() {
     let mut canvas = Canvas::default();
     canvas.begin_frame(100, 30);
     window.draw(&mut canvas, layout).unwrap();
-    assert!(canvas
-        .row_text(layout.rects.header.y)
-        .contains("Preview failed"));
-    assert!(canvas
-        .row_text(layout.rects.header.y)
-        .contains("missing-entry-replacement"));
+    assert!(
+        canvas
+            .row_text(layout.rects.header.y)
+            .contains("Preview failed")
+    );
+    assert!(
+        canvas
+            .row_text(layout.rects.header.y)
+            .contains("missing-entry-replacement")
+    );
     assert!(!window.accepting);
     assert!(window.take_accept(80, 20).is_none());
     window.dirty |= ENTRY_PREVIEW;
@@ -1240,9 +1247,11 @@ fn failed_replacement_keeps_preview_and_reports_error() {
     settle(&mut window);
     canvas.begin_frame(100, 30);
     window.draw(&mut canvas, layout).unwrap();
-    assert!(!canvas
-        .row_text(layout.rects.header.y)
-        .contains("Preview failed"));
+    assert!(
+        !canvas
+            .row_text(layout.rects.header.y)
+            .contains("Preview failed")
+    );
     assert!(!canvas.row_text(layout.rects.header.y).contains("matches"));
 }
 
@@ -1517,11 +1526,13 @@ fn superseded_refresh_failure_cannot_replace_newer_feedback_or_choices() {
     first.poll();
     settle(&mut first);
     assert_eq!(first.notice_error(), None);
-    assert!(first
-        .projection
-        .rows
-        .iter()
-        .any(|row| row.text.contains(".hidden")));
+    assert!(
+        first
+            .projection
+            .rows
+            .iter()
+            .any(|row| row.text.contains(".hidden"))
+    );
 }
 
 #[test]
@@ -1722,11 +1733,13 @@ fn prepared_root_path_retains_target_search_spans_and_warm_drawing() {
             for _ in 0..20 {
                 canvas.begin_frame(width, 30);
                 entries.draw(&mut canvas, layout).unwrap();
-                assert!(entries
-                    .minibuffer_notice()
-                    .unwrap()
-                    .text
-                    .contains("Limited choices"));
+                assert!(
+                    entries
+                        .minibuffer_notice()
+                        .unwrap()
+                        .text
+                        .contains("Limited choices")
+                );
             }
         });
         assert_eq!(count, 0, "prepared directory path drawing allocated");
@@ -1751,14 +1764,18 @@ fn preview_targets_follow_painted_cells_and_scroll_clears_hover() {
     let rect = entries.allocations(layout).entries;
     let mut canvas = Canvas::new(54, 5);
     entries.draw_inner(&mut canvas, layout).unwrap();
-    assert!(entries
-        .preview_row_target(rect.y + 1, rect.x + 52, layout)
-        .is_some());
+    assert!(
+        entries
+            .preview_row_target(rect.y + 1, rect.x + 52, layout)
+            .is_some()
+    );
     // The clipped wide glyph's cell carries the row's `…`, which hides the
     // rest of the name and is not a target.
-    assert!(entries
-        .preview_row_target(rect.y + 1, rect.x + 53, layout)
-        .is_none());
+    assert!(
+        entries
+            .preview_row_target(rect.y + 1, rect.x + 53, layout)
+            .is_none()
+    );
     assert!(entries.preview_row_hover(rect.y + 1, rect.x + 1, layout));
     assert!(entries.preview_hover_row.is_some());
     let top = entries.tree.top;
@@ -1964,9 +1981,11 @@ fn cancelling_a_ready_bulk_projection_retires_the_entire_payload_on_worker() {
     assert!(!prepared.matches.is_empty());
     let (send, received) = std::sync::mpsc::channel();
     let (job, queued) = WorkerJob::expired_for_test();
-    assert!(queued
-        .send(Ok(Retired::new((prepared, Probe(send)))))
-        .is_ok());
+    assert!(
+        queued
+            .send(Ok(Retired::new((prepared, Probe(send)))))
+            .is_ok()
+    );
     // The ready result remains unread when cancellation drops its receiver.
     drop(job);
     let (thread, worker_owned) = received.recv_timeout(Duration::from_secs(3)).unwrap();
@@ -2145,10 +2164,11 @@ fn speculative_open_reuses_only_after_fresh_facts_and_observes_ignore_edits() {
             assert!(chosen.unwrap().1);
         }
         if change == "added" {
-            assert!(entries.projection.rows.iter().any(|row| row
-                .target
-                .as_ref()
-                .is_some_and(|(path, _)| path.ends_with("added.org"))));
+            assert!(entries.projection.rows.iter().any(|row| {
+                row.target
+                    .as_ref()
+                    .is_some_and(|(path, _)| path.ends_with("added.org"))
+            }));
         }
         assert_eq!(entries.selected_target().unwrap().0, fixture.0);
         assert!(entries.preview_target().is_none());
@@ -2565,16 +2585,20 @@ fn invalid_initial_pick_query_keeps_the_loaded_listing_for_recovery() {
     assert!(entries.startup_query_error.is_some());
     assert!(entries.notice_is_error);
     assert!(entries.notice.contains("Unsupported regex flags: g"));
-    assert!(entries
-        .projection
-        .rows
-        .iter()
-        .any(|row| row.text.contains("chosen.org")));
-    assert!(entries
-        .projection
-        .rows
-        .iter()
-        .any(|row| row.candidate.is_some()));
+    assert!(
+        entries
+            .projection
+            .rows
+            .iter()
+            .any(|row| row.text.contains("chosen.org"))
+    );
+    assert!(
+        entries
+            .projection
+            .rows
+            .iter()
+            .any(|row| row.candidate.is_some())
+    );
     assert!(!entries.selectable.is_empty());
 }
 
@@ -2583,15 +2607,17 @@ fn hold_discovery(
     entries: &mut EntryWindow,
 ) -> std::sync::mpsc::Sender<Result<OwnedSnapshot, String>> {
     let (sender, receiver) = std::sync::mpsc::channel();
-    let job = WorkerJob::spawn("test-entry-completion", move |permit| loop {
-        permit.check()?;
-        match receiver.try_recv() {
-            Ok(result) => return result,
-            Err(std::sync::mpsc::TryRecvError::Empty) => {
-                std::thread::sleep(Duration::from_millis(1));
-            }
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                return Err("test completion sender closed".to_owned());
+    let job = WorkerJob::spawn("test-entry-completion", move |permit| {
+        loop {
+            permit.check()?;
+            match receiver.try_recv() {
+                Ok(result) => return result,
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    return Err("test completion sender closed".to_owned());
+                }
             }
         }
     });
@@ -4333,13 +4359,14 @@ fn collection_belongs_to_window_and_survives_entry_reroot() {
         nav.primary.selection_session.as_ref().unwrap().id(),
         session
     );
-    assert!(nav
-        .primary
-        .selection_session
-        .as_ref()
-        .unwrap()
-        .members()
-        .is_empty());
+    assert!(
+        nav.primary
+            .selection_session
+            .as_ref()
+            .unwrap()
+            .members()
+            .is_empty()
+    );
     assert!(nav.select_parked(WindowRef::PRIMARY));
     assert_eq!(
         nav.primary.selection_session.as_ref().unwrap().id(),
@@ -6158,10 +6185,11 @@ fn directory_query_edits_install_the_same_rows_as_a_fresh_query() {
     window.refresh(window.refresh_policy);
     settle(&mut window);
     edit(&mut window, "alph");
-    assert!(window.projection.rows.iter().any(|row| row
-        .target
-        .as_ref()
-        .is_some_and(|target| target.0.ends_with("alpha-99.org"))));
+    assert!(window.projection.rows.iter().any(|row| {
+        row.target
+            .as_ref()
+            .is_some_and(|target| target.0.ends_with("alpha-99.org"))
+    }));
 
     // Fast typing cancels intermediate jobs; the installed result still
     // equals a fresh search and only the last completed query is retained.
@@ -6606,12 +6634,14 @@ fn occurrence_view_toggle_keeps_query_scope_and_filename_only_tree() {
             .map(|row| row.text.clone())
             .collect::<Vec<_>>()
     );
-    assert!(entries
-        .query_facts
-        .as_ref()
-        .unwrap()
-        .preview_search()
-        .is_none());
+    assert!(
+        entries
+            .query_facts
+            .as_ref()
+            .unwrap()
+            .preview_search()
+            .is_none()
+    );
 }
 
 #[test]

@@ -10,9 +10,9 @@
 //! Restoring means activating the earlier stack, whose table is interned
 //! and comes back with its own generation.
 
+use super::ViewCommand;
 use super::choice_list::{Choice, ChoiceClient, ChoiceEffects, ChoiceList};
 use super::faces::{self, FacesFile, ThemeStack};
-use super::ViewCommand;
 
 /// Which command opened the picker, and so what a choice does to the stack.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

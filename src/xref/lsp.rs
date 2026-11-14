@@ -25,7 +25,7 @@ use super::{Answer, Location, Search, XrefBackend, XrefQuery};
 use crate::command_name::Name;
 use crate::mode::MajorMode;
 use crate::worker::{ServiceChild, WorkerPermit};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::{
     collections::{HashMap, HashSet},
     hash::{Hash, Hasher},
@@ -33,8 +33,9 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
     sync::{
+        Arc, Mutex, PoisonError,
         atomic::{AtomicBool, AtomicU64, Ordering},
-        mpsc, Arc, Mutex, PoisonError,
+        mpsc,
     },
     time::{Duration, Instant},
 };
@@ -424,18 +425,20 @@ impl Session {
             self.send(&json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}));
         let due = Instant::now() + budget;
         let reply = sent
-            .then(|| loop {
-                if permit.cancelled() {
-                    break None;
-                }
-                let left = due.saturating_duration_since(Instant::now());
-                if left.is_zero() {
-                    break None;
-                }
-                match receiver.recv_timeout(left.min(POLL)) {
-                    Ok(reply) => break Some(reply),
-                    Err(mpsc::RecvTimeoutError::Timeout) => {}
-                    Err(mpsc::RecvTimeoutError::Disconnected) => break None,
+            .then(|| {
+                loop {
+                    if permit.cancelled() {
+                        break None;
+                    }
+                    let left = due.saturating_duration_since(Instant::now());
+                    if left.is_zero() {
+                        break None;
+                    }
+                    match receiver.recv_timeout(left.min(POLL)) {
+                        Ok(reply) => break Some(reply),
+                        Err(mpsc::RecvTimeoutError::Timeout) => {}
+                        Err(mpsc::RecvTimeoutError::Disconnected) => break None,
+                    }
                 }
             })
             .flatten();

@@ -1,7 +1,7 @@
 //! Generated and help links and registered context authority.
 
-use crate::tui::motion::PointMotion;
 use crate::tui::App;
+use crate::tui::motion::PointMotion;
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::path::Path;
 
@@ -46,8 +46,8 @@ fn generated_buffers_open_directly_and_q_returns() {
 #[test]
 fn generated_help_links_land_in_the_same_snapshot_for_enter_and_pointer() {
     use crate::tui::{
-        activate_document_link, run_org_enter, LinkActivation, MessageLog, Navigation, Overlay,
-        ScreenSize,
+        LinkActivation, MessageLog, Navigation, Overlay, ScreenSize, activate_document_link,
+        run_org_enter,
     };
     let path = Path::new("/outside-launch/notes.org");
     let startup = crate::document::OutlineDocument::from_source(
@@ -151,13 +151,14 @@ fn generated_help_links_land_in_the_same_snapshot_for_enter_and_pointer() {
                         nav.filesystem_navigation_context().unwrap().directory,
                         defaults.directory
                     );
-                    assert!(nav
-                        .app
-                        .buffer
-                        .prepared_document()
-                        .origins()
-                        .resolve(hit.prepared_offset.unwrap())
-                        .is_none());
+                    assert!(
+                        nav.app
+                            .buffer
+                            .prepared_document()
+                            .origins()
+                            .resolve(hit.prepared_offset.unwrap())
+                            .is_none()
+                    );
                     let visit = nav.bury_buffer(width, 30).unwrap();
                     nav.finish_visit_for_test(visit, width, 30);
                     assert_eq!(nav.current_path, path);
@@ -192,23 +193,25 @@ fn generated_navigation_does_not_grant_relative_link_authority() {
     );
     for hit in hits {
         let before = nav.app.current_mark();
-        assert!(crate::tui::activate_document_link(
-            &mut nav,
-            &document,
-            crate::tui::LinkActivation {
-                link: hit.target,
-                prepared_offset: hit.prepared_offset,
-                external: false,
-                pointer: None
-            },
-            &mut crate::tui::MessageLog::default(),
-            &mut crate::tui::Overlay::None,
-            crate::tui::ScreenSize {
-                width: 100,
-                height: 30
-            }
-        )
-        .is_none());
+        assert!(
+            crate::tui::activate_document_link(
+                &mut nav,
+                &document,
+                crate::tui::LinkActivation {
+                    link: hit.target,
+                    prepared_offset: hit.prepared_offset,
+                    external: false,
+                    pointer: None
+                },
+                &mut crate::tui::MessageLog::default(),
+                &mut crate::tui::Overlay::None,
+                crate::tui::ScreenSize {
+                    width: 100,
+                    height: 30
+                }
+            )
+            .is_none()
+        );
         assert_eq!(
             nav.app.echo_message.as_deref(),
             Some("This link has no source file position")
@@ -264,8 +267,8 @@ fn registered_generated_context_precedes_a_local_heading() {
 #[test]
 fn statistics_chart_draws_cached_colors_without_warm_allocations() {
     use crate::tui::{
-        interaction_statistics::{Kind, Outcome, Statistics},
         Canvas,
+        interaction_statistics::{Kind, Outcome, Statistics},
     };
     let mut statistics = Statistics::default();
     for (kind, us) in [
@@ -330,7 +333,7 @@ fn statistics_chart_draws_cached_colors_without_warm_allocations() {
 /// plain re-parse of its text.
 #[test]
 fn generated_buffer_over_the_query_threshold_keeps_its_styling() {
-    use crate::mode::{runtime::RequestUpdate, SourceFace};
+    use crate::mode::{SourceFace, runtime::RequestUpdate};
     let text = format!("* Heading\n{}", "generated row\n".repeat(6_000));
     assert!(text.len() > 64 * 1024);
     let mut projection = crate::document::Projection::plain(std::borrow::Cow::Owned(text));

@@ -1,8 +1,8 @@
 //! Blocking metadata and Git collection; only callable by a worker.
 
 use super::{
-    model::{FileFacts, GitEntry},
     SelectionInfo,
+    model::{FileFacts, GitEntry},
 };
 use crate::paths::display_home_path;
 use crate::tui::async_open::WorkerPermit;

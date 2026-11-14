@@ -5,8 +5,8 @@
 use std::{
     fmt, io,
     sync::{
-        atomic::{AtomicBool, Ordering},
         OnceLock,
+        atomic::{AtomicBool, Ordering},
     },
 };
 

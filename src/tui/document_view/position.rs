@@ -3,8 +3,9 @@
 
 use super::App;
 use crate::tui::{
-    buffer, cell_map, cursor_visibility, motion, CurrentLine, CurrentLineHighlight, FileMark,
-    LineContext, Mark, MotionOptions, Moved, OutlineMotion, PointMotion, RecenterCycle, WindowRows,
+    CurrentLine, CurrentLineHighlight, FileMark, LineContext, Mark, MotionOptions, Moved,
+    OutlineMotion, PointMotion, RecenterCycle, WindowRows, buffer, cell_map, cursor_visibility,
+    motion,
 };
 #[cfg(test)]
 use unicode_width::UnicodeWidthChar;
@@ -417,7 +418,7 @@ impl buffer::CommandEffects for App {
         ticket: u64,
         prefix: i32,
     ) -> Result<buffer::CommandInput, &'static str> {
-        use crate::ext::command::{Node, Snapshot, NODE_LIMIT, TEXT_LIMIT};
+        use crate::ext::command::{NODE_LIMIT, Node, Snapshot, TEXT_LIMIT};
         use crate::target_selection::OutlineLevels;
         let point = self
             .source_point()

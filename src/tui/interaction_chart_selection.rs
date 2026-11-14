@@ -1,12 +1,12 @@
 //! Frozen chart membership and lazy exact-event inspection content.
 use super::{
     interaction_details::RecentEvent,
-    interaction_statistics::{format_us, Outcome},
+    interaction_statistics::{Outcome, format_us},
 };
 use crate::{
     document::actions::{ActionDocument, ActionId, ActionProvider, SourceAction},
     event_trace::Record,
-    org_node::{write_document, OrgBlock, OrgNode, Spacing, StyledLine},
+    org_node::{OrgBlock, OrgNode, Spacing, StyledLine, write_document},
     worker::WorkerPermit,
 };
 use std::{collections::VecDeque, ops::Range, sync::Arc};

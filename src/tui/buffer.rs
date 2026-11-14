@@ -545,22 +545,22 @@ pub(super) trait PreviewView:
 }
 
 impl<
-        T: WindowRestore
-            + TreeLabelReadiness
-            + LinkHover
-            + StyledRows
-            + InteractionReadiness
-            + SharedFreshness
-            + super::modeline::ModelineData
-            + super::point_information::PointInformation
-            + PickerPanel
-            + Fit
-            + LandOnMark
-            + BufferMarks
-            + PreviewDemand
-            + super::window::WindowInput
-            + super::preview_point::PreviewPoint,
-    > PreviewView for T
+    T: WindowRestore
+        + TreeLabelReadiness
+        + LinkHover
+        + StyledRows
+        + InteractionReadiness
+        + SharedFreshness
+        + super::modeline::ModelineData
+        + super::point_information::PointInformation
+        + PickerPanel
+        + Fit
+        + LandOnMark
+        + BufferMarks
+        + PreviewDemand
+        + super::window::WindowInput
+        + super::preview_point::PreviewPoint,
+> PreviewView for T
 {
 }
 

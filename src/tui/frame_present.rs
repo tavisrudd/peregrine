@@ -2,9 +2,9 @@
 //! The runner retains pacing, readiness and navigation effects after success.
 use super::presenter::FrameOutput;
 use super::{
-    bootstrap::DeferredExtras, buffer, entry_pointer, frame_echo, frame_report, frame_state,
-    header_line, key_input, navigation, window, MessageLog, Navigation, Overlay, ScreenSize,
-    SourceView,
+    MessageLog, Navigation, Overlay, ScreenSize, SourceView, bootstrap::DeferredExtras, buffer,
+    entry_pointer, frame_echo, frame_report, frame_state, header_line, key_input, navigation,
+    window,
 };
 use std::{io, path::Path, time::Instant};
 

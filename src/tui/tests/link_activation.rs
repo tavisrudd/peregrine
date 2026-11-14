@@ -2,8 +2,8 @@
 
 use super::support::finish_classified_link_job;
 use crate::navigation_target::{InitialTarget, JumpTarget};
-use crate::tui::buffer::SelectedView;
 use crate::tui::App;
+use crate::tui::buffer::SelectedView;
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::{path::Path, time::Duration};
 
@@ -11,7 +11,7 @@ use std::{path::Path, time::Duration};
 fn prepared_backlink_choices_land_on_bare_and_described_links_and_return_to_anchor() {
     use crate::document::{Affinity, OutlineDocument};
     use crate::mode::ORG_MODE;
-    use crate::tui::{link_activation::activate_prepared_position, Navigation, ScreenSize};
+    use crate::tui::{Navigation, ScreenSize, link_activation::activate_prepared_position};
 
     let source = "* Heading\norigin\nAnchor <<goal>> here\n[[goal]]\n[[goal][described link]]\n";
     let path = Path::new("backlinks.org");
@@ -52,7 +52,7 @@ fn prepared_backlink_choices_land_on_bare_and_described_links_and_return_to_anch
 fn older_prepared_backlink_position_cannot_move_a_replaced_document() {
     use crate::document::{Affinity, OutlineDocument};
     use crate::mode::ORG_MODE;
-    use crate::tui::{link_activation::activate_prepared_position, Navigation, ScreenSize};
+    use crate::tui::{Navigation, ScreenSize, link_activation::activate_prepared_position};
 
     let path = Path::new("backlinks.org");
     let old_source = "* Heading\n<<goal>>\n[[goal]]\n";
@@ -84,7 +84,7 @@ fn older_prepared_backlink_position_cannot_move_a_replaced_document() {
 fn prepared_backlink_landing_from_a_section_uses_the_full_document_point() {
     use crate::document::{Affinity, OutlineDocument};
     use crate::mode::ORG_MODE;
-    use crate::tui::{link_activation::activate_prepared_position, Navigation, ScreenSize};
+    use crate::tui::{Navigation, ScreenSize, link_activation::activate_prepared_position};
 
     let source = "* Earlier\nearlier body\n* Target\n<<goal>>\n[[goal]]\n";
     let path = Path::new("section-backlinks.org");
@@ -116,12 +116,12 @@ fn prepared_backlink_landing_from_a_section_uses_the_full_document_point() {
 #[test]
 fn link_activation_uses_each_members_target_bytes_across_rows_and_sections() {
     use crate::document::{
-        origins::{Mapping, Origins, Run, Snapshot},
         Literals, Projection,
+        origins::{Mapping, Origins, Run, Snapshot},
     };
     use crate::tui::{
-        activate_document_link, org_enter_link, LinkActivation, MessageLog, Navigation, Overlay,
-        ScreenSize,
+        LinkActivation, MessageLog, Navigation, Overlay, ScreenSize, activate_document_link,
+        org_enter_link,
     };
     let root = std::env::temp_dir().join(format!("pere-link-origins-{}", std::process::id()));
     for member in ["first", "second"] {
@@ -274,23 +274,25 @@ fn link_activation_uses_each_members_target_bytes_across_rows_and_sections() {
             .find(|hit| hit.prepared_offset == Some(ranges[1].start + 2))
             .unwrap();
         let mut nav = Navigation::new(app, None, false, host.clone());
-        assert!(activate_document_link(
-            &mut nav,
-            &gap,
-            LinkActivation {
-                link: hit.target,
-                prepared_offset: hit.prepared_offset,
-                external: false,
-                pointer: None
-            },
-            &mut MessageLog::default(),
-            &mut Overlay::None,
-            ScreenSize {
-                width: 100,
-                height: 30
-            }
-        )
-        .is_none());
+        assert!(
+            activate_document_link(
+                &mut nav,
+                &gap,
+                LinkActivation {
+                    link: hit.target,
+                    prepared_offset: hit.prepared_offset,
+                    external: false,
+                    pointer: None
+                },
+                &mut MessageLog::default(),
+                &mut Overlay::None,
+                ScreenSize {
+                    width: 100,
+                    height: 30
+                }
+            )
+            .is_none()
+        );
         assert!(nav.app.echo_message.is_some());
     }
     std::fs::remove_dir_all(root).unwrap();
@@ -299,8 +301,8 @@ fn link_activation_uses_each_members_target_bytes_across_rows_and_sections() {
 #[test]
 fn org_enter_and_click_share_destination_marks_and_landing() {
     use crate::tui::{
-        activate_document_link, run_org_enter, LinkActivation, MessageLog, Navigation, Overlay,
-        ScreenSize,
+        LinkActivation, MessageLog, Navigation, Overlay, ScreenSize, activate_document_link,
+        run_org_enter,
     };
     let source = "* Origin\n[[* First][first link]] and [[* Second][second link]]\n* First\nFirst body\n* Second\nSecond body\n";
     let path = Path::new("enter.org");
@@ -360,7 +362,7 @@ fn org_enter_and_click_share_destination_marks_and_landing() {
 
 #[test]
 fn org_enter_without_a_link_leaves_folds_and_point_unchanged() {
-    use crate::tui::{run_org_enter, MessageLog, Navigation, Overlay, ScreenSize};
+    use crate::tui::{MessageLog, Navigation, Overlay, ScreenSize, run_org_enter};
     let source = "* Unlinked heading\nBody without links.\n* Other\nOther body\n";
     let path = Path::new("unlinked.org");
     let document =
@@ -374,14 +376,16 @@ fn org_enter_without_a_link_leaves_folds_and_point_unchanged() {
             nav.app.set_point_row(row);
             let point = nav.app.current_mark();
             let folds = nav.app.folded.clone();
-            assert!(run_org_enter(
-                &mut nav,
-                &document,
-                &mut messages,
-                &mut overlay,
-                ScreenSize { width, height: 30 }
-            )
-            .is_none());
+            assert!(
+                run_org_enter(
+                    &mut nav,
+                    &document,
+                    &mut messages,
+                    &mut overlay,
+                    ScreenSize { width, height: 30 }
+                )
+                .is_none()
+            );
             assert_eq!(nav.app.current_mark(), point);
             assert_eq!(nav.app.folded, folds);
             assert!(nav.app.buffer.marks().is_empty());
@@ -391,7 +395,7 @@ fn org_enter_without_a_link_leaves_folds_and_point_unchanged() {
 
 #[test]
 fn source_file_activation_records_one_opening_notice_in_the_shared_dispatcher() {
-    use crate::tui::{activate_source_link, App, MessageLog, Navigation, Overlay, ScreenSize};
+    use crate::tui::{App, MessageLog, Navigation, Overlay, ScreenSize, activate_source_link};
     let root = std::env::temp_dir().join(format!("pere-source-link-status-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
     let origin = root.join("origin.rs");
@@ -437,8 +441,8 @@ fn source_file_activation_records_one_opening_notice_in_the_shared_dispatcher() 
 #[test]
 fn resolved_opening_in_log_is_a_link_that_lands_and_following_stays_text() {
     use crate::document::OutlineDocument;
-    use crate::tui::{activate_document_link, org_enter_link, MessageLog, Navigation, Overlay};
-    use crate::tui::{message_log, navigation::Opened, ScreenSize};
+    use crate::tui::{MessageLog, Navigation, Overlay, activate_document_link, org_enter_link};
+    use crate::tui::{ScreenSize, message_log, navigation::Opened};
     let root = std::env::temp_dir().join(format!("pere-log-opening-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
     let origin = root.join("origin.org");
@@ -512,8 +516,8 @@ fn resolved_opening_in_log_is_a_link_that_lands_and_following_stays_text() {
 #[test]
 fn document_and_source_web_links_share_the_confirmation_action() {
     use crate::tui::{
-        activate_document_link, activate_source_link, App, LinkActivation, MessageLog, Navigation,
-        Overlay, ScreenSize,
+        App, LinkActivation, MessageLog, Navigation, Overlay, ScreenSize, activate_document_link,
+        activate_source_link,
     };
     let target = "https://example.invalid/path";
     let path = Path::new("web-link.org");
@@ -529,23 +533,25 @@ fn document_and_source_web_links_share_the_confirmation_action() {
     );
     let mut document_overlay = Overlay::None;
     let mut document_messages = MessageLog::default();
-    assert!(activate_document_link(
-        &mut document_nav,
-        &document,
-        LinkActivation {
-            link: target.to_owned(),
-            prepared_offset: None,
-            external: false,
-            pointer: None,
-        },
-        &mut document_messages,
-        &mut document_overlay,
-        ScreenSize {
-            width: 80,
-            height: 24,
-        },
-    )
-    .is_none());
+    assert!(
+        activate_document_link(
+            &mut document_nav,
+            &document,
+            LinkActivation {
+                link: target.to_owned(),
+                prepared_offset: None,
+                external: false,
+                pointer: None,
+            },
+            &mut document_messages,
+            &mut document_overlay,
+            ScreenSize {
+                width: 80,
+                height: 24,
+            },
+        )
+        .is_none()
+    );
     assert!(matches!(document_overlay, Overlay::Confirm(_)));
 
     let mut source_nav = Navigation::new(
@@ -556,19 +562,21 @@ fn document_and_source_web_links_share_the_confirmation_action() {
     );
     let mut source_overlay = Overlay::None;
     let mut source_messages = MessageLog::default();
-    assert!(activate_source_link(
-        &mut source_nav,
-        &mut source_messages,
-        &mut source_overlay,
-        path,
-        target,
-        false,
-        ScreenSize {
-            width: 80,
-            height: 24,
-        },
-    )
-    .is_none());
+    assert!(
+        activate_source_link(
+            &mut source_nav,
+            &mut source_messages,
+            &mut source_overlay,
+            path,
+            target,
+            false,
+            ScreenSize {
+                width: 80,
+                height: 24,
+            },
+        )
+        .is_none()
+    );
     assert!(matches!(source_overlay, Overlay::Confirm(_)));
     assert_eq!(document_messages.entries().count(), 1);
     assert_eq!(source_messages.entries().count(), 1);
@@ -577,8 +585,8 @@ fn document_and_source_web_links_share_the_confirmation_action() {
 #[test]
 fn empty_id_and_file_targets_fail_without_changing_either_origin() {
     use crate::tui::{
-        activate_document_link, activate_source_link, App, LinkActivation, MessageLog, Navigation,
-        Overlay, ScreenSize,
+        App, LinkActivation, MessageLog, Navigation, Overlay, ScreenSize, activate_document_link,
+        activate_source_link,
     };
     let path = Path::new("empty-target.org");
     let source = "* Host\nBody\n";
@@ -601,20 +609,22 @@ fn empty_id_and_file_targets_fail_without_changing_either_origin() {
         let document_marks = document_nav.app.buffer.marks().snapshot();
         let mut document_messages = MessageLog::default();
         let mut document_overlay = Overlay::None;
-        assert!(activate_document_link(
-            &mut document_nav,
-            &document,
-            LinkActivation {
-                link: target.to_owned(),
-                prepared_offset: None,
-                external: false,
-                pointer: None,
-            },
-            &mut document_messages,
-            &mut document_overlay,
-            screen,
-        )
-        .is_none());
+        assert!(
+            activate_document_link(
+                &mut document_nav,
+                &document,
+                LinkActivation {
+                    link: target.to_owned(),
+                    prepared_offset: None,
+                    external: false,
+                    pointer: None,
+                },
+                &mut document_messages,
+                &mut document_overlay,
+                screen,
+            )
+            .is_none()
+        );
         assert_eq!(document_nav.key(), document_key);
         assert_eq!(document_nav.app.current_mark(), document_mark);
         assert_eq!(document_nav.app.buffer.marks().snapshot(), document_marks);
@@ -640,16 +650,18 @@ fn empty_id_and_file_targets_fail_without_changing_either_origin() {
         let source_marks = source_nav.app.buffer.marks().snapshot();
         let mut source_messages = MessageLog::default();
         let mut source_overlay = Overlay::None;
-        assert!(activate_source_link(
-            &mut source_nav,
-            &mut source_messages,
-            &mut source_overlay,
-            path,
-            target,
-            false,
-            screen,
-        )
-        .is_none());
+        assert!(
+            activate_source_link(
+                &mut source_nav,
+                &mut source_messages,
+                &mut source_overlay,
+                path,
+                target,
+                false,
+                screen,
+            )
+            .is_none()
+        );
         assert_eq!(source_nav.key(), source_key);
         assert_eq!(source_nav.app.current_mark(), source_mark);
         assert_eq!(source_nav.app.buffer.marks().snapshot(), source_marks);
@@ -668,7 +680,7 @@ fn empty_id_and_file_targets_fail_without_changing_either_origin() {
 
 #[test]
 fn named_toggle_fold_remains_independent_of_org_enter() {
-    use crate::tui::{run_visibility_command, Navigation, ScreenSize, ViewCommand};
+    use crate::tui::{Navigation, ScreenSize, ViewCommand, run_visibility_command};
     let source = "* Heading\nBody\n";
     let path = Path::new("fold.org");
     let document =
@@ -677,18 +689,20 @@ fn named_toggle_fold_remains_independent_of_org_enter() {
     let offset = app.outline[0].offset;
     let mut nav = Navigation::new(app, None, false, path.to_owned());
     for folded in [true, false] {
-        assert!(run_visibility_command(
-            &mut nav,
-            &document,
-            None,
-            ViewCommand::ToggleFold,
-            ScreenSize {
-                width: 54,
-                height: 30
-            },
-            None
-        )
-        .is_none());
+        assert!(
+            run_visibility_command(
+                &mut nav,
+                &document,
+                None,
+                ViewCommand::ToggleFold,
+                ScreenSize {
+                    width: 54,
+                    height: 30
+                },
+                None
+            )
+            .is_none()
+        );
         assert_eq!(nav.app.folded.contains(&offset), folded);
     }
 }

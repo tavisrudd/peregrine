@@ -2,7 +2,7 @@ use super::Fused;
 use crate::document::LiteralView;
 use crate::folds::{Fold, Folds};
 use crate::render::{
-    render_reference, Decorations, ParagraphLayout, RenderInput, RenderOutput, Renderer,
+    Decorations, ParagraphLayout, RenderInput, RenderOutput, Renderer, render_reference,
 };
 use crate::test_fixtures::fixture;
 use std::fmt::Write;
@@ -122,7 +122,13 @@ fn all_blank_and_separator_rows_have_explicit_recipes() {
                         for row in actual.text.split_inclusive('\n') {
                             let end = start + row.len();
                             replay.clear();
-                            assert!(actual.paragraph.layout.replay_window(start..end, &mut replay), "source {source:?}, row {row:?}, width {width}, plain {plain}, drawers {drawers}");
+                            assert!(
+                                actual
+                                    .paragraph
+                                    .layout
+                                    .replay_window(start..end, &mut replay),
+                                "source {source:?}, row {row:?}, width {width}, plain {plain}, drawers {drawers}"
+                            );
                             let mut expected = Vec::new();
                             provenance::compose(
                                 &mut expected,
@@ -145,7 +151,10 @@ fn all_blank_and_separator_rows_have_explicit_recipes() {
                         let (_, allocations) = crate::alloc_count::count_allocations(|| {
                             actual.render(&request).unwrap();
                         });
-                        assert_eq!(allocations, 0, "source {source:?}, width {width}, color {color}, plain {plain}, drawers {drawers}");
+                        assert_eq!(
+                            allocations, 0,
+                            "source {source:?}, width {width}, color {color}, plain {plain}, drawers {drawers}"
+                        );
                     }
                 }
             }
@@ -175,10 +184,12 @@ fn hidden_only_blank_recipes_do_not_create_visible_anchors() {
     });
     actual.push_blank_row(source, 1, 54);
     let mut replay = Vec::new();
-    assert!(actual
-        .paragraph
-        .layout
-        .replay_window(blank..blank + 1, &mut replay));
+    assert!(
+        actual
+            .paragraph
+            .layout
+            .replay_window(blank..blank + 1, &mut replay)
+    );
     assert_eq!(
         replay,
         [Run {
@@ -194,10 +205,12 @@ fn hidden_only_blank_recipes_do_not_create_visible_anchors() {
         .unwrap();
     let whitespace_row = actual.text.find("\n\n").unwrap() + 1;
     replay.clear();
-    assert!(actual
-        .paragraph
-        .layout
-        .replay_window(whitespace_row..whitespace_row + 1, &mut replay));
+    assert!(
+        actual
+            .paragraph
+            .layout
+            .replay_window(whitespace_row..whitespace_row + 1, &mut replay)
+    );
     assert!(!replay.is_empty());
     assert!(replay.iter().all(|run| run.kind == Kind::Hidden));
     assert!(replay.iter().any(|run| run.source == (15..16)));
@@ -221,16 +234,20 @@ fn hidden_only_blank_recipes_do_not_create_visible_anchors() {
         source: source.len() + 1..source.len() + 1,
     });
     actual.push_blank_row(source, 3, 54);
-    assert!(!actual
-        .paragraph
-        .layout
-        .replay_window(start..start + 1, &mut Vec::new()));
+    assert!(
+        !actual
+            .paragraph
+            .layout
+            .replay_window(start..start + 1, &mut Vec::new())
+    );
     actual.paragraph.layout.rollback(checkpoint);
     replay.clear();
-    assert!(actual
-        .paragraph
-        .layout
-        .replay_window(blank..blank + 1, &mut replay));
+    assert!(
+        actual
+            .paragraph
+            .layout
+            .replay_window(blank..blank + 1, &mut replay)
+    );
     assert!(replay.iter().all(|run| run.kind == Kind::Hidden));
 }
 
@@ -408,9 +425,11 @@ fn formatted_recipes_replay_the_raw_producer_oracle() {
                         );
                     }
                     reference.shift_position_layout(9);
-                    assert!(!reference
-                        .conversion_layout
-                        .replay_window(0..9, &mut Vec::new()));
+                    assert!(
+                        !reference
+                            .conversion_layout
+                            .replay_window(0..9, &mut Vec::new())
+                    );
                     verify(
                         &reference.text,
                         &oracle.provenance,
@@ -535,36 +554,88 @@ fn structured_table_and_block_rows_are_fully_classified_before_admission() {
                 assert_eq!(production.first_lines, mapped.first_lines);
                 assert_eq!(production.last_lines, mapped.last_lines);
                 assert_eq!(production.drawn, mapped.drawn);
-                let audit_source: Vec<_> = mapped.provenance.iter().filter(|run| run.kind.has_source()).collect();
+                let audit_source: Vec<_> = mapped
+                    .provenance
+                    .iter()
+                    .filter(|run| run.kind.has_source())
+                    .collect();
                 let production_source: Vec<_> = production.provenance.iter().collect();
                 assert_eq!(production_source, audit_source);
-                assert!(production.provenance.iter().all(|run| run.kind.has_source()));
+                assert!(
+                    production
+                        .provenance
+                        .iter()
+                        .all(|run| run.kind.has_source())
+                );
                 let mut start = 0;
                 for row in mapped.text.split_inclusive('\n') {
                     let end = start + row.len();
-                    assert!(Conversion::validates_window(
-                        &mapped.text, &mapped.provenance, start..end, source, 0,
-                    ), "unclassified row {row:?}");
+                    assert!(
+                        Conversion::validates_window(
+                            &mapped.text,
+                            &mapped.provenance,
+                            start..end,
+                            source,
+                            0,
+                        ),
+                        "unclassified row {row:?}"
+                    );
                     start = end;
                 }
-                assert!(mapped.provenance.iter().any(|run| run.kind == Kind::Decoration));
-                assert!(mapped.provenance.iter().filter(|run| !run.kind.has_source()).all(|run| run.source.is_empty()));
+                assert!(
+                    mapped
+                        .provenance
+                        .iter()
+                        .any(|run| run.kind == Kind::Decoration)
+                );
+                assert!(
+                    mapped
+                        .provenance
+                        .iter()
+                        .filter(|run| !run.kind.has_source())
+                        .all(|run| run.source.is_empty())
+                );
                 if color {
-                    assert!(mapped.provenance.iter().any(|run| run.kind == Kind::Appearance));
+                    assert!(
+                        mapped
+                            .provenance
+                            .iter()
+                            .any(|run| run.kind == Kind::Appearance)
+                    );
                 }
                 if source.contains('\t') {
                     let tab = source.find('\t').unwrap();
-                    assert!(mapped.provenance.iter().any(|run| run.kind == Kind::Replacement && run.source == (tab..tab + 1)));
-                    assert!(!mapped.provenance.iter().any(|run| run.kind == Kind::Copied && run.source.contains(&tab)));
+                    assert!(
+                        mapped.provenance.iter().any(
+                            |run| run.kind == Kind::Replacement && run.source == (tab..tab + 1)
+                        )
+                    );
+                    assert!(
+                        !mapped
+                            .provenance
+                            .iter()
+                            .any(|run| run.kind == Kind::Copied && run.source.contains(&tab))
+                    );
                 }
                 // Removing real emitted chrome leaves the visible bytes
                 // intact, but no row may retain cursor authority afterward.
                 let row_end = mapped.text.find('\n').unwrap() + 1;
-                let first = mapped.provenance.iter().position(|run| run.kind == Kind::Decoration && !run.rendered.is_empty()).unwrap();
+                let first = mapped
+                    .provenance
+                    .iter()
+                    .position(|run| run.kind == Kind::Decoration && !run.rendered.is_empty())
+                    .unwrap();
                 let mut incomplete = mapped.provenance.clone();
                 incomplete.remove(first);
                 let shown = mapped.text.clone();
-                assert!(!Conversion::admit_row(&mapped.text, &mut incomplete, 0..row_end, 0, source, 0));
+                assert!(!Conversion::admit_row(
+                    &mapped.text,
+                    &mut incomplete,
+                    0..row_end,
+                    0,
+                    source,
+                    0
+                ));
                 assert!(incomplete.is_empty());
                 assert_eq!(mapped.text, shown);
             }
@@ -662,9 +733,13 @@ fn complete_block_rows_replay_headers_frames_and_following_text() {
                 for plain in [false, true] {
                     for folded in [false, true] {
                         let mut folds = Folds::new();
-                        if folded { folds.set(source.find("#+").unwrap(), Some(Fold::Block)); }
+                        if folded {
+                            folds.set(source.find("#+").unwrap(), Some(Fold::Block));
+                        }
                         let mut request = input(source, width, color, &folds);
-                        if plain { request.layout.decorations = Decorations::Plain; }
+                        if plain {
+                            request.layout.decorations = Decorations::Plain;
+                        }
                         let mut actual = super::FusedImpl::<true, true> {
                             conversions: Some((std::sync::Arc::new(Facts::default()), 41)),
                             ..Default::default()
@@ -678,13 +753,30 @@ fn complete_block_rows_replay_headers_frames_and_following_text() {
                         for row in actual.text.split_inclusive('\n') {
                             let end = start + row.len();
                             let mut expected = Vec::new();
-                            provenance::compose(&mut expected, &[Run {
-                                kind: Kind::Copied, rendered: start..end, source: start..end,
-                            }], &oracle.provenance[..oracle.provenance.partition_point(|run| run.rendered.start < end)]);
+                            provenance::compose(
+                                &mut expected,
+                                &[Run {
+                                    kind: Kind::Copied,
+                                    rendered: start..end,
+                                    source: start..end,
+                                }],
+                                &oracle.provenance[..oracle
+                                    .provenance
+                                    .partition_point(|run| run.rendered.start < end)],
+                            );
                             expected.retain(|run| run.kind.has_source());
                             let mut replay = Vec::new();
-                            assert!(actual.paragraph.layout.replay_window(start..end, &mut replay), "width {width}, plain {plain}, folded {folded}, row {row:?}");
-                            assert_eq!(replay, expected, "width {width}, plain {plain}, folded {folded}, row {row:?}");
+                            assert!(
+                                actual
+                                    .paragraph
+                                    .layout
+                                    .replay_window(start..end, &mut replay),
+                                "width {width}, plain {plain}, folded {folded}, row {row:?}"
+                            );
+                            assert_eq!(
+                                replay, expected,
+                                "width {width}, plain {plain}, folded {folded}, row {row:?}"
+                            );
                             start = end;
                         }
                     }
@@ -740,10 +832,12 @@ fn complete_block_recipes_reuse_warm_width_and_fold_layouts() {
                     let mut start = 0;
                     for row in actual.text.split_inclusive('\n') {
                         replay.clear();
-                        assert!(actual
-                            .paragraph
-                            .layout
-                            .replay_window(start..start + row.len(), &mut replay));
+                        assert!(
+                            actual
+                                .paragraph
+                                .layout
+                                .replay_window(start..start + row.len(), &mut replay)
+                        );
                         start += row.len();
                     }
                 }
@@ -945,10 +1039,12 @@ fn centered_rows_keep_complete_proof_and_exact_visible_source_positions() {
                     );
                     start = end;
                 }
-                assert!(audit
-                    .provenance
-                    .iter()
-                    .any(|run| run.kind == Kind::Copied && run.rendered.is_empty()));
+                assert!(
+                    audit
+                        .provenance
+                        .iter()
+                        .any(|run| run.kind == Kind::Copied && run.rendered.is_empty())
+                );
                 let mut painted = RenderOutput::default();
                 production.move_into(source, &mut painted);
                 painted.index_rows();
@@ -1667,7 +1763,9 @@ fn nested_clock_blocks_match_reference() {
             "CLOCK: [2026-10-03] trailing",
             "clock: [2026-10-03]",
         ] {
-            let source = format!("* H\nBefore [[https://before.example][before]].\n#+begin_{kind}\nFirst line.\n{clock}\n\nAfter λ界.\n#+end_{kind}\nTail [[https://after.example][after]].\n");
+            let source = format!(
+                "* H\nBefore [[https://before.example][before]].\n#+begin_{kind}\nFirst line.\n{clock}\n\nAfter λ界.\n#+end_{kind}\nTail [[https://after.example][after]].\n"
+            );
             for folded in [false, true] {
                 let mut folds = Folds::new();
                 if folded {
@@ -1808,7 +1906,9 @@ fn temporal_boundaries_preserve_raw_scope_and_masking() {
                     let mut request = input(source, width, color, &folds);
                     request.show_drawers = shown;
                     assert_full_parity(request);
-                    request.layout = request.layout.with_decorations(super::super::Decorations::Plain);
+                    request.layout = request
+                        .layout
+                        .with_decorations(super::super::Decorations::Plain);
                     assert_full_parity(request);
                 }
             }
@@ -1999,8 +2099,14 @@ fn multiline_link_descriptions_refuse_explicitly_and_keep_complete_fallback_pari
 #[test]
 fn single_line_links_and_multiline_literal_examples_keep_their_boundaries() {
     let sources = [
-        ("Before [[file:x][the large print benchmark]] after.\n", None),
-        ("* Literal links\n#+begin_example\n[[file:x][the large print\nbenchmark]]\n#+end_example\n\n#+begin_src org\n[[file:y][literal\nlabel]]\n#+end_src\n", Some("link or target in a block")),
+        (
+            "Before [[file:x][the large print benchmark]] after.\n",
+            None,
+        ),
+        (
+            "* Literal links\n#+begin_example\n[[file:x][the large print\nbenchmark]]\n#+end_example\n\n#+begin_src org\n[[file:y][literal\nlabel]]\n#+end_src\n",
+            Some("link or target in a block"),
+        ),
     ];
     for (source, decorated_refusal) in sources {
         for width in [100, 54, 30] {
@@ -2090,12 +2196,14 @@ fn calendar_timestamps_keep_reference_styles_rows_and_hits() {
     ];
     for date in dates {
         let table_date = date.replace('\t', " ");
-        let source = format!("* Date {date} and [[https://example.org/heading][heading]]\n\
+        let source = format!(
+            "* Date {date} and [[https://example.org/heading][heading]]\n\
                 A *bold {date} tail* before [[https://example.org/date][{date} label]] with wrapping words and né.\n\
                 ~{date} code~ and ={date} verbatim= plus /italic {date} tail/.\n\n\
                 - Item {date} then [[https://example.org/item][item link]]\n\n\
                 | Date | Link |\n|------+------|\n| {table_date} | [[https://example.org/table][wrapped table link]] |\n\n\
-                #+begin_src rust\n// {date} literal\n#+end_src\n");
+                #+begin_src rust\n// {date} literal\n#+end_src\n"
+        );
         for width in [100, 54, 30] {
             for (color, plain) in [(true, false), (false, false), (false, true)] {
                 let folds = Folds::new();
@@ -2121,7 +2229,9 @@ fn calendar_planning_lines_keep_reference_paragraph_and_drawer_boundaries() {
         "  DEADLINE: <2026-10-03 09:15 ++1w> CLOSED: [2026-10-03 10:45]",
         "CLOSED:[2026-10-03]SCHEDULED:<2026-10-04>\t",
     ] {
-        let source = format!("* Task\n{planning}\n:PROPERTIES:\n:ID: task\n:END:\nFirst paragraph with [[https://example.org][a link]]\ncontinued here.\n\n** Next\n{planning}\nTail\n");
+        let source = format!(
+            "* Task\n{planning}\n:PROPERTIES:\n:ID: task\n:END:\nFirst paragraph with [[https://example.org][a link]]\ncontinued here.\n\n** Next\n{planning}\nTail\n"
+        );
         for width in [100, 54, 30] {
             for color in [false, true] {
                 assert_parity(&source, width, color, &Folds::new());
@@ -2207,7 +2317,9 @@ fn braced_scripts_keep_reference_styles_rows_and_hits() {
         } else {
             script
         };
-        let source = format!("* Heading {script} tail\nA {styled} and [[https://example.org][{label} label]] plus ~{script} code~.\n\n- Item {script} wrapping words at narrow widths\n\n| Script | Link |\n|--------+------|\n| {script} | [[https://example.org/cell][wrapping cell link]] |\n\n#+begin_src rust\n// x_{{12}} literal\n#+end_src\n");
+        let source = format!(
+            "* Heading {script} tail\nA {styled} and [[https://example.org][{label} label]] plus ~{script} code~.\n\n- Item {script} wrapping words at narrow widths\n\n| Script | Link |\n|--------+------|\n| {script} | [[https://example.org/cell][wrapping cell link]] |\n\n#+begin_src rust\n// x_{{12}} literal\n#+end_src\n"
+        );
         for width in [100, 54, 30] {
             for (color, plain) in [(true, false), (false, false), (false, true)] {
                 let folds = Folds::new();
@@ -2340,9 +2452,11 @@ fn plain_markers_are_shown_and_match_the_reference() {
             .render(&plain_input(source, width, &folds))
             .expect("covered");
         assert_eq!(fused.text, expected.text, "width {width}");
-        assert!(fused
-            .text
-            .contains("Use =code= and ~cmd~ and *bold /it/* _u_ +s+.\n"));
+        assert!(
+            fused
+                .text
+                .contains("Use =code= and ~cmd~ and *bold /it/* _u_ +s+.\n")
+        );
         assert!(fused.text.contains("* H *b*\n"), "{}", fused.text);
     }
 }

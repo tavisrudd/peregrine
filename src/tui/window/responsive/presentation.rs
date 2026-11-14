@@ -2,7 +2,7 @@
 //! Callers measure text and retain formatting, caches and feature state.
 
 use super::ResponsivePolicy;
-use crate::key_column::{key_column_cells, KeyColumnFloor, KeyColumnRule};
+use crate::key_column::{KeyColumnFloor, KeyColumnRule, key_column_cells};
 
 /// [`ResponsivePolicy::key_name_columns`]: the key column's cells (zero
 /// drops it with its separator) and whether the detail column shows.

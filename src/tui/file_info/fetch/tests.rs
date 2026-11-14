@@ -1,9 +1,9 @@
-use super::{file_org_id, selection_info, MetadataFacts};
+use super::{MetadataFacts, file_org_id, selection_info};
 use crate::{test_fixtures::FixtureDir, tui::async_open::WorkerPermit};
 use chrono::{DateTime, Local};
 use std::{
     fs::{self, File},
-    os::unix::fs::{symlink, PermissionsExt},
+    os::unix::fs::{PermissionsExt, symlink},
     time::{Duration, UNIX_EPOCH},
 };
 

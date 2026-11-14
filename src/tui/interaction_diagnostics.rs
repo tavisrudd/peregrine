@@ -1,14 +1,14 @@
 //! Bounded rejection evidence captured before an interaction's owner changes.
 use super::{
+    ViewCommand,
     cell_map::{Snapshot, Witness},
     cursor_motion::Unavailable,
     frame_state::SessionRuntime,
     motion::{CursorWindow, PointMotion},
-    ViewCommand,
 };
 use crate::command_name::NameDisplay;
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::PathBuf;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]

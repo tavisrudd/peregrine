@@ -739,8 +739,8 @@ pub(in crate::tui) use tests::{
 
 #[cfg(test)]
 pub(in crate::tui) use tests::registration::{
-    prepare as prepare_fixture_registration, watch_registration, watch_registration_source,
-    RetirementProbe,
+    RetirementProbe, prepare as prepare_fixture_registration, watch_registration,
+    watch_registration_source,
 };
 #[cfg(test)]
-pub(crate) use tests::{registered_catalog, DerivedMode};
+pub(crate) use tests::{DerivedMode, registered_catalog};

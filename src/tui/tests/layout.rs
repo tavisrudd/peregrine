@@ -1,7 +1,7 @@
 //! Presented bounds, shifted painting, inactive faces and preview allocation.
 
 use crate::tui::keymap::Command as ViewCommand;
-use crate::tui::{canvas, App, Canvas, ViewportPreview};
+use crate::tui::{App, Canvas, ViewportPreview, canvas};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::{path::Path, time::Instant};
 
@@ -38,7 +38,7 @@ fn inactive_companion_uses_content_column_for_acceptance() {
 
 #[test]
 fn an_unselected_window_draws_an_inactive_modeline_and_current_line() {
-    use crate::tui::current_line::{cell_background, CurrentLine};
+    use crate::tui::current_line::{CurrentLine, cell_background};
     use crate::tui::faces;
     use crate::tui::window::Placement;
     let raw = format!("* Root\n{}", "body\n".repeat(20));
@@ -86,7 +86,7 @@ fn an_unselected_window_draws_an_inactive_modeline_and_current_line() {
 
 #[test]
 fn the_dim_background_mixes_into_blocks_and_leaves_other_backgrounds() {
-    use crate::tui::current_line::{cell_background, CurrentLine};
+    use crate::tui::current_line::{CurrentLine, cell_background};
     use crate::tui::faces;
     use crate::tui::visible_width;
     use crate::tui::window::Placement;
@@ -153,7 +153,7 @@ fn the_dim_background_mixes_into_blocks_and_leaves_other_backgrounds() {
 
 #[test]
 fn by_default_an_inactive_window_keeps_its_body_background() {
-    use crate::tui::current_line::{cell_background, CurrentLine};
+    use crate::tui::current_line::{CurrentLine, cell_background};
     use crate::tui::faces;
     use crate::tui::window::Placement;
     let raw = "* Root\nSee [[https://example.com][a link]] here.\n\
@@ -451,9 +451,11 @@ fn document_draw_clips_chrome_body_and_search_at_shifted_origin() {
                 assert_eq!(text, "X".repeat(60));
             }
         }
-        assert!(frame
-            .row_text(layout.rects.modeline.y)
-            .contains("shifted.org"));
+        assert!(
+            frame
+                .row_text(layout.rects.modeline.y)
+                .contains("shifted.org")
+        );
         if searching {
             assert!(frame.row_text(layout.panel.prompt.y).contains("Isearch"));
         }

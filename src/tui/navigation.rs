@@ -24,16 +24,16 @@ use super::buffer_store::{
 use super::file_link_bytes;
 use super::keymap::Command;
 use super::{
+    App, FileLink, FileMark, FoldReturn, GlobalMarkRing, Mark, SourceMark, SourceView, ViewMode,
     async_open::{
-        resume_buried_source, OpenJob, ResumeTarget, SourceJob, SourceReceipt, WorkerJob,
-        WorkerPermit,
+        OpenJob, ResumeTarget, SourceJob, SourceReceipt, WorkerJob, WorkerPermit,
+        resume_buried_source,
     },
     buffer::{PickerPanel, PreviewView},
     display_home_path, file_location,
     mark_picker::spawn_full_mark_view_with_runtime,
     motion::PointMotion,
     preview::{Landing, Request},
-    App, FileLink, FileMark, FoldReturn, GlobalMarkRing, Mark, SourceMark, SourceView, ViewMode,
 };
 use crate::command_name::NameDisplay;
 use crate::navigation_target::{InitialTarget, JumpTarget};
@@ -54,7 +54,7 @@ use crate::folds::Folds;
 #[cfg(test)]
 use crate::mode::mode_for;
 use crate::mode::{MajorMode, SessionData};
-use crate::paths::{resolve_input_path, DuplicateId, Resolved};
+use crate::paths::{DuplicateId, Resolved, resolve_input_path};
 #[cfg(test)]
 use std::fs;
 use std::{
@@ -469,7 +469,7 @@ impl Buffer {
     /// Collect a finished reflow for a window other than the selected one;
     /// true when its rows changed.
     pub(super) fn poll_geometry(&mut self, interval: std::time::Duration) -> bool {
-        use super::preparation::{advance_stage, release_failed_stage, StageStep};
+        use super::preparation::{StageStep, advance_stage, release_failed_stage};
         match self {
             Buffer::Document(document) => {
                 demand_full_stage(&mut document.app, &mut document.stage_rx);
@@ -5026,7 +5026,7 @@ impl super::keymap::registry::Registry {
                     app
                 }
                 Landing::Source(_) => {
-                    return Err("Source landing requires a loaded resource".to_owned())
+                    return Err("Source landing requires a loaded resource".to_owned());
                 }
             }
         };

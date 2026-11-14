@@ -7,8 +7,8 @@ use std::path::Path;
 #[test]
 fn c307_included_occurrences_keep_member_snapshot_and_do_not_leak_to_another_wrap() {
     use crate::document::{
-        origins::{Mapping, Origins, Run, Snapshot},
         Literals, Projection,
+        origins::{Mapping, Origins, Run, Snapshot},
     };
     let text = "* Host\nmember-selected λ界 body\nmember-selected λ界 body\n";
     let raw = "ignored\nmember-selected λ界 body\n";
@@ -35,12 +35,14 @@ fn c307_included_occurrences_keep_member_snapshot_and_do_not_leak_to_another_wra
         ],
     )
     .unwrap();
-    assert!(origins
-        .locate(&crate::document::origins::Origin {
-            source: member.clone(),
-            offset: 8
-        })
-        .is_none());
+    assert!(
+        origins
+            .locate(&crate::document::origins::Origin {
+                source: member.clone(),
+                offset: 8
+            })
+            .is_none()
+    );
     let document = crate::document::OutlineDocument::from_projection(
         &crate::mode::ORG_MODE,
         Projection {
@@ -205,10 +207,11 @@ fn c307_character_motion_and_projection_use_validated_unicode_point() {
         original_cell.column + 1
     );
     nav.app.enter_tree();
-    assert!(nav
-        .app
-        .projected_cursor(nav.app.frame_layout(), Some(id))
-        .is_none());
+    assert!(
+        nav.app
+            .projected_cursor(nav.app.frame_layout(), Some(id))
+            .is_none()
+    );
 }
 
 #[test]
@@ -237,10 +240,11 @@ fn c307_paragraph_whitespace_motion_keeps_real_source_point() {
             assert_eq!(nav.app.source_point().unwrap().byte(), start);
             nav.app.move_line_boundary(true);
             assert_eq!(nav.app.source_point().unwrap().byte(), end);
-            assert!(nav
-                .app
-                .projected_cursor(nav.app.frame_layout(), Some(id))
-                .is_some());
+            assert!(
+                nav.app
+                    .projected_cursor(nav.app.frame_layout(), Some(id))
+                    .is_some()
+            );
             if next < text.len() {
                 nav.app.move_character(true);
                 assert_eq!(nav.app.source_point().unwrap().byte(), next);
@@ -249,10 +253,11 @@ fn c307_paragraph_whitespace_motion_keeps_real_source_point() {
             }
             nav.app.move_line_boundary(false);
             assert_eq!(nav.app.source_point().unwrap().byte(), start);
-            assert!(nav
-                .app
-                .projected_cursor(nav.app.frame_layout(), Some(id))
-                .is_some());
+            assert!(
+                nav.app
+                    .projected_cursor(nav.app.frame_layout(), Some(id))
+                    .is_some()
+            );
             let (_, allocations) = crate::alloc_count::count_allocations(|| {
                 for _ in 0..16 {
                     nav.app.move_character(true);
@@ -355,9 +360,11 @@ fn source_position_agrees_with_heading_picker_and_wrapped_rows() {
         .map(|(row, _)| row)
         .collect();
     assert!(wrapped.len() > 1);
-    assert!(wrapped
-        .iter()
-        .all(|row| app.view.source_lines[*row] == Some(2)));
+    assert!(
+        wrapped
+            .iter()
+            .all(|row| app.view.source_lines[*row] == Some(2))
+    );
 }
 
 #[test]
@@ -446,10 +453,11 @@ fn copied_unicode_editor_position_accepts_the_unterminated_final_line_end() {
             .unwrap(),
     );
     assert_eq!(app.editor_origin().unwrap().line_column(), (2, 3));
-    assert!(app
-        .buffer
-        .prepared_document()
-        .origins()
-        .resolve(app.buffer.prepared_document().len())
-        .is_none());
+    assert!(
+        app.buffer
+            .prepared_document()
+            .origins()
+            .resolve(app.buffer.prepared_document().len())
+            .is_none()
+    );
 }

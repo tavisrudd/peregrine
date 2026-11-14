@@ -4,15 +4,15 @@ use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEvent
 use std::{io, time::Instant};
 
 use super::{
+    Mark,
     canvas::Canvas,
     faces,
     keymap::Command,
     motion::{Moved, OutlineMotion, PointMotion},
     outline_tree::Companion,
-    Mark,
 };
 
-use super::{canvas::Rect, ScreenSize, HEADER_ROWS};
+use super::{HEADER_ROWS, ScreenSize, canvas::Rect};
 
 mod input_region;
 pub(super) use input_region::InputRegion;

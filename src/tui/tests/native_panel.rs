@@ -1,6 +1,6 @@
 //! Presented native-picker rows, zero-panel guards and fallback wheel.
 
-use crate::tui::{first_visible_match, App, Canvas, SearchMode};
+use crate::tui::{App, Canvas, SearchMode, first_visible_match};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::path::Path;
 
@@ -110,9 +110,11 @@ fn native_document_panel_uses_presented_rows_and_closed_state_guard() {
             } else {
                 app.view.plain_row(item).trim().to_owned()
             };
-            assert!(canvas
-                .row_text(layout.panel.candidates.y)
-                .contains(&expected));
+            assert!(
+                canvas
+                    .row_text(layout.panel.candidates.y)
+                    .contains(&expected)
+            );
             app.echo_message = None;
             app.hovered_link = None;
             assert!(
@@ -211,10 +213,10 @@ fn native_document_zero_panel_never_selects_or_body_clicks() {
 #[test]
 fn native_document_mark_fallback_keeps_native_selection_and_wheel_policy() {
     use crate::tui::{
+        ScreenSize,
         mark_picker::{Action, MarkPicker, Ring},
         navigation::Navigation,
         window::{BodyMinimum, LayoutRequest, MouseTarget, PanelSpace, ResponsivePolicy},
-        ScreenSize,
     };
     let source = (0..40)
         .map(|i| format!("* Heading {i}\nneedle {i}\n"))

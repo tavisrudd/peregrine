@@ -56,9 +56,11 @@ fn linked_membership_uses_exact_events_and_narrows_from_group_to_contributor() {
             provider.related_actions(first, permit)?,
             vec![bin, point1, crossing]
         );
-        assert!(provider
-            .related_actions(ActionId(u32::MAX), permit)
-            .is_err());
+        assert!(
+            provider
+                .related_actions(ActionId(u32::MAX), permit)
+                .is_err()
+        );
         Ok(())
     })
     .wait_result()
@@ -311,14 +313,18 @@ fn mouse_contributors_show_gesture_and_accepted_region_without_cross_event_fallb
     let provider = builder.finish();
     crate::worker::WorkerJob::spawn("Mouse contributor test", move |permit| {
         let document = provider.prepare(group, permit)?;
-        assert!(document
-            .projection
-            .text
-            .contains("#17 · C-<wheel-down> · directory row ·"));
-        assert!(document
-            .projection
-            .text
-            .contains("#18 · mouse gesture unavailable · target unavailable ·"));
+        assert!(
+            document
+                .projection
+                .text
+                .contains("#17 · C-<wheel-down> · directory row ·")
+        );
+        assert!(
+            document
+                .projection
+                .text
+                .contains("#18 · mouse gesture unavailable · target unavailable ·")
+        );
         let target = provider.prepare(document.projection.actions.spans[0].id, permit)?;
         assert_eq!(target.label, "*interaction-E18*");
         Ok(())

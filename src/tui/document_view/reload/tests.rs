@@ -493,9 +493,11 @@ fn search_transfer_section_to_whole_keeps_canonical_undo_and_return() {
             search.origin_folded.as_ref().unwrap().get(start),
             Some(crate::folds::Fold::Subtree)
         );
-        assert!(whole.outline[search.matches[search.selected]]
-            .path
-            .ends_with("B2"));
+        assert!(
+            whole.outline[search.matches[search.selected]]
+                .path
+                .ends_with("B2")
+        );
         whole.cancel_search();
         assert_eq!(whole.folded.get(start), Some(crate::folds::Fold::Subtree));
         assert_eq!(whole.current_mark().unwrap().source_line, 4);

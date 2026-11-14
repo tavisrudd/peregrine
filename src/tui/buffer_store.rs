@@ -5,8 +5,8 @@ use std::{
     collections::HashMap,
     path::PathBuf,
     sync::{
-        atomic::{AtomicU8, AtomicUsize, Ordering},
         Arc,
+        atomic::{AtomicU8, AtomicUsize, Ordering},
     },
 };
 

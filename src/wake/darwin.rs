@@ -99,7 +99,7 @@ pub(super) fn wfxt_from_sysctl(value: Option<i32>) -> bool {
 }
 
 #[cfg(all(target_arch = "aarch64", target_vendor = "apple"))]
-pub(super) use hardware::{counter_frequency, wfxt, Wfe};
+pub(super) use hardware::{Wfe, counter_frequency, wfxt};
 
 #[cfg(all(target_arch = "aarch64", target_vendor = "apple"))]
 mod hardware {

@@ -28,8 +28,8 @@ use std::time::{Duration, SystemTime};
 
 use sha2::{Digest, Sha256};
 
-use crate::settings::Settings;
 use crate::WASMTIME_VERSION;
+use crate::settings::Settings;
 
 /// Compiled artifacts under one root directory.
 #[derive(Clone, Debug)]
@@ -201,7 +201,7 @@ impl ArtifactCache {
         let file = match File::open(&entry.artifact) {
             Ok(file) => file,
             Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
-                return Err(Miss::Absent)
+                return Err(Miss::Absent);
             }
             Err(e) => return Err(Miss::Damaged(format!("open: {e}"))),
         };
@@ -226,7 +226,7 @@ impl ArtifactCache {
             // Removed with its artifact by another process after the open:
             // the entry is gone, not damaged.
             Err(e) if e.kind() == ErrorKind::NotFound && !still_there(entry, identity) => {
-                return Err(Miss::Absent)
+                return Err(Miss::Absent);
             }
             Err(e) => return Err(Miss::Damaged(format!("checksum file: {e}"))),
         };

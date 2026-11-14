@@ -1,5 +1,6 @@
 //! Native zoxide facts presented by the shared generated-entry controller.
 mod database;
+use super::ScreenSize;
 use super::canvas::Canvas;
 use super::entry_view::{
     self, EntryPolicy, EntryProjection, EntryQuery, EntrySearchOptions, EntrySnapshot, EntrySource,
@@ -14,11 +15,10 @@ use super::window::{
     BodyMinimum, CandidateCapacity, FrameLayout, LayoutRequest, PanelSpace, ResponsivePolicy,
     WindowRef,
 };
-use super::ScreenSize;
 use crate::worker::{WorkerJob, WorkerPermit};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-pub(super) use database::Settings;
 use database::CHOICE_LIMIT;
+pub(super) use database::Settings;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 

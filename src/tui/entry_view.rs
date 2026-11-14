@@ -4,6 +4,7 @@ mod publication;
 use chrome::EntryChrome;
 pub(super) mod speculative;
 use super::{
+    App, ScreenSize,
     canvas::{Canvas, Rect},
     keymap::Command,
     motion::{OutlineLevels, PointMotion},
@@ -15,11 +16,10 @@ use super::{
         AuxiliaryPreview, Landing, PreparationIdentity, PreviewOptions, Request, Target,
         TargetPreparation,
     },
-    search_ui::{edit_search_query, insert_query, QueryEdit, QueryInsertion, SearchSelection},
+    search_ui::{QueryEdit, QueryInsertion, SearchSelection, edit_search_query, insert_query},
     window::{
         AuxiliaryAllocation, EntryPreviewPlacement, FrameLayout, ResponsivePolicy, WindowRef,
     },
-    App, ScreenSize,
 };
 use crate::position::SourceHint;
 use crate::{
@@ -1393,7 +1393,7 @@ impl OwnedSnapshot {
 impl std::ops::Deref for OwnedSnapshot {
     type Target = Arc<dyn EntrySnapshot>;
     fn deref(&self) -> &Self::Target {
-        &self.0 .0.as_ref().expect("live entry snapshot").snapshot
+        &self.0.0.as_ref().expect("live entry snapshot").snapshot
     }
 }
 
@@ -1561,7 +1561,7 @@ impl Prepared {
         self.chrome = Some(Arc::new(Retired::new(EntryChrome::prepare(
             snapshot.root(),
             &self.projection.rows,
-            &snapshot.0 .0.as_ref().expect("live entry snapshot").labels,
+            &snapshot.0.0.as_ref().expect("live entry snapshot").labels,
             permit,
         )?)));
         Ok(self)
@@ -1596,11 +1596,11 @@ impl QueryKey {
 struct OwnedQuery(Arc<Retired<Arc<dyn EntryQuery>>>);
 impl OwnedQuery {
     fn query(&self) -> &dyn EntryQuery {
-        self.0 .0.as_ref().expect("live entry query").as_ref()
+        self.0.0.as_ref().expect("live entry query").as_ref()
     }
     fn cache_retained_bytes(&self) -> Option<usize> {
         self.0
-             .0
+            .0
             .as_ref()
             .expect("live entry query")
             .cache_retained_bytes()
@@ -1610,14 +1610,14 @@ impl OwnedQuery {
     }
     fn containing_file(&self, candidate: &Candidate) -> Option<Arc<Candidate>> {
         self.0
-             .0
+            .0
             .as_ref()
             .expect("live entry query")
             .containing_file(candidate)
     }
     fn preview_search(&self) -> Option<Arc<super::preview::PreviewSearchQuery>> {
         self.0
-             .0
+            .0
             .as_ref()
             .expect("live entry query")
             .preview_search()
@@ -1634,17 +1634,17 @@ impl OwnedQuery {
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
         self.0
-             .0
+            .0
             .as_ref()
             .expect("live entry query")
             .project(budget, columns, selected, catalog, permit)
     }
     fn status(&self) -> &str {
-        self.0 .0.as_ref().expect("live entry query").status()
+        self.0.0.as_ref().expect("live entry query").status()
     }
     fn preview_placement(&self) -> EntryPreviewPlacement {
         self.0
-             .0
+            .0
             .as_ref()
             .expect("live entry query")
             .preview_placement()
@@ -1805,7 +1805,7 @@ impl FilterHistory {
         candidates: impl Iterator<Item = usize>,
         mut matches: impl FnMut(usize, &crate::search_pattern::Orderless) -> bool,
     ) {
-        use crate::search_pattern::{syntax::Query, Orderless};
+        use crate::search_pattern::{Orderless, syntax::Query};
         let parsed = Query::parse(query);
         let previous = self.history.entries.last().map(|entry| &*entry.key);
         let exact = previous
@@ -2483,7 +2483,7 @@ impl EntryWindow {
     }
     /// Hold progressive discovery open, or end it without a result.
     #[cfg(test)]
-    pub(super) fn hold_discovery_for_test(&mut self, held: bool) -> Option<impl Sized> {
+    pub(super) fn hold_discovery_for_test(&mut self, held: bool) -> Option<impl Sized + use<>> {
         let mut shared = self.buffer.current.lock().unwrap();
         if !held {
             shared.discovery = None;

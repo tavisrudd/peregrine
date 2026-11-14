@@ -127,8 +127,7 @@ pub(super) fn outline_offset(app: &App, title: &str) -> usize {
         .offset
 }
 
-pub(super) const FOUR_LEVELS_ORG: &str =
-    "* One\none body\n** Two\ntwo body\n*** Three\nthree body\n\
+pub(super) const FOUR_LEVELS_ORG: &str = "* One\none body\n** Two\ntwo body\n*** Three\nthree body\n\
                                    **** Four\nfour body\n* Other\nother body\n";
 
 /// A nested Org outline of `headings` headings whose titles carry TODO

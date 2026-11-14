@@ -36,16 +36,18 @@ fn painted_tree_link_hover_and_follow_share_the_witness_without_allocating_on_re
                 modifiers: KeyModifiers::NONE,
             };
             assert!(app.hover_link(mouse, layout, target));
-            assert!(app
-                .hovered_preview_link()
-                .unwrap()
-                .target
-                .ends_with("target.org"));
-            assert!(app
-                .presented_link(mouse, layout, target)
-                .unwrap()
-                .target
-                .ends_with("target.org"));
+            assert!(
+                app.hovered_preview_link()
+                    .unwrap()
+                    .target
+                    .ends_with("target.org")
+            );
+            assert!(
+                app.presented_link(mouse, layout, target)
+                    .unwrap()
+                    .target
+                    .ends_with("target.org")
+            );
             let (_, allocations) = crate::alloc_count::count_allocations(|| {
                 for _ in 0..100 {
                     assert!(!app.hover_link(mouse, layout, target));
@@ -141,9 +143,10 @@ fn a_cut_tree_link_ends_in_an_ellipsis_that_is_not_its_target() {
                 row: y as u16,
                 modifiers: KeyModifiers::NONE,
             };
-            assert!(app
-                .presented_link(at(ellipsis - 1), layout, target)
-                .is_some_and(|link| link.target.ends_with("target.org")));
+            assert!(
+                app.presented_link(at(ellipsis - 1), layout, target)
+                    .is_some_and(|link| link.target.ends_with("target.org"))
+            );
             assert!(
                 app.presented_link(at(ellipsis), layout, target).is_none(),
                 "{name} at {width}: the `…` targets the hidden rest of the link"
@@ -180,7 +183,7 @@ fn accepted_companion_selection_is_visible_after_layout_restores_preview() {
 
 #[test]
 fn companion_fold_commands_project_contents_visibility_and_keep_focus() {
-    use crate::tui::{navigation::Navigation, run_visibility_command, window, ScreenSize};
+    use crate::tui::{ScreenSize, navigation::Navigation, run_visibility_command, window};
     for width in [100, 54] {
         for (name, raw) in [
             (
@@ -259,7 +262,7 @@ fn companion_fold_commands_project_contents_visibility_and_keep_focus() {
 
 #[test]
 fn staged_companion_folds_adopt_the_new_projection() {
-    use crate::tui::{navigation::Navigation, run_visibility_command, window, ScreenSize};
+    use crate::tui::{ScreenSize, navigation::Navigation, run_visibility_command, window};
     let raw = format!(
         "* Root\n{}** Child\nbody\n*** Leaf\nbody\n* Other\nbody\n",
         "long body text\n".repeat(6000)
@@ -564,8 +567,8 @@ fn summoned_companion_focus_uses_available_body_rows() {
 #[test]
 fn inactive_companion_mouse_bindings_preserve_contents_focus() {
     use crate::tui::{
-        window::{self, CompanionView},
         ViewCommand,
+        window::{self, CompanionView},
     };
     for (path, raw) in [
         (
@@ -668,8 +671,8 @@ fn companion_ctrl_click_requires_a_presented_node_label() {
 #[test]
 fn companion_ctrl_click_accepts_clicked_node_and_hides_from_both_focus_states() {
     use crate::tui::{
-        window::{self, CompanionView, MouseTarget},
         Canvas,
+        window::{self, CompanionView, MouseTarget},
     };
     for focused in [false, true] {
         let mut app = App::new(
@@ -702,11 +705,12 @@ fn companion_ctrl_click_accepts_clicked_node_and_hides_from_both_focus_states() 
         assert!(!app.companion().unwrap().shown);
         assert!(!app.tree_only());
         assert_eq!(app.heading_at_cursor().unwrap().title, "Target");
-        assert!(app
-            .buffer
-            .marks()
-            .iter()
-            .any(|mark| mark.same_location(&origin)));
+        assert!(
+            app.buffer
+                .marks()
+                .iter()
+                .any(|mark| mark.same_location(&origin))
+        );
     }
 }
 
@@ -757,9 +761,9 @@ fn inactive_companion_visit_waits_for_a_fold_without_taking_focus() {
 #[test]
 fn companion_ctrl_click_hides_after_a_folded_target_is_prepared() {
     use crate::tui::{
+        Canvas,
         navigation::Navigation,
         window::{self, CompanionView},
-        Canvas,
     };
     let path = Path::new("inactive-fold.org");
     let mut app = App::new(
@@ -892,7 +896,9 @@ fn front_matter_is_an_outline_entry_without_a_rendered_heading() {
 fn preamble_searches_share_outline_data_and_preserve_heading_parents() {
     for width in [100, 54] {
         for (path, stars) in [("preamble.org", "*"), ("preamble.md", "#")] {
-            let source = format!("Preamble text.\n\n{stars} Root\nroot body\n{stars}{stars} Child\nchild body\n{stars} Last\nlast body\n");
+            let source = format!(
+                "Preamble text.\n\n{stars} Root\nroot body\n{stars}{stars} Child\nchild body\n{stars} Last\nlast body\n"
+            );
             let mut app = App::new(&source, Path::new(path), width, 30);
             assert!(app.outline[0].preamble);
             assert_eq!(app.outline[0].offset, 0);
@@ -942,17 +948,19 @@ fn preamble_searches_share_outline_data_and_preserve_heading_parents() {
             app.refresh_tree_cache();
             assert_eq!(app.tree_cache.as_ref().unwrap().projection.node(2), Some(3));
             app.narrowed_to = Some(app.outline[1].offset);
-            assert!(app
-                .search_candidates(SearchMode::Headings, "Front Matter")
-                .is_empty());
+            assert!(
+                app.search_candidates(SearchMode::Headings, "Front Matter")
+                    .is_empty()
+            );
             assert_eq!(app.search_candidates(SearchMode::Headings, "Child"), [2]);
         }
     }
     let app = App::new("* First\nbody\n", Path::new("no-preamble.org"), 100, 30);
     assert!(!app.outline[0].preamble);
-    assert!(app
-        .search_candidates(SearchMode::Headings, "Front Matter")
-        .is_empty());
+    assert!(
+        app.search_candidates(SearchMode::Headings, "Front Matter")
+            .is_empty()
+    );
 }
 
 #[test]
@@ -1001,9 +1009,9 @@ fn contents_before_the_outline_selects_front_matter() {
 #[test]
 fn named_companion_accept_waits_for_viewport_adoption_and_relands_selection() {
     use crate::tui::{
+        ViewCommand,
         navigation::Navigation,
         window::{self, CompanionView},
-        ViewCommand,
     };
     for width in [100, 54] {
         for command in [ViewCommand::AcceptTree, ViewCommand::HideTree] {
@@ -1077,18 +1085,20 @@ fn contents_hide_waits_for_staged_geometry_before_hiding() {
     crate::tui::stage_view_change(&mut nav, (false, Default::default(), None));
     assert!(nav.app.viewport_preview.is_some());
 
-    assert!(crate::tui::run_companion_command(
-        &mut nav,
-        &document,
-        None,
-        ViewCommand::HideTree,
-        crate::tui::ScreenSize {
-            width: 100,
-            height: 30,
-        },
-        None
-    )
-    .unwrap());
+    assert!(
+        crate::tui::run_companion_command(
+            &mut nav,
+            &document,
+            None,
+            ViewCommand::HideTree,
+            crate::tui::ScreenSize {
+                width: 100,
+                height: 30,
+            },
+            None
+        )
+        .unwrap()
+    );
     assert_eq!(nav.stage_wait, Some(ViewCommand::HideTree));
     assert!(nav.app.companion().unwrap().shown);
 
@@ -1232,7 +1242,7 @@ fn picker_previews_suspend_existing_companions_without_preparing_rows() {
 
 #[test]
 fn companion_resize_stages_width_and_preserves_the_buffer_tree() {
-    use crate::tui::{fit_active_view, window::CompanionView, ScreenSize};
+    use crate::tui::{ScreenSize, fit_active_view, window::CompanionView};
     let mut app = App::new(&"* Root\nbody\n".repeat(80), Path::new("pair.org"), 100, 30);
     app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
     if !app.tree_only() {
@@ -1440,7 +1450,7 @@ fn companion_header_marks_focus_without_changing_selected_line_faces() {
 
 #[test]
 fn warm_companion_composition_does_not_allocate() {
-    use crate::tui::{window, Canvas};
+    use crate::tui::{Canvas, window};
     for width in [100, 160, 54] {
         let text = (0..40)
             .map(|i| format!("* Heading {i}\nbody\n"))
@@ -1586,11 +1596,13 @@ fn generated_tree_refresh_rejects_ambiguous_and_missing_identity() {
         ("* A\n* Old\n", "* Inserted\n* A\n", 1),
         (
             "* A\n:PROPERTIES:\n:ID: same\n:END:\n* B\n:PROPERTIES:\n:ID: same\n:END:\n",
-            "* Inserted\n* B\n:PROPERTIES:\n:ID: same\n:END:\n", 1,
+            "* Inserted\n* B\n:PROPERTIES:\n:ID: same\n:END:\n",
+            1,
         ),
         (
             "* A\n:PROPERTIES:\n:ID: same\n:END:\n",
-            "* Inserted\n* A\n:PROPERTIES:\n:ID: same\n:END:\n* B\n:PROPERTIES:\n:ID: same\n:END:\n", 0,
+            "* Inserted\n* A\n:PROPERTIES:\n:ID: same\n:END:\n* B\n:PROPERTIES:\n:ID: same\n:END:\n",
+            0,
         ),
     ] {
         let path = Path::new("generated.org");
@@ -1660,7 +1672,7 @@ fn generated_tree_refresh_uses_ids_and_preamble_identity() {
 fn partial_link_rebuild_maps_hidden_tree_nodes_to_visible_ancestors() {
     use crate::document::{Affinity, OutlineDocument};
     use crate::mode::ORG_MODE;
-    use crate::tui::{link_activation::activate_prepared_position, Navigation, ScreenSize};
+    use crate::tui::{Navigation, ScreenSize, link_activation::activate_prepared_position};
     let source =
         "#+STARTUP: overview\n* Earlier\nbody\n* Parent\n** Child\nbody\n*** Grandchild\nbody\n";
     let path = Path::new("partial-startup.org");

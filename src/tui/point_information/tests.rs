@@ -264,9 +264,9 @@ fn empty_results_retry_later_without_an_expired_deadline() {
 #[test]
 fn real_source_facts_and_idle_polling_do_not_allocate() {
     use crate::tui::{
+        SourceView,
         motion::CursorWindow,
         navigation::{Buffer, Leave},
-        SourceView,
     };
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/main.rs");
     let link = crate::tui::FileLink {

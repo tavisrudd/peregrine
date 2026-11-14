@@ -134,10 +134,12 @@ fn each_error_and_perf_kind_is_one_record_naming_the_build() {
         records[0]["message"],
         "Preview failed for a.org: no such file"
     );
-    assert!(records[1]["message"]
-        .as_str()
-        .unwrap()
-        .contains("no opener"));
+    assert!(
+        records[1]["message"]
+            .as_str()
+            .unwrap()
+            .contains("no opener")
+    );
     assert_eq!(records[2]["level"], "PERF");
     assert_eq!(records[2]["figures"]["total_us"], 21_000);
     assert_eq!(records[2]["figures"]["budget_us"], 8_000);
@@ -373,10 +375,11 @@ fn exclusive_peer_delays_append_until_release() {
         },
     };
     disk.log(&entry);
-    assert!(disk
-        .finished
-        .recv_timeout(Duration::from_millis(20))
-        .is_err());
+    assert!(
+        disk.finished
+            .recv_timeout(Duration::from_millis(20))
+            .is_err()
+    );
     assert!(!dir.path().join(FILE_NAME).exists());
     drop(guard);
     assert_eq!(
@@ -407,9 +410,11 @@ fn shared_peer_skips_rotation_until_next_write() {
         std::fs::metadata(dir.path().join(FILE_NAME)).unwrap().len(),
         30
     );
-    assert!(!std::fs::read_to_string(dir.path().join(FILE_NAME))
-        .unwrap()
-        .contains("stuvwxyz!"));
+    assert!(
+        !std::fs::read_to_string(dir.path().join(FILE_NAME))
+            .unwrap()
+            .contains("stuvwxyz!")
+    );
     assert!(!dir.path().join("peregrine.jsonl.1").exists());
     drop(guard);
     drop(sender);

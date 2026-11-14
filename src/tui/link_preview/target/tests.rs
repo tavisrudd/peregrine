@@ -1,7 +1,7 @@
 use super::request;
 use crate::document::{
-    origins::{Mapping, Origins, Run, Snapshot},
     OutlineDocument, Projection,
+    origins::{Mapping, Origins, Run, Snapshot},
 };
 use crate::resource::ResourceData;
 use crate::tui::{
@@ -124,10 +124,12 @@ fn provider_delimiter_path_fails_before_issuing_a_corrupt_wire_request() {
             .prepare(permit, &request)
             .map(|_| ())
     });
-    assert!(worker
-        .wait_result()
-        .unwrap_err()
-        .contains("cannot represent"));
+    assert!(
+        worker
+            .wait_result()
+            .unwrap_err()
+            .contains("cannot represent")
+    );
     controller.set_nonblocking(true).unwrap();
     let mut byte = [0];
     assert_eq!(
@@ -151,10 +153,12 @@ fn base_directory_generated_preview_needs_no_physical_source() {
         Projection::plain(Cow::Borrowed(&source)),
     )
     .unwrap();
-    assert!(document
-        .origins()
-        .resolve(source.find("file:target.org").unwrap())
-        .is_none());
+    assert!(
+        document
+            .origins()
+            .resolve(source.find("file:target.org").unwrap())
+            .is_none()
+    );
     let (buffer, key) = load(target(
         document,
         Path::new("/stdin/packet.org"),
@@ -353,10 +357,12 @@ fn base_directory_provider_preview_receives_absolute_target_with_revision_and_se
         Projection::plain(Cow::Borrowed(source)),
     )
     .unwrap();
-    assert!(document
-        .origins()
-        .resolve(source.find("file-rev:").unwrap())
-        .is_none());
+    assert!(
+        document
+            .origins()
+            .resolve(source.find("file-rev:").unwrap())
+            .is_none()
+    );
     let (connection, mut controller) = crate::frontend::test_connection(None);
     let client = connection.client.clone();
     let worker = WorkerJob::spawn("Generated preview resolve", move |permit| {
@@ -433,10 +439,12 @@ fn generated_id_uses_provider_resolution_and_lands_on_resolved_selector() {
         Projection::plain(Cow::Borrowed(source)),
     )
     .unwrap();
-    assert!(document
-        .origins()
-        .resolve(source.find("id:").unwrap())
-        .is_none());
+    assert!(
+        document
+            .origins()
+            .resolve(source.find("id:").unwrap())
+            .is_none()
+    );
     let (connection, mut controller) = crate::frontend::test_connection(None);
     let client = connection.client.clone();
     let worker = WorkerJob::spawn("Generated preview resolve", move |permit| {
@@ -506,19 +514,23 @@ fn external_and_unmapped_relative_targets_fail_without_rows() {
         &format!("[[{link}]]\n"),
         &path,
     );
-    assert!(load(target(document, &path, link))
-        .err()
-        .unwrap()
-        .contains("External"));
+    assert!(
+        load(target(document, &path, link))
+            .err()
+            .unwrap()
+            .contains("External")
+    );
     let document = OutlineDocument::from_projection(
         crate::mode::mode_for(&path),
         Projection::plain(Cow::Owned("[[file:relative.org]]\n".into())),
     )
     .unwrap();
-    assert!(load(target(document, &path, "file:relative.org"))
-        .err()
-        .unwrap()
-        .contains("no source file position"));
+    assert!(
+        load(target(document, &path, "file:relative.org"))
+            .err()
+            .unwrap()
+            .contains("no source file position")
+    );
 }
 
 /// Preview resolves the displayed file's own links from the spelling the

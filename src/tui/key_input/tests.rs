@@ -146,10 +146,12 @@ fn raw_escape_window_uses_complete_readiness_and_keeps_partial_unicode() {
     let (used, esc) = parser.advance(&[0xc3], at + Duration::from_millis(5), false);
     assert_eq!(used, 0);
     let esc = esc.unwrap();
-    assert!(parser
-        .advance(&[0xc3], at + Duration::from_millis(5), false)
-        .1
-        .is_none());
+    assert!(
+        parser
+            .advance(&[0xc3], at + Duration::from_millis(5), false)
+            .1
+            .is_none()
+    );
     let (_, character) = parser.advance(&[0xa9], at + Duration::from_millis(15), false);
     let character = character.unwrap();
     assert_eq!(character.first_byte_at, at + Duration::from_millis(5));
@@ -342,13 +344,17 @@ fn worker_wakes_defer_escape_expiry_for_default_and_custom_windows() {
         };
         let escaped = expired_decoder.read_observed(&mut expired_source).unwrap();
         assert_eq!(escaped.event, esc());
-        assert!(escaped
-            .escape_wait
-            .is_some_and(|until| until >= started && until <= Instant::now()));
+        assert!(
+            escaped
+                .escape_wait
+                .is_some_and(|until| until >= started && until <= Instant::now())
+        );
         assert!(expired_decoder.pending.is_empty());
-        assert!(!expired_decoder
-            .poll(&mut expired_source, Duration::from_secs(1))
-            .unwrap());
+        assert!(
+            !expired_decoder
+                .poll(&mut expired_source, Duration::from_secs(1))
+                .unwrap()
+        );
         assert_eq!(expired_source.polls, 2, "expired Esc must not spin");
     }
 }
@@ -368,9 +374,11 @@ fn expired_escape_wait_uses_observation_time_not_a_future_deadline() {
         });
         let input = decoder.read_observed(&mut Script(VecDeque::new())).unwrap();
         assert_eq!(input.event, esc());
-        assert!(input
-            .escape_wait
-            .is_some_and(|until| until <= Instant::now()));
+        assert!(
+            input
+                .escape_wait
+                .is_some_and(|until| until <= Instant::now())
+        );
     }
 }
 
@@ -433,17 +441,21 @@ fn bare_escape_finalizes_but_recognized_partial_sequences_do_not() {
     let at = Instant::now();
     let mut parser = Parser::default();
     assert!(parser.advance(b"\x1b", at, true).1.is_none());
-    assert!(parser
-        .finalize_bare_esc(at + ESC_WINDOW - Duration::from_nanos(1))
-        .is_none());
+    assert!(
+        parser
+            .finalize_bare_esc(at + ESC_WINDOW - Duration::from_nanos(1))
+            .is_none()
+    );
     let event = parser.finalize_bare_esc(at + ESC_WINDOW).unwrap();
     assert_eq!((event.first_byte_at, event.ready_at), (at, at + ESC_WINDOW));
     for bytes in [b"\x1b[".as_slice(), b"\x1bO", &[0xc3], b"\x1b[200~paste"] {
         let mut parser = Parser::default();
         assert!(parser.advance(bytes, at, true).1.is_none());
-        assert!(parser
-            .finalize_bare_esc(at + Duration::from_secs(60))
-            .is_none());
+        assert!(
+            parser
+                .finalize_bare_esc(at + Duration::from_secs(60))
+                .is_none()
+        );
     }
 }
 
@@ -452,12 +464,16 @@ fn hangup_pipe_flags_and_empty_read() {
     use std::os::fd::AsFd;
     let (reader, writer) = hangup_pipe().unwrap();
     for end in [reader.as_fd(), writer.as_fd()] {
-        assert!(rustix::io::fcntl_getfd(end)
-            .unwrap()
-            .contains(rustix::io::FdFlags::CLOEXEC));
-        assert!(rustix::fs::fcntl_getfl(end)
-            .unwrap()
-            .contains(rustix::fs::OFlags::NONBLOCK));
+        assert!(
+            rustix::io::fcntl_getfd(end)
+                .unwrap()
+                .contains(rustix::io::FdFlags::CLOEXEC)
+        );
+        assert!(
+            rustix::fs::fcntl_getfl(end)
+                .unwrap()
+                .contains(rustix::fs::OFlags::NONBLOCK)
+        );
     }
     assert_eq!(
         rustix::io::read(&reader, &mut [0]).unwrap_err(),
@@ -615,11 +631,7 @@ impl Source for Waking {
     }
 
     fn ended(&mut self) -> Option<InputEnded> {
-        if self.lost {
-            self.ended.take()
-        } else {
-            None
-        }
+        if self.lost { self.ended.take() } else { None }
     }
 }
 
@@ -663,9 +675,11 @@ fn a_fatal_signal_ends_a_wait() {
 fn a_wait_on_an_already_ended_input_does_not_start() {
     let mut source = waking(InputEnded::TerminalLost);
     source.lost = true;
-    assert!(Decoder::default()
-        .poll(&mut source, Duration::ZERO)
-        .is_err());
+    assert!(
+        Decoder::default()
+            .poll(&mut source, Duration::ZERO)
+            .is_err()
+    );
     assert_eq!(source.waits, 0);
 }
 
@@ -976,9 +990,11 @@ fn poll_sees_events_read_ahead() {
     let mut source = Script(vec![esc(), ch('[')].into());
     let mut decoder = Decoder::default();
     assert_eq!(decoder.read(&mut source).unwrap(), esc());
-    assert!(decoder
-        .poll(&mut Script(VecDeque::new()), Duration::ZERO)
-        .unwrap());
+    assert!(
+        decoder
+            .poll(&mut Script(VecDeque::new()), Duration::ZERO)
+            .unwrap()
+    );
     assert_eq!(decoder.read(&mut Script(VecDeque::new())).unwrap(), ch('['));
 }
 

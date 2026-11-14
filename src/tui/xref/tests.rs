@@ -1,6 +1,6 @@
 use super::*;
 use crate::mode::{EMACS_LISP_MODE, ORG_MODE, RUST_MODE};
-use crate::tui::{window::PanelRequest, ScreenSize};
+use crate::tui::{ScreenSize, window::PanelRequest};
 use crossterm::event::{KeyCode, KeyModifiers};
 use std::time::{Duration, Instant};
 

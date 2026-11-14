@@ -73,9 +73,11 @@ fn back_and_completion_help_comes_from_bindings() {
     assert!(text.contains("core/isearch-complete-word"));
     assert!(text.contains("M-c"));
     assert!(text.contains(Command::IsearchCompleteWord.doc()));
-    assert!(OTHER_INPUT
-        .iter()
-        .all(|line| !line.contains("TAB") && !line.contains("M-/")));
+    assert!(
+        OTHER_INPUT
+            .iter()
+            .all(|line| !line.contains("TAB") && !line.contains("M-/"))
+    );
 }
 
 /// Every bound command, in every scope, is listed with its keys and
@@ -355,10 +357,11 @@ fn help_exposes_printable_fallback_without_fabricating_a_key() {
     );
     assert!(!source.text.contains("core/entry-search-self-insert"));
     for mode in [Mode::EntrySearch, Mode::Isearch, Mode::Zoxide] {
-        assert!(!map
-            .bindings(Scope::Minor(mode))
-            .iter()
-            .any(|(key, _)| key.contains("Printable")));
+        assert!(
+            !map.bindings(Scope::Minor(mode))
+                .iter()
+                .any(|(key, _)| key.contains("Printable"))
+        );
     }
 }
 
@@ -538,7 +541,7 @@ fn help_descriptions_keep_a_minimum_width_at_phone_width() {
 
 #[test]
 fn registered_help_groups_share_rows_bindings_and_section_links() {
-    use crate::tui::keymap::registry::{registered_keymap, spec, HelpGroup};
+    use crate::tui::keymap::registry::{HelpGroup, registered_keymap, spec};
     let group = HelpGroup {
         title: "Example commands",
         intro: "Commands supplied by the example extension.",

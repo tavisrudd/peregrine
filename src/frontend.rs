@@ -3,8 +3,8 @@
 mod protocol;
 mod transport;
 use crate::{resource::ResourceData, worker::WorkerPermit};
-pub(crate) use protocol::{directory, is_virtual, root, uri, virtual_path};
 pub(crate) use protocol::{Control, Target};
+pub(crate) use protocol::{directory, is_virtual, root, uri, virtual_path};
 use std::{
     io,
     path::Path,

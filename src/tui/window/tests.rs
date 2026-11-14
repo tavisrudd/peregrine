@@ -520,12 +520,13 @@ fn passive_link_preview_placement_and_row_sharing_keep_mouse_authority() {
         modifiers: KeyModifiers::NONE,
     };
     assert!(wide.route_mouse(mouse).is_none());
-    assert!(wide
-        .route_mouse(MouseEvent {
+    assert!(
+        wide.route_mouse(MouseEvent {
             column: 18,
             ..mouse
         })
-        .is_some());
+        .is_some()
+    );
     let panel = make(54, true);
     let hidden = make(54, false).sharing_rows(panel);
     assert!(hidden.link_preview.is_none());
@@ -1180,14 +1181,18 @@ fn presented_input_queries_preserve_shift_and_clipped_mapping_origin() {
     assert_eq!(body.origin, (0, 1));
     assert_eq!(body.content_offset(3, 3), Some((3, 2)));
     assert_eq!(body.content_offset(7, 3), None);
-    assert!(layout
-        .header_input(MouseTarget::Window(WindowId::at(2)))
-        .unwrap()
-        .content_offset(3, 3)
-        .is_none());
-    assert!(layout
-        .body_input(MouseTarget::Frame(layout.frame))
-        .is_none());
+    assert!(
+        layout
+            .header_input(MouseTarget::Window(WindowId::at(2)))
+            .unwrap()
+            .content_offset(3, 3)
+            .is_none()
+    );
+    assert!(
+        layout
+            .body_input(MouseTarget::Frame(layout.frame))
+            .is_none()
+    );
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..20 {
             std::hint::black_box(layout.body_input(MouseTarget::Window(WindowId::at(2))));
@@ -1251,15 +1256,21 @@ fn frame_panel_is_surface_local_beside_contents_and_conversion_is_free() {
             (0, row - 7)
         );
     }
-    assert!(layout
-        .route_mouse(mouse(layout.divider.unwrap().x as u16, 8))
-        .is_none());
-    assert!(layout
-        .route_mouse(mouse(4, layout.panel.candidates.y as u16))
-        .is_none());
-    assert!(layout
-        .route_mouse(mouse(105, layout.panel.candidates.y as u16))
-        .is_none());
+    assert!(
+        layout
+            .route_mouse(mouse(layout.divider.unwrap().x as u16, 8))
+            .is_none()
+    );
+    assert!(
+        layout
+            .route_mouse(mouse(4, layout.panel.candidates.y as u16))
+            .is_none()
+    );
+    assert!(
+        layout
+            .route_mouse(mouse(105, layout.panel.candidates.y as u16))
+            .is_none()
+    );
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..100 {
             std::hint::black_box(layout.frame_panel());
@@ -1420,14 +1431,16 @@ fn mouse_routing_uses_target_origins_and_half_open_bounds() {
         }
     }
     for (row, column) in [(3, 12), (4, 11), (34, 12), (4, 66)] {
-        assert!(layout
-            .route_mouse(MouseEvent {
-                kind: MouseEventKind::Moved,
-                row,
-                column,
-                modifiers: KeyModifiers::NONE,
-            })
-            .is_none());
+        assert!(
+            layout
+                .route_mouse(MouseEvent {
+                    kind: MouseEventKind::Moved,
+                    row,
+                    column,
+                    modifiers: KeyModifiers::NONE,
+                })
+                .is_none()
+        );
     }
 }
 
@@ -1476,12 +1489,14 @@ fn mouse_routing_clips_tiny_frames_and_does_not_allocate() {
                 MouseTarget::Frame(FrameId(0))
             );
         }
-        assert!(layout
-            .route_mouse(MouseEvent {
-                row: height as u16,
-                ..mouse
-            })
-            .is_none());
+        assert!(
+            layout
+                .route_mouse(MouseEvent {
+                    row: height as u16,
+                    ..mouse
+                })
+                .is_none()
+        );
     }
     let layout = FrameLayout::single(
         ScreenSize {
@@ -1618,12 +1633,16 @@ fn native_fallback_body_is_addressed_clipped_and_allocation_free() {
             (rects.body.width, rects.body.height)
         );
     }
-    assert!(layout
-        .mouse_body(MouseTarget::Frame(layout.frame))
-        .is_none());
-    assert!(layout
-        .mouse_body(MouseTarget::Window(WindowId::at(99)))
-        .is_none());
+    assert!(
+        layout
+            .mouse_body(MouseTarget::Frame(layout.frame))
+            .is_none()
+    );
+    assert!(
+        layout
+            .mouse_body(MouseTarget::Window(WindowId::at(99)))
+            .is_none()
+    );
     for height in 0..=4 {
         let tiny = ResponsivePolicy::resolve(LayoutRequest {
             surface: Rect {

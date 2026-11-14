@@ -1,7 +1,7 @@
 //! Bounded text reads with shared binary admission and UTF-8 repair.
 //! Pure sanitation and byte interpretation live in [`pere_text`].
 
-use pere_text::{looks_binary, replace_invalid_utf8, TEXT_SAMPLE_BYTES};
+use pere_text::{TEXT_SAMPLE_BYTES, looks_binary, replace_invalid_utf8};
 use std::{
     fs::File,
     io::{self, Read},

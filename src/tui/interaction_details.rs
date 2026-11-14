@@ -474,18 +474,18 @@ fn dispatch_context(
             format!("Major mode: {}.", evidence.mode_label()),
             format!("Resolved keymap: {}.", evidence.map_label()),
         ] {
-            section
-                .body
-                .push(OrgBlock::Paragraph(vec![pere_text::sanitize_label(&line)
-                    .into_owned()
-                    .into()]));
+            section.body.push(OrgBlock::Paragraph(vec![
+                pere_text::sanitize_label(&line).into_owned().into(),
+            ]));
         }
     } else if let Some(mode) = evidence.mode {
-        section.body.push(OrgBlock::Paragraph(vec![format!(
-            "Major mode: {}.",
-            mode.render(crate::command_name::NameDisplay::Qualified)
-        )
-        .into()]));
+        section.body.push(OrgBlock::Paragraph(vec![
+            format!(
+                "Major mode: {}.",
+                mode.render(crate::command_name::NameDisplay::Qualified)
+            )
+            .into(),
+        ]));
     }
     if matches!(kind, Kind::Mouse | Kind::Wheel) {
         if let Some(mouse) = evidence.mouse {
@@ -518,7 +518,10 @@ fn dispatch_context(
                     point_byte.map_or_else(|| "unavailable".into(), |byte| byte.to_string());
                 let action =
                     action.map_or_else(|| "unavailable".into(), |action| action.to_string());
-                format!("Accepted pointer target: {}; frame {frame}; window {window}; serial {serial}; proven source byte {point}; action {action}.", pointer_region(region))
+                format!(
+                    "Accepted pointer target: {}; frame {frame}; window {window}; serial {serial}; proven source byte {point}; action {action}.",
+                    pointer_region(region)
+                )
             } else {
                 "Accepted pointer target: unavailable (not recorded or no longer retained); screen coordinates do not prove a target.".into()
             };
@@ -783,11 +786,13 @@ fn resource_context(
                     crate::event_trace::ResourceRole::Destination => "Adopted destination",
                     crate::event_trace::ResourceRole::PointerTarget => "Pointer target",
                 };
-                section.body.push(OrgBlock::Paragraph(vec![format!(
-                    "{role}: {}",
-                    resource_label(catalog, original_len, &bytes, truncated)
-                )
-                .into()]));
+                section.body.push(OrgBlock::Paragraph(vec![
+                    format!(
+                        "{role}: {}",
+                        resource_label(catalog, original_len, &bytes, truncated)
+                    )
+                    .into(),
+                ]));
             }
         }
     }
@@ -797,11 +802,9 @@ fn resource_context(
         ]));
     } else {
         if retained > 8 {
-            section.body.push(OrgBlock::Paragraph(vec![format!(
-                "{} additional resource snapshots retained.",
-                retained - 8
-            )
-            .into()]));
+            section.body.push(OrgBlock::Paragraph(vec![
+                format!("{} additional resource snapshots retained.", retained - 8).into(),
+            ]));
         }
     }
     Ok(section)
@@ -1257,10 +1260,7 @@ fn tasks(
         }
     }
     spans.sort_unstable_by(|left, right| {
-        right
-            .0
-            .cmp(&left.0)
-            .then_with(|| left.3 .0.cmp(&right.3 .0))
+        right.0.cmp(&left.0).then_with(|| left.3.0.cmp(&right.3.0))
     });
     let omitted = spans.len().saturating_sub(MAX_TASKS);
     let mut lines: Vec<String> = spans
@@ -1340,13 +1340,15 @@ fn event_details(
         ),
     );
     let memory = (sample.memory_kib != 0).then(|| {
-        OrgBlock::Paragraph(vec![format!(
-            "{} {}; sample age {} ms when the collector processed this record.",
-            super::interaction_collector::MEMORY_LABEL,
-            super::interaction_statistics::format_kib(sample.memory_kib),
-            sample.memory_age_ms
-        )
-        .into()])
+        OrgBlock::Paragraph(vec![
+            format!(
+                "{} {}; sample age {} ms when the collector processed this record.",
+                super::interaction_collector::MEMORY_LABEL,
+                super::interaction_statistics::format_kib(sample.memory_kib),
+                sample.memory_age_ms
+            )
+            .into(),
+        ])
     });
     let Some(id) = sample.event_id else {
         node.body.extend(memory);
@@ -1405,36 +1407,39 @@ fn event_details(
             Record::PreviewOwner { frame, window, .. } => Some((frame, window)),
             _ => None,
         });
-        node.body.push(OrgBlock::Paragraph(vec![format!(
-            "Asynchronous preview. Initiating event: {}. Initiating UI command: {}. Host: {}.",
-            cause.map_or_else(
-                || "unavailable".to_owned(),
-                |(context, _)| context.event_id.0.to_string()
-            ),
-            cause.and_then(|(_, command)| command).map_or_else(
-                || "unavailable".to_owned(),
-                |command| command_label(command.namespace, command.mode, command.name)
-            ),
-            owner.map_or_else(
-                || "unavailable".to_owned(),
-                |(frame, (slot, generation))| format!("frame {frame}, window {slot}:{generation}")
-            ),
-        )
-        .into()]));
+        node.body.push(OrgBlock::Paragraph(vec![
+            format!(
+                "Asynchronous preview. Initiating event: {}. Initiating UI command: {}. Host: {}.",
+                cause.map_or_else(
+                    || "unavailable".to_owned(),
+                    |(context, _)| context.event_id.0.to_string()
+                ),
+                cause.and_then(|(_, command)| command).map_or_else(
+                    || "unavailable".to_owned(),
+                    |command| command_label(command.namespace, command.mode, command.name)
+                ),
+                owner.map_or_else(
+                    || "unavailable".to_owned(),
+                    |(frame, (slot, generation))| format!(
+                        "frame {frame}, window {slot}:{generation}"
+                    )
+                ),
+            )
+            .into(),
+        ]));
     }
     let context = Context::root(id);
     let mut trace_details = OrgNode::new(None, "Trace details");
-    trace_details.body.push(OrgBlock::Paragraph(vec![format!(
-        "Event {}; trace {:032x}; root span {}.",
-        id.0, context.trace_id.0, context.span_id.0
-    )
-    .into()]));
-    trace_details.body.push(OrgBlock::Paragraph(vec![format!(
-        "{} event; ordinal {}.",
-        sample.kind.name(),
-        sample.ordinal
-    )
-    .into()]));
+    trace_details.body.push(OrgBlock::Paragraph(vec![
+        format!(
+            "Event {}; trace {:032x}; root span {}.",
+            id.0, context.trace_id.0, context.span_id.0
+        )
+        .into(),
+    ]));
+    trace_details.body.push(OrgBlock::Paragraph(vec![
+        format!("{} event; ordinal {}.", sample.kind.name(), sample.ordinal).into(),
+    ]));
     let mut attempts = 0u64;
     let mut changed = 0u64;
     let mut rows = 0u64;
@@ -1469,16 +1474,18 @@ fn event_details(
             ..
         } = **record
         {
-            trace_details.body.push(OrgBlock::Paragraph(vec![format!(
-                "Worker publication from event {}, span {}. Initiating UI command: {}.",
-                initiating.event_id.0,
-                initiating.span_id.0,
-                command.map_or_else(
-                    || "unavailable".to_owned(),
-                    |command| command_label(command.namespace, command.mode, command.name)
+            trace_details.body.push(OrgBlock::Paragraph(vec![
+                format!(
+                    "Worker publication from event {}, span {}. Initiating UI command: {}.",
+                    initiating.event_id.0,
+                    initiating.span_id.0,
+                    command.map_or_else(
+                        || "unavailable".to_owned(),
+                        |command| command_label(command.namespace, command.mode, command.name)
+                    )
                 )
-            )
-            .into()]));
+                .into(),
+            ]));
         }
     }
     let mut causes = Vec::new();
@@ -1505,37 +1512,37 @@ fn event_details(
         }
     }
     if !causes.is_empty() {
-        node.body.push(OrgBlock::Paragraph(vec![format!(
-            "Cause: {}.",
-            causes.join(", ")
-        )
-        .into()]));
+        node.body.push(OrgBlock::Paragraph(vec![
+            format!("Cause: {}.", causes.join(", ")).into(),
+        ]));
     }
     if command_name.is_none() {
-        node.body.push(OrgBlock::Paragraph(vec![command_name
-            .map_or_else(
-                || {
-                    if sample.kind == Kind::Startup {
-                        return "Program entry → usable styled viewport flushed.".to_owned();
-                    }
-                    if let Some(reason) = dispatch.missing_command() {
-                        return reason;
-                    }
-                    if sample.kind == Kind::Socket && !causes.is_empty() {
-                        return "Command: none; controller message named in Cause.".to_owned();
-                    }
-                    if matches!(
-                        sample.kind,
-                        Kind::Key | Kind::Mouse | Kind::Wheel | Kind::Paste | Kind::Socket
-                    ) {
-                        "Command: unknown (not retained or not recorded).".to_owned()
-                    } else {
-                        "This event is not an interactive command.".to_owned()
-                    }
-                },
-                |name| format!("Command: {name}."),
-            )
-            .into()]));
+        node.body.push(OrgBlock::Paragraph(vec![
+            command_name
+                .map_or_else(
+                    || {
+                        if sample.kind == Kind::Startup {
+                            return "Program entry → usable styled viewport flushed.".to_owned();
+                        }
+                        if let Some(reason) = dispatch.missing_command() {
+                            return reason;
+                        }
+                        if sample.kind == Kind::Socket && !causes.is_empty() {
+                            return "Command: none; controller message named in Cause.".to_owned();
+                        }
+                        if matches!(
+                            sample.kind,
+                            Kind::Key | Kind::Mouse | Kind::Wheel | Kind::Paste | Kind::Socket
+                        ) {
+                            "Command: unknown (not retained or not recorded).".to_owned()
+                        } else {
+                            "This event is not an interactive command.".to_owned()
+                        }
+                    },
+                    |name| format!("Command: {name}."),
+                )
+                .into(),
+        ]));
     }
     // Put the recorded location beside the action, before phase and timing details.
     // These are exact-event snapshots, never inferred from the current view.
@@ -1645,11 +1652,13 @@ fn event_details(
         table.push(table_row(label, value));
     }
     if let Some((label, duration)) = dominant {
-        node.body.push(OrgBlock::Paragraph(vec![format!(
-            "Largest retained UI phase: {label} ({}).",
-            elapsed(duration)
-        )
-        .into()]));
+        node.body.push(OrgBlock::Paragraph(vec![
+            format!(
+                "Largest retained UI phase: {label} ({}).",
+                elapsed(duration)
+            )
+            .into(),
+        ]));
     }
     table.push(table_row(
         "UI phase coverage",
@@ -2009,7 +2018,7 @@ fn longest_phases(
     }
     if lines.is_empty() {
         node.body.push(OrgBlock::Paragraph(vec![
-            "No valid phase spans retained.".into()
+            "No valid phase spans retained.".into(),
         ]));
     } else {
         node.body.push(OrgBlock::List(lines));
@@ -2086,14 +2095,14 @@ pub(super) fn slow_interactions(
         .children
         .push(longest_phases(trace, &index, permit)?);
     if selected.is_empty() {
-        section
-            .body
-            .push(OrgBlock::Paragraph(vec![if presented == 0 {
+        section.body.push(OrgBlock::Paragraph(vec![
+            if presented == 0 {
                 "No recent presented results."
             } else {
                 "No recent presented results have enough retained phase evidence."
             }
-            .into()]));
+            .into(),
+        ]));
         return Ok(section);
     }
     for sample in selected {

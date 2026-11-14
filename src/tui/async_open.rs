@@ -1,14 +1,14 @@
 //! Keep fallible source loading and external preview tools off the UI thread.
 
-use super::{display_home_path, navigation::Opened, FileLink, SourceMark, SourceView};
+use super::{FileLink, SourceMark, SourceView, display_home_path, navigation::Opened};
 use crate::mode::MajorMode;
 pub(crate) use crate::worker::{
-    kill_child_groups, spawn_named, Ended, Latest, LatestWorker, WorkerJob, WorkerPermit,
+    Ended, Latest, LatestWorker, WorkerJob, WorkerPermit, kill_child_groups, spawn_named,
 };
 use std::path::PathBuf;
 use std::sync::{
-    atomic::{AtomicBool, AtomicU64, Ordering},
     Arc, Mutex,
+    atomic::{AtomicBool, AtomicU64, Ordering},
 };
 
 type SourceProvider = super::buffer_store::Provider<Box<SourceView>>;

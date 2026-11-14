@@ -1,13 +1,13 @@
 //! Theme and heading-display invalidation across retained views.
 
-use crate::tui::keymap::Command as ViewCommand;
 use crate::tui::App;
+use crate::tui::keymap::Command as ViewCommand;
 use std::path::Path;
 
 #[test]
 fn a_theme_swap_restyles_the_shown_and_hidden_documents_on_the_next_frame() {
     use crate::tui::faces::{self, FaceAttributes, Theme};
-    use crate::tui::{fit_active_view, ScreenSize};
+    use crate::tui::{ScreenSize, fit_active_view};
     let screen = ScreenSize {
         width: 80,
         height: 24,
@@ -64,8 +64,8 @@ fn a_theme_swap_restyles_the_shown_and_hidden_documents_on_the_next_frame() {
 #[test]
 fn companion_keyword_markers_follow_contents_and_uncached_search_labels() {
     use crate::tui::{
-        fit_active_view, run_heading_display_command, Canvas, DocumentTreeLabels, ScreenSize,
-        TreeEntries,
+        Canvas, DocumentTreeLabels, ScreenSize, TreeEntries, fit_active_view,
+        run_heading_display_command,
     };
     for width in [100, 54] {
         let source = (0..60)
@@ -98,9 +98,11 @@ fn companion_keyword_markers_follow_contents_and_uncached_search_labels() {
                 tree,
                 outline: &nav.app.outline,
             };
-            assert!(entries
-                .search_text(59)
-                .contains(&format!("{prefix} Item 59")));
+            assert!(
+                entries
+                    .search_text(59)
+                    .contains(&format!("{prefix} Item 59"))
+            );
             assert!(
                 tree.lines[59].is_empty(),
                 "search labels leave offscreen styled rows uncached"
@@ -117,7 +119,7 @@ fn companion_keyword_markers_follow_contents_and_uncached_search_labels() {
 
 #[test]
 fn companion_markers_preserve_file_defined_keyword_states() {
-    use crate::tui::{fit_active_view, run_heading_display_command, ScreenSize};
+    use crate::tui::{ScreenSize, fit_active_view, run_heading_display_command};
     let source = "#+TODO: NEXT(n) | FIXED(f)\n* NEXT Pending\n* FIXED Finished\n";
     let path = Path::new("custom.org");
     let app = App::new(source, path, 100, 30);
@@ -149,7 +151,7 @@ fn companion_markers_preserve_file_defined_keyword_states() {
 
 #[test]
 fn heading_display_commands_restyle_the_shown_and_hidden_documents() {
-    use crate::tui::{fit_active_view, run_heading_display_command, ScreenSize};
+    use crate::tui::{ScreenSize, fit_active_view, run_heading_display_command};
     let screen = ScreenSize {
         width: 80,
         height: 24,
@@ -210,7 +212,7 @@ fn heading_display_commands_restyle_the_shown_and_hidden_documents() {
 
 #[test]
 fn tree_ids_are_hidden_until_toggled_and_the_search_matches_shown_text() {
-    use crate::tui::{fit_active_view, run_heading_display_command, ScreenSize, TreeSearch};
+    use crate::tui::{ScreenSize, TreeSearch, fit_active_view, run_heading_display_command};
     let screen = ScreenSize {
         width: 80,
         height: 24,

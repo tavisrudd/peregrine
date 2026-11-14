@@ -3,7 +3,7 @@ use crate::document::OutlineDocument;
 use crate::folds::Folds;
 use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::render::render_view_with_source_highlighting;
-use crate::target_selection::{select_prepared_section, OutlineLevels};
+use crate::target_selection::{OutlineLevels, select_prepared_section};
 use std::io;
 
 /// The heading tree for `--tree`, optionally narrowed (`--zoom`) to the

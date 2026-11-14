@@ -360,10 +360,12 @@ fn the_buffer_list_names_an_aliased_buffer_once() {
         .filter(|entry| entry.id == Some(canonical))
         .collect();
     assert_eq!(shared.len(), 1, "one entry for both spellings");
-    assert!(!list
-        .entries
-        .iter()
-        .any(|entry| entry.id.is_none() && (entry.key.0 == alias || entry.key.0 == files.b)));
+    assert!(
+        !list
+            .entries
+            .iter()
+            .any(|entry| entry.id.is_none() && (entry.key.0 == alias || entry.key.0 == files.b))
+    );
 }
 
 #[test]
@@ -780,9 +782,10 @@ fn rejected_document_open_uses_the_same_disposal_owner() {
     let projection = Arc::downgrade(&retained.opened.buffer.app.view);
     nav.forget_killed_buffer(&(files.b.clone(), None));
     nav.forget_killed_buffer(&(alias, None));
-    assert!(nav
-        .finish_open(Opened::Document(retained.opened), WIDTH, HEIGHT)
-        .is_err());
+    assert!(
+        nav.finish_open(Opened::Document(retained.opened), WIDTH, HEIGHT)
+            .is_err()
+    );
     assert!(projection.upgrade().is_some());
     nav.after_entry_present(crate::tui::ScreenSize {
         width: WIDTH,

@@ -392,11 +392,12 @@ fn enabled_without_target_reserves_blank_pane() {
         let provider = Companion::provider_layout(layout, rect);
         for row in provider.rects.body.y..provider.rects.body.y + provider.rects.body.height {
             let text = canvas.row_text(row);
-            assert!(text
-                .chars()
-                .skip(provider.rects.body.x)
-                .take(provider.rects.body.width)
-                .all(char::is_whitespace));
+            assert!(
+                text.chars()
+                    .skip(provider.rects.body.x)
+                    .take(provider.rects.body.width)
+                    .all(char::is_whitespace)
+            );
         }
         if width >= 80 {
             assert!(canvas.row_text(rect.y).contains('┌'));
@@ -775,8 +776,8 @@ fn companion_click_opens_the_proved_source_column_and_restores_intent_on_return(
         .runtime()
         .buffer;
     assert_ne!(foreign_owner, owner);
-    assert!(!nav
-        .open_link_preview_point(
+    assert!(
+        !nav.open_link_preview_point(
             foreign_owner,
             super::super::keymap::Command::PreviewOpenPoint,
             row,
@@ -784,9 +785,10 @@ fn companion_click_opens_the_proved_source_column_and_restores_intent_on_return(
             Some(1),
             (100, 30),
         )
-        .unwrap());
-    assert!(!nav
-        .open_link_preview_point(
+        .unwrap()
+    );
+    assert!(
+        !nav.open_link_preview_point(
             owner,
             super::super::keymap::Command::PreviewOpenPoint,
             row,
@@ -794,10 +796,11 @@ fn companion_click_opens_the_proved_source_column_and_restores_intent_on_return(
             Some(0),
             (100, 30),
         )
-        .unwrap());
+        .unwrap()
+    );
     assert_eq!(nav.current_path, path);
-    assert!(nav
-        .open_link_preview_point(
+    assert!(
+        nav.open_link_preview_point(
             owner,
             super::super::keymap::Command::PreviewOpenPoint,
             row,
@@ -805,7 +808,8 @@ fn companion_click_opens_the_proved_source_column_and_restores_intent_on_return(
             Some(1),
             (100, 30),
         )
-        .unwrap());
+        .unwrap()
+    );
     assert_eq!(nav.current_path, path);
     assert_eq!(
         nav.location().source_mark().exact.unwrap().byte(),
@@ -826,14 +830,15 @@ fn companion_click_opens_the_proved_source_column_and_restores_intent_on_return(
         .unwrap()
         .preview
         .settle_for_test();
-    assert!(nav
-        .app
-        .link_preview
-        .as_ref()
-        .unwrap()
-        .preview
-        .displayed_target()
-        .is_some());
+    assert!(
+        nav.app
+            .link_preview
+            .as_ref()
+            .unwrap()
+            .preview
+            .displayed_target()
+            .is_some()
+    );
 }
 
 #[test]
@@ -889,8 +894,8 @@ fn companion_click_transfers_another_file_with_its_proved_column() {
         .unwrap()
         .stage_paint(owner, layout);
     nav.app.link_preview.as_mut().unwrap().commit_paint(Some(1));
-    assert!(!nav
-        .open_link_preview_point(
+    assert!(
+        !nav.open_link_preview_point(
             owner,
             super::super::keymap::Command::PreviewOpenPoint,
             row,
@@ -898,10 +903,11 @@ fn companion_click_transfers_another_file_with_its_proved_column() {
             Some(0),
             (100, 30),
         )
-        .unwrap());
+        .unwrap()
+    );
     assert_eq!(nav.current_path, origin);
-    assert!(nav
-        .open_link_preview_point(
+    assert!(
+        nav.open_link_preview_point(
             owner,
             super::super::keymap::Command::PreviewOpenPoint,
             row,
@@ -909,7 +915,8 @@ fn companion_click_transfers_another_file_with_its_proved_column() {
             Some(1),
             (100, 30),
         )
-        .unwrap());
+        .unwrap()
+    );
     assert_eq!(nav.current_path, target);
     assert_eq!(
         nav.location().source_mark().exact.unwrap().byte(),
@@ -1006,8 +1013,8 @@ fn scrolled_companion_click_lands_on_the_wrapped_org_row() {
         .chars()
         .count()
         + 8;
-    assert!(nav
-        .open_link_preview_point(
+    assert!(
+        nav.open_link_preview_point(
             owner,
             super::super::keymap::Command::PreviewOpenPoint,
             row,
@@ -1015,7 +1022,8 @@ fn scrolled_companion_click_lands_on_the_wrapped_org_row() {
             Some(serial),
             (100, 30),
         )
-        .unwrap());
+        .unwrap()
+    );
     assert_eq!(nav.current_path, target);
     assert_eq!(
         nav.location().source_mark().exact.unwrap().byte(),
@@ -1107,8 +1115,9 @@ fn replaced_origin_cancels_prepared_target_while_host_projection_is_pending() {
         preview::{PreparationIdentity, Request, TargetPreparation},
     };
     use std::sync::{
+        Arc,
         atomic::{AtomicBool, Ordering},
-        mpsc, Arc,
+        mpsc,
     };
 
     struct PreparedUntilCancelled {
@@ -1174,12 +1183,14 @@ fn replaced_origin_cancels_prepared_target_while_host_projection_is_pending() {
     companion.draw(&mut canvas, layout, rect).unwrap();
     let provider = inset.layout(layout);
     for row in provider.rects.total.y..provider.rects.total.y + provider.rects.total.height {
-        assert!(canvas
-            .row_text(row)
-            .chars()
-            .skip(provider.rects.total.x)
-            .take(provider.rects.total.width)
-            .all(char::is_whitespace));
+        assert!(
+            canvas
+                .row_text(row)
+                .chars()
+                .skip(provider.rects.total.x)
+                .take(provider.rects.total.width)
+                .all(char::is_whitespace)
+        );
     }
     assert!(companion.preview.displayed_target().is_none());
     let old_revision = companion.revision.clone();
@@ -1209,13 +1220,14 @@ fn replaced_origin_cancels_prepared_target_while_host_projection_is_pending() {
     }
     for _ in 0..3 {
         app.poll_link_preview(false, Duration::ZERO);
-        assert!(app
-            .link_preview
-            .as_ref()
-            .unwrap()
-            .preview
-            .displayed_target()
-            .is_none());
+        assert!(
+            app.link_preview
+                .as_ref()
+                .unwrap()
+                .preview
+                .displayed_target()
+                .is_none()
+        );
     }
 }
 
@@ -1231,13 +1243,14 @@ fn replacing_origin_without_links_keeps_retained_provider() {
     app.reflow(100, 30);
     app.poll_link_preview(false, Duration::ZERO);
     app.link_preview.as_mut().unwrap().preview.settle_for_test();
-    assert!(app
-        .link_preview
-        .as_ref()
-        .unwrap()
-        .preview
-        .displayed_target()
-        .is_some());
+    assert!(
+        app.link_preview
+            .as_ref()
+            .unwrap()
+            .preview
+            .displayed_target()
+            .is_some()
+    );
     let replacement = OutlineDocument::from_source(
         app.buffer.prepared_document().mode(),
         "* Replacement\nUnlinked body\n",
@@ -1576,13 +1589,14 @@ fn same_source_byte_cell_movement_releases_retained_hover() {
     nav.app.poll_link_preview(false, Duration::ZERO);
     nav.app.hovered_link = None;
     nav.app.poll_link_preview(false, Duration::ZERO);
-    assert!(nav
-        .app
-        .link_preview
-        .as_ref()
-        .unwrap()
-        .retained_hover
-        .is_some());
+    assert!(
+        nav.app
+            .link_preview
+            .as_ref()
+            .unwrap()
+            .retained_hover
+            .is_some()
+    );
     let moved = cursor_tests::step(
         &canvas,
         &witness,
@@ -1601,13 +1615,14 @@ fn same_source_byte_cell_movement_releases_retained_hover() {
     crate::tui::cursor_dispatch::install_stop(&mut nav.app, point, changed);
     assert_eq!(nav.app.character_hit(), Some(start.target.hit));
     nav.app.poll_link_preview(false, Duration::ZERO);
-    assert!(nav
-        .app
-        .link_preview
-        .as_ref()
-        .unwrap()
-        .retained_hover
-        .is_none());
+    assert!(
+        nav.app
+            .link_preview
+            .as_ref()
+            .unwrap()
+            .retained_hover
+            .is_none()
+    );
     assert_eq!(nav.app.preview_link(false).unwrap().target, "*Alpha");
 }
 
@@ -1861,7 +1876,9 @@ fn card_with_groups() -> App {
 }
 /// Card C1 at `path` whose `Groups:` row lists `groups`, with its document.
 fn card_view(path: &std::path::Path, groups: &str, width: usize) -> (OutlineDocument, App) {
-    let source = format!("#+TITLE: Card\n* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C1\n:GROUPS: {groups}\n:END:\n* Body\nbody [[file:x.org][x]]\n");
+    let source = format!(
+        "#+TITLE: Card\n* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C1\n:GROUPS: {groups}\n:END:\n* Body\nbody [[file:x.org][x]]\n"
+    );
     let resource = crate::resource::ResourceData::from_file(source.into_bytes(), None, path);
     let document =
         OutlineDocument::from_resource(crate::mode::mode_for(path), resource, path).unwrap();
@@ -1897,16 +1914,20 @@ fn owned_links_at_one_offset_select_separately() {
     let second = companion.generation;
     update(&mut companion, owned_fact("file:../C3/index.org"));
     assert_ne!(companion.generation, second, "C3 gets its own request");
-    assert!(companion
-        .offset
-        .as_ref()
-        .unwrap()
-        .matches(&owned_fact("file:../C3/index.org")));
-    assert!(!companion
-        .offset
-        .as_ref()
-        .unwrap()
-        .matches(&owned_fact("file:../C2/index.org")));
+    assert!(
+        companion
+            .offset
+            .as_ref()
+            .unwrap()
+            .matches(&owned_fact("file:../C3/index.org"))
+    );
+    assert!(
+        !companion
+            .offset
+            .as_ref()
+            .unwrap()
+            .matches(&owned_fact("file:../C2/index.org"))
+    );
     // The same link again keeps its selection and allocates nothing to say so.
     let generation = companion.generation;
     let same = owned_fact("file:../C3/index.org");

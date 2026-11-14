@@ -2,7 +2,7 @@ use super::*;
 use crate::document::{Escapes, OutlineDocument};
 use crate::folds::Folds;
 use crate::mode::MARKDOWN_MODE;
-use crate::render::{ParagraphLayout, LITERAL_CODE, LITERAL_ESCAPED};
+use crate::render::{LITERAL_CODE, LITERAL_ESCAPED, ParagraphLayout};
 use std::path::Path;
 
 #[test]
@@ -172,7 +172,9 @@ fn reference_table_recipes_replay_cells_rules_and_empty_anchors() {
                             let mut start = 0;
                             for row in &rows {
                                 replay.clear();
-                                assert!(layout.replay_window(start..start + row.len(), &mut replay));
+                                assert!(
+                                    layout.replay_window(start..start + row.len(), &mut replay)
+                                );
                                 start += row.len();
                             }
                         }
@@ -439,10 +441,11 @@ fn shared_table_rows_have_complete_classification_and_source_proof() {
                     Conversion::validates(&text, &runs, line, 0),
                     "line={line:?}, widths={widths:?}, color={color}"
                 );
-                assert!(runs
-                    .iter()
-                    .filter(|run| run.kind == Kind::Copied)
-                    .all(|run| text.get(run.rendered.clone()) == line.get(run.source.clone())));
+                assert!(
+                    runs.iter()
+                        .filter(|run| run.kind == Kind::Copied)
+                        .all(|run| text.get(run.rendered.clone()) == line.get(run.source.clone()))
+                );
                 for omitted in 0..runs.len() {
                     if runs[omitted].rendered.is_empty() {
                         continue;

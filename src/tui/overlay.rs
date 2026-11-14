@@ -3,6 +3,7 @@
 //! confirmation window over the window, and the commands that open one.
 
 use super::{
+    ScreenSize,
     canvas::Canvas,
     choice_list::ChoiceList,
     command_palette::CommandPalette,
@@ -20,7 +21,6 @@ use super::{
     theme_picker::{self, Purpose as ThemePurpose},
     window::{FrameLayout, WindowRef},
     xref::XrefPicker,
-    ScreenSize,
 };
 use std::{
     io,

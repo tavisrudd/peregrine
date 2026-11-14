@@ -48,7 +48,10 @@ fn source_projection_profile() {
                 let rows: usize = projection.counts.iter().sum();
                 println!(
                     "projection case={name} bytes={} lines={} width={width} wrapped={wrapped} round={round} rows={rows} allocations={allocations} wall_us={} cpu_us={}",
-                    resource.bytes.len(), projection.lines.len(), elapsed.as_micros(), cpu.as_micros()
+                    resource.bytes.len(),
+                    projection.lines.len(),
+                    elapsed.as_micros(),
+                    cpu.as_micros()
                 );
                 std::hint::black_box(&projection);
                 drop(projection);

@@ -363,11 +363,7 @@ impl Spec {
                     } else {
                         checked_text_order(left, right, permit)?
                     };
-                    if descending {
-                        order.reverse()
-                    } else {
-                        order
-                    }
+                    if descending { order.reverse() } else { order }
                 }
                 (Some(_), None) => Ordering::Less,
                 (None, Some(_)) => Ordering::Greater,

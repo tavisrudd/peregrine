@@ -4,8 +4,8 @@ use super::super::entry_view::Retired;
 use super::super::window::WindowRef;
 use super::*;
 use std::sync::{
-    atomic::{AtomicBool, Ordering},
     Mutex,
+    atomic::{AtomicBool, Ordering},
 };
 type PreparedReturns = Retired<Vec<Result<PreparedBuffer, String>>>;
 
@@ -752,7 +752,7 @@ impl Navigation {
                             Err(error) => {
                                 return Ok(Retired::new(
                                     requests.iter().map(|_| Err(error.clone())).collect(),
-                                ))
+                                ));
                             }
                         }
                     } else {
@@ -801,7 +801,7 @@ impl Navigation {
                             Err(error) => {
                                 return Ok(Retired::new(
                                     requests.iter().map(|_| Err(error.clone())).collect(),
-                                ))
+                                ));
                             }
                         }
                     } else {

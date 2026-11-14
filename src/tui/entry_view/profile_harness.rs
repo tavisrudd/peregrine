@@ -80,26 +80,28 @@ fn directory_provider_profile_harness() {
     });
     // Admission is now a bounded prefix. Observe full completion separately;
     // this thread's sample excludes the discovery and query workers' CPU.
-    let (_, discovery_remaining_wait) = sample(|| loop {
-        buffer.poll_geometry(std::time::Duration::ZERO);
-        buffer.poll_background(std::time::Duration::ZERO);
-        let entries = buffer.entry_window().unwrap();
-        let complete = entries.snapshot.discovery_complete()
-            && entries.query_job.is_none()
-            && entries.job.is_none();
-        {
-            let shared = entries.buffer.current.try_lock().expect("discovery state");
-            assert!(
-                shared.discovery_error.is_none(),
-                "discovery failed: {:?}",
-                shared.discovery_error
-            );
+    let (_, discovery_remaining_wait) = sample(|| {
+        loop {
+            buffer.poll_geometry(std::time::Duration::ZERO);
+            buffer.poll_background(std::time::Duration::ZERO);
+            let entries = buffer.entry_window().unwrap();
+            let complete = entries.snapshot.discovery_complete()
+                && entries.query_job.is_none()
+                && entries.job.is_none();
+            {
+                let shared = entries.buffer.current.try_lock().expect("discovery state");
+                assert!(
+                    shared.discovery_error.is_none(),
+                    "discovery failed: {:?}",
+                    shared.discovery_error
+                );
+            }
+            assert!(Instant::now() < deadline, "discovery readiness deadline");
+            if complete {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(1));
         }
-        assert!(Instant::now() < deadline, "discovery readiness deadline");
-        if complete {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(1));
     });
     assert_eq!(
         buffer.entry_window().unwrap().selected_target().unwrap().0,

@@ -12,8 +12,8 @@
 //! retries with whole top-level items, and then gives up so the caller parses
 //! the whole source.
 
-use super::nesting::Nesting;
 use super::Symbol;
+use super::nesting::Nesting;
 use tree_sitter::{Point, Range};
 
 /// Whether a target word can only name symbols that hold it verbatim: letters,

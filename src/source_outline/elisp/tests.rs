@@ -50,7 +50,9 @@ fn grouping_forms_keep_definition_order_and_labels() {
             .iter()
             .map(|symbol| symbol.name.as_str())
             .collect::<Vec<_>>(),
-        ["root", "first", "second", "third", "fourth", "fifth", "sixth", "after"]
+        [
+            "root", "first", "second", "third", "fourth", "fifth", "sixth", "after"
+        ]
     );
     for symbol in &symbols {
         assert_eq!(symbol.depth, 0);

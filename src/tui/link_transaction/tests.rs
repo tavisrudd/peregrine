@@ -105,12 +105,14 @@ fn stale_failure_is_discarded_without_changing_window_history() {
         other: false,
         result: Err(io::Error::other("target disappeared")),
     };
-    assert!(admit(
-        &mut nav,
-        &mut super::super::MessageLog::default(),
-        completion
-    )
-    .is_none());
+    assert!(
+        admit(
+            &mut nav,
+            &mut super::super::MessageLog::default(),
+            completion
+        )
+        .is_none()
+    );
     assert_eq!(nav.app.echo_message.as_deref(), Some("newer message"));
     assert_eq!(
         nav.window_buffers.iter().collect::<Vec<_>>(),
@@ -141,12 +143,14 @@ fn stale_failure_is_discarded_without_changing_window_history() {
         origin,
         ..completion
     };
-    assert!(admit(
-        &mut nav,
-        &mut super::super::MessageLog::default(),
-        completion
-    )
-    .is_none());
+    assert!(
+        admit(
+            &mut nav,
+            &mut super::super::MessageLog::default(),
+            completion
+        )
+        .is_none()
+    );
     assert_eq!(nav.app.echo_message.as_deref(), Some("newer message"));
 }
 
@@ -163,18 +167,20 @@ fn completion_cannot_publish_in_a_peer_window_showing_the_same_buffer() {
     assert!(nav.split_window(peer, 40, 24));
     assert!(nav.select_parked(peer));
     nav.echo("peer message".to_owned());
-    assert!(admit(
-        &mut nav,
-        &mut super::super::MessageLog::default(),
-        Completion {
-            origin,
-            target: "missing.org".to_owned(),
-            editor: false,
-            other: false,
-            result: Err(io::Error::other("old failure")),
-        }
-    )
-    .is_none());
+    assert!(
+        admit(
+            &mut nav,
+            &mut super::super::MessageLog::default(),
+            Completion {
+                origin,
+                target: "missing.org".to_owned(),
+                editor: false,
+                other: false,
+                result: Err(io::Error::other("old failure")),
+            }
+        )
+        .is_none()
+    );
     assert_eq!(nav.app.echo_message.as_deref(), Some("peer message"));
 }
 
@@ -199,10 +205,12 @@ fn eligible_failure_retains_the_git_error_log_detail() {
         nav.app.echo_message.as_deref(),
         Some("Link failed: missing.org not in deadbeef")
     );
-    assert!(messages
-        .org_source()
-        .text
-        .contains("fatal: path 'missing.org'"));
+    assert!(
+        messages
+            .org_source()
+            .text
+            .contains("fatal: path 'missing.org'")
+    );
 }
 
 #[test]

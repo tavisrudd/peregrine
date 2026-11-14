@@ -2,7 +2,7 @@
 //! Index addresses are data, never editor commands. Fresh coherent source
 //! snapshots must prove the line and unique name before a location is returned.
 
-use super::{name_offsets, Answer, Search, SourceIndex, XrefBackend, XrefQuery};
+use super::{Answer, Search, SourceIndex, XrefBackend, XrefQuery, name_offsets};
 use crate::{
     command_name::Name, loading::read_file_snapshot_bounded, mode::MajorMode, worker::WorkerPermit,
 };

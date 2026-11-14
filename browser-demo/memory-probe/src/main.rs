@@ -23,7 +23,7 @@ fn cycle(allocator: &impl GlobalAlloc, collect: bool) {
         std::hint::black_box(std::slice::from_raw_parts(pointer, BYTES));
         allocator.dealloc(pointer, layout);
         if collect {
-            extern "C" {
+            unsafe extern "C" {
                 fn mi_collect(force: bool);
             }
             mi_collect(true);
@@ -38,7 +38,12 @@ fn measure(label: &str, allocator: &impl GlobalAlloc, collect: bool) {
         cycle(allocator, collect);
     }
     let after = pages();
-    println!("MEMORY {label}: rounds={ROUNDS} block_bytes={BYTES} live_blocks=0 before_kib={} after_kib={} growth_kib={}", before * 64, after * 64, (after-before)*64);
+    println!(
+        "MEMORY {label}: rounds={ROUNDS} block_bytes={BYTES} live_blocks=0 before_kib={} after_kib={} growth_kib={}",
+        before * 64,
+        after * 64,
+        (after - before) * 64
+    );
 }
 
 fn measure_threads(label: &str, mimalloc: bool, done: bool) {
@@ -50,7 +55,7 @@ fn measure_threads(label: &str, mimalloc: bool, done: bool) {
                 cycle(&System, false);
             }
             if done {
-                extern "C" {
+                unsafe extern "C" {
                     fn mi_thread_done();
                 }
                 // SAFETY: no probe-owned allocation remains on this thread.
@@ -95,7 +100,7 @@ fn measure_bulk(label: &str, allocator: &impl GlobalAlloc, count: usize) {
                 allocator.dealloc(p, layout);
             }
         }
-        extern "C" {
+        unsafe extern "C" {
             fn mi_collect(force: bool);
         }
         // SAFETY: the collection API takes no pointers.
@@ -159,7 +164,7 @@ fn measure_transfer(label: &str, mimalloc: bool, done: bool) {
                 assert!(!pointer.is_null());
                 std::ptr::write_bytes(pointer, 0x5a, BYTES);
                 if done {
-                    extern "C" {
+                    unsafe extern "C" {
                         fn mi_thread_done();
                     }
                     mi_thread_done();
@@ -177,7 +182,7 @@ fn measure_transfer(label: &str, mimalloc: bool, done: bool) {
             } else {
                 System.dealloc(address as *mut u8, layout);
             }
-            extern "C" {
+            unsafe extern "C" {
                 fn mi_collect(force: bool);
             }
             mi_collect(true);
@@ -216,7 +221,7 @@ fn measure_small_transfer(label: &str, mimalloc: bool, done: bool) {
                 }
             }
             if done {
-                extern "C" {
+                unsafe extern "C" {
                     fn mi_thread_done();
                 }
                 // SAFETY: live blocks remain valid after heap abandonment.

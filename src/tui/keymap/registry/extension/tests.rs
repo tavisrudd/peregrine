@@ -100,14 +100,18 @@ fn manifest_registration_refuses_late_bindings_ownership_and_outline_activation_
         valid.replace("core/rust-mode", "core/org-mode")
     );
     let manifest = Manifest::parse(&unsupported).unwrap();
-    assert!(keymap
-        .registration_source()
-        .prepare_manifest(&manifest)
-        .err()
-        .unwrap()
-        .contains("ordinary source parent"));
-    assert!(keymap
-        .registration_source()
-        .prepare_manifest(&Manifest::parse(&valid).unwrap())
-        .is_ok());
+    assert!(
+        keymap
+            .registration_source()
+            .prepare_manifest(&manifest)
+            .err()
+            .unwrap()
+            .contains("ordinary source parent")
+    );
+    assert!(
+        keymap
+            .registration_source()
+            .prepare_manifest(&Manifest::parse(&valid).unwrap())
+            .is_ok()
+    );
 }

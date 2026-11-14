@@ -1,8 +1,8 @@
 use super::*;
+use crate::tui::MessageLog;
 use crate::tui::buffer::Fit;
 use crate::tui::buffer_store::Provisional;
 use crate::tui::window::{FrameId, WindowId};
-use crate::tui::MessageLog;
 
 const WIDTH: usize = 80;
 const HEIGHT: usize = 24;
@@ -110,7 +110,9 @@ fn shared_kill_fixture(files: &Files, same_fallback: bool) -> (Navigation, usize
     (nav, left_line, right_line)
 }
 
-pub(in crate::tui::navigation) fn kill_fixture(name: &str) -> (impl Drop, Navigation, SourceJob) {
+pub(in crate::tui::navigation) fn kill_fixture(
+    name: &str,
+) -> (impl Drop + use<>, Navigation, SourceJob) {
     let files = Files::new(name);
     let (mut nav, _, _) = shared_kill_fixture(&files, false);
     let Visit::Pending(visit) = nav.prepare_window_kill(WIDTH, HEIGHT) else {
@@ -594,10 +596,12 @@ fn a_killed_buffer_leaves_every_window_list_and_its_id_is_not_reused() {
         files.path("c.org"),
     );
     // The right window's own order still holds b from before the split.
-    assert!(nav.attached_windows[&RIGHT]
-        .state
-        .window_buffers
-        .contains(&(b.clone(), None)));
+    assert!(
+        nav.attached_windows[&RIGHT]
+            .state
+            .window_buffers
+            .contains(&(b.clone(), None))
+    );
     let killed = nav.selected_id.unwrap();
     let visit = nav
         .kill_buffer(
@@ -615,10 +619,12 @@ fn a_killed_buffer_leaves_every_window_list_and_its_id_is_not_reused() {
     let reopened = nav.buffer_list([LEFT, RIGHT]);
     assert_eq!(reopened.paths(), [b, a, c]);
     assert!(nav.store.resource_snapshot(killed).is_none());
-    assert!(reopened
-        .entries
-        .iter()
-        .all(|entry| entry.id != Some(killed)));
+    assert!(
+        reopened
+            .entries
+            .iter()
+            .all(|entry| entry.id != Some(killed))
+    );
 }
 
 /// Wait for the session's file existence check, returning whether its
@@ -724,7 +730,7 @@ fn building_the_list_allocates_once_per_entry() {
 
 #[test]
 fn unloaded_buffers_take_their_mode_from_the_session_catalog() {
-    use crate::tui::keymap::registry::{registered_mode_keymap_with, DerivedMode};
+    use crate::tui::keymap::registry::{DerivedMode, registered_mode_keymap_with};
     let files = Files::new("registered");
     let mut nav = files.navigation("a.org");
     let launcher = files.path("x.derived");

@@ -1,7 +1,7 @@
 //! Frame intervals, notices, input, page and wheel ramps, and bursts.
 
 use crate::tui::motion::PointMotion;
-use crate::tui::{frame_wait, half_page, App, Canvas, LinkPulse, PageRamp, ScrollBurst, WheelRamp};
+use crate::tui::{App, Canvas, LinkPulse, PageRamp, ScrollBurst, WheelRamp, frame_wait, half_page};
 use crossterm::event::{KeyModifiers, MouseEvent, MouseEventKind};
 use std::{
     path::Path,

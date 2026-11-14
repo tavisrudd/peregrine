@@ -1,6 +1,6 @@
-use super::{retire, Observation, Ticket};
+use super::{Observation, Ticket, retire};
 use crate::worker::WorkerJob;
-use std::sync::{mpsc, Arc};
+use std::sync::{Arc, mpsc};
 
 fn observed(payload: &Arc<()>) -> (Ticket, mpsc::Receiver<Observation>) {
     let weak = Arc::downgrade(payload);

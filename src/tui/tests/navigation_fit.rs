@@ -5,7 +5,7 @@ use std::path::Path;
 
 #[test]
 fn hidden_views_fit_the_screen_when_they_return() {
-    use crate::tui::{fit_active_view, FileLink, ScreenSize, SourceView};
+    use crate::tui::{FileLink, ScreenSize, SourceView, fit_active_view};
     let screen = ScreenSize {
         width: 100,
         height: 40,
@@ -347,7 +347,9 @@ fn warmed_source_horizontal_and_vertical_event_loop_does_not_allocate() {
     if !private_loop_terminal(
         "PERE_TEST_SOURCE_LOOP_ALLOCATION_CHILD",
         "tui::tests::navigation_fit::warmed_source_horizontal_and_vertical_event_loop_does_not_allocate",
-    ) { return; }
+    ) {
+        return;
+    }
     let path = std::env::temp_dir().join(format!(
         "pere-source-loop-allocation-{}.rs",
         std::process::id()
@@ -470,7 +472,7 @@ fn assert_loop_motion_allocations(
 fn pending_reload_ignores_passive_pointer_and_cancels_intentional_input() {
     use crate::resource::{ResourceData, SnapshotAuthority};
     use crate::tui::{
-        bootstrap, interaction_input::InputEvent, presenter, run_core_loop, ViewCommand,
+        ViewCommand, bootstrap, interaction_input::InputEvent, presenter, run_core_loop,
     };
     use crate::worker::WorkerPermit;
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
@@ -478,8 +480,8 @@ fn pending_reload_ignores_passive_pointer_and_cancels_intentional_input() {
     use std::os::fd::FromRawFd;
     use std::os::unix::net::UnixStream;
     use std::sync::{
-        atomic::{AtomicBool, Ordering},
         Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
     };
     use std::time::Duration;
     const CHILD: &str = "PERE_TEST_PENDING_RELOAD_INPUT_CHILD";
@@ -623,12 +625,14 @@ fn pending_reload_ignores_passive_pointer_and_cancels_intentional_input() {
     let cancels = std::env::var("PERE_TEST_RELOAD_CANCEL").unwrap() == "yes";
     if cancels {
         assert!(gate.cancelled.load(Ordering::Acquire));
-        assert!(initialized
-            .runtime
-            .navigation
-            .app
-            .source
-            .contains("ORIGINAL_SNAPSHOT_USABLE"));
+        assert!(
+            initialized
+                .runtime
+                .navigation
+                .app
+                .source
+                .contains("ORIGINAL_SNAPSHOT_USABLE")
+        );
         let accepted = initialized
             .runtime
             .navigation
@@ -641,12 +645,14 @@ fn pending_reload_ignores_passive_pointer_and_cancels_intentional_input() {
         );
     } else {
         assert!(!gate.cancelled.load(Ordering::Acquire));
-        assert!(initialized
-            .runtime
-            .navigation
-            .app
-            .source
-            .contains("FRESH_CONTENT_INSTALLED"));
+        assert!(
+            initialized
+                .runtime
+                .navigation
+                .app
+                .source
+                .contains("FRESH_CONTENT_INSTALLED")
+        );
         let accepted = initialized
             .runtime
             .navigation

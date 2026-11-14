@@ -10,8 +10,8 @@ pub(crate) fn source_bytes_during<T>(run: impl FnOnce() -> T) -> (T, usize) {
 }
 
 use super::{
-    element_at, entry_shows_text, fold_hides, heading_main_part, id_source_section,
-    is_comment_title, lines, list_items, startup_visibility, Heading, LineKind, ListItem,
+    Heading, LineKind, ListItem, element_at, entry_shows_text, fold_hides, heading_main_part,
+    id_source_section, is_comment_title, lines, list_items, startup_visibility,
 };
 use crate::folds::Fold;
 use crate::mode::Element;
@@ -66,10 +66,12 @@ fn fast_id_lookup_uses_properties_and_rejects_duplicate_ids() {
     );
     assert!(id_source_section(source, "org:missing").unwrap().is_none());
     let duplicate = format!("{source}* Duplicate\n:PROPERTIES:\n:ID: org:wanted\n:END:\n");
-    assert!(id_source_section(&duplicate, "org:wanted")
-        .unwrap_err()
-        .to_string()
-        .contains("more than once"));
+    assert!(
+        id_source_section(&duplicate, "org:wanted")
+            .unwrap_err()
+            .to_string()
+            .contains("more than once")
+    );
 }
 
 #[test]
@@ -439,10 +441,12 @@ fn canonical_items_agree_with_rendered_generic_drawer_structure() {
         facts.drawers[0],
         structure.drawers[0].start..structure.drawers[0].end
     );
-    assert!(structure
-        .drawers
-        .iter()
-        .any(|drawer| drawer.start < inner && inner < drawer.end && drawer.end <= after));
+    assert!(
+        structure
+            .drawers
+            .iter()
+            .any(|drawer| drawer.start < inner && inner < drawer.end && drawer.end <= after)
+    );
     let rendered =
         crate::render::render_view(section, 100, false, &crate::folds::Folds::new(), false);
     let plain = pere_text::strip_ansi(&rendered.text);
@@ -531,21 +535,45 @@ fn prepared_fold_facts_match_scanner_queries_at_every_line_start() {
     ] {
         let mut facts = super::FoldFacts::default();
         let scanned: Vec<_> = super::structure(source).buffered_drawers().collect();
-        let streaming: Vec<_> = super::structure(source).map(|line| (line.offset, line.kind)).collect();
-        assert_eq!(scanned.iter().map(|line| (line.offset, line.kind)).collect::<Vec<_>>(), streaming);
-        for line in &scanned { facts.push(*line); }
+        let streaming: Vec<_> = super::structure(source)
+            .map(|line| (line.offset, line.kind))
+            .collect();
+        assert_eq!(
+            scanned
+                .iter()
+                .map(|line| (line.offset, line.kind))
+                .collect::<Vec<_>>(),
+            streaming
+        );
+        for line in &scanned {
+            facts.push(*line);
+        }
         facts.finish();
         for line in &scanned {
             assert_eq!(facts.element(line.offset), element_at(source, line.offset));
             let prepared = facts.items(line.offset);
             let expected = list_items(source, line.offset);
             let depth = prepared.first().map_or(1, |item| item.depth);
-            let normalized: Vec<_> = prepared.iter().map(|item| ListItem { depth: item.depth - depth + 1, ..*item }).collect();
+            let normalized: Vec<_> = prepared
+                .iter()
+                .map(|item| ListItem {
+                    depth: item.depth - depth + 1,
+                    ..*item
+                })
+                .collect();
             assert_eq!(normalized, expected, "{source:?} at {}", line.offset);
             if matches!(line.kind, LineKind::Heading(_)) {
-                let end = scanned.iter().find(|next| next.offset > line.offset && matches!(next.kind, LineKind::Heading(_))).map_or(source.len(), |next| next.offset);
+                let end = scanned
+                    .iter()
+                    .find(|next| {
+                        next.offset > line.offset && matches!(next.kind, LineKind::Heading(_))
+                    })
+                    .map_or(source.len(), |next| next.offset);
                 for shown in [false, true] {
-                    assert_eq!(facts.body(line.offset, shown), entry_shows_text(&source[line.offset..end], shown));
+                    assert_eq!(
+                        facts.body(line.offset, shown),
+                        entry_shows_text(&source[line.offset..end], shown)
+                    );
                 }
             }
         }

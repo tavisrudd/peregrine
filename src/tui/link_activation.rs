@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::resource::OriginDescriptor;
-use crate::target_selection::{internal_link, lexical_file_selector, InternalLink};
+use crate::target_selection::{InternalLink, internal_link, lexical_file_selector};
 
 /// One link activation, whether selected by point or by the pointer.
 pub(super) struct LinkActivation {
@@ -325,7 +325,7 @@ fn prepare(facts: LinkFacts) -> PreparedLink {
                 pointer,
                 action: PreparedAction::Failure(format!("Link failed: {error}")),
                 other: false,
-            }
+            };
         }
     };
 

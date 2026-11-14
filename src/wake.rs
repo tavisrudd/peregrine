@@ -524,7 +524,7 @@ impl Instructions {
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 mod darwin;
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
-pub(crate) use darwin::{read_power_state, PowerSource, PowerState};
+pub(crate) use darwin::{PowerSource, PowerState, read_power_state};
 
 /// A backend's wait reads the whole doorbell: the tail and the worker word
 /// share its line, so a store to either ends the wait.

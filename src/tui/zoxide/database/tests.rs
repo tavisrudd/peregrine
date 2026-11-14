@@ -396,10 +396,12 @@ fn absolute_source_and_fallback_do_not_require_a_startup_directory() {
     assert_eq!(fs::read_to_string(calls).unwrap(), "call\ncall\n");
     settings.policy_mut().data_dir = Some("relative".into());
     settings.startup_root = None;
-    assert!(settings
-        .load(&permit)
-        .unwrap_err()
-        .contains("relative _ZO_DATA_DIR"));
+    assert!(
+        settings
+            .load(&permit)
+            .unwrap_err()
+            .contains("relative _ZO_DATA_DIR")
+    );
 }
 
 fn environment(pairs: &[(&str, &str)]) -> [Option<OsString>; ENVIRONMENT.len()] {
@@ -513,9 +515,11 @@ fn exclude_globs_preserve_pinned_literal_wildcard_and_class_semantics() {
     assert!(!matches("/class/c"));
     let explicit_empty =
         compile_excludes(Some(std::ffi::OsStr::new("")), Some(Path::new("/home"))).unwrap();
-    assert!(!explicit_empty
-        .iter()
-        .any(|pattern| pattern.matches("/home")));
+    assert!(
+        !explicit_empty
+            .iter()
+            .any(|pattern| pattern.matches("/home"))
+    );
 }
 
 #[cfg(unix)]
@@ -616,20 +620,24 @@ fn invalid_exclusion_settings_fail_both_native_formats() {
     let text_file = fixture.path().join("db.txt");
     fs::write(&text_file, format!("0 1 {}", fixture.path().display())).unwrap();
     let permit = WorkerPermit::for_test();
-    assert!(settings
-        .load(&permit)
-        .unwrap_err()
-        .contains("_ZO_EXCLUDE_DIRS"));
+    assert!(
+        settings
+            .load(&permit)
+            .unwrap_err()
+            .contains("_ZO_EXCLUDE_DIRS")
+    );
     fs::remove_file(&text_file).unwrap();
     fs::write(
         fixture.path().join("db.zo"),
         binary(&[(fixture.path().to_str().unwrap(), 1.0, 0)]),
     )
     .unwrap();
-    assert!(settings
-        .load(&permit)
-        .unwrap_err()
-        .contains("_ZO_EXCLUDE_DIRS"));
+    assert!(
+        settings
+            .load(&permit)
+            .unwrap_err()
+            .contains("_ZO_EXCLUDE_DIRS")
+    );
     assert!(!calls.exists());
     // Unsupported-format authority still belongs to the installed process,
     // even when native exclusion compilation rejected the captured setting.
@@ -722,10 +730,12 @@ fn eligibility_keeps_ranked_limit_and_one_overflow_witness() {
     let ranked = decoded.rank(0, &permit).unwrap();
     let choices = decoded.eligible(&ranked, false, &permit).unwrap();
     assert_eq!(choices.len(), CHOICE_LOOKAHEAD);
-    assert!(choices
-        .iter()
-        .zip(paths.iter().rev())
-        .all(|(actual, expected)| actual.as_os_str() == std::ffi::OsStr::new(expected)));
+    assert!(
+        choices
+            .iter()
+            .zip(paths.iter().rev())
+            .all(|(actual, expected)| actual.as_os_str() == std::ffi::OsStr::new(expected))
+    );
     let exact = decoded
         .eligible(&ranked[..CHOICE_LIMIT], false, &permit)
         .unwrap();

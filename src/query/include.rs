@@ -62,12 +62,14 @@ pub(super) fn present(
             break;
         }
         let label = write_blocks(
-            &[OrgBlock::Paragraph(vec![file_link(
-                &source.path,
-                Some(FileSpot::Line(source_line(source, entry.start))),
-                entry.value("@title"),
-            )
-            .into()])],
+            &[OrgBlock::Paragraph(vec![
+                file_link(
+                    &source.path,
+                    Some(FileSpot::Line(source_line(source, entry.start))),
+                    entry.value("@title"),
+                )
+                .into(),
+            ])],
             128,
         );
         append_generated(
@@ -165,8 +167,16 @@ pub(super) fn present(
             status("No matches"),
         );
     } else if truncated || count < selected.len() {
-        append_generated(&mut out, &mut runs, &mut literals, host, block.range.start,
-            status(&format!("Include truncated: {count} entries, {lines} source lines (20 entries, 2000 lines, 256 KiB maximum)")));
+        append_generated(
+            &mut out,
+            &mut runs,
+            &mut literals,
+            host,
+            block.range.start,
+            status(&format!(
+                "Include truncated: {count} entries, {lines} source lines (20 entries, 2000 lines, 256 KiB maximum)"
+            )),
+        );
     }
     Ok((
         Projection {

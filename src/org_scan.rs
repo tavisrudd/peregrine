@@ -20,7 +20,7 @@
 //!   its interior is drawer text, including list-looking lines.
 
 use crate::folds::{DepthText, Fold, Folds};
-use crate::render::{starts_ascii_ci, strip_prefix_ascii_ci, TodoKeywords};
+use crate::render::{TodoKeywords, starts_ascii_ci, strip_prefix_ascii_ci};
 use std::borrow::Cow;
 
 pub(crate) const BLOCK_BEGIN: &str = "#+begin_";

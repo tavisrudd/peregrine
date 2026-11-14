@@ -15,11 +15,11 @@ mod table;
 
 pub(crate) use backlinks::backlinks;
 use code::CodeBlock;
-pub(crate) use code::{install_worker_panic_hook, is_expected_worker_panic, CodeHighlightCache};
+pub(crate) use code::{CodeHighlightCache, install_worker_panic_hook, is_expected_worker_panic};
 pub(crate) use fused::Unsupported;
 pub(crate) use meta_rows::MetaRows;
-use table::table_layouts;
 pub(crate) use table::KEY_COLUMN_ATTRIBUTE;
+use table::table_layouts;
 
 use crate::document::{LiteralKind, LiteralSpan, LiteralView};
 use crate::folds::{Fold, Folds};
@@ -37,10 +37,10 @@ pub(crate) struct RowAction {
 use crate::mode::{KeywordFaces, MajorMode, RowFace};
 use crate::tui::faces::{self, FaceId};
 use orgize::{
+    ParseConfig, SyntaxKind,
     ast::{Clock, Drawer, Entity, Headline, Keyword, PropertyDrawer},
     config::UseSubSuperscript,
     rowan::ast::AstNode,
-    ParseConfig, SyntaxKind,
 };
 use std::borrow::Cow;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -180,11 +180,7 @@ pub(crate) fn outline_rows<'a>(
                     row.title_cut.map_or(
                         0,
                         |(start, end)| {
-                            if relative >= start {
-                                end - start
-                            } else {
-                                0
-                            }
+                            if relative >= start { end - start } else { 0 }
                         },
                     );
                 result.links.push((

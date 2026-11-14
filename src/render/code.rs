@@ -3,8 +3,8 @@
 //! cache the viewer fills off the UI thread.
 
 use super::{
-    glyph_len, org_link_close, visible_width, CodeBlockSpan, Drawn, FRAME_BG, FRAME_COLOR,
-    ORG_TARGET_COLOR,
+    CodeBlockSpan, Drawn, FRAME_BG, FRAME_COLOR, ORG_TARGET_COLOR, glyph_len, org_link_close,
+    visible_width,
 };
 use crate::tui::faces::{self, SyntaxTheme};
 use std::borrow::Cow;

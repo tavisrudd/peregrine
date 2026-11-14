@@ -162,7 +162,7 @@ impl Capture {
                 _ => self.selected_start.is_none() && self.selected_end.is_none(),
             }
     }
-    pub(in crate::tui) fn positions(&self) -> impl Iterator<Item = Mark> {
+    pub(in crate::tui) fn positions(&self) -> impl Iterator<Item = Mark> + use<> {
         [
             Some(self.returning.point.clone()),
             match self.returning.viewport.clone() {

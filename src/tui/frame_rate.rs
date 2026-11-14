@@ -1,7 +1,7 @@
 //! Frame-owned publication timing. Previews borrow resolved intervals.
 //! `core/set-frame-rate` chooses the frame's policy from a choice list.
-use super::choice_list::{Choice, ChoiceClient, ChoiceEffects, ChoiceList};
 use super::ViewCommand;
+use super::choice_list::{Choice, ChoiceClient, ChoiceEffects, ChoiceList};
 use std::{fmt, time::Duration};
 
 /// Startup policy shared by configuration and every interactive CLI route.

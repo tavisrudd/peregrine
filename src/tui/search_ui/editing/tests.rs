@@ -1,4 +1,4 @@
-use super::{change_next_word_case, edit_query, insert_paste, QueryEdit, WordCase};
+use super::{QueryEdit, WordCase, change_next_word_case, edit_query, insert_paste};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 #[test]

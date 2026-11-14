@@ -146,9 +146,11 @@ fn normalized_excerpt_text_falls_back_without_shifting_match_offsets() {
         None,
         &crate::worker::WorkerPermit::for_test(),
     );
-    assert!(styled
-        .as_ref()
-        .is_none_or(|value| pere_text::strip_ansi(value) == text));
+    assert!(
+        styled
+            .as_ref()
+            .is_none_or(|value| pere_text::strip_ansi(value) == text)
+    );
 }
 
 #[test]
@@ -339,7 +341,14 @@ fn source_context_profile() {
         let elapsed = wall.elapsed();
         let mut hash = std::collections::hash_map::DefaultHasher::new();
         highlighted.rows.hash(&mut hash);
-        println!("context bytes={} lines={total} target={} round={round} parsed={parsed} allocations={allocations} wall_us={} cpu_us={} hash={:x}",source.len(),target+1,elapsed.as_micros(),cpu.as_micros(),hash.finish());
+        println!(
+            "context bytes={} lines={total} target={} round={round} parsed={parsed} allocations={allocations} wall_us={} cpu_us={} hash={:x}",
+            source.len(),
+            target + 1,
+            elapsed.as_micros(),
+            cpu.as_micros(),
+            hash.finish()
+        );
     }
 }
 
@@ -1053,10 +1062,12 @@ fn a_failed_or_skipped_whole_parse_colours_from_window_parses() {
 fn a_mode_without_tree_sitter_colouring_keeps_syntect_approximate_rows() {
     let source = comment_closing_in_chunk();
     let path = Path::new("deep.c");
-    assert!(crate::mode::mode_for(path)
-        .highlight()
-        .tree_sitter()
-        .is_none());
+    assert!(
+        crate::mode::mode_for(path)
+            .highlight()
+            .tree_sitter()
+            .is_none()
+    );
     let assets = Assets::load();
     let mut highlighter = assets
         .highlighter(source.as_bytes(), path, None, None)

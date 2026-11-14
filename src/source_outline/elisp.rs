@@ -55,10 +55,9 @@ fn definition(node: Node<'_>, source: &[u8]) -> Option<(String, String)> {
             "symbol" => Some(candidate),
             _ => {
                 let mut inner = candidate.walk();
-                let found = candidate
+                candidate
                     .named_children(&mut inner)
-                    .find(|child| child.kind() == "symbol");
-                found
+                    .find(|child| child.kind() == "symbol")
             }
         }
     })?;

@@ -1,6 +1,6 @@
 use super::*;
 use crate::event_trace::{Origin, SpanId, SpanKind, Status};
-use crate::org_node::{write_document, Spacing};
+use crate::org_node::{Spacing, write_document};
 
 #[test]
 fn delegation_aggregates_the_executed_command_and_retains_its_trigger() {
@@ -1390,9 +1390,10 @@ fn summary_appearance_preserves_long_unicode_text_without_phone_clipping_or_back
         super::super::faces::STATS_SUMMARY,
         super::super::faces::MODELINE_FILENAME,
     ] {
-        assert!(rows
-            .iter()
-            .any(|row| row.faces.iter().any(|span| span.face == face)));
+        assert!(
+            rows.iter()
+                .any(|row| row.faces.iter().any(|span| span.face == face))
+        );
     }
 }
 

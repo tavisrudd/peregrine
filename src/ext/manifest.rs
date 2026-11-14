@@ -5,8 +5,8 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use pere_ext::wasmtime::component::{types::ComponentItem, ComponentType, Lift};
-use pere_ext::{content_hash, valid_content_hash, Loaded, Request};
+use pere_ext::wasmtime::component::{ComponentType, Lift, types::ComponentItem};
+use pere_ext::{Loaded, Request, content_hash, valid_content_hash};
 use serde::Deserialize;
 
 use super::call::{ErrorKind, GuestError, Policy};

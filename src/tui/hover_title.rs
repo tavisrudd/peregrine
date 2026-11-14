@@ -4,7 +4,7 @@ use super::{
     window::WindowRef,
 };
 use crate::{
-    document::{origins::Snapshot, OutlineDocument, PreparedRevision},
+    document::{OutlineDocument, PreparedRevision, origins::Snapshot},
     resource::{FileStamp, ResourceData},
     worker::{WorkerJob, WorkerPermit},
 };

@@ -3,7 +3,7 @@ use super::faces::{self, FaceId};
 use super::interaction_event_context::{EventContext, FixedIndex};
 use crate::document::Projection;
 use crate::mode::SourceFace;
-use crate::org_node::{write_document, OrgBlock, OrgNode, OrgText, Spacing, StyledLine};
+use crate::org_node::{OrgBlock, OrgNode, OrgText, Spacing, StyledLine, write_document};
 use serde::Serialize;
 use serde_json::json;
 use std::collections::{BTreeMap, HashMap, VecDeque};
@@ -647,29 +647,31 @@ impl Statistics {
         let mut actions = super::interaction_chart_selection::Builder::new(frozen);
         let groups = distribution_groups(&self.recent, commands, permit)?;
         let mut overview = OrgNode::new(None, "Interaction latency");
-        overview.body.push(OrgBlock::Paragraph(vec![format!(
-            "Recent interactions · {} presented / {} records · Snapshot #{} · origin → flush.",
-            groups[0].values.len(),
-            self.recent.len(),
-            self.version
-        )
-        .into()]));
-        overview.body.push(OrgBlock::Paragraph(vec![format!(
-            "Process ID {}",
-            std::process::id()
-        )
-        .into()]));
-        if let Some((current, minimum, maximum)) = self.memory_range(permit)? {
-            overview.body.push(OrgBlock::Paragraph(vec![format!(
-                "{} · latest {} · sample age {} ms at snapshot · min {} · max {}.",
-                super::interaction_collector::MEMORY_LABEL,
-                format_kib(current),
-                self.latest_memory_at
-                    .map_or(0, |at| at.elapsed().as_millis()),
-                format_kib(minimum),
-                format_kib(maximum)
+        overview.body.push(OrgBlock::Paragraph(vec![
+            format!(
+                "Recent interactions · {} presented / {} records · Snapshot #{} · origin → flush.",
+                groups[0].values.len(),
+                self.recent.len(),
+                self.version
             )
-            .into()]));
+            .into(),
+        ]));
+        overview.body.push(OrgBlock::Paragraph(vec![
+            format!("Process ID {}", std::process::id()).into(),
+        ]));
+        if let Some((current, minimum, maximum)) = self.memory_range(permit)? {
+            overview.body.push(OrgBlock::Paragraph(vec![
+                format!(
+                    "{} · latest {} · sample age {} ms at snapshot · min {} · max {}.",
+                    super::interaction_collector::MEMORY_LABEL,
+                    format_kib(current),
+                    self.latest_memory_at
+                        .map_or(0, |at| at.elapsed().as_millis()),
+                    format_kib(minimum),
+                    format_kib(maximum)
+                )
+                .into(),
+            ]));
         } else {
             overview.body.push(OrgBlock::Paragraph(vec![
                 if super::interaction_collector::MEMORY_SOURCE.is_some() {
@@ -750,11 +752,13 @@ impl Statistics {
         }
 
         let mut recent = OrgNode::new(None, "Recent events");
-        recent.body.push(OrgBlock::Paragraph(vec![format!(
-            "Event color · rolling percentile bands · Above 50 ms: {} (clamped).",
-            self.plot_overflow()
-        )
-        .into()]));
+        recent.body.push(OrgBlock::Paragraph(vec![
+            format!(
+                "Event color · rolling percentile bands · Above 50 ms: {} (clamped).",
+                self.plot_overflow()
+            )
+            .into(),
+        ]));
         let plot = TimelinePlot::new(
             &self.recent,
             self.version,
@@ -764,14 +768,14 @@ impl Statistics {
             observer,
         )?;
         permit.check()?;
-        recent
-            .body
-            .push(OrgBlock::Paragraph(vec![if memory_sampling {
+        recent.body.push(OrgBlock::Paragraph(vec![
+            if memory_sampling {
                 "Idle memory sampling is on: about every 500 ms while the collector is idle."
             } else {
                 "Idle memory sampling is off."
             }
-            .into()]));
+            .into(),
+        ]));
         recent.body.push(OrgBlock::StyledLiteral(vec![memory_button(
             memory_sampling,
             &mut actions,
@@ -789,7 +793,7 @@ impl Statistics {
             ));
         } else {
             recent.body.push(OrgBlock::Example(vec![
-                "No recent presented interactions.".to_owned()
+                "No recent presented interactions.".to_owned(),
             ]));
         }
         if !self.idle_memory.is_empty() {
@@ -812,12 +816,9 @@ impl Statistics {
         let mut command_names = OrgNode::new(None, "Command names");
         for (index, group) in groups.iter().filter(|group| group.command).enumerate() {
             permit.check()?;
-            command_names.body.push(OrgBlock::Paragraph(vec![format!(
-                "C{} {}",
-                index + 1,
-                group.name
-            )
-            .into()]));
+            command_names.body.push(OrgBlock::Paragraph(vec![
+                format!("C{} {}", index + 1, group.name).into(),
+            ]));
         }
         caveats.children = vec![counts, origins, command_names];
         overview.children.push(recent);
@@ -1210,7 +1211,17 @@ fn summary_rows(
             " ".repeat(label_width.saturating_sub(unicode_width::UnicodeWidthStr::width(label)))
         )
     };
-    let header=format!("{} {:>count_width$} {:>value_width$} {:>value_width$} {:>value_width$} {:>value_width$} {:>value_width$} {:>value_width$}",padded_label("Group"),"Count","min","p50","p75","p95","p99","max");
+    let header = format!(
+        "{} {:>count_width$} {:>value_width$} {:>value_width$} {:>value_width$} {:>value_width$} {:>value_width$} {:>value_width$}",
+        padded_label("Group"),
+        "Count",
+        "min",
+        "p50",
+        "p75",
+        "p95",
+        "p99",
+        "max"
+    );
     let mut rows = vec![StyledLine {
         actions: Vec::new(),
         faces: vec![SourceFace {

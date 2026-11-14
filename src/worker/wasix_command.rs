@@ -123,9 +123,11 @@ mod tests {
         let arguments: Vec<_> = command.get_args().map(OsStr::to_owned).collect();
         prepare(&mut command).unwrap();
         assert_eq!(command.get_args().collect::<Vec<_>>(), arguments);
-        assert!(command
-            .get_envs()
-            .any(|(name, value)| name == "RIPGREP_CONFIG_PATH" && value.is_none()));
+        assert!(
+            command
+                .get_envs()
+                .any(|(name, value)| name == "RIPGREP_CONFIG_PATH" && value.is_none())
+        );
         let mut listing = Command::new("/bin/rg");
         listing.args(["--files", "--null", "-g", "!**/target/**"]);
         prepare(&mut listing).unwrap();

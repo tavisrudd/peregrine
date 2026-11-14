@@ -2,8 +2,8 @@ use super::*;
 use crate::mode::SourceFace;
 
 use std::sync::{
-    atomic::{AtomicUsize, Ordering},
     Condvar, Mutex,
+    atomic::{AtomicUsize, Ordering},
 };
 
 pub(in crate::tui) struct RenderGate {
@@ -74,78 +74,84 @@ fn retained_render_keeps_captured_theme_across_aba() {
 
     faces::activate(&[]);
     for (source, fallback) in [
-        ("#+title: Distinct\n* TODO Heading\nA *bold* [[file:target.org][linked]] paragraph.\n", false),
-        ("#+title: Distinct\n* TODO Heading\nA *bold* [[file:target.org][linked]] paragraph. $$x$$\n", true),
+        (
+            "#+title: Distinct\n* TODO Heading\nA *bold* [[file:target.org][linked]] paragraph.\n",
+            false,
+        ),
+        (
+            "#+title: Distinct\n* TODO Heading\nA *bold* [[file:target.org][linked]] paragraph. $$x$$\n",
+            true,
+        ),
     ] {
-    let path = Path::new("theme-race.org");
-    let fresh = App::new(source, path, 54, 30);
-    assert_eq!(fresh.view.fallback.is_some(), fallback);
-    let mut app = App::new(source, path, 100, 30);
-    let gate = Arc::new(RenderGate {
-        switch_theme: true,
-        ..RenderGate::new()
-    });
-    app.render_gate = Some(gate.clone());
-    let (done_tx, done_rx) = mpsc::channel();
-    let (restore_tx, restore_rx) = mpsc::channel();
-    let worker = std::thread::spawn(move || {
-        faces::activate(&[]);
-        app.prepare_retained_render(54, 30, &crate::worker::WorkerPermit::for_test())
-            .unwrap();
-        done_tx.send(()).unwrap();
-        restore_rx.recv().unwrap();
-        faces::activate(&[]);
-        app
-    });
-    gate.wait_owner();
-    gate.release();
-    done_rx.recv().unwrap();
-    restore_tx.send(()).unwrap();
-    let mut app = worker.join().unwrap();
-    let retained = app.view.clone();
-    app.record_resize(100, 30);
-    app.reflow(100, 30);
-    app.record_resize(54, 30);
-    assert!(app.adopt_retained_render());
-    assert!(Arc::ptr_eq(&app.view, &retained));
-    let decode = |app: &App| {
-        let mut canvas = crate::tui::canvas::Canvas::new(100, app.view.row_count());
-        for row in 0..app.view.row_count() {
-            canvas.text(row, 0, app.view.row(row), 100);
-        }
-        (0..app.view.row_count())
-            .map(|row| {
-                canvas
-                    .row(row)
-                    .iter()
-                    .map(|cell| {
-                        (
-                            cell.attrs,
-                            canvas.palette.rgb_of(cell.fg),
-                            canvas.palette.rgb_of(cell.bg),
-                        )
-                    })
-                    .collect::<Vec<_>>()
-            })
-            .collect::<Vec<_>>()
-    };
-    let actual = (
-        plain(&app),
-        app.view.source_lines.clone(),
-        app.view.links().to_vec(),
-        decode(&app),
-    );
-    let expected = (
-        plain(&fresh),
-        fresh.view.source_lines.clone(),
-        fresh.view.links().to_vec(),
-        decode(&fresh),
-    );
-    assert!(!expected.2.is_empty());
-    assert_eq!(
-        actual, expected,
-        "retained rows must use the captured A theme"
-    );
+        let path = Path::new("theme-race.org");
+        let fresh = App::new(source, path, 54, 30);
+        assert_eq!(fresh.view.fallback.is_some(), fallback);
+        let mut app = App::new(source, path, 100, 30);
+        let gate = Arc::new(RenderGate {
+            switch_theme: true,
+            ..RenderGate::new()
+        });
+        app.render_gate = Some(gate.clone());
+        let (done_tx, done_rx) = mpsc::channel();
+        let (restore_tx, restore_rx) = mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            faces::activate(&[]);
+            app.prepare_retained_render(54, 30, &crate::worker::WorkerPermit::for_test())
+                .unwrap();
+            done_tx.send(()).unwrap();
+            restore_rx.recv().unwrap();
+            faces::activate(&[]);
+            app
+        });
+        gate.wait_owner();
+        gate.release();
+        done_rx.recv().unwrap();
+        restore_tx.send(()).unwrap();
+        let mut app = worker.join().unwrap();
+        let retained = app.view.clone();
+        app.record_resize(100, 30);
+        app.reflow(100, 30);
+        app.record_resize(54, 30);
+        assert!(app.adopt_retained_render());
+        assert!(Arc::ptr_eq(&app.view, &retained));
+        let decode = |app: &App| {
+            let mut canvas = crate::tui::canvas::Canvas::new(100, app.view.row_count());
+            for row in 0..app.view.row_count() {
+                canvas.text(row, 0, app.view.row(row), 100);
+            }
+            (0..app.view.row_count())
+                .map(|row| {
+                    canvas
+                        .row(row)
+                        .iter()
+                        .map(|cell| {
+                            (
+                                cell.attrs,
+                                canvas.palette.rgb_of(cell.fg),
+                                canvas.palette.rgb_of(cell.bg),
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .collect::<Vec<_>>()
+        };
+        let actual = (
+            plain(&app),
+            app.view.source_lines.clone(),
+            app.view.links().to_vec(),
+            decode(&app),
+        );
+        let expected = (
+            plain(&fresh),
+            fresh.view.source_lines.clone(),
+            fresh.view.links().to_vec(),
+            decode(&fresh),
+        );
+        assert!(!expected.2.is_empty());
+        assert_eq!(
+            actual, expected,
+            "retained rows must use the captured A theme"
+        );
     }
 }
 
@@ -218,7 +224,7 @@ fn fit(app: &mut App, width: usize) -> bool {
 }
 
 fn fit_size(app: &mut App, width: usize, height: usize) -> bool {
-    use crate::tui::{fit_active_view, ScreenSize};
+    use crate::tui::{ScreenSize, fit_active_view};
     let mut stage = None;
     assert!(fit_active_view(
         ScreenSize { width, height },
@@ -370,7 +376,7 @@ fn folds_drawers_theme_and_document_changes_never_reuse_a_stale_render() {
 #[test]
 fn showing_and_hiding_the_tree_adopts_retained_rows_without_a_stage() {
     use crate::tui::window::{self, CompanionView};
-    use crate::tui::{fit_active_view, ScreenSize};
+    use crate::tui::{ScreenSize, fit_active_view};
     let path = Path::new("tree-retained.org");
     let source = retained_source();
     let screen = ScreenSize {
@@ -701,7 +707,7 @@ fn placement(app: &App) -> (usize, Option<usize>, Option<usize>) {
 /// tree hidden through a cache hit or through the worker geometry stage.
 fn hide_after_show(stage: bool, wheel: bool) -> (usize, Option<usize>, Option<usize>) {
     use crate::tui::window;
-    use crate::tui::{fit_active_view, ScreenSize};
+    use crate::tui::{ScreenSize, fit_active_view};
     let source = retained_source();
     let mut app = App::new(&source, Path::new("placement.org"), 160, 40);
     // Paragraphs fill to the window, so rows above point change with width.
@@ -754,7 +760,7 @@ fn retained_adoption_places_point_and_viewport_as_the_geometry_stage_does() {
 #[test]
 fn worker_renders_use_the_buffer_fill_column_and_retained_hits_agree() {
     use crate::tui::window;
-    use crate::tui::{fit_active_view, ScreenSize};
+    use crate::tui::{ScreenSize, fit_active_view};
     let path = Path::new("fill.org");
     let source = retained_source();
     let mut app = App::new(&source, path, 160, 40);

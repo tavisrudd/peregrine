@@ -170,7 +170,10 @@ fn initial_query_errors_have_nonzero_status_but_empty_results_succeed() {
         ("(unknown CARD_ID)", false),
         ("(= CARD_ID \"missing\")", true),
     ] {
-        let input = format!("* Host\n#+BEGIN: pere-query :scope file :entries files :query \"{}\" :format table :columns \"@title\"\n#+END:\n", expression.replace('"', "\\\""));
+        let input = format!(
+            "* Host\n#+BEGIN: pere-query :scope file :entries files :query \"{}\" :format table :columns \"@title\"\n#+END:\n",
+            expression.replace('"', "\\\"")
+        );
         std::fs::write(&path, input).unwrap();
         for flag in ["--print", "--tree"] {
             let sandbox = Sandbox::new();

@@ -27,20 +27,20 @@ mod runtime;
 mod settings;
 
 pub use cache::{
-    content_hash, valid_content_hash, ArtifactCache, Entry, Eviction, Miss, Policy, Verified,
+    ArtifactCache, Entry, Eviction, Miss, Policy, Verified, content_hash, valid_content_hash,
 };
 pub use compile::Compile;
 #[cfg(feature = "cranelift")]
 pub use compile::InProcess;
 #[cfg(feature = "wasmtime")]
-pub use load::{load_bytes, Found, Loaded, Outcome, Prepared, Refusal, Request};
+pub use load::{Found, Loaded, Outcome, Prepared, Refusal, Request, load_bytes};
 #[cfg(feature = "cranelift")]
 pub use pool::{CompilePool, ThreadStart};
 #[cfg(feature = "cranelift")]
 #[doc(hidden)]
 pub use rayon;
 #[cfg(feature = "wasmtime")]
-pub use runtime::{runtime_engine, Allocator, Pool};
+pub use runtime::{Allocator, Pool, runtime_engine};
 pub use settings::{Compiler, Kind, Mode, Settings};
 #[cfg(feature = "wasmtime")]
 pub use wasmtime;

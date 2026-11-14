@@ -284,9 +284,11 @@ fn heading_searches_with_and_without_a_star_ignore_cookies_and_spacing() {
             "{search:?}"
         );
     }
-    assert!(super::super::internal_link(source, path, "[1/3]")
-        .unwrap()
-        .is_none());
+    assert!(
+        super::super::internal_link(source, path, "[1/3]")
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[test]

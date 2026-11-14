@@ -22,9 +22,11 @@ fn parent_lookup_steps_are_linear_in_delimiters_on_both_axes() {
         let nesting = rust_scanning(source.as_bytes(), || steps += 1).unwrap();
         assert_eq!(nesting.blocks.len(), siblings + 1);
         assert_eq!(nesting.blocks[0].parent, None);
-        assert!(nesting.blocks[1..]
-            .iter()
-            .all(|block| block.parent == Some(0)));
+        assert!(
+            nesting.blocks[1..]
+                .iter()
+                .all(|block| block.parent == Some(0))
+        );
         assert!(
             steps <= 2 * (parentheses + siblings + 1),
             "P={parentheses}, B={siblings}, parent steps={steps}"

@@ -196,9 +196,11 @@ fn command_admission_records_the_borrowed_owner_once() {
             })
             .collect();
         assert_eq!(owners.len(), resources);
-        assert!(owners
-            .iter()
-            .all(|actual| *actual == expected.as_os_str().as_encoded_bytes()));
+        assert!(
+            owners
+                .iter()
+                .all(|actual| *actual == expected.as_os_str().as_encoded_bytes())
+        );
     }
     assert!(records.iter().any(|record| matches!(
         record,
@@ -250,12 +252,14 @@ fn stats_refresh_holds_original_inputs_until_adoption_and_allows_interrupt() {
     assert!(input.deferred_command.is_none());
     input.snapshot_refresh_pending = true;
     input.deferred_command = Some(ViewCommand::OtherWindow);
-    assert!(input
-        .input_after_snapshot(InputEvent::synthetic(Event::Key(KeyEvent::new(
-            KeyCode::Char('g'),
-            KeyModifiers::CONTROL
-        ),)))
-        .is_some());
+    assert!(
+        input
+            .input_after_snapshot(InputEvent::synthetic(Event::Key(KeyEvent::new(
+                KeyCode::Char('g'),
+                KeyModifiers::CONTROL
+            ),)))
+            .is_some()
+    );
     assert_eq!(input.deferred_command, Some(ViewCommand::OtherWindow));
 }
 
@@ -363,16 +367,22 @@ fn frame_minibuffer_prioritizes_query_and_cursor_over_echo() {
                     prompt,
                     Some(window::MinibufferNotice::echo("echo")),
                 );
-                assert!(canvas.row(5)[..3]
-                    .iter()
-                    .all(|cell| cell.glyph == u32::from(' ')));
-                assert!(canvas.row(5)[3 + width..]
-                    .iter()
-                    .all(|cell| cell.glyph == u32::from(' ')));
-                assert!(canvas
-                    .row(5)
-                    .iter()
-                    .all(|cell| cell.attrs & pere_render::Face::UNDERLINE == 0));
+                assert!(
+                    canvas.row(5)[..3]
+                        .iter()
+                        .all(|cell| cell.glyph == u32::from(' '))
+                );
+                assert!(
+                    canvas.row(5)[3 + width..]
+                        .iter()
+                        .all(|cell| cell.glyph == u32::from(' '))
+                );
+                assert!(
+                    canvas
+                        .row(5)
+                        .iter()
+                        .all(|cell| cell.attrs & pere_render::Face::UNDERLINE == 0)
+                );
                 if width > 0 {
                     let cursor = canvas.style_of(&faces::MINIBUFFER_CURSOR);
                     assert!(
@@ -1202,8 +1212,8 @@ fn entry_unrelated_turns_skip_both_admissions_and_allocate_nothing() {
 #[test]
 fn entry_metadata_released_during_pacing_publishes_without_another_turn() {
     use std::sync::{
-        atomic::{AtomicBool, Ordering},
         Arc,
+        atomic::{AtomicBool, Ordering},
     };
     let fixture = Fixture::new("entry-paced-metadata");
     for width in [100, 54] {
@@ -1250,14 +1260,16 @@ fn entry_metadata_released_during_pacing_publishes_without_another_turn() {
                 .wait_metadata_for_test();
             // Neither new input nor C894 collection supplies this admission.
             assert!(super::super::poll_entry_after_pacing(&mut runtime));
-            assert!(runtime
-                .navigation
-                .app
-                .entries
-                .as_ref()
-                .unwrap()
-                .modeline_details()
-                .contains("PACED METADATA"));
+            assert!(
+                runtime
+                    .navigation
+                    .app
+                    .entries
+                    .as_ref()
+                    .unwrap()
+                    .modeline_details()
+                    .contains("PACED METADATA")
+            );
             assert_eq!(runtime.frame.optional_dirty & PREVIEW_READY_DIRTY, 0);
             let before = runtime
                 .navigation
@@ -1581,10 +1593,12 @@ fn held_search_command_is_cancelled_when_edit_cancel_or_owner_changes() {
             Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
             false,
         );
-        assert!(!session
-            .frame
-            .input
-            .release_search_command(replacement, true));
+        assert!(
+            !session
+                .frame
+                .input
+                .release_search_command(replacement, true)
+        );
         assert!(session.frame.input.pending_search_command.is_none());
         assert!(!session.frame.input.has_deferred_input());
     }
@@ -1850,12 +1864,14 @@ fn other_link_reuses_generated_origin_and_preserves_its_window() {
     assert!(opened.is_none(), "the shared interpretation lands locally");
     assert_eq!(session.frame.selection.selected(), other);
     assert_eq!(session.navigation.current_path, path);
-    assert!(session
-        .navigation
-        .app
-        .buffer
-        .prepared_document()
-        .shares_prepared(&prepared));
+    assert!(
+        session
+            .navigation
+            .app
+            .buffer
+            .prepared_document()
+            .shares_prepared(&prepared)
+    );
     assert_eq!(
         session.navigation.app.buffer.major_mode().name,
         crate::mode::LOG_MODE.name
@@ -1882,17 +1898,19 @@ fn other_link_refuses_narrow_split_without_changing_origin() {
     let origin = session.frame.selection.selected();
     let before = session.navigation.app.current_mark();
     let prepared = session.navigation.app.buffer.prepared_document().clone();
-    assert!(crate::tui::activate_document_link_other(
-        &mut session,
-        &prepared,
-        crate::tui::LinkActivation {
-            link: "line:3".to_owned(),
-            prepared_offset: Some(0),
-            external: false,
-            pointer: None,
-        },
-    )
-    .is_none());
+    assert!(
+        crate::tui::activate_document_link_other(
+            &mut session,
+            &prepared,
+            crate::tui::LinkActivation {
+                link: "line:3".to_owned(),
+                prepared_offset: Some(0),
+                external: false,
+                pointer: None,
+            },
+        )
+        .is_none()
+    );
     assert_eq!(session.frame.selection.windows().len(), 1);
     assert_eq!(session.frame.selection.selected(), origin);
     assert_eq!(session.navigation.app.current_mark(), before);
@@ -1934,10 +1952,12 @@ fn other_link_peer_reuse_requires_exact_prepared_origin() {
         ))),
         navigation::Leave::BACK,
     ));
-    assert!(session
-        .navigation
-        .reuse_parked_document(session.reference(origin), &(path.clone(), None), &different,)
-        .is_none());
+    assert!(
+        session
+            .navigation
+            .reuse_parked_document(session.reference(origin), &(path.clone(), None), &different,)
+            .is_none()
+    );
     let borrowed = session
         .navigation
         .reuse_parked_document(session.reference(origin), &(path, None), &origin_document)
@@ -1945,11 +1965,13 @@ fn other_link_peer_reuse_requires_exact_prepared_origin() {
     let navigation::Buffer::Document(document) = borrowed.payload() else {
         panic!("origin was a document");
     };
-    assert!(document
-        .app
-        .buffer
-        .prepared_document()
-        .shares_prepared(&origin_document));
+    assert!(
+        document
+            .app
+            .buffer
+            .prepared_document()
+            .shares_prepared(&origin_document)
+    );
 }
 
 #[test]
@@ -2125,13 +2147,15 @@ fn zoxide_cancel_and_jump_keep_standalone_window_policy_and_collection() {
         assert_eq!(collection.owner(), owner);
         assert_eq!(collection.members().len(), 1);
         assert_eq!(collection.members()[0].target, candidate.target);
-        assert!(!runtime
-            .navigation
-            .primary
-            .pick_invocation
-            .as_ref()
-            .unwrap()
-            .pending());
+        assert!(
+            !runtime
+                .navigation
+                .primary
+                .pick_invocation
+                .as_ref()
+                .unwrap()
+                .pending()
+        );
     }
     assert!(pick_invocation::request(&mut runtime.navigation, true).is_none());
     let due = Instant::now() + Duration::from_secs(10);
@@ -3034,8 +3058,11 @@ fn staged_edge_arrows_replay_the_original_event_and_batch_followers() {
                 assert!(waited.navigation.stage_wait.is_none());
                 dispatch_and_drain(&mut waited, command, original);
                 assert!(waited.frame.input.typeahead.is_empty());
-                assert_eq!(cursor_state(&waited), expected,
-                    "staged and ordered edge motion differ: width={width}, forward={forward}, kind={kind:?}");
+                assert_eq!(
+                    cursor_state(&waited),
+                    expected,
+                    "staged and ordered edge motion differ: width={width}, forward={forward}, kind={kind:?}"
+                );
             }
         }
     }
@@ -3514,13 +3541,15 @@ fn split_select_and_delete_keep_each_window_buffer_and_point() {
         assert_eq!(session.navigation.current_path, fixture.path("a.org"));
         assert_eq!(session.frame.display.requested.width, 101);
         assert!(!session.frame.selection.windows().contains(second));
-        assert!(session
-            .navigation
-            .parked_view_mut(window::WindowRef {
-                frame: FrameId(0),
-                window: second,
-            })
-            .is_none());
+        assert!(
+            session
+                .navigation
+                .parked_view_mut(window::WindowRef {
+                    frame: FrameId(0),
+                    window: second,
+                })
+                .is_none()
+        );
         assert!(
             !session.select_window(second),
             "a stale handle selects nothing"
@@ -3531,10 +3560,12 @@ fn split_select_and_delete_keep_each_window_buffer_and_point() {
             "Attempt to delete minibuffer or sole ordinary window"
         );
         // The deleted window's buffer stays loaded for a later visit.
-        assert!(session
-            .navigation
-            .buffers
-            .contains(&(fixture.path("b.org"), None)));
+        assert!(
+            session
+                .navigation
+                .buffers
+                .contains(&(fixture.path("b.org"), None))
+        );
     }
 }
 
@@ -3607,9 +3638,11 @@ fn a_refreshed_generated_buffer_keeps_its_window_identity() {
         session.navigation.finish_generated_for_test(width, height);
         assert_eq!(session.navigation.app.window_id, second);
         session.messages.push("second".to_owned());
-        assert!(session
-            .navigation
-            .refresh_generated(&crate::mode::SessionData::with_log(&session.messages)));
+        assert!(
+            session
+                .navigation
+                .refresh_generated(&crate::mode::SessionData::with_log(&session.messages))
+        );
         session.navigation.finish_generated_for_test(width, height);
         assert_eq!(
             session.navigation.app.window_id, second,
@@ -4786,9 +4819,11 @@ fn a_drag_shows_waiting_windows_as_ghosts_until_their_rows_land() {
     // columns its old rows never reached, in the same faces.
     let landed = bodies(&session);
     let old_width = before[0][0].len();
-    assert!(landed[0]
-        .iter()
-        .any(|row| row[old_width..].iter().any(|cell| cell.0 != ' ')));
+    assert!(
+        landed[0]
+            .iter()
+            .any(|row| row[old_width..].iter().any(|cell| cell.0 != ' '))
+    );
     assert_eq!(landed[0][0][0].1, before[0][0][0].1, "the same faces");
     assert!(present(&mut session) >= body_rows);
 }
@@ -5222,12 +5257,14 @@ fn queued_observed_keys_keep_individual_permits_while_cursor_waits() {
     ));
     while let Some(mut event) = runtime.frame.input.typeahead.pop_front() {
         runtime.frame.input.admit_input(&mut event);
-        assert!(runtime
-            .frame
-            .input
-            .current_cursor_publication
-            .take()
-            .is_some());
+        assert!(
+            runtime
+                .frame
+                .input
+                .current_cursor_publication
+                .take()
+                .is_some()
+        );
     }
     let mut replay =
         InputEvent::synthetic(Event::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)));
@@ -5436,12 +5473,14 @@ fn viewport_edge_cursor_continuation_is_composed_before_one_terminal_update() {
                 runtime.frame.display.presenter.presented_serial(),
                 previous_serial.map(|serial| serial + 1)
             );
-            assert!(runtime
-                .frame
-                .display
-                .canvas
-                .positions
-                .current(&runtime.navigation.position_witness(draft.layout).unwrap()));
+            assert!(
+                runtime
+                    .frame
+                    .display
+                    .canvas
+                    .positions
+                    .current(&runtime.navigation.position_witness(draft.layout).unwrap())
+            );
             let point = cursor_hit(&runtime);
             super::super::cursor_dispatch::run(&mut runtime, ViewCommand::LineDown, None);
             assert_eq!(
@@ -5771,11 +5810,13 @@ fn parked_rust_preview_hold_advances_before_frame_draw() {
         std::thread::sleep(Duration::from_millis(1));
     }
     let entries = session.navigation.parked_entry_window(reference).unwrap().2;
-    assert!(entries
-        .selected_target()
-        .unwrap()
-        .0
-        .ends_with("preview-file.rs"));
+    assert!(
+        entries
+            .selected_target()
+            .unwrap()
+            .0
+            .ends_with("preview-file.rs")
+    );
     assert!(entries.preview_top_for_test() > before);
     assert_eq!(session.frame.selection.selected(), origin);
     session.draw_other_windows(layout).unwrap();
@@ -5879,15 +5920,17 @@ fn wheel_moves_a_parked_directory_without_focus_or_carrier_scroll() {
         OtherWindowInput::Consumed
     ));
     let reference = session.reference(directory_window);
-    assert!(session
-        .navigation
-        .parked_entry_window(reference)
-        .unwrap()
-        .2
-        .selected_target()
-        .unwrap()
-        .0
-        .ends_with("b.org"));
+    assert!(
+        session
+            .navigation
+            .parked_entry_window(reference)
+            .unwrap()
+            .2
+            .selected_target()
+            .unwrap()
+            .0
+            .ends_with("b.org")
+    );
     assert_eq!(session.frame.selection.selected(), origin);
     assert_eq!(session.navigation.app.top, 0);
     let carrier_top = |session: &mut SessionRuntime| {
@@ -5942,15 +5985,17 @@ fn wheel_moves_a_parked_directory_without_focus_or_carrier_scroll() {
         row: preview.y.saturating_add(1) as u16,
         ..wheel
     });
-    assert!(session
-        .navigation
-        .parked_entry_window(reference)
-        .unwrap()
-        .2
-        .selected_target()
-        .unwrap()
-        .0
-        .ends_with("b.org"));
+    assert!(
+        session
+            .navigation
+            .parked_entry_window(reference)
+            .unwrap()
+            .2
+            .selected_target()
+            .unwrap()
+            .0
+            .ends_with("b.org")
+    );
     assert!(preview_top(&mut session) > before_preview_top);
     assert_eq!(session.frame.selection.selected(), origin);
     assert_eq!(carrier_top(&mut session), 0);
@@ -5961,15 +6006,17 @@ fn wheel_moves_a_parked_directory_without_focus_or_carrier_scroll() {
     for _ in 0..3 {
         session.other_window_input(up);
     }
-    assert!(session
-        .navigation
-        .parked_entry_window(reference)
-        .unwrap()
-        .2
-        .selected_target()
-        .unwrap()
-        .0
-        .ends_with("a.org"));
+    assert!(
+        session
+            .navigation
+            .parked_entry_window(reference)
+            .unwrap()
+            .2
+            .selected_target()
+            .unwrap()
+            .0
+            .ends_with("a.org")
+    );
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..100 {
             session.stage_other_entry_rows();
@@ -5979,15 +6026,17 @@ fn wheel_moves_a_parked_directory_without_focus_or_carrier_scroll() {
     assert_eq!(allocations, 0);
     session.frame.display.presenter.invalidate();
     session.other_window_input(wheel);
-    assert!(session
-        .navigation
-        .parked_entry_window(reference)
-        .unwrap()
-        .2
-        .selected_target()
-        .unwrap()
-        .0
-        .ends_with("a.org"));
+    assert!(
+        session
+            .navigation
+            .parked_entry_window(reference)
+            .unwrap()
+            .2
+            .selected_target()
+            .unwrap()
+            .0
+            .ends_with("a.org")
+    );
     assert_eq!(session.frame.selection.selected(), origin);
 }
 
@@ -6161,12 +6210,14 @@ fn inactive_control_link_press_selects_before_replay() {
     };
     let parked = session.frame.display.others[0];
     let routed = parked.route_mouse(press).unwrap();
-    assert!(session
-        .navigation
-        .parked_view(session.reference(selected))
-        .unwrap()
-        .presented_link(routed.event, parked, routed.target)
-        .is_some());
+    assert!(
+        session
+            .navigation
+            .parked_view(session.reference(selected))
+            .unwrap()
+            .presented_link(routed.event, parked, routed.target)
+            .is_some()
+    );
     assert!(matches!(
         session.other_window_input(press),
         OtherWindowInput::Selected
@@ -6600,10 +6651,12 @@ fn motion_over_an_unchanged_hovered_link_does_not_allocate() {
         .app
         .frame_layout()
         .body_input(window::MouseTarget::Window(selected));
-    assert!(session
-        .navigation
-        .app
-        .update_hover_in(moved(left, row), body));
+    assert!(
+        session
+            .navigation
+            .app
+            .update_hover_in(moved(left, row), body)
+    );
     let along_selected = |session: &mut SessionRuntime| {
         for column in [left, left + 1, left + 2] {
             std::hint::black_box(
@@ -6818,10 +6871,12 @@ fn link_hover_follows_the_pointer_into_any_window_and_ends_on_focus_change() {
         .app
         .frame_layout()
         .body_input(window::MouseTarget::Window(selected));
-    assert!(session
-        .navigation
-        .app
-        .update_hover_in(moved(left, row), body));
+    assert!(
+        session
+            .navigation
+            .app
+            .update_hover_in(moved(left, row), body)
+    );
     // Onto the other window's link: the selected window's hover ends and
     // the other window's link is highlighted and echoed.
     session.frame.display.redraw.clear();
@@ -6899,9 +6954,11 @@ fn motion_into_inactive_passive_preview_clears_links_even_under_menu() {
     };
     session.frame.display.others[0].link_preview = Some(preview);
     let motion = moved(preview.x, preview.y + 2);
-    assert!(session.frame.display.others[0]
-        .route_mouse(motion)
-        .is_none());
+    assert!(
+        session.frame.display.others[0]
+            .route_mouse(motion)
+            .is_none()
+    );
     for menu in [false, true] {
         session.frame.input.overlay = Overlay::None;
         session.other_window_input(moved(right, row));
@@ -7411,12 +7468,14 @@ fn lower_source_subtree_keeps_side_by_side_bodies_inside_their_leaves() {
         assert!(other.rects.body.y >= other.rects.total.y);
         assert_eq!(other.rects.body.y, layout.rects.body.y);
         assert_eq!(other.rects.modeline.y, layout.rects.modeline.y);
-        assert!(runtime
-            .frame
-            .display
-            .canvas
-            .row_text(other.rects.body.y)
-            .contains("theme_probe"));
+        assert!(
+            runtime
+                .frame
+                .display
+                .canvas
+                .row_text(other.rects.body.y)
+                .contains("theme_probe")
+        );
     }
 }
 
@@ -7620,12 +7679,14 @@ fn warm_two_window_composition_does_not_allocate() {
     assert!(!other.active);
     assert_eq!(other.rects.total.x, 51);
     assert_eq!(other.rects.modeline.y, layout.rects.modeline.y);
-    assert!(session
-        .frame
-        .display
-        .canvas
-        .row_text(layout.rects.body.y)
-        .contains('│'));
+    assert!(
+        session
+            .frame
+            .display
+            .canvas
+            .row_text(layout.rects.body.y)
+            .contains('│')
+    );
     let (_, allocations) = crate::alloc_count::count_allocations(|| draw(&mut session));
     assert_eq!(allocations, 0);
 }
@@ -8168,20 +8229,24 @@ fn inactive_filename_open_keeps_the_previous_selected_window_attached() {
         OtherWindowInput::Selected
     ));
     assert_eq!(session.frame.selection.selected(), left);
-    assert!(session
-        .navigation
-        .parked_runtime(session.reference(right))
-        .is_some());
+    assert!(
+        session
+            .navigation
+            .parked_runtime(session.reference(right))
+            .is_some()
+    );
 
     // The focus transition presents before the accepted press is replayed.
     refit(&mut session);
     draw_frame(&mut session, 101);
-    assert!(session
-        .frame
-        .display
-        .others
-        .iter()
-        .any(|other| other.window == right));
+    assert!(
+        session
+            .frame
+            .display
+            .others
+            .iter()
+            .any(|other| other.window == right)
+    );
     assert!(matches!(
         session.frame.input.replay_after_present.take(),
         Some(ReplayAfterPresent::Press(Event::Mouse(replayed))) if replayed == press
@@ -8207,18 +8272,22 @@ fn inactive_filename_open_keeps_the_previous_selected_window_attached() {
         std::thread::sleep(Duration::from_millis(1));
     }
     assert!(session.navigation.app.entries.is_some());
-    assert!(session
-        .navigation
-        .parked_runtime(session.reference(right))
-        .is_some());
+    assert!(
+        session
+            .navigation
+            .parked_runtime(session.reference(right))
+            .is_some()
+    );
     refit(&mut session);
     draw_frame(&mut session, 101);
-    assert!(session
-        .frame
-        .display
-        .others
-        .iter()
-        .any(|other| other.window == right));
+    assert!(
+        session
+            .frame
+            .display
+            .others
+            .iter()
+            .any(|other| other.window == right)
+    );
     assert!(session.select_window(right));
     assert_eq!(session.navigation.current_path, fixture.path("a.org"));
 }
@@ -8288,8 +8357,10 @@ fn only_the_unselected_window_body_and_tree_take_the_dim_background() {
             assert_eq!(tree_line > 0, tree, "the other tree's selected row");
             // The selected window's tree keeps the active face.
             if let Some(body) = layout.companion.map(|tree| tree.body) {
-                assert!((body.y..body.y + body.height)
-                    .any(|y| { cell_background(canvas, y, body.x) == faces::SELECTED_LINE.bg }));
+                assert!(
+                    (body.y..body.y + body.height)
+                        .any(|y| { cell_background(canvas, y, body.x) == faces::SELECTED_LINE.bg })
+                );
             }
             // Its header (absent at the top of the file) and modeline keep
             // their bands.
@@ -8454,11 +8525,13 @@ fn frames_keep_prefix_echo_and_presented_geometry_independent() {
     );
     assert_eq!(phone.display.presented.rects.total.width, 54);
     assert_eq!(phone.echo.line, "phone message");
-    assert!(phone
-        .display
-        .canvas
-        .row_text(phone.display.presented.echo.y)
-        .starts_with("phone message"));
+    assert!(
+        phone
+            .display
+            .canvas
+            .row_text(phone.display.presented.echo.y)
+            .starts_with("phone message")
+    );
     assert!(
         desktop
             .display
@@ -8677,7 +8750,7 @@ fn pick_exit_waits_for_the_history_write_and_keeps_its_outcome() {
 #[test]
 fn a_survey_failure_after_the_quit_poll_keeps_a_shutdown_open() {
     use crate::resource::ResourceData;
-    use crate::tui::survey::tests::{block_first, THREE};
+    use crate::tui::survey::tests::{THREE, block_first};
     let fixture = Fixture::new("survey-late-failure");
     let path = fixture.path("survey.org");
     fs::write(&path, THREE).unwrap();
@@ -8723,7 +8796,7 @@ fn a_survey_failure_after_the_quit_poll_keeps_a_shutdown_open() {
 #[test]
 fn survey_quit_deadline_outranks_a_shutdown_waiting_for_the_survey() {
     use crate::resource::ResourceData;
-    use crate::tui::survey::tests::{block_first, THREE};
+    use crate::tui::survey::tests::{THREE, block_first};
     let fixture = Fixture::new("survey-deadline");
     let path = fixture.path("survey.org");
     fs::write(&path, THREE).unwrap();

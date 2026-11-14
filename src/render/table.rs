@@ -2,8 +2,8 @@
 //! and row painting.
 
 use super::{
-    block_at, continues_glyph, excluded_overlaps, inline_text, take_cell_drawn, untab,
-    visible_width, Decorations, Drawn, Markup, OrgStructure, StableHashMap,
+    Decorations, Drawn, Markup, OrgStructure, StableHashMap, block_at, continues_glyph,
+    excluded_overlaps, inline_text, take_cell_drawn, untab, visible_width,
 };
 use crate::tui::faces;
 use unicode_width::UnicodeWidthChar;

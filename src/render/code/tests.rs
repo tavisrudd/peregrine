@@ -319,9 +319,10 @@ fn framed_block_rows_classify_labels_tabs_unescape_and_highlight() {
                 let header =
                     block.border_mapped::<true>(true, color, Some((opener, 7)), &mut runs, None);
                 assert!(Conversion::validates(&header, &runs, opener, 7));
-                assert!(runs
-                    .iter()
-                    .any(|run| run.kind == Kind::Copied && run.source.start == 19));
+                assert!(
+                    runs.iter()
+                        .any(|run| run.kind == Kind::Copied && run.source.start == 19)
+                );
                 for omitted in 0..runs.len() {
                     let mut incomplete = runs.clone();
                     incomplete.remove(omitted);
@@ -335,11 +336,12 @@ fn framed_block_rows_classify_labels_tabs_unescape_and_highlight() {
                         Conversion::validates(&text, &runs, source, 7),
                         "width={width}, color={color}, highlight={highlight}, source={source:?}"
                     );
-                    assert!(runs
-                        .iter()
-                        .filter(|run| run.kind == Kind::Copied)
-                        .all(|run| text.get(run.rendered.clone())
-                            == source.get(run.source.start - 7..run.source.end - 7)));
+                    assert!(
+                        runs.iter()
+                            .filter(|run| run.kind == Kind::Copied)
+                            .all(|run| text.get(run.rendered.clone())
+                                == source.get(run.source.start - 7..run.source.end - 7))
+                    );
                     if !source.is_empty() {
                         assert!(
                             runs.iter().all(|run| {
@@ -362,10 +364,11 @@ fn framed_empty_content_proof_is_ordered_at_its_painted_boundary() {
         let mut runs = Vec::new();
         let rows = block.content_mapped::<true>("", color, None, (23, &mut runs), None);
         let row = &rows[0];
-        assert!(runs
-            .windows(2)
-            .all(|pair| pair[0].rendered.start <= pair[1].rendered.start
-                && pair[0].rendered.end <= pair[1].rendered.end));
+        assert!(
+            runs.windows(2)
+                .all(|pair| pair[0].rendered.start <= pair[1].rendered.start
+                    && pair[0].rendered.end <= pair[1].rendered.end)
+        );
         let blank = runs
             .iter()
             .find(|run| run.kind == Kind::Copied && run.rendered.is_empty())
@@ -561,7 +564,7 @@ fn rejected_block_row_cannot_republish_its_placements() {
 #[test]
 fn truncated_header_requires_complete_label_authority() {
     use crate::render::conversion::{Facts, Joined, Layout, Policy};
-    use crate::render::tests::{assert_glyph_header, HEADER_GLYPHS};
+    use crate::render::tests::{HEADER_GLYPHS, assert_glyph_header};
     let mut cases: Vec<_> = HEADER_GLYPHS
         .into_iter()
         .map(|glyph| {
@@ -881,10 +884,11 @@ fn bounded_block_content_matches_full_row_prefix() {
                     .collect::<Vec<_>>(),
             );
             let text = actual.concat();
-            assert!(runs
-                .iter()
-                .filter(|run| run.kind == super::super::provenance::Kind::Copied)
-                .all(|run| text.get(run.rendered.clone()) == source.get(run.source.clone())));
+            assert!(
+                runs.iter()
+                    .filter(|run| run.kind == super::super::provenance::Kind::Copied)
+                    .all(|run| text.get(run.rendered.clone()) == source.get(run.source.clone()))
+            );
         }
     }
 }

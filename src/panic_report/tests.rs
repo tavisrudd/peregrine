@@ -1,7 +1,7 @@
 use super::*;
 use std::sync::{
-    atomic::{AtomicUsize, Ordering},
     Arc,
+    atomic::{AtomicUsize, Ordering},
 };
 
 /// The panic hook is process-global; serialize every test that swaps it.
@@ -117,9 +117,11 @@ fn background_panics_are_queued_not_printed() {
         notices[0].contains(&format!("{}:{line}:", file!())),
         "{notices:?}"
     );
-    assert!(!second
-        .iter()
-        .any(|notice| notice.contains("'pere-test-stage'")));
+    assert!(
+        !second
+            .iter()
+            .any(|notice| notice.contains("'pere-test-stage'"))
+    );
     let background: Vec<_> = captured
         .background
         .iter()
@@ -143,9 +145,11 @@ fn panic_notice_created_before_input_rings_the_session_directly() {
         assert!(worker.join().is_err());
         // A fallback SIGWINCH can only set TERMINAL_CAUSE, never this bit.
         assert_ne!(wake.notifier.worker_bits() & crate::wake::PANIC_NOTICES, 0);
-        assert!(take_background_notices()
-            .iter()
-            .any(|notice| notice.contains("direct panic notice")));
+        assert!(
+            take_background_notices()
+                .iter()
+                .any(|notice| notice.contains("direct panic notice"))
+        );
     });
     assert!(captured.outcome.is_ok());
 }
@@ -188,10 +192,12 @@ fn expected_highlight_worker_panics_are_ignored() {
         assert!(worker.join().is_err());
     });
     assert!(captured.outcome.is_ok());
-    assert!(!captured
-        .background
-        .iter()
-        .any(|report| report.thread.as_deref() == Some("pere-highlight-test")));
+    assert!(
+        !captured
+            .background
+            .iter()
+            .any(|report| report.thread.as_deref() == Some("pere-highlight-test"))
+    );
 }
 
 #[test]

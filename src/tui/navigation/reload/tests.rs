@@ -83,8 +83,10 @@ fn card_mode_and_title_follow_guarded_metadata_replacement() {
         assert_eq!(metadata.and_then(|card| card.state), expected);
         assert_eq!(metadata.is_some(), replacement.contains(":CARD_ID:"));
         let prefix = expected.map_or(String::new(), |state| format!("{state} "));
-        assert!(pere_text::strip_ansi(&nav.app.rows()[0])
-            .starts_with(&format!("Title: {prefix}Reload review")));
+        assert!(
+            pere_text::strip_ansi(&nav.app.rows()[0])
+                .starts_with(&format!("Title: {prefix}Reload review"))
+        );
         assert!(!nav.app.rows()[0].contains("STARTED"));
     }
 }
@@ -277,14 +279,15 @@ fn source_reload_resize_keeps_peer_bundle_and_admits_latest_geometry() {
         .unwrap();
     assert!(nav.finish_reload(*reload.reload.unwrap(), resized));
     assert_eq!(nav.source_view.as_ref().unwrap().panel_geometry().0, 54);
-    assert!(nav
-        .source_view
-        .as_ref()
-        .unwrap()
-        .resource()
-        .text()
-        .unwrap()
-        .contains("inserted"));
+    assert!(
+        nav.source_view
+            .as_ref()
+            .unwrap()
+            .resource()
+            .text()
+            .unwrap()
+            .contains("inserted")
+    );
     let peer = nav.attached_window_mut(reference).unwrap();
     let Buffer::Source(view) = &peer.view else {
         panic!("source peer");
@@ -321,17 +324,19 @@ fn reload_capture_reflows_overlapping_local_and_canonical_fold_edits() {
     // The primary's local edit agrees with the peer, but its previous
     // rendered projection still contains Beta's body.
     nav.app.folded.set(beta, Some(crate::folds::Fold::Subtree));
-    assert!(nav
-        .app
-        .view
-        .plain_rows()
-        .any(|row| row.contains("beta body")));
+    assert!(
+        nav.app
+            .view
+            .plain_rows()
+            .any(|row| row.contains("beta body"))
+    );
     let reload = pending(&mut nav);
-    assert!(!nav
-        .app
-        .view
-        .plain_rows()
-        .any(|row| row.contains("beta body")));
+    assert!(
+        !nav.app
+            .view
+            .plain_rows()
+            .any(|row| row.contains("beta body"))
+    );
     drop(reload);
 }
 
@@ -660,12 +665,13 @@ fn control_l_with_a_stale_notice_reloads_once_then_recenters() {
     // A press mid-cycle: the next run still starts at the centre.
     let centre = press_row(&mut nav);
     fs::write(&file.path, format!("* Inserted\nnew\n{original}")).unwrap();
-    assert!(nav
-        .app
-        .buffer
-        .prepared_document()
-        .resource()
-        .observe_disk(&crate::resource::DiskState::Missing));
+    assert!(
+        nav.app
+            .buffer
+            .prepared_document()
+            .resource()
+            .observe_disk(&crate::resource::DiskState::Missing)
+    );
     let before = drawn_row(&nav);
     let Some(Visit::Pending(reload)) = nav.recenter_or_reload(100, 30) else {
         panic!("a stale buffer reloads")
@@ -1107,11 +1113,12 @@ fn provider_search_transfer_cancel_preserves_return_and_peer_fold_edits() {
         assert!(finish(&mut nav, pending));
         let search = nav.app.search().unwrap();
         assert_eq!((search.input_cursor, search.direction), (3, direction));
-        assert!(nav
-            .app
-            .view
-            .plain_row(search.matches[search.selected])
-            .contains("needle"));
+        assert!(
+            nav.app
+                .view
+                .plain_row(search.matches[search.selected])
+                .contains("needle")
+        );
         nav.app.cancel_search();
         crate::tui::tests::support::settle_document_search(&mut nav.app);
         crate::tui::tests::support::settle_document_search(&mut nav.app);
@@ -1168,11 +1175,12 @@ fn provider_search_deleted_selection_uses_direction_fallback() {
     let pending = provider_pending(&mut nav);
     assert!(finish(&mut nav, pending));
     let search = nav.app.search().unwrap();
-    assert!(nav
-        .app
-        .view
-        .plain_row(search.occurrences.selected().unwrap().row)
-        .contains("first"));
+    assert!(
+        nav.app
+            .view
+            .plain_row(search.occurrences.selected().unwrap().row)
+            .contains("first")
+    );
     nav.app.cancel_search();
     crate::tui::tests::support::settle_document_search(&mut nav.app);
     assert_eq!(nav.app.current_mark().unwrap().source_line, 2);
@@ -1491,8 +1499,8 @@ fn one_shot_content_retries_changed_peer_and_reports_error_once() {
 #[test]
 fn forced_update_rejects_preview_without_consuming_retained_owner_content() {
     use crate::mode::runtime::RequestUpdate;
-    use crate::tui::window::{FrameId, WindowId, WindowRef};
     use crate::tui::FilePicker;
+    use crate::tui::window::{FrameId, WindowId, WindowRef};
     let file = File::new("provider-preview-ready.org", "* Alpha\nbody\n");
     let (mut nav, fixture) = provider_nav(&file);
     nav.attach_window(
@@ -1520,14 +1528,16 @@ fn forced_update_rejects_preview_without_consuming_retained_owner_content() {
     let displayed = nav.displayed_identity.as_ref().unwrap().runtime().unwrap();
     assert_ne!(nav.selected_id, Some(displayed.buffer));
     assert_eq!(nav.request_mode_update(), RequestUpdate::Inactive);
-    assert!(pending
-        .reload
-        .as_ref()
-        .unwrap()
-        .update
-        .as_ref()
-        .unwrap()
-        .applicable(&owner));
+    assert!(
+        pending
+            .reload
+            .as_ref()
+            .unwrap()
+            .update
+            .as_ref()
+            .unwrap()
+            .applicable(&owner)
+    );
     assert!(!nav.finish_reload(*pending.reload.unwrap(), prepared));
     let screen = crate::tui::ScreenSize {
         width: 100,
@@ -1607,13 +1617,14 @@ fn provider_late_effects_and_changed_peer_state_cannot_replace_current_content()
     fixture.send(older, Ok(effect(&nav, "* Obsolete\nold body\n")));
     assert!(nav.poll_mode_update(100, 30).is_none());
     assert!(nav.app.source.starts_with("* Latest"));
-    assert!(nav
-        .app
-        .echo_message
-        .as_ref()
-        .unwrap()
-        .to_string()
-        .starts_with("Background mode update succeeded for buffer provider-stale.org"));
+    assert!(
+        nav.app
+            .echo_message
+            .as_ref()
+            .unwrap()
+            .to_string()
+            .starts_with("Background mode update succeeded for buffer provider-stale.org")
+    );
     let ticket = fixture.generation();
     fixture.send(ticket, Ok(effect(&nav, "* Next\nnext body\n")));
     let pending = provider_pending(&mut nav);
@@ -1795,10 +1806,12 @@ fn independent_buffers_share_prepared_facts_but_have_distinct_feature_authoritie
         second_provider.input.get().unwrap(),
         prepared.document.resource()
     ));
-    assert!(first
-        .buffer
-        .prepared_document()
-        .shares_prepared(second.buffer.prepared_document()));
+    assert!(
+        first
+            .buffer
+            .prepared_document()
+            .shares_prepared(second.buffer.prepared_document())
+    );
     assert!(!first.buffer.runtime().same(second.buffer.runtime()));
     let created = crate::mode::runtime::test_provider::created(&file.path);
     let attached = first.attached_view(54, 12, Some(0..first.source.len()));
@@ -1811,10 +1824,12 @@ fn independent_buffers_share_prepared_facts_but_have_distinct_feature_authoritie
     );
     assert!(first.buffer.runtime().same(prepared.buffer.runtime()));
     assert!(first.buffer.runtime().same(attached.buffer.runtime()));
-    assert!(first
-        .buffer
-        .prepared_document()
-        .shares_prepared(attached.buffer.prepared_document()));
+    assert!(
+        first
+            .buffer
+            .prepared_document()
+            .shares_prepared(attached.buffer.prepared_document())
+    );
     let key = ResourceKey(file.path.clone(), None);
     let mut store = BufferStore::default();
     let ordinary = store
@@ -1842,11 +1857,13 @@ fn independent_buffers_share_prepared_facts_but_have_distinct_feature_authoritie
         ordinary.lease.runtime().buffer,
         indirect.lease.runtime().buffer
     );
-    assert!(!ordinary
-        .payload
-        .buffer
-        .runtime()
-        .same(indirect.payload.buffer.runtime()));
+    assert!(
+        !ordinary
+            .payload
+            .buffer
+            .runtime()
+            .same(indirect.payload.buffer.runtime())
+    );
 }
 
 #[test]

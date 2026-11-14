@@ -1336,10 +1336,12 @@ fn wait_started<R, T>(worker: &LatestWorker<R, T>, generation: u64) {
 fn queue_uncancelled<R: Send + 'static, T>(worker: &mut LatestWorker<R, T>, request: R) -> u64 {
     let control = JobControl::new(OPEN_DEADLINE);
     let generation = control.generation;
-    assert!(worker
-        .requests
-        .send((Arc::clone(&control), request, TraceCapture::capture()))
-        .is_ok());
+    assert!(
+        worker
+            .requests
+            .send((Arc::clone(&control), request, TraceCapture::capture()))
+            .is_ok()
+    );
     worker.current = Some(control);
     worker.serial.schedule();
     generation

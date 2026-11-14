@@ -110,14 +110,16 @@ fn unsupported_query_metadata_is_an_error() {
     let grammar = TagsGrammar::new(
         "((function_item name: (identifier) @name) @definition.function (#set! role \"x\"))",
     );
-    assert!(all_definitions(
-        &grammar,
-        &tree_sitter_rust::LANGUAGE.into(),
-        b"fn a() {}",
-        &WorkerPermit::for_test(),
-    )
-    .unwrap_err()
-    .contains("unsupported"));
+    assert!(
+        all_definitions(
+            &grammar,
+            &tree_sitter_rust::LANGUAGE.into(),
+            b"fn a() {}",
+            &WorkerPermit::for_test(),
+        )
+        .unwrap_err()
+        .contains("unsupported")
+    );
 }
 
 #[test]
@@ -224,9 +226,11 @@ fn haskell_declarations_are_scoped_and_named() {
             tree.root_node().to_sexp()
         );
     }
-    assert!(!names
-        .iter()
-        .any(|(name, _)| ["Data.List", "x", "y", "r", "hidden", "phantom"].contains(name)));
+    assert!(
+        !names
+            .iter()
+            .any(|(name, _)| ["Data.List", "x", "y", "r", "hidden", "phantom"].contains(name))
+    );
     assert_eq!(names.iter().filter(|(name, _)| *name == "left").count(), 1);
     for (name, declaration, kind) in [
         ("MkPair", " a `MkPair` a", DefinitionKind::Variant),
@@ -308,9 +312,10 @@ fn haskell_gadt_and_unicode_names_keep_exact_ranges() {
             tree.root_node().to_sexp()
         );
     }
-    assert!(defs
-        .iter()
-        .all(|d| d.bytes.start <= d.name.start && d.name.end <= d.bytes.end));
+    assert!(
+        defs.iter()
+            .all(|d| d.bytes.start <= d.name.start && d.name.end <= d.bytes.end)
+    );
 }
 
 #[test]
@@ -387,13 +392,15 @@ fn source_limit_rejects_oversized_snapshot_before_parsing() {
         all_definitions(grammar, &language, &source, &WorkerPermit::for_test()).unwrap_err(),
         "tags source exceeds 2 MiB"
     );
-    assert!(all_definitions(
-        grammar,
-        &language,
-        b"broken = (\n",
-        &WorkerPermit::for_test()
-    )
-    .is_ok());
+    assert!(
+        all_definitions(
+            grammar,
+            &language,
+            b"broken = (\n",
+            &WorkerPermit::for_test()
+        )
+        .is_ok()
+    );
 }
 
 #[test]

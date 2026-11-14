@@ -10,7 +10,7 @@ use std::{
 
 #[test]
 fn document_preamble_never_labels_the_header_but_a_named_heading_does() {
-    use crate::tui::header_line::{WithHeader, HEADER_HOLD};
+    use crate::tui::header_line::{HEADER_HOLD, WithHeader};
     for width in [100, 54] {
         for (path, marker) in [("preamble.org", "*"), ("preamble.md", "#")] {
             let source = format!(
@@ -56,7 +56,7 @@ fn document_preamble_never_labels_the_header_but_a_named_heading_does() {
 
 #[test]
 fn document_header_holds_a_shrinking_breadcrumb_only_while_scrolling_fast() {
-    use crate::tui::header_line::{WithHeader, HEADER_HOLD};
+    use crate::tui::header_line::{HEADER_HOLD, WithHeader};
     for (path, heading) in [("hold.org", "* "), ("hold.md", "# ")] {
         let mut source = format!("{heading}Alpha\n");
         for index in 0..80 {
@@ -363,9 +363,10 @@ fn header_breadcrumb_shows_link_labels() {
 fn heading_search_and_jump_match_link_labels() {
     let mut app = linked_heading_app();
     assert_eq!(app.search_candidates(SearchMode::Headings, "L:26"), [1]);
-    assert!(app
-        .search_candidates(SearchMode::Headings, "id:org")
-        .is_empty());
+    assert!(
+        app.search_candidates(SearchMode::Headings, "id:org")
+            .is_empty()
+    );
     let section =
         crate::target_selection::heading_source_section(LINKED_TITLE, "Context L:26").unwrap();
     assert!(section.starts_with("** Context"));

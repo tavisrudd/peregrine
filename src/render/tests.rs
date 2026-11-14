@@ -1,6 +1,6 @@
 #[test]
 fn outline_rows_share_renderer_literals_width_and_id_style() {
-    use super::{outline_rows, Decorations, KeywordMarkers, OutlineRow, TodoKeywords};
+    use super::{Decorations, KeywordMarkers, OutlineRow, TodoKeywords, outline_rows};
     use crate::document::{LiteralKind, LiteralSpan, Literals};
 
     let source = "* TODO *x*\n";
@@ -40,7 +40,7 @@ fn outline_rows_share_renderer_literals_width_and_id_style() {
 /// literal spans inside the cut and moves those after it with the text.
 #[test]
 fn outline_rows_leave_out_the_title_cut() {
-    use super::{outline_rows, Decorations, KeywordMarkers, OutlineRow, TodoKeywords};
+    use super::{Decorations, KeywordMarkers, OutlineRow, TodoKeywords, outline_rows};
     use crate::document::{LiteralKind, LiteralSpan, Literals};
 
     let source = "* TODO [#A] *x* :: beta *y* :tag:\n";
@@ -128,7 +128,9 @@ fn todo_keywords_read_every_declaration_form_once() {
     let (active, done) = keywords.parse_lists();
     assert_eq!(
         active,
-        ["TODO", "STARTED", "WAITING", "NEXT", "WAIT", "OPEN", "BUG", "LATE"]
+        [
+            "TODO", "STARTED", "WAITING", "NEXT", "WAIT", "OPEN", "BUG", "LATE"
+        ]
     );
     assert_eq!(done, ["DONE", "CANCELLED", "FIXED", "SHUT", "CLOSED"]);
     // A cancelled scan stops with the worker's error.
@@ -186,7 +188,7 @@ fn list_glyph_and_checkbox_preserve_body_correspondence() {
 }
 
 use super::bare_url_len;
-use super::{render_reference, Decorations, HeadingDisplay, RenderInput};
+use super::{Decorations, HeadingDisplay, RenderInput, render_reference};
 
 #[test]
 fn inline_url_scan_work_is_linear() {
@@ -418,10 +420,11 @@ fn mapped_fragment_sink_is_fresh_and_prepared_escape_is_hidden() {
         assert!(super::conversion::Conversion::validates(
             &text, &runs, &source, 0
         ));
-        assert!(runs
-            .iter()
-            .any(|run| run.kind == super::provenance::Kind::Hidden
-                && run.source == (base + 2..base + 5)));
+        assert!(
+            runs.iter()
+                .any(|run| run.kind == super::provenance::Kind::Hidden
+                    && run.source == (base + 2..base + 5))
+        );
         let (literal, _) = super::org_text_with_display_math_mapped::<true>(
             line,
             base,
@@ -442,7 +445,7 @@ fn mapped_fragment_sink_is_fresh_and_prepared_escape_is_hidden() {
 }
 
 use super::{
-    render, render_document, render_view, render_view_with_layout, visible_width, ParagraphLayout,
+    ParagraphLayout, render, render_document, render_view, render_view_with_layout, visible_width,
 };
 use crate::document::LiteralView;
 use crate::folds::{Fold, Folds};
@@ -1000,17 +1003,17 @@ fn plain_tables_never_wrap_and_stay_aligned() {
     let shown = plain_org_rows(&source).text;
     let rows: Vec<&str> = shown.lines().skip(1).collect();
     assert_eq!(rows.len(), 4, "{shown}");
-    assert!(rows
-        .iter()
-        .all(|row| visible_width(row) == visible_width(rows[0])));
+    assert!(
+        rows.iter()
+            .all(|row| visible_width(row) == visible_width(rows[0]))
+    );
     assert!(rows[2].starts_with("| x    | word word"), "{shown}");
     assert!(rows[1].starts_with("|------+-"), "{shown}");
 }
 
 #[test]
 fn plain_center_blocks_drop_the_centring_and_latex_stays_unicode() {
-    let source =
-        "* H\n#+begin_center\nMiddle text\n| a | bb |\n|---+----|\n| c | d |\n#+end_center\n\
+    let source = "* H\n#+begin_center\nMiddle text\n| a | bb |\n|---+----|\n| c | d |\n#+end_center\n\
             Inline $\\sqrt{2}$ and $\\sum_i x_i$.\n";
     let shown = plain_org_rows(source).text;
     assert_eq!(
@@ -1752,9 +1755,11 @@ fn multiline_org_links_keep_labels_targets_and_source_rows() {
             if color {
                 view.index_rows();
                 let hits = view.links();
-                assert!(hits
-                    .iter()
-                    .any(|hit| hit.drawn.target_text(source) == "https://example.invalid/second"));
+                assert!(
+                    hits.iter().any(
+                        |hit| hit.drawn.target_text(source) == "https://example.invalid/second"
+                    )
+                );
                 let mut label = String::new();
                 for hit in hits
                     .iter()
@@ -1989,7 +1994,12 @@ fn reference_all_blank_separator_and_math_rows_have_recipes() {
                         for row in actual.text.split_inclusive('\n') {
                             let end = start + row.len();
                             let mut replay = Vec::new();
-                            assert!(actual.conversion_layout.replay_window(start..end, &mut replay), "source {source:?}, row {row:?}, width {width}, plain {plain}, drawers {drawers}");
+                            assert!(
+                                actual
+                                    .conversion_layout
+                                    .replay_window(start..end, &mut replay),
+                                "source {source:?}, row {row:?}, width {width}, plain {plain}, drawers {drawers}"
+                            );
                             let mut expected = Vec::new();
                             super::provenance::compose(
                                 &mut expected,
@@ -2105,9 +2115,11 @@ fn multiline_org_links_keep_supported_label_markup_and_plain_syntax() {
         assert!(plain.contains("漢字"));
         let chars = drawer_face_chars(&colored.text);
         let link_face = drawer_style(faces::LINK);
-        assert!(chars
-            .iter()
-            .any(|(ch, style)| *ch == '漢' && *style == Some(link_face)));
+        assert!(
+            chars
+                .iter()
+                .any(|(ch, style)| *ch == '漢' && *style == Some(link_face))
+        );
         let typed = render_view_with_layout(
             source,
             width,
@@ -2145,10 +2157,12 @@ fn multiline_org_links_normalize_indented_joins_like_single_line_labels() {
                 pere_text::strip_ansi(&expected.text)
             );
             assert_eq!(actual.drawn.len(), if color { 2 } else { 0 });
-            assert!(actual
-                .drawn
-                .iter()
-                .all(|hit| hit.target_text(multiline) == "file:x"));
+            assert!(
+                actual
+                    .drawn
+                    .iter()
+                    .all(|hit| hit.target_text(multiline) == "file:x")
+            );
         }
     }
 }
@@ -2168,10 +2182,11 @@ fn multiline_org_links_keep_single_line_math_conversion() {
     let text = pere_text::strip_ansi(&view.text);
     assert!(text.contains("math x² second"), "{text}");
     assert_eq!(view.drawn.len(), 2);
-    assert!(view
-        .drawn
-        .iter()
-        .all(|hit| hit.target_text(source) == "file:x"));
+    assert!(
+        view.drawn
+            .iter()
+            .all(|hit| hit.target_text(source) == "file:x")
+    );
 }
 
 #[test]
@@ -2521,11 +2536,13 @@ fn org_paragraphs_reflow_independently_of_source_line_breaks() {
     assert_eq!(broken.text, joined.text);
     assert_eq!(broken.row_for_line(2), broken.row_for_line(3));
     assert!(broken.row_for_line(3).is_some());
-    assert!(broken
-        .text
-        .lines()
-        .skip(1)
-        .all(|line| super::visible_width(line) <= 42));
+    assert!(
+        broken
+            .text
+            .lines()
+            .skip(1)
+            .all(|line| super::visible_width(line) <= 42)
+    );
 }
 
 #[test]
@@ -2599,10 +2616,12 @@ fn markdown_list_items_reflow_across_source_line_breaks() {
     let joined = render(joined);
     assert_eq!(broken.text, joined.text);
     assert!(broken.row_for_line(4).is_some());
-    assert!(broken
-        .text
-        .lines()
-        .all(|line| super::visible_width(line) <= 48));
+    assert!(
+        broken
+            .text
+            .lines()
+            .all(|line| super::visible_width(line) <= 48)
+    );
     assert!(broken.text.contains("\n    "));
 }
 
@@ -2638,10 +2657,12 @@ fn org_list_items_reflow_across_source_line_breaks() {
     let joined_view = render_org_at(joined, 58);
     assert_eq!(broken_view.text, joined_view.text);
     assert!(broken_view.text.contains("oooo pppp qqqq"));
-    assert!(broken_view
-        .text
-        .lines()
-        .all(|line| super::visible_width(line) <= 58));
+    assert!(
+        broken_view
+            .text
+            .lines()
+            .all(|line| super::visible_width(line) <= 58)
+    );
     // Wrapped rows hang under the item text.
     assert!(broken_view.text.contains("\n   "));
     // Every source line still maps to the row that shows its words.
@@ -2918,9 +2939,11 @@ fn timestamp_words_keep_calendar_forms_whole() {
                 );
                 assert!(plain.lines().all(|row| super::visible_width(row) <= width));
                 let words: Vec<_> = super::words(&text).collect();
-                assert!(words
-                    .iter()
-                    .any(|word| pere_text::strip_ansi(word.text).contains(date)));
+                assert!(
+                    words
+                        .iter()
+                        .any(|word| pere_text::strip_ansi(word.text).contains(date))
+                );
                 for word in words {
                     assert_eq!(word.width, super::visible_width(word.text));
                 }
@@ -3257,9 +3280,11 @@ fn source_blocks_use_the_available_width_and_mark_actual_wraps() {
 
     // The sigil is drawn in the line-wrap-continuation face.
     let colored = render_view(&source, 50, true, &Folds::new(), false);
-    assert!(colored
-        .text
-        .contains(&format!("{}↪", faces::LINE_WRAP_CONTINUATION.ansi)));
+    assert!(
+        colored
+            .text
+            .contains(&format!("{}↪", faces::LINE_WRAP_CONTINUATION.ansi))
+    );
 }
 
 #[test]
@@ -3447,9 +3472,10 @@ fn bracketed_pandoc_link_labels_keep_the_final_bracket() {
 fn undescribed_custom_id_links_use_the_heading_title() {
     let source = "* Numerical obstruction\n:PROPERTIES:\n:CUSTOM_ID: part:numerical\n:END:\nSee [[#part:numerical][]].\n";
     let view = render_view(source, 90, true, &Folds::new(), false);
-    assert!(view
-        .text
-        .contains("\x1b[1;4;38;2;81;175;239mNumerical obstruction"));
+    assert!(
+        view.text
+            .contains("\x1b[1;4;38;2;81;175;239mNumerical obstruction")
+    );
     assert!(!view.text.contains("#part:numerical"));
 }
 
@@ -3646,10 +3672,11 @@ fn clipped_table_keeps_only_visible_source_authority() {
     assert!(output.provenance.iter().any(|run| run.kind.has_source()
         && run.source.start <= visible
         && visible < run.source.end));
-    assert!(!output
-        .provenance
-        .iter()
-        .any(|run| run.kind.has_source() && run.source.start <= hidden && hidden < run.source.end));
+    assert!(
+        !output.provenance.iter().any(|run| run.kind.has_source()
+            && run.source.start <= hidden
+            && hidden < run.source.end)
+    );
 }
 
 #[test]
@@ -3684,9 +3711,10 @@ fn wrapped_table_preserves_inline_emphasis_on_continuation_rows() {
     assert!(view.text.contains("\x1b[1m"));
     assert!(view.text.contains("\x1b[38;2;123;194;117mcode"));
     assert!(view.text.lines().any(|line| line.contains("↪")));
-    assert!(view
-        .text
-        .contains(&format!("{}↪", faces::LINE_WRAP_CONTINUATION.ansi)));
+    assert!(
+        view.text
+            .contains(&format!("{}↪", faces::LINE_WRAP_CONTINUATION.ansi))
+    );
     assert!(view.text.lines().all(|line| visible_width(line) <= 42));
 }
 
@@ -3791,10 +3819,11 @@ fn visible_heading_keywords_have_exact_copied_source_bytes() {
                     let range = start..start + word.len();
                     let visible = markers != super::KeywordMarkers::Replace;
                     if markers == super::KeywordMarkers::Replace {
-                        assert!(output
-                            .provenance
-                            .iter()
-                            .any(|run| { run.kind == Kind::Replacement && run.source == range }));
+                        assert!(
+                            output.provenance.iter().any(|run| {
+                                run.kind == Kind::Replacement && run.source == range
+                            })
+                        );
                     }
                     assert_eq!(
                         output.provenance.iter().any(|run| {
@@ -3931,18 +3960,22 @@ fn plain_search_endpoint_resolves_after_hidden_markdown_markup() {
             .expect("visible match endpoint has a source producer");
         assert_eq!(position.byte(), expected[index]);
         assert_eq!(position.affinity(), Affinity::After);
-        assert!(output
-            .positioned_boundary(&document, 0, &position)
-            .is_some());
+        assert!(
+            output
+                .positioned_boundary(&document, 0, &position)
+                .is_some()
+        );
         assert!(output.mapped_boundary(&document, 0, &position).is_some());
         assert_eq!(output.row_for_position(&document, 0, &position), Some(0));
         assert_eq!(
             output.row_for_position_legacy(&document, 0, &position),
             Some(0)
         );
-        assert!(output
-            .plain_boundary_for_position_kind_legacy(&document, 0, &position, false)
-            .is_none());
+        assert!(
+            output
+                .plain_boundary_for_position_kind_legacy(&document, 0, &position, false)
+                .is_none()
+        );
         assert_eq!(
             output.presented_boundary_for_position(&document, 0, &position),
             Some((0, end))
@@ -3952,8 +3985,8 @@ fn plain_search_endpoint_resolves_after_hidden_markdown_markup() {
 #[test]
 fn nearest_visible_position_uses_replacement_endpoints_and_blank_proofs() {
     use super::{
-        provenance::{Kind, Run},
         RenderOutput,
+        provenance::{Kind, Run},
     };
     use crate::document::{Affinity, OutlineDocument};
     let source = "aSECRET!!z\n";
@@ -4000,16 +4033,20 @@ fn nearest_visible_position_uses_replacement_endpoints_and_blank_proofs() {
     }
     let stale = OutlineDocument::from_source(crate::mode::mode_for(path), source, path);
     let point = stale.position(2, Affinity::Before).unwrap();
-    assert!(output
-        .nearest_visible_position(&document, 0, &point)
-        .is_none());
-    assert!(output
-        .nearest_visible_position(
-            &document,
-            1,
-            &document.position(2, Affinity::Before).unwrap()
-        )
-        .is_none());
+    assert!(
+        output
+            .nearest_visible_position(&document, 0, &point)
+            .is_none()
+    );
+    assert!(
+        output
+            .nearest_visible_position(
+                &document,
+                1,
+                &document.position(2, Affinity::Before).unwrap()
+            )
+            .is_none()
+    );
 }
 #[test]
 fn drawers_reveal_keywords_and_plain_meta_without_changing_folds() {
@@ -4028,20 +4065,24 @@ fn drawers_reveal_keywords_and_plain_meta_without_changing_folds() {
             assert!(!normal.text.contains(text), "{text}: {}", normal.text);
             assert!(shown.text.contains(text), "{text}: {}", shown.text);
         }
-        assert!(shown
-            .text
-            .lines()
-            .any(|line| line.trim() == "#+startup: overview"));
+        assert!(
+            shown
+                .text
+                .lines()
+                .any(|line| line.trim() == "#+startup: overview")
+        );
         assert_eq!(shown.source_lines[0], Some(1));
         assert_eq!(shown.source_lines[1], Some(2));
         assert!(shown.headings.iter().any(|heading| heading.title == "meta"));
         let mut folded = Folds::new();
         folded.set(source.find("* meta").unwrap(), Some(Fold::Subtree));
         let folded = render_view(source, width, false, &folded, true);
-        assert!(folded
-            .headings
-            .iter()
-            .any(|heading| heading.title == "meta"));
+        assert!(
+            folded
+                .headings
+                .iter()
+                .any(|heading| heading.title == "meta")
+        );
         assert!(!folded.text.contains("bookkeeping"));
         assert!(!folded.text.contains("Meta body"));
         assert!(folded.text.contains("ordinary"));
@@ -4128,7 +4169,9 @@ pub(super) fn drawer_face_chars(row: &str) -> Vec<(char, Option<faces::FaceStyle
 #[test]
 fn empty_properties_keep_faces_and_neighbor_source_mappings() {
     for opener in [":PROPERTIES:", ":properties:"] {
-        let source = format!("* Card\n{opener}\n:original-file:\n:EMPTY:   \n:TEXT: retained value\n:LINK: [[https://example.invalid/c317][Neighbor link]] tail\n:DATE: [2026-10-03 Sat] tail\n:END:\nBody marker \\alpha.\n");
+        let source = format!(
+            "* Card\n{opener}\n:original-file:\n:EMPTY:   \n:TEXT: retained value\n:LINK: [[https://example.invalid/c317][Neighbor link]] tail\n:DATE: [2026-10-03 Sat] tail\n:END:\nBody marker \\alpha.\n"
+        );
         for width in [100, 54] {
             let mut shown = render_view(&source, width, true, &Folds::new(), true);
             shown.index_rows();
@@ -4173,9 +4216,11 @@ fn empty_properties_keep_faces_and_neighbor_source_mappings() {
                         } else {
                             faces::ORG_DATE
                         };
-                        assert!(styled[start..start + token.len()]
-                            .iter()
-                            .all(|(_, actual)| *actual == Some(drawer_style(face))));
+                        assert!(
+                            styled[start..start + token.len()]
+                                .iter()
+                                .all(|(_, actual)| *actual == Some(drawer_style(face)))
+                        );
                         let tail = plain.find(" tail").unwrap();
                         assert!(styled[tail..].iter().all(
                             |(_, face)| *face == Some(drawer_style(faces::ORG_PROPERTY_VALUE))
@@ -4530,9 +4575,10 @@ fn markdown_link_labels_keep_literals_and_table_cells() {
                         .collect();
                     assert!(!hits.is_empty(), "{target}: {plain}");
                     let expected_line = if target.ends_with("code") { 3 } else { 7 };
-                    assert!(hits
-                        .iter()
-                        .all(|hit| view.source_lines[hit.row] == Some(expected_line)));
+                    assert!(
+                        hits.iter()
+                            .all(|hit| view.source_lines[hit.row] == Some(expected_line))
+                    );
                 }
             }
         }
@@ -5291,12 +5337,16 @@ fn a_list_item_breaks_a_word_wider_than_the_row() {
     assert!(rows.iter().all(|row| visible_width(row) <= 30), "{rows:?}");
     assert!(rows.len() > 4, "{rows:?}");
     // Every row of the item, broken word included, maps to its source line.
-    assert!(view.source_lines[1..rows.len()]
-        .iter()
-        .all(|line| *line == Some(2)));
-    assert!(view.source_first_lines[1..rows.len()]
-        .iter()
-        .all(|line| *line == Some(2)));
+    assert!(
+        view.source_lines[1..rows.len()]
+            .iter()
+            .all(|line| *line == Some(2))
+    );
+    assert!(
+        view.source_first_lines[1..rows.len()]
+            .iter()
+            .all(|line| *line == Some(2))
+    );
     let joined: String = rows[1..]
         .iter()
         .map(|row| row.trim())
@@ -5313,9 +5363,11 @@ fn a_paragraph_breaks_a_word_wider_than_the_row_and_shows_all_of_it() {
     assert!(rows.iter().all(|row| visible_width(row) <= 54), "{rows:?}");
     let joined: String = rows[1..].iter().map(|row| row.trim()).collect();
     assert_eq!(joined, word);
-    assert!(view.source_lines[1..rows.len()]
-        .iter()
-        .all(|line| *line == Some(2)));
+    assert!(
+        view.source_lines[1..rows.len()]
+            .iter()
+            .all(|line| *line == Some(2))
+    );
 }
 
 #[test]
@@ -5402,11 +5454,12 @@ fn a_heading_of_wide_glyphs_wraps_by_display_width_not_bytes() {
     let (view, rows) = plain_rows(source, 20);
     assert!(rows.len() > 1, "{rows:?}");
     assert!(rows.iter().all(|row| visible_width(row) <= 20), "{rows:?}");
-    assert!(view
-        .source_lines
-        .iter()
-        .take(rows.len())
-        .all(|line| *line == Some(1)));
+    assert!(
+        view.source_lines
+            .iter()
+            .take(rows.len())
+            .all(|line| *line == Some(1))
+    );
     assert!(fits.len() > 20 + 1);
 }
 
@@ -5469,7 +5522,7 @@ fn ascii_prefix_remainder_handles_case_and_boundaries() {
 
 #[test]
 fn outline_rows_keep_link_cells_and_original_targets() {
-    use super::{outline_rows, Decorations, KeywordMarkers, OutlineRow, TodoKeywords};
+    use super::{Decorations, KeywordMarkers, OutlineRow, TodoKeywords, outline_rows};
     let source = "* Plain\n* Linked CUT [[file:target.org][Link]]\n";
     let second = source.find("* Linked").unwrap();
     let cut = source.find("CUT ").unwrap() - second;

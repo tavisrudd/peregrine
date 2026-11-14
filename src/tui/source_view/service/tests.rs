@@ -1,5 +1,5 @@
 use super::*;
-use crate::mode::{MajorMode, JSON_MODE};
+use crate::mode::{JSON_MODE, MajorMode};
 
 fn submit(work: &mut OutlineWork, mode: &'static MajorMode, source: &[u8]) {
     let source = source.to_vec();
@@ -65,7 +65,7 @@ fn trapping_guest_through_shared_dispatch_and_worker_retains_previous_publicatio
 #[test]
 #[ignore = "requires the source-built outline component"]
 fn qualification_reservation_refusal_retains_previous_publication() {
-    use source_outline::qualification::{reserve, Reservation};
+    use source_outline::qualification::{Reservation, reserve};
     // Capacity overflow deterministically exercises real try_reserve refusal,
     // without exhausting the process allocator or introducing global fail state.
     let refusals: [Reservation; 2] = [

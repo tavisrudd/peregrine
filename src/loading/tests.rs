@@ -90,11 +90,13 @@ fn origin_and_bytes_share_the_descriptor_and_final_validation() {
             Ok(origin)
         },
     );
-    assert!(result
-        .err()
-        .unwrap()
-        .to_string()
-        .contains("changed while loading"));
+    assert!(
+        result
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("changed while loading")
+    );
     let accepted = read_file_snapshot(&path, &WorkerPermit::for_test()).unwrap();
     assert_eq!(accepted.text().unwrap(), "* After!\n");
     assert_eq!(
@@ -128,11 +130,13 @@ fn origin_mutation_before_final_validation_rejects_the_snapshot() {
             Ok(origin)
         },
     );
-    assert!(result
-        .err()
-        .unwrap()
-        .to_string()
-        .contains("changed while loading"));
+    assert!(
+        result
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("changed while loading")
+    );
 }
 
 #[test]
@@ -164,14 +168,16 @@ fn metadata_prefix_bounds_lines_and_bytes_and_reuses_the_stamp() {
         Some(&b"#+title: Replacement title\n"[..])
     );
     assert!(read_file_prefix(fixture.path(), &permit, 65536, 256, None).is_err());
-    assert!(read_file_prefix(
-        &fixture.path().join("missing.org"),
-        &permit,
-        65536,
-        256,
-        None
-    )
-    .is_err());
+    assert!(
+        read_file_prefix(
+            &fixture.path().join("missing.org"),
+            &permit,
+            65536,
+            256,
+            None
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -220,9 +226,11 @@ fn ordinary_snapshot_keeps_bytes_and_stamp_from_one_generation() {
     assert_eq!(envelope.resource.text().unwrap(), "* Original\n");
     let current = crate::resource::FileStamp::from_metadata(&std::fs::metadata(&path).unwrap());
     assert_eq!(envelope.resource.file_stamp.as_ref(), Some(&current));
-    assert!(!envelope
-        .resource
-        .observe_disk(&crate::resource::DiskState::Present(current)));
+    assert!(
+        !envelope
+            .resource
+            .observe_disk(&crate::resource::DiskState::Present(current))
+    );
 }
 
 #[test]
@@ -274,11 +282,13 @@ fn bounded_reads_reject_growth_and_snapshot_replacement() {
         fs::write(&replacement, b"xyz").unwrap();
         fs::rename(replacement, &path).unwrap();
     });
-    assert!(result
-        .err()
-        .unwrap()
-        .to_string()
-        .contains("changed while loading"));
+    assert!(
+        result
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("changed while loading")
+    );
 }
 
 #[test]
@@ -596,12 +606,16 @@ fn bounded_scans_skip_identity_resolution() {
     let fixture = crate::test_fixtures::FixtureDir::new(&[("notes.org", b"* Notes\n")]);
     let permit = WorkerPermit::for_test();
     let path = fixture.path().join("notes.org");
-    assert!(read_file_snapshot_bounded(&path, &permit, 64)
-        .unwrap()
-        .identity
-        .is_none());
-    assert!(read_file_snapshot(&path, &permit)
-        .unwrap()
-        .identity
-        .is_some());
+    assert!(
+        read_file_snapshot_bounded(&path, &permit, 64)
+            .unwrap()
+            .identity
+            .is_none()
+    );
+    assert!(
+        read_file_snapshot(&path, &permit)
+            .unwrap()
+            .identity
+            .is_some()
+    );
 }

@@ -924,9 +924,11 @@ pub(super) fn prepared_outline_items_checked(
     let mut parents: Vec<(usize, usize)> = Vec::new();
     for heading in headings {
         check()?;
-        debug_assert!(heading
-            .parent
-            .is_none_or(|parent| facts.headings[parent].offset < heading.offset));
+        debug_assert!(
+            heading
+                .parent
+                .is_none_or(|parent| facts.headings[parent].offset < heading.offset)
+        );
         debug_assert!(heading.title_range.end <= document.canonical_len());
         while parents
             .last()

@@ -1,15 +1,15 @@
 //! Exclusive controlling-terminal handoff after the UI releases presentation.
-#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
-use super::{wait_owned_child, ExitCleanup};
 use super::{Ended, OwnedChild, WorkerPermit};
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+use super::{ExitCleanup, wait_owned_child};
 use std::{
     fs::File,
     io,
     os::fd::BorrowedFd,
     process::Command,
     sync::{
-        atomic::{AtomicI32, AtomicU8, Ordering},
         Arc,
+        atomic::{AtomicI32, AtomicU8, Ordering},
     },
     time::Duration,
 };

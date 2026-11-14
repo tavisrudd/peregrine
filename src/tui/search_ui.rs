@@ -3,18 +3,18 @@
 mod editing;
 pub(super) use editing::char_to_byte;
 use editing::complete_search_word_at;
-pub(super) use editing::{edit_query, edit_query_command, insert_paste, QueryEdit};
+pub(super) use editing::{QueryEdit, edit_query, edit_query_command, insert_paste};
 
 use super::{
+    Orderless,
     canvas::{Patch, RowCanvas},
     faces,
     window::{CandidateCapacity, QueryPromptRequest, ResponsivePolicy},
-    Orderless,
 };
 #[cfg(test)]
 use super::{
-    window::{FrameLayout, PanelRequest},
     ScreenSize,
+    window::{FrameLayout, PanelRequest},
 };
 use crate::position::SnapshotPosition;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind};
@@ -142,7 +142,7 @@ pub(super) fn interpret_menu_command(
 macro_rules! menu_action {
     ($menu:expr, $action:expr, $key:expr) => {
         $menu.apply_menu_action($action, |menu, command| {
-            use $crate::tui::search_ui::{edit_search_query, QueryEdit};
+            use $crate::tui::search_ui::{QueryEdit, edit_search_query};
             let changed = edit_search_query(
                 &mut menu.query,
                 &mut menu.input_cursor,
@@ -2100,7 +2100,10 @@ pub(super) fn check_resolved_panel_draw(
                             if !contains(layout.panel.prompt, row, col)
                                 && !contains(layout.panel.candidates, row, col)
                             {
-                                assert_eq!(a, b, "outside allocated panel: h{height}, min{minimum}, ({col},{row})");
+                                assert_eq!(
+                                    a, b,
+                                    "outside allocated panel: h{height}, min{minimum}, ({col},{row})"
+                                );
                             }
                         }
                     }

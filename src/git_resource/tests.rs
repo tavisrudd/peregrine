@@ -82,9 +82,11 @@ fn absent_header_color_keeps_delta_defaults_and_narrow_width_is_bounded() {
     let args: Vec<_> = command.get_args().collect();
     let width = args.iter().position(|arg| *arg == "--width").unwrap();
     assert_eq!(args[width + 1], "20");
-    assert!(!args
-        .iter()
-        .any(|arg| arg.to_string_lossy().contains("-style")));
+    assert!(
+        !args
+            .iter()
+            .any(|arg| arg.to_string_lossy().contains("-style"))
+    );
 }
 
 #[test]

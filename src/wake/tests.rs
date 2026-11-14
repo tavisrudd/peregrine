@@ -350,9 +350,11 @@ fn worker_publication_label_is_thread_local_nested_and_zero_alloc() {
 fn typed_origins_coalesce_independently_and_take_without_allocations() {
     let pending = PendingOrigins::new();
     pending.replace(Origin::Key, EventId(1));
-    assert!(pending
-        .take()
-        .all(|(_, origin)| origin != Origin::AsyncPreview));
+    assert!(
+        pending
+            .take()
+            .all(|(_, origin)| origin != Origin::AsyncPreview)
+    );
     assert_eq!(pending.replace(Origin::File, EventId(11)), None);
     assert_eq!(pending.replace(Origin::Socket, EventId(12)), None);
     assert_eq!(
@@ -480,7 +482,7 @@ fn a_fallback_publish_in_one_test_never_reaches_another_tests_wake() {
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 mod darwin_policy {
     use super::super::darwin::{
-        parse_low_power, parse_source, wfxt_from_sysctl, PowerSource, PowerState,
+        PowerSource, PowerState, parse_low_power, parse_source, wfxt_from_sysctl,
     };
     use super::super::{Instructions, PowerRule};
 
@@ -514,9 +516,11 @@ mod darwin_policy {
         assert!(!battery.low_power);
         assert!(battery.permits_hardware_wait());
         // Low Power Mode on mains keeps the kernel wait too.
-        assert!(!read(BATT_MAINS, SETTINGS_LOW_POWER)
-            .unwrap()
-            .permits_hardware_wait());
+        assert!(
+            !read(BATT_MAINS, SETTINGS_LOW_POWER)
+                .unwrap()
+                .permits_hardware_wait()
+        );
     }
 
     #[test]
@@ -593,11 +597,15 @@ mod darwin_policy {
             assert_eq!(wfe.window(None), second);
             assert!(wfe.description().contains("500 ms on battery"));
         }
-        assert!(Instructions::Wfe { wfxt: true }
-            .description()
-            .contains("WFET"));
-        assert!(Instructions::Mwaitx
-            .description()
-            .contains("3 s active window"));
+        assert!(
+            Instructions::Wfe { wfxt: true }
+                .description()
+                .contains("WFET")
+        );
+        assert!(
+            Instructions::Mwaitx
+                .description()
+                .contains("3 s active window")
+        );
     }
 }

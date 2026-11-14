@@ -28,11 +28,11 @@ use super::buffer_store::Provider;
 use super::entry_view::Retired;
 use super::navigation::{IntoOwnedBuffer, OwnedBuffer};
 use super::{
+    FileMark,
     async_open::{Latest, LatestWorker},
     buffer::{PickerRows, STYLE_HOLD_LIMIT},
     file_picker::PickerOrigin,
-    navigation::{load_preview, BufferKey, Navigation, PreviewedBuffer},
-    FileMark,
+    navigation::{BufferKey, Navigation, PreviewedBuffer, load_preview},
 };
 #[cfg(test)]
 use crate::document::Projection;
@@ -3359,9 +3359,11 @@ pub(in crate::tui) fn profile_idle_pass(label: &str, mut pass: impl FnMut()) {
                 pass();
             }
         });
-        println!("c905_idle_pass owner={label} sample={sample} instructions_per_pass={} allocations_per_pass={}",
+        println!(
+            "c905_idle_pass owner={label} sample={sample} instructions_per_pass={} allocations_per_pass={}",
             (large.instructions.unwrap() - small.instructions.unwrap()) as f64 / 10_000.0,
-            large.allocations.saturating_sub(small.allocations) as f64 / 10_000.0);
+            large.allocations.saturating_sub(small.allocations) as f64 / 10_000.0
+        );
     }
 }
 

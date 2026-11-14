@@ -70,14 +70,16 @@ fn components_match_in_any_order_by_literal_regexp_or_word_prefixes() {
     assert!(text("bar foo", "foo bar"));
     assert!(!text("zz xx", "xx yy TODO"));
     assert!(text("fo..b", "foo bar"));
-    assert!(Orderless::with_options(
-        "fo-ba",
-        super::QueryOptions {
-            word_prefixes: true,
-            fuzzy: false
-        }
-    )
-    .matches("foo-bar"));
+    assert!(
+        Orderless::with_options(
+            "fo-ba",
+            super::QueryOptions {
+                word_prefixes: true,
+                fuzzy: false
+            }
+        )
+        .matches("foo-bar")
+    );
     assert!(!text("fo-ba", "foo qux bar"));
     assert!(text("", "anything"));
     assert!(!text("FOO", "a foo"));

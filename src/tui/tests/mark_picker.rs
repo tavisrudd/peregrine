@@ -53,8 +53,8 @@ fn mark_picker_promotes_selected_mark_without_reordering_others() {
 
 #[test]
 fn global_marks_mouse_ignores_prompt_and_selects_visible_row() {
-    use crate::tui::window::{FrameLayout, PanelRequest};
     use crate::tui::ScreenSize;
+    use crate::tui::window::{FrameLayout, PanelRequest};
     let source = "* First\nBody\n* Second\nBody\n";
     let path = Path::new("marks.org");
     let mut origin = App::new(source, path, 80, 24);
@@ -370,20 +370,22 @@ fn commit_target_renders_git_show_and_draws_current_line() {
         .collect::<String>();
     std::fs::write(root.join("example.txt"), large).unwrap();
     assert!(git(&["add", "example.txt"]).status().unwrap().success());
-    assert!(git(&[
-        "-c",
-        "commit.gpgsign=false",
-        "-c",
-        "user.name=Test",
-        "-c",
-        "user.email=test@example.invalid",
-        "commit",
-        "-qm",
-        "preview fixture"
-    ])
-    .status()
-    .unwrap()
-    .success());
+    assert!(
+        git(&[
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "-qm",
+            "preview fixture"
+        ])
+        .status()
+        .unwrap()
+        .success()
+    );
     assert!(
         git(&["config", "--local", "core.attributesFile", "/dev/null"])
             .status()
@@ -641,7 +643,7 @@ fn mark_picker_keys_match_modifiers_exactly() {
     );
     let half = crate::tui::half_page(picker.rows(24)) as isize;
     let step = |code, modifiers| {
-        use crate::tui::search_ui::{interpret_menu_command, menu_test_command, SearchKeyAction};
+        use crate::tui::search_ui::{SearchKeyAction, interpret_menu_command, menu_test_command};
         let command = menu_test_command(
             crate::tui::keymap::Mode::MarkSearch,
             &crossterm::event::Event::Key(key(code, modifiers)),

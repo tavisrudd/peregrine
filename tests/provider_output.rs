@@ -2,7 +2,7 @@
 mod common;
 
 use common::Sandbox;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::{
     io::{BufRead, BufReader, Write},
     os::{fd::AsRawFd, unix::net::UnixStream},

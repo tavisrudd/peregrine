@@ -250,7 +250,11 @@ fn changed_request_captures_its_own_preview_lifecycle_and_cause() {
 fn preview_timing_requires_exact_paint_and_flush_and_preserves_missing_cause() {
     use crate::event_trace::{self as trace, Context, Origin, Record};
     if !crate::test_fixtures::run_isolated(
-            "tui::preview::tests::preview_timing_requires_exact_paint_and_flush_and_preserves_missing_cause", |_| {}) { return; }
+        "tui::preview::tests::preview_timing_requires_exact_paint_and_flush_and_preserves_missing_cause",
+        |_| {},
+    ) {
+        return;
+    }
     let mut reader = trace::start_session(256, 64, Instant::now()).unwrap();
     let nav = pointer_host();
     let layout = nav.window().frame_layout();
@@ -507,16 +511,18 @@ fn allocated_error_and_empty_body_revoke_provider_pointer_authority() {
         )
         .unwrap();
     assert_eq!(preview.displayed_top_for_test(), point);
-    assert!(preview
-        .pointer_mark(
-            &mut nav,
-            super::super::keymap::Command::PreviewOpenPoint,
-            body.y,
-            body.x,
-            Some(2)
-        )
-        .unwrap()
-        .is_none());
+    assert!(
+        preview
+            .pointer_mark(
+                &mut nav,
+                super::super::keymap::Command::PreviewOpenPoint,
+                body.y,
+                body.x,
+                Some(2)
+            )
+            .unwrap()
+            .is_none()
+    );
     preview.select_in(long_target("inset-error"), allocation);
     preview.settle_for_test();
     let empty = super::super::window::AuxiliaryAllocation::inset(super::super::canvas::Rect {
@@ -664,25 +670,29 @@ fn unrelated_rebound_command_does_not_admit_or_open_preview() {
     preview.select(long_target("rebound-preview"), 80, 20);
     settle(&mut preview);
     let layout = paint_auxiliary(&mut preview, &nav, 1);
-    assert!(preview
-        .pointer(
-            &mut nav,
-            super::super::keymap::Command::InputStart,
-            layout.rects.body.y,
-            layout.rects.body.x,
-            Some(1),
-            (80, 20)
-        )
-        .unwrap()
-        .is_none());
+    assert!(
+        preview
+            .pointer(
+                &mut nav,
+                super::super::keymap::Command::InputStart,
+                layout.rects.body.y,
+                layout.rects.body.x,
+                Some(1),
+                (80, 20)
+            )
+            .unwrap()
+            .is_none()
+    );
     assert!(preview.engine.interaction.is_none());
-    assert!(preview
-        .engine
-        .auxiliary_shown()
-        .unwrap()
-        .buffer
-        .runtime()
-        .is_none());
+    assert!(
+        preview
+            .engine
+            .auxiliary_shown()
+            .unwrap()
+            .buffer
+            .runtime()
+            .is_none()
+    );
 }
 
 #[test]
@@ -728,17 +738,19 @@ fn auxiliary_wheel_resets_before_acceptance_and_cached_revisit() {
         .view()
         .window_rows();
     for _ in 0..5 {
-        assert!(preview
-            .pointer(
-                &mut nav,
-                Command::PreviewScrollDown,
-                layout.rects.body.y,
-                layout.rects.body.x,
-                Some(1),
-                (80, 20)
-            )
-            .unwrap()
-            .is_none());
+        assert!(
+            preview
+                .pointer(
+                    &mut nav,
+                    Command::PreviewScrollDown,
+                    layout.rects.body.y,
+                    layout.rects.body.x,
+                    Some(1),
+                    (80, 20)
+                )
+                .unwrap()
+                .is_none()
+        );
     }
     let scrolled = preview
         .engine
@@ -1382,30 +1394,38 @@ fn speculative_slots_share_eviction_and_idle_attempts_are_finite() {
     preview.settle_prefetch_for_test();
     preview.prefetch_after_present([None, None]);
     preview.settle_prefetch_for_test();
-    assert!(preview
-        .engine
-        .kept
-        .iter()
-        .any(|old| old.payload().target().same(&target("left"))));
-    assert!(preview
-        .engine
-        .kept
-        .iter()
-        .any(|old| old.payload().target().same(&target("right"))));
-    assert!(!preview
-        .engine
-        .kept
-        .iter()
-        .any(|old| old.payload().target().same(&target("kept-0"))));
+    assert!(
+        preview
+            .engine
+            .kept
+            .iter()
+            .any(|old| old.payload().target().same(&target("left")))
+    );
+    assert!(
+        preview
+            .engine
+            .kept
+            .iter()
+            .any(|old| old.payload().target().same(&target("right")))
+    );
+    assert!(
+        !preview
+            .engine
+            .kept
+            .iter()
+            .any(|old| old.payload().target().same(&target("kept-0")))
+    );
     assert_eq!(preview.engine.kept.len(), KEPT_LOADS);
-    assert!(preview
-        .engine
-        .prefetch
-        .as_ref()
-        .unwrap()
-        .remaining
-        .iter()
-        .all(Option::is_none));
+    assert!(
+        preview
+            .engine
+            .prefetch
+            .as_ref()
+            .unwrap()
+            .remaining
+            .iter()
+            .all(Option::is_none)
+    );
     let collections = preview.engine.prefetch_collections;
     let ((), allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..100 {
@@ -1517,11 +1537,13 @@ fn revoked_speculation_cannot_adopt_or_evict_current_providers() {
     assert!(preview.ready_for(&next));
     gate.0.store(true, Ordering::Release);
     preview.poll();
-    assert!(!preview
-        .engine
-        .kept
-        .iter()
-        .any(|old| old.payload().target().same(&next)));
+    assert!(
+        !preview
+            .engine
+            .kept
+            .iter()
+            .any(|old| old.payload().target().same(&next))
+    );
 }
 
 #[test]
@@ -1575,13 +1597,15 @@ fn changed_kept_preview_reloads_from_disk() {
     settle(&mut preview);
     let shown = preview.engine.auxiliary_shown().unwrap();
     assert_eq!(shown.kept.checked_at(), Some(loaded_at));
-    assert!(shown
-        .buffer
-        .payload()
-        .resource_data()
-        .text()
-        .unwrap()
-        .contains("original"));
+    assert!(
+        shown
+            .buffer
+            .payload()
+            .resource_data()
+            .text()
+            .unwrap()
+            .contains("original")
+    );
     preview.select(target("away"), 80, 20);
     settle(&mut preview);
     *clock.lock().unwrap() += Duration::from_nanos(1);
@@ -1745,11 +1769,13 @@ fn changed_buried_preview_reloads_from_disk() {
     }
     gate.0.store(true, std::sync::atomic::Ordering::Release);
     preview.settle(&mut nav);
-    assert!(displayed_resource(&nav)
-        .unwrap()
-        .text()
-        .unwrap()
-        .contains("changed body"));
+    assert!(
+        displayed_resource(&nav)
+            .unwrap()
+            .text()
+            .unwrap()
+            .contains("changed body")
+    );
 }
 
 #[test]
@@ -1760,12 +1786,14 @@ fn changing_selection_retains_the_displayed_provider_and_reuses_its_load() {
     preview.select(first.clone(), 80, 20);
     settle(&mut preview);
     preview.select(second.clone(), 80, 20);
-    assert!(preview
-        .engine
-        .auxiliary_shown()
-        .unwrap()
-        .target
-        .same(&first));
+    assert!(
+        preview
+            .engine
+            .auxiliary_shown()
+            .unwrap()
+            .target
+            .same(&first)
+    );
     assert!(preview.frame_layout().is_some());
     assert!(!preview.ready_for(&first));
     assert!(!preview.ready_for(&second));
@@ -2209,10 +2237,11 @@ fn source_hint_validates_generation_and_utf8_before_making_a_mark() {
     assert!(invalid.resolve(&path, &resource).is_err());
     std::fs::write(&path, "changed text\n").unwrap();
     let changed = crate::loading::read_file_snapshot(&path, &permit).unwrap();
-    assert!(hint
-        .resolve(&path, &changed)
-        .unwrap_err()
-        .contains("changed"));
+    assert!(
+        hint.resolve(&path, &changed)
+            .unwrap_err()
+            .contains("changed")
+    );
     let first = Target {
         key: (path.clone(), None),
         landing: Landing::Source(hint),
@@ -2410,12 +2439,14 @@ fn retained_invalid_occurrence_fails_and_changed_stamp_reloads() {
     assert!(!preview.ready_for(&invalid));
     assert!(preview.accept(80, 20).is_none());
     assert!(preview.engine.requested.is_none());
-    assert!(preview
-        .engine
-        .auxiliary_shown()
-        .unwrap()
-        .target
-        .same(&first));
+    assert!(
+        preview
+            .engine
+            .auxiliary_shown()
+            .unwrap()
+            .target
+            .same(&first)
+    );
     assert_eq!(
         preview
             .engine
@@ -2531,16 +2562,18 @@ fn content_preview_spans_obey_scope_smartcase_negation_and_current_row() {
     );
     let separate = crate::resource::ResourceData::new(b"Foo\nbar\n".to_vec(), None);
     let query = Query::parse("Foo bar");
-    assert!(super::super::search_ui::SourceHighlights::prepare(
-        separate.clone(),
-        &query,
-        MatchScope::Line,
-        None,
-        &permit
-    )
-    .unwrap()
-    .spans
-    .is_empty());
+    assert!(
+        super::super::search_ui::SourceHighlights::prepare(
+            separate.clone(),
+            &query,
+            MatchScope::Line,
+            None,
+            &permit
+        )
+        .unwrap()
+        .spans
+        .is_empty()
+    );
     assert_eq!(
         super::super::search_ui::SourceHighlights::prepare(
             separate,

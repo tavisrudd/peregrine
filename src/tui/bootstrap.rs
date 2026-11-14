@@ -2,13 +2,13 @@
 //! Runtime owners transfer straight to the event loop; this module retains no
 //! live navigation or frame state.
 use super::{
-    announce_duplicate_id, announce_face_problems, async_open, buffer, config, disk_log,
-    display_home_path, document_title, entry_view, external, faces, fatal_signal, file_monitor,
-    frame_state, frontend, initial_source_mark, key_input, large_file_section, navigation,
-    panic_report, pick_invocation, run_core, spawn_named, stage_ends, terminal_region, which_key,
-    window, zoom_source_section, App, Canvas, FileLink, FrameTimer, InitialTarget, JumpTarget,
-    Keymap, LinkPulse, MessageLog, Navigation, Overlay, PageRamp, PositionNotice, ResolvedSource,
-    ScreenSize, SourceView, UiOutput, ViewCommand, WheelRamp, WorkerJob,
+    App, Canvas, FileLink, FrameTimer, InitialTarget, JumpTarget, Keymap, LinkPulse, MessageLog,
+    Navigation, Overlay, PageRamp, PositionNotice, ResolvedSource, ScreenSize, SourceView,
+    UiOutput, ViewCommand, WheelRamp, WorkerJob, announce_duplicate_id, announce_face_problems,
+    async_open, buffer, config, disk_log, display_home_path, document_title, entry_view, external,
+    faces, fatal_signal, file_monitor, frame_state, frontend, initial_source_mark, key_input,
+    large_file_section, navigation, panic_report, pick_invocation, run_core, spawn_named,
+    stage_ends, terminal_region, which_key, window, zoom_source_section,
 };
 use super::{
     presenter::{ScreenPresenter, TerminalGuard},
@@ -606,7 +606,7 @@ pub(crate) fn run_source(
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "source files support line and heading jump targets",
-            ))
+            ));
         }
         None => {}
     }

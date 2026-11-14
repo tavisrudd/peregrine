@@ -180,8 +180,8 @@ pub(super) fn normalise_input(
     root_path: &mut PathBuf,
     pending_entries: &mut Option<entry_view::Opening>,
 ) -> io::Result<Normalised> {
-    use frame_state::Turn::{Continue, Redraw};
     use Normalised::End;
+    use frame_state::Turn::{Continue, Redraw};
     let terminal_changed = if matches!(input, Event::Resize(..)) && output.inline() {
         let (width, height) = output.size()?;
         input = Event::Resize(width, height);

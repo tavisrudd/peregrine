@@ -80,10 +80,12 @@ fn negative_only_keeps_empty_files_and_multiline_regex_keeps_file_scope() {
     tree.file("bad.rs", "forbidden");
     let negative = tree.search_scope("!forbidden", ContentScope::File);
     assert_eq!(negative.matches.len(), 2);
-    assert!(negative
-        .matches
-        .iter()
-        .all(|hit| hit.byte == 0 && hit.line == 1));
+    assert!(
+        negative
+            .matches
+            .iter()
+            .all(|hit| hit.byte == 0 && hit.line == 1)
+    );
     let multiline = tree.search_scope("/alpha\\nBeta/", ContentScope::File);
     assert_eq!(multiline.matches.len(), 1);
     assert_eq!(multiline.matches[0].path, tree.0.join("good.rs"));
@@ -118,10 +120,12 @@ fn empty_files_have_no_line_candidates_but_newlines_have_empty_lines() {
     tree.file("crlf.rs", "foo\r\nBar\r\n");
     let facts = tree.search("!foo");
     assert_eq!(facts.matches.len(), 2);
-    assert!(!facts
-        .matches
-        .iter()
-        .any(|hit| hit.path.ends_with("empty.rs")));
+    assert!(
+        !facts
+            .matches
+            .iter()
+            .any(|hit| hit.path.ends_with("empty.rs"))
+    );
     let crlf = tree.search("^Bar$");
     assert_eq!(crlf.matches.len(), 1);
     assert_eq!((crlf.matches[0].line, crlf.matches[0].byte), (2, 5));
@@ -130,11 +134,13 @@ fn empty_files_have_no_line_candidates_but_newlines_have_empty_lines() {
     let mut binary = vec![b'x'; 9000];
     binary.extend_from_slice(b"\0tail");
     tree.file("late-nul.rs", binary);
-    assert!(!tree
-        .search("!absent")
-        .matches
-        .iter()
-        .any(|hit| hit.path.ends_with("late-nul.rs")));
+    assert!(
+        !tree
+            .search("!absent")
+            .matches
+            .iter()
+            .any(|hit| hit.path.ends_with("late-nul.rs"))
+    );
 }
 
 #[test]
@@ -185,10 +191,12 @@ fn listing_policy_raw_names_and_binary_inputs_share_discovery_rules() {
     assert!(!facts.partial);
     assert_eq!(facts.matches.len(), 1 + usize::from(raw_supported));
     if raw_supported {
-        assert!(facts
-            .matches
-            .iter()
-            .any(|hit| hit.path == tree.0.join(&raw)));
+        assert!(
+            facts
+                .matches
+                .iter()
+                .any(|hit| hit.path == tree.0.join(&raw))
+        );
     }
     let visible = search(
         &tree.0,
@@ -203,10 +211,12 @@ fn listing_policy_raw_names_and_binary_inputs_share_discovery_rules() {
     )
     .unwrap();
     assert_eq!(visible.matches.len(), 3 + usize::from(raw_supported));
-    assert!(!visible
-        .matches
-        .iter()
-        .any(|hit| hit.path.ends_with("generated.rs")));
+    assert!(
+        !visible
+            .matches
+            .iter()
+            .any(|hit| hit.path.ends_with("generated.rs"))
+    );
 }
 
 #[test]
@@ -354,9 +364,11 @@ fn warm_line_matching_does_not_allocate_per_line() {
         first_match(text, &matcher, ContentScope::Line, &permit).unwrap();
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..20 {
-                assert!(first_match(text, &matcher, ContentScope::Line, &permit)
-                    .unwrap()
-                    .is_some());
+                assert!(
+                    first_match(text, &matcher, ContentScope::Line, &permit)
+                        .unwrap()
+                        .is_some()
+                );
             }
         });
         assert_eq!(allocations, 0, "query {query}");
@@ -792,11 +804,15 @@ fn bounded_batches_preserve_option_like_and_newline_filenames() {
         assert!(real_rg.status.success());
         let fixture = crate::test_fixtures::FixtureDir::new(&[]);
         let groups = fixture.path().join("groups");
-        std::env::set_var(
-            "PERE_TEST_REAL_RG",
-            OsStr::from_bytes(real_rg.stdout.trim_ascii()),
-        );
-        std::env::set_var("PERE_TEST_RG_GROUPS", &groups);
+        // SAFETY: this runs in the run_isolated child, which runs only this
+        // test, before it starts any thread that reads the environment.
+        unsafe {
+            std::env::set_var(
+                "PERE_TEST_REAL_RG",
+                OsStr::from_bytes(real_rg.stdout.trim_ascii()),
+            );
+            std::env::set_var("PERE_TEST_RG_GROUPS", &groups);
+        }
         // Each invocation must follow cleanup of every earlier child group, not
         // merely its output delivery. No pipe-thread retirement bound is implied.
         fixture.executable(
@@ -826,14 +842,18 @@ exec "$PERE_TEST_REAL_RG" "$@"
     let facts = tree.search("needle");
     assert!(!facts.partial);
     assert_eq!(facts.matches.len(), BATCH_FILES + 3);
-    assert!(facts
-        .matches
-        .iter()
-        .any(|hit| hit.path.ends_with("-option.rs")));
-    assert!(facts
-        .matches
-        .iter()
-        .any(|hit| hit.path.ends_with("new\nline.rs")));
+    assert!(
+        facts
+            .matches
+            .iter()
+            .any(|hit| hit.path.ends_with("-option.rs"))
+    );
+    assert!(
+        facts
+            .matches
+            .iter()
+            .any(|hit| hit.path.ends_with("new\nline.rs"))
+    );
     // One listing plus two prefilter batches: coverage cannot pass by skipping
     // the second batch or by never entering the wrapper.
     #[cfg(unix)]
@@ -985,15 +1005,18 @@ fn retained_listing_reuses_the_broader_search_domain_across_edits() {
         &permit,
     )
     .unwrap();
-    assert!(!retained
-        .matches
-        .iter()
-        .any(|hit| hit.path.ends_with("new.rs")));
-    assert!(tree
-        .search("needle")
-        .matches
-        .iter()
-        .any(|hit| hit.path.ends_with("new.rs")));
+    assert!(
+        !retained
+            .matches
+            .iter()
+            .any(|hit| hit.path.ends_with("new.rs"))
+    );
+    assert!(
+        tree.search("needle")
+            .matches
+            .iter()
+            .any(|hit| hit.path.ends_with("new.rs"))
+    );
 }
 
 #[test]

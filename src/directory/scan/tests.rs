@@ -332,11 +332,13 @@ fn listed_ignore_files_match_the_per_directory_walker() {
             "{cap}"
         );
         let expected = walker_scan(&root.join("wide"), Policy::default(), Limits::default());
-        assert!(scanner
-            .finish(&permit)
-            .unwrap()
-            .same_discovery(&expected, &permit)
-            .unwrap());
+        assert!(
+            scanner
+                .finish(&permit)
+                .unwrap()
+                .same_discovery(&expected, &permit)
+                .unwrap()
+        );
     }
 }
 
@@ -678,11 +680,13 @@ fn capped_partial_scan_leaves_large_directories_unlisted_and_completes_identical
     let (_, tail) = scanner.suspended.as_ref().unwrap();
     assert!(tail.nodes.len() <= 5);
     assert_eq!(scanner.facts.len(), 1);
-    assert!(scanner
-        .finish(&permit)
-        .unwrap()
-        .same_discovery(&full, &permit)
-        .unwrap());
+    assert!(
+        scanner
+            .finish(&permit)
+            .unwrap()
+            .same_discovery(&full, &permit)
+            .unwrap()
+    );
 }
 
 #[test]

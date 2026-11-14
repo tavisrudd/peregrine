@@ -3,8 +3,8 @@
 
 use regex::{CaptureLocations, Regex, RegexBuilder};
 use regex_syntax::{
-    hir::{ClassUnicode, ClassUnicodeRange, Hir, HirKind},
     ParserBuilder,
+    hir::{ClassUnicode, ClassUnicodeRange, Hir, HirKind},
 };
 use std::{
     cell::{Cell, RefCell},

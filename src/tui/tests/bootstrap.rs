@@ -1,6 +1,6 @@
 //! Deferred startup admission is a one-shot token, not a runtime owner.
 
-use super::{supports_scroll_regions, DeferredExtras};
+use super::{DeferredExtras, supports_scroll_regions};
 use std::path::PathBuf;
 
 #[cfg(not(target_os = "wasi"))]
@@ -51,9 +51,11 @@ fn ordinary_file_startup_defers_the_recorder_and_adds_no_stages() {
     }) {
         return;
     }
-    assert!(super::EarlyStartup::start_if_requested(false, None, false)
-        .unwrap()
-        .is_none());
+    assert!(
+        super::EarlyStartup::start_if_requested(false, None, false)
+            .unwrap()
+            .is_none()
+    );
     assert!(!crate::event_trace::enabled());
     let resource = crate::worker::WorkerJob::spawn("Initial resource", |_| {
         assert!(!crate::event_trace::enabled());
@@ -338,7 +340,7 @@ fn ui_channel_violations(path: &str, source: &str) -> Vec<String> {
                 (
                     "src/tui/disk_log.rs",
                     _,
-                    "import:usestd::sync::mpsc::{sync_channel,Receiver,SyncSender,TrySendError};",
+                    "import:usestd::sync::mpsc::{Receiver,SyncSender,TrySendError,sync_channel};",
                 ) => true,
                 // The shared publication primitive owns the only raw UI result
                 // constructors and sends; its private receiver cannot escape it.
@@ -394,7 +396,7 @@ fn ui_channel_violations(path: &str, source: &str) -> Vec<String> {
 
 #[test]
 fn ui_results_cannot_bypass_publication_channels() {
-    use crate::test_fixtures::{is_test_only_source, SOURCES};
+    use crate::test_fixtures::{SOURCES, is_test_only_source};
     let mut violations = Vec::new();
     for &(path, source) in SOURCES {
         if path == "src/tui/source_view/embedded_tests.rs" {
@@ -430,16 +432,20 @@ fn publication_guard_rejects_constructors_and_raw_sends_but_ignores_fixtures() {
         .len(),
         3
     );
-    assert!(!ui_channel_violations(
-        "src/tui/new.rs",
-        "use std::sync::mpsc::{channel as make}; fn start() { make(); }"
-    )
-    .is_empty());
-    assert!(!ui_channel_violations(
-        "src/tui/new.rs",
-        "fn start() { std::sync::mpsc::Sender::send(&tx, 1); }"
-    )
-    .is_empty());
+    assert!(
+        !ui_channel_violations(
+            "src/tui/new.rs",
+            "use std::sync::mpsc::{channel as make}; fn start() { make(); }"
+        )
+        .is_empty()
+    );
+    assert!(
+        !ui_channel_violations(
+            "src/tui/new.rs",
+            "fn start() { std::sync::mpsc::Sender::send(&tx, 1); }"
+        )
+        .is_empty()
+    );
     for path in ["src/render/code.rs", "crates/pere-render/src/lib.rs"] {
         assert_eq!(
             ui_channel_violations(path, "fn line() { mpsc::channel(); tx.send(rows); }").len(),
@@ -777,7 +783,7 @@ fn runtime_environment_calls(path: &str, source: &str) -> Vec<String> {
 
 #[test]
 fn environment_reads_stay_at_startup_across_all_sources() {
-    use crate::test_fixtures::{is_test_only_source, SOURCES};
+    use crate::test_fixtures::{SOURCES, is_test_only_source};
     const HARNESSES: &[(&str, &str, &str)] = &[
         (
             "src/directory/profile_harness.rs",
@@ -853,9 +859,11 @@ fn environment_guard_finds_process_path_queries() {
     let calls = runtime_environment_calls("src/shared.rs", code);
     assert_eq!(calls.len(), 10, "{calls:#?}");
     assert!(calls[6].ends_with("std::path::absolute"), "{calls:#?}");
-    assert!(calls[7..]
-        .iter()
-        .all(|call| call.ends_with("relative canonicalize")));
+    assert!(
+        calls[7..]
+            .iter()
+            .all(|call| call.ends_with("relative canonicalize"))
+    );
     let calls = runtime_environment_calls("src/tui/bootstrap.rs", code);
     let lines: Vec<_> = calls
         .iter()

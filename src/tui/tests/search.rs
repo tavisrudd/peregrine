@@ -3,7 +3,7 @@
 use super::support::{app, rgb};
 use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::tui::{
-    clip_outline_path, colored_outline_path, line_search_result_rows, App, Canvas, SearchMode,
+    App, Canvas, SearchMode, clip_outline_path, colored_outline_path, line_search_result_rows,
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
@@ -165,8 +165,7 @@ fn repeated_heading_key_restores_origin_and_meta_slash_exits() {
 
 #[test]
 fn documents_render_at_window_widths_below_the_old_floor() {
-    let org =
-        "#+TITLE: Narrow\n* TODO Heading with several words\nA paragraph of words that wraps.\n\
+    let org = "#+TITLE: Narrow\n* TODO Heading with several words\nA paragraph of words that wraps.\n\
                    - item one that is long\n  - nested item two that is long\n\
                    | a | long header |\n|---+---|\n| 1 | a long cell value |\n\
                    #+begin_src rust\nfn main() { println!(\"a long line\"); }\n#+end_src\n";

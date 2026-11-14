@@ -8,11 +8,11 @@
 //! like any Org buffer; nothing here draws.
 
 use super::keymap::registry::CommandStack;
-use super::keymap::{key_order, BindingInputs, Command, Keymap, Mode, Scope};
+use super::keymap::{BindingInputs, Command, Keymap, Mode, Scope, key_order};
 use crate::command_name::{Name, NameDisplay};
 use crate::document::Projection;
 use crate::mode::{Generator, MajorMode, SessionData, Special};
-use crate::org_node::{write_document, OrgBlock, OrgInline, OrgNode, OrgText, Spacing};
+use crate::org_node::{OrgBlock, OrgInline, OrgNode, OrgText, Spacing, write_document};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -285,7 +285,11 @@ const AREAS: &[Area] = &[
     Area {
         title: "Zoxide directories",
         intro: "M-z opens an ordered directory tree from the zoxide database, which pere reads itself. Shared ancestors collapse; amber names mark Git project roots. C-s and C-r step to the next and previous query match, skipping connecting directory rows. Enter chooses a leaf immediately. On a shared stem, Enter narrows first; a second consecutive Enter chooses the stem itself. Query edits and navigation reset that sequence. C-l restores the previous scope, query and focus. M-p filters to Git project roots. Selection uses the existing directory preview. Choosing a directory starts a fresh directory or file listing there. Escape or C-g keeps the invoking view. The zoxide executable is needed only for database formats pere cannot read.",
-        commands: &[Command::ZoxideJump, Command::ZoxideProjects, Command::EntryParent],
+        commands: &[
+            Command::ZoxideJump,
+            Command::ZoxideProjects,
+            Command::EntryParent,
+        ],
         mode: None,
     },
     Area {
@@ -770,16 +774,14 @@ fn mode_section(
         (mode.name.render(NameDisplay::Qualified), "adds", "its")
     };
     if tables.is_empty() {
-        node.body.push(OrgBlock::Paragraph(vec![format!(
-            "{lineage} {adds} no keys of {own} own: the keys below all work in it."
-        )
-        .into()]));
+        node.body.push(OrgBlock::Paragraph(vec![
+            format!("{lineage} {adds} no keys of {own} own: the keys below all work in it.").into(),
+        ]));
         return node;
     }
-    node.body.push(OrgBlock::Paragraph(vec![format!(
-        "The keys {lineage} {adds}; they take the place of the same keys below."
-    )
-    .into()]));
+    node.body.push(OrgBlock::Paragraph(vec![
+        format!("The keys {lineage} {adds}; they take the place of the same keys below.").into(),
+    ]));
     let single = tables.len() == 1;
     for (name, rows) in tables {
         let block = table(rows.into_iter().map(|row| row.cells(true)));

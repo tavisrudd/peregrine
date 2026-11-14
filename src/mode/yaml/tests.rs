@@ -96,10 +96,12 @@ fn cancellation_interrupts_an_oversized_line() {
     let mut source = b"run: |\n  ".to_vec();
     source.extend(vec![b'x'; 32 * 1024]);
     let mut checks = 0;
-    assert!(embedded_regions(&source, &mut || {
-        checks += 1;
-        checks == 2
-    })
-    .is_none());
+    assert!(
+        embedded_regions(&source, &mut || {
+            checks += 1;
+            checks == 2
+        })
+        .is_none()
+    );
     assert_eq!(checks, 2);
 }

@@ -1,14 +1,14 @@
 //! Frame-owned notices and echo composition over borrowed window intents.
 //! Painting borrows text and prompt descriptors; it never mutates a view or
 //! becomes another message owner.
-use super::canvas::{self, Canvas};
-use super::label::{push_elided, LabelFit};
-use super::position_notice::{
-    should_show_position_notice, NoticeFade, PositionData, PositionNotice,
-};
-use super::pulse::{draw_link_pulse, LinkPulse};
 #[cfg(test)]
 use super::ScreenSize;
+use super::canvas::{self, Canvas};
+use super::label::{LabelFit, push_elided};
+use super::position_notice::{
+    NoticeFade, PositionData, PositionNotice, should_show_position_notice,
+};
+use super::pulse::{LinkPulse, draw_link_pulse};
 use super::{search_ui, visible_width, window};
 use std::{
     path::PathBuf,

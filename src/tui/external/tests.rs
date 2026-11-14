@@ -98,7 +98,7 @@ fn quoted_editor_arguments_survive() {
 
 #[test]
 fn editor_defaults_separate_terminal_use_from_waiting() {
-    use editor::{default_policy, Policy};
+    use editor::{Policy, default_policy};
     let words = |args: &[&str]| args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();
     for (program, arguments, policy) in [
         ("emacsclient", vec!["-n"], Policy::Detached),
@@ -815,10 +815,12 @@ fn spawned_openers_are_reaped() {
     owner.start("unscheduled target".into(), Command::new("sh"));
     let failed = owner.collect().pop().unwrap();
     assert_eq!(failed.target, "unscheduled target");
-    assert!(failed
-        .result
-        .unwrap_err()
-        .contains("scripted start failure"));
+    assert!(
+        failed
+            .result
+            .unwrap_err()
+            .contains("scripted start failure")
+    );
     assert!(owner.collect().is_empty());
     assert_eq!(
         URL_OPENER,

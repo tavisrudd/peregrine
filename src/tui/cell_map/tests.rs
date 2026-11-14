@@ -1,5 +1,5 @@
 use super::*;
-use crate::tui::{canvas::Canvas, presenter::ScreenPresenter, App, Navigation};
+use crate::tui::{App, Navigation, canvas::Canvas, presenter::ScreenPresenter};
 use std::{
     io::{self, Write},
     path::Path,
@@ -434,11 +434,13 @@ fn kept_frames_touch_only_their_painted_rows_without_allocating() {
                 assert_eq!(data.boundaries.as_ptr(), *boundaries_at);
                 assert_eq!(data.mutations, *mutations);
             }
-            assert!(cells
-                .pending
-                .rows
-                .iter()
-                .all(|row| row.cells.is_empty() && row.owners.is_empty()));
+            assert!(
+                cells
+                    .pending
+                    .rows
+                    .iter()
+                    .all(|row| row.cells.is_empty() && row.owners.is_empty())
+            );
         }
     });
     assert_eq!(allocations, 0);
@@ -634,9 +636,11 @@ fn an_abandoned_draft_releases_its_unused_row_proofs_on_restart() {
     let owner = cells.owner(&witness);
     cells.glyph(owner, 1, 0..1, 50, 51, false);
     assert_eq!(cells.pending.used, 1);
-    assert!(cells.pending.rows[1..]
-        .iter()
-        .all(|row| row.cells.is_empty() && row.owners.is_empty()));
+    assert!(
+        cells.pending.rows[1..]
+            .iter()
+            .all(|row| row.cells.is_empty() && row.owners.is_empty())
+    );
 }
 
 #[test]
@@ -793,15 +797,17 @@ fn keyboard_cells_keep_wide_and_tab_positions_and_skip_decoration() {
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         assert_eq!(cells.cell_for_hit(&witness, before), Some(eol));
         assert_eq!(cells.cell_for_hit(&witness, eol.hit), Some(eol));
-        assert!(cells
-            .cell_for_hit(
-                &witness,
-                Hit {
-                    byte: 17,
-                    affinity: Affinity::After
-                }
-            )
-            .is_none());
+        assert!(
+            cells
+                .cell_for_hit(
+                    &witness,
+                    Hit {
+                        byte: 17,
+                        affinity: Affinity::After
+                    }
+                )
+                .is_none()
+        );
     });
     assert_eq!(allocations, 0);
     assert_eq!(cells.row_edge(&witness, y, false).unwrap().column, x);
@@ -823,9 +829,11 @@ fn keyboard_cells_keep_wide_and_tab_positions_and_skip_decoration() {
         cells.next_cell(&witness, (wrapped.column, wrapped.row), false),
         Some(blank)
     );
-    assert!(cells
-        .next_cell(&witness, (wrapped.column, wrapped.row), true)
-        .is_none());
+    assert!(
+        cells
+            .next_cell(&witness, (wrapped.column, wrapped.row), true)
+            .is_none()
+    );
     assert!(cells.next_cell(&witness, (x, y), false).is_none());
 }
 #[test]
@@ -858,34 +866,42 @@ fn keyboard_cell_authority_commits_masks_and_rejects_failed_or_stale_images() {
     assert_eq!(allocations, 0);
     let mut stale_draft = witness.clone();
     stale_draft.layout += 1;
-    assert!(cells
-        .staged_keyboard()
-        .accepted_cursor(&stale_draft, hit)
-        .is_none());
+    assert!(
+        cells
+            .staged_keyboard()
+            .accepted_cursor(&stale_draft, hit)
+            .is_none()
+    );
     stale_draft = witness.clone();
     stale_draft.folds += 1;
-    assert!(cells
-        .staged_keyboard()
-        .accepted_cursor(&stale_draft, hit)
-        .is_none());
+    assert!(
+        cells
+            .staged_keyboard()
+            .accepted_cursor(&stale_draft, hit)
+            .is_none()
+    );
     stale_draft = witness.clone();
     stale_draft.scope = Some(1);
-    assert!(cells
-        .staged_keyboard()
-        .accepted_cursor(&stale_draft, hit)
-        .is_none());
+    assert!(
+        cells
+            .staged_keyboard()
+            .accepted_cursor(&stale_draft, hit)
+            .is_none()
+    );
     assert!(cells.next_cell(&witness, (x, y), true).is_none());
     cells.completed();
     assert_eq!(cells.cell_for_hit(&witness, hit).unwrap().column, x);
-    assert!(cells
-        .accepted_cursor(
-            &witness,
-            Hit {
-                byte: 4,
-                affinity: Affinity::Before
-            }
-        )
-        .is_none());
+    assert!(
+        cells
+            .accepted_cursor(
+                &witness,
+                Hit {
+                    byte: 4,
+                    affinity: Affinity::Before
+                }
+            )
+            .is_none()
+    );
     let mut stale = witness.clone();
     stale.layout += 1;
     assert!(cells.next_cell(&stale, (x, y), true).is_none());
@@ -1146,11 +1162,13 @@ fn a_neighbour_row_wider_than_its_region_keeps_the_next_window_cells() {
         .present(&mut io::sink(), &mut canvas)
         .unwrap();
     assert!(canvas.positions.hit(&right, row, right.body.x).is_some());
-    assert!(canvas
-        .positions
-        .keyboard()
-        .nearest_row_cell(&right, row, false)
-        .is_some());
+    assert!(
+        canvas
+            .positions
+            .keyboard()
+            .nearest_row_cell(&right, row, false)
+            .is_some()
+    );
 }
 
 #[test]
@@ -1211,8 +1229,8 @@ fn c307_presented_cells_commit_mask_fail_and_reject_stale_layout() {
 #[test]
 fn c307_source_presented_raw_boundaries_and_warm_draw() {
     use crate::tui::{
-        buffer_store::{BufferStore, Provisional},
         SourceView,
+        buffer_store::{BufferStore, Provisional},
     };
     let path = Path::new("cell-map.rs");
     let text = format!(
@@ -1452,13 +1470,17 @@ fn c307_cluster_gap_cannot_gain_copied_cell_authority() {
             });
         });
     canvas.positions.completed();
-    assert!(canvas
-        .positions
-        .hit(&witness, witness.body.y, witness.body.x)
-        .is_none());
+    assert!(
+        canvas
+            .positions
+            .hit(&witness, witness.body.y, witness.body.x)
+            .is_none()
+    );
     nav.app.record_resize(100, 30);
-    assert!(!canvas.positions.current(
-        &nav.app
-            .position_witness(buffer(&nav), nav.app.frame_layout())
-    ));
+    assert!(
+        !canvas.positions.current(
+            &nav.app
+                .position_witness(buffer(&nav), nav.app.frame_layout())
+        )
+    );
 }

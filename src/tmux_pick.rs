@@ -81,8 +81,16 @@ struct Capture {
     columns: usize,
 }
 fn pane_state(pane: &str, permit: &WorkerPermit) -> Result<Capture, String> {
-    let info = tmux(permit, &["display-message", "-p", "-t", pane,
-        "#{pane_id}\t#{pane_mode}\t#{cursor_x}\t#{cursor_y}\t#{pane_tty}\t#{client_width}\t#{pane_current_path}"])?;
+    let info = tmux(
+        permit,
+        &[
+            "display-message",
+            "-p",
+            "-t",
+            pane,
+            "#{pane_id}\t#{pane_mode}\t#{cursor_x}\t#{cursor_y}\t#{pane_tty}\t#{client_width}\t#{pane_current_path}",
+        ],
+    )?;
     let fields: Vec<_> = info.splitn(7, '\t').collect();
     if fields.len() != 7 || fields[0] != pane {
         return Err("target pane changed".to_owned());

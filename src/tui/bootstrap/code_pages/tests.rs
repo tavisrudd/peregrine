@@ -18,22 +18,26 @@ fn relocated_text_is_rounded_without_including_data_or_overflow() {
 #[test]
 fn only_unsupported_advice_falls_back_and_failures_are_preserved() {
     let mut calls = Vec::new();
-    assert!(advise(|advice| {
-        calls.push(advice);
-        if advice == libc::MADV_POPULATE_READ {
-            Err(io::Error::from_raw_os_error(libc::EINVAL))
-        } else {
-            Ok(())
-        }
-    })
-    .unwrap());
+    assert!(
+        advise(|advice| {
+            calls.push(advice);
+            if advice == libc::MADV_POPULATE_READ {
+                Err(io::Error::from_raw_os_error(libc::EINVAL))
+            } else {
+                Ok(())
+            }
+        })
+        .unwrap()
+    );
     assert_eq!(calls, [libc::MADV_POPULATE_READ, libc::MADV_WILLNEED]);
     let mut count = 0;
-    assert!(!advise(|_| {
-        count += 1;
-        Ok(())
-    })
-    .unwrap());
+    assert!(
+        !advise(|_| {
+            count += 1;
+            Ok(())
+        })
+        .unwrap()
+    );
     assert_eq!(count, 1);
     let error = advise(|_| Err(io::Error::from_raw_os_error(libc::ENOMEM))).unwrap_err();
     assert_eq!(error.raw_os_error(), Some(libc::ENOMEM));

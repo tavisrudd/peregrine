@@ -1,5 +1,5 @@
 use super::*;
-use crate::tui::{file_picker::FilePicker, preview, App};
+use crate::tui::{App, file_picker::FilePicker, preview};
 
 #[test]
 fn picker_host_finishes_before_gated_preview_but_acceptance_still_waits() {

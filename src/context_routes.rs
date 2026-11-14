@@ -6,7 +6,7 @@
 //! `performance.org` route an agent to the doc of the area it changes, so a
 //! source file that no doc claims is a file whose area has no doc to read.
 
-use crate::test_fixtures::{fixture, org_files, test_module_owner, SOURCES};
+use crate::test_fixtures::{SOURCES, fixture, org_files, test_module_owner};
 
 /// The live `AGENTS.md`, whose routing table must name every context doc.
 const AGENTS_GUIDE: &[u8] = fixture!("AGENTS.md").1;

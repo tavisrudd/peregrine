@@ -1,4 +1,4 @@
-use super::{run, NarrowStep, Narrowing};
+use super::{NarrowStep, Narrowing, run};
 use crate::tui::keymap::Command;
 
 #[test]

@@ -15,11 +15,11 @@ use super::frame_rate::FrameRate;
 use super::message_log::MessageLog;
 use super::navigation::Navigation;
 use super::orderless::Candidate;
-use super::search_ui::{self, draw_blank_results, draw_result, SearchSelection};
+use super::search_ui::{self, SearchSelection, draw_blank_results, draw_result};
 use super::window::FrameLayout;
 use super::{
-    canvas::Canvas, faces, first_visible_match, selection_counter, App, Orderless, ScreenSize,
-    SourceView, ViewCommand, SEARCH_PROMPT_STYLE,
+    App, Orderless, SEARCH_PROMPT_STYLE, ScreenSize, SourceView, ViewCommand, canvas::Canvas,
+    faces, first_visible_match, selection_counter,
 };
 use crate::command_name::NameDisplay;
 use crossterm::event::{Event, KeyEventKind};

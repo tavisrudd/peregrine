@@ -18,7 +18,10 @@ fn same_file_snapshot_follow(alias: bool) {
             "file:alias.org::*Destination",
         )
     } else {
-        ("* Origin\n:PROPERTIES:\n:BASE-DIRECTORY: .\n:END:\n[[file:origin.org::*Destination]]\n* Destination\nCaptured body\n", "file:origin.org::*Destination")
+        (
+            "* Origin\n:PROPERTIES:\n:BASE-DIRECTORY: .\n:END:\n[[file:origin.org::*Destination]]\n* Destination\nCaptured body\n",
+            "file:origin.org::*Destination",
+        )
     };
     let fixture = crate::test_fixtures::FixtureDir::new(&[("origin.org", raw.as_bytes())]);
     let path = fixture.path().join("origin.org");
@@ -95,16 +98,18 @@ fn same_file_snapshot_follow(alias: bool) {
     else {
         panic!("captured same-file destination")
     };
-    assert!(finish_prepared(
-        &mut nav,
-        *prepared,
-        other,
-        ScreenSize {
-            width: 80,
-            height: 24
-        }
-    )
-    .is_none());
+    assert!(
+        finish_prepared(
+            &mut nav,
+            *prepared,
+            other,
+            ScreenSize {
+                width: 80,
+                height: 24
+            }
+        )
+        .is_none()
+    );
     assert!(nav.app.source.contains("Captured body"));
     assert!(!nav.app.source.contains("Different disk"));
     assert_eq!(

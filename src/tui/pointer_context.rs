@@ -131,7 +131,7 @@ fn route_record(
                 region: PointerRegion::Frame,
                 point_byte: None,
                 action: None,
-            })
+            });
         }
     };
     target_record(context, layout, serial, region, None, None)

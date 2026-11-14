@@ -91,14 +91,16 @@ fn unprepared_link_context_never_scans_source_during_lookup() {
         runtime: crate::mode::ORG_MODE.create_runtime(path, &Default::default()),
     };
     assert!(prepared.document.published_structure().is_none());
-    assert!(prepared
-        .document
-        .link_target(
-            Some(source.find("file:child.org").unwrap()),
-            "file:child.org"
-        )
-        .unwrap_err()
-        .contains("not prepared"));
+    assert!(
+        prepared
+            .document
+            .link_target(
+                Some(source.find("file:child.org").unwrap()),
+                "file:child.org"
+            )
+            .unwrap_err()
+            .contains("not prepared")
+    );
     assert!(prepared.document.published_structure().is_none());
     let published = super::OutlineDocument::from_projection(
         &crate::mode::ORG_MODE,
@@ -123,13 +125,15 @@ fn base_directory_selection_needs_no_current_directory_for_unaffected_links() {
     }
     let source = "* Node\n:PROPERTIES:\n:BASE-DIRECTORY: relative\n:END:\n[[file:child.org]]\n";
     let document = super::OutlineDocument::from_source(&crate::mode::ORG_MODE, source, path);
-    assert!(document
-        .link_target_text(
-            Some(source.find("file:child.org").unwrap()),
-            "file:child.org"
-        )
-        .unwrap_err()
-        .contains("captured absolute"));
+    assert!(
+        document
+            .link_target_text(
+                Some(source.find("file:child.org").unwrap()),
+                "file:child.org"
+            )
+            .unwrap_err()
+            .contains("captured absolute")
+    );
     let absolute = source.replace(": relative", ": /absolute");
     let document = super::OutlineDocument::from_source(&crate::mode::ORG_MODE, &absolute, path);
     assert_eq!(
@@ -264,10 +268,12 @@ fn base_directory_invalid_and_literal_values_do_not_grant_origins() {
             format!("* Node\n:PROPERTIES:\n:BASE-DIRECTORY: {value}\n:END:\n[[file:target.org]]\n");
         let document = super::OutlineDocument::from_source(&crate::mode::ORG_MODE, &source, path);
         let offset = source.find("file:target.org").unwrap();
-        assert!(document
-            .link_target_text(Some(offset), "file:target.org")
-            .unwrap_err()
-            .contains("BASE-DIRECTORY"));
+        assert!(
+            document
+                .link_target_text(Some(offset), "file:target.org")
+                .unwrap_err()
+                .contains("BASE-DIRECTORY")
+        );
         assert_eq!(
             document
                 .link_target_text(Some(offset), "file:/target.org")
@@ -300,8 +306,8 @@ fn base_directory_invalid_and_literal_values_do_not_grant_origins() {
 }
 
 use super::{
-    markdown_options, markdown_outline_source, markdown_outline_source_with_path, Escapes,
-    LiteralKind, OutlineDocument,
+    Escapes, LiteralKind, OutlineDocument, markdown_options, markdown_outline_source,
+    markdown_outline_source_with_path,
 };
 use crate::mode::MARKDOWN_MODE;
 use crate::render::StableHashMap;
@@ -447,8 +453,8 @@ fn canonical_structure_is_shared_by_sections_and_warm_lookup_allocates_nothing()
 #[test]
 fn c307_affinity_distinguishes_adjacent_member_boundaries() {
     use super::{
-        origins::{Mapping, Origins, Run, Snapshot},
         Affinity, Literals, Projection,
+        origins::{Mapping, Origins, Run, Snapshot},
     };
     let snapshot = |path, bytes: &str| {
         std::sync::Arc::new(Snapshot {
@@ -614,10 +620,12 @@ fn resource_sections_share_backing_and_keep_raw_coordinates() {
         document.resource()
     ));
     let literal = owned.find("literal").unwrap();
-    assert!(owned
-        .literals()
-        .view(0..owned.len())
-        .overlaps(literal, literal + "literal".len()));
+    assert!(
+        owned
+            .literals()
+            .view(0..owned.len())
+            .overlaps(literal, literal + "literal".len())
+    );
 }
 
 #[test]
@@ -1033,9 +1041,11 @@ fn table_link_destination_pipes_are_protected_without_being_literal() {
     }
     let literals =
         super::Literals::new(super::markdown_projection(source, None, Escapes::Dropped).1);
-    assert!(!literals
-        .view(0..source.len() + 8)
-        .overlaps(0, source.len() + 8));
+    assert!(
+        !literals
+            .view(0..source.len() + 8)
+            .overlaps(0, source.len() + 8)
+    );
 }
 
 #[test]
@@ -1233,38 +1243,44 @@ fn markdown_backtick_commit_resolves_once_to_embedded_target() {
     use std::process::Command;
     let root = std::env::temp_dir().join(format!("pere-md-commit-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
-    assert!(Command::new("git")
-        .arg("-C")
-        .arg(&root)
-        .args(["init", "-q"])
-        .status()
-        .unwrap()
-        .success());
+    assert!(
+        Command::new("git")
+            .arg("-C")
+            .arg(&root)
+            .args(["init", "-q"])
+            .status()
+            .unwrap()
+            .success()
+    );
     std::fs::write(root.join("note.md"), "test\n").unwrap();
-    assert!(Command::new("git")
-        .arg("-C")
-        .arg(&root)
-        .args(["add", "note.md"])
-        .status()
-        .unwrap()
-        .success());
-    assert!(Command::new("git")
-        .arg("-C")
-        .arg(&root)
-        .args([
-            "-c",
-            "commit.gpgsign=false",
-            "-c",
-            "user.name=Test",
-            "-c",
-            "user.email=test@example.invalid",
-            "commit",
-            "-qm",
-            "sample"
-        ])
-        .status()
-        .unwrap()
-        .success());
+    assert!(
+        Command::new("git")
+            .arg("-C")
+            .arg(&root)
+            .args(["add", "note.md"])
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert!(
+        Command::new("git")
+            .arg("-C")
+            .arg(&root)
+            .args([
+                "-c",
+                "commit.gpgsign=false",
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.invalid",
+                "commit",
+                "-qm",
+                "sample"
+            ])
+            .status()
+            .unwrap()
+            .success()
+    );
     let head = || {
         let output = Command::new("git")
             .arg("-C")
@@ -1278,24 +1294,26 @@ fn markdown_backtick_commit_resolves_once_to_embedded_target() {
     // A hash with no digit or no letter is not linked; commit again until
     // this repository has one that is.
     while !super::looks_like_commit(&sha) {
-        assert!(Command::new("git")
-            .arg("-C")
-            .arg(&root)
-            .args([
-                "-c",
-                "commit.gpgsign=false",
-                "-c",
-                "user.name=Test",
-                "-c",
-                "user.email=test@example.invalid",
-                "commit",
-                "--allow-empty",
-                "-qm",
-                "again"
-            ])
-            .status()
-            .unwrap()
-            .success());
+        assert!(
+            Command::new("git")
+                .arg("-C")
+                .arg(&root)
+                .args([
+                    "-c",
+                    "commit.gpgsign=false",
+                    "-c",
+                    "user.name=Test",
+                    "-c",
+                    "user.email=test@example.invalid",
+                    "commit",
+                    "--allow-empty",
+                    "-qm",
+                    "again"
+                ])
+                .status()
+                .unwrap()
+                .success()
+        );
         sha = head();
     }
     let source = format!("`{sha}` and `{sha}` and `not-a-sha` and `20260928`\n");

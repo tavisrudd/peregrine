@@ -3,15 +3,15 @@
 //! that turn a terminal size the loop missed into a resize event.
 
 use super::{
-    interaction_input::InputEvent, interaction_statistics::Outcome, interaction_timing::Tracker,
-    ScreenSize,
+    ScreenSize, interaction_input::InputEvent, interaction_statistics::Outcome,
+    interaction_timing::Tracker,
 };
 use crossterm::event::Event;
 use std::{
     io,
     sync::{
-        atomic::{AtomicBool, Ordering},
         Arc,
+        atomic::{AtomicBool, Ordering},
     },
     time::{Duration, Instant},
 };

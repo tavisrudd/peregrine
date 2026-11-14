@@ -1,6 +1,6 @@
 use super::*;
 use crate::resource::SnapshotAuthority;
-use std::sync::{atomic::AtomicUsize, Weak};
+use std::sync::{Weak, atomic::AtomicUsize};
 struct Authority {
     own: Weak<Self>,
     generation: AtomicU64,
@@ -103,9 +103,11 @@ fn originless_markdown_host_updates_keep_authority_and_reject_stale_preparation(
     assert!(document.origins().resolve(0).is_none());
     authority.generation.store(2, Ordering::Release);
     assert!(!update.applicable(&runtime));
-    assert!(update
-        .prepare(mode, &authority.path, &WorkerPermit::for_test())
-        .is_err());
+    assert!(
+        update
+            .prepare(mode, &authority.path, &WorkerPermit::for_test())
+            .is_err()
+    );
 }
 
 #[test]

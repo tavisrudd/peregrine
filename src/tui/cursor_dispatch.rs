@@ -1,12 +1,12 @@
 //! Frame orchestration for one shared viewport cursor engine.
 use super::{
+    ViewCommand,
     cell_map::{Hit, Witness},
     cursor_motion::{self, Continuation, CursorCommand, CursorState, Outcome},
     cursor_visibility,
     frame_state::SessionRuntime,
     keymap::{KeyChord, Resolution},
     motion::{self, CursorWindow, VisualPoint},
-    ViewCommand,
 };
 
 pub(super) struct Pending {

@@ -14,8 +14,8 @@
 //! cost no probe.
 use crate::{platform::ffi::OsStrExt, worker::WorkerPermit};
 use ignore::{
-    gitignore::{Gitignore, GitignoreBuilder},
     Match,
+    gitignore::{Gitignore, GitignoreBuilder},
 };
 use std::{
     ffi::OsStr,

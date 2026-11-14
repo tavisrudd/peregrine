@@ -21,7 +21,7 @@ use crate::tui::search_ui::SearchSelection;
 use crate::tui::{
     file_link_target,
     file_picker::FilePicker,
-    mark_picker::{open_mark_picker, preview_mark, Action as MarkPickerAction},
+    mark_picker::{Action as MarkPickerAction, open_mark_picker, preview_mark},
     message_log::{self, EchoKind, MessageLog},
 };
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
@@ -223,18 +223,20 @@ fn parked_file_resource_comes_from_the_requested_displayed_window() {
         .visible_parked_file_resource(parked)
         .expect("a parked file-backed view is watched");
     assert!(Arc::ptr_eq(&displayed, &watched));
-    assert!(nav
-        .visible_parked_file_resource(WindowRef {
+    assert!(
+        nav.visible_parked_file_resource(WindowRef {
             frame: FrameId(1),
             window: parked.window,
         })
-        .is_none());
-    assert!(nav
-        .visible_parked_file_resource(WindowRef {
+        .is_none()
+    );
+    assert!(
+        nav.visible_parked_file_resource(WindowRef {
             frame: parked.frame,
             window: WindowId::at(3),
         })
-        .is_none());
+        .is_none()
+    );
 }
 
 #[test]
@@ -456,22 +458,28 @@ fn mark_handle_transfer_preserves_attached_peer_and_fresh_reload_separates_it() 
 
     let mut replacement = App::new("* Alpha\nBody\n", path, 80, 24);
     replacement.buffer.transfer_marks_from(&mut original.buffer);
-    assert!(replacement
-        .buffer
-        .marks()
-        .shares_storage(peer.buffer.marks()));
+    assert!(
+        replacement
+            .buffer
+            .marks()
+            .shares_storage(peer.buffer.marks())
+    );
     assert!(!original.buffer.marks().shares_storage(peer.buffer.marks()));
     assert!(original.buffer.marks().is_empty());
-    assert!(replacement
-        .buffer
-        .marks()
-        .matches(std::slice::from_ref(&mark)));
+    assert!(
+        replacement
+            .buffer
+            .marks()
+            .matches(std::slice::from_ref(&mark))
+    );
 
     replacement.buffer.install_fresh_marks(vec![mark.clone()]);
-    assert!(!replacement
-        .buffer
-        .marks()
-        .shares_storage(peer.buffer.marks()));
+    assert!(
+        !replacement
+            .buffer
+            .marks()
+            .shares_storage(peer.buffer.marks())
+    );
     replacement.buffer.marks().clear();
     assert!(peer.buffer.marks().matches(&[mark]));
 }
@@ -537,11 +545,13 @@ fn attached_partial_stage_keeps_other_windows_canonical_fold_offsets() {
     assert_eq!(partial.source_byte_base, 0);
     assert!(partial.folded.contains(&0));
     assert!(partial.folded.contains(&beta));
-    assert!(!partial
-        .view
-        .view
-        .plain_rows()
-        .any(|row| row.contains("alpha body")));
+    assert!(
+        !partial
+            .view
+            .view
+            .plain_rows()
+            .any(|row| row.contains("alpha body"))
+    );
     whole.reflow(100, 30);
     assert!(whole.folded.contains(&0));
     assert!(whole.folded.contains(&beta));
@@ -578,11 +588,13 @@ fn partial_stage_does_not_restore_another_windows_opened_startup_fold() {
     assert!(next.folded.contains(&beta));
     partial.adopt_stage(next);
     assert!(!partial.folded.contains(&beta));
-    assert!(partial
-        .view
-        .view
-        .plain_rows()
-        .any(|row| row.contains("beta body")));
+    assert!(
+        partial
+            .view
+            .view
+            .plain_rows()
+            .any(|row| row.contains("beta body"))
+    );
     whole.reflow(100, 30);
     assert!(!whole.folded.contains(&beta));
 }
@@ -910,11 +922,12 @@ fn managed_visibility_plans_after_refreshing_another_windows_folds() {
         panic!("document window")
     };
     assert!(doc.app.folded.is_empty());
-    assert!(doc
-        .app
-        .view
-        .plain_rows()
-        .any(|row| row.contains("alpha body")));
+    assert!(
+        doc.app
+            .view
+            .plain_rows()
+            .any(|row| row.contains("alpha body"))
+    );
 }
 
 #[test]
@@ -2003,11 +2016,12 @@ fn changed_source_preparation_keeps_the_original_receipt_on_cancel_and_failure()
             nav.store.validate(runtime),
             Ok(super::super::buffer_store::Availability::Ui)
         );
-        assert!(nav
-            .buffers
-            .buried
-            .iter()
-            .any(|entry| entry.buffer.runtime() == Some(runtime)));
+        assert!(
+            nav.buffers
+                .buried
+                .iter()
+                .any(|entry| entry.buffer.runtime() == Some(runtime))
+        );
         assert!(Arc::ptr_eq(&origin, &nav.resource_snapshot().unwrap().0));
         if failure {
             fs::remove_dir(&files.rust).unwrap();
@@ -2015,14 +2029,15 @@ fn changed_source_preparation_keeps_the_original_receipt_on_cancel_and_failure()
         }
         let visit = nav.visit(saved, Return::History, WIDTH, HEIGHT);
         finish_pending_visit(&mut nav, visit);
-        assert!(nav
-            .source_view
-            .as_ref()
-            .unwrap()
-            .resource()
-            .text()
-            .unwrap()
-            .contains("fn fresh"));
+        assert!(
+            nav.source_view
+                .as_ref()
+                .unwrap()
+                .resource()
+                .text()
+                .unwrap()
+                .contains("fn fresh")
+        );
     }
 }
 
@@ -2461,12 +2476,14 @@ fn a_deleted_source_buffer_restarts_its_worker_from_retained_bytes() {
     nav.finish_visit(pending.route, view);
     let restored = nav.source_view.as_mut().unwrap();
     assert_eq!(restored.mark().line, 40);
-    assert!(restored
-        .buffer
-        .resource()
-        .text()
-        .unwrap()
-        .contains("fn first"));
+    assert!(
+        restored
+            .buffer
+            .resource()
+            .text()
+            .unwrap()
+            .contains("fn first")
+    );
     let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
     finish_pending_visit(&mut nav, visit);
     assert_eq!(nav.current_path, files.a);
@@ -2484,13 +2501,9 @@ fn incomplete_deleted_buffer_fails_without_replacing_the_current_view() {
     fail_pending_visit(&mut nav, visit);
     assert_eq!(nav.current_path, files.b);
     assert!(nav.app.source.contains("B1"));
-    assert!(nav
-        .app
-        .echo_message
-        .as_deref()
-        .is_some_and(
-            |message| message.contains("Could not reopen file") && message.contains("a.org")
-        ));
+    assert!(nav.app.echo_message.as_deref().is_some_and(|message| {
+        message.contains("Could not reopen file") && message.contains("a.org")
+    }));
 }
 
 #[test]
@@ -3241,11 +3254,12 @@ fn killing_releases_a_source_buffer_but_burying_retains_it() {
     assert!(!nav.buffers.contains(&key));
     assert!(!nav.buffer_paths().contains(&path));
     assert!(!nav.file_history.iter().any(|mark| marks_key(mark, &key)));
-    assert!(nav
-        .global_marks
-        .earlier_files
-        .iter()
-        .any(|mark| marks_key(mark, &key)));
+    assert!(
+        nav.global_marks
+            .earlier_files
+            .iter()
+            .any(|mark| marks_key(mark, &key))
+    );
     nav.after_entry_present(super::super::ScreenSize {
         width: WIDTH,
         height: HEIGHT,
@@ -3436,13 +3450,14 @@ fn killing_does_not_reopen_a_killed_buffer_from_older_history() {
     finish_pending_visit(&mut nav, visit);
     assert_eq!(nav.current_path, files.b);
     assert_eq!(nav.buffer_paths(), vec![files.b.clone()]);
-    assert!(nav
-        .kill_buffer(
+    assert!(
+        nav.kill_buffer(
             &SessionData::with_log(&MessageLog::default()),
             WIDTH,
             HEIGHT
         )
-        .is_none());
+        .is_none()
+    );
     assert!(nav.buffer_paths().is_empty());
     assert!(nav.buffers.buried.is_empty());
 }
@@ -3746,11 +3761,12 @@ fn q_restores_a_frozen_inspection_without_reopening_its_label() {
     finish_pending_visit(&mut nav, visit);
     assert_eq!(nav.current_path, saved.path);
     assert_eq!(nav.major_mode(), &crate::mode::INSPECTION_MODE);
-    assert!(!nav
-        .global_marks
-        .earlier_files
-        .iter()
-        .any(|mark| mark.path == saved.path));
+    assert!(
+        !nav.global_marks
+            .earlier_files
+            .iter()
+            .any(|mark| mark.path == saved.path)
+    );
     assert_eq!(nav.location().target, saved.target);
 }
 
@@ -3859,10 +3875,12 @@ fn inspection_marks_keep_retained_identity_and_stay_buffer_local() {
         &document,
         crate::tui::mark_picker::Ring::Buffer,
     );
-    assert!(picker
-        .candidates
-        .iter()
-        .any(|candidate| candidate.target == saved.target));
+    assert!(
+        picker
+            .candidates
+            .iter()
+            .any(|candidate| candidate.target == saved.target)
+    );
     let before = nav.window().own_marks();
     assert!(matches!(
         nav.accept_mark(saved.clone(), vec![saved], None, WIDTH, HEIGHT),
@@ -4219,16 +4237,18 @@ fn xref_results_follow_without_a_synthetic_terminal_event() {
         panic!("the xref first returns its classified file destination");
     };
     let mut overlay = crate::tui::overlay::Overlay::None;
-    assert!(crate::tui::finish_link_destination(
-        &mut nav,
-        &mut log,
-        &mut overlay,
-        &mut None,
-        *destination,
-        screen,
-        None,
-    )
-    .is_none());
+    assert!(
+        crate::tui::finish_link_destination(
+            &mut nav,
+            &mut log,
+            &mut overlay,
+            &mut None,
+            *destination,
+            screen,
+            None,
+        )
+        .is_none()
+    );
     let view = nav.source_view.as_ref().unwrap();
     assert_eq!(view.mark().line, 83);
     // Point lands on the result's column.
@@ -4665,9 +4685,10 @@ fn returns_keep_the_revision_of_a_historical_file() {
     );
     nav.switched_source = document.source;
     nav.follow_now(&files.link(&files.b, None)).unwrap();
-    assert!(nav
-        .buffers
-        .contains(&(files.a.clone(), Some("0123abcd".to_owned()))));
+    assert!(
+        nav.buffers
+            .contains(&(files.a.clone(), Some("0123abcd".to_owned())))
+    );
     let saved = nav.global_marks.take().unwrap();
     assert_eq!(saved.revision.as_deref(), Some("0123abcd"));
     let visit = nav.visit(saved, Return::MarkRing, WIDTH, HEIGHT);
@@ -4925,11 +4946,11 @@ fn same_buffer_mark_preview_retains_companion_and_cancel_restores_position() {
 #[test]
 fn xref_previews_highlight_the_listed_locations_with_the_isearch_faces() {
     use crate::tui::{
+        FileMark,
         canvas::Canvas,
         faces,
         preview::{Landing, Preview, PreviewLocations, PreviewSearch, Target},
         source_view::SourceMark,
-        FileMark,
     };
     let files = Files::new("xref-preview-highlights");
     let other = files.root.join("other.rs");
@@ -5371,9 +5392,11 @@ fn buried_source_views_park_workers_and_eviction_releases_them() {
         holders.iter().filter(|holders| **holders == 2).count(),
         MAX_BURIED
     );
-    assert!(holders[..count - MAX_BURIED]
-        .iter()
-        .all(|holders| *holders == 0));
+    assert!(
+        holders[..count - MAX_BURIED]
+            .iter()
+            .all(|holders| *holders == 0)
+    );
     assert_eq!(buffers.buried.len(), MAX_BURIED);
 
     // Showing a buried view wakes the same worker and colors its rows.
@@ -5988,9 +6011,10 @@ fn a_previewed_generated_buffer_is_not_regenerated() {
 fn a_step_continues_from_a_cancelled_one_and_one_buffer_has_no_other() {
     let files = Files::new("step-cancel");
     let mut nav = navigation_at(&files.a);
-    assert!(nav
-        .step_buffer(true, None, &no_session(), WIDTH, HEIGHT)
-        .is_none());
+    assert!(
+        nav.step_buffer(true, None, &no_session(), WIDTH, HEIGHT)
+            .is_none()
+    );
     assert_eq!(nav.app.echo_message.as_deref(), Some("No other buffer"));
     nav.follow_now(&files.link(&files.b, None)).unwrap();
     nav.switch_buffer(
@@ -6627,9 +6651,10 @@ fn selected_provider_access_tracks_the_live_view_without_refresh_or_allocation()
     let files = Files::new("selected-provider");
     let mut nav = navigation_at(&files.a);
     assert_eq!(nav.selected_view().selected_input_mode(), None);
-    assert!(nav
-        .selected_view_mut()
-        .selected_named_command(super::super::keymap::Command::IsearchForward));
+    assert!(
+        nav.selected_view_mut()
+            .selected_named_command(super::super::keymap::Command::IsearchForward)
+    );
     assert!(nav.selected_view().selected_input_mode().is_some());
 
     let link = super::super::FileLink {
@@ -6648,9 +6673,10 @@ fn selected_provider_access_tracks_the_live_view_without_refresh_or_allocation()
         }
     });
     assert_eq!(allocations, 0);
-    assert!(nav
-        .selected_view_mut()
-        .selected_named_command(super::super::keymap::Command::IsearchForward));
+    assert!(
+        nav.selected_view_mut()
+            .selected_named_command(super::super::keymap::Command::IsearchForward)
+    );
     assert!(nav.selected_view().selected_input_mode().is_some());
 }
 
@@ -6748,7 +6774,15 @@ fn generated_help_submission_profile() {
         nav.pending_generated = None;
         let _ = release.send(());
         if sample >= 10 {
-            println!("generated_help_submit sample={} instructions={} cycles={} cpu_us={} wall_us={} allocations={}", sample - 10, cost.instructions.unwrap(), cost.cycles.unwrap(), cost.cpu_us, cost.wall_us, cost.allocations);
+            println!(
+                "generated_help_submit sample={} instructions={} cycles={} cpu_us={} wall_us={} allocations={}",
+                sample - 10,
+                cost.instructions.unwrap(),
+                cost.cycles.unwrap(),
+                cost.cpu_us,
+                cost.wall_us,
+                cost.allocations
+            );
         }
     }
 }

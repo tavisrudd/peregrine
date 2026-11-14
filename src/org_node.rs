@@ -13,12 +13,12 @@
 //! child headings, and an enum variant the heading. A type overrides
 //! `to_org_node` (or implements `From<&T> for OrgNode`) for a nicer shape.
 
-use crate::document::{validate_appearance, LiteralKind, LiteralSpan, Projection};
+use crate::document::{LiteralKind, LiteralSpan, Projection, validate_appearance};
 use crate::mode::SourceFace;
 use crate::paths::display_home_path;
 use pere_text::sanitize_label;
-use serde::ser::SerializeMap as _;
 use serde::Serialize;
+use serde::ser::SerializeMap as _;
 use serde_json::Value;
 use std::borrow::Cow;
 use std::fmt::Write as _;

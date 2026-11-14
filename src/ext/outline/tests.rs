@@ -1,10 +1,10 @@
 use super::*;
 use crate::{
-    mode::{MajorMode, JSON_MODE},
+    mode::{JSON_MODE, MajorMode},
     source_outline,
     worker::WorkerJob,
 };
-use pere_ext::{load_bytes, Compile, InProcess, Kind};
+use pere_ext::{Compile, InProcess, Kind, load_bytes};
 use std::sync::OnceLock;
 
 /// Run build.sh first and pass PERE_OUTLINE_COMPONENT to the explicit ignored

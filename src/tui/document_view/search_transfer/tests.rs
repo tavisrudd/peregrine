@@ -22,12 +22,14 @@ fn compact_search_capture_shares_history_and_skips_large_result_vectors() {
     assert_eq!(large, 1); // The owned query; vector and fold history are shared or omitted.
     assert!(capture.native.matches.is_empty());
     assert_eq!(capture.native.matches.capacity(), 0);
-    assert!(capture
-        .native
-        .origin_folded
-        .as_ref()
-        .unwrap()
-        .same_snapshot(app.search().unwrap().origin_folded.as_ref().unwrap()));
+    assert!(
+        capture
+            .native
+            .origin_folded
+            .as_ref()
+            .unwrap()
+            .same_snapshot(app.search().unwrap().origin_folded.as_ref().unwrap())
+    );
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..1024 {
             assert!(capture.still_current(&app));

@@ -12,8 +12,8 @@ fn highlight_chunk(source: &[u8], path: &Path, first: usize, last: usize) -> Opt
     })
 }
 use bat::{
-    line_range::{LineRange, LineRanges},
     Input, PrettyPrinter,
+    line_range::{LineRange, LineRanges},
 };
 
 fn foregrounds(text: &str) -> Vec<Option<[u8; 3]>> {

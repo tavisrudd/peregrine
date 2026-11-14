@@ -1,7 +1,7 @@
 [package]
 name = "pere-ext"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 rust-version.workspace = true
 publish = false
 description = "WebAssembly extension host pieces for peregrine that need only Wasmtime"

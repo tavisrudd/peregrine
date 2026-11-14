@@ -6,7 +6,7 @@ use crate::wake::UiLines;
 use std::{
     cell::UnsafeCell,
     io,
-    sync::{atomic::Ordering, Arc},
+    sync::{Arc, atomic::Ordering},
 };
 
 pub(super) const CAPACITY: usize = 64 * 1024;

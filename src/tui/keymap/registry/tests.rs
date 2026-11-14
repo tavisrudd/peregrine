@@ -347,9 +347,11 @@ fn whole_registration_is_atomic_for_names_and_bindings() {
     assert!(keymap.register_mode(&owner, collision).is_err());
     let mut other = Keymap::document_defaults();
     assert!(other.register_commands(&owner, &[]).is_err());
-    assert!(other
-        .register_mode(&owner, mode_spec("mode", &ORG_MODE, &[]))
-        .is_err());
+    assert!(
+        other
+            .register_mode(&owner, mode_spec("mode", &ORG_MODE, &[]))
+            .is_err()
+    );
 }
 
 #[test]
@@ -433,11 +435,13 @@ fn interactive_specs_evaluate_existing_capability_facts() {
         Requirement::Editor,
         Requirement::FileInfo,
     ] {
-        assert!(InteractiveSpec {
-            requires: vec![requirement],
-            standalone_pick: false
-        }
-        .available(&context));
+        assert!(
+            InteractiveSpec {
+                requires: vec![requirement],
+                standalone_pick: false
+            }
+            .available(&context)
+        );
     }
     for requirement in [
         Requirement::ModeUpdate,
@@ -446,20 +450,24 @@ fn interactive_specs_evaluate_existing_capability_facts() {
         Requirement::Narrowed,
         Requirement::TreeVisible,
     ] {
-        assert!(!InteractiveSpec {
-            requires: vec![requirement],
-            standalone_pick: false
-        }
-        .available(&context));
+        assert!(
+            !InteractiveSpec {
+                requires: vec![requirement],
+                standalone_pick: false
+            }
+            .available(&context)
+        );
     }
     context.window_input = false;
     assert!(!InteractiveSpec::default().available(&context));
     context = CommandContext::for_mode(&RUST_MODE);
-    assert!(!InteractiveSpec {
-        requires: vec![Requirement::Document],
-        standalone_pick: false
-    }
-    .available(&context));
+    assert!(
+        !InteractiveSpec {
+            requires: vec![Requirement::Document],
+            standalone_pick: false
+        }
+        .available(&context)
+    );
 }
 
 fn mode_spec<'a>(
@@ -532,7 +540,7 @@ pub(crate) fn registered_catalog(
 
 #[test]
 fn registered_modes_use_the_real_loader_and_inherit_capabilities() {
-    use crate::tui::{frame_state::Fixture, FileLink};
+    use crate::tui::{FileLink, frame_state::Fixture};
     let (keymap, command, mode) = registered_mode_keymap();
     let context = keymap.registry().clone();
     let fixture = Fixture::new("registered-mode-loader");
@@ -656,9 +664,11 @@ fn mode_registration_validates_before_publishing_and_replaces_ordinary_rules() {
         "Introduction"
     );
     assert!(derived.document().is_none()); // The outline base supplies facts, not Org parsing.
-    assert!(keymap
-        .register_mode(&owner, mode_spec("custom-mode", base, &[]))
-        .is_err());
+    assert!(
+        keymap
+            .register_mode(&owner, mode_spec("custom-mode", base, &[]))
+            .is_err()
+    );
     let context = keymap.registry();
     assert_eq!(
         context.modes.mode_for(std::path::Path::new("a.org")),
@@ -676,12 +686,16 @@ fn mode_registration_validates_before_publishing_and_replaces_ordinary_rules() {
     );
     let mut other = Keymap::document_defaults();
     let other_owner = other.claim_namespace("derived").unwrap();
-    assert!(other
-        .register_mode(&owner, mode_spec("foreign-owner", &ORG_MODE, &[]))
-        .is_err());
-    assert!(other
-        .register_mode(&other_owner, mode_spec("foreign-parent", base, &[]))
-        .is_err());
+    assert!(
+        other
+            .register_mode(&owner, mode_spec("foreign-owner", &ORG_MODE, &[]))
+            .is_err()
+    );
+    assert!(
+        other
+            .register_mode(&other_owner, mode_spec("foreign-parent", base, &[]))
+            .is_err()
+    );
     assert!(other.registry().lookup("derived/foreign-parent").is_none());
 }
 
@@ -710,24 +724,32 @@ fn recorded_commands_round_trip_names_and_arguments_without_session_addresses() 
         assert_eq!(second.registry().decode(&record).unwrap(), expected);
     }
     assert!(first.registry().encode(second_hello).is_err());
-    assert!(first
-        .registry()
-        .encode(Command::SetMajorMode(second_mode))
-        .is_err());
-    assert!(Registry::default()
-        .decode(&RecordedCommand::named("ext/hello".into()))
-        .is_err());
-    assert!(first
-        .registry()
-        .decode(&RecordedCommand::named("missing/command".into()))
-        .is_err());
-    assert!(first
-        .registry()
-        .decode(&RecordedCommand {
-            name: "ext/hello".into(),
-            argument: Some(1)
-        })
-        .is_err());
+    assert!(
+        first
+            .registry()
+            .encode(Command::SetMajorMode(second_mode))
+            .is_err()
+    );
+    assert!(
+        Registry::default()
+            .decode(&RecordedCommand::named("ext/hello".into()))
+            .is_err()
+    );
+    assert!(
+        first
+            .registry()
+            .decode(&RecordedCommand::named("missing/command".into()))
+            .is_err()
+    );
+    assert!(
+        first
+            .registry()
+            .decode(&RecordedCommand {
+                name: "ext/hello".into(),
+                argument: Some(1)
+            })
+            .is_err()
+    );
 }
 
 #[test]

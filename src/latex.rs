@@ -1,6 +1,6 @@
 //! Terminal projection of parsed LaTeX math. Unknown commands remain visible.
 
-use pulldown_latex::{push_mathml, Parser as MathParser, RenderConfig, Storage};
+use pulldown_latex::{Parser as MathParser, RenderConfig, Storage, push_mathml};
 use roxmltree::{Document, Node};
 use std::borrow::Cow;
 

@@ -258,7 +258,9 @@ Inner text.
     assert!(inner.qualified.ends_with("section Outer / section Inner"));
     assert!(symbols.iter().any(|symbol| symbol.name == r"\realmacro"));
     assert!(symbols.iter().any(|symbol| symbol.name == "sec:inner"));
-    assert!(symbols
-        .iter()
-        .all(|symbol| { symbol.name != "comment-only" && symbol.name != "verbatim-only" }));
+    assert!(
+        symbols
+            .iter()
+            .all(|symbol| { symbol.name != "comment-only" && symbol.name != "verbatim-only" })
+    );
 }

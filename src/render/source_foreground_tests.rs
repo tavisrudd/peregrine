@@ -1,6 +1,6 @@
 use super::*;
 use crate::document::{OutlineDocument, Projection};
-use crate::mode::{SourceFace, ORG_MODE};
+use crate::mode::{ORG_MODE, SourceFace};
 
 fn annotated_document() -> OutlineDocument {
     let source = "* Before\nplain\n* Plot\n#+begin_example\na界e\u{301}⠿abcdefghijklmnopqrstuvxyz\n#+end_example\n";

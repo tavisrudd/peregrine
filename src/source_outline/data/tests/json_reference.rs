@@ -3,7 +3,7 @@
 //! list per container, every key decoded through serde. Not used outside
 //! tests.
 
-use super::super::{push, text, Entry, JSON_MAX_DEPTH};
+use super::super::{Entry, JSON_MAX_DEPTH, push, text};
 use crate::source_outline::Symbol;
 use tree_sitter::Node;
 

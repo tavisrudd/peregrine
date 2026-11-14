@@ -38,8 +38,8 @@ fn internal_links_find_ids_custom_ids_anchors_and_headings() {
 #[test]
 fn failed_document_links_report_distinct_reasons_for_enter_and_click() {
     use crate::tui::{
-        activate_document_link, org_enter_link, run_org_enter, LinkActivation, MessageLog,
-        Navigation, Overlay, ScreenSize,
+        LinkActivation, MessageLog, Navigation, Overlay, ScreenSize, activate_document_link,
+        org_enter_link, run_org_enter,
     };
     let path = Path::new("links.org");
     let cases = [
@@ -88,18 +88,20 @@ fn failed_document_links_report_distinct_reasons_for_enter_and_click() {
                 })
             };
             if let Some(activation) = activation {
-                assert!(activate_document_link(
-                    &mut nav,
-                    &document,
-                    activation,
-                    &mut MessageLog::default(),
-                    &mut Overlay::None,
-                    ScreenSize {
-                        width: 80,
-                        height: 24,
-                    },
-                )
-                .is_none());
+                assert!(
+                    activate_document_link(
+                        &mut nav,
+                        &document,
+                        activation,
+                        &mut MessageLog::default(),
+                        &mut Overlay::None,
+                        ScreenSize {
+                            width: 80,
+                            height: 24,
+                        },
+                    )
+                    .is_none()
+                );
             }
             let message = nav.app.echo_message.as_deref().unwrap();
             assert!(message.contains(reason), "{target}: {message}");
@@ -110,9 +112,11 @@ fn failed_document_links_report_distinct_reasons_for_enter_and_click() {
 #[test]
 fn malformed_link_regex_is_an_error_not_a_literal_search() {
     let error = crate::tui::search_line_in_bytes(b"[unclosed\n", "/[unclosed/").unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("invalid link regular expression"));
+    assert!(
+        error
+            .to_string()
+            .contains("invalid link regular expression")
+    );
     assert!(error.to_string().contains("unclosed character class"));
     assert!(!error.to_string().contains('\n'));
     assert!(crate::tui::search_line_in_bytes(b"source_marker\n", "/source_marker/").is_ok());
@@ -123,16 +127,18 @@ fn malformed_link_regex_is_an_error_not_a_literal_search() {
     ) else {
         panic!("malformed expression resolved as a target");
     };
-    assert!(error
-        .to_string()
-        .contains("invalid link regular expression"));
+    assert!(
+        error
+            .to_string()
+            .contains("invalid link regular expression")
+    );
 }
 
 #[test]
 fn malformed_source_link_regex_reaches_the_open_error_for_enter_and_click() {
     use crate::tui::{
-        activate_document_link, run_org_enter, LinkActivation, MessageLog, Navigation, Overlay,
-        ScreenSize,
+        LinkActivation, MessageLog, Navigation, Overlay, ScreenSize, activate_document_link,
+        run_org_enter,
     };
     let root = std::env::temp_dir().join(format!(
         "pere-invalid-link-regex-{}-{}",
@@ -439,12 +445,14 @@ fn source_local_search_keeps_the_historical_resource_when_a_current_file_exists(
     .unwrap();
     let mut historical = historical;
     historical.wait_for_outline();
-    assert!(historical
-        .buffer
-        .resource()
-        .text()
-        .unwrap()
-        .contains("historical_marker"));
+    assert!(
+        historical
+            .buffer
+            .resource()
+            .text()
+            .unwrap()
+            .contains("historical_marker")
+    );
     let app = App::new("", &path, 80, 24);
     let mut nav = crate::tui::navigation::Navigation::new(app, None, false, path.clone());
     nav.switch_buffer(
@@ -1024,7 +1032,7 @@ fn link_fixture_exposes_tilde_project_relative_and_revision_links() {
 #[test]
 fn directory_file_links_use_shared_entry_opening_and_retained_back_history() {
     use crate::tui::{
-        entry_view, navigation, LinkActivation, MessageLog, Navigation, Overlay, ScreenSize,
+        LinkActivation, MessageLog, Navigation, Overlay, ScreenSize, entry_view, navigation,
     };
     use std::time::{Duration, Instant};
     let home = std::env::var_os("HOME")
@@ -1092,16 +1100,18 @@ fn directory_file_links_use_shared_entry_opening_and_retained_back_history() {
             let destination =
                 crate::tui::link_transaction::admit(&mut nav, &mut messages, *completion).unwrap();
             let mut pending = None;
-            assert!(crate::tui::finish_link_destination(
-                &mut nav,
-                &mut messages,
-                &mut overlay,
-                &mut pending,
-                destination,
-                screen,
-                None
-            )
-            .is_none());
+            assert!(
+                crate::tui::finish_link_destination(
+                    &mut nav,
+                    &mut messages,
+                    &mut overlay,
+                    &mut pending,
+                    destination,
+                    screen,
+                    None
+                )
+                .is_none()
+            );
             assert!(
                 overlay.is_none(),
                 "directory links use the buffer provider, not an overlay"

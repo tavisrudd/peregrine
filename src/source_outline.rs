@@ -11,7 +11,7 @@ mod nesting;
 #[cfg(test)]
 pub(crate) mod parse_probe;
 mod tags;
-pub(crate) use nesting::{rust as rust_nesting, NestingScan};
+pub(crate) use nesting::{NestingScan, rust as rust_nesting};
 pub(crate) use tags::TagsOutline;
 
 /// An outline failure is distinct from a successfully empty outline.

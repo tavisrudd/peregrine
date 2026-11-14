@@ -6,8 +6,8 @@
 //! copies. Each copy keeps the file position it came from as an origin, for
 //! editor handoff only.
 
-use super::structure::{PropertySpan, TitleSpan};
 use super::OutlineDocument;
+use super::structure::{PropertySpan, TitleSpan};
 use std::ops::Range;
 
 /// Which generated row a copy feeds.

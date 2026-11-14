@@ -5,6 +5,7 @@
 //! is never published or treated as another terminal presentation.
 
 use super::{
+    App, FileMark,
     buffer::{LandOnMark, StyledRows},
     buffer_store::BufferId,
     canvas::Canvas,
@@ -12,7 +13,6 @@ use super::{
     motion::{CursorWindow, PointMotion, VisualPoint, WindowRows},
     navigation::BufferKey,
     window::{FrameLayout, WindowPaint, WindowRef},
-    App, FileMark,
 };
 use std::{io, time::Instant};
 

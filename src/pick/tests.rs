@@ -72,12 +72,14 @@ fn rejects_stale_missing_and_interior_utf8_without_records() {
     );
     std::fs::remove_file(&a).unwrap();
     assert!(validate_and_encode(&[candidate(Target::File(a))], &opts, &permit).is_err());
-    assert!(validate_and_encode(
-        &[candidate(Target::File(fixture.path().to_owned()))],
-        &opts,
-        &permit
-    )
-    .is_err());
+    assert!(
+        validate_and_encode(
+            &[candidate(Target::File(fixture.path().to_owned()))],
+            &opts,
+            &permit
+        )
+        .is_err()
+    );
 }
 #[test]
 fn text_preflight_and_paths0_keep_all_or_nothing() {
@@ -100,12 +102,14 @@ fn text_preflight_and_paths0_keep_all_or_nothing() {
         line: 1,
         column: 1,
     };
-    assert!(encode(
-        &[results[0].clone(), location],
-        Format::Paths0,
-        Path::new("/root")
-    )
-    .is_err());
+    assert!(
+        encode(
+            &[results[0].clone(), location],
+            Format::Paths0,
+            Path::new("/root")
+        )
+        .is_err()
+    );
     let spelling = PickResult::File {
         path: "/root/link/.././a".into(),
     };
@@ -147,12 +151,14 @@ fn mixed_directory_file_and_location_keep_types_order_and_coordinates() {
         encode(&accepted.results, Format::Text, fixture.path()).unwrap(),
         b"child\nchild/a:1:2\nchild/a\n"
     );
-    assert!(validate_and_encode(
-        &members,
-        &options(fixture.path(), Format::Jsonl),
-        &WorkerPermit::for_test()
-    )
-    .is_ok());
+    assert!(
+        validate_and_encode(
+            &members,
+            &options(fixture.path(), Format::Jsonl),
+            &WorkerPermit::for_test()
+        )
+        .is_ok()
+    );
     opts.types = Types::FILE;
     opts.types.insert(Types::LOCATION);
     assert!(validate_and_encode(&members, &opts, &WorkerPermit::for_test()).is_err());
@@ -251,12 +257,14 @@ fn location_rejects_invalid_utf8_and_paths0_before_reading() {
     let fixture = crate::test_fixtures::FixtureDir::new(&[("a", b"bad\xff")]);
     let path = fixture.path().join("a");
     let chosen = location(&path, 0);
-    assert!(validate_and_encode(
-        std::slice::from_ref(&chosen),
-        &options(fixture.path(), Format::Jsonl),
-        &WorkerPermit::for_test(),
-    )
-    .is_err());
+    assert!(
+        validate_and_encode(
+            std::slice::from_ref(&chosen),
+            &options(fixture.path(), Format::Jsonl),
+            &WorkerPermit::for_test(),
+        )
+        .is_err()
+    );
     std::fs::remove_file(&path).unwrap();
     let error = validate_and_encode(
         &[chosen],

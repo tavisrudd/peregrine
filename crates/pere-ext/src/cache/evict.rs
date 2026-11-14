@@ -18,7 +18,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use super::{valid_content_hash, ArtifactCache, Entry, ARTIFACT_SUFFIX, SUM_SUFFIX};
+use super::{ARTIFACT_SUFFIX, ArtifactCache, Entry, SUM_SUFFIX, valid_content_hash};
 use crate::settings::Settings;
 
 /// The marker whose mtime records the end of the last completed pass.

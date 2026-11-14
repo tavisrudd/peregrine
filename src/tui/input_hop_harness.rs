@@ -2,12 +2,12 @@
 
 #[cfg(test)]
 mod tests {
-    use super::super::{ring, Source, Terminal};
+    use super::super::{Source, Terminal, ring};
     use crate::wake::{MonitoredWait, UiWake};
-    use crate::worker::{hop_pool as pool, CpuMask};
+    use crate::worker::{CpuMask, hop_pool as pool};
     use std::{
         io,
-        sync::{mpsc, Arc},
+        sync::{Arc, mpsc},
         thread,
         time::{Duration, Instant},
     };
@@ -382,15 +382,19 @@ mod tests {
         let mask = pool::current_mask().unwrap();
         let values = input_hop(8, None, mask.clone(), REST).unwrap();
         assert_eq!(values.len(), 8);
-        assert!(values
-            .iter()
-            .all(|sample| sample.slices == 0 && sample.kernel_calls > 0));
+        assert!(
+            values
+                .iter()
+                .all(|sample| sample.slices == 0 && sample.kernel_calls > 0)
+        );
         if let Some(hardware) = MonitoredWait::detect(Some(0)) {
             let values = input_hop(8, Some(hardware), mask, REST).unwrap();
             assert_eq!(values.len(), 8);
-            assert!(values
-                .iter()
-                .all(|sample| sample.slices + sample.rechecks > 0 && sample.kernel_calls == 0));
+            assert!(
+                values
+                    .iter()
+                    .all(|sample| sample.slices + sample.rechecks > 0 && sample.kernel_calls == 0)
+            );
         }
         assert_eq!(pool_hop(8, false, REST).unwrap().len(), 8);
         assert_eq!(pool_hop(8, true, REST).unwrap().len(), 8);

@@ -1,7 +1,7 @@
 //! Bounded version-1 picker wire admission for external native consumers.
 use super::PickResult;
 use crate::platform::ffi::OsStringExt;
-use base64::{engine::general_purpose::STANDARD, Engine};
+use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Deserialize;
 use std::path::PathBuf;
 

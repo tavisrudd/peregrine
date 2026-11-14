@@ -14,7 +14,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::test_fixtures::{is_test_only_source, production_part, SOURCES};
+use crate::test_fixtures::{SOURCES, is_test_only_source, production_part};
 
 /// Today's edges as `(file, name)`, where the name is the path after
 /// `crate::tui::` (`self` for the module itself). Sorted; only ever shrinks.
@@ -346,9 +346,11 @@ mod tests {
 
     #[test]
     fn workspace_crate_sources_are_embedded_and_checked() {
-        assert!(SOURCES
-            .iter()
-            .any(|(path, _)| *path == "crates/pere-render/src/lib.rs"));
+        assert!(
+            SOURCES
+                .iter()
+                .any(|(path, _)| *path == "crates/pere-render/src/lib.rs")
+        );
         let found = actual_edges(&[(
             "crates/pere-render/src/lib.rs",
             "use crate::tui::faces::FaceId;",

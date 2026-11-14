@@ -4,7 +4,7 @@ use super::support::{outline_offset, plain_rows};
 use crate::folds::Folds;
 use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::tui::keymap::Command as ViewCommand;
-use crate::tui::{stage_ends, App, FoldLanding, SearchMode, ViewportPreview};
+use crate::tui::{App, FoldLanding, SearchMode, ViewportPreview, stage_ends};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
 
@@ -219,14 +219,18 @@ fn large_file_staged_change_keeps_the_narrowing() {
     let preview = app
         .prepare_viewport_preview(true, &app.folded, None)
         .unwrap();
-    assert!(preview
-        .lines
-        .iter()
-        .any(|line| line.contains("inside-target")));
-    assert!(preview
-        .lines
-        .iter()
-        .any(|line| line.contains("Child body.")));
+    assert!(
+        preview
+            .lines
+            .iter()
+            .any(|line| line.contains("inside-target"))
+    );
+    assert!(
+        preview
+            .lines
+            .iter()
+            .any(|line| line.contains("Child body."))
+    );
 }
 
 #[test]
@@ -262,10 +266,12 @@ fn large_file_drawer_and_fold_refresh_keep_the_viewport_anchor() {
     let preview = app
         .prepare_viewport_preview(show_drawers, &folded, anchor)
         .unwrap();
-    assert!(preview
-        .lines
-        .iter()
-        .any(|line| line.contains("visible-near-target")));
+    assert!(
+        preview
+            .lines
+            .iter()
+            .any(|line| line.contains("visible-near-target"))
+    );
     app.show_drawers = show_drawers;
     app.adopt_stage(App::new_with_view(
         &source,
@@ -296,10 +302,12 @@ fn large_file_drawer_and_fold_refresh_keep_the_viewport_anchor() {
         .unwrap();
     assert_eq!(preview.source_line(), Some(target_line));
     assert!(preview.lines.iter().any(|line| line.contains("Target ⤷")));
-    assert!(!preview
-        .lines
-        .iter()
-        .any(|line| line.contains("Target body.")));
+    assert!(
+        !preview
+            .lines
+            .iter()
+            .any(|line| line.contains("Target body."))
+    );
     app.viewport_preview = Some(preview);
     app.folded = folded.clone();
     let folded_screen_row = app.viewport_preview.as_ref().unwrap().screen_offset();
@@ -325,10 +333,12 @@ fn large_file_drawer_and_fold_refresh_keep_the_viewport_anchor() {
     let unfolded_preview = app
         .prepare_viewport_preview(show_drawers, &unfolded, anchor)
         .unwrap();
-    assert!(unfolded_preview
-        .lines
-        .iter()
-        .any(|line| line.contains("Target body.")));
+    assert!(
+        unfolded_preview
+            .lines
+            .iter()
+            .any(|line| line.contains("Target body."))
+    );
     assert_eq!(unfolded_preview.screen_offset(), folded_screen_row);
     app.viewport_preview = Some(unfolded_preview);
     app.folded = unfolded.clone();
@@ -398,7 +408,9 @@ fn eof_preview_rows_match_the_final_clamped_viewport() {
                 }
             })
             .collect();
-        let source = format!("{filler}* Target\n:PROPERTIES:\n:ID: target\n:END:\nTarget body.\n* After\nAfter body.\n");
+        let source = format!(
+            "{filler}* Target\n:PROPERTIES:\n:ID: target\n:END:\nTarget body.\n* After\nAfter body.\n"
+        );
         let path = Path::new("eof-preview.org");
         let mut app = App::new(&source, path, width, 30);
         app.select_heading(outline_offset(&app, "Target"));
@@ -457,9 +469,10 @@ fn preview_refuses_folded_item_context_outside_its_bounded_slice() {
         folded.insert(source.find("- Item").unwrap());
         // The item opener lies outside the bounded backward scan. Rendering
         // that slice would silently drop its fold and expose its hidden body.
-        assert!(app
-            .prepare_viewport_preview(false, &folded, Some(300))
-            .is_none());
+        assert!(
+            app.prepare_viewport_preview(false, &folded, Some(300))
+                .is_none()
+        );
         app.retain_stage_landing(300);
         app.folded = folded.clone();
         app.adopt_stage(App::new_with_view(
@@ -472,11 +485,15 @@ fn preview_refuses_folded_item_context_outside_its_bounded_slice() {
             folded,
         ));
         assert!(!plain_rows(&app)[app.cursor].contains("Hidden continuation"));
-        assert!(plain_rows(&app)
-            .iter()
-            .any(|row| row.contains("After item")));
-        assert!(!plain_rows(&app)
-            .iter()
-            .any(|row| row.contains("Hidden continuation")));
+        assert!(
+            plain_rows(&app)
+                .iter()
+                .any(|row| row.contains("After item"))
+        );
+        assert!(
+            !plain_rows(&app)
+                .iter()
+                .any(|row| row.contains("Hidden continuation"))
+        );
     }
 }

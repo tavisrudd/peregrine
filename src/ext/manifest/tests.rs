@@ -1,7 +1,7 @@
 use super::*;
 use crate::ext::tests::on_worker;
 use crate::test_fixtures::FixtureDir;
-use pere_ext::{fixture, Compile, InProcess, Kind, Pool};
+use pere_ext::{Compile, InProcess, Kind, Pool, fixture};
 
 pub(crate) fn declaration(wasm: &[u8], capabilities: &str) -> String {
     format!(
@@ -57,11 +57,13 @@ fn pin_mismatch_and_missing_manifest_are_directory_attributed() {
     let first = results[0].as_ref().err().unwrap();
     assert!(first.contains("SHA-256 mismatch"), "{first}");
     assert!(first.contains(changed.to_str().unwrap()));
-    assert!(results[1]
-        .as_ref()
-        .err()
-        .unwrap()
-        .contains(absent.to_str().unwrap()));
+    assert!(
+        results[1]
+            .as_ref()
+            .err()
+            .unwrap()
+            .contains(absent.to_str().unwrap())
+    );
 }
 
 #[test]

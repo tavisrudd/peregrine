@@ -37,9 +37,11 @@ fn below_preview_compacts_half_body_and_preserves_origin_chrome() {
             (normal.rects.body.height / 2).saturating_sub(4).max(4)
         );
     }
-    assert!(link_layout(54, 30, LinkPreviewSpace::Below, true, false)
-        .link_preview
-        .is_none());
+    assert!(
+        link_layout(54, 30, LinkPreviewSpace::Below, true, false)
+            .link_preview
+            .is_none()
+    );
 }
 #[test]
 fn link_preview_preserves_chrome_and_yields_top_to_panels() {
@@ -118,9 +120,11 @@ fn link_preview_retains_long_visual_row_and_falls_back_when_it_cannot_fit() {
     assert_eq!(above.rects.body.width, 98);
     assert_eq!(above.link_preview.unwrap().width, 98);
     assert!(above.link_preview.unwrap().y < above.rects.body.y);
-    assert!(make(100, LinkPreviewSpace::RightOnly, usize::MAX)
-        .link_preview
-        .is_none());
+    assert!(
+        make(100, LinkPreviewSpace::RightOnly, usize::MAX)
+            .link_preview
+            .is_none()
+    );
     let shared = right.sharing_rows(make(100, LinkPreviewSpace::RightOnly, 40));
     assert_eq!(shared.rects.body.width, 70);
     assert_eq!(shared.link_preview.unwrap().width, 29);

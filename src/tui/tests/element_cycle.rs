@@ -1,9 +1,9 @@
 //! Heading, block, drawer, list and global cycling.
 
-use super::support::{outline_offset, plain_rows, FOUR_LEVELS_ORG};
+use super::support::{FOUR_LEVELS_ORG, outline_offset, plain_rows};
 use crate::folds::{Fold, Folds, GlobalCycle};
 use crate::tui::keymap::Command as ViewCommand;
-use crate::tui::{run_org_cycle, App, CycleAt, FoldLanding};
+use crate::tui::{App, CycleAt, FoldLanding, run_org_cycle};
 use std::path::Path;
 
 /// `TAB` on point's row, as the window runs it for a small buffer:

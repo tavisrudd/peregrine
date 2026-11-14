@@ -1,4 +1,4 @@
-use super::{capture_startup_paths, home_dir, home_relative_path, DirectoryPathLabel};
+use super::{DirectoryPathLabel, capture_startup_paths, home_dir, home_relative_path};
 use std::{path::PathBuf, process::Command};
 
 #[test]
@@ -249,7 +249,7 @@ fn rg_available() -> bool {
 
 #[test]
 fn relative_input_paths_become_absolute() {
-    use crate::test_fixtures::{fixture, FixtureDir};
+    use crate::test_fixtures::{FixtureDir, fixture};
     let cwd = std::env::current_dir().unwrap();
     let bare = resolve_input_path(Path::new("x.org"), None, &crate::mode::Catalog::default())
         .unwrap()
@@ -284,7 +284,7 @@ fn directory_lookup_verifies_exact_id_and_warns_on_duplicates() {
     if !rg_available() {
         return;
     }
-    use crate::test_fixtures::{fixture, FixtureDir};
+    use crate::test_fixtures::{FixtureDir, fixture};
     let dir = FixtureDir::new(&[
         fixture!("tests/fixtures/lookup/other.org"),
         fixture!("tests/fixtures/lookup/nested/match.org"),
@@ -312,12 +312,14 @@ fn directory_lookup_verifies_exact_id_and_warns_on_duplicates() {
     .path;
     assert!(found.ends_with("lookup/nested/archive.org_archive"));
     assert!(crate::mode::mode_for(&found).org_source());
-    assert!(resolve_input_path(
-        &fixtures.join("lookup"),
-        None,
-        &crate::mode::Catalog::default()
-    )
-    .is_err());
+    assert!(
+        resolve_input_path(
+            &fixtures.join("lookup"),
+            None,
+            &crate::mode::Catalog::default()
+        )
+        .is_err()
+    );
     let duplicate = InitialTarget::Jump(JumpTarget::Id("org:duplicate-target".into()));
     let found = resolve_input_path(
         &fixtures.join("duplicates"),
@@ -561,7 +563,7 @@ fn absolute_path_matches_the_standard_library_for_absolute_inputs() {
 fn org_ids_count_only_where_the_session_catalog_selects_org_source() {
     use crate::mode::Pattern;
     use crate::navigation_target::{InitialTarget, JumpTarget};
-    use crate::tui::keymap::registry::{registered_catalog, DerivedMode};
+    use crate::tui::keymap::registry::{DerivedMode, registered_catalog};
     let fixture = crate::test_fixtures::FixtureDir::new(&[
         (
             "note.derived",
@@ -579,15 +581,19 @@ fn org_ids_count_only_where_the_session_catalog_selects_org_source() {
     let builtin = crate::mode::Catalog::default();
     // A registered Org-derived suffix is searched and accepted.
     let (derived, _) = registered_catalog(DerivedMode::of(&crate::mode::ORG_MODE));
-    assert!(find("registered-id", &derived)
-        .unwrap()
-        .ends_with("note.derived"));
+    assert!(
+        find("registered-id", &derived)
+            .unwrap()
+            .ends_with("note.derived")
+    );
     assert!(find("registered-id", &builtin).is_err());
     // A registered non-Org mode replacing `.org` hides that file's literal ID,
     // although the built-in `*.org` glob still finds it.
-    assert!(find("replaced-id", &builtin)
-        .unwrap()
-        .ends_with("plain.org"));
+    assert!(
+        find("replaced-id", &builtin)
+            .unwrap()
+            .ends_with("plain.org")
+    );
     let (replaced, _) = registered_catalog(DerivedMode {
         rules: &[Pattern::Extension("org")],
         ..DerivedMode::of(&crate::mode::TEXT_MODE)
@@ -599,7 +605,7 @@ fn org_ids_count_only_where_the_session_catalog_selects_org_source() {
 fn org_id_discovery_matches_registered_file_names_literally() {
     use crate::mode::Pattern;
     use crate::navigation_target::{InitialTarget, JumpTarget};
-    use crate::tui::keymap::registry::{registered_catalog, DerivedMode};
+    use crate::tui::keymap::registry::{DerivedMode, registered_catalog};
     // Rule text is literal; each of these names is also glob syntax.
     const NAMES: [&str; 8] = [
         "note[1]",

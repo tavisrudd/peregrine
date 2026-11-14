@@ -68,7 +68,10 @@ fn qualified_names_join_file_and_hunk() {
         .symbols(fixture!("tests/fixtures/commit/real.plain.txt").1)
         .unwrap();
     assert_eq!(symbols[3].qualified, "Files / src/tui.rs");
-    assert_eq!(symbols[4].qualified, "Files / src/tui.rs / 7309: fn historical_file_exists(path: &Path, revision: &str) -> bool {");
+    assert_eq!(
+        symbols[4].qualified,
+        "Files / src/tui.rs / 7309: fn historical_file_exists(path: &Path, revision: &str) -> bool {"
+    );
     assert_eq!(symbols[4].name, "7309");
 }
 

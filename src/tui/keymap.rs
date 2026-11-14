@@ -1818,81 +1818,187 @@ impl Command {
     /// The command's user-facing documentation sentence.
     pub(super) fn doc(self) -> &'static str {
         match self {
-            Self::KillBuffer => "Kill the current buffer and release its state; show the previous buffer, or quit when none is left.",
-            Self::ToggleFundamentalMode => "Toggle between fundamental-mode and the buffer's standard major mode, keeping point and companion state.",
-            Self::OrgLinkPreviewMode => "Toggle the companion preview of the hovered link, link at point, or first link on the current visual row. Off by default; scroll it with the wheel or click a source point to enter it.",
-            Self::BuryBuffer => "Hide the current buffer and retain its state; show a previous buffer when one exists.",
+            Self::KillBuffer => {
+                "Kill the current buffer and release its state; show the previous buffer, or quit when none is left."
+            }
+            Self::ToggleFundamentalMode => {
+                "Toggle between fundamental-mode and the buffer's standard major mode, keeping point and companion state."
+            }
+            Self::OrgLinkPreviewMode => {
+                "Toggle the companion preview of the hovered link, link at point, or first link on the current visual row. Off by default; scroll it with the wheel or click a source point to enter it."
+            }
+            Self::BuryBuffer => {
+                "Hide the current buffer and retain its state; show a previous buffer when one exists."
+            }
             Self::Quit => "Quit peregrine from any buffer.",
             Self::Start => "Move point to the start of the buffer, leaving a mark.",
             Self::End => "Move point to the end of the buffer, leaving a mark.",
-            Self::EditInEditor => "Open the location at point in your editor (PERE_EDITOR, FZFX_EDITOR, EDITOR, else emacsclient).",
+            Self::EditInEditor => {
+                "Open the location at point in your editor (PERE_EDITOR, FZFX_EDITOR, EDITOR, else emacsclient)."
+            }
             Self::Suspend => "Suspend to the shell; fg resumes with a full redraw.",
-            Self::ZoxideProjects => "Toggle Git project roots only, preserving the directory query and narrowed scope.",
-            Self::ZoxideJump => "Choose a directory from zoxide in an pere menu with right-pane previews. Change the current directory or file listing to that directory; from another buffer, open a directory listing there.",
+            Self::ZoxideProjects => {
+                "Toggle Git project roots only, preserving the directory query and narrowed scope."
+            }
+            Self::ZoxideJump => {
+                "Choose a directory from zoxide in an pere menu with right-pane previews. Change the current directory or file listing to that directory; from another buffer, open a directory listing there."
+            }
             Self::OpenProjectFile => "Find a project file, with a live preview of the selection.",
             Self::OpenMarkedBuffer => "Switch among the session's open buffers, from any window.",
-            Self::SplitWindowBelow => "Split the window into top and bottom windows, showing the same buffer at the same point; the top one stays selected.",
-            Self::SplitWindowRight => "Split the window into two side by side, showing the same buffer at the same point; the left one stays selected.",
-            Self::OtherWindow => "Select the next window; on a frame too narrow or short for the full layout, it fills the frame.",
-            Self::DeleteWindow => "Delete the selected window and select a remaining window; its buffer stays loaded.",
+            Self::SplitWindowBelow => {
+                "Split the window into top and bottom windows, showing the same buffer at the same point; the top one stays selected."
+            }
+            Self::SplitWindowRight => {
+                "Split the window into two side by side, showing the same buffer at the same point; the left one stays selected."
+            }
+            Self::OtherWindow => {
+                "Select the next window; on a frame too narrow or short for the full layout, it fills the frame."
+            }
+            Self::DeleteWindow => {
+                "Delete the selected window and select a remaining window; its buffer stays loaded."
+            }
             Self::DeleteOtherWindows => "Delete every other window, keeping the selected one.",
-            Self::BalanceWindows => "Give the windows equal sizes and every window's outline tree its default width, keeping each window's point and the selected window; with one window it says so.",
-            Self::EnlargeWindow => "Grow the selected window by one row, taking space from a neighboring window without moving point.",
-            Self::ShrinkWindow => "Shrink the selected window by one row, giving space to a neighboring window without moving point.",
-            Self::ShrinkWindowHorizontally => "Shrink the selected window by one column, giving space to a neighboring window without moving point.",
-            Self::EnlargeWindowHorizontally => "Grow the selected window by one column, taking space from a neighboring window without moving point.",
-            Self::ShrinkWindowIfLargerThanBuffer => "Shrink the selected window's height to fit its displayed buffer when it has excess rows; never enlarge it.",
-            Self::ModelineOpenPath => "Open the clicked modeline path segment in the directory view.",
-            Self::ModelineHoverPath => "Highlight the modeline directory segment under the pointer.",
-            Self::MouseDragModeLine => "Drag a modeline separating top and bottom windows to resize them, keeping each at least three rows; the selected window stays selected.",
-            Self::MouseDragVerticalLine => "Drag the divider between two side-by-side windows to resize them, keeping each at least the window minimum width (10 columns by default, `windows.min-width`); the selected window stays selected.",
+            Self::BalanceWindows => {
+                "Give the windows equal sizes and every window's outline tree its default width, keeping each window's point and the selected window; with one window it says so."
+            }
+            Self::EnlargeWindow => {
+                "Grow the selected window by one row, taking space from a neighboring window without moving point."
+            }
+            Self::ShrinkWindow => {
+                "Shrink the selected window by one row, giving space to a neighboring window without moving point."
+            }
+            Self::ShrinkWindowHorizontally => {
+                "Shrink the selected window by one column, giving space to a neighboring window without moving point."
+            }
+            Self::EnlargeWindowHorizontally => {
+                "Grow the selected window by one column, taking space from a neighboring window without moving point."
+            }
+            Self::ShrinkWindowIfLargerThanBuffer => {
+                "Shrink the selected window's height to fit its displayed buffer when it has excess rows; never enlarge it."
+            }
+            Self::ModelineOpenPath => {
+                "Open the clicked modeline path segment in the directory view."
+            }
+            Self::ModelineHoverPath => {
+                "Highlight the modeline directory segment under the pointer."
+            }
+            Self::MouseDragModeLine => {
+                "Drag a modeline separating top and bottom windows to resize them, keeping each at least three rows; the selected window stays selected."
+            }
+            Self::MouseDragVerticalLine => {
+                "Drag the divider between two side-by-side windows to resize them, keeping each at least the window minimum width (10 columns by default, `windows.min-width`); the selected window stays selected."
+            }
             Self::ShowLog => "Show *log*: file opens, messages, warnings and errors.",
-            Self::DumpInteractionStats => "Write the current process's interaction statistics as a new JSON file in the state directory. Statistics stay in memory until this explicit dump; existing files are never replaced.",
-            Self::ClosePreview => "Close the explicit companion preview while keeping its host buffer and point.",
-            Self::InspectAction => "Activate the exact prepared action at point: a button runs its named command; a chart cell opens a lower preview pane listing its frozen contributors, slowest first.",
-            Self::StartMemorySampling => "Sample this process's platform memory about every 500 ms while the statistics collector is idle, for the idle memory strip in *interaction-stats*. Idle samples never become interaction records. Off by default.",
-            Self::ToggleDamageOverlay => "Cycle repaint damage visualization: off, terminal differ, compositor. Damaged cells tint briefly, then restore once after about 300 ms. Full or large repaints tint only the bottom modeline. Green will mark shifted cells once terminal shifts exist.",
-            Self::StopMemorySampling => "Stop idle platform-memory sampling; retained idle samples stay in the strip and the dump.",
-            Self::InteractionStats => "Select an existing statistics window or open one, and refresh its frozen snapshot.",
-            Self::RefreshInteractionStats => "Refresh interaction statistics on the first invocation; consecutive invocations center the current line, then place it at the top and bottom.",
-            Self::FileInfo => "Show the file's path, permissions, modified time, Org ID and Git history.",
-            Self::StoreLink => "Copy an Org link to point to the system clipboard, as Emacs's org-store-link: the ID or heading of an Org entry, else the file and point's line.",
+            Self::DumpInteractionStats => {
+                "Write the current process's interaction statistics as a new JSON file in the state directory. Statistics stay in memory until this explicit dump; existing files are never replaced."
+            }
+            Self::ClosePreview => {
+                "Close the explicit companion preview while keeping its host buffer and point."
+            }
+            Self::InspectAction => {
+                "Activate the exact prepared action at point: a button runs its named command; a chart cell opens a lower preview pane listing its frozen contributors, slowest first."
+            }
+            Self::StartMemorySampling => {
+                "Sample this process's platform memory about every 500 ms while the statistics collector is idle, for the idle memory strip in *interaction-stats*. Idle samples never become interaction records. Off by default."
+            }
+            Self::ToggleDamageOverlay => {
+                "Cycle repaint damage visualization: off, terminal differ, compositor. Damaged cells tint briefly, then restore once after about 300 ms. Full or large repaints tint only the bottom modeline. Green will mark shifted cells once terminal shifts exist."
+            }
+            Self::StopMemorySampling => {
+                "Stop idle platform-memory sampling; retained idle samples stay in the strip and the dump."
+            }
+            Self::InteractionStats => {
+                "Select an existing statistics window or open one, and refresh its frozen snapshot."
+            }
+            Self::RefreshInteractionStats => {
+                "Refresh interaction statistics on the first invocation; consecutive invocations center the current line, then place it at the top and bottom."
+            }
+            Self::FileInfo => {
+                "Show the file's path, permissions, modified time, Org ID and Git history."
+            }
+            Self::StoreLink => {
+                "Copy an Org link to point to the system clipboard, as Emacs's org-store-link: the ID or heading of an Org entry, else the file and point's line."
+            }
             Self::Execute => "Search for a command by name and run it (M-x).",
-            Self::OrgAnchorBacklinks => "List links to the anchor at point or on its line in this document; choose a link and use b to return to the anchor.",
-            Self::FindDefinition => "Find the definition of the symbol at point through the mode's xref backends.",
-            Self::FindReferences => "List the places that use the symbol at point, its definition included, through the mode's xref backends.",
-            Self::SearchHeadings => "Search headings or symbols; in the search, clear it and return to where it started.",
-            Self::IsearchForward => "Search the focused window's text incrementally; in a search, the next match.",
+            Self::OrgAnchorBacklinks => {
+                "List links to the anchor at point or on its line in this document; choose a link and use b to return to the anchor."
+            }
+            Self::FindDefinition => {
+                "Find the definition of the symbol at point through the mode's xref backends."
+            }
+            Self::FindReferences => {
+                "List the places that use the symbol at point, its definition included, through the mode's xref backends."
+            }
+            Self::SearchHeadings => {
+                "Search headings or symbols; in the search, clear it and return to where it started."
+            }
+            Self::IsearchForward => {
+                "Search the focused window's text incrementally; in a search, the next match."
+            }
             Self::IsearchCompleteWord => "Complete the word at the selected text-search match.",
-            Self::IsearchReverse => "Search the focused window's text backward; in a search, the previous match.",
-            Self::ToggleTree => "Show the heading or symbol tree; focus it when only one pane fits or it is already open.",
-            Self::CancelTree => "Restore the contents position from before tree focus, then focus the contents.",
-            Self::AcceptTree => "Keep the tree selection's contents position and focus the contents.",
-            Self::SelectAndHideTree => "Accept the selected outline node's contents position and hide the tree.",
-            Self::HideTree => "Hide the visible outline tree. From tree focus, keep its previewed position; from contents, keep its current position.",
+            Self::IsearchReverse => {
+                "Search the focused window's text backward; in a search, the previous match."
+            }
+            Self::ToggleTree => {
+                "Show the heading or symbol tree; focus it when only one pane fits or it is already open."
+            }
+            Self::CancelTree => {
+                "Restore the contents position from before tree focus, then focus the contents."
+            }
+            Self::AcceptTree => {
+                "Keep the tree selection's contents position and focus the contents."
+            }
+            Self::SelectAndHideTree => {
+                "Accept the selected outline node's contents position and hide the tree."
+            }
+            Self::HideTree => {
+                "Hide the visible outline tree. From tree focus, keep its previewed position; from contents, keep its current position."
+            }
             Self::ShowMarks => {
                 "Search the global mark ring, previewing each mark; marks in *log* and *help* are left out."
             }
             Self::ShowFileMarks => "Search the marks set in this buffer, previewing each mark.",
-            Self::ToggleDrawers => "Show or hide drawers, Org keyword lines, meta and COMMENT entries.",
-            Self::FoldChildren => "Fold descendants, leaving their root open; outside entries or on a childless top entry, fold the current narrowed outline.",
-            Self::UnfoldChildren => "Unfold descendants at every depth; outside entries or on a childless top entry, unfold the current narrowed outline.",
-            Self::UpdateModeContent => "Update derived content through the current mode without rereading its host file.",
-            Self::ReloadBuffer => "Request fresh resource contents while preserving the view; recenter and repaint buffers without a mutable resource.",
-            Self::Recenter => "Put the current line at the center, then the top, then the bottom, and repaint the screen.",
-            Self::RecenterOrReload => "Reload the buffer when it shows the (stale) notice, keeping the focused line where it is; otherwise put the current line at the center, then the top, then the bottom. Repaints the screen either way.",
+            Self::ToggleDrawers => {
+                "Show or hide drawers, Org keyword lines, meta and COMMENT entries."
+            }
+            Self::FoldChildren => {
+                "Fold descendants, leaving their root open; outside entries or on a childless top entry, fold the current narrowed outline."
+            }
+            Self::UnfoldChildren => {
+                "Unfold descendants at every depth; outside entries or on a childless top entry, unfold the current narrowed outline."
+            }
+            Self::UpdateModeContent => {
+                "Update derived content through the current mode without rereading its host file."
+            }
+            Self::ReloadBuffer => {
+                "Request fresh resource contents while preserving the view; recenter and repaint buffers without a mutable resource."
+            }
+            Self::Recenter => {
+                "Put the current line at the center, then the top, then the bottom, and repaint the screen."
+            }
+            Self::RecenterOrReload => {
+                "Reload the buffer when it shows the (stale) notice, keeping the focused line where it is; otherwise put the current line at the center, then the top, then the bottom. Repaints the screen either way."
+            }
             Self::MenuNext => "Select the next result.",
             Self::MenuPrevious => "Select the previous result.",
             Self::MenuNextWrap => "Select the next result, wrapping to the first.",
             Self::MenuPreviousWrap => "Select the previous result, wrapping to the last.",
             Self::MenuAccept => "Accept the selected result.",
             Self::MenuCancel => "Close the menu and go back to where it started.",
-            Self::WhichKeyPreviousPage => "Show the previous page of pending prefix choices without cancelling the prefix.",
-            Self::WhichKeyNextPage => "Show the next page of pending prefix choices without cancelling the prefix.",
-            Self::WhichKeyHelp => "Show help for the pending prefix in its menu without cancelling it.",
+            Self::WhichKeyPreviousPage => {
+                "Show the previous page of pending prefix choices without cancelling the prefix."
+            }
+            Self::WhichKeyNextPage => {
+                "Show the next page of pending prefix choices without cancelling the prefix."
+            }
+            Self::WhichKeyHelp => {
+                "Show help for the pending prefix in its menu without cancelling it."
+            }
             Self::SelectionStart => "Select the first result.",
             Self::SelectionEnd => "Select the last result.",
-            Self::InputSelfInsert => "Insert the supplied character or pasted text into the active query.",
+            Self::InputSelfInsert => {
+                "Insert the supplied character or pasted text into the active query."
+            }
             Self::InputStart => "Move to the start of the input.",
             Self::InputEnd => "Move to the end of the input.",
             Self::InputBackwardChar => "Move back a character.",
@@ -1907,60 +2013,132 @@ impl Command {
             Self::InputKillAll => "Clear the input.",
             Self::InputKillBackwardWord => "Delete the previous word.",
             Self::InputDeleteBackward => "Delete the character before the cursor.",
-            Self::PreviewScrollUp => "Scroll the preview under the mouse upward without changing the selected target.",
-            Self::PreviewScrollDown => "Scroll the preview under the mouse downward without changing the selected target.",
-            Self::MouseFollowLink => "Follow the presented document or header link under the mouse; Alt opens it in the editor.",
-            Self::OpenLinkOtherWindow => "Open the link under point, or the first link on the current displayed line, in the other window. Ctrl-click uses the presented link under the mouse.",
-            Self::PreviewHover => "Highlight the interactive target under the pointer in the displayed preview.",
-            Self::PreviewOpenPoint => "Open the displayed preview at the source point under the mouse, including link companions; in standalone multi-select picking, collect that exact location and keep picking.",
+            Self::PreviewScrollUp => {
+                "Scroll the preview under the mouse upward without changing the selected target."
+            }
+            Self::PreviewScrollDown => {
+                "Scroll the preview under the mouse downward without changing the selected target."
+            }
+            Self::MouseFollowLink => {
+                "Follow the presented document or header link under the mouse; Alt opens it in the editor."
+            }
+            Self::OpenLinkOtherWindow => {
+                "Open the link under point, or the first link on the current displayed line, in the other window. Ctrl-click uses the presented link under the mouse."
+            }
+            Self::PreviewHover => {
+                "Highlight the interactive target under the pointer in the displayed preview."
+            }
+            Self::PreviewOpenPoint => {
+                "Open the displayed preview at the source point under the mouse, including link companions; in standalone multi-select picking, collect that exact location and keep picking."
+            }
             Self::InputDeleteForward => "Delete the character after the cursor.",
-            Self::PickerMode => "Toggle multi-selection in the current entry window; leaving the entry view discards it.",
-            Self::PickerToggleSelection => "Toggle the focused collectable target and move to the next result.",
-            Self::PickerCollectFile => "Add the focused target’s containing file without removing collected locations.",
+            Self::PickerMode => {
+                "Toggle multi-selection in the current entry window; leaving the entry view discards it."
+            }
+            Self::PickerToggleSelection => {
+                "Toggle the focused collectable target and move to the next result."
+            }
+            Self::PickerCollectFile => {
+                "Add the focused target’s containing file without removing collected locations."
+            }
             Self::PickerClearSelection => "Remove every collected target.",
-            Self::PickerReviewSelection => "Show or leave the retained collection, including hidden and unresolved targets.",
-            Self::PickerAccept => "Accept the collected files, directories and locations, or the focused allowed target when empty, and return results to the caller after validation. Available in pere pick.",
-            Self::PickerCancel => "Cancel pere pick and return to the caller without any selection records.",
+            Self::PickerReviewSelection => {
+                "Show or leave the retained collection, including hidden and unresolved targets."
+            }
+            Self::PickerAccept => {
+                "Accept the collected files, directories and locations, or the focused allowed target when empty, and return results to the caller after validation. Available in pere pick."
+            }
+            Self::PickerCancel => {
+                "Cancel pere pick and return to the caller without any selection records."
+            }
             Self::EntrySearch => "Resume the selected preview in the live directory query.",
-            Self::EntryNextMatch => "Select the next query match, skipping connecting directory rows.",
-            Self::EntryPreviousMatch => "Select the previous query match, skipping connecting directory rows.",
-            Self::EntrySelectRow => "Select the clicked directory row and preview it without opening it.",
-            Self::EntrySelectOrAcceptRow => "Select the clicked directory row; double click to accept it.",
-            Self::EntryRootClick => "Browse the clicked root path directory; the current root stays unchanged.",
+            Self::EntryNextMatch => {
+                "Select the next query match, skipping connecting directory rows."
+            }
+            Self::EntryPreviousMatch => {
+                "Select the previous query match, skipping connecting directory rows."
+            }
+            Self::EntrySelectRow => {
+                "Select the clicked directory row and preview it without opening it."
+            }
+            Self::EntrySelectOrAcceptRow => {
+                "Select the clicked directory row; double click to accept it."
+            }
+            Self::EntryRootClick => {
+                "Browse the clicked root path directory; the current root stays unchanged."
+            }
             Self::EntryRootHover => "Highlight the directory root path segment under the pointer.",
-            Self::EntryPreviewClick => "Select the clicked directory preview entry; clear the query if it excludes that entry.",
+            Self::EntryPreviewClick => {
+                "Select the clicked directory preview entry; clear the query if it excludes that entry."
+            }
             Self::EntryPreviewHover => "Highlight the directory preview entry under the pointer.",
             Self::EntryParent => "Browse the parent directory in a fresh temporary view.",
-            Self::EntryToggleRoot => "Return a directory zoom to the project root, preserving the query and cursor; otherwise switch between the project root and the directory where it was opened.",
-            Self::EntryRefresh => "Refresh shared directory facts while preserving window search state.",
+            Self::EntryToggleRoot => {
+                "Return a directory zoom to the project root, preserving the query and cursor; otherwise switch between the project root and the directory where it was opened."
+            }
+            Self::EntryRefresh => {
+                "Refresh shared directory facts while preserving window search state."
+            }
             Self::EntryHidden => "Toggle hidden entries in the shared directory discovery policy.",
             Self::EntryIgnore => "Toggle ignore rules in the shared directory discovery policy.",
-            Self::EntryContentScope => "Toggle content conditions between one matching line and the whole file; each window retains its choice.",
-            Self::EntryContentView => "Toggle content results between a directory tree and a flat list of matching lines; keep the query and selected file.",
+            Self::EntryContentScope => {
+                "Toggle content conditions between one matching line and the whole file; each window retains its choice."
+            }
+            Self::EntryContentView => {
+                "Toggle content results between a directory tree and a flat list of matching lines; keep the query and selected file."
+            }
             Self::FindFileParentDirectory => "Search from the parent directory.",
-            Self::FindFileChildDirectory(_) => "Search one directory down, toward the selected file; M-2 to M-4 go that many levels down, stopping at the selected file's directory. The query and the selected file stay.",
+            Self::FindFileChildDirectory(_) => {
+                "Search one directory down, toward the selected file; M-2 to M-4 go that many levels down, stopping at the selected file's directory. The query and the selected file stay."
+            }
             Self::FindFileAnchorDirectory => "Search again from the selected file's directory.",
-            Self::FindFileToggleRoot => "Search from the directory this picker was opened in (or the start directory), or from the project root when already there.",
-            Self::FindFilePreviousRoot => "Search again from the directory this picker searched from before, with the query and selected file it was left with; at the oldest, wrap to the newest.",
-            Self::FindFileNextRoot => "Step forward through the directories this picker searched from, as the previous-root command steps back; at the newest, wrap to the oldest.",
-            Self::FindFileToggleHidden => "List and match hidden files and folders, or hide them again, keeping the query and the selected file. A picker outside a project starts with them hidden.",
-            Self::OrgCycle => "Cycle the heading or plain list item at point, as Org does: folded (its first line only), then children (its text and its child headings or sub-items, each folded), then subtree (everything); one without children toggles between folded and open. On a block's #+begin_ line or a drawer's :NAME: line, fold or open that element alone. In other text, move to the heading above.",
-            Self::OrgShifttab => "Cycle the whole buffer (or the narrowed subtree), as Org does: overview (top-level headings), then contents (every heading, no text), then everything.",
+            Self::FindFileToggleRoot => {
+                "Search from the directory this picker was opened in (or the start directory), or from the project root when already there."
+            }
+            Self::FindFilePreviousRoot => {
+                "Search again from the directory this picker searched from before, with the query and selected file it was left with; at the oldest, wrap to the newest."
+            }
+            Self::FindFileNextRoot => {
+                "Step forward through the directories this picker searched from, as the previous-root command steps back; at the newest, wrap to the oldest."
+            }
+            Self::FindFileToggleHidden => {
+                "List and match hidden files and folders, or hide them again, keeping the query and the selected file. A picker outside a project starts with them hidden."
+            }
+            Self::OrgCycle => {
+                "Cycle the heading or plain list item at point, as Org does: folded (its first line only), then children (its text and its child headings or sub-items, each folded), then subtree (everything); one without children toggles between folded and open. On a block's #+begin_ line or a drawer's :NAME: line, fold or open that element alone. In other text, move to the heading above."
+            }
+            Self::OrgShifttab => {
+                "Cycle the whole buffer (or the narrowed subtree), as Org does: overview (top-level headings), then contents (every heading, no text), then everything."
+            }
             Self::NextItem => "Move to the next list item, or else the next heading.",
             Self::PreviousItem => "Move to the previous list item, or else the previous heading.",
             Self::NextSibling => "Move to the next heading at the same level.",
             Self::PreviousSibling => "Move to the previous heading at the same level.",
             Self::UpHeading => "Move to the current heading, then to its parent.",
-            Self::OrgEnter => "Follow the link under point, or the first link on the current displayed line when point is outside a link, with the same destination, marks and landing as clicking it. A line without links is unchanged.",
+            Self::OrgEnter => {
+                "Follow the link under point, or the first link on the current displayed line when point is outside a link, with the same destination, marks and landing as clicking it. A line without links is unchanged."
+            }
             Self::ToggleFold => "Fold or expand the entry at point.",
             Self::FoldEntry => "Fold the entry at point.",
             Self::UnfoldEntry => "Expand the entry at point.",
-            Self::FoldLevel(_) => "Show the headings of levels 1 to the key's digit (1 to 5) with their text, and nothing deeper: a heading of that level shows its own text and hides its child headings (marked ↴); 1 shows the top level only. 0, or the deepest level or past it, shows everything: every heading and body open. In source buffers, symbol nesting supplies the levels and boundary symbols fold their whole contents.",
-            Self::FoldMoreLevels => "Show one more headline level than now, with its text; the depth is the deepest level shown, so a deeper heading under a fold does not count. Reaching the deepest heading's level shows everything, every body open.",
-            Self::FoldFewerLevels => "Show one headline level less than now, with the text of the levels still shown, down to the top level only (see core/outline-show-more-levels).",
-            Self::NarrowToSubtree => "Narrow the window to the subtree at point: the heading or symbol and everything under it. From the tree, narrow to the selected entry.",
-            Self::Widen => "Show the whole buffer again after narrowing, whatever narrowed it (core/outline-narrow-to-subtree, a --zoom section or a symbol).",
-            Self::NarrowToSubtreeToggle => "Widen when the window is narrowed, and otherwise narrow to the subtree at point (from the tree, the selected entry). Narrowing is the window's zoom: a subtree narrowed here, a --zoom section and a source view's symbol all count as narrowed, and the toggle widens to the whole buffer rather than one level; use core/outline-narrow-to-subtree to narrow to another subtree directly.",
+            Self::FoldLevel(_) => {
+                "Show the headings of levels 1 to the key's digit (1 to 5) with their text, and nothing deeper: a heading of that level shows its own text and hides its child headings (marked ↴); 1 shows the top level only. 0, or the deepest level or past it, shows everything: every heading and body open. In source buffers, symbol nesting supplies the levels and boundary symbols fold their whole contents."
+            }
+            Self::FoldMoreLevels => {
+                "Show one more headline level than now, with its text; the depth is the deepest level shown, so a deeper heading under a fold does not count. Reaching the deepest heading's level shows everything, every body open."
+            }
+            Self::FoldFewerLevels => {
+                "Show one headline level less than now, with the text of the levels still shown, down to the top level only (see core/outline-show-more-levels)."
+            }
+            Self::NarrowToSubtree => {
+                "Narrow the window to the subtree at point: the heading or symbol and everything under it. From the tree, narrow to the selected entry."
+            }
+            Self::Widen => {
+                "Show the whole buffer again after narrowing, whatever narrowed it (core/outline-narrow-to-subtree, a --zoom section or a symbol)."
+            }
+            Self::NarrowToSubtreeToggle => {
+                "Widen when the window is narrowed, and otherwise narrow to the subtree at point (from the tree, the selected entry). Narrowing is the window's zoom: a subtree narrowed here, a --zoom section and a source view's symbol all count as narrowed, and the toggle widens to the whole buffer rather than one level; use core/outline-narrow-to-subtree to narrow to another subtree directly."
+            }
             Self::Help => "Show *help*: every key, with the keys of the buffer it was opened from.",
             Self::PopMark => "Undo the last fold jump, or go back to the last mark.",
             Self::PreviousBuffer => "Step back through the buffers this window showed.",
@@ -1969,7 +2147,9 @@ impl Command {
             Self::BackwardChar => "Move point backward one displayed cell.",
             Self::ForwardWord => "Move point to the end of the next displayed word.",
             Self::BackwardWord => "Move point to the beginning of the previous displayed word.",
-            Self::BeginningOfLine => "Move to the row start, or source line start with wrapping off.",
+            Self::BeginningOfLine => {
+                "Move to the row start, or source line start with wrapping off."
+            }
             Self::EndOfLine => "Move to the row end, or source line end with wrapping off.",
             Self::LineDown => "Move point down a line; the window scrolls at its edge.",
             Self::LineUp => "Move point up a line; the window scrolls at its edge.",
@@ -1978,26 +2158,64 @@ impl Command {
             Self::HalfPageUp => "Move point up half a page.",
             Self::SetMajorMode(mode) => mode.doc.unwrap_or("Show the buffer in this major mode."),
             Self::Registered(command) => command.doc,
-            Self::LoadTheme => "Choose the base theme, previewing each one live; overlays stay on top, and the choice is kept for the next start.",
-            Self::EnableTheme => "Stack a theme from the faces file on top as an overlay, previewing it live; kept for the next start.",
-            Self::DisableTheme => "Remove an overlay theme from the stack, previewing the result live; kept for the next start.",
-            Self::OrgToggleLevelNumbers => "Show or hide each heading's level in faint subscript digits after its bullet (●₁, ●₂), in every buffer of the session.",
-            Self::OutlineToggleIds => "Show or hide each heading's Org ID (the [ID] after its title) in the heading tree, in every buffer of the session. The command-line --tree output always shows them.",
-            Self::OrgCycleKeywordMarkers => "Cycle how headings show their TODO keyword, in every buffer of the session: the keyword alone, its marker beside it (☐ TODO, ◧ STARTED, ⧗ WAITING, ☑ DONE, ☒ CANCELLED), or the marker instead of it. A file's own #+TODO: words take the TODO or DONE marker by their side of the |.",
-            Self::SetFillColumn => "Ask in the minibuffer for the column this buffer's paragraphs and list items fill to, as Emacs's set-fill-column does, starting from the current column. A number is kept between 20 and 500, and the echo says when it was clamped; anything else changes nothing. Only this buffer changes, in every window that shows it; other buffers keep theirs. Rows still wrap at the window's width.",
-            Self::SetFrameRate => "Choose this frame's publication rate from a menu: none (unrestricted), auto (60 frames per second at phone width, else unrestricted), 30, 60 or 120. The current policy is selected and marked. An explicit rate applies at every terminal width and during previews; configuration is unchanged. The echo reports the new rate.",
-            Self::ToggleLineWrap => "Toggle soft wrapping for this buffer in every window that shows it, remembering the previous wrapping style. Other buffers keep their setting. With wrapping off, the window scrolls horizontally to keep point visible and marks clipped text at its edges.",
-            Self::LineWrapReset => "Clear this buffer's line-wrap override and inherit source.line-wrap-style from config.toml again (indented by default).",
-            Self::FillColumnReset => "Give this buffer the fill column of its mode again: 80, or what --fill-column, --org-fill-column or --markdown-fill-column set.",
-            Self::ConfirmYes => "Answer yes: do what the confirmation window asks about, such as opening the link in the browser.",
-            Self::ConfirmNo => "Answer no and close the confirmation window; with no answer it says no by itself after 5 seconds.",
-            Self::SurveyMode => "Toggle core/survey-mode in this Org buffer: answer the checkbox list items with y, n or o, written to the file at once. A file with #+pere_survey: t turns it on when it opens.",
-            Self::SurveyYes => "Answer yes to the question at point: tick its checkbox, end its text with → yes, update the heading's cookie, save the file and move to the next unanswered question.",
-            Self::SurveyNo => "Answer no to the question at point, written as → no; otherwise as core/survey-yes.",
-            Self::SurveyOther => "Answer the question at point with your own text, read in the minibuffer (prefilled with an earlier other answer) and written as → other: TEXT.",
-            Self::SurveyClear => "Clear the answer of the question at point: untick its checkbox, remove its marker and save the file.",
+            Self::LoadTheme => {
+                "Choose the base theme, previewing each one live; overlays stay on top, and the choice is kept for the next start."
+            }
+            Self::EnableTheme => {
+                "Stack a theme from the faces file on top as an overlay, previewing it live; kept for the next start."
+            }
+            Self::DisableTheme => {
+                "Remove an overlay theme from the stack, previewing the result live; kept for the next start."
+            }
+            Self::OrgToggleLevelNumbers => {
+                "Show or hide each heading's level in faint subscript digits after its bullet (●₁, ●₂), in every buffer of the session."
+            }
+            Self::OutlineToggleIds => {
+                "Show or hide each heading's Org ID (the [ID] after its title) in the heading tree, in every buffer of the session. The command-line --tree output always shows them."
+            }
+            Self::OrgCycleKeywordMarkers => {
+                "Cycle how headings show their TODO keyword, in every buffer of the session: the keyword alone, its marker beside it (☐ TODO, ◧ STARTED, ⧗ WAITING, ☑ DONE, ☒ CANCELLED), or the marker instead of it. A file's own #+TODO: words take the TODO or DONE marker by their side of the |."
+            }
+            Self::SetFillColumn => {
+                "Ask in the minibuffer for the column this buffer's paragraphs and list items fill to, as Emacs's set-fill-column does, starting from the current column. A number is kept between 20 and 500, and the echo says when it was clamped; anything else changes nothing. Only this buffer changes, in every window that shows it; other buffers keep theirs. Rows still wrap at the window's width."
+            }
+            Self::SetFrameRate => {
+                "Choose this frame's publication rate from a menu: none (unrestricted), auto (60 frames per second at phone width, else unrestricted), 30, 60 or 120. The current policy is selected and marked. An explicit rate applies at every terminal width and during previews; configuration is unchanged. The echo reports the new rate."
+            }
+            Self::ToggleLineWrap => {
+                "Toggle soft wrapping for this buffer in every window that shows it, remembering the previous wrapping style. Other buffers keep their setting. With wrapping off, the window scrolls horizontally to keep point visible and marks clipped text at its edges."
+            }
+            Self::LineWrapReset => {
+                "Clear this buffer's line-wrap override and inherit source.line-wrap-style from config.toml again (indented by default)."
+            }
+            Self::FillColumnReset => {
+                "Give this buffer the fill column of its mode again: 80, or what --fill-column, --org-fill-column or --markdown-fill-column set."
+            }
+            Self::ConfirmYes => {
+                "Answer yes: do what the confirmation window asks about, such as opening the link in the browser."
+            }
+            Self::ConfirmNo => {
+                "Answer no and close the confirmation window; with no answer it says no by itself after 5 seconds."
+            }
+            Self::SurveyMode => {
+                "Toggle core/survey-mode in this Org buffer: answer the checkbox list items with y, n or o, written to the file at once. A file with #+pere_survey: t turns it on when it opens."
+            }
+            Self::SurveyYes => {
+                "Answer yes to the question at point: tick its checkbox, end its text with → yes, update the heading's cookie, save the file and move to the next unanswered question."
+            }
+            Self::SurveyNo => {
+                "Answer no to the question at point, written as → no; otherwise as core/survey-yes."
+            }
+            Self::SurveyOther => {
+                "Answer the question at point with your own text, read in the minibuffer (prefilled with an earlier other answer) and written as → other: TEXT."
+            }
+            Self::SurveyClear => {
+                "Clear the answer of the question at point: untick its checkbox, remove its marker and save the file."
+            }
             Self::SurveyNextUnanswered => "Move point to the next question without an answer.",
-            Self::SurveyPreviousUnanswered => "Move point to the previous question without an answer.",
+            Self::SurveyPreviousUnanswered => {
+                "Move point to the previous question without an answer."
+            }
         }
     }
 

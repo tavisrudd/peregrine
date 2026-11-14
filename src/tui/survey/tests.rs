@@ -171,13 +171,15 @@ fn delayed_save_fifo_and_quit_drain_publish_each_answer_before_replay() {
         assert_eq!(allocations, 0);
         fixture.nav.app.reflow(width, 28);
         assert!(!fixture.request_quit(Instant::now()));
-        assert!(fixture
-            .nav
-            .app
-            .echo_message
-            .as_deref()
-            .unwrap()
-            .contains("Saving survey answers"));
+        assert!(
+            fixture
+                .nav
+                .app
+                .echo_message
+                .as_deref()
+                .unwrap()
+                .contains("Saving survey answers")
+        );
         release.send(()).unwrap();
         assert!(fixture.drive());
         let expected = answered(THREE, 0, Some(Answer::Yes));
@@ -213,24 +215,28 @@ fn quit_timeout_keeps_the_write_and_viewer_alive_then_collects_the_commit() {
     assert!(!fixture.request_quit(now));
     assert!(!fixture.poll(now + Duration::from_secs(2)).1);
     assert!(fixture.nav.survey.writing.is_some());
-    assert!(fixture
-        .nav
-        .app
-        .echo_message
-        .as_deref()
-        .unwrap()
-        .contains("timed out"));
+    assert!(
+        fixture
+            .nav
+            .app
+            .echo_message
+            .as_deref()
+            .unwrap()
+            .contains("timed out")
+    );
     assert_eq!(fixture.text(), THREE);
     release.send(()).unwrap();
     assert!(!fixture.drive());
     assert_eq!(fixture.text(), answered(THREE, 0, Some(Answer::Yes)));
-    assert!(fixture
-        .nav
-        .app
-        .echo_message
-        .as_deref()
-        .unwrap()
-        .contains("timed out"));
+    assert!(
+        fixture
+            .nav
+            .app
+            .echo_message
+            .as_deref()
+            .unwrap()
+            .contains("timed out")
+    );
     assert!(!fixture.external_quit(Instant::now()));
     assert!(fixture.request_quit(Instant::now()));
 }
@@ -318,22 +324,26 @@ fn full_queue_refuses_overflow_and_reports_every_discarded_answer() {
         run(&mut fixture.nav, Command::SurveyYes);
     }
     assert_eq!(fixture.nav.survey.queued.len(), MAX_QUEUED);
-    assert!(fixture
-        .nav
-        .app
-        .echo_message
-        .as_deref()
-        .unwrap()
-        .contains("queue full"));
+    assert!(
+        fixture
+            .nav
+            .app
+            .echo_message
+            .as_deref()
+            .unwrap()
+            .contains("queue full")
+    );
     release.send(()).unwrap();
     fixture.drive();
-    assert!(fixture
-        .nav
-        .app
-        .echo_message
-        .as_deref()
-        .unwrap()
-        .contains("32 answers discarded"));
+    assert!(
+        fixture
+            .nav
+            .app
+            .echo_message
+            .as_deref()
+            .unwrap()
+            .contains("32 answers discarded")
+    );
     assert_eq!(fixture.text(), THREE);
 }
 

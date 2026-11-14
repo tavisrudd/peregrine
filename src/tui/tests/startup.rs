@@ -7,7 +7,7 @@ use std::path::Path;
 
 #[test]
 fn every_confirmation_answer_has_its_log_event_and_echo() {
-    use crate::tui::{confirmation_outcome, Answer};
+    use crate::tui::{Answer, confirmation_outcome};
     let url = "https://example.com/x";
     assert_eq!(
         confirmation_outcome(url, Answer::Yes, Some(7)),
@@ -47,9 +47,10 @@ fn folding_a_heading_far_above_the_viewport_waits_for_the_full_render() {
     let (show_drawers, folded, anchor) = app
         .viewport_change(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE))
         .unwrap();
-    assert!(app
-        .prepare_viewport_preview(show_drawers, &folded, anchor)
-        .is_none());
+    assert!(
+        app.prepare_viewport_preview(show_drawers, &folded, anchor)
+            .is_none()
+    );
 
     // Past the scan, no preview is rendered on the UI thread; the
     // background render shows the fold with the heading selected.
@@ -59,9 +60,10 @@ fn folding_a_heading_far_above_the_viewport_waits_for_the_full_render() {
         .viewport_change(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE))
         .unwrap();
     assert_eq!(anchor, Some(1));
-    assert!(app
-        .prepare_viewport_preview(show_drawers, &folded, anchor)
-        .is_none());
+    assert!(
+        app.prepare_viewport_preview(show_drawers, &folded, anchor)
+            .is_none()
+    );
     let old = (app.cursor, app.top, app.source_point().cloned());
     app.retain_stage_landing(1);
     assert_eq!((app.cursor, app.top, app.source_point().cloned()), old);
@@ -85,7 +87,7 @@ fn folding_a_heading_far_above_the_viewport_waits_for_the_full_render() {
 
 #[test]
 fn input_typed_while_the_first_file_opens_is_queued() {
-    use crate::tui::{typeahead_input, TypeaheadInput};
+    use crate::tui::{TypeaheadInput, typeahead_input};
     use crossterm::event::Event;
     let key = |ch| Event::Key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
     for ch in ['/', 'r', 'e', 'a', 'd', 'm'] {
@@ -117,7 +119,7 @@ fn input_typed_while_the_first_file_opens_is_queued() {
 
 #[test]
 fn pending_visit_and_typeahead_share_command_input_policy() {
-    use crate::tui::input_orchestration::{cancels_pending_visit, typeahead_input, TypeaheadInput};
+    use crate::tui::input_orchestration::{TypeaheadInput, cancels_pending_visit, typeahead_input};
     use crossterm::event::{Event, KeyEventKind};
     for button in [MouseButton::Left, MouseButton::Middle, MouseButton::Right] {
         for (kind, cancels) in [
@@ -193,9 +195,11 @@ fn a_start_up_duplicate_id_shows_in_the_echo_area_and_the_message_log() {
         nav.app.echo_message.as_deref(),
         Some("Duplicate ID in 2 files; opened a.org (M-x messages)")
     );
-    assert!(messages
-        .org_source()
-        .contains("Duplicate Org ID \"x\" in 2 files"));
+    assert!(
+        messages
+            .org_source()
+            .contains("Duplicate Org ID \"x\" in 2 files")
+    );
     // The event loop notes the echo text it shows; no INFO copy follows.
     messages.note_echo(
         nav.app.echo_message.as_deref().unwrap(),

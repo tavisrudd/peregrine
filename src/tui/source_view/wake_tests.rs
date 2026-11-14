@@ -188,9 +188,11 @@ fn source_service_and_opener_publish_directly_without_sigwinch() {
         0
     );
     demand.poll();
-    assert!(results
-        .try_iter()
-        .any(|result| matches!(result, HighlightResult::Chunk { rows: Ok(_), .. })));
+    assert!(
+        results
+            .try_iter()
+            .any(|result| matches!(result, HighlightResult::Chunk { rows: Ok(_), .. }))
+    );
     wake.notifier.take_worker_bits();
     drop(demand);
     let until = std::time::Instant::now() + Duration::from_secs(5);
@@ -239,10 +241,12 @@ fn source_service_and_opener_publish_directly_without_sigwinch() {
     let failed = owner.collect().pop().unwrap();
     assert_eq!(failed.target, "epoch target");
     assert!(failed.context.is_some());
-    assert!(failed
-        .result
-        .unwrap_err()
-        .contains("scripted start failure"));
+    assert!(
+        failed
+            .result
+            .unwrap_err()
+            .contains("scripted start failure")
+    );
     assert!(owner.collect().is_empty());
 
     // SAFETY: sigpending initializes the valid, writable set on success.

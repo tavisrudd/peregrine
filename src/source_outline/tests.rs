@@ -37,12 +37,16 @@ fn rust_declaration_roles_cover_nested_and_unicode_labels() {
         ] {
             assert_eq!(spans.first().unwrap().bytes.start, 0);
             assert_eq!(spans.last().unwrap().bytes.end, text.len());
-            assert!(spans
-                .iter()
-                .all(|span| text.get(span.bytes.clone()).is_some()));
-            assert!(spans
-                .windows(2)
-                .all(|pair| pair[0].bytes.end <= pair[1].bytes.start));
+            assert!(
+                spans
+                    .iter()
+                    .all(|span| text.get(span.bytes.clone()).is_some())
+            );
+            assert!(
+                spans
+                    .windows(2)
+                    .all(|pair| pair[0].bytes.end <= pair[1].bytes.start)
+            );
         }
     }
     let other = super::parse(&crate::mode::PYTHON_MODE, b"def run():\n    pass\n").unwrap();
@@ -66,15 +70,21 @@ fn tree_rows_use_stars_for_depth_and_no_glyphs() {
 fn rust_outline_preserves_hierarchy_and_lines() {
     let source = b"mod api {\n struct Item;\n impl Item {\n  fn go(&self) {}\n }\n}\n";
     let symbols = parse(Path::new("x.rs"), source);
-    assert!(symbols
-        .iter()
-        .any(|s| s.line == 1 && s.label.contains("api")));
-    assert!(symbols
-        .iter()
-        .any(|s| s.line == 2 && s.depth == 1 && s.label.contains("Item")));
-    assert!(symbols
-        .iter()
-        .any(|s| s.line == 4 && s.depth >= 2 && s.label.contains("go")));
+    assert!(
+        symbols
+            .iter()
+            .any(|s| s.line == 1 && s.label.contains("api"))
+    );
+    assert!(
+        symbols
+            .iter()
+            .any(|s| s.line == 2 && s.depth == 1 && s.label.contains("Item"))
+    );
+    assert!(
+        symbols
+            .iter()
+            .any(|s| s.line == 4 && s.depth >= 2 && s.label.contains("go"))
+    );
     assert!(
         symbols
             .iter()
@@ -131,9 +141,11 @@ fn structural_targets_use_hierarchy_and_reject_ambiguous_names() {
     assert_eq!(resolve_target(&symbols, "symbol:a/run"), Ok(Some(1)));
     assert_eq!(resolve_target(&symbols, "*b/run"), Ok(Some(2)));
     assert_eq!(resolve_target(&symbols, "#b/run"), Ok(Some(2)));
-    assert!(resolve_target(&symbols, "symbol:run")
-        .unwrap_err()
-        .contains("ambiguous"));
+    assert!(
+        resolve_target(&symbols, "symbol:run")
+            .unwrap_err()
+            .contains("ambiguous")
+    );
     assert_eq!(resolve_target(&symbols, "run"), Ok(None));
 }
 
@@ -243,9 +255,11 @@ fn json_nesting_at_the_depth_limit_has_no_marker() {
     let source = format!("{}{}", "[".repeat(255) + "[]", "]".repeat(255));
     let symbols = parse(Path::new("edge.json"), source.as_bytes());
     assert_eq!(symbols.len(), 255);
-    assert!(symbols
-        .iter()
-        .all(|symbol| !symbol.label.contains("omitted")));
+    assert!(
+        symbols
+            .iter()
+            .all(|symbol| !symbol.label.contains("omitted"))
+    );
 }
 
 #[test]
@@ -357,9 +371,11 @@ fn rust_trait_impls_keep_the_trait_and_strip_generics_for_lookup() {
         resolve_target(&symbols, "symbol:Debug for Foo/fmt"),
         Ok(Some(9))
     );
-    assert!(resolve_target(&symbols, "symbol:Foo/fmt")
-        .unwrap_err()
-        .contains("ambiguous"));
+    assert!(
+        resolve_target(&symbols, "symbol:Foo/fmt")
+            .unwrap_err()
+            .contains("ambiguous")
+    );
 }
 
 #[test]
@@ -374,9 +390,11 @@ fn go_methods_are_addressed_through_their_receiver() {
     );
     assert_eq!(resolve_target(&symbols, "symbol:A/String"), Ok(Some(4)));
     assert_eq!(resolve_target(&symbols, "symbol:B/String"), Ok(Some(5)));
-    assert!(resolve_target(&symbols, "symbol:String")
-        .unwrap_err()
-        .contains("ambiguous"));
+    assert!(
+        resolve_target(&symbols, "symbol:String")
+            .unwrap_err()
+            .contains("ambiguous")
+    );
 }
 
 #[test]
@@ -399,9 +417,11 @@ fn data_keys_match_whole_names_and_array_table_entries() {
         Path::new("x.json"),
         b"{\n \"user name\": {},\n \"other\": {}\n}\n",
     );
-    assert!(resolve_target(&json, "symbol:name")
-        .unwrap_err()
-        .contains("not found"));
+    assert!(
+        resolve_target(&json, "symbol:name")
+            .unwrap_err()
+            .contains("not found")
+    );
     assert_eq!(resolve_target(&json, "symbol:user name"), Ok(Some(2)));
     let toml = parse(
         Path::new("x.toml"),
@@ -412,9 +432,11 @@ fn data_keys_match_whole_names_and_array_table_entries() {
         Ok(Some(6))
     );
     assert_eq!(resolve_target(&toml, "symbol:package/first"), Ok(Some(2)));
-    assert!(resolve_target(&toml, "symbol:package/items")
-        .unwrap_err()
-        .contains("ambiguous"));
+    assert!(
+        resolve_target(&toml, "symbol:package/items")
+            .unwrap_err()
+            .contains("ambiguous")
+    );
 }
 
 #[test]
@@ -711,7 +733,7 @@ fn typescript_declare_module_lists_its_signatures_under_the_bare_name() {
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 #[test]
 fn tree_sitter_allocates_from_the_process_heap() {
-    extern "C" {
+    unsafe extern "C" {
         // mimalloc's own entry point, linked through the `mimalloc` crate.
         fn mi_is_in_heap_region(ptr: *const std::ffi::c_void) -> bool;
     }
@@ -797,9 +819,11 @@ fn qualify_keeps_the_nearest_ancestors_that_fit() {
             assert!(ELIDED.len() + tail.len() + " / ".len() + key(0).len() > QUALIFIED_MAX);
         }
         // Every span still covers a two-digit number, its own label's included.
-        assert!(qualified_spans
-            .iter()
-            .all(|span| qualified[span.bytes.clone()].parse::<usize>().is_ok()));
+        assert!(
+            qualified_spans
+                .iter()
+                .all(|span| qualified[span.bytes.clone()].parse::<usize>().is_ok())
+        );
         assert_eq!(
             &qualified[qualified_spans.last().unwrap().bytes.clone()],
             &label[..2]
@@ -851,9 +875,11 @@ const DEEP_KEYS_JSON: &str = include_str!("../../tests/fixtures/outline/json-dee
 fn deep_json_keys_cost_a_bounded_multiple_of_the_text() {
     let symbols = parse(Path::new("deep-keys.json"), DEEP_KEYS_JSON.as_bytes());
     assert_eq!(symbols.len(), 255 + 8000);
-    assert!(symbols
-        .iter()
-        .all(|symbol| symbol.qualified.len() <= QUALIFIED_MAX));
+    assert!(
+        symbols
+            .iter()
+            .all(|symbol| symbol.qualified.len() <= QUALIFIED_MAX)
+    );
     let leaf = symbols.last().unwrap();
     assert_eq!(leaf.depth, 255);
     assert!(leaf.qualified.starts_with(ELIDED), "{}", leaf.qualified);
@@ -909,9 +935,11 @@ fn json_corpus_qualified_names_join_their_ancestry() {
         })
         .map(|path| (path.display().to_string(), std::fs::read(&path).unwrap()))
         .collect();
-    assert!(documents
-        .iter()
-        .any(|(path, _)| path.ends_with("node-types.json")));
+    assert!(
+        documents
+            .iter()
+            .any(|(path, _)| path.ends_with("node-types.json"))
+    );
     documents.push((
         "synthetic.json".to_owned(),
         synthetic_json(100_000).into_bytes(),

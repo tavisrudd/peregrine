@@ -14,9 +14,9 @@
 use super::faces;
 use super::provenance::{self, Kind, Run};
 use super::{Drawn, ParagraphLayout};
+use crate::document::OutlineDocument;
 use crate::document::generated::Region;
 use crate::document::structure::is_card_id;
-use crate::document::OutlineDocument;
 use unicode_width::UnicodeWidthChar;
 
 /// The rows a render presents above the document's own rows, in row order:

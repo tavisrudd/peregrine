@@ -1,8 +1,8 @@
 use super::*;
+use crate::tui::ScreenSize;
 use crate::tui::window::{
     BodyMinimum, CandidateCapacity, LayoutCache, LayoutRequest, PanelSpace, ResponsivePolicy,
 };
-use crate::tui::ScreenSize;
 use std::cell::Cell;
 
 fn inputs(width: usize) -> HeaderInputs {

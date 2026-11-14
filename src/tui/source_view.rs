@@ -20,26 +20,26 @@ use super::frame_state::{SOURCE_DEMAND_DIRTY, SOURCE_RESULTS_DIRTY};
 use super::header_line::{HeaderAnchor, HeaderLine, HeaderOutline, HeaderVisibility, WithHeader};
 use super::message_log::{Echo, EchoKind};
 use super::motion::{
-    half_page, scroll_key_move, MotionOptions, Move, Moved, OutlineLevels, OutlineMotion,
-    PointMotion, RecenterCycle, WindowRows,
+    MotionOptions, Move, Moved, OutlineLevels, OutlineMotion, PointMotion, RecenterCycle,
+    WindowRows, half_page, scroll_key_move,
 };
 use super::narrowing::Narrowing;
 use super::outline_tree::{
     Companion, TreeEntries, TreeRows, TreeSearch as SourceTreeSearch, TreeViewport, TreeWindow,
 };
+pub(super) use super::search_ui::{QueryEdit, edit_query};
 use super::search_ui::{
-    draw_line_result_occurrence, draw_result, line_indicator, match_patch, selection_counter,
-    wheel_direction, SearchSelection,
+    SearchSelection, draw_line_result_occurrence, draw_result, line_indicator, match_patch,
+    selection_counter, wheel_direction,
 };
-pub(super) use super::search_ui::{edit_query, QueryEdit};
 use super::window::{FrameLayout, MouseTarget};
 use super::{
-    first_visible_match, search_line_in_bytes, CurrentLine, CurrentLineHighlight,
-    CurrentLineOptions, FileLink, FileMark, LineContext, LinkHit, Orderless, SEARCH_PROMPT_STYLE,
+    CurrentLine, CurrentLineHighlight, CurrentLineOptions, FileLink, FileMark, LineContext,
+    LinkHit, Orderless, SEARCH_PROMPT_STYLE, first_visible_match, search_line_in_bytes,
 };
+use crate::mode::MajorMode;
 #[cfg(test)]
 use crate::mode::mode_for;
-use crate::mode::MajorMode;
 use crate::source_outline::{self, Symbol};
 use crossterm::event::KeyEvent;
 use crossterm::event::{
@@ -55,8 +55,9 @@ use std::{
     ops::Range,
     path::{Path, PathBuf},
     sync::{
+        Arc,
         atomic::{AtomicU64, Ordering},
-        mpsc, Arc,
+        mpsc,
     },
     thread,
     time::{Duration, Instant},
@@ -479,20 +480,22 @@ fn source_glyphs<'a>(
     let mut at = 0;
     let mut count = 0;
     let mut hidden = hidden.iter().peekable();
-    std::iter::from_fn(move || loop {
-        let ch = raw.get(at..)?.chars().next()?;
-        while hidden.next_if(|range| range.end <= at).is_some() {}
-        if hidden.peek().is_some_and(|range| range.contains(&at)) {
-            at += ch.len_utf8();
-            count += 1;
-            continue;
+    std::iter::from_fn(move || {
+        loop {
+            let ch = raw.get(at..)?.chars().next()?;
+            while hidden.next_if(|range| range.end <= at).is_some() {}
+            if hidden.peek().is_some_and(|range| range.contains(&at)) {
+                at += ch.len_utf8();
+                count += 1;
+                continue;
+            }
+            let len = crate::render::glyph_len(&raw[at..]);
+            let glyph = &raw[at..at + len];
+            let column = count + 1;
+            count += glyph.chars().count();
+            at += len;
+            return Some((column, glyph));
         }
-        let len = crate::render::glyph_len(&raw[at..]);
-        let glyph = &raw[at..at + len];
-        let column = count + 1;
-        count += glyph.chars().count();
-        at += len;
-        return Some((column, glyph));
     })
 }
 
@@ -2642,9 +2645,18 @@ impl SourceView {
 
     #[cfg(test)]
     pub(super) fn frame_fixture_state(&self) -> (u64, FrameLayout) {
-        assert!(self.outline_ready && !self.waiting() && self.first_viewport_ready(),
+        assert!(
+            self.outline_ready && !self.waiting() && self.first_viewport_ready(),
             "source frame fixture: outline={} waiting={} viewport_ready={} projection_pending={} full_pending={} backlog={} paint={} projection={}",
-            self.outline_ready, self.waiting(), self.first_viewport_ready(), self.projection_job.is_some(), self.full_pending, self.results_backlog, self.paint_revision, self.projection_generation);
+            self.outline_ready,
+            self.waiting(),
+            self.first_viewport_ready(),
+            self.projection_job.is_some(),
+            self.full_pending,
+            self.results_backlog,
+            self.paint_revision,
+            self.projection_generation
+        );
         (self.paint_revision, self.frame_layout())
     }
 
@@ -3162,7 +3174,7 @@ impl SourceView {
 
     pub(in crate::tui) fn capture_attached_view(
         &self,
-    ) -> impl FnOnce(usize, usize) -> Self + Send + 'static {
+    ) -> impl FnOnce(usize, usize) -> Self + Send + 'static + use<> {
         let (request_tx, result_rx) = self.buffer.service.attach();
         let start = SourceWindowStart {
             buffer: self.buffer.clone(),
@@ -5807,7 +5819,7 @@ impl SourceView {
                 return super::window::companion_command(self, command);
             }
             C::CancelTree | C::AcceptTree | C::SelectAndHideTree | C::HideTree => {
-                return super::window::companion_command(self, command)
+                return super::window::companion_command(self, command);
             }
             C::IsearchForward | C::IsearchReverse if self.tree_only() => {
                 self.tree.recenter.reset();
@@ -9623,7 +9635,7 @@ impl buffer::CommandEffects for SourceView {
         ticket: u64,
         prefix: i32,
     ) -> Result<buffer::CommandInput, &'static str> {
-        use crate::ext::command::{Node, Snapshot, NODE_LIMIT, TEXT_LIMIT};
+        use crate::ext::command::{NODE_LIMIT, Node, Snapshot, TEXT_LIMIT};
         if self.buffer.source.len() > TEXT_LIMIT || self.buffer.outline.len() > NODE_LIMIT {
             return Err("Extension command snapshot exceeds its bound");
         }

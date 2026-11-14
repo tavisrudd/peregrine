@@ -26,8 +26,8 @@ use std::{
     path::{Path, PathBuf},
     process::{Command, ExitStatus},
     sync::{
-        atomic::{AtomicBool, Ordering},
         Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
     },
     time::Duration,
 };
@@ -239,9 +239,9 @@ mod terminal_modes {
     }
 }
 
+use terminal_modes::MODES;
 #[cfg(test)]
 use terminal_modes::TerminalModes;
-use terminal_modes::MODES;
 /// Put the terminal in the session's modes: raw input, its presentation,
 /// kitty keyboard flags, mouse and focus reporting, and a hidden cursor.
 /// Modes already in force are left alone.

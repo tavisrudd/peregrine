@@ -1,5 +1,5 @@
 use super::*;
-use crate::tui::{motion::CursorWindow, App};
+use crate::tui::{App, motion::CursorWindow};
 use std::path::Path;
 use unicode_width::UnicodeWidthStr;
 
@@ -107,11 +107,12 @@ fn a_non_number_or_a_cancel_changes_nothing() {
         ask(&mut nav, typed, false);
         assert_eq!(nav.app.rows(), rows, "{typed:?}");
         assert_eq!(nav.app.buffer.shared_state().fill_column(), Some(60));
-        assert!(nav
-            .app
-            .echo_message
-            .as_deref()
-            .is_some_and(|echo| echo.starts_with("Not a column number")));
+        assert!(
+            nav.app
+                .echo_message
+                .as_deref()
+                .is_some_and(|echo| echo.starts_with("Not a column number"))
+        );
     }
     ask(&mut nav, "40", true);
     assert_eq!(nav.app.rows(), rows);

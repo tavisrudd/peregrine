@@ -1,5 +1,5 @@
 use super::*;
-use crate::worker::{WorkerJob, CHILD_POLL};
+use crate::worker::{CHILD_POLL, WorkerJob};
 use std::io::{Read, Write};
 use std::thread;
 

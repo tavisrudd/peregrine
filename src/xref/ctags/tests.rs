@@ -60,7 +60,10 @@ fn malformed_stale_and_ambiguous_entries_do_not_hide_valid_definitions() {
 #[test]
 fn escaped_paths_generator_directory_and_literal_prefixes_are_supported() {
     let fixture = FixtureDir::new(&[("sub/a\tb.txt", b"  alpha / path\\value\n")]);
-    let index = format!("!_TAG_OUTPUT_MODE\tu-ctags\t//\n!_TAG_PROC_CWD\t{}\t//\nalpha\ta\\tb.txt\t/^  alpha \\/ path\\\\value/;\"\tf\n", fixture.path().join("sub").display());
+    let index = format!(
+        "!_TAG_OUTPUT_MODE\tu-ctags\t//\n!_TAG_PROC_CWD\t{}\t//\nalpha\ta\\tb.txt\t/^  alpha \\/ path\\\\value/;\"\tf\n",
+        fixture.path().join("sub").display()
+    );
     std::fs::write(fixture.path().join("tags"), index).unwrap();
     let found = lookup(fixture.path(), "alpha");
     assert_eq!(found.len(), 1);
@@ -109,9 +112,11 @@ fn index_source_and_result_bounds_are_enforced() {
         .open(fixture.path().join("tags"))
         .unwrap();
     index.set_len(INDEX_LIMIT as u64 + 1).unwrap();
-    assert!(Ctags
-        .definitions(&query(fixture.path(), "alpha"), &WorkerPermit::for_test())
-        .is_err());
+    assert!(
+        Ctags
+            .definitions(&query(fixture.path(), "alpha"), &WorkerPermit::for_test())
+            .is_err()
+    );
     let source = "alpha\n".repeat(100);
     let records = (1..=100)
         .map(|line| format!("alpha\tdefs.txt\t{line}\n"))

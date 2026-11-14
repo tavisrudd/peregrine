@@ -27,9 +27,9 @@ fn key() -> Key {
 }
 
 fn product(dropped: Option<mpsc::Sender<(std::thread::ThreadId, bool)>>) -> (BufferKey, Buffer) {
+    use crate::tui::App;
     use crate::tui::entry_view::{EntryPolicy, EntrySnapshot, EntryWindow, OwnedSnapshot};
     use crate::tui::navigation::DocumentBuffer;
-    use crate::tui::App;
     use std::path::Path;
     use std::sync::Arc;
     struct Probe(mpsc::Sender<(std::thread::ThreadId, bool)>);
@@ -85,12 +85,14 @@ fn ready_product_transfers_once_and_stale_ready_product_retires_on_worker() {
         if disposition == "stale" {
             cache.reconcile(None);
         } else if disposition == "other-provider" {
-            assert!(cache
-                .take_ready(Key {
-                    provider: &crate::mode::FUNDAMENTAL_MODE,
-                    ..key
-                })
-                .is_none());
+            assert!(
+                cache
+                    .take_ready(Key {
+                        provider: &crate::mode::FUNDAMENTAL_MODE,
+                        ..key
+                    })
+                    .is_none()
+            );
         } else {
             let prepared = cache.take_ready(key).expect("ready ticket");
             assert!(cache.take_ready(key).is_none());
@@ -108,7 +110,7 @@ fn ready_product_transfers_once_and_stale_ready_product_retires_on_worker() {
 
 #[test]
 fn unchanged_enabled_postpresent_reuses_copy_key_without_allocating() {
-    use crate::tui::{navigation::Navigation, App};
+    use crate::tui::{App, navigation::Navigation};
     use std::path::Path;
     let path = Path::new("/speculative-origin.org");
     let mut nav = Navigation::new(
@@ -214,9 +216,11 @@ fn pending_foreground_miss_cancels_without_waiting_or_retrying() {
         }
         start.recv_timeout(Duration::from_secs(3)).unwrap();
         if directory {
-            assert!(cache
-                .take_directory(key, std::path::Path::new("/parent"))
-                .is_none());
+            assert!(
+                cache
+                    .take_directory(key, std::path::Path::new("/parent"))
+                    .is_none()
+            );
         } else {
             assert!(cache.take_ready(origin).is_none());
             assert!(!cache.should_prepare(origin));

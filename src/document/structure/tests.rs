@@ -203,7 +203,9 @@ fn card_metadata_reads_groups_and_dependencies() {
 #[test]
 fn card_metadata_requires_its_own_proven_meta_drawer() {
     for heading in ["meta", "COMMENT meta"] {
-        let text = format!("#+title: Review\n* {heading}\n:PROPERTIES:\n:CARD_ID: C483\n:TODO_STATE: WAITING\n:END:\n* Body\n");
+        let text = format!(
+            "#+title: Review\n* {heading}\n:PROPERTIES:\n:CARD_ID: C483\n:TODO_STATE: WAITING\n:END:\n* Body\n"
+        );
         let facts = SourceFacts::build(&text, None).unwrap();
         let state_key = text.find("TODO_STATE").unwrap();
         let state_value = text.find("WAITING").unwrap();
@@ -239,7 +241,13 @@ fn card_metadata_requires_its_own_proven_meta_drawer() {
         "* meta\n:PROPERTIES:\n:TODO_STATE: DONE\n:END:\n* Other\n:PROPERTIES:\n:CARD_ID: C483\n:END:\n",
         "* meta\n:PROPERTIES:\n:CARD_ID: C483\n:TODO_STATE: DONE\n* Other\n",
     ] {
-        assert!(SourceFacts::build(text, None).unwrap().card_metadata().is_none(), "{text}");
+        assert!(
+            SourceFacts::build(text, None)
+                .unwrap()
+                .card_metadata()
+                .is_none(),
+            "{text}"
+        );
     }
 }
 
@@ -314,16 +322,20 @@ fn property_lookup_keeps_file_scope_duplicates_and_custom_ids() {
             true
         ))
     );
-    assert!(facts
-        .property_section("duplicate", false, scope)
-        .unwrap_err()
-        .contains("more than once"));
+    assert!(
+        facts
+            .property_section("duplicate", false, scope)
+            .unwrap_err()
+            .contains("more than once")
+    );
     let unclosed = "* Heading\n:PROPERTIES:\n:ID: unproved\n* Next\n";
-    assert!(SourceFacts::build(unclosed, None)
-        .unwrap()
-        .property_section("unproved", false, 0..unclosed.len())
-        .unwrap()
-        .is_none());
+    assert!(
+        SourceFacts::build(unclosed, None)
+            .unwrap()
+            .property_section("unproved", false, 0..unclosed.len())
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[test]

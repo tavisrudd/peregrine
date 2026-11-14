@@ -1,7 +1,7 @@
 //! Body mouse input through the real loop, in a document and a source view.
 
 use super::loop_harness::{
-    initialize_document_script, key, source_files_fixture, Script, SourceScriptFixture, Step,
+    Script, SourceScriptFixture, Step, initialize_document_script, key, source_files_fixture,
 };
 use super::support::TestOutput;
 use crate::tui;
@@ -194,9 +194,11 @@ fn document_body_link_and_point_clicks() {
         after > output.frames[cp[3]].cursor.unwrap().1 && after < 13,
         "{after}"
     );
-    assert!(rows(&output, cp[5])
-        .iter()
-        .any(|row| row.contains("First") && row.contains("Target heading")));
+    assert!(
+        rows(&output, cp[5])
+            .iter()
+            .any(|row| row.contains("First") && row.contains("Target heading"))
+    );
 }
 
 /// A body press ends a pending prefix: `x`, a press, then `q` kills the
@@ -373,9 +375,11 @@ fn source_body_link_and_point_clicks() {
     assert!(!shows(&output, cp[2], "value_3"));
     assert_eq!(cursor_row(&output, cp[3]).1.trim(), "let value_3 = 3;");
     assert_eq!(cursor_row(&output, cp[4]).1.trim(), "let value_4 = 4;");
-    assert!(rows(&output, cp[5])
-        .iter()
-        .any(|row| row.contains("Other link") && row.contains("Target heading")));
+    assert!(
+        rows(&output, cp[5])
+            .iter()
+            .any(|row| row.contains("Other link") && row.contains("Target heading"))
+    );
 }
 
 /// A body press ends a pending prefix in a source view too.

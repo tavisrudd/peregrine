@@ -5,7 +5,7 @@
 //! timing, hardware counters and allocation counting out of the executable and
 //! ordinary test paths.
 
-use super::{summary::RowKind, ContentScope, EntryKind, Facts, Limits, Policy};
+use super::{ContentScope, EntryKind, Facts, Limits, Policy, summary::RowKind};
 use crate::{
     alloc_count::{count_allocations, thread_cpu_time},
     search_pattern::syntax::DirectoryQuery,

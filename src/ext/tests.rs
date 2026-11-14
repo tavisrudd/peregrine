@@ -1,16 +1,16 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{mpsc, Mutex, OnceLock};
+use std::sync::{Mutex, OnceLock, mpsc};
 use std::thread::ThreadId;
 use std::time::{Duration, Instant};
 
 use pere_ext::wasmtime::Trap;
 use pere_ext::{
-    content_hash, fixture, load_bytes, Compiler, InProcess, Kind, Loaded, Mode, Outcome, Pool,
-    Settings,
+    Compiler, InProcess, Kind, Loaded, Mode, Outcome, Pool, Settings, content_hash, fixture,
+    load_bytes,
 };
 
 use super::call::{ErrorKind, GuestError, Point, Policy};
-use super::host::{Extension, Report, QUARANTINE_AFTER};
+use super::host::{Extension, QUARANTINE_AFTER, Report};
 use super::*;
 use crate::worker::UiReceiver;
 

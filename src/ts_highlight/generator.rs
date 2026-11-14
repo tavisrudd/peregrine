@@ -30,7 +30,7 @@ use std::{
 use regex_syntax::hir::{Class, Hir, HirKind, Look};
 use tree_sitter::{Language, Parser, Query, QueryCursor, StreamingIterator, Tree};
 
-use super::{runtime, TreeSitterColour};
+use super::{TreeSitterColour, runtime};
 
 /// One generated matcher: the highlight query it is generated from (its
 /// parts joined by newlines, an earlier part winning for the same node), the

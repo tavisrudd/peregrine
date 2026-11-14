@@ -2,9 +2,9 @@
 
 use super::support::{app, land_stage, outline_offset};
 use crate::folds::Folds;
+use crate::tui::App;
 use crate::tui::keymap::Command as ViewCommand;
 use crate::tui::motion::PointMotion;
-use crate::tui::App;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::path::Path;
 
@@ -287,8 +287,8 @@ fn b_after_fold_uses_fold_return_and_preserves_mark_ring() {
 #[test]
 fn pop_mark_resolves_fold_return_before_a_resize_stage() {
     use crate::tui::{
-        navigation::Navigation, run_visibility_command, run_waiting_command, spawn_view_update,
-        ScreenSize,
+        ScreenSize, navigation::Navigation, run_visibility_command, run_waiting_command,
+        spawn_view_update,
     };
     let source = format!(
         "* Parent\n** Child\n{}\n* Later\n{}",
@@ -414,8 +414,8 @@ fn pop_mark_resolves_fold_return_before_a_resize_stage() {
 #[test]
 fn pop_mark_uses_canonical_peer_folds_without_reflowing_the_held_point() {
     use crate::tui::{
-        navigation::Navigation, run_visibility_command, run_waiting_command, spawn_view_update,
-        ScreenSize,
+        ScreenSize, navigation::Navigation, run_visibility_command, run_waiting_command,
+        spawn_view_update,
     };
     let source = format!(
         "* Parent\n** Child\n{}\n* Later\n{}",

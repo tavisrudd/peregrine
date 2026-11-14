@@ -84,9 +84,9 @@ static GLOBAL: Allocator = PROCESS_ALLOCATOR;
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 #[used]
 #[cfg_attr(target_os = "macos", link_section = "__DATA,__mod_init_func")]
-#[cfg_attr(not(target_os = "macos"), link_section = ".init_array")]
+#[cfg_attr(not(target_os = "macos"), unsafe(link_section = ".init_array"))]
 static TREE_SITTER_ALLOCATOR: extern "C" fn() = {
-    extern "C" {
+    unsafe extern "C" {
         // mimalloc's own entry points, linked through the `mimalloc` crate.
         fn mi_malloc(size: usize) -> *mut std::ffi::c_void;
         fn mi_calloc(count: usize, size: usize) -> *mut std::ffi::c_void;

@@ -70,9 +70,11 @@ fn preview_locations_keep_literal_proof_and_raw_lookup_spelling() {
     let second =
         crate::position::LiteralPosition::new(&resource, 6, crate::document::Affinity::Before)
             .unwrap();
-    assert!(session
-        .collect(Candidate::from_literal(&lookup, &second).unwrap())
-        .unwrap());
+    assert!(
+        session
+            .collect(Candidate::from_literal(&lookup, &second).unwrap())
+            .unwrap()
+    );
     assert_eq!(session.members().len(), 2);
 }
 

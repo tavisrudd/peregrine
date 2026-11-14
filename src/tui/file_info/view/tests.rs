@@ -72,10 +72,12 @@ fn cached_facts_reflow_and_reskin_without_refetching() {
     assert_eq!(cached, info.cached_canvas(32, 16).unwrap() as *const Canvas);
     let canvas = info.cached_canvas(32, 16).unwrap();
     // The header band covers every column; other rows leave the last one.
-    assert!(canvas
-        .row(0)
-        .iter()
-        .all(|cell| cell.bg != Face::DEFAULT_COLOR));
+    assert!(
+        canvas
+            .row(0)
+            .iter()
+            .all(|cell| cell.bg != Face::DEFAULT_COLOR)
+    );
     assert!((1..16).all(|row| canvas.row_text(row).ends_with(' ')));
     assert!(canvas.row(14)[0].bg != Face::DEFAULT_COLOR);
 

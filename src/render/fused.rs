@@ -12,11 +12,12 @@
 //! the reference renderer.
 
 use super::{
-    bare_url_len, explicit_paragraph_break, heading_bullet, heading_style_in, inline_style,
-    list_marker, looks_like_numbered_list, push_formatted, push_subscript_number, starts_ascii_ci,
-    take_cell_drawn, visible_width, CodeBlockSpan, Drawn, HeadingRow, InlineSpan, ParagraphLayout,
-    RenderInput, RenderOutput, TodoKeyword, BACKTICK_CODE, FRAME_BG, FRAME_COLOR, LITERAL_TEXT,
-    ORG_COMMENT_COLOR, ORG_MARKER_COLOR, ORG_PRIORITY_COLOR, ORG_TAG_COLOR,
+    BACKTICK_CODE, CodeBlockSpan, Drawn, FRAME_BG, FRAME_COLOR, HeadingRow, InlineSpan,
+    LITERAL_TEXT, ORG_COMMENT_COLOR, ORG_MARKER_COLOR, ORG_PRIORITY_COLOR, ORG_TAG_COLOR,
+    ParagraphLayout, RenderInput, RenderOutput, TodoKeyword, bare_url_len,
+    explicit_paragraph_break, heading_bullet, heading_style_in, inline_style, list_marker,
+    looks_like_numbered_list, push_formatted, push_subscript_number, starts_ascii_ci,
+    take_cell_drawn, visible_width,
 };
 use crate::folds::{Fold, Folds};
 use crate::tui::faces;

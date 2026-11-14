@@ -7,7 +7,7 @@ use super::Policy;
 use crate::platform::ffi::{OsStrExt, OsStringExt};
 use crate::{
     resource::FileStamp,
-    search_pattern::{syntax::Query, Orderless, QueryOptions},
+    search_pattern::{Orderless, QueryOptions, syntax::Query},
     worker::{Ended, WorkerPermit},
 };
 use std::{

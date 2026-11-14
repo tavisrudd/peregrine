@@ -1,7 +1,7 @@
 use super::*;
 use crate::resource::ResourceData;
-use crate::tui::window::{FrameId, WindowId};
 use crate::tui::ScreenSize;
+use crate::tui::window::{FrameId, WindowId};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 const SIZE: ScreenSize = ScreenSize {

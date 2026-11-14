@@ -33,10 +33,12 @@ fn tabs_match_org_code_block_with_wide_characters() {
     );
     let viewport = sliced.slice_columns(8, 8);
     assert_eq!(pere_text::strip_ansi(&viewport.text), "word    ");
-    assert!(viewport
-        .positions
-        .iter()
-        .any(|run| run.source.start == word_byte));
+    assert!(
+        viewport
+            .positions
+            .iter()
+            .any(|run| run.source.start == word_byte)
+    );
     let org = format!("#+begin_src text\n{line}\n#+end_src\n");
     let rendered = pere_text::strip_ansi(&crate::render::render(&org, 80, false));
     assert!(
@@ -91,9 +93,11 @@ fn linked_line_projection_matches_drawing_links_then_projecting() {
             }
         }
     }
-    assert!(!CommentLinks::parse("// [[https://a.org][x]]", 0)
-        .hidden
-        .is_empty());
+    assert!(
+        !CommentLinks::parse("// [[https://a.org][x]]", 0)
+            .hidden
+            .is_empty()
+    );
 }
 
 #[test]
@@ -133,7 +137,10 @@ fn pending_source_query_edits_keep_the_last_accepted_occurrence_anchor() {
             assert!(view.search().unwrap().occurrences.occurrences.is_empty());
         }
         view.wait_for_search_work();
-        assert_eq!(view.point, 4, "a second pending edit keeps the accepted occurrence rather than starting after its end");
+        assert_eq!(
+            view.point, 4,
+            "a second pending edit keeps the accepted occurrence rather than starting after its end"
+        );
         assert_eq!(
             view.source_point().unwrap().byte(),
             text.match_indices("needle").nth(3).unwrap().0 + 6
@@ -958,8 +965,8 @@ fn source_gap_inside_parent_selects_following_child() {
 #[test]
 fn inactive_source_companion_clicks_jump_or_focus() {
     use super::super::{
-        window::{self, CompanionView},
         ViewCommand,
+        window::{self, CompanionView},
     };
     let (mut view, path) = open_ready(
         "inactive-click",
@@ -1142,8 +1149,12 @@ fn imenu_preamble_uses_the_tree_face_and_keeps_match_italics() {
 
 #[test]
 fn header_parent_range_excludes_children_without_allocating() {
-    let (mut view, path) = open_ready("header-parent-range", "rs",
-        "fn outer() {\n let a = 1;\n fn first() {\n  let b = 2;\n }\n let c = 3;\n fn second() {\n  let d = 4;\n }\n let e = 5;\n}\n", None);
+    let (mut view, path) = open_ready(
+        "header-parent-range",
+        "rs",
+        "fn outer() {\n let a = 1;\n fn first() {\n  let b = 2;\n }\n let c = 3;\n fn second() {\n  let d = 4;\n }\n let e = 5;\n}\n",
+        None,
+    );
     view.wait_for_outline();
     let parent = view.symbol_index_at(2).unwrap();
     assert_ne!(view.symbol_index_at(4), Some(parent));
@@ -1206,7 +1217,7 @@ fn source_preamble_is_searchable_in_tree_and_imenu() {
 
 #[test]
 fn source_preamble_has_no_header_text_or_targets() {
-    use super::super::header_line::{WithHeader, HEADER_HOLD};
+    use super::super::header_line::{HEADER_HOLD, WithHeader};
     for width in [100, 54] {
         let (mut view, path) = open_ready(
             "preamble-header",
@@ -1941,9 +1952,11 @@ fn source_draw_clips_syntax_tree_chrome_and_search_at_shifted_origin() {
                     assert_eq!(text, "X".repeat(60));
                 }
             }
-            assert!(frame
-                .row_text(layout.rects.modeline.y)
-                .contains("shifted-window"));
+            assert!(
+                frame
+                    .row_text(layout.rects.modeline.y)
+                    .contains("shifted-window")
+            );
             if searching {
                 assert!(frame.row_text(layout.panel.prompt.y).contains("search"));
                 key(&mut view, KeyCode::Char('g'), KeyModifiers::CONTROL);
@@ -2055,9 +2068,10 @@ fn child_folds_outside_entries_cover_the_outline_at_both_widths() {
             .collect();
         for line in [1, 8, 9, 10, 14, 15] {
             view.go_to(line);
-            assert!(view
-                .current_symbol_index()
-                .is_none_or(|index| view.outline[index].preamble));
+            assert!(
+                view.current_symbol_index()
+                    .is_none_or(|index| view.outline[index].preamble)
+            );
             assert!(view.named_input_command(Command::FoldChildren));
             assert_eq!(view.folded, every, "line {line}, width {width}");
             assert!(view.visible.row_of(5).is_none());
@@ -2364,9 +2378,10 @@ fn assert_shared_tree_colours(
         .unwrap_or_else(|| panic!("{} supplies the shared tree colour capability", mode.label));
     assert_eq!(colour.grammar.language(), language);
     let rows = far_rows(name, source, line);
-    assert!(rows
-        .iter()
-        .all(|(_, row)| pere_text::strip_ansi(row) == text));
+    assert!(
+        rows.iter()
+            .all(|(_, row)| pere_text::strip_ansi(row) == text)
+    );
 }
 
 #[test]
@@ -2897,12 +2912,15 @@ fn source_motion_is_stable_across_outline_publication() {
             for (label, other) in [("during", during), ("after", after)] {
                 for (step, (a, b)) in before.iter().zip(&other).enumerate() {
                     assert_eq!(
-                        (a.0 .0, a.0 .1, a.0 .2, a.0 .3, a.0 .4),
-                        (b.0 .0, b.0 .1, b.0 .2, b.0 .3, b.0 .4),
+                        (a.0.0, a.0.1, a.0.2, a.0.3, a.0.4),
+                        (b.0.0, b.0.1, b.0.2, b.0.3, b.0.4),
                         "{extension} width {width} {label} step {step}"
                     );
                     if a.2 == b.2 {
-                        assert_eq!(a.3, b.3, "{extension} width {width} {label} step {step}: displayed body with same header");
+                        assert_eq!(
+                            a.3, b.3,
+                            "{extension} width {width} {label} step {step}: displayed body with same header"
+                        );
                     }
                 }
             }
@@ -4058,7 +4076,7 @@ fn chunk_results_from_superseded_requests_are_kept() {
         chunk: 5,
         visible: None,
         rows: Ok(Arc::new(vec![
-            "\x1b[38;2;1;2;3mx640 = 640\x1b[0m".to_owned()
+            "\x1b[38;2;1;2;3mx640 = 640\x1b[0m".to_owned(),
         ])),
         typed: None,
         syntax: SyntaxColours::default(),
@@ -4169,7 +4187,7 @@ fn visible_pending_source_row_uses_cells_then_cached_syntax_stays_colored() {
     view.cache.insert(
         0,
         Arc::new(vec![
-            "\x1b[38;2;125;200;125mlet sample = 42;\x1b[0m".to_owned()
+            "\x1b[38;2;125;200;125mlet sample = 42;\x1b[0m".to_owned(),
         ]),
     );
     let mut frame = Canvas::new(200, 60);
@@ -4186,7 +4204,11 @@ fn visible_pending_source_row_uses_cells_then_cached_syntax_stays_colored() {
 #[test]
 fn ready_typed_syntax_never_reconstructs_literal_geometry() {
     let source: String = (0..80)
-        .map(|i| format!("fn item_{i}() {{ let text = \"source text with several tokens and wrapping\"; }}\n"))
+        .map(|i| {
+            format!(
+                "fn item_{i}() {{ let text = \"source text with several tokens and wrapping\"; }}\n"
+            )
+        })
         .collect();
     let (mut view, path) = open_ready("typed-reuse-geometry", "rs", &source, None);
     view.wait_until("complete typed rows", |view| {
@@ -5006,7 +5028,7 @@ fn r_is_left_to_the_loop_and_the_view_lists_its_own_marks() {
 
 #[test]
 fn g_m_previews_a_far_mark_with_the_current_line_once_it_is_coloured() {
-    use super::buffer::{hold_for_styling, StyledRows};
+    use super::buffer::{StyledRows, hold_for_styling};
     // Past the whole-file pass, so rows far down are highlighted only
     // when asked for. Emacs Lisp has no tree-sitter colouring, so the far
     // rows wait for syntect long enough to observe the hold.
@@ -5267,9 +5289,11 @@ fn highlighted_chunk_has_one_row_per_source_line() {
         rows[0].contains("\x1b[38;2;"),
         "rows must carry syntax colors"
     );
-    assert!(pere_text::strip_ansi(&rows[0])
-        .trim_start()
-        .starts_with("let line_129"));
+    assert!(
+        pere_text::strip_ansi(&rows[0])
+            .trim_start()
+            .starts_with("let line_129")
+    );
     assert!(pere_text::strip_ansi(&rows[127]).contains("line_256"));
 
     let fixture = include_str!("../../../examples/link-test/source.rs");
@@ -5317,7 +5341,7 @@ fn source_link_opens_at_target_and_loads_visible_chunk() {
 
 #[test]
 fn source_links_resolve_nested_rust_symbols_to_declarations() {
-    use crate::test_fixtures::{fixture, FixtureDir};
+    use crate::test_fixtures::{FixtureDir, fixture};
     let dir = FixtureDir::new(&[
         fixture!("examples/link-test/links.org"),
         fixture!("examples/link-test/source.rs"),
@@ -5962,11 +5986,7 @@ fn line_starting(source: &str, prefix: &str) -> usize {
 /// Where the placement rule puts a symbol: centred when it fits
 /// (`fits`), else one fifth down, in a window `rows` tall.
 fn placed_row(rows: usize, fits: bool) -> usize {
-    if fits {
-        rows / 2
-    } else {
-        rows / 5
-    }
+    if fits { rows / 2 } else { rows / 5 }
 }
 
 fn assert_placed(view: &SourceView, line: usize, fits: bool) {
@@ -6377,10 +6397,11 @@ fn imenu_picker_filters_nested_symbols_and_restores_on_cancel() {
     };
     let mut view = SourceView::open(&link, 80, 24).unwrap();
     view.wait_for_outline();
-    assert!(view
-        .outline
-        .iter()
-        .any(|symbol| symbol.depth > 0 && symbol.label.contains("run")));
+    assert!(
+        view.outline
+            .iter()
+            .any(|symbol| symbol.depth > 0 && symbol.label.contains("run"))
+    );
     view.handle(Event::Key(crossterm::event::KeyEvent::new(
         KeyCode::Char('t'),
         KeyModifiers::ALT,
@@ -6717,7 +6738,10 @@ fn source_isearch_accepts_and_cancels_with_marks() {
 
 #[test]
 fn source_isearch_line_faces_keep_origin_through_repeat_wrap_resize_and_direction() {
-    let text = format!("// Heading\n// needle BEFORE\n// gap\n// needle ORIGIN {} needle\n// gap\n// needle AFTER\n", "padding ".repeat(7));
+    let text = format!(
+        "// Heading\n// needle BEFORE\n// gap\n// needle ORIGIN {} needle\n// gap\n// needle AFTER\n",
+        "padding ".repeat(7)
+    );
     let text = text.as_str();
     for width in [100, 54] {
         for reverse in [false, true] {
@@ -7401,11 +7425,13 @@ fn c307_source_terminators_follow_final_wrap_and_reject_clipping() {
                     assert_eq!(canvas.cursor(), expected, "wrapped {width}: {byte}");
                 } else {
                     assert_eq!(canvas.cursor(), None, "clipped {width}: {byte}");
-                    assert!(canvas
-                        .positions
-                        .scratch
-                        .iter()
-                        .all(|run| run.kind != crate::render::provenance::Kind::Hidden));
+                    assert!(
+                        canvas
+                            .positions
+                            .scratch
+                            .iter()
+                            .all(|run| run.kind != crate::render::provenance::Kind::Hidden)
+                    );
                 }
             }
             // A bare CR is a sanitized source character. It cannot be
@@ -7421,11 +7447,13 @@ fn c307_source_terminators_follow_final_wrap_and_reject_clipping() {
             canvas.begin_frame(width, 30);
             canvas.positions.buffer = Some(runtime.buffer);
             bare.draw(&mut canvas).unwrap();
-            assert!(canvas
-                .positions
-                .scratch
-                .iter()
-                .all(|run| run.kind != crate::render::provenance::Kind::Hidden));
+            assert!(
+                canvas
+                    .positions
+                    .scratch
+                    .iter()
+                    .all(|run| run.kind != crate::render::provenance::Kind::Hidden)
+            );
         }
     }
 }
@@ -7670,7 +7698,7 @@ fn named_shared_insertion_edits_source_search_with_unicode_and_shift() {
 
 #[test]
 fn boundary_palette_commands_use_source_marks_with_rebound_keys() {
-    use super::super::command_palette::{test_support, Action, CommandPalette};
+    use super::super::command_palette::{Action, CommandPalette, test_support};
     use super::super::keymap::{Command, CommandContext};
     for width in [100, 54] {
         let (path, source) = numbered_source_view(&format!("boundary-palette-{width}"), 80);
@@ -8385,10 +8413,11 @@ fn org_link_in_source_comment_shows_its_label_and_is_clickable() {
     );
     assert_eq!(frame.palette.rgb_of(link.fg), Some([81, 175, 239]));
     assert_eq!(frame.row(row)[start + 1].attrs, 0);
-    assert!(view
-        .visible_links
-        .iter()
-        .any(|hit| hit.row == row && hit.start == start && hit.end == start + 1));
+    assert!(
+        view.visible_links
+            .iter()
+            .any(|hit| hit.row == row && hit.start == start && hit.end == start + 1)
+    );
     assert!(rows.iter().any(|row| row.contains("w = v[[1]];")));
     view.handle(Event::Mouse(crossterm::event::MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
@@ -8605,9 +8634,11 @@ fn linked_header_keeps_accepted_cells_after_projection_and_styling() {
             }
             view.put_character_point(0);
             let search = view.search_projection(1);
-            assert!(search
-                .row_for_raw_byte(0, crate::document::Affinity::Before)
-                .is_some());
+            assert!(
+                search
+                    .row_for_raw_byte(0, crate::document::Affinity::Before)
+                    .is_some()
+            );
         }
         for _ in 0..3 {
             canvas.begin_frame(width, 30);
@@ -8801,9 +8832,11 @@ fn linked_row_keeps_typed_syntax_while_only_typed_rows_are_ready() {
         .iter()
         .position(|row| row.starts_with("fn a() {} // See the label end"))
         .unwrap();
-    assert!(!rows
-        .iter()
-        .any(|row| row.contains("[[") || row.contains("o.org")));
+    assert!(
+        !rows
+            .iter()
+            .any(|row| row.contains("[[") || row.contains("o.org"))
+    );
     let plain = rows
         .iter()
         .position(|row| row.starts_with("fn b() {}"))
@@ -9593,11 +9626,12 @@ fn layout_transfer_keeps_wrapped_top_independent_of_point_and_observes_movement(
     assert_eq!(view.top, view.row_for_source_mark(anchor).unwrap());
     assert_eq!(view.cache.len(), cache);
     assert_eq!(view.editor_column(), column);
-    assert!(view
-        .current_line_highlight
-        .frame(view.point_line(), LineContext::Normal, false)
-        .background()
-        .is_some());
+    assert!(
+        view.current_line_highlight
+            .frame(view.point_line(), LineContext::Normal, false)
+            .background()
+            .is_some()
+    );
     std::fs::remove_file(path).unwrap();
 }
 
@@ -9881,8 +9915,8 @@ fn large_wrapped_resize_adopts_only_the_latest_projection() {
 pub(super) fn hold_reflow(
     view: &mut SourceView,
     result: impl FnOnce() -> Result<super::super::entry_view::Retired<projection::Reflow>, String>
-        + Send
-        + 'static,
+    + Send
+    + 'static,
 ) -> mpsc::Sender<()> {
     let (release, held) = mpsc::channel();
     view.projection_job = Some(WorkerJob::spawn_waking("held reflow", move |_| {
@@ -10536,9 +10570,11 @@ fn native_source_panel_uses_presented_rows_and_targets() {
                 view.draw_leaf(&mut frame, layout, Instant::now()).unwrap();
                 let first = first_visible_match(40, 20, panel.candidates.height);
                 let item = view.picker.as_ref().unwrap().matches[first];
-                assert!(frame
-                    .row_text(layout.panel.candidates.y)
-                    .contains(&view.outline[item].label));
+                assert!(
+                    frame
+                        .row_text(layout.panel.candidates.y)
+                        .contains(&view.outline[item].label)
+                );
             }
             if imenu {
                 view.picker = None;
@@ -10659,9 +10695,11 @@ fn native_source_shifted_candidate_links_and_draw_budget() {
     view.draw_leaf(&mut frame, layout, Instant::now()).unwrap();
     let first = first_visible_match(40, 20, 2);
     let expected_line = view.search().unwrap().matches[first];
-    assert!(frame
-        .row_text(layout.panel.candidates.y)
-        .contains(&format!("item{}", expected_line - 1)));
+    assert!(
+        frame
+            .row_text(layout.panel.candidates.y)
+            .contains(&format!("item{}", expected_line - 1))
+    );
     let panel = layout.frame_panel();
     let candidate_links: Vec<_> = view
         .visible_links
@@ -10721,10 +10759,12 @@ fn native_source_shifted_candidate_links_and_draw_budget() {
     );
     layout.panel.candidates.height = 0;
     view.draw_leaf(&mut frame, layout, Instant::now()).unwrap();
-    assert!(!view
-        .visible_links
-        .iter()
-        .any(|hit| hit.row >= panel.candidates.y));
+    assert!(
+        !view
+            .visible_links
+            .iter()
+            .any(|hit| hit.row >= panel.candidates.y)
+    );
     let point = view.point;
     view.handle_in(
         Event::Mouse(MouseEvent {
@@ -10806,10 +10846,10 @@ fn native_input_without_a_presented_frame_does_not_guess_geometry() {
 #[test]
 fn native_source_mark_fallback_keeps_native_selection_and_wheel_policy() {
     use super::super::{
+        App, ScreenSize,
         mark_picker::{Action, MarkPicker, Ring},
         navigation::Navigation,
         window::{BodyMinimum, LayoutRequest, PanelSpace, ResponsivePolicy},
-        App, ScreenSize,
     };
     let source = (0..40)
         .map(|i| format!("fn item{i}() {{}} // needle {i}\n"))

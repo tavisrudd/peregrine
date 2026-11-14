@@ -7,8 +7,9 @@ use std::{
     io::{BufWriter, Write},
     path::PathBuf,
     sync::{
+        Arc,
         atomic::{AtomicBool, Ordering},
-        mpsc, Arc,
+        mpsc,
     },
     time::Duration,
 };
@@ -147,7 +148,7 @@ impl Controller {
                         }
                         Err(mpsc::RecvTimeoutError::Timeout) => continue,
                         Err(mpsc::RecvTimeoutError::Disconnected) => {
-                            return Err("Interaction trace collector stopped".to_owned())
+                            return Err("Interaction trace collector stopped".to_owned());
                         }
                     }
                 }

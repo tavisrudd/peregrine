@@ -4,7 +4,7 @@ use super::support::{app, narrowing_command};
 use crate::tui::eof_max_top;
 use crate::tui::keymap::{Command as ViewCommand, Keymap, Resolution};
 use crate::tui::motion::{OutlineMotion, PointMotion};
-use crate::tui::{half_page, App, ViewportPreview};
+use crate::tui::{App, ViewportPreview, half_page};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent, MouseEventKind};
 use std::path::Path;
 

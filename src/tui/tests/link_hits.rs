@@ -3,7 +3,7 @@
 use super::support::drawn_link_targets;
 use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::tui::motion::PointMotion;
-use crate::tui::{elisp_string, App, Canvas, HEADER_ROWS};
+use crate::tui::{App, Canvas, HEADER_ROWS, elisp_string};
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::path::Path;
 use unicode_width::UnicodeWidthChar;
@@ -85,7 +85,9 @@ fn wrapped_unicode_and_table_continuations_keep_the_painted_targets() {
             for table in [false, true] {
                 let label = format!("{glyph} {}", "alpha ".repeat(width / 3));
                 let source = if table {
-                    format!("* Root\n| Left | Right |\n|------+-------|\n| [[#first][{label}]] [[#second][B]] | other |\n")
+                    format!(
+                        "* Root\n| Left | Right |\n|------+-------|\n| [[#first][{label}]] [[#second][B]] | other |\n"
+                    )
                 } else {
                     format!("* Root\n[[#first][{label}]] [[#second][B]]\n")
                 };
@@ -169,9 +171,10 @@ fn clipped_wide_link_cells_are_neither_hovered_nor_activated() {
             let body = layout.body_input(MouseTarget::Window(layout.window));
             app.update_hover_in(event, body);
             assert!(app.hovered_link.is_none());
-            assert!(app
-                .presented_link(event, layout, MouseTarget::Window(layout.window))
-                .is_none());
+            assert!(
+                app.presented_link(event, layout, MouseTarget::Window(layout.window))
+                    .is_none()
+            );
             let left = hit.start + 1;
             let visible = InputRegion {
                 origin: (0, body_y(&app)),
@@ -323,11 +326,12 @@ fn visible_links_map_to_screen_positions_and_hidden_links_do_not() {
     let hover = (hit.row, hit.start, hit.end);
     assert!(app.mouse(event));
     assert_eq!(app.hovered_link, Some(hover));
-    assert!(app
-        .echo_message
-        .as_deref()
-        .unwrap_or("")
-        .contains("file:shown.org"));
+    assert!(
+        app.echo_message
+            .as_deref()
+            .unwrap_or("")
+            .contains("file:shown.org")
+    );
     app.folded.insert(app.outline[1].offset);
     app.reflow(80, 24);
     assert!(app.link_hits().is_empty());
@@ -476,9 +480,11 @@ fn bare_urls_in_markdown_skip_literal_spans() {
         .map(|(target, _)| target.as_str())
         .collect();
     assert_eq!(bare, ["https://a.org/x"], "{links:?}");
-    assert!(links
-        .iter()
-        .any(|(target, shown)| target == "https://d.org" && shown == "t"));
+    assert!(
+        links
+            .iter()
+            .any(|(target, shown)| target == "https://d.org" && shown == "t")
+    );
 }
 
 #[test]
@@ -499,10 +505,11 @@ fn a_bare_url_wider_than_the_window_is_one_target() {
         .map(|hit| app.view.plain_row(hit.row)[hit.start..hit.end].trim())
         .collect();
     assert_eq!(shown, url, "{:?}", app.plain_rows());
-    assert!(app
-        .link_hits()
-        .into_iter()
-        .any(|hit| hit.target == "https://b.org"));
+    assert!(
+        app.link_hits()
+            .into_iter()
+            .any(|hit| hit.target == "https://b.org")
+    );
 }
 
 #[test]
@@ -530,10 +537,11 @@ fn pandoc_latex_labels_are_link_targets() {
     let target = crate::tui::internal_link(source, path, "#eq:sample").unwrap();
     assert!(matches!(target, Some(crate::tui::InternalLink::Here(_))));
     let app = App::new(source, path, 80, 18);
-    assert!(app
-        .link_hits()
-        .into_iter()
-        .any(|hit| hit.target == "#eq:sample" && app.plain_rows()[hit.row].contains('🏳')));
+    assert!(
+        app.link_hits()
+            .into_iter()
+            .any(|hit| hit.target == "#eq:sample" && app.plain_rows()[hit.row].contains('🏳'))
+    );
 }
 
 #[test]
@@ -639,10 +647,11 @@ fn wrapped_block_link_keeps_the_same_mouse_target() {
         app.link_hits().len() >= 2,
         "wrapped link rows must all be clickable"
     );
-    assert!(app
-        .link_hits()
-        .into_iter()
-        .all(|link| link.target == "#proof"));
+    assert!(
+        app.link_hits()
+            .into_iter()
+            .all(|link| link.target == "#proof")
+    );
 }
 
 #[test]
@@ -754,10 +763,11 @@ fn wrapped_centered_table_link_keeps_the_same_mouse_target() {
         app.link_hits().len() >= 2,
         "wrapped link rows must all be clickable"
     );
-    assert!(app
-        .link_hits()
-        .into_iter()
-        .all(|link| link.target == "#proof"));
+    assert!(
+        app.link_hits()
+            .into_iter()
+            .all(|link| link.target == "#proof")
+    );
 }
 
 /// A wrapped table row shows its cells side by side, so the anchor a

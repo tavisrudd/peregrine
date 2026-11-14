@@ -5,9 +5,9 @@ use super::interaction_input::InputEvent;
 use super::quit_wait::{self, PendingSave, QuitWait};
 use super::*;
 
+pub(super) use super::frame_echo::FrameEcho;
 #[cfg(test)]
 use super::frame_echo::draw_minibuffer_prompt;
-pub(super) use super::frame_echo::FrameEcho;
 
 pub(super) enum Turn {
     Continue,
@@ -3262,4 +3262,4 @@ impl FrameRuntime {
 #[cfg(test)]
 pub(super) mod tests;
 #[cfg(test)]
-pub(in crate::tui) use tests::{rust_session, session, show, Fixture};
+pub(in crate::tui) use tests::{Fixture, rust_session, session, show};

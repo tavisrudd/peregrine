@@ -169,7 +169,7 @@ fn directory(width: usize) -> (Fixture, Navigation) {
     directory_at(width, root, path)
 }
 fn directory_at(width: usize, root: Fixture, path: std::path::PathBuf) -> (Fixture, Navigation) {
-    use crate::tui::{entry_view::Opening, App, ScreenSize};
+    use crate::tui::{App, ScreenSize, entry_view::Opening};
     std::fs::create_dir_all(&path).unwrap();
     let origin = path.join("origin.org");
     std::fs::write(&origin, "* Origin\n").unwrap();
@@ -313,15 +313,16 @@ fn named_dispatch_selects_painted_rows_at_phone_and_translated_desktop_sizes() {
             ),
             "width {width}, offset {offset}, row {row}"
         );
-        assert!(nav
-            .app
-            .entries
-            .as_ref()
-            .unwrap()
-            .selected_target()
-            .unwrap()
-            .0
-            .ends_with("beta.org"));
+        assert!(
+            nav.app
+                .entries
+                .as_ref()
+                .unwrap()
+                .selected_target()
+                .unwrap()
+                .0
+                .ends_with("beta.org")
+        );
         if width == 100 && offset == 0 {
             std::thread::sleep(std::time::Duration::from_millis(450));
             assert!(dispatch(
@@ -331,51 +332,55 @@ fn named_dispatch_selects_painted_rows_at_phone_and_translated_desktop_sizes() {
                 Some(7),
                 click(allocation.x, row)
             ));
-            assert!(nav
-                .app
-                .entries
-                .as_mut()
-                .unwrap()
-                .take_accept(width, 30)
-                .is_none());
-            assert!(nav
-                .app
-                .entries
-                .as_ref()
-                .unwrap()
-                .selected_target()
-                .unwrap()
-                .0
-                .ends_with("beta.org"));
+            assert!(
+                nav.app
+                    .entries
+                    .as_mut()
+                    .unwrap()
+                    .take_accept(width, 30)
+                    .is_none()
+            );
+            assert!(
+                nav.app
+                    .entries
+                    .as_ref()
+                    .unwrap()
+                    .selected_target()
+                    .unwrap()
+                    .0
+                    .ends_with("beta.org")
+            );
         }
         let up = MouseEvent {
             kind: crossterm::event::MouseEventKind::ScrollUp,
             ..click(allocation.x, allocation.y)
         };
         assert!(dispatch(&mut nav, &mut map, layout, Some(7), up));
-        assert!(nav
-            .app
-            .entries
-            .as_ref()
-            .unwrap()
-            .selected_target()
-            .unwrap()
-            .0
-            .ends_with("alpha.org"));
+        assert!(
+            nav.app
+                .entries
+                .as_ref()
+                .unwrap()
+                .selected_target()
+                .unwrap()
+                .0
+                .ends_with("alpha.org")
+        );
         let down = MouseEvent {
             kind: crossterm::event::MouseEventKind::ScrollDown,
             ..up
         };
         assert!(dispatch(&mut nav, &mut map, layout, Some(7), down));
-        assert!(nav
-            .app
-            .entries
-            .as_ref()
-            .unwrap()
-            .selected_target()
-            .unwrap()
-            .0
-            .ends_with("beta.org"));
+        assert!(
+            nav.app
+                .entries
+                .as_ref()
+                .unwrap()
+                .selected_target()
+                .unwrap()
+                .0
+                .ends_with("beta.org")
+        );
         assert!(!dispatch(
             &mut nav,
             &mut map,
@@ -394,15 +399,16 @@ fn named_dispatch_selects_painted_rows_at_phone_and_translated_desktop_sizes() {
                 crossterm::event::KeyModifiers::NONE,
             ),
         );
-        assert!(nav
-            .app
-            .entries
-            .as_ref()
-            .unwrap()
-            .selected_target()
-            .unwrap()
-            .0
-            .ends_with("alpha.org"));
+        assert!(
+            nav.app
+                .entries
+                .as_ref()
+                .unwrap()
+                .selected_target()
+                .unwrap()
+                .0
+                .ends_with("alpha.org")
+        );
     }
 }
 #[test]
@@ -483,13 +489,14 @@ fn dispatch_rejects_unpresented_filters_and_newer_source_frames() {
     stage(&mut nav, layout);
     commit(&mut nav, Some(6));
     let current = witness(&nav, layout).unwrap();
-    assert!(nav
-        .app
-        .entries
-        .as_mut()
-        .unwrap()
-        .pointer_presentation()
-        .current(current, Some(6)));
+    assert!(
+        nav.app
+            .entries
+            .as_mut()
+            .unwrap()
+            .pointer_presentation()
+            .current(current, Some(6))
+    );
 }
 
 #[test]
@@ -535,15 +542,16 @@ fn directory_row_double_click_uses_keymap_and_enter_acceptance() {
         let first = dispatch_with_root(&mut nav, &mut map, layout, Some(7), click(rect.x, row));
         assert!(first.0);
         assert!(first.1.is_none());
-        assert!(nav
-            .app
-            .entries
-            .as_ref()
-            .unwrap()
-            .selected_target()
-            .unwrap()
-            .0
-            .ends_with(name));
+        assert!(
+            nav.app
+                .entries
+                .as_ref()
+                .unwrap()
+                .selected_target()
+                .unwrap()
+                .0
+                .ends_with(name)
+        );
         // Selection can move the tree below a preview at phone width.
         nav.app
             .draw_in(&mut Canvas::new(width, 30), layout)
@@ -633,15 +641,16 @@ fn first_row_click(
     commit(&mut nav, Some(7));
     let mouse = click(rect.x, row);
     assert!(dispatch_with_root(&mut nav, &mut map, layout, Some(7), mouse).0);
-    assert!(nav
-        .app
-        .entries
-        .as_ref()
-        .unwrap()
-        .selected_target()
-        .unwrap()
-        .0
-        .ends_with(name));
+    assert!(
+        nav.app
+            .entries
+            .as_ref()
+            .unwrap()
+            .selected_target()
+            .unwrap()
+            .0
+            .ends_with(name)
+    );
     (fixture, nav, map, layout, mouse)
 }
 
@@ -691,15 +700,16 @@ fn double_click_follows_the_first_target_after_rows_move() {
     stage(&mut nav, layout);
     commit(&mut nav, Some(8));
     assert!(dispatch_double(&mut nav, &mut map, layout, Some(8), mouse).is_some());
-    assert!(nav
-        .app
-        .entries
-        .as_ref()
-        .unwrap()
-        .selected_target()
-        .unwrap()
-        .0
-        .ends_with("beta.org"));
+    assert!(
+        nav.app
+            .entries
+            .as_ref()
+            .unwrap()
+            .selected_target()
+            .unwrap()
+            .0
+            .ends_with("beta.org")
+    );
 }
 
 #[test]
@@ -903,9 +913,11 @@ fn truncated_root_row_only_routes_visible_proved_segments() {
     let partial_root = (0..rect.width)
         .find(|&col| entries.root_segment(col) == Some(root.as_path()))
         .expect("visible root prefix");
-    assert!(!canvas
-        .row_text(rect.y)
-        .contains(root.file_name().unwrap().to_str().unwrap()));
+    assert!(
+        !canvas
+            .row_text(rect.y)
+            .contains(root.file_name().unwrap().to_str().unwrap())
+    );
     let mut map = Keymap::document_defaults();
     map.set_modes(
         &crate::mode::DIRECTORY_MODE,
@@ -999,15 +1011,17 @@ fn long_root_row_ends_with_an_inert_ellipsis_at_phone_width() {
         .1,
         None
     );
-    assert!(dispatch_with_root(
-        &mut nav,
-        &mut map,
-        layout,
-        Some(11),
-        click(rect.x + 52, rect.y)
-    )
-    .1
-    .is_some());
+    assert!(
+        dispatch_with_root(
+            &mut nav,
+            &mut map,
+            layout,
+            Some(11),
+            click(rect.x + 52, rect.y)
+        )
+        .1
+        .is_some()
+    );
 }
 
 #[test]
@@ -1124,29 +1138,31 @@ fn wheel_over_root_segments_uses_directory_row_commands() {
             ..click(rect.x + column, rect.y)
         };
         assert!(dispatch_with_root(&mut nav, &mut map, layout, Some(7), down).0);
-        assert!(nav
-            .app
-            .entries
-            .as_ref()
-            .unwrap()
-            .selected_target()
-            .unwrap()
-            .0
-            .ends_with("beta.org"));
+        assert!(
+            nav.app
+                .entries
+                .as_ref()
+                .unwrap()
+                .selected_target()
+                .unwrap()
+                .0
+                .ends_with("beta.org")
+        );
         let up = MouseEvent {
             kind: crossterm::event::MouseEventKind::ScrollUp,
             ..down
         };
         assert!(dispatch_with_root(&mut nav, &mut map, layout, Some(7), up).0);
-        assert!(nav
-            .app
-            .entries
-            .as_ref()
-            .unwrap()
-            .selected_target()
-            .unwrap()
-            .0
-            .ends_with("alpha.org"));
+        assert!(
+            nav.app
+                .entries
+                .as_ref()
+                .unwrap()
+                .selected_target()
+                .unwrap()
+                .0
+                .ends_with("alpha.org")
+        );
     }
 }
 
@@ -1157,7 +1173,7 @@ fn directory_modeline_segments_use_shared_keymap_and_reroot_action() {
     ) {
         return;
     }
-    use crate::tui::{canvas::Canvas, keymap::Mode, ModelineData};
+    use crate::tui::{ModelineData, canvas::Canvas, keymap::Mode};
     for width in [100, 54] {
         let root = Fixture(
             crate::test_fixtures::fixture_temp_root().join(format!("m{}", std::process::id())),
@@ -1244,11 +1260,12 @@ fn directory_modeline_segments_use_shared_keymap_and_reroot_action() {
             ),
             Some(Command::ModelineHoverPath)
         );
-        assert!(nav
-            .app
-            .modeline_cache()
-            .unwrap()
-            .hover_at(Some(directory_column)));
+        assert!(
+            nav.app
+                .modeline_cache()
+                .unwrap()
+                .hover_at(Some(directory_column))
+        );
         let mut hovered = Canvas::new(width, 30);
         nav.app.draw_in(&mut hovered, layout).unwrap();
         assert_ne!(
@@ -1362,7 +1379,12 @@ fn directory_preview_click_uses_keymap_and_clears_excluding_query() {
                 .unwrap()
                 .preview_for_test()
                 .pointer_target(row, preview.x + 4, Some(2));
-            assert!(target.is_some(), "width {width} query {query:?} preview {preview:?} row {row} screen {:?} selection {:?}", canvas.row_text(row), nav.app.entries.as_ref().unwrap().selected_target());
+            assert!(
+                target.is_some(),
+                "width {width} query {query:?} preview {preview:?} row {row} screen {:?} selection {:?}",
+                canvas.row_text(row),
+                nav.app.entries.as_ref().unwrap().selected_target()
+            );
             let motion = MouseEvent {
                 kind: MouseEventKind::Moved,
                 ..click(preview.x + 4, row)

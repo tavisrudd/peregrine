@@ -2,9 +2,9 @@
 
 use super::support::{app, narrowing_command, outline_offset};
 use crate::navigation_target::{InitialTarget, JumpTarget};
+use crate::tui::App;
 use crate::tui::keymap::Command as ViewCommand;
 use crate::tui::motion::PointMotion;
-use crate::tui::App;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
 
@@ -106,11 +106,7 @@ fn point_screen_row(app: &App) -> usize {
 /// Where the placement rule puts a heading: centred when its subtree
 /// fits (`fits`), else one fifth down, in a window `rows` tall.
 fn placed_row(rows: usize, fits: bool) -> usize {
-    if fits {
-        rows / 2
-    } else {
-        rows / 5
-    }
+    if fits { rows / 2 } else { rows / 5 }
 }
 
 #[test]

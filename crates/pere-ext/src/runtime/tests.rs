@@ -1,7 +1,7 @@
 use super::*;
 use crate::compile::{Compile, InProcess};
 use crate::fixture;
-use crate::load::{load_bytes, Loaded};
+use crate::load::{Loaded, load_bytes};
 use crate::settings::{Compiler, Mode};
 
 const COMPONENT: Settings = Settings::new(Mode::Deadline, Compiler::Cranelift, Kind::Component);

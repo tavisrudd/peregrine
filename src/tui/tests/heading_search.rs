@@ -131,7 +131,7 @@ fn heading_search_centers_selected_content_even_near_file_end() {
 #[test]
 fn tree_and_heading_search_use_the_main_part_before_the_separator() {
     use crate::tui::header_line::HeaderOutline;
-    use crate::tui::{colored_outline_path, Canvas};
+    use crate::tui::{Canvas, colored_outline_path};
     let source = "* TODO [#A] Alpha :: beta gamma :tag:\nbody\n** Child :: delta\n** Plain\n* Rust std::fs notes\n";
     for width in [100, 54] {
         let mut app = App::new(source, Path::new("x.org"), width, 30);
@@ -147,12 +147,14 @@ fn tree_and_heading_search_use_the_main_part_before_the_separator() {
         assert!(app.view.text.contains("Alpha :: beta gamma"));
 
         // M-t: what the query matches and the displayed path.
-        assert!(app
-            .search_candidates(SearchMode::Headings, "beta")
-            .is_empty());
-        assert!(app
-            .search_candidates(SearchMode::Headings, "delta")
-            .is_empty());
+        assert!(
+            app.search_candidates(SearchMode::Headings, "beta")
+                .is_empty()
+        );
+        assert!(
+            app.search_candidates(SearchMode::Headings, "delta")
+                .is_empty()
+        );
         assert_eq!(
             app.search_candidates(SearchMode::Headings, "alpha"),
             vec![0, 1, 2]

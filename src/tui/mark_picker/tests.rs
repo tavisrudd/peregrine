@@ -1,5 +1,5 @@
-use super::{file_mark_source, FileMark, MarkPicker, MarkSource};
-use crate::tui::{navigation::Navigation, App, Mark};
+use super::{FileMark, MarkPicker, MarkSource, file_mark_source};
+use crate::tui::{App, Mark, navigation::Navigation};
 use std::path::PathBuf;
 
 fn mark_in(path: &str) -> FileMark {
@@ -20,8 +20,8 @@ fn mark_in(path: &str) -> FileMark {
 }
 
 use super::preview_mark;
-use crate::tui::motion::PointMotion;
 use crate::tui::OutlineDocument;
+use crate::tui::motion::PointMotion;
 
 #[test]
 fn accepting_an_empty_mark_picker_publishes_the_shared_notice() {
@@ -98,11 +98,13 @@ fn mark_preview_includes_the_text_above_a_mark_near_its_heading() {
     )
     .unwrap();
     let section_start = section.as_ptr() as usize - source.as_ptr() as usize;
-    assert!(source
-        .structure()
-        .headings
-        .iter()
-        .any(|heading| heading.offset == section_start));
+    assert!(
+        source
+            .structure()
+            .headings
+            .iter()
+            .any(|heading| heading.offset == section_start)
+    );
     let (app, rows) = preview_rows(text, line("MARK here"), 24);
     assert!(rows.iter().any(|r| r.contains("MARK here")), "{rows:?}");
     assert!(rows.iter().any(|r| r.contains("Preamble")), "{rows:?}");
@@ -313,8 +315,8 @@ fn title_labels_follow_the_retained_mode_not_the_path_suffix() {
 #[test]
 fn drawn_org_title_mark_uses_cached_display_title() {
     use crate::tui::{
-        window::{FrameLayout, PanelRequest},
         Canvas, ScreenSize,
+        window::{FrameLayout, PanelRequest},
     };
 
     let source = "#+title: Project *overview*\n\nBody\n";
@@ -586,9 +588,11 @@ fn async_file_labels_filter_hidden_marks_and_keep_the_selected_identity() {
         .iter()
         .position(|saved| saved.path == external_path && saved.mark.source_line == 12)
         .unwrap();
-    assert!(picker.labels[visible_with_hidden_context]
-        .context
-        .is_empty());
+    assert!(
+        picker.labels[visible_with_hidden_context]
+            .context
+            .is_empty()
+    );
     assert_eq!(nav.global_marks.earlier_files, ring_before);
     assert_eq!(nav.window().own_marks().len(), own_mark_count);
 
@@ -615,7 +619,7 @@ fn async_file_labels_filter_hidden_marks_and_keep_the_selected_identity() {
 
 #[test]
 fn active_org_marks_use_retained_bytes_and_the_active_drawer_setting() {
-    use crate::tui::{mark_picker::Ring, navigation::Navigation, App};
+    use crate::tui::{App, mark_picker::Ring, navigation::Navigation};
     use std::fs;
 
     let root = std::env::temp_dir().join(format!("pere-c253-current-org-{}", std::process::id()));
@@ -662,28 +666,36 @@ fn active_org_marks_use_retained_bytes_and_the_active_drawer_setting() {
         .map(|index| hidden.candidates[*index].mark.source_line)
         .collect();
     assert_eq!(visible_lines, [11, 7]);
-    assert!(hidden
-        .labels
-        .iter()
-        .any(|label| label.line == "nested metadata visible"));
-    assert!(hidden
-        .labels
-        .iter()
-        .all(|label| !label.line.contains("Disk has changed")));
+    assert!(
+        hidden
+            .labels
+            .iter()
+            .any(|label| label.line == "nested metadata visible")
+    );
+    assert!(
+        hidden
+            .labels
+            .iter()
+            .all(|label| !label.line.contains("Disk has changed"))
+    );
     assert_eq!(nav.window().own_marks(), ring_before);
 
     nav.app.show_drawers = true;
     let mut shown = MarkPicker::new(&nav, &document, Ring::Buffer);
     shown.wait_for_labels();
     assert_eq!(shown.matches.len(), 5);
-    assert!(shown
-        .labels
-        .iter()
-        .any(|label| label.line == "* COMMENT private"));
-    assert!(shown
-        .labels
-        .iter()
-        .any(|label| label.line == "top-level metadata"));
+    assert!(
+        shown
+            .labels
+            .iter()
+            .any(|label| label.line == "* COMMENT private")
+    );
+    assert!(
+        shown
+            .labels
+            .iter()
+            .any(|label| label.line == "top-level metadata")
+    );
     assert_eq!(nav.window().own_marks(), ring_before);
     shown.label_job.take();
     fs::remove_dir_all(root).unwrap();
@@ -741,16 +753,18 @@ fn failed_async_labels_stay_withheld_and_report_the_failure() {
     );
     let mut canvas = crate::tui::canvas::Canvas::new(size.width, size.height);
     picker.draw(&mut canvas, size, layout).unwrap();
-    assert!(canvas
-        .row_text(layout.panel.prompt.y)
-        .contains("labels unavailable"));
+    assert!(
+        canvas
+            .row_text(layout.panel.prompt.y)
+            .contains("labels unavailable")
+    );
     picker.label_job.take();
     fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
 fn fundamental_mode_keeps_org_looking_mark_lines_literal() {
-    use crate::tui::{mark_picker::Ring, navigation::Navigation, App};
+    use crate::tui::{App, mark_picker::Ring, navigation::Navigation};
     use std::fs;
 
     let root = std::env::temp_dir().join(format!("pere-c253-fundamental-{}", std::process::id()));
@@ -767,16 +781,18 @@ fn fundamental_mode_keeps_org_looking_mark_lines_literal() {
     let picker = MarkPicker::new(&nav, &doc, Ring::Buffer);
     assert_eq!(picker.matches.len(), 1);
     assert!(picker.label_job.is_none());
-    assert!(picker.labels[picker.matches[0]]
-        .line
-        .contains("COMMENT literal source"));
+    assert!(
+        picker.labels[picker.matches[0]]
+            .line
+            .contains("COMMENT literal source")
+    );
     assert_eq!(picker.labels[picker.matches[0]].context, "");
     fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
 fn source_view_mark_picker_uses_the_retained_raw_resource() {
-    use crate::tui::{mark_picker::Ring, navigation::Navigation, App, Event, FileLink, SourceView};
+    use crate::tui::{App, Event, FileLink, SourceView, mark_picker::Ring, navigation::Navigation};
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use std::fs;
 
@@ -805,16 +821,18 @@ fn source_view_mark_picker_uses_the_retained_raw_resource() {
     let picker = MarkPicker::new(&nav, &startup, Ring::Buffer);
     assert_eq!(picker.matches.len(), 1);
     assert!(picker.label_job.is_none());
-    assert!(picker.labels[picker.matches[0]]
-        .line
-        .contains("COMMENT literal source"));
+    assert!(
+        picker.labels[picker.matches[0]]
+            .line
+            .contains("COMMENT literal source")
+    );
     fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
 fn drawn_mark_context_uses_measured_line_and_inclusive_budget() {
     use crate::tui::window::{FrameLayout, PanelRequest};
-    use crate::tui::{navigation::Navigation, App, Canvas, ScreenSize};
+    use crate::tui::{App, Canvas, ScreenSize, navigation::Navigation};
     let source = "* Heading\nbody\n";
     let path = PathBuf::from("context.org");
     let app = App::new(source, &path, 54, 30);
@@ -1002,7 +1020,7 @@ fn filtering_recomputes_the_cached_single_file_number_width() {
 fn panel_draw_and_mouse_use_their_explicit_layouts() {
     use super::{Action, Ring};
     use crate::document::OutlineDocument;
-    use crate::tui::{navigation::Navigation, search_ui, window::CandidateCapacity, App};
+    use crate::tui::{App, navigation::Navigation, search_ui, window::CandidateCapacity};
     let source: String = (0..32)
         .map(|i| format!("* Heading {i}\nbody {i}\n"))
         .collect();
@@ -1048,10 +1066,10 @@ fn named_endpoints_select_mark_results_and_noop_keeps_pending_accept() {
     use crate::document::OutlineDocument;
     use crate::tui::search_ui::SearchSelection;
     use crate::tui::{
+        App, ScreenSize,
         keymap::{Command, Keymap, Mode, Resolution},
         navigation::Navigation,
         window::{FrameLayout, PanelRequest},
-        App, ScreenSize,
     };
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
     let source: String = (0..8)
@@ -1163,8 +1181,9 @@ fn the_global_ring_does_not_list_generated_buffers() {
 #[test]
 fn label_worker_stops_at_cancelled_boundaries() {
     use std::sync::{
+        Arc,
         atomic::{AtomicUsize, Ordering},
-        mpsc, Arc,
+        mpsc,
     };
     for (kind, boundary) in [("marks", 5), ("files", 4), ("read", 2)] {
         let mut pending = super::PendingMarkFiles::new();
@@ -1228,8 +1247,8 @@ fn label_worker_stops_at_cancelled_boundaries() {
 #[test]
 fn cancelled_historical_read_returns_cancellation() {
     use std::sync::{
-        atomic::{AtomicUsize, Ordering},
         Arc,
+        atomic::{AtomicUsize, Ordering},
     };
 
     if !crate::test_fixtures::run_isolated(

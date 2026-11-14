@@ -446,7 +446,10 @@ fn lisp_names_keep_their_hyphens_and_calls_find_functions() {
                 "pere.el",
                 "(defvar pere-open nil)\n(defun pere-open (file) file)\n(defun pere-open-file (file) file)\n(defun pere-open* (file) file)\n",
             ),
-            ("use.el", "(pere-open \"a\")\n(setq x pere-open)\n(pere-open* 1)\n"),
+            (
+                "use.el",
+                "(pere-open \"a\")\n(setq x pere-open)\n(pere-open* 1)\n",
+            ),
         ],
     );
     let ask =
@@ -753,7 +756,7 @@ fn a_non_utf8_file_name_is_kept_as_bytes() {
 
 #[test]
 fn candidates_and_hits_take_their_mode_from_the_session_catalog() {
-    use crate::tui::keymap::registry::{registered_catalog, DerivedMode};
+    use crate::tui::keymap::registry::{DerivedMode, registered_catalog};
     if !rg_available() {
         return;
     }
@@ -797,7 +800,7 @@ fn candidates_and_hits_take_their_mode_from_the_session_catalog() {
 
 #[test]
 fn registered_file_names_are_discovered_literally() {
-    use crate::tui::keymap::registry::{registered_catalog, DerivedMode};
+    use crate::tui::keymap::registry::{DerivedMode, registered_catalog};
     if !rg_available() {
         return;
     }

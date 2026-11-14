@@ -94,10 +94,11 @@ fn the_deadline_abandons_or_fails_by_saver() {
     let mut history = Fake::new("Saving…", false);
     history.saving = true;
     let mut wait = QuitWait::default();
-    assert!(wait
-        .request(&mut [&mut history], now, accepted())
-        .exit
-        .is_none());
+    assert!(
+        wait.request(&mut [&mut history], now, accepted())
+            .exit
+            .is_none()
+    );
     // A controller shutdown keeps the waiting pick's outcome.
     assert!(wait.external(&mut [&mut history], now).exit.is_none());
     let step = wait.poll(&mut [&mut history], now + BOUND);
@@ -116,10 +117,11 @@ fn the_deadline_abandons_or_fails_by_saver() {
     assert!(step.exit.is_none() && wait.deadline().is_none());
     // Quitting again is a new request.
     survey.saving = false;
-    assert!(wait
-        .request(&mut [&mut survey], now + BOUND, Outcome::Cancelled)
-        .exit
-        .is_some());
+    assert!(
+        wait.request(&mut [&mut survey], now + BOUND, Outcome::Cancelled)
+            .exit
+            .is_some()
+    );
 }
 
 /// A failure reported during the wait fails it even though nothing is left

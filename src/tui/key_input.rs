@@ -21,8 +21,8 @@ use std::collections::VecDeque;
 use std::{
     fmt, io,
     sync::{
-        atomic::{AtomicBool, AtomicU64, Ordering},
         Arc, Mutex, PoisonError,
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::{Duration, Instant},
 };

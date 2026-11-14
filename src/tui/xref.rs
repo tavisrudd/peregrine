@@ -5,20 +5,20 @@
 
 use super::async_open::WorkerJob;
 use super::{
+    FileMark, SEARCH_PROMPT_STYLE, SourceMark, SourceView,
     canvas::Canvas,
     first_visible_match, fixed_panel_rows,
     navigation::{BufferKey, Navigation},
     preview::{Landing, Preview, PreviewLocations, PreviewOptions, PreviewSearch, Target},
-    search_ui::{self, draw_result, SearchSelection},
+    search_ui::{self, SearchSelection, draw_result},
     selection_counter,
     window::FrameLayout,
-    FileMark, SourceMark, SourceView, SEARCH_PROMPT_STYLE,
 };
-use crate::document::{project_root_with_permit, Affinity, OutlineDocument, PreparedPosition};
+use crate::document::{Affinity, OutlineDocument, PreparedPosition, project_root_with_permit};
 use crate::mode::MajorMode;
 use crate::paths::display_home_path;
 use crate::resource::ResourceBytes;
-use crate::xref::{Location, Search, SourceIndex, XrefQuery, SEARCH_DEADLINE};
+use crate::xref::{Location, SEARCH_DEADLINE, Search, SourceIndex, XrefQuery};
 use crossterm::event::{Event, KeyEventKind};
 use regex::Regex;
 use std::{

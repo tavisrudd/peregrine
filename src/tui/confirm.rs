@@ -20,10 +20,10 @@
 //! [`tick`]: Confirmation::tick
 
 use super::{
+    ScreenSize,
     canvas::{Canvas, Patch},
     faces::{self, FaceSpec},
     keymap::Command,
-    ScreenSize,
 };
 use crossterm::event::{Event, KeyEvent, MouseButton, MouseEventKind};
 use pere_text::sanitize_label;
@@ -208,7 +208,7 @@ impl Confirmation {
                 self.button_at(mouse.column as usize, mouse.row as usize)
             }
             Event::Resize(..) | Event::FocusGained | Event::FocusLost => {
-                return Response::PassThrough
+                return Response::PassThrough;
             }
             _ => None,
         };

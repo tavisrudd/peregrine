@@ -18,8 +18,8 @@ use std::{
 };
 
 pub(crate) use content::{ContentMatch, ContentScope};
-pub(crate) use query::{candidate_for, directory_candidate_for, QueryFacts, RetainedContent};
-pub(crate) use summary::{append_content_excerpt, ExcerptSyntax};
+pub(crate) use query::{QueryFacts, RetainedContent, candidate_for, directory_candidate_for};
+pub(crate) use summary::{ExcerptSyntax, append_content_excerpt};
 pub(crate) use summary::{RowKind, Summary};
 
 pub(crate) struct DirectorySource;

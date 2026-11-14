@@ -5,9 +5,10 @@
 //! escape sequences: the canvas decodes styled text when it is written.
 
 use super::{
+    ScreenSize,
     async_open::{WorkerJob, WorkerPermit},
     canvas::{self, Canvas, Style},
-    external, ScreenSize,
+    external,
 };
 use crossterm::{
     cursor::Hide,

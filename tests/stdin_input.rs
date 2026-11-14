@@ -233,7 +233,15 @@ fn as_links_resolve_in_the_directory_of_the_path_and_read_the_real_file() {
     let as_path = dir.join("a.org");
     let out = run(
         "* Start\n[[file:sub/other.org::*Other][to other]]\n[[file:a.org::*Disk heading][to self]]\n",
-        &["--stdin", "--as", as_path.to_str().unwrap(), "--plain", "--jump", "heading:Start", "--zoom"],
+        &[
+            "--stdin",
+            "--as",
+            as_path.to_str().unwrap(),
+            "--plain",
+            "--jump",
+            "heading:Start",
+            "--zoom",
+        ],
     );
     assert_eq!(out.status, Some(0), "{}", out.stderr);
     assert!(out.stdout.contains("to other"), "{}", out.stdout);

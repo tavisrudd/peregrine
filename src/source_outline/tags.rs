@@ -8,9 +8,9 @@ use crate::{
     mode::{Grammar, Symbols},
     worker::WorkerPermit,
     xref::{
+        SourceIndex,
         dumb_jump::rules::DefinitionKind,
         tags::{self, TagsGrammar},
-        SourceIndex,
     },
 };
 use std::ops::Range;

@@ -1,6 +1,6 @@
 //! Shared document window restoration for content and geometry workers.
 use super::*;
-use crate::position::{unique_matches, LineMap};
+use crate::position::{LineMap, unique_matches};
 use crate::tui::async_open::WorkerPermit;
 
 /// Geometry captured from ordinary rows or the bounded preview's body rows.

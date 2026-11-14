@@ -72,7 +72,7 @@ fn selected_document_editor_location_is_the_point_origin() {
 #[test]
 fn selected_source_editor_location_is_the_point_line_and_column() {
     use crate::tui::buffer::StorePoint;
-    use crate::tui::frame_state::{rust_session, Fixture};
+    use crate::tui::frame_state::{Fixture, rust_session};
     let fixture = Fixture::new("editor-location-source");
     let mut runtime = rust_session(&fixture, 100);
     let view = runtime.navigation.source_view.as_mut().unwrap();

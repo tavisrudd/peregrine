@@ -231,7 +231,7 @@ impl Source for Script {
                         0 => key_input::InputEnded::TerminalLost.into(),
                         1 => key_input::InputEnded::FatalSignal.into(),
                         _ => io::Error::other("injected input failure"),
-                    })
+                    });
                 }
                 Some(Step::AwaitExit) => return self.wait(timeout),
                 Some(Step::EchoClock(clock, now)) => {
@@ -613,15 +613,19 @@ fn document_loop_replays_events_and_worker_wake() {
         'S',
     );
     assert!(captured.frames.iter().any(|frame| frame.size == (54, 30)));
-    assert!(captured
-        .frames
-        .iter()
-        .any(|frame| frame.rows.iter().any(|row| row.contains("Buffers"))));
+    assert!(
+        captured
+            .frames
+            .iter()
+            .any(|frame| frame.rows.iter().any(|row| row.contains("Buffers")))
+    );
     assert_eq!(captured.size, (54, 30));
-    assert!(captured.frames.iter().any(|frame| frame
-        .rows
-        .iter()
-        .any(|row| pere_text::strip_ansi(row).contains("First"))));
+    assert!(captured.frames.iter().any(|frame| {
+        frame
+            .rows
+            .iter()
+            .any(|row| pere_text::strip_ansi(row).contains("First"))
+    }));
     drop(saved_checkpoints);
     drop(captured);
     drop(_session);
@@ -754,7 +758,7 @@ fn mark_labels_wait_case(stalled: bool, late: bool, name: &str) {
 fn scripted_key_and_click_keep_the_dispatch_owner() {
     use super::support::{assert_trace_command, assert_trace_resources};
     use crate::event_trace::{PointerRegion, Record, ResourceRole};
-    use crate::tui::frame_state::{session, Fixture};
+    use crate::tui::frame_state::{Fixture, session};
     if !crate::test_fixtures::run_isolated(
         "tui::tests::loop_harness::scripted_key_and_click_keep_the_dispatch_owner",
         |_| {},
@@ -899,7 +903,7 @@ fn controller_request_case(
     setup: impl FnOnce(&mut tui::frame_state::SessionRuntime, &tui::frame_state::Fixture),
     steps: Vec<Step>,
 ) -> Option<(Vec<serde_json::Value>, Rc<RefCell<TestOutput>>)> {
-    use crate::tui::frame_state::{session, Fixture};
+    use crate::tui::frame_state::{Fixture, session};
     if !crate::test_fixtures::run_isolated(name, |_| {}) {
         return None;
     }
@@ -967,14 +971,16 @@ fn controller_open_failure_replies_once_with_the_shown_error() {
     assert_eq!(replies[0]["id"], "open-missing");
     let error = replies[0]["error"]["message"].as_str().unwrap();
     assert!(error.starts_with("Could not open"), "{error}");
-    assert!(output
-        .borrow()
-        .frames
-        .last()
-        .unwrap()
-        .rows
-        .iter()
-        .any(|row| row.contains("Alpha")));
+    assert!(
+        output
+            .borrow()
+            .frames
+            .last()
+            .unwrap()
+            .rows
+            .iter()
+            .any(|row| row.contains("Alpha"))
+    );
 }
 
 #[test]
@@ -1020,10 +1026,12 @@ fn terminal_input_supersedes_a_pending_controller_open_once() {
         "superseded by terminal input"
     );
     let output = output.borrow();
-    assert!(output
-        .frames
-        .iter()
-        .all(|frame| frame.rows.iter().all(|row| !row.contains("held"))));
+    assert!(
+        output
+            .frames
+            .iter()
+            .all(|frame| frame.rows.iter().all(|row| !row.contains("held")))
+    );
 }
 
 #[test]
@@ -1112,7 +1120,7 @@ fn selected_uri(snapshot: &serde_json::Value) -> Option<&str> {
 
 #[test]
 fn controller_opens_two_uris_resolved_to_physical_files() {
-    use crate::tui::frame_state::{session, Fixture};
+    use crate::tui::frame_state::{Fixture, session};
     use std::os::fd::IntoRawFd;
     if !crate::test_fixtures::run_isolated(
         "tui::tests::loop_harness::controller_opens_two_uris_resolved_to_physical_files",
@@ -1200,10 +1208,12 @@ fn controller_opens_two_uris_resolved_to_physical_files() {
     assert_eq!(after.as_deref(), Some(second.as_str()));
     assert_eq!(shutdown["result"]["status"], "shutdown", "{shutdown}");
     let output = output.borrow();
-    assert!(output
-        .frames
-        .iter()
-        .any(|frame| frame.rows.iter().any(|row| row.contains("Beta"))));
+    assert!(
+        output
+            .frames
+            .iter()
+            .any(|frame| frame.rows.iter().any(|row| row.contains("Beta")))
+    );
     drop(connection);
 }
 
@@ -1452,7 +1462,7 @@ fn hosted_picker_paste_is_owned_by_its_entry_host() {
 fn split_palette_admits_the_owner_before_switching_windows() {
     use super::support::{assert_trace_command, assert_trace_resources};
     use crate::event_trace::{Record, ResourceRole};
-    use crate::tui::frame_state::{session, show, Fixture, WindowChange};
+    use crate::tui::frame_state::{Fixture, WindowChange, session, show};
     use std::time::Duration;
     if !crate::test_fixtures::run_isolated(
         "tui::tests::loop_harness::split_palette_admits_the_owner_before_switching_windows",
@@ -1608,7 +1618,7 @@ fn stacked_reload_buffer_by_name_with_link_preview_shows_the_new_text() {
 }
 
 fn split_reload_by_name_case(split: tui::ViewCommand, preview: bool, name: &str) {
-    use crate::tui::frame_state::{session, Fixture, WindowChange};
+    use crate::tui::frame_state::{Fixture, WindowChange, session};
     if !crate::test_fixtures::run_isolated(&format!("tui::tests::loop_harness::{name}"), |_| {}) {
         return;
     }
@@ -1670,7 +1680,7 @@ fn stacked_scroll_up_command_by_name_pages_as_its_key() {
 }
 
 fn stacked_scroll_rows(name: &str, by_name: bool) -> Vec<String> {
-    use crate::tui::frame_state::{session, Fixture, WindowChange};
+    use crate::tui::frame_state::{Fixture, WindowChange, session};
     let fixture = Fixture::new(name);
     let path = fixture.path("a.org");
     let text: String = (0..80).map(|row| format!("* Row {row:03}\n")).collect();
@@ -1758,10 +1768,12 @@ fn loop_refreshes_screen_and_expires_notice() {
     assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
     let output = output.borrow();
     let checkpoints = checkpoints.borrow();
-    assert!(!output.frames[checkpoints[1]]
-        .rows
-        .iter()
-        .any(|row| row.contains("Timed notice")));
+    assert!(
+        !output.frames[checkpoints[1]]
+            .rows
+            .iter()
+            .any(|row| row.contains("Timed notice"))
+    );
     assert_eq!(output.frames[checkpoints[2]].size, (54, 30));
     // Focus and C-l outside a minibuffer refresh the tmux clients before the
     // screen reset; the override quit ends its turn before any later rule.
@@ -1825,9 +1837,9 @@ fn resize_burst_normalises_each_admitted_resize_once() {
 #[test]
 fn wheel_early_exit_keeps_echo_admissions_on_separate_turns() {
     use crate::event_trace::{AttributeValue, Record};
-    use crate::tui::frame_state::{session, Fixture};
+    use crate::tui::frame_state::{Fixture, session};
     use crate::tui::{
-        self, window, LinkPulse, NoticeFade, OutlineDocument, PositionNotice, ViewCommand,
+        self, LinkPulse, NoticeFade, OutlineDocument, PositionNotice, ViewCommand, window,
     };
     use std::{cell::RefCell, rc::Rc};
     if !crate::test_fixtures::run_isolated(
@@ -2044,10 +2056,12 @@ fn source_loop_opens_fixture_and_quits() {
         ' ',
     );
     assert!(output.frames.len() >= 2);
-    assert!(output
-        .frames
-        .iter()
-        .any(|frame| frame.rows.iter().any(|row| row.contains("sample_function"))));
+    assert!(
+        output
+            .frames
+            .iter()
+            .any(|frame| frame.rows.iter().any(|row| row.contains("sample_function")))
+    );
 }
 
 // Both providers receive the same physical commands through the real decoder.
@@ -2189,11 +2203,13 @@ fn gated_source_startup(
 ) {
     let job = tui::async_open::prepare_initial_source(link, None, None, 100, 30);
     let (release, gate) = std::sync::mpsc::channel();
-    let gated = crate::worker::WorkerJob::spawn_waking("gated source", move |permit| loop {
-        match gate.recv_timeout(Duration::from_millis(10)) {
-            Ok(()) => return job.wait_result(),
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) if !permit.cancelled() => {}
-            _ => return Err("source gate cancelled".to_owned()),
+    let gated = crate::worker::WorkerJob::spawn_waking("gated source", move |permit| {
+        loop {
+            match gate.recv_timeout(Duration::from_millis(10)) {
+                Ok(()) => return job.wait_result(),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) if !permit.cancelled() => {}
+                _ => return Err("source gate cancelled".to_owned()),
+            }
         }
     });
     (gated, release)
@@ -2473,14 +2489,16 @@ fn launcher_quit_key_waits_while_opening() {
         .pending_entries
         .take()
         .expect("launcher opening");
-    assert!(initialized
-        .runtime
-        .navigation
-        .app
-        .entries
-        .as_ref()
-        .unwrap()
-        .opening_pending());
+    assert!(
+        initialized
+            .runtime
+            .navigation
+            .app
+            .entries
+            .as_ref()
+            .unwrap()
+            .opening_pending()
+    );
     record_effects();
     let (result, _) =
         tui::run_initialized_core(&source, None, &mut transport, &mut initialized, false);
@@ -2795,10 +2813,10 @@ fn scripted_loop_survives_failed_survey_write() {
 fn survey_quit_case(failure: bool, name: &str) {
     use crate::resource::ResourceData;
     use crate::tui::survey::{
-        tests::{answered, block_first, THREE},
         Answer,
+        tests::{THREE, answered, block_first},
     };
-    use crate::tui::{frame_state::SessionRuntime, OutlineDocument};
+    use crate::tui::{OutlineDocument, frame_state::SessionRuntime};
     use crossterm::event::{KeyCode, KeyModifiers};
     use std::{cell::RefCell, rc::Rc};
 
@@ -2853,9 +2871,11 @@ fn survey_quit_case(failure: bool, name: &str) {
         },
     );
     assert_shutdown(report, true);
-    assert!(std::fs::read_to_string(log_dir.join("peregrine.jsonl"))
-        .unwrap()
-        .contains("survey exit fixture"));
+    assert!(
+        std::fs::read_to_string(log_dir.join("peregrine.jsonl"))
+            .unwrap()
+            .contains("survey exit fixture")
+    );
     assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
     assert_eq!(
         std::fs::read_to_string(path).unwrap(),
@@ -2930,8 +2950,8 @@ fn quit_waits_for_the_m_x_history_write() {
 fn typed_survey_answer_writes_reloads_and_lands_before_quit() {
     use crate::resource::ResourceData;
     use crate::tui::survey::{
-        tests::{answered, THREE},
         Answer,
+        tests::{THREE, answered},
     };
     let state =
         crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
@@ -3079,7 +3099,7 @@ fn input_error_case(kind: u8, name: &str) {
 #[test]
 fn external_shutdown_after_failed_survey_wait_keeps_processing() {
     use crate::resource::ResourceData;
-    use crate::tui::survey::tests::{block_first, expire_pending_quit, THREE};
+    use crate::tui::survey::tests::{THREE, block_first, expire_pending_quit};
     let state =
         crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
     if !crate::test_fixtures::run_isolated(
@@ -3589,7 +3609,7 @@ fn document_palette_cursor_matches_binding() {
 #[test]
 fn executor_groups_run_by_key_and_by_name() {
     use crate::event_trace::Record;
-    use crate::tui::frame_state::{session, Fixture};
+    use crate::tui::frame_state::{Fixture, session};
     if !crate::test_fixtures::run_isolated(
         "tui::tests::loop_harness::executor_groups_run_by_key_and_by_name",
         |_| {},
@@ -3691,7 +3711,7 @@ fn executor_groups_run_by_key_and_by_name() {
 #[test]
 fn hosted_zoxide_commands_and_the_jump_run_through_the_executor() {
     use crate::event_trace::Record;
-    use crate::tui::frame_state::{session, Fixture};
+    use crate::tui::frame_state::{Fixture, session};
     use std::fs;
     if !crate::test_fixtures::run_isolated(
         "tui::tests::loop_harness::hosted_zoxide_commands_and_the_jump_run_through_the_executor",
@@ -4033,7 +4053,7 @@ fn named(name: &'static str) -> Vec<Step> {
 // accepting a file.
 #[test]
 fn directory_entry_commands_run_before_the_executor() {
-    use crate::tui::frame_state::{session, Fixture};
+    use crate::tui::frame_state::{Fixture, session};
     use std::fs;
     if !crate::test_fixtures::run_isolated(
         "tui::tests::loop_harness::directory_entry_commands_run_before_the_executor",
@@ -4278,7 +4298,7 @@ fn registered_command_runs_by_key_and_by_m_x() {
     ) {
         return;
     }
-    use crate::tui::frame_state::{session, Fixture};
+    use crate::tui::frame_state::{Fixture, session};
     use crate::tui::keymap::registry::{native_runs, registered_mode_keymap};
     let fixture = Fixture::new("registered-command-loop");
     let path = fixture.path("a.org");
@@ -4363,8 +4383,12 @@ fn guest_key_deadline_reaches_one_log_entry_and_its_original_statistics_root() {
     use crate::event_trace::{AttributeValue, Record};
     if !crate::test_fixtures::run_isolated(
         "tui::tests::loop_harness::guest_key_deadline_reaches_one_log_entry_and_its_original_statistics_root",
-        |command| { command.arg("--ignored"); },
-    ) { return; }
+        |command| {
+            command.arg("--ignored");
+        },
+    ) {
+        return;
+    }
     let fixture = tui::frame_state::Fixture::new("guest-key-loop");
     let path = fixture.path("a.org");
     let mut runtime = tui::frame_state::session(&fixture, 100);

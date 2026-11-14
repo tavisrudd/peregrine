@@ -1,5 +1,5 @@
 //! Launch intent and causal identity, independent of the async loading owners.
-use super::{interaction_context, interaction_timing::Tracker, Navigation};
+use super::{Navigation, interaction_context, interaction_timing::Tracker};
 use crate::event_trace::{self as trace, Context, Record, StartupTarget, StartupTargetKind};
 use crate::navigation_target::{InitialTarget, JumpTarget};
 use std::path::Path;

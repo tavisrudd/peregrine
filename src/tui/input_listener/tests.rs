@@ -90,8 +90,10 @@ fn fence_receipt_does_not_hide_an_incomplete_decoder_prefix() {
     }
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..100 {
-            assert!(super::super::barrier_progress(complete)
-                .is_some_and(|progress| progress.receipt.is_some()));
+            assert!(
+                super::super::barrier_progress(complete)
+                    .is_some_and(|progress| progress.receipt.is_some())
+            );
         }
     });
     assert_eq!(allocations, 0);
@@ -122,10 +124,12 @@ fn publication_generation_survives_hint_clears_and_bounded_drains() {
         .worker_bits
         .fetch_and(!u64::from(u32::MAX), Ordering::AcqRel);
     let mut bytes = [0; 1024];
-    assert!(listener
-        .chunk(&mut bytes, Some(Duration::ZERO), false)
-        .unwrap()
-        .is_none());
+    assert!(
+        listener
+            .chunk(&mut bytes, Some(Duration::ZERO), false)
+            .unwrap()
+            .is_none()
+    );
     // The zero-time probe and clearing the optional hint cannot acknowledge
     // either publication before its collection boundary, even indefinitely.
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
@@ -597,10 +601,12 @@ fn worker_wake_survives_probe_and_blocking_read_while_reader_is_paused() {
     let worker = std::thread::spawn(move || sender.publish(42).is_ok());
     assert!(listener.wake.poll(Duration::from_secs(5)).unwrap());
     let mut bytes = [0; 1024];
-    assert!(listener
-        .chunk(&mut bytes, Some(Duration::ZERO), false)
-        .unwrap()
-        .is_none());
+    assert!(
+        listener
+            .chunk(&mut bytes, Some(Duration::ZERO), false)
+            .unwrap()
+            .is_none()
+    );
     assert!(listener.worker_ready());
     // An indefinite read must return collection without listener progress.
     assert!(listener.chunk(&mut bytes, None, false).unwrap().is_none());
@@ -616,10 +622,12 @@ fn worker_wake_survives_probe_and_blocking_read_while_reader_is_paused() {
         .wake
         .notifier
         .notify_for(crate::wake::WORKER_RESULTS);
-    assert!(listener
-        .chunk(&mut bytes, Some(Duration::ZERO), true)
-        .unwrap()
-        .is_none());
+    assert!(
+        listener
+            .chunk(&mut bytes, Some(Duration::ZERO), true)
+            .unwrap()
+            .is_none()
+    );
     listener.collection_complete();
     assert!(listener.worker_ready());
     listener.begin_collection();
@@ -647,10 +655,12 @@ fn late_transport_resize_after_collection_never_emits_geometry() {
         std::thread::yield_now();
     }
     let mut bytes = [0; 1024];
-    assert!(listener
-        .chunk(&mut bytes, Some(Duration::ZERO), false)
-        .unwrap()
-        .is_none());
+    assert!(
+        listener
+            .chunk(&mut bytes, Some(Duration::ZERO), false)
+            .unwrap()
+            .is_none()
+    );
     assert!(listener.chunk(&mut bytes, None, false).unwrap().is_none());
     assert_eq!(job.wait_result().unwrap(), 42);
     listener.begin_collection();
@@ -678,10 +688,12 @@ fn late_transport_resize_after_collection_never_emits_geometry() {
             break;
         }
     }
-    assert!(listener
-        .chunk(&mut bytes, Some(Duration::ZERO), true)
-        .unwrap()
-        .is_none());
+    assert!(
+        listener
+            .chunk(&mut bytes, Some(Duration::ZERO), true)
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[test]
@@ -1332,11 +1344,13 @@ fn resize_and_signal_wakes_never_enter_the_monitored_wait() {
     // the size change below, it would read as a second resize.
     while !owner.listener.worker_ready() || owner.listener.wake.notifier.tail() == before {
         assert!(Instant::now() < until, "signal wake never arrived");
-        assert!(owner
-            .listener
-            .chunk(&mut bytes, Some(Duration::from_millis(10)), false)
-            .unwrap()
-            .is_none());
+        assert!(
+            owner
+                .listener
+                .chunk(&mut bytes, Some(Duration::from_millis(10)), false)
+                .unwrap()
+                .is_none()
+        );
     }
     owner.listener.begin_collection();
     owner.listener.collection_complete();
@@ -1406,11 +1420,13 @@ fn worker_and_controller_socket_wakes_never_enter_the_monitored_wait() {
         owner.listener.take_waits(None);
         while !owner.listener.worker_ready() {
             assert!(Instant::now() < until, "{case}: wake never arrived");
-            assert!(owner
-                .listener
-                .chunk(&mut bytes, Some(Duration::from_millis(50)), false)
-                .unwrap()
-                .is_none());
+            assert!(
+                owner
+                    .listener
+                    .chunk(&mut bytes, Some(Duration::from_millis(50)), false)
+                    .unwrap()
+                    .is_none()
+            );
         }
         publisher.join().unwrap().unwrap();
         let wait = owner.listener.take_waits(None);

@@ -1,7 +1,7 @@
 use super::*;
 use crate::document::{
-    actions::{ActionDocument, PreparedActions, SourceAction},
     Projection,
+    actions::{ActionDocument, PreparedActions, SourceAction},
 };
 struct Nested;
 impl ActionProvider for Nested {
@@ -368,12 +368,14 @@ fn selection_survives_same_snapshot_reflow_and_theme_but_not_replacement() {
             );
             stage.theme_generation = detail.app.theme_generation.wrapping_add(1);
             detail.app.adopt_stage(stage);
-            assert!(detail
-                .app
-                .action_selection
-                .as_ref()
-                .unwrap()
-                .contains(&provider, ActionId(2)));
+            assert!(
+                detail
+                    .app
+                    .action_selection
+                    .as_ref()
+                    .unwrap()
+                    .contains(&provider, ActionId(2))
+            );
         }
         let replacement = App::new("* Replacement\n", path, 100, 30);
         detail.app.adopt_stage(replacement);
@@ -694,7 +696,7 @@ impl ActionProvider for Button {
 
 #[test]
 fn prepared_buttons_borrow_the_session_registry_without_formatting() {
-    use crate::tui::keymap::registry::{registered_keymap, spec, Registry};
+    use crate::tui::keymap::registry::{Registry, registered_keymap, spec};
     let (keymap, command) = registered_keymap(spec("hello"));
     let mut host = action_host(100, Arc::new(Button));
     point_at_action(&mut host, 0, 0);

@@ -3,12 +3,12 @@
 //! presentation rows and folds do not decide this document-local query.
 
 use super::{
-    bracket_parts, bracket_target_range, classified_line_spans, visible_source_with_rules,
-    ParagraphLayout,
+    ParagraphLayout, bracket_parts, bracket_target_range, classified_line_spans,
+    visible_source_with_rules,
 };
 use crate::document::OutlineDocument;
 use crate::folds::Folds;
-use crate::target_selection::{internal_link, InternalLink};
+use crate::target_selection::{InternalLink, internal_link};
 use crate::worker::WorkerPermit;
 use orgize::SyntaxKind;
 use std::{collections::HashMap, ops::Range, path::Path};

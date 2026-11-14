@@ -1,7 +1,7 @@
 //! Footer ownership, message fitting, notice faces and clearing.
 
-use super::support::{app, ModelineFixture};
-use crate::tui::{canvas, App, Canvas};
+use super::support::{ModelineFixture, app};
+use crate::tui::{App, Canvas, canvas};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::time::{Duration, Instant};
 
@@ -28,20 +28,24 @@ fn idle_echo_area_remains_below_modeline() {
     assert!(frame.row_text(1).contains("modeline"));
     assert!(!frame.row_text(2).contains("modeline"));
     // The empty minibuffer is on the terminal's default background.
-    assert!(frame
-        .row(2)
-        .iter()
-        .all(|cell| cell.bg == canvas::DEFAULT_COLOR));
+    assert!(
+        frame
+            .row(2)
+            .iter()
+            .all(|cell| cell.bg == canvas::DEFAULT_COLOR)
+    );
 }
 
 #[test]
 fn echo_row_has_no_background_but_the_landing_pulse_shows() {
     let mut frame = frame_of(&["header", "modeline"], 30, 3);
     crate::tui::draw_echo_area(&mut frame, None, Some("Opened note.org"), None);
-    assert!(frame
-        .row(2)
-        .iter()
-        .all(|cell| cell.bg == canvas::DEFAULT_COLOR));
+    assert!(
+        frame
+            .row(2)
+            .iter()
+            .all(|cell| cell.bg == canvas::DEFAULT_COLOR)
+    );
     let pulse = crate::tui::LinkPulse::new(0, "note.org".to_owned());
     crate::tui::draw_echo_area(&mut frame, None, Some("Opened note.org"), Some(&pulse));
     let row = frame.row(2);
@@ -50,12 +54,16 @@ fn echo_row_has_no_background_but_the_landing_pulse_shows() {
         "Opened note.org"
     );
     assert!(row[..7].iter().all(|cell| cell.bg == canvas::DEFAULT_COLOR));
-    assert!(row[7..15]
-        .iter()
-        .all(|cell| cell.bg != canvas::DEFAULT_COLOR));
-    assert!(row[15..]
-        .iter()
-        .all(|cell| cell.bg == canvas::DEFAULT_COLOR));
+    assert!(
+        row[7..15]
+            .iter()
+            .all(|cell| cell.bg != canvas::DEFAULT_COLOR)
+    );
+    assert!(
+        row[15..]
+            .iter()
+            .all(|cell| cell.bg == canvas::DEFAULT_COLOR)
+    );
 }
 
 #[test]
@@ -85,10 +93,10 @@ fn modeline_filename_hit_excludes_padding_and_echo() {
 #[test]
 fn modeline_filename_hits_follow_the_painted_shared_row() {
     use crate::test_fixtures::FixtureDir;
+    use crate::tui::ScreenSize;
     use crate::tui::window::{
         self, BodyMinimum, FrameId, LayoutRequest, MouseTarget, PanelSpace, ResponsivePolicy,
     };
-    use crate::tui::ScreenSize;
 
     fn check(
         buffer: &impl crate::tui::ModelineData,
@@ -197,13 +205,15 @@ fn modeline_filename_hits_follow_the_painted_shared_row() {
             assert_ne!(other.target, MouseTarget::Window(layout.window));
         }
         if let Some(divider) = layout.divider {
-            assert!(layout
-                .route_mouse(MouseEvent {
-                    column: divider.x as u16,
-                    row: divider.y as u16,
-                    ..click(0, rect.y)
-                })
-                .is_none());
+            assert!(
+                layout
+                    .route_mouse(MouseEvent {
+                        column: divider.x as u16,
+                        row: divider.y as u16,
+                        ..click(0, rect.y)
+                    })
+                    .is_none()
+            );
         }
     }
 
@@ -352,12 +362,16 @@ fn the_echo_pulse_covers_the_message_and_not_the_file_time() {
     let pulse = crate::tui::LinkPulse::echo("No outline");
     crate::tui::draw_echo_area(&mut frame, None, Some(&line), Some(&pulse));
     let row = frame.row(2);
-    assert!(row[..10]
-        .iter()
-        .all(|cell| cell.bg != canvas::DEFAULT_COLOR));
-    assert!(row[10..]
-        .iter()
-        .all(|cell| cell.bg == canvas::DEFAULT_COLOR));
+    assert!(
+        row[..10]
+            .iter()
+            .all(|cell| cell.bg != canvas::DEFAULT_COLOR)
+    );
+    assert!(
+        row[10..]
+            .iter()
+            .all(|cell| cell.bg == canvas::DEFAULT_COLOR)
+    );
 }
 
 #[test]
@@ -657,10 +671,12 @@ fn prefix_and_query_hide_echo_pulse_without_resetting_its_owner() {
     prompt.prefix_footer = Some("C-x (1 of 2) [C-h help]");
     echo.paint(&mut frame, rect, now, sources, prompt);
     assert!(frame.row_text(2).contains("C-x (1 of 2)"));
-    assert!(frame
-        .row(2)
-        .iter()
-        .all(|cell| cell.bg == canvas::DEFAULT_COLOR));
+    assert!(
+        frame
+            .row(2)
+            .iter()
+            .all(|cell| cell.bg == canvas::DEFAULT_COLOR)
+    );
     assert!(echo.pulse.is_some() && echo.mtime_notice.is_some());
     prompt.prompt = Some(crate::tui::window::MinibufferPrompt {
         label: "Find: ",
@@ -763,10 +779,12 @@ fn styled_point_information_preserves_colors_and_fits_without_allocations() {
         } else {
             assert!(visible.ends_with('…'), "{visible:?}");
         }
-        assert!(frame
-            .row(2)
-            .iter()
-            .all(|cell| cell.bg == canvas::DEFAULT_COLOR));
+        assert!(
+            frame
+                .row(2)
+                .iter()
+                .all(|cell| cell.bg == canvas::DEFAULT_COLOR)
+        );
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..20 {
                 echo.paint(&mut frame, rect, now, sources, empty_prompt());

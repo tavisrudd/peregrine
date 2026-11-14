@@ -10,11 +10,12 @@ use super::preview::{Landing, Preview, PreviewOptions, Target};
 use super::visit_ring::{RingEntry, VisitRing};
 use super::window::{FrameLayout, IconLabelRequest, LocationScope, ResponsivePolicy};
 use super::{
+    Orderless, SEARCH_PROMPT_STYLE,
     canvas::Canvas,
-    search_ui::{begin_result, end_result, match_patch, SearchSelection},
-    visible_width, Orderless, SEARCH_PROMPT_STYLE,
+    search_ui::{SearchSelection, begin_result, end_result, match_patch},
+    visible_width,
 };
-use super::{search_ui, source_view, ScreenSize, ViewCommand};
+use super::{ScreenSize, ViewCommand, search_ui, source_view};
 use crate::document::project_root;
 use crate::file_link::map_path;
 use crate::mode::{Catalog, SessionData};

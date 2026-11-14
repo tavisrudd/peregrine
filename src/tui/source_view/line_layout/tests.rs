@@ -118,7 +118,7 @@ fn folded_rows_clip_safely_at_narrow_body_widths() {
 fn folded_slice_proves_endpoints_without_proving_markers() {
     use crate::tui::{
         buffer_store::{BufferStore, Provisional},
-        cursor_motion::{move_cursor_in_window, CursorCommand, CursorState, Outcome},
+        cursor_motion::{CursorCommand, CursorState, Outcome, move_cursor_in_window},
         motion::VisualPoint,
         presenter::ScreenPresenter,
     };
@@ -166,11 +166,13 @@ fn folded_slice_proves_endpoints_without_proving_markers() {
             let rendered = canvas.row_text(row);
             let marker = rendered.chars().position(|ch| ch == '…').unwrap();
             assert!(canvas.positions.hit(&witness, row, marker).is_none());
-            assert!(canvas
-                .positions
-                .keyboard()
-                .cell_word(&witness, (marker, row))
-                .is_none());
+            assert!(
+                canvas
+                    .positions
+                    .keyboard()
+                    .cell_word(&witness, (marker, row))
+                    .is_none()
+            );
             assert!(canvas.positions.hit(&witness, row, width - 1).is_none());
         }
         view.put_character_point(0);
@@ -316,11 +318,13 @@ fn shared_style_preserves_exact_point_and_reflows_each_window() {
     let mut canvas = Canvas::new(100, 30);
     left.draw(&mut canvas).unwrap();
     assert!(left.projection_wrapped);
-    assert!(left.literal_lines[1]
-        .rows
-        .iter()
-        .skip(1)
-        .all(|row| row.indent == 6));
+    assert!(
+        left.literal_lines[1]
+            .rows
+            .iter()
+            .skip(1)
+            .all(|row| row.indent == 6)
+    );
     assert!((0..30).any(|row| canvas.row_text(row).contains('↩')));
     assert!((0..30).any(|row| canvas.row_text(row).contains('↪')));
     left.buffer.line_wrap.toggle();

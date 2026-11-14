@@ -269,13 +269,14 @@ fn stepping_uses_worker_prepared_selected_correspondence() {
         .edit_search(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
     nav.app.wait_for_search_work();
     assert!(cursor_text(&nav.app).contains("Body marker250"));
-    assert!(nav
-        .app
-        .search()
-        .unwrap()
-        .session
-        .selected_endpoint()
-        .is_some());
+    assert!(
+        nav.app
+            .search()
+            .unwrap()
+            .session
+            .selected_endpoint()
+            .is_some()
+    );
 }
 
 #[test]
@@ -308,7 +309,7 @@ fn home_during_a_ready_single_match_query_keeps_the_match() {
 
 #[test]
 fn visibility_commands_wait_for_the_stage_then_run() {
-    use crate::tui::{run_visibility_command, run_waiting_command, spawn_view_update, ScreenSize};
+    use crate::tui::{ScreenSize, run_visibility_command, run_waiting_command, spawn_view_update};
     let mut source = String::from("* Big\n** Inner\n");
     for line in 0..400 {
         source.push_str(&format!("Body line {line} {}\n", "x".repeat(200)));

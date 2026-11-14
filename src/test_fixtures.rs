@@ -8,8 +8,8 @@
 //! Org corpus is deliberately live; retention explicitly embeds its snapshot.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// `fixture!("tests/fixtures/x.org")` is `(path, contents)` for that
 /// repository-relative path, with the contents embedded at compile time.
@@ -433,7 +433,7 @@ pub(crate) use test_root::fixture_temp_root;
 #[path = "test_executable.rs"]
 mod test_executable;
 #[cfg(unix)]
-pub(crate) use test_executable::{publish_executable, InheritedWriter};
+pub(crate) use test_executable::{InheritedWriter, publish_executable};
 #[cfg(unix)]
 #[path = "test_executable/tests.rs"]
 mod test_executable_tests;
@@ -479,7 +479,10 @@ impl FixtureDir {
         paths.extend(std::env::split_paths(
             &std::env::var_os("PATH").unwrap_or_default(),
         ));
-        std::env::set_var("PATH", std::env::join_paths(paths).unwrap());
+        // SAFETY: callers run inside a run_isolated child, which runs one
+        // test, and call this before that test starts any thread that could
+        // read the environment concurrently.
+        unsafe { std::env::set_var("PATH", std::env::join_paths(paths).unwrap()) };
     }
 }
 
@@ -498,8 +501,8 @@ pub(crate) fn included_document(
     source_start: usize,
 ) -> crate::document::OutlineDocument {
     use crate::document::{
-        origins::{Mapping, Origins, Run, Snapshot},
         Literals, Projection,
+        origins::{Mapping, Origins, Run, Snapshot},
     };
     let member = std::sync::Arc::new(Snapshot {
         path: member_path.to_owned(),

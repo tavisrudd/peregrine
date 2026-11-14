@@ -58,10 +58,11 @@ fn changed_source_rebase_preserves_unique_unicode_anchors_and_ambiguity() {
         ResourceData::new(repeated.as_bytes().to_vec(), None),
     );
     assert!(ambiguous.rebase(&origin, &permit).unwrap().is_none());
-    assert!(new
-        .rebase(&old.resolve(0).unwrap(), &permit)
-        .unwrap()
-        .is_none());
+    assert!(
+        new.rebase(&old.resolve(0).unwrap(), &permit)
+            .unwrap()
+            .is_none()
+    );
     // Different characters sharing a final UTF-8 continuation byte must
     // never produce a copied suffix starting inside either character.
     let raw = ResourceData::new("é\n".as_bytes().to_vec(), None);
@@ -161,10 +162,12 @@ fn rewritten_lines_share_one_snapshot_with_bounded_cold_allocations() {
     let (small, small_allocations) = measured(16);
     let (large, large_allocations) = measured(1024);
     assert_eq!(large.0.len(), 2048);
-    assert!(large
-        .0
-        .iter()
-        .all(|run| Arc::ptr_eq(&run.source, &large.0[0].source)));
+    assert!(
+        large
+            .0
+            .iter()
+            .all(|run| Arc::ptr_eq(&run.source, &large.0[0].source))
+    );
     assert!(
         large_allocations <= small_allocations + 6,
         "snapshot construction allocated per line: {small_allocations} -> {large_allocations}"

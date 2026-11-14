@@ -27,10 +27,12 @@ fn annotations_require_disjoint_utf8_and_a_retained_provider() {
     assert!(validate_spans("a界b", &[span(1, 4)]).is_ok());
     assert!(validate_spans("a界b", &[span(1, 2)]).is_err());
     assert!(validate_spans("a界b", &[span(1, 4), span(3, 5)]).is_err());
-    assert!(PreparedActions {
-        spans: vec![span(1, 4)],
-        provider: None
-    }
-    .validate("a界b")
-    .is_err());
+    assert!(
+        PreparedActions {
+            spans: vec![span(1, 4)],
+            provider: None
+        }
+        .validate("a界b")
+        .is_err()
+    );
 }

@@ -413,7 +413,7 @@ pub(super) trait RowCanvas {
     fn text_face(&mut self, y: usize, x: usize, text: &str, max: usize, face: &FaceSpec) -> usize;
     fn text_mapped_elided(&mut self, y: usize, x: usize, text: &str, max: usize) -> usize;
     fn text_mapped_elided_ends(&mut self, y: usize, x: usize, text: &str, max: usize)
-        -> ElidedEnds;
+    -> ElidedEnds;
     fn palette_rgb(&mut self, rgb: [u8; 3]) -> u16;
     fn set_style(&mut self, y: usize, from: usize, to: usize, style: Style);
     fn text_mapped(&mut self, y: usize, x: usize, text: &str, max: usize) -> usize;

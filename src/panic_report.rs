@@ -15,8 +15,8 @@ use std::{
     io,
     panic::{self, AssertUnwindSafe, PanicHookInfo},
     sync::{
-        atomic::{AtomicBool, Ordering},
         Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
     },
     thread::{self, ThreadId},
 };

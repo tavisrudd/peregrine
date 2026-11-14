@@ -5,8 +5,9 @@ use crate::wake::NotificationContext;
 use std::{
     fmt,
     sync::{
+        Arc,
         atomic::{AtomicBool, AtomicUsize, Ordering},
-        mpsc, Arc,
+        mpsc,
     },
     time::Duration,
 };

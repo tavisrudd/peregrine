@@ -1,7 +1,7 @@
 //! Relative and stdin links, and Git and delta subprocess behavior.
 
-use crate::tui::motion::PointMotion;
 use crate::tui::App;
+use crate::tui::motion::PointMotion;
 use std::path::Path;
 
 #[test]
@@ -104,11 +104,13 @@ fn a_stdin_buffer_resolves_relative_links_against_its_directory() {
     assert!(!restored.app.editor_supported());
     assert!(restored.app.folded.contains(&nested));
     let permit = crate::worker::WorkerPermit::for_test();
-    assert!(restored
-        .app
-        .buffer
-        .resource()
-        .retained_file_is_usable(&key.0, None, true, &permit));
+    assert!(
+        restored
+            .app
+            .buffer
+            .resource()
+            .retained_file_is_usable(&key.0, None, true, &permit)
+    );
     let unrelated = (dir.join("missing.md"), None);
     let orphan_resource = crate::resource::ResourceData::new(b"# Orphan\n".to_vec(), None);
     let orphan = crate::document::OutlineDocument::prepare_resource(

@@ -51,10 +51,12 @@ fn audit_publication_parity(
             .collect::<Vec<_>>(),
         production.provenance
     );
-    assert!(production
-        .provenance
-        .iter()
-        .all(|run| run.kind.has_source()));
+    assert!(
+        production
+            .provenance
+            .iter()
+            .all(|run| run.kind.has_source())
+    );
 }
 
 #[test]
@@ -104,10 +106,12 @@ fn classified_composition_preserves_chrome_without_source_authority() {
             0
         ));
     }
-    assert!(classified
-        .iter()
-        .filter(|run| !run.kind.has_source())
-        .all(|run| run.source.is_empty()));
+    assert!(
+        classified
+            .iter()
+            .filter(|run| !run.kind.has_source())
+            .all(|run| run.source.is_empty())
+    );
     let mut authority = Vec::new();
     compose(&mut authority, &copies, &sources);
     assert_eq!(authority, vec![classified[2].clone()]);
@@ -399,7 +403,7 @@ fn actual_table_and_block_rows_require_complete_emission_proof() {
 #[test]
 fn shared_formatted_writer_rejects_missing_classification_before_wrapping() {
     use super::*;
-    use crate::render::{push_formatted, WrapArena};
+    use crate::render::{WrapArena, push_formatted};
     let source = "long word";
     for missing in [false, true] {
         let proof = [Run {
@@ -650,9 +654,10 @@ fn repeated_classified_chrome_uses_one_run_without_temporary_values() {
     assert_eq!(allocations, 0);
     assert_eq!(text, "   ───────");
     assert_eq!(runs.len(), 2);
-    assert!(runs
-        .iter()
-        .all(|run| run.kind == Kind::Decoration && run.source.is_empty()));
+    assert!(
+        runs.iter()
+            .all(|run| run.kind == Kind::Decoration && run.source.is_empty())
+    );
     decoration_repeat_if::<true>(&mut text, &mut runs, "", 8);
     decoration_spaces_if::<true>(&mut text, &mut runs, 0);
     assert_eq!(runs.len(), 2);
@@ -678,9 +683,11 @@ fn unaddressable_classification_cannot_manufacture_source_zero() {
         output.bind_positions(&document, 0);
         assert!(output.position_at_plain_byte(&document, 0, 0, 0).is_none());
         assert!(output.position_at_plain_byte(&document, 0, 0, 6).is_none());
-        assert!(output
-            .row_boundary_position(&document, 0, 0, false)
-            .is_none());
+        assert!(
+            output
+                .row_boundary_position(&document, 0, 0, false)
+                .is_none()
+        );
     }
 }
 
@@ -752,15 +759,19 @@ fn c307_tables_tabs_blocks_and_hidden_syntax_share_correspondence() {
             let comma = source.find(",*").unwrap();
             let hidden = document.position(comma, Affinity::Before).unwrap();
             assert!(output.row_for_position(&document, 0, &hidden).is_some());
-            assert!(output
-                .provenance
-                .iter()
-                .any(|run| run.kind == super::Kind::Hidden && run.source == (comma..comma + 1)));
-            assert!(output
-                .provenance
-                .iter()
-                .any(|run| run.kind == super::Kind::Replacement
-                    && source[run.source.clone()].contains('\t')));
+            assert!(
+                output
+                    .provenance
+                    .iter()
+                    .any(|run| run.kind == super::Kind::Hidden && run.source == (comma..comma + 1))
+            );
+            assert!(
+                output
+                    .provenance
+                    .iter()
+                    .any(|run| run.kind == super::Kind::Replacement
+                        && source[run.source.clone()].contains('\t'))
+            );
             let (_, allocations) = crate::alloc_count::count_allocations(|| {
                 for _ in 0..128 {
                     std::hint::black_box(output.row_for_position(&document, 0, &hidden));
@@ -955,11 +966,13 @@ fn c307_multiline_labels_and_replacements_share_the_selected_renderer_map() {
                         .byte(),
                     source.find(syntax).unwrap()
                 );
-                assert!(output
-                    .provenance
-                    .iter()
-                    .any(|run| run.kind == super::Kind::Replacement
-                        && run.source.start == source.find(syntax).unwrap()));
+                assert!(
+                    output
+                        .provenance
+                        .iter()
+                        .any(|run| run.kind == super::Kind::Replacement
+                            && run.source.start == source.find(syntax).unwrap())
+                );
             }
             let before = document
                 .position(
@@ -1430,15 +1443,20 @@ fn c307_heading_prefix_and_tags_keep_requested_source_positions() {
                 for byte in (start..=end).filter(|byte| source.is_char_boundary(*byte)) {
                     for affinity in [Affinity::Before, Affinity::After] {
                         let position = document.position(byte, affinity).unwrap();
-                        assert_eq!(output.row_for_position(&document, 0, &position), Some(row),
-                            "byte {byte}, {affinity:?}, color {color}, reference {reference}, {source:?}");
+                        assert_eq!(
+                            output.row_for_position(&document, 0, &position),
+                            Some(row),
+                            "byte {byte}, {affinity:?}, color {color}, reference {reference}, {source:?}"
+                        );
                         assert_eq!(position.byte(), byte);
                     }
                 }
                 let prefix = document.position(start, Affinity::Before).unwrap();
-                assert!(output
-                    .display_boundary_for_position(&document, 0, &prefix)
-                    .is_some());
+                assert!(
+                    output
+                        .display_boundary_for_position(&document, 0, &prefix)
+                        .is_some()
+                );
                 if let Some(tag) = source.find(":tag:") {
                     let column = output.plain_row(row).find(":tag:").unwrap();
                     assert_eq!(
@@ -1515,9 +1533,11 @@ fn explicit_display_boundaries_use_indexed_style_spans() {
             Some((0, byte))
         );
         let copied = document.position(1, Affinity::Before).unwrap();
-        assert!(output
-            .display_boundary_for_position(&document, 0, &copied)
-            .is_none());
+        assert!(
+            output
+                .display_boundary_for_position(&document, 0, &copied)
+                .is_none()
+        );
         let ((), allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..100 {
                 assert_eq!(
@@ -1614,12 +1634,16 @@ fn c307_actual_renderers_keep_repeated_joined_words_and_unicode_bytes() {
             );
             let other =
                 OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("joined.org"));
-            assert!(output
-                .position_at_plain_byte(&other, 0, row, byte)
-                .is_none());
-            assert!(output
-                .position_at_plain_byte(&document, 1, row, byte)
-                .is_none());
+            assert!(
+                output
+                    .position_at_plain_byte(&other, 0, row, byte)
+                    .is_none()
+            );
+            assert!(
+                output
+                    .position_at_plain_byte(&document, 1, row, byte)
+                    .is_none()
+            );
             assert_eq!(
                 document
                     .position(position.byte(), Affinity::Before)

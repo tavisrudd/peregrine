@@ -70,10 +70,12 @@ fn whole_extension_registration_keeps_late_failures_and_root_claims_private() {
     for bad_mode in ["hello", "bad name"] {
         let mut mode = mode_spec(bad_mode, &ORG_MODE, &[]);
         mode.namespace = &["ext"];
-        assert!(keymap
-            .registration_source()
-            .prepare_registration("ext", &[spec("hello")], vec![mode])
-            .is_err());
+        assert!(
+            keymap
+                .registration_source()
+                .prepare_registration("ext", &[spec("hello")], vec![mode])
+                .is_err()
+        );
         assert!(Arc::ptr_eq(&before, keymap.registry()));
         assert!(before.lookup("ext/hello").is_none());
         assert!(before.modes.mode_for(std::path::Path::new("x.derived")) != &ORG_MODE);
@@ -91,9 +93,11 @@ fn successor_keeps_prior_descriptors_and_namespace_authority() {
     let (keymap, old) = registered_keymap(spec("old"));
     let source = keymap.registration_source();
     assert!(source.prepare_registration("ext", &[], Vec::new()).is_err());
-    assert!(source
-        .prepare_registration("core", &[], Vec::new())
-        .is_err());
+    assert!(
+        source
+            .prepare_registration("core", &[], Vec::new())
+            .is_err()
+    );
     let mut command = spec("new");
     command.namespace = &["next"];
     let next = source

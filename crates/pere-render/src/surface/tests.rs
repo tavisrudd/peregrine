@@ -201,10 +201,12 @@ fn persistent_rows_never_stage_compare_or_commit_unpainted_gaps() {
     assert_eq!(rows, [3, 29]);
     frame.commit();
     assert_eq!(frame.debug_row_work(), (2, 2, 2));
-    assert!(frame
-        .presented_row(17)
-        .iter()
-        .all(|value| *value == cell(1)));
+    assert!(
+        frame
+            .presented_row(17)
+            .iter()
+            .all(|value| *value == cell(1))
+    );
     assert!(frame.presented_row(3).iter().all(|value| *value == cell(2)));
     frame.terminal_state_unknown();
     frame.stage_rows(&window, &painted).unwrap();

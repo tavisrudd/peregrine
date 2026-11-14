@@ -2,8 +2,8 @@
 //! viewport geometry live in their own projection modules.
 use super::{keymap::Command, line_layout::WrapOptions, navigation::Navigation};
 use std::sync::{
-    atomic::{AtomicU8, Ordering},
     Arc,
+    atomic::{AtomicU8, Ordering},
 };
 
 /// The user-facing module selection. Each active style supplies its complete

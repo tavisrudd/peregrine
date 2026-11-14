@@ -339,11 +339,12 @@ fn heading_jump_depth_selectors_filter_by_own_heading_level() {
             .unwrap();
         assert_eq!(app.view.source_lines[app.cursor], Some(line));
     }
-    assert!(app
-        .apply_initial_target(&InitialTarget::Jump(JumpTarget::Heading(
+    assert!(
+        app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Heading(
             "** Charlie".into()
         )))
-        .is_err());
+        .is_err()
+    );
 }
 
 #[test]
