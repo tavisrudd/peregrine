@@ -2443,6 +2443,12 @@ pub(crate) enum Pattern<'a> {
     Extension(&'a str),
     /// A commit's virtual path (see [`git_show_location`]).
     Commit,
+    /// The file name against a glob whose `*` matches any run of
+    /// characters, like an Emacs `auto-mode-alist` regexp on the name.
+    NameGlob(&'a str),
+    /// The whole path against a glob whose `*` matches any run within one
+    /// path component, for system files such as `/etc/fstab`.
+    PathGlob(&'a str),
 }
 
 /// The file type rules, like Emacs's `auto-mode-alist`: the first match
@@ -2459,9 +2465,8 @@ static RULES: &[(Pattern<'static>, &MajorMode)] = &[
     (Pattern::Name(LAUNCHER_NAME), &FILES_MODE),
     (Pattern::Name("*directory*.org"), &DIRECTORY_MODE),
     (Pattern::Commit, &GIT_SHOW_MODE),
-    (Pattern::Name("Makefile"), &MAKEFILE_MODE),
-    (Pattern::Name("makefile"), &MAKEFILE_MODE),
-    (Pattern::Name("GNUmakefile"), &MAKEFILE_MODE),
+    (Pattern::NameGlob("*Makefile"), &MAKEFILE_MODE),
+    (Pattern::NameGlob("*makefile"), &MAKEFILE_MODE),
     (Pattern::Name("LICENSE"), &LICENSE_MODE),
     (Pattern::Name("Dockerfile"), &DOCKERFILE_MODE),
     (Pattern::Name("go.mod"), &GO_MODULE_MODE),
@@ -2517,6 +2522,7 @@ static RULES: &[(Pattern<'static>, &MajorMode)] = &[
     (Pattern::Extension("automount"), &CONF_MODE),
     (Pattern::Extension("network"), &CONF_MODE),
     (Pattern::Extension("netdev"), &CONF_MODE),
+    (Pattern::Extension("dockerfile"), &DOCKERFILE_MODE),
     (Pattern::Extension("lst"), &CONF_MODE),
     (Pattern::Extension("reg"), &CONF_MODE),
     (Pattern::Extension("la"), &CONF_MODE),
@@ -2528,7 +2534,38 @@ static RULES: &[(Pattern<'static>, &MajorMode)] = &[
     (Pattern::Name(".editorconfig"), &CONF_MODE),
     (Pattern::Name(".gitconfig"), &CONF_MODE),
     (Pattern::Name(".gitmodules"), &CONF_MODE),
-    (Pattern::Name(".npmrc"), &CONF_MODE),
+    (Pattern::NameGlob("*npmrc"), &CONF_MODE),
+    (Pattern::NameGlob("kde*rc"), &CONF_MODE),
+    (Pattern::PathGlob("/etc/profile"), &BASH_MODE),
+    (Pattern::PathGlob("/etc/DIR_COLORS"), &CONF_MODE),
+    (Pattern::PathGlob("/etc/ethers"), &CONF_MODE),
+    (Pattern::PathGlob("/etc/fstab"), &CONF_MODE),
+    (Pattern::PathGlob("/etc/*hosts"), &CONF_MODE),
+    (Pattern::PathGlob("/etc/hosts.*"), &CONF_MODE),
+    (Pattern::PathGlob("/etc/lesskey"), &CONF_MODE),
+    (Pattern::PathGlob("/etc/login.defs"), &CONF_MODE),
+    (Pattern::PathGlob("/etc/logindevperm"), &CONF_MODE),
+    (Pattern::PathGlob("/etc/magic"), &CONF_MODE),
+    (Pattern::PathGlob("/etc/mtab"), &CONF_MODE),
+    (Pattern::PathGlob("/etc/pam.d/*"), &CONF_MODE),
+    (Pattern::PathGlob("/etc/permissions"), &CONF_MODE),
+    (Pattern::PathGlob("/etc/permissions.d/*"), &CONF_MODE),
+    (Pattern::PathGlob("/etc/protocols"), &CONF_MODE),
+    (Pattern::PathGlob("/etc/rpc"), &CONF_MODE),
+    (Pattern::PathGlob("/etc/services"), &CONF_MODE),
+    (Pattern::PathGlob("/etc/acpi/*"), &CONF_MODE),
+    (Pattern::PathGlob("/etc/acpid/*"), &CONF_MODE),
+    (Pattern::PathGlob("/etc/aliases"), &CONF_MODE),
+    (Pattern::PathGlob("/etc/aliases.d/*"), &CONF_MODE),
+    (Pattern::PathGlob("/etc/default/*"), &CONF_MODE),
+    (Pattern::PathGlob("/etc/group"), &CONF_MODE),
+    (Pattern::PathGlob("/etc/group-"), &CONF_MODE),
+    (Pattern::PathGlob("/etc/inittab"), &CONF_MODE),
+    (Pattern::PathGlob("/etc/passwd"), &CONF_MODE),
+    (Pattern::PathGlob("/etc/passwd-"), &CONF_MODE),
+    (Pattern::PathGlob("/etc/shadow"), &CONF_MODE),
+    (Pattern::PathGlob("/etc/shadow-"), &CONF_MODE),
+    (Pattern::PathGlob("/etc/sysconfig/*"), &CONF_MODE),
     (Pattern::Name(".yarnrc"), &CONF_MODE),
     (Pattern::Name("config"), &CONF_MODE),
     (Pattern::Name("Pipfile"), &CONF_MODE),
@@ -2650,6 +2687,32 @@ static RULES: &[(Pattern<'static>, &MajorMode)] = &[
     (Pattern::Extension("ii"), &CPP_MODE),
 ];
 
+/// The generic rules Emacs tries only after a backup or version suffix has
+/// been stripped (see [`without_version_suffix`]), so a specific rule for
+/// the stripped name wins: `config.h.in` is C, `app.conf.local` is
+/// configuration. Extension rules stay in [`RULES`].
+static LATE_RULES: &[(Pattern<'static>, &MajorMode)] = &[
+    (Pattern::NameGlob("conf"), &CONF_MODE),
+    (Pattern::NameGlob("conf.*"), &CONF_MODE),
+    (Pattern::NameGlob("*.conf.*"), &CONF_MODE),
+    (Pattern::NameGlob("cfg"), &CONF_MODE),
+    (Pattern::NameGlob("cfg.*"), &CONF_MODE),
+    (Pattern::NameGlob("*.cfg.*"), &CONF_MODE),
+    (Pattern::NameGlob("config.*"), &CONF_MODE),
+    (Pattern::NameGlob("*.config"), &CONF_MODE),
+    (Pattern::NameGlob("*.config.*"), &CONF_MODE),
+    (Pattern::NameGlob("cf"), &CONF_MODE),
+    (Pattern::NameGlob("cf.*"), &CONF_MODE),
+    (Pattern::NameGlob("*.cf"), &CONF_MODE),
+    (Pattern::NameGlob("*.cf.*"), &CONF_MODE),
+    (Pattern::NameGlob("Dockerfile.*"), &DOCKERFILE_MODE),
+    (Pattern::NameGlob("Containerfile.*"), &DOCKERFILE_MODE),
+    (Pattern::NameGlob("*.html.*"), &HTML_MODE),
+    (Pattern::NameGlob("*.htm.*"), &HTML_MODE),
+    (Pattern::NameGlob("*.shtml.*"), &HTML_MODE),
+    (Pattern::NameGlob("*.xhtml.*"), &HTML_MODE),
+];
+
 /// Borrowed path decomposition shared by every ordered file-type rule.
 struct PathMatch<'a> {
     path: &'a Path,
@@ -2682,8 +2745,85 @@ impl Pattern<'_> {
                 .name
                 .and_then(|name| git_show_location_with_name(facts.path, name))
                 .is_some(),
+            Self::NameGlob(glob) => facts
+                .name
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| glob_matches(glob.as_bytes(), name.as_bytes(), None)),
+            Self::PathGlob(glob) => facts
+                .path
+                .to_str()
+                .is_some_and(|path| glob_matches(glob.as_bytes(), path.as_bytes(), Some(b'/'))),
         }
     }
+}
+
+/// Whether `text` matches `glob`, whose only wildcard `*` matches any run of
+/// bytes other than `stop`. Allocation-free backtracking over the last `*`.
+fn glob_matches(glob: &[u8], text: &[u8], stop: Option<u8>) -> bool {
+    let (mut g, mut t) = (0, 0);
+    let mut star: Option<(usize, usize)> = None;
+    while t < text.len() {
+        if glob.get(g) == Some(&b'*') {
+            star = Some((g, t));
+            g += 1;
+        } else if glob.get(g) == Some(&text[t]) {
+            g += 1;
+            t += 1;
+        } else if let Some((star_glob, star_text)) = star
+            && Some(text[star_text]) != stop
+        {
+            g = star_glob + 1;
+            t = star_text + 1;
+            star = Some((star_glob, t));
+        } else {
+            return false;
+        }
+    }
+    glob[g..].iter().all(|&byte| byte == b'*')
+}
+
+/// `name` without one backup or version suffix, which Emacs strips before
+/// retrying its file type rules: a trailing `~` or `.~TAG~`, `.orig`, `.in`,
+/// `.bak` in any case, or a numeric version such as `.1.2`.
+fn without_version_suffix(name: &str) -> Option<&str> {
+    if let Some(body) = name.strip_suffix('~') {
+        if let Some(dot) = body.rfind(".~")
+            && dot > 0
+        {
+            return Some(&name[..dot]);
+        }
+        return (!body.is_empty()).then_some(body);
+    }
+    for suffix in [".orig", ".in"] {
+        if let Some(body) = name.strip_suffix(suffix)
+            && !body.is_empty()
+        {
+            return Some(body);
+        }
+    }
+    let cut = name.len().saturating_sub(4);
+    if cut > 0 && name.is_char_boundary(cut) && name[cut..].eq_ignore_ascii_case(".bak") {
+        return Some(&name[..cut]);
+    }
+    // Emacs's `\.~?[0-9]+\.[0-9][-.0-9]*~?\'`, leftmost match; the `~`
+    // forms were handled above.
+    let bytes = name.as_bytes();
+    let tail = bytes
+        .iter()
+        .rposition(|byte| !(byte.is_ascii_digit() || matches!(byte, b'.' | b'-')))
+        .map_or(0, |last| last + 1);
+    (tail.max(1)..bytes.len())
+        .filter(|&dot| bytes[dot] == b'.')
+        .find(|&dot| {
+            let digits = bytes[dot + 1..]
+                .iter()
+                .take_while(|byte| byte.is_ascii_digit())
+                .count();
+            digits > 0
+                && bytes.get(dot + 1 + digits) == Some(&b'.')
+                && bytes.get(dot + 2 + digits).is_some_and(u8::is_ascii_digit)
+        })
+        .map(|dot| &name[..dot])
 }
 
 /// The virtual path of a commit's buffer in the repository at `root`.
@@ -2806,6 +2946,8 @@ impl Catalog {
                     Pattern::Name(text) => Pattern::Name(names.text(text)),
                     Pattern::Extension(text) => Pattern::Extension(names.text(text)),
                     Pattern::Commit => Pattern::Commit,
+                    Pattern::NameGlob(text) => Pattern::NameGlob(names.text(text)),
+                    Pattern::PathGlob(text) => Pattern::PathGlob(names.text(text)),
                 },
                 mode,
             )
@@ -2815,15 +2957,21 @@ impl Catalog {
     /// Every rule a discovery filter may name: registered rules newest
     /// first, then the built-in ones.
     fn all_rules(&self) -> impl Iterator<Item = &(Pattern<'static>, &'static MajorMode)> {
-        self.rules.iter().rev().chain(RULES.iter())
+        self.rules
+            .iter()
+            .rev()
+            .chain(RULES.iter())
+            .chain(LATE_RULES.iter())
     }
 
     /// Conservative discovery globs for files whose mode `accepts`: each
-    /// extension and file-name rule naming an accepted mode. A glob only
+    /// extension, file-name and file-name glob rule naming an accepted
+    /// mode. A name found only after stripping a backup suffix is not
+    /// searched. A glob only
     /// narrows a search; callers keep a found file only when
     /// [`Self::mode_for`] selects an accepted mode for it, so a rule another
     /// one overrides cannot admit the wrong file type. Whole-path rules name
-    /// virtual buffers and get no glob.
+    /// virtual buffers or system files and get no glob.
     /// A file-name rule whose extension already has a glob adds none.
     fn discovery_globs(&self, accepts: impl Fn(&'static MajorMode) -> bool) -> Vec<String> {
         let accepted = || self.all_rules().filter(|(_, mode)| accepts(mode));
@@ -2835,12 +2983,18 @@ impl Catalog {
                 extensions.push(extension);
             }
         }
-        // Rule text matches literally; only the `*` of `*.EXT` is a wildcard.
+        // Extension and name rule text matches literally; only the `*` of
+        // `*.EXT` and of a name glob is a wildcard.
         let mut globs: Vec<String> = extensions
             .iter()
             .map(|extension| format!("*.{}", glob_literal(extension)))
             .collect();
         for (pattern, _) in accepted() {
+            if let Pattern::NameGlob(glob) = pattern
+                && !globs.iter().any(|known| known == glob)
+            {
+                globs.push((*glob).to_owned());
+            }
             if let Pattern::Name(name) = pattern {
                 let covered = Path::new(name).extension().is_some_and(|extension| {
                     extensions
@@ -2903,7 +3057,22 @@ impl Catalog {
         let builtin = RULES
             .iter()
             .find(|(pattern, _)| pattern.matches(&facts))
-            .map_or(&FUNDAMENTAL_MODE, |(_, mode)| *mode);
+            .map(|(_, mode)| *mode)
+            .or_else(|| {
+                // Retry on a borrowed prefix of the path, so lookup never
+                // allocates.
+                let name = facts.name?.to_str()?;
+                let text = path.to_str()?.strip_suffix(name)?;
+                let stripped = without_version_suffix(name)?;
+                Some(self.mode_for(Path::new(&path.to_str()?[..text.len() + stripped.len()])))
+            })
+            .or_else(|| {
+                LATE_RULES
+                    .iter()
+                    .find(|(pattern, _)| pattern.matches(&facts))
+                    .map(|(_, mode)| *mode)
+            })
+            .unwrap_or(&FUNDAMENTAL_MODE);
         if builtin.is_special() || builtin.is_generated() {
             return builtin;
         }

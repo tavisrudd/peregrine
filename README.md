@@ -2749,7 +2749,12 @@ startup files such as `.bashrc`, `.zshrc` and `.profile` and `PKGBUILD` open
 in the shell mode, `go.work` with the Go module files, `Containerfile` as a
 Dockerfile, `.mk` and `.am` as makefiles, `.emacs` as Emacs Lisp, and
 `SConstruct` as Python. A shebang naming any common shell, `make` or
-`emacs --script` picks the matching mode.
+`emacs --script` picks the matching mode. Name patterns match as in Emacs:
+any name ending in `makefile`, `Dockerfile.prod`, `app.conf.local`,
+`index.html.erb`, and system files such as `/etc/fstab` and `/etc/pam.d/*`.
+A backup or version suffix (`~`, `.~2~`, `.orig`, `.in`, `.bak`, `.1.2`) is
+ignored when nothing matches the full name, so `Makefile.in` is a makefile
+and `main.c.orig` is C.
 
 Automatic mode selection reads the already loaded text, with no extra file probe.
 Explicit mode choices and provider MIME types take precedence. For ordinary files,

@@ -82,6 +82,45 @@ fn emacs_file_names_and_extensions_select_their_modes() {
 }
 
 #[test]
+fn emacs_name_globs_system_paths_and_backup_suffixes() {
+    for (name, expected) in [
+        ("GNUmakefile", &MAKEFILE_MODE),
+        ("BSDmakefile", &MAKEFILE_MODE),
+        ("Imakefile", &MAKEFILE_MODE),
+        ("Makefile.in", &MAKEFILE_MODE),
+        ("main.c.orig", &C_MODE),
+        ("notes.org~", &ORG_MODE),
+        ("init.el.~3~", &EMACS_LISP_MODE),
+        ("lib.rs.BAK", &RUST_MODE),
+        ("app.conf.bak", &CONF_MODE),
+        ("app.conf.local", &CONF_MODE),
+        ("config.local", &CONF_MODE),
+        ("main.cf", &CONF_MODE),
+        ("web.config", &CONF_MODE),
+        ("config.h.in", &C_MODE),
+        ("config.toml", &TOML_MODE),
+        ("Dockerfile.prod", &DOCKERFILE_MODE),
+        ("Dockerfile.md", &MARKDOWN_MODE),
+        ("build.Dockerfile", &DOCKERFILE_MODE),
+        ("index.html.erb", &HTML_MODE),
+        ("kdeglobalsrc", &CONF_MODE),
+        ("/etc/fstab", &CONF_MODE),
+        ("/etc/pam.d/sshd", &CONF_MODE),
+        ("/etc/hosts.allow", &CONF_MODE),
+        ("/etc/profile", &BASH_MODE),
+        ("/etc/pam.d/nested/sshd", &FUNDAMENTAL_MODE),
+        ("libfoo.so.1.2", &FUNDAMENTAL_MODE),
+        ("python3.12", &FUNDAMENTAL_MODE),
+        ("~", &FUNDAMENTAL_MODE),
+        (".in", &FUNDAMENTAL_MODE),
+    ] {
+        assert_eq!(mode_for(Path::new(name)), expected, "{name}");
+    }
+    assert!(file_globs(&CONF_MODE).contains(&"*.conf.*".to_owned()));
+    assert!(file_globs(&MAKEFILE_MODE).contains(&"*makefile".to_owned()));
+}
+
+#[test]
 fn directory_mode_has_entries_without_org_action_capabilities() {
     assert!(DIRECTORY_MODE.entries().is_some());
     assert!(DIRECTORY_MODE.document().is_some());
@@ -216,7 +255,18 @@ fn borrowed_path_matching_preserves_ordered_rule_semantics() {
                 Some(())
             })()
             .is_some(),
+            Pattern::NameGlob(glob) => path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| glob_regex(glob, ".*").is_match(name)),
+            Pattern::PathGlob(glob) => path
+                .to_str()
+                .is_some_and(|text| glob_regex(glob, "[^/]*").is_match(text)),
         }
+    }
+    fn glob_regex(glob: &str, star: &str) -> regex::Regex {
+        let parts: Vec<String> = glob.split('*').map(regex::escape).collect();
+        regex::Regex::new(&format!("^{}$", parts.join(star))).unwrap()
     }
 
     let mut paths: Vec<PathBuf> = [
@@ -253,7 +303,7 @@ fn borrowed_path_matching_preserves_ordered_rule_semantics() {
     .into_iter()
     .map(PathBuf::from)
     .collect();
-    for (pattern, _) in RULES {
+    for (pattern, _) in RULES.iter().chain(LATE_RULES) {
         match pattern {
             Pattern::Path(path) => paths.push(PathBuf::from(*path)),
             Pattern::Name(name) => paths.push(Path::new("nested").join(*name)),
@@ -265,6 +315,16 @@ fn borrowed_path_matching_preserves_ordered_rule_semantics() {
                 )));
             }
             Pattern::Commit => {}
+            Pattern::NameGlob(glob) => {
+                paths.push(Path::new("nested").join(glob.replace('*', "")));
+                paths.push(Path::new("nested").join(glob.replace('*', "x/y")));
+                paths.push(Path::new("nested").join(glob.replace('*', "ab")));
+            }
+            Pattern::PathGlob(glob) => {
+                paths.push(PathBuf::from(glob.replace('*', "")));
+                paths.push(PathBuf::from(glob.replace('*', "x/y")));
+                paths.push(PathBuf::from(glob.replace('*', "ab")));
+            }
         }
     }
     #[cfg(unix)]
@@ -280,17 +340,32 @@ fn borrowed_path_matching_preserves_ordered_rule_semantics() {
     }
     for path in &paths {
         let facts = PathMatch::new(path);
-        for (pattern, _) in RULES {
+        for (pattern, _) in RULES.iter().chain(LATE_RULES) {
             assert_eq!(
                 pattern.matches(&facts),
                 reference(pattern, path),
                 "{path:?}"
             );
         }
-        let expected = RULES
-            .iter()
-            .find(|(pattern, _)| reference(pattern, path))
-            .map_or(&FUNDAMENTAL_MODE, |(_, mode)| *mode);
+        // Specific rules, then the name without a backup suffix, then the
+        // generic late rules.
+        let first = |rules: &[(Pattern<'static>, &'static MajorMode)]| {
+            rules
+                .iter()
+                .find(|(pattern, _)| reference(pattern, path))
+                .map(|(_, mode)| *mode)
+        };
+        let stripped = || {
+            let name = path.file_name()?.to_str()?;
+            path.to_str()?.ends_with(name).then_some(())?;
+            Some(mode_for(
+                &path.with_file_name(without_version_suffix(name)?),
+            ))
+        };
+        let expected = first(RULES)
+            .or_else(stripped)
+            .or_else(|| first(LATE_RULES))
+            .unwrap_or(&FUNDAMENTAL_MODE);
         assert_eq!(mode_for(path), expected, "{path:?}");
     }
 }
@@ -303,6 +378,9 @@ fn borrowed_mode_lookup_allocates_nothing() {
         Path::new("nested/file.RS"),
         Path::new("nested/file.unknown"),
         Path::new("/repo/.git/peregrine-commit/abcdef0"),
+        Path::new("nested/Makefile.in.~2~"),
+        Path::new("/etc/pam.d/sshd"),
+        Path::new("nested/app.conf.local"),
     ];
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..100 {

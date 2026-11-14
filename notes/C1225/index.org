@@ -116,10 +116,15 @@ Add the =Pattern::Name("config")= rule and extend the test. One commit.
 Add the missing exact-name, extension and shebang-interpreter entries listed
 under Context. One commit.
 
-* TODO Name globs, system paths and backup suffixes
+* DONE Name globs, system paths and backup suffixes
 :PROPERTIES:
 :ID: org:01a1dbfa-f620-7212-b33b-58f7db509241
 :ADDED: [2026-11-14 Sat 14:33]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-14 Sat 14:43] \\
+  Agent: opus-5.5-medium
+  Session-ID: a7cf888b-3f50-4978-8b50-4cf325703049
 :END:
 Add file-name glob and whole-path glob rule kinds, rules for the Emacs
 regular-expression names and =/etc= files, and suffix stripping that
