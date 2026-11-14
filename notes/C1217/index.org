@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1217
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Rust 1.100 follow-up review 2026-11-13 (user approved)
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-13 Fri 22:55]
+  Agent: opus-5.5-medium
+  Session-ID: 8d6e1f0f-6101-4cbe-9e80-83155f6176c3
+- Card state STARTED → DONE [2026-11-13 Fri 23:07]
+  Note: commits bc92bae34 0ce83897c
   Agent: opus-5.5-medium
   Session-ID: 8d6e1f0f-6101-4cbe-9e80-83155f6176c3
 :END:
@@ -65,19 +69,29 @@ workspace manifests' =[lints.rust]= tables.
 Gate: clippy clean with the lints enabled; fmt; tests of the touched
 modules, including the input ring and code-page tests.
 
-* TODO Raw borrows
+* DONE Raw borrows
 :PROPERTIES:
 :ID: org:01a1d89e-19df-7676-86df-f4cb9d337c31
 :ADDED: [2026-11-13 Fri 22:53]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-13 Fri 23:07] \\
+  Agent: opus-5.5-medium
+  Session-ID: 8d6e1f0f-6101-4cbe-9e80-83155f6176c3
 :END:
 
 Rewrite every =raw_borrows_via_references= hit with =&raw const= or
 =&raw mut= and enable the lint. One commit.
 
-* TODO Unused items
+* DONE Unused items
 :PROPERTIES:
 :ID: org:01a1d89f-93a1-7204-8061-bcd1e8f05e9a
 :ADDED: [2026-11-13 Fri 22:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-13 Fri 23:07] \\
+  Agent: opus-5.5-medium
+  Session-ID: 8d6e1f0f-6101-4cbe-9e80-83155f6176c3
 :END:
 
 Delete the unused trait and constants, or record why one stays, and enable
