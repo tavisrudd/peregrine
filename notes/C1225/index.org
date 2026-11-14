@@ -1,0 +1,72 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1225
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request, 2026-11-14
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a7cf888b-3f50-4978-8b50-4cf325703049
+:ID: org:01a1dbf6-4e87-75c7-9e2c-4f9363c1f1f6
+:ADDED: [2026-11-14 Sat 14:28]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-14 Sat 14:28]
+  Agent: opus-5.5-medium
+  Session-ID: a7cf888b-3f50-4978-8b50-4cf325703049
+:END:
+#+title: C1225 — Files named config open in conf-mode
+#+date: 2026-11-14
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1dbf6-4e87-75c7-9e2c-4f9249852e43
+:ADDED: [2026-11-14 Sat 14:28]
+:END:
+
+Global: the mode loader, which picks a buffer's major mode when any file
+is opened (a file view, a preview, a link target).
+
+Today a file whose name is exactly =config=, with no extension, opens in
+=fundamental-mode= without highlighting. Many programs keep their settings
+in such a file inside an application directory. Emacs opens these in
+=conf-mode= through an =auto-mode-alist= rule on the file name, so the
+viewer looks broken next to it, and searches limited to configuration
+files miss them.
+
+Target: a file named =config= opens in =conf-mode= (core/conf-mode, label
+"Config"), as =.gitconfig= and =.editorconfig= already do. Content still
+wins: a mode cookie, a Local Variables block, a shebang or a YAML start
+marker picks the mode first, as for every other conf-mode name.
+
+Reuse: the ordered file type rule table =RULES= in
+[[file-rev:2d527ab30:src/mode.rs][src/mode.rs]] already has exact-name rules (=Pattern::Name=); one more
+entry is enough. =Catalog::discovery_globs= turns name rules into ripgrep
+globs, so the new name joins conf-mode's search family without further
+code. The configuration test in [[file-rev:2d527ab30:src/mode/tests.rs][src/mode/tests.rs]] lists every
+conf-mode name.
+
+Emacs's rule also covers suffixed forms such as =app.conf.local= and the
+=.config= extension; those are out of scope here (=.config= is often XML).
+
+Origin: user request, 2026-11-14.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1dbf6-4e87-75c7-9e2c-4f91f4c58519
+:ADDED: [2026-11-14 Sat 14:28]
+:END:
+
+Allowed paths: =src/mode.rs=, =src/mode/tests.rs=, =README.md= where it lists
+conf-mode names, and the context doc that lists them. Gate: the test covers
+=config= and a nested =dir/config=; fmt, clippy and the mode tests pass; a
+real =config= file shows "Config" in the modeline in tmux.
+
+* TODO Name rule for config
+:PROPERTIES:
+:ID: org:01a1dbf6-4e87-75c7-9e2c-4f905706392f
+:ADDED: [2026-11-14 Sat 14:28]
+:END:
+
+Add the =Pattern::Name("config")= rule and extend the test. One commit.
