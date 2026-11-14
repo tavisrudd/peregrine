@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1215
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-11-13: research Rust 1.100 alloc/drop features to simplify unsafe code
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-13 Fri 22:42]
+  Agent: opus-5.5-medium
+  Session-ID: 8d6e1f0f-6101-4cbe-9e80-83155f6176c3
+- Card state STARTED → WAITING [2026-11-13 Fri 22:47]
+  Note: Nix build rustc 1.98.1 lacks DropGuard; branch c1215-dropguard waits on a compiler decision
   Agent: opus-5.5-medium
   Session-ID: 8d6e1f0f-6101-4cbe-9e80-83155f6176c3
 :END:
@@ -88,6 +92,23 @@ resource and have other methods (=UiWake=, =SignalPipe=, =FatalSignals=, the
 test =mmap= owners); =ColourFallback=, whose flag is set from inside a borrowed
 closure, where a =Cell= would add more than the guard removes.
 
+* Blocker: Nix build compiler
+:PROPERTIES:
+:ID: org:01a1d898-5ef2-7119-ab38-4c98676398a0
+:ADDED: [2026-11-13 Fri 22:47]
+:END:
+
+The work is done and checked on branch =c1215-dropguard=, not merged. The
+Nix package that =make deploy= installs builds with the rustc of the flake's
+locked nixpkgs, which is 1.98.1; current =nixos-unstable= has 1.99.1. Neither
+has =DropGuard=, so merging breaks the deploy. The branch also raises the
+workspace =rust-version= from 1.95 to 1.100, which clippy's
+=incompatible_msrv= lint requires.
+
+Options for the user: wait for nixpkgs to ship rustc 1.100 and bump the
+flake lock, then merge; or build the Nix package with the pinned
+=rust-toolchain.toml= compiler through a Rust overlay input.
+
 Gate: behaviour unchanged; the existing tests for each touched area pass;
 fmt and clippy clean; a fast-build instruction guard through
 =scripts/bench_fast.py= shows no change for the worker paths.
@@ -100,6 +121,12 @@ fmt and clippy clean; a fast-build instruction guard through
 
 Replace =SignalMask= with a =DropGuard= around the saved =sigset_t= and one
 =set_mask= helper that holds the only unsafe restore call.
+
+On the branch: =block_sigttou= returns the saved mask and =restore_mask= holds
+the only unsafe restore call; =with_sigttou_blocked= wraps the saved mask in a
+=DropGuard= that restores it best-effort on unwind, and the normal path
+dismisses the guard and reports the restore error. The existing
+terminal-session tests cover both paths.
 
 * TODO Single-use guards
 :PROPERTIES:
@@ -116,3 +143,11 @@ Convert, each with its comment kept on the guard:
 - test guards =BatchOverride=, =Cleanup=, =KillOnDrop= and =GateGuard=.
 Skip any whose conversion reads worse than the struct, with the reason noted
 here.
+
+On the branch: all converted except =GateGuard=, which is a field of the
+zoxide test fixture struct; a closure type cannot be named there. The
+retirement drain's loop and abandon logic moved onto =RetirementBatch= as
+=drain= and =abandon=. Unit tests for the worker, entry view retirement,
+interaction dump, search pattern and allocation regressions pass, as does
+the =output_style= integration test. The =bench_fast.py= instruction guard
+is not yet run; run it on the rebased branch before merge.
