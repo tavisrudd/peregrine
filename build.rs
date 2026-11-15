@@ -74,7 +74,15 @@ fn org_corpus(root: &Path, out_dir: &Path) {
         return;
     }
     println!("cargo:rustc-cfg=pere_embed_test_corpus");
-    let found = org_corpus::files(root);
+    let (found, directories) = org_corpus::inventory(root);
+    // Watching the root recursively would include the linked target directory.
+    for path in directories
+        .iter()
+        .filter(|path| path.as_path() != root)
+        .chain(&found)
+    {
+        println!("cargo:rerun-if-changed={}", path.display());
+    }
     let copies = out_dir.join("org-corpus");
     let _ = fs::remove_dir_all(&copies);
     fs::create_dir_all(&copies).expect("create org-corpus");

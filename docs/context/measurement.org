@@ -314,8 +314,12 @@ outside the warm compositing claim.
   the context docs, still trigger compilation when they change.
   =src/org_corpus.rs= supplies one inventory policy to runtime tests and
   =build.rs=, with the same hidden-directory and target exclusions.
-  Retention sets =PERE_EMBED_TEST_CORPUS=1= and =build.rs= embeds that snapshot;
-  corpus tests need no checkout and never switch to live files. Source scans
+  Retention sets =PERE_EMBED_TEST_CORPUS=1= and =build.rs= embeds that snapshot,
+  watching the inventoried Org files and non-root directories so edits and
+  additions below those directories refresh it. New top-level Org files and
+  directories are not detected until another input triggers a rebuild.
+  Directory watches also observe other files below those paths.
+  Corpus tests need no checkout and never switch to live files. Source scans
   report an ignored test in retained binaries; ordinary scans require their
   build checkout and fail if it is missing.
   =src/tui/alloc_regression.rs=: warm redraw allocation regressions.
