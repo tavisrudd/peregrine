@@ -65,7 +65,7 @@ pub(in crate::tui) fn prepare(source: RegistrationSource) -> Registration {
 
 #[test]
 fn whole_extension_registration_keeps_late_failures_and_root_claims_private() {
-    let keymap = Keymap::document_defaults();
+    let keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
     let before = keymap.registry().clone();
     for bad_mode in ["hello", "bad name"] {
         let mut mode = mode_spec(bad_mode, &ORG_MODE, &[]);

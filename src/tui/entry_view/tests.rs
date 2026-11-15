@@ -166,7 +166,7 @@ fn prepared_entry_labels_preserve_paths_without_input_filesystem_probes() {
                 "",
                 30,
                 None,
-                Some(&crate::mode::Catalog::default()),
+                Some(&crate::test_fixtures::CATALOG),
                 permit,
             )?;
             for name in ["界-é", "./missing", "missing", "control\nname"] {
@@ -1697,7 +1697,7 @@ fn prepared_root_path_retains_target_search_spans_and_warm_drawing() {
             "",
             30,
             None,
-            Some(&crate::mode::Catalog::default()),
+            Some(&crate::test_fixtures::CATALOG),
             &WorkerPermit::for_test(),
         )
         .unwrap();
@@ -1844,7 +1844,7 @@ fn filesystem_adapter_classifies_symlinks_and_refuses_special_files() {
         "",
         40,
         None,
-        Some(&crate::mode::Catalog::default()),
+        Some(&crate::test_fixtures::CATALOG),
         &permit,
     )
     .unwrap();
@@ -1971,7 +1971,7 @@ fn cancelling_a_ready_bulk_projection_retires_the_entire_payload_on_worker() {
         "",
         20,
         None,
-        Some(&crate::mode::Catalog::default()),
+        Some(&crate::test_fixtures::CATALOG),
         &WorkerPermit::for_test(),
     )
     .unwrap();
@@ -2015,7 +2015,7 @@ fn final_snapshot_owner_is_released_on_worker() {
                 query,
                 budget,
                 selected,
-                Some(&crate::mode::Catalog::default()),
+                Some(&crate::test_fixtures::CATALOG),
                 permit,
             )
         }
@@ -2898,7 +2898,7 @@ fn navigation_counts_require_a_query_and_never_show_scroll() {
                 entries.size.1,
                 entries.size.0,
                 None,
-                Some(&crate::mode::Catalog::BUILTIN),
+                Some(&crate::test_fixtures::CATALOG),
                 &WorkerPermit::for_test(),
             )
             .unwrap();
@@ -2926,7 +2926,7 @@ fn navigation_counts_require_a_query_and_never_show_scroll() {
             entries.size.1,
             entries.size.0,
             None,
-            Some(&crate::mode::Catalog::BUILTIN),
+            Some(&crate::test_fixtures::CATALOG),
             &WorkerPermit::for_test(),
         )
         .unwrap();
@@ -4021,7 +4021,8 @@ fn project_opening_retains_root_endpoints_across_pending_toggle_and_enter_reroot
     assert_eq!(policy.invocation_directory, invocation);
     assert_eq!(policy.project_root.as_deref(), Some(fixture.0.as_path()));
     assert!(entries.root_zoomed);
-    let mut keymap = super::super::keymap::Keymap::document_defaults();
+    let mut keymap =
+        super::super::keymap::Keymap::document_defaults(crate::test_fixtures::catalog());
     keymap.set_modes(
         &crate::mode::DIRECTORY_MODE,
         &[super::super::keymap::Mode::EntrySearch],
@@ -4708,7 +4709,7 @@ fn prepared_provider_geometry_matches_its_attached_entry_chrome() {
                 query,
                 budget,
                 selected,
-                Some(&crate::mode::Catalog::default()),
+                Some(&crate::test_fixtures::CATALOG),
                 permit,
             )
         }
@@ -5253,7 +5254,7 @@ impl EntryQuery for CountingQuery {
             &self.query,
             budget,
             selected,
-            Some(&crate::mode::Catalog::default()),
+            Some(&crate::test_fixtures::CATALOG),
             permit,
         )
     }
@@ -5327,7 +5328,7 @@ fn replacement_query_retires_old_facts_on_its_own_worker_even_when_cancelled() {
                 query,
                 budget,
                 selected,
-                Some(&crate::mode::Catalog::default()),
+                Some(&crate::test_fixtures::CATALOG),
                 permit,
             )
         }
@@ -5521,7 +5522,7 @@ fn refresh_definition_changes_cancel_intent_without_a_query_key() {
                 query,
                 budget,
                 selected,
-                Some(&crate::mode::Catalog::default()),
+                Some(&crate::test_fixtures::CATALOG),
                 permit,
             )
         }
@@ -5971,7 +5972,7 @@ fn directory_query_edits_install_the_same_rows_as_a_fresh_query() {
                 window.size.1,
                 window.size.0,
                 selected,
-                Some(&crate::mode::Catalog::BUILTIN),
+                Some(&crate::test_fixtures::CATALOG),
                 &permit,
             )
             .unwrap();

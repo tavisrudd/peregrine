@@ -43,7 +43,7 @@ fn unregistered_by_design(command: Command) -> bool {
 /// `GLOBAL`.
 #[test]
 fn every_binding_is_registered_by_its_map_owner_lineage_or_global() {
-    let keymap = Keymap::document_defaults();
+    let keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
     let registry = keymap.registry();
     let mut missing = Vec::new();
     for scope in [Scope::Global, Scope::Override] {
@@ -100,7 +100,7 @@ fn builtin_mode_names_resolve_and_unknown_names_are_refused() {
         registry.resolve_keys(&label, mode.keys).unwrap();
         registry.mode_rows(&label, mode.commands).unwrap();
     }
-    for (package, bindings) in crate::mode::Catalog::default().global_bindings() {
+    for (package, bindings) in crate::test_fixtures::CATALOG.global_bindings() {
         registry.resolve_keys(package, bindings).unwrap();
     }
     let refused = registry
@@ -342,7 +342,7 @@ pub(in crate::tui) fn spec(local: &str) -> CommandSpec<'_> {
 }
 
 pub(in crate::tui) fn registered_keymap(spec: CommandSpec<'_>) -> (Keymap, Command) {
-    let mut keymap = Keymap::document_defaults();
+    let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
     let owner = keymap.claim_namespace("ext").unwrap();
     let command = keymap.register_commands(&owner, &[spec]).unwrap()[0];
     (keymap, command)
@@ -350,7 +350,7 @@ pub(in crate::tui) fn registered_keymap(spec: CommandSpec<'_>) -> (Keymap, Comma
 
 #[test]
 fn whole_registration_is_atomic_for_names_and_bindings() {
-    let mut keymap = Keymap::document_defaults();
+    let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
     let owner = keymap.claim_namespace("ext").unwrap();
     let original = keymap.bindings(Scope::Global);
     let initial = keymap.registry().commands().count();
@@ -401,7 +401,7 @@ fn whole_registration_is_atomic_for_names_and_bindings() {
     let mut collision = mode_spec("hidden", &ORG_MODE, &[]);
     collision.namespace = &["ext"];
     assert!(keymap.register_mode(&owner, collision).is_err());
-    let mut other = Keymap::document_defaults();
+    let mut other = Keymap::document_defaults(crate::test_fixtures::catalog());
     assert!(other.register_commands(&owner, &[]).is_err());
     assert!(
         other
@@ -412,7 +412,7 @@ fn whole_registration_is_atomic_for_names_and_bindings() {
 
 #[test]
 fn namespace_handles_enforce_unique_roots_and_session_ownership() {
-    let mut keymap = Keymap::document_defaults();
+    let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
     for root in ["core", "", "ext/sub", "ext name", "ext\x1b"] {
         assert!(keymap.claim_namespace(root).is_err());
     }
@@ -430,7 +430,7 @@ fn namespace_handles_enforce_unique_roots_and_session_ownership() {
         command.identity().render(NameDisplay::Qualified),
         "ext/sub/core/hello"
     );
-    let mut other = Keymap::document_defaults();
+    let mut other = Keymap::document_defaults(crate::test_fixtures::catalog());
     assert!(other.register_commands(&owner, &[spec("hello")]).is_err());
     let other_owner = other.claim_namespace("ext").unwrap();
     let other_command = other
@@ -688,7 +688,7 @@ fn registered_modes_use_the_real_loader_and_inherit_capabilities() {
     });
     assert_eq!(allocations, 0);
     assert_eq!(
-        crate::mode::Catalog::BUILTIN.mode_for(&path),
+        crate::test_fixtures::CATALOG.mode_for(&path),
         &crate::mode::FUNDAMENTAL_MODE
     );
 }
@@ -755,7 +755,7 @@ fn mode_registration_validates_before_publishing_and_replaces_ordinary_rules() {
         super::owner(Command::ConfirmYes, context),
         Some("derived/custom-mode".to_owned())
     );
-    let mut other = Keymap::document_defaults();
+    let mut other = Keymap::document_defaults(crate::test_fixtures::catalog());
     let other_owner = other.claim_namespace("derived").unwrap();
     assert!(
         other

@@ -38,7 +38,7 @@ fn commands_share_the_buffer_override_and_preserve_it_through_reload() {
     )]);
     let path = scratch.path().join("wide.txt");
     let mut nav = Navigation::new(
-        App::placeholder(&path, 30, 12, &Default::default()),
+        App::placeholder(&path, 30, 12, &crate::test_fixtures::catalog()),
         None,
         false,
         path.clone(),

@@ -2376,7 +2376,7 @@ fn no_entry_post_present_skips_origin_checks_and_allocations() {
 }
 
 fn zoxide_fixture_menu(fixture: &Fixture, session: &SessionRuntime) -> Box<super::super::zoxide::Menu> {
-    let mut menu = super::super::zoxide::Menu::new(crate::mode::Catalog::default().launcher(), fixture.root.clone(), session.navigation.key(),
+    let mut menu = super::super::zoxide::Menu::new(crate::test_fixtures::CATALOG.launcher(), fixture.root.clone(), session.navigation.key(),
         session.navigation.selected_window_ref(), None, session.frame.display.surface, String::new());
     menu.capture_origin(&session.navigation);
     let deadline = Instant::now() + std::time::Duration::from_secs(10);
@@ -2748,7 +2748,7 @@ fn asynchronous_preview_surfaces_publish_hosts_before_the_gated_target() {
                 session.navigation.app.poll_link_preview(false, std::time::Duration::ZERO);
                 gate
             } else if surface == "zoxide" {
-                let mut menu = zoxide::Menu::new(crate::mode::Catalog::default().launcher(), fixture.root.clone(), session.navigation.key(),
+                let mut menu = zoxide::Menu::new(crate::test_fixtures::CATALOG.launcher(), fixture.root.clone(), session.navigation.key(),
                     session.navigation.selected_window_ref(), None, session.frame.display.surface, String::new());
                 menu.capture_origin(&session.navigation);
                 let gate = menu.entries_mut().preview_for_test().gate_requests_for_test();
@@ -2860,7 +2860,7 @@ fn start_document_preview_bounds_rows_and_matches_full_prefix() {
             crate::resource::ResourceData::from_file(text.as_bytes().to_vec(), None, &path),
             &path,
             crate::document::Escapes::Dropped,
-            &Default::default(),
+            &crate::test_fixtures::catalog(),
         ).unwrap();
         for width in [100, 54] {
             let full = App::from_prepared(&prepared, &path, width, 20);

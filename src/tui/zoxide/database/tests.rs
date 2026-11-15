@@ -752,7 +752,7 @@ fn eligibility_keeps_ranked_limit_and_one_overflow_witness() {
                 "",
                 CHOICE_LIMIT + 10,
                 None,
-                Some(&crate::mode::Catalog::default()),
+                Some(&crate::test_fixtures::CATALOG),
                 &permit
             )
             .unwrap()

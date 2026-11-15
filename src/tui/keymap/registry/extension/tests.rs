@@ -24,8 +24,8 @@ rules=[{kind='extension', text='derived'}]
 
 #[test]
 fn manifest_registration_uses_shared_names_commands_modes_and_literal_rules() {
-    let keymap = super::super::super::Keymap::document_defaults();
-    let manifest = Manifest::parse(&metadata()).unwrap();
+    let keymap = super::super::super::Keymap::document_defaults(crate::test_fixtures::catalog());
+    let manifest = Manifest::parse(&metadata(), &crate::test_fixtures::CATALOG).unwrap();
     let registration = keymap
         .registration_source()
         .prepare_manifest(&manifest)
@@ -76,7 +76,7 @@ fn manifest_registration_uses_shared_names_commands_modes_and_literal_rules() {
 
 #[test]
 fn manifest_registration_refuses_late_bindings_ownership_and_outline_activation_whole() {
-    let keymap = super::super::super::Keymap::document_defaults();
+    let keymap = super::super::super::Keymap::document_defaults(crate::test_fixtures::catalog());
     let valid = metadata();
     for invalid in [
         valid.replace("ext/rust-mode", "ext/nested/hello"),
@@ -85,7 +85,7 @@ fn manifest_registration_refuses_late_bindings_ownership_and_outline_activation_
         valid.replace("ext/nested/hello", "other/hello"),
         format!("{valid}\n[[capabilities]]\nkind='outline'\nmode='ext/rust-mode'\n"),
     ] {
-        let manifest = Manifest::parse(&invalid).unwrap();
+        let manifest = Manifest::parse(&invalid, &crate::test_fixtures::CATALOG).unwrap();
         assert!(
             keymap
                 .registration_source()
@@ -99,7 +99,7 @@ fn manifest_registration_refuses_late_bindings_ownership_and_outline_activation_
         "{}\n[[capabilities]]\nkind='outline'\nmode='ext/rust-mode'\n",
         valid.replace("core/rust-mode", "core/org-mode")
     );
-    let manifest = Manifest::parse(&unsupported).unwrap();
+    let manifest = Manifest::parse(&unsupported, &crate::test_fixtures::CATALOG).unwrap();
     assert!(
         keymap
             .registration_source()
@@ -111,7 +111,7 @@ fn manifest_registration_refuses_late_bindings_ownership_and_outline_activation_
     assert!(
         keymap
             .registration_source()
-            .prepare_manifest(&Manifest::parse(&valid).unwrap())
+            .prepare_manifest(&Manifest::parse(&valid, &crate::test_fixtures::CATALOG).unwrap())
             .is_ok()
     );
 }

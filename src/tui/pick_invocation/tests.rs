@@ -16,7 +16,7 @@ fn navigation(root: &Path) -> Navigation {
     let app = App::from_document(&document, &root.join("origin.org"), 100, 30);
     let mut nav = Navigation::new(app, None, false, root.join("origin.org"));
     let launch = EntryLaunch {
-        mode: crate::mode::Catalog::default().launcher(),
+        mode: crate::test_fixtures::CATALOG.launcher(),
         invocation_directory: root.to_owned(),
         root: EntryRootStart::Explicit(root.to_owned()),
         pick_startup: None,

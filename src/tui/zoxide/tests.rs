@@ -13,7 +13,7 @@ fn choices_are_only_zoxide_paths_and_preserve_raw_lookup_spelling() {
             "",
             30,
             None,
-            Some(&crate::mode::Catalog::default()),
+            Some(&crate::test_fixtures::CATALOG),
             &WorkerPermit::for_test(),
         )
         .unwrap();
@@ -28,7 +28,7 @@ fn choices_are_only_zoxide_paths_and_preserve_raw_lookup_spelling() {
             "directory",
             30,
             None,
-            Some(&crate::mode::Catalog::default()),
+            Some(&crate::test_fixtures::CATALOG),
             &WorkerPermit::for_test(),
         )
         .unwrap();
@@ -62,7 +62,7 @@ fn choice_limit_keeps_the_ranked_prefix() {
                 "",
                 CHOICE_LIMIT + 10,
                 None,
-                Some(&crate::mode::Catalog::default()),
+                Some(&crate::test_fixtures::CATALOG),
                 &permit
             )
             .unwrap()
@@ -80,7 +80,7 @@ fn choice_limit_keeps_the_ranked_prefix() {
             "",
             CHOICE_LIMIT + 10,
             None,
-            Some(&crate::mode::Catalog::default()),
+            Some(&crate::test_fixtures::CATALOG),
             &permit,
         )
         .unwrap();
@@ -91,7 +91,7 @@ fn choice_limit_keeps_the_ranked_prefix() {
                 "choice-4095",
                 10,
                 None,
-                Some(&crate::mode::Catalog::default()),
+                Some(&crate::test_fixtures::CATALOG),
                 &permit
             )
             .unwrap()
@@ -104,7 +104,7 @@ fn choice_limit_keeps_the_ranked_prefix() {
                 "choice-4096",
                 10,
                 None,
-                Some(&crate::mode::Catalog::default()),
+                Some(&crate::test_fixtures::CATALOG),
                 &permit
             )
             .unwrap()
@@ -126,7 +126,7 @@ fn invalid_query_retains_no_false_matches() {
                 "/[/",
                 30,
                 None,
-                Some(&crate::mode::Catalog::default()),
+                Some(&crate::test_fixtures::CATALOG),
                 &WorkerPermit::for_test()
             )
             .is_err()
@@ -227,7 +227,7 @@ fn menu_applicability_borrows_registered_and_fallback_identity() {
 fn hosted_input_passes_unsupported_commands_and_completes_once() {
     use super::super::keymap::{CommandContext, Keymap, Mode, Resolution};
     let mut menu = menu(Snapshot::empty(PathBuf::from("/zoxide-idle")), &SOURCE);
-    let mut keymap = Keymap::document_defaults();
+    let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
     keymap.set_modes(
         &crate::mode::ORG_MODE,
         &[Mode::Minibuffer, Mode::Zoxide],
@@ -356,7 +356,7 @@ fn menu_construction_does_not_probe_label_filesystem() {
         }),
         || {
             let _menu = Menu::new(
-                crate::mode::Catalog::default().launcher(),
+                crate::test_fixtures::CATALOG.launcher(),
                 PathBuf::from("/unopened-界-root"),
                 ("origin.org".into(), None),
                 WindowRef {
@@ -378,7 +378,7 @@ fn menu_construction_does_not_probe_label_filesystem() {
 fn menu(snapshot: Snapshot, source: &'static dyn EntrySource) -> Menu {
     let mut entries = EntryWindow::from_snapshot(
         source,
-        crate::mode::Catalog::default().launcher(),
+        crate::test_fixtures::CATALOG.launcher(),
         OwnedSnapshot::new(Arc::new(snapshot)),
         EntryPolicy::default(),
         None,
@@ -428,7 +428,7 @@ fn preparation_allocations_have_a_linear_ceiling() {
                 "choice",
                 count,
                 None,
-                Some(&crate::mode::Catalog::default()),
+                Some(&crate::test_fixtures::CATALOG),
                 &permit,
             )
             .unwrap();
@@ -438,7 +438,7 @@ fn preparation_allocations_have_a_linear_ceiling() {
                     "choice",
                     count,
                     None,
-                    Some(&crate::mode::Catalog::default()),
+                    Some(&crate::test_fixtures::CATALOG),
                     &permit,
                 )
                 .unwrap()
@@ -1150,7 +1150,7 @@ fn same_directory_has_a_shared_preview_and_validated_fresh_root_policy() {
         fixture.path().join("origin.org"),
     );
     let mut menu = Menu::new(
-        crate::mode::Catalog::default().launcher(),
+        crate::test_fixtures::CATALOG.launcher(),
         root.clone(),
         nav.key(),
         nav.selected_window_ref(),
@@ -1423,7 +1423,7 @@ fn completed_path_results_narrow_with_full_projection_parity() {
                     600,
                     width,
                     None,
-                    Some(&crate::mode::Catalog::BUILTIN),
+                    Some(&crate::test_fixtures::CATALOG),
                     &permit,
                 )
                 .unwrap();
@@ -1432,7 +1432,7 @@ fn completed_path_results_narrow_with_full_projection_parity() {
                     600,
                     width,
                     None,
-                    Some(&crate::mode::Catalog::BUILTIN),
+                    Some(&crate::test_fixtures::CATALOG),
                     &permit,
                 )
                 .unwrap();

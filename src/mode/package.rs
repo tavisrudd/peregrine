@@ -250,8 +250,10 @@ impl Role {
     }
 }
 
-/// One mode family's contribution to the loader.
-pub(crate) struct ModePackage {
+/// One mode family's contribution to the loader. Public so the `pere`
+/// binary can list the application's packages; its fields stay private to
+/// the library.
+pub struct ModePackage {
     /// The package's name, for diagnostics and the global keys' label.
     pub(crate) name: &'static str,
     pub(crate) modes: &'static [&'static MajorMode],

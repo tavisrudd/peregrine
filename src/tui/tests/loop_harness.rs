@@ -525,7 +525,7 @@ pub(in crate::tui) fn initialize_document_script(
         path,
         None,
         false,
-        tui::bootstrap::Startup::default(),
+        tui::bootstrap::Startup::for_test(),
         transport,
     )
     .unwrap()
@@ -1958,7 +1958,7 @@ pub(in crate::tui) fn source_files_fixture(
     let fixture = crate::test_fixtures::FixtureDir::new(files);
     let path = fixture.path().join(files[0].0);
     let source = crate::document::OutlineDocument::from_projection(
-        crate::mode::Catalog::default().fallback(),
+        crate::test_fixtures::CATALOG.fallback(),
         crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
     )
     .unwrap();
@@ -2446,7 +2446,7 @@ fn launcher_quit_key_waits_while_opening() {
     let fixture = crate::test_fixtures::FixtureDir::new(&[("sample.org", b"* First\n")]);
     let root = fixture.path().to_owned();
     let source = crate::document::OutlineDocument::from_projection(
-        crate::mode::Catalog::default().fallback(),
+        crate::test_fixtures::CATALOG.fallback(),
         crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
     )
     .unwrap();
@@ -2585,7 +2585,7 @@ fn quit_document_case(picker: bool, last_window: bool, name: &str) {
             &source,
             &path,
             &mut transport,
-            tui::bootstrap::Startup::default(),
+            tui::bootstrap::Startup::for_test(),
             true,
             |runtime| install_shutdown_probe(runtime, fixture.path()),
         );
@@ -2639,7 +2639,7 @@ fn standalone_pick_history_case(matching: bool, name: &str) {
     let fixture = crate::test_fixtures::FixtureDir::new(&[("sample.org", b"* First\n")]);
     let root = fixture.path().to_owned();
     let source = crate::document::OutlineDocument::from_projection(
-        crate::mode::Catalog::default().fallback(),
+        crate::test_fixtures::CATALOG.fallback(),
         crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
     )
     .unwrap();
@@ -2712,7 +2712,7 @@ fn standalone_picker_case(accept: bool, name: &str) {
     let fixture = crate::test_fixtures::FixtureDir::new(&[("sample.org", b"* First\n")]);
     let root = fixture.path().to_owned();
     let source = crate::document::OutlineDocument::from_projection(
-        crate::mode::Catalog::default().fallback(),
+        crate::test_fixtures::CATALOG.fallback(),
         crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
     )
     .unwrap();
@@ -2840,7 +2840,7 @@ fn survey_quit_case(failure: bool, name: &str) {
         &source,
         &path,
         &mut transport,
-        tui::bootstrap::Startup::default(),
+        tui::bootstrap::Startup::for_test(),
         true,
         |runtime: &mut SessionRuntime| {
             install_shutdown_probe(runtime, &log_dir);
@@ -2935,7 +2935,7 @@ fn quit_waits_for_the_m_x_history_write() {
         &source,
         &path,
         &mut transport,
-        tui::bootstrap::Startup::default(),
+        tui::bootstrap::Startup::for_test(),
         true,
         |runtime| install_shutdown_probe(runtime, fixture.path()),
     );
@@ -2976,7 +2976,7 @@ fn typed_survey_answer_writes_reloads_and_lands_before_quit() {
         &source,
         &path,
         &mut transport,
-        tui::bootstrap::Startup::default(),
+        tui::bootstrap::Startup::for_test(),
         true,
         |_| {
             let script = Script::new(
@@ -3066,7 +3066,7 @@ fn input_error_case(kind: u8, name: &str) {
         &source,
         &path,
         &mut transport,
-        tui::bootstrap::Startup::default(),
+        tui::bootstrap::Startup::for_test(),
         true,
         |runtime| install_shutdown_probe(runtime, fixture.path()),
     );
@@ -3123,7 +3123,7 @@ fn external_shutdown_after_failed_survey_wait_keeps_processing() {
         &source,
         &path,
         &mut transport,
-        tui::bootstrap::Startup::default(),
+        tui::bootstrap::Startup::for_test(),
         true,
         |runtime| {
             install_shutdown_probe(runtime, fixture.path());
@@ -3175,7 +3175,7 @@ fn initial_source_open_failure_reaches_runner() {
     let fixture = crate::test_fixtures::FixtureDir::new(&[("existing", b"")]);
     let path = fixture.path().join("missing.rs");
     let source = crate::document::OutlineDocument::from_projection(
-        crate::mode::Catalog::default().fallback(),
+        crate::test_fixtures::CATALOG.fallback(),
         crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
     )
     .unwrap();
@@ -3282,7 +3282,7 @@ fn directory_loop_consumes_replaced_target_before_preview_click() {
         &path,
         None,
         false,
-        tui::bootstrap::Startup::default(),
+        tui::bootstrap::Startup::for_test(),
         &mut transport,
     )
     .unwrap();
@@ -4224,7 +4224,7 @@ fn pick_commands_case(width: usize, ending: &str, name: &str) {
     ]);
     let root = fixture.path().to_owned();
     let source = crate::document::OutlineDocument::from_projection(
-        crate::mode::Catalog::default().fallback(),
+        crate::test_fixtures::CATALOG.fallback(),
         crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
     )
     .unwrap();
@@ -4358,7 +4358,7 @@ fn guest_command_terminal_driver() {
         &path,
         None,
         false,
-        tui::bootstrap::Startup::default(),
+        tui::bootstrap::Startup::for_test(),
         &mut output,
     )
     .unwrap();

@@ -285,7 +285,8 @@ pub(crate) struct FileStartup<'a> {
     pub escape_time: Option<u64>,
     pub early: Option<EarlyStartup>,
     pub full_usage: Option<bool>,
-    /// The CLI startup catalog that selected the initial resource's mode.
+    /// The application's catalog: it selected the initial resource's mode,
+    /// and the session is built with it.
     pub catalog: &'a std::sync::Arc<crate::mode::Catalog>,
     /// The running executable, which the disk log records.
     pub build: crate::BuildIdentity,
@@ -317,8 +318,7 @@ pub(crate) fn run(
             extra_files: options.extra_files,
             fps: options.fps,
             escape_time: options.escape_time,
-            build: options.build,
-            ..Startup::default()
+            ..Startup::new(options.catalog.clone(), options.build)
         },
     )
 }
@@ -327,11 +327,12 @@ pub(crate) fn run_frontend(
     uri: String,
     fps: Option<super::FpsPolicy>,
     escape_time: Option<u64>,
+    catalog: std::sync::Arc<crate::mode::Catalog>,
     build: crate::BuildIdentity,
 ) -> io::Result<()> {
     let path = Path::new("*frontend*");
     let empty = OutlineDocument::from_projection(
-        crate::mode::Catalog::default().fallback(),
+        catalog.fallback(),
         crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
     )
     .expect("inert frontend placeholder");
@@ -344,8 +345,7 @@ pub(crate) fn run_frontend(
             frontend_uri: Some(uri),
             fps,
             escape_time,
-            build,
-            ..Startup::default()
+            ..Startup::new(catalog, build)
         },
     )
 }
@@ -361,6 +361,7 @@ pub(crate) fn run_directory_launcher(
     launch: entry_view::EntryLaunch,
     fps: Option<super::FpsPolicy>,
     escape_time: Option<u64>,
+    catalog: std::sync::Arc<crate::mode::Catalog>,
     build: crate::BuildIdentity,
 ) -> io::Result<()> {
     let launcher = launch.invocation_directory.join(crate::mode::LAUNCHER_NAME);
@@ -373,7 +374,7 @@ pub(crate) fn run_directory_launcher(
         launch.prefetch()
     };
     let empty = OutlineDocument::from_projection(
-        crate::mode::Catalog::default().fallback(),
+        catalog.fallback(),
         crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
     )
     .expect("empty startup projection has no source mappings");
@@ -389,13 +390,11 @@ pub(crate) fn run_directory_launcher(
             entry_prefetch,
             fps,
             escape_time,
-            build,
-            ..Startup::default()
+            ..Startup::new(catalog, build)
         },
     )
 }
 
-#[derive(Default)]
 pub(super) struct Startup<'a> {
     /// Configuration and an installed trace recorder, when the launch had to
     /// start them before work it spawns ahead of [`initialize`].
@@ -420,13 +419,50 @@ pub(super) struct Startup<'a> {
     /// The running executable, for the disk log when [`Telemetry`] starts
     /// here rather than in the launch.
     build: crate::BuildIdentity,
+    /// The application's catalog, which the session's command registry and
+    /// key bindings are built from.
+    catalog: std::sync::Arc<crate::mode::Catalog>,
+}
+
+impl Startup<'_> {
+    /// A launch of `build` with the application's `catalog` and nothing else
+    /// set, for `..` in the launch functions.
+    fn new(catalog: std::sync::Arc<crate::mode::Catalog>, build: crate::BuildIdentity) -> Self {
+        Self {
+            telemetry: None,
+            initial_mode_runtime: None,
+            initial_source_job: None,
+            startup_request: None,
+            full_usage: None,
+            source_location: None,
+            entry_launch: None,
+            entry_prefetch: None,
+            duplicate: None,
+            extra_files: &[],
+            frontend_uri: None,
+            pick: None,
+            terminal_height: None,
+            fps: None,
+            escape_time: None,
+            escape_window: None,
+            initial_zoxide_query: None,
+            build,
+            catalog,
+        }
+    }
+
+    /// A launch with the test fixture catalog and the dev identity.
+    #[cfg(test)]
+    pub(in crate::tui) fn for_test() -> Self {
+        Self::new(crate::test_fixtures::catalog(), crate::BuildIdentity::DEV)
+    }
 }
 
 #[cfg(test)]
 pub(super) fn scripted_source_startup(job: WorkerJob<SourceView>) -> Startup<'static> {
     Startup {
         initial_source_job: Some(job),
-        ..Startup::default()
+        ..Startup::for_test()
     }
 }
 
@@ -438,10 +474,14 @@ pub(super) fn scripted_pick_startup(
     Startup {
         entry_launch: Some(launch.with_pick_options(&options)),
         pick: Some(options),
-        ..Startup::default()
+        ..Startup::for_test()
     }
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each is a pick option, or the application's catalog and identity every launch takes"
+)]
 pub(crate) fn run_pick(
     launch: entry_view::EntryLaunch,
     mut options: crate::pick::Options,
@@ -449,13 +489,14 @@ pub(crate) fn run_pick(
     fps: Option<super::FpsPolicy>,
     escape_time: Option<u64>,
     zoxide: bool,
+    catalog: std::sync::Arc<crate::mode::Catalog>,
     build: crate::BuildIdentity,
 ) -> io::Result<crate::pick::Outcome> {
     let initial_zoxide_query = zoxide.then(|| std::mem::take(&mut options.initial_query));
     let launch = launch.with_pick_options(&options);
     let path = launch.invocation_directory.join(crate::mode::LAUNCHER_NAME);
     let empty = OutlineDocument::from_projection(
-        crate::mode::Catalog::default().fallback(),
+        catalog.fallback(),
         crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
     )
     .expect("empty picker startup projection");
@@ -471,8 +512,7 @@ pub(crate) fn run_pick(
             fps,
             escape_time,
             initial_zoxide_query,
-            build,
-            ..Startup::default()
+            ..Startup::new(catalog, build)
         },
     )
 }
@@ -657,8 +697,7 @@ pub(crate) fn run_source(
             extra_files: options.extra_files,
             fps: options.fps,
             escape_time: options.escape_time,
-            build: options.build,
-            ..Startup::default()
+            ..Startup::new(options.catalog.clone(), options.build)
         },
     )
 }
@@ -814,6 +853,7 @@ pub(super) fn initialize<'a>(
         escape_window: resolved_escape_window,
         initial_zoxide_query,
         build: _,
+        catalog,
     } = startup;
     let escape_window = resolved_escape_window.unwrap_or_else(|| {
         config::resolve_escape_time(None, config.escape_time, environment.terminal.tmux)
@@ -864,7 +904,7 @@ pub(super) fn initialize<'a>(
         stage_ends(source)
     };
     let first = stages[0];
-    let keymap = Keymap::document_defaults();
+    let keymap = Keymap::document_defaults(catalog);
     let mode_runtime = initial_mode_runtime
         .clone()
         .unwrap_or_else(|| source.mode().create_runtime(path, &keymap.registry().modes));

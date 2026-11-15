@@ -24,7 +24,7 @@ fn m_x(keymap: &Keymap, mode: &'static MajorMode) -> Vec<String> {
     let context = open_context(mode);
     let bindings = CommandBindings::for_hosted(keymap, mode, None, BindingInputs::Keyboard);
     let stack = CommandStack::new(&context, keymap.registry());
-    let catalog = crate::mode::Catalog::default();
+    let catalog = crate::test_fixtures::CATALOG.clone();
     let modes = catalog.mode_commands().map(Command::SetMajorMode);
     let mut seen: Vec<Command> = Vec::new();
     let mut out = Vec::new();
@@ -43,7 +43,7 @@ fn m_x(keymap: &Keymap, mode: &'static MajorMode) -> Vec<String> {
 }
 
 fn table() -> String {
-    let keymap = Keymap::document_defaults();
+    let keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
     let registry = keymap.registry();
     let base = m_x(&keymap, &crate::mode::FUNDAMENTAL_MODE);
     let mut out = String::from("* M-x in core/fundamental-mode\n");

@@ -76,7 +76,7 @@ fn with_loop_fixture<T>(
         path,
         None,
         false,
-        bootstrap::Startup::default(),
+        bootstrap::Startup::for_test(),
         &mut output,
     )
     .unwrap();
@@ -598,7 +598,7 @@ fn pending_reload_ignores_passive_pointer_and_cancels_intentional_input() {
         resource.clone(),
         path,
         crate::document::Escapes::Dropped,
-        &Default::default(),
+        &crate::test_fixtures::catalog(),
     )
     .unwrap();
     let mut output = presenter::UiOutput::stdout();
@@ -608,7 +608,7 @@ fn pending_reload_ignores_passive_pointer_and_cancels_intentional_input() {
         path,
         None,
         false,
-        bootstrap::Startup::default(),
+        bootstrap::Startup::for_test(),
         &mut output,
     )
     .unwrap();

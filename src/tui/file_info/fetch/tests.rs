@@ -134,7 +134,7 @@ fn file_level_ids_follow_the_session_catalog_mode() {
     assert_eq!(mode, registered);
     let facts = super::load(&WorkerPermit::for_test(), &path, None, mode).unwrap();
     assert_eq!(facts.id.as_deref(), Some("registered-id"));
-    let builtin = crate::mode::Catalog::default().mode_for(&path);
+    let builtin = crate::test_fixtures::CATALOG.mode_for(&path);
     let facts = super::load(&WorkerPermit::for_test(), &path, None, builtin).unwrap();
     assert_eq!(facts.id, None);
 }

@@ -732,7 +732,7 @@ fn stale_directory_results_leave_overlays_and_other_windows_alone() {
     std::fs::create_dir(&newer_root).unwrap();
     pending = crate::tui::entry_view::Opening::reroot(
         &mut nav,
-        crate::mode::Catalog::default().launcher(),
+        crate::test_fixtures::CATALOG.launcher(),
         newer_root.clone(),
         None,
         screen,

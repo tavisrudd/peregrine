@@ -79,7 +79,9 @@ fn registration_publication_rejects_obsolete_and_foreign_snapshots_whole() {
     let mut runtime = session(&fixture, 100);
     let ready = prepare_fixture_registration(runtime.frame.input.keymap.registration_source());
     let obsolete = prepare_fixture_registration(runtime.frame.input.keymap.registration_source());
-    let foreign = prepare_fixture_registration(Keymap::document_defaults().registration_source());
+    let foreign = prepare_fixture_registration(
+        Keymap::document_defaults(crate::test_fixtures::catalog()).registration_source(),
+    );
     let old = runtime.registry.clone();
     assert!(runtime.publish_registration(foreign).is_err());
     assert!(std::sync::Arc::ptr_eq(&old, &runtime.registry));

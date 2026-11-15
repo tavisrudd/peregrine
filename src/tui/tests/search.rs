@@ -834,7 +834,7 @@ fn named_endpoints_select_native_search_results_without_moving_query_point() {
     app.key(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE));
     let query = app.search().unwrap().query.clone();
     let cursor = app.search().unwrap().input_cursor;
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.set_modes(
         &crate::mode::ORG_MODE,
         &[Mode::Minibuffer, Mode::Isearch],
@@ -987,7 +987,7 @@ fn contents_search_printable_events_resolve_shared_insertion() {
     use std::time::Instant;
 
     for major in [&crate::mode::ORG_MODE, &crate::mode::RUST_MODE] {
-        let mut map = Keymap::document_defaults();
+        let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
         map.set_modes(major, &[Mode::Minibuffer, Mode::Isearch], &[]);
         let mut ids = std::collections::HashSet::new();
         for key in [

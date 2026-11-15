@@ -468,8 +468,14 @@ impl OutlineDocument {
     ) -> Self {
         let resource =
             crate::resource::ResourceData::from_file(source.as_bytes().to_vec(), None, path);
-        Self::from_resource_with(mode, resource, path, escapes, &Default::default())
-            .expect("source is valid UTF-8")
+        Self::from_resource_with(
+            mode,
+            resource,
+            path,
+            escapes,
+            &crate::test_fixtures::catalog(),
+        )
+        .expect("source is valid UTF-8")
     }
 
     /// `catalog` is the session catalog the new runtime keeps for its
@@ -512,7 +518,13 @@ impl OutlineDocument {
         resource: Arc<crate::resource::ResourceData>,
         path: &Path,
     ) -> Result<Self, String> {
-        Self::from_resource_with(mode, resource, path, Escapes::Dropped, &Default::default())
+        Self::from_resource_with(
+            mode,
+            resource,
+            path,
+            Escapes::Dropped,
+            &crate::test_fixtures::catalog(),
+        )
     }
 
     pub(crate) fn from_resource_with(

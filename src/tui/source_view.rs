@@ -2742,7 +2742,7 @@ impl SourceView {
             (width, height),
             picker,
             resource,
-            &Default::default(),
+            &crate::test_fixtures::catalog(),
         )
     }
 

@@ -4,7 +4,8 @@ use crate::command_name::Namespace;
 #[test]
 fn warm_sequence_and_burst_context_capture_allocate_nothing() {
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
-    let mut keymap = super::super::keymap::Keymap::document_defaults();
+    let mut keymap =
+        super::super::keymap::Keymap::document_defaults(crate::test_fixtures::catalog());
     keymap.set_modes(&crate::mode::RUST_MODE, &[], &[]);
     let input = super::super::interaction_input::InputEvent::with_stamp(
         Event::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)),
@@ -121,7 +122,7 @@ fn resource_capture_preserves_non_utf8_path_bytes_without_conversion() {
     assert!(!truncated);
     assert!(
         super::super::interaction_details::resource_label(
-            &crate::mode::Catalog::default(),
+            &crate::test_fixtures::CATALOG,
             original_len,
             &bytes,
             truncated,

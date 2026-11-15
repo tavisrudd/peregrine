@@ -35,7 +35,7 @@ fn named_endpoints_select_xref_results_without_editing_the_query() {
         origin: PathBuf::from("/repo/caller.rs"),
         resolved: true,
         request: Request::Symbols {
-            catalog: Default::default(),
+            catalog: crate::test_fixtures::catalog(),
             mode: &RUST_MODE,
             search: Search::Definitions,
             origin_line: 1,
@@ -74,7 +74,7 @@ fn named_endpoints_select_xref_results_without_editing_the_query() {
     };
     let query = picker.query.clone();
     let cursor = picker.cursor;
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.set_modes(&RUST_MODE, &[Mode::Minibuffer, Mode::Xref], &[]);
     let mut press_endpoint = |code, command| {
         assert_eq!(
@@ -120,7 +120,7 @@ fn test_picker(query: &str) -> XrefPicker {
         origin: PathBuf::from("/repo/a.rs"),
         resolved: true,
         request: Request::Symbols {
-            catalog: Default::default(),
+            catalog: crate::test_fixtures::catalog(),
             mode: &RUST_MODE,
             search: Search::Definitions,
             origin_line: 1,

@@ -3,7 +3,7 @@ use crate::mode::ORG_MODE;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 fn many_choices() -> Keymap {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     for letter in 'a'..='z' {
         if letter == 'a' {
             continue;

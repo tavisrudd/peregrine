@@ -3,7 +3,7 @@ use super::{CommandPalette, Overlay};
 #[test]
 fn overlay_take_keeps_a_different_overlay_open() {
     let mut overlay = Overlay::CommandPalette(CommandPalette::new(
-        &crate::tui::keymap::Keymap::document_defaults(),
+        &crate::tui::keymap::Keymap::document_defaults(crate::test_fixtures::catalog()),
         &crate::mode::ORG_MODE,
     ));
     assert!(overlay.is_menu());

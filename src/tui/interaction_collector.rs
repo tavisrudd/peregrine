@@ -702,7 +702,7 @@ impl Aggregate {
     ) -> Result<String, String> {
         let mut out = Vec::with_capacity(DUMP_INITIAL_BYTES);
         let cancelled = super::interaction_dump::RequestCancellation::default();
-        let catalog = crate::mode::Catalog::default();
+        let catalog = crate::test_fixtures::CATALOG.clone();
         let check = DumpCheck {
             permit,
             cancelled: &cancelled,

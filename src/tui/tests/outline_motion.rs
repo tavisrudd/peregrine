@@ -151,7 +151,7 @@ fn named_endpoints_select_document_tree_search_results() {
     }
     app.wait_tree_labels();
     assert_eq!(app.tree_search().unwrap().matches.len(), 4);
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.set_modes(
         &crate::mode::ORG_MODE,
         &[Mode::Minibuffer, Mode::TreeSearch],
@@ -268,7 +268,7 @@ fn document_edges_and_page_keys_share_the_window_rules() {
 #[test]
 fn named_half_page_commands_match_document_page_keys() {
     let event_for = |key, command| {
-        let mut keymap = Keymap::document_defaults();
+        let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
         keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
         assert_eq!(keymap.feed(key), Resolution::Command(command));
         command

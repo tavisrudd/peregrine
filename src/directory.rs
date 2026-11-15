@@ -545,7 +545,13 @@ impl Facts {
         selected: Option<&Path>,
         permit: &WorkerPermit,
     ) -> Result<Summary, String> {
-        self.summary_in(query, budget, selected, &Default::default(), permit)
+        self.summary_in(
+            query,
+            budget,
+            selected,
+            &crate::test_fixtures::CATALOG,
+            permit,
+        )
     }
 
     /// Icons and excerpt syntax select through the session `catalog`.

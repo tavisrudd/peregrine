@@ -270,7 +270,11 @@ fn parse_pick_invocation(arguments: &[OsString]) -> Result<Option<PickCli>, clap
 }
 
 impl PickCli {
-    fn launch(&self, invocation_directory: &Path) -> io::Result<tui::entry_view::EntryLaunch> {
+    fn launch(
+        &self,
+        invocation_directory: &Path,
+        catalog: &mode::Catalog,
+    ) -> io::Result<tui::entry_view::EntryLaunch> {
         let root = match &self.directory {
             None => tui::entry_view::EntryRootStart::Project,
             Some(directory) => {
@@ -293,7 +297,7 @@ impl PickCli {
             }
         };
         Ok(tui::entry_view::EntryLaunch {
-            mode: mode::Catalog::default().launcher(),
+            mode: catalog.launcher(),
             invocation_directory: invocation_directory.to_owned(),
             root,
             pick_startup: None,
@@ -303,9 +307,10 @@ impl PickCli {
     fn choose(
         self,
         invocation_cwd: PathBuf,
+        catalog: &std::sync::Arc<mode::Catalog>,
         build: crate::BuildIdentity,
     ) -> io::Result<crate::pick::Outcome> {
-        let launch = self.launch(&invocation_cwd)?;
+        let launch = self.launch(&invocation_cwd, catalog)?;
         let types = if self.types.is_empty() {
             if matches!(self.format, PickFormat::Paths0) {
                 crate::pick::Types::PATHS
@@ -363,12 +368,17 @@ impl PickCli {
             self.fps,
             self.escape_time,
             self.zoxide,
+            catalog.clone(),
             build,
         )
     }
 
-    fn run(self, build: crate::BuildIdentity) -> io::Result<i32> {
-        match self.choose(crate::paths::require_working_directory()?, build)? {
+    fn run(
+        self,
+        catalog: &std::sync::Arc<mode::Catalog>,
+        build: crate::BuildIdentity,
+    ) -> io::Result<i32> {
+        match self.choose(crate::paths::require_working_directory()?, catalog, build)? {
             crate::pick::Outcome::Accepted(accepted) => {
                 // run_pick has completed terminal cleanup and encoding preflight.
                 let mut stdout = io::stdout().lock();
@@ -685,17 +695,20 @@ fn read_stdin_buffer(catalog: &mode::Catalog, options: &StdinOptions) -> Result<
 /// The document type of standard input when `--mime` is absent.
 const DEFAULT_MIME: &str = "text/x-org";
 
-pub(crate) fn run(build: crate::BuildIdentity) {
-    run_arguments(env::args_os().collect(), build);
+pub(crate) fn run(build: crate::BuildIdentity, catalog: mode::Catalog) {
+    run_arguments(env::args_os().collect(), build, catalog);
 }
 
-fn run_arguments(arguments: Vec<std::ffi::OsString>, build: crate::BuildIdentity) {
+fn run_arguments(
+    arguments: Vec<std::ffi::OsString>,
+    build: crate::BuildIdentity,
+    catalog: mode::Catalog,
+) {
     tui::capture_startup_environment();
     install_worker_panic_hook();
-    // The application's catalog of its ordered mode packages. The CLI
-    // startup catalog: the session's own catalog does not exist yet, so
-    // runtimes prepared here keep this one (recorded limit, C1207).
-    let catalog = std::sync::Arc::new(mode::Catalog::default());
+    // The application's catalog of its ordered mode packages, as the binary
+    // passed it. Runtimes prepared here and the session share this snapshot.
+    let catalog = std::sync::Arc::new(catalog);
     if arguments
         .get(1)
         .is_some_and(|argument| argument == "tmux-pick")
@@ -707,7 +720,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>, build: crate::BuildIdentity
         let status = crate::tmux_pick::run(args, |request| {
             let arguments = request.arguments();
             let args = PickCli::try_parse_from(arguments).map_err(|error| error.to_string())?;
-            args.choose(request.cwd, build)
+            args.choose(request.cwd, &catalog, build)
                 .map_err(|error| error.to_string())
         })
         .unwrap_or_else(|error| {
@@ -739,7 +752,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>, build: crate::BuildIdentity
     if let Some(pick) =
         parse_pick_invocation(&arguments).unwrap_or_else(|error| exit_parse_error(error))
     {
-        let status = pick.run(build).unwrap_or_else(|error| {
+        let status = pick.run(&catalog, build).unwrap_or_else(|error| {
             diagnostic!("pere: {error}");
             2
         });
@@ -782,7 +795,13 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>, build: crate::BuildIdentity
                         io::Error::other("--frontend-fd needs an initial resource URI")
                     })?;
                 tui::faces::load_user_faces();
-                tui::run_frontend(uri.to_owned(), args.fps, args.escape_time, build)
+                tui::run_frontend(
+                    uri.to_owned(),
+                    args.fps,
+                    args.escape_time,
+                    catalog.clone(),
+                    build,
+                )
             });
             if let Err(error) = result {
                 diagnostic!("pere: {error}");
@@ -846,6 +865,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>, build: crate::BuildIdentity
             },
             args.fps,
             args.escape_time,
+            catalog.clone(),
             build,
         ) {
             diagnostic!("pere: {error}");
@@ -888,6 +908,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>, build: crate::BuildIdentity
                 },
                 args.fps,
                 args.escape_time,
+                catalog.clone(),
                 build,
             ) {
                 diagnostic!("pere: {error}");

@@ -19,9 +19,9 @@ mod packages;
 pub(crate) mod runtime;
 mod yaml;
 
-pub(crate) use package::ModePackage;
+pub use package::ModePackage;
 use package::Role;
-pub(crate) use packages::PACKAGES;
+pub use packages::{BASE, DIRECTORY, LANG, ORG, VIEWER};
 
 use crate::command_name::{Name, NameDisplay};
 use crate::commit_outline::CommitOutline;
@@ -1474,7 +1474,9 @@ impl<'a> SessionData<'a> {
             log,
             interaction_statistics: None,
             statistics_generation: None,
-            keymap: KEYMAP.get_or_init(crate::tui::keymap::Keymap::document_defaults),
+            keymap: KEYMAP.get_or_init(|| {
+                crate::tui::keymap::Keymap::document_defaults(crate::test_fixtures::catalog())
+            }),
             hosted_help: None,
             hosted_pick_invocation: false,
             mode: &FUNDAMENTAL_MODE,
@@ -2650,51 +2652,53 @@ fn glob_literal(text: &str) -> String {
     glob
 }
 
-/// [`Catalog::file_globs`] over the built-in rules, for tests.
+/// [`Catalog::file_globs`] over the test fixture catalog.
 #[cfg(test)]
 pub(crate) fn file_globs(mode: &'static MajorMode) -> Vec<String> {
-    Catalog::BUILTIN.file_globs(mode)
+    crate::test_fixtures::CATALOG.file_globs(mode)
 }
 
-/// The built-in catalog's modes, in package order, for tests.
+/// The test fixture catalog's modes, in package order.
 #[cfg(test)]
 pub(crate) fn builtin_modes() -> Vec<&'static MajorMode> {
-    Catalog::BUILTIN.modes().collect()
+    crate::test_fixtures::CATALOG.modes().collect()
 }
 
-/// [`Catalog::org_source_globs`] over the built-in rules, for tests.
+/// [`Catalog::org_source_globs`] over the test fixture catalog.
 #[cfg(test)]
 pub(crate) fn org_source_globs() -> Vec<String> {
-    Catalog::BUILTIN.org_source_globs()
+    crate::test_fixtures::CATALOG.org_source_globs()
 }
 
 /// Listing presentation follows the same mode loader and icon descriptors;
 /// the returned icon's `face` is the listing face.
-/// Reads only the built-in catalog, for tests.
+/// Reads only the test fixture catalog.
 #[cfg(test)]
 pub(crate) fn builtin_listing_icon(path: &Path, directory: bool) -> Icon {
-    Catalog::BUILTIN.listing_icon(path, directory)
+    crate::test_fixtures::CATALOG.listing_icon(path, directory)
 }
 
 /// The major mode a buffer visiting `path` starts in.
-/// Reads only the built-in catalog, for tests.
+/// Reads only the test fixture catalog.
 #[cfg(test)]
 pub(crate) fn builtin_mode_for(path: &Path) -> &'static MajorMode {
-    Catalog::BUILTIN.mode_for(path)
+    crate::test_fixtures::CATALOG.mode_for(path)
 }
 
 /// Content declarations and signatures are interpreted only by the loader.
-/// Reads only the built-in catalog, for tests.
+/// Reads only the test fixture catalog.
 #[cfg(test)]
 pub(crate) fn builtin_mode_for_content(path: &Path, content: &[u8]) -> &'static MajorMode {
-    Catalog::BUILTIN.mode_for_content(path, content)
+    crate::test_fixtures::CATALOG.mode_for_content(path, content)
 }
 
 /// Immutable after registration; the mode owner supplies every loader query.
 /// It holds the application's ordered package list and the modes and rules
-/// extensions register at run time.
+/// extensions register at run time. The `pere` binary builds the
+/// application's catalog from its package list and passes it to
+/// `peregrine::run`, which hands it down; the library builds none of its own.
 #[derive(Clone)]
-pub(crate) struct Catalog {
+pub struct Catalog {
     packages: &'static [&'static ModePackage],
     roles: Claimed,
     modes: Vec<&'static MajorMode>,
@@ -2711,24 +2715,19 @@ struct Claimed {
     inspection: &'static MajorMode,
 }
 
-impl Default for Catalog {
-    /// The application's packages ([`PACKAGES`]) and no extension modes:
-    /// [`Catalog::BUILTIN`], evaluated when the crate is built.
-    fn default() -> Self {
-        Self::BUILTIN
-    }
-}
-
 impl Catalog {
-    /// The application's catalog: its packages and no extension modes. A
-    /// constant, so a package list that leaves a role unclaimed fails the
-    /// build rather than the first launch (see also the assertion beside
-    /// [`PACKAGES`]). Sessions copy it and add their extension modes.
-    pub(crate) const BUILTIN: Self = Self::new(PACKAGES);
+    /// Whether some package of `packages` claims each role the catalog's
+    /// callers ask for. The `pere` binary asserts it over its package list in
+    /// a constant, so a list that drops a claim fails the build, not the first
+    /// launch.
+    pub const fn claims_every_role(packages: &[&ModePackage]) -> bool {
+        Role::unclaimed(packages).is_none()
+    }
 
     /// A catalog of `packages`, in load order, with no extension modes.
-    /// Every role must be claimed by one of them.
-    pub(crate) const fn new(packages: &'static [&'static ModePackage]) -> Self {
+    /// Every role must be claimed by one of them. Sessions copy it and add
+    /// their extension modes.
+    pub const fn new(packages: &'static [&'static ModePackage]) -> Self {
         Self {
             packages,
             roles: Claimed {
@@ -3155,16 +3154,16 @@ impl std::fmt::Display for UnknownMime {
 
 impl std::error::Error for UnknownMime {}
 
-/// [`Catalog::mode_for_type`] over the built-in packages, for tests.
+/// [`Catalog::mode_for_type`] over the test fixture catalog.
 #[cfg(test)]
 pub(crate) fn mode_for_type(name: &str) -> Result<&'static MajorMode, UnknownMime> {
-    Catalog::BUILTIN.mode_for_type(name)
+    crate::test_fixtures::CATALOG.mode_for_type(name)
 }
 
-/// [`Catalog::stdin_path`] over the built-in rules, for tests.
+/// [`Catalog::stdin_path`] over the test fixture catalog.
 #[cfg(test)]
 pub(crate) fn stdin_path(directory: &Path, mode: &'static MajorMode) -> PathBuf {
-    Catalog::BUILTIN.stdin_path(directory, mode)
+    crate::test_fixtures::CATALOG.stdin_path(directory, mode)
 }
 
 /// The one list of extensions a file listing hides, matched
@@ -3223,13 +3222,13 @@ fn sniffed_binary(path: &Path) -> bool {
 }
 
 /// Resource metadata is interpreted by the mode loader, never by a view.
-/// Reads only the built-in catalog, for tests.
+/// Reads only the test fixture catalog.
 #[cfg(test)]
 pub(crate) fn builtin_mode_for_resource(
     path: &std::path::Path,
     resource: &crate::resource::ResourceData,
 ) -> std::io::Result<&'static MajorMode> {
-    Catalog::BUILTIN.mode_for_resource(path, resource)
+    crate::test_fixtures::CATALOG.mode_for_resource(path, resource)
 }
 
 #[cfg(test)]

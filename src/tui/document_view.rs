@@ -249,7 +249,13 @@ impl App {
         width: usize,
         height: usize,
     ) -> Self {
-        Self::from_document_in(source, path, width, height, &Default::default())
+        Self::from_document_in(
+            source,
+            path,
+            width,
+            height,
+            &crate::test_fixtures::catalog(),
+        )
     }
     /// `catalog` is the session catalog the new runtime keeps.
     pub(super) fn from_document_in(
@@ -330,7 +336,7 @@ impl App {
             crate::resource::ResourceData::from_file(source.as_bytes().to_vec(), None, path),
             path,
             crate::document::Escapes::Dropped,
-            &Default::default(),
+            &crate::test_fixtures::catalog(),
         )
         .expect("static document preparation");
         Self::from_prepared(&prepared, path, width, height).with_test_session()
@@ -418,7 +424,7 @@ impl App {
                 crate::document::Projection::plain(source.into()),
             )
             .expect("valid test projection"),
-            major_mode.create_runtime(path, &Default::default()),
+            major_mode.create_runtime(path, &crate::test_fixtures::catalog()),
             path,
             width,
             height,

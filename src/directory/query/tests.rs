@@ -118,7 +118,7 @@ fn entry_provider_narrows_only_proved_file_queries() {
                         12,
                         width,
                         selected.as_deref(),
-                        Some(&crate::mode::Catalog::BUILTIN),
+                        Some(&crate::test_fixtures::CATALOG),
                         &permit,
                     )
                     .unwrap();
@@ -127,7 +127,7 @@ fn entry_provider_narrows_only_proved_file_queries() {
                         12,
                         width,
                         selected.as_deref(),
-                        Some(&crate::mode::Catalog::BUILTIN),
+                        Some(&crate::test_fixtures::CATALOG),
                         &permit,
                     )
                     .unwrap();
@@ -256,7 +256,7 @@ fn selected_late_entry_only_visits_surviving_children() {
                 20,
                 54,
                 Some(&selected),
-                &Default::default(),
+                &crate::test_fixtures::CATALOG,
                 &permit,
             )
             .unwrap();

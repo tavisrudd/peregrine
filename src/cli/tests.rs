@@ -14,6 +14,7 @@ fn non_tui_commands_never_start_listener_detect_wait_or_change_affinity() {
         super::run_arguments(
             arguments.into_iter().map(Into::into).collect(),
             crate::BuildIdentity::DEV,
+            crate::test_fixtures::CATALOG.clone(),
         );
         return;
     }
@@ -498,7 +499,9 @@ fn pick_directory_resolution_retains_raw_lookup_spelling() {
     let args = pick_invocation(&["pere", "pick", "alias/.."])
         .unwrap()
         .unwrap();
-    let launch = args.launch(fixture.path()).unwrap();
+    let launch = args
+        .launch(fixture.path(), &crate::test_fixtures::CATALOG)
+        .unwrap();
     let super::tui::entry_view::EntryRootStart::Explicit(root) = launch.root else {
         panic!("explicit root expected")
     };
@@ -514,14 +517,14 @@ fn pick_directory_resolution_retains_raw_lookup_spelling() {
         pick_invocation(&["pere", "pick", "file.txt"])
             .unwrap()
             .unwrap()
-            .launch(fixture.path())
+            .launch(fixture.path(), &crate::test_fixtures::CATALOG)
             .is_err()
     );
     assert!(
         pick_invocation(&["pere", "pick", "-"])
             .unwrap()
             .unwrap()
-            .launch(fixture.path())
+            .launch(fixture.path(), &crate::test_fixtures::CATALOG)
             .is_err()
     );
     let raw_name = std::ffi::OsString::from_vec(b"raw-\xff".to_vec());
@@ -689,7 +692,7 @@ fn file_free_peek_uses_git_root_and_existing_id_resolution() {
         let resolved = resolve_input_path(
             &args.files[0],
             Some(&target),
-            &crate::mode::Catalog::default(),
+            &crate::test_fixtures::CATALOG,
         )
         .unwrap();
         assert_eq!(resolved.path, fixture.path().join("notes/entry.org"));
@@ -700,7 +703,7 @@ fn file_free_peek_uses_git_root_and_existing_id_resolution() {
         resolve_input_path(
             fixture.path(),
             Some(&absent),
-            &crate::mode::Catalog::default()
+            &crate::test_fixtures::CATALOG
         )
         .unwrap_err()
         .kind(),

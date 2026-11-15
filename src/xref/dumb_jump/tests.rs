@@ -6,7 +6,7 @@ use std::{path::PathBuf, sync::Arc};
 /// A Rust query for `name` from line 1 of `origin`, with no text at point.
 fn rust_query(root: &Path, origin: &Path, name: &str) -> XrefQuery {
     XrefQuery {
-        catalog: Default::default(),
+        catalog: crate::test_fixtures::catalog(),
         identifier: name.to_owned(),
         origin: origin.to_owned(),
         origin_line: 1,
@@ -179,7 +179,7 @@ fn language_families_confirm_project_declarations_and_exact_columns() {
         let definition = directory.join(format!("definition.{extension}"));
         std::fs::write(&definition, text).unwrap();
         let query = XrefQuery {
-            catalog: Default::default(),
+            catalog: crate::test_fixtures::catalog(),
             mode,
             ..rust_query(&directory, &definition, name)
         };
@@ -198,7 +198,7 @@ fn language_families_confirm_project_declarations_and_exact_columns() {
     std::fs::write(&origin, "needle();\n").unwrap();
     std::fs::write(&target, "export function needle() {}\n").unwrap();
     let query = XrefQuery {
-        catalog: Default::default(),
+        catalog: crate::test_fixtures::catalog(),
         mode: &JS_MODULE_MODE,
         ..rust_query(&directory, &origin, "needle")
     };
@@ -211,7 +211,7 @@ fn language_families_confirm_project_declarations_and_exact_columns() {
     std::fs::write(&origin, "caller = needle 1\n").unwrap();
     std::fs::write(&target, "needle :: Int -> Int\n").unwrap();
     let query = XrefQuery {
-        catalog: Default::default(),
+        catalog: crate::test_fixtures::catalog(),
         mode: mode_for(&origin),
         ..rust_query(&directory, &origin, "needle")
     };
@@ -244,7 +244,7 @@ fn language_families_confirm_project_declarations_and_exact_columns() {
     .unwrap();
     for (name, line, column) in [("MkPair", 1, 18), ("combine", 2, 7)] {
         let query = XrefQuery {
-            catalog: Default::default(),
+            catalog: crate::test_fixtures::catalog(),
             mode: mode_for(&origin),
             ..rust_query(&directory, &origin, name)
         };
@@ -260,7 +260,7 @@ fn language_families_confirm_project_declarations_and_exact_columns() {
     std::fs::write(&origin, "jsx_needle();\n").unwrap();
     std::fs::write(&target, "export const jsx_needle = () => <b/>;\n").unwrap();
     let query = XrefQuery {
-        catalog: Default::default(),
+        catalog: crate::test_fixtures::catalog(),
         mode: &TYPESCRIPT_MODE,
         ..rust_query(&directory, &origin, "jsx_needle")
     };
@@ -335,7 +335,7 @@ impl Project {
         let text = std::fs::read_to_string(&origin).unwrap();
         let point = text.find(at).unwrap() + at.find(name).unwrap();
         XrefQuery {
-            catalog: Default::default(),
+            catalog: crate::test_fixtures::catalog(),
             identifier: name.to_owned(),
             origin_line: text[..point].matches('\n').count() + 1,
             origin,
@@ -509,7 +509,7 @@ fn lexical_references_list_whole_symbols() {
     )
     .unwrap();
     let query = XrefQuery {
-        catalog: Default::default(),
+        catalog: crate::test_fixtures::catalog(),
         origin_line: 3,
         ..rust_query(&root, &origin, "make_item")
     };
@@ -541,7 +541,7 @@ fn lexical_references_list_whole_symbols() {
     .unwrap();
     std::fs::write(root.join("decl.hs-boot"), "needle' :: Int -> Int\n").unwrap();
     let query = XrefQuery {
-        catalog: Default::default(),
+        catalog: crate::test_fixtures::catalog(),
         mode: crate::mode::mode_for(&origin),
         ..rust_query(&root, &origin, "needle'")
     };
@@ -711,7 +711,7 @@ fn dumb_jump_cost() {
             })
             .unwrap_or(0);
         let query = XrefQuery {
-            catalog: Default::default(),
+            catalog: crate::test_fixtures::catalog(),
             identifier: name.to_owned(),
             origin: origin.clone(),
             origin_line: text[..point].matches('\n').count() + 1,
@@ -785,7 +785,7 @@ fn candidates_and_hits_take_their_mode_from_the_session_catalog() {
     // A registered non-Rust mode replacing `.rs` keeps its files out of a
     // Rust query, although the built-in `*.rs` glob still lists them.
     std::fs::write(project.0.join("other.rs"), "pub fn make_item() {}\n").unwrap();
-    query.catalog = Default::default();
+    query.catalog = crate::test_fixtures::catalog();
     assert_eq!(
         project.answer(&query),
         ("found", vec![("other.rs".to_owned(), 1)])

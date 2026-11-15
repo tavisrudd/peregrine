@@ -2,9 +2,12 @@ use super::*;
 use crate::mode::mode_for;
 
 fn help_for(path: &str) -> String {
-    help_source(&Keymap::document_defaults(), mode_for(Path::new(path)))
-        .text
-        .into_owned()
+    help_source(
+        &Keymap::document_defaults(crate::test_fixtures::catalog()),
+        mode_for(Path::new(path)),
+    )
+    .text
+    .into_owned()
 }
 
 #[test]
@@ -36,7 +39,11 @@ fn directory_help_groups_entry_commands_without_org_bindings() {
         Command::EntryContentView,
     ] {
         assert!(help.contains(&command.identity().render(NameDisplay::Qualified)));
-        assert!(Listing::new(&Keymap::document_defaults()).order(command) < usize::MAX);
+        assert!(
+            Listing::new(&Keymap::document_defaults(crate::test_fixtures::catalog()))
+                .order(command)
+                < usize::MAX
+        );
     }
     assert!(!help.contains("* core/org-mode"));
 }
@@ -47,7 +54,10 @@ fn doc_strings_show_as_typed() {
     let path = Path::new(crate::mode::HELP_PATH);
     let document = crate::document::OutlineDocument::from_projection(
         mode_for(path),
-        help_source(&Keymap::document_defaults(), mode_for(Path::new("a.org"))),
+        help_source(
+            &Keymap::document_defaults(crate::test_fixtures::catalog()),
+            mode_for(Path::new("a.org")),
+        ),
     )
     .unwrap();
     let app = super::super::App::from_document(&document, path, 300, 40);
@@ -61,7 +71,7 @@ fn doc_strings_show_as_typed() {
 
 #[test]
 fn back_and_completion_help_comes_from_bindings() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.bind_kbd_in(
         Scope::Minor(Mode::Isearch),
         "M-c",
@@ -84,7 +94,7 @@ fn back_and_completion_help_comes_from_bindings() {
 /// its doc string, so `*help*` cannot drift from the bindings.
 #[test]
 fn help_lists_every_binding_with_its_doc() {
-    let keymap = Keymap::document_defaults();
+    let keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
     for path in ["a.org", "a.md", "src/main.rs", crate::mode::LOG_PATH] {
         let mode = mode_for(Path::new(path));
         let text = help_source(&keymap, mode);
@@ -139,7 +149,7 @@ fn help_rows_show_command_names() {
 
 #[test]
 fn every_command_has_a_doc_sentence() {
-    for listed in Listing::new(&Keymap::document_defaults()).0 {
+    for listed in Listing::new(&Keymap::document_defaults(crate::test_fixtures::catalog())).0 {
         for command in listed {
             let doc = command.doc();
             assert!(doc.ends_with('.'), "{command:?}: {doc}");
@@ -151,7 +161,7 @@ fn every_command_has_a_doc_sentence() {
 /// accident.
 #[test]
 fn every_bound_command_has_an_area() {
-    let keymap = Keymap::document_defaults();
+    let keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
     let listing = Listing::new(&keymap);
     let mut scopes = vec![Scope::Override, Scope::Global];
     scopes.extend(
@@ -306,7 +316,7 @@ fn readme_is_found_beside_the_executable_before_the_checkout() {
 }
 #[test]
 fn help_lists_bound_and_unbound_collector_commands() {
-    let map = Keymap::document_defaults();
+    let map = Keymap::document_defaults(crate::test_fixtures::catalog());
     let text = help_source(&map, &crate::mode::DIRECTORY_MODE)
         .text
         .into_owned();
@@ -343,7 +353,7 @@ fn help_reads_fallback_rebinding_and_removal_from_the_map() {
 
 #[test]
 fn help_exposes_printable_fallback_without_fabricating_a_key() {
-    let map = Keymap::document_defaults();
+    let map = Keymap::document_defaults(crate::test_fixtures::catalog());
     let source = help_source(&map, &crate::mode::ORG_MODE);
     let row = source
         .text
@@ -407,7 +417,10 @@ fn unbound_rows(path: &str) -> Vec<String> {
     let help = Path::new(crate::mode::HELP_PATH);
     let document = crate::document::OutlineDocument::from_projection(
         mode_for(help),
-        help_source(&Keymap::document_defaults(), mode_for(Path::new(path))),
+        help_source(
+            &Keymap::document_defaults(crate::test_fixtures::catalog()),
+            mode_for(Path::new(path)),
+        ),
     )
     .unwrap();
     let app = super::super::App::from_document(&document, help, 400, 40);
@@ -575,7 +588,7 @@ fn registered_help_groups_share_rows_bindings_and_section_links() {
 
 #[test]
 fn help_keeps_shadowing_and_deduplicates_keys_across_maps() {
-    let mut keymap = Keymap::document_defaults();
+    let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
     keymap
         .bind_kbd_in(Scope::Global, "C-c z", Command::Help)
         .unwrap();
@@ -620,7 +633,7 @@ fn worker_help_preserves_plain_and_hosted_frozen_inputs() {
             })
         }
     }
-    let keymap = Keymap::document_defaults();
+    let keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
     let log = crate::tui::message_log::MessageLog::default();
     let defaults = std::sync::Arc::new(crate::resource::NavigationContext {
         directory: "/captured/startup".into(),

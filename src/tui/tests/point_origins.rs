@@ -175,7 +175,7 @@ fn c307_character_motion_and_projection_use_validated_unicode_point() {
         .buffer;
     let layout = nav.app.frame_layout();
     assert!(nav.app.projected_cursor(layout, Some(id)).is_some());
-    let mut keys = crate::tui::Keymap::document_defaults();
+    let mut keys = crate::tui::Keymap::document_defaults(crate::test_fixtures::catalog());
     let command = match keys.feed(KeyEvent::new(KeyCode::Char('f'), KeyModifiers::CONTROL)) {
         crate::tui::keymap::Resolution::Command(command) => command,
         _ => panic!("character key is not named"),
@@ -414,7 +414,7 @@ fn explicit_origin_gaps_keep_buffer_history_but_reject_physical_resolution() {
         &crate::mode::ORG_MODE,
         &content,
         path,
-        &crate::mode::ORG_MODE.create_runtime(path, &Default::default()),
+        &crate::mode::ORG_MODE.create_runtime(path, &crate::test_fixtures::catalog()),
     )
     .unwrap();
     let mut app = App::from_document(&document, path, 100, 30);

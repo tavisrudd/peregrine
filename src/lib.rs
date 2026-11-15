@@ -1,6 +1,6 @@
 //! Read-only terminal preview and interactive explorer for Org documents.
 //! The application library; the `pere` binary (`src/main.rs`) calls [`run`]
-//! with its build identity.
+//! with its build identity and the catalog of its mode packages.
 // The unit-test harness is a binary built from this library, in which the
 // public entry point [`run`] has no caller: only the `pere` binary calls it.
 // The lint can only be expected at crate level.
@@ -28,7 +28,7 @@ mod input_safety;
 mod key_column;
 mod latex;
 mod loading;
-mod mode;
+pub mod mode;
 mod navigation_target;
 #[cfg(test)]
 mod org_corpus;
@@ -163,9 +163,10 @@ impl Default for BuildIdentity {
 }
 
 /// The viewer's entry point: records the launch time, then dispatches the
-/// command line, carrying `identity` to the commands that report it.
-pub fn run(identity: BuildIdentity) {
+/// command line, carrying `identity` to the commands that report it and
+/// `catalog`, the application's mode packages, to every reader of the modes.
+pub fn run(identity: BuildIdentity, catalog: mode::Catalog) {
     let _ = tui::LAUNCHED.set(std::time::Instant::now());
     wake::deliver_own_signals();
-    cli::run(identity);
+    cli::run(identity, catalog);
 }

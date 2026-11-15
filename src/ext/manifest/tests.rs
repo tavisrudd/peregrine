@@ -17,10 +17,16 @@ fn metadata_has_explicit_root_pin_capabilities_and_no_grants() {
         "[[capabilities]]\nkind='outline'\nmode='core/org-mode'\n\
          [[capabilities]]\nkind='command'\nname='ext/nested/hello'\ndoc='Hello.'",
     );
-    let parsed = Manifest::parse(&valid).unwrap();
+    let parsed = Manifest::parse(&valid, &crate::test_fixtures::CATALOG).unwrap();
     assert_eq!(parsed.namespace(), "ext");
     assert_eq!(parsed.capabilities().len(), 2);
-    assert!(Manifest::parse(&valid.replace("guest.wasm", "./guest.wasm")).is_ok());
+    assert!(
+        Manifest::parse(
+            &valid.replace("guest.wasm", "./guest.wasm"),
+            &crate::test_fixtures::CATALOG
+        )
+        .is_ok()
+    );
     for invalid in [
         valid.replace("namespace='ext'\n", ""),
         valid.replace("namespace='ext'", "namespace='core'"),
@@ -37,7 +43,10 @@ fn metadata_has_explicit_root_pin_capabilities_and_no_grants() {
         valid.replace("namespace='ext'", "unknown=true\nnamespace='ext'"),
         valid.replace(&content_hash(&[]), &"X".repeat(64)),
     ] {
-        assert!(Manifest::parse(&invalid).is_err(), "accepted {invalid}");
+        assert!(
+            Manifest::parse(&invalid, &crate::test_fixtures::CATALOG).is_err(),
+            "accepted {invalid}"
+        );
     }
 }
 
@@ -51,9 +60,12 @@ fn pin_mismatch_and_missing_manifest_are_directory_attributed() {
     ]);
     let changed = files.path().join("changed");
     let absent = files.path().join("absent");
-    let results = on_trigger(vec![changed.clone(), absent.clone()])
-        .wait_result()
-        .unwrap();
+    let results = on_trigger(
+        vec![changed.clone(), absent.clone()],
+        crate::test_fixtures::catalog(),
+    )
+    .wait_result()
+    .unwrap();
     let first = results[0].as_ref().err().unwrap();
     assert!(first.contains("SHA-256 mismatch"), "{first}");
     assert!(first.contains(changed.to_str().unwrap()));
@@ -68,7 +80,7 @@ fn pin_mismatch_and_missing_manifest_are_directory_attributed() {
 
 #[test]
 fn historical_describe_cannot_register_undeclared_derived_modes() {
-    let manifest = Manifest::parse(&declaration(&[], "")).unwrap();
+    let manifest = Manifest::parse(&declaration(&[], ""), &crate::test_fixtures::CATALOG).unwrap();
     let description = Description {
         namespace: "ext".into(),
         commands: Vec::new(),
@@ -106,7 +118,7 @@ requires=['window-input','outline']
 standalone-pick=false
 ",
     );
-    let manifest = Manifest::parse(&text).unwrap();
+    let manifest = Manifest::parse(&text, &crate::test_fixtures::CATALOG).unwrap();
     assert_eq!(manifest.modes()[0].rules.len(), 3);
     std::assert_matches!(
         manifest.modes()[0].rules[1].pattern(),
@@ -138,7 +150,10 @@ standalone-pick=false
         text.replace("'window-input'", "'unknown-requirement'"),
         text.replace("standalone-pick=false", "unknown=false"),
     ] {
-        assert!(Manifest::parse(&invalid).is_err(), "{invalid}");
+        assert!(
+            Manifest::parse(&invalid, &crate::test_fixtures::CATALOG).is_err(),
+            "{invalid}"
+        );
     }
     let mut description = Description {
         namespace: "ext".into(),
@@ -168,12 +183,15 @@ fn install_fixture(wasm: Vec<u8>, metadata: String, expected: Option<&'static st
         ("manifest.toml", metadata.as_bytes()),
         ("guest.wasm", &wasm),
     ]);
-    let verified = on_trigger(vec![files.path().to_owned()])
-        .wait_result()
-        .unwrap()
-        .pop()
-        .unwrap()
-        .unwrap();
+    let verified = on_trigger(
+        vec![files.path().to_owned()],
+        crate::test_fixtures::catalog(),
+    )
+    .wait_result()
+    .unwrap()
+    .pop()
+    .unwrap()
+    .unwrap();
     let (host, _reports) = Host::new(Pool::DEFAULT);
     on_worker(move |permit| {
         let artifact = InProcess::default().compile(&wasm, SETTINGS)?;

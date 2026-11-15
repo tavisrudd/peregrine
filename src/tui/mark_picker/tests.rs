@@ -197,8 +197,9 @@ fn file_mark_preview_retains_the_loaded_resource_snapshot() {
         let envelope = super::super::load_resource_envelope(&link, None, 120)
             .map_err(|error| error.to_string())?;
         let captured = std::sync::Arc::clone(&envelope.resource);
-        let prepared = super::prepare_file_mark_envelope(envelope, &Default::default())
-            .map_err(|error| error.to_string())?;
+        let prepared =
+            super::prepare_file_mark_envelope(envelope, &crate::test_fixtures::catalog())
+                .map_err(|error| error.to_string())?;
         Ok((prepared, captured))
     })
     .wait_result()
@@ -877,7 +878,7 @@ fn location_formatter_keeps_full_boundary_and_single_file_revision() {
     let boundary =
         crate::tui::visible_width(&label.location) + 2 + crate::tui::visible_width(&label.line);
     let full = super::mark_picker_row_label(
-        &crate::mode::Catalog::BUILTIN,
+        &crate::test_fixtures::CATALOG,
         &saved,
         &label,
         boundary,
@@ -887,7 +888,7 @@ fn location_formatter_keeps_full_boundary_and_single_file_revision() {
     );
     assert_eq!(full.0, label.location);
     let compact = super::mark_picker_row_label(
-        &crate::mode::Catalog::BUILTIN,
+        &crate::test_fixtures::CATALOG,
         &saved,
         &label,
         boundary - 1,
@@ -901,7 +902,7 @@ fn location_formatter_keeps_full_boundary_and_single_file_revision() {
         (label.line.clone(), label.context.clone())
     );
     let single = super::mark_picker_row_label(
-        &crate::mode::Catalog::BUILTIN,
+        &crate::test_fixtures::CATALOG,
         &saved,
         &label,
         0,
@@ -939,7 +940,7 @@ fn single_file_mark_lines_align_to_the_cached_number_width() {
         .map(|number| {
             saved.mark.source_line = number;
             super::mark_picker_row_label(
-                &crate::mode::Catalog::BUILTIN,
+                &crate::test_fixtures::CATALOG,
                 &saved,
                 &label,
                 0,
@@ -953,7 +954,7 @@ fn single_file_mark_lines_align_to_the_cached_number_width() {
     assert_eq!(labels, ["  1", " 39", "940"]);
     saved.revision = Some("old".into());
     let revision = super::mark_picker_row_label(
-        &crate::mode::Catalog::BUILTIN,
+        &crate::test_fixtures::CATALOG,
         &saved,
         &label,
         0,
@@ -978,7 +979,7 @@ fn single_file_row_label_has_a_three_allocation_ceiling() {
     let ((), allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..ROWS {
             std::hint::black_box(super::mark_picker_row_label(
-                &crate::mode::Catalog::BUILTIN,
+                &crate::test_fixtures::CATALOG,
                 &saved,
                 &label,
                 80,
@@ -1124,7 +1125,7 @@ fn named_endpoints_select_mark_results_and_noop_keeps_pending_accept() {
         _ => panic!("unbound enter accepted a mark"),
     };
 
-    let mut keymap = Keymap::document_defaults();
+    let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
     keymap.set_modes(
         &crate::mode::ORG_MODE,
         &[Mode::Minibuffer, Mode::MarkSearch],
@@ -1161,19 +1162,19 @@ fn the_global_ring_does_not_list_generated_buffers() {
     for generated in [crate::mode::LOG_PATH, crate::mode::HELP_PATH] {
         let saved = mark_in(generated);
         assert!(
-            !MarkPicker::in_ring(&crate::mode::Catalog::BUILTIN, None, &saved),
+            !MarkPicker::in_ring(&crate::test_fixtures::CATALOG, None, &saved),
             "r lists {generated}"
         );
         // `g m` in that buffer still lists its own marks.
         let key = (saved.path.clone(), None);
         assert!(MarkPicker::in_ring(
-            &crate::mode::Catalog::BUILTIN,
+            &crate::test_fixtures::CATALOG,
             Some(&key),
             &saved
         ));
     }
     assert!(MarkPicker::in_ring(
-        &crate::mode::Catalog::BUILTIN,
+        &crate::test_fixtures::CATALOG,
         None,
         &mark_in("notes/a.org")
     ));

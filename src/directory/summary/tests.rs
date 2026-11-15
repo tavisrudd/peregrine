@@ -39,7 +39,7 @@ fn sparse_projection_matches_dense_oracle() {
                         budget,
                         columns,
                         &sparse,
-                        &Default::default(),
+                        &crate::test_fixtures::CATALOG,
                         &permit,
                     )
                     .unwrap();
@@ -49,7 +49,7 @@ fn sparse_projection_matches_dense_oracle() {
                         budget,
                         columns,
                         &dense,
-                        &Default::default(),
+                        &crate::test_fixtures::CATALOG,
                         &permit,
                     )
                     .unwrap();

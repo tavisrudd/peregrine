@@ -44,7 +44,7 @@ fn directory_provider_profile_harness() {
         let (provider, preparation) = sample(|| {
             prepare_entry_provider(
                 source,
-                crate::mode::Catalog::default().launcher(),
+                crate::test_fixtures::CATALOG.launcher(),
                 &worker_root,
                 EntryPolicy::default(),
                 EntryProviderOptions {
@@ -162,7 +162,7 @@ fn directory_provider_profile_harness() {
         let (preview, phase) = sample(|| {
             prepare_entry_provider(
                 source,
-                crate::mode::Catalog::default().launcher(),
+                crate::test_fixtures::CATALOG.launcher(),
                 &directory,
                 EntryPolicy::default(),
                 EntryProviderOptions {

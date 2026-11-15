@@ -402,7 +402,7 @@ fn mark_picker_context_shows_link_labels() {
         &crate::mode::ORG_MODE,
     );
     let (_, _, context) = crate::tui::mark_picker::mark_picker_row_label(
-        &crate::mode::Catalog::BUILTIN,
+        &crate::test_fixtures::CATALOG,
         &saved,
         &label,
         80,

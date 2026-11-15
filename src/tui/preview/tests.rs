@@ -1102,7 +1102,7 @@ fn suspended_preview_revokes_and_restores_mode_provider_lifecycle() {
     preview.select(selected.clone(), 80, 20);
     settle(&mut preview);
     let runtime = crate::mode::runtime::test_provider::MODE
-        .create_runtime(&selected.key.0, &Default::default());
+        .create_runtime(&selected.key.0, &crate::test_fixtures::catalog());
     let fixture = crate::mode::runtime::test_provider::fixture(&selected.key.0);
     let Placement::Auxiliary {
         shown: Some(shown), ..
@@ -2908,7 +2908,7 @@ impl GeneratedFixture {
         let mut fixture = Self {
             mode,
             log: Default::default(),
-            keymap: crate::tui::keymap::Keymap::document_defaults(),
+            keymap: crate::tui::keymap::Keymap::document_defaults(crate::test_fixtures::catalog()),
             statistics: None,
             revision: Default::default(),
         };

@@ -115,7 +115,7 @@ fn render(trace: Vec<Record>, recent: &[RecentEvent]) -> String {
         &trace.into(),
         recent,
         Retention::default(),
-        &crate::mode::Catalog::default(),
+        &crate::test_fixtures::CATALOG,
         &WorkerPermit::for_test(),
     )
     .unwrap();
@@ -125,7 +125,7 @@ fn render(trace: Vec<Record>, recent: &[RecentEvent]) -> String {
 fn render_event(trace: Vec<Record>, recent: RecentEvent) -> String {
     let trace = trace.into();
     let permit = WorkerPermit::for_test();
-    let catalog = crate::mode::Catalog::default();
+    let catalog = crate::test_fixtures::CATALOG.clone();
     let index = TraceIndex::new(&trace, &catalog, &permit).unwrap();
     let details = event_details(recent, &index, &permit).unwrap();
     write_document("", [details], 8192, Spacing::Blank).to_string()
@@ -635,7 +635,7 @@ fn report_caps_events_links_and_tasks_and_names_retention_loss() {
             unmatched_starts_evicted: 3,
             unmatched_ends_evicted: 4,
         },
-        &crate::mode::Catalog::default(),
+        &crate::test_fixtures::CATALOG,
         &WorkerPermit::for_test(),
     )
     .unwrap();
@@ -704,7 +704,7 @@ fn slow_event_ranking_uses_explainable_horizon_and_summarizes_missing_history() 
             records_evicted: 99,
             ..Default::default()
         },
-        &crate::mode::Catalog::default(),
+        &crate::test_fixtures::CATALOG,
         &WorkerPermit::for_test(),
     )
     .unwrap();
@@ -1399,7 +1399,7 @@ fn summary_appearance_preserves_long_unicode_text_without_phone_clipping_or_back
 
 #[test]
 fn resource_labels_use_the_buffer_name_a_mode_gives_its_path() {
-    let builtin = crate::mode::Catalog::default();
+    let builtin = crate::test_fixtures::CATALOG.clone();
     let label_in = |catalog: &crate::mode::Catalog, path: &str, truncated: bool| {
         let mut bytes = [0; 64];
         bytes[..path.len()].copy_from_slice(path.as_bytes());

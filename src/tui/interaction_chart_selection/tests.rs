@@ -18,7 +18,7 @@ fn linked_membership_uses_exact_events_and_narrows_from_group_to_contributor() {
     let mut builder = Builder::new(Arc::new(FrozenDetails {
         trace: VecDeque::new(),
         samples,
-        catalog: Default::default(),
+        catalog: crate::test_fixtures::catalog(),
     }));
     let bin = builder
         .styled_group(
@@ -85,7 +85,7 @@ fn singleton_details_have_no_self_link_but_multiple_contributors_keep_their_back
                 presentation: None,
             })
             .collect(),
-        catalog: Default::default(),
+        catalog: crate::test_fixtures::catalog(),
     });
     let mut builder = Builder::new(frozen);
     let singleton = builder.group("One".into(), [0]).unwrap();
@@ -150,7 +150,7 @@ fn frozen_membership_is_exact_slowest_first_even_without_trace_records() {
     let frozen = Arc::new(FrozenDetails {
         trace: VecDeque::new(),
         samples,
-        catalog: Default::default(),
+        catalog: crate::test_fixtures::catalog(),
     });
     let mut builder = Builder::new(frozen);
     let id = builder.group("Exact bin".into(), [2, 0, 1]).unwrap();
@@ -253,7 +253,7 @@ fn contributor_labels_join_mode_and_key_by_exact_event_without_changing_actions(
                 presentation: None,
             })
             .collect(),
-        catalog: Default::default(),
+        catalog: crate::test_fixtures::catalog(),
     });
     let mut builder = Builder::new(frozen);
     let group = builder.group("Both".into(), [0, 1]).unwrap();
@@ -309,7 +309,7 @@ fn mouse_contributors_show_gesture_and_accepted_region_without_cross_event_fallb
                 presentation: None,
             })
             .collect(),
-        catalog: Default::default(),
+        catalog: crate::test_fixtures::catalog(),
     });
     let mut builder = Builder::new(frozen);
     let group = builder.group("Mouse group".into(), [0, 1]).unwrap();

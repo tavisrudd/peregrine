@@ -85,9 +85,18 @@ impl super::Keymap {
     }
 }
 
+/// The registry of the test fixture catalog, for tests that need a session.
+#[cfg(test)]
 impl Default for Registry {
     fn default() -> Self {
-        let modes = Arc::new(crate::mode::Catalog::default());
+        Self::new(crate::test_fixtures::catalog())
+    }
+}
+
+impl Registry {
+    /// The built-in commands and the commands and keys of the modes of
+    /// `modes`, the application's catalog.
+    pub(in crate::tui) fn new(modes: Arc<crate::mode::Catalog>) -> Self {
         let commands: Vec<_> = builtin_commands()
             .chain(Command::KEYED.iter().copied())
             .chain(modes.mode_commands().map(Command::SetMajorMode))

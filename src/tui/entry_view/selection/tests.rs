@@ -53,7 +53,7 @@ impl EntrySnapshot for Snapshot {
             budget,
             54,
             selected,
-            Some(&crate::mode::Catalog::BUILTIN),
+            Some(&crate::test_fixtures::CATALOG),
             permit,
         )
     }
@@ -91,7 +91,7 @@ impl EntryQuery for Query {
             budget,
             columns,
             selected,
-            Some(&crate::mode::Catalog::BUILTIN),
+            Some(&crate::test_fixtures::CATALOG),
             permit,
         )?;
         projection.rows.truncate(budget);
@@ -242,7 +242,7 @@ fn indicator_preparation_allocations_follow_visible_rows() {
             count,
             54,
             None,
-            Some(&crate::mode::Catalog::BUILTIN),
+            Some(&crate::test_fixtures::CATALOG),
             &WorkerPermit::for_test(),
         )
         .unwrap();

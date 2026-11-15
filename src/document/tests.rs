@@ -88,7 +88,7 @@ fn unprepared_link_context_never_scans_source_during_lookup() {
             text,
             super::Literals::default(),
         ),
-        runtime: crate::mode::ORG_MODE.create_runtime(path, &Default::default()),
+        runtime: crate::mode::ORG_MODE.create_runtime(path, &crate::test_fixtures::catalog()),
     };
     assert!(prepared.document.published_structure().is_none());
     assert!(
@@ -403,7 +403,7 @@ fn printed_preparation_defers_structure_but_keeps_projection_and_diagnostics() {
         path,
         Escapes::Dropped,
         false,
-        &Default::default(),
+        &crate::test_fixtures::catalog(),
     )
     .unwrap();
     let viewed = OutlineDocument::prepare_resource_with_structure(
@@ -412,7 +412,7 @@ fn printed_preparation_defers_structure_but_keeps_projection_and_diagnostics() {
         path,
         Escapes::Dropped,
         true,
-        &Default::default(),
+        &crate::test_fixtures::catalog(),
     )
     .unwrap();
     assert!(printed.prepared.structure.get().is_none());

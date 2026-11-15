@@ -41,7 +41,7 @@ fn resolved_keyboard_sequence_preserves_prefix_and_explicit_truncation() {
 
 #[test]
 fn resolved_keyboard_sequence_does_not_invent_paste_or_pointer_keys() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.set_modes(&ORG_MODE, &[Mode::EntrySearch], &[]);
     let key = KeyEvent::new(KeyCode::Char('~'), KeyModifiers::NONE);
     map.feed(key);
@@ -179,7 +179,7 @@ fn fallback_override_and_failed_prefix_evidence_never_reuse_a_map() {
 
 #[test]
 fn warmed_resolution_evidence_and_explicit_pointer_queries_allocate_nothing() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.bind_kbd_in(
         Scope::Major(ORG_MODE.name),
         "<prepared-action> <down-mouse-1>",
@@ -225,7 +225,7 @@ fn warmed_resolution_evidence_and_explicit_pointer_queries_allocate_nothing() {
 
 #[test]
 fn explicit_companion_close_map_yields_to_search_and_keeps_hot_modes_static() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     let quit = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
     let modes =
         super::super::with_buffer_minor_modes(Default::default(), false, false, false, true);
@@ -255,7 +255,7 @@ fn explicit_companion_close_map_yields_to_search_and_keeps_hot_modes_static() {
 }
 #[test]
 fn prepared_action_uses_one_named_mode_and_pointer_command() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     for mode in [
         &crate::mode::INTERACTION_STATS_MODE,
         &crate::mode::INSPECTION_MODE,
@@ -282,7 +282,7 @@ fn prepared_action_uses_one_named_mode_and_pointer_command() {
 #[test]
 fn d_toggles_drawers_in_org_mode_only() {
     let d = KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE);
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.set_modes(&ORG_MODE, &[], &[]);
     assert_eq!(map.feed(d), Resolution::Command(Command::ToggleDrawers));
     map.set_modes(&crate::mode::MARKDOWN_MODE, &[], &[]);
@@ -302,7 +302,7 @@ fn d_toggles_drawers_in_org_mode_only() {
 
 #[test]
 fn interaction_statistics_uses_global_recenter_and_snapshot_binding() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     let refresh = KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL);
     map.set_modes(&crate::mode::INTERACTION_STATS_MODE, &[], &[]);
     assert_eq!(
@@ -369,7 +369,7 @@ fn interaction_statistics_uses_global_recenter_and_snapshot_binding() {
 /// resolve, and the mode's keys and `M-x` reach the same commands.
 #[test]
 fn memory_sampling_commands_are_named_bound_and_match_their_buttons() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.set_modes(&crate::mode::INTERACTION_STATS_MODE, &[], &[]);
     for (command, name, key) in [
         (
@@ -404,7 +404,7 @@ fn interaction_dump_is_an_explicit_global_named_command() {
         "core/interaction-stats-dump"
     );
     assert!(crate::tui::keymap::registry::builtin_commands().any(|named| named == command));
-    let map = Keymap::document_defaults();
+    let map = Keymap::document_defaults(crate::test_fixtures::catalog());
     assert!(map.where_is(Scope::Global, command).is_empty());
     for mode in [
         &ORG_MODE,
@@ -418,7 +418,7 @@ fn interaction_dump_is_an_explicit_global_named_command() {
 
 #[test]
 fn document_link_pointer_command_obeys_scope_and_binding_removal() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.set_modes(&crate::mode::ORG_MODE, &[], &[]);
     let click = MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
@@ -486,7 +486,7 @@ fn document_link_pointer_command_obeys_scope_and_binding_removal() {
 
 #[test]
 fn anchor_pointer_binding_and_named_eligibility_share_the_command() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.set_modes(&ORG_MODE, &[], &[]);
     let click = MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
@@ -537,7 +537,7 @@ fn a_press_on_the_vertical_line_runs_the_divider_drag() {
         row: 0,
         modifiers,
     };
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.set_modes(&ORG_MODE, &[Mode::Tree], &[]);
     assert_eq!(
         map.where_is(Scope::Global, Command::MouseDragVerticalLine),
@@ -589,7 +589,7 @@ fn a_press_on_the_vertical_line_runs_the_divider_drag() {
 fn windows_share_bindings_but_not_prefixes() {
     use crate::tui::window::WindowId;
     let (left, right) = (WindowId::at(0), WindowId::at(1));
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     let x = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE);
     map.set_modes(&crate::mode::ORG_MODE, &[Mode::Tree], &[]);
     assert_eq!(map.feed(x), Resolution::Prefix);
@@ -643,7 +643,7 @@ fn directory_row_presses_resolve_through_the_mode_map() {
         modifiers,
     };
     for minors in [&[][..], &[Mode::Minibuffer, Mode::EntrySearch][..]] {
-        let mut map = Keymap::document_defaults();
+        let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
         map.set_modes(&crate::mode::DIRECTORY_MODE, minors, &[]);
         assert_eq!(
             map.mouse_command(
@@ -663,7 +663,7 @@ fn directory_row_presses_resolve_through_the_mode_map() {
             );
         }
     }
-    let mut normal = Keymap::document_defaults();
+    let mut normal = Keymap::document_defaults(crate::test_fixtures::catalog());
     normal.set_modes(&ORG_MODE, &[], &[]);
     assert_eq!(
         normal.mouse_command(
@@ -680,7 +680,7 @@ fn directory_row_presses_resolve_through_the_mode_map() {
 
 #[test]
 fn preview_pointer_bindings_are_scoped_and_rebindable() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     for (kind, command) in [
         (MouseEventKind::Moved, Command::PreviewHover),
         (MouseEventKind::ScrollUp, Command::PreviewScrollUp),
@@ -732,7 +732,7 @@ fn preview_pointer_bindings_are_scoped_and_rebindable() {
 
 #[test]
 fn x_d_opens_the_named_directory_mode_command() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     assert_eq!(
         map.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE)),
         Resolution::Prefix
@@ -745,7 +745,7 @@ fn x_d_opens_the_named_directory_mode_command() {
 
 #[test]
 fn directory_search_types_global_letters_but_preserves_window_prefixes() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.set_modes(
         &crate::mode::DIRECTORY_MODE,
         &[Mode::Minibuffer, Mode::EntrySearch],
@@ -810,7 +810,7 @@ fn directory_search_types_global_letters_but_preserves_window_prefixes() {
 
 #[test]
 fn directory_search_resolves_terminal_paste_through_self_insert() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.set_modes(
         &crate::mode::DIRECTORY_MODE,
         &[Mode::Minibuffer, Mode::EntrySearch],
@@ -833,7 +833,7 @@ fn directory_search_resolves_terminal_paste_through_self_insert() {
     map.bind_kbd_in(Scope::Override, "<paste>", Command::Quit)
         .unwrap();
     assert_eq!(map.feed_paste(), Resolution::Command(Command::Quit));
-    let mut rebound = Keymap::document_defaults();
+    let mut rebound = Keymap::document_defaults(crate::test_fixtures::catalog());
     rebound.set_modes(
         &crate::mode::DIRECTORY_MODE,
         &[Mode::Minibuffer, Mode::EntrySearch],
@@ -854,7 +854,7 @@ fn directory_search_resolves_terminal_paste_through_self_insert() {
 
 #[test]
 fn find_file_and_native_isearch_resolve_terminal_paste_through_self_insert() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.set_modes(
         &crate::mode::ORG_MODE,
         &[Mode::Minibuffer, Mode::FindFile],
@@ -887,7 +887,7 @@ fn find_file_and_native_isearch_resolve_terminal_paste_through_self_insert() {
 #[test]
 fn directory_wheel_resolves_named_row_commands_and_keeps_modifiers() {
     for minors in [&[][..], &[Mode::Minibuffer, Mode::EntrySearch][..]] {
-        let mut map = Keymap::document_defaults();
+        let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
         map.set_modes(&crate::mode::DIRECTORY_MODE, minors, &[]);
         for (kind, command, label) in [
             (
@@ -924,7 +924,7 @@ fn directory_wheel_resolves_named_row_commands_and_keeps_modifiers() {
             );
         }
     }
-    let mut normal = Keymap::document_defaults();
+    let mut normal = Keymap::document_defaults(crate::test_fixtures::catalog());
     normal.set_modes(&ORG_MODE, &[], &[]);
     assert_eq!(
         normal.mouse_command(
@@ -942,7 +942,7 @@ fn directory_wheel_resolves_named_row_commands_and_keeps_modifiers() {
 
 #[test]
 fn another_windows_wheel_map_does_not_replace_active_maps_or_allocate() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.set_modes(&ORG_MODE, &[], &[]);
     assert_eq!(
         map.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL)),
@@ -982,7 +982,7 @@ fn another_windows_wheel_map_does_not_replace_active_maps_or_allocate() {
 
 #[test]
 fn directory_cancel_returns_without_a_second_search_state() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     for minor in [&[][..], &[Mode::Minibuffer, Mode::EntrySearch][..]] {
         map.set_modes(&crate::mode::DIRECTORY_MODE, minor, &[]);
         for key in [
@@ -1009,7 +1009,7 @@ fn directory_cancel_returns_without_a_second_search_state() {
 
 #[test]
 fn bindings_can_replace_defaults_and_resolve_prefixes() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     assert_eq!(
         map.feed(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE)),
         Resolution::Prefix
@@ -1031,7 +1031,7 @@ fn bindings_can_replace_defaults_and_resolve_prefixes() {
 
 #[test]
 fn direct_and_prefixed_file_commands_match() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     assert_eq!(
         map.feed(KeyEvent::new(KeyCode::Char('-'), KeyModifiers::ALT)),
         Resolution::Command(Command::Quit)
@@ -1054,7 +1054,7 @@ fn direct_and_prefixed_file_commands_match() {
 
 #[test]
 fn undefined_sequence_does_not_fire_its_second_key() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     assert_eq!(
         map.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE)),
         Resolution::Prefix
@@ -1082,7 +1082,7 @@ fn emacs_key_notation_covers_modifiers_and_named_keys() {
 
 #[test]
 fn brackets_step_buffers_and_j_k_keep_item_moves() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     for major in [&ORG_MODE, &MARKDOWN_MODE, &RUST_MODE] {
         map.set_modes(major, &[], &[]);
         for (ch, command) in [('[', Command::PreviousBuffer), (']', Command::NextBuffer)] {
@@ -1102,7 +1102,7 @@ fn brackets_step_buffers_and_j_k_keep_item_moves() {
 
 #[test]
 fn major_and_minor_maps_override_global_bindings() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.bind_kbd_in(Scope::Major(RUST_MODE.name), "q", Command::Start)
         .unwrap();
     map.bind_kbd_in(Scope::Minor(Mode::Tree), "q", Command::End)
@@ -1131,7 +1131,7 @@ fn major_and_minor_maps_override_global_bindings() {
 
 #[test]
 fn contextual_map_overrides_mode_and_text_input_hides_global_keys() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.bind_kbd_in(Scope::Context(Context::Link), "q", Command::Start)
         .unwrap();
     map.set_modes(&ORG_MODE, &[Mode::Tree], &[Context::Link]);
@@ -1148,7 +1148,7 @@ fn contextual_map_overrides_mode_and_text_input_hides_global_keys() {
 
 #[test]
 fn override_scope_wins_over_text_input_and_pending_prefixes() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.bind_kbd_in(Scope::Minor(Mode::Minibuffer), "M--", Command::Start)
         .unwrap();
     map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::Isearch], &[]);
@@ -1169,7 +1169,7 @@ fn override_scope_wins_over_text_input_and_pending_prefixes() {
 
 #[test]
 fn find_file_toggle_root_wins_over_the_global_xref_key() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     let key = KeyEvent::new(KeyCode::Char('.'), KeyModifiers::ALT);
     map.set_modes(&ORG_MODE, &[], &[]);
     assert_eq!(map.feed(key), Resolution::Command(Command::FindDefinition));
@@ -1188,7 +1188,7 @@ fn find_file_toggle_root_wins_over_the_global_xref_key() {
 #[test]
 fn directory_toggle_root_is_mode_only_named_and_shadows_global_xref() {
     let key = KeyEvent::new(KeyCode::Char('.'), KeyModifiers::ALT);
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.set_modes(
         &crate::mode::DIRECTORY_MODE,
         &[Mode::Minibuffer, Mode::EntrySearch],
@@ -1215,7 +1215,7 @@ fn directory_toggle_root_is_mode_only_named_and_shadows_global_xref() {
 
 #[test]
 fn default_file_navigation_and_modeline_use_the_named_directory_command() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     let click = MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
         column: 4,
@@ -1262,7 +1262,7 @@ fn default_file_navigation_and_modeline_use_the_named_directory_command() {
 
 #[test]
 fn every_minor_mode_has_a_kebab_case_mode_name() {
-    let map = Keymap::document_defaults();
+    let map = Keymap::document_defaults(crate::test_fixtures::catalog());
     for mode in map.minor_modes() {
         let name = mode.name();
         assert_eq!(name.namespace, Namespace::CORE);
@@ -1285,7 +1285,7 @@ fn every_minor_mode_has_a_kebab_case_mode_name() {
 fn zoxide_projects_command_is_scoped_to_its_menu() {
     let context = CommandContext::for_mode(&ORG_MODE);
     assert!(!Command::ZoxideProjects.available(&context));
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::Zoxide], &[]);
     assert_eq!(
         map.feed(KeyEvent::new(KeyCode::Char('p'), KeyModifiers::ALT)),
@@ -1302,7 +1302,7 @@ fn zoxide_projects_command_is_scoped_to_its_menu() {
 /// must bind it. Who registers it is the registry's (see its tests).
 #[test]
 fn commands_bound_only_in_one_minor_mode_are_named_after_it() {
-    let map = Keymap::document_defaults();
+    let map = Keymap::document_defaults(crate::test_fixtures::catalog());
     let mut elsewhere = Vec::new();
     let mut scopes = vec![Scope::Override, Scope::Global];
     scopes.extend(
@@ -1381,7 +1381,7 @@ fn every_bound_command_has_a_unique_name() {
             "{name} names two commands"
         );
     }
-    let map = Keymap::document_defaults();
+    let map = Keymap::document_defaults(crate::test_fixtures::catalog());
     let mut scopes = vec![Scope::Override, Scope::Global];
     scopes.extend(
         crate::mode::builtin_modes()
@@ -1499,7 +1499,7 @@ fn built_ins_are_all_in_core() {
 /// unqualified or foreign name by accident.
 #[test]
 fn every_binding_names_its_command_fully_qualified() {
-    let map = Keymap::document_defaults();
+    let map = Keymap::document_defaults(crate::test_fixtures::catalog());
     let mut scopes = vec![Scope::Override, Scope::Global];
     scopes.extend(
         crate::mode::builtin_modes()
@@ -1527,7 +1527,7 @@ fn every_binding_names_its_command_fully_qualified() {
 
 #[test]
 fn find_file_map_overrides_shared_minibuffer_bindings() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::FindFile], &[]);
     assert_eq!(
         map.feed(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL)),
@@ -1553,7 +1553,7 @@ fn find_file_map_overrides_shared_minibuffer_bindings() {
 /// their count.
 #[test]
 fn find_file_digit_keys_count_child_directory_levels() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::FindFile], &[]);
     for (key, levels) in [('o', 1), ('1', 1), ('2', 2), ('3', 3), ('4', 4)] {
         assert_eq!(
@@ -1567,7 +1567,7 @@ fn find_file_digit_keys_count_child_directory_levels() {
 
 #[test]
 fn each_search_menu_inherits_the_same_editing_map_and_forward_delete() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     for mode in [
         Mode::EntrySearch,
         Mode::Isearch,
@@ -1619,7 +1619,7 @@ fn each_search_menu_inherits_the_same_editing_map_and_forward_delete() {
 
 #[test]
 fn file_picker_can_override_shared_result_endpoints() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::FindFile], &[]);
     assert_eq!(
         map.feed(KeyEvent::new(KeyCode::Home, KeyModifiers::NONE)),
@@ -1639,7 +1639,7 @@ fn file_picker_can_override_shared_result_endpoints() {
 
 #[test]
 fn control_arrows_share_minibuffer_word_motion_and_respect_map_precedence() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     let left = KeyEvent::new(KeyCode::Left, KeyModifiers::CONTROL);
     let right = KeyEvent::new(KeyCode::Right, KeyModifiers::CONTROL);
     let plain_left = KeyEvent::new(KeyCode::Left, KeyModifiers::NONE);
@@ -1695,7 +1695,7 @@ fn control_arrows_share_minibuffer_word_motion_and_respect_map_precedence() {
 
 #[test]
 fn horizontal_source_keys_preserve_minibuffer_precedence() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     let keys = [
         (
             KeyCode::Left,
@@ -1764,7 +1764,7 @@ fn horizontal_source_keys_preserve_minibuffer_precedence() {
 
 #[test]
 fn paging_keys_keep_named_commands_without_emacs_alias_defaults() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     let aliases = [
         KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL),
         KeyEvent::new(KeyCode::Char('v'), KeyModifiers::ALT),
@@ -1795,7 +1795,7 @@ fn paging_keys_keep_named_commands_without_emacs_alias_defaults() {
 
 #[test]
 fn alt_arrows_fold_children_in_document_modes_only() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     for mode in [&ORG_MODE, &MARKDOWN_MODE, &RUST_MODE] {
         map.set_modes(mode, &[], &[]);
         // Kitty reports Alt as Meta when it is mapped that way.
@@ -1842,7 +1842,7 @@ fn resize_defaults_resolve_through_the_global_map_and_can_be_rebound() {
             "core/shrink-window-if-larger-than-buffer",
         ),
     ] {
-        let mut map = Keymap::document_defaults();
+        let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
         assert_eq!(map.where_is(Scope::Global, command), [binding]);
         assert_eq!(command.identity().render(NameDisplay::Qualified), name);
         for (major, minors) in [
@@ -1868,7 +1868,7 @@ fn resize_defaults_resolve_through_the_global_map_and_can_be_rebound() {
             Resolution::Command(Command::BalanceWindows)
         );
     }
-    let map = Keymap::document_defaults();
+    let map = Keymap::document_defaults(crate::test_fixtures::catalog());
     assert!(
         map.where_is(Scope::Global, Command::ShrinkWindow)
             .is_empty()
@@ -1901,7 +1901,7 @@ fn resize_command_availability_requires_multiple_windows_and_window_input() {
 
 #[test]
 fn modeline_drag_uses_a_rebindable_global_pointer_binding() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     let press = MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
         column: 0,
@@ -1946,7 +1946,7 @@ fn modeline_drag_uses_a_rebindable_global_pointer_binding() {
 #[test]
 fn balance_windows_is_bound_on_both_window_prefixes() {
     for binding in ["x +", "C-x +"] {
-        let mut map = Keymap::document_defaults();
+        let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
         map.set_modes(&ORG_MODE, &[], &[]);
         let keys = kbd(binding).unwrap();
         for key in &keys[..keys.len() - 1] {
@@ -1969,7 +1969,7 @@ fn balance_windows_is_bound_on_both_window_prefixes() {
 #[test]
 fn buffer_picker_aliases_share_one_command() {
     for binding in ["x b", "C-x b", "<f7> m"] {
-        let mut map = Keymap::document_defaults();
+        let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
         map.set_modes(&ORG_MODE, &[], &[]);
         let keys = kbd(binding).unwrap();
         for key in &keys[..keys.len() - 1] {
@@ -1993,7 +1993,7 @@ fn tree_mode_owns_fold_keys_without_a_contents_mode_binding() {
         ("f <right>", Command::FoldMoreLevels),
         ("f <down>", Command::FoldFewerLevels),
     ] {
-        let mut map = Keymap::document_defaults();
+        let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
         map.set_modes(&crate::mode::FUNDAMENTAL_MODE, &[Mode::Tree], &[]);
         let keys = kbd(binding).unwrap();
         for key in &keys[..keys.len() - 1] {
@@ -2006,7 +2006,7 @@ fn tree_mode_owns_fold_keys_without_a_contents_mode_binding() {
 
 #[test]
 fn tree_focus_owns_toggle_and_isearch_bindings() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     for (binding, command) in [
         ("t", Command::AcceptTree),
         ("q", Command::HideTree),
@@ -2031,7 +2031,7 @@ fn tree_focus_owns_toggle_and_isearch_bindings() {
 
 #[test]
 fn outline_tree_control_click_is_a_named_tree_command() {
-    let map = Keymap::document_defaults();
+    let map = Keymap::document_defaults(crate::test_fixtures::catalog());
     let click = MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
         column: 0,
@@ -2067,7 +2067,7 @@ fn outline_tree_control_click_is_a_named_tree_command() {
 
 #[test]
 fn shifted_t_hides_from_contents_and_input_maps_keep_it_typed() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     for minors in [&[][..], &[Mode::Tree][..]] {
         map.set_modes(&ORG_MODE, minors, &[]);
         for key in [
@@ -2110,7 +2110,7 @@ fn escape_and_c_g_close_the_log_only() {
         KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE),
         KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL),
     ] {
-        let mut map = Keymap::document_defaults();
+        let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
         map.set_modes(&LOG_MODE, &[], &[]);
         assert_eq!(map.feed(key), Resolution::Command(Command::KillBuffer));
         // The tree leaves on them, as it does in any other buffer.
@@ -2125,7 +2125,7 @@ fn escape_and_c_g_close_the_log_only() {
 fn m_ret_and_g_never_reach_the_window_handlers() {
     // Why run_core no longer has an Alt-Enter link branch and the
     // windows no longer handle a bare g: the keymap takes both first.
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     let m_ret = KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT);
     let g = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE);
     for (major, minors) in [
@@ -2143,7 +2143,7 @@ fn m_ret_and_g_never_reach_the_window_handlers() {
 
 #[test]
 fn g_m_is_the_file_mark_picker_and_r_the_global_one() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     let plain = |ch| KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE);
     for (major, minors) in [
         (&RUST_MODE, &[][..]),
@@ -2177,7 +2177,7 @@ fn frame_rate_command_is_global_and_unbound() {
         "core/set-frame-rate"
     );
     assert!(crate::tui::keymap::registry::builtin_commands().any(|candidate| candidate == command));
-    let map = Keymap::document_defaults();
+    let map = Keymap::document_defaults(crate::test_fixtures::catalog());
     assert!(map.where_is(Scope::Global, command).is_empty());
     for mode in [&ORG_MODE, &MARKDOWN_MODE, &RUST_MODE, &FUNDAMENTAL_MODE] {
         assert!(command.available(&CommandContext::for_mode(mode)));
@@ -2192,7 +2192,7 @@ fn link_preview_mode_is_bound_only_in_the_org_major_mode_map() {
         "core/org-link-preview-mode"
     );
     assert!(crate::tui::keymap::registry::builtin_commands().any(|candidate| candidate == command));
-    let map = Keymap::document_defaults();
+    let map = Keymap::document_defaults(crate::test_fixtures::catalog());
     assert!(map.where_is(Scope::Global, command).is_empty());
     assert_eq!(
         map.where_is(Scope::Major(ORG_MODE.name), command),
@@ -2216,7 +2216,7 @@ fn link_preview_mode_is_bound_only_in_the_org_major_mode_map() {
 
 #[test]
 fn org_enter_is_named_and_leaves_tree_and_fold_bindings_available() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     for mode in [&ORG_MODE, &MARKDOWN_MODE] {
         map.set_modes(mode, &[], &[]);
         assert_eq!(
@@ -2249,7 +2249,7 @@ fn org_enter_is_named_and_leaves_tree_and_fold_bindings_available() {
 
 #[test]
 fn other_window_link_is_one_named_command_in_document_and_source_modes() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     for mode in [&ORG_MODE, &MARKDOWN_MODE, &RUST_MODE] {
         map.set_modes(mode, &[], &[]);
         assert_eq!(
@@ -2267,7 +2267,7 @@ fn other_window_link_is_one_named_command_in_document_and_source_modes() {
 
 #[test]
 fn every_document_window_key_resolves_to_a_named_command() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     let press = |code, modifiers| KeyEvent::new(code, modifiers);
     let none = KeyModifiers::NONE;
     let keys = [
@@ -2320,7 +2320,7 @@ fn every_document_window_key_resolves_to_a_named_command() {
 /// trees, as commands the loop runs rather than keys a view reads.
 #[test]
 fn z_toggles_narrowing_in_every_buffer_and_tree() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     let press = |ch| KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE);
     for mode in crate::mode::builtin_modes() {
         for minors in [&[][..], &[Mode::Tree][..]] {
@@ -2359,7 +2359,7 @@ fn z_toggles_narrowing_in_every_buffer_and_tree() {
 /// its mode, and whatever Shift the terminal reports with it.
 #[test]
 fn question_mark_opens_help_from_every_buffer() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     assert_eq!(map.where_is(Scope::Global, Command::Help), ["?"]);
     for mode in crate::mode::builtin_modes() {
         assert!(
@@ -2402,7 +2402,7 @@ fn menu_control_aliases_are_bindings_that_can_be_removed() {
         Mode::ChoiceList,
         Mode::Xref,
     ] {
-        let mut map = Keymap::document_defaults();
+        let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
         map.set_modes(&ORG_MODE, &[Mode::Minibuffer, mode], &[]);
         for modifiers in [
             KeyModifiers::NONE,
@@ -2447,7 +2447,7 @@ fn menu_control_aliases_are_bindings_that_can_be_removed() {
 
 #[test]
 fn binding_labels_read_back_as_the_same_keys() {
-    let map = Keymap::document_defaults();
+    let map = Keymap::document_defaults(crate::test_fixtures::catalog());
     let mut scopes = vec![Scope::Override, Scope::Global];
     scopes.extend(
         crate::mode::builtin_modes()
@@ -2470,7 +2470,7 @@ fn binding_labels_read_back_as_the_same_keys() {
 #[test]
 fn f_is_a_prefix_for_fold_depth_in_outline_modes() {
     let feed = |map: &mut Keymap, code| map.feed(KeyEvent::new(code, KeyModifiers::NONE));
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.set_modes(&ORG_MODE, &[], &[]);
     for digit in 0..=5u8 {
         assert_eq!(
@@ -2531,7 +2531,7 @@ fn tab_is_org_cycle_and_shift_tab_org_shifttab_in_outline_modes() {
         KeyEvent::new(KeyCode::BackTab, KeyModifiers::NONE),
         KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT),
     ];
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     for mode in [&ORG_MODE, &MARKDOWN_MODE] {
         map.set_modes(mode, &[], &[]);
         assert_eq!(map.feed(tab), Resolution::Command(Command::OrgCycle));
@@ -2560,7 +2560,7 @@ fn tab_is_org_cycle_and_shift_tab_org_shifttab_in_outline_modes() {
 
 #[test]
 fn native_keys_and_search_completion_are_resolved_commands() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     let tab = KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE);
     for mode in [&ORG_MODE, &MARKDOWN_MODE] {
         map.set_modes(mode, &[], &[]);
@@ -2614,7 +2614,7 @@ fn key_labels_use_emacs_names() {
 
 #[test]
 fn which_key_lists_only_effective_continuations_and_keeps_prefix() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.bind_kbd_in(Scope::Minor(Mode::Tree), "x z", Command::Quit)
         .unwrap();
     map.set_modes(&ORG_MODE, &[Mode::Tree], &[]);
@@ -2645,7 +2645,7 @@ fn which_key_lists_only_effective_continuations_and_keeps_prefix() {
 
 #[test]
 fn which_key_controls_defer_to_pending_binding_and_override() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.set_modes(&ORG_MODE, &[], &[]);
     let x = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE);
     let next = KeyEvent::new(KeyCode::PageDown, KeyModifiers::NONE);
@@ -2667,7 +2667,7 @@ fn which_key_controls_defer_to_pending_binding_and_override() {
 }
 #[test]
 fn control_l_recenters_tree_and_keeps_local_menu_bindings() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     let key = KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL);
     for mode in [None, Some(Mode::Tree)] {
         map.set_modes(&ORG_MODE, &mode.into_iter().collect::<Vec<_>>(), &[]);
@@ -2814,7 +2814,7 @@ fn standalone_picker_admission_keeps_the_entry_owner_and_named_outcomes() {
 
 #[test]
 fn picker_map_layers_collection_over_directory_query_editing() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     let tab = KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE);
     map.set_modes(
         &crate::mode::DIRECTORY_MODE,
@@ -2877,7 +2877,7 @@ fn picker_mode_activation_uses_entry_window_capability() {
 }
 #[test]
 fn zoxide_jump_is_named_and_bound_in_each_invoking_interface() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     let key = KeyEvent::new(KeyCode::Char('z'), KeyModifiers::ALT);
     for minors in [
         &[][..],
@@ -2976,7 +2976,7 @@ fn printable_fallback_is_optional_map_data_with_ordinary_precedence() {
 
 #[test]
 fn warm_printable_fallback_and_shared_query_edits_allocate_nothing() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     let key = KeyEvent::new(KeyCode::Char('界'), KeyModifiers::NONE);
     let mut query = String::with_capacity(64);
     let mut cursor = 0;
@@ -3037,7 +3037,7 @@ fn overlay_typing_uses_shared_fallback_with_binding_and_owner_precedence() {
         Mode::Xref,
         Mode::ChoiceList,
     ] {
-        let mut map = Keymap::document_defaults();
+        let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
         map.set_modes(&ORG_MODE, &[Mode::Minibuffer, mode], &[]);
         let expected = (
             Resolution::Command(Command::InputSelfInsert),
@@ -3079,7 +3079,7 @@ fn overlay_typing_uses_shared_fallback_with_binding_and_owner_precedence() {
 
 #[test]
 fn entry_and_native_search_share_the_minibuffer_self_insert_identity() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     for mode in [
         Mode::EntrySearch,
         Mode::Zoxide,
@@ -3114,7 +3114,7 @@ fn entry_and_native_search_share_the_minibuffer_self_insert_identity() {
 
 #[test]
 fn zoxide_menu_reuses_query_and_selection_commands() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::Zoxide], &[]);
     for (key, command) in [
         (
@@ -3185,7 +3185,7 @@ fn pointer_labels_share_binding_modifiers_and_cover_all_gestures() {
 
 #[test]
 fn page_keys_mark_their_binding_as_the_page_burst() {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     let page = |code, modifiers| KeyEvent::new(code, modifiers);
     for mode in [&ORG_MODE, &RUST_MODE] {
         map.set_modes(mode, &[], &[]);

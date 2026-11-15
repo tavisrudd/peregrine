@@ -6,7 +6,8 @@ use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 
 #[test]
 fn executed_cursor_follower_keeps_its_resolved_name_and_original_observation() {
-    let mut keymap = super::super::keymap::Keymap::document_defaults();
+    let mut keymap =
+        super::super::keymap::Keymap::document_defaults(crate::test_fixtures::catalog());
     keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
     let key = KeyEvent::new(KeyCode::Down, KeyModifiers::NONE);
     let follower = InputEvent::with_stamp(

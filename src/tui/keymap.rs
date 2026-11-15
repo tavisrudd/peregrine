@@ -604,7 +604,7 @@ pub(crate) struct KeyState {
 
 /// A frame's key input: shared bindings, the focused window's key state,
 /// and the parked states of its other windows.
-#[derive(Default)]
+#[cfg_attr(test, derive(Default))]
 pub(crate) struct Keymap {
     bindings: Arc<KeyBindings>,
     bindings_generation: crate::mode::Generation,
@@ -743,8 +743,19 @@ impl KeyNode {
 }
 
 impl Keymap {
-    pub(crate) fn document_defaults() -> Self {
-        let mut map = Self::default();
+    /// The viewer's key bindings over a registry of `catalog`, the
+    /// application's catalog.
+    pub(crate) fn document_defaults(catalog: Arc<crate::mode::Catalog>) -> Self {
+        let mut map = Self {
+            bindings: Default::default(),
+            bindings_generation: Default::default(),
+            registry: Arc::new(registry::Registry::new(catalog)),
+            state: KeyState::default(),
+            parked: Vec::new(),
+            generation: 0,
+            last_resolution: None,
+            last_key_sequence: None,
+        };
         // Room for a frame's parked windows, so focus changes never allocate.
         map.parked.reserve(4);
         for mode in [
@@ -2260,7 +2271,7 @@ impl Command {
         for command in registry::builtin_commands()
             .chain(Self::KEYED.iter().copied())
             .chain(
-                crate::mode::Catalog::default()
+                crate::test_fixtures::CATALOG
                     .mode_commands()
                     .map(Self::SetMajorMode),
             )

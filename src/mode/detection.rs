@@ -6,7 +6,7 @@ const PROBE_BYTES: usize = 4096;
 
 #[cfg(test)]
 fn mode_for_content(path: &Path, content: &str) -> &'static MajorMode {
-    mode_for_bytes(&Catalog::BUILTIN, path, content.as_bytes())
+    mode_for_bytes(&crate::test_fixtures::CATALOG, path, content.as_bytes())
 }
 
 pub(super) fn mode_for_bytes(catalog: &Catalog, path: &Path, content: &[u8]) -> &'static MajorMode {

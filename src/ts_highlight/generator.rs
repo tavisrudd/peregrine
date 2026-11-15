@@ -1365,7 +1365,7 @@ fn generated_matchers_are_fresh() {
 #[test]
 fn every_tree_sitter_mode_is_generated() {
     let mut found = 0;
-    for mode in crate::mode::Catalog::default().mode_commands() {
+    for mode in crate::test_fixtures::CATALOG.mode_commands() {
         let Some(colour) = mode.highlight().tree_sitter() else {
             continue;
         };

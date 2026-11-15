@@ -778,7 +778,7 @@ impl Facts {
             budget,
             columns,
             selected,
-            &crate::mode::Catalog::default(),
+            &crate::test_fixtures::CATALOG,
             permit,
         )
     }

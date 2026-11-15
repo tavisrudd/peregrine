@@ -105,7 +105,7 @@ fn moving_the_selection_previews_each_theme_and_escape_restores() {
         "warm keeps the built-in syntax colours"
     );
 
-    let mut keymap = Keymap::document_defaults();
+    let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
     keymap.set_modes(
         &crate::mode::ORG_MODE,
         &[Mode::Minibuffer, Mode::ChoiceList],

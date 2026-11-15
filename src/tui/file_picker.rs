@@ -568,7 +568,7 @@ impl FilePicker {
             &HashSet::new(),
             origin,
             None,
-            Default::default(),
+            crate::test_fixtures::catalog(),
         )
     }
 
@@ -688,13 +688,19 @@ impl FilePicker {
             &HashSet::new(),
             origin,
             (Some(directory.to_owned()), None),
-            Default::default(),
+            crate::test_fixtures::catalog(),
         )
     }
 
     #[cfg(test)]
     pub(super) fn marked_buffers(current: &Path, marks: &[PathBuf], origin: BufferKey) -> Self {
-        Self::marked_buffers_with_navigation(current, marks, origin, None, Default::default())
+        Self::marked_buffers_with_navigation(
+            current,
+            marks,
+            origin,
+            None,
+            crate::test_fixtures::catalog(),
+        )
     }
 
     pub(super) fn marked_buffers_with_navigation(

@@ -5,7 +5,7 @@ mod packages;
 
 /// Every native file type rule, in the order the loader tries them.
 fn native_rules() -> impl Iterator<Item = &'static (Pattern<'static>, &'static MajorMode)> {
-    Catalog::BUILTIN
+    crate::test_fixtures::CATALOG
         .native_rules()
         .collect::<Vec<_>>()
         .into_iter()
@@ -437,14 +437,17 @@ fn borrowed_path_matching_preserves_ordered_rule_semantics() {
         // then the generic late rules.
         let first = |tiers: &[package::Tier]| {
             tiers.iter().find_map(|tier| {
-                PACKAGES.iter().rev().find_map(|package| {
-                    package
-                        .rules
-                        .tier(*tier)
-                        .iter()
-                        .find(|(pattern, _)| reference(pattern, path))
-                        .map(|(_, mode)| *mode)
-                })
+                crate::test_fixtures::APPLICATION_PACKAGES
+                    .iter()
+                    .rev()
+                    .find_map(|package| {
+                        package
+                            .rules
+                            .tier(*tier)
+                            .iter()
+                            .find(|(pattern, _)| reference(pattern, path))
+                            .map(|(_, mode)| *mode)
+                    })
             })
         };
         let stripped = || {
@@ -512,7 +515,10 @@ fn yaml_retains_fundamental_wrapping_and_exposes_literal_regions() {
 #[test]
 fn mime_types_give_the_mode_a_file_name_would() {
     let dir = Path::new("/work");
-    for (mime, mode) in PACKAGES.iter().flat_map(|package| package.mime_types) {
+    for (mime, mode) in crate::test_fixtures::APPLICATION_PACKAGES
+        .iter()
+        .flat_map(|package| package.mime_types)
+    {
         let path = stdin_path(dir, mode_for_type(mime).unwrap());
         assert_eq!(path.parent(), Some(dir), "{mime}");
         assert_eq!(mode_for(&path), *mode, "{mime}");
@@ -527,7 +533,7 @@ fn mime_types_give_the_mode_a_file_name_would() {
 
 #[test]
 fn short_names_come_from_the_mode_table() {
-    for (name, mode) in Catalog::BUILTIN.short_names() {
+    for (name, mode) in crate::test_fixtures::CATALOG.short_names() {
         assert!(std::ptr::eq(mode_for_type(name).unwrap(), mode), "{name}");
     }
     for (name, mode) in [
@@ -729,7 +735,11 @@ fn every_mode_is_registered_once_with_a_unique_name() {
             );
         }
     }
-    let commands = || Catalog::BUILTIN.mode_commands().collect::<Vec<_>>();
+    let commands = || {
+        crate::test_fixtures::CATALOG
+            .mode_commands()
+            .collect::<Vec<_>>()
+    };
     assert!(commands().contains(&&ORG_MODE));
     assert!(commands().contains(&&DIRECTORY_MODE));
     assert!(!commands().contains(&&LOG_MODE));
@@ -744,6 +754,100 @@ const PACKAGE_AND_CATALOG_SOURCES: &[&str] = &[
     "src/mode/package.rs",
     "src/mode/packages.rs",
 ];
+
+/// The `pere` binary's sources, outside the library: its entry point and the
+/// package list it builds the application's catalog from.
+const BINARY_SOURCES: &[&str] = &["src/main.rs", "src/application_packages.rs"];
+
+/// The one place a package list may be read outside the binary: the test
+/// fixture catalog, which includes the binary's list.
+const PACKAGE_LIST_FILE: &str = "application_packages.rs";
+
+/// Only the `pere` binary lists the packages. No production code in the
+/// library, the package and catalog files included, holds a list of packages,
+/// includes the binary's list, or builds a catalog of its own (by calling
+/// `Catalog::new`, or through a default or built-in catalog); the library
+/// receives the application's catalog from `peregrine::run`.
+#[cfg_attr(
+    pere_embed_test_corpus,
+    ignore = "source scans require the build checkout"
+)]
+#[test]
+fn only_the_binary_lists_the_packages() {
+    let sources = crate::test_fixtures::sources();
+    let (_, main) = sources
+        .iter()
+        .find(|(path, _)| *path == "src/main.rs")
+        .expect("the binary's entry point");
+    assert!(
+        main.contains(&format!("include!(\"{PACKAGE_LIST_FILE}\")")),
+        "the binary lists no packages"
+    );
+    for (path, text) in sources {
+        if BINARY_SOURCES.contains(path) || crate::test_fixtures::is_test_only_source(path) {
+            continue;
+        }
+        if let Err(violation) = check_library_catalog(path, text) {
+            panic!("{violation}");
+        }
+    }
+}
+
+/// The one way the production part of the library file at `path` builds or
+/// lists the application's packages itself, if any.
+fn check_library_catalog(path: &str, text: &str) -> Result<(), String> {
+    let production = crate::test_fixtures::production_part(text);
+    let reader = regex::Regex::new(
+        r"\bPACKAGES\b|\b(?:static|const)\s+\w+\s*:\s*&(?:'static\s+)?\[\s*&(?:'static\s+)?ModePackage\b|\bCatalog::(?:default|BUILTIN)\b|\bCatalog::new\(|\bimpl\s+Default\s+for\s+(?:crate::mode::|mode::)?Catalog\b|application_packages\.rs",
+    )
+    .unwrap();
+    for (index, line) in production.lines().enumerate() {
+        let line = line.trim();
+        if line.starts_with("//") {
+            continue;
+        }
+        // The constructor's own definition is not a call.
+        if line.starts_with("pub const fn new(") {
+            continue;
+        }
+        if reader.is_match(line) {
+            return Err(format!(
+                "lists the packages or builds a catalog: {path}:{}: {line}",
+                index + 1
+            ));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn the_binary_list_guard_catches_each_kind_of_reader() {
+    let check = |path: &str, line: &str| check_library_catalog(path, line).is_err();
+    for line in [
+        "pub(crate) static PACKAGES: &[&ModePackage] = &[&ORG, &BASE];",
+        "static LIST: &[&'static ModePackage] = &[&ORG];",
+        "let catalog = Catalog::default();",
+        "let catalog = crate::mode::Catalog::default();",
+        "pub(crate) const BUILTIN: Self = Self::new(PACKAGES);",
+        "let catalog = Catalog::BUILTIN;",
+        "impl Default for Catalog {",
+        "let catalog = mode::Catalog::new(LIST);",
+        "static LIST: &[&ModePackage] = include!(\"../application_packages.rs\");",
+    ] {
+        for path in ["src/mode.rs", "src/mode/packages.rs", "src/cli.rs"] {
+            assert!(check(path, line), "missed in {path}: {line}");
+        }
+    }
+    for line in [
+        "pub const fn new(packages: &'static [&'static ModePackage]) -> Self {",
+        "pub const fn claims_every_role(packages: &[&ModePackage]) -> bool {",
+        "let catalog = Arc::new(catalog);",
+        "// Catalog::default() is gone.",
+        "for package in self.packages.iter() {",
+    ] {
+        assert!(!check("src/mode.rs", line), "flagged: {line}");
+    }
+}
 
 /// Only the packages and the catalog know modes and file types. Outside
 /// [`PACKAGE_AND_CATALOG_SOURCES`], no production code reads a path's
@@ -776,6 +880,7 @@ fn only_packages_and_the_catalog_name_modes_or_file_types() {
         // Test-only modules have no production code, and the packages and
         // the catalog are the one place that may name modes and file types.
         if PACKAGE_AND_CATALOG_SOURCES.contains(path)
+            || BINARY_SOURCES.contains(path)
             || crate::test_fixtures::is_test_only_source(path)
         {
             continue;
@@ -862,9 +967,9 @@ const MODE_NAME_LITERALS: &[(&str, &str, &str)] = &[
 fn check_production_source(path: &str, text: &str) -> Result<(), String> {
     let production = crate::test_fixtures::production_part(text);
     // A static mode list, a package, the package list or a role, by name;
-    // or a catalog built from packages named here.
+    // or a catalog built from packages named here, or a default one.
     let package_list = regex::Regex::new(
-        r"\b(?:PACKAGES|ModePackage)\b|\bmode::(?:MODES|packages?|Role|Roles)\b|\bCatalog::new\(",
+        r"\b(?:PACKAGES|ModePackage)\b|\bmode::(?:MODES|packages?|Role|Roles)\b|\bCatalog::(?:new\(|default\b|BUILTIN\b)",
     )
     .unwrap();
     // A mode-layer constant, qualified or imported, such as an alias that
@@ -1017,6 +1122,8 @@ fn the_loader_guard_catches_each_kind_of_violation() {
         // Static mode lists, packages and the aliases that stood for a mode.
         "for mode in crate::mode::MODES {",
         "let catalog = mode::Catalog::new(crate::mode::PACKAGES);",
+        "let catalog = crate::mode::Catalog::default();",
+        "let catalog = mode::Catalog::BUILTIN;",
         "let catalog = Catalog::new(&[&LANG]);",
         "fn register(package: &ModePackage) {}",
         "let viewer = crate::mode::packages::VIEWER;",
@@ -1038,7 +1145,6 @@ fn the_loader_guard_catches_each_kind_of_violation() {
     // The catalog, the mode-layer names and terminal modes are fine.
     for line in [
         "let mode = nav.registry.modes.launcher();",
-        "let catalog = crate::mode::Catalog::default();",
         "let path = crate::mode::HELP_PATH;",
         "use crate::mode::{Catalog, MajorMode, STDIN_NAME};",
         "MODES.enter(output, &mut tty)",
@@ -1340,7 +1446,8 @@ fn stdin_names_round_trip_through_a_registered_mode() {
 fn nested_backup_suffixes_retry_only_once() {
     for name in ["x.unknown~~~~", "x.unknown.1.2.orig.~2~"] {
         let mut visits = 0;
-        let mode = Catalog::BUILTIN.mode_by_name_counted(Path::new(name), &mut || visits += 1);
+        let mode = crate::test_fixtures::CATALOG
+            .mode_by_name_counted(Path::new(name), &mut || visits += 1);
         assert_eq!(mode, &FUNDAMENTAL_MODE, "{name}");
         assert_eq!(visits, 2, "{name}");
     }

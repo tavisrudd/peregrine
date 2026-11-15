@@ -622,7 +622,7 @@ impl Statistics {
             std::sync::Arc::new(super::interaction_chart_selection::FrozenDetails {
                 trace: VecDeque::new(),
                 samples: self.recent_events(),
-                catalog: Default::default(),
+                catalog: crate::test_fixtures::catalog(),
             }),
             &crate::worker::WorkerPermit::for_test(),
             None,

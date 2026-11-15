@@ -2,7 +2,12 @@ use super::*;
 
 fn source<'a>(path: &'a Path, resource: &'a Arc<ResourceData>, target: &'a str) -> Target<'a> {
     static EMPTY: std::sync::OnceLock<Arc<crate::mode::Catalog>> = std::sync::OnceLock::new();
-    source_in(path, resource, target, EMPTY.get_or_init(Arc::default))
+    source_in(
+        path,
+        resource,
+        target,
+        EMPTY.get_or_init(crate::test_fixtures::catalog),
+    )
 }
 fn source_in<'a>(
     path: &'a Path,
@@ -253,7 +258,7 @@ fn titles_come_from_the_mode_the_session_catalog_selects() {
     let (registered, _) = crate::tui::keymap::registry::registered_catalog(
         crate::tui::keymap::registry::DerivedMode::of(&crate::mode::ORG_MODE),
     );
-    let builtin = Arc::default();
+    let builtin = crate::test_fixtures::catalog();
     for (catalog, expected) in [
         (&registered, "file:doc.derived — Registered title"),
         (&builtin, "file:doc.derived"),
@@ -279,7 +284,7 @@ fn id_link_titles_resolve_through_the_session_catalog() {
     let (registered, _) = crate::tui::keymap::registry::registered_catalog(
         crate::tui::keymap::registry::DerivedMode::of(&crate::mode::ORG_MODE),
     );
-    let builtin = Arc::default();
+    let builtin = crate::test_fixtures::catalog();
     // The shared link preparation's ID lookup and the title both use it.
     for (catalog, expected) in [
         (&registered, "id:registered-id — Found by ID"),

@@ -665,11 +665,19 @@ window owners.
   =Catalog::mode_for=, the mode loader, the only code that turns a path or content into a mode.
   Modes, file type rules and detection tables come from mode packages
   (=src/mode/package.rs=: =ModePackage=, one per mode family; =src/mode/packages.rs=:
-  the base, Org, languages, directory and viewer packages and =PACKAGES=, the ordered
-  list =Catalog::default= builds the application's catalog from). Every reader of
+  the base, Org, languages, directory and viewer packages). The =pere= binary owns the
+  ordered package list (=src/application_packages.rs=, included by =src/main.rs=),
+  asserts in a constant that its packages claim every role, builds the
+  application's catalog with =Catalog::new= and passes it to =peregrine::run=; the
+  CLI, the session's command registry and key bindings (=Registry::new=,
+  =Keymap::document_defaults=), the startup placeholders and the extension
+  manifests receive it from there. The library has no default or built-in catalog,
+  and the guard =only_the_binary_lists_the_packages= fails on library code that
+  lists packages or builds a catalog. Tests use the fixture =test_fixtures::CATALOG=,
+  which includes the binary's list file. Every reader of
   the modes goes through a catalog: the keymap, the command registry and =M-x=
   read =Catalog::modes=, =Catalog::mode_commands= and =Catalog::global_bindings=,
-  the extension manifest resolves a parent with =Catalog::mode_named=, and
+  the extension manifest resolves a parent with the session catalog's =Catalog::mode_named=, and
   =*help*= lists the commands of the packages' global keys from the session's
   catalog. The guard =only_packages_and_the_catalog_name_modes_or_file_types=
   (=src/mode/tests.rs=) fails on production code outside these files that names
@@ -705,8 +713,8 @@ window owners.
   Each mode runtime keeps the catalog it was created under in its provider
   context; replacement runtimes inherit it, and native query evaluation selects
   member and included-source modes through it. The CLI creates the initial
-  document's runtime before the session exists, so that runtime keeps the CLI
-  startup catalog rather than the keymap's.
+  document's runtime before the session exists, under the application's
+  catalog, the same snapshot the session's keymap is then built with.
   Directory listings and content excerpts receive the session catalog through
   the entry projection: row icons select from each entry's full path, so
   full-path rules match, and each excerpt is coloured by its file's selected
@@ -725,7 +733,7 @@ window owners.
   only when the catalog selects an Org-source mode for it. Following an =id:=
   link captures the session catalog before its lookup job is scheduled; the
   shared link preparation behind previews and hover titles receives the
-  requesting session's catalog; the CLI passes its startup catalog.
+  requesting session's catalog; the CLI passes the application's catalog.
   The existing buffer admission passes the snapshot to entry and link companions;
   cold window-settings transfer retains it across projection replacement, and
   attached-window construction captures it with the shared interpretation.
@@ -733,10 +741,10 @@ window owners.
   companion construction context without owning another catalog. Source return
   receipts retain it with their exclusive provider. Existing publication guards,
   worker deadlines, buffer identity and loading policy are unchanged.
-  The built-in-only selectors (=Catalog::BUILTIN=, =builtin_mode_for=,
+  The fixture-only selectors (=builtin_mode_for=,
   =builtin_mode_for_content=, =builtin_mode_for_resource=,
   =builtin_listing_icon= and the free =file_globs=, =org_source_globs= and
-  =stdin_path= shims) compile only for tests, so the compiler rejects any
+  =stdin_path= shims, all over =test_fixtures::CATALOG=) compile only for tests, so the compiler rejects any
   production selection that bypasses a session catalog. Ordinary loading, link
   companions, navigation and mark selection use their session snapshot or the
   prepared document's actual mode. Included-member local previews select their mode at

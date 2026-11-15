@@ -299,7 +299,7 @@ impl GuestCommands {
         {
             let request = self.queue.front().cloned().unwrap();
             let _owner = request.owner.enter();
-            match self.collect_installation(request.command) {
+            match self.collect_installation(request.command, &runtime.navigation.registry.modes) {
                 Ok(true) => {}
                 Ok(false) => return,
                 Err(error) => {
@@ -539,12 +539,17 @@ impl GuestCommands {
         )));
     }
 
-    fn collect_installation(&mut self, command: ViewCommand) -> Result<bool, String> {
+    fn collect_installation(
+        &mut self,
+        command: ViewCommand,
+        catalog: &Arc<crate::mode::Catalog>,
+    ) -> Result<bool, String> {
         let name = command.identity();
         let namespace = name.namespace.segments()[0];
         let Some(loading) = self.loading.take() else {
             self.loading = Some(Loading::Manifests(crate::ext::manifest::on_trigger(
                 self.directories.clone(),
+                catalog.clone(),
             )));
             return Ok(false);
         };

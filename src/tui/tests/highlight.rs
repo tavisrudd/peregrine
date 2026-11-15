@@ -119,7 +119,7 @@ fn every_document_buffer_draws_one_current_line() {
     log.push("Opened a.org".to_owned());
     log.push("Opened b.org".to_owned());
     let help = crate::tui::help::help_source(
-        &crate::tui::keymap::Keymap::document_defaults(),
+        &crate::tui::keymap::Keymap::document_defaults(crate::test_fixtures::catalog()),
         crate::mode::mode_for(Path::new("a.org")),
     );
     let buffers = [

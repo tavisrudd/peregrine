@@ -2719,14 +2719,7 @@ fn an_org_id_lookup_runs_in_a_job_and_reports_a_missing_id() {
     let job = OpenJob::spawn(
         "id:org:nowhere".to_owned(),
         "Org ID lookup",
-        move |permit| {
-            lookup_id(
-                permit,
-                &root,
-                "org:nowhere",
-                &crate::mode::Catalog::default(),
-            )
-        },
+        move |permit| lookup_id(permit, &root, "org:nowhere", &crate::test_fixtures::CATALOG),
     );
     let mut nav = navigation_at(&files.a);
     let opened = wait_for_opened(&job);
@@ -4668,7 +4661,7 @@ fn returns_keep_the_revision_of_a_historical_file() {
         resource,
         &files.a,
         crate::document::Escapes::Dropped,
-        &Default::default(),
+        &crate::test_fixtures::catalog(),
     )
     .unwrap();
     let document = DocumentBuffer::new(
@@ -5896,7 +5889,7 @@ fn generated_refresh_retains_launch_directory_and_ordinary_buffer_defaults() {
         nav.known_absent(),
         nav.key(),
         nav.filesystem_navigation_context().as_deref(),
-        Default::default(),
+        crate::test_fixtures::catalog(),
     );
     assert_eq!(picker.root(), defaults.directory);
     let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
@@ -6608,7 +6601,7 @@ fn provider_history_returns_to_resource_authority_instead_of_physical_origin() {
         resource.clone(),
         &address,
         crate::document::Escapes::Dropped,
-        &Default::default(),
+        &crate::test_fixtures::catalog(),
     )
     .unwrap();
     let app = App::from_prepared(&prepared, &address, WIDTH, HEIGHT);
@@ -6759,7 +6752,7 @@ fn generated_help_submission_profile() {
     let files = Files::new("generated-help-submit-profile");
     let mut nav = navigation_at(&files.a);
     let log = MessageLog::default();
-    let keymap = crate::tui::keymap::Keymap::document_defaults();
+    let keymap = crate::tui::keymap::Keymap::document_defaults(crate::test_fixtures::catalog());
     let session = SessionData {
         keymap: &keymap,
         mode: &crate::mode::ORG_MODE,

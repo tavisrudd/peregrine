@@ -1,5 +1,5 @@
 #+title: File information and external tools
-#+routes: src/headless.rs src/main.rs src/lib.rs src/cli.rs src/file_link.rs src/fix_org_links.rs tests/fix_org_links.rs src/pick.rs src/pick/* src/tmux_pick.rs src/tmux_pick/* src/tui/external.rs src/tui/external/* src/tui/file_info.rs src/tui/file_info/* tests/query_output.rs src/producer.rs shell/* scripts/test_pick_shell.py scripts/test_tmux_pick.py
+#+routes: src/headless.rs src/main.rs src/application_packages.rs src/lib.rs src/cli.rs src/file_link.rs src/fix_org_links.rs tests/fix_org_links.rs src/pick.rs src/pick/* src/tmux_pick.rs src/tmux_pick/* src/tui/external.rs src/tui/external/* src/tui/file_info.rs src/tui/file_info/* tests/query_output.rs src/producer.rs shell/* scripts/test_pick_shell.py scripts/test_tmux_pick.py
 
 This document covers the command line, =x i= file information, and the handoffs to other
 programs (the editor, suspend and the URL opener). Read it before any change to =x i=,
@@ -68,12 +68,18 @@ represent expanded blocks from several documents.
   on one bounded WorkerJob.
 - =src/lib.rs=: the application library root: module list, process allocator,
   =BuildIdentity= and =run=, which records the launch time and calls =cli::run=
-  with the identity. No global holds it: =run_arguments= passes the value to
+  with the identity and the application's mode catalog. No global holds either:
+  =run_arguments= passes the identity to
   the version text of the viewer's Clap command and to each viewer entry point,
   whose startup hands it to the disk log (=Telemetry::start=,
-  =DiskLog::start=). Startup structures built field by field, as unit tests
-  do, default to the dev identity.
-- =src/main.rs=: the thin =pere= binary. It reads the build identity at compile
+  =DiskLog::start=), and passes the catalog to the same entry points, whose
+  =Startup= builds the session's keymap and command registry from it. Unit tests
+  use the dev identity and the fixture catalog. The =mode= module is public only so
+  the binary can name the packages, =ModePackage= and =Catalog=.
+- =src/main.rs=: the thin =pere= binary. It owns the ordered mode package list
+  (=src/application_packages.rs=, an expression it includes), asserts in a constant
+  that the list claims every catalog role, so a dropped claim fails the build, and
+  passes the catalog it builds to =run=. It reads the build identity at compile
   time (=PERE_BUILD_REV=, =PERE_BUILD_DIRTY=, =PERE_BUILD_PROFILE=) and passes it
   to =run= through =BuildIdentity::from_build=, which selects the dev identity
   for a =debug= profile whatever the environment held. =build.rs= supplies the revision from Git for release-based

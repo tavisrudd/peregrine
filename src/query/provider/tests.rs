@@ -73,7 +73,7 @@ fn query_provider_prepares_tables_lists_empty_results_and_errors() {
 fn query_members_select_their_mode_through_the_session_catalog() {
     use crate::tui::keymap::registry::{DerivedMode, registered_catalog};
     let (registered, _) = registered_catalog(DerivedMode::of(&crate::mode::ORG_MODE));
-    let builtin: Arc<crate::mode::Catalog> = Arc::default();
+    let builtin: Arc<crate::mode::Catalog> = crate::test_fixtures::catalog();
     let fixture = Fixture::new();
     let nested = "#+BEGIN: pere-query :scope \".\" :entries files :query \"(contains GROUPS $CARD_ID)\"\n#+END:\n";
     fixture.write(
@@ -190,7 +190,7 @@ fn query_provider_rejects_nonidentity_host_projection_before_slicing() {
         evaluate(
             permit,
             &crate::mode::ORG_MODE,
-            &Default::default(),
+            &crate::test_fixtures::CATALOG,
             projection,
             host,
         )
@@ -305,7 +305,7 @@ fn query_provider_rejects_late_cache_admission_and_invalidates_removed_queries()
         let (_, index) = evaluate(
             permit,
             &crate::mode::ORG_MODE,
-            &Default::default(),
+            &crate::test_fixtures::CATALOG,
             Projection::plain(Cow::Borrowed(source)),
             host.clone(),
         )?;
@@ -572,7 +572,7 @@ fn query_refresh_parks_unpolled_cache_and_preserves_contended_suspend_intent() {
         resource.clone(),
         &path,
         Escapes::Dropped,
-        &Default::default(),
+        &crate::test_fixtures::catalog(),
     )
     .unwrap();
     prepared.runtime.suspend();
@@ -665,10 +665,10 @@ fn query_refresh_independent_runtime_adopts_host_and_disables_literal_only_input
         resource.clone(),
         &path,
         Escapes::Dropped,
-        &Default::default(),
+        &crate::test_fixtures::catalog(),
     )
     .unwrap();
-    let indirect = crate::mode::ORG_MODE.create_runtime(&path, &Default::default());
+    let indirect = crate::mode::ORG_MODE.create_runtime(&path, &crate::test_fixtures::catalog());
     indirect.initialize(prepared.document.resource());
     assert!(!indirect.same(&prepared.runtime));
     fixture.write("member.org", &member("C22", "C14", "Indirect member"));
@@ -700,7 +700,8 @@ fn query_refresh_independent_runtime_adopts_host_and_disables_literal_only_input
     );
     let path = fixture.write("literal.org", &literal);
     let resource = ResourceData::from_file(literal.as_bytes().to_vec(), None, &path);
-    let literal_runtime = crate::mode::ORG_MODE.create_runtime(&path, &Default::default());
+    let literal_runtime =
+        crate::mode::ORG_MODE.create_runtime(&path, &crate::test_fixtures::catalog());
     literal_runtime.initialize(&resource);
     let update = loop {
         if let Some(update) = literal_runtime.poll() {
@@ -734,7 +735,8 @@ fn query_refresh_initial_dependency_error_has_a_retained_host_retry() {
     let text = host("table");
     let path = fixture.write("host.org", &text);
     let resource = ResourceData::from_file(text.as_bytes().to_vec(), None, &path);
-    let mode_runtime = crate::mode::ORG_MODE.create_runtime(&path, &Default::default());
+    let mode_runtime =
+        crate::mode::ORG_MODE.create_runtime(&path, &crate::test_fixtures::catalog());
     mode_runtime.initialize(&resource);
     let failure = loop {
         if let Some(update) = mode_runtime.poll() {
@@ -938,7 +940,7 @@ fn failed_backend_host_fetch_preserves_installed_query_authority_and_ready_effec
         cwd: fixture.0.clone(),
         repository: None,
     }));
-    let runtime = crate::mode::ORG_MODE.create_runtime(&path, &Default::default());
+    let runtime = crate::mode::ORG_MODE.create_runtime(&path, &crate::test_fixtures::catalog());
     let initial = OutlineDocument::from_runtime(
         &crate::mode::ORG_MODE,
         resource.clone(),

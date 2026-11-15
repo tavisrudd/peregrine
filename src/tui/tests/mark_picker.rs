@@ -129,7 +129,7 @@ fn mark_picker_omits_shared_filename_and_shortens_mixed_filenames() {
         &crate::mode::ORG_MODE,
     );
     let (location, line, context) = crate::tui::mark_picker::mark_picker_row_label(
-        &crate::mode::Catalog::BUILTIN,
+        &crate::test_fixtures::CATALOG,
         &saved,
         &label,
         28,
@@ -141,7 +141,7 @@ fn mark_picker_omits_shared_filename_and_shortens_mixed_filenames() {
     assert_eq!(line, "* Target");
     assert!(context.is_empty());
     let (location, line, _) = crate::tui::mark_picker::mark_picker_row_label(
-        &crate::mode::Catalog::BUILTIN,
+        &crate::test_fixtures::CATALOG,
         &saved,
         &label,
         28,

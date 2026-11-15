@@ -317,7 +317,7 @@ fn staged_discovery_admits_sorted_root_children_before_descendants() {
             "",
             20,
             None,
-            Some(&crate::mode::Catalog::default()),
+            Some(&crate::test_fixtures::CATALOG),
             &WorkerPermit::for_test(),
         )
         .unwrap();
@@ -355,7 +355,7 @@ fn staged_discovery_admits_sorted_root_children_before_descendants() {
             "",
             100,
             None,
-            Some(&crate::mode::Catalog::default()),
+            Some(&crate::test_fixtures::CATALOG),
             &WorkerPermit::for_test(),
         )
         .unwrap();
@@ -365,7 +365,7 @@ fn staged_discovery_admits_sorted_root_children_before_descendants() {
             "",
             100,
             None,
-            Some(&crate::mode::Catalog::default()),
+            Some(&crate::test_fixtures::CATALOG),
             &WorkerPermit::for_test(),
         )
         .unwrap();
@@ -385,7 +385,7 @@ fn staged_discovery_admits_sorted_root_children_before_descendants() {
             "",
             20,
             None,
-            Some(&crate::mode::Catalog::default()),
+            Some(&crate::test_fixtures::CATALOG),
             &WorkerPermit::for_test(),
         )
         .unwrap();
@@ -536,10 +536,17 @@ fn folded_directories_carry_an_inline_marker_instead_of_an_omission_row() {
         )
         .unwrap();
     let wide = query
-        .project_reusing(&facts, 8, 100, None, &Default::default(), &permit)
+        .project_reusing(
+            &facts,
+            8,
+            100,
+            None,
+            &crate::test_fixtures::CATALOG,
+            &permit,
+        )
         .unwrap();
     let narrow = query
-        .project_reusing(&facts, 8, 54, None, &Default::default(), &permit)
+        .project_reusing(&facts, 8, 54, None, &crate::test_fixtures::CATALOG, &permit)
         .unwrap();
     assert_eq!(query.layout_calls(), 1);
     for (columns, reused) in [(100, wide), (54, narrow)] {
@@ -852,10 +859,17 @@ fn compacted_chain_elision_keeps_the_tail_and_remaps_surviving_matches() {
     let wide = project(100);
     let layouts_before = query.layout_calls();
     let reused_wide = query
-        .project_reusing(&facts, 1, 100, None, &Default::default(), &permit)
+        .project_reusing(
+            &facts,
+            1,
+            100,
+            None,
+            &crate::test_fixtures::CATALOG,
+            &permit,
+        )
         .unwrap();
     let reused_narrow = query
-        .project_reusing(&facts, 1, 54, None, &Default::default(), &permit)
+        .project_reusing(&facts, 1, 54, None, &crate::test_fixtures::CATALOG, &permit)
         .unwrap();
     assert_eq!(query.layout_calls(), layouts_before + 1);
     let assert_same = |a: &Summary, b: &Summary| {
@@ -887,7 +901,7 @@ fn compacted_chain_elision_keeps_the_tail_and_remaps_surviving_matches() {
     assert_same(&project(54), &reused_narrow);
     let layouts_before = query.layout_calls();
     let taller = query
-        .project_reusing(&facts, 2, 54, None, &Default::default(), &permit)
+        .project_reusing(&facts, 2, 54, None, &crate::test_fixtures::CATALOG, &permit)
         .unwrap();
     assert_eq!(query.layout_calls(), layouts_before + 1);
     assert_same(
@@ -897,7 +911,14 @@ fn compacted_chain_elision_keeps_the_tail_and_remaps_surviving_matches() {
     let target = tree.0.join(path);
     let layouts_before = query.layout_calls();
     let selected = query
-        .project_reusing(&facts, 2, 54, Some(&target), &Default::default(), &permit)
+        .project_reusing(
+            &facts,
+            2,
+            54,
+            Some(&target),
+            &crate::test_fixtures::CATALOG,
+            &permit,
+        )
         .unwrap();
     assert_eq!(query.layout_calls(), layouts_before + 1);
     assert_same(
@@ -1041,12 +1062,19 @@ fn compacted_chain_elision_keeps_the_tail_and_remaps_surviving_matches() {
     let layouts_before = query.layout_calls();
     assert_cancelled(move |permit| {
         worker_query
-            .project_reusing(&worker_facts, 3, 54, None, &Default::default(), permit)
+            .project_reusing(
+                &worker_facts,
+                3,
+                54,
+                None,
+                &crate::test_fixtures::CATALOG,
+                permit,
+            )
             .is_err()
     });
     assert_eq!(query.layout_calls(), layouts_before);
     let fresh = query
-        .project_reusing(&facts, 3, 54, None, &Default::default(), &permit)
+        .project_reusing(&facts, 3, 54, None, &crate::test_fixtures::CATALOG, &permit)
         .unwrap();
     assert_eq!(query.layout_calls(), layouts_before + 1);
     assert_same(
@@ -1751,13 +1779,7 @@ fn preview_source_respects_hidden_policy_and_marks_the_depth_boundary() {
         .load_preview(&tree.0, EntryPolicy::default(), 30, &permit)
         .unwrap();
     let visible = snapshot
-        .prepare(
-            "",
-            30,
-            None,
-            Some(&crate::mode::Catalog::default()),
-            &permit,
-        )
+        .prepare("", 30, None, Some(&crate::test_fixtures::CATALOG), &permit)
         .unwrap();
     assert!(!visible.rows.iter().any(|row| row.text.contains("too-deep")));
     assert!(
@@ -1789,13 +1811,7 @@ fn preview_source_respects_hidden_policy_and_marks_the_depth_boundary() {
         .unwrap();
     assert!(
         snapshot
-            .prepare(
-                "",
-                30,
-                None,
-                Some(&crate::mode::Catalog::default()),
-                &permit
-            )
+            .prepare("", 30, None, Some(&crate::test_fixtures::CATALOG), &permit)
             .unwrap()
             .rows
             .iter()
@@ -2493,7 +2509,7 @@ fn listing_icons_and_excerpt_syntax_select_through_the_session_catalog() {
         adjust: marked,
         ..DerivedMode::of(&crate::mode::RUST_MODE)
     });
-    let builtin = crate::mode::Catalog::default();
+    let builtin = crate::test_fixtures::CATALOG.clone();
     let facts = tree.facts();
     let permit = WorkerPermit::for_test();
     let icon_rows = |catalog: &crate::mode::Catalog| {

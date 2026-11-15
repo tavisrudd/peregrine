@@ -11,7 +11,7 @@ use std::path::Path;
 #[test]
 fn generated_buffers_open_directly_and_q_returns() {
     let messages = crate::tui::message_log::MessageLog::default();
-    let keymap = crate::tui::keymap::Keymap::document_defaults();
+    let keymap = crate::tui::keymap::Keymap::document_defaults(crate::test_fixtures::catalog());
     for (path, source) in [
         ("/srv/notes/a.org", "* One\nBody.\n"),
         ("/srv/notes/a.md", "# One\n\nBody.\n"),
@@ -59,7 +59,7 @@ fn generated_help_links_land_in_the_same_snapshot_for_enter_and_pointer() {
         directory: std::path::PathBuf::from("/session-launch"),
         project_root: None,
     });
-    let keymap = crate::tui::keymap::Keymap::document_defaults();
+    let keymap = crate::tui::keymap::Keymap::document_defaults(crate::test_fixtures::catalog());
     for mode in [&crate::mode::ORG_MODE, &crate::mode::RUST_MODE] {
         for width in [100, 54] {
             let screen = ScreenSize { width, height: 30 };

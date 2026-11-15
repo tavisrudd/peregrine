@@ -262,7 +262,7 @@ fn named_dispatch_selects_painted_rows_at_phone_and_translated_desktop_sizes() {
         let row = (allocation.y..allocation.y + allocation.height)
             .find(|row| canvas.row_text(*row).contains("beta.org"))
             .unwrap();
-        let mut map = Keymap::document_defaults();
+        let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
         map.set_modes(
             &crate::mode::DIRECTORY_MODE,
             &[Mode::Minibuffer, Mode::EntrySearch],
@@ -421,7 +421,7 @@ fn dispatch_rejects_unpresented_filters_and_newer_source_frames() {
         super::super::window::EntryPreviewPlacement::Responsive,
     )
     .entries;
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.set_modes(
         &crate::mode::DIRECTORY_MODE,
         &[Mode::Minibuffer, Mode::EntrySearch],
@@ -531,7 +531,7 @@ fn directory_row_double_click_uses_keymap_and_enter_acceptance() {
         let row = (rect.y + 1..rect.y + rect.height)
             .find(|&row| canvas.row_text(row).contains(name))
             .unwrap();
-        let mut map = Keymap::document_defaults();
+        let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
         map.set_modes(
             &crate::mode::DIRECTORY_MODE,
             &[Mode::Minibuffer, Mode::EntrySearch],
@@ -630,7 +630,7 @@ fn first_row_click(
     let row = (rect.y + 1..rect.y + rect.height)
         .find(|&row| canvas.row_text(row).contains(name))
         .unwrap();
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.set_modes(
         &crate::mode::DIRECTORY_MODE,
         &[Mode::Minibuffer, Mode::EntrySearch],
@@ -799,7 +799,7 @@ fn root_segments_use_painted_witness_and_named_pointer_commands() {
         let final_col = (0..rect.width)
             .find(|&col| entries.root_segment(col) == Some(root.as_path()))
             .expect("visible root");
-        let mut map = Keymap::document_defaults();
+        let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
         map.set_modes(
             &crate::mode::DIRECTORY_MODE,
             &[Mode::Minibuffer, Mode::EntrySearch],
@@ -917,7 +917,7 @@ fn truncated_root_row_only_routes_visible_proved_segments() {
             .row_text(rect.y)
             .contains(root.file_name().unwrap().to_str().unwrap())
     );
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.set_modes(
         &crate::mode::DIRECTORY_MODE,
         &[Mode::Minibuffer, Mode::EntrySearch],
@@ -991,7 +991,7 @@ fn long_root_row_ends_with_an_inert_ellipsis_at_phone_width() {
     assert!(!row.contains("eeeeeeeeeeeee"), "{row}");
     // The `…` cell is outside the painted extent; the cell before it routes.
     assert_eq!(entries.root_painted_end(), 53);
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.set_modes(
         &crate::mode::DIRECTORY_MODE,
         &[Mode::Minibuffer, Mode::EntrySearch],
@@ -1064,7 +1064,7 @@ fn clipped_wide_root_character_has_no_target_on_blank_cell() {
             .last(),
         Some('…')
     );
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.set_modes(
         &crate::mode::DIRECTORY_MODE,
         &[Mode::Minibuffer, Mode::EntrySearch],
@@ -1099,7 +1099,7 @@ fn wheel_over_root_segments_uses_directory_row_commands() {
         let column = (0..rect.width)
             .find(|&column| entries.root_segment(column).is_some())
             .unwrap();
-        let mut map = Keymap::document_defaults();
+        let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
         map.set_modes(
             &crate::mode::DIRECTORY_MODE,
             &[Mode::Minibuffer, Mode::EntrySearch],
@@ -1218,7 +1218,7 @@ fn directory_modeline_segments_use_shared_keymap_and_reroot_action() {
             })
             .unwrap();
         let directory = cache.target(directory_column).unwrap().directory.clone();
-        let mut map = Keymap::document_defaults();
+        let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
         map.set_modes(
             &crate::mode::DIRECTORY_MODE,
             &[Mode::Minibuffer, Mode::EntrySearch],
@@ -1302,7 +1302,7 @@ fn directory_preview_click_uses_keymap_and_clears_excluding_query() {
             let path = root.0.clone();
             let (_fixture, mut nav) = directory_at(width, root, path.clone());
             let layout = nav.app.frame_layout();
-            let mut map = Keymap::document_defaults();
+            let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
             map.set_modes(
                 &crate::mode::DIRECTORY_MODE,
                 &[Mode::Minibuffer, Mode::EntrySearch],

@@ -138,7 +138,7 @@ fn modes() -> Vec<&'static MajorMode> {
 
 /// Every MIME type the loader knows.
 fn mime_types() -> Vec<&'static str> {
-    PACKAGES
+    crate::test_fixtures::APPLICATION_PACKAGES
         .iter()
         .flat_map(|package| package.mime_types)
         .map(|(mime, _)| *mime)
@@ -325,11 +325,11 @@ fn table() -> String {
     // The roles the loader's callers ask for.
     rows.push(format!(
         "role launcher -> {}",
-        name(Catalog::BUILTIN.launcher())
+        name(crate::test_fixtures::CATALOG.launcher())
     ));
     rows.push(format!(
         "role placeholder -> {}",
-        name(Catalog::BUILTIN.fallback())
+        name(crate::test_fixtures::CATALOG.fallback())
     ));
     rows.sort();
     rows.dedup();

@@ -296,7 +296,7 @@ pub(in crate::tui) fn named_search_insertion(
     mut insert: impl FnMut(ViewCommand, KeyEvent) -> bool,
 ) -> crate::tui::keymap::Keymap {
     use crate::tui::keymap::{Keymap, Mode, Resolution};
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.set_modes(mode, &[Mode::Minibuffer, Mode::Isearch], &[]);
     for (ch, modifiers) in [
         ('é', KeyModifiers::NONE),

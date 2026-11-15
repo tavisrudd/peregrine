@@ -2,7 +2,7 @@ use super::*;
 use crate::tui::keymap::registry::{CommandBody, GuestExport, spec};
 
 pub(in crate::tui) fn install(runtime: &mut SessionRuntime) -> Vec<ViewCommand> {
-    let mut keymap = keymap::Keymap::document_defaults();
+    let mut keymap = keymap::Keymap::document_defaults(crate::test_fixtures::catalog());
     let owner = keymap.claim_namespace("ext").unwrap();
     let names = [
         ("next-word-line", "<f5>", false),

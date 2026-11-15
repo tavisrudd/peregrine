@@ -647,7 +647,7 @@ fn synthetic_replay_preserves_snapshot_owner_and_explicit_cancel_is_idempotent()
     tracker.snapshot_request = Some(1);
     assert!(!tracker.cancel_snapshot());
     assert!(tracker.snapshot_request.is_none());
-    assert!(!tracker.capture(80, Default::default()));
+    assert!(!tracker.capture(80, crate::test_fixtures::catalog()));
     assert!(tracker.snapshot_request.is_none());
 }
 

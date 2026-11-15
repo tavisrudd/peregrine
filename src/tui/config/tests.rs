@@ -46,7 +46,7 @@ fn configured_trigger_validates_on_worker_and_prepares_the_retained_bytes() {
     let mut config = parse("[extensions]\ndirectories=['plugin']", None);
     config.resolve_extensions(files.path());
     let verified = config
-        .extension_trigger()
+        .extension_trigger(crate::test_fixtures::catalog())
         .wait_result()
         .unwrap()
         .pop()
@@ -107,8 +107,8 @@ fn manifest_roots_and_nested_names_use_the_existing_unshared_registry() {
         &[],
         "[[capabilities]]\nkind='command'\nname='ext/nested/hello'\ndoc='Hello.'",
     );
-    let metadata = Manifest::parse(&text).unwrap();
-    let mut keymap = Keymap::document_defaults();
+    let metadata = Manifest::parse(&text, &crate::test_fixtures::CATALOG).unwrap();
+    let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
     let owner = keymap.claim_namespace(metadata.namespace()).unwrap();
     assert!(keymap.claim_namespace(metadata.namespace()).is_err());
     assert!(keymap.claim_namespace("core").is_err());

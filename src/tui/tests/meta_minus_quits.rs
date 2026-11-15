@@ -17,11 +17,11 @@ fn meta_minus(modifiers: KeyModifiers, kind: KeyEventKind) -> Event {
 fn assert_quits(major: &'static crate::mode::MajorMode, minors: &[KeyMode]) {
     for modifiers in [KeyModifiers::ALT, KeyModifiers::META] {
         for kind in [KeyEventKind::Press, KeyEventKind::Repeat] {
-            let mut keymap = Keymap::document_defaults();
+            let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
             keymap.set_modes(major, minors, &[]);
             assert!(override_quits(&mut keymap, &meta_minus(modifiers, kind)));
             // After a pending `x` prefix, too.
-            let mut keymap = Keymap::document_defaults();
+            let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
             keymap.set_modes(major, minors, &[]);
             keymap.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
             assert!(override_quits(&mut keymap, &meta_minus(modifiers, kind)));
@@ -31,7 +31,7 @@ fn assert_quits(major: &'static crate::mode::MajorMode, minors: &[KeyMode]) {
             );
         }
     }
-    let mut keymap = Keymap::document_defaults();
+    let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
     keymap.set_modes(major, minors, &[]);
     assert!(!override_quits(
         &mut keymap,
@@ -122,7 +122,7 @@ fn in_the_file_info_panel() {
     let mut info = FileInfo::open(
         std::env::temp_dir(),
         None,
-        crate::mode::Catalog::default().fallback(),
+        crate::test_fixtures::CATALOG.fallback(),
     );
     let key = meta_minus(KeyModifiers::ALT, KeyEventKind::Press);
     assert_eq!(info.handle(&key), FileInfoAction::Keep);

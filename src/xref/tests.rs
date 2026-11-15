@@ -24,7 +24,7 @@ fn source_modes_ask_locals_then_dumb_jump() {
 fn a_local_answers_before_the_project_search() {
     let text = "fn main() {\n    let width = 3;\n    width + 1\n}\n";
     let query = XrefQuery {
-        catalog: Default::default(),
+        catalog: crate::test_fixtures::catalog(),
         identifier: "width".into(),
         origin_line: 3,
         source: Some(Arc::new(ResourceBytes::new(text.as_bytes().to_vec()))),
@@ -42,7 +42,7 @@ fn a_local_answers_before_the_project_search() {
 
 fn query(mode: &'static MajorMode) -> XrefQuery {
     XrefQuery {
-        catalog: Default::default(),
+        catalog: crate::test_fixtures::catalog(),
         identifier: "key".into(),
         origin: PathBuf::from("/repo/source"),
         origin_line: 1,

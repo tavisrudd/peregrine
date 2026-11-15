@@ -32,7 +32,7 @@ fn burst_followers_are_accounted_and_unmatched_stamp_is_held() {
         ScrollBurst::Line(1),
         &mut deferred,
         &mut tracker,
-        &Keymap::document_defaults(),
+        &Keymap::document_defaults(crate::test_fixtures::catalog()),
         app.frame_layout(),
         None,
         || Ok(events.next()),
@@ -54,7 +54,7 @@ fn burst_followers_are_accounted_and_unmatched_stamp_is_held() {
 
 #[test]
 fn named_burst_followers_resolve_without_allocating_and_keep_their_event_ids() {
-    let mut keymap = Keymap::document_defaults();
+    let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
     keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
     let started = Instant::now();
     let events = [

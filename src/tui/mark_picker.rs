@@ -633,7 +633,7 @@ pub(super) fn preview_mark(
         rows,
         source
             .mode()
-            .create_runtime(&saved.path, &Default::default()),
+            .create_runtime(&saved.path, &crate::test_fixtures::catalog()),
     )
 }
 pub(super) fn preview_mark_with_runtime(
@@ -775,7 +775,9 @@ pub(super) fn spawn_full_mark_view(
     width: usize,
     height: usize,
 ) -> super::preparation::StageSlot {
-    let runtime = source.mode().create_runtime(&path, &Default::default());
+    let runtime = source
+        .mode()
+        .create_runtime(&path, &crate::test_fixtures::catalog());
     spawn_full_mark_view_with_runtime(source, path, width, height, runtime)
 }
 pub(super) fn spawn_full_mark_view_with_runtime(

@@ -35,17 +35,28 @@ pub(crate) enum Capability {
     },
 }
 
-#[derive(Clone, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+/// A mode the manifest derives, with its parent resolved in the catalog
+/// the manifest was parsed against.
+#[derive(Clone, Debug)]
 pub(crate) struct DerivedMode {
-    #[serde(rename = "name")]
     pub(crate) qualified: String,
-    #[serde(deserialize_with = "deserialize_parent")]
     pub(crate) parent: &'static crate::mode::MajorMode,
     pub(crate) label: String,
     pub(crate) doc: String,
-    #[serde(default)]
     pub(crate) rules: Vec<FileRule>,
+}
+
+/// A derived mode as the manifest declares it, its parent by name.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DeclaredMode {
+    #[serde(rename = "name")]
+    qualified: String,
+    parent: String,
+    label: String,
+    doc: String,
+    #[serde(default)]
+    rules: Vec<FileRule>,
 }
 
 /// Owned manifest representation of the mode loader's literal patterns.
@@ -81,7 +92,7 @@ struct Declaration {
     #[serde(default)]
     capabilities: Vec<Capability>,
     #[serde(default)]
-    modes: Vec<DerivedMode>,
+    modes: Vec<DeclaredMode>,
     #[serde(default)]
     grants: Vec<String>,
 }
@@ -98,7 +109,9 @@ pub(crate) struct Manifest {
 }
 
 impl Manifest {
-    pub(crate) fn parse(text: &str) -> Result<Self, String> {
+    /// The manifest in `text`, its derived modes' parents and outline modes
+    /// resolved in `catalog`, the application's catalog.
+    pub(crate) fn parse(text: &str, catalog: &crate::mode::Catalog) -> Result<Self, String> {
         let raw: Declaration = toml::from_str(text).map_err(|e| e.to_string())?;
         Interner::validate_namespace(&[&raw.namespace])?;
         if !valid_content_hash(&raw.sha256) {
@@ -133,7 +146,7 @@ impl Manifest {
             match capability {
                 Capability::Outline { mode } => {
                     if !raw.modes.iter().any(|derived| derived.qualified == *mode)
-                        && builtin_mode(mode).is_none()
+                        && catalog.mode_named(mode).is_none()
                     {
                         return Err(format!(
                             "outline: unknown declared or built-in mode {mode:?}"
@@ -148,12 +161,28 @@ impl Manifest {
                 }
             }
         }
+        let modes = raw
+            .modes
+            .into_iter()
+            .map(|mode| {
+                let parent = catalog
+                    .mode_named(&mode.parent)
+                    .ok_or_else(|| format!("unknown built-in parent {}", mode.parent))?;
+                Ok(DerivedMode {
+                    qualified: mode.qualified,
+                    parent,
+                    label: mode.label,
+                    doc: mode.doc,
+                    rules: mode.rules,
+                })
+            })
+            .collect::<Result<_, String>>()?;
         Ok(Self {
             namespace: raw.namespace,
             component: raw.component,
             sha256: raw.sha256,
             capabilities: raw.capabilities,
-            modes: raw.modes,
+            modes,
         })
     }
 
@@ -197,21 +226,6 @@ impl Manifest {
                     .collect(),
             }
     }
-}
-
-/// The application's mode named `name`, as the catalog's packages declare
-/// it.
-fn builtin_mode(name: &str) -> Option<&'static crate::mode::MajorMode> {
-    crate::mode::Catalog::default().mode_named(name)
-}
-
-fn deserialize_parent<'de, D>(deserializer: D) -> Result<&'static crate::mode::MajorMode, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    let name = String::deserialize(deserializer)?;
-    builtin_mode(&name)
-        .ok_or_else(|| serde::de::Error::custom(format!("unknown built-in parent {name}")))
 }
 
 fn validate_name(name: &str) -> Result<(), String> {
@@ -287,13 +301,17 @@ impl Verified {
 /// Read only when an outline request or extension-command discovery first
 /// triggers it. Neither trigger needs advance knowledge of the manifests:
 /// inspect every configured directory, then select from the returned metadata.
-pub(crate) fn on_trigger(directories: Vec<PathBuf>) -> WorkerJob<Vec<Result<Verified, String>>> {
+/// Manifests resolve the modes they name in `catalog`, the session's catalog.
+pub(crate) fn on_trigger(
+    directories: Vec<PathBuf>,
+    catalog: Arc<crate::mode::Catalog>,
+) -> WorkerJob<Vec<Result<Verified, String>>> {
     WorkerJob::spawn("Extension manifests", move |permit| {
         let mut results = Vec::with_capacity(directories.len());
         for directory in directories {
             permit.check()?;
             results.push(
-                read(&directory, permit)
+                read(&directory, &catalog, permit)
                     .map_err(|reason| format!("Extension {}: {reason}", directory.display())),
             );
         }
@@ -301,7 +319,11 @@ pub(crate) fn on_trigger(directories: Vec<PathBuf>) -> WorkerJob<Vec<Result<Veri
     })
 }
 
-fn read(directory: &Path, permit: &WorkerPermit) -> Result<Verified, String> {
+fn read(
+    directory: &Path,
+    catalog: &crate::mode::Catalog,
+    permit: &WorkerPermit,
+) -> Result<Verified, String> {
     let metadata = crate::loading::read_file_snapshot_bounded(
         &directory.join("manifest.toml"),
         permit,
@@ -309,7 +331,7 @@ fn read(directory: &Path, permit: &WorkerPermit) -> Result<Verified, String> {
     )
     .map_err(|e| e.to_string())?;
     let text = metadata.bytes.text().map_err(|e| e.to_string())?;
-    let manifest = Manifest::parse(text)?;
+    let manifest = Manifest::parse(text, catalog)?;
     let component = crate::loading::read_file_snapshot_bounded(
         &directory.join(&manifest.component),
         permit,

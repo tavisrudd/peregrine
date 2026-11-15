@@ -97,12 +97,14 @@ static RELAUNCHED: &[&ModePackage] = &[&ROLES, &LATER_LAUNCHER];
 static UNCLAIMED: &[&ModePackage] = &[&C_PACKAGE];
 static UNCLAIMED_INSPECTION: &[&ModePackage] = &[&C_PACKAGE, &NO_INSPECTION];
 
-// The validator the build-time assertion beside `PACKAGES` runs, evaluated
-// at compile time over planted lists: the same constant expression over the
-// application's list fails the build when a claim is dropped.
+// The validator the build-time assertion beside the `pere` binary's package
+// list runs (`Catalog::claims_every_role`), evaluated at compile time over
+// planted lists: the same constant expression over the application's list
+// fails the build when a claim is dropped.
 const PLANTED_UNCLAIMED: Option<Role> = Role::unclaimed(UNCLAIMED);
 const PLANTED_UNCLAIMED_INSPECTION: Option<Role> = Role::unclaimed(UNCLAIMED_INSPECTION);
-const APPLICATION_UNCLAIMED: Option<Role> = Role::unclaimed(PACKAGES);
+const APPLICATION_UNCLAIMED: Option<Role> =
+    Role::unclaimed(crate::test_fixtures::APPLICATION_PACKAGES);
 
 #[test]
 fn a_pattern_two_native_packages_claim_is_rejected_and_a_remap_is_not() {
@@ -158,8 +160,8 @@ fn search_globs_and_stdin_names_follow_remaps() {
 
 #[test]
 fn native_packages_claim_each_pattern_once_in_its_tier() {
-    assert_eq!(overlaps(PACKAGES), []);
-    for package in PACKAGES {
+    assert_eq!(overlaps(crate::test_fixtures::APPLICATION_PACKAGES), []);
+    for package in crate::test_fixtures::APPLICATION_PACKAGES {
         for (tier, (pattern, mode)) in package.rules.all() {
             assert!(
                 tier.admits(pattern),
@@ -186,7 +188,7 @@ fn tiers_admit_only_their_kind_of_rule() {
 
 #[test]
 fn the_package_roles_supply_fallback_launcher_directory_and_inspection() {
-    let builtin = Catalog::BUILTIN;
+    let builtin = &crate::test_fixtures::CATALOG;
     assert_eq!(builtin.fallback(), &FUNDAMENTAL_MODE);
     assert_eq!(builtin.launcher(), &DIRECTORY_MODE);
     assert_eq!(builtin.inspection(), &INSPECTION_MODE);
@@ -237,7 +239,7 @@ fn content_detection_allocates_nothing() {
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..100 {
             for (path, content) in probes {
-                std::hint::black_box(Catalog::BUILTIN.mode_for_content(
+                std::hint::black_box(crate::test_fixtures::CATALOG.mode_for_content(
                     std::hint::black_box(Path::new(path)),
                     std::hint::black_box(content),
                 ));

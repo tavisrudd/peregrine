@@ -635,7 +635,7 @@ fn frame_with_minimum(id: usize, width: usize, minimum: usize) -> FrameRuntime {
         },
         1,
     );
-    let mut keymap = Keymap::document_defaults();
+    let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
     keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
     FrameRuntime {
         optional_dirty: 0,
@@ -2078,7 +2078,7 @@ fn zoxide_cancel_and_jump_keep_standalone_window_policy_and_collection() {
         .pick_query_focus();
     let menu = |runtime: &SessionRuntime| {
         Box::new(zoxide::Menu::new(
-            crate::mode::Catalog::default().launcher(),
+            crate::test_fixtures::CATALOG.launcher(),
             runtime
                 .navigation
                 .app
@@ -3103,7 +3103,7 @@ fn stage_window_replay_keeps_modifiers_and_clears_the_event() {
 fn cursor_batches_stop_at_release_direction_prefix_modifier_and_click_barriers() {
     let fixture = Fixture::new("cursor-edge-barriers");
     let prefix = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL);
-    let mut keymap = Keymap::document_defaults();
+    let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
     keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
     assert_eq!(keymap.resolve_single(prefix), keymap::Resolution::Prefix);
     let barriers = [
@@ -3591,7 +3591,12 @@ fn a_preview_shown_in_the_second_window_names_that_window() {
     let size = session.frame.display.requested;
     let view = SourceView::open(&link, size.width, size.height).unwrap();
     assert_eq!(view.window_id, window::WindowId::FIRST);
-    let placeholder = App::placeholder(&link.path, size.width, size.height, &Default::default());
+    let placeholder = App::placeholder(
+        &link.path,
+        size.width,
+        size.height,
+        &crate::test_fixtures::catalog(),
+    );
     let (origin, _, _) = session
         .navigation
         .replace_window(placeholder, Some(view), None);
@@ -5064,7 +5069,7 @@ fn an_open_menu_or_prompt_keeps_its_origin_window_selected() {
     assert_eq!(session.frame.selection.selected(), origin);
     // Picker and search maps shadow the window keys, so a picker started
     // in one window cannot move focus before it accepts or cancels there.
-    let mut keymap = Keymap::document_defaults();
+    let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
     for mode in [
         KeyMode::FindFile,
         KeyMode::BufferSearch,

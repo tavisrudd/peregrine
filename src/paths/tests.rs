@@ -251,7 +251,7 @@ fn rg_available() -> bool {
 fn relative_input_paths_become_absolute() {
     use crate::test_fixtures::{FixtureDir, fixture};
     let cwd = std::env::current_dir().unwrap();
-    let bare = resolve_input_path(Path::new("x.org"), None, &crate::mode::Catalog::default())
+    let bare = resolve_input_path(Path::new("x.org"), None, &crate::test_fixtures::CATALOG)
         .unwrap()
         .path;
     assert_eq!(bare, cwd.join("x.org"));
@@ -271,7 +271,7 @@ fn relative_input_paths_become_absolute() {
     let found = resolve_input_path(
         &relative.join("tests/fixtures/lookup"),
         Some(&target),
-        &crate::mode::Catalog::default(),
+        &crate::test_fixtures::CATALOG,
     )
     .unwrap()
     .path;
@@ -297,7 +297,7 @@ fn directory_lookup_verifies_exact_id_and_warns_on_duplicates() {
     let found = resolve_input_path(
         &fixtures.join("lookup"),
         Some(&target),
-        &crate::mode::Catalog::default(),
+        &crate::test_fixtures::CATALOG,
     )
     .unwrap();
     assert!(found.path.ends_with("lookup/nested/match.org"));
@@ -306,7 +306,7 @@ fn directory_lookup_verifies_exact_id_and_warns_on_duplicates() {
     let found = resolve_input_path(
         &fixtures.join("lookup"),
         Some(&archived),
-        &crate::mode::Catalog::default(),
+        &crate::test_fixtures::CATALOG,
     )
     .unwrap()
     .path;
@@ -316,7 +316,7 @@ fn directory_lookup_verifies_exact_id_and_warns_on_duplicates() {
         resolve_input_path(
             &fixtures.join("lookup"),
             None,
-            &crate::mode::Catalog::default()
+            &crate::test_fixtures::CATALOG
         )
         .is_err()
     );
@@ -324,7 +324,7 @@ fn directory_lookup_verifies_exact_id_and_warns_on_duplicates() {
     let found = resolve_input_path(
         &fixtures.join("duplicates"),
         Some(&duplicate),
-        &crate::mode::Catalog::default(),
+        &crate::test_fixtures::CATALOG,
     )
     .unwrap();
     assert!(found.path.ends_with("duplicates/one.org"));
@@ -342,7 +342,7 @@ fn directory_lookup_verifies_exact_id_and_warns_on_duplicates() {
     let error = resolve_input_path(
         &fixtures.join("lookup"),
         Some(&missing),
-        &crate::mode::Catalog::default(),
+        &crate::test_fixtures::CATALOG,
     )
     .unwrap_err();
     assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
@@ -369,7 +369,7 @@ fn directory_lookup_searches_hidden_ignored_and_uppercase_files() {
         resolve_input_path(
             &root,
             Some(&InitialTarget::Jump(JumpTarget::Id(id.into()))),
-            &crate::mode::Catalog::default(),
+            &crate::test_fixtures::CATALOG,
         )
         .map(|found| found.path)
     };
@@ -391,7 +391,7 @@ fn entry(id: &str) -> Vec<u8> {
 /// echo-area summary when it warns.
 fn open_duplicate(root: &Path, id: &str) -> (String, Option<String>) {
     let target = InitialTarget::Jump(JumpTarget::Id(id.into()));
-    let found = resolve_input_path(root, Some(&target), &crate::mode::Catalog::default()).unwrap();
+    let found = resolve_input_path(root, Some(&target), &crate::test_fixtures::CATALOG).unwrap();
     let path = found.path.strip_prefix(root).unwrap().display().to_string();
     (path, found.duplicate.map(|warning| warning.summary))
 }
@@ -578,7 +578,7 @@ fn org_ids_count_only_where_the_session_catalog_selects_org_source() {
         let target = InitialTarget::Jump(JumpTarget::Id(id.into()));
         super::resolve_input_path(fixture.path(), Some(&target), catalog).map(|found| found.path)
     };
-    let builtin = crate::mode::Catalog::default();
+    let builtin = crate::test_fixtures::CATALOG.clone();
     // A registered Org-derived suffix is searched and accepted.
     let (derived, _) = registered_catalog(DerivedMode::of(&crate::mode::ORG_MODE));
     assert!(

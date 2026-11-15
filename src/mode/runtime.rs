@@ -170,7 +170,7 @@ impl Ticket {
 impl Context {
     #[cfg(test)]
     pub(crate) fn for_test() -> Self {
-        Self::for_test_with(Arc::default())
+        Self::for_test_with(crate::test_fixtures::catalog())
     }
     #[cfg(test)]
     pub(crate) fn for_test_with(catalog: Arc<super::Catalog>) -> Self {

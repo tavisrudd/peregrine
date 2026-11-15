@@ -91,7 +91,7 @@ impl Fixture {
                     std::sync::Arc::new(super::super::interaction_chart_selection::FrozenDetails {
                         trace: VecDeque::new(),
                         samples: stats.recent_events(),
-                        catalog: Default::default(),
+                        catalog: crate::test_fixtures::catalog(),
                     })
                 }),
                 &crate::worker::WorkerPermit::for_test(),
@@ -895,7 +895,7 @@ fn chart_annotations_retain_exact_members_and_use_full_allocated_width() {
             std::sync::Arc::new(super::super::interaction_chart_selection::FrozenDetails {
                 trace: VecDeque::new(),
                 samples: stats.recent_events(),
-                catalog: Default::default(),
+                catalog: crate::test_fixtures::catalog(),
             });
         let mut builder = super::super::interaction_chart_selection::Builder::new(frozen);
         let rows = Fixture::styled_lines(&plot, Some(&mut builder));
@@ -1590,7 +1590,7 @@ fn memory_plot_cells_select_the_events_of_the_timeline_column_above() {
     let frozen = std::sync::Arc::new(super::super::interaction_chart_selection::FrozenDetails {
         trace: VecDeque::new(),
         samples: stats.recent_events(),
-        catalog: Default::default(),
+        catalog: crate::test_fixtures::catalog(),
     });
     let mut builder = super::super::interaction_chart_selection::Builder::new(frozen);
     let rows = Fixture::styled_lines(&plot, Some(&mut builder));

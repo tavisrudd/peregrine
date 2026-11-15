@@ -1,0 +1,9 @@
+// The application's mode packages in load order, as an expression: within a
+// rule tier a later package is tried first, and listings that follow package
+// order (the MIME types and short names an unknown `--type` lists) start with
+// the Org package. The `pere` binary (`src/main.rs`) builds the application's
+// catalog from it, and the library's test fixture catalog
+// (`test_fixtures::CATALOG`) includes the same file, so tests load exactly
+// the packages the binary ships. Adding a mode family adds its package here,
+// not in the library.
+&[&ORG, &BASE, &LANG, &DIRECTORY, &VIEWER]

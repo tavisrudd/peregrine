@@ -10,7 +10,7 @@ fn handle_cycles_the_skin_and_closes_on_escape_q_and_c_g() {
     let mut info = FileInfo::open(
         std::env::temp_dir(),
         None,
-        crate::mode::Catalog::default().fallback(),
+        crate::test_fixtures::CATALOG.fallback(),
     );
     std::assert_matches!(
         info.handle(&key(KeyCode::Char('s'), KeyModifiers::NONE)),

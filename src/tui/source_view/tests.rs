@@ -7993,7 +7993,7 @@ fn source_search_and_symbol_picker_page_half_the_list() {
     let source = "fn line() {}\n".repeat(60);
     let (mut view, path) = open_ready("page-keys", "rs", &source, Some(1));
     let event_for = |minor, key: KeyEvent, command| {
-        let mut keymap = Keymap::document_defaults();
+        let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
         keymap.set_modes(&crate::mode::RUST_MODE, &[Mode::Minibuffer, minor], &[]);
         assert_eq!(keymap.feed(key), Resolution::Command(command));
         key
@@ -8301,7 +8301,7 @@ fn source_enter_uses_link_under_point_then_first_link_on_displayed_row() {
     );
     view.go_to(2);
     assert!(view.enter_link().is_none(), "an unlinked line stays idle");
-    let mut keymap = Keymap::document_defaults();
+    let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
     keymap.set_modes(&crate::mode::TEXT_MODE, &[], &[]);
     assert_eq!(
         keymap.feed(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
@@ -9439,7 +9439,7 @@ fn source_tree_search_stays_in_tree_and_cancel_restores_selection() {
     }
     let search = |view: &SourceView| view.tree_search().unwrap().selected;
     assert_eq!(view.tree_search().unwrap().matches.len(), 2);
-    let mut keymap = Keymap::document_defaults();
+    let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
     keymap.set_modes(
         &crate::mode::RUST_MODE,
         &[Mode::Minibuffer, Mode::TreeSearch],

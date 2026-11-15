@@ -638,13 +638,7 @@ fn capped_partial_scan_leaves_large_directories_unlisted_and_completes_identical
         );
         let rows = load
             .snapshot
-            .prepare(
-                "",
-                40,
-                None,
-                Some(&crate::mode::Catalog::default()),
-                &permit,
-            )
+            .prepare("", 40, None, Some(&crate::test_fixtures::CATALOG), &permit)
             .unwrap();
         let text: Vec<_> = rows
             .rows

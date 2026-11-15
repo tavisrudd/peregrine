@@ -6,7 +6,7 @@ use window::{Frame, FrameId, MouseTarget, WindowId};
 #[test]
 fn focus_change_cancels_prefix_and_both_which_key_states() {
     let mut frame = Frame::new(FrameId(3), WindowId::at(7));
-    let mut keymap = Keymap::document_defaults();
+    let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
     keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
     for visible in [false, true] {
         assert_eq!(

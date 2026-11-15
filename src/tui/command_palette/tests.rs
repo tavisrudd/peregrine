@@ -24,13 +24,16 @@ fn key(code: KeyCode) -> Event {
 }
 
 fn palette_for(mode: &'static crate::mode::MajorMode) -> CommandPalette {
-    CommandPalette::new(&Keymap::document_defaults(), mode)
+    CommandPalette::new(
+        &Keymap::document_defaults(crate::test_fixtures::catalog()),
+        mode,
+    )
 }
 
 #[test]
 fn resolved_commands_override_physical_controls() {
     use crate::tui::keymap::Scope;
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.bind_kbd_in(
         Scope::Minor(Mode::CommandPalette),
         "ESC",
@@ -122,7 +125,7 @@ fn palette_lists_capabilities_instead_of_command_names_or_bindings() {
     ] {
         let mut context = super::CommandContext::for_mode(mode);
         context.entries_live = directory;
-        let mut map = Keymap::document_defaults();
+        let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
         // Binding an unsupported command must not grant its capability.
         map.bind_kbd("C-x C-z", ViewCommand::EntryNextMatch)
             .unwrap();
@@ -144,7 +147,7 @@ fn palette_lists_capabilities_instead_of_command_names_or_bindings() {
         assert!(!has(ViewCommand::FindFileToggleRoot));
         assert!(!has(ViewCommand::InputDeleteForward));
         // All loader mode-entry commands remain discoverable, unbound too.
-        for entry_mode in crate::mode::Catalog::default().mode_commands() {
+        for entry_mode in crate::test_fixtures::CATALOG.mode_commands() {
             assert_eq!(
                 has(ViewCommand::SetMajorMode(entry_mode)),
                 entry_mode.entries().is_some() || !mode.is_special()
@@ -159,7 +162,7 @@ fn boundary_commands_follow_owner_eligibility_with_rebound_keys() {
     use crate::tui::keymap::{CommandOwner, Mode};
     use crate::tui::window::{FrameId, WindowId, WindowRef};
 
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     // Neither the old binding nor its continued presence grants execution.
     map.bind_kbd("g s", ViewCommand::Help).unwrap();
     map.bind_kbd("g e", ViewCommand::Help).unwrap();
@@ -271,7 +274,7 @@ fn state_commands_require_the_invoking_state_and_revalidate_before_effects() {
         },
         runtime: None,
     });
-    let keymap = Keymap::document_defaults();
+    let keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
     let mut palette = CommandPalette::for_context(&keymap, &context, &[]);
     for command in [
         ViewCommand::AcceptTree,
@@ -331,7 +334,11 @@ fn read_only_survey_keeps_navigation_and_hides_answer_mutations() {
     let mut context = super::CommandContext::for_mode(&ORG_MODE);
     context.survey_active = true;
     context.survey_writable = false;
-    let palette = CommandPalette::for_context(&Keymap::document_defaults(), &context, &[]);
+    let palette = CommandPalette::for_context(
+        &Keymap::document_defaults(crate::test_fixtures::catalog()),
+        &context,
+        &[],
+    );
     let has = |command| palette.entries.iter().any(|entry| entry.command == command);
     assert!(has(ViewCommand::SurveyMode));
     assert!(has(ViewCommand::SurveyNextUnanswered));
@@ -354,7 +361,11 @@ fn resource_incompatibilities_hide_actions_without_hiding_ordinary_file_commands
     context.link_supported = false;
     context.editor_supported = false;
     context.info_supported = false;
-    let palette = CommandPalette::for_context(&Keymap::document_defaults(), &context, &[]);
+    let palette = CommandPalette::for_context(
+        &Keymap::document_defaults(crate::test_fixtures::catalog()),
+        &context,
+        &[],
+    );
     for action in actions {
         assert!(!palette.entries.iter().any(|entry| entry.command == action));
     }
@@ -370,7 +381,8 @@ fn availability_inventory_checks_allocate_nothing() {
     let check = || {
         crate::tui::keymap::registry::builtin_commands()
             .chain(
-                crate::mode::Catalog::default()
+                crate::test_fixtures::CATALOG
+                    .clone()
                     .mode_commands()
                     .map(ViewCommand::SetMajorMode),
             )
@@ -387,7 +399,11 @@ fn availability_inventory_checks_allocate_nothing() {
 fn qualified_directory_commands_and_content_scope_keep_safe_named_dispatch() {
     let mut context = super::CommandContext::for_mode(&crate::mode::DIRECTORY_MODE);
     context.entries_live = true;
-    let mut palette = CommandPalette::for_context(&Keymap::document_defaults(), &context, &[]);
+    let mut palette = CommandPalette::for_context(
+        &Keymap::document_defaults(crate::test_fixtures::catalog()),
+        &context,
+        &[],
+    );
     for (query, command) in [
         ("core/directory-next-match", ViewCommand::EntryNextMatch),
         (
@@ -402,7 +418,11 @@ fn qualified_directory_commands_and_content_scope_keep_safe_named_dispatch() {
     assert!(ViewCommand::IsearchForward.available(&context));
     assert!(ViewCommand::PageDown.available(&context));
     context.window_input = false; // A frame overlay, not the directory query, owns input.
-    let palette = CommandPalette::for_context(&Keymap::document_defaults(), &context, &[]);
+    let palette = CommandPalette::for_context(
+        &Keymap::document_defaults(crate::test_fixtures::catalog()),
+        &context,
+        &[],
+    );
     assert!(
         !palette
             .entries
@@ -608,7 +628,7 @@ fn page_keys_move_the_selection_half_a_page_of_the_list() {
     palette.adjust_viewport(&mut app, &mut view, 24);
     let half = crate::tui::half_page(palette.rows(24));
     assert!(half > 1 && palette.match_count() > 3 * half);
-    let mut keymap = Keymap::document_defaults();
+    let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
     keymap.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::CommandPalette], &[]);
     let mut resolved_event = |code, modifiers, command| {
         assert_eq!(
@@ -790,7 +810,7 @@ fn m_x_keeps_every_other_namespace_prefix() {
 
 #[test]
 fn every_command_reachable_from_m_x_appears_with_its_doc_and_key() {
-    let keymap = Keymap::document_defaults();
+    let keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
     let palette = palette_for(&ORG_MODE);
     let context = super::CommandContext::for_mode(&ORG_MODE);
     let listed: Vec<_> =
@@ -827,7 +847,7 @@ fn every_command_reachable_from_m_x_appears_with_its_doc_and_key() {
         Some("g l")
     );
     // Every major mode that is a command is listed too.
-    for mode in crate::mode::Catalog::default().mode_commands() {
+    for mode in crate::test_fixtures::CATALOG.mode_commands() {
         let name = mode.name.render(NameDisplay::DropCore);
         assert!(palette.entries.iter().any(|entry| entry.name == name));
     }
@@ -881,8 +901,11 @@ fn m_x_runs_the_narrowing_commands_by_name() {
         ] {
             let mut context = super::CommandContext::for_mode(mode);
             context.narrowed = command == ViewCommand::Widen;
-            let mut palette =
-                CommandPalette::for_context(&Keymap::document_defaults(), &context, &[]);
+            let mut palette = CommandPalette::for_context(
+                &Keymap::document_defaults(crate::test_fixtures::catalog()),
+                &context,
+                &[],
+            );
             for ch in query.chars() {
                 palette.handle(
                     key(KeyCode::Char(ch)),
@@ -975,7 +998,7 @@ fn narrow_frames_give_names_priority_over_the_key_column() {
     ];
     let context = super::CommandContext::for_mode(&ORG_MODE);
     // The default keys are short; a long one shows how the column elides.
-    let mut keymap = Keymap::document_defaults();
+    let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
     let long = "C-c C-x C-<right>";
     keymap
         .bind_kbd(long, ViewCommand::ModelineOpenPath)
@@ -1057,7 +1080,7 @@ fn empty_query_orders_history_first_then_alphabetically() {
             .map(|&index| palette.entries[index].name.clone())
             .collect()
     };
-    let map = Keymap::document_defaults();
+    let map = Keymap::document_defaults(crate::test_fixtures::catalog());
     let context = super::CommandContext::for_mode(&ORG_MODE);
     let plain = CommandPalette::for_context(&map, &context, &[]);
     let listed = names(&plain);
@@ -1104,7 +1127,11 @@ fn an_exact_name_moves_to_the_front() {
     };
     let mut context = super::CommandContext::for_mode(&ORG_MODE);
     context.multiple_windows = true;
-    let mut palette = CommandPalette::for_context(&Keymap::document_defaults(), &context, &[]);
+    let mut palette = CommandPalette::for_context(
+        &Keymap::document_defaults(crate::test_fixtures::catalog()),
+        &context,
+        &[],
+    );
     palette.query = "other-windo".to_owned();
     palette.refresh();
     let partial = names(&palette);
@@ -1153,7 +1180,7 @@ fn an_exact_name_moves_to_the_front() {
 /// bindings too.
 #[test]
 fn key_column_omits_mouse_bindings_that_help_keeps() {
-    let mut keymap = Keymap::document_defaults();
+    let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
     // Three chords sort after the two-chord pointer binding, so the list
     // shows the key only because the pointer binding is left out.
     keymap
@@ -1203,7 +1230,7 @@ fn dump_builtin_help_and_palette() {
     let Some(path) = std::env::var_os("PERE_NAME_DUMP") else {
         return;
     };
-    let keymap = Keymap::document_defaults();
+    let keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
     let mut out = String::new();
     for mode in crate::mode::builtin_modes() {
         let qualified = mode.name.render(NameDisplay::Qualified);
@@ -1264,7 +1291,7 @@ fn registry_snapshot_supplies_help_palette_and_eligibility() {
         keymap.registry().lookup("core/org-mode"),
         Some(ViewCommand::SetMajorMode(&ORG_MODE))
     );
-    let mut keymap = Keymap::document_defaults();
+    let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
     let owner = keymap.claim_namespace("ext").unwrap();
     let mut needs_link = spec("needs-link");
     needs_link.interactive.requires.push(Requirement::Links);

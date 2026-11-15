@@ -11,7 +11,7 @@ fn open(now: Instant) -> Confirmation {
 
 /// The keymap with `core/confirm-mode` active, as the event loop sets it.
 fn resolve(key: KeyEvent) -> Option<Command> {
-    let mut keymap = Keymap::document_defaults();
+    let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
     keymap.set_modes(&crate::mode::ORG_MODE, &[Mode::Confirm], &[]);
     match keymap.feed(key) {
         Resolution::Command(command) => Some(command),

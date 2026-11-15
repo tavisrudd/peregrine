@@ -5,7 +5,7 @@ pub(in crate::tui) fn menu_test_command(
     event: &crossterm::event::Event,
 ) -> Option<crate::tui::keymap::Command> {
     use crate::tui::keymap::{Keymap, Mode, Resolution};
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.set_modes(&crate::mode::ORG_MODE, &[Mode::Minibuffer, mode], &[]);
     let resolution = match event {
         crossterm::event::Event::Key(key)

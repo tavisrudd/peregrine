@@ -5,7 +5,7 @@ use std::{path::Path, time::Duration};
 #[test]
 fn borrowing_session_navigation_defaults_does_not_allocate() {
     let messages = crate::tui::MessageLog::default();
-    let keymap = crate::tui::keymap::Keymap::document_defaults();
+    let keymap = crate::tui::keymap::Keymap::document_defaults(crate::test_fixtures::catalog());
     let defaults = std::sync::Arc::new(crate::resource::NavigationContext {
         directory: "/session-launch".into(),
         project_root: None,
@@ -45,7 +45,7 @@ fn mode_provider_idle_harness() {
         resource.clone(),
         path,
         crate::document::Escapes::Dropped,
-        &Default::default(),
+        &crate::test_fixtures::catalog(),
     )
     .unwrap();
     let text = "* Delivered while idle\nNo key was needed to publish this update.\n";
@@ -75,7 +75,7 @@ fn mode_provider_idle_harness() {
             escape_time: None,
             early: None,
             full_usage: None,
-            catalog: &Default::default(),
+            catalog: &crate::test_fixtures::catalog(),
             build: crate::BuildIdentity::DEV,
         },
     )

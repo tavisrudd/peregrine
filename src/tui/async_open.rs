@@ -626,7 +626,7 @@ pub(super) fn prepare_initial_source(
     prepare_initial_source_with_input(
         link,
         None,
-        Default::default(),
+        crate::test_fixtures::catalog(),
         zoom,
         source_location,
         width,

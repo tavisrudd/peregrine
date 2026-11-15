@@ -1,15 +1,10 @@
-//! The application's mode packages and their load order.
-//!
-//! [`PACKAGES`] is the ordered list `Catalog::default` builds the
-//! application's catalog from, like the package list of an Emacs init file;
-//! only the catalog reads it. It stays in the library until the catalog is
-//! passed down from the entry point: the session registry and a few worker
-//! paths build the application's catalog where they stand. The packages
-//! themselves move with their mode families.
+//! The application's mode packages. The `pere` binary lists them in load
+//! order (`src/application_packages.rs`), like the package list of an Emacs
+//! init file, and passes the catalog it builds to `peregrine::run`; the
+//! library never lists them itself. The packages move with their mode
+//! families.
 
-use super::package::{
-    FallbackSignature, Interpreter, Magic, ModePackage, Role, Roles, Rules, Signature,
-};
+use super::package::{FallbackSignature, Interpreter, Magic, ModePackage, Roles, Rules, Signature};
 use super::*;
 
 /// An interpreter named exactly, with no version.
@@ -29,22 +24,10 @@ const fn image(prefix: &'static [u8]) -> FallbackSignature {
     }
 }
 
-/// The packages in load order: within a rule tier, a later package is tried
-/// first. Listings that follow package order (the MIME types and short
-/// names an unknown `--type` lists) start with the Org package.
-pub(crate) static PACKAGES: &[&ModePackage] = &[&ORG, &BASE, &LANG, &DIRECTORY, &VIEWER];
-
-// Every role the catalog's callers ask for is claimed, checked when the crate
-// is built: a list that drops a claim fails the build, not the first launch.
-const _: () = assert!(
-    Role::unclaimed(PACKAGES).is_none(),
-    "a role no application package claims"
-);
-
 /// The base package: the fundamental, text, programming, special,
 /// configuration and YAML modes, the icon-only modes, the languages a bundled
 /// syntax highlights, diff and the commit buffer.
-static BASE: ModePackage = ModePackage {
+pub static BASE: ModePackage = ModePackage {
     name: "core/base",
     modes: &[
         &FUNDAMENTAL_MODE,
@@ -626,7 +609,7 @@ static BASE: ModePackage = ModePackage {
 };
 
 /// The Org package: the outline, Org and Markdown modes.
-static ORG: ModePackage = ModePackage {
+pub static ORG: ModePackage = ModePackage {
     name: "core/org",
     modes: &[&OUTLINE_MODE, &ORG_MODE, &MARKDOWN_MODE],
     rules: Rules {
@@ -650,7 +633,7 @@ static ORG: ModePackage = ModePackage {
 
 /// The languages package: the tree-sitter languages and the JSON, TOML and
 /// Emacs Lisp outlines.
-static LANG: ModePackage = ModePackage {
+pub static LANG: ModePackage = ModePackage {
     name: "core/lang",
     modes: &[
         &RUST_MODE,
@@ -821,7 +804,7 @@ static LANG: ModePackage = ModePackage {
 };
 
 /// The directory package: the directory listing and the files launcher.
-static DIRECTORY: ModePackage = ModePackage {
+pub static DIRECTORY: ModePackage = ModePackage {
     name: "core/directory",
     modes: &[&FILES_MODE, &DIRECTORY_MODE],
     rules: Rules {
@@ -845,7 +828,7 @@ static DIRECTORY: ModePackage = ModePackage {
 };
 
 /// The viewer's package: the buffers the viewer's session data generates.
-static VIEWER: ModePackage = ModePackage {
+pub static VIEWER: ModePackage = ModePackage {
     name: "core/viewer",
     modes: &[
         &LOG_MODE,

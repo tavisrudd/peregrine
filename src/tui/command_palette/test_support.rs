@@ -2,7 +2,7 @@ use super::*;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 pub(in crate::tui) fn boundary_keymap() -> Keymap {
-    let mut map = Keymap::document_defaults();
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.bind_kbd("g s", ViewCommand::Help).unwrap();
     map.bind_kbd("g e", ViewCommand::Help).unwrap();
     map.bind_kbd("C-x s", ViewCommand::Start).unwrap();

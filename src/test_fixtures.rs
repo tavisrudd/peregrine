@@ -39,6 +39,23 @@ pub(crate) fn deep_open_dir() -> PathBuf {
     cache.join("deep-open-timing")
 }
 
+/// The application's mode packages, in the load order the `pere` binary
+/// lists them: both include `src/application_packages.rs`.
+pub(crate) static APPLICATION_PACKAGES: &[&crate::mode::ModePackage] = {
+    use crate::mode::{BASE, DIRECTORY, LANG, ORG, VIEWER};
+    include!("application_packages.rs")
+};
+
+/// The catalog tests use wherever the application passes its own: built from
+/// [`APPLICATION_PACKAGES`], with no extension modes. A static, so its roles
+/// are checked when the tests are built.
+pub(crate) static CATALOG: crate::mode::Catalog = crate::mode::Catalog::new(APPLICATION_PACKAGES);
+
+/// [`CATALOG`] as the shared snapshot sessions and requests hold.
+pub(crate) fn catalog() -> std::sync::Arc<crate::mode::Catalog> {
+    std::sync::Arc::new(CATALOG.clone())
+}
+
 /// Cross-layer scanner, renderer and TAB drawer counterexample.
 pub(crate) const GENERIC_DRAWER_ITEMS: &str =
     "* H\n- outer\n  :PROPERTIES:\n  - inner\n    more\n    :END:\n    - after\n";
