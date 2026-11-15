@@ -748,10 +748,8 @@ pub(super) trait CommandEffects {
                     after,
                     push_mark,
                 } => {
-                    if push_mark {
-                        if let Some(mark) = self.command_mark() {
-                            marks.push(mark);
-                        }
+                    if push_mark && let Some(mark) = self.command_mark() {
+                        marks.push(mark);
                     }
                     self.command_move(byte as usize, after);
                 }
