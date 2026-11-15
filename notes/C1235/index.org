@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1235
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C1153 and C1231 answers, Tavis, 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1e086-73c5-77ff-9574-010a3f4846a1
 :ADDED: [2026-11-15 Sun 11:44]
 :END:
+:CLOCK:
+CLOCK: [2026-11-15 Sun 12:40]--[2026-11-15 Sun 13:21] => 0:41
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-15 Sun 12:40]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+- Clock-in [2026-11-15 Sun 12:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e0b9-6f93-7f50-9919-4e12f5a6a58a
+- Clock-out [2026-11-15 Sun 13:21]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e0b9-6f93-7f50-9919-4e12f5a6a58a
+- Card state STARTED → WAITING [2026-11-15 Sun 13:22]
+  Note: 16 units cost 1-3.3% instructions; above the 1% bound; Tavis to choose
   Agent: opus-5.5-medium
   Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 :END:
@@ -58,3 +71,53 @@ loss; release rebuild time recorded; =make deploy= works.
 :END:
 
 Release profile change: work the card's target; one commit per step.
+
+The 16-unit profile exceeded the instruction budget and was not kept.
+Both arms used thin LTO, native CPU settings and Rust 1.100.0, rebuilt
+from =cd520748d19a=; the candidate changed only the release codegen units.
+One-file release rebuilds took 3m 14s with one unit and 47.52s with 16.
+The host was busy: load averages around those builds were 8.08/9.63/10.74
+and 11.31/10.22/9.99 for the control, 12.13/10.70/10.17 and
+9.66/10.17/10.07 for the candidate. These times are descriptive.
+
+The full retained comparison used six interleaved rounds, six path layouts,
+core 18, ASLR off and the default pretty-print corpus at 100 and 54 columns.
+Its corpus key was =e41befa3b9591915=; counters were 100% enabled and
+round load averages ranged from 5.55 to 10.39. Output and scroll parity
+passed. Values below are median candidate/control user-instruction ratios.
+
+| Workload                 | 100 columns | 54 columns |
+|--------------------------+-------------+------------|
+| README                   |      1.0208 |     1.0213 |
+| Agent guide              |      1.0085 |     1.0088 |
+| Performance guide        |      1.0183 |     1.0180 |
+| Code review              |      1.0334 |     1.0325 |
+| Window plan              |      1.0217 |     1.0220 |
+| Render ADR               |      1.0010 |     1.0009 |
+| Synthetic source-heavy   |      1.0003 |     1.0007 |
+
+The README null at 100 columns ranged from 0.9820 to 1.0182; its
+54-column null ranged from 0.9997 to 1.0003. Other stable nulls support
+the losses on the performance guide, code review and window plan. The
+scroll harness matched output for arrow, page and wheel cases at both
+sizes; its frame times are informative only on this busy host.
+
+Motion used six interleaved rounds, pinned UI-thread instructions and
+no latency distributions. Horizontal movement in =src/tui.rs= used
+1.0257 times control at 170x48 and 1.0301 at 54x30; respective null
+medians were 0.9979 and 0.9948. Vertical source movement at 54x30 was
+1.0173 with a 0.9991 null median. Several motion nulls, particularly
+interaction statistics and desktop vertical source movement, had wide
+ranges, so those cases do not establish precise differences.
+
+Reproduction uses =scripts/retain-bin.sh --tests= on the clean revision
+and on the same revision with =codegen-units = 16= in the release profile,
+then =scripts/bench_ab.py= with both retained test executables and core 18;
+run the same two application arms with =--motion --motion-instructions-only=.
+The deploy gate remains for the supervisor; no deployment was attempted.
+
+Supervisor: the 16-unit profile cost 1% to 3.3% more instructions on the
+print corpus and 1.7% to 3% on source motion, above the about-1% bound in
+=decision-build-profiles=, so the release profile stays at one codegen unit.
+Waiting on Tavis: keep one unit (recommended), try four units once, or accept
+the loss for the faster release rebuild.
