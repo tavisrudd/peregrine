@@ -1,0 +1,81 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1227
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request, 2026-11-14
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a7cf888b-3f50-4978-8b50-4cf325703049
+:ID: org:01a1dd68-af0a-7040-a3d6-bdb71e941c27
+:ADDED: [2026-11-14 Sat 21:13]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-14 Sat 21:13]
+  Agent: opus-5.5-medium
+  Session-ID: a7cf888b-3f50-4978-8b50-4cf325703049
+:END:
+#+title: C1227 — Modes for the remaining Emacs and modern languages
+#+date: 2026-11-14
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1dd68-af0a-7040-a3d6-bdb60e2778d0
+:ADDED: [2026-11-14 Sat 21:13]
+:END:
+
+Global: the mode loader, which picks a buffer's major mode for every file
+view, preview and directory listing icon.
+
+Today files in many common languages open in =fundamental-mode=: XML, Perl,
+Ruby, Lua, PHP, Java, C#, Elixir and others that stock Emacs opens in their
+own modes, and modern languages such as Zig, Kotlin, Swift, Scala, Dart and
+Julia. Their modeline says "Fundamental", their listing icon is the generic
+file, and highlighting depends on bat guessing from the path, so a script
+recognized only by its shebang (=#!/usr/bin/env ruby=) stays plain.
+
+Target: a major mode for each language that the bundled bat syntaxes can
+highlight, with its file type rules (the stock Emacs 31 rules for the
+languages Emacs ships, and the usual extensions for the others), shebang
+interpreters, an icon, and an explicit bat syntax so content-detected files
+highlight too. Each mode derives from =prog-mode= (or =text-mode= for markup
+such as XML, reStructuredText and BibTeX), so comment links and the
+=prog-mode= cross-reference backends apply. The most common languages get
+their own icon colours; the rest use the shared =mode-line-icon-other=
+colour with a language glyph. XML content (=<?xml=) picks the XML mode for a
+file whose name matched nothing, or matched only a configuration rule, as
+Emacs's =conf-mode-maybe= does.
+
+Reuse: the =raw_icon_modes!= pattern and =SyntaxHighlight= in
+[[file-rev:843acf165:src/mode.rs][src/mode.rs]], the file type rule table there, the interpreter table and
+content signatures in [[file-rev:843acf165:src/mode/detection.rs][src/mode/detection.rs]], and the icon faces in
+[[file-rev:843acf165:src/tui/faces.rs][src/tui/faces.rs]].
+
+Out of scope: tree-sitter outlines or cross-reference tags for the new
+languages, which need grammar dependencies, and =.m= (Objective-C, MATLAB
+or Octave), which Emacs itself resolves by content.
+
+Origin: user request, 2026-11-14, following the Emacs comparison in C1225.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1dd68-af0a-7040-a3d6-bdb5cb8eea54
+:ADDED: [2026-11-14 Sat 21:13]
+:END:
+
+Allowed paths: =src/mode.rs=, =src/mode/detection.rs=, their tests,
+=src/tui/faces.rs= and its tests, =README.md= (file types and the face
+table), and =docs/context/source-view.org= where it lists highlighted
+languages. Gate: tests cover a sample of each language's rules and
+interpreters and the XML signature; fmt, clippy and the full tests pass; in
+tmux, a Ruby script found by its shebang, an XML file and a Zig file show
+their mode, icon and highlighting at 100 and 54 columns.
+
+* TODO Language modes
+:PROPERTIES:
+:ID: org:01a1dd68-af0a-7040-a3d6-bdb49e0f56ad
+:ADDED: [2026-11-14 Sat 21:13]
+:END:
+
+Add the modes, faces, rules, interpreters and the XML signature. One commit.
