@@ -35,6 +35,7 @@ dependencies = [
  "libc",
  "mio",
  "parking_lot",
+ "pere-input",
  "rustix",
  "signal-hook",
  "signal-hook-mio",
@@ -150,15 +151,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "pere-wasix-probe"
-version = "0.1.0"
-dependencies = [
- "crossterm",
- "libc",
- "wasix",
-]
-
-[[package]]
 name = "parking_lot"
 version = "0.12.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -179,6 +171,19 @@ dependencies = [
  "redox_syscall",
  "smallvec",
  "windows-link",
+]
+
+[[package]]
+name = "pere-input"
+version = "0.1.0"
+
+[[package]]
+name = "pere-wasix-probe"
+version = "0.1.0"
+dependencies = [
+ "crossterm",
+ "libc",
+ "wasix",
 ]
 
 [[package]]
