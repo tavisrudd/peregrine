@@ -73,11 +73,13 @@ represent expanded blocks from several documents.
   never call =run=, carry the dev identity.
 - =src/main.rs=: the thin =pere= binary. It reads the build identity at compile
   time (=PERE_BUILD_REV=, =PERE_BUILD_DIRTY=, =PERE_BUILD_PROFILE=) and passes it
-  to =run=, so a new identity relinks only this binary. =build.rs= supplies the
-  revision from Git for release-based profiles and only the profile for dev and
-  test builds, which therefore report =dev= and do not rebuild on a commit; the
-  Nix package sets the revision in the environment, which the binary reads
-  directly.
+  to =run=. =build.rs= supplies the revision from Git for release-based
+  profiles and only the profile for dev and test builds, which therefore report
+  =dev= and rebuild nothing on a commit with no source change. The Nix package
+  sets the revision in the environment, which the binary reads directly. A
+  release build in a checkout still reruns the build script on each commit,
+  which rebuilds the whole package; only a separate binary package with its own
+  build script would leave the library alone there.
 CLI help uses the existing Clap metadata as the one option authority. Root help
 groups human options by output, navigation, layout and standard input, with
 internal/developer options last. Command examples expose the manual subcommand

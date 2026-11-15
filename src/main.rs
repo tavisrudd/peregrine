@@ -1,6 +1,5 @@
 //! The `pere` executable: passes its build identity to the application
-//! library. Only this crate reads the identity at compile time, so a new
-//! identity relinks this binary and leaves the library untouched.
+//! library, whose code never reads it at compile time.
 //!
 //! `build.rs` sets `PERE_BUILD_REV` and `PERE_BUILD_DIRTY` from Git for
 //! release-based profiles; a builder without a checkout (the Nix package)

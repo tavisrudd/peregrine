@@ -38,9 +38,11 @@ fn git(root: &str, args: &[&str]) -> Option<String> {
 ///
 /// Release-based profiles keep the exact revision. A builder without a
 /// checkout sets `PERE_BUILD_REV` (and `PERE_BUILD_DIRTY`) in the environment,
-/// as flake.nix does; the binary reads those directly, so a new value relinks
-/// only the binary. Else git supplies them here, and `unknown` stands when
-/// neither can.
+/// as flake.nix does, and the binary reads them from there. Else git supplies
+/// them here, and `unknown` stands when neither can. Either way a new
+/// revision reruns this script and so rebuilds the whole package in these
+/// profiles, as before; only a separate binary package with its own build
+/// script would avoid that.
 fn build_identity(root: &str) {
     let profile = env::var("PROFILE").unwrap_or_else(|_| "unknown".into());
     println!("cargo:rustc-env=PERE_BUILD_PROFILE={profile}");

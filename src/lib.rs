@@ -117,8 +117,8 @@ static TREE_SITTER_ALLOCATOR: extern "C" fn() = {
 
 /// The executable that is running: its revision, whether its tree had
 /// uncommitted changes, and its Cargo profile. The `pere` binary supplies it
-/// at startup (see `src/main.rs`), so this library never embeds the
-/// revision and a commit with no source change relinks only that binary.
+/// at startup (see `src/main.rs`), so this library's code never reads the
+/// revision; only the build script's reruns (see `build.rs`) rebuild it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BuildIdentity {
     /// Short Git revision; `dev` for dev and test builds, `unknown` when a
