@@ -1,0 +1,57 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1241
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1237 design, Tavis's answers 2026-11-15
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:ID: org:01a1e0b2-884f-74de-aa48-6a734bd97cdb
+:ADDED: [2026-11-15 Sun 12:32]
+:DEPENDS_ON: C1239
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1239 [2026-11-15 Sun 12:33]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:END:
+#+title: C1241 — Mode packages register their own faces
+#+date: 2026-11-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e0b2-884f-74de-aa48-6a725f4f01bb
+:ADDED: [2026-11-15 Sun 12:32]
+:END:
+
+Global: faces. Mode icons and directory listing faces are
+=FaceDef= statics in =src/tui/faces.rs=, so a new mode with an icon edits
+the core's face table.
+
+Target: packages declare their own faces; identities are assigned once when
+the catalog is built, and drawing looks faces up by identity as today, with
+no per-frame lookup or allocation added.
+
+Origin: [[file:../C1237/report--mode-registration.org][the mode registration design]] (slice 3), approved by Tavis 2026-11-15.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e0b2-884f-74de-aa48-6a71c176f239
+:ADDED: [2026-11-15 Sun 12:32]
+:END:
+
+Allowed paths: =src/tui/faces.rs= and its tests, the mode packages,
+=docs/context/drawing-and-input.org=. Gate: theme output identical (a test
+dumps the resolved faces before and after); allocation regression at zero
+for drawing; real-terminal check of mode icons in the modeline and directory
+listing at 100 and 54 columns, screenshots opened.
+
+* TODO Mode packages register their own faces
+:PROPERTIES:
+:ID: org:01a1e0b2-884f-74de-aa48-6a70e1bf3981
+:ADDED: [2026-11-15 Sun 12:32]
+:END:
+
+Package faces: work the target to its gate.

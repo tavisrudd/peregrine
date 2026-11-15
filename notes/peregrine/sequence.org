@@ -64,6 +64,9 @@ and C1231 reports; they cut every later card's build and test time, so they
 go first.
 
 - [[file:../C1233/index.org][C1233]] — Build script reruns only on its real inputs.
+- [[file:../C1239/index.org][C1239]] — Mode packages with tiered rules, remaps and a golden loader test (after C1236).
+- [[file:../C1240/index.org][C1240]] — Every mode-list reader goes through the catalog (after C1239).
+- [[file:../C1241/index.org][C1241]] — Mode packages register their own faces (after C1239).
 - [[file:../C1235/index.org][C1235]] — Release profile with 16 codegen units.
 - [[file:../C1238/index.org][C1238]] — pere-runtime crate (after C1232).
 
@@ -172,6 +175,7 @@ comes first in this group, in slice order.
 - [[file:../C815/index.org][C815]] — Project Files and Root sources in the general multitool.
 - [[file:../C822/index.org][C822]] — Generated-buffer project association and x P.
 - [[file:../C552/index.org][C552]] — Completion buffer and temporary window lifecycle.
+- [[file:../C1242/index.org][C1242]] — UI minor modes as packages over core interfaces (design; after C546).
 - [[file:../C329/index.org][C329]] — Retained file versions and change views.
 - [[file:../C516/index.org][C516]] — Folded point shows on its own heading.
 

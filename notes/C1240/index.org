@@ -1,0 +1,61 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1240
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1237 design, Tavis's answers 2026-11-15
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:ID: org:01a1e0b2-8803-759b-9ae8-fee0af2c74b2
+:ADDED: [2026-11-15 Sun 12:32]
+:DEPENDS_ON: C1239
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1239 [2026-11-15 Sun 12:33]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:END:
+#+title: C1240 — Every mode-list reader goes through the catalog
+#+date: 2026-11-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e0b2-8803-759b-9ae8-fedff61f2ca0
+:ADDED: [2026-11-15 Sun 12:32]
+:END:
+
+Global: everything that reads a list of modes. After
+[[file:../C1239/index.org][mode packages]] the loader reads packages, but the
+keymap, the command registry, =M-x=, the extension manifest's parent lookup,
+the highlight generator and the help layout still read static mode lists,
+and callers of =launcher_mode=, =placeholder_mode=, =ORG_FILE_GLOB=,
+=inspection_document= and =git_show_virtual_path= name specific modes. A new
+mode would still need edits there.
+
+Target: they read the catalog or ask the owning package; no reader of a
+static mode list remains outside the packages, and the guard that only the
+loader names file types is rewritten to the package rule.
+
+Origin: [[file:../C1237/report--mode-registration.org][the mode registration design]] (slice 2), approved by Tavis 2026-11-15.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e0b2-8803-759b-9ae8-fedea9876857
+:ADDED: [2026-11-15 Sun 12:32]
+:END:
+
+Allowed paths: the readers named above and their tests,
+=src/import_guard.rs= or the file-type guard test. Gate: an rg in the card
+shows no static mode-list reader outside the packages; the rewritten guard
+fails on a planted violation; workspace tests and the fast benchmark guard
+pass.
+
+* TODO Every mode-list reader goes through the catalog
+:PROPERTIES:
+:ID: org:01a1e0b2-8803-759b-9ae8-fedd882d3871
+:ADDED: [2026-11-15 Sun 12:32]
+:END:
+
+Catalog readers: work the target to its gate.

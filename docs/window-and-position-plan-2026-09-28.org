@@ -120,6 +120,27 @@ displayed buffer must determine which project commands act on.
 Zoom is per window, including when two windows display the same buffer.
 
 ** User decisions, 2026-09-28
+- <<decision-mode-precedence>> User direction, 2026-11-15, modelled on
+  Emacs's =auto-mode-alist= and =major-mode-remap-alist=: core modes
+  register as one static package per mode family, listed in the
+  application binary for fast startup; extension modes register at run time
+  without a list entry. File type rules are checked in fixed tiers by kind
+  (virtual paths, exact names, name globs, path globs, extensions, backup
+  suffix retry, late globs). Each pattern has one owner among the native
+  packages; a package replacing another's mode declares a remap, and a test
+  rejects patterns two native packages both claim. Extension and user rules
+  come first, newest wins, and may remap; special buffers cannot be taken
+  over. Native mode commands use the extension effect contract where its
+  measured cost allows. [[file:../notes/C1237/index.org][The mode registration design]]
+  records the analysis.
+- <<decision-ui-modes-as-packages>> User direction, 2026-11-15: the
+  pickers, isearch, the tree and the minibuffer become replaceable packages
+  over core window, minibuffer and completion interfaces, as Emacs's
+  =isearch= and =vertico= are, as soon as the shared completion list allows.
+  Until then the viewer's generated buffers and UI minor modes stay in the
+  viewer and register through the same package mechanism; =pere-core= must
+  leave room for the interfaces. [[file:../notes/C1242/index.org][The UI modes design card]]
+  plans it.
 - <<decision-modes-outside-core>> User direction, 2026-11-15: as in Emacs,
   a new major or minor mode can be added without changing the core and
   without a full rebuild. A mode contributes its own file type rules,

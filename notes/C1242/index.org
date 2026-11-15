@@ -1,0 +1,62 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1242
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1237 design, Tavis's answers 2026-11-15
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:ID: org:01a1e0b2-88a9-7453-a5b1-b239fc7514a4
+:ADDED: [2026-11-15 Sun 12:32]
+:DEPENDS_ON: C546
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C546 [2026-11-15 Sun 12:33]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:END:
+#+title: C1242 — UI minor modes as packages over core window, minibuffer and completion interfaces
+#+date: 2026-11-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e0b2-88a9-7453-a5b1-b238bab882c3
+:ADDED: [2026-11-15 Sun 12:32]
+:END:
+
+Global: the viewer's interaction minor modes: the pickers, isearch,
+the tree, the minibuffer, and the survey and card modes. Today they are a
+closed enum =Mode= in =src/tui/keymap.rs= with their behaviour inside the
+viewer. In Emacs, =isearch=, =vertico=, =consult= and =help-mode= are
+ordinary packages over core primitives, and can be replaced.
+
+Target (Tavis, 2026-11-15, window plan =decision-ui-modes-as-packages=):
+these become replaceable packages over core window, minibuffer and
+completion interfaces, as soon as the shared completion list allows. This
+card designs those interfaces and the order of extraction; the
+=pere-core= crate must leave room for them.
+
+Reuse: the shared completion list group (C546, C810, C152, C547 and
+following), the minor-mode registry of C1201, [[file:../C1237/report--mode-registration.org][the mode registration design]].
+
+Origin: Tavis's answer to the C1237 design's question 3, 2026-11-15.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e0b2-88a9-7453-a5b1-b2376907aaa0
+:ADDED: [2026-11-15 Sun 12:32]
+:END:
+
+Design only: a report under this card with the interfaces, the
+extraction order and the cards it implies. Depends on the shared completion
+list (C546). Gate: Tavis approves the design.
+
+* TODO UI minor modes as packages over core window, minibuffer and completion interfaces
+:PROPERTIES:
+:ID: org:01a1e0b2-88a9-7453-a5b1-b236754c1fca
+:ADDED: [2026-11-15 Sun 12:32]
+:END:
+
+UI modes as packages design: write the design report; stop at Tavis's approval.

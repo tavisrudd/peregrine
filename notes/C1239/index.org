@@ -1,0 +1,80 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1239
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1237 design, Tavis's answers 2026-11-15
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:ID: org:01a1e0b2-8794-77ff-ba5e-2415e9f8dba8
+:ADDED: [2026-11-15 Sun 12:32]
+:DEPENDS_ON: C1236
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1236 [2026-11-15 Sun 12:33]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:END:
+#+title: C1239 — Mode packages with tiered rules, remaps and a golden loader test
+#+date: 2026-11-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e0b2-8794-77ff-ba5e-2414b45537fb
+:ADDED: [2026-11-15 Sun 12:32]
+:END:
+
+Global: the mode loader in =src/mode.rs= and =src/mode/=. Today every
+major mode, file type rule and detection table is a static list in the core
+(=MODES=, =RULES=, =LATE_RULES=, =MIME_TYPES=, the interpreter and signature
+tables, the =sh= alias, =COMMAND_BINDINGS=), and the loader walks one
+hand-ordered list. Adding a mode edits these lists, against Tavis's rule
+that a new mode needs no core change (window plan
+=decision-modes-outside-core=).
+
+Target, in place inside the main crate (no crate moves yet): a =ModePackage=
+type holds one mode family's major modes, rules, detection entries, minor
+modes and global bindings; the catalog takes an ordered list of packages
+from the application. Precedence follows Tavis's decision of 2026-11-15
+(window plan =decision-mode-precedence=), modelled on Emacs:
+- rules are checked in fixed tiers by kind: virtual paths, exact names, name
+  globs, path globs, extensions, the backup-suffix retry, late globs, then
+  the fallback role; content detection keeps its order (cookie, Local
+  Variables, shebang, magic, fallback signature);
+- each pattern has one owner among the native packages; a package that wants
+  another package's files declares a remap ("C mode → C++ mode"), as
+  Emacs's =major-mode-remap-alist=; a test rejects any pattern two native
+  packages both claim;
+- extension and user rules are checked first, newest wins, and may remap;
+  special buffers (=*help*=, =*log*=) cannot be taken over.
+The fallback, launcher and directory icon become package roles; =--type=
+reads registered modes.
+
+Reuse: today's tables as the golden reference; =Pattern= and the loader in
+=src/mode.rs=; C1236's command-name bindings.
+
+Origin: [[file:../C1237/report--mode-registration.org][the mode registration design]] (slice 1), approved by Tavis 2026-11-15.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e0b2-8794-77ff-ba5e-24132df70fb5
+:ADDED: [2026-11-15 Sun 12:32]
+:END:
+
+Allowed paths: =src/mode.rs=, =src/mode/=, the =--type= reader in
+=src/cli/=, the keymap's mode binding registration, =docs/context/= docs
+that describe the loader. Gate: a golden test shows the tiered loader picks
+the same mode as today's tables for every rule's sample names and every
+interpreter and signature, written before the change; the overlap test
+fails on a planted duplicate and passes with a remap; *help* and =M-x= dumps
+unchanged; fast benchmark guard on file opening and directory listing.
+
+* TODO Mode packages with tiered rules, remaps and a golden loader test
+:PROPERTIES:
+:ID: org:01a1e0b2-8794-77ff-ba5e-2412dc6f164a
+:ADDED: [2026-11-15 Sun 12:32]
+:END:
+
+Packages, tiers and remaps: work the target to its gate.
