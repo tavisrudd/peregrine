@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1238
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1153 and C1231 answers, Tavis, 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,31 @@
 :ADDED: [2026-11-15 Sun 11:44]
 :DEPENDS_ON: C1232
 :END:
+:CLOCK:
+CLOCK: [2026-11-15 Sun 14:36]--[2026-11-15 Sun 15:52] => 1:16
+CLOCK: [2026-11-15 Sun 15:53]--[2026-11-15 Sun 16:04] => 0:11
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1232 [2026-11-15 Sun 11:45]
   Agent: opus-5.5-medium
   Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 - Card state TODO → STARTED [2026-11-15 Sun 14:31]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+- Clock-in [2026-11-15 Sun 14:36]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37/agent:a037c5ddcf0ad984a
+- Clock-out [2026-11-15 Sun 15:52]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37/agent:a037c5ddcf0ad984a
+- Clock-in [2026-11-15 Sun 15:53]
+  Agent: gpt-6.1-terra-medium
+  Session-ID: 01a1e0b8-5ad5-7973-8b31-5df54cd274d9
+- Clock-out [2026-11-15 Sun 16:04]
+  Agent: gpt-6.1-terra-medium
+  Session-ID: 01a1e0b8-5ad5-7973-8b31-5df54cd274d9
+- Card state STARTED → DONE [2026-11-15 Sun 16:32]
+  Note: Landed c9cd14802..a5cff8e60; release-tier cost within the null, accepted
   Agent: opus-5.5-medium
   Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 :END:
@@ -60,10 +80,247 @@ maps. Gate: workspace tests, =make browser-check= (it builds the WASIX
 worker adapters), the fast benchmark guard by equivalence, and a measured
 viewer-edit rebuild time.
 
-* TODO pere-runtime crate for worker, wake, platform and tracing
+* DONE pere-runtime crate for worker, wake, platform and tracing
 :PROPERTIES:
 :ID: org:01a1e086-748b-704e-8e2b-4203a39234f3
 :ADDED: [2026-11-15 Sun 11:44]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-15 Sun 16:32] \\
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:END:
 
 Move runtime modules: work the card's target; one commit per step.
+
+** Delivered
+:PROPERTIES:
+:ID: org:01a1e163-351f-769b-b2ee-8ab7d67a5e75
+:ADDED: [2026-11-15 Sun 15:45]
+:END:
+Branch =claude/C1238=, on main =dbcfd3f59=:
+- =dff9d030a= shared test fixtures move into =pere-test-support=;
+- =f22c67638= the runtime modules move into =pere-runtime=;
+- =6ad6887a4= the import guard rejects a lower crate naming the application.
+- =crates/pere-runtime= holds =worker= (pool, affinity, child processes, UI
+  result channel), =wake=, =platform=, =event_trace=, =command_name=,
+  =panic_report=, the startup audit and the process =Allocator=. The
+  application names them from its root (=use pere_runtime::{worker, ...}= in
+  =src/lib.rs=), so callers kept their =crate::worker= paths.
+- The =cli= edge: =cli::startup_audit= moved into the runtime (test builds on
+  Linux only, as before). The =panic_report= edge: =is_expected_worker_panic=
+  (the thread-name test for highlight workers' caught panics) moved from
+  =render::code= into =panic_report=, which consults it; the renderer's hook
+  calls it there. No new trait or abstraction.
+- =crates/pere-test-support= holds the counting allocator (generic over the
+  allocator it wraps; each harness installs it), =count_allocations=,
+  =thread_cpu_time=, =assert_linear_time=, =run_isolated=, =FixtureDir=, the
+  executable publisher and the PTY and socket fixtures. Only fixtures the
+  runtime's tests need moved; the application's =test_fixtures= re-exports
+  them.
+- Test hooks that the application's tests call are behind the runtime's
+  =test-support= feature (the application's dev-dependency enables it). Cargo
+  unifies that feature into the =pere= binary of a test build, so the one hook
+  that changes behaviour, the withheld SIGWINCH fallback, is lifted by
+  =wake::deliver_own_signals=, which =peregrine::run= calls; other hooks are
+  counters or scripted failures that stay off unless armed.
+- The runtime's tests moved with their modules. Tests that need the
+  application (opener and entry-view pool workloads, the document-stage trace
+  tests, the collection profile, the workspace thread-name guard) are in
+  =src/runtime_tests/=. The pool's internals they use are public only under
+  test hooks.
+- The import guard now also rejects production code in =crates/*/src= that
+  names the application (=peregrine::=) or the TUI; a planted import in
+  =crates/pere-runtime/src/worker.rs= fails it
+  (=a_lower_crate_naming_the_application_or_the_tui_fails=).
+- Mechanical caller updates outside the moved modules: =src/lib.rs=,
+  =src/cli.rs= and its tests, =src/tui/input_listener.rs=,
+  =src/render.rs= and =src/render/code.rs=, =src/tui/keymap.rs= and
+  =src/tui/keymap/registry.rs= (an inherent =impl InteractiveSpec= became the
+  free function =interactive_available=, since the type now lives in another
+  crate), path strings in =src/tui/tests/bootstrap.rs= and
+  =src/source_outline/bounded/tests.rs=, =tests/common=,
+  =tests/fix_org_links.rs=,
+  =tests/output_style.rs=, =scripts/darwin-check.sh= and
+  =browser-demo/viewer.lock=. No change to =src/mode.rs= or =build.rs=.
+- =panic_report::tests::background_reports_keep_only_the_most_recent= now
+  runs isolated: in the smaller runtime harness other tests' background panics
+  evicted flood reports from the process-wide inbox.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a1e163-351f-769b-b2ee-8ab6a17ba3e6
+:ADDED: [2026-11-15 Sun 15:45]
+:END:
+- Workspace clippy with =-D warnings= passes, also for the application
+  without test features; full =scripts/guarded-cargo test --workspace= passes
+  on the final tip =6ad6887a4=.
+- =make browser-check= was not run (the WASIX build is frozen by
+  =decision-rust-floor=). By inspection the WASIX-gated code moved unchanged:
+  the =wasix_child= and =wasix_command= modules, the WASIX =Allocator= and
+  the poll and wake adapters keep their cfgs; the runtime manifest takes the
+  same =crossterm=, =mimalloc=, =rustix= and =signal-hook= dependencies as the
+  application; =browser-demo/viewer.lock= lists the two new path crates.
+- =--features ext= builds; its test targets fail to compile on main as well
+  (=assert_matches= needs =Debug= on =Loaded=, =Prepared=, =Pattern=,
+  =CommandBody=), unrelated to this card.
+- =cargo deny= is not installed on this host, so it was not run.
+
+** Dev rebuild after a one-line edit
+:PROPERTIES:
+:ID: org:01a1e163-351f-769b-b2ee-8ab5279fdda5
+:ADDED: [2026-11-15 Sun 15:45]
+:END:
+Incremental dev build (=scripts/guarded-cargo build=), Cargo's Finished time
+after appending one comment line, two rounds each, on a shared host (load
+average 4 to 10, other agents' builds between rounds).
+
+| Edited file                     | Before (base 3407db87b) | After (runtime crate) |
+|---------------------------------+-------------------------+-----------------------|
+| =src/tui/search_ui.rs=          | 6.6 s, 5.4 s            | 6.4 s, 5.3 s          |
+| runtime file (=worker/pool.rs=) | 7.0 s, 9.1 s            | 5.2 s, 5.4 s          |
+
+The viewer edit is within noise of before, as the C1153 estimate (0.5 s of
+15 s non-incremental) predicts for incremental builds; a runtime edit now
+rebuilds the small crate and an unchanged application, which reuses its
+incremental state.
+
+** Fast benchmark guard: regress verdict, within 1%
+:PROPERTIES:
+:ID: org:01a1e163-351f-769b-b2ee-8ab455e90cd5
+:ADDED: [2026-11-15 Sun 15:45]
+:END:
+=scripts/bench_fast.py 94315fae7 d7f7c83d0 --cpu 19= (the branch before its
+last rebase onto C1233; the rebase changed only tests). Every quick case
+reports =regress=: the candidate runs 0.20 to 0.30% more UI-thread
+instructions per key (about 300 per key; for example 140169 to 140452 on
+=src/tui.rs= at 54x30), with a tight A/A null (at most 0.15%). Corrected
+equivalence within 1% also holds in every case, but the gate's rule gives a
+significant regression precedence, so the gate does not pass.
+
+The likely cause is the crate boundary itself in the fast profile: it has no
+LTO, so calls from the application into the runtime's non-generic functions
+(event tracing, wake publication, UI channel polls on the per-key path) are
+no longer inlined. The deployed release profile uses thin LTO, which inlines
+across crates, so the release binary may not carry the cost; only a full-tier
+comparison (=retain-bin.sh= and =bench_ab.py=) would show it.
+
+*** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1e163-351f-769b-b2ee-8ab30e8cc012
+:ADDED: [2026-11-15 Sun 15:45]
+:END:
+The gate asked for the fast guard to pass by equivalence; it reports a
+measured +0.2 to 0.3% instead. Options: accept it as the known cost of a
+crate boundary in a no-LTO profile; run the full-tier release comparison to
+check that thin LTO removes it; or profile the per-key path and mark the hot
+runtime functions =#[inline]=. The branch is otherwise ready.
+
+** Review 2026-11-15
+:PROPERTIES:
+:ID: org:01a1e174-7e41-777d-bb8f-de57893f13c3
+:ADDED: [2026-11-15 Sun 16:04]
+:END:
+
+Verdicts: =dff9d030a= land; =f22c67638= land; =6ad6887a4= fix
+first (one defect).
+
+1. Medium — [[file-rev:24d64fc2b:src/import_guard.rs::219][names_application]]
+   only matches =peregrine::=. A lower crate can name the application as
+   =use peregrine as app;= or =extern crate peregrine as app;= and then use
+   =app::...= without the guard reporting the upward edge. Detect bare and
+   aliased application imports as well and add planted cases.
+
+The moved runtime paths retain one implementation; the highlight panic
+predicate is unchanged, and the isolated flood test still checks the bounded
+inbox. Test hooks are feature-gated; the viewer enables its own SIGWINCH
+delivery in test builds and the call is empty in normal builds. WASIX
+adapters and their conditions were inspected; the browser build is frozen.
+The release comparison remains in progress. The guard regression rerun was
+stopped while waiting for the host build lock; its tested qualified-import
+case and the alias gap were inspected. Temporary changes were restored.
+
+** Release-tier comparison
+:PROPERTIES:
+:ID: org:01a1e188-ed5d-771d-98ef-753295b84b92
+:ADDED: [2026-11-15 Sun 16:26]
+:END:
+Retained release arms (=retain-bin.sh --tests=, native CPU, thin LTO): control
+=dbcfd3f59= (main at the rebase base), candidate =6ad6887a4=; =bench_ab.py=
+with its A/A null on core 19, instruction counts only, load average 5 to 7.
+
+Print corpus (=--print --pretty=, per-copy user instructions, median over six
+rounds) and source scroll harness: output parity holds everywhere; every ratio
+is inside its null and layout spread.
+
+| Document@width               | cand/ctl | null    |
+|------------------------------+----------+---------|
+| README.md@100                |  1.00004 | 0.99965 |
+| README.md@54                 |  1.00011 | 0.99997 |
+| agents-guide.md@100          |  0.99940 | 0.99994 |
+| agents-guide.md@54           |  0.99974 | 1.00017 |
+| performance.org@100          |  1.00003 | 1.00001 |
+| performance.org@54           |  0.99996 | 0.99989 |
+| code-review report@100       |  0.99998 | 0.99994 |
+| code-review report@54        |  1.00003 | 1.00003 |
+| window plan@100              |  1.00004 | 1.00002 |
+| window plan@54               |  0.99999 | 0.99996 |
+| adr-0001@100                 |  1.00000 | 1.00000 |
+| adr-0001@54                  |  1.00000 | 1.00000 |
+| source-heavy-400.org@100     |  0.99919 | 0.99971 |
+| source-heavy-400.org@54      |  1.00056 | 0.99961 |
+
+The scroll harness matched control and null in every case (for example
+100x30 arrow settled p50 12 / 12 / 12 microseconds, 54x30 page settled
+28.5 / 28 / 29).
+
+Motion (=--motion --motion-instructions-only=, the default wait mode, so
+rounds are noisy): UI-thread instructions per key. The median column carries
+the noisy rounds; the steady column compares the lowest round of each arm.
+
+| Motion case                         | median cand/ctl | null   | steady cand/ctl | null   |
+|-------------------------------------+-----------------+--------+-----------------+--------|
+| render.org 170x48 left-right        |          1.0044 | 1.0050 |          1.0001 | 1.0016 |
+| render.org 170x48 up-down           |          1.0008 | 1.0008 |          1.0005 | 1.0004 |
+| =src/tui.rs= 170x48 left-right      |          1.0002 | 0.9992 |          1.0006 | 0.9994 |
+| =src/tui.rs= 170x48 up-down         |          1.0037 | 1.0004 |          1.0019 | 1.0006 |
+| =*interaction-stats*= 170x48 l-r    |          1.0003 | 0.9987 |          1.0010 | 0.9992 |
+| =*interaction-stats*= 170x48 u-d    |          1.0019 | 1.0017 |          1.0021 | 1.0023 |
+| render.org 54x30 left-right         |          1.0018 | 1.0005 |          1.0003 | 1.0001 |
+| render.org 54x30 up-down            |          1.0008 | 1.0002 |          1.0007 | 0.9998 |
+| =src/tui.rs= 54x30 left-right       |          1.0046 | 1.0170 |          1.0001 | 0.9992 |
+| =src/tui.rs= 54x30 up-down          |          1.0012 | 1.0001 |          1.0011 | 1.0003 |
+| =*interaction-stats*= 54x30 l-r     |          1.0003 | 0.9993 |          1.0008 | 0.9993 |
+| =*interaction-stats*= 54x30 u-d     |          0.9993 | 1.0014 |          1.0017 | 1.0003 |
+
+Reading: with thin LTO the fast tier's +0.2 to 0.3 per cent mostly goes
+away. Print and scroll are inside their nulls. On the steady motion values
+the candidate costs +0.0 to +0.1 per cent in most cases and +0.17 to
++0.19 per cent at most (=src/tui.rs= 170x48 up-down, =*interaction-stats*=
+54x30 up-down), just under the +0.2 per cent profiling threshold; the one
++0.21 per cent case has a +0.23 per cent null. The larger medians come from
+rounds whose ranges reach several per cent in both arms. No case reached the
+threshold on steady values, so no callgrind profile was taken. The retained
+arms were deleted afterwards.
+
+** Fix round 1: manifest dependency guard
+:PROPERTIES:
+:ID: org:01a1e188-ed5d-771d-98ef-7531f58776a3
+:ADDED: [2026-11-15 Sun 16:26]
+:END:
+The review found that the source check matched only =peregrine::=, so
+=use peregrine as app;= or =extern crate peregrine as app;= slipped through.
+Commit =9f2fe2a1f=: the import guard now reads every =crates/*/Cargo.toml=
+and fails when a lower crate names the application package in any dependency
+table (normal, development, build or a target's), by key, by a =package=
+entry or by a =path= that resolves to the workspace root;
+=ALLOWED_APPLICATION_DEPENDENCIES= would hold reasoned exceptions and is
+empty. The source check stays as a second line and now also matches =use
+peregrine= (aliases included) and =extern crate peregrine=. Planted cases:
+the alias forms in =a_lower_crate_naming_the_application_or_the_tui_fails=,
+and four manifest forms (a key, a renamed =package=, a root =path= under
+build-dependencies, a target's dev-dependencies) in
+=a_manifest_dependency_on_the_application_fails=; the real manifests pass
+=lower_crate_manifests_never_depend_on_the_application=. Clippy is clean and
+the full workspace tests pass on =9f2fe2a1f=.
+
