@@ -2,16 +2,40 @@
 :PROPERTIES:
 :CARD_ID:  C1224
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C1216 probe build check, 2026-11-14
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: a7cf888b-3f50-4978-8b50-4cf325703049
 :ID: org:01a1dbe9-474f-7291-b5f0-b04984f87924
 :ADDED: [2026-11-14 Sat 14:14]
+:DEPENDS_ON: C1230
+:END:
+:CLOCK:
+CLOCK: [2026-11-15 Sun 01:19]--[2026-11-15 Sun 01:26] => 0:07
+CLOCK: [2026-11-15 Sun 01:30]--[2026-11-15 Sun 01:40] => 0:10
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-15 Sun 01:18]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+- Clock-in [2026-11-15 Sun 01:19]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1de49-c571-7ec0-bbec-edbb60d35945
+- Clock-out [2026-11-15 Sun 01:26]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1de49-c571-7ec0-bbec-edbb60d35945
+- Clock-in [2026-11-15 Sun 01:30]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1de49-c571-7ec0-bbec-edbb60d35945
+- Clock-out [2026-11-15 Sun 01:40]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1de49-c571-7ec0-bbec-edbb60d35945
+- Card state STARTED → WAITING [2026-11-15 Sun 01:41]
+  Note: Lockfile landed e0e21a6d8; probe gate waits on C1230's toolchain decision
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+- DEPENDS_ON (none) → C1230 [2026-11-15 Sun 01:43]
   Agent: opus-5.5-medium
   Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 :END:
@@ -29,17 +53,17 @@ Browser demo build; no viewer screen.
 
 =python3 browser-demo/build.py --mode probe= builds the primitive probe
 ([[file-rev:fb480e0ce:browser-demo/probe/src/main.rs][browser-demo/probe/src/main.rs]]), which exercises the WASIX platform
-primitives independently of the viewer. The build passes =--locked=, and it
-fails on main because the committed =browser-demo/probe/Cargo.lock= has no
-entry for =pere-input=, which the probe now depends on. Without =--locked= it
-compiles, so the code is fine and only the lockfile is stale. While it is
-stale, the probe cannot be rebuilt reproducibly to check a platform change.
+primitives independently of the viewer. The probe depends on =pere-input=,
+but its committed lock initially lacked that path package. The unlocked build
+resolved it; compilation then stopped because pinned WASIX rustc 1.97.1-dev
+is below the package's Rust 1.98 minimum. A current lock is required for
+reproducible probe builds.
 
-Target: the probe lockfile matches its manifest, so =build.py --mode probe=
-passes with =--locked=. The build script's =--refresh-lock= covers only the
-viewer and check modes; regenerate the probe lock with an unlocked build
-(the lock is written next to =browser-demo/probe/Cargo.toml=) and review that
-the diff only adds =pere-input= and what it pulls in. See the build notes in
+Target: the probe lockfile matches its manifest. Cargo accepts it with
+=--locked=, but the pinned compiler blocks compilation at the Rust 1.98
+minimum. The build script's =--refresh-lock= covers only the viewer and check
+modes; the probe lock was regenerated with an unlocked build and reviewed for
+dependency changes. See the build notes in
 [[file-rev:fb480e0ce:docs/context/browser-demo.org][docs/context/browser-demo.org]].
 
 Origin: found by the C1216 probe build check, 2026-11-14.
@@ -63,3 +87,34 @@ lock is extended. Gate: =build.py --mode probe= passes unchanged (with
 
 Regenerate the lock, check its diff, and rebuild the probe with
 =--locked=. One commit.
+
+The locked build reproduced the recorded lockfile error: Cargo refuses to
+update =browser-demo/probe/Cargo.lock= because =--locked= is set. An unlocked
+build resolved the manifest and added only the local =pere-input= package;
+there are no new registry packages or existing version changes. The subsequent
+compile fails because the pinned WASIX rustc is 1.97.1-dev while =pere-input=
+requires rustc 1.98. The unchanged =python3 browser-demo/build.py --mode probe=
+therefore also fails with the updated lock, now at the rustc version check.
+
+** Supervisor direction
+:PROPERTIES:
+:ID: org:01a1de50-297c-7706-b6e0-ae71d5672eb4
+:ADDED: [2026-11-15 Sun 01:25]
+:END:
+The supervisor confirmed that wasix-org/rust has no release newer than the
+pinned 1.97 toolchain and assigned the compatibility issue to Tavis. The probe
+lockfile was committed as the card's one change.
+
+As directed by the supervisor, the single
+=python3 browser-demo/build.py --mode viewer= run failed at Cargo's Rust
+version gate before source compilation: =pere-input=, =pere-render= and
+=pere-text= each inherit Rust 1.98 from their workspace setting at line 5 of
+their respective manifests: [[file-rev:fb480e0ce:crates/pere-input/Cargo.toml][pere-input]],
+[[file-rev:fb480e0ce:crates/pere-render/Cargo.toml][pere-render]] and
+[[file-rev:fb480e0ce:crates/pere-text/Cargo.toml][pere-text]]. It produced no
+=map_or_default=, =substr_range= or =NumBuffer/format_into= source diagnostics;
+source compilation did not begin, so this run has no source file:line locations
+for those API errors.
+
+The probe lock change is commit =e0e21a6d= with lockfile SHA-256
+=58a97120a7d3dcffeb57a4f805505b6745bd7544=.
