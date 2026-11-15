@@ -67,7 +67,6 @@ go first.
 - [[file:../C1239/index.org][C1239]] — Mode packages with tiered rules, remaps and a golden loader test (after C1236).
 - [[file:../C1240/index.org][C1240]] — Every mode-list reader goes through the catalog (after C1239).
 - [[file:../C1241/index.org][C1241]] — Mode packages register their own faces (after C1239).
-- [[file:../C1235/index.org][C1235]] — Release profile with 16 codegen units.
 - [[file:../C1238/index.org][C1238]] — pere-runtime crate (after C1232).
 
 The user promoted the extension host slices (2026-11-09), in this order after
