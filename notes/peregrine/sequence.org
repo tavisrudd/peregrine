@@ -64,6 +64,7 @@ and C1231 reports; they cut every later card's build and test time, so they
 go first.
 
 - [[file:../C1240/index.org][C1240]] — Every mode-list reader goes through the catalog (after C1239).
+- [[file:../C1244/index.org][C1244]] — Nested backup suffixes rescan the early rules once per suffix (after C1239).
 - [[file:../C1241/index.org][C1241]] — Mode packages register their own faces (after C1239).
 - [[file:../C1243/index.org][C1243]] — Thin pere binary in its own workspace package (release relink only).
 - [[file:../C1238/index.org][C1238]] — pere-runtime crate (after C1232).

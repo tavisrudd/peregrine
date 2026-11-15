@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1239
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1237 design, Tavis's answers 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,31 @@
 :ADDED: [2026-11-15 Sun 12:32]
 :DEPENDS_ON: C1236
 :END:
+:CLOCK:
+CLOCK: [2026-11-15 Sun 14:15]--[2026-11-15 Sun 14:21] => 0:06
+CLOCK: [2026-11-15 Sun 14:27]--[2026-11-15 Sun 14:29] => 0:02
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1236 [2026-11-15 Sun 12:33]
   Agent: opus-5.5-medium
   Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 - Card state TODO → STARTED [2026-11-15 Sun 13:10]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+- Clock-in [2026-11-15 Sun 14:15]
+  Agent: gpt-6.1-terra-medium
+  Session-ID: 01a1e0b8-5ad5-7973-8b31-5df54cd274d9
+- Clock-out [2026-11-15 Sun 14:21]
+  Agent: gpt-6.1-terra-medium
+  Session-ID: 01a1e0b8-5ad5-7973-8b31-5df54cd274d9
+- Clock-in [2026-11-15 Sun 14:27]
+  Agent: gpt-6.1-terra-medium
+  Session-ID: 01a1e0b8-5ad5-7973-8b31-5df54cd274d9
+- Clock-out [2026-11-15 Sun 14:29]
+  Agent: gpt-6.1-terra-medium
+  Session-ID: 01a1e0b8-5ad5-7973-8b31-5df54cd274d9
+- Card state STARTED → DONE [2026-11-15 Sun 14:30]
+  Note: Landed a60fa3717..28d2ceeab after review and one fix round
   Agent: opus-5.5-medium
   Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 :END:
@@ -55,8 +75,9 @@ from the application. Precedence follows Tavis's decision of 2026-11-15
 The fallback, launcher and directory icon become package roles; =--type=
 reads registered modes.
 
-Each package also carries the commands its modes register, replacing the
-central =MAJOR_MODE_COMMANDS= seed C1236 added.
+The =MAJOR_MODE_COMMANDS= seed C1236 added stays in the viewer until native
+command bodies use the effect contract (slice 7 of the design); packages must
+not reintroduce the viewer's =Command= type into the mode layer.
 
 Reuse: today's tables as the golden reference; =Pattern= and the loader in
 =src/mode.rs=; C1236's command-name bindings.
@@ -77,10 +98,210 @@ interpreter and signature, written before the change; the overlap test
 fails on a planted duplicate and passes with a remap; *help* and =M-x= dumps
 unchanged; fast benchmark guard on file opening and directory listing.
 
-* TODO Mode packages with tiered rules, remaps and a golden loader test
+* DONE Mode packages with tiered rules, remaps and a golden loader test
 :PROPERTIES:
 :ID: org:01a1e0b2-8794-77ff-ba5e-2412dc6f164a
 :ADDED: [2026-11-15 Sun 12:32]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-15 Sun 14:30] \\
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:END:
 
 Packages, tiers and remaps: work the target to its gate.
+
+** Golden loader table
+:PROPERTIES:
+:ID: org:01a1e0e4-54ea-76bc-8b22-d449b19fbc9d
+:ADDED: [2026-11-15 Sun 13:27]
+:END:
+The golden test records what today's loader picks, as a sorted table
+pinned by =mode::tests::loader_golden= (bless with
+=PERE_BLESS_LOADER_GOLDEN=1=), committed on unchanged code in =be5ce76f5=.
+Rows cover each rule's sample names (the first also with a =~=, =.orig= and
+=.1.2= suffix), every name a trailing-wildcard glob matches when it also
+carries another mode's extension or exact file name, every shebang
+interpreter (direct, through =env= and =env -S=), every content signature
+and magic under six kinds of file name, mode cookies and Local Variables
+naming each mode, every =--type= name, the standard input name of each mode,
+and the launcher and placeholder roles.
+
+** Precedence decision
+:PROPERTIES:
+:ID: org:01a1e105-d9f4-7136-8991-f903d761ad91
+:ADDED: [2026-11-15 Sun 14:03]
+:END:
+Tavis chose path globs before extensions (option A) on 2026-11-15, answering
+the question below. The package commit blesses the 51 golden rows it
+changes: files under =/etc/pam.d=, =/etc/default=, =/etc/sysconfig=,
+=/etc/acpi=, =/etc/acpid=, =/etc/aliases.d=, =/etc/permissions.d= and
+=/etc/hosts.*= with an =org=, =org_archive=, =md=, =markdown=, =txt=,
+=article=, =letter=, =yaml=, =yml=, =dockerfile=, =mk=, =make= or =am=
+extension now open in conf-mode. No other golden row changed.
+
+** Delivered
+:PROPERTIES:
+:ID: org:01a1e105-d9f4-7136-8991-f90297157b5e
+:ADDED: [2026-11-15 Sun 14:03]
+:END:
+- Packages: =src/mode/package.rs= holds =ModePackage= (modes, rules split
+  by tier, remaps, interpreters, aliases, magic, fallback signatures, MIME
+  types, global keys, roles) and the overlap check; =src/mode/packages.rs=
+  holds the Org, base, languages, directory and viewer packages and
+  =PACKAGES=, the ordered list the CLI startup passes =Catalog::new=.
+  =MODES= is built from the packages at compile time, so startup does no
+  work. The list sits where the thin binary (C1232) can take it over.
+- Loader: fixed tiers, last package first within a tier, the suffix retry
+  and late globs as before, the fallback, launcher and directory icon as
+  package roles; extension rules first, newest wins, never over a special
+  buffer; remaps apply to every selection (rules, content, =--type=).
+  =--type= reads the catalog, registered extension rules included.
+- Command mapping: =MAJOR_MODE_COMMANDS= stays in the viewer registry as
+  the interim seed (supervisor's call); the mode layer names no =Command=.
+- Order-only changes: the C1236 bindings table now sorts by mode name (its
+  own commit, sorted rows identical); the xref selection test lists modes
+  in package order. The unknown =--type= error lists MIME types in the same
+  order as before; its short names follow package order, still starting
+  with =org=.
+- Tests: the golden table; the overlap test (fails on a planted duplicate
+  extension between two packages, passes when the second declares a remap,
+  which then selects its mode by name, cookie and type); every native
+  rule sits in a tier that admits its kind; roles; zero allocations for
+  name lookup (existing test) and for content detection (new).
+
+** Validation
+:PROPERTIES:
+:ID: org:01a1e10d-d8c4-725a-b8eb-9a2f8e3ca87e
+:ADDED: [2026-11-15 Sun 14:12]
+:END:
+- Golden table, overlap, roles and allocation tests, the C1236 bindings
+  table (rows unchanged), clippy and the full workspace tests pass on the
+  rebased tip =b7589af9d=.
+- Fast benchmark guard, =1d6a591b4= against =b7589af9d= on core 20: pass,
+  all six motion cases equivalent (largest ratio deviation 0.07%). The
+  quick gate has no file-opening or directory-listing case; those paths are
+  covered here by the zero-allocation tests for name lookup and content
+  detection. A timed comparison (=bench_ab.py --startup-only=) is a
+  wall-time run and was not started without a quiet-host go-ahead.
+
+** Open
+:PROPERTIES:
+:ID: org:01a1e105-d9f4-7136-8991-f901cca19e4a
+:ADDED: [2026-11-15 Sun 14:03]
+:END:
+- The mode layer still names =FUNDAMENTAL_MODE= and =DIRECTORY_MODE= as
+  defaults when no package claims a role, and the free =launcher_mode=,
+  =placeholder_mode= and =commands= read =PACKAGES= directly; the
+  readers-through-the-catalog slice removes them.
+- The loader guard exempts =src/mode/package.rs= and =src/mode/packages.rs=
+  alongside =src/mode.rs=; the package-rule guard belongs to that slice too.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1e0e4-54ea-76bc-8b22-d448091cd1fa
+:ADDED: [2026-11-15 Sun 13:27]
+:END:
+The fixed tier order forces a user-visible precedence change, so the
+package step is not started. Today =RULES= lists a few extension rules
+before the =/etc= path globs, so they win; the tiers put every path glob
+ahead of every extension.
+
+| Path today                                  | Today           | Tiered    |
+|---------------------------------------------+-----------------+-----------|
+| =/etc/default/x.org= (=org_archive=)        | org-mode        | conf-mode |
+| =/etc/pam.d/README.md= (=markdown=)         | markdown-mode   | conf-mode |
+| =/etc/acpi/notes.txt= (=article=, =letter=) | text-mode       | conf-mode |
+| =/etc/sysconfig/x.yaml= (=yml=)             | yaml-mode       | conf-mode |
+| =/etc/default/x.dockerfile=                 | dockerfile-mode | conf-mode |
+| =/etc/aliases.d/x.mk= (=make=, =am=)        | makefile-mode   | conf-mode |
+
+The affected globs are the eight that end in a wildcard: =/etc/hosts.*=,
+=/etc/pam.d/*=, =/etc/permissions.d/*=, =/etc/acpi/*=, =/etc/acpid/*=,
+=/etc/aliases.d/*=, =/etc/default/*= and =/etc/sysconfig/*=. Every other
+extension is listed after the path globs, so today =/etc/default/x.sh= or
+=/etc/pam.d/x.json= is already conf-mode; exact names (=.bashrc=,
+=LICENSE=) win in both. No other golden row changes from the tier order.
+
+Recommendation: accept, so a file in those system directories is
+configuration whatever its extension, consistently; then bless those rows
+in the package commit. The alternative, extensions before path globs,
+breaks the decided tier order and changes the =.sh= and =.json= cases the
+other way.
+
+Decision (Tavis, 2026-11-15): path globs come before extensions, as the
+tiers say. Files under =/etc/pam.d=, =/etc/default=, =/etc/sysconfig=,
+=/etc/acpi=, =/etc/acpid=, =/etc/aliases.d=, =/etc/permissions.d= and
+=/etc/hosts.*= with an Org, Markdown, text, YAML, Dockerfile or makefile
+extension now open in conf-mode; the golden rows for them are blessed in the
+package commit. Supervisor's calls: the C1236 bindings table sorts by mode
+name; =MAJOR_MODE_COMMANDS= stays in the viewer for now.
+
+** Review 2026-11-15
+:PROPERTIES:
+:ID: org:01a1e116-0bab-704c-acc1-078b9718b11c
+:ADDED: [2026-11-15 Sun 14:21]
+:END:
+
+Verdicts: =0f1f6fc0d= land; =a3a739568= land; =e8d7f6cff= fix
+first; =b7589af9d= fix first.
+
+1. Medium — [[file-rev:c0a1d088a:src/mode.rs::2839][discovery_globs]] and
+   [[file-rev:c0a1d088a:src/mode.rs::2908][stdin_path]] filter by the
+   original rule owner instead of its remapped mode. With C remapped to
+   C++, a C++ project search omits =*.c=, so references in C files are
+   missed. If C is the only package with an extension rule, selecting
+   C++ via =--mime c= gives stdin the bare =*stdin*= path and it loads as
+   fallback instead. Apply the catalog remap before filtering rule owners
+   and add coverage for search and stdin.
+2. Medium — [[file-rev:5399b3deb:src/mode/package.rs::263][claim_key]]
+   includes the tier in the ownership key. Two native packages can both
+   claim =NameGlob("*.pm")=, one in the extension tier and one in the
+   late tier, without an overlap, although both tier validators accept
+   the pattern. Key ownership by pattern independent of tier and test a
+   planted cross-tier duplicate.
+
+The golden test fails when path-glob and extension tiers are swapped; its
+51 changed rows are precisely the approved =/etc= changes. The bindings
+rows match by mode. The duplicate-extension test is non-vacuous, and the
+loader guard exemptions cover the loader and its package data. Golden
+crossing samples use one extension and one exact name per mode, not every
+possible extension and exact name.
+
+Pre-existing: nested backup suffixes such as =x.unknown~~~~= recursively
+rescan early rules once per suffix, so the claimed one-retry bound does not
+hold for that input. The new allocation tests do not measure rule visits.
+
+** Fix round 1
+:PROPERTIES:
+:ID: org:01a1e11b-46fb-705f-88bc-e3f9de429493
+:ADDED: [2026-11-15 Sun 14:27]
+:END:
+- Search globs and standard input names count a rule for the mode it
+  selects after remaps, through =Catalog::remapped=, the loader's one remap
+  path (=bfd2af793=). Tested with C remapped to C++: a C++ search includes
+  =*.c=, and standard input typed as C++ or as =c= gets =*stdin*.c= and opens
+  in C++ mode.
+- Pattern ownership is keyed by pattern alone, whatever tier holds it
+  (=28d2ceeab=); a planted =NameGlob("*.pm")= in one package's extension tier
+  and another's late tier is reported as an overlap.
+- Rebased onto =c02da4e9d= (the library and thin binary) without conflicts;
+  golden table unchanged since the approved rows; clippy and the full
+  workspace tests pass on =28d2ceeab=.
+- Not addressed (pre-existing, from the review): nested backup suffixes
+  such as =x.unknown~~~~= rescan the early tiers once per suffix.
+
+** Re-review 2026-11-15
+:PROPERTIES:
+:ID: org:01a1e11d-a8c1-760c-833c-a0132178326a
+:ADDED: [2026-11-15 Sun 14:29]
+:END:
+
+Verdicts: =bfd2af793= land; =28d2ceeab= land. No defects in the
+requested scope.
+
+Discovery and stdin use the loader's existing =Catalog::remapped=; pattern
+ownership no longer depends on tier. With the pre-fix implementations
+restored, the remap test failed on the missing =*.c= glob and the cross-tier
+overlap test failed on an empty overlap list. The fixed branch files were
+restored after the check.
