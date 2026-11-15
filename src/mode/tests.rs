@@ -2,6 +2,14 @@ use super::*;
 use crate::test_fixtures::is_tui_test_suite;
 mod loader_golden;
 
+/// Every native file type rule, in the order the loader tries them.
+fn native_rules() -> impl Iterator<Item = &'static (Pattern<'static>, &'static MajorMode)> {
+    Catalog::BUILTIN
+        .native_rules()
+        .collect::<Vec<_>>()
+        .into_iter()
+}
+
 #[test]
 fn configuration_names_share_format_detection_and_only_fallback_to_conf() {
     for name in [
@@ -380,7 +388,7 @@ fn borrowed_path_matching_preserves_ordered_rule_semantics() {
     .into_iter()
     .map(PathBuf::from)
     .collect();
-    for (pattern, _) in RULES.iter().chain(LATE_RULES) {
+    for (pattern, _) in native_rules() {
         match pattern {
             Pattern::Path(path) => paths.push(PathBuf::from(*path)),
             Pattern::Name(name) => paths.push(Path::new("nested").join(*name)),
@@ -417,20 +425,26 @@ fn borrowed_path_matching_preserves_ordered_rule_semantics() {
     }
     for path in &paths {
         let facts = PathMatch::new(path);
-        for (pattern, _) in RULES.iter().chain(LATE_RULES) {
+        for (pattern, _) in native_rules() {
             assert_eq!(
                 pattern.matches(&facts),
                 reference(pattern, path),
                 "{path:?}"
             );
         }
-        // Specific rules, then the name without a backup suffix, then the
-        // generic late rules.
-        let first = |rules: &[(Pattern<'static>, &'static MajorMode)]| {
-            rules
-                .iter()
-                .find(|(pattern, _)| reference(pattern, path))
-                .map(|(_, mode)| *mode)
+        // The early tiers in order, then the name without a backup suffix,
+        // then the generic late rules.
+        let first = |tiers: &[package::Tier]| {
+            tiers.iter().find_map(|tier| {
+                PACKAGES.iter().rev().find_map(|package| {
+                    package
+                        .rules
+                        .tier(*tier)
+                        .iter()
+                        .find(|(pattern, _)| reference(pattern, path))
+                        .map(|(_, mode)| *mode)
+                })
+            })
         };
         let stripped = || {
             let name = path.file_name()?.to_str()?;
@@ -439,9 +453,9 @@ fn borrowed_path_matching_preserves_ordered_rule_semantics() {
                 &path.with_file_name(without_version_suffix(name)?),
             ))
         };
-        let expected = first(RULES)
+        let expected = first(&package::Tier::EARLY)
             .or_else(stripped)
-            .or_else(|| first(LATE_RULES))
+            .or_else(|| first(&[package::Tier::Late]))
             .unwrap_or(&FUNDAMENTAL_MODE);
         assert_eq!(mode_for(path), expected, "{path:?}");
     }
@@ -497,7 +511,7 @@ fn yaml_retains_fundamental_wrapping_and_exposes_literal_regions() {
 #[test]
 fn mime_types_give_the_mode_a_file_name_would() {
     let dir = Path::new("/work");
-    for (mime, mode) in MIME_TYPES {
+    for (mime, mode) in PACKAGES.iter().flat_map(|package| package.mime_types) {
         let path = stdin_path(dir, mode_for_type(mime).unwrap());
         assert_eq!(path.parent(), Some(dir), "{mime}");
         assert_eq!(mode_for(&path), *mode, "{mime}");
@@ -507,13 +521,13 @@ fn mime_types_give_the_mode_a_file_name_would() {
     let error = mode_for_type("image/png").unwrap_err().to_string();
     assert!(error.contains("image/png"), "{error}");
     assert!(error.contains("text/markdown") && error.contains("text/x-org"));
-    assert!(error.contains("short names: org, ") && error.contains(" md"));
+    assert!(error.contains("short names: ") && error.contains(" org,") && error.contains(" md"));
 }
 
 #[test]
 fn short_names_come_from_the_mode_table() {
-    for (name, mode) in short_names() {
-        assert!(std::ptr::eq(mode_for_type(&name).unwrap(), mode), "{name}");
+    for (name, mode) in Catalog::BUILTIN.short_names() {
+        assert!(std::ptr::eq(mode_for_type(name).unwrap(), mode), "{name}");
     }
     for (name, mode) in [
         ("org", &ORG_MODE),
@@ -690,7 +704,7 @@ fn every_mode_is_registered_once_with_a_unique_name() {
         );
         assert!(mode.derives_from(&FUNDAMENTAL_MODE), "{mode:?}");
     }
-    for (_, mode) in RULES {
+    for (_, mode) in native_rules() {
         assert!(MODES.contains(mode), "{mode:?}");
     }
     // Modes reached by file loading or an entry factory are commands.
@@ -700,7 +714,7 @@ fn every_mode_is_registered_once_with_a_unique_name() {
         // commands; other generated buffers open through their own command.
         // A base that no file type picks, only other modes derive from
         // (`outline-mode`), may be no command.
-        let base = !RULES.iter().any(|(_, picked)| std::ptr::eq(*picked, *mode))
+        let base = !native_rules().any(|(_, picked)| std::ptr::eq(*picked, *mode))
             && MODES.iter().any(|child| {
                 child
                     .parent
@@ -719,8 +733,9 @@ fn every_mode_is_registered_once_with_a_unique_name() {
     assert!(!commands().any(|mode| mode == &LOG_MODE));
 }
 
-/// Only the loader knows file types. Outside `src/mode.rs` and its
-/// `src/mode/detection.rs` rule registry, no
+/// Only the loader knows file types. Outside `src/mode.rs`, its
+/// `src/mode/detection.rs` detection and the mode packages
+/// (`src/mode/package.rs`, `src/mode/packages.rs`), no
 /// production code reads a path's extension, names a file-type
 /// extension in a comparison, a match arm or a glob, names a particular
 /// mode, or compares mode names or labels; `ViewKind` stays gone. A
@@ -742,6 +757,8 @@ fn only_the_loader_names_file_types_or_modes() {
         // the one place that may name file types.
         if *path == "src/mode.rs"
             || *path == "src/mode/detection.rs"
+            || *path == "src/mode/package.rs"
+            || *path == "src/mode/packages.rs"
             || crate::test_fixtures::is_test_only_source(path)
         {
             continue;
@@ -798,8 +815,7 @@ const COMMON_EXTENSIONS: &[&str] = &[
 /// of the file at `path`, if any.
 fn check_production_source(path: &str, text: &str) -> Result<(), String> {
     let production = crate::test_fixtures::production_part(text);
-    let extensions: Vec<_> = RULES
-        .iter()
+    let extensions: Vec<_> = native_rules()
         .filter_map(|(pattern, _)| match pattern {
             Pattern::Extension(extension) => Some(regex::escape(extension)),
             _ => None,
@@ -1016,6 +1032,9 @@ fn xref_selection() -> String {
 #[test]
 fn xref_backend_selection_is_pinned_per_mode() {
     let expected = concat!(
+        "outline-mode: xref-ctags\n",
+        "org-mode:\n",
+        "markdown-mode:\n",
         "fundamental-mode: xref-ctags\n",
         "nix-mode: xref-ctags\n",
         "makefile-mode: xref-ctags\n",
@@ -1030,36 +1049,10 @@ fn xref_backend_selection_is_pinned_per_mode() {
         "cpp-mode: xref-ctags\n",
         "go-module-mode: xref-ctags\n",
         "text-mode: xref-ctags\n",
-        "outline-mode: xref-ctags\n",
         "yaml-mode: xref-ctags\n",
         "conf-mode: xref-ctags\n",
-        "org-mode:\n",
-        "markdown-mode:\n",
         "prog-mode: xref-ctags\n",
-        "rust-mode: xref-locals xref-lsp xref-dumb-jump\n",
-        "python-mode: xref-locals xref-dumb-jump\n",
-        "js-mode: xref-locals xref-dumb-jump\n",
-        "js-module-mode: xref-locals xref-dumb-jump\n",
-        "typescript-mode: xref-locals xref-dumb-jump\n",
-        "tsx-mode: xref-locals xref-dumb-jump\n",
-        "go-mode: xref-locals xref-dumb-jump\n",
-        "c-mode: xref-locals xref-dumb-jump\n",
-        "bash-mode: xref-locals xref-dumb-jump\n",
-        "sql-mode: xref-dumb-jump\n",
-        "haskell-mode: xref-dumb-jump\n",
-        "lean-mode: xref-locals xref-dumb-jump\n",
-        "nushell-mode: xref-locals xref-dumb-jump\n",
-        "latex-mode: xref-dumb-jump\n",
-        "json-mode:\n",
-        "toml-mode:\n",
-        "emacs-lisp-mode: xref-locals xref-dumb-jump\n",
         "special-mode: xref-ctags\n",
-        "log-mode:\n",
-        "help-mode:\n",
-        "interaction-stats-mode:\n",
-        "inspection-mode:\n",
-        "files-mode:\n",
-        "directory-mode:\n",
         "git-show-mode: xref-ctags\n",
         "xml-mode: xref-ctags\n",
         "perl-mode: xref-ctags\n",
@@ -1123,6 +1116,29 @@ fn xref_backend_selection_is_pinned_per_mode() {
         "starlark-mode: xref-ctags\n",
         "snakemake-mode: xref-ctags\n",
         "xonsh-mode: xref-ctags\n",
+        "rust-mode: xref-locals xref-lsp xref-dumb-jump\n",
+        "python-mode: xref-locals xref-dumb-jump\n",
+        "js-mode: xref-locals xref-dumb-jump\n",
+        "js-module-mode: xref-locals xref-dumb-jump\n",
+        "typescript-mode: xref-locals xref-dumb-jump\n",
+        "tsx-mode: xref-locals xref-dumb-jump\n",
+        "go-mode: xref-locals xref-dumb-jump\n",
+        "c-mode: xref-locals xref-dumb-jump\n",
+        "bash-mode: xref-locals xref-dumb-jump\n",
+        "sql-mode: xref-dumb-jump\n",
+        "haskell-mode: xref-dumb-jump\n",
+        "lean-mode: xref-locals xref-dumb-jump\n",
+        "nushell-mode: xref-locals xref-dumb-jump\n",
+        "latex-mode: xref-dumb-jump\n",
+        "json-mode:\n",
+        "toml-mode:\n",
+        "emacs-lisp-mode: xref-locals xref-dumb-jump\n",
+        "files-mode:\n",
+        "directory-mode:\n",
+        "log-mode:\n",
+        "help-mode:\n",
+        "interaction-stats-mode:\n",
+        "inspection-mode:\n",
         "tally-mode:\n",
     );
     assert_eq!(xref_selection(), expected);

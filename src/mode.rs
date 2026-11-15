@@ -14,8 +14,13 @@
 //! asks the buffer's mode.
 
 mod detection;
+mod package;
+mod packages;
 pub(crate) mod runtime;
 mod yaml;
+
+pub(crate) use package::ModePackage;
+pub(crate) use packages::{MODES, PACKAGES};
 
 /// Tracked Org selection for the explicit link-maintenance command.
 pub(crate) const ORG_FILE_GLOB: &str = "*.org";
@@ -2468,126 +2473,14 @@ impl Generator for TallyBuffer {
 /// The mode the directory keys below enter, for `*help*`'s listing of them.
 pub(crate) const DIRECTORY_LISTING: &MajorMode = &DIRECTORY_MODE;
 
-/// The global keys that enter a major mode, as loader data: each binds the
-/// command named as the mode is.
-pub(crate) const COMMAND_BINDINGS: &[KeyBinding] = &[
-    ("x f", core("directory-mode")),
-    ("C-x C-f", core("directory-mode")),
-    ("x d", core("directory-mode")),
-];
-
-/// Every major mode, as the keymap binds their maps.
-pub(crate) static MODES: &[&MajorMode] = &[
-    &FUNDAMENTAL_MODE,
-    &NIX_MODE,
-    &MAKEFILE_MODE,
-    &LOCK_MODE,
-    &LICENSE_MODE,
-    &IMAGE_MODE,
-    &ARCHIVE_MODE,
-    &PDF_MODE,
-    &DOCKERFILE_MODE,
-    &CSS_MODE,
-    &HTML_MODE,
-    &CPP_MODE,
-    &GO_MODULE_MODE,
-    &TEXT_MODE,
-    &OUTLINE_MODE,
-    &YAML_MODE,
-    &CONF_MODE,
-    &ORG_MODE,
-    &MARKDOWN_MODE,
-    &PROG_MODE,
-    &RUST_MODE,
-    &PYTHON_MODE,
-    &JS_MODE,
-    &JS_MODULE_MODE,
-    &TYPESCRIPT_MODE,
-    &TSX_MODE,
-    &GO_MODE,
-    &C_MODE,
-    &BASH_MODE,
-    &SQL_MODE,
-    &HASKELL_MODE,
-    &LEAN_MODE,
-    &NUSHELL_MODE,
-    &LATEX_MODE,
-    &JSON_MODE,
-    &TOML_MODE,
-    &EMACS_LISP_MODE,
-    &SPECIAL_MODE,
-    &LOG_MODE,
-    &HELP_MODE,
-    &INTERACTION_STATS_MODE,
-    &INSPECTION_MODE,
-    &FILES_MODE,
-    &DIRECTORY_MODE,
-    &GIT_SHOW_MODE,
-    &XML_MODE,
-    &PERL_MODE,
-    &RUBY_MODE,
-    &LUA_MODE,
-    &PHP_MODE,
-    &JAVA_MODE,
-    &CSHARP_MODE,
-    &ELIXIR_MODE,
-    &HEEX_MODE,
-    &TCL_MODE,
-    &AWK_MODE,
-    &SCHEME_MODE,
-    &LISP_MODE,
-    &CMAKE_MODE,
-    &FORTRAN_MODE,
-    &F90_MODE,
-    &PASCAL_MODE,
-    &ASM_MODE,
-    &DIFF_MODE,
-    &RST_MODE,
-    &BAT_MODE,
-    &BIBTEX_MODE,
-    &NROFF_MODE,
-    &VHDL_MODE,
-    &VERILOG_MODE,
-    &ZIG_MODE,
-    &KOTLIN_MODE,
-    &SWIFT_MODE,
-    &SCALA_MODE,
-    &DART_MODE,
-    &JULIA_MODE,
-    &OCAML_MODE,
-    &FSHARP_MODE,
-    &ERLANG_MODE,
-    &CLOJURE_MODE,
-    &ELM_MODE,
-    &NIM_MODE,
-    &CRYSTAL_MODE,
-    &R_MODE,
-    &GROOVY_MODE,
-    &TERRAFORM_MODE,
-    &PROTOBUF_MODE,
-    &GRAPHQL_MODE,
-    &SOLIDITY_MODE,
-    &SVELTE_MODE,
-    &VUE_MODE,
-    &POWERSHELL_MODE,
-    &FISH_MODE,
-    &TYPST_MODE,
-    &SASS_MODE,
-    &COFFEE_MODE,
-    &D_MODE,
-    &PUPPET_MODE,
-    &RACKET_MODE,
-    &GLSL_MODE,
-    &WGSL_MODE,
-    &JSONNET_MODE,
-    &ODIN_MODE,
-    &CYTHON_MODE,
-    &STARLARK_MODE,
-    &SNAKEMAKE_MODE,
-    &XONSH_MODE,
-    #[cfg(test)]
-    &TALLY_MODE,
-];
+/// The global keys that enter a mode, with the name of the package that
+/// binds each group, as loader data: each binds the command named as the
+/// mode is.
+pub(crate) fn global_bindings() -> impl Iterator<Item = (&'static str, &'static [KeyBinding])> {
+    PACKAGES
+        .iter()
+        .map(|package| (package.name, package.global_bindings))
+}
 
 /// The modes `M-x` offers as commands, each setting the buffer's mode.
 pub(crate) fn commands() -> impl Iterator<Item = &'static MajorMode> {
@@ -2625,463 +2518,6 @@ pub(crate) enum Pattern<'a> {
     /// path component, for system files such as `/etc/fstab`.
     PathGlob(&'a str),
 }
-
-/// The file type rules, like Emacs's `auto-mode-alist`: the first match
-/// picks the mode, and a path no rule matches gets `fundamental-mode`.
-static RULES: &[(Pattern<'static>, &MajorMode)] = &[
-    (Pattern::Path(LOG_PATH), &LOG_MODE),
-    (Pattern::Path(HELP_PATH), &HELP_MODE),
-    (
-        Pattern::Path(INTERACTION_STATS_PATH),
-        &INTERACTION_STATS_MODE,
-    ),
-    #[cfg(test)]
-    (Pattern::Path(TALLY_PATH), &TALLY_MODE),
-    (Pattern::Name(LAUNCHER_NAME), &FILES_MODE),
-    (Pattern::Name("*directory*.org"), &DIRECTORY_MODE),
-    (Pattern::Commit, &GIT_SHOW_MODE),
-    (Pattern::NameGlob("*Makefile"), &MAKEFILE_MODE),
-    (Pattern::NameGlob("*makefile"), &MAKEFILE_MODE),
-    (Pattern::Name("LICENSE"), &LICENSE_MODE),
-    (Pattern::Name("Dockerfile"), &DOCKERFILE_MODE),
-    (Pattern::Name("go.mod"), &GO_MODULE_MODE),
-    (Pattern::Name("go.sum"), &GO_MODULE_MODE),
-    (Pattern::Name("go.work"), &GO_MODULE_MODE),
-    (Pattern::Name("wscript"), &PYTHON_MODE),
-    (Pattern::Name("BUILD"), &STARLARK_MODE),
-    (Pattern::Name("WORKSPACE"), &STARLARK_MODE),
-    (Pattern::Name("Tiltfile"), &STARLARK_MODE),
-    (Pattern::Name("Snakefile"), &SNAKEMAKE_MODE),
-    (Pattern::Name(".xonshrc"), &XONSH_MODE),
-    (Pattern::Name("Gemfile"), &RUBY_MODE),
-    (Pattern::Name("Rakefile"), &RUBY_MODE),
-    (Pattern::Name("Capfile"), &RUBY_MODE),
-    (Pattern::Name("Thorfile"), &RUBY_MODE),
-    (Pattern::Name("Puppetfile"), &RUBY_MODE),
-    (Pattern::Name("Berksfile"), &RUBY_MODE),
-    (Pattern::Name("Brewfile"), &RUBY_MODE),
-    (Pattern::Name("Fastfile"), &RUBY_MODE),
-    (Pattern::Name("Vagrantfile"), &RUBY_MODE),
-    (Pattern::Name("Guardfile"), &RUBY_MODE),
-    (Pattern::Name("Podfile"), &RUBY_MODE),
-    (Pattern::Name(".php_cs"), &PHP_MODE),
-    (Pattern::Name(".php_cs.dist"), &PHP_MODE),
-    (Pattern::Name("mix.lock"), &ELIXIR_MODE),
-    (Pattern::Name(".guile"), &SCHEME_MODE),
-    (Pattern::Name("CMakeLists.txt"), &CMAKE_MODE),
-    (Pattern::Name("Jenkinsfile"), &GROOVY_MODE),
-    (Pattern::Name("Containerfile"), &DOCKERFILE_MODE),
-    (Pattern::Name("SConstruct"), &PYTHON_MODE),
-    (Pattern::Name("SConscript"), &PYTHON_MODE),
-    (Pattern::Name(".profile"), &BASH_MODE),
-    (Pattern::Name(".zprofile"), &BASH_MODE),
-    (Pattern::Name(".bash_profile"), &BASH_MODE),
-    (Pattern::Name(".bash_history"), &BASH_MODE),
-    (Pattern::Name(".bash_login"), &BASH_MODE),
-    (Pattern::Name(".bash_logout"), &BASH_MODE),
-    (Pattern::Name(".login"), &BASH_MODE),
-    (Pattern::Name(".zlogin"), &BASH_MODE),
-    (Pattern::Name(".logout"), &BASH_MODE),
-    (Pattern::Name(".zlogout"), &BASH_MODE),
-    (Pattern::Name(".shrc"), &BASH_MODE),
-    (Pattern::Name(".zshrc"), &BASH_MODE),
-    (Pattern::Name(".kshrc"), &BASH_MODE),
-    (Pattern::Name(".mkshrc"), &BASH_MODE),
-    (Pattern::Name(".bashrc"), &BASH_MODE),
-    (Pattern::Name(".cshrc"), &BASH_MODE),
-    (Pattern::Name(".tcshrc"), &BASH_MODE),
-    (Pattern::Name(".esrc"), &BASH_MODE),
-    (Pattern::Name("PKGBUILD"), &BASH_MODE),
-    (Pattern::Name(".emacs"), &EMACS_LISP_MODE),
-    (Pattern::Name("_emacs"), &EMACS_LISP_MODE),
-    (Pattern::Name(".gnus"), &EMACS_LISP_MODE),
-    (Pattern::Name(".viper"), &EMACS_LISP_MODE),
-    (Pattern::Name("Project.ede"), &EMACS_LISP_MODE),
-    (Pattern::Name(".lock"), &LOCK_MODE),
-    (Pattern::Extension("org"), &ORG_MODE),
-    (Pattern::Extension("org_archive"), &ORG_MODE),
-    (Pattern::Extension("md"), &MARKDOWN_MODE),
-    (Pattern::Extension("markdown"), &MARKDOWN_MODE),
-    (Pattern::Extension("txt"), &TEXT_MODE),
-    (Pattern::Extension("article"), &TEXT_MODE),
-    (Pattern::Extension("letter"), &TEXT_MODE),
-    (Pattern::Extension("yaml"), &YAML_MODE),
-    (Pattern::Extension("yml"), &YAML_MODE),
-    (Pattern::Extension("conf"), &CONF_MODE),
-    (Pattern::Extension("ini"), &CONF_MODE),
-    (Pattern::Extension("cfg"), &CONF_MODE),
-    (Pattern::Extension("properties"), &CONF_MODE),
-    (Pattern::Extension("desktop"), &CONF_MODE),
-    (Pattern::Extension("service"), &CONF_MODE),
-    (Pattern::Extension("socket"), &CONF_MODE),
-    (Pattern::Extension("timer"), &CONF_MODE),
-    (Pattern::Extension("target"), &CONF_MODE),
-    (Pattern::Extension("mount"), &CONF_MODE),
-    (Pattern::Extension("automount"), &CONF_MODE),
-    (Pattern::Extension("network"), &CONF_MODE),
-    (Pattern::Extension("netdev"), &CONF_MODE),
-    (Pattern::Extension("dockerfile"), &DOCKERFILE_MODE),
-    (Pattern::Extension("lst"), &CONF_MODE),
-    (Pattern::Extension("reg"), &CONF_MODE),
-    (Pattern::Extension("la"), &CONF_MODE),
-    (Pattern::Extension("ppd"), &CONF_MODE),
-    (Pattern::Extension("mk"), &MAKEFILE_MODE),
-    (Pattern::Extension("make"), &MAKEFILE_MODE),
-    (Pattern::Extension("am"), &MAKEFILE_MODE),
-    (Pattern::Name(".env"), &CONF_MODE),
-    (Pattern::Name(".editorconfig"), &CONF_MODE),
-    (Pattern::Name(".gitconfig"), &CONF_MODE),
-    (Pattern::Name(".gitmodules"), &CONF_MODE),
-    (Pattern::NameGlob("*npmrc"), &CONF_MODE),
-    (Pattern::NameGlob("kde*rc"), &CONF_MODE),
-    (Pattern::PathGlob("/etc/profile"), &BASH_MODE),
-    (Pattern::PathGlob("/etc/DIR_COLORS"), &CONF_MODE),
-    (Pattern::PathGlob("/etc/ethers"), &CONF_MODE),
-    (Pattern::PathGlob("/etc/fstab"), &CONF_MODE),
-    (Pattern::PathGlob("/etc/*hosts"), &CONF_MODE),
-    (Pattern::PathGlob("/etc/hosts.*"), &CONF_MODE),
-    (Pattern::PathGlob("/etc/lesskey"), &CONF_MODE),
-    (Pattern::PathGlob("/etc/login.defs"), &CONF_MODE),
-    (Pattern::PathGlob("/etc/logindevperm"), &CONF_MODE),
-    (Pattern::PathGlob("/etc/magic"), &CONF_MODE),
-    (Pattern::PathGlob("/etc/mtab"), &CONF_MODE),
-    (Pattern::PathGlob("/etc/pam.d/*"), &CONF_MODE),
-    (Pattern::PathGlob("/etc/permissions"), &CONF_MODE),
-    (Pattern::PathGlob("/etc/permissions.d/*"), &CONF_MODE),
-    (Pattern::PathGlob("/etc/protocols"), &CONF_MODE),
-    (Pattern::PathGlob("/etc/rpc"), &CONF_MODE),
-    (Pattern::PathGlob("/etc/services"), &CONF_MODE),
-    (Pattern::PathGlob("/etc/acpi/*"), &CONF_MODE),
-    (Pattern::PathGlob("/etc/acpid/*"), &CONF_MODE),
-    (Pattern::PathGlob("/etc/aliases"), &CONF_MODE),
-    (Pattern::PathGlob("/etc/aliases.d/*"), &CONF_MODE),
-    (Pattern::PathGlob("/etc/default/*"), &CONF_MODE),
-    (Pattern::PathGlob("/etc/group"), &CONF_MODE),
-    (Pattern::PathGlob("/etc/group-"), &CONF_MODE),
-    (Pattern::PathGlob("/etc/inittab"), &CONF_MODE),
-    (Pattern::PathGlob("/etc/passwd"), &CONF_MODE),
-    (Pattern::PathGlob("/etc/passwd-"), &CONF_MODE),
-    (Pattern::PathGlob("/etc/shadow"), &CONF_MODE),
-    (Pattern::PathGlob("/etc/shadow-"), &CONF_MODE),
-    (Pattern::PathGlob("/etc/sysconfig/*"), &CONF_MODE),
-    (Pattern::Name(".yarnrc"), &CONF_MODE),
-    (Pattern::Name("config"), &CONF_MODE),
-    (Pattern::Name("Pipfile"), &CONF_MODE),
-    (Pattern::Name("flake8"), &CONF_MODE),
-    (Pattern::Name(".flake8"), &CONF_MODE),
-    (Pattern::Name("hgrc"), &CONF_MODE),
-    (Pattern::Name(".hgrc"), &CONF_MODE),
-    (Pattern::Name("wgetrc"), &CONF_MODE),
-    (Pattern::Name(".wgetrc"), &CONF_MODE),
-    (Pattern::Name(".gnokiirc"), &CONF_MODE),
-    (Pattern::Name("mime.types"), &CONF_MODE),
-    (Pattern::Name(".mime.types"), &CONF_MODE),
-    (Pattern::Name(".mailmap"), &CONF_MODE),
-    (Pattern::Name("Xdefaults"), &CONF_MODE),
-    (Pattern::Name(".Xdefaults"), &CONF_MODE),
-    (Pattern::Name("Xresources"), &CONF_MODE),
-    (Pattern::Name(".Xresources"), &CONF_MODE),
-    (Pattern::Name("Xres"), &CONF_MODE),
-    (Pattern::Name(".Xres"), &CONF_MODE),
-    (Pattern::Extension("rs"), &RUST_MODE),
-    (Pattern::Extension("py"), &PYTHON_MODE),
-    (Pattern::Extension("pyi"), &PYTHON_MODE),
-    (Pattern::Extension("pyw"), &PYTHON_MODE),
-    (Pattern::Extension("pth"), &PYTHON_MODE),
-    (Pattern::Extension("js"), &JS_MODE),
-    (Pattern::Extension("jsx"), &JS_MODE),
-    (Pattern::Extension("cjs"), &JS_MODE),
-    (Pattern::Extension("mjs"), &JS_MODULE_MODE),
-    (Pattern::Extension("ts"), &TYPESCRIPT_MODE),
-    (Pattern::Extension("mts"), &TYPESCRIPT_MODE),
-    (Pattern::Extension("cts"), &TYPESCRIPT_MODE),
-    (Pattern::Extension("tsx"), &TSX_MODE),
-    (Pattern::Extension("go"), &GO_MODE),
-    (Pattern::Extension("c"), &C_MODE),
-    (Pattern::Extension("h"), &C_MODE),
-    (Pattern::Extension("i"), &C_MODE),
-    (Pattern::Extension("xs"), &C_MODE),
-    (Pattern::Extension("sh"), &BASH_MODE),
-    (Pattern::Extension("bash"), &BASH_MODE),
-    (Pattern::Extension("zsh"), &BASH_MODE),
-    (Pattern::Extension("ksh"), &BASH_MODE),
-    (Pattern::Extension("csh"), &BASH_MODE),
-    (Pattern::Extension("shar"), &BASH_MODE),
-    (Pattern::Extension("spec"), &BASH_MODE),
-    (Pattern::Extension("mspec"), &BASH_MODE),
-    (Pattern::Extension("sql"), &SQL_MODE),
-    (Pattern::Extension("hs"), &HASKELL_MODE),
-    (Pattern::Extension("hs-boot"), &HASKELL_MODE),
-    (Pattern::Extension("lean"), &LEAN_MODE),
-    (Pattern::Extension("nu"), &NUSHELL_MODE),
-    (Pattern::Extension("tex"), &LATEX_MODE),
-    (Pattern::Extension("sty"), &LATEX_MODE),
-    (Pattern::Extension("cls"), &LATEX_MODE),
-    (Pattern::Extension("ltx"), &LATEX_MODE),
-    (Pattern::Extension("ins"), &LATEX_MODE),
-    (Pattern::Extension("dtx"), &LATEX_MODE),
-    (Pattern::Extension("clo"), &LATEX_MODE),
-    (Pattern::Extension("bbl"), &LATEX_MODE),
-    (Pattern::Extension("json"), &JSON_MODE),
-    (Pattern::Extension("jsonc"), &JSON_MODE),
-    (Pattern::Extension("toml"), &TOML_MODE),
-    (Pattern::Extension("el"), &EMACS_LISP_MODE),
-    (Pattern::Extension("eld"), &EMACS_LISP_MODE),
-    (Pattern::Extension("nix"), &NIX_MODE),
-    (Pattern::Extension("lock"), &LOCK_MODE),
-    (Pattern::Extension("png"), &IMAGE_MODE),
-    (Pattern::Extension("jpg"), &IMAGE_MODE),
-    (Pattern::Extension("jpeg"), &IMAGE_MODE),
-    (Pattern::Extension("gif"), &IMAGE_MODE),
-    (Pattern::Extension("webp"), &IMAGE_MODE),
-    (Pattern::Extension("svg"), &IMAGE_MODE),
-    (Pattern::Extension("svgz"), &IMAGE_MODE),
-    (Pattern::Extension("tif"), &IMAGE_MODE),
-    (Pattern::Extension("tiff"), &IMAGE_MODE),
-    (Pattern::Extension("bmp"), &IMAGE_MODE),
-    (Pattern::Extension("ico"), &IMAGE_MODE),
-    (Pattern::Extension("avif"), &IMAGE_MODE),
-    (Pattern::Extension("heic"), &IMAGE_MODE),
-    (Pattern::Extension("pbm"), &IMAGE_MODE),
-    (Pattern::Extension("pgm"), &IMAGE_MODE),
-    (Pattern::Extension("ppm"), &IMAGE_MODE),
-    (Pattern::Extension("pnm"), &IMAGE_MODE),
-    (Pattern::Extension("xpm"), &IMAGE_MODE),
-    (Pattern::Extension("xbm"), &IMAGE_MODE),
-    (Pattern::Extension("zip"), &ARCHIVE_MODE),
-    (Pattern::Extension("gz"), &ARCHIVE_MODE),
-    (Pattern::Extension("xz"), &ARCHIVE_MODE),
-    (Pattern::Extension("bz2"), &ARCHIVE_MODE),
-    (Pattern::Extension("tar"), &ARCHIVE_MODE),
-    (Pattern::Extension("7z"), &ARCHIVE_MODE),
-    (Pattern::Extension("jar"), &ARCHIVE_MODE),
-    (Pattern::Extension("war"), &ARCHIVE_MODE),
-    (Pattern::Extension("ear"), &ARCHIVE_MODE),
-    (Pattern::Extension("xpi"), &ARCHIVE_MODE),
-    (Pattern::Extension("oxt"), &ARCHIVE_MODE),
-    (Pattern::Extension("rar"), &ARCHIVE_MODE),
-    (Pattern::Extension("cbr"), &ARCHIVE_MODE),
-    (Pattern::Extension("lzh"), &ARCHIVE_MODE),
-    (Pattern::Extension("lha"), &ARCHIVE_MODE),
-    (Pattern::Extension("deb"), &ARCHIVE_MODE),
-    (Pattern::Extension("ipk"), &ARCHIVE_MODE),
-    (Pattern::Extension("opk"), &ARCHIVE_MODE),
-    (Pattern::Extension("pdf"), &PDF_MODE),
-    (Pattern::Extension("css"), &CSS_MODE),
-    (Pattern::Extension("scss"), &CSS_MODE),
-    (Pattern::Extension("less"), &CSS_MODE),
-    (Pattern::Extension("html"), &HTML_MODE),
-    (Pattern::Extension("htm"), &HTML_MODE),
-    (Pattern::Extension("shtml"), &HTML_MODE),
-    (Pattern::Extension("xhtml"), &HTML_MODE),
-    (Pattern::Extension("cpp"), &CPP_MODE),
-    (Pattern::Extension("cc"), &CPP_MODE),
-    (Pattern::Extension("cxx"), &CPP_MODE),
-    (Pattern::Extension("hpp"), &CPP_MODE),
-    (Pattern::Extension("gyp"), &PYTHON_MODE),
-    (Pattern::Extension("gypi"), &PYTHON_MODE),
-    (Pattern::Extension("vpy"), &PYTHON_MODE),
-    (Pattern::Extension("pyx"), &CYTHON_MODE),
-    (Pattern::Extension("pxd"), &CYTHON_MODE),
-    (Pattern::Extension("pxi"), &CYTHON_MODE),
-    (Pattern::Extension("bzl"), &STARLARK_MODE),
-    (Pattern::Extension("bazel"), &STARLARK_MODE),
-    (Pattern::NameGlob("*.star"), &STARLARK_MODE),
-    (Pattern::Extension("smk"), &SNAKEMAKE_MODE),
-    (Pattern::Extension("xsh"), &XONSH_MODE),
-    (Pattern::Extension("ipynb"), &JSON_MODE),
-    (Pattern::Extension("xml"), &XML_MODE),
-    (Pattern::Extension("xsl"), &XML_MODE),
-    (Pattern::Extension("xslt"), &XML_MODE),
-    (Pattern::Extension("xsd"), &XML_MODE),
-    (Pattern::Extension("rng"), &XML_MODE),
-    (Pattern::Extension("rss"), &XML_MODE),
-    (Pattern::Extension("atom"), &XML_MODE),
-    (Pattern::Extension("plist"), &XML_MODE),
-    (Pattern::Extension("slnx"), &XML_MODE),
-    (Pattern::Extension("dbk"), &XML_MODE),
-    (Pattern::Extension("wsdl"), &XML_MODE),
-    (Pattern::Extension("pl"), &PERL_MODE),
-    (Pattern::NameGlob("*.pm"), &PERL_MODE),
-    (Pattern::Extension("perl"), &PERL_MODE),
-    (Pattern::Extension("pod"), &PERL_MODE),
-    (Pattern::Extension("al"), &PERL_MODE),
-    (Pattern::Extension("rb"), &RUBY_MODE),
-    (Pattern::Extension("rbw"), &RUBY_MODE),
-    (Pattern::Extension("ru"), &RUBY_MODE),
-    (Pattern::Extension("rake"), &RUBY_MODE),
-    (Pattern::Extension("thor"), &RUBY_MODE),
-    (Pattern::Extension("gemspec"), &RUBY_MODE),
-    (Pattern::Extension("podspec"), &RUBY_MODE),
-    (Pattern::Extension("jbuilder"), &RUBY_MODE),
-    (Pattern::Extension("rabl"), &RUBY_MODE),
-    (Pattern::Extension("axlsx"), &RUBY_MODE),
-    (Pattern::Extension("lua"), &LUA_MODE),
-    (Pattern::Extension("php"), &PHP_MODE),
-    (Pattern::Extension("php3"), &PHP_MODE),
-    (Pattern::Extension("php4"), &PHP_MODE),
-    (Pattern::Extension("php5"), &PHP_MODE),
-    (Pattern::Extension("phps"), &PHP_MODE),
-    (Pattern::Extension("phtml"), &PHP_MODE),
-    (Pattern::Extension("java"), &JAVA_MODE),
-    (Pattern::Extension("cs"), &CSHARP_MODE),
-    (Pattern::Extension("ex"), &ELIXIR_MODE),
-    (Pattern::Extension("exs"), &ELIXIR_MODE),
-    (Pattern::Extension("elixir"), &ELIXIR_MODE),
-    (Pattern::Extension("heex"), &HEEX_MODE),
-    (Pattern::Extension("leex"), &HEEX_MODE),
-    (Pattern::Extension("eex"), &HEEX_MODE),
-    (Pattern::Extension("tcl"), &TCL_MODE),
-    (Pattern::Extension("itcl"), &TCL_MODE),
-    (Pattern::Extension("exp"), &TCL_MODE),
-    (Pattern::Extension("itk"), &TCL_MODE),
-    (Pattern::Extension("awk"), &AWK_MODE),
-    (Pattern::Extension("scm"), &SCHEME_MODE),
-    (Pattern::Extension("sls"), &SCHEME_MODE),
-    (Pattern::Extension("sld"), &SCHEME_MODE),
-    (Pattern::Extension("stk"), &SCHEME_MODE),
-    (Pattern::Extension("ss"), &SCHEME_MODE),
-    (Pattern::Extension("sch"), &SCHEME_MODE),
-    (Pattern::Extension("oak"), &SCHEME_MODE),
-    (Pattern::Extension("l"), &LISP_MODE),
-    (Pattern::Extension("lisp"), &LISP_MODE),
-    (Pattern::Extension("lsp"), &LISP_MODE),
-    (Pattern::Extension("asd"), &LISP_MODE),
-    (Pattern::Extension("cmake"), &CMAKE_MODE),
-    (Pattern::Extension("f"), &FORTRAN_MODE),
-    (Pattern::Extension("f90"), &F90_MODE),
-    (Pattern::Extension("f95"), &F90_MODE),
-    (Pattern::Extension("f03"), &F90_MODE),
-    (Pattern::Extension("f08"), &F90_MODE),
-    (Pattern::Extension("p"), &PASCAL_MODE),
-    (Pattern::Extension("pas"), &PASCAL_MODE),
-    (Pattern::Extension("dpr"), &PASCAL_MODE),
-    (Pattern::NameGlob("*.s"), &ASM_MODE),
-    (Pattern::NameGlob("*.S"), &ASM_MODE),
-    (Pattern::Extension("asm"), &ASM_MODE),
-    (Pattern::Extension("diff"), &DIFF_MODE),
-    (Pattern::Extension("diffs"), &DIFF_MODE),
-    (Pattern::Extension("patch"), &DIFF_MODE),
-    (Pattern::Extension("rej"), &DIFF_MODE),
-    (Pattern::Extension("dif"), &DIFF_MODE),
-    (Pattern::Extension("pat"), &DIFF_MODE),
-    (Pattern::Extension("rst"), &RST_MODE),
-    (Pattern::Extension("bat"), &BAT_MODE),
-    (Pattern::Extension("cmd"), &BAT_MODE),
-    (Pattern::Extension("bib"), &BIBTEX_MODE),
-    (Pattern::Extension("bst"), &BIBTEX_MODE),
-    (Pattern::Extension("man"), &NROFF_MODE),
-    (Pattern::Extension("me"), &NROFF_MODE),
-    (Pattern::Extension("mm"), &NROFF_MODE),
-    (Pattern::Extension("vhd"), &VHDL_MODE),
-    (Pattern::Extension("vhdl"), &VHDL_MODE),
-    (Pattern::Extension("v"), &VERILOG_MODE),
-    (Pattern::Extension("vh"), &VERILOG_MODE),
-    (Pattern::Extension("sv"), &VERILOG_MODE),
-    (Pattern::Extension("svh"), &VERILOG_MODE),
-    (Pattern::Extension("zig"), &ZIG_MODE),
-    (Pattern::Extension("zon"), &ZIG_MODE),
-    (Pattern::Extension("kt"), &KOTLIN_MODE),
-    (Pattern::Extension("kts"), &KOTLIN_MODE),
-    (Pattern::Extension("swift"), &SWIFT_MODE),
-    (Pattern::Extension("scala"), &SCALA_MODE),
-    (Pattern::Extension("sc"), &SCALA_MODE),
-    (Pattern::Extension("sbt"), &SCALA_MODE),
-    (Pattern::Extension("dart"), &DART_MODE),
-    (Pattern::Extension("jl"), &JULIA_MODE),
-    (Pattern::Extension("ml"), &OCAML_MODE),
-    (Pattern::Extension("mli"), &OCAML_MODE),
-    (Pattern::Extension("fs"), &FSHARP_MODE),
-    (Pattern::Extension("fsi"), &FSHARP_MODE),
-    (Pattern::Extension("fsx"), &FSHARP_MODE),
-    (Pattern::Extension("erl"), &ERLANG_MODE),
-    (Pattern::Extension("hrl"), &ERLANG_MODE),
-    (Pattern::Extension("clj"), &CLOJURE_MODE),
-    (Pattern::Extension("cljs"), &CLOJURE_MODE),
-    (Pattern::Extension("cljc"), &CLOJURE_MODE),
-    (Pattern::Extension("edn"), &CLOJURE_MODE),
-    (Pattern::Extension("elm"), &ELM_MODE),
-    (Pattern::Extension("nim"), &NIM_MODE),
-    (Pattern::Extension("nims"), &NIM_MODE),
-    (Pattern::Extension("nimble"), &NIM_MODE),
-    (Pattern::NameGlob("*.cr"), &CRYSTAL_MODE),
-    (Pattern::NameGlob("*.r"), &R_MODE),
-    (Pattern::NameGlob("*.R"), &R_MODE),
-    (Pattern::Extension("groovy"), &GROOVY_MODE),
-    (Pattern::Extension("gradle"), &GROOVY_MODE),
-    (Pattern::Extension("gvy"), &GROOVY_MODE),
-    (Pattern::Extension("tf"), &TERRAFORM_MODE),
-    (Pattern::Extension("tfvars"), &TERRAFORM_MODE),
-    (Pattern::Extension("hcl"), &TERRAFORM_MODE),
-    (Pattern::Extension("proto"), &PROTOBUF_MODE),
-    (Pattern::Extension("graphql"), &GRAPHQL_MODE),
-    (Pattern::Extension("gql"), &GRAPHQL_MODE),
-    (Pattern::Extension("sol"), &SOLIDITY_MODE),
-    (Pattern::Extension("svelte"), &SVELTE_MODE),
-    (Pattern::Extension("vue"), &VUE_MODE),
-    (Pattern::Extension("ps1"), &POWERSHELL_MODE),
-    (Pattern::Extension("psm1"), &POWERSHELL_MODE),
-    (Pattern::Extension("psd1"), &POWERSHELL_MODE),
-    (Pattern::Extension("fish"), &FISH_MODE),
-    (Pattern::Extension("typ"), &TYPST_MODE),
-    (Pattern::Extension("sass"), &SASS_MODE),
-    (Pattern::Extension("coffee"), &COFFEE_MODE),
-    (Pattern::Extension("d"), &D_MODE),
-    (Pattern::Extension("di"), &D_MODE),
-    (Pattern::Extension("pp"), &PUPPET_MODE),
-    (Pattern::Extension("rkt"), &RACKET_MODE),
-    (Pattern::Extension("glsl"), &GLSL_MODE),
-    (Pattern::Extension("vert"), &GLSL_MODE),
-    (Pattern::Extension("frag"), &GLSL_MODE),
-    (Pattern::Extension("geom"), &GLSL_MODE),
-    (Pattern::Extension("comp"), &GLSL_MODE),
-    (Pattern::Extension("tesc"), &GLSL_MODE),
-    (Pattern::Extension("tese"), &GLSL_MODE),
-    (Pattern::Extension("wgsl"), &WGSL_MODE),
-    (Pattern::Extension("jsonnet"), &JSONNET_MODE),
-    (Pattern::Extension("libsonnet"), &JSONNET_MODE),
-    (Pattern::Extension("odin"), &ODIN_MODE),
-    (Pattern::Extension("hh"), &CPP_MODE),
-    (Pattern::Extension("hxx"), &CPP_MODE),
-    (Pattern::Extension("h++"), &CPP_MODE),
-    (Pattern::Extension("c++"), &CPP_MODE),
-    (Pattern::Extension("ii"), &CPP_MODE),
-];
-
-/// The generic rules Emacs tries only after a backup or version suffix has
-/// been stripped (see [`without_version_suffix`]), so a specific rule for
-/// the stripped name wins: `config.h.in` is C, `app.conf.local` is
-/// configuration. Extension rules stay in [`RULES`].
-static LATE_RULES: &[(Pattern<'static>, &MajorMode)] = &[
-    (Pattern::NameGlob("conf"), &CONF_MODE),
-    (Pattern::NameGlob("conf.*"), &CONF_MODE),
-    (Pattern::NameGlob("*.conf.*"), &CONF_MODE),
-    (Pattern::NameGlob("cfg"), &CONF_MODE),
-    (Pattern::NameGlob("cfg.*"), &CONF_MODE),
-    (Pattern::NameGlob("*.cfg.*"), &CONF_MODE),
-    (Pattern::NameGlob("config.*"), &CONF_MODE),
-    (Pattern::NameGlob("*.config"), &CONF_MODE),
-    (Pattern::NameGlob("*.config.*"), &CONF_MODE),
-    (Pattern::NameGlob("cf"), &CONF_MODE),
-    (Pattern::NameGlob("cf.*"), &CONF_MODE),
-    (Pattern::NameGlob("*.cf"), &CONF_MODE),
-    (Pattern::NameGlob("*.cf.*"), &CONF_MODE),
-    (Pattern::NameGlob("Dockerfile.*"), &DOCKERFILE_MODE),
-    (Pattern::NameGlob("Containerfile.*"), &DOCKERFILE_MODE),
-    (Pattern::NameGlob("*.html.*"), &HTML_MODE),
-    (Pattern::NameGlob("*.htm.*"), &HTML_MODE),
-    (Pattern::NameGlob("*.shtml.*"), &HTML_MODE),
-    (Pattern::NameGlob("*.xhtml.*"), &HTML_MODE),
-    (Pattern::NameGlob("*.1"), &NROFF_MODE),
-    (Pattern::NameGlob("*.2"), &NROFF_MODE),
-    (Pattern::NameGlob("*.3"), &NROFF_MODE),
-    (Pattern::NameGlob("*.4"), &NROFF_MODE),
-    (Pattern::NameGlob("*.5"), &NROFF_MODE),
-    (Pattern::NameGlob("*.6"), &NROFF_MODE),
-    (Pattern::NameGlob("*.7"), &NROFF_MODE),
-    (Pattern::NameGlob("*.8"), &NROFF_MODE),
-    (Pattern::NameGlob("*.9"), &NROFF_MODE),
-];
 
 /// Borrowed path decomposition shared by every ordered file-type rule.
 struct PathMatch<'a> {
@@ -3269,24 +2705,62 @@ pub(crate) fn builtin_mode_for_content(path: &Path, content: &[u8]) -> &'static 
 }
 
 /// Immutable after registration; the mode owner supplies every loader query.
-#[derive(Clone, Default)]
+/// It holds the application's ordered package list and the modes and rules
+/// extensions register at run time.
+#[derive(Clone)]
 pub(crate) struct Catalog {
+    packages: &'static [&'static ModePackage],
     modes: Vec<&'static MajorMode>,
     rules: Vec<(Pattern<'static>, &'static MajorMode)>,
+}
+
+impl Default for Catalog {
+    /// The application's packages ([`PACKAGES`]) and no extension modes.
+    fn default() -> Self {
+        Self::new(PACKAGES)
+    }
 }
 
 impl Catalog {
     /// The built-in modes and rules alone. Production code always selects
     /// through a session's catalog; only tests name this one.
     #[cfg(test)]
-    pub(crate) const BUILTIN: Self = Self {
-        modes: Vec::new(),
-        rules: Vec::new(),
-    };
+    pub(crate) const BUILTIN: Self = Self::new(PACKAGES);
+
+    /// A catalog of `packages`, in load order, with no extension modes.
+    pub(crate) const fn new(packages: &'static [&'static ModePackage]) -> Self {
+        Self {
+            packages,
+            modes: Vec::new(),
+            rules: Vec::new(),
+        }
+    }
+
+    /// The packages, last first, as rule tiers try them.
+    fn packages_newest_first(&self) -> impl Iterator<Item = &'static ModePackage> + Clone {
+        self.packages.iter().rev().copied()
+    }
+
+    /// The mode the last package claiming a role supplies.
+    fn role(
+        &self,
+        role: impl Fn(&package::Roles) -> Option<&'static MajorMode>,
+    ) -> Option<&'static MajorMode> {
+        self.packages_newest_first()
+            .find_map(|package| role(&package.roles))
+    }
+
+    /// The mode a path no rule matches gets.
+    pub(crate) fn fallback(&self) -> &'static MajorMode {
+        self.role(|roles| roles.fallback)
+            .unwrap_or(&FUNDAMENTAL_MODE)
+    }
 
     pub(crate) fn listing_icon(&self, path: &Path, directory: bool) -> Icon {
         let icon = if directory {
-            DIRECTORY_MODE.icon()
+            self.role(|roles| roles.directory)
+                .unwrap_or(&DIRECTORY_MODE)
+                .icon()
         } else {
             self.mode_for(path).icon()
         };
@@ -3294,7 +2768,10 @@ impl Catalog {
     }
 
     pub(crate) fn modes(&self) -> impl Iterator<Item = &'static MajorMode> + Clone + '_ {
-        MODES.iter().copied().chain(self.modes.iter().copied())
+        self.packages
+            .iter()
+            .flat_map(|package| package.modes.iter().copied())
+            .chain(self.modes.iter().copied())
     }
 
     pub(crate) fn contains(&self, mode: &'static MajorMode) -> bool {
@@ -3324,14 +2801,29 @@ impl Catalog {
         }));
     }
 
+    /// The native rules in the order the loader tries them: tier by tier,
+    /// the last package first within a tier.
+    fn native_rules(
+        &self,
+    ) -> impl Iterator<Item = &'static (Pattern<'static>, &'static MajorMode)> {
+        let packages = self.packages_newest_first();
+        package::Tier::EARLY
+            .into_iter()
+            .chain([package::Tier::Late])
+            .flat_map(move |tier| {
+                packages
+                    .clone()
+                    .flat_map(move |package| package.rules.tier(tier).iter())
+            })
+    }
+
     /// Every rule a discovery filter may name: registered rules newest
-    /// first, then the built-in ones.
-    fn all_rules(&self) -> impl Iterator<Item = &(Pattern<'static>, &'static MajorMode)> {
+    /// first, then the native ones.
+    fn all_rules(&self) -> impl Iterator<Item = &(Pattern<'static>, &'static MajorMode)> + '_ {
         self.rules
             .iter()
             .rev()
-            .chain(RULES.iter())
-            .chain(LATE_RULES.iter())
+            .chain(self.native_rules().map(borrowed_rule))
     }
 
     /// Conservative discovery globs for files whose mode `accepts`: each
@@ -3422,35 +2914,68 @@ impl Catalog {
             .unwrap_or_else(|| directory.join(STDIN_NAME))
     }
 
+    /// The major mode a buffer visiting `path` starts in.
     pub(crate) fn mode_for(&self, path: &Path) -> &'static MajorMode {
+        self.remapped(self.mode_by_name(path))
+    }
+
+    /// `mode` after the remaps the packages declare, as Emacs's
+    /// `major-mode-remap-alist`: the last package's remap wins. Special and
+    /// generated buffers keep their mode.
+    pub(crate) fn remapped(&self, mode: &'static MajorMode) -> &'static MajorMode {
+        if mode.is_special() || mode.is_generated() {
+            return mode;
+        }
+        self.packages_newest_first()
+            .flat_map(|package| package.remaps.iter())
+            .find(|(from, _)| *from == mode)
+            .map_or(mode, |(_, to)| *to)
+    }
+
+    /// The mode the file type rules select for `path`, before remaps:
+    /// extension rules newest first, except for a special buffer's path,
+    /// then the native tiers. Allocation-free, and each rule is tried at most
+    /// once (and once more for the name with a backup suffix stripped).
+    fn mode_by_name(&self, path: &Path) -> &'static MajorMode {
         let facts = PathMatch::new(path);
-        let builtin = RULES
+        let native = self.native_mode(path, &facts);
+        if native.is_special() || native.is_generated() {
+            return native;
+        }
+        self.rules
             .iter()
+            .rev()
             .find(|(pattern, _)| pattern.matches(&facts))
-            .map(|(_, mode)| *mode)
+            .map_or(native, |(_, mode)| *mode)
+    }
+
+    /// The native tiers in their fixed order: the early tiers, the retry
+    /// with a backup or version suffix stripped, the late globs, then the
+    /// fallback role.
+    fn native_mode(&self, path: &Path, facts: &PathMatch<'_>) -> &'static MajorMode {
+        let in_tier = |tier: package::Tier| {
+            self.packages_newest_first().find_map(|package| {
+                package
+                    .rules
+                    .tier(tier)
+                    .iter()
+                    .find(|(pattern, _)| pattern.matches(facts))
+                    .map(|(_, mode)| *mode)
+            })
+        };
+        package::Tier::EARLY
+            .into_iter()
+            .find_map(in_tier)
             .or_else(|| {
                 // Retry on a borrowed prefix of the path, so lookup never
                 // allocates.
                 let name = facts.name?.to_str()?;
                 let text = path.to_str()?.strip_suffix(name)?;
                 let stripped = without_version_suffix(name)?;
-                Some(self.mode_for(Path::new(&path.to_str()?[..text.len() + stripped.len()])))
+                Some(self.mode_by_name(Path::new(&path.to_str()?[..text.len() + stripped.len()])))
             })
-            .or_else(|| {
-                LATE_RULES
-                    .iter()
-                    .find(|(pattern, _)| pattern.matches(&facts))
-                    .map(|(_, mode)| *mode)
-            })
-            .unwrap_or(&FUNDAMENTAL_MODE);
-        if builtin.is_special() || builtin.is_generated() {
-            return builtin;
-        }
-        self.rules
-            .iter()
-            .rev()
-            .find(|(pattern, _)| pattern.matches(&facts))
-            .map_or(builtin, |(_, mode)| *mode)
+            .or_else(|| in_tier(package::Tier::Late))
+            .unwrap_or_else(|| self.fallback())
     }
 
     pub(crate) fn mode_for_content(&self, path: &Path, content: &[u8]) -> &'static MajorMode {
@@ -3463,22 +2988,102 @@ impl Catalog {
         resource: &crate::resource::ResourceData,
     ) -> io::Result<&'static MajorMode> {
         if let Some(mime) = &resource.mime {
-            mode_for_type(mime).map_err(io::Error::other)
+            self.mode_for_type(mime).map_err(io::Error::other)
         } else {
             Ok(self.mode_for_content(path, &resource.bytes))
         }
     }
+
+    /// The short names a document type can be given, each with its mode:
+    /// every file extension a file type rule maps to a mode (`md`, `rs`,
+    /// `py`), extension rules first, and the mode's own name without its
+    /// namespace and `-mode` (`org`, `markdown`, `rust`, `emacs-lisp`). They
+    /// come from the rules, so a mode the loader learns to open is named
+    /// here with no second list.
+    fn short_names(&self) -> impl Iterator<Item = (&'static str, &'static MajorMode)> + '_ {
+        self.rules
+            .iter()
+            .rev()
+            .chain(
+                self.packages
+                    .iter()
+                    .flat_map(|package| package.rules.extensions),
+            )
+            .filter_map(|(pattern, mode)| match pattern {
+                Pattern::Extension(extension) => Some((*extension, *mode)),
+                _ => None,
+            })
+            .flat_map(|(extension, mode)| {
+                let local = mode.name.local;
+                let stem = local.strip_suffix("-mode").unwrap_or(local);
+                [(stem, mode), (extension, mode)]
+            })
+    }
+
+    /// The major mode a document type names: a MIME type (parameters such
+    /// as `; charset=utf-8` and case are ignored) or a short name (see
+    /// [`Self::short_names`]).
+    pub(crate) fn mode_for_type(&self, name: &str) -> Result<&'static MajorMode, UnknownMime> {
+        let essence = name.split(';').next().unwrap_or("").trim();
+        self.packages
+            .iter()
+            .flat_map(|package| package.mime_types)
+            .find(|(known, _)| known.eq_ignore_ascii_case(essence))
+            .map(|(_, mode)| *mode)
+            .or_else(|| {
+                self.short_names()
+                    .find(|(short, _)| short.eq_ignore_ascii_case(essence))
+                    .map(|(_, mode)| mode)
+            })
+            .map(|mode| self.remapped(mode))
+            .ok_or_else(|| self.unknown_type(name))
+    }
+
+    fn unknown_type(&self, name: &str) -> UnknownMime {
+        let mut message = format!("unknown type {name:?}; MIME types: ");
+        for (index, (mime, _)) in self
+            .packages
+            .iter()
+            .flat_map(|package| package.mime_types)
+            .enumerate()
+        {
+            if index > 0 {
+                message.push_str(", ");
+            }
+            message.push_str(mime);
+        }
+        message.push_str("; short names: ");
+        let mut seen: Vec<&str> = Vec::new();
+        for (short, _) in self.short_names() {
+            if !seen.contains(&short) {
+                if !seen.is_empty() {
+                    message.push_str(", ");
+                }
+                seen.push(short);
+                message.push_str(short);
+            }
+        }
+        UnknownMime(message)
+    }
+}
+
+/// A native rule as a borrow of any lifetime, to chain after the
+/// registered rules.
+fn borrowed_rule<'a>(rule: &'static package::Rule) -> &'a package::Rule {
+    rule
 }
 
 /// Inert empty storage used while a real buffer provider is moved. It never
 /// participates in mode loading or invokes a feature preparation capability.
 pub(crate) fn placeholder_mode() -> &'static MajorMode {
-    &FUNDAMENTAL_MODE
+    Catalog::new(PACKAGES).fallback()
 }
 
 /// The entry mode used for launches without an initial file.
 pub(crate) fn launcher_mode() -> &'static MajorMode {
-    &DIRECTORY_MODE
+    Catalog::new(PACKAGES)
+        .role(|roles| roles.launcher)
+        .unwrap_or(&DIRECTORY_MODE)
 }
 
 /// Restore the loader's interpretation of the accepted bytes and metadata.
@@ -3489,127 +3094,36 @@ pub(crate) fn toggled_mode_for_resource(
     path: &Path,
     resource: Option<&crate::resource::ResourceData>,
 ) -> io::Result<&'static MajorMode> {
-    if current == &FUNDAMENTAL_MODE {
+    if current == catalog.fallback() {
         resource.map_or_else(
             || Ok(catalog.mode_for(path)),
             |resource| catalog.mode_for_resource(path, resource),
         )
     } else {
-        Ok(&FUNDAMENTAL_MODE)
+        Ok(catalog.fallback())
     }
 }
 
 /// The display name of the buffer standard input fills.
 pub(crate) const STDIN_NAME: &str = "*stdin*";
 
-/// MIME types the loader knows, each with the major mode a document of that
-/// type starts in. The stem of a file name is never consulted: a type picks
-/// the mode, and [`stdin_path`] names the buffer so that the file type rules
-/// give that same mode back.
-static MIME_TYPES: &[(&str, &MajorMode)] = &[
-    ("text/x-org", &ORG_MODE),
-    ("text/org", &ORG_MODE),
-    ("application/x-org", &ORG_MODE),
-    ("text/markdown", &MARKDOWN_MODE),
-    ("text/x-markdown", &MARKDOWN_MODE),
-    ("text/plain", &TEXT_MODE),
-    ("application/yaml", &YAML_MODE),
-    ("application/x-yaml", &YAML_MODE),
-    ("text/yaml", &YAML_MODE),
-    ("text/x-yaml", &YAML_MODE),
-    ("text/x-rust", &RUST_MODE),
-    ("text/rust", &RUST_MODE),
-    ("text/x-python", &PYTHON_MODE),
-    ("text/python", &PYTHON_MODE),
-    ("application/x-python", &PYTHON_MODE),
-    ("text/javascript", &JS_MODE),
-    ("application/javascript", &JS_MODE),
-    ("text/x-javascript", &JS_MODE),
-    ("text/typescript", &TYPESCRIPT_MODE),
-    ("application/typescript", &TYPESCRIPT_MODE),
-    ("text/x-typescript", &TYPESCRIPT_MODE),
-    ("text/x-go", &GO_MODE),
-    ("text/go", &GO_MODE),
-    ("application/json", &JSON_MODE),
-    ("text/json", &JSON_MODE),
-    ("application/toml", &TOML_MODE),
-    ("text/x-toml", &TOML_MODE),
-    ("text/x-emacs-lisp", &EMACS_LISP_MODE),
-    ("text/x-elisp", &EMACS_LISP_MODE),
-    ("application/x-elisp", &EMACS_LISP_MODE),
-];
-
-/// A document type name the loader has no mode for.
+/// A document type name the loader has no mode for, with the names it
+/// knows.
 #[derive(Debug)]
 pub(crate) struct UnknownMime(String);
 
 impl std::fmt::Display for UnknownMime {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "unknown type {:?}; MIME types: ", self.0)?;
-        for (index, (mime, _)) in MIME_TYPES.iter().enumerate() {
-            if index > 0 {
-                f.write_str(", ")?;
-            }
-            f.write_str(mime)?;
-        }
-        f.write_str("; short names: ")?;
-        let mut first = true;
-        for (name, _) in short_names() {
-            if !first {
-                f.write_str(", ")?;
-            }
-            first = false;
-            f.write_str(&name)?;
-        }
-        Ok(())
+        f.write_str(&self.0)
     }
 }
 
 impl std::error::Error for UnknownMime {}
 
-/// The short names a document type can be given, each with its mode: the
-/// mode's own name without its namespace and `-mode` (`org`, `markdown`,
-/// `rust`, `emacs-lisp`), and every file extension a file type rule maps to
-/// it (`md`, `rs`, `py`). They come from the rules, so a mode the loader
-/// learns to open is named here with no second list.
-fn short_names() -> Vec<(String, &'static MajorMode)> {
-    let mut names: Vec<(String, &'static MajorMode)> = Vec::new();
-    for (pattern, mode) in RULES {
-        let Pattern::Extension(extension) = pattern else {
-            continue;
-        };
-        let local = mode.name.local;
-        let stem = local.strip_suffix("-mode").unwrap_or(local);
-        for name in [stem, extension] {
-            if !names.iter().any(|(known, _)| known == name) {
-                names.push((name.to_owned(), *mode));
-            }
-        }
-    }
-    names
-}
-
-/// The major mode a document type names: a MIME type (parameters such as
-/// `; charset=utf-8` and case are ignored) or a short name (see
-/// [`short_names`]).
+/// [`Catalog::mode_for_type`] over the built-in packages, for tests.
+#[cfg(test)]
 pub(crate) fn mode_for_type(name: &str) -> Result<&'static MajorMode, UnknownMime> {
-    let essence = name.split(';').next().unwrap_or("").trim();
-    MIME_TYPES
-        .iter()
-        .find(|(known, _)| known.eq_ignore_ascii_case(essence))
-        .map(|(_, mode)| *mode)
-        .or_else(|| {
-            RULES.iter().find_map(|(pattern, mode)| {
-                let Pattern::Extension(extension) = pattern else {
-                    return None;
-                };
-                let local = mode.name.local;
-                let stem = local.strip_suffix("-mode").unwrap_or(local);
-                (stem.eq_ignore_ascii_case(essence) || extension.eq_ignore_ascii_case(essence))
-                    .then_some(*mode)
-            })
-        })
-        .ok_or_else(|| UnknownMime(name.to_owned()))
+    Catalog::BUILTIN.mode_for_type(name)
 }
 
 /// [`Catalog::stdin_path`] over the built-in rules, for tests.

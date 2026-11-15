@@ -651,9 +651,13 @@ fn read_stdin_buffer(catalog: &mode::Catalog, options: &StdinOptions) -> Result<
         ));
     }
     let mode = match (options.mime, as_mode) {
-        (Some(mime), _) => mode::mode_for_type(mime).map_err(|error| error.to_string())?,
+        (Some(mime), _) => catalog
+            .mode_for_type(mime)
+            .map_err(|error| error.to_string())?,
         (None, Some(mode)) => mode,
-        (None, None) => mode::mode_for_type(DEFAULT_MIME).map_err(|error| error.to_string())?,
+        (None, None) => catalog
+            .mode_for_type(DEFAULT_MIME)
+            .map_err(|error| error.to_string())?,
     };
     let path = catalog.stdin_path(&directory, mode);
     let bytes = input_safety::read_text(io::stdin().lock())
@@ -928,7 +932,8 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>, build: crate::BuildIdentity
     }
     // The CLI startup catalog: the session's own catalog does not exist yet,
     // so runtimes prepared here keep this one (recorded limit, C1207).
-    let initial_catalog = std::sync::Arc::new(mode::Catalog::default());
+    // The application passes its ordered mode packages here.
+    let initial_catalog = std::sync::Arc::new(mode::Catalog::new(mode::PACKAGES));
     let resolved = if input_file == Path::new("-") {
         read_stdin_buffer(
             &initial_catalog,

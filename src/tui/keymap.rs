@@ -792,12 +792,15 @@ impl Keymap {
             .unwrap();
         map.bind_kbd("M-RET", Command::EditInEditor).unwrap();
         map.bind_kbd("C-RET", Command::OpenLinkOtherWindow).unwrap();
-        let global = map
-            .registry
-            .resolve_keys("global", crate::mode::COMMAND_BINDINGS)
-            .unwrap_or_else(|err| panic!("{err}"));
-        for (keys, command) in global {
-            map.bind(&keys, command);
+        // The global keys each mode package declares for entering its modes.
+        for (package, bindings) in crate::mode::global_bindings() {
+            let global = map
+                .registry
+                .resolve_keys(package, bindings)
+                .unwrap_or_else(|err| panic!("{err}"));
+            for (keys, command) in global {
+                map.bind(&keys, command);
+            }
         }
         map.bind_kbd(
             "<modeline-filename> <down-mouse-1>",

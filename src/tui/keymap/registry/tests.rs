@@ -100,9 +100,9 @@ fn builtin_mode_names_resolve_and_unknown_names_are_refused() {
         registry.resolve_keys(&label, mode.keys).unwrap();
         registry.mode_rows(&label, mode.commands).unwrap();
     }
-    registry
-        .resolve_keys("global", crate::mode::COMMAND_BINDINGS)
-        .unwrap();
+    for (package, bindings) in crate::mode::global_bindings() {
+        registry.resolve_keys(package, bindings).unwrap();
+    }
     let refused = registry
         .resolve_keys(
             "core/org-mode",

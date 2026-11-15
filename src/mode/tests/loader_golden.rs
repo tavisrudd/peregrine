@@ -128,7 +128,7 @@ fn name(mode: &'static MajorMode) -> String {
 
 /// Every built-in file type rule, early and late.
 fn rules() -> Vec<(Pattern<'static>, &'static MajorMode)> {
-    RULES.iter().chain(LATE_RULES).copied().collect()
+    native_rules().copied().collect()
 }
 
 /// Every built-in mode.
@@ -138,7 +138,11 @@ fn modes() -> Vec<&'static MajorMode> {
 
 /// Every MIME type the loader knows.
 fn mime_types() -> Vec<&'static str> {
-    MIME_TYPES.iter().map(|(mime, _)| *mime).collect()
+    PACKAGES
+        .iter()
+        .flat_map(|package| package.mime_types)
+        .map(|(mime, _)| *mime)
+        .collect()
 }
 
 /// A glob with each `*` filled with `fill`.

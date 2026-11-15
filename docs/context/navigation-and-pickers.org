@@ -661,11 +661,27 @@ window owners.
   and runtime acceptance, including the separate Markdown observer limit.
 - =src/mode.rs=: =MajorMode=, the session-lifetime major mode descriptors (name, parent, capability
   slots of small traits with default methods, looked up along the parent chain), and
-  =mode_for=, the mode loader: the file type rules, the only code that names file types. Like Emacs's =auto-mode-alist=, it tries the specific rules (virtual paths, exact names, extensions, file-name globs, =/etc= path globs), then the name without a backup or version suffix (=~=, =.orig=, =.in=, =.bak=, =.1.2=), then generic globs such as =*.conf.*= and =Dockerfile.*=; lookup never allocates. Content detection (=src/mode/detection.rs=) runs mode cookies, Local Variables, shebangs and the YAML marker first, and image, zip and HTML signatures only when no name rule matched; also =HIDDEN_EXTENSIONS=, the one extension list (images, media, archives, objects, compiled artefacts; case-insensitive) behind the =rg= globs of =file_listing_command=, the picker's =known_junk= and =is_binary=, the one rule every file listing uses to hide binary files.
+  =Catalog::mode_for=, the mode loader, the only code that turns a path or content into a mode.
+  Modes, file type rules and detection tables come from mode packages
+  (=src/mode/package.rs=: =ModePackage=, one per mode family; =src/mode/packages.rs=:
+  the base, Org, languages, directory and viewer packages and =PACKAGES=, the ordered
+  list the application passes the catalog, from which the flat =MODES= list is built
+  at compile time). Like Emacs's =auto-mode-alist=, rules are tried in fixed tiers by
+  kind: virtual paths and the commit path, exact names, name globs, =/etc= path globs,
+  extensions and case-sensitive suffix globs such as =*.pm=, then the name without a
+  backup or version suffix (=~=, =.orig=, =.in=, =.bak=, =.1.2=), then late globs such
+  as =*.conf.*= and =Dockerfile.*=, then the package claiming the fallback role
+  (=fundamental-mode=). Within a tier the last package is tried first; each pattern,
+  interpreter, MIME type and alias has one owner among the native packages, and a
+  package that wants another's files declares a remap, as
+  =major-mode-remap-alist=, applied to whatever selected the mode. The launcher and
+  directory icon are package roles too; the global keys that enter a mode
+  (=x d=) are package data. Lookup never allocates and tries each rule at most once.
+  The golden table =src/mode/tests/loader_golden.txt= pins every selection. Content detection (=src/mode/detection.rs=) runs mode cookies, Local Variables, shebangs and the YAML marker first, and image, zip and HTML signatures only when no name rule matched; also =HIDDEN_EXTENSIONS=, the one extension list (images, media, archives, objects, compiled artefacts; case-insensitive) behind the =rg= globs of =file_listing_command=, the picker's =known_junk= and =is_binary=, the one rule every file listing uses to hide binary files.
   The command registry owns one immutable =mode::Catalog= snapshot. Registered
   descriptors inherit the same parent-chain capabilities and may replace slots;
-  no view has a mode-specific dispatch path. Registered file rules precede ordinary
-  built-in rules, newest first; generated and special resources keep their identity.
+  no view has a mode-specific dispatch path. Registered file rules precede the
+  native tiers, newest first; generated and special resources keep their identity.
   Explicit content declarations and provider MIME retain their loader precedence.
   Names, labels, documentation and rule text are interned before publication.
   Command and mode registration share one owner/name admission helper before

@@ -349,8 +349,9 @@ to [[file:../../notes/C458/index.org][the wrapper card]].
   virtual path, name) in =paths::install_stdin_buffer=.
   The buffer's virtual path is =<dir>/*stdin*.<ext>= from the CLI startup
   catalog's =Catalog::stdin_path=, which takes the extension of a file type rule
-  of the mode =mode::mode_for_type= gave (a MIME type from =MIME_TYPES=, or a
-  short name: a mode's name without =-mode= or an extension of the rules),
+  of the mode =Catalog::mode_for_type= gave (a MIME type a mode package lists, or a
+  short name: a mode's name without =-mode= or an extension of the rules,
+  registered extension rules included),
   registered rules first, and keeps it only when that catalog selects the same
   mode for the name, so =mode_for= and link resolution (the parent directory)
   need no change. =--as PATH= takes the mode from =mode_for(PATH)=, the

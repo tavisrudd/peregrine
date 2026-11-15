@@ -1,5 +1,5 @@
 //! Bounded, data-only automatic mode selection over an already loaded snapshot.
-use super::{Catalog, MajorMode};
+use super::{Catalog, MajorMode, package::Signature};
 use std::path::Path;
 
 const PROBE_BYTES: usize = 4096;
@@ -10,7 +10,7 @@ fn mode_for_content(path: &Path, content: &str) -> &'static MajorMode {
 }
 
 pub(super) fn mode_for_bytes(catalog: &Catalog, path: &Path, content: &[u8]) -> &'static MajorMode {
-    let filename = catalog.mode_for(path);
+    let filename = catalog.mode_by_name(path);
     if filename.is_special() || filename.is_generated() {
         return filename;
     }
@@ -27,18 +27,23 @@ pub(super) fn mode_for_bytes(catalog: &Catalog, path: &Path, content: &[u8]) -> 
         start += 1;
     }
     let tail = std::str::from_utf8(&content[start..]).unwrap_or_default();
-    cookie(catalog, head)
+    let selected = cookie(catalog, head)
         .or_else(|| local_variables(catalog, tail))
-        .or_else(|| shebang(head))
-        .or_else(|| magic(head, filename))
-        .or_else(|| fallback_signature(prefix, head, filename))
-        .unwrap_or(filename)
+        .or_else(|| shebang(catalog, head))
+        .or_else(|| magic(catalog, head, filename))
+        .or_else(|| fallback_signature(catalog, prefix, head, filename))
+        .unwrap_or(filename);
+    catalog.remapped(selected)
 }
 
 fn named(catalog: &Catalog, name: &str) -> Option<&'static MajorMode> {
     let name = name.trim().strip_prefix("core/").unwrap_or(name.trim());
-    if matches!(name, "sh" | "sh-mode" | "shell" | "shell-mode") {
-        return Some(&super::BASH_MODE);
+    if let Some((_, mode)) = catalog
+        .packages_newest_first()
+        .flat_map(|package| package.aliases)
+        .find(|(alias, _)| *alias == name)
+    {
+        return Some(*mode);
     }
     catalog.modes().find(|mode| {
         let mut parts = name.split('/');
@@ -125,58 +130,23 @@ fn local_variables(catalog: &Catalog, tail: &str) -> Option<&'static MajorMode> 
     None
 }
 
-fn interpreter(command: &str) -> Option<&'static MajorMode> {
+/// The mode of the interpreter `command` names, as Emacs's
+/// `interpreter-mode-alist`.
+fn interpreter(catalog: &Catalog, command: &str) -> Option<&'static MajorMode> {
     let name = command.rsplit('/').next()?.trim_matches(['\'', '"']);
-    // An interpreter name with an optional version, such as `python3.12`.
-    let versioned = |base: &str| {
-        name.strip_prefix(base).is_some_and(|version| {
-            version
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || matches!(byte, b'.' | b'-'))
-        })
-    };
-    if versioned("python") {
-        Some(&super::PYTHON_MODE)
-    } else if versioned("ruby") || versioned("jruby") || name == "rbx" {
-        Some(&super::RUBY_MODE)
-    } else if versioned("perl") || name == "miniperl" {
-        Some(&super::PERL_MODE)
-    } else if versioned("php") {
-        Some(&super::PHP_MODE)
-    } else if versioned("lua") || name == "luajit" {
-        Some(&super::LUA_MODE)
-    } else {
-        match name {
-            "sh" | "sh5" | "bash" | "bash2" | "rbash" | "dash" | "ash" | "csh" | "jsh" | "ksh"
-            | "wsh" | "zsh" | "mksh" | "dtksh" | "pdksh" | "wksh" | "es" | "tcsh" | "itcsh"
-            | "oash" | "rc" | "rpm" => Some(&super::BASH_MODE),
-            "node" | "nodejs" | "gjs" | "rhino" => Some(&super::JS_MODE),
-            "make" => Some(&super::MAKEFILE_MODE),
-            "awk" | "gawk" | "nawk" | "mawk" => Some(&super::AWK_MODE),
-            "wish" | "wishx" | "tcl" | "tclsh" | "expect" => Some(&super::TCL_MODE),
-            "guile" | "scm" => Some(&super::SCHEME_MODE),
-            "clisp" | "sbcl" => Some(&super::LISP_MODE),
-            "fish" => Some(&super::FISH_MODE),
-            "pwsh" => Some(&super::POWERSHELL_MODE),
-            "Rscript" => Some(&super::R_MODE),
-            "julia" => Some(&super::JULIA_MODE),
-            "elixir" => Some(&super::ELIXIR_MODE),
-            "escript" => Some(&super::ERLANG_MODE),
-            "groovy" => Some(&super::GROOVY_MODE),
-            "crystal" => Some(&super::CRYSTAL_MODE),
-            "emacs" => Some(&super::EMACS_LISP_MODE),
-            "nu" => Some(&super::NUSHELL_MODE),
-            _ => None,
-        }
-    }
+    catalog
+        .packages_newest_first()
+        .flat_map(|package| package.interpreters)
+        .find(|interpreter| interpreter.matches(name))
+        .map(|interpreter| interpreter.mode)
 }
 
-fn shebang(head: &str) -> Option<&'static MajorMode> {
+fn shebang(catalog: &Catalog, head: &str) -> Option<&'static MajorMode> {
     let line = head.lines().next()?.strip_prefix("#!")?.trim();
     let mut words = line.split_ascii_whitespace();
     let executable = words.next()?;
     if executable.rsplit('/').next()? != "env" {
-        return interpreter(executable);
+        return interpreter(catalog, executable);
     }
     while let Some(word) = words.next() {
         match word {
@@ -185,66 +155,55 @@ fn shebang(head: &str) -> Option<&'static MajorMode> {
                 words.next()?;
             }
             _ if word.starts_with("--split-string=") => {
-                return interpreter(word.trim_start_matches("--split-string="));
+                return interpreter(catalog, word.trim_start_matches("--split-string="));
             }
             _ if word.starts_with('-') || word.contains('=') => continue,
-            _ => return interpreter(word),
+            _ => return interpreter(catalog, word),
         }
     }
     None
 }
 
-fn magic(head: &str, filename: &MajorMode) -> Option<&'static MajorMode> {
+fn magic(catalog: &Catalog, head: &str, filename: &MajorMode) -> Option<&'static MajorMode> {
     let head = head.trim_start_matches('\u{feff}').trim_start();
-    let ambiguous = filename.weak_content_detection;
-    if head.starts_with("%YAML ")
-        || ambiguous && (head.starts_with("---\n") || head.starts_with("---\r\n"))
-    {
-        Some(&super::YAML_MODE)
-    } else {
-        None
-    }
+    catalog
+        .packages_newest_first()
+        .flat_map(|package| package.magic)
+        .find(|magic| {
+            (!magic.weak || filename.weak_content_detection)
+                && magic.prefixes.iter().any(|prefix| head.starts_with(prefix))
+        })
+        .map(|magic| magic.mode)
 }
 
 /// Emacs's `magic-fallback-mode-alist`: when no file name rule matched, an
 /// image or zip signature, an HTML document start or an XML declaration
 /// picks the mode.
 fn fallback_signature(
+    catalog: &Catalog,
     prefix: &[u8],
     head: &str,
-    filename: &MajorMode,
+    filename: &'static MajorMode,
 ) -> Option<&'static MajorMode> {
-    // Emacs's `conf-mode-maybe`: XML under a configuration name is XML.
-    let xml = head
-        .trim_start_matches('\u{feff}')
-        .trim_start()
-        .starts_with("<?xml");
-    if std::ptr::eq(filename, &super::CONF_MODE) {
-        return (xml && !html_start(head)).then_some(&super::XML_MODE);
-    }
-    if !std::ptr::eq(filename, &super::FUNDAMENTAL_MODE) {
-        return None;
-    }
-    const IMAGES: &[&[u8]] = &[
-        b"\x89PNG\r\n\x1a\n",
-        b"\xff\xd8\xff",
-        b"GIF87a",
-        b"GIF89a",
-        b"II*\0",
-        b"MM\0*",
-    ];
-    let webp = prefix.len() >= 12 && prefix.starts_with(b"RIFF") && &prefix[8..12] == b"WEBP";
-    if webp || IMAGES.iter().any(|signature| prefix.starts_with(signature)) {
-        Some(&super::IMAGE_MODE)
-    } else if prefix.starts_with(b"PK\x03\x04") || prefix.starts_with(b"PK\x05\x06") {
-        Some(&super::ARCHIVE_MODE)
-    } else if html_start(head) {
-        Some(&super::HTML_MODE)
-    } else if xml {
-        Some(&super::XML_MODE)
-    } else {
-        None
-    }
+    let xml = || {
+        head.trim_start_matches('\u{feff}')
+            .trim_start()
+            .starts_with("<?xml")
+    };
+    catalog
+        .packages_newest_first()
+        .flat_map(|package| package.signatures)
+        .filter(|signature| signature.after == filename)
+        .find(|signature| match signature.signature {
+            Signature::Prefix(bytes) => prefix.starts_with(bytes),
+            Signature::Webp => {
+                prefix.len() >= 12 && prefix.starts_with(b"RIFF") && &prefix[8..12] == b"WEBP"
+            }
+            Signature::HtmlStart => html_start(head),
+            Signature::XmlDeclaration => xml(),
+            Signature::XmlNotHtml => xml() && !html_start(head),
+        })
+        .map(|signature| signature.mode)
 }
 
 /// Whether `head` starts an HTML document: after an optional XML
