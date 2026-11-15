@@ -673,3 +673,36 @@ fn the_readme_lists_every_face() {
         );
     }
 }
+
+#[test]
+fn resolved_face_dump_preserves_named_theme_overrides() {
+    let (file, problems) = parse_faces_file(
+        "[faces]\nmode-line-icon-rust = { fg = \"#123456\", bold = true }\n\
+         directory-entry-python = { fg = \"#abcdef\" }\n",
+    );
+    assert!(problems.is_empty(), "{problems:?}");
+    let mut dump = String::new();
+    for (label, styles) in [
+        ("default", composite(&[])),
+        ("override", composite(&[&file.faces])),
+    ] {
+        let table = ResolvedTheme::build(styles, ThemeSettings::default(), 0);
+        let mut faces: Vec<_> = FaceId::all().collect();
+        faces.sort_by_key(|face| face.name());
+        for face in faces {
+            use std::fmt::Write;
+            let spec = table.face(face);
+            writeln!(
+                dump,
+                "{label} {} {:?} {:?} {} {:?}",
+                face.name(),
+                spec.fg,
+                spec.bg,
+                spec.attrs,
+                spec.ansi
+            )
+            .unwrap();
+        }
+    }
+    assert_eq!(dump, include_str!("tests/resolved_faces.txt"));
+}
