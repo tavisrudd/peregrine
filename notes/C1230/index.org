@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1230
 :LANE:     peregrine
-:TODO_STATE: WAITING
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C1224 viewer build check, 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -13,6 +13,10 @@
 :LOGBOOK:
 - Card state TODO → WAITING [2026-11-15 Sun 01:41]
   Note: Rust 1.98 vs WASIX 1.97: options on the card; needs Tavis
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+- Card state WAITING → TODO [2026-11-15 Sun 10:27]
+  Note: Tavis: stay at 1.98; browser demo frozen; remaining work is the early check
   Agent: opus-5.5-medium
   Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 :END:
@@ -66,11 +70,11 @@ Origin: the C1224 viewer build check, 2026-11-15.
 :ADDED: [2026-11-15 Sun 01:40]
 :END:
 
-Waiting on Tavis's choice among the options above. For option A: allowed
-paths are =Cargo.toml=, the files that use the 1.98 APIs, =browser-demo/build.py=
-and its check; gate: =build.py --mode viewer= and =--mode probe= pass with
-=--locked=, the native gates pass, and the new version check fails when
-=rust-version= is raised above the WASIX version.
+Allowed paths: =browser-demo/build.py= and its tests,
+=docs/context/browser-demo.org=. Gate: =build.py --mode viewer= and
+=--mode probe= stop before invoking Cargo with one message naming the
+workspace =rust-version=, the WASIX toolchain's Rust version and the frozen
+revision; a test covers the comparison both ways (above and at or below).
 
 * TODO Browser build needs a Rust 1.98 compiler that WASIX does not ship
 :PROPERTIES:
@@ -78,4 +82,14 @@ and its check; gate: =build.py --mode viewer= and =--mode probe= pass with
 :ADDED: [2026-11-15 Sun 01:40]
 :END:
 
-Record Tavis's choice, then refine the task for the chosen option.
+Decision (Tavis, 2026-11-15, window plan =decision-rust-floor=): stay at Rust
+1.98 and keep the 1.98 APIs. Upstream wasix-org/rust has no branch, pull
+request or release past 1.97 (last activity 2026-09-29), and it stayed on 1.90
+for about eight months before, so the browser demo is frozen at =7102514c2=
+and browser cards (C1224, C1136) are parked until WASIX catches up.
+
+Remaining work: make =build.py= read the Rust version from the WASIX release
+tag in =toolchain.lock.json= and refuse early, with a clear message, when the
+workspace =rust-version= is higher, instead of failing at Cargo's per-crate
+gate. When a newer WASIX release appears, bump the lock and unpark the
+browser cards.

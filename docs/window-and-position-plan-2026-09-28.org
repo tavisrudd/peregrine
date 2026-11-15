@@ -120,6 +120,13 @@ displayed buffer must determine which project commands act on.
 Zoom is per window, including when two windows display the same buffer.
 
 ** User decisions, 2026-09-28
+- <<decision-rust-floor>> User direction, 2026-11-15: the workspace stays at
+  Rust 1.98 and keeps the 1.98 library APIs, although the WASIX Rust fork that
+  builds the browser demo ships only 1.97 and shows no work toward a newer
+  release. The browser demo is frozen at =7102514c2=, the last revision it
+  builds from, and browser cards stay parked until WASIX ships a toolchain at
+  or above the workspace =rust-version=.
+  [[file:../notes/C1230/index.org][The Rust floor card]] records the options and the check.
 - <<decision-drawers-org-only>> User direction, 2026-10-21: =d= toggles drawers
   only in Org mode and has no binding in any other mode, Markdown included.
   The interaction statistics mode, which derives from Org mode, inherits it;

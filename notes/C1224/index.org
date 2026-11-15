@@ -40,6 +40,7 @@ CLOCK: [2026-11-15 Sun 01:30]--[2026-11-15 Sun 01:40] => 0:10
   Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 :END:
 #+title: C1224 — Browser primitive probe lockfile lacks pere-input
+#+filetags: :parked:
 #+date: 2026-11-14
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 

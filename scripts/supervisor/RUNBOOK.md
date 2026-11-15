@@ -636,10 +636,10 @@ commit card notes only when no worker's fast-forward is pending.
 - Stub cards left uncommitted by an ended session (C1222, a duplicate of
   C1223) are filled with a pointer to the real card, cancelled with `c set`,
   and committed by the supervisor (2026-11-14).
-- Rust version floor (2026-11-15, C1230): the browser demo builds with the
-  WASIX Rust fork pinned in `browser-demo/toolchain.lock.json` (1.97), and the
-  Nix package with nixpkgs rustc (1.98.1); the pinned native toolchain is newer
-  than both. A card that raises `rust-version` or adopts a new std API checks
-  both compilers (`make deploy` and `build.py --mode viewer`) before landing.
-  C1219, C1218 and C1220 adopted 1.98 APIs and broke the browser build; C1220
-  also used a `std::fmt` path the Nix 1.98 lacks (fixed to `core::fmt`).
+- Rust version floor (2026-11-15, C1230): the Nix package builds with
+  nixpkgs rustc (1.98.1), older than the pinned native toolchain; a card that
+  raises `rust-version` or adopts a new std API runs `make deploy` (or a Nix
+  build) before landing. C1220 used a `std::fmt` path the Nix 1.98 lacks
+  (fixed to `core::fmt`). The browser demo's WASIX Rust (1.97) is behind the
+  floor by Tavis's decision (window plan `decision-rust-floor`): browser cards
+  stay parked until WASIX ships a toolchain at the workspace `rust-version`.

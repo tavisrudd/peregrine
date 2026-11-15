@@ -11,6 +11,7 @@
 :ADDED: [2026-11-09 Mon 09:22]
 :END:
 #+title: C1136 — Browser demo full check fails on Alt-z and a stale face
+#+filetags: :parked:
 #+date: 2026-11-09
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
