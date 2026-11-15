@@ -1,9 +1,5 @@
-//! Embeds every Rust source file under `src/` and `crates/*/src/` for tests that scan the
-//! production source (such as the mode loader's guard), and a copy of every
-//! Org file of the repository when retention requests a frozen corpus. Ordinary
-//! corpus tests read their checkout at runtime; retained tests remain portable.
-//! Only `test_fixtures` includes the generated lists, so release and debug
-//! executables carry none of it.
+//! Supplies build identity and optionally embeds the Org test corpus.
+//! Ordinary corpus tests read the checkout; retained tests use a snapshot.
 
 use std::{
     env, fs,
@@ -68,17 +64,6 @@ fn build_identity(root: &str) {
     println!("cargo:rustc-env=PERE_BUILD_DIRTY={}", u8::from(dirty));
 }
 
-fn sources(directory: &Path, found: &mut Vec<String>) {
-    for entry in fs::read_dir(directory).expect("read src") {
-        let path = entry.expect("src entry").path();
-        if path.is_dir() {
-            sources(&path, found);
-        } else if path.extension().is_some_and(|extension| extension == "rs") {
-            found.push(path.to_str().expect("UTF-8 source path").to_owned());
-        }
-    }
-}
-
 /// Copies the repository's Org files into `OUT_DIR` and lists them. The
 /// retainer opts into a frozen snapshot; ordinary test binaries read live files
 /// so a notes edit does not need a build-script refresh or recompilation.
@@ -109,38 +94,11 @@ fn org_corpus(root: &Path, out_dir: &Path) {
 
 fn main() {
     // Guarded builds identify the invoking manifest so a shared target cannot
-    // retain fixture lists generated for another checkout.
+    // retain a corpus snapshot generated for another checkout.
     println!("cargo:rerun-if-env-changed=PERE_CARGO_FIXTURE_ROOT");
-    // A directory makes cargo rerun this script when any file below it
-    // changes, is added or is removed.
-    println!("cargo:rerun-if-changed=src");
-    println!("cargo:rerun-if-changed=crates");
     println!("cargo:rerun-if-changed=build.rs");
     let root = env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR");
     build_identity(&root);
-    let mut found = Vec::new();
-    let root_path = Path::new(&root);
-    sources(&root_path.join("src"), &mut found);
-    for entry in fs::read_dir(root_path.join("crates")).expect("read workspace crates") {
-        let source_dir = entry.expect("workspace crate entry").path().join("src");
-        if source_dir.is_dir() {
-            sources(&source_dir, &mut found);
-        }
-    }
-    found.sort();
-    let mut list = String::from("&[\n");
-    for path in &found {
-        let relative = Path::new(path)
-            .strip_prefix(&root)
-            .expect("source under the manifest directory");
-        list.push_str(&format!(
-            "    ({:?}, include_str!({:?})),\n",
-            relative.to_str().expect("UTF-8 source path"),
-            path
-        ));
-    }
-    list.push(']');
     let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
-    fs::write(out_dir.join("sources.rs"), list).expect("write sources.rs");
     org_corpus(Path::new(&root), &out_dir);
 }
