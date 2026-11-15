@@ -1,0 +1,79 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1231
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-15
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:ID: org:01a1e070-a254-763c-bff6-32e2411b0e6f
+:ADDED: [2026-11-15 Sun 11:20]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-15 Sun 11:20]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:END:
+#+title: C1231 — Audit build, test and benchmark costs of the crate layout
+#+date: 2026-11-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e070-a254-763c-bff6-32e1eeccd1b9
+:ADDED: [2026-11-15 Sun 11:20]
+:END:
+
+Global: the development loop. Every agent check, review, benchmark tier and
+=make deploy= builds and tests peregrine, all queued on the host-wide build
+lock in =scripts/guarded-cargo=. Most code sits in the one main crate
+(=src/=), so a one-file edit recompiles all of it; each worker has its own
+target directory (=~/.cache/peregrine/target/codex-<n>=); the fast benchmark
+tier (=scripts/bench_fast.py=) builds two arms per run in trees under
+=~/.cache/peregrine/fast-target/= (0.7 to 5 GB each; 40 GB had piled up by
+2026-11-15); the retained release tier rebuilds with thin LTO and one codegen
+unit; and the full workspace tests run on every branch tip even when the
+change touches one area. The cache lives on a sacrificial USB SSD.
+
+Why it matters: build time is the main wait in every card, the lock makes
+workers queue, and the write volume wears the SSD.
+
+Target: a ranked plan, with measured costs, that cuts (1) repeated build
+CPU and I/O, (2) SSD write churn, and (3) re-running tests and benchmarks
+for code that has not changed. Tactics to evaluate, not presume: crates with
+their tests tied to them, fewer integration-test binaries, one standard set
+of cargo features for builds and tests, test selection or result reuse keyed
+on what changed, sharing or reusing benchmark arm builds, profile settings
+(debug info, incremental, codegen units, LTO) per tier, linker and
+compression choices, and target-directory placement and cleanup.
+
+Reuse: C1153's report (=notes/C1153/report--crate-split.org=), which
+already measured the crate split and asked six questions; this card extends
+it to the other cost sources and does not redo it. Measurement recipes in
+[[file-rev:1f9694479:docs/context/measurement.org][measurement.org]].
+
+Origin: Tavis, 2026-11-15.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e070-a254-763c-bff6-32e09ba26a58
+:ADDED: [2026-11-15 Sun 11:20]
+:END:
+
+Research only: no source edits and no commits outside this card's files.
+Timing builds go through =scripts/guarded-cargo= with a private
+=CARGO_TARGET_DIR= under =~/.cache/peregrine/target/claude-C1231=, removed at
+the end; no benchmark runs that need a quiet host. Output:
+=report--build-costs.org= under this card: where build CPU, I/O and SSD
+writes go today (measured), each proposal with its expected saving, cost
+and risk, a ranked order of slices, and questions for Tavis. Gate: Tavis
+approves; slices become cards.
+
+* TODO Audit build, test and benchmark costs of the crate layout
+:PROPERTIES:
+:ID: org:01a1e070-a254-763c-bff6-32dfe4033eee
+:ADDED: [2026-11-15 Sun 11:20]
+:END:
+
+Measure, evaluate the tactics, write the report; stop at the report.
