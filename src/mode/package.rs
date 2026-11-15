@@ -39,6 +39,22 @@ impl Tier {
         Self::PathGlob,
         Self::Extension,
     ];
+
+    /// Whether a rule of this kind belongs in this tier.
+    #[cfg(test)]
+    pub(crate) fn admits(self, pattern: &Pattern<'_>) -> bool {
+        match (self, pattern) {
+            (Self::Virtual, Pattern::Path(_) | Pattern::Commit)
+            | (Self::Name, Pattern::Name(_))
+            | (Self::NameGlob | Self::Late, Pattern::NameGlob(_))
+            | (Self::PathGlob, Pattern::PathGlob(_))
+            | (Self::Extension, Pattern::Extension(_)) => true,
+            (Self::Extension, Pattern::NameGlob(glob)) => glob
+                .strip_prefix("*.")
+                .is_some_and(|suffix| !suffix.contains('*')),
+            _ => false,
+        }
+    }
 }
 
 /// A file type rule and the mode it selects.
@@ -75,6 +91,15 @@ impl Rules {
             Tier::Extension => self.extensions,
             Tier::Late => self.late_globs,
         }
+    }
+
+    /// Every rule with its tier, in tier order.
+    #[cfg(test)]
+    pub(crate) fn all(&self) -> impl Iterator<Item = (Tier, &'static Rule)> + '_ {
+        Tier::EARLY
+            .into_iter()
+            .chain([Tier::Late])
+            .flat_map(|tier| self.tier(tier).iter().map(move |rule| (tier, rule)))
     }
 }
 
@@ -221,4 +246,73 @@ pub(crate) const fn flatten_modes<const N: usize>(
         index += 1;
     }
     out
+}
+
+/// A pattern two native packages both claim, in the same tier.
+#[cfg(test)]
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Overlap {
+    pub(crate) pattern: String,
+    pub(crate) first: &'static str,
+    pub(crate) second: &'static str,
+}
+
+/// The comparable text of a claim: the tier, the rule kind and its text,
+/// extensions in lower case since they match ignoring case.
+#[cfg(test)]
+fn claim_key(tier: Tier, pattern: &Pattern<'_>) -> String {
+    match pattern {
+        Pattern::Path(text) => format!("{tier:?} path {text}"),
+        Pattern::Commit => format!("{tier:?} commit"),
+        Pattern::Name(text) => format!("{tier:?} name {text}"),
+        Pattern::Extension(text) => format!("{tier:?} extension {}", text.to_ascii_lowercase()),
+        Pattern::NameGlob(text) => format!("{tier:?} name-glob {text}"),
+        Pattern::PathGlob(text) => format!("{tier:?} path-glob {text}"),
+    }
+}
+
+/// Patterns, interpreters, MIME types and aliases that two native packages
+/// both claim. Each has one owner; a package that wants another's files
+/// declares a remap instead.
+#[cfg(test)]
+pub(crate) fn overlaps(packages: &[&'static ModePackage]) -> Vec<Overlap> {
+    let mut owners: Vec<(String, &'static str)> = Vec::new();
+    let mut found = Vec::new();
+    for package in packages {
+        let claims = package
+            .rules
+            .all()
+            .map(|(tier, (pattern, _))| claim_key(tier, pattern))
+            .chain(
+                package
+                    .interpreters
+                    .iter()
+                    .map(|interpreter| format!("interpreter {}", interpreter.name)),
+            )
+            .chain(
+                package
+                    .mime_types
+                    .iter()
+                    .map(|(mime, _)| format!("mime {}", mime.to_ascii_lowercase())),
+            )
+            .chain(
+                package
+                    .aliases
+                    .iter()
+                    .map(|(alias, _)| format!("alias {alias}")),
+            );
+        let mut own: Vec<String> = Vec::new();
+        for claim in claims {
+            if let Some((_, first)) = owners.iter().find(|(known, _)| *known == claim) {
+                found.push(Overlap {
+                    pattern: claim.clone(),
+                    first,
+                    second: package.name,
+                });
+            }
+            own.push(claim);
+        }
+        owners.extend(own.into_iter().map(|claim| (claim, package.name)));
+    }
+    found
 }

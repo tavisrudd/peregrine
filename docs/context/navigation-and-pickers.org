@@ -672,8 +672,9 @@ window owners.
   backup or version suffix (=~=, =.orig=, =.in=, =.bak=, =.1.2=), then late globs such
   as =*.conf.*= and =Dockerfile.*=, then the package claiming the fallback role
   (=fundamental-mode=). Within a tier the last package is tried first; each pattern,
-  interpreter, MIME type and alias has one owner among the native packages, and a
-  package that wants another's files declares a remap, as
+  interpreter, MIME type and alias has one owner among the native packages (a test
+  rejects a pattern two of them claim), and a package that wants another's files
+  declares a remap, as
   =major-mode-remap-alist=, applied to whatever selected the mode. The launcher and
   directory icon are package roles too; the global keys that enter a mode
   (=x d=) are package data. Lookup never allocates and tries each rule at most once.

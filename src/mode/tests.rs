@@ -1,6 +1,7 @@
 use super::*;
 use crate::test_fixtures::is_tui_test_suite;
 mod loader_golden;
+mod packages;
 
 /// Every native file type rule, in the order the loader tries them.
 fn native_rules() -> impl Iterator<Item = &'static (Pattern<'static>, &'static MajorMode)> {
