@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1236
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1153 and C1231 answers, Tavis, 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a1e086-740b-7766-83b4-5c79e7419828
 :ADDED: [2026-11-15 Sun 11:44]
 :END:
+:CLOCK:
+CLOCK: [2026-11-15 Sun 12:26]--[2026-11-15 Sun 12:38] => 0:12
+CLOCK: [2026-11-15 Sun 12:39]--[2026-11-15 Sun 12:43] => 0:04
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-15 Sun 11:58]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+- Clock-in [2026-11-15 Sun 12:26]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37/agent:a27105531f98bdb75
+- Clock-out [2026-11-15 Sun 12:38]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37/agent:a27105531f98bdb75
+- Clock-in [2026-11-15 Sun 12:39]
+  Agent: gpt-6.1-terra-medium
+  Session-ID: 01a1e0b8-5ad5-7973-8b31-5df54cd274d9
+- Clock-out [2026-11-15 Sun 12:43]
+  Agent: gpt-6.1-terra-medium
+  Session-ID: 01a1e0b8-5ad5-7973-8b31-5df54cd274d9
+- Card state STARTED → DONE [2026-11-15 Sun 13:00]
+  Note: Landed c34224640 and 17c1aa3c7 after review; scope expansion approved by the supervisor
   Agent: opus-5.5-medium
   Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 :END:
@@ -52,10 +72,84 @@ Allowed paths: =src/mode.rs= and its tests, the keymap registration in
 the mode layer; *help* and M-x list the same bindings as before (a test
 compares them); workspace tests, clippy and the fast benchmark guard pass.
 
-* TODO Mode keys bind qualified command names
+* DONE Mode keys bind qualified command names
 :PROPERTIES:
 :ID: org:01a1e086-740b-7766-83b4-5c762ca4a2e6
 :ADDED: [2026-11-15 Sun 11:44]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-15 Sun 13:00] \\
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:END:
 
 Mode keys as command names: work the card's target; one commit per step.
+
+Delivered on branch =claude/C1236= (two commits, rebased on main
+=80915131d=):
+- A table test records every built-in major mode's own bindings and its
+  =M-x= listing with keys
+  ([[file-rev:17c1aa3c7:src/tui/keymap/registry/tests/major_bindings.rs][major_bindings.rs]]).
+  It landed first on the old representation and passes unchanged after
+  the refactor, which is the bindings-equal proof. A one-off dump of
+  =*help*= for every built-in mode, plain and hosted under the zoxide menu,
+  was byte-identical before and after.
+- Mode descriptors name commands as data: keys bind =mode::CommandRef=
+  (a qualified =Name= plus the numeric argument a key passes, as =f 3= to
+  =core/outline-show-levels=), =commands= is a list of =Name=, and a
+  generator's refresh command is a =Name=. =src/mode.rs= no longer
+  imports =Command= (=rg -nw Command src/mode.rs src/mode/= finds nothing;
+  the import guard's allowed edge for it was removed).
+- The registry resolves the names through its existing qualified-name
+  index (=Registry::decode=, the one =M-x= and recorded commands use) when
+  the default keymap is built or a mode registers, and keeps each mode's
+  resolved command rows. An unknown name refuses an extension mode's
+  registration and panics when the built-in keymap is built; a test
+  covers both. The commands only major modes register have a built-in
+  inventory in the registry, =MAJOR_MODE_COMMANDS=, so their names exist
+  before the modes resolve them.
+- Checks: clippy, the full workspace tests on the tip, and the fast
+  benchmark guard on core 20 (control =80915131d=): all six workloads
+  pass by equivalence, median instruction ratios within 0.05%.
+
+Open: =src/mode.rs= still imports =tui::keymap::Keymap= (=SessionData=
+for generated buffers) and other =tui= types; those edges are outside this
+card. Small edits outside the allowed paths were needed: the =owner= call
+in =src/tui/commands.rs=, =OPEN_DIRECTORY= moved to =src/tui/keymap.rs=
+(references in =help.rs= and two tests), and the import guard entry.
+
+** Review 2026-11-15
+:PROPERTIES:
+:ID: org:01a1e0bc-b62f-741a-a9e0-3d978a150fa0
+:ADDED: [2026-11-15 Sun 12:43]
+:END:
+
+Verdicts: =4fdb0179f= land; =ce45148a8= fix first (scope).
+
+1. Medium — [[file-rev:17c1aa3c7:src/tui/commands.rs::924][commands.rs]] and
+   [[file-rev:17c1aa3c7:src/import_guard.rs::36][import_guard.rs]] are outside
+   the card's allowed paths, as are the help and input test edits. The
+   supervisor protocol makes that boundary binding. The owner call, import
+   guard removal and directory command callers are technically consistent
+   with the refactor; approve the necessary path expansion on the card before
+   landing. =DIRECTORY_LISTING= is an unnecessary alias for =DIRECTORY_MODE=.
+
+The table test fails when =t= is changed from =toggle-tree= to =tree-hide=,
+showing both the changed binding and M-x keys. Unknown names are rejected
+for extension keys and command lists before publication; a panic for invalid
+built-in descriptors is appropriate. Resolution uses =Registry::decode=
+when registering, with no lookup on ordinary key dispatch. Refresh command
+availability compares names without allocation when that command is checked.
+
+=MAJOR_MODE_COMMANDS= is a reasonable interim built-in seed: runtime
+extension modes can register commands without editing it, while native mode
+packages in C1239 should carry their command registrations and remove the
+central inventory. The card records full tests, clippy and six fast-guard
+equivalence passes; it gives only an aggregate instruction ratio, so the
+individual intervals and A/A null cannot be independently assessed here.
+
+Supervisor's call on the review: the edits outside the allowed paths
+(=src/tui/commands.rs= owner call, the import guard entry, the directory
+command callers and their help and input tests) are approved as necessary to
+the refactor. The =mode::DIRECTORY_LISTING= alias and the
+=MAJOR_MODE_COMMANDS= seed are interim; C1240 and C1239 remove them.

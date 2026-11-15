@@ -52,6 +52,9 @@ from the application. Precedence follows Tavis's decision of 2026-11-15
 The fallback, launcher and directory icon become package roles; =--type=
 reads registered modes.
 
+Each package also carries the commands its modes register, replacing the
+central =MAJOR_MODE_COMMANDS= seed C1236 added.
+
 Reuse: today's tables as the golden reference; =Pattern= and the loader in
 =src/mode.rs=; C1236's command-name bindings.
 

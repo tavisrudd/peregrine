@@ -1043,6 +1043,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-15 Sun 12:33] [[file:../C1237/index.org][C1237]] — Design approved 2026-11-15; slices C1239-C1242
 - [2026-11-15 Sun 12:37] [[file:../C1234/index.org][C1234]] — Landed 5670d93fc; dev rebuild 24 s to 5 s, test build 52-68 s to 17-19 s, 783 MB cache
 - [2026-11-15 Sun 12:39] [[file:../C1230/index.org][C1230]] — Landed 29f060622 on the supervisor's diff check
+- [2026-11-15 Sun 13:00] [[file:../C1236/index.org][C1236]] — Landed c34224640 and 17c1aa3c7 after review; scope expansion approved by the supervisor
 * meta
 :PROPERTIES:
 :LANE:     peregrine

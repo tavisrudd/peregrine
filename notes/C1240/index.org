@@ -30,7 +30,8 @@ Global: everything that reads a list of modes. After
 [[file:../C1239/index.org][mode packages]] the loader reads packages, but the
 keymap, the command registry, =M-x=, the extension manifest's parent lookup,
 the highlight generator and the help layout still read static mode lists,
-and callers of =launcher_mode=, =placeholder_mode=, =ORG_FILE_GLOB=,
+and callers of =launcher_mode=, the =mode::DIRECTORY_LISTING= alias that C1236 added only to
+satisfy the guard, =placeholder_mode=, =ORG_FILE_GLOB=,
 =inspection_document= and =git_show_virtual_path= name specific modes. A new
 mode would still need edits there.
 
