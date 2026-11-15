@@ -12,9 +12,15 @@
 //! itself), `src/main.rs`, `src/lib.rs` and `src/cli.rs` (the application
 //! layer that starts the TUI), and test-only files (`is_test_only_source`).
 //!
-//! The workspace's lower crates (`crates/*/src`, such as `pere-runtime`) sit
-//! below the whole application: their production code never names it
-//! (`peregrine::`) and never names the TUI. Those edges have no allowance.
+//! The workspace's lower crates (`crates/*`, such as `pere-runtime`) sit
+//! below the whole application. The first line of that check is each lower
+//! crate's manifest: no dependency table (normal, development, build, or a
+//! target's) names the application package, `peregrine`, which also builds
+//! the `pere` viewer, whether by key, by `package =` or by a path to the
+//! workspace root; `ALLOWED_APPLICATION_DEPENDENCIES` would list a reasoned
+//! exception and is empty. The second line is their production source, which
+//! never names the application (`peregrine::`, `use peregrine` or
+//! `extern crate peregrine`, an alias included) and never names the TUI.
 
 use std::collections::BTreeSet;
 
@@ -215,10 +221,106 @@ fn is_lower_crate(path: &str) -> bool {
     path.starts_with("crates/") && !is_test_only_source(path)
 }
 
-/// Whether the production part of `text` names the application crate.
+/// Whether the production part of `text` names the application crate: a
+/// qualified path, a `use` of the crate (an alias included) or an
+/// `extern crate`.
 fn names_application(text: &str) -> bool {
-    let application = regex::Regex::new(r"\bperegrine\s*::").unwrap();
+    let application = regex::Regex::new(
+        r"\bperegrine\s*::|\buse\s+(?:::\s*)?peregrine\b|\bextern\s+crate\s+peregrine\b",
+    )
+    .unwrap();
     application.is_match(&production_code(text))
+}
+
+/// The application package, which lower crates never depend on.
+const APPLICATION_PACKAGE: &str = "peregrine";
+
+/// Reasoned exceptions as `(manifest, table, reason)`; empty, and a new entry
+/// needs the reason a lower crate must build the application.
+const ALLOWED_APPLICATION_DEPENDENCIES: &[(&str, &str, &str)] = &[];
+
+/// The dependency tables of the lower crate manifest at `manifest` (a path
+/// such as `crates/pere-runtime/Cargo.toml`) that name the application, by
+/// key, by `package =` or by a `path =` that resolves to the workspace root.
+/// Each table is named as Cargo spells it (`dev-dependencies`, or
+/// `target.'cfg(unix)'.dependencies`).
+fn application_dependencies(manifest: &str, text: &str) -> Vec<String> {
+    const TABLES: [&str; 3] = ["dependencies", "dev-dependencies", "build-dependencies"];
+    let parsed: toml::Table = text
+        .parse()
+        .unwrap_or_else(|error| panic!("{manifest}: {error}"));
+    let crate_dir = std::path::Path::new(manifest)
+        .parent()
+        .expect("manifest in a crate directory");
+    let names_application = |name: &str, spec: &toml::Value| {
+        let package = spec
+            .get("package")
+            .and_then(toml::Value::as_str)
+            .unwrap_or(name);
+        let root = spec
+            .get("path")
+            .and_then(toml::Value::as_str)
+            .is_some_and(|path| resolves_to_root(crate_dir, path));
+        package == APPLICATION_PACKAGE || root
+    };
+    let mut found = Vec::new();
+    let mut check = |label: String, table: Option<&toml::Value>| {
+        if let Some(table) = table.and_then(toml::Value::as_table)
+            && table
+                .iter()
+                .any(|(name, spec)| names_application(name, spec))
+        {
+            found.push(label);
+        }
+    };
+    for kind in TABLES {
+        check(kind.to_owned(), parsed.get(kind));
+    }
+    if let Some(targets) = parsed.get("target").and_then(toml::Value::as_table) {
+        for (target, tables) in targets {
+            for kind in TABLES {
+                check(format!("target.'{target}'.{kind}"), tables.get(kind));
+            }
+        }
+    }
+    found
+}
+
+/// Whether `path`, relative to `crate_dir` (itself relative to the workspace
+/// root), names the workspace root.
+fn resolves_to_root(crate_dir: &std::path::Path, path: &str) -> bool {
+    let mut parts: Vec<std::ffi::OsString> = Vec::new();
+    for component in crate_dir.join(path).components() {
+        match component {
+            std::path::Component::ParentDir => {
+                if parts.pop().is_none() {
+                    return false;
+                }
+            }
+            std::path::Component::Normal(part) => parts.push(part.to_owned()),
+            _ => {}
+        }
+    }
+    parts.is_empty()
+}
+
+/// One message per lower crate manifest table that depends on the
+/// application without an allowed reason.
+fn manifest_problems(manifests: &[(&str, &str)]) -> Vec<String> {
+    let mut problems = Vec::new();
+    for (manifest, text) in manifests {
+        for table in application_dependencies(manifest, text) {
+            if !ALLOWED_APPLICATION_DEPENDENCIES
+                .iter()
+                .any(|(file, allowed, _)| file == manifest && *allowed == table)
+            {
+                problems.push(format!(
+                    "{manifest} [{table}] depends on the application package: a lower crate never builds it"
+                ));
+            }
+        }
+    }
+    problems
 }
 
 fn actual_edges(sources: &[(&str, &str)]) -> BTreeSet<(String, String)> {
@@ -383,6 +485,68 @@ mod tests {
 
     #[cfg_attr(
         pere_embed_test_corpus,
+        ignore = "manifest scans require the build checkout"
+    )]
+    #[test]
+    fn lower_crate_manifests_never_depend_on_the_application() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut manifests = Vec::new();
+        for entry in std::fs::read_dir(root.join("crates")).unwrap() {
+            let path = entry.unwrap().path().join("Cargo.toml");
+            if path.is_file() {
+                let relative = path.strip_prefix(root).unwrap().to_str().unwrap();
+                manifests.push((relative.to_owned(), std::fs::read_to_string(&path).unwrap()));
+            }
+        }
+        assert!(
+            manifests
+                .iter()
+                .any(|(path, _)| path == "crates/pere-runtime/Cargo.toml"),
+            "{manifests:?}"
+        );
+        let manifests: Vec<_> = manifests
+            .iter()
+            .map(|(path, text)| (path.as_str(), text.as_str()))
+            .collect();
+        let problems = manifest_problems(&manifests);
+        assert!(problems.is_empty(), "\n{}", problems.join("\n"));
+    }
+
+    #[test]
+    fn a_manifest_dependency_on_the_application_fails() {
+        let manifest = "crates/pere-runtime/Cargo.toml";
+        for (planted, table) in [
+            (
+                "[dependencies]\nperegrine = { path = \"../..\" }\n",
+                "dependencies",
+            ),
+            (
+                "[dev-dependencies]\napp = { package = \"peregrine\", path = \"../..\" }\n",
+                "dev-dependencies",
+            ),
+            (
+                "[build-dependencies]\nviewer = { path = \"../../\" }\n",
+                "build-dependencies",
+            ),
+            (
+                "[target.'cfg(unix)'.dev-dependencies]\nperegrine = \"0.1\"\n",
+                "target.'cfg(unix)'.dev-dependencies",
+            ),
+        ] {
+            let problems = manifest_problems(&[(manifest, planted)]);
+            assert_eq!(problems.len(), 1, "{planted}: {problems:?}");
+            assert!(
+                problems[0].contains(manifest) && problems[0].contains(&format!("[{table}]")),
+                "{problems:?}"
+            );
+        }
+        let clean = "[dependencies]\npere-text = { path = \"../pere-text\" }\nlibc = \"0.2\"\n\
+                     [dev-dependencies]\npere-test-support = { path = \"../pere-test-support\" }\n";
+        assert!(manifest_problems(&[(manifest, clean)]).is_empty());
+    }
+
+    #[cfg_attr(
+        pere_embed_test_corpus,
         ignore = "source scans require the build checkout"
     )]
     #[test]
@@ -396,6 +560,9 @@ mod tests {
         for planted in [
             "use peregrine::tui::faces::FaceId;",
             "fn f() { peregrine::mode::mode_for(x) }",
+            "use peregrine as app;\nfn f() { app::run(x) }",
+            "use ::peregrine as app;",
+            "extern crate peregrine as app;",
             "use crate::tui::keymap::Command;",
         ] {
             let problems = compare(&actual_edges(&[(worker, planted)]), &[]);
@@ -407,6 +574,7 @@ mod tests {
             "// see peregrine::tui",
             "fn f() {}\n#[cfg(test)]\nmod tests {\n    use peregrine::x;\n}\n",
             "let name = \"peregrine\";",
+            "use peregrine_like::x;",
         ] {
             assert!(actual_edges(&[(worker, clean)]).is_empty(), "{clean}");
         }
