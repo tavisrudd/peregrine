@@ -69,7 +69,7 @@ fn labels_replace_every_control() {
     let name = "evil\x1b]2;PWNED\x07\tname\r\n\u{009b}31m\u{202E}.txt";
     let label = sanitize_label(name);
     assert_eq!(label, "evil?]2;PWNED? name???31m?.txt");
-    assert!(matches!(sanitize_label("plain/name.org"), Cow::Borrowed(_)));
+    std::assert_matches!(sanitize_label("plain/name.org"), Cow::Borrowed(_));
     assert_eq!(sanitize_label_owned("a\x1bb".to_owned()), "a?b");
     assert_eq!(
         external_message(b"fatal: bad\x1b]2;x\x07\nhint: more\n"),
@@ -79,10 +79,10 @@ fn labels_replace_every_control() {
 
 #[test]
 fn clean_text_stays_borrowed() {
-    assert!(matches!(
+    std::assert_matches!(
         sanitize_text(Cow::Borrowed("plain\ntext")),
         Cow::Borrowed(_)
-    ));
+    );
 }
 
 #[test]

@@ -378,7 +378,7 @@ fn pick_has_its_own_options_and_reserves_only_the_first_literal_argument() {
     assert!(args.directory.is_none());
     assert!(args.query.is_empty());
     assert!(!args.single);
-    assert!(matches!(args.format, super::PickFormat::Text));
+    std::assert_matches!(args.format, super::PickFormat::Text);
     assert!(args.types.is_empty());
     assert!(args.height.is_none());
     let args = pick_invocation(&[
@@ -396,7 +396,7 @@ fn pick_has_its_own_options_and_reserves_only_the_first_literal_argument() {
     assert_eq!(args.directory, Some("src".into()));
     assert_eq!(args.query, "# EntryWindow");
     assert!(args.single);
-    assert!(matches!(args.format, super::PickFormat::Jsonl));
+    std::assert_matches!(args.format, super::PickFormat::Jsonl);
     let typed = pick_invocation(&[
         "pere",
         "pick",
@@ -407,17 +407,17 @@ fn pick_has_its_own_options_and_reserves_only_the_first_literal_argument() {
     ])
     .unwrap()
     .unwrap();
-    assert!(matches!(
+    std::assert_matches!(
         typed.types.as_slice(),
         [super::PickType::Directory, super::PickType::File]
-    ));
-    assert!(matches!(
+    );
+    std::assert_matches!(
         pick_invocation(&["pere", "pick", "--format", "paths0"])
             .unwrap()
             .unwrap()
             .format,
         super::PickFormat::Paths0
-    ));
+    );
     for arguments in [
         vec!["pere", "./pick"],
         vec!["pere", "--", "pick"],

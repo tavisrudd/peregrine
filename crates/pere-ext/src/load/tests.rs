@@ -309,21 +309,21 @@ fn one_preparation_compiles_its_misses_and_stops_when_cancelled() {
     let prepared = cache.ensure_all(&compiler, &engine, &all, &|| {
         compiler.compiles.load(Ordering::SeqCst) >= 2
     });
-    assert!(matches!(
+    std::assert_matches!(
         prepared[0],
         Prepared::Ready {
             outcome: Outcome::Compiled { .. },
             ..
         }
-    ));
-    assert!(matches!(
+    );
+    std::assert_matches!(
         prepared[1],
         Prepared::Ready {
             outcome: Outcome::Hit,
             ..
         }
-    ));
-    assert!(matches!(prepared[2], Prepared::Cancelled));
+    );
+    std::assert_matches!(prepared[2], Prepared::Cancelled);
     assert_eq!(compiler.compiles.load(Ordering::SeqCst), 2);
     assert!(!entry_of(&cache, &misses[1]).artifact.exists());
 }
@@ -336,17 +336,17 @@ fn failures_are_values() {
     // Not Wasm: a compile error.
     let cache = ArtifactCache::new(dir.path().join("wasm"));
     let bad = request(COMPONENT, b"not wasm".to_vec());
-    assert!(matches!(
+    std::assert_matches!(
         cache.ensure_all(&compiler, &engine, &[bad], &|| false)[0],
         Prepared::Failed(_)
-    ));
+    );
     // A malformed content hash never names a file.
     let mut malformed = request(COMPONENT, fixture::component(b"x", None));
     malformed.content = "../x".into();
-    assert!(matches!(
+    std::assert_matches!(
         cache.ensure_all(&compiler, &engine, &[malformed], &|| false)[0],
         Prepared::Failed(_)
-    ));
+    );
     // An unwritable cache: the artifact still runs, uncached.
     let file = dir.path().join("file");
     std::fs::write(&file, b"").unwrap();
@@ -383,13 +383,13 @@ fn several_components_compile_in_parallel_with_the_bytes_of_one_thread() {
                 .cloned()
                 .collect();
             for prepared in cache.ensure_all(&compiler, engine, &batch, &|| false) {
-                assert!(matches!(
+                std::assert_matches!(
                     prepared,
                     Prepared::Ready {
                         outcome: Outcome::Compiled { stored: Ok(()), .. },
                         ..
                     }
-                ));
+                );
             }
             out.extend(
                 batch
@@ -416,13 +416,13 @@ fn a_preparation_of_cached_requests_starts_no_compile_threads() {
     // A fresh session's compiler, every lookup a hit.
     let fresh = InProcess::default();
     for prepared in cache.ensure_all(&fresh, &engine, &requests, &|| false) {
-        assert!(matches!(
+        std::assert_matches!(
             prepared,
             Prepared::Ready {
                 outcome: Outcome::Hit,
                 ..
             }
-        ));
+        );
     }
     assert!(
         !fresh.pool_started(),

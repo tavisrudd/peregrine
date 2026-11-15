@@ -864,7 +864,7 @@ fn summary_table_uses_compact_greyscale_values_and_separate_unicode_unit_faces()
                 );
                 let text = &row.text[span.start..span.end];
                 if span.face == faces::STATS_SUMMARY {
-                    assert!(matches!(text, "ms" | "s"), "unexpected dim field {text:?}");
+                    std::assert_matches!(text, "ms" | "s", "unexpected dim field {text:?}");
                 } else if span.face == faces::STATS_TABLE_MICROSECONDS {
                     assert_eq!(text, "µs");
                 } else if faces::is_stats_table_duration(span.face) {

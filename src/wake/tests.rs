@@ -313,10 +313,9 @@ fn only_task_scoped_worker_publication_has_command_cause_without_allocating() {
     assert!(worker_cause(id, Origin::Worker).is_none());
     let _task = task_context("entry-query");
     let ((), allocations) = crate::alloc_count::count_allocations(|| {
-        assert!(
-            matches!(worker_cause(id, Origin::Worker), Some(Record::WorkerCause {
+        std::assert_matches!(worker_cause(id, Origin::Worker), Some(Record::WorkerCause {
             id: actual, initiating: parent, command: Some(actual_command)
-        }) if actual == id && parent == initiating && actual_command == command)
+        }) if actual == id && parent == initiating && actual_command == command
         );
         assert!(worker_cause(id, Origin::File).is_none());
         let _independent = event_trace::without_context();
@@ -324,10 +323,10 @@ fn only_task_scoped_worker_publication_has_command_cause_without_allocating() {
     });
     assert_eq!(allocations, 0);
     let _different = event_trace::context_guard(Context::root(event_trace::new_event_id()));
-    assert!(matches!(
+    std::assert_matches!(
         worker_cause(id, Origin::Worker),
         Some(Record::WorkerCause { command: None, .. })
-    ));
+    );
 }
 
 #[test]

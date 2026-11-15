@@ -217,10 +217,10 @@ fn each_entry_is_its_own_timestamped_heading() {
              * ERROR T Definition search timed out\n\
              * INFO T Opened [[file:/srv/notes/plan.org][/srv/notes/plan.org]]\n"
     );
-    assert!(matches!(
+    std::assert_matches!(
         log.entries().last().map(|entry| (&entry.kind, entry.level)),
         Some((EntryKind::FileOpened { path }, Level::Info)) if path == Path::new("/srv/notes/plan.org")
-    ));
+    );
 }
 
 #[test]
@@ -632,11 +632,9 @@ fn immutable_log_ring_wraps_with_bounded_copies_and_no_payload_clone() {
         log.entries.iter().next().unwrap() as *const LogEntry,
         old_pointer
     );
-    assert!(
-        matches!(&retained.iter().next().unwrap().kind, EntryKind::Notice { text } if text.starts_with("old 0 "))
+    std::assert_matches!(&retained.iter().next().unwrap().kind, EntryKind::Notice { text } if text.starts_with("old 0 ")
     );
-    assert!(
-        matches!(&log.entries.iter().last().unwrap().kind, EntryKind::Notice { text } if text == "new immutable message")
+    std::assert_matches!(&log.entries.iter().last().unwrap().kind, EntryKind::Notice { text } if text == "new immutable message"
     );
     for index in 0..LOG_LIMIT * 2 {
         log.push_entry(
@@ -647,8 +645,7 @@ fn immutable_log_ring_wraps_with_bounded_copies_and_no_payload_clone() {
         );
     }
     assert_eq!(log.entries.len(), LOG_LIMIT);
-    assert!(
-        matches!(&retained.iter().last().unwrap().kind, EntryKind::Notice { text } if text.starts_with("old 999 "))
+    std::assert_matches!(&retained.iter().last().unwrap().kind, EntryKind::Notice { text } if text.starts_with("old 999 ")
     );
     assert_eq!(retained.0.chunks.len(), LOG_LIMIT.div_ceil(LOG_CHUNK));
     assert!(

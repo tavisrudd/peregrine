@@ -555,8 +555,7 @@ fn retarget_or_breakage_during_the_read_publishes_no_identity() {
     };
     let result =
         read_text_file_snapshot_after(&alias, &WorkerPermit::for_test(), retarget).map(|_| ());
-    assert!(
-        matches!(&result, Err(error) if snapshot_error(error).is_some_and(|error| matches!(error, SnapshotError::Changed))),
+    std::assert_matches!(&result, Err(error) if snapshot_error(error).is_some_and(|error| matches!(error, SnapshotError::Changed)),
         "{result:?}"
     );
     let broken = root.join("broken.org");
@@ -565,8 +564,7 @@ fn retarget_or_breakage_during_the_read_publishes_no_identity() {
         fs::remove_file(root.join("a.org")).unwrap();
     })
     .map(|_| ());
-    assert!(
-        matches!(&result, Err(error) if snapshot_error(error).is_some()),
+    std::assert_matches!(&result, Err(error) if snapshot_error(error).is_some(),
         "{result:?}"
     );
     // A dangling spelling fails to open; no lexical identity is guessed.
@@ -595,8 +593,7 @@ fn cancellation_before_resolution_publishes_nothing() {
     let result = wait_done
         .recv_timeout(std::time::Duration::from_secs(2))
         .unwrap();
-    assert!(
-        matches!(&result, Err(error) if error.to_string() == "cancelled"),
+    std::assert_matches!(&result, Err(error) if error.to_string() == "cancelled",
         "{result:?}"
     );
 }

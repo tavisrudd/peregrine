@@ -40,9 +40,8 @@ fn startup_intent_survives_semantic_retention_and_keeps_exact_numeric_locations(
         context.append_records(request.context.event_id, &mut records);
     });
     assert_eq!(allocations, 0);
-    assert!(
-        matches!(records.front(), Some(Record::StartupRequest { id, target })
+    std::assert_matches!(records.front(), Some(Record::StartupRequest { id, target })
         if *id == request.context.event_id && target.line() == Some(usize::MAX as u64)
-            && target.column() == Some(usize::MAX as u64))
+            && target.column() == Some(usize::MAX as u64)
     );
 }

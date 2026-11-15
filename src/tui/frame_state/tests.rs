@@ -117,8 +117,7 @@ fn pending_input_keeps_cap_resize_and_quit_policy() {
         input.hold_or_drop(quit(), HoldReason::Waiting),
         HoldEffect::None
     ));
-    assert!(
-        matches!(input.typeahead.front().unwrap().event, Event::Key(key) if key.code == KeyCode::Char('q'))
+    std::assert_matches!(input.typeahead.front().unwrap().event, Event::Key(key) if key.code == KeyCode::Char('q')
     );
     for _ in 1..MAX_TYPEAHEAD {
         input.hold_or_drop(key(), HoldReason::Waiting);
@@ -1631,10 +1630,10 @@ fn held_named_search_command_restores_cause_without_becoming_a_key_command() {
     input.hold_search_command(owner, ViewCommand::MenuAccept, event, true);
     assert!(input.release_search_command(Some(owner), true));
     assert!(input.deferred_event.is_none());
-    assert!(matches!(
+    std::assert_matches!(
         input.take_input(None, None),
         super::super::input_orchestration::InputChoice::Named(ViewCommand::MenuAccept)
-    ));
+    );
     assert_eq!(
         input
             .interaction_timing
@@ -1704,9 +1703,8 @@ fn held_search_steps_preserve_order_across_each_selection_work_generation() {
             assert_eq!(event.stamp.as_ref().unwrap().id, ids[index]);
             input.admit_input(&mut event);
             input.interaction_timing.enter(event, Instant::now());
-            assert!(
-                matches!(input.resolve_key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE), true),
-                KeyResolution::Command(resolved) if resolved == *command)
+            std::assert_matches!(input.resolve_key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE), true),
+                KeyResolution::Command(resolved) if resolved == *command
             );
             let direction = if *command == ViewCommand::IsearchForward {
                 1
@@ -4858,7 +4856,7 @@ fn a_press_on_the_divider_runs_whatever_its_binding_names() {
         session.frame.input.deferred_command,
         Some(ViewCommand::OtherWindow)
     );
-    assert!(matches!(
+    std::assert_matches!(
         session.frame.input.deferred_event,
         Some(InputEvent {
             event: Event::Key(KeyEvent {
@@ -4868,7 +4866,7 @@ fn a_press_on_the_divider_runs_whatever_its_binding_names() {
             stamp: None,
             ..
         })
-    ));
+    );
 }
 
 #[test]
@@ -6108,10 +6106,10 @@ fn a_press_on_the_other_window_waits_for_a_pending_stage() {
         origin,
         "not lost, not yet"
     );
-    assert!(matches!(
+    std::assert_matches!(
         session.frame.input.window_wait,
         Some(WindowWait::Press(Event::Mouse(held))) if held == press
-    ));
+    );
     // Once the stage lands the press replays and selects the other window.
     session.navigation.stage_rx = None;
     session.release_window_wait();
@@ -6370,10 +6368,10 @@ fn pending_inactive_link_keeps_its_original_projection_proof() {
             modifiers: KeyModifiers::CONTROL,
         };
         session.frame.input.window_wait = session.accepted_other_link(press).map(WindowWait::Link);
-        assert!(matches!(
+        std::assert_matches!(
             session.frame.input.window_wait.as_ref(),
             Some(WindowWait::Link(_))
-        ));
+        );
         if changed {
             parked_app(&mut session, selected).top += 1;
         }
@@ -8690,10 +8688,10 @@ fn repeated_turn_dispatch_does_not_allocate() {
         }
     });
     assert_eq!(allocations, 0);
-    assert!(matches!(
+    std::assert_matches!(
         super::Turn::Exit(crate::pick::Outcome::Cancelled).apply(&mut redraw),
         Some(crate::pick::Outcome::Cancelled)
-    ));
+    );
 }
 
 /// C1164: a standalone pick's accepted result exits through the quit wait:
@@ -8732,10 +8730,10 @@ fn pick_exit_waits_for_the_history_write_and_keeps_its_outcome() {
         assert!(Instant::now() < due, "the history write never landed");
         std::thread::sleep(Duration::from_millis(1));
     };
-    assert!(matches!(
+    std::assert_matches!(
         exit,
         crate::pick::Outcome::Accepted(accepted) if accepted.bytes == b"picked\0"
-    ));
+    );
     assert_eq!(
         fs::read_to_string(state.join("command-history")).unwrap(),
         "core/beginning-of-buffer\n"

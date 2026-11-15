@@ -27,11 +27,11 @@ fn executed_cursor_follower_keeps_its_resolved_name_and_original_observation() {
                 KeyChord::from(key),
                 ViewCommand::LineDown
             ));
-            assert!(matches!(
+            std::assert_matches!(
                 super::super::interaction_context::input_command_record(&follower, ViewCommand::LineDown),
                 Some(Record::Command { context, name: "next-line", .. })
                     if context.event_id == EventId(42)
-            ));
+            );
         }
     });
     assert_eq!(allocations, 0);

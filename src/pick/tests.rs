@@ -47,7 +47,7 @@ fn validates_physical_unicode_crlf_and_toggle_order() {
     )
     .unwrap();
     assert_eq!(accepted.bytes, b"a:1:3\na\na:2:1\n");
-    assert!(matches!(
+    std::assert_matches!(
         accepted.results[0],
         PickResult::Location {
             byte: 3,
@@ -55,7 +55,7 @@ fn validates_physical_unicode_crlf_and_toggle_order() {
             column: 3,
             ..
         }
-    ));
+    );
 }
 #[test]
 fn rejects_stale_missing_and_interior_utf8_without_records() {

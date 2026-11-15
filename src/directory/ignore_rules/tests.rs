@@ -30,15 +30,15 @@ fn config_admission_preserves_typed_limits_and_missing_file_policy() {
     assert!(check(&path).is_ok());
     file.set_len(SIDECAR_BYTES as u64 + 1).unwrap();
     let error = check(&path).unwrap_err();
-    assert!(matches!(
+    std::assert_matches!(
         crate::loading::snapshot_error(&error),
         Some(crate::loading::SnapshotError::TooLarge)
-    ));
+    );
     let error = check(&tree.0).unwrap_err();
-    assert!(matches!(
+    std::assert_matches!(
         crate::loading::snapshot_error(&error),
         Some(crate::loading::SnapshotError::NotRegular(_))
-    ));
+    );
     let error = admit_git_config([path.as_path()], &permit, |_| {
         Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
     })

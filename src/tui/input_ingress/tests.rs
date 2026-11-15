@@ -27,13 +27,11 @@ fn retains_split_unicode_and_terminal_sequences() {
 fn shares_mouse_paste_and_control_decoding() {
     let mut parser = Parser::default();
     parser.advance(b"\x1b[<0;3;5M\x03", false);
-    assert!(
-        matches!(parser.next(), Some(InternalEvent::Event(Event::Mouse(event)))
-        if event.kind == MouseEventKind::Down(MouseButton::Left) && event.column == 2 && event.row == 4)
+    std::assert_matches!(parser.next(), Some(InternalEvent::Event(Event::Mouse(event)))
+        if event.kind == MouseEventKind::Down(MouseButton::Left) && event.column == 2 && event.row == 4
     );
-    assert!(
-        matches!(parser.next(), Some(InternalEvent::Event(Event::Key(event)))
-        if event.code == KeyCode::Char('c') && event.modifiers == crossterm::event::KeyModifiers::CONTROL)
+    std::assert_matches!(parser.next(), Some(InternalEvent::Event(Event::Key(event)))
+        if event.code == KeyCode::Char('c') && event.modifiers == crossterm::event::KeyModifiers::CONTROL
     );
     {
         parser.advance(b"\x1b[200~hello", true);
@@ -56,8 +54,7 @@ fn decodes_fragmented_in_band_resize_and_keeps_following_input() {
         parser.next(),
         Some(InternalEvent::Event(Event::Resize(100, 30)))
     );
-    assert!(
-        matches!(parser.next(), Some(InternalEvent::Event(Event::Key(event))) if event.code == KeyCode::Char('x'))
+    std::assert_matches!(parser.next(), Some(InternalEvent::Event(Event::Key(event))) if event.code == KeyCode::Char('x')
     );
     parser.advance(b"\x1b[48;0;100;0;0t", false);
     assert_eq!(parser.next(), None);

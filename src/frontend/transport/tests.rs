@@ -167,15 +167,15 @@ fn suppressed_control_admission_keeps_no_trace_context() {
 fn socket_causes_name_the_method_and_resource() {
     use crate::event_trace::{AttributeValue, EventId, Record, ResourceRole};
     let [reason, resource] = cause_records(EventId(7), "fs.changed", Some("vfs://cards/a.org"));
-    assert!(matches!(
+    std::assert_matches!(
         reason,
         Some(Record::Attribute {
             key: "pere.event.reason",
             value: AttributeValue::Text("fs.changed"),
             ..
         })
-    ));
-    assert!(matches!(
+    );
+    std::assert_matches!(
         resource,
         Some(Record::Resource {
             id: EventId(7),
@@ -183,7 +183,7 @@ fn socket_causes_name_the_method_and_resource() {
             original_len: 17,
             ..
         })
-    ));
+    );
     assert!(cause_records(EventId(7), "controller disconnected", None)[1].is_none());
     assert_eq!(
         protocol::Control::Cancel(String::new()).method(),

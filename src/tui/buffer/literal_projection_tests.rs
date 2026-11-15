@@ -653,7 +653,7 @@ fn literal_hidden_consumption_cancels_after_validation() {
             Ok(())
         }
     });
-    assert!(matches!(result, Err(ref error) if error == "cancelled"));
+    std::assert_matches!(result, Err(ref error) if error == "cancelled");
     assert_eq!(evidence.hidden_at, 4096);
     assert_eq!(positions.len(), 4096);
 }

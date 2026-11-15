@@ -136,6 +136,6 @@ fn in_the_confirmation_window() {
 fn while_the_first_source_view_loads() {
     // Startup queues every other key for later.
     let key = meta_minus(KeyModifiers::ALT, KeyEventKind::Press);
-    assert!(matches!(typeahead_input(&key), TypeaheadInput::Queue));
+    std::assert_matches!(typeahead_input(&key), TypeaheadInput::Queue);
     assert_quits(&crate::mode::RUST_MODE, &[]);
 }

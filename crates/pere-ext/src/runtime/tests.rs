@@ -10,10 +10,10 @@ fn loads(engine: &Engine) {
     let artifact = InProcess::default()
         .compile(&fixture::component(b"runtime", Some(1)), COMPONENT)
         .unwrap();
-    assert!(matches!(
+    std::assert_matches!(
         load_bytes(engine, Kind::Component, &artifact),
         Ok(Loaded::Component(_))
-    ));
+    );
 }
 
 #[test]

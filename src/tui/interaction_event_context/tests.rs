@@ -34,9 +34,9 @@ fn task_label_keeps_exact_root_context_and_ignores_nested_attributes() {
     let mut records = VecDeque::new();
     context.append_records(root.event_id, &mut records);
     assert_eq!(records.len(), 1);
-    assert!(matches!(records[0], Record::Attribute {
+    std::assert_matches!(records[0], Record::Attribute {
         context: retained, key: "pere.task.name", value: AttributeValue::Text("startup-scan"),
-    } if retained == root));
+    } if retained == root);
 }
 
 #[test]
@@ -69,14 +69,14 @@ fn root_task_retention_reuses_pending_slots_without_allocating() {
             let context = pending.take(root.event_id).unwrap();
             records.clear();
             context.append_records(root.event_id, &mut records);
-            assert!(matches!(
+            std::assert_matches!(
                 records[0],
                 Record::Attribute {
                     context: retained,
                     value: AttributeValue::Text("startup-scan"),
                     ..
                 } if retained == root
-            ));
+            );
         }
     });
     assert_eq!(allocations, 0);
@@ -111,19 +111,17 @@ fn delegated_command_and_implementation_survive_raw_trace_eviction() {
     let mut retained = VecDeque::new();
     evidence.append_records(context.event_id, &mut retained);
     assert_eq!(retained.len(), 3);
-    assert!(
-        matches!(retained[0], Record::CommandTrigger { identity: trigger, .. } if trigger == identity)
+    std::assert_matches!(retained[0], Record::CommandTrigger { identity: trigger, .. } if trigger == identity
     );
-    assert!(
-        matches!(retained[1], Record::CommandImplementation { owner: observed, .. } if observed == owner)
+    std::assert_matches!(retained[1], Record::CommandImplementation { owner: observed, .. } if observed == owner
     );
-    assert!(matches!(
+    std::assert_matches!(
         retained[2],
         Record::Command {
             name: "split-window-right",
             ..
         }
-    ));
+    );
 }
 
 #[test]
@@ -461,9 +459,8 @@ fn context_roundtrip_keeps_partial_sequences_bounds_and_each_resource_role() {
     }
     let mut records = VecDeque::new();
     context.append_records(id, &mut records);
-    assert!(matches!(records.front(), Some(Record::EventStarted { at, .. }) if *at == now));
-    assert!(
-        matches!(records.back(), Some(Record::EventEnded { ended, .. }) if *ended == now + std::time::Duration::from_millis(2))
+    std::assert_matches!(records.front(), Some(Record::EventStarted { at, .. }) if *at == now);
+    std::assert_matches!(records.back(), Some(Record::EventEnded { ended, .. }) if *ended == now + std::time::Duration::from_millis(2)
     );
     assert_eq!(
         records

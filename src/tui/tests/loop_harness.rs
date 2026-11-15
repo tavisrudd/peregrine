@@ -589,7 +589,7 @@ fn document_loop_replays_events_and_worker_wake() {
     let mut initialized = initialize_document_script(&source, &path, &mut transport);
     let (result, _) =
         tui::run_initialized_core(&source, None, &mut transport, &mut initialized, false);
-    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    std::assert_matches!(result.unwrap(), crate::pick::Outcome::Cancelled);
     assert_eq!(transport.size().unwrap(), (54, 30));
     let captured = output.borrow();
     assert!(captured.frames.len() >= 5);
@@ -646,7 +646,7 @@ fn document_loop_replays_events_and_worker_wake() {
         let (result, allocations) = crate::alloc_count::count_allocations(|| {
             tui::run_core_loop(&source, None, &mut transport, &mut initialized)
         });
-        assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+        std::assert_matches!(result.unwrap(), crate::pick::Outcome::Cancelled);
         if pass == 2 {
             assert_eq!(output.borrow().frames.len(), before, "idle turns redrew");
             assert_eq!(allocations, 0, "warm idle turns allocated");
@@ -751,7 +751,7 @@ fn mark_labels_wait_case(stalled: bool, late: bool, name: &str) {
     let (result, _) =
         tui::run_initialized_core(&source, None, &mut transport, &mut initialized, false);
     drop(release);
-    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    std::assert_matches!(result.unwrap(), crate::pick::Outcome::Cancelled);
 }
 
 #[test]
@@ -1765,7 +1765,7 @@ fn loop_refreshes_screen_and_expires_notice() {
     let _session = key_input::ScriptSession::start(script).unwrap();
     let (result, _) =
         tui::run_initialized_core(&source, None, &mut transport, &mut initialized, false);
-    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    std::assert_matches!(result.unwrap(), crate::pick::Outcome::Cancelled);
     let output = output.borrow();
     let checkpoints = checkpoints.borrow();
     assert!(
@@ -1817,7 +1817,7 @@ fn resize_burst_normalises_each_admitted_resize_once() {
     let _session = key_input::ScriptSession::start(script).unwrap();
     let (result, _) =
         tui::run_initialized_core(&source, None, &mut transport, &mut initialized, false);
-    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    std::assert_matches!(result.unwrap(), crate::pick::Outcome::Cancelled);
     assert_eq!(
         output.borrow().frames[checkpoints.borrow()[1]].size,
         (54, 30)
@@ -2040,7 +2040,7 @@ fn source_loop_opens_fixture_and_quits() {
         &mut transport,
         false,
     );
-    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    std::assert_matches!(result.unwrap(), crate::pick::Outcome::Cancelled);
     let output = output.borrow();
     let checkpoints = checkpoints.borrow();
     assert_cursor(
@@ -2126,7 +2126,7 @@ fn selected_document_commands_run_through_the_loop() {
     record_effects();
     let (result, _) =
         tui::run_initialized_core(&source, None, &mut transport, &mut initialized, false);
-    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    std::assert_matches!(result.unwrap(), crate::pick::Outcome::Cancelled);
     assert_selected_view_effects();
 }
 
@@ -2183,7 +2183,7 @@ fn selected_source_commands_run_through_the_loop() {
         &mut transport,
         false,
     );
-    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    std::assert_matches!(result.unwrap(), crate::pick::Outcome::Cancelled);
     assert_selected_view_effects();
 }
 
@@ -2269,7 +2269,7 @@ fn source_startup_holds_bounded_typeahead_across_wake_and_resize() {
         &mut transport,
         false,
     );
-    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    std::assert_matches!(result.unwrap(), crate::pick::Outcome::Cancelled);
     assert_eq!(transport.size().unwrap(), (54, 30));
     let output = output.borrow();
     let frame = &output.frames[checkpoints.borrow()[0]];
@@ -2323,7 +2323,7 @@ fn held_startup_input_resets_the_screen_before_it_waits() {
         &mut transport,
         false,
     );
-    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    std::assert_matches!(result.unwrap(), crate::pick::Outcome::Cancelled);
     // A held resize fits the screen first and is not queued; the held keys
     // replay in order once the source opens, then the quit ends the run.
     assert_eq!(
@@ -2381,7 +2381,7 @@ fn initial_source_quit_does_not_wait_for_the_open() {
         &mut transport,
         false,
     );
-    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    std::assert_matches!(result.unwrap(), crate::pick::Outcome::Cancelled);
     assert!(output.borrow().frames.is_empty());
 }
 
@@ -2423,7 +2423,7 @@ fn snapshot_hold_cancellation_keeps_later_input_in_order() {
     initialized.runtime.frame.input.snapshot_refresh_pending = true;
     let (result, _) =
         tui::run_initialized_core(&source, None, &mut transport, &mut initialized, false);
-    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    std::assert_matches!(result.unwrap(), crate::pick::Outcome::Cancelled);
     let output = output.borrow();
     let frame = &output.frames[checkpoints.borrow()[1]];
     assert_cursor(frame, (2, 1), "  Body", 'B');
@@ -2502,10 +2502,9 @@ fn launcher_quit_key_waits_while_opening() {
     record_effects();
     let (result, _) =
         tui::run_initialized_core(&source, None, &mut transport, &mut initialized, false);
-    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
-    assert!(
-        matches!(initialized.runtime.frame.input.typeahead.front(), Some(event)
-        if matches!(event.event, Event::Key(key) if key.code == KeyCode::Char('q')))
+    std::assert_matches!(result.unwrap(), crate::pick::Outcome::Cancelled);
+    std::assert_matches!(initialized.runtime.frame.input.typeahead.front(), Some(event)
+        if matches!(event.event, Event::Key(key) if key.code == KeyCode::Char('q'))
     );
     // Fresh keys interrupt a pending acceptance before the launcher holds them.
     assert_eq!(
@@ -2591,7 +2590,7 @@ fn quit_document_case(picker: bool, last_window: bool, name: &str) {
             |runtime| install_shutdown_probe(runtime, fixture.path()),
         );
         assert_shutdown(report, true);
-        assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+        std::assert_matches!(result.unwrap(), crate::pick::Outcome::Cancelled);
         assert_eq!(checkpoints.borrow().len(), if picker { 2 } else { 1 });
     }
 }
@@ -2876,7 +2875,7 @@ fn survey_quit_case(failure: bool, name: &str) {
             .unwrap()
             .contains("survey exit fixture")
     );
-    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    std::assert_matches!(result.unwrap(), crate::pick::Outcome::Cancelled);
     assert_eq!(
         std::fs::read_to_string(path).unwrap(),
         if failure {
@@ -2941,7 +2940,7 @@ fn quit_waits_for_the_m_x_history_write() {
         |runtime| install_shutdown_probe(runtime, fixture.path()),
     );
     assert_shutdown(report, true);
-    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    std::assert_matches!(result.unwrap(), crate::pick::Outcome::Cancelled);
     // The document, the palette's match and the save notice were each shown.
     assert_eq!(checkpoints.borrow().len(), 3);
 }
@@ -2995,7 +2994,7 @@ fn typed_survey_answer_writes_reloads_and_lands_before_quit() {
             key_input::ScriptSession::start(script).unwrap()
         },
     );
-    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    std::assert_matches!(result.unwrap(), crate::pick::Outcome::Cancelled);
     assert_eq!(
         std::fs::read_to_string(&path).unwrap(),
         answered(THREE, 0, Some(Answer::Yes))
@@ -3072,23 +3071,23 @@ fn input_error_case(kind: u8, name: &str) {
         |runtime| install_shutdown_probe(runtime, fixture.path()),
     );
     if kind == 3 {
-        assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+        std::assert_matches!(result.unwrap(), crate::pick::Outcome::Cancelled);
     } else {
         let error = result.unwrap_err();
         assert_eq!(key_input::is_input_ended(&error), kind != 2);
         match kind {
-            0 => assert!(matches!(
+            0 => std::assert_matches!(
                 error
                     .get_ref()
                     .and_then(|error| error.downcast_ref::<key_input::InputEnded>()),
                 Some(key_input::InputEnded::TerminalLost)
-            )),
-            1 => assert!(matches!(
+            ),
+            1 => std::assert_matches!(
                 error
                     .get_ref()
                     .and_then(|error| error.downcast_ref::<key_input::InputEnded>()),
                 Some(key_input::InputEnded::FatalSignal)
-            )),
+            ),
             _ => assert_eq!(error.to_string(), "injected input failure"),
         }
     }
@@ -3154,7 +3153,7 @@ fn external_shutdown_after_failed_survey_wait_keeps_processing() {
             )
         },
     );
-    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    std::assert_matches!(result.unwrap(), crate::pick::Outcome::Cancelled);
     assert_shutdown(report, true);
     assert_eq!(checkpoints.borrow().len(), 1);
     assert!(std::fs::read_to_string(path).unwrap().contains("[X] one"));
@@ -3289,7 +3288,7 @@ fn directory_loop_consumes_replaced_target_before_preview_click() {
     .unwrap();
     let (result, _) =
         tui::run_initialized_core(&source, None, &mut transport, &mut initialized, false);
-    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    std::assert_matches!(result.unwrap(), crate::pick::Outcome::Cancelled);
     assert_eq!(
         initialized.runtime.navigation.current_path.file_name(),
         Some(std::ffi::OsStr::new("*directory*.org"))
@@ -3673,7 +3672,7 @@ fn executor_groups_run_by_key_and_by_name() {
         extras: Default::default(),
     };
     let outcome = tui::run_core_loop(&source, None, &mut transport, &mut initialized).unwrap();
-    assert!(matches!(outcome, crate::pick::Outcome::Cancelled));
+    std::assert_matches!(outcome, crate::pick::Outcome::Cancelled);
     let runtime = &initialized.runtime;
     assert_eq!(runtime.frame.selection.windows().len(), 1);
     assert_eq!(runtime.navigation.telemetry_path(), path);
@@ -3810,7 +3809,7 @@ fn hosted_zoxide_commands_and_the_jump_run_through_the_executor() {
             extras: Default::default(),
         };
         let outcome = tui::run_core_loop(&source, None, &mut transport, &mut initialized).unwrap();
-        assert!(matches!(outcome, crate::pick::Outcome::Cancelled));
+        std::assert_matches!(outcome, crate::pick::Outcome::Cancelled);
         let frames = output.borrow();
         let checkpoints = checkpoints.borrow();
         let shows = |index: usize, text: &str| {
@@ -3920,7 +3919,7 @@ fn log_entry_during_pending_return_keeps_the_return() {
             eprintln!("FRAME\n{}", f.rows.join("\n"));
         }
     }
-    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    std::assert_matches!(result.unwrap(), crate::pick::Outcome::Cancelled);
     let output = output.borrow();
     let checkpoints = checkpoints.borrow();
     for frame in [checkpoints[3], checkpoints[4]] {
@@ -3993,7 +3992,7 @@ fn log_entry_during_pending_log_link_keeps_the_link() {
             eprintln!("FRAME\n{}", f.rows.join("\n"));
         }
     }
-    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    std::assert_matches!(result.unwrap(), crate::pick::Outcome::Cancelled);
     // The click started the held resolution, so the test is not vacuous.
     assert!(
         tui::navigation::take_worker_hold(tui::navigation::HeldWorker::LinkResolution).is_none()
@@ -4142,7 +4141,7 @@ fn directory_entry_commands_run_before_the_executor() {
             extras: Default::default(),
         };
         let outcome = tui::run_core_loop(&source, None, &mut transport, &mut initialized).unwrap();
-        assert!(matches!(outcome, crate::pick::Outcome::Cancelled));
+        std::assert_matches!(outcome, crate::pick::Outcome::Cancelled);
         let frames = output.borrow();
         let checkpoints = checkpoints.borrow();
         let shows = |index: usize, text: &str| {

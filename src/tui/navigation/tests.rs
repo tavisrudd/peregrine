@@ -3345,10 +3345,10 @@ fn kill_cancels_document_jobs_before_the_replacement_frame() {
         .unwrap();
     finish_pending_visit(&mut nav, visit);
     stopped.recv_timeout(Duration::from_secs(3)).unwrap();
-    assert!(matches!(
+    std::assert_matches!(
         runtime.request_update(),
         crate::mode::runtime::RequestUpdate::Inactive
-    ));
+    );
     let provider = &nav.disposal.pending().providers[0];
     let Buffer::Document(document) = &***provider else {
         panic!("killed document")
@@ -3744,10 +3744,10 @@ fn q_restores_a_frozen_inspection_without_reopening_its_label() {
         "* Contributors\nretained detail\n",
     );
     let saved = nav.location();
-    assert!(matches!(
+    std::assert_matches!(
         saved.target,
         super::super::mark_ring::ReturnTarget::Retained(_)
-    ));
+    );
     assert!(nav.is_virtual());
     nav.follow_now(&files.link(&files.b, None)).unwrap();
     assert!(nav.return_target_live(&saved));

@@ -80,8 +80,7 @@ fn resource_capture_is_bounded_allocation_free_and_keeps_the_target_suffix() {
         for _ in 0..100 {
             let record =
                 resource_record(trace::EventId(9), trace::ResourceRole::Destination, &path);
-            assert!(
-                matches!(record,Record::Resource {id:trace::EventId(9),role:trace::ResourceRole::Destination,original_len,bytes,truncated:true} if original_len==raw.len() as u64 && bytes.as_slice()==&raw[raw.len()-64..])
+            std::assert_matches!(record,Record::Resource {id:trace::EventId(9),role:trace::ResourceRole::Destination,original_len,bytes,truncated:true} if original_len==raw.len() as u64 && bytes.as_slice()==&raw[raw.len()-64..]
             );
         }
     });
@@ -92,14 +91,14 @@ fn resource_capture_is_bounded_allocation_free_and_keeps_the_target_suffix() {
         trace::ResourceRole::OwnerAtDispatch,
         std::path::Path::new("*generated*.org"),
     );
-    assert!(matches!(
+    std::assert_matches!(
         short,
         Record::Resource {
             original_len: 15,
             truncated: false,
             ..
         }
-    ));
+    );
 }
 
 #[cfg(unix)]
@@ -141,13 +140,12 @@ fn qualified_command_metadata_is_static_and_replay_preserves_context() {
     };
     let ((), allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..2 {
-            assert!(
-                matches!(command_record(context, identity), Record::Command {
+            std::assert_matches!(command_record(context, identity), Record::Command {
                 context: observed,
                 namespace: &["extension", "nested"],
                 mode: Some("directory-search"),
                 name: "self-insert",
-            } if observed == context)
+            } if observed == context
             );
         }
     });
@@ -157,7 +155,7 @@ fn qualified_command_metadata_is_static_and_replay_preserves_context() {
 #[test]
 fn global_commands_have_no_invented_mode_or_dynamic_text() {
     let context = Context::root(trace::new_event_id());
-    assert!(matches!(
+    std::assert_matches!(
         command_record(context, Command::ForwardChar.identity()),
         Record::Command {
             namespace: &["core"],
@@ -165,7 +163,7 @@ fn global_commands_have_no_invented_mode_or_dynamic_text() {
             name: "forward-char",
             ..
         }
-    ));
+    );
     assert_eq!(trace::RECORD_BYTES, 96);
 }
 
@@ -179,16 +177,16 @@ fn global_admission_clears_the_previous_minor_mode_atomically() {
     };
     let first = command_record(context, minor);
     let last = command_record(context, Command::ForwardChar.identity());
-    assert!(matches!(
+    std::assert_matches!(
         first,
         Record::Command {
             mode: Some("directory-search"),
             ..
         }
-    ));
-    assert!(matches!(last, Record::Command {
+    );
+    std::assert_matches!(last, Record::Command {
         context: observed, namespace: &["core"], mode: None, name: "forward-char",
-    } if observed == context));
+    } if observed == context);
     // Ring eviction may discard either whole record. Every retained record
     // still carries a complete identity; there is no field-wise merge.
     for retained in [first, last] {
@@ -225,11 +223,11 @@ fn burst_metadata_uses_the_follower_stamp_instead_of_the_outer_dispatch_context(
     );
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..100 {
-            assert!(matches!(
+            std::assert_matches!(
                 input_command_record(&follower, Command::LineDown),
                 Some(Record::Command { context, namespace: &["core"], mode: None, name: "next-line" })
                     if context == Context::root(trace::EventId(101))
-            ));
+            );
         }
     });
     assert_eq!(allocations, 0);

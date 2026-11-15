@@ -409,7 +409,7 @@ fn long_line_scan_and_copy_stop_on_cancellation() {
             Ok(())
         }
     });
-    assert!(matches!(result, Err(error) if error == "cancelled"));
+    std::assert_matches!(result, Err(error) if error == "cancelled");
     assert_eq!(checks, 4);
     checks = 0;
     let result = copy_text(&line, &mut || {
@@ -420,7 +420,7 @@ fn long_line_scan_and_copy_stop_on_cancellation() {
             Ok(())
         }
     });
-    assert!(matches!(result, Err(error) if error == "cancelled"));
+    std::assert_matches!(result, Err(error) if error == "cancelled");
     assert_eq!(checks, 4);
 }
 

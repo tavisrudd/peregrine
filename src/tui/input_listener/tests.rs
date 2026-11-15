@@ -883,14 +883,14 @@ fn terminal_contract_probe() {
     assert_eq!(next().event, key(KeyCode::Up));
     marker("ORDER_SEND");
     assert_eq!(next().event, key(KeyCode::Char('a')));
-    assert!(matches!(
+    std::assert_matches!(
         next().event,
         Event::Mouse(MouseEvent {
             column: 3,
             row: 6,
             ..
         })
-    ));
+    );
     assert_eq!(next().event, Event::Paste("hello\nworld".into()));
     assert_eq!(next().event, key(KeyCode::Char('b')));
     marker("ESC_SEND");

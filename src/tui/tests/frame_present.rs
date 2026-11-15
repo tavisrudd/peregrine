@@ -456,10 +456,10 @@ fn warm_arrow_key_dispatch_and_scrolling_presentation_allocate_nothing() {
         let KeyResolution::Command(command) = session.frame.input.resolve_key(key, false) else {
             panic!("{key:?} resolves to a command");
         };
-        assert!(matches!(
+        std::assert_matches!(
             command,
             ViewCommand::LineDown | ViewCommand::LineUp
-        ));
+        );
         super::super::cursor_dispatch::run(session, command, Some(key));
         // The terminal stand-in keeps its capacity, as a terminal writer's
         // buffer does.
@@ -1443,11 +1443,10 @@ fn presentation_records_report_kept_character_frames_and_full_repaints() {
             if !expected_kept {
                 assert!(written.rows > 0);
             }
-            assert!(
-                matches!(session.frame.input.interaction_timing.last_presentation,
+            std::assert_matches!(session.frame.input.interaction_timing.last_presentation,
                 Some(Record::Presentation { id, rows, kept_body_rows, .. })
                 if id == EventId(index as u64 + 1)
-                    && rows == written.rows as u64 && kept_body_rows == expected_kept),
+                    && rows == written.rows as u64 && kept_body_rows == expected_kept,
                 "frame evidence: {:?}; expected rows {}, kept {expected_kept}",
                 session.frame.input.interaction_timing.last_presentation,
                 written.rows
@@ -1496,10 +1495,9 @@ fn a_region_change_reports_a_full_presentation_after_kept_composition() {
         .unwrap();
         let written = session.frame.display.presenter.last_written();
         assert!(written.rows > 0);
-        assert!(
-            matches!(session.frame.input.interaction_timing.last_presentation,
+        std::assert_matches!(session.frame.input.interaction_timing.last_presentation,
             Some(Record::Presentation { id: EventId(42), rows, kept_body_rows: false, .. })
-            if rows == written.rows as u64)
+            if rows == written.rows as u64
         );
     }
 }
@@ -2426,7 +2424,7 @@ fn accepted_surface_tracks_entry_and_full_cover_providers() {
         assert!(file_session.accepted_windows_ready(), "file info @{width}");
         let Overlay::FileInfo(info) = &mut file_session.frame.input.overlay else { unreachable!() };
         let input = Event::Key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::NONE));
-        assert!(matches!(info.handle(&input), file_info::Action::Skin(_)));
+        std::assert_matches!(info.handle(&input), file_info::Action::Skin(_));
         assert!(super::Turn::Redraw.apply(&mut file_session.frame.display.redraw).is_none());
         assert!(!file_session.accepted_windows_ready(), "stale file info @{width}");
         present(&mut file_session, &mut output).unwrap();
@@ -3085,7 +3083,7 @@ fn opened_young_preview_after_disk_edit(entry: bool, same_buffer: Option<bool>) 
             screen,
             layout,
         );
-        assert!(matches!(action, file_picker::Action::Accepted { .. }));
+        std::assert_matches!(action, file_picker::Action::Accepted { .. });
     }
     assert_eq!(session.navigation.key().0, path);
     let opened = session.navigation.visible_file_resource().unwrap();

@@ -32,7 +32,7 @@ fn accepted_geometry_distinguishes_chrome_preview_and_unproved_padding() {
         row: 24,
         modifiers: crossterm::event::KeyModifiers::NONE,
     };
-    assert!(matches!(
+    std::assert_matches!(
         route_record(
             Context::root(trace::EventId(9)),
             layout,
@@ -44,7 +44,7 @@ fn accepted_geometry_distinguishes_chrome_preview_and_unproved_padding() {
             region: PointerRegion::Modeline,
             ..
         })
-    ));
+    );
     let context = Context::root(trace::EventId(9));
     for (column, row, expected) in [
         (20, 2, PointerRegion::Header),
@@ -58,8 +58,7 @@ fn accepted_geometry_distinguishes_chrome_preview_and_unproved_padding() {
             row,
             modifiers: crossterm::event::KeyModifiers::NONE,
         };
-        assert!(
-            matches!(route_record(context, layout, Some(11), MouseTarget::Window(layout.window), mouse), Some(Record::PointerTarget {region,point_byte:None,action:None,..}) if region == expected)
+        std::assert_matches!(route_record(context, layout, Some(11), MouseTarget::Window(layout.window), mouse), Some(Record::PointerTarget {region,point_byte:None,action:None,..}) if region == expected
         );
     }
 }
@@ -89,7 +88,7 @@ fn pointer_evidence_requires_serial_and_keeps_exact_window_generation() {
         Some(3),
     )
     .unwrap();
-    assert!(matches!(
+    std::assert_matches!(
         record,
         Record::PointerTarget {
             id: trace::EventId(9),
@@ -100,7 +99,7 @@ fn pointer_evidence_requires_serial_and_keeps_exact_window_generation() {
             action: Some(3),
             ..
         }
-    ));
+    );
 }
 #[test]
 fn drag_target_keeps_its_initiating_divider_and_padding_has_no_point() {
@@ -115,7 +114,7 @@ fn drag_target_keeps_its_initiating_divider_and_padding_has_no_point() {
     };
     let ((), allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..100 {
-            assert!(matches!(
+            std::assert_matches!(
                 route_record(context, layout, Some(8), initiating, mouse),
                 Some(Record::PointerTarget {
                     window: Some((3, 2)),
@@ -124,8 +123,8 @@ fn drag_target_keeps_its_initiating_divider_and_padding_has_no_point() {
                     action: None,
                     ..
                 })
-            ));
-            assert!(matches!(
+            );
+            std::assert_matches!(
                 route_record(
                     context,
                     layout,
@@ -139,7 +138,7 @@ fn drag_target_keeps_its_initiating_divider_and_padding_has_no_point() {
                     point_byte: None,
                     ..
                 })
-            ));
+            );
         }
     });
     assert_eq!(allocations, 0);

@@ -2462,18 +2462,14 @@ fn resumed_source_location_drives_preview_and_acceptance_until_selection_changes
     )
     .unwrap();
     assert_eq!(resource.line_column(hint.byte), Some((2, 4)));
-    assert!(
-        matches!(entries.preview_target().unwrap().landing, Landing::Source(ref preview) if preview == hint)
+    std::assert_matches!(entries.preview_target().unwrap().landing, Landing::Source(ref preview) if preview == hint
     );
     entries.select_index(entries.selected);
-    assert!(matches!(
+    std::assert_matches!(
         entries.focused_candidate().unwrap().target,
         crate::selection::Target::File(_)
-    ));
-    assert!(matches!(
-        entries.preview_target().unwrap().landing,
-        Landing::Start
-    ));
+    );
+    std::assert_matches!(entries.preview_target().unwrap().landing, Landing::Start);
 }
 
 #[test]
@@ -2708,10 +2704,10 @@ fn pending_resume_survives_two_partial_projections_without_accepting_another_row
     entries.schedule();
     settle(&mut entries);
     assert_eq!(entries.selected_target().unwrap().0, path);
-    assert!(matches!(
+    std::assert_matches!(
         entries.focused_candidate().unwrap().target,
         crate::selection::Target::Location { .. }
-    ));
+    );
     assert!(entries.take_pending_accept());
     assert!(!entries.take_pending_accept());
 }

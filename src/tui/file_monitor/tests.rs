@@ -101,14 +101,14 @@ fn initial_probe_detects_changes_missing_and_unreadable_after_loading() {
     observe(&mut baseline.clone());
     std::fs::create_dir(&file.path).unwrap();
     observe(&mut baseline.clone());
-    assert!(matches!(
+    std::assert_matches!(
         changes.as_slice(),
         [
             DiskState::Present(_),
             DiskState::Missing,
             DiskState::Unreadable(std::io::ErrorKind::InvalidInput)
         ]
-    ));
+    );
 }
 
 #[test]

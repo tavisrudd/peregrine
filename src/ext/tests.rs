@@ -260,10 +260,7 @@ fn prepare_compiles_misses_off_the_calling_thread() {
             requests.clone(),
         )
     };
-    assert!(matches!(
-        outcomes(&prepare())[..],
-        [Outcome::Compiled { .. }]
-    ));
+    std::assert_matches!(outcomes(&prepare())[..], [Outcome::Compiled { .. }]);
     assert_eq!(outcomes(&prepare()), [Outcome::Hit]);
     let threads = recording.threads.lock().unwrap();
     assert_eq!(threads.len(), 1, "a hit compiled again");
@@ -321,7 +318,7 @@ fn prepare_ends_with_an_eviction_pass() {
     let prepared = prepare(host, cache.clone(), compiler(), vec![request.clone()])
         .wait_result()
         .unwrap();
-    assert!(matches!(prepared[..], [Prepared::Ready { .. }]));
+    std::assert_matches!(prepared[..], [Prepared::Ready { .. }]);
     assert!(!stale_dir.exists(), "the stale engine's entry was kept");
     let entry = cache.entry(request.settings, &request.content).unwrap();
     assert!(entry.artifact.exists(), "the pass removed the fresh entry");
@@ -372,7 +369,7 @@ fn only_interruptible_components_are_installed() {
                 .unwrap(),
         )
         .unwrap();
-        assert!(matches!(core, Loaded::Module(_)));
+        std::assert_matches!(core, Loaded::Module(_));
         Ok([
             installed.install(permit, "free", free, loaded()).err(),
             installed.install(permit, "module", module, loaded()).err(),
@@ -382,7 +379,7 @@ fn only_interruptible_components_are_installed() {
         ])
     });
     for refusal in refusals {
-        assert!(matches!(refusal.unwrap().kind, ErrorKind::Refused(_)));
+        std::assert_matches!(refusal.unwrap().kind, ErrorKind::Refused(_));
     }
     assert!(host.installed_extension("free").is_none());
     assert_eq!(host.probe.instances(), 0);

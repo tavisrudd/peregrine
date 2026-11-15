@@ -288,7 +288,7 @@ fn classification_uses_capacity_before_frequency_and_declines_ambiguity() {
     assert_eq!(classify(&cpus), None);
     cpus = machine(6, 3);
     cpus[0].capacity = Some(1024); // Partial capacity falls back to frequency.
-    assert!(matches!(classify(&cpus), Some(Classes::Split(_))));
+    std::assert_matches!(classify(&cpus), Some(Classes::Split(_)));
     cpus[6].max_khz = 3_000_000; // Siblings cannot cross classes.
     assert_eq!(classify(&cpus), None);
 }

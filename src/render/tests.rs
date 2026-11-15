@@ -103,7 +103,7 @@ fn todo_keywords_read_every_declaration_form_once() {
     use std::borrow::Cow;
     // No declaration borrows the built-in table.
     let plain = TodoKeywords::scan("* TODO a\n#+title: x\nbody # not\n");
-    assert!(matches!(plain, Cow::Borrowed(_)));
+    std::assert_matches!(plain, Cow::Borrowed(_));
     assert_eq!(plain.kind("TODO"), Some(false));
     assert_eq!(plain.kind("CANCELLED"), Some(true));
     assert_eq!(plain.kind("NEXT"), None);

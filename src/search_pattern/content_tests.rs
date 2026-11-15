@@ -67,7 +67,7 @@ fn file_content_states_preserve_lexical_syntax() {
         "=[#] # baz",
     ] {
         let query = DirectoryQuery::parse(source);
-        assert!(matches!(query.content, ContentQuery::Active(_)));
+        std::assert_matches!(query.content, ContentQuery::Active(_));
         assert_eq!(query.file_source, source.split('#').next().unwrap());
     }
     let escaped = DirectoryQuery::parse(r"foo\#bar");

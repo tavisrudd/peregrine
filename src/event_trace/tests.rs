@@ -93,10 +93,7 @@ fn an_empty_flush_sends_nothing_and_leaves_the_tls_array_in_place() {
     // Neither nonempty publication nor empty flushing clears the array.
     BUFFER.with_borrow(|buffer| {
         assert_eq!(buffer.len, 0);
-        assert!(matches!(
-            buffer.records[0],
-            Some(Record::EventStarted { .. })
-        ));
+        std::assert_matches!(buffer.records[0], Some(Record::EventStarted { .. }));
     });
 }
 
@@ -120,9 +117,8 @@ fn many_live_prefix_publications_recycle_without_loss_or_allocation() {
             let batch = reader.try_recv().unwrap();
             assert_eq!(batch.len, 3);
             for (offset, record) in batch.records[..batch.len].iter().enumerate() {
-                assert!(
-                    matches!(record, Some(Record::EventStarted { id: observed, .. })
-                    if observed.0 == id * 3 + offset as u64)
+                std::assert_matches!(record, Some(Record::EventStarted { id: observed, .. })
+                    if observed.0 == id * 3 + offset as u64
                 );
             }
         }
@@ -495,12 +491,12 @@ fn atomic_command_identity_keeps_record_size_and_capture_allocation_free() {
     assert_eq!(allocations, 0);
     let batch = reader.try_recv().unwrap();
     assert_eq!(batch.len, 1);
-    assert!(matches!(batch.records[0], Some(Record::Command {
+    std::assert_matches!(batch.records[0], Some(Record::Command {
         context: observed,
         namespace: &["extension", "nested"],
         mode: None,
         name: "move",
-    }) if observed == context));
+    }) if observed == context);
     assert_eq!(RECORD_BYTES, 96);
 }
 
@@ -531,19 +527,19 @@ fn capture_overflow_drops_a_whole_command_and_next_global_has_no_stale_mode() {
     flush_to(&recorder);
     assert_eq!(recorder.shared.dropped.load(Ordering::Relaxed), 1);
     let batch = reader.try_recv().unwrap();
-    assert!(matches!(
+    std::assert_matches!(
         batch.records[MIN_CAPTURE_CAPACITY - 1],
         Some(Record::Command {
             mode: Some("directory-search"),
             name: "self-insert",
             ..
         })
-    ));
+    );
     emit_to(&recorder, global);
     flush_to(&recorder);
     let next = reader.try_recv().unwrap();
     assert_eq!(next.len, 1);
-    assert!(matches!(
+    std::assert_matches!(
         next.records[0],
         Some(Record::Command {
             mode: None,
@@ -551,7 +547,7 @@ fn capture_overflow_drops_a_whole_command_and_next_global_has_no_stale_mode() {
             namespace: &["core"],
             ..
         })
-    ));
+    );
 }
 #[test]
 fn a_stage_is_a_named_child_span_of_the_current_work() {

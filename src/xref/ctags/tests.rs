@@ -191,8 +191,7 @@ fn ctags_cost() {
     let start = std::time::Instant::now();
     for _ in 0..rounds {
         let answer = Ctags.definitions(&request, &permit).unwrap();
-        assert!(
-            matches!(answer, Answer::Found(found) if found.len() == 1 && found[0].column == Some(3))
+        std::assert_matches!(answer, Answer::Found(found) if found.len() == 1 && found[0].column == Some(3)
         );
     }
     println!(

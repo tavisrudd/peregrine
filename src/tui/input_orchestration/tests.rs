@@ -84,11 +84,11 @@ fn named_burst_followers_resolve_without_allocating_and_keep_their_event_ids() {
             );
             let resolved = resolved_scroll_command(&keymap, &event.event).unwrap();
             assert_eq!(resolved, expected);
-            assert!(matches!(
+            std::assert_matches!(
                 super::super::interaction_context::input_command_record(&event, resolved),
                 Some(crate::event_trace::Record::Command { context, name: captured, .. })
                     if context.event_id == crate::event_trace::EventId(id) && captured == name
-            ));
+            );
             super::super::interaction_context::input_command(&event, resolved);
             tracker.absorb(event, started);
             assert_eq!(

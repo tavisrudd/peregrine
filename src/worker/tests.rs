@@ -159,7 +159,7 @@ fn stopped_child_resumes_and_exits() {
         true,
     )
     .unwrap();
-    assert!(matches!(result, Ended::Exited(status) if status.success()));
+    std::assert_matches!(result, Ended::Exited(status) if status.success());
 }
 
 #[test]
@@ -488,7 +488,7 @@ fn stuck_open_has_a_ui_visible_deadline() {
         control: expired_control(),
         label: "Source preview",
     };
-    assert!(matches!(job.poll(), Some(Err(error)) if error.contains("timed out")));
+    std::assert_matches!(job.poll(), Some(Err(error)) if error.contains("timed out"));
     assert!(job.control.cancelled.load(Ordering::Relaxed));
 }
 

@@ -1019,7 +1019,7 @@ fn accepting_an_empty_buffer_picker_publishes_the_shared_notice() {
         size,
         test_layout(size),
     );
-    assert!(matches!(action, Action::Keep));
+    std::assert_matches!(action, Action::Keep);
     assert_eq!(nav.app.echo_message.as_deref(), Some("No match"));
 }
 
@@ -1431,7 +1431,7 @@ fn switching_to_another_window_buffer_shares_folds_and_keeps_each_window_point()
         };
         let enter = Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         let action = picker.handle(enter, None, nav, &session, screen, layout);
-        assert!(matches!(action, Action::Accepted { .. }));
+        std::assert_matches!(action, Action::Accepted { .. });
     };
     let start = nav.app.cursor;
     let mut picker = open(&mut nav, start);

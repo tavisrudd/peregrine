@@ -143,13 +143,13 @@ fn default_usage_never_reads_cpu_clock_or_switches_and_allocates_nothing() {
                 end.at,
                 true,
             );
-            assert!(matches!(
+            std::assert_matches!(
                 record,
                 Record::ThreadUsage {
                     capture: UsageCapture::NotCaptured,
                     ..
                 }
-            ));
+            );
             std::hint::black_box(record);
         }
     });
@@ -160,7 +160,7 @@ fn default_usage_never_reads_cpu_clock_or_switches_and_allocates_nothing() {
 fn full_usage_reads_both_endpoints_and_failure_is_unavailable() {
     let start = ThreadUsage::read_with(true, || Some((100, 2, 3))).unwrap();
     let end = ThreadUsage::read_with(true, || Some((600, 4, 8))).unwrap();
-    assert!(matches!(
+    std::assert_matches!(
         usage_record(
             Some(start),
             Some(end),
@@ -177,9 +177,9 @@ fn full_usage_reads_both_endpoints_and_failure_is_unavailable() {
             voluntary: 5,
             ..
         }
-    ));
+    );
     let failed = ThreadUsage::read_with(true, || None);
-    assert!(matches!(
+    std::assert_matches!(
         usage_record(
             Some(start),
             failed,
@@ -193,7 +193,7 @@ fn full_usage_reads_both_endpoints_and_failure_is_unavailable() {
             capture: UsageCapture::Unavailable,
             ..
         }
-    ));
+    );
 }
 
 #[test]
@@ -208,27 +208,27 @@ fn partial_usage_keeps_known_core_and_tracing_off_admission_is_not_captured() {
     };
     let until = since + std::time::Duration::from_millis(2);
     let record = usage_record(Some(start), None, true, EventId(1), since, until, true);
-    assert!(matches!(record, Record::ThreadUsage {
+    std::assert_matches!(record, Record::ThreadUsage {
         capture: UsageCapture::Unavailable,
         since: at,
         cpu_start: 7,
         cpu_end: u32::MAX,
         ..
-    } if at == start.at));
-    assert!(matches!(
+    } if at == start.at);
+    std::assert_matches!(
         usage_record(None, None, true, EventId(2), since, until, false),
         Record::ThreadUsage {
             capture: UsageCapture::NotCaptured,
             ..
         }
-    ));
-    assert!(matches!(
+    );
+    std::assert_matches!(
         usage_record(None, None, true, EventId(3), since, until, true),
         Record::ThreadUsage {
             capture: UsageCapture::Unavailable,
             ..
         }
-    ));
+    );
     let end = ThreadUsage::read_at(false, until, || panic!("default full read")).unwrap();
     assert_eq!(end.at, until);
 }
@@ -250,11 +250,11 @@ fn thread_usage_reports_the_delta_since_admission() {
         voluntary: 9,
         cpu: 5,
     };
-    assert!(matches!(
+    std::assert_matches!(
         ended.record_since(admitted, EventId(3), UsageCapture::Full),
         Record::ThreadUsage { id: EventId(3), capture: UsageCapture::Full, since, until, cpu_ns: 200_000, involuntary: 3, voluntary: 0, cpu_start: 2, cpu_end: 5 }
             if since == start && until == start + Duration::from_millis(5)
-    ));
+    );
     #[cfg(target_os = "linux")]
     {
         let first = ThreadUsage::read(true).unwrap();
@@ -310,8 +310,7 @@ fn final_phase_closes_at_terminal_outcome_and_retained_input_reenters_queue() {
     let finish = dispatch + Duration::from_millis(2);
     tracker.phase(Phase::Write, write);
     tracker.complete(finish, false, false);
-    assert!(
-        matches!(tracker.last_terminal_phase, Some(Record::Span {phase: Phase::Write, start, end, ..}) if start == write && end == finish)
+    std::assert_matches!(tracker.last_terminal_phase, Some(Record::Span {phase: Phase::Write, start, end, ..}) if start == write && end == finish
     );
     assert!(tracker.current_context().is_none());
     assert!(tracker.observed.is_empty());
@@ -338,9 +337,9 @@ fn intermediate_flush_ends_write_before_later_task_wait() {
     );
     let finish = start + Duration::from_secs(1);
     tracker.complete(finish, false, false);
-    assert!(matches!(tracker.last_terminal_phase,
+    std::assert_matches!(tracker.last_terminal_phase,
         Some(Record::Span { phase: Phase::Task, start, end, .. })
-        if start == flushed && end == finish));
+        if start == flushed && end == finish);
     assert_eq!(tracker.statistics.count(Kind::Key, Outcome::Presented), 1);
 }
 
@@ -428,17 +427,17 @@ fn external_duplicate_keeps_original_phase_feedback_and_authoritative_start() {
         kind: Kind::Worker,
     };
     assert!(overflow_records(&stamp, true, start)[0].is_none());
-    assert!(matches!(
+    std::assert_matches!(
         overflow_records(&stamp, false, start)[0],
         Some(Record::EventStarted { .. })
-    ));
-    assert!(matches!(
+    );
+    std::assert_matches!(
         overflow_records(&stamp, true, start)[1],
         Some(Record::EventEnded {
             outcome: trace::Outcome::Dropped,
             ..
         })
-    ));
+    );
 }
 
 #[test]

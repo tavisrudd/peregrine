@@ -80,7 +80,7 @@ fn minibuffer_wraps_long_input_grows_and_shrinks_back() {
     let mut initialized = initialize_document_script(&source, &path, &mut transport);
     let (result, _) =
         tui::run_initialized_core(&source, None, &mut transport, &mut initialized, false);
-    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    std::assert_matches!(result.unwrap(), crate::pick::Outcome::Cancelled);
     let captured = output.borrow();
     let checkpoints = checkpoints.borrow();
     let rows = |index: usize| plain_rows(&captured.frames[checkpoints[index]]);
@@ -167,7 +167,7 @@ fn directory_search_grows_the_echo_rows_and_shrinks_back() {
         extras: Default::default(),
     };
     let outcome = tui::run_core_loop(&source, None, &mut transport, &mut initialized).unwrap();
-    assert!(matches!(outcome, crate::pick::Outcome::Cancelled));
+    std::assert_matches!(outcome, crate::pick::Outcome::Cancelled);
     let frames = output.borrow();
     let checkpoints = checkpoints.borrow();
     let rows = |index: usize| plain_rows(&frames.frames[checkpoints[index]]);

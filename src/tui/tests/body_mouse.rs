@@ -88,7 +88,7 @@ fn run_document(name: &str, steps: Vec<Step>) -> (Rc<RefCell<TestOutput>>, Vec<u
     let (result, _) =
         tui::run_initialized_core(&source, None, &mut transport, &mut initialized, false);
     dump(name, &output.borrow(), &checkpoints.borrow());
-    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    std::assert_matches!(result.unwrap(), crate::pick::Outcome::Cancelled);
     let checkpoints = checkpoints.borrow().clone();
     (output, checkpoints)
 }
@@ -121,7 +121,7 @@ fn run_source(name: &str, steps: Vec<Step>) -> (Rc<RefCell<TestOutput>>, Vec<usi
         false,
     );
     dump(name, &output.borrow(), &checkpoints.borrow());
-    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    std::assert_matches!(result.unwrap(), crate::pick::Outcome::Cancelled);
     let checkpoints = checkpoints.borrow().clone();
     (output, checkpoints)
 }
@@ -339,7 +339,7 @@ fn document_without_outline_reports_it() {
     let mut initialized = initialize_document_script(&source, &path, &mut transport);
     let (result, _) =
         tui::run_initialized_core(&source, None, &mut transport, &mut initialized, false);
-    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    std::assert_matches!(result.unwrap(), crate::pick::Outcome::Cancelled);
 }
 
 #[test]
@@ -521,5 +521,5 @@ fn document_prepared_action_clicks() {
         &output.borrow(),
         &checkpoints.borrow(),
     );
-    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    std::assert_matches!(result.unwrap(), crate::pick::Outcome::Cancelled);
 }

@@ -384,7 +384,7 @@ fn query_provider_no_marker_preparation_and_idle_poll_allocate_nothing() {
                 )
                 .unwrap()
                 .unwrap();
-            assert!(matches!(projection.text, Cow::Borrowed(_)));
+            std::assert_matches!(projection.text, Cow::Borrowed(_));
             assert!(provider.poll().is_none());
             assert!(provider.due().is_none());
         }

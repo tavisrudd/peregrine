@@ -126,10 +126,7 @@ fn bounded_sequence_discard_and_mouse_decoding_do_not_allocate() {
         assert_eq!(used, oversized.len());
         assert_eq!(event.unwrap().event, InternalEvent::Event(ch('x')));
         let (_, mouse) = parser.advance(b"\x1b[<0;3;5M", at, false);
-        assert!(matches!(
-            mouse.unwrap().event,
-            InternalEvent::Event(Event::Mouse(_))
-        ));
+        std::assert_matches!(mouse.unwrap().event, InternalEvent::Event(Event::Mouse(_)));
     });
     assert_eq!(allocations, 0);
 }
@@ -307,14 +304,14 @@ fn worker_wakes_defer_escape_expiry_for_default_and_custom_windows() {
         };
 
         let deferred = decoder.read_observed(&mut source).unwrap();
-        assert!(matches!(
+        std::assert_matches!(
             deferred.event,
             Event::Key(KeyEvent {
                 code: KeyCode::Null,
                 kind: KeyEventKind::Release,
                 ..
             })
-        ));
+        );
         assert!(deferred.stamp.is_none());
         assert_eq!(deferred.escape_wait, None);
         assert_eq!(
@@ -877,13 +874,13 @@ fn inline_mouse_rejection_retains_original_observation_kind() {
     let started = observed.stamp.as_ref().unwrap().started;
     let id = observed.stamp.as_ref().unwrap().id;
     let mapped = local_observed(observed, Some((10, 5)));
-    assert!(matches!(
+    std::assert_matches!(
         mapped.event,
         Event::Key(KeyEvent {
             code: KeyCode::Null,
             ..
         })
-    ));
+    );
     let stamp = mapped.stamp.unwrap();
     assert_eq!(stamp.kind, Kind::Mouse);
     assert_eq!(stamp.id, id);

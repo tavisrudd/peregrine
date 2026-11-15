@@ -40,13 +40,13 @@ fn manifest_registration_uses_shared_names_commands_modes_and_literal_rules() {
         descriptor.interactive.requires,
         [Requirement::WindowInput, Requirement::Outline]
     );
-    assert!(matches!(
+    std::assert_matches!(
         descriptor.body,
         CommandBody::GuestExport(GuestExport {
             component: 0,
             function: 0
         })
-    ));
+    );
     let mode = registry
         .modes
         .mode_for(std::path::Path::new("test.derived"));

@@ -130,15 +130,17 @@ fn terminal_fixture() {
     let result = job.poll().unwrap();
     match expected.to_str().unwrap() {
         "read" | "short" | "short-handoff-failure" | "blocked-mask" | "stopped" => {
-            assert!(matches!(result, Ok(Ok(Ended::Exited(status))) if status.success()))
+            std::assert_matches!(result, Ok(Ok(Ended::Exited(status))) if status.success())
         }
-        "cancel" | "raw-cancel" => assert!(matches!(result, Ok(Ok(Ended::Cancelled)))),
-        "deadline" => assert!(matches!(result, Ok(Ok(Ended::TimedOut)))),
+        "cancel" | "raw-cancel" => {
+            std::assert_matches!(result, Ok(Ok(Ended::Cancelled)))
+        }
+        "deadline" => std::assert_matches!(result, Ok(Ok(Ended::TimedOut))),
         "panic" | "raw-panic" => assert!(result.unwrap_err().contains("panicked")),
         "raw-crash" | "emergency" => {
-            assert!(matches!(result, Ok(Ok(Ended::Exited(status))) if !status.success()))
+            std::assert_matches!(result, Ok(Ok(Ended::Exited(status))) if !status.success())
         }
-        _ => assert!(matches!(result, Ok(Err(_)))),
+        _ => std::assert_matches!(result, Ok(Err(_))),
     }
     assert!(reclaim.restored().unwrap());
     assert_termios_eq(&read_termios(&tty).unwrap(), &original);

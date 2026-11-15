@@ -1168,10 +1168,10 @@ fn key_column_omits_mouse_bindings_that_help_keeps() {
         Some("C-c C-x m")
     );
     // Bound only to the pointer: no key, wherever M-x offers it.
-    assert!(matches!(
+    std::assert_matches!(
         key(ViewCommand::ModelineHoverPath).as_deref(),
         None | Some("")
-    ));
+    );
     assert!(
         palette
             .entries

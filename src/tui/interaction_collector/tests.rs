@@ -1172,8 +1172,7 @@ fn aggregation_retains_bounded_correlated_records_without_allocations() {
         aggregate.statistics.count(Kind::Worker, Outcome::NoChange),
         (TRACE_CAPACITY * 2) as u64
     );
-    assert!(
-        matches!(aggregate.trace.front().unwrap(), Record::EventStarted {id: EventId(id), ..} if *id == (TRACE_CAPACITY * 3 / 2) as u64 + 1)
+    std::assert_matches!(aggregate.trace.front().unwrap(), Record::EventStarted {id: EventId(id), ..} if *id == (TRACE_CAPACITY * 3 / 2) as u64 + 1
     );
 }
 
@@ -1318,8 +1317,7 @@ fn reordered_end_waits_for_authoritative_start_without_fabricating_zero_latency(
     let exported: Value = serde_json::from_str(&aggregate.statistics.dump_json()).unwrap();
     assert_eq!(exported["recent_samples"][0]["completed_result_us"], 20_000);
     assert_eq!(exported["recent_samples"][0]["first_response_us"], 15_000);
-    assert!(
-        matches!(aggregate.trace.back().unwrap(), Record::EventEnded {started, ..} if *started == epoch)
+    std::assert_matches!(aggregate.trace.back().unwrap(), Record::EventEnded {started, ..} if *started == epoch
     );
 }
 

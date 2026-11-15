@@ -240,13 +240,13 @@ fn kill_and_bury_wait_for_a_pending_return_and_quit_on_the_last_buffer() {
         turn(locals.run(&mut runtime, Command::SplitWindowRight, named())),
         Some("redraw")
     );
-    assert!(matches!(
+    std::assert_matches!(
         runtime.frame.input.window_wait,
         Some(crate::tui::frame_state::WindowWait::Command(
             Command::SplitWindowRight,
             None
         ))
-    ));
+    );
     assert_eq!(runtime.frame.selection.windows().len(), 1);
 
     // In a split, killing a window's last buffer deletes that window.

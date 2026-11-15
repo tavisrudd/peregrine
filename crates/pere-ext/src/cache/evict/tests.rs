@@ -123,7 +123,7 @@ fn a_pass_never_overlaps_a_store() {
     assert!(present(&old));
     // Busy is not a completed pass: once the store ends, the pass runs.
     drop(store);
-    assert!(matches!(evict(&cache), Eviction::Done { entries: 1, .. }));
+    std::assert_matches!(evict(&cache), Eviction::Done { entries: 1, .. });
 }
 
 #[test]
@@ -161,14 +161,14 @@ fn a_pass_runs_at_most_once_a_day_and_first_on_a_new_cache() {
     let cache = cache(&dir);
     // Stores create the lock file; only a completed pass counts.
     let old = ours(&cache, "old", 31);
-    assert!(matches!(evict(&cache), Eviction::Done { entries: 1, .. }));
+    std::assert_matches!(evict(&cache), Eviction::Done { entries: 1, .. });
     assert!(gone(&old));
     let again = ours(&cache, "again", 31);
     assert_eq!(evict(&cache), Eviction::NotDue);
     assert!(present(&again));
     let tomorrow = SystemTime::now() + DAY;
     let pass = cache.evict(&Policy::default(), tomorrow, &|| false);
-    assert!(matches!(pass, Ok(Eviction::Done { entries: 1, .. })));
+    std::assert_matches!(pass, Ok(Eviction::Done { entries: 1, .. }));
 }
 
 #[test]
@@ -180,7 +180,7 @@ fn a_cancelled_pass_does_not_count_as_done() {
     assert_eq!(pass, Ok(Eviction::Cancelled));
     assert!(present(&old));
     // No marker: the next pass runs.
-    assert!(matches!(evict(&cache), Eviction::Done { entries: 1, .. }));
+    std::assert_matches!(evict(&cache), Eviction::Done { entries: 1, .. });
     assert!(gone(&old));
 }
 
@@ -202,7 +202,7 @@ fn a_pass_completed_while_this_one_waited_for_the_lock_makes_it_not_due() {
     // before it took the lock; an entry then ages past the limit.
     let other_process = || {
         let other = ArtifactCache::new(cache.root().to_owned());
-        assert!(matches!(evict(&other), Eviction::Done { entries: 1, .. }));
+        std::assert_matches!(evict(&other), Eviction::Done { entries: 1, .. });
         *later.borrow_mut() = Some(ours(&cache, "later", 31));
     };
     let pass = cache.evict_with(
@@ -295,14 +295,14 @@ fn default_budget_limits_a_sparse_large_artifact() {
         .set_len(256 * 1024 * 1024)
         .unwrap();
     set_modified(&old.artifact, ago(2));
-    assert!(matches!(
+    std::assert_matches!(
         evict(&cache),
         Eviction::Done {
             entries: 1,
             over_budget: false,
             ..
         }
-    ));
+    );
     assert!(gone(&old));
     assert!(present(&recent));
 }
