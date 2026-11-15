@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1219
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Rust 1.100 follow-up review 2026-11-13 (user approved)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 8d6e1f0f-6101-4cbe-9e80-83155f6176c3
 :ID: org:01a1d89e-1a6e-7260-9405-c919d51496db
 :ADDED: [2026-11-13 Fri 22:53]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-14 Sat 22:07]
+  Agent: opus-5.5-medium
+  Session-ID: a7cf888b-3f50-4978-8b50-4cf325703049
 :END:
 #+title: C1219 — Adopt assert_matches and map_or_default
 #+date: 2026-11-13

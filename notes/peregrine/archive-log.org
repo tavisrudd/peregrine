@@ -1032,6 +1032,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-14 Sat 14:48] [[file:../C1225/index.org][C1225]] — bfadcf3fa fb82ba649 e47899a84 e7dc672f4
 - [2026-11-14 Sat 21:21] [[file:../C1227/index.org][C1227]] — 74154374b
 - [2026-11-14 Sat 21:45] [[file:../C1228/index.org][C1228]] — 224bdb545
+- [2026-11-14 Sat 22:07] [[file:../C1222/index.org][C1222]] — CANCELLED: Duplicate of C1223
 * meta
 :PROPERTIES:
 :LANE:     peregrine

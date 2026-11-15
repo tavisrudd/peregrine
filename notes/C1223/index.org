@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1223
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1216 full workspace test run, 2026-11-14
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: a7cf888b-3f50-4978-8b50-4cf325703049
 :ID: org:01a1dbe9-4709-74d5-9f4e-e7bb90524864
 :ADDED: [2026-11-14 Sat 14:14]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-14 Sat 22:07]
+  Agent: opus-5.5-medium
+  Session-ID: a7cf888b-3f50-4978-8b50-4cf325703049
 :END:
 #+title: C1223 — Plain-print render test fails on main
 #+date: 2026-11-14

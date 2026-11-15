@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1222
+:LANE:     peregrine
+:TODO_STATE: CANCELLED
+:MODE:     CONTRACT
+:ORIGIN:   C1217 sub-agent: test fails on main since a8df03695 added the cargo deny line
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 8d6e1f0f-6101-4cbe-9e80-83155f6176c3
+:ID: org:01a1d8ab-7c15-745b-a6dc-aa8b1db35189
+:ADDED: [2026-11-13 Fri 23:07]
+:END:
+:LOGBOOK:
+- Card state TODO → CANCELLED [2026-11-14 Sat 22:07]
+  Note: Duplicate of C1223
+  Agent: opus-5.5-medium
+  Session-ID: a7cf888b-3f50-4978-8b50-4cf325703049
+:END:
+#+title: C1222 — Render test pinned to AGENTS.md command order
+#+date: 2026-11-13
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1d8ab-7c15-745b-a6dc-aa8afc6b1eba
+:ADDED: [2026-11-13 Fri 23:07]
+:END:
+
+Duplicate of [[file:../C1223/index.org][C1223]], which carries the full context for the
+stale =AGENTS.md= assertion in the plain-print render test.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1d8ab-7c15-745b-a6dc-aa898173b488
+:ADDED: [2026-11-13 Fri 23:07]
+:END:
+
+Define allowed paths and acceptance evidence before implementation.
+
+* TODO Render test pinned to AGENTS.md command order
+:PROPERTIES:
+:ID: org:01a1d8ab-7c15-745b-a6dc-aa88429f35a1
+:ADDED: [2026-11-13 Fri 23:07]
+:END:
+
+Cancelled as a duplicate; the work is on C1223.
