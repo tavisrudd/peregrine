@@ -748,15 +748,17 @@ const PACKAGE_AND_CATALOG_SOURCES: &[&str] = &[
 /// Only the packages and the catalog know modes and file types. Outside
 /// [`PACKAGE_AND_CATALOG_SOURCES`], no production code reads a path's
 /// extension, names a file-type extension in a comparison, a match arm or
-/// a glob, names a particular mode or a mode-layer constant that stands for
-/// one, reads a static mode list, a package or the package list, builds a
-/// catalog of its own packages, or compares mode names or labels;
+/// a glob, names a particular mode, by its static, by its qualified name
+/// (a `"core/org-mode"` literal, a name built in place or looked up by a
+/// literal) or by a mode-layer constant that stands for one, reads a
+/// static mode list, a package or the package list, builds a catalog of
+/// its own packages, or compares mode names or labels;
 /// `ViewKind` stays gone. Code asks the session's catalog (its roles, its
 /// modes, its globs) or a mode's capabilities instead. The exceptions are
 /// exact: the file picker's junk-file filter (a file filter, not a mode),
 /// the language names of code blocks, which are a block's language rather
-/// than the buffer's mode, and the mode-layer constants in
-/// [`MODE_LAYER_NAMES`].
+/// than the buffer's mode, the mode-layer constants in
+/// [`MODE_LAYER_NAMES`] and the literals in [`MODE_NAME_LITERALS`].
 #[cfg_attr(
     pere_embed_test_corpus,
     ignore = "source scans require the build checkout"
@@ -838,6 +840,23 @@ const MODE_LAYER_NAMES: &[&str] = &[
     "STDIN_NAME",
 ];
 
+/// Qualified mode-name literals code outside the packages may spell, each
+/// as (file, literal, reason). Test code is skipped as a whole; the extension
+/// manifest resolves the parent name its manifest declares through
+/// `Catalog::mode_named` with no literal, so it needs no entry.
+const MODE_NAME_LITERALS: &[(&str, &str, &str)] = &[
+    (
+        "src/directory/query.rs",
+        r#""core/directory-mode""#,
+        "the directory listing's candidate producer identity, a key that selects no mode",
+    ),
+    (
+        "src/tui/selection.rs",
+        r#""core/picker-mode""#,
+        "the picker's candidate producer identity, a key that selects no mode",
+    ),
+];
+
 /// The one violation of the package rule in `text`, the production part
 /// of the file at `path`, if any.
 fn check_production_source(path: &str, text: &str) -> Result<(), String> {
@@ -852,6 +871,12 @@ fn check_production_source(path: &str, text: &str) -> Result<(), String> {
     // stands for a mode under another name.
     let mode_constant = regex::Regex::new(r"\bmode::([A-Z][A-Z0-9_]*)\b").unwrap();
     let mode_imports = regex::Regex::new(r"(?s)\bmode::\{([^}]*)\}").unwrap();
+    // A mode named by its qualified name: a `"<namespace>/<name>-mode"`
+    // literal, a mode name built in place, or any literal looked up by name.
+    let mode_name = regex::Regex::new(
+        r#""[a-z][a-z0-9-]*(?:/[a-z0-9-]+)*/[a-z0-9-]+-mode"|\bcore\(\s*"[a-z0-9-]+-mode"\s*\)|\bmode_named\(\s*""#,
+    )
+    .unwrap();
     let constant = regex::Regex::new(r"\b[A-Z][A-Z0-9_]+\b").unwrap();
     for imports in mode_imports.captures_iter(production) {
         if let Some(name) = constant
@@ -914,6 +939,13 @@ fn check_production_source(path: &str, text: &str) -> Result<(), String> {
         }
         if named_mode.is_match(line) {
             return Err(at("names a mode"));
+        }
+        if mode_name.find_iter(line).any(|found| {
+            !MODE_NAME_LITERALS
+                .iter()
+                .any(|(file, literal, _)| *file == path && found.as_str() == *literal)
+        }) {
+            return Err(at("names a mode by its qualified name"));
         }
         if package_list.is_match(line) {
             return Err(at("reads a mode list or package"));
@@ -993,6 +1025,13 @@ fn the_loader_guard_catches_each_kind_of_violation() {
         "let glob = crate::mode::ORG_FILE_GLOB;",
         "use crate::mode::{MajorMode, DIRECTORY_LISTING};",
         "use crate::{\n    mode::{\n        Catalog,\n        DIRECTORY_LISTING,\n    },\n};",
+        // A specific mode spelled by its qualified name.
+        "let org = catalog.mode_named(\"core/org-mode\");",
+        "let org = catalog.mode_named(\"org-mode\");",
+        "let ext = catalog.mode_named(\"acme/tools/widget-mode\");",
+        "const ORG: &str = \"core/org-mode\";",
+        "let name = Name::core(\"org-mode\");",
+        "if mode.name == core(\"org-mode\") {",
     ] {
         assert!(check("src/cli.rs", line), "missed: {line}");
     }
@@ -1003,9 +1042,18 @@ fn the_loader_guard_catches_each_kind_of_violation() {
         "let path = crate::mode::HELP_PATH;",
         "use crate::mode::{Catalog, MajorMode, STDIN_NAME};",
         "MODES.enter(output, &mut tty)",
+        "let parent = catalog.mode_named(&name);",
     ] {
         assert!(!check("src/cli.rs", line), "flagged: {line}");
     }
+    // The allowed literals are exact: their file, their spelling.
+    let producer = "producer: \"core/directory-mode\",";
+    assert!(!check("src/directory/query.rs", producer));
+    assert!(check("src/cli.rs", producer));
+    assert!(check(
+        "src/directory/query.rs",
+        "producer: \"core/org-mode\","
+    ));
     // The exceptions are exact.
     assert!(check(
         "src/tui/file_picker.rs",
