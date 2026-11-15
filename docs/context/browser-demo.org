@@ -43,9 +43,14 @@ committed browser lockfile to match the generated manifest. =make browser-check=
 (=build.py --mode check=) type-checks the viewer for the WASIX target against
 that lockfile without linking or optimizing; it catches both code behind the
 browser =cfg= that no longer compiles and lockfile drift, neither of which the
-native gate sees. When main adds a dependency, =--refresh-lock= with the check
-or viewer mode resolves without =--locked=, keeps existing pins, and writes the
-result back to =browser-demo/viewer.lock=. Toolchain archives and
+native gate sees. Viewer and probe builds compare the workspace =rust-version=
+with the Rust version in the pinned WASIX release tag before preparing tools or
+invoking Cargo. If the workspace floor is higher, the build reports both
+versions and the frozen revision =7102514c2=; lowering or matching the
+workspace floor allows the build to proceed. When main adds a dependency,
+=--refresh-lock= with the check or viewer mode resolves without =--locked=,
+keeps existing pins, and writes the result back to =browser-demo/viewer.lock=.
+Toolchain archives and
 npm dependencies are pinned; generated files remain outside the repository.
 The dependency preparation helper applies explicit browser-only patches to
 clircle, same-file and walkdir, and retains upstream cc for C grammar compilation.

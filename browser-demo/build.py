@@ -11,8 +11,10 @@ import platform
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import urllib.request
+from urllib.parse import unquote
 
 import dependencies
 
@@ -20,6 +22,35 @@ import dependencies
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
 TARGET = "wasm32-wasmer-wasi"
+FROZEN_REVISION = "7102514c2"
+
+
+def rust_versions():
+    """Return the workspace and pinned WASIX Rust major/minor versions."""
+    workspace = (REPO / "Cargo.toml").read_text()
+    match = re.search(r'(?m)^rust-version\s*=\s*"(\d+\.\d+)"\s*$', workspace)
+    if match is None:
+        raise RuntimeError("Could not read workspace rust-version from Cargo.toml")
+    workspace_version = match.group(1)
+
+    spec = json.loads((HERE / "toolchain.lock.json").read_text())["rust"]
+    tag = unquote(spec["url"])
+    match = re.search(r"\+rust-(\d+\.\d+)(?:/|$)", tag)
+    if match is None:
+        raise RuntimeError("Could not read Rust version from the WASIX release tag")
+    return workspace_version, match.group(1)
+
+
+def rust_floor_message(workspace_version, wasix_version):
+    """Explain why the browser demo cannot build above its pinned Rust floor."""
+    workspace = tuple(map(int, workspace_version.split(".")))
+    wasix = tuple(map(int, wasix_version.split(".")))
+    if workspace <= wasix:
+        return None
+    return (
+        f"Browser build frozen at {FROZEN_REVISION}: workspace Rust "
+        f"{workspace_version} exceeds WASIX Rust {wasix_version}."
+    )
 
 
 def digest(path):
@@ -113,6 +144,12 @@ def main():
     args = parser.parse_args()
     if args.refresh_lock and args.mode not in ("viewer", "check"):
         parser.error("--refresh-lock applies to the viewer and check modes")
+    if args.mode in ("viewer", "probe"):
+        workspace_version, wasix_version = rust_versions()
+        message = rust_floor_message(workspace_version, wasix_version)
+        if message is not None:
+            print(message, file=sys.stderr)
+            return 1
     if platform.system() != "Linux" or platform.machine() != "x86_64":
         parser.error("the pinned cross compiler is for x86_64 Linux")
     cache = args.cache.expanduser().resolve()
@@ -205,4 +242,4 @@ def build(cache, mode, refresh_lock=False):
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
