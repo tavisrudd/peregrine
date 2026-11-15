@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1218
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Rust 1.100 follow-up review 2026-11-13 (user approved)
 :CREATED_BY: opus-5.5-medium
@@ -10,10 +10,37 @@
 :ID: org:01a1d89e-1a26-757c-b023-9af70e6dcff7
 :ADDED: [2026-11-13 Fri 22:53]
 :END:
+:CLOCK:
+CLOCK: [2026-11-14 Sat 22:30]--[2026-11-14 Sat 23:21] => 0:51
+CLOCK: [2026-11-14 Sat 23:22]--[2026-11-14 Sat 23:25] => 0:03
+CLOCK: [2026-11-15 Sun 00:52]--[2026-11-15 Sun 00:52] => 0:00
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-14 Sat 22:29]
   Agent: opus-5.5-medium
   Session-ID: a7cf888b-3f50-4978-8b50-4cf325703049
+- Clock-in [2026-11-14 Sat 22:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1ddaf-2df7-7c51-8da1-2da7f341a291
+- Clock-out [2026-11-14 Sat 23:21]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1ddaf-2df7-7c51-8da1-2da7f341a291
+- Clock-in [2026-11-14 Sat 23:22]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1ddcd-61db-7161-98e8-ac147e59705b
+- Clock-out [2026-11-14 Sat 23:25]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1ddcd-61db-7161-98e8-ac147e59705b
+- Clock-in [2026-11-15 Sun 00:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1ddcd-61db-7161-98e8-ac147e59705b
+- Clock-out [2026-11-15 Sun 00:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1ddcd-61db-7161-98e8-ac147e59705b
+- Card state STARTED → DONE [2026-11-15 Sun 01:13]
+  Note: Landed dd328702a after review and one fix round; guard A/A limit accepted
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 :END:
 #+title: C1218 — Checked substring offsets with substr_range
 #+date: 2026-11-13
@@ -60,11 +87,136 @@ Gate: fmt, clippy, the full workspace tests; renderer output unchanged
 (=--print= output parity) and a =scripts/bench_fast.py= instruction guard
 with no regression, since several sites run per row.
 
-* TODO Checked offsets
+* DONE Checked offsets
 :PROPERTIES:
 :ID: org:01a1d89e-1a26-757c-b023-9af4f3262f8c
 :ADDED: [2026-11-13 Fri 22:53]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-15 Sun 01:12] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1ddaf-2df7-7c51-8da1-2da7f341a291
+:END:
 
 Replace each pointer-difference offset with =substr_range= or
 =subslice_range=. One commit.
+
+The change replaces 29 offset expressions. The resource-backed text case keeps
+its copy fallback when the borrowed text is outside the resource. The remaining
+pointer-to-integer conversions identify allocations for keys or revisions:
+=src/document/structure.rs= (two), =src/tui/source_view/search_work.rs= (two),
+=src/tui/survey.rs= and =src/tui/prepared_action.rs=.
+
+The core 17 fast instruction guard passed all six cases. Decorated print output
+matched main byte for byte for the measurement corpus at 100 and 54 columns,
+with one and two copies of each input. The full workspace tests passed on the
+rebased tip with four test threads; an earlier run hit a loop-harness watchdog.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1ddde-64c1-7524-a7ff-0a37968bcaca
+:ADDED: [2026-11-14 Sat 23:21]
+:END:
+
+The manifest still declares Rust 1.95 until C1219 lands. Ordinary clippy fails
+its incompatible-MSRV lint for these 1.98 APIs. With a temporary clippy MSRV of
+1.98, clippy succeeds but emits configuration mismatch warnings. The protocol
+requires zero warnings before a commit and a ready report. Should this branch
+wait for C1219 to land, or should the supervisor accept the temporary MSRV
+check and run ordinary clippy after rebasing onto C1219?
+
+** Review 2026-11-14
+:PROPERTIES:
+:ID: org:01a1dde1-995f-70d5-9cd4-31777f6ea207
+:ADDED: [2026-11-14 Sat 23:25]
+:END:
+Verdict for =34f0fe0f0=: fix first; one architecture defect.
+
+1. P2 — Consolidate checked range extraction. In
+   [[file-rev:dd328702a:src/render.rs][src/render.rs:8945–8963]], the keyword replacement branch calls
+   =substr_range(word).expect(...).start= twice and rebuilds the range
+   with =word.len()=. The same checked-offset expansion is repeated in
+   the document, scanner, link and picker owners, including
+   [[file-rev:dd328702a:src/render/code.rs][src/render/code.rs:227–233]]. A heading displayed with replacement
+   keyword markers reaches the duplicate lookup; the delivered source
+   also repeats one invariant-checking operation across owners instead
+   of giving it one implementation, contrary to the architecture rule.
+   Add one shared checked-substring range helper, retaining a caller's
+   diagnostic, and use its range or start as needed. Compute the keyword
+   range once before iterating its display parts. Keep the fallible
+   resource membership query separate. Authorize the shared text utility
+   path if it falls outside the current allowed paths. Fold this into the
+   requested single commit.
+
+All changed borrowing paths were traced: sections retain canonical text;
+scanner properties and tags, block names and labels, table glyphs and
+trimmed strings remain subslices of their stated parents, including empty
+trim results. No incorrect =expect= was found. In
+[[file-rev:dd328702a:src/resource.rs][src/resource.rs:459–464]], =subslice_range= preserves the resource view
+only for contained bytes; =None= still copies the borrowed text. No new
+allocation, scan or loop was introduced by these checks. Remaining
+production pointer-to-integer casts identify allocations, not offsets.
+
+Validation evidence was inspected without rerunning worker measurements.
+The clean fast arms compare =7102514c22d4= with =34f0fe0f0629= using
+Rust 1.100.0 and core 17. All six corrected instruction gates pass:
+geometric candidate/control ratios range from 0.999636 to 0.999995;
+the largest absolute A/A deviation is 0.206%. This bounds the measured
+UI-motion workload, not individual renderer checks. The decorated print
+parity script and successful log compare the same arms over the default
+corpus at 100 and 54 columns, with one and two input copies; all bytes
+match. The final successful workspace-test log and temporary-MSRV clippy
+log were inspected. Reviewer =cargo fmt --check= passes, and
+=cargo --version= reports 1.100.0 on the reviewed branch. The known
+incompatible-MSRV lint pending C1219 is excluded from findings.
+
+No separate pre-existing bug was identified.
+
+** Review fix validation
+:PROPERTIES:
+:ID: org:01a1de2f-66d4-72e7-b0f5-bcc5012c7571
+:ADDED: [2026-11-15 Sun 00:50]
+:END:
+
+The shared inline helper checks substring containment and keeps each caller's
+diagnostic. Resource membership remains fallible. The keyword range is computed
+once. Commit =61aa1a785= records a net increase of 77 lines. Ordinary clippy,
+focused helper and renderer tests, and the full workspace tests passed. The
+print corpus matched byte for byte at both widths and input sizes.
+
+The core 17 fast guard was inconclusive: five cases passed, while the desktop
+Org motion case had A/A variance above the guard's power limit. Its candidate
+median ratio was 1.000006 and null median ratio was 1.000037; the guard does
+not establish equivalence for that case. The helper changes a per-row call
+boundary, so this comparison was rerun.
+The supervisor accepts the inconclusive guard with this A/A variance limit.
+On =dd328702a=, fmt, ordinary clippy, focused tests and workspace tests pass.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1de2f-66d4-72e7-b0f5-bcc4d99e5763
+:ADDED: [2026-11-15 Sun 00:50]
+:END:
+
+The guard did not pass because of A/A variance. May I repeat the same guard,
+then rebase onto current main and rerun the checks required by that rebase?
+Main advanced to =31014215b= during validation, including source changes.
+
+** Re-review 2026-11-15
+:PROPERTIES:
+:ID: org:01a1de31-f818-76d7-a9d0-c7645df9f5ce
+:ADDED: [2026-11-15 Sun 00:52]
+:END:
+Verdict for =61aa1a785=: land; zero defects in the requested P2 scope.
+
+The P2 is resolved. Every checked substring offset uses the single
+=pere_text::checked_substr_range= helper; all caller diagnostics are
+preserved. The keyword range is computed once before the display-parts
+loop and reused directly. Resource membership still uses fallible
+=subslice_range= separately, retaining the copy fallback. The inline
+helper performs the same constant-time check without allocation,
+formatting, scanning or additional per-row validation. Its regression
+covers Unicode byte ranges, an empty endpoint and the caller's panic
+message. Reviewer fmt passes; Cargo reports 1.100.0. The supervisor's
+accepted inconclusive guard case is excluded from findings. This narrow
+verdict precedes the worker's planned rebase without other changes.
