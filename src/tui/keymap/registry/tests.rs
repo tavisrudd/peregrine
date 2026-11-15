@@ -4,6 +4,7 @@ use crate::mode::{DIRECTORY_MODE, MARKDOWN_MODE, MODES, ORG_MODE, RUST_MODE};
 use crate::tui::entry_view::EntryCapabilities;
 use crate::tui::keymap::{Keymap, Scope};
 
+mod major_bindings;
 pub(super) mod registration;
 
 /// The minor modes whose map sits above the minibuffer's editing map.
