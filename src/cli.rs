@@ -106,7 +106,6 @@ const HELP_STYLES: Styles = Styles::styled()
 #[derive(Debug, Parser)]
 #[command(
     name = "pere",
-    version = crate::BuildIdentity::version_text(),
     styles = HELP_STYLES,
     about = "Read-only terminal viewer for Org, Markdown, and source files",
     before_help = "Commands:\n  pere FILE... Open files in the interactive viewer\n  pere peek TARGET [FILE] [OPTIONS] Narrow a document to a line, heading, anchor or Org ID\n  pere pick [DIR] [OPTIONS] Pick files, directories or locations\n  pere tmux-pick [OPTIONS] Pick paths in a tmux popup\n  pere fix-org-links [OPTIONS] [PATH...] Repair revision-pinned Org links",
@@ -301,7 +300,11 @@ impl PickCli {
         })
     }
 
-    fn choose(self, invocation_cwd: PathBuf) -> io::Result<crate::pick::Outcome> {
+    fn choose(
+        self,
+        invocation_cwd: PathBuf,
+        build: crate::BuildIdentity,
+    ) -> io::Result<crate::pick::Outcome> {
         let launch = self.launch(&invocation_cwd)?;
         let types = if self.types.is_empty() {
             if matches!(self.format, PickFormat::Paths0) {
@@ -360,11 +363,12 @@ impl PickCli {
             self.fps,
             self.escape_time,
             self.zoxide,
+            build,
         )
     }
 
-    fn run(self) -> io::Result<i32> {
-        match self.choose(crate::paths::require_working_directory()?)? {
+    fn run(self, build: crate::BuildIdentity) -> io::Result<i32> {
+        match self.choose(crate::paths::require_working_directory()?, build)? {
             crate::pick::Outcome::Accepted(accepted) => {
                 // run_pick has completed terminal cleanup and encoding preflight.
                 let mut stdout = io::stdout().lock();
@@ -381,46 +385,53 @@ impl PickCli {
 /// Paths and option values remain native arguments; only argv[1] is reserved.
 fn parse_invocation(
     arguments: impl IntoIterator<Item = OsString>,
+    build: crate::BuildIdentity,
 ) -> Result<(Cli, bool), clap::Error> {
     let mut arguments: Vec<_> = arguments.into_iter().collect();
     let peek = arguments.get(1).is_some_and(|argument| argument == "peek");
     if !peek {
-        return Cli::try_parse_from(arguments).map(|args| (args, false));
+        let matches = cli_command(build).try_get_matches_from(arguments)?;
+        return Cli::from_arg_matches(&matches).map(|args| (args, false));
     }
     arguments.remove(1);
     if arguments
         .get(1)
         .is_some_and(|target| target == "--help" || target == "-h")
     {
-        return match peek_command().try_get_matches_from(arguments) {
+        return match peek_command(build).try_get_matches_from(arguments) {
             Ok(_) => unreachable!("peek help should exit from Clap"),
             Err(error) => Err(error),
         };
     }
     let Some(target) = arguments.get(1) else {
-        return Err(peek_command().error(
+        return Err(peek_command(build).error(
             clap::error::ErrorKind::MissingRequiredArgument,
             "peek needs TARGET and optionally FILE: pere peek TARGET [FILE] [OPTIONS]",
         ));
     };
     if target.as_encoded_bytes().starts_with(b"-") {
-        return Err(peek_command().error(
+        return Err(peek_command(build).error(
             clap::error::ErrorKind::InvalidValue,
             "peek needs TARGET before options: pere peek TARGET [FILE] [OPTIONS]",
         ));
     }
     arguments.insert(1, OsString::from("--jump"));
-    let matches = peek_command().try_get_matches_from(arguments)?;
+    let matches = peek_command(build).try_get_matches_from(arguments)?;
     let mut args = Cli::from_arg_matches(&matches)?;
     args.zoom = true;
     Ok((args, true))
 }
 
+/// The viewer's command line, with `--version` naming the build `build`.
+fn cli_command(build: crate::BuildIdentity) -> clap::Command {
+    use clap::CommandFactory;
+    Cli::command().version(build.version_text())
+}
+
 /// Peek shares viewer options, but presents the target-first invocation that
 /// its admission parser accepts instead of the underlying --jump spelling.
-fn peek_command() -> clap::Command {
-    use clap::CommandFactory;
-    Cli::command()
+fn peek_command(build: crate::BuildIdentity) -> clap::Command {
+    cli_command(build)
         .bin_name("pere peek")
         .about("Narrow a document to a line, heading, anchor or Org ID")
         .override_usage("pere peek TARGET [FILE] [OPTIONS]")
@@ -670,11 +681,11 @@ fn read_stdin_buffer(catalog: &mode::Catalog, options: &StdinOptions) -> Result<
 /// The document type of standard input when `--mime` is absent.
 const DEFAULT_MIME: &str = "text/x-org";
 
-pub(crate) fn run() {
-    run_arguments(env::args_os().collect());
+pub(crate) fn run(build: crate::BuildIdentity) {
+    run_arguments(env::args_os().collect(), build);
 }
 
-fn run_arguments(arguments: Vec<std::ffi::OsString>) {
+fn run_arguments(arguments: Vec<std::ffi::OsString>, build: crate::BuildIdentity) {
     tui::capture_startup_environment();
     install_worker_panic_hook();
     if arguments
@@ -688,7 +699,8 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
         let status = crate::tmux_pick::run(args, |request| {
             let arguments = request.arguments();
             let args = PickCli::try_parse_from(arguments).map_err(|error| error.to_string())?;
-            args.choose(request.cwd).map_err(|error| error.to_string())
+            args.choose(request.cwd, build)
+                .map_err(|error| error.to_string())
         })
         .unwrap_or_else(|error| {
             diagnostic!("pere tmux: {error}");
@@ -717,14 +729,14 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
     if let Some(pick) =
         parse_pick_invocation(&arguments).unwrap_or_else(|error| exit_parse_error(error))
     {
-        let status = pick.run().unwrap_or_else(|error| {
+        let status = pick.run(build).unwrap_or_else(|error| {
             diagnostic!("pere: {error}");
             2
         });
         process::exit(status);
     }
     let (mut args, peek) =
-        parse_invocation(arguments).unwrap_or_else(|error| exit_parse_error(error));
+        parse_invocation(arguments, build).unwrap_or_else(|error| exit_parse_error(error));
     if let Err(error) = args.normalize_stdin() {
         diagnostic!("pere: {error}");
         process::exit(2);
@@ -760,7 +772,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
                         io::Error::other("--frontend-fd needs an initial resource URI")
                     })?;
                 tui::faces::load_user_faces();
-                tui::run_frontend(uri.to_owned(), args.fps, args.escape_time)
+                tui::run_frontend(uri.to_owned(), args.fps, args.escape_time, build)
             });
             if let Err(error) = result {
                 diagnostic!("pere: {error}");
@@ -824,6 +836,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
             },
             args.fps,
             args.escape_time,
+            build,
         ) {
             diagnostic!("pere: {error}");
             process::exit(1);
@@ -865,6 +878,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
                 },
                 args.fps,
                 args.escape_time,
+                build,
             ) {
                 diagnostic!("pere: {error}");
                 process::exit(1);
@@ -964,7 +978,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
         (interactive && io::stdin().is_terminal() && io::stdout().is_terminal())
             .then(tui::full_usage_requested);
     let early_startup = if let Some(full_usage) = startup_full_usage {
-        tui::EarlyStartup::start_if_requested(full_usage, initial_target.as_ref(), args.zoom)
+        tui::EarlyStartup::start_if_requested(full_usage, initial_target.as_ref(), args.zoom, build)
             .unwrap_or_else(|error| {
                 diagnostic!("pere: {error}");
                 process::exit(1)
@@ -1028,6 +1042,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
                     early: early_startup,
                     full_usage: startup_full_usage,
                     catalog: &initial_catalog,
+                    build,
                 },
             ) {
                 diagnostic!("pere: {error}");
@@ -1251,6 +1266,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
                 early: early_startup,
                 full_usage: startup_full_usage,
                 catalog: &initial_catalog,
+                build,
             },
         ) {
             // The viewer never showed the warning, so it goes to stderr.

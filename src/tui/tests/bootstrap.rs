@@ -52,7 +52,7 @@ fn ordinary_file_startup_defers_the_recorder_and_adds_no_stages() {
         return;
     }
     assert!(
-        super::EarlyStartup::start_if_requested(false, None, false)
+        super::EarlyStartup::start_if_requested(false, None, false, crate::BuildIdentity::DEV)
             .unwrap()
             .is_none()
     );
@@ -74,7 +74,7 @@ fn ordinary_file_startup_defers_the_recorder_and_adds_no_stages() {
         });
         job.wait_result().unwrap();
     }
-    let telemetry = super::Telemetry::start(Some(false)).unwrap();
+    let telemetry = super::Telemetry::start(Some(false), crate::BuildIdentity::DEV).unwrap();
     assert!(crate::event_trace::enabled());
     let _context = crate::event_trace::context_guard(crate::event_trace::Context::root(
         crate::event_trace::new_event_id(),
@@ -185,9 +185,10 @@ fn early_file_startup_carries_one_request_into_initial_workers() {
     ) {
         return;
     }
-    let early = super::EarlyStartup::start_if_requested(true, None, false)
-        .unwrap()
-        .unwrap();
+    let early =
+        super::EarlyStartup::start_if_requested(true, None, false, crate::BuildIdentity::DEV)
+            .unwrap()
+            .unwrap();
     let expected = early.request.context;
     for label in ["Initial resource", "Initial document"] {
         let job = {

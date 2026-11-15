@@ -259,12 +259,13 @@ impl EarlyStartup {
         full_usage: bool,
         target: Option<&InitialTarget>,
         zoom: bool,
+        build: crate::BuildIdentity,
     ) -> io::Result<Option<Self>> {
         if !full_usage {
             return Ok(None);
         }
         let request = super::startup_timing::Request::new(target, zoom);
-        let telemetry = Telemetry::start(Some(true))?;
+        let telemetry = Telemetry::start(Some(true), build)?;
         Ok(Some(Self { telemetry, request }))
     }
 
@@ -286,6 +287,8 @@ pub(crate) struct FileStartup<'a> {
     pub full_usage: Option<bool>,
     /// The CLI startup catalog that selected the initial resource's mode.
     pub catalog: &'a std::sync::Arc<crate::mode::Catalog>,
+    /// The running executable, which the disk log records.
+    pub build: crate::BuildIdentity,
 }
 
 pub(crate) fn run(
@@ -314,6 +317,7 @@ pub(crate) fn run(
             extra_files: options.extra_files,
             fps: options.fps,
             escape_time: options.escape_time,
+            build: options.build,
             ..Startup::default()
         },
     )
@@ -323,6 +327,7 @@ pub(crate) fn run_frontend(
     uri: String,
     fps: Option<super::FpsPolicy>,
     escape_time: Option<u64>,
+    build: crate::BuildIdentity,
 ) -> io::Result<()> {
     let path = Path::new("*frontend*");
     let empty = OutlineDocument::from_projection(
@@ -339,6 +344,7 @@ pub(crate) fn run_frontend(
             frontend_uri: Some(uri),
             fps,
             escape_time,
+            build,
             ..Startup::default()
         },
     )
@@ -355,12 +361,13 @@ pub(crate) fn run_directory_launcher(
     launch: entry_view::EntryLaunch,
     fps: Option<super::FpsPolicy>,
     escape_time: Option<u64>,
+    build: crate::BuildIdentity,
 ) -> io::Result<()> {
     let launcher = launch.invocation_directory.join(crate::mode::LAUNCHER_NAME);
     // Root resolution and the first directory read overlap terminal setup and
     // session construction; the prefetch's spans need the recorder first.
     let startup_request = super::startup_timing::Request::new(None, false);
-    let telemetry = Telemetry::start(None)?;
+    let telemetry = Telemetry::start(None, build)?;
     let entry_prefetch = {
         let _context = crate::event_trace::context_guard(startup_request.context);
         launch.prefetch()
@@ -382,6 +389,7 @@ pub(crate) fn run_directory_launcher(
             entry_prefetch,
             fps,
             escape_time,
+            build,
             ..Startup::default()
         },
     )
@@ -409,6 +417,9 @@ pub(super) struct Startup<'a> {
     escape_time: Option<u64>,
     escape_window: Option<std::time::Duration>,
     initial_zoxide_query: Option<String>,
+    /// The running executable, for the disk log when [`Telemetry`] starts
+    /// here rather than in the launch.
+    build: crate::BuildIdentity,
 }
 
 #[cfg(test)]
@@ -438,6 +449,7 @@ pub(crate) fn run_pick(
     fps: Option<super::FpsPolicy>,
     escape_time: Option<u64>,
     zoxide: bool,
+    build: crate::BuildIdentity,
 ) -> io::Result<crate::pick::Outcome> {
     let initial_zoxide_query = zoxide.then(|| std::mem::take(&mut options.initial_query));
     let launch = launch.with_pick_options(&options);
@@ -459,6 +471,7 @@ pub(crate) fn run_pick(
             fps,
             escape_time,
             initial_zoxide_query,
+            build,
             ..Startup::default()
         },
     )
@@ -495,7 +508,7 @@ fn run_session(
     let telemetry = startup
         .telemetry
         .take()
-        .map_or_else(|| Telemetry::start(startup.full_usage), Ok)?;
+        .map_or_else(|| Telemetry::start(startup.full_usage, startup.build), Ok)?;
     let escape_window = config::resolve_escape_time(
         startup.escape_time,
         telemetry.config.escape_time,
@@ -613,7 +626,7 @@ pub(crate) fn run_source(
     // The open job's spans need the recorder installed before it starts.
     let telemetry = match early_telemetry {
         Some(telemetry) => telemetry,
-        None => Telemetry::start(options.full_usage)?,
+        None => Telemetry::start(options.full_usage, options.build)?,
     };
     let job = {
         let _context = crate::event_trace::context_guard(startup_request.context);
@@ -644,6 +657,7 @@ pub(crate) fn run_source(
             extra_files: options.extra_files,
             fps: options.fps,
             escape_time: options.escape_time,
+            build: options.build,
             ..Startup::default()
         },
     )
@@ -660,12 +674,15 @@ pub(super) struct Telemetry {
 }
 
 impl Telemetry {
-    fn start(full_usage: Option<bool>) -> io::Result<Self> {
+    fn start(full_usage: Option<bool>, build: crate::BuildIdentity) -> io::Result<Self> {
         // Start this dedicated writer before UI placement, so it inherits the
         // original mask without changing the writer's queue or lifecycle.
         let environment = Environment::capture();
         let mut config = config::load(&environment.paths);
-        let startup_disk_log = config.log_dir.take().map(disk_log::DiskLog::start);
+        let startup_disk_log = config
+            .log_dir
+            .take()
+            .map(|dir| disk_log::DiskLog::start(dir, build));
         let (mut affinity, mut affinity_warning) = match crate::worker::UiAffinity::capture() {
             Ok(plan) => (plan, None),
             Err(error) => (None, Some(format!("CPU affinity: {error}"))),
@@ -776,7 +793,7 @@ pub(super) fn initialize<'a>(
         affinity_warning,
     } = match startup.telemetry {
         Some(telemetry) => telemetry,
-        None => Telemetry::start(startup.full_usage)?,
+        None => Telemetry::start(startup.full_usage, startup.build)?,
     };
     let Startup {
         telemetry: _,
@@ -796,6 +813,7 @@ pub(super) fn initialize<'a>(
         escape_time: _,
         escape_window: resolved_escape_window,
         initial_zoxide_query,
+        build: _,
     } = startup;
     let escape_window = resolved_escape_window.unwrap_or_else(|| {
         config::resolve_escape_time(None, config.escape_time, environment.terminal.tmux)

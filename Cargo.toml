@@ -72,7 +72,7 @@ base64 = "0.23"
 tempfile = "3.27"
 bat = { version = "=0.26.1", default-features = false, features = ["regex-onig"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
-clap = { version = "4.6.7", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "color", "wrap_help"] }
+clap = { version = "4.6.7", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "color", "wrap_help", "string"] }
 # Crossterm's level-triggered Unix poll backend keeps simultaneous TTY and
 # SIGWINCH readiness observable; the vendored copy also fixes zero-timeout polls.
 crossterm = { version = "0.29", path = "vendor/crossterm", features = ["use-dev-tty"] }

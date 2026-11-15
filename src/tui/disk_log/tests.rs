@@ -8,7 +8,7 @@ use std::time::Duration;
 /// A real writer with one deliberately unacknowledged record, so the
 /// shutdown report proves the runner invoked the bounded shutdown boundary.
 pub(in crate::tui) fn log_with_pending_record(dir: PathBuf) -> DiskLog {
-    let disk = DiskLog::start(dir);
+    let disk = DiskLog::start(dir, crate::BuildIdentity::DEV);
     disk.pending.fetch_add(1, Ordering::Relaxed);
     disk
 }
@@ -34,7 +34,7 @@ fn rejected_interaction_uses_captured_context_even_when_disk_context_is_stale() 
         level: Level::Error,
         kind: EntryKind::InteractionRejected(Box::new(report)),
     };
-    let recorded = record(&entry, &Context::default()).unwrap();
+    let recorded = record(&entry, &Context::default(), crate::BuildIdentity::DEV).unwrap();
     assert_eq!(recorded["kind"], "interaction_rejected");
     assert_eq!(recorded["file"], "cards:org-view/list.org");
     assert_eq!(recorded["mode"], "core/fundamental-mode");
@@ -71,9 +71,17 @@ fn report(trigger: Trigger) -> FrameReport {
     }
 }
 
+/// A release identity, distinct from the dev fallback, so a record shows
+/// the identity the log was given.
+const RELEASE: crate::BuildIdentity = crate::BuildIdentity {
+    rev: "0123456789ab",
+    dirty: true,
+    profile: "release",
+};
+
 fn logging(dir: &Path) -> MessageLog {
     let mut log = MessageLog::default();
-    log.enable_disk_log(DiskLog::start(dir.to_owned()));
+    log.enable_disk_log(DiskLog::start(dir.to_owned(), RELEASE));
     let mode = crate::mode::mode_for(Path::new("a.org"));
     log.set_disk_context(Path::new("/n/a.org"), mode, (100, 30));
     log
@@ -120,11 +128,11 @@ fn each_error_and_perf_kind_is_one_record_naming_the_build() {
         ]
     );
     for record in &records {
-        // Unit tests never call `run`, so they carry the dev identity.
-        assert_eq!(record["build"]["rev"], "dev");
-        assert_eq!(record["build"]["profile"], "debug");
+        // Records name the identity the log was started with.
+        assert_eq!(record["build"]["rev"], RELEASE.rev);
+        assert_eq!(record["build"]["profile"], "release");
         assert_eq!(record["build"]["version"], env!("CARGO_PKG_VERSION"));
-        assert_eq!(record["build"]["dirty"], false);
+        assert_eq!(record["build"]["dirty"], true);
         assert!(record["time"].as_str().unwrap().contains('T'));
         assert_eq!(record["terminal"]["width"], 100);
         assert_eq!(record["mode"], "core/org-mode");
@@ -212,7 +220,12 @@ fn a_multi_line_message_stays_one_line_of_valid_json() {
 #[test]
 fn the_file_rotates_at_the_size_cap() {
     let dir = FixtureDir::new(&[]);
-    let disk = DiskLog::start_with(dir.path().to_owned(), 600, QUEUE_LIMIT);
+    let disk = DiskLog::start_with(
+        dir.path().to_owned(),
+        600,
+        QUEUE_LIMIT,
+        crate::BuildIdentity::DEV,
+    );
     let mut log = MessageLog::default();
     log.enable_disk_log(disk);
     for index in 0..12 {
@@ -235,7 +248,12 @@ fn the_file_rotates_at_the_size_cap() {
 fn a_full_queue_drops_and_counts_and_the_writer_reports_the_count() {
     let dropped = AtomicU64::new(0);
     let (sender, receiver) = sync_channel(1);
-    let mut disk = DiskLog::start_with(PathBuf::from("/nonexistent"), SIZE_CAP, 1);
+    let mut disk = DiskLog::start_with(
+        PathBuf::from("/nonexistent"),
+        SIZE_CAP,
+        1,
+        crate::BuildIdentity::DEV,
+    );
     // Stand in for the writer with a channel nobody drains.
     disk.sender = Some(sender);
     let mut log = MessageLog::default();
@@ -258,6 +276,7 @@ fn a_full_queue_drops_and_counts_and_the_writer_reports_the_count() {
         &receiver,
         &dropped,
         &AtomicU64::new(1),
+        crate::BuildIdentity::DEV,
     )
     .unwrap();
     let records = records(dir.path());
@@ -270,7 +289,10 @@ fn a_full_queue_drops_and_counts_and_the_writer_reports_the_count() {
 fn a_write_failure_is_reported_once_in_the_log() {
     let dir = FixtureDir::new(&[("file", b"not a directory")]);
     let mut log = MessageLog::default();
-    log.enable_disk_log(DiskLog::start(dir.path().join("file").join("state")));
+    log.enable_disk_log(DiskLog::start(
+        dir.path().join("file").join("state"),
+        crate::BuildIdentity::DEV,
+    ));
     log.push_error("Preview failed: a".to_owned());
     // The writer stops after the failure; wait for its report.
     let mut reports = 0;
@@ -290,7 +312,10 @@ fn a_write_failure_is_reported_once_in_the_log() {
     assert_eq!(seen.unknown, 1);
     assert!(seen.failure.is_none());
 
-    let disk = DiskLog::start(dir.path().join("file").join("state"));
+    let disk = DiskLog::start(
+        dir.path().join("file").join("state"),
+        crate::BuildIdentity::DEV,
+    );
     let entry = LogEntry {
         at: chrono::Local::now(),
         level: Level::Error,
@@ -316,7 +341,10 @@ fn idle_writer_failure_publishes_before_its_notification() {
     let wake = crate::wake::UiWake::new().unwrap();
     let dir = FixtureDir::new(&[("file", b"not a directory")]);
     let mut log = MessageLog::default();
-    log.enable_disk_log(DiskLog::start(dir.path().join("file").join("state")));
+    log.enable_disk_log(DiskLog::start(
+        dir.path().join("file").join("state"),
+        crate::BuildIdentity::DEV,
+    ));
     log.push_error("Wake marker".into());
     let deadline = std::time::Instant::now() + Duration::from_secs(2);
     while wake.notifier.worker_bits() & crate::wake::LOG_RESULTS == 0 {
@@ -367,7 +395,12 @@ fn exclusive_peer_delays_append_until_release() {
     std::fs::create_dir_all(dir.path()).unwrap();
     let lock = open_regular(&dir.path().join("peregrine.jsonl.lock")).unwrap();
     let guard = LogLock::try_acquire(&lock, true).unwrap().unwrap();
-    let disk = DiskLog::start_with(dir.path().to_owned(), SIZE_CAP, QUEUE_LIMIT);
+    let disk = DiskLog::start_with(
+        dir.path().to_owned(),
+        SIZE_CAP,
+        QUEUE_LIMIT,
+        crate::BuildIdentity::DEV,
+    );
     let entry = LogEntry {
         at: chrono::Local::now(),
         level: Level::Error,
@@ -401,7 +434,15 @@ fn shared_peer_skips_rotation_until_next_write() {
     let (sender, receiver) = sync_channel(4);
     let root = dir.path().to_owned();
     let writer = std::thread::spawn(move || {
-        write_all(&root, 15, &receiver, &AtomicU64::new(0), &AtomicU64::new(3)).unwrap()
+        write_all(
+            &root,
+            15,
+            &receiver,
+            &AtomicU64::new(0),
+            &AtomicU64::new(3),
+            crate::BuildIdentity::DEV,
+        )
+        .unwrap()
     });
     sender.send("abcdefghi".to_owned()).unwrap();
     sender.send("jklmnopqr".to_owned()).unwrap();
@@ -437,7 +478,7 @@ fn hard_bound_uses_the_existing_queue_drop_accounting() {
     std::fs::write(dir.path().join(FILE_NAME), vec![b'x'; 3990]).unwrap();
     let lock = open_regular(&dir.path().join("peregrine.jsonl.lock")).unwrap();
     let guard = LogLock::try_acquire(&lock, false).unwrap().unwrap();
-    let disk = DiskLog::start_with(dir.path().to_owned(), 2000, 1);
+    let disk = DiskLog::start_with(dir.path().to_owned(), 2000, 1, crate::BuildIdentity::DEV);
     let entry = LogEntry {
         at: chrono::Local::now(),
         level: Level::Error,
@@ -485,6 +526,7 @@ fn record_larger_than_hard_cap_fails_without_blocking() {
         &receiver,
         &AtomicU64::new(0),
         &AtomicU64::new(1),
+        crate::BuildIdentity::DEV,
     )
     .unwrap_err();
     assert!(error.to_string().contains("hard size limit"));
@@ -539,6 +581,7 @@ fn quit_deadline_counts_in_flight_and_queued_records() {
             finished,
             pending,
             context: Context::default(),
+            build: crate::BuildIdentity::DEV,
         };
         let (result_tx, result_rx) = channel();
         let shutdown = std::thread::spawn(move || {
@@ -568,7 +611,15 @@ fn stale_writer_reopens_after_two_peer_rotations() {
         let (tx, rx) = sync_channel(16);
         let root = dir.path().to_owned();
         let thread = std::thread::spawn(move || {
-            write_all(&root, 30, &rx, &AtomicU64::new(0), &AtomicU64::new(16)).unwrap()
+            write_all(
+                &root,
+                30,
+                &rx,
+                &AtomicU64::new(0),
+                &AtomicU64::new(16),
+                crate::BuildIdentity::DEV,
+            )
+            .unwrap()
         });
         (tx, thread)
     };
@@ -626,7 +677,15 @@ fn rotation_contenders_keep_records_in_named_files() {
             tx.send(line.to_owned()).unwrap();
             drop(tx);
             barrier.wait();
-            write_all(&root, 20, &rx, &AtomicU64::new(0), &AtomicU64::new(1)).unwrap();
+            write_all(
+                &root,
+                20,
+                &rx,
+                &AtomicU64::new(0),
+                &AtomicU64::new(1),
+                crate::BuildIdentity::DEV,
+            )
+            .unwrap();
         })
     };
     let a = spawn("aaaaaaaaa");

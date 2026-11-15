@@ -34,8 +34,7 @@ const QUEUE_LIMIT: usize = 256;
 const FILE_NAME: &str = "peregrine.jsonl";
 
 /// The build that wrote a record, as the `pere` binary passed it in.
-fn build() -> Value {
-    let identity = crate::BuildIdentity::current();
+fn build(identity: crate::BuildIdentity) -> Value {
     json!({
         "rev": identity.rev,
         "dirty": identity.dirty,
@@ -85,16 +84,18 @@ pub(super) struct DiskLog {
     finished: crate::worker::UiReceiver<()>,
     pending: Arc<AtomicU64>,
     context: Context,
+    /// The running executable, which every record names.
+    build: crate::BuildIdentity,
 }
 
 impl DiskLog {
-    /// Starts the writer for `dir`. Nothing is created until the first
-    /// record arrives.
-    pub(super) fn start(dir: PathBuf) -> Self {
-        Self::start_with(dir, SIZE_CAP, QUEUE_LIMIT)
+    /// Starts the writer for `dir`; every record names `build`. Nothing is
+    /// created until the first record arrives.
+    pub(super) fn start(dir: PathBuf, build: crate::BuildIdentity) -> Self {
+        Self::start_with(dir, SIZE_CAP, QUEUE_LIMIT, build)
     }
 
-    fn start_with(dir: PathBuf, cap: u64, queue: usize) -> Self {
+    fn start_with(dir: PathBuf, cap: u64, queue: usize, build: crate::BuildIdentity) -> Self {
         let (sender, receiver) = sync_channel(queue);
         let dropped = Arc::new(AtomicU64::new(0));
         let (finished_tx, finished) = crate::worker::ui_channel(crate::wake::LOG_RESULTS);
@@ -106,7 +107,7 @@ impl DiskLog {
             std::thread::Builder::new()
                 .name("pere-disk-log".to_owned())
                 .spawn(move || {
-                    if let Err(error) = write_all(&dir, cap, &receiver, &dropped, &pending) {
+                    if let Err(error) = write_all(&dir, cap, &receiver, &dropped, &pending, build) {
                         let _ = failed.publish(format!(
                             "{}: {error}",
                             crate::paths::display_home_path(&dir)
@@ -124,6 +125,7 @@ impl DiskLog {
             finished,
             pending,
             context: Context::default(),
+            build,
         }
     }
 
@@ -143,7 +145,7 @@ impl DiskLog {
 
     /// Forwards an entry when it is an error or a performance report.
     pub(super) fn log(&self, entry: &LogEntry) {
-        let Some(record) = record(entry, &self.context) else {
+        let Some(record) = record(entry, &self.context, self.build) else {
             return;
         };
         let Some(sender) = &self.sender else {
@@ -195,7 +197,7 @@ impl Drop for DiskLog {
 
 /// The record of an entry, or `None` for an entry that is neither an error
 /// nor a performance report.
-fn record(entry: &LogEntry, context: &Context) -> Option<Value> {
+fn record(entry: &LogEntry, context: &Context, identity: crate::BuildIdentity) -> Option<Value> {
     if !matches!(entry.level, Level::Error | Level::Perf) {
         return None;
     }
@@ -284,7 +286,7 @@ fn record(entry: &LogEntry, context: &Context) -> Option<Value> {
         "pid": std::process::id(),
         "kind": kind,
         "level": entry.level.keyword(),
-        "build": build(),
+        "build": build(identity),
         "file": file,
         "mode": mode,
         "terminal": terminal,
@@ -300,6 +302,7 @@ fn write_all(
     receiver: &Receiver<String>,
     dropped: &AtomicU64,
     pending: &AtomicU64,
+    identity: crate::BuildIdentity,
 ) -> std::io::Result<()> {
     let path = dir.join(FILE_NAME);
     let mut file = None;
@@ -317,7 +320,7 @@ fn write_all(
         let notice = (missed > 0).then(|| {
             json!({
                 "time": chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, false),
-                "pid": std::process::id(), "kind": "dropped", "build": build(),
+                "pid": std::process::id(), "kind": "dropped", "build": build(identity),
                 "figures": { "count": missed },
                 "message": format!("{missed} records dropped: the writer queue was full"),
             })

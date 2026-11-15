@@ -76,6 +76,7 @@ fn mode_provider_idle_harness() {
             early: None,
             full_usage: None,
             catalog: &Default::default(),
+            build: crate::BuildIdentity::DEV,
         },
     )
     .unwrap();

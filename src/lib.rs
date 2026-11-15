@@ -117,7 +117,8 @@ static TREE_SITTER_ALLOCATOR: extern "C" fn() = {
 
 /// The executable that is running: its revision, whether its tree had
 /// uncommitted changes, and its Cargo profile. The `pere` binary supplies it
-/// at startup (see `src/main.rs`), so this library's code never reads the
+/// to [`run`] (see `src/main.rs`), which hands it to every consumer (the
+/// `--version` text and the disk log), so this library's code never reads the
 /// revision; only the build script's reruns (see `build.rs`) rebuild it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BuildIdentity {
@@ -130,39 +131,51 @@ pub struct BuildIdentity {
 }
 
 impl BuildIdentity {
-    /// The identity of dev and test builds, and of code that runs without
-    /// [`run`] (the unit tests).
+    /// The identity of dev and test builds.
     pub const DEV: Self = Self {
         rev: "dev",
         dirty: false,
         profile: "debug",
     };
 
-    /// The identity given to [`run`], else [`Self::DEV`].
-    pub(crate) fn current() -> Self {
-        BUILD_IDENTITY.get().copied().unwrap_or(Self::DEV)
+    /// The identity of a build from its compile-time values: Cargo's profile
+    /// base and the `PERE_BUILD_REV` and `PERE_BUILD_DIRTY` values, if any.
+    /// A `debug` (dev or test) build is always [`Self::DEV`], whatever the
+    /// environment held, so those builds never depend on the revision.
+    pub fn from_build(
+        profile: &'static str,
+        rev: Option<&'static str>,
+        dirty: Option<&'static str>,
+    ) -> Self {
+        if profile == Self::DEV.profile {
+            return Self::DEV;
+        }
+        Self {
+            rev: rev.filter(|rev| !rev.is_empty()).unwrap_or("unknown"),
+            dirty: dirty == Some("1"),
+            profile,
+        }
     }
 
     /// The text after the program name in `pere --version`: the package
     /// version and the revision, with `dirty` when the tree had changes.
-    pub(crate) fn version_text() -> &'static str {
-        static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-        TEXT.get_or_init(|| {
-            let identity = Self::current();
-            let dirty = if identity.dirty { ", dirty" } else { "" };
-            format!("{} ({}{dirty})", env!("CARGO_PKG_VERSION"), identity.rev)
-        })
+    pub(crate) fn version_text(self) -> String {
+        let dirty = if self.dirty { ", dirty" } else { "" };
+        format!("{} ({}{dirty})", env!("CARGO_PKG_VERSION"), self.rev)
     }
 }
 
-/// Set once by [`run`] before anything reads it; process-wide like
-/// [`tui::LAUNCHED`], since the running executable cannot change.
-static BUILD_IDENTITY: std::sync::OnceLock<BuildIdentity> = std::sync::OnceLock::new();
+/// Code that starts without the binary's identity (the unit tests, and
+/// startup structures built field by field) carries the dev identity.
+impl Default for BuildIdentity {
+    fn default() -> Self {
+        Self::DEV
+    }
+}
 
-/// The viewer's entry point: records the launch time and the build identity,
-/// then dispatches the command line.
+/// The viewer's entry point: records the launch time, then dispatches the
+/// command line, carrying `identity` to the commands that report it.
 pub fn run(identity: BuildIdentity) {
     let _ = tui::LAUNCHED.set(std::time::Instant::now());
-    let _ = BUILD_IDENTITY.set(identity);
-    cli::run();
+    cli::run(identity);
 }

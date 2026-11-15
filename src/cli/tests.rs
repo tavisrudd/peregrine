@@ -11,7 +11,10 @@ fn non_tui_commands_never_start_listener_detect_wait_or_change_affinity() {
     if let Ok(arguments) = std::env::var(CASE) {
         super::startup_audit::forbid();
         let arguments: Vec<String> = serde_json::from_str(&arguments).unwrap();
-        super::run_arguments(arguments.into_iter().map(Into::into).collect());
+        super::run_arguments(
+            arguments.into_iter().map(Into::into).collect(),
+            crate::BuildIdentity::DEV,
+        );
         return;
     }
     use std::{
@@ -156,7 +159,7 @@ fn help_text(mut command: Command, width: usize, long: bool) -> String {
 fn cli_help_groups_options_and_displays_commands_at_desktop_and_phone_widths() {
     for width in [100, 54] {
         for long in [false, true] {
-            let help = help_text(Cli::command(), width, long);
+            let help = help_text(super::cli_command(crate::BuildIdentity::DEV), width, long);
             for command in [
                 "pere peek TARGET [FILE] [OPTIONS]",
                 "pere pick [DIR] [OPTIONS]",
@@ -209,7 +212,7 @@ fn subcommand_help_uses_its_invocation_and_keeps_shared_options() {
             let fix = help_text(super::FixOrgLinksCli::command(), width, long);
             assert!(fix.contains("Usage: pere fix-org-links"), "{fix}");
             assert!(fix.contains("--dry-run"), "{fix}");
-            let peek = help_text(super::peek_command(), width, long);
+            let peek = help_text(super::peek_command(crate::BuildIdentity::DEV), width, long);
             assert!(
                 peek.contains("Usage: pere peek TARGET [FILE] [OPTIONS]"),
                 "{peek}"
@@ -225,9 +228,11 @@ fn subcommand_help_uses_its_invocation_and_keeps_shared_options() {
         }
     }
     for help_flag in ["-h", "--help"] {
-        let peek_error =
-            super::parse_invocation(["pere", "peek", help_flag].map(std::ffi::OsString::from))
-                .unwrap_err();
+        let peek_error = super::parse_invocation(
+            ["pere", "peek", help_flag].map(std::ffi::OsString::from),
+            crate::BuildIdentity::DEV,
+        )
+        .unwrap_err();
         assert_eq!(peek_error.kind(), clap::error::ErrorKind::DisplayHelp);
         assert!(
             peek_error
@@ -238,6 +243,7 @@ fn subcommand_help_uses_its_invocation_and_keeps_shared_options() {
     for help_flag in ["-h", "--help"] {
         let error = super::parse_invocation(
             ["pere", "peek", "42", "notes.org", help_flag].map(std::ffi::OsString::from),
+            crate::BuildIdentity::DEV,
         )
         .unwrap_err();
         assert_eq!(error.kind(), clap::error::ErrorKind::DisplayHelp);
@@ -249,6 +255,7 @@ fn subcommand_help_uses_its_invocation_and_keeps_shared_options() {
     }
     let (literal, peek) = super::parse_invocation(
         ["pere", "peek", "42", "--", "--help"].map(std::ffi::OsString::from),
+        crate::BuildIdentity::DEV,
     )
     .unwrap();
     assert!(peek && literal.zoom);
@@ -360,6 +367,7 @@ fn invocation(arguments: &[&str]) -> Result<(Cli, bool), clap::Error> {
         arguments
             .iter()
             .map(|argument| std::ffi::OsString::from(*argument)),
+        crate::BuildIdentity::DEV,
     )
 }
 
@@ -621,13 +629,16 @@ fn peek_errors_and_literal_paths_keep_invocations_distinct() {
     }
     use std::os::unix::ffi::OsStringExt;
     let file = std::ffi::OsString::from_vec(b"notes-\xff.org".to_vec());
-    let (args, _) = super::parse_invocation([
-        "pere".into(),
-        "peek".into(),
-        "line:1".into(),
-        file.clone(),
-        "--plain".into(),
-    ])
+    let (args, _) = super::parse_invocation(
+        [
+            "pere".into(),
+            "peek".into(),
+            "line:1".into(),
+            file.clone(),
+            "--plain".into(),
+        ],
+        crate::BuildIdentity::DEV,
+    )
     .unwrap();
     assert_eq!(args.files, [std::path::PathBuf::from(file)]);
 }
@@ -981,14 +992,38 @@ fn frontend_arguments_reject_silently_ignored_options() {
 
 #[test]
 fn version_names_the_build_identity() {
-    // Unit tests never call `crate::run`, so they carry the dev identity.
-    for flag in ["-V", "--version"] {
-        let error =
-            super::parse_invocation(["pere", flag].map(std::ffi::OsString::from)).unwrap_err();
-        assert_eq!(error.kind(), clap::error::ErrorKind::DisplayVersion);
-        assert_eq!(
-            error.to_string(),
-            format!("pere {} (dev)\n", env!("CARGO_PKG_VERSION"))
-        );
+    let release = crate::BuildIdentity {
+        rev: "0123456789ab",
+        dirty: true,
+        profile: "release",
+    };
+    for (build, text) in [
+        (crate::BuildIdentity::DEV, "(dev)"),
+        (release, "(0123456789ab, dirty)"),
+    ] {
+        for flag in ["-V", "--version"] {
+            let arguments = ["pere", flag].map(std::ffi::OsString::from);
+            let error = super::parse_invocation(arguments, build).unwrap_err();
+            assert_eq!(error.kind(), clap::error::ErrorKind::DisplayVersion);
+            assert_eq!(
+                error.to_string(),
+                format!("pere {} {text}\n", env!("CARGO_PKG_VERSION"))
+            );
+        }
     }
+}
+
+#[test]
+fn debug_builds_ignore_an_inherited_revision() {
+    // Dev and test builds report `dev` even when the environment named a
+    // revision at compile time; release-based builds use it.
+    let dev = crate::BuildIdentity::from_build("debug", Some("abc"), Some("1"));
+    assert_eq!(dev, crate::BuildIdentity::DEV);
+    let release = crate::BuildIdentity::from_build("release", Some("abc"), Some("1"));
+    assert_eq!(
+        (release.rev, release.dirty, release.profile),
+        ("abc", true, "release")
+    );
+    let unknown = crate::BuildIdentity::from_build("release", None, None);
+    assert_eq!((unknown.rev, unknown.dirty), ("unknown", false));
 }

@@ -934,9 +934,10 @@ fn disk_context_and_notice_collectors_follow_mutations_without_warm_allocations(
     let fixture = Fixture::new("disk-context-triggers");
     let mut session = session(&fixture, 100);
     let state = fixture.root.join("state");
-    session
-        .messages
-        .enable_disk_log(disk_log::DiskLog::start(state.clone()));
+    session.messages.enable_disk_log(disk_log::DiskLog::start(
+        state.clone(),
+        crate::BuildIdentity::DEV,
+    ));
     super::super::poll_loop_log_and_notices(&mut session);
     assert_eq!(session.messages.disk_context_updates, 1);
     let (_, allocations) = crate::alloc_count::count_allocations(|| {

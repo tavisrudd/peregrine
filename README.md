@@ -3425,7 +3425,8 @@ take the revision from git when built in a checkout; a build without one (the
 Nix package) takes it from the `PERE_BUILD_REV` and `PERE_BUILD_DIRTY` (`1` or
 `0`) environment variables, which `flake.nix` sets, and records `unknown` when
 there is neither. Dev and test builds report the revision `dev` with
-profile `debug`, so a commit does not rebuild them.
+profile `debug`, whatever those variables hold, so a commit does not rebuild
+them.
 
 ### Extension configuration
 

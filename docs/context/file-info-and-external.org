@@ -67,13 +67,16 @@ represent expanded blocks from several documents.
   Git children run through =run_command=
   on one bounded WorkerJob.
 - =src/lib.rs=: the application library root: module list, process allocator,
-  =BuildIdentity= and =run=, which records the launch time and the identity and
-  calls =cli::run=. The identity reaches =pere --version= (Clap's version text)
-  and every disk log record through =BuildIdentity::current=; unit tests, which
-  never call =run=, carry the dev identity.
+  =BuildIdentity= and =run=, which records the launch time and calls =cli::run=
+  with the identity. No global holds it: =run_arguments= passes the value to
+  the version text of the viewer's Clap command and to each viewer entry point,
+  whose startup hands it to the disk log (=Telemetry::start=,
+  =DiskLog::start=). Startup structures built field by field, as unit tests
+  do, default to the dev identity.
 - =src/main.rs=: the thin =pere= binary. It reads the build identity at compile
   time (=PERE_BUILD_REV=, =PERE_BUILD_DIRTY=, =PERE_BUILD_PROFILE=) and passes it
-  to =run=. =build.rs= supplies the revision from Git for release-based
+  to =run= through =BuildIdentity::from_build=, which selects the dev identity
+  for a =debug= profile whatever the environment held. =build.rs= supplies the revision from Git for release-based
   profiles and only the profile for dev and test builds, which therefore report
   =dev= and rebuild nothing on a commit with no source change. The Nix package
   sets the revision in the environment, which the binary reads directly. A
