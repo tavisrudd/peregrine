@@ -366,6 +366,10 @@ fn oracle(
 /// Rows and captures of every generated matcher equal its full query's on
 /// its quick sources, and the sources exercise every pattern but the known
 /// unmatchable ones.
+#[cfg_attr(
+    pere_embed_test_corpus,
+    ignore = "source scans require the build checkout"
+)]
 #[test]
 fn generated_rows_match_query() {
     let assets = super::super::Assets::load();

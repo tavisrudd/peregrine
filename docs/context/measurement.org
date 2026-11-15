@@ -316,7 +316,8 @@ outside the warm compositing claim.
   =build.rs=, with the same hidden-directory and target exclusions.
   Retention sets =PERE_EMBED_TEST_CORPUS=1= and =build.rs= embeds that snapshot;
   corpus tests need no checkout and never switch to live files. Source scans
-  require their checkout; the thread guard skips when it is missing.
+  report an ignored test in retained binaries; ordinary scans require their
+  build checkout and fail if it is missing.
   =src/tui/alloc_regression.rs=: warm redraw allocation regressions.
 - =rust-toolchain.toml= pins the compiler (1.99.0) for every build, test and retained
   binary, so both arms of a comparison use one rustc by default. Never compare arms

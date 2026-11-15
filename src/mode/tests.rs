@@ -744,6 +744,10 @@ fn every_mode_is_registered_once_with_a_unique_name() {
 /// are exact: the file picker's junk-file filter (a file filter, not a
 /// mode) and the language names of code blocks, which are a block's
 /// language rather than the buffer's mode.
+#[cfg_attr(
+    pere_embed_test_corpus,
+    ignore = "source scans require the build checkout"
+)]
 #[test]
 fn only_the_loader_names_file_types_or_modes() {
     let sources = crate::test_fixtures::sources();

@@ -1551,6 +1551,10 @@ fn outlines(
     )
 }
 
+#[cfg_attr(
+    pere_embed_test_corpus,
+    ignore = "source scans require the build checkout"
+)]
 #[test]
 fn the_shared_parse_outline_equals_the_outline_parse() {
     for file in [

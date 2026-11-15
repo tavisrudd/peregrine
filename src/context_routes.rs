@@ -65,6 +65,10 @@ fn all_routes() -> Vec<&'static str> {
         .collect()
 }
 
+#[cfg_attr(
+    pere_embed_test_corpus,
+    ignore = "source scans require the build checkout"
+)]
 #[test]
 fn every_source_file_matches_a_context_doc_route() {
     let missing = unrouted(routed_sources(), &all_routes());
@@ -74,6 +78,10 @@ fn every_source_file_matches_a_context_doc_route() {
     );
 }
 
+#[cfg_attr(
+    pere_embed_test_corpus,
+    ignore = "source scans require the build checkout"
+)]
 #[test]
 fn every_source_route_matches_a_source_file() {
     for route in all_routes() {
@@ -115,6 +123,10 @@ fn the_route_check_reports_an_unrouted_path() {
     );
 }
 
+#[cfg_attr(
+    pere_embed_test_corpus,
+    ignore = "source scans require the build checkout"
+)]
 #[test]
 fn workspace_crate_sources_are_read_and_routed() {
     for required in [

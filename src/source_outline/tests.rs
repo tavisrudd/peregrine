@@ -580,6 +580,10 @@ fn whole_and_by_piece(
     )
 }
 
+#[cfg_attr(
+    pere_embed_test_corpus,
+    ignore = "source scans require the build checkout"
+)]
 #[test]
 fn a_source_parsed_in_pieces_has_the_same_outline_as_parsed_whole() {
     let rust = declaration_grammar(&RUST);

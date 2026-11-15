@@ -980,15 +980,12 @@ fn bounded_process_preserves_deadline_and_cancellation() {
 /// Checks the source of every crate in the workspace: no bare
 /// `thread::spawn`, no `spawn` imported bare, no scoped threads, and a
 /// `.name(` between every `thread::Builder::new()` and its `.spawn(`.
+#[cfg_attr(
+    pere_embed_test_corpus,
+    ignore = "source scans require the build checkout"
+)]
 #[test]
 fn production_threads_are_all_named() {
-    // Retained executables may run after their checkout has gone away.
-    if !std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("src")
-        .is_dir()
-    {
-        return;
-    }
     let mut names = Vec::new();
     for &(file, text) in crate::test_fixtures::sources() {
         if crate::test_fixtures::is_test_only_source(file) {

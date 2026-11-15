@@ -229,6 +229,10 @@ mod tests {
         tui_edges(text).into_iter().collect()
     }
 
+    #[cfg_attr(
+        pere_embed_test_corpus,
+        ignore = "source scans require the build checkout"
+    )]
     #[test]
     fn production_code_outside_the_tui_imports_only_allowed_tui_edges() {
         assert!(sources().len() > 10, "found {}", sources().len());
@@ -241,6 +245,10 @@ mod tests {
         assert!(problems.is_empty(), "\n{}", problems.join("\n"));
     }
 
+    #[cfg_attr(
+        pere_embed_test_corpus,
+        ignore = "source scans require the build checkout"
+    )]
     #[test]
     fn terminal_release_mint_is_reserved_for_the_release_owner() {
         let sources = [
@@ -319,6 +327,10 @@ mod tests {
         assert!(compare(&actual, &[("src/a.rs", "x::Y"), ("src/b.rs", "z")]).is_empty());
     }
 
+    #[cfg_attr(
+        pere_embed_test_corpus,
+        ignore = "source scans require the build checkout"
+    )]
     #[test]
     fn only_the_application_layer_tests_and_the_tui_are_exempt() {
         let text = "use crate::tui::x::Y;";
@@ -344,6 +356,10 @@ mod tests {
         );
     }
 
+    #[cfg_attr(
+        pere_embed_test_corpus,
+        ignore = "source scans require the build checkout"
+    )]
     #[test]
     fn workspace_crate_sources_are_read_and_checked() {
         assert!(

@@ -73,6 +73,7 @@ fn org_corpus(root: &Path, out_dir: &Path) {
         fs::write(out_dir.join("org_corpus.rs"), "None").expect("write live corpus selection");
         return;
     }
+    println!("cargo:rustc-cfg=pere_embed_test_corpus");
     let found = org_corpus::files(root);
     let copies = out_dir.join("org-corpus");
     let _ = fs::remove_dir_all(&copies);
@@ -93,6 +94,7 @@ fn org_corpus(root: &Path, out_dir: &Path) {
 }
 
 fn main() {
+    println!("cargo:rustc-check-cfg=cfg(pere_embed_test_corpus)");
     // Guarded builds identify the invoking manifest so a shared target cannot
     // retain a corpus snapshot generated for another checkout.
     println!("cargo:rerun-if-env-changed=PERE_CARGO_FIXTURE_ROOT");

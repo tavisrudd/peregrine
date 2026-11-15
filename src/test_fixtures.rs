@@ -77,31 +77,10 @@ pub(crate) fn sources() -> &'static [(&'static str, &'static str)] {
     static FILES: OnceLock<Vec<(String, String)>> = OnceLock::new();
     static SOURCES: OnceLock<Vec<(&str, &str)>> = OnceLock::new();
     let files = FILES.get_or_init(|| {
-        fn visit(root: &Path, dir: &Path, files: &mut Vec<(String, String)>) {
-            for entry in std::fs::read_dir(dir).expect("read source directory") {
-                let path = entry.expect("source entry").path();
-                if path.is_dir() {
-                    visit(root, &path, files);
-                } else if path.extension().is_some_and(|ext| ext == "rs") {
-                    let relative = path.strip_prefix(root).expect("source under checkout");
-                    files.push((
-                        relative.to_str().expect("UTF-8 source path").to_owned(),
-                        std::fs::read_to_string(&path).expect("read source file"),
-                    ));
-                }
-            }
-        }
-        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-        let mut files = Vec::new();
-        visit(root, &root.join("src"), &mut files);
-        for entry in std::fs::read_dir(root.join("crates")).expect("read workspace crates") {
-            let dir = entry.expect("workspace crate entry").path().join("src");
-            if dir.is_dir() {
-                visit(root, &dir, &mut files);
-            }
-        }
-        files.sort_unstable_by(|a, b| a.0.cmp(&b.0));
-        files
+        load_checkout_sources(
+            Path::new(env!("CARGO_MANIFEST_DIR")),
+            cfg!(pere_embed_test_corpus),
+        )
     });
     SOURCES.get_or_init(|| {
         files
@@ -109,6 +88,34 @@ pub(crate) fn sources() -> &'static [(&'static str, &'static str)] {
             .map(|(path, text)| (path.as_str(), text.as_str()))
             .collect()
     })
+}
+
+fn load_checkout_sources(root: &Path, retained: bool) -> Vec<(String, String)> {
+    assert!(!retained, "source scans require the build checkout");
+    fn visit(root: &Path, dir: &Path, files: &mut Vec<(String, String)>) {
+        for entry in std::fs::read_dir(dir).expect("read source directory") {
+            let path = entry.expect("source entry").path();
+            if path.is_dir() {
+                visit(root, &path, files);
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                let relative = path.strip_prefix(root).expect("source under checkout");
+                files.push((
+                    relative.to_str().expect("UTF-8 source path").to_owned(),
+                    std::fs::read_to_string(&path).expect("read source file"),
+                ));
+            }
+        }
+    }
+    let mut files = Vec::new();
+    visit(root, &root.join("src"), &mut files);
+    for entry in std::fs::read_dir(root.join("crates")).expect("read workspace crates") {
+        let dir = entry.expect("workspace crate entry").path().join("src");
+        if dir.is_dir() {
+            visit(root, &dir, &mut files);
+        }
+    }
+    files.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+    files
 }
 
 /// Source files that are entirely test-only, so the source scans (the mode
@@ -308,10 +315,10 @@ fn worktree_fixture_provenance() {
                 && String::from_utf8_lossy(bytes).contains(&format!("Org marker {arm}"))
         })
     };
-    assert_eq!(
-        (source(&expected), source(peer), org(&expected), org(peer)),
-        (true, false, true, false)
-    );
+    if !cfg!(pere_embed_test_corpus) {
+        assert_eq!((source(&expected), source(peer)), (true, false));
+    }
+    assert_eq!((org(&expected), org(peer)), (true, false));
 }
 
 /// Whether `dir` is a test fixture: under the temporary directory, or under
@@ -628,7 +635,41 @@ impl Drop for TestChild {
 
 #[cfg(test)]
 mod tests {
-    use super::{load_org_files, test_module_owners};
+    use super::{load_checkout_sources, load_org_files, test_module_owners};
+
+    #[test]
+    fn source_reader_rejects_missing_or_retained_checkouts() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("checkout");
+        assert!(std::panic::catch_unwind(|| load_checkout_sources(&root, false)).is_err());
+        assert!(std::panic::catch_unwind(|| load_checkout_sources(&root, true)).is_err());
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::create_dir_all(root.join("crates")).unwrap();
+        std::fs::write(root.join("src/reused.rs"), "other revision").unwrap();
+        assert!(std::panic::catch_unwind(|| load_checkout_sources(&root, true)).is_err());
+        assert_eq!(load_checkout_sources(&root, false)[0].1, "other revision");
+    }
+
+    #[test]
+    fn source_guard_reports_retained_skip() {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "mode::tests::only_the_loader_names_file_types_or_modes",
+            ])
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success(), "{stdout}");
+        if cfg!(pere_embed_test_corpus) {
+            assert!(
+                stdout.contains("ignored, source scans require the build checkout"),
+                "{stdout}"
+            );
+        } else {
+            assert!(stdout.contains("1 passed; 0 failed"), "{stdout}");
+        }
+    }
 
     #[test]
     fn test_modules_are_owned_by_the_file_that_declares_them() {

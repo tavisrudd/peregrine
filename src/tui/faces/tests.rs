@@ -361,6 +361,10 @@ fn colours_parse_as_hex_or_default() {
 
 /// Every colour is a face: production code outside this table names no
 /// truecolour, 256-colour or basic SGR colour and no RGB triple.
+#[cfg_attr(
+    pere_embed_test_corpus,
+    ignore = "source scans require the build checkout"
+)]
 #[test]
 fn only_the_face_table_names_colours() {
     let colour = regex::Regex::new(concat!(

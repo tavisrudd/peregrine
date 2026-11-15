@@ -60,6 +60,10 @@ fn queries(whole: &[Symbol]) -> Vec<String> {
 /// sources resolves from the bounded parse exactly as from the whole
 /// outline: unique names, duplicates (ambiguous), impl methods, test
 /// functions, and names that also appear in comments and strings.
+#[cfg_attr(
+    pere_embed_test_corpus,
+    ignore = "source scans require the build checkout"
+)]
 #[test]
 fn bounded_resolution_matches_the_whole_outline() {
     let wanted = [

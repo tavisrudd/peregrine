@@ -67,14 +67,16 @@ def run() -> None:
             test_env = env | {"PERE_FIXTURE_EXPECTED": arm}
             peer = "b" if arm == "a" else "a"
 
-            def check_test(name: str, *extra: str) -> None:
+            def check_test(name: str, *extra: str, skipped: bool = False) -> None:
                 # A live corpus must use the executable's manifest root even
                 # when the process starts in the other checkout.
                 checked = subprocess.run([executable, "--exact", name, *extra], cwd=trees[peer],
                                          env=test_env, text=True,
                                          stdout=subprocess.PIPE)
                 assert checked.returncode == 0, checked.stdout
-                assert "1 passed; 0 failed" in checked.stdout, f"test did not run: {name}"
+                expected = ("ignored, source scans require the build checkout"
+                            if skipped else "1 passed; 0 failed")
+                assert expected in checked.stdout, f"unexpected test result: {name}: {checked.stdout}"
 
             check_test("test_fixtures::worktree_fixture_provenance", "--ignored")
             out = Path(next(m["out_dir"] for m in messages if m.get("reason") == "build-script-executed"
@@ -91,7 +93,7 @@ def run() -> None:
                 "context_routes::every_context_doc_is_checked",
                 "render::fused::tests::repository_org_files_render_as_the_reference_does_at_54_columns",
             ]:
-                check_test(name)
+                check_test(name, skipped=embedded and name.startswith("context_routes::every_source_"))
             print(f"{arm}: {'embedded' if embedded else 'live'} fixtures and guards passed", flush=True)
 
         for arm in ("a", "b", "a"):

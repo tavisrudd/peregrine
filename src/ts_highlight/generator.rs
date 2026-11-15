@@ -1340,6 +1340,10 @@ fn generate_highlight_matchers() {
 }
 
 /// Each checked-in matcher module is what the generator writes today.
+#[cfg_attr(
+    pere_embed_test_corpus,
+    ignore = "source scans require the build checkout"
+)]
 #[test]
 fn generated_matchers_are_fresh() {
     for generated in GENERATED {

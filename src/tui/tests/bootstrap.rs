@@ -395,6 +395,10 @@ fn ui_channel_violations(path: &str, source: &str) -> Vec<String> {
         .collect()
 }
 
+#[cfg_attr(
+    pere_embed_test_corpus,
+    ignore = "source scans require the build checkout"
+)]
 #[test]
 fn ui_results_cannot_bypass_publication_channels() {
     use crate::test_fixtures::{is_test_only_source, sources};
@@ -782,6 +786,10 @@ fn runtime_environment_calls(path: &str, source: &str) -> Vec<String> {
     calls
 }
 
+#[cfg_attr(
+    pere_embed_test_corpus,
+    ignore = "source scans require the build checkout"
+)]
 #[test]
 fn environment_reads_stay_at_startup_across_all_sources() {
     use crate::test_fixtures::{is_test_only_source, sources};
