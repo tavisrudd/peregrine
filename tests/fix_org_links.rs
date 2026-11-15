@@ -257,6 +257,30 @@ fn selection_uses_tracked_files_and_subdirectory_invocation() {
     assert!(text(&literal).contains("Literal file body."));
 }
 
+/// Org archives are Org source too: the repair covers every tracked file the
+/// catalog's Org source globs match, and nothing else.
+#[test]
+fn tracked_org_archives_are_repaired_and_other_files_are_not() {
+    let repo = Repo::new();
+    repo.write("target.org", "* Target\n");
+    let pin = repo.commit("target");
+    let original = format!("[[file-rev:{pin}:target.org][target]]\n");
+    repo.write("done.org_archive", &original);
+    repo.write("notes.txt", &original);
+    repo.commit("links");
+    let (applied, _) = repo.repair_workflow(&[], &[], 0, true, || {});
+    let output = text(&applied);
+    assert!(output.contains("1 repaired"), "{output}");
+    assert_ne!(
+        fs::read_to_string(repo.0.join("done.org_archive")).unwrap(),
+        original
+    );
+    assert_eq!(
+        fs::read_to_string(repo.0.join("notes.txt")).unwrap(),
+        original
+    );
+}
+
 #[test]
 fn planning_errors_do_not_apply_earlier_repairs() {
     let repo = Repo::new();

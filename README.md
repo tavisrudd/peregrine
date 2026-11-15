@@ -99,8 +99,9 @@ pere src/main.rs --tree
 ```
 
 `pere fix-org-links [--dry-run] [PATH...]` maintains revision-pinned `file-rev:`
-links. With no paths it inspects every tracked `.org` file in the current Git
-repository, including when invoked from a subdirectory. A directory selects
+links. With no paths it inspects every tracked Org file (`.org` and
+`.org_archive`) in the current Git repository, including when invoked from a
+subdirectory. A directory selects
 tracked Org files beneath it; an explicit file must be tracked. Use
 `./fix-org-links` or `-- fix-org-links` to view a literal file with that name.
 

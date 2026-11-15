@@ -226,7 +226,8 @@ fallback stub, while that inherited writer remains alive.
 :ID: org:01a12d98-3902-7296-a333-598841275c42
 :ADDED: [2026-10-11 Sun 17:51]
 :END:
-=pere fix-org-links [--dry-run] [PATH...]= inspects tracked Org files in the
+=pere fix-org-links [--dry-run] [PATH...]= inspects tracked Org files (those the
+catalog's Org source globs match: =*.org= and =*.org_archive=) in the
 invocation's Git repository. Explicit directories restrict that tracked set;
 untracked files and outside-repository paths are usage errors. Fixtures and
 copied corpus files are reported once and excluded. The shared target parser
