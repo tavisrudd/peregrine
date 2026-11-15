@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1240
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1237 design, Tavis's answers 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,31 @@
 :ADDED: [2026-11-15 Sun 12:32]
 :DEPENDS_ON: C1239
 :END:
+:CLOCK:
+CLOCK: [2026-11-15 Sun 15:07]--[2026-11-15 Sun 15:13] => 0:06
+CLOCK: [2026-11-15 Sun 15:27]--[2026-11-15 Sun 15:33] => 0:06
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1239 [2026-11-15 Sun 12:33]
   Agent: opus-5.5-medium
   Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 - Card state TODO → STARTED [2026-11-15 Sun 14:31]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+- Clock-in [2026-11-15 Sun 15:07]
+  Agent: gpt-6.1-terra-medium
+  Session-ID: 01a1e0b8-5ad5-7973-8b31-5df54cd274d9
+- Clock-out [2026-11-15 Sun 15:13]
+  Agent: gpt-6.1-terra-medium
+  Session-ID: 01a1e0b8-5ad5-7973-8b31-5df54cd274d9
+- Clock-in [2026-11-15 Sun 15:27]
+  Agent: gpt-6.1-terra-medium
+  Session-ID: 01a1e0b8-5ad5-7973-8b31-5df54cd274d9
+- Clock-out [2026-11-15 Sun 15:33]
+  Agent: gpt-6.1-terra-medium
+  Session-ID: 01a1e0b8-5ad5-7973-8b31-5df54cd274d9
+- Card state STARTED → DONE [2026-11-15 Sun 15:36]
+  Note: Landed 6b568b511..6bad282bf after review, one fix round and a C1233 rebase
   Agent: opus-5.5-medium
   Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 :END:
@@ -56,10 +76,167 @@ shows no static mode-list reader outside the packages; the rewritten guard
 fails on a planted violation; workspace tests and the fast benchmark guard
 pass.
 
-* TODO Every mode-list reader goes through the catalog
+* DONE Every mode-list reader goes through the catalog
 :PROPERTIES:
 :ID: org:01a1e0b2-8803-759b-9ae8-fedd882d3871
 :ADDED: [2026-11-15 Sun 12:32]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-15 Sun 15:07] \\
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37/agent:a5d4dff184d594f53
+:END:
 
 Catalog readers: work the target to its gate.
+
+** Delivered
+:PROPERTIES:
+:ID: org:01a1e138-cddd-7491-95ad-3cade2f48da8
+:ADDED: [2026-11-15 Sun 14:59]
+:END:
+- Roles: the catalog resolves the fallback, launcher, directory icon and a
+  new inspection role from the packages when it is built (the last claiming
+  package wins); a package list that leaves a role unclaimed is refused, at
+  compile time for a constant catalog. No =unwrap_or(&FUNDAMENTAL_MODE)= or
+  =&DIRECTORY_MODE= default remains. The free =launcher_mode=,
+  =placeholder_mode=, =commands=, =global_bindings=, =inspection_document=,
+  =git_show_virtual_path=, =ORG_FILE_GLOB=, =DIRECTORY_LISTING= and the flat
+  =MODES= list are gone.
+- Readers: the keymap binds mode maps and package global keys from the
+  registry's catalog; the registry and =M-x= read =Catalog::mode_commands=;
+  the extension manifest resolves a parent with =Catalog::mode_named=;
+  =*help*= lists the commands of the packages' global keys where =x d= stood
+  (an area field names the command they follow), so the help text is
+  unchanged. Launcher callers ask the navigation's or request's catalog;
+  the zoxide menu takes the launcher mode as an argument; placeholders use
+  the fallback role; prepared inspections use the inspection role.
+- The commit path is =Pattern::commit_path=, the inverse of the loader's
+  =Pattern::Commit=, so the Markdown projection names no mode.
+- =pere fix-org-links= repairs the tracked files the catalog's Org source
+  globs match: =*.org= and now also =*.org_archive=.
+- =PACKAGES= stays in =src/mode/packages.rs=; only =Catalog::default= reads
+  it. Moving it to the entry point is not cheap: the session registry
+  (=Registry::default=, built by =Keymap::document_defaults=), the extension
+  manifest's serde parent lookup and a few worker paths build the
+  application's catalog where they stand, so the list would first need a
+  catalog threaded down from =peregrine::run=.
+- Guard: =only_packages_and_the_catalog_name_modes_or_file_types= exempts
+  only =src/mode.rs=, =src/mode/detection.rs=, =src/mode/package.rs= and
+  =src/mode/packages.rs=. Besides the existing mode-name and file-type
+  checks it rejects a package, the package list, a role, =Catalog::new=,
+  and any =mode::= constant (qualified or imported) other than the virtual
+  buffer paths and names and =HIDDEN_EXTENSIONS=.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a1e138-cddc-75e5-8298-82d2c80195ea
+:ADDED: [2026-11-15 Sun 14:59]
+:END:
+- Static readers outside the packages and the catalog, production code:
+  no match.
+  #+begin_src sh
+  rg -n --glob '!src/mode.rs' --glob '!src/mode/**' --glob '!**/tests.rs' \
+    --glob '!**/tests/**' --glob '!**/*_tests.rs' \
+    'mode::(MODES|PACKAGES|commands|global_bindings|launcher_mode|placeholder_mode|ORG_FILE_GLOB|DIRECTORY_LISTING|inspection_document|git_show_virtual_path)\b|ModePackage|OPEN_DIRECTORY' \
+    src crates
+  #+end_src
+- Planted violation: a line
+  =crate::mode::Catalog::new(crate::mode::PACKAGES).launcher()= in
+  =src/fix_org_links.rs= fails the guard ("reads a mode list or package");
+  =the_loader_guard_catches_each_kind_of_violation= now also lists the
+  static-list, package, role and alias forms, single-line and multi-line
+  imports, and lines that must pass.
+- Loader golden table and the C1236 bindings table unchanged (no bless);
+  roles test covers a later package's launcher claim and the refused
+  unclaimed fallback. Clippy clean on all targets.
+- =--features ext= clippy: my files compile; two pre-existing collapsible-if
+  findings in =src/tui/buffer.rs= and =src/tui/message_log.rs=, files this
+  change does not touch, fail it.
+- Fast benchmark guard, =3407db87b= against =a29a44588= on core 20: pass,
+  all six motion cases equivalent (largest median ratio deviation 0.02%).
+- Full workspace tests pass on the tip =a29a44588= (on current main).
+
+** Review 2026-11-15
+:PROPERTIES:
+:ID: org:01a1e145-d3ec-7788-b086-036d3f4f13b6
+:ADDED: [2026-11-15 Sun 15:13]
+:END:
+
+Verdict: =a29a44588= fix first (three defects).
+
+1. Medium — [[file-rev:6b568b511:src/mode.rs::2716][Catalog::default]]
+   calls the const constructor at runtime; its only constant instantiation
+   is test-only. Removing the inspection claim therefore allows a normal
+   binary build and panics on startup instead of refusing the package list
+   at compile time. Validate the production package roles in a constant
+   and add a compile-fail check for an unclaimed role.
+2. Medium — [[file-rev:6b568b511:src/mode/tests.rs::839][package guard]]
+   accepts =catalog.mode_named("core/org-mode")= outside the loader. That
+   names a specific mode while evading both the constant and comparison
+   checks. Detect qualified mode-name literals used for mode selection and
+   cover this spelling. A targeted check confirmed the current guard accepts
+   it. The allowed virtual paths and hidden-extension constant themselves
+   do not carry modes.
+3. Medium — [[file-rev:6b568b511:src/fix_org_links.rs::527][link repair]]
+   now selects tracked =*.org_archive= files, but no repair test covers that
+   behavior and [[file-rev:6b568b511:README.md::101][README]] still says only
+   =.org= files. Add an archive repair case and update the user-facing text.
+
+The guard failed on a planted direct =ORG_MODE= reference. Both table files
+are unchanged. Default catalogs use the same package list; no new per-frame
+catalog construction was found. Temporary review changes were restored.
+
+** Fix round 1
+:PROPERTIES:
+:ID: org:01a1e150-2b8d-7376-86d1-7378d0f3415e
+:ADDED: [2026-11-15 Sun 15:24]
+:END:
+- Role claims are checked when the crate is built: =Catalog::default= returns
+  the constant =Catalog::BUILTIN=, and a =const= assertion beside =PACKAGES=
+  runs =Role::unclaimed= over the application's list. Dropping the viewer's
+  inspection claim now fails =cargo check= ("a role no application package
+  claims"). A test evaluates the same validator at compile time over two
+  planted lists (no fallback; no inspection) and over =PACKAGES=.
+- The package guard rejects a mode named by its qualified name: a
+  ="<namespace>/<name>-mode"= literal, a =core("…-mode")= name built in
+  place, or any literal passed to =mode_named=. Two candidate producer
+  identities (="core/directory-mode"= in =src/directory/query.rs=,
+  ="core/picker-mode"= in =src/tui/selection.rs=) are allowed by file and
+  spelling with a reason each; tests are skipped as a whole and the
+  extension manifest passes a parsed name. A planted
+  =["core/org-mode"]= in =src/fix_org_links.rs= fails the guard.
+- =tracked_org_archives_are_repaired_and_other_files_are_not=
+  (=tests/fix_org_links.rs=) repairs a link in a tracked =.org_archive= and
+  leaves the same link in a =.txt= file alone; README and the file-info
+  context doc name both extensions.
+- The branch was rebased on main =94315fae7= (C1244 landed), so the first
+  commit is now =e368aba94=; the fixes are =f0e4f2397=, =d0ae95ea8= and
+  =f71dfc997=.
+- Clippy clean and full workspace tests pass on the tip =f71dfc997=.
+
+** Re-review 2026-11-15
+:PROPERTIES:
+:ID: org:01a1e158-2e05-73e1-86a4-219ce952b234
+:ADDED: [2026-11-15 Sun 15:33]
+:END:
+
+Verdicts: =f0e4f2397=, =d0ae95ea8= and =f71dfc997= address the
+three findings; fix the integration with main before landing.
+
+1. Medium — [[file-rev:6bad282bf:src/mode/tests.rs::763][package guard]]
+   conflicts with C1233's runtime source reader in current main. Resolve
+   the guard using =sources()= and preserve its retained-build ignore
+   annotation. C1233's =source_guard_reports_retained_skip= also invokes
+   the old guard name and must use the new name, or its test runs zero
+   cases and fails.
+
+Removing the inspection claim made a production =cargo check --lib= fail
+at the constant role assertion; the claim was restored. The two allowed
+literals are candidate producer identities, not mode selections. The
+archive repair test and both documentation updates cover the changed
+behavior. A read-only merge check found the guard conflict.
+- Rebased on main =dbcfd3f59= (C1233): the package guard reads the checkout
+  through =test_fixtures::sources()= and keeps C1233's retained-build ignore;
+  =source_guard_reports_retained_skip= now runs the renamed guard. New
+  hashes: =6b568b511=, =4b9d684bf=, =821509030=, =6bad282bf=. Clippy clean
+  and full workspace tests pass on =6bad282bf=.
