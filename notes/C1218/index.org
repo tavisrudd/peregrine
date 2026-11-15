@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1218
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Rust 1.100 follow-up review 2026-11-13 (user approved)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 8d6e1f0f-6101-4cbe-9e80-83155f6176c3
 :ID: org:01a1d89e-1a26-757c-b023-9af70e6dcff7
 :ADDED: [2026-11-13 Fri 22:53]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-14 Sat 22:29]
+  Agent: opus-5.5-medium
+  Session-ID: a7cf888b-3f50-4978-8b50-4cf325703049
 :END:
 #+title: C1218 — Checked substring offsets with substr_range
 #+date: 2026-11-13
