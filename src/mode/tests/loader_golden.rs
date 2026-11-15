@@ -13,8 +13,8 @@ use super::*;
 const RECORDED: &str = include_str!("loader_golden.txt");
 
 /// The backup and version suffixes the loader strips before retrying.
-/// One of each kind is enough here: the stripping itself has its own tests.
-const BACKUP_SUFFIXES: &[&str] = &["~", ".orig", ".1.2"];
+const BACKUP_SUFFIXES: &[&str] = &["~", ".~2~", ".orig", ".in", ".bak", ".1.2"];
+const NESTED_SUFFIXES: &[&str] = &["~.orig", ".in~", ".~2~.bak", ".1.2.orig~"];
 
 /// Interpreter names a shebang may name, with versioned forms.
 const INTERPRETERS: &[&str] = &[
@@ -181,15 +181,34 @@ fn table() -> String {
             name(builtin_mode_for(Path::new(path)))
         ));
     };
-    // Each rule's own samples, and the first with a backup or version
-    // suffix.
-    for (pattern, _) in &rules {
+    // Keep the original single-suffix coverage for every rule, and exercise
+    // each suffix and representative nested chains for one sample per mode.
+    let mut covered_modes = Vec::new();
+    for (pattern, mode) in &rules {
         for (index, sample) in samples(*pattern).into_iter().enumerate() {
             path_row(&sample);
-            for suffix in BACKUP_SUFFIXES.iter().filter(|_| index == 0) {
-                path_row(&format!("{sample}{suffix}"));
+            if index == 0 {
+                for suffix in ["~", ".orig", ".1.2"] {
+                    path_row(&format!("{sample}{suffix}"));
+                }
+                if !covered_modes.contains(mode) && builtin_mode_for(Path::new(&sample)) == *mode {
+                    covered_modes.push(*mode);
+                    for suffix in BACKUP_SUFFIXES.iter().chain(NESTED_SUFFIXES) {
+                        path_row(&format!("{sample}{suffix}"));
+                    }
+                }
             }
         }
+    }
+    for path in [
+        "Makefile.in.~2~",
+        "page.1.in~",
+        "Dockerfile.in~",
+        "x.conf.in~",
+        "CMakeLists.txt.in.orig",
+        "foo.c.orig~",
+    ] {
+        path_row(path);
     }
     // One extension and one file name per mode, in a name a trailing
     // wildcard of another rule also matches: these rows show which tier
