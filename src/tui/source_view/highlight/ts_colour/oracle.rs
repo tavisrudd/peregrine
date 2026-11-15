@@ -245,10 +245,10 @@ func broken(
     );
     let mut sources = vec![("fixture".to_owned(), RUST_FIXTURE.as_bytes().to_vec())];
     for file in ["src/tui/faces.rs", "src/xref/locals.rs"] {
-        let (_, text) = crate::test_fixtures::SOURCES
+        let (_, text) = crate::test_fixtures::sources()
             .iter()
             .find(|(path, _)| *path == file)
-            .expect("source is embedded");
+            .expect("source is in the checkout");
         sources.push((file.to_owned(), text.as_bytes().to_vec()));
     }
     let code = |name: &str, count: usize| -> String {

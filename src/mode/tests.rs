@@ -746,7 +746,7 @@ fn every_mode_is_registered_once_with_a_unique_name() {
 /// language rather than the buffer's mode.
 #[test]
 fn only_the_loader_names_file_types_or_modes() {
-    let sources = crate::test_fixtures::SOURCES;
+    let sources = crate::test_fixtures::sources();
     assert!(sources.len() > 10, "found {}", sources.len());
     assert!(
         sources

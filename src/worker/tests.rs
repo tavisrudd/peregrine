@@ -982,50 +982,21 @@ fn bounded_process_preserves_deadline_and_cancellation() {
 /// `.name(` between every `thread::Builder::new()` and its `.spawn(`.
 #[test]
 fn production_threads_are_all_named() {
-    fn sources(directory: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
-        for entry in std::fs::read_dir(directory).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                sources(&path, found);
-            } else if path.extension().is_some_and(|extension| extension == "rs") {
-                found.push(path);
-            }
-        }
-    }
-    let mut files = Vec::new();
-    // `cargo test` sets the variable at run time too, and then the
-    // sources must be there. A test executable run on its own, such as a
-    // retained control, has only the build-time path; when that checkout
-    // is gone there is no source to check.
-    let workspace = match std::env::var_os("CARGO_MANIFEST_DIR") {
-        Some(directory) => std::path::PathBuf::from(directory),
-        None => {
-            let built = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-            if !built.join("src").is_dir() {
-                return;
-            }
-            built
-        }
-    };
-    sources(&workspace.join("src"), &mut files);
-    for entry in std::fs::read_dir(workspace.join("crates")).unwrap() {
-        sources(&entry.unwrap().path().join("src"), &mut files);
+    // Retained executables may run after their checkout has gone away.
+    if !std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("src")
+        .is_dir()
+    {
+        return;
     }
     let mut names = Vec::new();
-    for file in files {
-        // All source guards share the explicit test-only module registry.
-        if file.strip_prefix(&workspace).is_ok_and(|relative| {
-            relative
-                .to_str()
-                .is_some_and(crate::test_fixtures::is_test_only_source)
-        }) {
+    for &(file, text) in crate::test_fixtures::sources() {
+        if crate::test_fixtures::is_test_only_source(file) {
             continue;
         }
-        let text = std::fs::read_to_string(&file).unwrap();
         let production = text
             .find("#[cfg(test)]\nmod tests")
-            .map_or(text.as_str(), |end| &text[..end]);
-        let file = file.display();
+            .map_or(text, |end| &text[..end]);
         for forbidden in ["thread::spawn(", "thread::scope(", ".scope(|"] {
             assert!(
                 !production.contains(forbidden),

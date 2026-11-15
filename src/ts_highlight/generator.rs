@@ -1344,10 +1344,10 @@ fn generate_highlight_matchers() {
 fn generated_matchers_are_fresh() {
     for generated in GENERATED {
         let file = format!("src/ts_highlight/{}.rs", generated.module);
-        let current = crate::test_fixtures::SOURCES
+        let current = crate::test_fixtures::sources()
             .iter()
             .find(|(path, _)| *path == file)
-            .unwrap_or_else(|| panic!("{file} is embedded"))
+            .unwrap_or_else(|| panic!("{file} is in the checkout"))
             .1;
         assert!(
             generated.code() == current,

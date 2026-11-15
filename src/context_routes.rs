@@ -6,7 +6,7 @@
 //! `performance.org` route an agent to the doc of the area it changes, so a
 //! source file that no doc claims is a file whose area has no doc to read.
 
-use crate::test_fixtures::{SOURCES, fixture, org_files, test_module_owner};
+use crate::test_fixtures::{fixture, org_files, sources, test_module_owner};
 
 /// The live `AGENTS.md`, whose routing table must name every context doc.
 const AGENTS_GUIDE: &[u8] = fixture!("AGENTS.md").1;
@@ -53,7 +53,7 @@ fn unrouted<'a>(paths: impl Iterator<Item = &'a str>, routes: &[&str]) -> Vec<&'
 /// Each source file as the path a route must cover: a test module's file is
 /// covered by the route of the production file that declares it.
 fn routed_sources() -> impl Iterator<Item = &'static str> {
-    SOURCES
+    sources()
         .iter()
         .map(|(path, _)| test_module_owner(path).unwrap_or(path))
 }
@@ -79,7 +79,7 @@ fn every_source_route_matches_a_source_file() {
     for route in all_routes() {
         if route.starts_with("src/") || route.starts_with("crates/") {
             assert!(
-                SOURCES.iter().any(|(path, _)| route_matches(route, path)),
+                sources().iter().any(|(path, _)| route_matches(route, path)),
                 "route {route} matches no source file"
             );
         }
@@ -116,12 +116,12 @@ fn the_route_check_reports_an_unrouted_path() {
 }
 
 #[test]
-fn workspace_crate_sources_are_embedded_and_routed() {
+fn workspace_crate_sources_are_read_and_routed() {
     for required in [
         "crates/pere-render/src/lib.rs",
         "crates/pere-text/src/lib.rs",
     ] {
-        assert!(SOURCES.iter().any(|(path, _)| *path == required));
+        assert!(sources().iter().any(|(path, _)| *path == required));
     }
     assert!(unrouted(routed_sources(), &all_routes()).is_empty());
 }

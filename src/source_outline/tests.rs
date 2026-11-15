@@ -584,7 +584,7 @@ fn whole_and_by_piece(
 fn a_source_parsed_in_pieces_has_the_same_outline_as_parsed_whole() {
     let rust = declaration_grammar(&RUST);
     let mut checked = 0;
-    for (path, text) in crate::test_fixtures::SOURCES {
+    for (path, text) in crate::test_fixtures::sources() {
         if !path.ends_with(".rs") {
             continue;
         }

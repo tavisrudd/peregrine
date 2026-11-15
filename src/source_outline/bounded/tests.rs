@@ -76,7 +76,7 @@ fn bounded_resolution_matches_the_whole_outline() {
         "src/worker.rs",
     ];
     let (mut bounded, mut total) = (0, 0);
-    for (path, text) in crate::test_fixtures::SOURCES {
+    for (path, text) in crate::test_fixtures::sources() {
         // A wanted module's tests moved to their own files count with it.
         let owner = crate::test_fixtures::test_module_owner(path).unwrap_or(path);
         if !wanted.contains(&owner) {

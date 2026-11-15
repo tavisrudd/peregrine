@@ -14,7 +14,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::test_fixtures::{SOURCES, is_test_only_source, production_part};
+use crate::test_fixtures::{is_test_only_source, production_part, sources};
 
 /// Today's edges as `(file, name)`, where the name is the path after
 /// `crate::tui::` (`self` for the module itself). Sorted; only ever shrinks.
@@ -231,12 +231,12 @@ mod tests {
 
     #[test]
     fn production_code_outside_the_tui_imports_only_allowed_tui_edges() {
-        assert!(SOURCES.len() > 10, "found {}", SOURCES.len());
+        assert!(sources().len() > 10, "found {}", sources().len());
         let mut sorted = ALLOWED.to_vec();
         sorted.sort_unstable();
         sorted.dedup();
         assert_eq!(sorted, ALLOWED, "ALLOWED must be sorted without duplicates");
-        let actual = actual_edges(SOURCES);
+        let actual = actual_edges(sources());
         let problems = compare(&actual, ALLOWED);
         assert!(problems.is_empty(), "\n{}", problems.join("\n"));
     }
@@ -345,9 +345,9 @@ mod tests {
     }
 
     #[test]
-    fn workspace_crate_sources_are_embedded_and_checked() {
+    fn workspace_crate_sources_are_read_and_checked() {
         assert!(
-            SOURCES
+            sources()
                 .iter()
                 .any(|(path, _)| *path == "crates/pere-render/src/lib.rs")
         );

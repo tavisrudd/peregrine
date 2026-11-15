@@ -4,8 +4,8 @@
 //! directory failed when the executable ran away from the checkout it was
 //! built in, as a retained control test executable does. `fixture!` embeds a
 //! repository file at compile time, and `FixtureDir` writes embedded files to
-//! a fresh temporary directory that is removed when it is dropped. The ordinary
-//! Org corpus is deliberately live; retention explicitly embeds its snapshot.
+//! a fresh temporary directory that is removed when it is dropped. Source scans
+//! and the ordinary Org corpus read the checkout; retention embeds the Org snapshot.
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -72,10 +72,44 @@ pub(crate) fn protected_syntax_projection() -> crate::document::Projection<'stat
     projection
 }
 
-/// Every Rust source file under `src/` and `crates/*/src/`, as `(repository-relative path,
-/// contents)`, embedded by `build.rs` for tests that scan the production
-/// source.
-pub(crate) const SOURCES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/sources.rs"));
+/// Rust sources from the checkout, shared by all source-scanning tests.
+pub(crate) fn sources() -> &'static [(&'static str, &'static str)] {
+    static FILES: OnceLock<Vec<(String, String)>> = OnceLock::new();
+    static SOURCES: OnceLock<Vec<(&str, &str)>> = OnceLock::new();
+    let files = FILES.get_or_init(|| {
+        fn visit(root: &Path, dir: &Path, files: &mut Vec<(String, String)>) {
+            for entry in std::fs::read_dir(dir).expect("read source directory") {
+                let path = entry.expect("source entry").path();
+                if path.is_dir() {
+                    visit(root, &path, files);
+                } else if path.extension().is_some_and(|ext| ext == "rs") {
+                    let relative = path.strip_prefix(root).expect("source under checkout");
+                    files.push((
+                        relative.to_str().expect("UTF-8 source path").to_owned(),
+                        std::fs::read_to_string(&path).expect("read source file"),
+                    ));
+                }
+            }
+        }
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut files = Vec::new();
+        visit(root, &root.join("src"), &mut files);
+        for entry in std::fs::read_dir(root.join("crates")).expect("read workspace crates") {
+            let dir = entry.expect("workspace crate entry").path().join("src");
+            if dir.is_dir() {
+                visit(root, &dir, &mut files);
+            }
+        }
+        files.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        files
+    });
+    SOURCES.get_or_init(|| {
+        files
+            .iter()
+            .map(|(path, text)| (path.as_str(), text.as_str()))
+            .collect()
+    })
+}
 
 /// Source files that are entirely test-only, so the source scans (the mode
 /// loader's and the import-direction guard) skip them.
@@ -125,7 +159,7 @@ pub(crate) fn is_tui_test_suite(path: &str, sources: &[(&str, &str)]) -> bool {
 /// (see `test_module_owner`).
 pub(crate) fn is_test_only_source(path: &str) -> bool {
     TEST_ONLY_SOURCES.contains(&path)
-        || is_tui_test_suite(path, SOURCES)
+        || is_tui_test_suite(path, sources())
         || test_module_owner(path).is_some()
 }
 
@@ -137,7 +171,7 @@ pub(crate) fn is_test_only_source(path: &str) -> bool {
 pub(crate) fn test_module_owner(path: &str) -> Option<&'static str> {
     static OWNERS: OnceLock<Vec<(&'static str, &'static str)>> = OnceLock::new();
     OWNERS
-        .get_or_init(|| test_module_owners(SOURCES))
+        .get_or_init(|| test_module_owners(sources()))
         .iter()
         .find(|(file, _)| *file == path)
         .map(|(_, owner)| *owner)
@@ -263,7 +297,7 @@ fn worktree_fixture_provenance() {
     let expected = std::env::var("PERE_FIXTURE_EXPECTED").expect("fixture arm");
     let peer = if expected == "a" { "b" } else { "a" };
     let source = |arm: &str| {
-        SOURCES.iter().any(|(path, text)| {
+        sources().iter().any(|(path, text)| {
             *path == format!("src/render/c323_{arm}.rs")
                 && text.contains(&format!("source marker {arm}"))
         })

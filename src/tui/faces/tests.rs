@@ -369,7 +369,7 @@ fn only_the_face_table_names_colours() {
         r"|\[\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\]",
     ))
     .unwrap();
-    let sources = crate::test_fixtures::SOURCES;
+    let sources = crate::test_fixtures::sources();
     assert!(sources.len() > 10, "found {}", sources.len());
     let skipped = [
         // The table itself.

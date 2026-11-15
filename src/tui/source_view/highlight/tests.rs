@@ -1560,10 +1560,10 @@ fn the_shared_parse_outline_equals_the_outline_parse() {
         "src/source_outline.rs",
         "src/mode.rs",
     ] {
-        let (_, text) = crate::test_fixtures::SOURCES
+        let (_, text) = crate::test_fixtures::sources()
             .iter()
             .find(|(path, _)| *path == file)
-            .expect("source is embedded");
+            .expect("source is in the checkout");
         let (shared, parsed) = outlines(&crate::mode::RUST_MODE, text.as_bytes());
         assert!(!shared.is_empty());
         assert_eq!(shared, parsed, "{file}");

@@ -397,11 +397,11 @@ fn ui_channel_violations(path: &str, source: &str) -> Vec<String> {
 
 #[test]
 fn ui_results_cannot_bypass_publication_channels() {
-    use crate::test_fixtures::{SOURCES, is_test_only_source};
+    use crate::test_fixtures::{is_test_only_source, sources};
     let mut violations = Vec::new();
-    for &(path, source) in SOURCES {
+    for &(path, source) in sources() {
         if path == "src/tui/source_view/embedded_tests.rs" {
-            let parent = SOURCES
+            let parent = sources()
                 .iter()
                 .find(|(path, _)| *path == "src/tui/source_view.rs")
                 .unwrap()
@@ -784,7 +784,7 @@ fn runtime_environment_calls(path: &str, source: &str) -> Vec<String> {
 
 #[test]
 fn environment_reads_stay_at_startup_across_all_sources() {
-    use crate::test_fixtures::{SOURCES, is_test_only_source};
+    use crate::test_fixtures::{is_test_only_source, sources};
     const HARNESSES: &[(&str, &str, &str)] = &[
         (
             "src/directory/profile_harness.rs",
@@ -798,7 +798,11 @@ fn environment_reads_stay_at_startup_across_all_sources() {
         ),
     ];
     for &(file, parent, declaration) in HARNESSES {
-        let source = SOURCES.iter().find(|(path, _)| *path == parent).unwrap().1;
+        let source = sources()
+            .iter()
+            .find(|(path, _)| *path == parent)
+            .unwrap()
+            .1;
         let code: String = source.chars().filter(|ch| !ch.is_whitespace()).collect();
         assert!(
             code.contains(declaration),
@@ -806,7 +810,7 @@ fn environment_reads_stay_at_startup_across_all_sources() {
         );
     }
     let mut violations = Vec::new();
-    for &(path, source) in SOURCES {
+    for &(path, source) in sources() {
         if !path.starts_with("src/")
             || is_test_only_source(path)
             || HARNESSES.iter().any(|(file, _, _)| *file == path)

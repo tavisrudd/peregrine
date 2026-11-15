@@ -79,10 +79,6 @@ def run() -> None:
             check_test("test_fixtures::worktree_fixture_provenance", "--ignored")
             out = Path(next(m["out_dir"] for m in messages if m.get("reason") == "build-script-executed"
                             and "#peregrine@" in m.get("package_id", "")))
-            sources = (out / "sources.rs").read_text()
-            assert f'src/render/c323_{arm}.rs' in sources
-            assert f'src/render/c323_{peer}.rs' not in sources
-            assert str(tree / "src/render/c323_") in sources
             corpus = (out / "org_corpus.rs").read_text()
             if embedded:
                 assert f'c323_{arm}.org' in corpus and f'c323_{peer}.org' not in corpus
