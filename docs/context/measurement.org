@@ -325,8 +325,8 @@ outside the warm compositing claim.
   their own controls.
 - =Cargo.toml=: dev and test builds keep line-table debug information for
   source backtraces. Non-workspace dependencies use optimization level 2;
-  workspace code remains unoptimized. =.cargo/config.toml= turns incremental
-  compilation off for dev and test builds and repeats their line-table debug
+  workspace code remains unoptimized. =.cargo/config.toml= enables incremental
+  compilation for dev and test builds and repeats their line-table debug
   setting; the bench-fast tier keeps its own incremental profile. Release and
   profiling settings are independent. Changing profiles pays a one-time cache warm-up.
   The already locked =num-traits= dependency enables =std= in the normal

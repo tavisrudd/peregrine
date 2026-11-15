@@ -155,7 +155,9 @@ Zoom is per window, including when two windows display the same buffer.
   the full-tier comparison shows about 1% loss or less; deploys and retained
   benchmark baselines share one profile; the application becomes a library
   with a thin =pere= binary that receives the build identity at startup; mode
-  keymaps bind qualified command names instead of the =Command= enum.
+  keymaps bind qualified command names instead of the =Command= enum. The
+  profile setting and rebuild measurements are recorded on
+  [[file:../notes/C1234/index.org][C1234]].
 - <<decision-rust-floor>> User direction, 2026-11-15: the workspace stays at
   Rust 1.98 and keeps the 1.98 library APIs, although the WASIX Rust fork that
   builds the browser demo ships only 1.97 and shows no work toward a newer

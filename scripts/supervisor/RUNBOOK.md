@@ -473,7 +473,7 @@ commit card notes only when no worker's fast-forward is pending.
   launch `CARGO_TARGET_DIR=~/.cache/peregrine/target/codex-<n> codex --yolo ...`.
   A shared directory would let one worker's build replace the binary another
   worker is checking. `.cargo/config.toml` makes dev and test builds
-  non-incremental with line-table debug info.
+  incremental with line-table debug info.
 - Text-presentation width (2026-10-29, C843): what the terminal draws wins; an
   emoji-presentation base plus U+FE0E is two cells, as tmux draws it.
 - Fast-guard noise floor (2026-10-29): C975 and C683 each showed a "regress"
