@@ -102,7 +102,8 @@ fn named_up_heading_widens_a_partial_zoom_only_at_its_root() {
     let document = OutlineDocument::from_source(&ORG_MODE, raw, path);
     let target = InitialTarget::Jump(JumpTarget::Heading("Child".to_owned()));
     let section = zoom_source_section(&document, &target).unwrap();
-    let start = section.as_ptr() as usize - document.as_ptr() as usize;
+    let start =
+        pere_text::checked_substr_range(&document, section, "section borrows from document").start;
     let mut app = App::from_document(
         &document.section(start..start + section.len()),
         path,

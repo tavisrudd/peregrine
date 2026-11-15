@@ -456,12 +456,9 @@ impl SharedText {
         match text {
             std::borrow::Cow::Owned(text) => text.into(),
             std::borrow::Cow::Borrowed(text) => {
-                let start = (text.as_ptr() as usize).checked_sub(resource.bytes.as_ptr() as usize);
-                match start.filter(|start| {
-                    *start <= resource.bytes.len() && text.len() <= resource.bytes.len() - *start
-                }) {
-                    Some(start) => Self {
-                        range: start..start + text.len(),
+                match resource.bytes.subslice_range(text.as_bytes()) {
+                    Some(range) => Self {
+                        range: range.into(),
                         backing: TextBacking::Resource(resource),
                     },
                     None => text.into(),

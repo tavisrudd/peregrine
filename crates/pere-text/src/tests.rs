@@ -134,3 +134,17 @@ fn tab_stops_advance_to_the_next_multiple_of_four() {
         [4, 3, 2, 1, 4, 3, 2, 1, 4]
     );
 }
+
+#[test]
+fn checked_substr_range_checks_containment_and_reports_the_borrow() {
+    let text = String::from("aéz");
+    assert_eq!(checked_substr_range(&text, &text[1..3], "borrow"), 1..3);
+    assert_eq!(checked_substr_range(&text, &text[4..], "borrow"), 4..4);
+    let other = String::from("é");
+    let panic = std::panic::catch_unwind(|| checked_substr_range(&text, &other, "expected borrow"))
+        .unwrap_err();
+    assert_eq!(
+        panic.downcast_ref::<String>().map(String::as_str),
+        Some("expected borrow")
+    );
+}

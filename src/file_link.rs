@@ -253,7 +253,12 @@ impl LinkTarget {
             );
         }
         let (_, original, _) = parsed_file_target(&self.text).expect("authored file syntax");
-        let start = original.as_ptr() as usize - self.text.as_ptr() as usize;
+        let start = pere_text::checked_substr_range(
+            &self.text,
+            original,
+            "original borrows from link text",
+        )
+        .start;
         Ok(format!(
             "{}{}{}",
             &self.text[..start],

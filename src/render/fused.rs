@@ -1731,7 +1731,9 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                     block_close(source, next, name)
                 };
                 if let Err(until) = closed {
-                    let name_at = name.as_ptr() as usize - source.as_ptr() as usize;
+                    let name_at =
+                        pere_text::checked_substr_range(source, name, "name borrows from source")
+                            .start;
                     self.block_miss = (until, name_at, name.len());
                 }
                 if let Ok((end_line, after)) = closed {
@@ -3819,7 +3821,13 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 source,
                 indent,
                 shown,
-                begin + shown.as_ptr() as usize - begin_line.as_ptr() as usize,
+                begin
+                    + pere_text::checked_substr_range(
+                        begin_line,
+                        shown,
+                        "shown borrows from begin line",
+                    )
+                    .start,
                 line_no,
                 Fold::Block.mark(),
             );
@@ -4531,7 +4539,9 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                     }
                     let proof_start = self.provenance.len();
                     let glyph_start = self.text.len();
-                    let source = offset + glyph.as_ptr() as usize - line.as_ptr() as usize;
+                    let source = offset
+                        + pere_text::checked_substr_range(line, glyph, "glyph borrows from line")
+                            .start;
                     if spaces > 0 {
                         super::provenance::replacement_if::<MAPPED>(
                             &mut self.text,

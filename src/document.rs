@@ -841,7 +841,12 @@ impl OutlineDocument {
     }
 
     pub(crate) fn canonical_range(&self) -> Range<usize> {
-        let base = self.text.as_ptr() as usize - self.prepared.text.as_ptr() as usize;
+        let base = pere_text::checked_substr_range(
+            &self.prepared.text,
+            &self.text,
+            "text borrows from prepared text",
+        )
+        .start;
         base..base + self.text.len()
     }
 

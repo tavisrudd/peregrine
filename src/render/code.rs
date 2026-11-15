@@ -169,7 +169,8 @@ fn block_link_labels<'a, const MAPPED: bool>(
             raw_label
         };
         let label_start = display.len();
-        let label_source = label.as_ptr() as usize - source.as_ptr() as usize;
+        let label_source =
+            pere_text::checked_substr_range(source, label, "label borrows from source").start;
         super::provenance::hidden_if::<MAPPED>(runs, display.len(), start..label_source);
         super::provenance::copy_if::<MAPPED>(&mut display, runs, label, label_source);
         super::provenance::hidden_if::<MAPPED>(
@@ -221,8 +222,15 @@ pub(super) fn block_label_mapped<const MAPPED: bool>(
                         field.get(at - start..).and_then(|rest| rest.chars().next())
                     && (ch == original || ch.eq_ignore_ascii_case(&original))
                 {
-                    let source =
-                        base + (field.as_ptr() as usize - opener.as_ptr() as usize) + at - start;
+                    let source = base
+                        + (pere_text::checked_substr_range(
+                            opener,
+                            field,
+                            "field borrows from opener",
+                        )
+                        .start)
+                        + at
+                        - start;
                     let mut buffer = [0; 4];
                     let glyph = ch.encode_utf8(&mut buffer);
                     if ch == original {

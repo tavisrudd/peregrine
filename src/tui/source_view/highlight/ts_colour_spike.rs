@@ -824,7 +824,9 @@ fn c633_split_matches_tree_sitter() {
     let compiled = Query::new(&language, &query).expect("query compiles");
     assert_eq!(patterns.len(), compiled.pattern_count());
     for (index, pattern) in patterns.iter().enumerate() {
-        let start = pattern.text.as_ptr() as usize - query.as_ptr() as usize;
+        let start =
+            pere_text::checked_substr_range(&query, pattern.text, "pattern borrows from query")
+                .start;
         assert_eq!(start, compiled.start_byte_for_pattern(index), "{pattern:?}");
     }
     let single = patterns

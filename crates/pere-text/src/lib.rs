@@ -4,6 +4,13 @@
 use std::borrow::Cow;
 pub mod fs;
 
+/// Return the byte range of a substring, with a diagnostic for a broken borrow.
+#[inline]
+#[track_caller]
+pub fn checked_substr_range(whole: &str, sub: &str, diagnostic: &str) -> std::ops::Range<usize> {
+    whole.substr_range(sub).expect(diagnostic).into()
+}
+
 /// Display cells from a column to the next four-column tab stop.
 #[inline]
 pub fn tab_width(column: usize) -> usize {

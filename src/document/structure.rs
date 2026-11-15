@@ -563,11 +563,18 @@ impl SourceFacts {
                         continue;
                     };
                     if drawer_proven && (!value.is_empty() || kind == PropertyKind::BaseDirectory) {
-                        let key_start = key.as_ptr() as usize - source.as_ptr() as usize;
+                        let key_start =
+                            pere_text::checked_substr_range(source, key, "key borrows from source")
+                                .start;
                         if literals.overlaps(key_start - 1, key_start + key.len() + 1) {
                             continue;
                         }
-                        let value_start = value.as_ptr() as usize - source.as_ptr() as usize;
+                        let value_start = pere_text::checked_substr_range(
+                            source,
+                            value,
+                            "value borrows from source",
+                        )
+                        .start;
                         let span = PropertySpan {
                             key: (key_start, key_start + key.len()),
                             value: (value_start, value_start + value.len()),

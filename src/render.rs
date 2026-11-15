@@ -8454,7 +8454,8 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                 } else {
                     line.trim_end()
                 };
-                let shown_start = offset + shown.as_ptr() as usize - line.as_ptr() as usize;
+                let shown_start = offset
+                    + pere_text::checked_substr_range(line, shown, "shown borrows from line").start;
                 plain_content = MAPPED.then_some((shown.len(), shown_start));
                 if MAPPED && shown.is_empty() {
                     provenance::blank_if::<MAPPED>(
@@ -8922,6 +8923,8 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                 } else {
                     ""
                 };
+                let keyword_range =
+                    pere_text::checked_substr_range(source, word, "word borrows from source");
                 for part in layout
                     .headings
                     .keyword_markers
@@ -8939,15 +8942,14 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                             &mut headline,
                             &mut line_provenance,
                             part,
-                            word.as_ptr() as usize - source.as_ptr() as usize,
+                            keyword_range.start,
                         );
                     } else if layout.headings.keyword_markers == KeywordMarkers::Replace {
                         provenance::replacement_if::<MAPPED>(
                             &mut headline,
                             &mut line_provenance,
                             part,
-                            (word.as_ptr() as usize - source.as_ptr() as usize)
-                                ..(word.as_ptr() as usize - source.as_ptr() as usize) + word.len(),
+                            keyword_range.clone(),
                         );
                     } else {
                         provenance::decoration_if::<MAPPED>(
@@ -9791,7 +9793,8 @@ fn title_label_with_links<'a>(
         }
     }
     let remainder = text.strip_prefix('x').map_or(text.as_str(), str::trim);
-    let removed = remainder.as_ptr() as usize - text.as_ptr() as usize;
+    let removed =
+        pere_text::checked_substr_range(&text, remainder, "remainder borrows from text").start;
     for link in &mut links {
         check()?;
         link.plain =

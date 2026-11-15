@@ -97,7 +97,8 @@ fn mark_preview_includes_the_text_above_a_mark_near_its_heading() {
         )),
     )
     .unwrap();
-    let section_start = section.as_ptr() as usize - source.as_ptr() as usize;
+    let section_start =
+        pere_text::checked_substr_range(&source, section, "section borrows from source").start;
     assert!(
         source
             .structure()

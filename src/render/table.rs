@@ -679,7 +679,9 @@ fn wrap_table_cell<const MAPPED: bool, R: TableRecipeSink>(
         // adjacent in `content`; only joined sequences pay for string width.
         if continues_glyph(previous_char, ch) && previous_end == at && !glyphs.is_empty() {
             let (previous, _, width) = glyphs.last_mut().unwrap();
-            let start = previous.as_ptr() as usize - content.as_ptr() as usize;
+            let start =
+                pere_text::checked_substr_range(content, previous, "previous borrows from content")
+                    .start;
             *previous = &content[start..end];
             *width = visible_width(previous);
         } else {
@@ -787,7 +789,12 @@ fn wrap_table_cell<const MAPPED: bool, R: TableRecipeSink>(
                     active = style;
                 }
                 if MAPPED {
-                    let source = ch.as_ptr() as usize - content.as_ptr() as usize;
+                    let source = pere_text::checked_substr_range(
+                        content,
+                        ch,
+                        "character borrows from content",
+                    )
+                    .start;
                     let copy = super::provenance::Run {
                         kind: super::provenance::Kind::Copied,
                         rendered: written + rendered.len()..written + rendered.len() + ch.len(),

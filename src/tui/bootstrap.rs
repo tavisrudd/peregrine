@@ -858,7 +858,8 @@ pub(super) fn initialize<'a>(
         } else {
             zoom_source_section(source, target)?
         };
-        let start = section.as_ptr() as usize - source.as_ptr() as usize;
+        let start =
+            pere_text::checked_substr_range(source, section, "section borrows from source").start;
         let mut app = App::from_document_with_runtime(
             &source.section(start..start + section.len()),
             path,

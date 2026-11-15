@@ -137,7 +137,9 @@ fn zoomed_and_large_jump_sections_keep_the_files_todo_keywords() {
             .unwrap()
             .is_none()
     );
-    let start = zoomed.as_ptr() as usize - document.as_ptr() as usize;
+    let start =
+        pere_text::checked_substr_range(&document, zoomed, "zoomed section borrows from document")
+            .start;
     let section = document.section(start..start + zoomed.len());
     assert!(!section.contains("#+TODO"));
     let mut app = App::from_document(&section, path, 80, 24);

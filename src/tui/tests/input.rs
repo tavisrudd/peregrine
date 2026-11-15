@@ -118,7 +118,8 @@ fn zoom_widening_keys_leave_an_open_search_alone() {
     let document = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, raw, path);
     let target = InitialTarget::Jump(JumpTarget::Heading("Sub A".to_owned()));
     let section = zoom_source_section(&document, &target).unwrap();
-    let start = section.as_ptr() as usize - document.as_ptr() as usize;
+    let start =
+        pere_text::checked_substr_range(&document, section, "section borrows from document").start;
     let mut app = App::from_document(
         &document.section(start..start + section.len()),
         path,
@@ -179,7 +180,9 @@ fn narrowing_toggle_widens_a_zoom_section() {
     };
     for command in [ViewCommand::NarrowToSubtreeToggle, ViewCommand::Widen] {
         let section = zoom_source_section(&document, &target).unwrap();
-        let start = section.as_ptr() as usize - document.as_ptr() as usize;
+        let start =
+            pere_text::checked_substr_range(&document, section, "section borrows from document")
+                .start;
         let mut app = App::from_document(
             &document.section(start..start + section.len()),
             path,

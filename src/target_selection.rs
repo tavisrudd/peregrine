@@ -118,7 +118,8 @@ pub(crate) fn select_prepared_section(
     target: &InitialTarget,
 ) -> io::Result<PreparedSelection> {
     let section = zoom_source_section(document, target)?;
-    let start = section.as_ptr() as usize - document.as_ptr() as usize;
+    let start =
+        pere_text::checked_substr_range(document, section, "section borrows from document").start;
     let base = document.canonical_range().start;
     Ok(PreparedSelection {
         revision: document.revision(),
@@ -432,7 +433,12 @@ pub(crate) fn internal_link_of(
     }
     if let Some(id) = target.strip_prefix('#') {
         let line = if let Some(section) = property_source_section(source, "CUSTOM_ID", id)? {
-            source[..section.as_ptr() as usize - source.as_ptr() as usize]
+            source[..pere_text::checked_substr_range(
+                source,
+                section,
+                "section borrows from source",
+            )
+            .start]
                 .bytes()
                 .filter(|byte| *byte == b'\n')
                 .count()

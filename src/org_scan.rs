@@ -342,7 +342,7 @@ fn heading_parts_with<const CHECKED: bool>(
         title: at + title.start..at + title.end,
         title_scope: at..at + raw.len(),
         tags: tags.map(|tags| {
-            let start = tags.as_ptr() as usize - line.as_ptr() as usize;
+            let start = pere_text::checked_substr_range(line, tags, "tags borrow from line").start;
             start..start + tags.len()
         }),
     })

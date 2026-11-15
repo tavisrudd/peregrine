@@ -27,7 +27,8 @@ fn stage_adoption_rebases_the_search_origin() {
     let document = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, raw, path);
     let target = InitialTarget::Jump(JumpTarget::Heading("B".to_owned()));
     let section = zoom_source_section(&document, &target).unwrap();
-    let start = section.as_ptr() as usize - document.as_ptr() as usize;
+    let start =
+        pere_text::checked_substr_range(&document, section, "section borrows from document").start;
     let mut partial = App::from_document(
         &document.section(start..start + section.len()),
         path,

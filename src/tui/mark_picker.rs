@@ -649,7 +649,8 @@ pub(super) fn preview_mark_with_runtime(
         &InitialTarget::Jump(JumpTarget::Line(saved.mark.source_line)),
     )
     .unwrap_or(source);
-    let section_start = section.as_ptr() as usize - source.as_ptr() as usize;
+    let section_start =
+        pere_text::checked_substr_range(source, section, "section borrows from source").start;
     let facts = source.facts();
     // The canonical heading list of the prepared text, in the same byte
     // space as `section_start`.
