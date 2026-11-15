@@ -57,6 +57,26 @@ fn a_pattern_two_native_packages_claim_is_rejected_and_a_remap_is_not() {
 }
 
 #[test]
+fn search_globs_and_stdin_names_follow_remaps() {
+    let catalog = Catalog::new(REMAPPED);
+    // A C++ search covers the C files the remap gives C++ mode.
+    assert!(
+        catalog.file_globs(&CPP_MODE).contains(&"*.c".to_owned()),
+        "{:?}",
+        catalog.file_globs(&CPP_MODE)
+    );
+    // Standard input typed as C++ takes the remapped C rule's extension.
+    let path = catalog.stdin_path(Path::new("dir"), &CPP_MODE);
+    assert_eq!(path, Path::new("dir").join(format!("{STDIN_NAME}.c")));
+    assert_eq!(catalog.mode_for(&path), &CPP_MODE);
+    let typed = catalog.mode_for_type("c").unwrap();
+    assert_eq!(
+        catalog.mode_for(&catalog.stdin_path(Path::new("dir"), typed)),
+        &CPP_MODE
+    );
+}
+
+#[test]
 fn native_packages_claim_each_pattern_once_in_its_tier() {
     assert_eq!(overlaps(PACKAGES), []);
     for package in PACKAGES {

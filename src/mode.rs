@@ -2836,7 +2836,11 @@ impl Catalog {
     /// virtual buffers or system files and get no glob.
     /// A file-name rule whose extension already has a glob adds none.
     fn discovery_globs(&self, accepts: impl Fn(&'static MajorMode) -> bool) -> Vec<String> {
-        let accepted = || self.all_rules().filter(|(_, mode)| accepts(mode));
+        // A rule counts for the mode it selects after remaps.
+        let accepted = || {
+            self.all_rules()
+                .filter(|(_, mode)| accepts(self.remapped(mode)))
+        };
         let mut extensions: Vec<&str> = Vec::new();
         for (pattern, _) in accepted() {
             if let Pattern::Extension(extension) = pattern
@@ -2897,15 +2901,15 @@ impl Catalog {
 
     /// The virtual path of the buffer standard input fills, in `directory`,
     /// which links and other relative paths resolve against. The file name
-    /// carries the extension of a file type rule for `mode`, registered rules
-    /// first, kept only when this catalog then selects `mode` for it, so the
+    /// carries the extension of a file type rule that selects `mode` after
+    /// remaps, registered rules first, kept only when this catalog then selects `mode` for it, so the
     /// buffer gets that mode like any file's. The name is never a real
     /// file's, so reading a real file of the same directory is never
     /// answered from standard input.
     pub(crate) fn stdin_path(&self, directory: &Path, mode: &'static MajorMode) -> PathBuf {
         self.all_rules()
             .filter_map(|(pattern, rule_mode)| match pattern {
-                Pattern::Extension(extension) if *rule_mode == mode => {
+                Pattern::Extension(extension) if self.remapped(rule_mode) == mode => {
                     Some(directory.join(format!("{STDIN_NAME}.{extension}")))
                 }
                 _ => None,
