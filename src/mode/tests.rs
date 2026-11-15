@@ -1,5 +1,6 @@
 use super::*;
 use crate::test_fixtures::is_tui_test_suite;
+mod loader_golden;
 
 #[test]
 fn configuration_names_share_format_detection_and_only_fallback_to_conf() {
