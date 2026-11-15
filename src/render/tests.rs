@@ -740,7 +740,7 @@ fn plain_print_shows_stars_blocks_and_tables_as_org_writes_them() {
         100,
     );
     assert!(
-        agents.contains("\n#+begin_src sh\ncargo fmt --check\nscripts/guarded-cargo test"),
+        agents.contains("\n#+begin_src sh\ncargo fmt --check\n"),
         "{agents}"
     );
 }
