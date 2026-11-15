@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1230
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1224 viewer build check, 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -17,6 +17,9 @@
   Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 - Card state WAITING → TODO [2026-11-15 Sun 10:27]
   Note: Tavis: stay at 1.98; browser demo frozen; remaining work is the early check
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+- Card state TODO → STARTED [2026-11-15 Sun 12:37]
   Agent: opus-5.5-medium
   Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 :END:
