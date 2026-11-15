@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1233
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1153 and C1231 answers, Tavis, 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,63 @@
 :ID: org:01a1e086-7344-751b-921d-3f82796f5ff2
 :ADDED: [2026-11-15 Sun 11:44]
 :END:
+:CLOCK:
+CLOCK: [2026-11-15 Sun 14:15]--[2026-11-15 Sun 14:16] => 0:01
+CLOCK: [2026-11-15 Sun 14:17]--[2026-11-15 Sun 14:41] => 0:24
+CLOCK: [2026-11-15 Sun 14:42]--[2026-11-15 Sun 14:45] => 0:03
+CLOCK: [2026-11-15 Sun 14:45]--[2026-11-15 Sun 14:53] => 0:08
+CLOCK: [2026-11-15 Sun 14:53]--[2026-11-15 Sun 15:08] => 0:15
+CLOCK: [2026-11-15 Sun 15:08]--[2026-11-15 Sun 15:24] => 0:16
+CLOCK: [2026-11-15 Sun 15:24]--[2026-11-15 Sun 15:25] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-15 Sun 14:12]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+- Clock-in [2026-11-15 Sun 14:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e110-5bf8-7bc2-a3e5-fdf3525e656b
+- Clock-out [2026-11-15 Sun 14:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e110-5bf8-7bc2-a3e5-fdf3525e656b
+- Clock-in [2026-11-15 Sun 14:17]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e110-5bf8-7bc2-a3e5-fdf3525e656b
+- Clock-out [2026-11-15 Sun 14:41]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e110-5bf8-7bc2-a3e5-fdf3525e656b
+- Clock-in [2026-11-15 Sun 14:42]
+  Agent: gpt-6.1-terra-medium
+  Session-ID: 01a1e0b8-5ad5-7973-8b31-5df54cd274d9
+- Clock-out [2026-11-15 Sun 14:45]
+  Agent: gpt-6.1-terra-medium
+  Session-ID: 01a1e0b8-5ad5-7973-8b31-5df54cd274d9
+- Clock-in [2026-11-15 Sun 14:45]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e110-5bf8-7bc2-a3e5-fdf3525e656b
+- Clock-out [2026-11-15 Sun 14:53]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e110-5bf8-7bc2-a3e5-fdf3525e656b
+- Clock-in [2026-11-15 Sun 14:53]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e110-5bf8-7bc2-a3e5-fdf3525e656b
+- Clock-out [2026-11-15 Sun 15:08]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e110-5bf8-7bc2-a3e5-fdf3525e656b
+- Clock-in [2026-11-15 Sun 15:08]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e110-5bf8-7bc2-a3e5-fdf3525e656b
+- Clock-out [2026-11-15 Sun 15:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e110-5bf8-7bc2-a3e5-fdf3525e656b
+- Clock-in [2026-11-15 Sun 15:24]
+  Agent: gpt-6.1-terra-medium
+  Session-ID: 01a1e0b8-5ad5-7973-8b31-5df54cd274d9
+- Clock-out [2026-11-15 Sun 15:25]
+  Agent: gpt-6.1-terra-medium
+  Session-ID: 01a1e0b8-5ad5-7973-8b31-5df54cd274d9
+- Card state STARTED → DONE [2026-11-15 Sun 15:25]
+  Note: Landed 235c696a9..220212036 after review and one fix round
   Agent: opus-5.5-medium
   Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 :END:
@@ -52,10 +107,162 @@ Allowed paths: =build.rs=, the guard tests that read source,
 binary (cargo's fresh/dirty output); every guard still fails on a planted
 violation; workspace tests and clippy pass.
 
-* TODO Build script reruns only on its real inputs
+* DONE Build script reruns only on its real inputs
 :PROPERTIES:
 :ID: org:01a1e086-7344-751b-921d-3f7face25cc8
 :ADDED: [2026-11-15 Sun 11:44]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-15 Sun 14:41] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e110-5bf8-7bc2-a3e5-fdf3525e656b
+:END:
 
 Narrow build script inputs: work the card's target; one commit per step.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1e111-f3f3-749f-a9a6-0e5dd93ccf2d
+:ADDED: [2026-11-15 Sun 14:16]
+:END:
+
+May the allowed paths include the context documents and supervisor script
+below? Their current instructions become stale when the source scans move to
+runtime, but the card does not allow editing them.
+
+- [[file-rev:c02da4e9dc6a:docs/context/measurement.org][Measurement context]] describes the embedded source list and its rebuild.
+- [[file-rev:c02da4e9dc6a:docs/context/navigation-and-pickers.org][Navigation context]] describes guards scanning embedded sources.
+- [[file-rev:c02da4e9dc6a:scripts/supervisor/merge-refinement.py][Refinement script]] emits the obsolete =touch build.rs= instruction.
+
+The shared runtime reader is in progress in the worker's worktree; no
+checks or commits have completed.
+
+The supervisor expanded the allowed paths to include the three files above.
+
+** Results
+:PROPERTIES:
+:ID: org:01a1e11d-3399-73df-af45-6909f85df624
+:ADDED: [2026-11-15 Sun 14:29]
+:END:
+
+The source guards share one checkout reader. The build script watches its own
+file, corpus selection and checkout identity; release identity also watches
+the revision environment or Git's HEAD and logs/HEAD. After a test-only edit,
+verbose build and test-no-run both reported the binary artifact fresh and no
+build-script invocation. Cargo's artifact metadata supplied the freshness
+check because it can replace the top-level binary with another fresh artifact.
+
+Planted violations failed and were reverted: an unrouted source and a missing
+routed source (both route guards); an extension lookup (file-type guard); a
+TUI import (import guard); a colour sequence (face guard); a raw thread spawn
+(thread guard); an environment lookup (environment guard); a raw channel
+constructor (publication guard); and a stale generated matcher (freshness
+guard). Each failure named the planted defect.
+
+The rebased branch passed workspace tests, clippy, formatting and advisory,
+bans and sources checks. Commits =235c696a9=, =c2c3cfa1f= and =b2fdb4f90=
+carry the reader, build script and documentation changes respectively.
+
+** Review 2026-11-15
+:PROPERTIES:
+:ID: org:01a1e12b-b26c-71ee-a509-8d1be626aeb7
+:ADDED: [2026-11-15 Sun 14:44]
+:END:
+
+Verdicts: =bb8b67bf0= fix first; =6a0a09b01= fix first; =e88cb054e=
+land.
+
+1. Medium — [[file-rev:235c696a9:src/test_fixtures.rs::94][sources]] reads
+   the build-time checkout path. A retained test executable whose worktree
+   was removed fails source scans with a directory error; if that path is
+   reused for another revision it scans the wrong sources. The thread guard
+   instead returns silently and passes. Resolve the intended checkout or
+   explicitly skip these checks with a clear reason when it is unavailable;
+   cover removed and reused retained worktrees.
+2. Medium — [[file-rev:c2c3cfa1f:scripts/test_fixture_worktrees.py::79][fixture script]]
+   is outside the card's allowed paths, including the supervisor's stated
+   expansion. Its update supports the change; have the supervisor approve
+   that path before landing.
+
+Pre-existing input gap: [[file-rev:c2c3cfa1f:build.rs::70][org_corpus]]
+embeds copied Org files when =PERE_EMBED_TEST_CORPUS= is set, but does not
+watch the files or their inventory. An Org edit or addition followed by a
+reused snapshot build can retain the old corpus. Watch those inputs only
+when embedding, including additions, and cover the incremental case.
+
+The thread guard failed on a planted =thread::spawn(= in
+=src/tui/bootstrap.rs= and named the file; the edit was restored. The card
+records planted checks for the other guards and the fresh-binary gate.
+
+The supervisor approved =scripts/test_fixture_worktrees.py= as an allowed
+path and directed the retained-scan skip and embedded corpus invalidation.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1e133-a887-7133-a4b6-e7d8b1ecd016
+:ADDED: [2026-11-15 Sun 14:53]
+:END:
+
+May the allowed paths include [[file-rev:c02da4e9dc6a:src/org_corpus.rs][the shared Org inventory]]?
+The embedded build must watch directories under the same exclusions as the
+live corpus. Extending that inventory avoids duplicating its traversal and
+exclusion policy in =build.rs=. The retained guard fix is committed and
+passed focused checks in both build modes.
+
+The supervisor approved =src/org_corpus.rs= for the shared inventory.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1e141-31d2-731c-a6c7-e970a1a12185
+:ADDED: [2026-11-15 Sun 15:08]
+:END:
+
+The shared inventory change is ready in the worker's uncommitted diff. Verbose
+Cargo builds confirm that normal mode stays fresh after an Org edit and an
+addition; embedding mode reruns the build script for both and copies the new
+content. The inventory regression and normal clippy pass.
+
+An unchanged embedding build also reruns the script. Cargo recursively checks
+the watched checkout root, which includes the worktree's linked build output;
+the output written by the preceding build appears to make the next build
+dirty. Normal mode does not watch the root and is unaffected. Watching the
+root detects new top-level files and directories, but Cargo's directory watch
+does not offer exclusions. Is this embedding-only rebuild acceptable, or
+should the inventory gate be narrowed to exclude top-level additions?
+
+The earlier source-only freshness probe matched the wrong executable name.
+It showed a fresh binary, but its build-script conclusion needs repeating
+with the =build_script_build= name before the card is ready.
+
+The supervisor accepted excluding the checkout root from directory watches;
+new top-level directories are outside the embedded incremental inventory.
+
+The corrected verbose probe reported a fresh binary and no
+=build_script_build= invocation for both normal build and test-no-run after
+a test-only edit. An unchanged embedding build was fresh; an Org edit and
+a new Org file in a watched directory each reran the script and appeared in
+the snapshot. New top-level files and directories remain outside the
+incremental inventory, as the supervisor accepted.
+
+Review fixes =1158482a5= and =220212036= mark retained source scans ignored
+and refresh embedded snapshots through the shared inventory. Focused tests
+passed in normal and retained modes; the final rebased tip passed formatting,
+workspace clippy and the full workspace tests. The two-worktree fixture script
+was updated but not run with disposable worktrees in this worker session.
+
+** Re-review 2026-11-15
+:PROPERTIES:
+:ID: org:01a1e150-6efe-7775-b2e1-ecd71e31241a
+:ADDED: [2026-11-15 Sun 15:25]
+:END:
+
+Verdicts: =1158482a5= land; =220212036= land. No defects in the
+requested scope.
+
+Retained source scans are marked ignored with a reason, and the shared
+reader rejects retained access; a normal build with a missing checkout
+fails. Embedded corpus watches come from the shared inventory, while
+normal mode adds no Org watches. The card records an unchanged embedded
+build staying fresh and edits and additions in watched directories
+refreshing the snapshot. The supervisor accepted the top-level addition
+limit.
