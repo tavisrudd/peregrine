@@ -302,10 +302,9 @@ outside the warm compositing claim.
   executable and =FixtureDir= writes them to a temporary directory, so tests pass from
   a retained test executable run away from its checkout. Individual regression
   fixtures remain embedded. =open_test_pty= owns private PTY descriptors, and
-  =test_fifo= creates FIFO fixtures with the caller's requested mode. =SOURCES= holds
-  every =src/**/*.rs= and =crates/*/src/**/*.rs=
-  file, embedded by =build.rs=, for tests that scan the production source (such as
-  the mode loader's guard), and =is_test_only_source= tells those scans which files
+  =test_fifo= creates FIFO fixtures with the caller's requested mode. =sources()= reads
+  every =src/**/*.rs= and =crates/*/src/**/*.rs= file from the checkout once per
+  test process for source scans, and =is_test_only_source= tells those scans which files
   hold only test code: the explicit =TEST_ONLY_SOURCES= list, the TUI root's test
   suites, and the files of each top-level =#[cfg(test)] mod name;= module, found
   through the module tree by =test_module_owner=, which also lets the route
@@ -316,7 +315,8 @@ outside the warm compositing claim.
   =src/org_corpus.rs= supplies one inventory policy to runtime tests and
   =build.rs=, with the same hidden-directory and target exclusions.
   Retention sets =PERE_EMBED_TEST_CORPUS=1= and =build.rs= embeds that snapshot;
-  those tests need no checkout and never switch to live files.
+  corpus tests need no checkout and never switch to live files. Source scans
+  require their checkout; the thread guard skips when it is missing.
   =src/tui/alloc_regression.rs=: warm redraw allocation regressions.
 - =rust-toolchain.toml= pins the compiler (1.99.0) for every build, test and retained
   binary, so both arms of a comparison use one rustc by default. Never compare arms
@@ -340,8 +340,8 @@ outside the warm compositing claim.
 - =scripts/guarded-cargo=: runs Cargo under the host-wide build lock, =choom= and a
   job cap. It derives =PERE_CARGO_FIXTURE_ROOT= from the canonical manifest path,
   including an explicit =--manifest-path=. The build script tracks this identity
-  so a shared target regenerates source and embedded Org lists when the manifest
-  changes; a repeat in one checkout reuses unchanged crates. Unguarded Cargo
+  so a shared target regenerates the embedded Org list when the manifest changes;
+  a repeat in one checkout reuses unchanged crates. Unguarded Cargo
   builds require isolated targets. Retention keeps its standard performance
   target and cleans application crates before rebuilding, with its complete
   clean/build/copy transaction locked.

@@ -73,10 +73,7 @@ to the supervisor, not to you.
    `scripts/guarded-cargo test --workspace` once on the branch tip; do not
    rerun it on a revision that already passed. Never report `ready` without
    that full run on the exact tip you report. Run the docs check in `AGENTS.md` (search the docs for every name you add,
-   rename or remove). Never commit after a failing run. The renderer's
-   corpus tests read a copy of every `.org` file that `build.rs` takes only
-   when it reruns (on a change under `src/` or `crates/`), so after a rebase
-   run `touch build.rs` before the tests, or they check stale notes.
+   rename or remove). Never commit after a failing run.
 5. Mark a task heading done with
    `c --root ~/src/peregrine todo ~/src/peregrine/notes/C<ID>/index.org <HEADING-ID> DONE`
    only when its "Done when" items hold. Never run `c set`; card state

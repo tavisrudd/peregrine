@@ -186,7 +186,7 @@ Before landing, and before any wall-time run that depends on new code:
    (`c worktree release` refuses, because main does not contain the work).
 7. File every follow-up the worker or reviewer found as a card with
    `c new`, ranked in `sequence.org`.
-8. Before committing card text on main, `touch build.rs` and run
+8. Before committing card text on main, run
    `scripts/guarded-cargo test --workspace -- repository plain_keeps_`: the
    renderer corpus tests read every Org file, and card text has broken them.
 
@@ -249,7 +249,7 @@ the grooming heading. Then merge the batch:
     scripts/supervisor/merge-refinement.py --decisions D.json [--drop X.json] 811 812 ...
     c stamp notes/C811/index.org ...
     c check
-    touch build.rs; scripts/guarded-cargo test --workspace -- repository plain_keeps_
+    scripts/guarded-cargo test --workspace -- repository plain_keeps_
 
 and commit. The merge rewrites the card's first TODO as task 1 and keeps its
 sub-headings (a recorded decision, a plan) under it. A card that was refined

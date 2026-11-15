@@ -32,7 +32,7 @@ Usage: merge-refinement.py [--decisions FILE] [--drop FILE] [--replace] CARD...
   --replace    replace an earlier merged refinement instead of refusing
 
 Afterwards run `c stamp` on the cards, `c check`, and the corpus tests
-(`touch build.rs; scripts/guarded-cargo test --workspace -- repository
+(`scripts/guarded-cargo test --workspace -- repository
 plain_keeps_`) before committing.
 """
 import argparse

@@ -760,16 +760,16 @@ window owners.
   =Mark::source_column=, independently of a document's saved visual row.
 - =src/import_guard.rs= (test-only): the import-direction guard. Production code
   outside the TUI does not import from =crate::tui=; the test scans the production
-  part of every embedded source except the TUI itself, =src/main.rs=, =src/lib.rs= and
+  part of every checkout source except the TUI itself, =src/main.rs=, =src/lib.rs= and
   =src/cli.rs= (the application layer that starts the TUI) and the test-only files, and compares
   the =crate::tui= items each names (use items, groups, globs, re-exports and fully
   qualified uses) with =ALLOWED=, one entry per file and imported name. Root and
   workspace-crate sources use the same scan and exemptions. A new
   edge fails, and so does an entry whose edge is gone. Entries are only ever removed,
   never added: each extraction card deletes its own, and a new need moves the item
-  to a neutral module. It shares the embedded sources, the production-part cut and
+  to a neutral module. It shares the live source inventory, the production-part cut and
   the test-only file list with the file-type guard (=src/test_fixtures.rs=),
-  which also checks embedded workspace-crate sources. The same guard reserves
+  which also checks workspace-crate sources. The same guard reserves
   terminal release capability construction for the shared terminal-mode owner.
   ANSI stripping is owned by the =pere-text= leaf crate; its former directory-summary
   allowlist entry is removed, and renderer tests also use the neutral owner.
