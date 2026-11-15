@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1220
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Rust 1.100 follow-up review 2026-11-13 (user approved)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a1d89e-1ab3-75b4-8034-2a21486fe8ab
 :ADDED: [2026-11-13 Fri 22:53]
 :END:
+:CLOCK:
+CLOCK: [2026-11-14 Sat 23:29]--[2026-11-14 Sat 23:31] => 0:02
+CLOCK: [2026-11-14 Sat 23:31]--[2026-11-15 Sun 00:48] => 1:17
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-14 Sat 23:29]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+- Clock-in [2026-11-14 Sat 23:29]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1dde5-79e3-79f2-9060-ab7ee923d7d4
+- Clock-out [2026-11-14 Sat 23:31]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1dde5-79e3-79f2-9060-ab7ee923d7d4
+- Clock-in [2026-11-14 Sat 23:31]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1dde5-79e3-79f2-9060-ab7ee923d7d4
+- Clock-out [2026-11-15 Sun 00:48]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1dde5-79e3-79f2-9060-ab7ee923d7d4
+- Card state STARTED → DONE [2026-11-15 Sun 00:49]
+  Note: Landed 31014215b on the supervisor's diff check; instructions within the A/A null
   Agent: opus-5.5-medium
   Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 :END:
@@ -58,11 +78,33 @@ and =scripts/bench_ab.py= with an A/A null, output parity and the
 =source_scroll_harness=, per =docs/context/measurement.org=; the allocation
 regressions still pass; the result is recorded under the task.
 
-* TODO Std integer formatting
+* DONE Std integer formatting
 :PROPERTIES:
 :ID: org:01a1d89e-1ab3-75b4-8034-2a1e96562085
 :ADDED: [2026-11-13 Fri 22:53]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-15 Sun 00:48] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1dde5-79e3-79f2-9060-ab7ee923d7d4
+:END:
 
 Switch =push_decimal= to =format_into=, measure, and keep or revert on the
 numbers. One commit.
+
+Supervisor's call: gate on pinned instructions; frame times are side output.
+
+The formatter and per-frame scroll escapes use the shared decimal entry point
+in commit =31014215b=. The retained release comparison against =7233fcf05=
+kept output parity at both widths. Print instruction medians ranged from
+0.99897 to 1.00055 candidate/control. Whole-process scroll instructions at
+100 and 54 columns had median ratios 1.00272 and 0.99145; the corresponding
+A/A ranges were 0.99236–1.01484 and 0.98357–1.00496. The scroll counts
+include startup and worker activity, so their spread limits sensitivity. No
+instruction cost is distinguishable from the null, so the change is kept.
+
+The comparison used [[file-rev:7233fcf05:scripts/retain-bin.sh][retained release builds]] and
+[[file-rev:7233fcf05:scripts/bench_ab.py][the A/B driver]] on core 18, with a perf counter around each scroll test
+process. Warm allocation regressions and the full workspace suite pass. An
+initial broad test run hit an unrelated loop-harness watchdog; its isolated
+retry and the later full suite passed.

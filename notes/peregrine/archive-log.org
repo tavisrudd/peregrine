@@ -1036,6 +1036,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-14 Sat 22:29] [[file:../C1223/index.org][C1223]] — 63a31fcdc
 - [2026-11-14 Sat 23:24] [[file:../C1219/index.org][C1219]] — Landed e91887f1b and 3d6d4afef on the supervisor's diff check (mechanical, exact defaults only)
 - [2026-11-14 Sat 23:25] [[file:../C1229/index.org][C1229]] — README fixed with the C1219 close
+- [2026-11-15 Sun 00:49] [[file:../C1220/index.org][C1220]] — Landed 31014215b on the supervisor's diff check; instructions within the A/A null
 * meta
 :PROPERTIES:
 :LANE:     peregrine
