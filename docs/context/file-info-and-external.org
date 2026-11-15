@@ -1,5 +1,5 @@
 #+title: File information and external tools
-#+routes: src/headless.rs src/main.rs src/cli.rs src/file_link.rs src/fix_org_links.rs tests/fix_org_links.rs src/pick.rs src/pick/* src/tmux_pick.rs src/tmux_pick/* src/tui/external.rs src/tui/external/* src/tui/file_info.rs src/tui/file_info/* tests/query_output.rs src/producer.rs shell/* scripts/test_pick_shell.py scripts/test_tmux_pick.py
+#+routes: src/headless.rs src/main.rs src/lib.rs src/cli.rs src/file_link.rs src/fix_org_links.rs tests/fix_org_links.rs src/pick.rs src/pick/* src/tmux_pick.rs src/tmux_pick/* src/tui/external.rs src/tui/external/* src/tui/file_info.rs src/tui/file_info/* tests/query_output.rs src/producer.rs shell/* scripts/test_pick_shell.py scripts/test_tmux_pick.py
 
 This document covers the command line, =x i= file information, and the handoffs to other
 programs (the editor, suspend and the URL opener). Read it before any change to =x i=,
@@ -66,7 +66,18 @@ represent expanded blocks from several documents.
   search validator as a callback, retaining the application-layer import boundary.
   Git children run through =run_command=
   on one bounded WorkerJob.
-- =src/main.rs=: module list and =main=, which calls =cli::run=.
+- =src/lib.rs=: the application library root: module list, process allocator,
+  =BuildIdentity= and =run=, which records the launch time and the identity and
+  calls =cli::run=. The identity reaches =pere --version= (Clap's version text)
+  and every disk log record through =BuildIdentity::current=; unit tests, which
+  never call =run=, carry the dev identity.
+- =src/main.rs=: the thin =pere= binary. It reads the build identity at compile
+  time (=PERE_BUILD_REV=, =PERE_BUILD_DIRTY=, =PERE_BUILD_PROFILE=) and passes it
+  to =run=, so a new identity relinks only this binary. =build.rs= supplies the
+  revision from Git for release-based profiles and only the profile for dev and
+  test builds, which therefore report =dev= and do not rebuild on a commit; the
+  Nix package sets the revision in the environment, which the binary reads
+  directly.
 CLI help uses the existing Clap metadata as the one option authority. Root help
 groups human options by output, navigation, layout and standard input, with
 internal/developer options last. Command examples expose the manual subcommand

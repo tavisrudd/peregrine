@@ -103,7 +103,9 @@ class RetainBinTests(unittest.TestCase):
             '[workspace]\nmembers = [".", "crates/pere-render"]\nresolver = "2"\n\n'
             '[package]\nname = "peregrine"\nversion = "0.1.0"\nedition = "2021"\n',
         )
-        self._write(self.repo / ".retained-packages", "peregrine\npere-render\n")
+        # The current tree has the application library; the legacy one only
+        # the `pere` binary target.
+        self._write(self.repo / ".retained-packages", "peregrine lib\npere-render lib\n")
         self._write(self.repo / "tree-marker", "with-render-crate\n")
         self._write(
             self.repo / "crates/pere-render/Cargo.toml",
@@ -132,7 +134,7 @@ profile_dir="$profile"
 case "$command_name" in
   metadata)
     printf '%s\\tmetadata\\n' "$TEST_ID" >> "$TEST_CARGO_LOG"
-    python3 -c 'import json, pathlib; print(json.dumps({"packages": [{"name": name} for name in pathlib.Path(".retained-packages").read_text().splitlines()]}))'
+    python3 -c 'import json, pathlib; print(json.dumps({"packages": [{"name": line.split()[0], "targets": [{"name": line.split()[0], "kind": line.split()[1:]}]} for line in pathlib.Path(".retained-packages").read_text().splitlines()]}))'
     ;;
   clean)
     printf '%s\\tclean\\t%s\\n' "$TEST_ID" "$*" >> "$TEST_CARGO_LOG"
@@ -148,7 +150,10 @@ case "$command_name" in
     git rev-parse HEAD > "$test_binary"
     chmod +x "$test_binary"
     printf '%s\\ttest-corpus\\t%s\\n' "$TEST_ID" "${PERE_EMBED_TEST_CORPUS:-unset}" >> "$TEST_CARGO_LOG"
-    printf '{"reason":"compiler-artifact","executable":"%s","target":{"name":"pere"},"profile":{"test":true}}\\n' "$test_binary"
+    test_name=pere
+    [[ " $* " == *" --lib "* ]] && test_name=peregrine
+    printf '%s\\ttest-target\\t%s\\n' "$TEST_ID" "$test_name" >> "$TEST_CARGO_LOG"
+    printf '{"reason":"compiler-artifact","executable":"%s","target":{"name":"%s"},"profile":{"test":true}}\\n' "$test_binary" "$test_name"
     ;;
   *) echo "unexpected Cargo command: $command_name" >&2; exit 2 ;;
 esac
@@ -285,12 +290,27 @@ exec "{REAL_FLOCK}" "$@"
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("embedded\ttest-corpus\t1", self.log.read_text().splitlines())
+        self.assertIn("embedded\ttest-target\tperegrine", self.log.read_text().splitlines())
         self.assertIn(
             f"embedded\tfixture-root\t{self.cache / 'worktrees' / ('retain-' + self.current[:12])}",
             self.log.read_text().splitlines(),
         )
         retained = self.cache / "bin" / f"peregrine-tests-{self.current[:12]}-native"
         self.assertEqual(retained.read_text(), f"{self.current}\n")
+
+    def test_legacy_revisions_retain_tests_from_the_binary_target(self) -> None:
+        result = subprocess.run(
+            [str(self.repo / "scripts/retain-bin.sh"), self.legacy, "--tests"],
+            cwd=self.repo,
+            env=self._environment("legacy-tests"),
+            text=True,
+            capture_output=True,
+            timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("legacy-tests\ttest-target\tpere", self.log.read_text().splitlines())
+        retained = self.cache / "bin" / f"peregrine-tests-{self.legacy[:12]}-native"
+        self.assertEqual(retained.read_text(), f"{self.legacy}\n")
 
     def test_guard_derives_explicit_manifest_root(self) -> None:
         env = self._environment("manifest")

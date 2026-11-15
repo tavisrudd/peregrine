@@ -3418,10 +3418,14 @@ A record has these fields:
 {"time":"2026-09-30T13:01:02.123+10:00","pid":4242,"kind":"frame_over_budget","level":"PERF","build":{"rev":"97cf687a1b2c","dirty":false,"profile":"release","version":"0.1.0"},"file":"/n/a.org","mode":"core/org-mode","terminal":{"width":100,"height":30},"figures":{"trigger":"key j","budget_us":8000,"total_us":21000,"phases_us":{"input":0,"update":0,"code_hold":0,"canvas":15000,"present":6000,"paced":0},"view":"core/org-mode","rows_written":30,"bytes_written":4096,"held":null},"message":"21.0 ms over 8.0 ms: key j in core/org-mode a.org"}
 ```
 
-The build identity comes from git when the executable is built in a checkout;
-a build without one (the Nix package) takes it from the `PERE_BUILD_REV` and
-`PERE_BUILD_DIRTY` (`1` or `0`) environment variables, which `flake.nix` sets,
-and records `unknown` when there is neither.
+`pere --version` shows the same identity after the package version, for
+example `pere 0.1.0 (97cf687a1b2c)`, with `, dirty` when the tree had
+uncommitted changes. Release builds (and the other release-based profiles)
+take the revision from git when built in a checkout; a build without one (the
+Nix package) takes it from the `PERE_BUILD_REV` and `PERE_BUILD_DIRTY` (`1` or
+`0`) environment variables, which `flake.nix` sets, and records `unknown` when
+there is neither. Dev and test builds report the revision `dev` with
+profile `debug`, so a commit does not rebuild them.
 
 ### Extension configuration
 

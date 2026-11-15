@@ -9,8 +9,8 @@
 //! edge is gone.
 //!
 //! Exempt by name: `src/tui.rs` and everything under `src/tui/` (the TUI
-//! itself), `src/main.rs` and `src/cli.rs` (the application layer that starts
-//! the TUI), and test-only files (`is_test_only_source`).
+//! itself), `src/main.rs`, `src/lib.rs` and `src/cli.rs` (the application
+//! layer that starts the TUI), and test-only files (`is_test_only_source`).
 
 use std::collections::BTreeSet;
 
@@ -50,7 +50,7 @@ const ALLOWED: &[(&str, &str)] = &[
 ];
 
 /// Files of the application layer, which starts the TUI.
-const APPLICATION_LAYER: &[&str] = &["src/main.rs", "src/cli.rs"];
+const APPLICATION_LAYER: &[&str] = &["src/main.rs", "src/lib.rs", "src/cli.rs"];
 
 fn is_scanned(path: &str) -> bool {
     path != "src/tui.rs"
@@ -326,6 +326,7 @@ mod tests {
             ("src/tui.rs", text),
             ("src/tui/x.rs", text),
             ("src/main.rs", text),
+            ("src/lib.rs", text),
             ("src/cli.rs", text),
             ("src/alloc_count.rs", text),
             ("src/mode.rs", text),

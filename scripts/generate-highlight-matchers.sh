@@ -12,6 +12,6 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-PERE_WRITE_MATCHERS=1 scripts/guarded-cargo test -p peregrine --bin pere \
+PERE_WRITE_MATCHERS=1 scripts/guarded-cargo test -p peregrine --lib \
   ts_highlight::generator::generate_highlight_matchers -- --ignored --exact
 git status --short -- src/ts_highlight

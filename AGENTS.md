@@ -96,8 +96,9 @@ file in the state directory; interaction statistics otherwise stay in process me
 
 ## Code layout
 
-The main crate's `src/main.rs` calls `cli::run` in `src/cli.rs`; `src/mode.rs` holds the major
-modes and the mode loader; `src/tui.rs` and `src/tui/` are the viewer, with
+The main crate is a library (`src/lib.rs`, whose `run` calls `cli::run` in `src/cli.rs`) and a
+thin `pere` binary (`src/main.rs`) that passes the build identity in; its unit tests run with
+`cargo test --lib`. `src/mode.rs` holds the major modes and the mode loader; `src/tui.rs` and `src/tui/` are the viewer, with
 `src/tui/outline_tree.rs` owning the shared document and source tree controller; `src/render.rs` and
 `src/render/` are the Org and Markdown renderer. Workspace leaf crates
 `crates/pere-render` and `crates/pere-text` hold cell types and text sanitation.

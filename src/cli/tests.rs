@@ -978,3 +978,17 @@ fn frontend_arguments_reject_silently_ignored_options() {
     assert!(args.frontend_error(true).is_some());
     assert!(args.frontend_error(false).is_none());
 }
+
+#[test]
+fn version_names_the_build_identity() {
+    // Unit tests never call `crate::run`, so they carry the dev identity.
+    for flag in ["-V", "--version"] {
+        let error =
+            super::parse_invocation(["pere", flag].map(std::ffi::OsString::from)).unwrap_err();
+        assert_eq!(error.kind(), clap::error::ErrorKind::DisplayVersion);
+        assert_eq!(
+            error.to_string(),
+            format!("pere {} (dev)\n", env!("CARGO_PKG_VERSION"))
+        );
+    }
+}

@@ -120,10 +120,11 @@ fn each_error_and_perf_kind_is_one_record_naming_the_build() {
         ]
     );
     for record in &records {
-        assert_eq!(record["build"]["rev"], env!("PERE_BUILD_REV"));
-        assert_eq!(record["build"]["profile"], env!("PERE_BUILD_PROFILE"));
+        // Unit tests never call `run`, so they carry the dev identity.
+        assert_eq!(record["build"]["rev"], "dev");
+        assert_eq!(record["build"]["profile"], "debug");
         assert_eq!(record["build"]["version"], env!("CARGO_PKG_VERSION"));
-        assert!(record["build"]["dirty"].is_boolean());
+        assert_eq!(record["build"]["dirty"], false);
         assert!(record["time"].as_str().unwrap().contains('T'));
         assert_eq!(record["terminal"]["width"], 100);
         assert_eq!(record["mode"], "core/org-mode");

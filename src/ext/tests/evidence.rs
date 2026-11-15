@@ -1,6 +1,6 @@
 //! Wall-time evidence for the gate, ignored by default: run each on a quiet
 //! host, pinned to one core, with
-//! `scripts/guarded-cargo test -p peregrine --bin pere --features ext --release ext::tests::evidence -- --ignored --nocapture --test-threads 1`.
+//! `scripts/guarded-cargo test -p peregrine --lib --features ext --release ext::tests::evidence -- --ignored --nocapture --test-threads 1`.
 //! They print figures; none asserts a time.
 
 use std::sync::atomic::AtomicBool;

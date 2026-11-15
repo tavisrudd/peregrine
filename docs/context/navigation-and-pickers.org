@@ -743,8 +743,8 @@ window owners.
   =Mark::source_column=, independently of a document's saved visual row.
 - =src/import_guard.rs= (test-only): the import-direction guard. Production code
   outside the TUI does not import from =crate::tui=; the test scans the production
-  part of every embedded source except the TUI itself, =src/main.rs= and =src/cli.rs=
-  (the application layer that starts the TUI) and the test-only files, and compares
+  part of every embedded source except the TUI itself, =src/main.rs=, =src/lib.rs= and
+  =src/cli.rs= (the application layer that starts the TUI) and the test-only files, and compares
   the =crate::tui= items each names (use items, groups, globs, re-exports and fully
   qualified uses) with =ALLOWED=, one entry per file and imported name. Root and
   workspace-crate sources use the same scan and exemptions. A new

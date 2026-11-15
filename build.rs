@@ -28,13 +28,29 @@ fn git(root: &str, args: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }
 
-/// Embeds the build identity the on-disk log records (`PERE_BUILD_REV`,
-/// `PERE_BUILD_DIRTY`, `PERE_BUILD_PROFILE`). A builder without a checkout sets
-/// `PERE_BUILD_REV` (and `PERE_BUILD_DIRTY`) itself, as flake.nix does; else git
-/// supplies them, and `unknown` stands when neither can.
+/// Supplies the build identity that the `pere` binary passes to the library
+/// (`PERE_BUILD_REV`, `PERE_BUILD_DIRTY`, `PERE_BUILD_PROFILE`; `src/main.rs`).
+///
+/// Dev and test builds (`PROFILE=debug`) get only the profile: they neither
+/// watch `HEAD` nor embed a revision, so a commit with no source change does
+/// not rerun this script, whose rerun would rebuild every target of the
+/// package. The binary reports them as `dev`.
+///
+/// Release-based profiles keep the exact revision. A builder without a
+/// checkout sets `PERE_BUILD_REV` (and `PERE_BUILD_DIRTY`) in the environment,
+/// as flake.nix does; the binary reads those directly, so a new value relinks
+/// only the binary. Else git supplies them here, and `unknown` stands when
+/// neither can.
 fn build_identity(root: &str) {
+    let profile = env::var("PROFILE").unwrap_or_else(|_| "unknown".into());
+    println!("cargo:rustc-env=PERE_BUILD_PROFILE={profile}");
+    if profile == "debug" {
+        return;
+    }
     println!("cargo:rerun-if-env-changed=PERE_BUILD_REV");
-    println!("cargo:rerun-if-env-changed=PERE_BUILD_DIRTY");
+    if env::var("PERE_BUILD_REV").is_ok_and(|rev| !rev.is_empty()) {
+        return;
+    }
     for name in ["HEAD", "logs/HEAD"] {
         if let Some(path) = git(root, &["rev-parse", "--git-path", name]) {
             println!(
@@ -43,21 +59,11 @@ fn build_identity(root: &str) {
             );
         }
     }
-    let given = env::var("PERE_BUILD_REV")
-        .ok()
-        .filter(|rev| !rev.is_empty());
-    let (rev, dirty) = match given {
-        Some(rev) => (rev, env::var("PERE_BUILD_DIRTY").is_ok_and(|d| d == "1")),
-        None => (
-            git(root, &["rev-parse", "--short=12", "HEAD"]).unwrap_or_else(|| "unknown".into()),
-            git(root, &["status", "--porcelain", "--untracked-files=no"])
-                .is_some_and(|status| !status.is_empty()),
-        ),
-    };
+    let rev = git(root, &["rev-parse", "--short=12", "HEAD"]).unwrap_or_else(|| "unknown".into());
+    let dirty = git(root, &["status", "--porcelain", "--untracked-files=no"])
+        .is_some_and(|status| !status.is_empty());
     println!("cargo:rustc-env=PERE_BUILD_REV={rev}");
     println!("cargo:rustc-env=PERE_BUILD_DIRTY={}", u8::from(dirty));
-    let profile = env::var("PROFILE").unwrap_or_else(|_| "unknown".into());
-    println!("cargo:rustc-env=PERE_BUILD_PROFILE={profile}");
 }
 
 fn sources(directory: &Path, found: &mut Vec<String>) {

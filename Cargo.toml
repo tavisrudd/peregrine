@@ -6,9 +6,17 @@ rust-version.workspace = true
 publish = false
 description = "Read-only terminal viewer for Org, Markdown, and source files"
 
+# The application is a library; `pere` is a thin binary that passes the build
+# identity in, so a new revision relinks only the binary. The unit tests run
+# from the library target (`cargo test --lib`); doc comments are not doctests.
+[lib]
+path = "src/lib.rs"
+doctest = false
+
 [[bin]]
 name = "pere"
 path = "src/main.rs"
+test = false
 
 [lints.rust]
 dead_code_pub_in_binary = "warn"

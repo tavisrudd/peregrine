@@ -54,7 +54,7 @@ def run() -> None:
             # B exercises --manifest-path from the other checkout.
             cwd = trees["a"] if arm == "b" else tree
             command = [str(GUARD), "test", "--manifest-path", str(tree / "Cargo.toml"),
-                       "-p", "peregrine", "--bin", "pere", "--no-run", "--message-format=json"]
+                       "-p", "peregrine", "--lib", "--no-run", "--message-format=json"]
             result = subprocess.run(command, cwd=cwd, env=env, pass_fds=(lock.fileno(),),
                                     check=True, text=True, stdout=subprocess.PIPE)
             messages = [json.loads(line) for line in result.stdout.splitlines()]

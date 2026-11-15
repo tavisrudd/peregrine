@@ -524,7 +524,7 @@ build while holding the host-wide lock:
 # Build the fixture with the existing target environment or cache target symlink.
 export PATH=$HOME/.cargo/bin:$PATH; crates/pere-ext/guests/outline/build.sh
 # Use the component emitted by that script; select functional tests, not ratios.
-export PATH=$HOME/.cargo/bin:$PATH; PERE_OUTLINE_COMPONENT="${CARGO_TARGET_DIR:-$(realpath target)/outline-fixture}/outline.component.wasm" scripts/guarded-cargo test --features ext --bin pere -- --ignored guest_outline_conformance guest_outline_preserves warm_guest_outline trapping_guest_through_shared
+export PATH=$HOME/.cargo/bin:$PATH; PERE_OUTLINE_COMPONENT="${CARGO_TARGET_DIR:-$(realpath target)/outline-fixture}/outline.component.wasm" scripts/guarded-cargo test --features ext --lib -- --ignored guest_outline_conformance guest_outline_preserves warm_guest_outline trapping_guest_through_shared
 #+end_src
 
 The ignored =guest_outline_job_ratios= test uses the C1096 inputs and an

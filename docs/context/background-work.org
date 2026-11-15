@@ -834,7 +834,7 @@ a new user quit can. Its deadline is the loop's
 =quit-save-wait= readiness reason.
 
 The native process allocator is mimalloc (=Allocator= and the global allocator in
-=src/main.rs=; tests count allocations over the same allocator). glibc's
+=src/lib.rs=; tests count allocations over the same allocator). glibc's
 malloc gave each busy thread its own arena and rarely returned their freed
 pages, and jobs ran on many short-lived threads, so a long session's resident
 memory grew to several times its live heap. Capping glibc's arenas instead

@@ -250,6 +250,20 @@ metadata_json="$("${nice_cmd[@]}" metadata --no-deps --format-version 1 --locked
 package_names="$(python3 -c 'import json, sys
 for package in sorted(item["name"] for item in json.load(sys.stdin)["packages"]):
     print(package)' <<<"$metadata_json")"
+# The application's unit tests live in its library target since the thin
+# binary split; older revisions keep them in the `pere` binary target.
+test_target="$(python3 -c 'import json, sys
+packages = json.load(sys.stdin)["packages"]
+kinds = [kind for package in packages if package["name"] == "peregrine"
+         for target in package.get("targets", []) for kind in target.get("kind", [])]
+print("lib" if "lib" in kinds else "bin")' <<<"$metadata_json")"
+if [[ "$test_target" == lib ]]; then
+  test_args=(--lib)
+  test_name=peregrine
+else
+  test_args=(--bin "$binary_name")
+  test_name="$binary_name"
+fi
 if ! grep -Fxq peregrine <<<"$package_names"; then
   echo "workspace package peregrine not found in $build_dir" >&2
   exit 1
@@ -274,14 +288,14 @@ built="$CARGO_TARGET_DIR/$profile_dir/$binary_name"
 
 tests_built=""
 if ((need_tests)); then
-  tests_built="$("${nice_cmd[@]}" test "${profile_args[@]}" --bin "$binary_name" \
+  tests_built="$("${nice_cmd[@]}" test "${profile_args[@]}" "${test_args[@]}" \
     --no-run --message-format=json |
     python3 -c 'import json, sys
 for line in sys.stdin:
     message = json.loads(line)
     if message.get("reason") == "compiler-artifact" and message.get("executable") \
-            and message["target"]["name"] == "pere" and message["profile"]["test"]:
-        print(message["executable"])')"
+            and message["target"]["name"] == sys.argv[1] and message["profile"]["test"]:
+        print(message["executable"])' "$test_name")"
   [[ -x "$tests_built" ]] || { echo "test executable not found" >&2; exit 1; }
 fi
 

@@ -25,8 +25,9 @@
             src = self;
             cargoLock.lockFile = ./Cargo.lock;
             nativeBuildInputs = [ pkgs.makeWrapper ];
-            # build.rs embeds these (the source has no .git here); the
-            # on-disk log records them.
+            # The thin pere binary embeds these (the source has no .git
+            # here), so they change only its link; --version and the on-disk
+            # log report them.
             PERE_BUILD_REV = self.shortRev or self.dirtyShortRev or "unknown";
             PERE_BUILD_DIRTY = if self ? shortRev then "0" else "1";
             # Every commit on main passes `make test` before it lands, and

@@ -31,7 +31,7 @@ unit:
 # Iteration aid for the application's unit tests, with an explicit filter.
 focused:
 	$(if $(strip $(TEST)),,$(error Usage: make focused TEST=module-or-test))
-	scripts/guarded-cargo test --bin pere "$(TEST)"
+	scripts/guarded-cargo test --lib "$(TEST)"
 
 clippy:
 	scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
@@ -44,7 +44,7 @@ test-ext: fmt
 	scripts/guarded-cargo clippy -p pere-ext --all-targets --features cranelift -- -D warnings
 	scripts/guarded-cargo clippy -p peregrine --all-targets --features ext -- -D warnings
 	scripts/guarded-cargo test -p pere-ext --features cranelift
-	scripts/guarded-cargo test -p peregrine --bin pere --features ext ext::
+	scripts/guarded-cargo test -p peregrine --lib --features ext ext::
 
 # Type-checks the WASIX browser build against browser-demo/viewer.lock. Code
 # behind the browser cfg and lockfile drift break it without failing the

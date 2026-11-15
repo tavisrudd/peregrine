@@ -106,7 +106,7 @@ const HELP_STYLES: Styles = Styles::styled()
 #[derive(Debug, Parser)]
 #[command(
     name = "pere",
-    version,
+    version = crate::BuildIdentity::version_text(),
     styles = HELP_STYLES,
     about = "Read-only terminal viewer for Org, Markdown, and source files",
     before_help = "Commands:\n  pere FILE... Open files in the interactive viewer\n  pere peek TARGET [FILE] [OPTIONS] Narrow a document to a line, heading, anchor or Org ID\n  pere pick [DIR] [OPTIONS] Pick files, directories or locations\n  pere tmux-pick [OPTIONS] Pick paths in a tmux popup\n  pere fix-org-links [OPTIONS] [PATH...] Repair revision-pinned Org links",

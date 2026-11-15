@@ -291,7 +291,7 @@ source scroll and real-terminal prompt observers; cold palette insertion remains
 outside the warm compositing claim.
 
 - =src/alloc_count.rs= (test only): per-thread counting allocator over the process
-  allocator (=Allocator= in =src/main.rs=), =count_allocations=, and
+  allocator (=Allocator= in =src/lib.rs=), =count_allocations=, and
   =assert_linear_time=, which checks that work takes linear CPU time.
 - [[file-rev:b49c277c3:src/test_root.rs][src/test_root.rs]]: physical temporary-root policy for unit and integration fixtures.
 - =src/test_executable.rs= (test only, shared with integration tests through

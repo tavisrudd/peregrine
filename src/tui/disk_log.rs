@@ -33,12 +33,13 @@ pub(super) const SIZE_CAP: u64 = 4 * 1024 * 1024;
 const QUEUE_LIMIT: usize = 256;
 const FILE_NAME: &str = "peregrine.jsonl";
 
-/// The build that wrote a record, embedded by `build.rs`.
+/// The build that wrote a record, as the `pere` binary passed it in.
 fn build() -> Value {
+    let identity = crate::BuildIdentity::current();
     json!({
-        "rev": env!("PERE_BUILD_REV"),
-        "dirty": env!("PERE_BUILD_DIRTY") == "1",
-        "profile": env!("PERE_BUILD_PROFILE"),
+        "rev": identity.rev,
+        "dirty": identity.dirty,
+        "profile": identity.profile,
         "version": env!("CARGO_PKG_VERSION"),
     })
 }
