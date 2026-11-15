@@ -32,6 +32,28 @@ static CPP_REMAPPING_C: ModePackage = ModePackage {
     ..ModePackage::EMPTY
 };
 
+static PERL_SUFFIX: ModePackage = ModePackage {
+    name: "test/perl",
+    modes: &[&PERL_MODE],
+    rules: Rules {
+        extensions: &[(Pattern::NameGlob("*.pm"), &PERL_MODE)],
+        ..Rules::NONE
+    },
+    ..ModePackage::EMPTY
+};
+
+/// Claims the same glob in the late tier, which also admits it.
+static RUBY_LATE: ModePackage = ModePackage {
+    name: "test/ruby-late",
+    modes: &[&RUBY_MODE],
+    rules: Rules {
+        late_globs: &[(Pattern::NameGlob("*.pm"), &RUBY_MODE)],
+        ..Rules::NONE
+    },
+    ..ModePackage::EMPTY
+};
+
+static CROSS_TIER: &[&ModePackage] = &[&PERL_SUFFIX, &RUBY_LATE];
 static PLANTED: &[&ModePackage] = &[&C_PACKAGE, &CPP_CLAIMING_C];
 static REMAPPED: &[&ModePackage] = &[&C_PACKAGE, &CPP_REMAPPING_C];
 
@@ -40,12 +62,23 @@ fn a_pattern_two_native_packages_claim_is_rejected_and_a_remap_is_not() {
     assert_eq!(
         overlaps(PLANTED),
         [package::Overlap {
-            pattern: "Extension extension c".to_owned(),
+            pattern: "extension c".to_owned(),
             first: "test/c",
             second: "test/cpp-claim",
         }]
     );
     assert_eq!(overlaps(REMAPPED), []);
+    // One pattern has one owner whatever tier each package files it in.
+    assert!(Tier::Extension.admits(&Pattern::NameGlob("*.pm")));
+    assert!(Tier::Late.admits(&Pattern::NameGlob("*.pm")));
+    assert_eq!(
+        overlaps(CROSS_TIER),
+        [package::Overlap {
+            pattern: "name-glob *.pm".to_owned(),
+            first: "test/perl",
+            second: "test/ruby-late",
+        }]
+    );
     let catalog = Catalog::new(REMAPPED);
     assert_eq!(catalog.mode_for(Path::new("x.c")), &CPP_MODE);
     // The remap applies to whatever selects the mode, content included.

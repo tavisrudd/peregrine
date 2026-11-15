@@ -248,7 +248,7 @@ pub(crate) const fn flatten_modes<const N: usize>(
     out
 }
 
-/// A pattern two native packages both claim, in the same tier.
+/// A pattern two native packages both claim, in any tiers.
 #[cfg(test)]
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Overlap {
@@ -257,17 +257,18 @@ pub(crate) struct Overlap {
     pub(crate) second: &'static str,
 }
 
-/// The comparable text of a claim: the tier, the rule kind and its text,
-/// extensions in lower case since they match ignoring case.
+/// The comparable text of a claim: the rule kind and its text, whatever
+/// tier holds it, so one pattern has one owner across tiers; extensions in
+/// lower case since they match ignoring case.
 #[cfg(test)]
-fn claim_key(tier: Tier, pattern: &Pattern<'_>) -> String {
+fn claim_key(pattern: &Pattern<'_>) -> String {
     match pattern {
-        Pattern::Path(text) => format!("{tier:?} path {text}"),
-        Pattern::Commit => format!("{tier:?} commit"),
-        Pattern::Name(text) => format!("{tier:?} name {text}"),
-        Pattern::Extension(text) => format!("{tier:?} extension {}", text.to_ascii_lowercase()),
-        Pattern::NameGlob(text) => format!("{tier:?} name-glob {text}"),
-        Pattern::PathGlob(text) => format!("{tier:?} path-glob {text}"),
+        Pattern::Path(text) => format!("path {text}"),
+        Pattern::Commit => "commit".to_owned(),
+        Pattern::Name(text) => format!("name {text}"),
+        Pattern::Extension(text) => format!("extension {}", text.to_ascii_lowercase()),
+        Pattern::NameGlob(text) => format!("name-glob {text}"),
+        Pattern::PathGlob(text) => format!("path-glob {text}"),
     }
 }
 
@@ -282,7 +283,7 @@ pub(crate) fn overlaps(packages: &[&'static ModePackage]) -> Vec<Overlap> {
         let claims = package
             .rules
             .all()
-            .map(|(tier, (pattern, _))| claim_key(tier, pattern))
+            .map(|(_, (pattern, _))| claim_key(pattern))
             .chain(
                 package
                     .interpreters
