@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1243
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1232, 2026-11-15
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 :ID: org:01a1e10d-e1ea-7789-9f5f-07ba78559eb1
 :ADDED: [2026-11-15 Sun 14:12]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-15 Sun 16:42]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 :END:
 #+title: C1243 — Thin pere binary in its own workspace package so release builds relink only
 #+date: 2026-11-15
