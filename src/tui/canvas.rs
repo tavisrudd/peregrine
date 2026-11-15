@@ -174,7 +174,7 @@ impl Palette {
 }
 
 pub(super) fn push_decimal(out: &mut Vec<u8>, value: u32) {
-    let mut buffer = std::fmt::NumBuffer::new();
+    let mut buffer = core::fmt::NumBuffer::new();
     out.extend_from_slice(value.format_into(&mut buffer).as_bytes());
 }
 
