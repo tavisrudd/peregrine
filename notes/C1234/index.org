@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1234
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1153 and C1231 answers, Tavis, 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1e086-7383-77f6-8d78-1689ce7e28b0
 :ADDED: [2026-11-15 Sun 11:44]
 :END:
+:CLOCK:
+CLOCK: [2026-11-15 Sun 11:59]--[2026-11-15 Sun 12:33] => 0:34
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-15 Sun 11:58]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+- Clock-in [2026-11-15 Sun 11:59]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1e093-6ff2-7812-9a68-3076af61fa4a
+- Clock-out [2026-11-15 Sun 12:33]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1e093-6ff2-7812-9a68-3076af61fa4a
+- Card state STARTED → DONE [2026-11-15 Sun 12:37]
+  Note: Landed 5670d93fc; dev rebuild 24 s to 5 s, test build 52-68 s to 17-19 s, 783 MB cache
   Agent: opus-5.5-medium
   Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 :END:
@@ -50,10 +63,34 @@ any doc that states the setting. Gate: the measured one-file edit and test
 rebuild times, and the incremental cache size per target, recorded under the
 task; workspace tests and clippy pass.
 
-* TODO Incremental dev and test builds
+* DONE Incremental dev and test builds
 :PROPERTIES:
 :ID: org:01a1e086-7383-77f6-8d78-16868153dc38
 :ADDED: [2026-11-15 Sun 11:44]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-15 Sun 12:33] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1e093-6ff2-7812-9a68-3076af61fa4a
+:END:
 
-Turn incremental back on: work the card's target; one commit per step.
+Incremental builds are enabled for the dev and test profiles in
+=.cargo/config.toml=; line-table debug information is unchanged. Each sample
+touches =src/tui/search_ui.rs= and runs the command once with the target warm.
+Times are Cargo's =Finished= durations, excluding any build-lock wait. Load
+averages are 1, 5 and 15 minutes, sampled before each run.
+
+| Setting | Command                       | Run | Cargo time | Load average        |
+|---------+-------------------------------+-----+------------+---------------------|
+| off     | =build=                       |   1 | 23.83 s    | 8.52 / 10.48 / 11.10 |
+| off     | =build=                       |   2 | 24.10 s    | 7.43 / 10.04 / 10.93 |
+| off     | =test --workspace --no-run=   |   1 | 1m 08s     | 12.79 / 10.67 / 11.04 |
+| off     | =test --workspace --no-run=   |   2 | 51.70 s    | 12.90 / 12.83 / 11.96 |
+| on      | =build=                       |   1 | 5.08 s     | 7.77 / 9.99 / 10.96 |
+| on      | =build=                       |   2 | 5.44 s     | 6.70 / 9.34 / 10.68 |
+| on      | =test --workspace --no-run=   |   1 | 18.89 s    | 7.16 / 8.67 / 10.30 |
+| on      | =test --workspace --no-run=   |   2 | 17.09 s    | 12.71 / 10.02 / 10.71 |
+
+After warming both incremental profiles, =du -sh target/debug/incremental=
+reported =783M= for this target. The first post-change builds were profile
+warm-ups and are excluded from the samples.
