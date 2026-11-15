@@ -384,25 +384,21 @@ impl GuestCommands {
                     }
                     Some(Ok(Err(error))) => {
                         #[cfg(test)]
-                        if let Some(timing) = error.timing {
-                            if let (Some(stopped), Some(deadline)) =
+                        if let Some(timing) = error.timing
+                            && let (Some(stopped), Some(deadline)) =
                                 (timing.stopped, timing.deadline)
-                            {
-                                if self.samples.len() < 1024 {
-                                    self.samples.push(Sample {
-                                        command: active.request.command.identity().short,
-                                        adoption_ns: None,
-                                        stop_overrun_ns: Some(
-                                            stopped.saturating_duration_since(deadline).as_nanos()
-                                                as u64,
-                                        ),
-                                        run_ns: Some(
-                                            stopped.duration_since(timing.started).as_nanos()
-                                                as u64,
-                                        ),
-                                    });
-                                }
-                            }
+                            && self.samples.len() < 1024
+                        {
+                            self.samples.push(Sample {
+                                command: active.request.command.identity().short,
+                                adoption_ns: None,
+                                stop_overrun_ns: Some(
+                                    stopped.saturating_duration_since(deadline).as_nanos() as u64,
+                                ),
+                                run_ns: Some(
+                                    stopped.duration_since(timing.started).as_nanos() as u64
+                                ),
+                            });
                         }
                         let message = error.to_string();
                         if !error.kind.is_fault() {

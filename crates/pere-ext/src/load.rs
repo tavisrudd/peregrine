@@ -17,6 +17,15 @@ pub enum Loaded {
     Module(Module),
 }
 
+impl std::fmt::Debug for Loaded {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Component(_) => f.write_str("Component(..)"),
+            Self::Module(_) => f.write_str("Module(..)"),
+        }
+    }
+}
+
 /// Why Wasmtime would not load an artifact.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Refusal {
@@ -93,6 +102,7 @@ pub enum Outcome {
 }
 
 /// The result for one [`Request`].
+#[derive(Debug)]
 pub enum Prepared {
     Ready {
         artifact: Loaded,

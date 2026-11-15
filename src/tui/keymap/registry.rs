@@ -145,7 +145,7 @@ pub(in crate::tui) struct GuestExport {
     pub function: u32,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 #[allow(dead_code)] // Native/guest registrars first arrive on C1115.
 pub(in crate::tui) enum CommandBody {
     Native(Route),

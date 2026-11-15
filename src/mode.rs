@@ -2477,7 +2477,7 @@ pub(crate) const INTERACTION_STATS_PATH: &str = "*interaction-stats*.org";
 pub(crate) const LAUNCHER_NAME: &str = "*files*.org";
 
 /// What a file type rule matches.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) enum Pattern<'a> {
     /// The whole path, for a virtual buffer.
     Path(&'a str),
