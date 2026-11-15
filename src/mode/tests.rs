@@ -1211,3 +1211,13 @@ fn stdin_names_round_trip_through_a_registered_mode() {
         &ORG_MODE
     );
 }
+
+#[test]
+fn nested_backup_suffixes_retry_only_once() {
+    for name in ["x.unknown~~~~", "x.unknown.1.2.orig.~2~"] {
+        let mut visits = 0;
+        let mode = Catalog::BUILTIN.mode_by_name_counted(Path::new(name), &mut || visits += 1);
+        assert_eq!(mode, &FUNDAMENTAL_MODE, "{name}");
+        assert_eq!(visits, 2, "{name}");
+    }
+}

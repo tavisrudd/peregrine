@@ -2941,8 +2941,13 @@ impl Catalog {
     /// then the native tiers. Allocation-free, and each rule is tried at most
     /// once (and once more for the name with a backup suffix stripped).
     fn mode_by_name(&self, path: &Path) -> &'static MajorMode {
+        self.mode_by_name_counted(path, &mut || {})
+    }
+
+    fn mode_by_name_counted(&self, path: &Path, visit: &mut impl FnMut()) -> &'static MajorMode {
+        visit();
         let facts = PathMatch::new(path);
-        let native = self.native_mode(path, &facts);
+        let native = self.native_mode(path, &facts, visit);
         if native.is_special() || native.is_generated() {
             return native;
         }
@@ -2956,7 +2961,12 @@ impl Catalog {
     /// The native tiers in their fixed order: the early tiers, the retry
     /// with a backup or version suffix stripped, the late globs, then the
     /// fallback role.
-    fn native_mode(&self, path: &Path, facts: &PathMatch<'_>) -> &'static MajorMode {
+    fn native_mode(
+        &self,
+        path: &Path,
+        facts: &PathMatch<'_>,
+        visit: &mut impl FnMut(),
+    ) -> &'static MajorMode {
         let in_tier = |tier: package::Tier| {
             self.packages_newest_first().find_map(|package| {
                 package
@@ -2975,8 +2985,14 @@ impl Catalog {
                 // allocates.
                 let name = facts.name?.to_str()?;
                 let text = path.to_str()?.strip_suffix(name)?;
-                let stripped = without_version_suffix(name)?;
-                Some(self.mode_by_name(Path::new(&path.to_str()?[..text.len() + stripped.len()])))
+                let mut stripped = without_version_suffix(name)?;
+                while let Some(prefix) = without_version_suffix(stripped) {
+                    stripped = prefix;
+                }
+                Some(self.mode_by_name_counted(
+                    Path::new(&path.to_str()?[..text.len() + stripped.len()]),
+                    visit,
+                ))
             })
             .or_else(|| in_tier(package::Tier::Late))
             .unwrap_or_else(|| self.fallback())
