@@ -613,7 +613,8 @@ commit card notes only when no worker's fast-forward is pending.
   clippy lints that the pinned 1.99 does not (C1111 reported main as failing
   clippy). Every assignment tells the worker to prefix cargo and
   guarded-cargo commands with `export PATH=$HOME/.cargo/bin:$PATH;` and to
-  confirm `cargo --version` prints 1.99.0.
+  confirm `cargo --version` prints the version `rust-toolchain.toml` pins
+  (1.100.0 since 2026-11-13).
 - Reviewers clock in despite `REVIEW.md` (C1193, C1110): before a
   fast-forward, save main's card diff, check out the card, merge, and
   reapply the diff with `git apply --3way`.
@@ -632,3 +633,6 @@ commit card notes only when no worker's fast-forward is pending.
   findings rather than build new coordination for a rare case.
 - A field-list copy struct (a "Facts" or "Params" struct mirroring another
   struct's fields) is duplication; prefer narrower visibility (C1072 fix round).
+- Stub cards left uncommitted by an ended session (C1222, a duplicate of
+  C1223) are filled with a pointer to the real card, cancelled with `c set`,
+  and committed by the supervisor (2026-11-14).
