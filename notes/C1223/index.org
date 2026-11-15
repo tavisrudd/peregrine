@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1223
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1216 full workspace test run, 2026-11-14
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1dbe9-4709-74d5-9f4e-e7bb90524864
 :ADDED: [2026-11-14 Sat 14:14]
 :END:
+:CLOCK:
+CLOCK: [2026-11-14 Sat 22:12]--[2026-11-14 Sat 22:29] => 0:17
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-14 Sat 22:07]
+  Agent: opus-5.5-medium
+  Session-ID: a7cf888b-3f50-4978-8b50-4cf325703049
+- Clock-in [2026-11-14 Sat 22:12]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1dd9e-b290-7852-aef7-57431aa6aa5b
+- Clock-out [2026-11-14 Sat 22:29]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1dd9e-b290-7852-aef7-57431aa6aa5b
+- Card state STARTED → DONE [2026-11-14 Sat 22:29]
+  Note: 63a31fcdc
   Agent: opus-5.5-medium
   Session-ID: a7cf888b-3f50-4978-8b50-4cf325703049
 :END:
@@ -51,11 +64,23 @@ Origin: found by the C1216 and C1217 full workspace test runs, 2026-11-14.
 Allowed paths: =src/render/tests.rs=. Gate: the test passes, and the full
 application tests pass.
 
-* TODO Fix the stale AGENTS.md assertion
+* DONE Fix the stale AGENTS.md assertion
 :PROPERTIES:
 :ID: org:01a1dbe9-4708-7486-80b4-7f8e7ed859a2
 :ADDED: [2026-11-14 Sat 14:14]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-14 Sat 22:29] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1dd9e-b290-7852-aef7-57431aa6aa5b
+:END:
 
 Loosen or update the assertion so it no longer pins the line after
 =cargo fmt --check=. One commit.
+
+On main at =a81c1066=, the focused test failed at its final assertion.
+The printed source block contained =cargo deny check= between =cargo fmt
+--check= and =scripts/guarded-cargo test=, as expected from the fixture.
+
+Commit =63a31fcdc= keeps the source-block marker and first command in the
+assertion. The focused test, formatting, clippy and full workspace tests pass.
