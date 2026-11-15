@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1246
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1240 sub-agent, 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,24 @@
 :ADDED: [2026-11-15 Sun 15:07]
 :DEPENDS_ON: C1240
 :END:
+:CLOCK:
+CLOCK: [2026-11-15 Sun 16:34]--[2026-11-15 Sun 16:39] => 0:05
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1240 [2026-11-15 Sun 15:07]
   Agent: opus-5.5-medium
   Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 - Card state TODO → STARTED [2026-11-15 Sun 15:39]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+- Clock-in [2026-11-15 Sun 16:34]
+  Agent: gpt-6.1-terra-medium
+  Session-ID: 01a1e0b8-5ad5-7973-8b31-5df54cd274d9
+- Clock-out [2026-11-15 Sun 16:39]
+  Agent: gpt-6.1-terra-medium
+  Session-ID: 01a1e0b8-5ad5-7973-8b31-5df54cd274d9
+- Card state STARTED → DONE [2026-11-15 Sun 16:40]
+  Note: Landed 1987bed85 after review
   Agent: opus-5.5-medium
   Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 :END:
@@ -52,10 +65,91 @@ Origin: the C1240 sub-agent's note, 2026-11-15.
 
 Allowed paths: =src/main.rs=, =src/lib.rs=, the catalog's consumers, =src/mode/=. Gate: no package-list reader in the library (guard); workspace tests, clippy and the fast benchmark guard pass.
 
-* TODO Pass the application's catalog down from run so the package list lives at the entry point
+* DONE Pass the application's catalog down from run so the package list lives at the entry point
 :PROPERTIES:
 :ID: org:01a1e140-95b5-702d-ab27-0c4f25167477
 :ADDED: [2026-11-15 Sun 15:07]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-15 Sun 16:40] \\
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:END:
 
 Pass the catalog down from the entry point; one commit per step.
+
+Delivered on =claude/C1246= as =1987bed85= (one commit: the list, the
+plumbing and the guard cannot land apart, because removing the library's
+default catalog breaks every reader at once).
+- The =pere= binary owns the ordered package list,
+  =src/application_packages.rs=, an expression =src/main.rs= includes. A
+  constant assertion beside it (=Catalog::claims_every_role=) fails the build
+  when a role is unclaimed; =main= passes =Catalog::new= of the list to
+  =peregrine::run=. The =mode= module is public only so the binary can name
+  the five package statics, =ModePackage= and =Catalog=.
+- The library has no =PACKAGES=, =Catalog::default= or =Catalog::BUILTIN=.
+  =cli::run= wraps the catalog in one =Arc= and hands it to every launch
+  (=run=, =run_source=, =run_frontend=, =run_directory_launcher=, =run_pick=,
+  the pick and tmux-pick paths); =Startup= carries it, and the session's keymap
+  and registry are built from it (=Keymap::document_defaults(catalog)=,
+  =Registry::new=). The initial document's runtime and the session therefore
+  share one snapshot; the earlier recorded limit (the initial runtime kept a
+  separate CLI startup catalog) is gone. The startup placeholders use its
+  fallback role.
+- Extension manifests resolve derived-mode parents and outline modes in the
+  session catalog: =Manifest::parse= and =on_trigger= take it, and the guest
+  command loader passes the navigation registry's catalog. The serde
+  deserializer that built a default catalog is gone.
+- Tests use one fixture, =test_fixtures::CATALOG= (a static built from
+  =APPLICATION_PACKAGES=, which includes the same list file), with
+  =test_fixtures::catalog()= as its shared =Arc= form; test-only =Default=
+  impls of =Registry= and =Keymap= and =Startup::for_test= delegate to it.
+- Guard: =only_the_binary_lists_the_packages= scans every non-test library
+  source, the package and catalog files included, and rejects a package-list
+  static, =PACKAGES=, =Catalog::new(= calls, =Catalog::default=,
+  =Catalog::BUILTIN=, =impl Default for Catalog= and any include of the list
+  file; it also requires =src/main.rs= to include the list. The existing
+  package guard exempts the two binary files and now also rejects
+  =Catalog::default= and =Catalog::BUILTIN=.
+- Not touched: =MAJOR_MODE_COMMANDS=, face code, worker, wake, platform and
+  event trace files; loader golden table and C1236 bindings table unchanged.
+
+Validation:
+- Static readers: no match in production library code.
+#+begin_src sh
+  rg -n 'PACKAGES\b|Catalog::(default|BUILTIN)|impl Default for Catalog' \
+    src --glob '!src/main.rs' --glob '!**/tests.rs' --glob '!**/tests/**'
+  # only test-only fixture lines and guard strings remain
+#+end_src
+- Planted unclaimed role: dropping =&VIEWER= (the inspection claim) from the
+  list made =cargo check --bin pere= fail with "evaluation panicked: a role no
+  application package claims"; restored.
+- Planted library reader: a =PACKAGES= static appended to
+  =src/mode/packages.rs= failed =only_the_binary_lists_the_packages=;
+  restored.
+- Rebased onto main =8f437a1c3= (C1238 and C1245 landed); the one conflict,
+  in =peregrine::run=, kept C1238's =wake::deliver_own_signals= call before
+  =cli::run(identity, catalog)=. On the tip =1987bed85=: =cargo fmt --check=,
+  clippy with =-D warnings= on all targets, clippy with =--features ext= and the
+  full workspace tests all pass.
+- Fast benchmark guard, =0b0a8434b= (the same change before the rebase)
+  against =6e4388641= on core 20: pass,
+  all six motion cases equivalent (largest median ratio deviation 0.02%).
+
+** Review 2026-11-15
+:PROPERTIES:
+:ID: org:01a1e194-3fa2-709c-b505-a8dbeafcc572
+:ADDED: [2026-11-15 Sun 16:39]
+:END:
+
+Verdict: =1987bed85= land, subject to the final checks in progress. No
+defects found.
+
+The binary and fixture include one package-list expression with the same
+statics; the public catalog and opaque package surface is limited to what
+the binary needs. The catalog passes through startup, registry and manifest
+loading; test defaults are test-only. No new per-frame catalog construction
+or clone was found. Both guards failed on a planted default-catalog
+reference, and removing the viewer package made the binary's constant role
+assertion fail compilation. Both edits were restored. The golden loader and
+bindings table files are unchanged.
