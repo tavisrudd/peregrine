@@ -68,7 +68,6 @@ The user approved the Rust 1.100 simplification follow-ups (2026-11-13), run
 in Opus sub-agents. The 2024 edition move (C1216) has landed, so these
 start from main. C1221 waits on C1215's compiler decision.
 
-- [[file:../C1220/index.org][C1220]] — Format escape-code numbers with format_into.
 
 
 
