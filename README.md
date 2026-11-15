@@ -2807,6 +2807,17 @@ C, Bash, SQL, Haskell, Lean, Nushell, LaTeX, JSON and TOML have tree-sitter outl
 Haskell mode covers `.hs` and `.hs-boot`; literate `.lhs` and `.hsc` files
 retain their fallback mode. Haskell colours use the bat/syntect syntax.
 Lean outlines label theorem declarations as `theorem`.
+
+Many more languages have a mode with syntax colours, a modeline label and a
+listing icon, but no outline: XML, Perl, Ruby, Lua, PHP, Java, C#, Elixir,
+Tcl, AWK, Scheme, Common Lisp, CMake, Fortran, Pascal, assembly, diffs,
+reStructuredText, Windows batch, BibTeX, man pages, VHDL and Verilog, as in
+stock Emacs, and Zig, Kotlin, Swift, Scala, Dart, Julia, OCaml, F#, Erlang,
+Clojure, Elm, Nim, Crystal, R, Groovy, Terraform, Protocol Buffers, GraphQL,
+Solidity, Svelte, Vue, PowerShell, fish, Typst, Sass, CoffeeScript, D,
+Puppet, Racket, GLSL, WGSL, Jsonnet and Odin. A Ruby, Perl, PHP, Lua, AWK,
+Tcl, fish, R or other interpreter shebang selects its mode too, and an XML
+declaration selects XML for a file whose name says nothing more specific.
 LaTeX outlines include sections, labels, macros and environments. The new query-based
 outlines support files up to 2 MiB. Other source files still open with bat highlighting.
 On a file without an outline, `t` and `M-t` say "No outline for this file" and open nothing.
@@ -3728,6 +3739,19 @@ keeps its own colour and weight; the selected row's match stays `isearch`.
 | `mode-line-icon-css`            | #663399                                  | Css file icon colour.                                                  |
 | `mode-line-icon-html`           | #e44d26                                  | Html file icon colour.                                                 |
 | `mode-line-icon-cpp`            | #519aba                                  | Cpp file icon colour.                                                  |
+| `mode-line-icon-xml`            | #e37933                                  | XML file icon colour.                                                  |
+| `mode-line-icon-perl`           | #5aa0d2                                  | Perl file icon colour.                                                 |
+| `mode-line-icon-ruby`           | #f05a50                                  | Ruby file icon colour.                                                 |
+| `mode-line-icon-lua`            | #51a0cf                                  | Lua file icon colour.                                                  |
+| `mode-line-icon-php`            | #a074c4                                  | PHP file icon colour.                                                  |
+| `mode-line-icon-java`           | #e6645a                                  | Java file icon colour.                                                 |
+| `mode-line-icon-csharp`         | #aa78e6                                  | C# file icon colour.                                                   |
+| `mode-line-icon-elixir`         | #b482dc                                  | Elixir file icon colour.                                               |
+| `mode-line-icon-zig`            | #f7a41d                                  | Zig file icon colour.                                                  |
+| `mode-line-icon-kotlin`         | #a97bff                                  | Kotlin file icon colour.                                               |
+| `mode-line-icon-swift`          | #f05138                                  | Swift file icon colour.                                                |
+| `mode-line-icon-scala`          | #eb5a55                                  | Scala file icon colour.                                                |
+| `mode-line-icon-dart`           | #40c4ff                                  | Dart file icon colour.                                                 |
 | `mode-line-icon-other`          | #a4a4a4                                  | Every other mode's icon in the mode line.                              |
 | `header-line`                   | terminal default                         | The breadcrumb header, unfilled by default.                            |
 | `header-line-active`            | bold                                     | A companion header while its window has keyboard focus.                |
@@ -3784,6 +3808,19 @@ keeps its own colour and weight; the selected row's match stays `isearch`.
 | `directory-entry-css`           | #b991e6 over `mode-line-icon-css`        | Css file icon colour.                                                  |
 | `directory-entry-html`          | #f06946 over `mode-line-icon-html`       | Html file icon colour.                                                 |
 | `directory-entry-cpp`           | inherits `mode-line-icon-cpp`            | Cpp file icon colour.                                                  |
+| `directory-entry-xml`           | inherits `mode-line-icon-xml`            | XML file icon colour.                                                  |
+| `directory-entry-perl`          | inherits `mode-line-icon-perl`           | Perl file icon colour.                                                 |
+| `directory-entry-ruby`          | inherits `mode-line-icon-ruby`           | Ruby file icon colour.                                                 |
+| `directory-entry-lua`           | inherits `mode-line-icon-lua`            | Lua file icon colour.                                                  |
+| `directory-entry-php`           | inherits `mode-line-icon-php`            | PHP file icon colour.                                                  |
+| `directory-entry-java`          | inherits `mode-line-icon-java`           | Java file icon colour.                                                 |
+| `directory-entry-csharp`        | inherits `mode-line-icon-csharp`         | C# file icon colour.                                                   |
+| `directory-entry-elixir`        | inherits `mode-line-icon-elixir`         | Elixir file icon colour.                                               |
+| `directory-entry-zig`           | inherits `mode-line-icon-zig`            | Zig file icon colour.                                                  |
+| `directory-entry-kotlin`        | inherits `mode-line-icon-kotlin`         | Kotlin file icon colour.                                               |
+| `directory-entry-swift`         | inherits `mode-line-icon-swift`          | Swift file icon colour.                                                |
+| `directory-entry-scala`         | inherits `mode-line-icon-scala`          | Scala file icon colour.                                                |
+| `directory-entry-dart`          | inherits `mode-line-icon-dart`           | Dart file icon colour.                                                 |
 | `directory-entry-other`         | inherits `mode-line-icon-other`          | Other files in a directory-mode listing.                               |
 | `directory-search-match`        | on #3c3c3c over `lazy-highlight`         | Unselected search matches in a directory-mode listing.                 |
 | `cursor`                        | on #dc322f                               | The minibuffer's cursor.                                               |

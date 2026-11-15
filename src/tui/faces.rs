@@ -571,6 +571,32 @@ faces! {
     MODELINE_ICON_HTML "mode-line-icon-html" = fg(228, 77, 38);
     /// Cpp file icon colour.
     MODELINE_ICON_CPP "mode-line-icon-cpp" = fg(81, 154, 186);
+    /// XML file icon colour.
+    MODELINE_ICON_XML "mode-line-icon-xml" = fg(227, 121, 51);
+    /// Perl file icon colour.
+    MODELINE_ICON_PERL "mode-line-icon-perl" = fg(90, 160, 210);
+    /// Ruby file icon colour.
+    MODELINE_ICON_RUBY "mode-line-icon-ruby" = fg(240, 90, 80);
+    /// Lua file icon colour.
+    MODELINE_ICON_LUA "mode-line-icon-lua" = fg(81, 160, 207);
+    /// PHP file icon colour.
+    MODELINE_ICON_PHP "mode-line-icon-php" = fg(160, 116, 196);
+    /// Java file icon colour.
+    MODELINE_ICON_JAVA "mode-line-icon-java" = fg(230, 100, 90);
+    /// C# file icon colour.
+    MODELINE_ICON_CSHARP "mode-line-icon-csharp" = fg(170, 120, 230);
+    /// Elixir file icon colour.
+    MODELINE_ICON_ELIXIR "mode-line-icon-elixir" = fg(180, 130, 220);
+    /// Zig file icon colour.
+    MODELINE_ICON_ZIG "mode-line-icon-zig" = fg(247, 164, 29);
+    /// Kotlin file icon colour.
+    MODELINE_ICON_KOTLIN "mode-line-icon-kotlin" = fg(169, 123, 255);
+    /// Swift file icon colour.
+    MODELINE_ICON_SWIFT "mode-line-icon-swift" = fg(240, 81, 56);
+    /// Scala file icon colour.
+    MODELINE_ICON_SCALA "mode-line-icon-scala" = fg(235, 90, 85);
+    /// Dart file icon colour.
+    MODELINE_ICON_DART "mode-line-icon-dart" = fg(64, 196, 255);
     /// Every other mode's icon in the mode line.
     MODELINE_ICON_OTHER "mode-line-icon-other" = fg(164, 164, 164);
     /// The breadcrumb header, unfilled by default.
@@ -679,6 +705,32 @@ faces! {
     DIRECTORY_ENTRY_HTML "directory-entry-html" = fg(240, 105, 70);
     /// Cpp file icon colour.
     DIRECTORY_ENTRY_CPP "directory-entry-cpp" = fg(81, 154, 186);
+    /// XML file icon colour.
+    DIRECTORY_ENTRY_XML "directory-entry-xml" = fg(227, 121, 51);
+    /// Perl file icon colour.
+    DIRECTORY_ENTRY_PERL "directory-entry-perl" = fg(90, 160, 210);
+    /// Ruby file icon colour.
+    DIRECTORY_ENTRY_RUBY "directory-entry-ruby" = fg(240, 90, 80);
+    /// Lua file icon colour.
+    DIRECTORY_ENTRY_LUA "directory-entry-lua" = fg(81, 160, 207);
+    /// PHP file icon colour.
+    DIRECTORY_ENTRY_PHP "directory-entry-php" = fg(160, 116, 196);
+    /// Java file icon colour.
+    DIRECTORY_ENTRY_JAVA "directory-entry-java" = fg(230, 100, 90);
+    /// C# file icon colour.
+    DIRECTORY_ENTRY_CSHARP "directory-entry-csharp" = fg(170, 120, 230);
+    /// Elixir file icon colour.
+    DIRECTORY_ENTRY_ELIXIR "directory-entry-elixir" = fg(180, 130, 220);
+    /// Zig file icon colour.
+    DIRECTORY_ENTRY_ZIG "directory-entry-zig" = fg(247, 164, 29);
+    /// Kotlin file icon colour.
+    DIRECTORY_ENTRY_KOTLIN "directory-entry-kotlin" = fg(169, 123, 255);
+    /// Swift file icon colour.
+    DIRECTORY_ENTRY_SWIFT "directory-entry-swift" = fg(240, 81, 56);
+    /// Scala file icon colour.
+    DIRECTORY_ENTRY_SCALA "directory-entry-scala" = fg(235, 90, 85);
+    /// Dart file icon colour.
+    DIRECTORY_ENTRY_DART "directory-entry-dart" = fg(64, 196, 255);
     /// Other files in a directory-mode listing.
     DIRECTORY_ENTRY_OTHER "directory-entry-other" = fg(164, 164, 164);
     /// Unselected search matches in a directory-mode listing.
@@ -1612,6 +1664,19 @@ const INHERITS: &[(FaceId, FaceId, FaceAttributes)] = &[
         },
     ),
     (DIRECTORY_ENTRY_CPP, MODELINE_ICON_CPP, SAME),
+    (DIRECTORY_ENTRY_XML, MODELINE_ICON_XML, SAME),
+    (DIRECTORY_ENTRY_PERL, MODELINE_ICON_PERL, SAME),
+    (DIRECTORY_ENTRY_RUBY, MODELINE_ICON_RUBY, SAME),
+    (DIRECTORY_ENTRY_LUA, MODELINE_ICON_LUA, SAME),
+    (DIRECTORY_ENTRY_PHP, MODELINE_ICON_PHP, SAME),
+    (DIRECTORY_ENTRY_JAVA, MODELINE_ICON_JAVA, SAME),
+    (DIRECTORY_ENTRY_CSHARP, MODELINE_ICON_CSHARP, SAME),
+    (DIRECTORY_ENTRY_ELIXIR, MODELINE_ICON_ELIXIR, SAME),
+    (DIRECTORY_ENTRY_ZIG, MODELINE_ICON_ZIG, SAME),
+    (DIRECTORY_ENTRY_KOTLIN, MODELINE_ICON_KOTLIN, SAME),
+    (DIRECTORY_ENTRY_SWIFT, MODELINE_ICON_SWIFT, SAME),
+    (DIRECTORY_ENTRY_SCALA, MODELINE_ICON_SCALA, SAME),
+    (DIRECTORY_ENTRY_DART, MODELINE_ICON_DART, SAME),
     (DIRECTORY_ENTRY_OTHER, MODELINE_ICON_OTHER, SAME),
     // A listing has a match on most rows, so its matches only shade the
     // name: no foreground and no bold, which a match patch then leaves to

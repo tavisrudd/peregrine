@@ -72,10 +72,15 @@ interpreters and the XML signature; fmt, clippy and the full tests pass; in
 tmux, a Ruby script found by its shebang, an XML file and a Zig file show
 their mode, icon and highlighting at 100 and 54 columns.
 
-* TODO Language modes
+* DONE Language modes
 :PROPERTIES:
 :ID: org:01a1dd68-af0a-7040-a3d6-bdb49e0f56ad
 :ADDED: [2026-11-14 Sat 21:13]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-14 Sat 21:21] \\
+  Agent: opus-5.5-medium
+  Session-ID: a7cf888b-3f50-4978-8b50-4cf325703049
 :END:
 
 Add the modes, faces, rules, interpreters and the XML signature. One commit.

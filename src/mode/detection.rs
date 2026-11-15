@@ -127,14 +127,24 @@ fn local_variables(catalog: &Catalog, tail: &str) -> Option<&'static MajorMode> 
 
 fn interpreter(command: &str) -> Option<&'static MajorMode> {
     let name = command.rsplit('/').next()?.trim_matches(['\'', '"']);
-    let python = name.strip_prefix("python").is_some_and(|version| {
-        version.is_empty()
-            || version
+    // An interpreter name with an optional version, such as `python3.12`.
+    let versioned = |base: &str| {
+        name.strip_prefix(base).is_some_and(|version| {
+            version
                 .bytes()
-                .all(|byte| byte.is_ascii_digit() || byte == b'.')
-    });
-    if python {
+                .all(|byte| byte.is_ascii_digit() || matches!(byte, b'.' | b'-'))
+        })
+    };
+    if versioned("python") {
         Some(&super::PYTHON_MODE)
+    } else if versioned("ruby") || versioned("jruby") || name == "rbx" {
+        Some(&super::RUBY_MODE)
+    } else if versioned("perl") || name == "miniperl" {
+        Some(&super::PERL_MODE)
+    } else if versioned("php") {
+        Some(&super::PHP_MODE)
+    } else if versioned("lua") || name == "luajit" {
+        Some(&super::LUA_MODE)
     } else {
         match name {
             "sh" | "sh5" | "bash" | "bash2" | "rbash" | "dash" | "ash" | "csh" | "jsh" | "ksh"
@@ -142,6 +152,18 @@ fn interpreter(command: &str) -> Option<&'static MajorMode> {
             | "oash" | "rc" | "rpm" => Some(&super::BASH_MODE),
             "node" | "nodejs" | "gjs" | "rhino" => Some(&super::JS_MODE),
             "make" => Some(&super::MAKEFILE_MODE),
+            "awk" | "gawk" | "nawk" | "mawk" => Some(&super::AWK_MODE),
+            "wish" | "wishx" | "tcl" | "tclsh" | "expect" => Some(&super::TCL_MODE),
+            "guile" | "scm" => Some(&super::SCHEME_MODE),
+            "clisp" | "sbcl" => Some(&super::LISP_MODE),
+            "fish" => Some(&super::FISH_MODE),
+            "pwsh" => Some(&super::POWERSHELL_MODE),
+            "Rscript" => Some(&super::R_MODE),
+            "julia" => Some(&super::JULIA_MODE),
+            "elixir" => Some(&super::ELIXIR_MODE),
+            "escript" => Some(&super::ERLANG_MODE),
+            "groovy" => Some(&super::GROOVY_MODE),
+            "crystal" => Some(&super::CRYSTAL_MODE),
             "emacs" => Some(&super::EMACS_LISP_MODE),
             "nu" => Some(&super::NUSHELL_MODE),
             _ => None,
@@ -185,12 +207,21 @@ fn magic(head: &str, filename: &MajorMode) -> Option<&'static MajorMode> {
 }
 
 /// Emacs's `magic-fallback-mode-alist`: when no file name rule matched, an
-/// image or zip signature or an HTML document start picks the mode.
+/// image or zip signature, an HTML document start or an XML declaration
+/// picks the mode.
 fn fallback_signature(
     prefix: &[u8],
     head: &str,
     filename: &MajorMode,
 ) -> Option<&'static MajorMode> {
+    // Emacs's `conf-mode-maybe`: XML under a configuration name is XML.
+    let xml = head
+        .trim_start_matches('\u{feff}')
+        .trim_start()
+        .starts_with("<?xml");
+    if std::ptr::eq(filename, &super::CONF_MODE) {
+        return (xml && !html_start(head)).then_some(&super::XML_MODE);
+    }
     if !std::ptr::eq(filename, &super::FUNDAMENTAL_MODE) {
         return None;
     }
@@ -209,6 +240,8 @@ fn fallback_signature(
         Some(&super::ARCHIVE_MODE)
     } else if html_start(head) {
         Some(&super::HTML_MODE)
+    } else if xml {
+        Some(&super::XML_MODE)
     } else {
         None
     }

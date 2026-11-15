@@ -1647,6 +1647,83 @@ raw_icon_modes! {
     GO_MODULE_MODE, "go-module-mode", "Go module", "Go module file as raw text", "", MODELINE_ICON_GO, DIRECTORY_ENTRY_GO;
 }
 
+// Modes highlighted by a bundled bat syntax, with no outline grammar. The
+// explicit syntax highlights a file found by its content as well as by name.
+macro_rules! syntax_modes {
+    ($( $id:ident, $name:literal, $label:literal, $syntax:literal, $parent:ident, $glyph:literal, $face:ident, $listing:ident; )*) => {
+        $(pub(crate) static $id: MajorMode = MajorMode {
+            name: Name::core($name),
+            label: $label,
+            doc: Some(concat!($label, " source, highlighted by its bundled syntax")),
+            parent: Some(&$parent),
+            highlight: Some(&SyntaxHighlight($syntax)),
+            icon: Some(Icon { glyph: $glyph, face: faces::$face, listing: faces::$listing }),
+            ..MajorMode::BASE
+        };)*
+    };
+}
+
+syntax_modes! {
+    XML_MODE, "xml-mode", "XML", "XML", TEXT_MODE, "󰗀", MODELINE_ICON_XML, DIRECTORY_ENTRY_XML;
+    PERL_MODE, "perl-mode", "Perl", "Perl", PROG_MODE, "", MODELINE_ICON_PERL, DIRECTORY_ENTRY_PERL;
+    RUBY_MODE, "ruby-mode", "Ruby", "Ruby", PROG_MODE, "", MODELINE_ICON_RUBY, DIRECTORY_ENTRY_RUBY;
+    LUA_MODE, "lua-mode", "Lua", "Lua", PROG_MODE, "", MODELINE_ICON_LUA, DIRECTORY_ENTRY_LUA;
+    PHP_MODE, "php-mode", "PHP", "PHP", PROG_MODE, "", MODELINE_ICON_PHP, DIRECTORY_ENTRY_PHP;
+    JAVA_MODE, "java-mode", "Java", "Java", PROG_MODE, "", MODELINE_ICON_JAVA, DIRECTORY_ENTRY_JAVA;
+    CSHARP_MODE, "csharp-mode", "C#", "C#", PROG_MODE, "󰌛", MODELINE_ICON_CSHARP, DIRECTORY_ENTRY_CSHARP;
+    ELIXIR_MODE, "elixir-mode", "Elixir", "Elixir", PROG_MODE, "", MODELINE_ICON_ELIXIR, DIRECTORY_ENTRY_ELIXIR;
+    HEEX_MODE, "heex-mode", "HEEx", "HTML (EEx)", PROG_MODE, "", MODELINE_ICON_ELIXIR, DIRECTORY_ENTRY_ELIXIR;
+    TCL_MODE, "tcl-mode", "Tcl", "Tcl", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    AWK_MODE, "awk-mode", "AWK", "AWK", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    SCHEME_MODE, "scheme-mode", "Scheme", "Lisp", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    LISP_MODE, "lisp-mode", "Lisp", "Lisp", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    CMAKE_MODE, "cmake-mode", "CMake", "CMake", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    FORTRAN_MODE, "fortran-mode", "Fortran", "Fortran (Fixed Form)", PROG_MODE, "󱈚", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    F90_MODE, "f90-mode", "F90", "Fortran (Modern)", PROG_MODE, "󱈚", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    PASCAL_MODE, "pascal-mode", "Pascal", "Pascal", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    ASM_MODE, "asm-mode", "Assembly", "x86_64 Assembly", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    DIFF_MODE, "diff-mode", "Diff", "Diff", FUNDAMENTAL_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    RST_MODE, "rst-mode", "reST", "reStructuredText", TEXT_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    BAT_MODE, "bat-mode", "Batch", "Batch File", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    BIBTEX_MODE, "bibtex-mode", "BibTeX", "BibTeX", TEXT_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    NROFF_MODE, "nroff-mode", "Nroff", "Groff/troff", TEXT_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    VHDL_MODE, "vhdl-mode", "VHDL", "VHDL", PROG_MODE, "󰘚", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    VERILOG_MODE, "verilog-mode", "Verilog", "Verilog", PROG_MODE, "󰘚", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    ZIG_MODE, "zig-mode", "Zig", "Zig", PROG_MODE, "", MODELINE_ICON_ZIG, DIRECTORY_ENTRY_ZIG;
+    KOTLIN_MODE, "kotlin-mode", "Kotlin", "Kotlin", PROG_MODE, "", MODELINE_ICON_KOTLIN, DIRECTORY_ENTRY_KOTLIN;
+    SWIFT_MODE, "swift-mode", "Swift", "Swift", PROG_MODE, "", MODELINE_ICON_SWIFT, DIRECTORY_ENTRY_SWIFT;
+    SCALA_MODE, "scala-mode", "Scala", "Scala", PROG_MODE, "", MODELINE_ICON_SCALA, DIRECTORY_ENTRY_SCALA;
+    DART_MODE, "dart-mode", "Dart", "Dart", PROG_MODE, "", MODELINE_ICON_DART, DIRECTORY_ENTRY_DART;
+    JULIA_MODE, "julia-mode", "Julia", "Julia", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    OCAML_MODE, "ocaml-mode", "OCaml", "OCaml", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    FSHARP_MODE, "fsharp-mode", "F#", "F#", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    ERLANG_MODE, "erlang-mode", "Erlang", "Erlang", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    CLOJURE_MODE, "clojure-mode", "Clojure", "Clojure", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    ELM_MODE, "elm-mode", "Elm", "Elm", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    NIM_MODE, "nim-mode", "Nim", "Nim", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    CRYSTAL_MODE, "crystal-mode", "Crystal", "Crystal", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    R_MODE, "r-mode", "R", "R", PROG_MODE, "󰟔", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    GROOVY_MODE, "groovy-mode", "Groovy", "Groovy", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    TERRAFORM_MODE, "terraform-mode", "Terraform", "Terraform", PROG_MODE, "󱁢", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    PROTOBUF_MODE, "protobuf-mode", "Protobuf", "Protocol Buffer", PROG_MODE, "󰿘", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    GRAPHQL_MODE, "graphql-mode", "GraphQL", "GraphQL", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    SOLIDITY_MODE, "solidity-mode", "Solidity", "Solidity", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    SVELTE_MODE, "svelte-mode", "Svelte", "Svelte", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    VUE_MODE, "vue-mode", "Vue", "Vue Component", PROG_MODE, "󰡄", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    POWERSHELL_MODE, "powershell-mode", "PowerShell", "PowerShell", PROG_MODE, "󰨊", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    FISH_MODE, "fish-mode", "Fish", "Fish", PROG_MODE, "󰈺", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    TYPST_MODE, "typst-mode", "Typst", "Typst", TEXT_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    SASS_MODE, "sass-mode", "Sass", "Sass", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    COFFEE_MODE, "coffee-mode", "CoffeeScript", "CoffeeScript", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    D_MODE, "d-mode", "D", "D", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    PUPPET_MODE, "puppet-mode", "Puppet", "Puppet", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    RACKET_MODE, "racket-mode", "Racket", "Racket", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    GLSL_MODE, "glsl-mode", "GLSL", "GLSL", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    WGSL_MODE, "wgsl-mode", "WGSL", "WGSL", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    JSONNET_MODE, "jsonnet-mode", "Jsonnet", "jsonnet", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    ODIN_MODE, "odin-mode", "Odin", "Odin", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+}
+
 pub(crate) static TEXT_MODE: MajorMode = MajorMode {
     name: Name::core("text-mode"),
     label: "Text",
@@ -2410,6 +2487,64 @@ pub(crate) static MODES: &[&MajorMode] = &[
     &FILES_MODE,
     &DIRECTORY_MODE,
     &GIT_SHOW_MODE,
+    &XML_MODE,
+    &PERL_MODE,
+    &RUBY_MODE,
+    &LUA_MODE,
+    &PHP_MODE,
+    &JAVA_MODE,
+    &CSHARP_MODE,
+    &ELIXIR_MODE,
+    &HEEX_MODE,
+    &TCL_MODE,
+    &AWK_MODE,
+    &SCHEME_MODE,
+    &LISP_MODE,
+    &CMAKE_MODE,
+    &FORTRAN_MODE,
+    &F90_MODE,
+    &PASCAL_MODE,
+    &ASM_MODE,
+    &DIFF_MODE,
+    &RST_MODE,
+    &BAT_MODE,
+    &BIBTEX_MODE,
+    &NROFF_MODE,
+    &VHDL_MODE,
+    &VERILOG_MODE,
+    &ZIG_MODE,
+    &KOTLIN_MODE,
+    &SWIFT_MODE,
+    &SCALA_MODE,
+    &DART_MODE,
+    &JULIA_MODE,
+    &OCAML_MODE,
+    &FSHARP_MODE,
+    &ERLANG_MODE,
+    &CLOJURE_MODE,
+    &ELM_MODE,
+    &NIM_MODE,
+    &CRYSTAL_MODE,
+    &R_MODE,
+    &GROOVY_MODE,
+    &TERRAFORM_MODE,
+    &PROTOBUF_MODE,
+    &GRAPHQL_MODE,
+    &SOLIDITY_MODE,
+    &SVELTE_MODE,
+    &VUE_MODE,
+    &POWERSHELL_MODE,
+    &FISH_MODE,
+    &TYPST_MODE,
+    &SASS_MODE,
+    &COFFEE_MODE,
+    &D_MODE,
+    &PUPPET_MODE,
+    &RACKET_MODE,
+    &GLSL_MODE,
+    &WGSL_MODE,
+    &JSONNET_MODE,
+    &ODIN_MODE,
     #[cfg(test)]
     &TALLY_MODE,
 ];
@@ -2472,6 +2607,23 @@ static RULES: &[(Pattern<'static>, &MajorMode)] = &[
     (Pattern::Name("go.mod"), &GO_MODULE_MODE),
     (Pattern::Name("go.sum"), &GO_MODULE_MODE),
     (Pattern::Name("go.work"), &GO_MODULE_MODE),
+    (Pattern::Name("Gemfile"), &RUBY_MODE),
+    (Pattern::Name("Rakefile"), &RUBY_MODE),
+    (Pattern::Name("Capfile"), &RUBY_MODE),
+    (Pattern::Name("Thorfile"), &RUBY_MODE),
+    (Pattern::Name("Puppetfile"), &RUBY_MODE),
+    (Pattern::Name("Berksfile"), &RUBY_MODE),
+    (Pattern::Name("Brewfile"), &RUBY_MODE),
+    (Pattern::Name("Fastfile"), &RUBY_MODE),
+    (Pattern::Name("Vagrantfile"), &RUBY_MODE),
+    (Pattern::Name("Guardfile"), &RUBY_MODE),
+    (Pattern::Name("Podfile"), &RUBY_MODE),
+    (Pattern::Name(".php_cs"), &PHP_MODE),
+    (Pattern::Name(".php_cs.dist"), &PHP_MODE),
+    (Pattern::Name("mix.lock"), &ELIXIR_MODE),
+    (Pattern::Name(".guile"), &SCHEME_MODE),
+    (Pattern::Name("CMakeLists.txt"), &CMAKE_MODE),
+    (Pattern::Name("Jenkinsfile"), &GROOVY_MODE),
     (Pattern::Name("Containerfile"), &DOCKERFILE_MODE),
     (Pattern::Name("SConstruct"), &PYTHON_MODE),
     (Pattern::Name("SConscript"), &PYTHON_MODE),
@@ -2680,6 +2832,157 @@ static RULES: &[(Pattern<'static>, &MajorMode)] = &[
     (Pattern::Extension("cc"), &CPP_MODE),
     (Pattern::Extension("cxx"), &CPP_MODE),
     (Pattern::Extension("hpp"), &CPP_MODE),
+    (Pattern::Extension("xml"), &XML_MODE),
+    (Pattern::Extension("xsl"), &XML_MODE),
+    (Pattern::Extension("xslt"), &XML_MODE),
+    (Pattern::Extension("xsd"), &XML_MODE),
+    (Pattern::Extension("rng"), &XML_MODE),
+    (Pattern::Extension("rss"), &XML_MODE),
+    (Pattern::Extension("atom"), &XML_MODE),
+    (Pattern::Extension("plist"), &XML_MODE),
+    (Pattern::Extension("slnx"), &XML_MODE),
+    (Pattern::Extension("dbk"), &XML_MODE),
+    (Pattern::Extension("wsdl"), &XML_MODE),
+    (Pattern::Extension("pl"), &PERL_MODE),
+    (Pattern::NameGlob("*.pm"), &PERL_MODE),
+    (Pattern::Extension("perl"), &PERL_MODE),
+    (Pattern::Extension("pod"), &PERL_MODE),
+    (Pattern::Extension("al"), &PERL_MODE),
+    (Pattern::Extension("rb"), &RUBY_MODE),
+    (Pattern::Extension("rbw"), &RUBY_MODE),
+    (Pattern::Extension("ru"), &RUBY_MODE),
+    (Pattern::Extension("rake"), &RUBY_MODE),
+    (Pattern::Extension("thor"), &RUBY_MODE),
+    (Pattern::Extension("gemspec"), &RUBY_MODE),
+    (Pattern::Extension("podspec"), &RUBY_MODE),
+    (Pattern::Extension("jbuilder"), &RUBY_MODE),
+    (Pattern::Extension("rabl"), &RUBY_MODE),
+    (Pattern::Extension("axlsx"), &RUBY_MODE),
+    (Pattern::Extension("lua"), &LUA_MODE),
+    (Pattern::Extension("php"), &PHP_MODE),
+    (Pattern::Extension("php3"), &PHP_MODE),
+    (Pattern::Extension("php4"), &PHP_MODE),
+    (Pattern::Extension("php5"), &PHP_MODE),
+    (Pattern::Extension("phps"), &PHP_MODE),
+    (Pattern::Extension("phtml"), &PHP_MODE),
+    (Pattern::Extension("java"), &JAVA_MODE),
+    (Pattern::Extension("cs"), &CSHARP_MODE),
+    (Pattern::Extension("ex"), &ELIXIR_MODE),
+    (Pattern::Extension("exs"), &ELIXIR_MODE),
+    (Pattern::Extension("elixir"), &ELIXIR_MODE),
+    (Pattern::Extension("heex"), &HEEX_MODE),
+    (Pattern::Extension("leex"), &HEEX_MODE),
+    (Pattern::Extension("eex"), &HEEX_MODE),
+    (Pattern::Extension("tcl"), &TCL_MODE),
+    (Pattern::Extension("itcl"), &TCL_MODE),
+    (Pattern::Extension("exp"), &TCL_MODE),
+    (Pattern::Extension("itk"), &TCL_MODE),
+    (Pattern::Extension("awk"), &AWK_MODE),
+    (Pattern::Extension("scm"), &SCHEME_MODE),
+    (Pattern::Extension("sls"), &SCHEME_MODE),
+    (Pattern::Extension("sld"), &SCHEME_MODE),
+    (Pattern::Extension("stk"), &SCHEME_MODE),
+    (Pattern::Extension("ss"), &SCHEME_MODE),
+    (Pattern::Extension("sch"), &SCHEME_MODE),
+    (Pattern::Extension("oak"), &SCHEME_MODE),
+    (Pattern::Extension("l"), &LISP_MODE),
+    (Pattern::Extension("lisp"), &LISP_MODE),
+    (Pattern::Extension("lsp"), &LISP_MODE),
+    (Pattern::Extension("asd"), &LISP_MODE),
+    (Pattern::Extension("cmake"), &CMAKE_MODE),
+    (Pattern::Extension("f"), &FORTRAN_MODE),
+    (Pattern::Extension("f90"), &F90_MODE),
+    (Pattern::Extension("f95"), &F90_MODE),
+    (Pattern::Extension("f03"), &F90_MODE),
+    (Pattern::Extension("f08"), &F90_MODE),
+    (Pattern::Extension("p"), &PASCAL_MODE),
+    (Pattern::Extension("pas"), &PASCAL_MODE),
+    (Pattern::Extension("dpr"), &PASCAL_MODE),
+    (Pattern::NameGlob("*.s"), &ASM_MODE),
+    (Pattern::NameGlob("*.S"), &ASM_MODE),
+    (Pattern::Extension("asm"), &ASM_MODE),
+    (Pattern::Extension("diff"), &DIFF_MODE),
+    (Pattern::Extension("diffs"), &DIFF_MODE),
+    (Pattern::Extension("patch"), &DIFF_MODE),
+    (Pattern::Extension("rej"), &DIFF_MODE),
+    (Pattern::Extension("dif"), &DIFF_MODE),
+    (Pattern::Extension("pat"), &DIFF_MODE),
+    (Pattern::Extension("rst"), &RST_MODE),
+    (Pattern::Extension("bat"), &BAT_MODE),
+    (Pattern::Extension("cmd"), &BAT_MODE),
+    (Pattern::Extension("bib"), &BIBTEX_MODE),
+    (Pattern::Extension("bst"), &BIBTEX_MODE),
+    (Pattern::Extension("man"), &NROFF_MODE),
+    (Pattern::Extension("me"), &NROFF_MODE),
+    (Pattern::Extension("mm"), &NROFF_MODE),
+    (Pattern::Extension("vhd"), &VHDL_MODE),
+    (Pattern::Extension("vhdl"), &VHDL_MODE),
+    (Pattern::Extension("v"), &VERILOG_MODE),
+    (Pattern::Extension("vh"), &VERILOG_MODE),
+    (Pattern::Extension("sv"), &VERILOG_MODE),
+    (Pattern::Extension("svh"), &VERILOG_MODE),
+    (Pattern::Extension("zig"), &ZIG_MODE),
+    (Pattern::Extension("zon"), &ZIG_MODE),
+    (Pattern::Extension("kt"), &KOTLIN_MODE),
+    (Pattern::Extension("kts"), &KOTLIN_MODE),
+    (Pattern::Extension("swift"), &SWIFT_MODE),
+    (Pattern::Extension("scala"), &SCALA_MODE),
+    (Pattern::Extension("sc"), &SCALA_MODE),
+    (Pattern::Extension("sbt"), &SCALA_MODE),
+    (Pattern::Extension("dart"), &DART_MODE),
+    (Pattern::Extension("jl"), &JULIA_MODE),
+    (Pattern::Extension("ml"), &OCAML_MODE),
+    (Pattern::Extension("mli"), &OCAML_MODE),
+    (Pattern::Extension("fs"), &FSHARP_MODE),
+    (Pattern::Extension("fsi"), &FSHARP_MODE),
+    (Pattern::Extension("fsx"), &FSHARP_MODE),
+    (Pattern::Extension("erl"), &ERLANG_MODE),
+    (Pattern::Extension("hrl"), &ERLANG_MODE),
+    (Pattern::Extension("clj"), &CLOJURE_MODE),
+    (Pattern::Extension("cljs"), &CLOJURE_MODE),
+    (Pattern::Extension("cljc"), &CLOJURE_MODE),
+    (Pattern::Extension("edn"), &CLOJURE_MODE),
+    (Pattern::Extension("elm"), &ELM_MODE),
+    (Pattern::Extension("nim"), &NIM_MODE),
+    (Pattern::Extension("nims"), &NIM_MODE),
+    (Pattern::Extension("nimble"), &NIM_MODE),
+    (Pattern::NameGlob("*.cr"), &CRYSTAL_MODE),
+    (Pattern::NameGlob("*.r"), &R_MODE),
+    (Pattern::NameGlob("*.R"), &R_MODE),
+    (Pattern::Extension("groovy"), &GROOVY_MODE),
+    (Pattern::Extension("gradle"), &GROOVY_MODE),
+    (Pattern::Extension("gvy"), &GROOVY_MODE),
+    (Pattern::Extension("tf"), &TERRAFORM_MODE),
+    (Pattern::Extension("tfvars"), &TERRAFORM_MODE),
+    (Pattern::Extension("hcl"), &TERRAFORM_MODE),
+    (Pattern::Extension("proto"), &PROTOBUF_MODE),
+    (Pattern::Extension("graphql"), &GRAPHQL_MODE),
+    (Pattern::Extension("gql"), &GRAPHQL_MODE),
+    (Pattern::Extension("sol"), &SOLIDITY_MODE),
+    (Pattern::Extension("svelte"), &SVELTE_MODE),
+    (Pattern::Extension("vue"), &VUE_MODE),
+    (Pattern::Extension("ps1"), &POWERSHELL_MODE),
+    (Pattern::Extension("psm1"), &POWERSHELL_MODE),
+    (Pattern::Extension("psd1"), &POWERSHELL_MODE),
+    (Pattern::Extension("fish"), &FISH_MODE),
+    (Pattern::Extension("typ"), &TYPST_MODE),
+    (Pattern::Extension("sass"), &SASS_MODE),
+    (Pattern::Extension("coffee"), &COFFEE_MODE),
+    (Pattern::Extension("d"), &D_MODE),
+    (Pattern::Extension("di"), &D_MODE),
+    (Pattern::Extension("pp"), &PUPPET_MODE),
+    (Pattern::Extension("rkt"), &RACKET_MODE),
+    (Pattern::Extension("glsl"), &GLSL_MODE),
+    (Pattern::Extension("vert"), &GLSL_MODE),
+    (Pattern::Extension("frag"), &GLSL_MODE),
+    (Pattern::Extension("geom"), &GLSL_MODE),
+    (Pattern::Extension("comp"), &GLSL_MODE),
+    (Pattern::Extension("tesc"), &GLSL_MODE),
+    (Pattern::Extension("tese"), &GLSL_MODE),
+    (Pattern::Extension("wgsl"), &WGSL_MODE),
+    (Pattern::Extension("jsonnet"), &JSONNET_MODE),
+    (Pattern::Extension("libsonnet"), &JSONNET_MODE),
+    (Pattern::Extension("odin"), &ODIN_MODE),
     (Pattern::Extension("hh"), &CPP_MODE),
     (Pattern::Extension("hxx"), &CPP_MODE),
     (Pattern::Extension("h++"), &CPP_MODE),
@@ -2711,6 +3014,15 @@ static LATE_RULES: &[(Pattern<'static>, &MajorMode)] = &[
     (Pattern::NameGlob("*.htm.*"), &HTML_MODE),
     (Pattern::NameGlob("*.shtml.*"), &HTML_MODE),
     (Pattern::NameGlob("*.xhtml.*"), &HTML_MODE),
+    (Pattern::NameGlob("*.1"), &NROFF_MODE),
+    (Pattern::NameGlob("*.2"), &NROFF_MODE),
+    (Pattern::NameGlob("*.3"), &NROFF_MODE),
+    (Pattern::NameGlob("*.4"), &NROFF_MODE),
+    (Pattern::NameGlob("*.5"), &NROFF_MODE),
+    (Pattern::NameGlob("*.6"), &NROFF_MODE),
+    (Pattern::NameGlob("*.7"), &NROFF_MODE),
+    (Pattern::NameGlob("*.8"), &NROFF_MODE),
+    (Pattern::NameGlob("*.9"), &NROFF_MODE),
 ];
 
 /// Borrowed path decomposition shared by every ordered file-type rule.

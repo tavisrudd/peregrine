@@ -609,6 +609,19 @@ fn directory_matches_shade_names_and_follow_lazy_highlight() {
         DIRECTORY_ENTRY_CSS,
         DIRECTORY_ENTRY_HTML,
         DIRECTORY_ENTRY_CPP,
+        DIRECTORY_ENTRY_XML,
+        DIRECTORY_ENTRY_PERL,
+        DIRECTORY_ENTRY_RUBY,
+        DIRECTORY_ENTRY_LUA,
+        DIRECTORY_ENTRY_PHP,
+        DIRECTORY_ENTRY_JAVA,
+        DIRECTORY_ENTRY_CSHARP,
+        DIRECTORY_ENTRY_ELIXIR,
+        DIRECTORY_ENTRY_ZIG,
+        DIRECTORY_ENTRY_KOTLIN,
+        DIRECTORY_ENTRY_SWIFT,
+        DIRECTORY_ENTRY_SCALA,
+        DIRECTORY_ENTRY_DART,
     ] {
         let ratio = (luminance(styles[face.0 as usize].fg.unwrap()) + 0.05) / (shade + 0.05);
         assert!(ratio >= 3.0, "{} contrast {ratio:.2}", face.name());

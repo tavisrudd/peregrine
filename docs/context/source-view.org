@@ -1052,7 +1052,11 @@ Highlight capability, so content-selected Python cannot inherit a misleading
 Rust filename grammar. The generic config descriptor retains its specialized
 filename lookup and conservative fallback grammar. An unavailable grammar,
 including Nushell in the shipped bat assets, falls back to plain text rather
-than a conflicting filename grammar.
+than a conflicting filename grammar. The =syntax_modes!= descriptors in
+=src/mode.rs= are languages with a bat syntax and no tree-sitter outline
+(XML, Ruby, Zig and others): each names its bat syntax explicitly, derives
+from =prog-mode= or =text-mode=, and has only the ctags cross-reference
+backend.
 
 * Configuration highlighting
 :PROPERTIES:

@@ -252,3 +252,38 @@ fn signatures_pick_a_mode_only_when_no_name_rule_matched() {
         );
     }
 }
+
+#[test]
+fn language_interpreters_and_xml_declarations_select_their_modes() {
+    for (text, expected) in [
+        ("#!/usr/bin/env ruby\n", &super::super::RUBY_MODE),
+        ("#!/usr/bin/ruby3.2 -w\n", &super::super::RUBY_MODE),
+        ("#!/usr/bin/perl -w\n", &super::super::PERL_MODE),
+        ("#!/usr/bin/env php\n", &super::super::PHP_MODE),
+        ("#!/usr/bin/env lua5.4\n", &super::super::LUA_MODE),
+        ("#!/usr/bin/awk -f\n", &super::super::AWK_MODE),
+        ("#!/usr/bin/env tclsh\n", &super::super::TCL_MODE),
+        ("#!/usr/bin/env fish\n", &super::super::FISH_MODE),
+        ("#!/usr/bin/env Rscript\n", &super::super::R_MODE),
+        ("#!/usr/bin/env rubyx\n", &super::super::FUNDAMENTAL_MODE),
+        (
+            "<?xml version=\"1.0\"?>\n<root/>\n",
+            &super::super::XML_MODE,
+        ),
+    ] {
+        assert_eq!(
+            mode_for_content(Path::new("script"), text),
+            expected,
+            "{text}"
+        );
+    }
+    // A configuration name with XML content, as Emacs's conf-mode-maybe.
+    assert_eq!(
+        mode_for_content(Path::new("web.config"), "<?xml version=\"1.0\"?>\n<c/>\n"),
+        &super::super::XML_MODE
+    );
+    assert_eq!(
+        mode_for_content(Path::new("web.config"), "key = value\n"),
+        &super::super::CONF_MODE
+    );
+}
