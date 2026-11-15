@@ -1,0 +1,54 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1234
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1153 and C1231 answers, Tavis, 2026-11-15
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:ID: org:01a1e086-7383-77f6-8d78-1689ce7e28b0
+:ADDED: [2026-11-15 Sun 11:44]
+:END:
+#+title: C1234 — Incremental dev and test builds
+#+date: 2026-11-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e086-7383-77f6-8d78-16884db0031e
+:ADDED: [2026-11-15 Sun 11:44]
+:END:
+
+Global: the build. =.cargo/config.toml= turned off incremental
+compilation for dev and test builds on 2026-10-29 (commit =14636851e=), to
+cut write churn. The C1153 and C1231 measurements show the cost: a one-file
+edit takes 15 s instead of 6.3 s for dev and 42 s instead of 16 s for tests,
+and a per-commit check cycle 81 s instead of 29 s. Incremental writes more
+per cycle (1.5 GB instead of 0.6 GB, plus a 0.56 GB on-disk cache per
+target); C1232 and C1233 remove most cycles, which offsets it.
+
+Target: incremental dev and test builds again. Tavis decided this on
+2026-11-15 (window plan =decision-build-profiles=); the cache lives on the
+internal NVMe pool, since the USB SSD was unstable.
+
+Origin: C1153 question 1 and [[file:../C1231/report--build-costs.org][C1231's build cost report]] (rank 5).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e086-7383-77f6-8d78-1687d60e8501
+:ADDED: [2026-11-15 Sun 11:44]
+:END:
+
+Allowed paths: =.cargo/config.toml=, =docs/context/measurement.org= and
+any doc that states the setting. Gate: the measured one-file edit and test
+rebuild times, and the incremental cache size per target, recorded under the
+task; workspace tests and clippy pass.
+
+* TODO Incremental dev and test builds
+:PROPERTIES:
+:ID: org:01a1e086-7383-77f6-8d78-16868153dc38
+:ADDED: [2026-11-15 Sun 11:44]
+:END:
+
+Turn incremental back on: work the card's target; one commit per step.

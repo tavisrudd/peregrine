@@ -120,6 +120,21 @@ displayed buffer must determine which project commands act on.
 Zoom is per window, including when two windows display the same buffer.
 
 ** User decisions, 2026-09-28
+- <<decision-modes-outside-core>> User direction, 2026-11-15: as in Emacs,
+  a new major or minor mode can be added without changing the core and
+  without a full rebuild. A mode contributes its own file type rules,
+  commands and keymaps through core interfaces; the core never names a
+  mode, and only the mode loader decides which mode a buffer gets. Crate
+  boundaries follow from this rule (the expression problem: new modes are
+  new code, not edits to a central list).
+  [[file:../notes/C1237/index.org][The mode registration design card]] records the mechanism.
+- <<decision-build-profiles>> User direction, 2026-11-15, answering
+  [[file:../notes/C1153/index.org][the crate split questions]]: dev and test builds are
+  incremental again; release builds use 16 codegen units with thin LTO if
+  the full-tier comparison shows about 1% loss or less; deploys and retained
+  benchmark baselines share one profile; the application becomes a library
+  with a thin =pere= binary that receives the build identity at startup; mode
+  keymaps bind qualified command names instead of the =Command= enum.
 - <<decision-rust-floor>> User direction, 2026-11-15: the workspace stays at
   Rust 1.98 and keeps the 1.98 library APIs, although the WASIX Rust fork that
   builds the browser demo ships only 1.97 and shows no work toward a newer

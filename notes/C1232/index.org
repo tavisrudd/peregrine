@@ -1,0 +1,61 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1232
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1153 and C1231 answers, Tavis, 2026-11-15
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:ID: org:01a1e086-72da-721b-8006-79c473a1608c
+:ADDED: [2026-11-15 Sun 11:44]
+:END:
+#+title: C1232 — Build identity off the commit path: library plus thin pere binary
+#+date: 2026-11-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e086-72da-721b-8006-79c30bc2dd55
+:ADDED: [2026-11-15 Sun 11:44]
+:END:
+
+Global: the build. =build.rs= embeds the Git revision in the =pere=
+binary, so every commit, rebase or merge followed by a check rebuilds the
+whole main crate: about 81 seconds of clippy and test build and 0.6 GB of
+writes per cycle, under the host-wide build lock. Since 2026-10-15, 62% of
+commits changed no build input, so the rebuild bought nothing.
+
+Target: the application becomes a library target and =src/main.rs= a thin
+binary that passes the build identity in at startup; the build script's
+=rustc-env= values move to the binary. A commit with no source change then
+relinks only the thin binary. Dev and test builds use a fixed "dev" identity;
+release and Nix builds keep the exact revision for =pere --version=, the disk
+log and retained benchmark binaries.
+
+Reuse: the existing =build.rs= identity values and their readers. The thin
+binary is also the base every crate slice needs.
+
+Origin: [[file:../C1153/report--crate-split.org][C1153's crate split report]] (slice 3, question 4) and [[file:../C1231/report--build-costs.org][C1231's build cost report]] (rank 1);
+Tavis approved the thin binary on 2026-11-15.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e086-72da-721b-8006-79c2c62b979e
+:ADDED: [2026-11-15 Sun 11:44]
+:END:
+
+Allowed paths: =Cargo.toml=, =build.rs=, =src/main.rs= and a new
+library root, the readers of the identity, docs that name them. Gate: a
+commit with no source change rebuilds only the thin binary (show it with
+=cargo build -v= output or timings); =pere --version= and the disk log report
+the revision on release and Nix builds and "dev" on dev builds; workspace
+tests, clippy and the fast benchmark guard pass; =make deploy= works.
+
+* TODO Build identity off the commit path: library plus thin pere binary
+:PROPERTIES:
+:ID: org:01a1e086-72d9-71f8-8c9d-5dac7465cc8d
+:ADDED: [2026-11-15 Sun 11:44]
+:END:
+
+Library target and thin binary: work the card's target; one commit per step.

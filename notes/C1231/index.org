@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1231
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-15 Sun 11:20]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+- Card state STARTED → WAITING [2026-11-15 Sun 11:45]
+  Note: Report done; questions 3, 5, 6 and 7 need Tavis
   Agent: opus-5.5-medium
   Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 :END:
@@ -77,3 +81,22 @@ approves; slices become cards.
 :END:
 
 Measure, evaluate the tactics, write the report; stop at the report.
+
+The report is in [[file:report--build-costs.org][the build cost report]]. Most
+build and test time goes to unchanged code: every commit moves =HEAD=, which
+the build script watches, so the next check rebuilds the whole main crate
+(about 81 seconds and 0.6 GB written per clippy and test cycle) although 62%
+of commits change no build input, and full test runs repeat several times per
+card, mostly after flaky failures. The report ranks twelve slices, led by
+taking the build identity off the commit path, narrowing the build script's
+triggers, a test pass ledger keyed on build inputs and fixing the flaky tests.
+It also finds that the cache now sits on the internal NVMe pool rather than
+the sacrificial USB SSD, and asks Tavis seven questions, including whether
+incremental builds' extra writes are acceptable there.
+
+Answered on 2026-11-15: the cache stays on the internal NVMe pool (the USB
+SSD was unstable); dev builds may report a fixed identity, through the thin
+binary of C1232; incremental builds return (C1234). Filed from this report:
+C1232, C1233 and C1234 (with the C1153 slices). Still open for Tavis:
+questions 3 (skip full runs whose inputs already passed), 5 (fast-tier arm
+reuse), 6 (one shared dependency target) and 7 (cleanup idle age).

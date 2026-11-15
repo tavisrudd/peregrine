@@ -1,0 +1,56 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1236
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1153 and C1231 answers, Tavis, 2026-11-15
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:ID: org:01a1e086-740b-7766-83b4-5c79e7419828
+:ADDED: [2026-11-15 Sun 11:44]
+:END:
+#+title: C1236 — Mode keys bind qualified command names
+#+date: 2026-11-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e086-740b-7766-83b4-5c787137e70b
+:ADDED: [2026-11-15 Sun 11:44]
+:END:
+
+Global: the mode registry. =MajorMode.keys= in =src/mode.rs=
+binds keys to the viewer's =Command= enum, so the mode layer imports =tui=,
+adding a command rebuilds everything below the viewer, and a mode cannot live
+in a crate under the viewer. Command names are already data, qualified by
+namespace (window plan =decision-mode-names=).
+
+Target: mode keymaps bind qualified command names (=core/org-mode-...=) that
+the viewer's keymap resolves to commands at registration; an unknown name is
+a registration error caught by a test. Tavis approved this on 2026-11-15.
+This is a prerequisite for modes outside the core (C1237) and for the
+=pere-core= crate.
+
+Reuse: the keymap's existing name resolution for user rebinding and =M-x=.
+
+Origin: [[file:../C1153/report--crate-split.org][C1153's crate split report]] (question 5).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e086-740b-7766-83b4-5c77e04bdc19
+:ADDED: [2026-11-15 Sun 11:44]
+:END:
+
+Allowed paths: =src/mode.rs= and its tests, the keymap registration in
+=src/tui/keymap/=, docs naming the binding type. Gate: no =Command= import in
+the mode layer; *help* and M-x list the same bindings as before (a test
+compares them); workspace tests, clippy and the fast benchmark guard pass.
+
+* TODO Mode keys bind qualified command names
+:PROPERTIES:
+:ID: org:01a1e086-740b-7766-83b4-5c762ca4a2e6
+:ADDED: [2026-11-15 Sun 11:44]
+:END:
+
+Mode keys as command names: work the card's target; one commit per step.

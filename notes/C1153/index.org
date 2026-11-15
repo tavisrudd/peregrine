@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1153
 :LANE:     peregrine
-:TODO_STATE: WAITING
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-09: builds are painfully slow, especially with LTO; organise by sub-crates so features gate heavy dependencies
 :CREATED_BY: opus-5.5-medium
@@ -18,6 +18,10 @@
   Note: Report done; six questions for Tavis
   Agent: opus-5.5-medium
   Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+- Card state WAITING → DONE [2026-11-15 Sun 11:45]
+  Note: Report done; Tavis answered 2026-11-15; slices C1232-C1238
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 :END:
 #+title: C1153 — Split the main crate along the dependency graph to cut build times
 #+date: 2026-11-09
@@ -69,10 +73,29 @@ card with the measured breakdown, the proposed crate graph, slices in order
 with expected savings, the LTO/codegen trade-off with numbers, and the
 questions for Tavis. Gate: Tavis approves the plan; slices become cards.
 
-* TODO Split the main crate along the dependency graph to cut build times
+* DONE Split the main crate along the dependency graph to cut build times
 :PROPERTIES:
 :ID: org:01a1c1f7-e8a1-7264-a8c6-eadefa18276b
 :ADDED: [2026-11-09 Mon 13:20]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-15 Sun 11:45] \\
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:END:
 
 Measure, propose and write the report; stop at the report.
+
+The [[file:report--crate-split.org][crate split report]] is done. Tavis answered its
+questions on 2026-11-15 (window plan =decision-build-profiles=): incremental
+dev and test builds again, 16 codegen units with thin LTO at about 1% loss or
+less, one profile for deploys and baselines, a library with a thin binary,
+and mode keys as command names. He left the slice choice to the supervisor
+and added the rule =decision-modes-outside-core=. Slices filed:
+[[file:../C1232/index.org][thin binary]], [[file:../C1233/index.org][build script inputs]],
+[[file:../C1234/index.org][incremental builds]], [[file:../C1235/index.org][release profile]],
+[[file:../C1236/index.org][mode keys as command names]],
+[[file:../C1237/index.org][mode registration design]] and
+[[file:../C1238/index.org][the pere-runtime crate]]. The =pere-core= crate waits on the
+mode registration design; the renderer, syntax and directory crates are
+decided after =pere-runtime= is measured.

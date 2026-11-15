@@ -1,0 +1,65 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1237
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1153 and C1231 answers, Tavis, 2026-11-15
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:ID: org:01a1e086-744b-76a9-9165-7cd9ba7fbe8e
+:ADDED: [2026-11-15 Sun 11:44]
+:END:
+#+title: C1237 — Modes outside the core: add a major or minor mode without a core rebuild
+#+date: 2026-11-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e086-744b-76a9-9165-7cd81be1cb73
+:ADDED: [2026-11-15 Sun 11:44]
+:END:
+
+Global: the mode system and the crate graph. Today every major
+mode and its file type rules are listed in =src/mode.rs= (the mode loader),
+and minor modes are defined inside the viewer, so adding a mode edits the
+core and rebuilds the whole main crate. Tavis set a rule on 2026-11-15
+(window plan =decision-modes-outside-core=): as in Emacs, a new major or
+minor mode can be added without changing the core and without a full
+rebuild. In Emacs a mode is a package that defines itself through
+=define-derived-mode= or =define-minor-mode= and adds itself to
+=auto-mode-alist=; the core never names it.
+
+Target: a design for mode registration that meets the rule: a mode crate
+depends only on the core interfaces (capability traits, =MajorMode=
+descriptor, command names), contributes its own file type rules, commands
+and keymaps, and is linked in by the application without the core naming
+it; only the mode loader still decides which mode a buffer gets. The design
+names the registration mechanism (an explicit list in the thin application
+crate, link-time registration, or the WebAssembly extension host of C1115
+for out-of-tree modes), how the =decision-mode-mechanism= and
+"only the loader names file types" rules hold, and which crate boundary
+=pere-core= needs for it. Moving the existing modes follows as slices.
+
+Reuse: C1236 (mode keys as command names), C1115's derived modes in the
+extension registry, C1201's registered minor modes, the C1153 crate graph.
+
+Origin: Tavis, 2026-11-15, answering the C1153 questions.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e086-744b-76a9-9165-7cd74e92ae1c
+:ADDED: [2026-11-15 Sun 11:44]
+:END:
+
+Design only: a report under this card with the mechanism, the crate
+boundary and the slices; no source edits. Gate: Tavis approves the design;
+slices become cards. Must precede the =pere-core= crate card.
+
+* TODO Modes outside the core: add a major or minor mode without a core rebuild
+:PROPERTIES:
+:ID: org:01a1e086-744b-76a9-9165-7cd6d4fe0954
+:ADDED: [2026-11-15 Sun 11:44]
+:END:
+
+Mode registration design: write the design report and stop at Tavis's approval.

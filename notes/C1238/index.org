@@ -1,0 +1,66 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1238
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1153 and C1231 answers, Tavis, 2026-11-15
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:ID: org:01a1e086-748b-704e-8e2b-4206e6eaa854
+:ADDED: [2026-11-15 Sun 11:44]
+:DEPENDS_ON: C1232
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1232 [2026-11-15 Sun 11:45]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:END:
+#+title: C1238 — pere-runtime crate for worker, wake, platform and tracing
+#+date: 2026-11-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e086-748b-704e-8e2b-42052021b465
+:ADDED: [2026-11-15 Sun 11:44]
+:END:
+
+Global: the crate graph. The worker pool, wake channel, platform
+adapters, event tracing, command names and the panic-report channel are
+stable, low-level runtime code (about 11.6k lines) inside the main crate, so
+every viewer edit recompiles them. =worker=, =wake= and =event_trace= saw few
+commits in the past month.
+
+Target: move them into a =pere-runtime= crate, breaking the =cli= and
+=panic_report= edges, and add a =pere-test-support= crate for shared test
+fixtures, so a viewer edit no longer recompiles them. Estimated saving per
+viewer edit: 0.5 s dev, 1.3 s test, 0.7 s clippy (larger with the later
+slices).
+
+Reuse: the leaf crate pattern of =pere-text= and =pere-input=; the import
+guard (=src/import_guard.rs=) extended to scan =crates/*/src=.
+
+Origin: [[file:../C1153/report--crate-split.org][C1153's crate split report]] (slice 4), chosen by the supervisor on 2026-11-15 as
+the first crate slice; =pere-core= waits on C1237.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e086-748b-704e-8e2b-420494260a01
+:ADDED: [2026-11-15 Sun 11:44]
+:END:
+
+Allowed paths: =Cargo.toml=, =crates/pere-runtime/=,
+=crates/pere-test-support/=, the moved modules and their callers,
+=src/import_guard.rs=, =docs/context/background-work.org= and the module
+maps. Gate: workspace tests, =make browser-check= (it builds the WASIX
+worker adapters), the fast benchmark guard by equivalence, and a measured
+viewer-edit rebuild time.
+
+* TODO pere-runtime crate for worker, wake, platform and tracing
+:PROPERTIES:
+:ID: org:01a1e086-748b-704e-8e2b-4203a39234f3
+:ADDED: [2026-11-15 Sun 11:44]
+:END:
+
+Move runtime modules: work the card's target; one commit per step.

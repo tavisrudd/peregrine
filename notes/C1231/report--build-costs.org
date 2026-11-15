@@ -1,0 +1,532 @@
+#+title: Build, test and benchmark costs of working on peregrine
+#+date: 2026-11-15
+
+* Summary
+:PROPERTIES:
+:ID: org:01a1e083-3dfb-7558-93cd-f7d3bebe00a6
+:ADDED: [2026-11-15 Sun 11:40]
+:END:
+Measured on =f3e2da7e2= with Rust 1.100.0, through =scripts/guarded-cargo=
+in a private target directory, on a shared host (load average 4 to 5, other
+agents' tests and another project's builds running). The figures extend
+[[file:../C1153/index.org][C1153]]'s crate-split report
+([[file-rev:f3e2da7e2:notes/C1153/report--crate-split.org][report]]) and do
+not repeat its compile-time breakdown.
+
+The largest avoidable costs are not where the card expected them:
+
+1. Most rebuilds are of unchanged code. 62% of the commits since 2026-10-15
+   change no build input (only notes, docs or scripts), yet every commit
+   moves =HEAD=, which the build script watches, so the next check rebuilds
+   the whole main crate: about 80 seconds of clippy and test build and
+   0.6 GB written per cycle.
+2. Full workspace test runs repeat. One night's worker logs show one card
+   running the full suite six times and another four or five, mostly
+   because of three flaky tests and repeated tip checks; each run costs
+   1.5 to 3 minutes of build and test under the lock.
+3. Write churn is now on the main disk. The cache dataset is on the
+   internal 2 TB NVMe pool that also holds home and the root file system,
+   not on the sacrificial USB SSD (that drive is attached but unmounted).
+   The peregrine cache dataset has taken about 140 GB of logical writes a
+   day since boot, roughly a third of the drive's physical writes after
+   compression.
+4. Incremental compilation trades writes for time: it cuts the per-commit
+   check cycle from about 81 to 29 seconds but raises its writes from 0.6
+   to 1.5 GB.
+5. Fewer integration-test binaries and a standard feature set save almost
+   nothing: the integration binaries are small and build in parallel, and
+   routine builds already use one feature set.
+
+The recommended order is to stop rebuilding and retesting unchanged code
+first (build identity, build-script triggers, a test pass ledger, flaky
+tests), then decide incremental compilation with the write figures below,
+then share dependency builds between workers and benchmark arms, then
+clean caches automatically, and only then the crate split, where tying
+tests to crates adds a test-run saving that C1153 did not count.
+
+* Where build CPU, I/O and writes go today
+:PROPERTIES:
+:ID: org:01a1e083-3dfb-7558-93cd-f7d2a4ccb462
+:ADDED: [2026-11-15 Sun 11:40]
+:END:
+** Method
+:PROPERTIES:
+:ID: org:01a1e083-3dfb-7558-93cd-f7d152e39783
+:ADDED: [2026-11-15 Sun 11:40]
+:END:
+- Each build ran alone under the host build lock, with
+  =CARGO_TARGET_DIR= under =~/.cache/peregrine/target/claude-C1231=.
+- Times are Cargo's own =Finished= figures. Bytes written are the kernel's
+  =write_bytes= for the whole Cargo process tree (read from the wrapping
+  shell's =/proc/PID/io=, which includes reaped children); on this ZFS
+  dataset they matched the growth of the target directory's apparent size.
+- Physical writes are smaller: the dataset uses zstd compression and its
+  stored data compresses 3.5 times.
+- Dataset totals come from ZFS's per-dataset =nwritten= counter
+  (=/proc/spl/kstat/zfs/zpool_grover/objset-*=) and the device's
+  =/sys/block/nvme0n1/stat=, both since boot on 2026-11-02.
+- The edit probe is =touch src/tui/file_info.rs=; the card forbids source
+  edits. Without incremental compilation any change recompiles the whole
+  crate, so a touch costs what a real edit costs. With incremental
+  compilation a touch leaves every query unchanged, so its time is a lower
+  bound; C1153 measured a real one-literal edit at about the same time.
+- Per-test execution times come from one full workspace run with libtest's
+  =--report-time=.
+
+** Per-build cost
+:PROPERTIES:
+:ID: org:01a1e083-3dfb-7558-93cd-f7d079679f96
+:ADDED: [2026-11-15 Sun 11:40]
+:END:
+| Build (dev and test profiles)              | Time   | Written |
+|--------------------------------------------+--------+---------|
+| Clippy, fresh target                       | 69 s   | 0.66 GB |
+| Test build, fresh target after clippy      | 88 s   | 1.33 GB |
+| Clippy after a one-file edit               | 25 s   | 0.00 GB |
+| Test build after a one-file edit           | 56 s   | 0.62 GB |
+| Clippy after the edit, incremental         | 11.7 s | 0.42 GB |
+| Test build after the edit, incremental     | 17.5 s | 1.13 GB |
+| First incremental test build (fills cache) | 103 s  | 2.04 GB |
+
+- A worker's per-commit cycle (clippy, then the filtered test build) costs
+  about 81 seconds and 0.6 GB today, and about 29 seconds and 1.5 GB with
+  incremental compilation.
+- The incremental cache reached 2.2 GB apparent (0.56 GB on disk) for clippy
+  and test together. Most of the incremental write per edit is the query
+  cache and dependency graph of the one large crate, rewritten each session.
+- The test build compiles three things from the main crate after an edit:
+  the unit-test harness (56 s, the critical path), the plain =pere= binary
+  (20 s in parallel, needed by the integration tests through
+  =CARGO_BIN_EXE_pere=) and the eight integration-test binaries (0.4 to 1.2
+  s each, in parallel).
+- A fresh target compiles dependencies twice: clippy builds only their
+  metadata, and the test build then compiles them in full. Dependencies
+  take about 240 CPU-seconds; the test build's dependency phase finished
+  in about 28 seconds of wall time on eight jobs.
+
+** Artifact sizes
+:PROPERTIES:
+:ID: org:01a1e083-3dfb-7558-93cd-f7cf38cf4f99
+:ADDED: [2026-11-15 Sun 11:40]
+:END:
+| Artifact                               | Size           |
+|----------------------------------------+----------------|
+| Unit-test executable                   | 364 MB, 438 MB |
+| =pere= debug executable                | 144 MB         |
+| Each integration-test executable       | 7 to 26 MB     |
+| Target after clippy and test builds    | 1.8 GB         |
+| Target with incremental caches as well | 4.9 GB         |
+
+- The second unit-test size is the incremental build. Every test link
+  writes the whole executable again.
+- The unit-test executable carries 210 MB of read-only data against 29 MB
+  in the application, plus about 96 MB of line-table debug sections. Where
+  that read-only data comes from was not traced; it is worth a look because
+  it is rewritten on every test link.
+- Target sizes are apparent sizes; compressed on disk they are about a
+  quarter.
+
+** Test execution
+:PROPERTIES:
+:ID: org:01a1e083-3dfb-7558-93cd-f7cea67979b0
+:ADDED: [2026-11-15 Sun 11:40]
+:END:
+| Measure                                      | Value          |
+|----------------------------------------------+----------------|
+| Unit-test suite, wall time                   | 47.7 s         |
+| Sum of per-test times                        | 626 s          |
+| Longest test, the fused corpus with markers  | 46.8 s         |
+| Tests of one second or more, share of time   | 77%            |
+| Renderer tests, both modules, share of time  | 210 s of 626 s |
+| Other crates and integration tests, together | under 1 s      |
+
+- The suite's wall time is set by one test: the fused renderer's comparison
+  over every repository Org file with markers shown. Its three siblings
+  at fixed widths take about 24 seconds each, and two plain-print tests
+  over the same corpus take about 21 seconds each.
+- These corpus tests read every Org file in the checkout at run time,
+  including untracked notes, so they grow with =notes/=. The corpus holds
+  more than a thousand files and 16 MB today.
+- Under the workers' load the same suite took 92 to 184 seconds in their
+  logs.
+
+** Repeated work
+:PROPERTIES:
+:ID: org:01a1e083-3dfb-7558-93cd-f7cdb15a6218
+:ADDED: [2026-11-15 Sun 11:40]
+:END:
+- Build identity: =build.rs= watches =.git/HEAD= and =logs/HEAD= and emits
+  the revision and dirty flag as =rustc-env= values, so every commit,
+  rebase, branch switch and merge rebuilds every target of the main crate
+  on the next check. Of the 2,549 commits since 2026-10-15, 1,571 change no
+  file under =src/=, =crates/=, =tests/=, =vendor/= or =.cargo/=, nor
+  =build.rs=, =Cargo.toml=, =Cargo.lock= or =rust-toolchain.toml=; 1,469 of
+  those change Org files only (with scripts or lane links).
+- Build-script triggers: =rerun-if-changed=src= and =crates= rerun the build
+  script on any file change below them, and a rerun rebuilds every target
+  of the package. Measured: the touch above rebuilt all eight integration
+  tests, which include no file under =src/=. A change to a =tests.rs= file
+  therefore also rebuilds the production binary (20 s, 144 MB), and a
+  change to the extension guests under =crates/pere-ext/guests= rebuilds the
+  main crate although they are not its dependency. The watch exists to
+  regenerate the list of embedded sources that the source-scanning guard
+  tests read.
+- Stale rule: the worker protocol tells workers to =touch build.rs= after a
+  rebase so the corpus tests see current notes. Ordinary test executables
+  read the corpus live (only =retain-bin.sh --tests= embeds a snapshot), so
+  the touch only forces a full rebuild.
+- Full-suite repetition: in the logs of one night (2026-11-14), card C1218
+  ran the full suite six times (initial, a failing run, its retry, the
+  review's run, a tip check, the current tip) and C1219 four or five. The
+  failures were flaky tests: =log_entry_during_pending_return_keeps_the_return=
+  in the loop harness failed in four runs, and two other tests once each.
+  Every failure led to a full rerun.
+- Per-commit filtered runs use =test --workspace -- FILTERS=, which builds
+  the plain binary and the integration tests as well as the harness, even
+  when the filters select only unit tests.
+
+** Target directories and disk
+:PROPERTIES:
+:ID: org:01a1e083-3dfb-7558-93cd-f7cc49422b85
+:ADDED: [2026-11-15 Sun 11:40]
+:END:
+- Each worker, the review worker, each sub-agent, each fast benchmark arm
+  of each calling checkout and the release tier has its own target
+  directory, each with its own full dependency build. On 2026-11-15 the
+  cache held three fast-arm pairs (about 29 GB apparent, 12 GB on disk),
+  two worker targets (7.5 GB on disk), a shared release target, two stale
+  targets of finished work and two worktrees of finished Claude cards.
+  Nothing cleans any of these; 40 GB had accumulated by the morning.
+- A toolchain or dependency change invalidates every one of those targets;
+  25 commits since 2026-10-15 touched =Cargo.lock=, =Cargo.toml=, =.cargo/=
+  or the toolchain file.
+- The fast tier keys its targets by calling checkout and arm, so the
+  control and candidate arms keep separate dependency builds, and a
+  revision already built as one card's candidate is rebuilt when it is the
+  next card's control. Arm builds took two to three minutes each in the
+  observed log.
+- Retained release builds clean the main crate first and pay the full
+  release cost C1153 measured (136 s after an edit).
+
+** Whole-host write picture
+:PROPERTIES:
+:ID: org:01a1e083-3dfb-7558-93cd-f7cba672f934
+:ADDED: [2026-11-15 Sun 11:40]
+:END:
+| Since boot, 12.9 days               | Written                   |
+|-------------------------------------+---------------------------|
+| NVMe device, physical               | 1.62 TB                   |
+| Peregrine cache dataset, logical    | 1.84 TB                   |
+| Peregrine cache, physical estimate  | about 0.5 TB              |
+| Nix build dataset, logical          | 0.21 TB                   |
+| Another project's cache, logical    | 1.13 TB                   |
+
+The physical estimate divides by the dataset's compression ratio, which is
+measured on stored data rather than on writes. About 140 GB of logical
+writes a day is roughly 230 test-build cycles of the size measured above.
+At the device's current total (about 46 TB a year), wear is moderate for a
+2 TB drive, but it now lands on the disk that holds the home directory.
+
+* Proposals
+:PROPERTIES:
+:ID: org:01a1e083-3dfb-7558-93cd-f7cacde06eef
+:ADDED: [2026-11-15 Sun 11:40]
+:END:
+Each proposal gives the expected saving, the cost to implement, the risk and
+what it depends on. "C1153 question" refers to the six questions at the end
+of that card's report.
+
+** Take the build identity off the commit path
+:PROPERTIES:
+:ID: org:01a1e083-3dfb-7558-93cd-f7c947658126
+:ADDED: [2026-11-15 Sun 11:40]
+:END:
+- Change: dev and test builds stop watching =HEAD= and embed a fixed "dev"
+  identity; release and Nix builds keep the exact revision. The fuller
+  alternative is C1153's thin binary crate that passes the identity in.
+- Saving: removes one full main-crate rebuild (about 81 s of clippy and test
+  build, 0.6 GB) after each commit, rebase or merge that is followed by a
+  check, which is most of them; for the 62% of commits that touch no build
+  input it removes the whole rebuild.
+- Cost: small for the profile switch in =build.rs=; the thin binary is a
+  medium card that the crate split needs anyway.
+- Risk: the debug disk log and =--version= of dev builds no longer name the
+  revision; deploys and retained controls are unaffected.
+- Depends on: nothing. Touches C1153 question 4.
+
+** Narrow the build script's triggers
+:PROPERTIES:
+:ID: org:01a1e083-3dfa-7395-9ce5-92020faaf7fe
+:ADDED: [2026-11-15 Sun 11:40]
+:END:
+- Change: the source-scanning guard tests read the source files at run
+  time from the checkout, as the corpus tests already do, so =build.rs=
+  stops watching =src/= and =crates/=. Remove the =touch build.rs= rule
+  from the worker protocol.
+- Saving: a test-only edit no longer rebuilds the production binary and
+  the integration tests (about 20 CPU-seconds and 0.2 GB per test build);
+  guest edits no longer rebuild the main crate; one forced full rebuild
+  per rebase disappears.
+- Cost: small.
+- Risk: the guard tests need the checkout at run time; retained test
+  executables already run with the corpus embedded and do not run these
+  guards.
+- Depends on: nothing. It is also a precondition for test edits in a split
+  crate not rebuilding its library.
+
+** Test pass ledger keyed on build inputs
+:PROPERTIES:
+:ID: org:01a1e083-3dfa-7395-9ce5-920173c12f01
+:ADDED: [2026-11-15 Sun 11:40]
+:END:
+- Change: a small wrapper records a passing full run under a key made of
+  the Git tree of the build inputs (=src/=, =crates/=, =tests/=, =vendor/=,
+  =.cargo/=, =build.rs=, the manifests, the lock and toolchain files), the
+  compiler version, profile and features. A second key adds every Org file
+  (tracked and untracked) for the corpus tests. A full-run request whose
+  keys already passed is skipped; when only Org files changed, only the
+  corpus filter (=repository plain_keeps_ plain_print=) runs.
+- Saving: the review worker's rerun of an identical tip, the tip check after
+  a rebase onto notes-only commits on main, and supervisor rechecks each
+  cost 1.5 to 3 minutes under the lock today; they become free or shrink to
+  the corpus tests. With the identity change these also need no build.
+- Cost: small to medium (a script, protocol wording, a ledger under
+  =~/.cache/peregrine=).
+- Risk: a test that depends on something outside the key (environment,
+  host tools, files outside the tree) could pass stale. Keep the key wide
+  (every tracked file outside =notes/= and =docs/=) and let a forced flag
+  bypass it.
+- Depends on: the identity change for the build half of the saving.
+
+** Fix flaky tests and rerun only failures
+:PROPERTIES:
+:ID: org:01a1e083-3dfa-7395-9ce5-9200e0547b01
+:ADDED: [2026-11-15 Sun 11:40]
+:END:
+- Change: a card for the three flaky tests seen in the worker logs, and a
+  protocol rule that a failing full run is followed by rerunning only the
+  failed names (=--exact=), then a full run only if the code changed.
+  =cargo-nextest= offers retries and per-test processes but is not
+  installed and adds per-test process start-up for more than 4,000 tests
+  in one large executable; it is not needed for this.
+- Saving: one full rerun (100 to 180 s under load) per flaky failure, which
+  the logs show about once per card.
+- Cost: small for the rule; the flaky fixes are ordinary bug cards.
+- Risk: a rerun of failures alone can hide an ordering-dependent failure;
+  the ledger keeps the full run required for the final tip.
+- Depends on: nothing.
+
+** Incremental dev and test builds
+:PROPERTIES:
+:ID: org:01a1e083-3dfa-7395-9ce5-91ff5487e6cf
+:ADDED: [2026-11-15 Sun 11:40]
+:END:
+- Change: =incremental = true= for the dev and test profiles in
+  =.cargo/config.toml=.
+- Saving: the per-commit cycle drops from about 81 to 29 seconds of lock
+  time; the full tip build similarly.
+- Cost: one line.
+- Cost in writes: per cycle 1.5 GB instead of 0.6 GB, plus a 2.2 GB
+  (0.56 GB on disk) incremental cache per target; with the identity change
+  most of those cycles would happen less often.
+- Risk: write wear on the main disk; incremental caches occasionally need a
+  clean after a compiler bug.
+- Depends on: Tavis's answer on write wear. Touches C1153 question 1.
+
+** Lighter per-commit test command and feature alignment
+:PROPERTIES:
+:ID: org:01a1e083-3dfa-7395-9ce5-91febd973de3
+:ADDED: [2026-11-15 Sun 11:40]
+:END:
+- Change: per-commit filtered runs use =test --bin pere FILTERS= (as =make
+  focused= does) plus =-p= for any leaf crate touched, and add the
+  integration tests only when command-line output code changed. Enable
+  =tempfile='s =getrandom= feature in the normal dependency, as was done for
+  =num-traits=, so test and normal graphs agree.
+- Saving: about 20 CPU-seconds and 0.2 GB per commit; no duplicate binary
+  when an agent alternates =cargo build= and =cargo test=.
+- Cost: small.
+- Risk: an integration test missed until the tip run.
+- Depends on: nothing.
+
+** One dependency target for all agents
+:PROPERTIES:
+:ID: org:01a1e083-3dfa-7395-9ce5-91fd445e0233
+:ADDED: [2026-11-15 Sun 11:40]
+:END:
+- Change: workers, the review worker and sub-agents share one
+  =CARGO_TARGET_DIR=. Builds are already serialized by the host lock, the
+  main crate's artifacts stay separate per worktree because a path
+  package's identity includes its path, and the build script's fixture
+  root is already keyed per checkout.
+- Saving: about 1.2 GB of dependency artifacts per extra target, and one
+  cold dependency build (about 240 CPU-seconds and 2 GB written for clippy
+  and test) per agent target per toolchain or dependency change.
+- Cost: small (runbook and protocol changes).
+- Risk: one agent's =cargo clean= would clear everyone's dependencies; the
+  protocol must forbid a bare clean in the shared target. Agents with
+  different profile settings (incremental or not) keep separate
+  artifacts, so the settings should be uniform.
+- Depends on: nothing; best after the incremental decision.
+
+** Reuse fast-tier arm builds
+:PROPERTIES:
+:ID: org:01a1e083-3dfa-7395-9ce5-91fc01b35003
+:ADDED: [2026-11-15 Sun 11:40]
+:END:
+- Change: retained fast-arm executables are named by the build-input tree
+  hash and the fast profile key, not by commit, calling checkout and arm,
+  so a control whose inputs match an earlier candidate or an earlier
+  control is reused. Both arms and all checkouts share one target per fast
+  profile key, keeping their worktrees separate. Only the explicit A/A
+  calibration forces two independent builds.
+- Saving: one arm build (two to three minutes, a few GB written) whenever
+  the base was built before, which is common when main moved only by notes;
+  disk drops from three target pairs to one target.
+- Cost: medium (=scripts/retain-bin.sh=, =scripts/bench_fast.py= and their
+  stub tests, the measurement context doc).
+- Risk: it reverses the documented choice that same-source arms are
+  always built independently; build nondeterminism would then show only in
+  the A/A run.
+- Depends on: Tavis's answer.
+
+** Automatic cache cleanup
+:PROPERTIES:
+:ID: org:01a1e083-3dfa-7395-9ce5-91fb29650d9c
+:ADDED: [2026-11-15 Sun 11:40]
+:END:
+- Change: a script that the supervisor runs at card close removes fast
+  targets and worktrees idle for several days, the targets and worktrees of
+  finished cards, and retained executables no active card names, writing
+  exact paths to a list as the deletion rule requires.
+- Saving: disk only (40 GB had accumulated); no CPU.
+- Cost: small.
+- Risk: removing a control a card still needs; check active cards for the
+  path first.
+- Depends on: nothing.
+
+** Shard the long corpus tests
+:PROPERTIES:
+:ID: org:01a1e083-3dfa-7395-9ce5-91fa3aec05bd
+:ADDED: [2026-11-15 Sun 11:40]
+:END:
+- Change: split each corpus comparison into a few tests over slices of the
+  file list, and the two plain-print corpus tests likewise.
+- Saving: suite wall time from about 48 to about 26 seconds (the next
+  longest test) on an idle host; more under load.
+- Cost: small.
+- Risk: none beyond test naming; the filters in the protocol stay valid.
+- Depends on: nothing.
+
+** Release tier codegen units
+:PROPERTIES:
+:ID: org:01a1e083-3dfa-7395-9ce5-91f9a6e08885
+:ADDED: [2026-11-15 Sun 11:40]
+:END:
+C1153's proposal stands unchanged: 16 codegen units with thin LTO take a
+release rebuild from 136 to 41 seconds for about 1% more instructions.
+Touches C1153 questions 2 and 3.
+
+** Crate split with tests tied to crates
+:PROPERTIES:
+:ID: org:01a1e083-3dfa-7395-9ce5-91f855990769
+:ADDED: [2026-11-15 Sun 11:40]
+:END:
+- New evidence for C1153's slices: renderer tests take a third of the
+  suite's test time and include the test that sets its wall time. With the
+  renderer in its own crate and the pass ledger keyed per crate (the crate's
+  inputs plus its dependencies' keys), a viewer-only edit, which is about
+  85% of code commits, skips those tests as well as their compile.
+- Test code is about 45% of the main crate, so moving tests with their
+  crate shrinks the viewer's test harness in proportion.
+- Inline test code (244 production files hold about 7,900 lines) gives no
+  saving while the crate is one unit: any edit recompiles the whole crate.
+  After a split, an inline test edit rebuilds the crate's library and every
+  crate above it, while an edit to a separate =tests.rs= rebuilds only the
+  test harness. Move each area's inline tests as part of its slice rather
+  than in a sweep now.
+- The coordinator's churn figures confirm C1153's ranking: since
+  2026-11-08 the viewer saw 166 code commits, the renderer 21, the mode
+  table 27, the document model 12, the extension host 19, directory 4 and
+  workers 7; the rarely changed lower layers are the ones a split protects.
+- Cost: large, as C1153 describes. Touches C1153 questions 5 and 6.
+- Depends on: the narrowed build-script triggers and the pass ledger.
+
+** Tactics evaluated and not recommended
+:PROPERTIES:
+:ID: org:01a1e083-3dfa-7395-9ce5-91f7a652423a
+:ADDED: [2026-11-15 Sun 11:40]
+:END:
+- Fewer integration-test binaries: eight binaries, 7 to 26 MB each, 0.4 to
+  1.2 s each to build in parallel with the 56 s harness. Merging them saves
+  a few CPU-seconds and about 60 MB per test build. Not worth a card; the
+  lighter per-commit command already skips them.
+- A standard feature set: routine builds already use one set (no
+  features); the =ext= feature builds only through =make test-ext=, and
+  =pere-ext= in the default members compiles without Wasmtime. The only
+  split left is the =tempfile= feature, covered above.
+- =sccache=: it cannot cache the main crate's incremental work or linking,
+  shared dependency targets give the same dependency reuse, and its own
+  cache adds writes.
+- Smaller debug information: dev and test already use line tables only.
+  Unpacked split debug information would drop about 96 MB from each
+  test link; low value until the 210 MB of read-only data is explained.
+
+* Slices in order
+:PROPERTIES:
+:ID: org:01a1e083-3dfa-7395-9ce5-91f6c5f323e4
+:ADDED: [2026-11-15 Sun 11:40]
+:END:
+Each slice could become a card.
+
+| Rank | Slice                                         | Saving per occurrence            | Cost         |
+|------+-----------------------------------------------+----------------------------------+--------------|
+|    1 | Build identity off the commit path            | 81 s and 0.6 GB per commit cycle | small        |
+|    2 | Narrow build-script triggers, drop the touch  | 20 CPU-s per test edit; rebuilds | small        |
+|    3 | Test pass ledger with corpus-only path        | 1.5 to 3 min per repeated run    | small-medium |
+|    4 | Flaky test fixes and rerun-failures rule      | one full run per flaky failure   | small        |
+|    5 | Incremental dev and test builds               | 52 s per cycle, +0.9 GB written  | one line     |
+|    6 | Lighter per-commit test command, =tempfile=   | 20 CPU-s and 0.2 GB per commit   | small        |
+|    7 | One shared dependency target for agents       | 240 CPU-s, 1.2 GB per target     | small        |
+|    8 | Reuse fast-tier arm builds, shared target     | 2 to 3 min per reused arm        | medium       |
+|    9 | Automatic cache cleanup                       | disk                             | small        |
+|   10 | Shard the long corpus tests                   | about 20 s wall per full run     | small        |
+|   11 | Release with 16 codegen units (C1153)         | 95 s per release build           | small        |
+|   12 | Crate split slices with per-crate ledger keys | C1153 savings plus test skipping | large        |
+
+Slices one to four remove repeated work and are independent of each other.
+Slice five should follow Tavis's answer on write wear. Slices seven and
+eight both change where targets live and are easiest done together.
+
+* Questions for Tavis
+:PROPERTIES:
+:ID: org:01a1e083-3dfa-7395-9ce5-91f59a347cfd
+:ADDED: [2026-11-15 Sun 11:40]
+:END:
+1. The peregrine cache is now on the internal NVMe pool that holds home,
+   not on the sacrificial USB SSD. Is that intended, and how much write
+   wear on that drive is acceptable? Recommendation: accept it with the
+   repeated-work slices in place (they cut writes as well as time), and
+   check the drive's written total against its rating once a month; move
+   the cache back to a sacrificial drive only if the rate stays near
+   today's.
+2. May dev and test builds report a fixed "dev" identity instead of the
+   revision? Recommendation: yes now, with release and Nix builds keeping
+   the revision; the thin binary of C1153 question 4 can follow with the
+   crate split.
+3. May a full test run be skipped when the same build inputs (and, for the
+   corpus tests, the same Org files) already passed? Recommendation: yes,
+   with a forced bypass and the final tip still required to have a
+   recorded pass.
+4. Is the incremental trade acceptable: per commit cycle 29 instead of 81
+   seconds, 1.5 instead of 0.6 GB written? Recommendation: yes, after
+   slices one to three, which remove most cycles; this answers C1153
+   question 1.
+5. May fast-tier arms reuse an executable built from identical inputs, and
+   share one target, with independent builds kept only for the A/A
+   calibration? Recommendation: yes.
+6. May all agents share one dependency target directory? Recommendation:
+   yes, with a bare =cargo clean= forbidden there.
+7. What idle age should automatic cleanup use for benchmark targets and
+   finished worktrees? Recommendation: three days, and immediately for
+   the targets of a closed card.
