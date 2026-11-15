@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1245
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1240 sub-agent, 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a1e140-9575-7268-91c5-444ff84b66e2
 :ADDED: [2026-11-15 Sun 15:07]
 :END:
+:CLOCK:
+CLOCK: [2026-11-15 Sun 15:17]--[2026-11-15 Sun 15:35] => 0:18
+CLOCK: [2026-11-15 Sun 15:35]--[2026-11-15 Sun 16:23] => 0:48
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-15 Sun 15:16]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+- Clock-in [2026-11-15 Sun 15:17]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1e148-ea10-72b2-b9d4-0c23fdda65f2
+- Clock-out [2026-11-15 Sun 15:35]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1e148-ea10-72b2-b9d4-0c23fdda65f2
+- Clock-in [2026-11-15 Sun 15:35]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1e148-ea10-72b2-b9d4-0c23fdda65f2
+- Clock-out [2026-11-15 Sun 16:23]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1e148-ea10-72b2-b9d4-0c23fdda65f2
+- Card state STARTED → DONE [2026-11-15 Sun 16:24]
+  Note: Landed 24f075323 and d44b4e032 on the supervisor's diff check
   Agent: opus-5.5-medium
   Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 :END:
@@ -41,12 +61,30 @@ Origin: found by the C1240 sub-agent, 2026-11-15.
 :ADDED: [2026-11-15 Sun 15:07]
 :END:
 
-Allowed paths: the two files. Gate: clippy with and without =--features ext= passes.
+Allowed paths: =src/tui/buffer.rs=, =src/tui/message_log.rs=,
+=src/tui/commands/guest.rs=, =src/mode.rs=,
+=src/tui/keymap/registry.rs=, and =crates/pere-ext/src/load.rs=.
+Gate: default clippy and ext all-targets clippy pass; ext workspace tests
+compile with =--no-run=, then run the ext workspace tests once and record
+failures without fixing them.
 
-* TODO Clippy with the ext feature fails on two collapsible ifs
+* DONE Clippy with the ext feature fails on two collapsible ifs
 :PROPERTIES:
 :ID: org:01a1e140-9574-7152-b79a-67f6bff33500
 :ADDED: [2026-11-15 Sun 15:07]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-15 Sun 16:23] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1e148-ea10-72b2-b9d4-0c23fdda65f2
+:END:
 
-Collapse the two ifs; one commit.
+Collapse the two ifs and restore feature-gated test compilation by adding
+=Debug= where needed, without changing behavior. Commit the original lint
+fixes and the ext test fixes separately.
+
+Widened by the supervisor to restore the ext feature's test build, which
+C1219's =assert_matches= broke (it needs =Debug= on the extension load types,
+=Pattern= and =CommandBody=). Clippy with and without =--features ext=, the
+ext test build and one ext test run pass. Landed on the supervisor's diff
+check.
