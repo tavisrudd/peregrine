@@ -3908,7 +3908,7 @@ hybrid CPUs' per-core-type counts are summed. The scripts run from any
 directory. The benchmark reads no personal Org
 files. `bench_tui.py`, `bench_scroll.py` and `bench_bursts.py` drive the TUI in
 a pseudo terminal; `python3 -m unittest bench_test` checks that they still
-detect its frames and parse `perf stat` output. peregrine requires Rust 1.90
+detect its frames and parse `perf stat` output. peregrine requires Rust 1.98
 or newer (`rust-version` in `Cargo.toml`).
 
 The [standing performance rules](performance.org) define the interaction budget,

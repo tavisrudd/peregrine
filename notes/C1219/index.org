@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1219
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Rust 1.100 follow-up review 2026-11-13 (user approved)
 :CREATED_BY: opus-5.5-medium
@@ -10,10 +10,23 @@
 :ID: org:01a1d89e-1a6e-7260-9405-c919d51496db
 :ADDED: [2026-11-13 Fri 22:53]
 :END:
+:CLOCK:
+CLOCK: [2026-11-14 Sat 22:12]--[2026-11-14 Sat 23:24] => 1:12
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-14 Sat 22:07]
   Agent: opus-5.5-medium
   Session-ID: a7cf888b-3f50-4978-8b50-4cf325703049
+- Clock-in [2026-11-14 Sat 22:12]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1dd9e-b267-70c3-9327-4237840c8daf
+- Clock-out [2026-11-14 Sat 23:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1dd9e-b267-70c3-9327-4237840c8daf
+- Card state STARTED → DONE [2026-11-14 Sat 23:24]
+  Note: Landed e91887f1b and 3d6d4afef on the supervisor's diff check (mechanical, exact defaults only)
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 :END:
 #+title: C1219 — Adopt assert_matches and map_or_default
 #+date: 2026-11-13
@@ -59,20 +72,44 @@ Gate: fmt, clippy, the full workspace tests. Mechanical change only: no
 assertion's meaning changes, and a =map_or= stays when its default is not
 exactly =Default::default()=.
 
-* TODO assert_matches in tests
+* DONE assert_matches in tests
 :PROPERTIES:
 :ID: org:01a1d89e-1a6e-7260-9405-c9168e16207e
 :ADDED: [2026-11-13 Fri 22:53]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-14 Sat 23:24] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1dd9e-b267-70c3-9327-4237840c8daf
 :END:
 
 Convert =assert!(matches!(...))= (and its negation, where a clear form
 exists) to =assert_matches!=. One commit.
 
-* TODO map_or_default
+Converted 164 assertions. Values without =Debug=, negated matches, and
+assertions embedded in production files remain unchanged. Workspace library
+and binary tests passed with the known C1223 renderer case excluded.
+
+* DONE map_or_default
 :PROPERTIES:
 :ID: org:01a1d89f-93c1-710c-95a9-6ee05a2fa68e
 :ADDED: [2026-11-13 Fri 22:54]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-14 Sat 23:24] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1dd9e-b267-70c3-9327-4237840c8daf
+:END:
 
 Convert exact-default =map_or= and =map(...).unwrap_or_default()= calls.
 One commit.
+
+Converted 125 exact-default calls and 20 mapping chains. Non-default
+fallbacks and chains with intervening operations remain unchanged.
+
+The fast instruction guard passed all six cases. The full workspace suite
+passed on the rebased tip with four test threads; an earlier run had one
+source publication test fail, then pass in isolation.
+
+The README states Rust 1.90, below the current workspace minimum. It is
+outside this card’s allowed paths and needs a separate correction.

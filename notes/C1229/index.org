@@ -1,0 +1,55 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1229
+:LANE:     peregrine
+:TODO_STATE: DONE
+:MODE:     CONTRACT
+:ORIGIN:   C1219 worker note, 2026-11-14
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:ID: org:01a1dde1-3668-75ff-a046-38200a0ecf48
+:ADDED: [2026-11-14 Sat 23:24]
+:END:
+:LOGBOOK:
+- Card state TODO → DONE [2026-11-14 Sat 23:25]
+  Note: README fixed with the C1219 close
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:END:
+#+title: C1229 — README states Rust 1.90 as the minimum compiler
+#+date: 2026-11-14
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1dde1-3668-75ff-a046-381f907ad0a6
+:ADDED: [2026-11-14 Sat 23:24]
+:END:
+
+Global; the README's benchmark section. It says peregrine requires Rust 1.90
+or newer and points at =rust-version= in =Cargo.toml=, but C1219 raised that
+field to 1.98 for =map_or_default=, so a reader on an older compiler is told
+the build will work when it will not. Target: the README names the same
+minimum as =Cargo.toml=. Origin: the C1219 worker's note, 2026-11-14.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1dde1-3668-75ff-a046-381e67186515
+:ADDED: [2026-11-14 Sat 23:24]
+:END:
+
+Allowed paths: =README.md=. Gate: the README names 1.98.
+
+* DONE README states Rust 1.90 as the minimum compiler
+:PROPERTIES:
+:ID: org:01a1dde1-3668-75ff-a046-381d069d4967
+:ADDED: [2026-11-14 Sat 23:24]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-14 Sat 23:25] \\
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:END:
+
+Change the README's minimum from 1.90 to 1.98. Done by the supervisor in the
+same commit that closed C1219.
