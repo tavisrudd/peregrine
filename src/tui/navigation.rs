@@ -4990,7 +4990,7 @@ impl super::keymap::registry::Registry {
                         &contents,
                         width,
                         height,
-                        picker.map_or(0, |picker| picker.rows),
+                        picker.map_or_default(|picker| picker.rows),
                         contents.runtime.clone(),
                     )
                 }

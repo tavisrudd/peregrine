@@ -3003,7 +3003,7 @@ impl FrameRuntime {
             .leaves
             .iter()
             .find(|(id, _)| *id == selected)
-            .map_or(0, |(_, rect)| rect.x)
+            .map_or_default(|(_, rect)| rect.x)
     }
 
     pub(super) fn place_selected_layout(&self, local: window::FrameLayout) -> window::FrameLayout {

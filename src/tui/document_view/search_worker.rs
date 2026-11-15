@@ -247,7 +247,7 @@ impl SearchSource for Source {
                     None
                 }
             })
-            .unwrap_or((app.search().map_or(0, |search| search.line_anchor), 0));
+            .unwrap_or((app.search().map_or_default(|search| search.line_anchor), 0));
         let origin_mark = app.search().and_then(|search| search.origin_mark.clone());
         if let Some(origin_row) = origin_mark.as_ref().and_then(|mark| app.row_for_mark(mark)) {
             let screen_offset = self

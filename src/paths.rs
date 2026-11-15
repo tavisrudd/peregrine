@@ -424,7 +424,7 @@ impl DirectoryPathLabel {
                 .to_string_lossy()
                 .into_owned(),
         );
-        let basename_start = text.strip_suffix(&basename).map_or(0, str::len);
+        let basename_start = text.strip_suffix(&basename).map_or_default(str::len);
         let project = project
             .filter(|root| path != *root && path.starts_with(root))
             .and_then(|root| {
@@ -684,8 +684,7 @@ fn sort_preferred(root: &Path, files: &mut [PathBuf]) {
         let relative = file.strip_prefix(root).unwrap_or(file);
         let directories: Vec<_> = relative
             .parent()
-            .map(|parent| parent.components().collect())
-            .unwrap_or_default();
+            .map_or_default(|parent| parent.components().collect());
         let hidden = directories
             .iter()
             .any(|part| part.as_os_str().as_encoded_bytes().starts_with(b"."));

@@ -1393,7 +1393,7 @@ pub(crate) fn survey_facts(source: &str) -> SurveyFacts {
                     .filter(|sub| sub.depth == 2)
                     .map_or(item.end, |sub| sub.offset);
                 let own_end = line.offset + source[line.offset..own_limit].trim_end().len();
-                let last_line = source[..own_end].rfind('\n').map_or(0, |at| at + 1);
+                let last_line = source[..own_end].rfind('\n').map_or_default(|at| at + 1);
                 let checkbox =
                     line.offset + indent + checkbox.start..line.offset + indent + checkbox.end;
                 facts.questions.push(SurveyQuestion {

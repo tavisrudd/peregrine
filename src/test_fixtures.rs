@@ -155,7 +155,7 @@ fn test_module_owners(
             continue;
         }
         for (name, path_attribute) in test_module_declarations(text) {
-            let directory = parent.rsplit_once('/').map_or("", |(dir, _)| dir);
+            let directory = parent.rsplit_once('/').map_or_default(|(dir, _)| dir);
             let file = match path_attribute {
                 Some(relative) => format!("{directory}/{relative}"),
                 None => format!("{}/{name}.rs", module_directory(parent)),

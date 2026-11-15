@@ -196,12 +196,22 @@ impl QueryFacts {
         self.content_candidates
     }
     fn retained_bytes(&self) -> Option<usize> {
-        let plan_bytes = self.plan.try_lock().ok()?.as_ref().map_or(0, |cached| {
-            std::mem::size_of::<CachedPlan>()
-                .saturating_add(std::mem::size_of::<super::summary::Plan>())
-                .saturating_add(cached.plan.retained_bytes())
-                .saturating_add(cached.selected.as_ref().map_or(0, |path| path.capacity()))
-        });
+        let plan_bytes = self
+            .plan
+            .try_lock()
+            .ok()?
+            .as_ref()
+            .map_or_default(|cached| {
+                std::mem::size_of::<CachedPlan>()
+                    .saturating_add(std::mem::size_of::<super::summary::Plan>())
+                    .saturating_add(cached.plan.retained_bytes())
+                    .saturating_add(
+                        cached
+                            .selected
+                            .as_ref()
+                            .map_or_default(|path| path.capacity()),
+                    )
+            });
         Some(
             plan_bytes
                 .saturating_add(self.matches.retained_bytes())

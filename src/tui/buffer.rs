@@ -1874,7 +1874,7 @@ impl LiteralLine {
             if MAPPED && evidence.as_ref().is_some_and(LiteralEvidence::complete) {
                 result
                     .source_ends
-                    .push(row_positions.last().map_or(0, |run| run.source.end));
+                    .push(row_positions.last().map_or_default(|run| run.source.end));
             }
             result.rows.push(LiteralRow {
                 text: row,
@@ -1906,7 +1906,7 @@ impl LiteralLine {
             if MAPPED && evidence.as_ref().is_some_and(LiteralEvidence::complete) {
                 result
                     .source_ends
-                    .push(positions.last().map_or(0, |run| run.source.end));
+                    .push(positions.last().map_or_default(|run| run.source.end));
             }
             result.rows.push(LiteralRow {
                 text: text.clone(),
@@ -1938,7 +1938,7 @@ impl LiteralLine {
 
     /// Width in the original, unwrapped display-column space.
     pub(super) fn display_columns(&self) -> usize {
-        self.rows.last().map_or(0, |row| row.columns.end)
+        self.rows.last().map_or_default(|row| row.columns.end)
     }
 
     /// Resolve an exact raw byte through cached producer records and glyph

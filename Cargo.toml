@@ -23,9 +23,9 @@ default-members = [".", "crates/pere-render", "crates/pere-text", "crates/pere-i
 resolver = "2"
 
 [workspace.package]
-# The oldest compiler the code needs: `Atomic::try_update` (1.95) replaces the
-# deprecated `fetch_update`. Locked dependencies need 1.90 (tree-sitter-language).
-rust-version = "1.95"
+# The oldest compiler the code needs: `map_or_default` stabilized in 1.98.
+# Locked dependencies need 1.90 (tree-sitter-language).
+rust-version = "1.98"
 
 # Tests inherit this profile. Keep file/line backtraces without emitting full
 # variable/type debug information for every edit; release/profiling are separate.

@@ -52,7 +52,7 @@ pub(super) fn present(
                 _ => None,
             })
             .unwrap_or(1);
-        if entry.value("@title").map_or(0, str::len)
+        if entry.value("@title").map_or_default(str::len)
             + source.path.as_os_str().len()
             + out.len()
             + 512
@@ -118,7 +118,7 @@ pub(super) fn present(
                 }
                 _ => None,
             };
-            let size = end - byte + extra.map_or(0, |(old, new)| new.saturating_sub(old));
+            let size = end - byte + extra.map_or_default(|(old, new)| new.saturating_sub(old));
             if lines == MAX_INCLUDE_LINES || out.len() + size + 512 > MAX_INCLUDE_BYTES {
                 truncated = true;
                 break;

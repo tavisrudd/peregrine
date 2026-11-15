@@ -860,7 +860,7 @@ fn outline_bytes(symbols: &Vec<Symbol>) -> usize {
                     + spans(&symbol.qualified_spans)
                     + symbol.aliases.capacity() * std::mem::size_of::<String>()
                     + symbol.aliases.iter().map(String::capacity).sum::<usize>()
-                    + symbol.scope.as_ref().map_or(0, String::capacity)
+                    + symbol.scope.as_ref().map_or_default(String::capacity)
             })
             .sum::<usize>()
 }

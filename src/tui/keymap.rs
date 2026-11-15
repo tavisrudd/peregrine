@@ -705,8 +705,7 @@ impl Keymap {
             .parked
             .iter()
             .position(|(window, _)| *window == entered)
-            .map(|index| self.parked.swap_remove(index).1)
-            .unwrap_or_default();
+            .map_or_default(|index| self.parked.swap_remove(index).1);
         let old = std::mem::replace(&mut self.state, state);
         self.parked.push((left, old));
         self.generation = self.generation.wrapping_add(1);

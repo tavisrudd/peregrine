@@ -186,7 +186,7 @@ fn language_families_confirm_project_declarations_and_exact_columns() {
         let found = search(&WorkerPermit::for_test(), &query).unwrap();
         assert_eq!(found.len(), 1, "{}: {found:?}", mode.label);
         let byte = text.find(name).unwrap();
-        let start = text[..byte].rfind('\n').map_or(0, |at| at + 1);
+        let start = text[..byte].rfind('\n').map_or_default(|at| at + 1);
         assert_eq!(found[0].column, Some(text[start..byte].chars().count() + 1));
         assert_eq!(found[0].line, text[..byte].matches('\n').count() + 1);
     }
@@ -704,7 +704,7 @@ fn dumb_jump_cost() {
             .match_indices(name)
             .map(|(at, _)| at)
             .find(|at| {
-                let line_start = text[..*at].rfind('\n').map_or(0, |end| end + 1);
+                let line_start = text[..*at].rfind('\n').map_or_default(|end| end + 1);
                 let line_end = text[*at..].find('\n').map_or(text.len(), |end| at + end);
                 super::super::name_offsets(&text[line_start..line_end], name, &RUST_MODE)
                     .any(|offset| line_start + offset == *at)

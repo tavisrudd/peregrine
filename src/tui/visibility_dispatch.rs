@@ -38,7 +38,7 @@ impl FoldCommandState {
                     .cloned(),
                 heading_line,
                 point_line: self.position.0.unwrap_or(heading_line),
-                visual_row: self.mark.as_ref().map_or(0, |mark| mark.visual_row),
+                visual_row: self.mark.as_ref().map_or_default(|mark| mark.visual_row),
                 screen_offset: self.screen_offset,
             });
         } else if let Some(offset) = nav.app.folded.newly_opened(&self.folds) {

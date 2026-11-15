@@ -585,7 +585,7 @@ pub(crate) fn directory(path: &Path) -> Option<PathBuf> {
     let value = uri(path)?;
     let (scheme, rest) = value.split_once(':')?;
     let rest = rest.trim_end_matches('/');
-    let parent = rest.rsplit_once('/').map_or("", |(parent, _)| parent);
+    let parent = rest.rsplit_once('/').map_or_default(|(parent, _)| parent);
     virtual_path(&format!(
         "{scheme}:{}{}",
         parent,

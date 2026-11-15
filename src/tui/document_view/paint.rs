@@ -165,7 +165,7 @@ impl App {
                 let preview_top = self
                     .viewport_preview
                     .as_ref()
-                    .map_or(0, |preview| preview.top + layout.content_top(0) as isize);
+                    .map_or_default(|preview| preview.top + layout.content_top(0) as isize);
                 for screen_row in 0..viewport {
                     let row = content_top + screen_row;
                     if self.viewport_preview.is_none() && row >= self.content_range().1 {
@@ -422,7 +422,7 @@ impl App {
                     .get(candidate)
                     .copied()
                     .flatten()
-                    .map_or(0, |line| line + self.source_line_base);
+                    .map_or_default(|line| line + self.source_line_base);
                 let indicator = line_indicator(
                     line,
                     self.total_source_lines,

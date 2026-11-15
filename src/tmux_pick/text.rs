@@ -38,7 +38,7 @@ pub(super) fn path_token(before: &str) -> &str {
         .char_indices()
         .rev()
         .find(|(_, ch)| !ch.is_alphanumeric() && !"_/$~.@:{}+-".contains(*ch))
-        .map_or(0, |(start, ch)| start + ch.len_utf8());
+        .map_or_default(|(start, ch)| start + ch.len_utf8());
     let token = &before[start..];
     if token.starts_with('-') { "" } else { token }
 }

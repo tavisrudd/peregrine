@@ -86,7 +86,7 @@ fn request_resolved_with_client(
         identity: PreparationIdentity {
             producer: crate::command_name::Name::core("org-link-preview"),
             revision: generation,
-            options: link.prepared_offset.map_or(0, |offset| offset as u64),
+            options: link.prepared_offset.map_or_default(|offset| offset as u64),
         },
         client,
     };

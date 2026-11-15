@@ -45,7 +45,7 @@ impl PreparedPathQuery {
     }
     pub(crate) fn retained_bytes(&self) -> usize {
         self.query.capacity()
-            + self.scope.as_ref().map_or(0, |path| path.capacity())
+            + self.scope.as_ref().map_or_default(|path| path.capacity())
             + self.targets.capacity() * std::mem::size_of::<u32>()
             + std::mem::size_of::<Self>()
     }
@@ -149,7 +149,7 @@ impl PathTree {
                 let project = path.join(".git").metadata().is_ok();
                 probes += 1;
                 let id = tree.nodes.len();
-                let depth = parent.map_or(0, |parent| tree.nodes[parent].depth + 1);
+                let depth = parent.map_or_default(|parent| tree.nodes[parent].depth + 1);
                 let project_ancestor = if project {
                     Some(id)
                 } else {

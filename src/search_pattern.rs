@@ -609,7 +609,7 @@ impl Style {
                 })
             }
             Style::Flex(needle) => {
-                let before = out.as_ref().map_or(0, |out| out.len());
+                let before = out.as_ref().map_or_default(|out| out.len());
                 let mut output = out;
                 let found = greedy_sequence(text, needle, false, |index| {
                     if let Some(out) = &mut output {
@@ -624,7 +624,7 @@ impl Style {
                 found.is_some()
             }
             Style::Initialism(needle) => {
-                let before = out.as_ref().map_or(0, |out| out.len());
+                let before = out.as_ref().map_or_default(|out| out.len());
                 let mut output = out;
                 let found = greedy_sequence(text, needle, true, |index| {
                     if let Some(out) = &mut output {

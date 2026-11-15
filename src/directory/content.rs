@@ -904,7 +904,7 @@ struct Extract {
 }
 
 fn extract(text: &str, byte: usize) -> Extract {
-    let start = text[..byte].rfind('\n').map_or(0, |at| at + 1);
+    let start = text[..byte].rfind('\n').map_or_default(|at| at + 1);
     let end = text[byte..].find('\n').map_or(text.len(), |at| byte + at);
     let line = &text[start..end];
     let line = if end < text.len() {

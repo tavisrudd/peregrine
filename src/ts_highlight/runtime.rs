@@ -57,7 +57,7 @@ impl<'t> Walk<'t> {
     /// The kind of the ancestor `up` levels above the visited node, or zero
     /// (no node has kind zero) above the root.
     pub(super) fn kind(&self, up: usize) -> u16 {
-        self.up(up).map_or(0, |node| node.kind_id())
+        self.up(up).map_or_default(|node| node.kind_id())
     }
 
     /// The field of the ancestor `up` levels above the visited node in its
@@ -84,7 +84,7 @@ impl<'t> Walk<'t> {
             loop {
                 kids.push(Frame {
                     node: self.scratch.node(),
-                    field: self.scratch.field_id().map_or(0, |id| id.get()),
+                    field: self.scratch.field_id().map_or_default(|id| id.get()),
                 });
                 if !self.scratch.goto_next_sibling() {
                     break;
@@ -174,7 +174,7 @@ pub(crate) fn run<'t>(
     let mut cursor = root.walk();
     let frame = |cursor: &TreeCursor<'t>| Frame {
         node: cursor.node(),
-        field: cursor.field_id().map_or(0, |id| id.get()),
+        field: cursor.field_id().map_or_default(|id| id.get()),
     };
     walk.stack.push(frame(&cursor));
     visit(&mut walk, emit);

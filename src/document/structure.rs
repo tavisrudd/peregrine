@@ -414,7 +414,7 @@ fn prepare_bases(
                             } else {
                                 let key = origin
                                     .as_ref()
-                                    .map_or(0, |origin| Arc::as_ptr(&origin.source) as usize);
+                                    .map_or_default(|origin| Arc::as_ptr(&origin.source) as usize);
                                 check()?;
                                 let context = if let Some(context) = contexts.get(&key) {
                                     Arc::clone(context)

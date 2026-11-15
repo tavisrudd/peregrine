@@ -938,7 +938,7 @@ impl App {
     pub(in crate::tui) fn active_query(&self) -> &str {
         self.search()
             .filter(|search| search.mode == SearchMode::Lines)
-            .map_or("", |search| search.query.as_str())
+            .map_or_default(|search| search.query.as_str())
     }
 }
 

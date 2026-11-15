@@ -48,7 +48,7 @@ pub(super) fn stack_label(stack: &ThemeStack) -> String {
 /// it shows or hides emphasis markers.
 fn faces_note(file: &FacesFile, name: &str) -> String {
     let theme = file.themes.get(name);
-    let count = theme.map_or(0, |theme| theme.faces.len());
+    let count = theme.map_or_default(|theme| theme.faces.len());
     let mut note = format!("sets {count} face{}", if count == 1 { "" } else { "s" });
     if let Some(syntax_theme) = theme.and_then(|theme| theme.settings.syntax_theme) {
         note.push_str(", syntax ");

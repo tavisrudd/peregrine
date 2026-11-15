@@ -153,7 +153,7 @@ impl DispatchEvidence {
     fn missing_command(&self) -> Option<String> {
         use crate::event_trace::InputDispositionKind as D;
         self.disposition.map(|(status, handler)| {
-            let handler = handler.map(|handler| format!(" ({handler})")).unwrap_or_default();
+            let handler = handler.map_or_default(|handler| format!(" ({handler})"));
             let reason = match status {
                 D::ResolvedCommand => "Command unavailable: named command resolved, execution metadata not recorded or no longer retained",
                 D::Prefix => "No named command: incomplete key prefix",
@@ -209,14 +209,12 @@ impl DispatchEvidence {
         self.map.map_or_else(
             || "keymap unavailable".into(),
             |(kind, mode, length)| {
-                let mode = mode
-                    .map(|mode| {
-                        format!(
-                            " {}",
-                            mode.render(crate::command_name::NameDisplay::Qualified)
-                        )
-                    })
-                    .unwrap_or_default();
+                let mode = mode.map_or_default(|mode| {
+                    format!(
+                        " {}",
+                        mode.render(crate::command_name::NameDisplay::Qualified)
+                    )
+                });
                 format!(
                     "{kind}{mode} map ({length} {})",
                     if length == 1 { "key" } else { "keys" }
@@ -532,9 +530,7 @@ fn dispatch_context(
         let disposition = evidence.disposition.map_or_else(
             || "Input disposition: unavailable (not recorded or no longer retained).".into(),
             |(status, handler)| {
-                let handler = handler
-                    .map(|handler| format!("; handler {handler}"))
-                    .unwrap_or_default();
+                let handler = handler.map_or_default(|handler| format!("; handler {handler}"));
                 use crate::event_trace::InputDispositionKind as D;
                 let status = match status {
                     D::ResolvedCommand => "resolved named command",

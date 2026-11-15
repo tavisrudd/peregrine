@@ -1400,7 +1400,9 @@ fn org_emphasis_may_close(source: &str, end: usize, parent: Option<&Emphasis>) -
 /// source byte `at` begins: after the marker and the spaces that follow
 /// it (one when five or more follow, or none).
 fn item_content_column(source: &str, at: usize) -> usize {
-    let line_start = source[..at].rfind('\n').map_or(0, |newline| newline + 1);
+    let line_start = source[..at]
+        .rfind('\n')
+        .map_or_default(|newline| newline + 1);
     let rest = &source[at..];
     let marker = if rest.starts_with(['-', '+', '*']) {
         1
@@ -2382,7 +2384,7 @@ fn project_markdown_heading_links(
         let output_start = projected.len();
         let (replacement, target) =
             markdown_org_link(destination.as_str(), label.to_owned(), headings);
-        let label_prefix = target.as_ref().map_or(0, |target| target.len() + 4);
+        let label_prefix = target.as_ref().map_or_default(|target| target.len() + 4);
         let replacement_len = replacement.len();
         projected.push_str(&replacement);
         maps.push((start, end, output_start, label_prefix, replacement_len));
@@ -2513,9 +2515,8 @@ fn markdown_fence_ranges(source: &str) -> Vec<(usize, usize)> {
             .first()
             .copied()
             .filter(|byte| *byte == b'`' || *byte == b'~');
-        let run = fence.map_or(0, |byte| {
-            trimmed.bytes().take_while(|next| *next == byte).count()
-        });
+        let run =
+            fence.map_or_default(|byte| trimmed.bytes().take_while(|next| *next == byte).count());
         match (open, fence) {
             (Some((start, marker, length)), Some(byte))
                 if byte == marker && run >= length && trimmed.len() == run =>

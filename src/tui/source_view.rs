@@ -167,7 +167,7 @@ impl VisibleLines {
     }
 
     fn part_at(&self, row: usize) -> usize {
-        self.projected.get(row).map_or(0, |(_, part)| *part)
+        self.projected.get(row).map_or_default(|(_, part)| *part)
     }
 
     fn line_at(&self, row: usize) -> Option<usize> {
@@ -3609,7 +3609,7 @@ impl SourceView {
             + self
                 .point_part
                 .filter(|(line, _)| *line == self.point)
-                .map_or(0, |(_, part)| part)
+                .map_or_default(|(_, part)| part)
     }
 
     fn top_mark(&self) -> Option<SourceMark> {
@@ -3649,7 +3649,7 @@ impl SourceView {
         let part = self
             .literal_columns
             .get(mark.line.saturating_sub(1))
-            .map_or(0, |columns| {
+            .map_or_default(|columns| {
                 columns
                     .partition_point(|column| *column <= mark.column)
                     .saturating_sub(1)
@@ -4211,12 +4211,17 @@ impl SourceView {
         for entry in 0..self.tree_projection.count(self.buffer.outline.len()) {
             self.tree_levels
                 .push(self.tree_projection.node(entry).map_or_else(
-                    || self.buffer.outline.first().map_or(0, |symbol| symbol.depth),
+                    || {
+                        self.buffer
+                            .outline
+                            .first()
+                            .map_or_default(|symbol| symbol.depth)
+                    },
                     |node| self.buffer.outline[node].depth,
                 ));
         }
         self.tree.range_end = self.tree_levels.len();
-        self.tree.cursor = selected.map_or(0, |node| self.tree_projection.entry(node));
+        self.tree.cursor = selected.map_or_default(|node| self.tree_projection.entry(node));
         self.tree.previewed = previewed.map(|node| self.tree_projection.entry(node));
         self.tree.top = self.tree.top.min(self.tree.cursor);
         if changed {
@@ -6090,7 +6095,7 @@ impl SourceView {
             selected: self.search().map(|search| search.occurrences.selected),
             matches: self
                 .search()
-                .map_or(0, |search| search.occurrences.occurrences.len()),
+                .map_or_default(|search| search.occurrences.occurrences.len()),
             picker_rows: self.picker_rows(),
             demand,
             tree: layout.tree,
@@ -7310,7 +7315,7 @@ impl SourceView {
                                 &self.source_line_text(line),
                                 hidden,
                                 _column
-                                    + self.literal_lines.get(line - 1).map_or(0, |literal| {
+                                    + self.literal_lines.get(line - 1).map_or_default(|literal| {
                                         literal.rows[self.visible.part_at(self.top + offset)]
                                             .columns
                                             .start
@@ -7862,7 +7867,9 @@ impl SourceView {
                         canvas.pulse_columns_at(
                             &pulse.needle,
                             pulse.at.map(|at| {
-                                at.saturating_sub(literal.map_or(0, |row| row.characters.start))
+                                at.saturating_sub(
+                                    literal.map_or_default(|row| row.characters.start),
+                                )
                             }),
                         )
                     } else if literal.is_some() {

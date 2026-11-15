@@ -572,7 +572,8 @@ fn per_heading_labels(app: &App) -> Vec<String> {
                 crate::render::Decorations::Terminal,
                 app.paragraph_layout.headings().keyword_markers,
             );
-            let mut text = pere_text::strip_ansi(rendered.lines.first().map_or("", String::as_str));
+            let mut text =
+                pere_text::strip_ansi(rendered.lines.first().map_or_default(String::as_str));
             if let Some(fold) = tree.folded.get(item.offset) {
                 text.push_str(fold.mark());
             }

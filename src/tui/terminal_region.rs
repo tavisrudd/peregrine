@@ -145,7 +145,7 @@ impl Presentation {
         let Some(region) = self.inline else {
             return Ok(());
         };
-        let rows = self.physical.map_or(0, |size| size.1 as usize);
+        let rows = self.physical.map_or_default(|size| size.1 as usize);
         let clear = clear_rows(
             output,
             region.origin,
@@ -172,7 +172,7 @@ impl Presentation {
         let Some(old) = self.inline else {
             return Ok(false);
         };
-        let fallback = -(old_size.map_or(0, |old| old.1.saturating_sub(size.1)) as i128);
+        let fallback = -(old_size.map_or_default(|old| old.1.saturating_sub(size.1)) as i128);
         let offset = if let Some(before) = self.cursor_row {
             // Reflow can move normal-screen contents. The cursor report locates
             // the shell relative to the last known physical cursor, including a
@@ -220,7 +220,7 @@ impl Presentation {
     }
 
     pub(super) fn origin(&self) -> usize {
-        self.inline.map_or(0, |region| region.origin)
+        self.inline.map_or_default(|region| region.origin)
     }
 
     pub(super) fn frame_size(&self, physical: (u16, u16)) -> (u16, u16) {

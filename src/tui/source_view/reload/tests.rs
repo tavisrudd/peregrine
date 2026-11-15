@@ -645,7 +645,7 @@ fn as_nodes(keys: &[String]) -> Vec<crate::position::NodeKey<'_>> {
 fn spelled_out_keys(symbols: &[Symbol], parents: &[usize]) -> Vec<String> {
     let mut keys: Vec<String> = Vec::with_capacity(symbols.len());
     for (index, entry) in symbols.iter().enumerate() {
-        let parent = keys.get(parents[index]).map_or("", String::as_str);
+        let parent = keys.get(parents[index]).map_or_default(String::as_str);
         keys.push(format!("{parent}\x1f{}", entry.qualified));
     }
     keys

@@ -227,8 +227,7 @@ fn render_math_node(node: Node<'_, '_>) -> String {
         node.children()
             .filter(Node::is_element)
             .nth(index)
-            .map(render_math_node)
-            .unwrap_or_default()
+            .map_or_default(render_math_node)
     };
     match node.tag_name().name() {
         "mi" | "mn" | "mo" | "mtext" | "ms" => {
@@ -374,7 +373,7 @@ impl Parser {
             self.pos += 1;
         }
         if self.depth >= MAX_NESTING {
-            return self.take().map(String::from).unwrap_or_default();
+            return self.take().map_or_default(String::from);
         }
         self.depth += 1;
         let value = self.argument_value();

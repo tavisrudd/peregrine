@@ -1421,7 +1421,7 @@ fn draw_query_viewport(
             );
         }
     } else {
-        let cursor_end = cursor + cursor_char.map_or(0, char::len_utf8);
+        let cursor_end = cursor + cursor_char.map_or_default(char::len_utf8);
         let cursor_columns = (cursor >= start && cursor_end <= end)
             .then(|| {
                 query_cursor_columns(
@@ -1681,7 +1681,11 @@ fn query_viewport(
         used_before += cells;
         start = byte;
     }
-    let mut end = cursor + query[cursor..].chars().next().map_or(0, char::len_utf8);
+    let mut end = cursor
+        + query[cursor..]
+            .chars()
+            .next()
+            .map_or_default(char::len_utf8);
     let mut used_after = cursor_cells.min(width);
     let after_start = end;
     for (offset, ch) in query[after_start..].char_indices() {

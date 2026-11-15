@@ -1147,7 +1147,9 @@ impl App {
                     .find(|item| {
                         selector.matches(
                             item.level,
-                            item.segments.last().map_or("", |(_, title)| title.as_str()),
+                            item.segments
+                                .last()
+                                .map_or_default(|(_, title)| title.as_str()),
                             item.keyword.as_deref(),
                             &item.path,
                         )
@@ -1964,7 +1966,7 @@ impl App {
                     .checked_sub(1)
             },
         );
-        let start = heading.map_or(0, |index| self.outline[index].offset);
+        let start = heading.map_or_default(|index| self.outline[index].offset);
         let document = self.buffer.prepared_document();
         let element = line.map_or(Element::Text, |line| {
             elements.element_at(document, self.source_byte_base + line)
@@ -2403,7 +2405,7 @@ impl App {
             self.recenter.reset();
         }
         let body = layout.body_input(target);
-        let body_end = body.map_or(0, |body| body.visible.y + body.visible.height);
+        let body_end = body.map_or_default(|body| body.visible.y + body.visible.height);
         let offset =
             body.and_then(|body| body.content_offset(mouse.column as usize, mouse.row as usize));
         let y = mouse.row as usize;

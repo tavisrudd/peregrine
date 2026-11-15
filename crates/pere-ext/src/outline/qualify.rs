@@ -60,13 +60,13 @@ pub(crate) fn try_qualify_with_separator(
         }
     };
     let prefix_len = if elided { elided_len } else { 0 };
-    let kept_len = kept.map_or(0, |(text, _, start)| text.len() - start);
+    let kept_len = kept.map_or_default(|(text, _, start)| text.len() - start);
     let label_at = prefix_len
         .checked_add(kept_len)
         .and_then(|n| n.checked_add(if kept.is_some() { separator.len() } else { 0 }))
         .ok_or(overflow)?;
     let bytes = label_at.checked_add(label.len()).ok_or(overflow)?;
-    let inherited = kept.map_or(0, |(_, spans, start)| {
+    let inherited = kept.map_or_default(|(_, spans, start)| {
         spans
             .iter()
             .filter(|span| span.bytes.start >= start)

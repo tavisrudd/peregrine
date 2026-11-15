@@ -536,8 +536,7 @@ fn mark_label_with_visibility(
         .and_then(|heading_line| mark_source_line(source, offsets, heading_line))
         .map(|heading| heading.trim().trim_start_matches(['*', '#']).trim())
         .filter(|heading| !heading.is_empty() && *heading != line.trim())
-        .map(|heading| crate::render::plain_title_text(heading).into_owned())
-        .unwrap_or_default();
+        .map_or_default(|heading| crate::render::plain_title_text(heading).into_owned());
     MarkLabel {
         location: mark_location(saved),
         line,
@@ -550,7 +549,7 @@ fn mark_location(saved: &FileMark) -> String {
     let revision = saved
         .revision
         .as_deref()
-        .map_or(String::new(), |revision| format!("@{revision}"));
+        .map_or_default(|revision| format!("@{revision}"));
     format!(
         "{}{}:{}",
         display_path(&saved.path),
@@ -590,7 +589,7 @@ pub(super) fn mark_picker_row_label(
     let revision = saved
         .revision
         .as_deref()
-        .map_or(String::new(), |revision| format!("@{revision}"));
+        .map_or_default(|revision| format!("@{revision}"));
     let suffix = format!("{revision}:{}", saved.mark.source_line);
     let path_budget = ResponsivePolicy::mark_path_cells(MarkLocationBudgetRequest {
         available_cells: width,

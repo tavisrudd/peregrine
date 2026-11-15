@@ -200,8 +200,7 @@ fn inferred_identifier(mode: &'static MajorMode, line: &str, column: Option<usiz
     });
     declaration
         .captures(line)
-        .map(|capture| capture[1].to_owned())
-        .unwrap_or_default()
+        .map_or_default(|capture| capture[1].to_owned())
 }
 
 impl XrefPicker {

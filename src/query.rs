@@ -485,7 +485,7 @@ fn present(spec: &Spec, selected: &[&Entry], total: usize) -> Result<Projection<
             spec.columns
                 .iter()
                 .map(|field| {
-                    record.value(field).map_or(0, str::len)
+                    record.value(field).map_or_default(str::len)
                         + record.source.path.as_os_str().len()
                         + 64
                 })

@@ -54,7 +54,7 @@ impl Nesting {
 
     /// The item starts directly inside `block` (None: the top level).
     pub(super) fn starts_in(&self, block: Option<usize>) -> &[usize] {
-        &self.starts[block.map_or(0, |index| index + 1)]
+        &self.starts[block.map_or_default(|index| index + 1)]
     }
 
     /// The run of whole items inside `block` that holds byte `at`: from the

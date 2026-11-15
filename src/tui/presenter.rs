@@ -1616,7 +1616,7 @@ impl FrameDecoration for DamageOverlay {
             let start = self.base.len();
             canvas.encode_background(cell, None, &mut self.base);
             let end = self.base.len();
-            let glyph = end - canvas.glyph(cell, &mut scratch).map_or(0, str::len);
+            let glyph = end - canvas.glyph(cell, &mut scratch).map_or_default(str::len);
             let reversed = cell.attrs & pere_render::Face::REVERSE != 0;
             let color = if reversed { cell.fg } else { cell.bg };
             *appearance = DamageCell {
@@ -1690,7 +1690,7 @@ impl DamageOverlay {
             let level = if clear {
                 0
             } else {
-                slot.map_or(0, |tint| self.level(tint))
+                slot.map_or_default(|tint| self.level(tint))
             };
             let background = slot.filter(|_| level != 0).map(|tint| {
                 super::faces::damage_background(

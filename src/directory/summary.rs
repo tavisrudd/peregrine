@@ -129,7 +129,7 @@ impl Plan {
     pub(super) fn retained_bytes(&self) -> usize {
         self.indices
             .as_ref()
-            .map_or(0, |ids| ids.capacity() * std::mem::size_of::<u32>())
+            .map_or_default(|ids| ids.capacity() * std::mem::size_of::<u32>())
             + self.visible.capacity()
             + self.sibling_after.capacity()
             + (self.omitted.capacity() + self.shown.capacity()) * std::mem::size_of::<usize>()

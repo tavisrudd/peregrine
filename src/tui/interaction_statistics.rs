@@ -513,7 +513,7 @@ impl Statistics {
             "schema_version": 2,
             "process_id": std::process::id(),
             "captured_at_unix_ms": SystemTime::now().duration_since(UNIX_EPOCH)
-                .map_or(0, |duration| duration.as_millis().min(u64::MAX as u128) as u64),
+                .map_or_default(|duration| duration.as_millis().min(u64::MAX as u128) as u64),
             "scope": "current process memory only",
             "units": "microseconds",
             "boundaries": {
@@ -666,7 +666,7 @@ impl Statistics {
                     super::interaction_collector::MEMORY_LABEL,
                     format_kib(current),
                     self.latest_memory_at
-                        .map_or(0, |at| at.elapsed().as_millis()),
+                        .map_or_default(|at| at.elapsed().as_millis()),
                     format_kib(minimum),
                     format_kib(maximum)
                 )
@@ -1962,8 +1962,8 @@ impl TimelinePlot {
             column_starts,
             memory_dots,
             memory_range,
-            first: drawn.first().map_or(0, |index| ordinal(*index)),
-            last: drawn.last().map_or(0, |index| ordinal(*index)),
+            first: drawn.first().map_or_default(|index| ordinal(*index)),
+            last: drawn.last().map_or_default(|index| ordinal(*index)),
             drawn,
         })
     }
@@ -2238,8 +2238,8 @@ const IDLE_STRIP_ROWS: usize = 4;
 /// Idle platform memory on a wall-time axis, below the ordinal timeline.
 /// Each column shows its latest sample with the timeline's scan-line glyphs.
 fn idle_memory_strip(samples: &VecDeque<IdleMemory>, columns: usize) -> Vec<StyledLine> {
-    let first = samples.front().map_or(0, |sample| sample.at_ms);
-    let last = samples.back().map_or(0, |sample| sample.at_ms);
+    let first = samples.front().map_or_default(|sample| sample.at_ms);
+    let last = samples.back().map_or_default(|sample| sample.at_ms);
     let span = u64::from(last.saturating_sub(first));
     let mut memory = vec![0u32; columns];
     for sample in samples {

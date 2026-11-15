@@ -429,8 +429,7 @@ fn eof_preview_rows_match_the_final_clamped_viewport() {
                 usize::try_from(index)
                     .ok()
                     .and_then(|i| preview.lines.get(i))
-                    .map(|line| pere_text::strip_ansi(line))
-                    .unwrap_or_default()
+                    .map_or_default(|line| pere_text::strip_ansi(line))
             })
             .collect();
         let screen = preview.screen_offset();

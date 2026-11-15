@@ -224,13 +224,11 @@ pub(crate) fn close_documents_except(kept: Vec<PathBuf>) {
     let live: Vec<Arc<Session>> = match SESSIONS.try_lock() {
         Ok(sessions) => sessions
             .as_ref()
-            .map(|sessions| sessions.values().cloned().collect())
-            .unwrap_or_default(),
+            .map_or_default(|sessions| sessions.values().cloned().collect()),
         Err(std::sync::TryLockError::Poisoned(error)) => error
             .into_inner()
             .as_ref()
-            .map(|sessions| sessions.values().cloned().collect())
-            .unwrap_or_default(),
+            .map_or_default(|sessions| sessions.values().cloned().collect()),
         Err(std::sync::TryLockError::WouldBlock) => return,
     };
     if live.is_empty() {
@@ -377,7 +375,7 @@ impl Session {
             json!({
                 "processId": std::process::id(),
                 "rootUri": uri,
-                "workspaceFolders": [{"uri": uri, "name": root.file_name().map(|name| name.to_string_lossy()).unwrap_or_default()}],
+                "workspaceFolders": [{"uri": uri, "name": root.file_name().map_or_default(|name| name.to_string_lossy())}],
                 "capabilities": {
                     "general": {"positionEncodings": ["utf-8", "utf-16"]},
                     "textDocument": {"definition": {"linkSupport": true}},
@@ -673,7 +671,7 @@ fn read_messages(
                     let items = message
                         .pointer("/params/items")
                         .and_then(Value::as_array)
-                        .map_or(0, Vec::len);
+                        .map_or_default(Vec::len);
                     Value::Array(vec![Value::Null; items])
                 } else {
                     Value::Null
@@ -726,7 +724,7 @@ fn read_message(reader: &mut impl BufRead) -> io::Result<Option<Value>> {
 /// in the server's unit.
 fn position(text: &str, point: usize, encoding: Encoding) -> Option<(usize, usize)> {
     let before = text.get(..point)?;
-    let line_start = before.rfind('\n').map_or(0, |at| at + 1);
+    let line_start = before.rfind('\n').map_or_default(|at| at + 1);
     let line = before.matches('\n').count();
     let prefix = &before[line_start..];
     let character = match encoding {

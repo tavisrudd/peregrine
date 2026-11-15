@@ -151,7 +151,7 @@ impl App {
             return;
         }
         let line = line_at_or_above(&self.view.source_lines, self.cursor, 1)
-            .map_or(0, |line| line + self.source_line_base);
+            .map_or_default(|line| line + self.source_line_base);
         let _ = if self.total_source_lines == 0 {
             write!(label, "{line}/?")
         } else {
@@ -347,7 +347,10 @@ impl HeaderOutline for App {
                 .map(|links| header_line::HeaderLinks {
                     revision: self.buffer.prepared_document().revision(),
                     links: links.clone(),
-                    label_prefix: heading.keyword.as_ref().map_or(0, |word| word.len() + 1),
+                    label_prefix: heading
+                        .keyword
+                        .as_ref()
+                        .map_or_default(|word| word.len() + 1),
                 })
         } else {
             self.outline[entry].header_links.clone()
@@ -506,7 +509,7 @@ impl App {
             base.palette.rgb_of(base_cell.bg),
             base_cell.attrs,
         );
-        let prefix = item.keyword.map_or(0, |keyword| keyword.len() + 1);
+        let prefix = item.keyword.map_or_default(|keyword| keyword.len() + 1);
         let mut append = |label_start: usize, text: &str, row_start: usize| {
             for (byte, ch) in text.char_indices() {
                 let Some((column, _)) =
@@ -584,7 +587,7 @@ impl ModelineData for App {
     fn modeline_details(&self) -> &str {
         self.entries
             .as_ref()
-            .map_or("", |entries| entries.modeline_details())
+            .map_or_default(|entries| entries.modeline_details())
     }
 
     fn modeline_mode(&self) -> &'static MajorMode {
@@ -599,7 +602,10 @@ impl PositionData for App {
 
     fn position_key(&self) -> (bool, usize) {
         if self.tree_only() {
-            (true, self.tree_cache.as_ref().map_or(0, |tree| tree.cursor))
+            (
+                true,
+                self.tree_cache.as_ref().map_or_default(|tree| tree.cursor),
+            )
         } else {
             (
                 false,
@@ -608,7 +614,7 @@ impl PositionData for App {
                     .get(self.cursor)
                     .copied()
                     .flatten()
-                    .map_or(0, |line| line + self.source_line_base),
+                    .map_or_default(|line| line + self.source_line_base),
             )
         }
     }

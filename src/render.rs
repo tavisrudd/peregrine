@@ -177,8 +177,7 @@ pub(crate) fn outline_rows<'a>(
             for hit in rendered.links_on(heading.row) {
                 let relative = hit.drawn.target.0.saturating_sub(heading.offset);
                 let removed =
-                    row.title_cut.map_or(
-                        0,
+                    row.title_cut.map_or_default(
                         |(start, end)| {
                             if relative >= start { end - start } else { 0 }
                         },
@@ -2438,7 +2437,7 @@ impl RenderOutput {
         self.index
             .rows
             .get(row)
-            .map_or("", |(start, end)| &self.text[*start..*end])
+            .map_or_default(|(start, end)| &self.text[*start..*end])
     }
 
     /// Row `row` without its escapes, as search matches it; empty past the
@@ -2447,7 +2446,7 @@ impl RenderOutput {
         self.index
             .plain_rows
             .get(row)
-            .map_or("", |(start, end)| &self.index.plain[*start..*end])
+            .map_or_default(|(start, end)| &self.index.plain[*start..*end])
     }
 
     /// Every row without its escapes, in order.
@@ -3457,7 +3456,9 @@ fn mask_unclosed_markers(source: &str) -> Option<String> {
             .rposition(|byte| CLASS[usize::from(*byte)] != 0);
         // The start of the line the pending markers are on: just after the
         // newline found, or the beginning of the text.
-        let line_start = at.filter(|at| bytes[*at] == b'\n').map_or(0, |at| at + 1);
+        let line_start = at
+            .filter(|at| bytes[*at] == b'\n')
+            .map_or_default(|at| at + 1);
         if at.is_none_or(|at| bytes[at] == b'\n') && !unclosed.is_empty() {
             let first = bytes[line_start..]
                 .iter()
@@ -5691,7 +5692,7 @@ fn separator_len(text: &str) -> usize {
         Some(_) => text
             .chars()
             .next()
-            .map_or(0, |ch| if is_separator(ch) { ch.len_utf8() } else { 0 }),
+            .map_or_default(|ch| if is_separator(ch) { ch.len_utf8() } else { 0 }),
     }
 }
 
@@ -7104,7 +7105,7 @@ fn emit_formatted_rows<
         let start = out.len();
         let first_run = correspondence
             .as_ref()
-            .map_or(0, |(_, _, output)| output.len());
+            .map_or_default(|(_, _, output)| output.len());
         let checkpoint = recipe.checkpoint();
         let (from, to) = rows.ranges[row];
         let piece = if TABS {
@@ -8785,7 +8786,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
             // zero-width character inside the actual literal stays untouched.
             let start = preformatted
                 .peek()
-                .map_or(0, |span| span.start.saturating_sub(offset));
+                .map_or_default(|span| span.start.saturating_sub(offset));
             let marker = crate::document::MARKDOWN_PROSE_ESCAPE;
             let hidden = line
                 .get(..start)
@@ -9063,7 +9064,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                 );
             }
             let mapped_title_start =
-                title_start + comment_rest.map_or(0, |rest| title.len() - rest.len());
+                title_start + comment_rest.map_or_default(|rest| title.len() - rest.len());
             provenance::prefix_if::<MAPPED>(
                 &mut line_provenance,
                 title_offset.unwrap(),

@@ -222,13 +222,13 @@ impl Folds {
         range: Range<usize>,
         opens: impl Fn(Fold) -> bool,
     ) -> bool {
-        let before = self.0.as_ref().map_or(0, |map| map.len());
+        let before = self.0.as_ref().map_or_default(|map| map.len());
         if before == 0 {
             return false;
         }
         self.map_mut()
             .retain(|offset, fold| !(range.contains(offset) && opens(*fold)));
-        self.0.as_ref().map_or(0, |map| map.len()) != before
+        self.0.as_ref().map_or_default(|map| map.len()) != before
     }
 
     /// Open every drawer: what `d` does to each drawer's own fold, as it

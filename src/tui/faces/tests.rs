@@ -485,7 +485,7 @@ fn latency_faces_resolve_without_allocating() {
             .step_by(7)
             .map(|us| {
                 let face = stats_table_duration(std::hint::black_box(us));
-                u64::from(face.fg.map_or(0, |[r, g, b]| r ^ g ^ b)) + face.ansi.len() as u64
+                u64::from(face.fg.map_or_default(|[r, g, b]| r ^ g ^ b)) + face.ansi.len() as u64
             })
             .sum::<u64>()
     });

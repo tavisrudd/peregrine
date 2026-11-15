@@ -135,8 +135,7 @@ impl Invocation {
         let focused_root = !explicit && Self::focused_root(entries);
         let mut members = session
             .filter(|_| !self.options.single)
-            .map(|value| value.members().to_vec())
-            .unwrap_or_default();
+            .map_or_default(|value| value.members().to_vec());
         if focused_root {
             if !self.options.types.contains(pick::Types::DIRECTORY) {
                 entries.pick_notice("Directory results are excluded by --types".to_owned());

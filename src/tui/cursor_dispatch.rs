@@ -600,7 +600,7 @@ fn run_projection(
             }
             Outcome::NeedRows(continuation) => {
                 let forward = continuation.forward();
-                let followers = key.map_or(0, |key| {
+                let followers = key.map_or_default(|key| {
                     runtime
                         .frame
                         .input

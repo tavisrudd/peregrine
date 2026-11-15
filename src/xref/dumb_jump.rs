@@ -65,7 +65,7 @@ fn use_context(query: &XrefQuery) -> Option<(String, String)> {
     let start = source[..point]
         .iter()
         .rposition(|byte| *byte == b'\n')
-        .map_or(0, |at| at + 1);
+        .map_or_default(|at| at + 1);
     let end = source[point..]
         .iter()
         .position(|byte| *byte == b'\n')

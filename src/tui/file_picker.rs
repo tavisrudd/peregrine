@@ -71,7 +71,7 @@ fn candidate_rank(relative: &Path) -> CandidateRank {
     CandidateRank {
         directory_depth: relative
             .parent()
-            .map_or(0, |directory| directory.components().count()),
+            .map_or_default(|directory| directory.components().count()),
         relative_path_bytes: relative.as_os_str().as_bytes().len(),
     }
 }

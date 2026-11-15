@@ -412,8 +412,7 @@ impl SourceView {
             zoom: self.zoom,
             undo: self
                 .search()
-                .map(|search| search.layout.undo.clone())
-                .unwrap_or_default(),
+                .map_or_default(|search| search.layout.undo.clone()),
             anchor: self.source_point(),
             query_anchor: self
                 .search()

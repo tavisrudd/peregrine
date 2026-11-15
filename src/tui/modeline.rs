@@ -73,7 +73,7 @@ pub(super) fn modeline_file_label(path: &str, max_width: usize, drop_extension: 
         path.rsplit_once('/')
             .and_then(|(directory, _)| directory.rsplit('/').find_map(card_id_token))
     };
-    let prefix = id_parent.map_or(String::new(), |id| format!("{id}/"));
+    let prefix = id_parent.map_or_default(|id| format!("{id}/"));
     let compact = format!("{prefix}{basename}");
     if label_width(&compact) <= max_width {
         return compact;
@@ -256,7 +256,7 @@ fn modeline_parts_for(
             // visible. Authorize only the prefix proved by the actual name.
             let name = resource?.file_name()?.to_string_lossy();
             let name = pere_text::sanitize_label(&name);
-            let start = label.rfind('/').map_or(0, |index| index + 1);
+            let start = label.rfind('/').map_or_default(|index| index + 1);
             let displayed = &label[start..];
             let visible = if displayed.starts_with(name.as_ref()) {
                 name.len()

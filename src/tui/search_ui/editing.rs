@@ -247,7 +247,7 @@ pub(in crate::tui) fn previous_char_boundary(text: &str, cursor: usize) -> usize
     text[..cursor]
         .char_indices()
         .last()
-        .map_or(0, |(index, _)| index)
+        .map_or_default(|(index, _)| index)
 }
 
 fn is_word_char(ch: char) -> bool {

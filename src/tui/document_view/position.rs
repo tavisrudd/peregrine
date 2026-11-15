@@ -101,7 +101,7 @@ impl App {
             let source_line = preview.source_line()?;
             let visual_row = mark_line_and_visual_row(&preview.source_lines, preview.cursor)
                 .filter(|(line, _)| *line == source_line)
-                .map_or(0, |(_, visual_row)| visual_row);
+                .map_or_default(|(_, visual_row)| visual_row);
             return self.mark_for_line(source_line, visual_row, preview.screen_offset());
         }
         let mark = self.mark_at(self.cursor, self.top)?;
@@ -321,7 +321,7 @@ impl App {
             .partition_point(|heading| heading.offset <= target_offset);
         let first_possible_row = heading_index
             .checked_sub(1)
-            .map_or(0, |index| self.view.headings[index].row);
+            .map_or_default(|index| self.view.headings[index].row);
         let mut row = (first_possible_row..self.view.source_lines.len())
             .find(|row| self.view.row_contains_line(*row, local_line))?;
         for _ in 0..mark.visual_row {

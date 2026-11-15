@@ -130,9 +130,8 @@ pub(crate) fn capture_panics<T>(body: impl FnOnce() -> T) -> Captured<T> {
     panic::set_hook(previous);
     let inbox = lock_inbox().take();
     BACKGROUND_PENDING.store(false, Ordering::Release);
-    let (owner_report, background) = inbox
-        .map(|inbox| (inbox.owner_report, inbox.background))
-        .unwrap_or_default();
+    let (owner_report, background) =
+        inbox.map_or_default(|inbox| (inbox.owner_report, inbox.background));
     let outcome = result.map_err(|payload| {
         owner_report.unwrap_or_else(|| PanicReport {
             thread: crate::worker::current_thread_name(),
@@ -158,8 +157,7 @@ pub(crate) fn take_background_notices() -> Vec<String> {
     }
     let unread = lock_inbox()
         .as_mut()
-        .map(|inbox| inbox.unread.try_iter().collect::<Vec<_>>())
-        .unwrap_or_default();
+        .map_or_default(|inbox| inbox.unread.try_iter().collect::<Vec<_>>());
     unread.iter().map(background_notice).collect()
 }
 

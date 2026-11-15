@@ -2671,7 +2671,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             return Err(error);
         }
         let mapped_title_start =
-            heading.title.0 + comment_rest.map_or(0, |rest| title.len() - rest.len());
+            heading.title.0 + comment_rest.map_or_default(|rest| title.len() - rest.len());
         super::provenance::prefix_if::<MAPPED>(
             &mut self.line_provenance,
             title_offset,
@@ -3313,7 +3313,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
     ) -> Result<(usize, usize)> {
         let source = ctx.source;
         let color = ctx.color;
-        let base = self.conversions.as_ref().map_or(0, |(_, base)| *base);
+        let base = self.conversions.as_ref().map_or_default(|(_, base)| *base);
         table.cells.clear();
         table.conversion.clear();
         table.joined.clear();

@@ -308,7 +308,7 @@ impl App {
             .partition_point(|heading| heading.offset <= first_byte)
             .checked_sub(1)
             .and_then(|index| self.outline.get(index))
-            .map_or(0, |heading| heading.offset);
+            .map_or_default(|heading| heading.offset);
         if folded.iter().any(|(offset, _)| {
             scope <= offset
                 && offset < first_byte

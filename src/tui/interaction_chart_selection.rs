@@ -245,8 +245,7 @@ impl ActionProvider for Provider {
                 } else {
                     let mode = context
                         .filter(|context| context.mode_present)
-                        .map(|context| format!(" · {}", context.mode))
-                        .unwrap_or_default();
+                        .map_or_default(|context| format!(" · {}", context.mode));
                     format!(
                         "#{} · {} · {}{mode}",
                         sample.ordinal,

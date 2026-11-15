@@ -38,7 +38,9 @@ impl OutlineItem {
     }
     /// The heading's own whole title, as the header line shows it.
     pub(super) fn title(&self) -> &str {
-        self.segments.last().map_or("", |(_, title)| title.as_str())
+        self.segments
+            .last()
+            .map_or_default(|(_, title)| title.as_str())
     }
     /// The path heading search matches: each title's main part, then the
     /// TODO keyword.
@@ -352,7 +354,7 @@ impl DocumentTreeLabels<'_> {
         if item.preamble {
             return (&item.path, None);
         }
-        let label = self.tree.labels.get(node).map_or("", String::as_str);
+        let label = self.tree.labels.get(node).map_or_default(String::as_str);
         (
             label,
             self.tree.folded.get(item.offset).map(|fold| fold.mark()),
@@ -989,7 +991,7 @@ pub(super) fn prepared_outline_items_checked(
                     label_prefix: heading
                         .keyword
                         .as_ref()
-                        .map_or(0, |keyword| keyword.len() + 1),
+                        .map_or_default(|keyword| keyword.len() + 1),
                 }),
             title_cut: heading
                 .title_cut()

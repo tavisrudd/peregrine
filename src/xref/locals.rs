@@ -386,7 +386,7 @@ fn point_at(source: &[u8], at: usize) -> tree_sitter::Point {
     let line_start = before
         .iter()
         .rposition(|byte| *byte == b'\n')
-        .map_or(0, |newline| newline + 1);
+        .map_or_default(|newline| newline + 1);
     tree_sitter::Point {
         row: before.iter().filter(|byte| **byte == b'\n').count(),
         column: at - line_start,

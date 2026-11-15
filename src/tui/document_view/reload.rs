@@ -556,8 +556,7 @@ impl State {
             let offsets = app
                 .tree_cache
                 .as_ref()
-                .map(|tree| tree.offsets.clone())
-                .unwrap_or_default();
+                .map_or_default(|tree| tree.offsets.clone());
             let row = |key| {
                 mapping
                     .node(key)

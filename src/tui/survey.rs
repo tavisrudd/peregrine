@@ -116,7 +116,7 @@ pub(super) fn edit(
         question.checkbox.clone(),
         if answer.is_some() { "[X]" } else { "[ ]" }.to_owned(),
     ));
-    let marker = answer.map(Answer::marker).unwrap_or_default();
+    let marker = answer.map_or_default(Answer::marker);
     replacements.push((
         question
             .answer

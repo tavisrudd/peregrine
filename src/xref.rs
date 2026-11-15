@@ -76,7 +76,7 @@ pub(crate) fn source_location(path: &std::path::Path, source: &[u8], byte: usize
     let start = source[..byte]
         .iter()
         .rposition(|byte| *byte == b'\n')
-        .map_or(0, |at| at + 1);
+        .map_or_default(|at| at + 1);
     let end = source[byte..]
         .iter()
         .position(|byte| *byte == b'\n')

@@ -115,7 +115,7 @@ pub(super) fn path_layout(
 ) {
     out.clear();
     let Some(parent) = path.parent() else { return };
-    let base_start = label.rfind('/').map_or(0, |index| index + 1);
+    let base_start = label.rfind('/').map_or_default(|index| index + 1);
     if full == label
         || full
             .strip_suffix(label)

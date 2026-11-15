@@ -321,7 +321,8 @@ impl FrameEcho {
             // A kept echo row is not drawn again, but its rows stay wanted,
             // with room for the window's notice (a directory's match count)
             // after the input, so it is never cut off by a full last row.
-            let tail = fallback.map_or(0, |notice| notice.query_gap + visible_width(notice.text));
+            let tail =
+                fallback.map_or_default(|notice| notice.query_gap + visible_width(notice.text));
             canvas.want_minibuffer_rows(search_ui::query_prompt_rows(
                 query.label,
                 query.query,
@@ -341,9 +342,9 @@ impl FrameEcho {
             ],
             super::cell_map::TextOptions {
                 prompt: query.is_some(),
-                cursor: query.map_or(0, |query| query.cursor_byte),
-                suppressed_attrs: query.map_or(0, |query| query.suppressed_attrs),
-                gap: fallback.map_or(0, |notice| notice.query_gap),
+                cursor: query.map_or_default(|query| query.cursor_byte),
+                suppressed_attrs: query.map_or_default(|query| query.suppressed_attrs),
+                gap: fallback.map_or_default(|notice| notice.query_gap),
                 styled,
                 position_phase: if use_position { position_phase } else { None },
                 mtime_phase,

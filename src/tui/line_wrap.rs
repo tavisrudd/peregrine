@@ -68,7 +68,7 @@ impl Settings {
         let active = local.unwrap_or(defaults.style);
         Self(Arc::new(State {
             defaults,
-            local: AtomicU8::new(local.map_or(0, |style| style as u8)),
+            local: AtomicU8::new(local.map_or_default(|style| style as u8)),
             previous: AtomicU8::new(if active == Style::Off {
                 Style::Indented
             } else {

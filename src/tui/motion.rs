@@ -424,7 +424,7 @@ pub(super) trait CursorWindow {
         let next = if end {
             byte + text[byte..].find('\n').unwrap_or(text.len() - byte)
         } else {
-            text[..byte].rfind('\n').map_or(0, |at| at + 1)
+            text[..byte].rfind('\n').map_or_default(|at| at + 1)
         };
         self.put_character_point(next);
     }

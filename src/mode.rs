@@ -1335,7 +1335,7 @@ impl GeneratedRequest {
             self.input
                 .version
                 .as_ref()
-                .map_or(0, |version| version.revision),
+                .map_or_default(|version| version.revision),
             self.picking as u64,
         )
     }
@@ -1537,7 +1537,7 @@ impl Generator for InteractionStatsBuffer {
     fn version(&self, session: &SessionData) -> u64 {
         session
             .interaction_statistics
-            .map_or(0, |(version, _)| version)
+            .map_or_default(|(version, _)| version)
     }
 
     fn snapshot(&self, session: &SessionData) -> GeneratedInput {
@@ -3149,7 +3149,7 @@ fn without_version_suffix(name: &str) -> Option<&str> {
     let tail = bytes
         .iter()
         .rposition(|byte| !(byte.is_ascii_digit() || matches!(byte, b'.' | b'-')))
-        .map_or(0, |last| last + 1);
+        .map_or_default(|last| last + 1);
     (tail.max(1)..bytes.len())
         .filter(|&dot| bytes[dot] == b'.')
         .find(|&dot| {

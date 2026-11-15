@@ -82,7 +82,7 @@ fn card_mode_and_title_follow_guarded_metadata_replacement() {
         };
         assert_eq!(metadata.and_then(|card| card.state), expected);
         assert_eq!(metadata.is_some(), replacement.contains(":CARD_ID:"));
-        let prefix = expected.map_or(String::new(), |state| format!("{state} "));
+        let prefix = expected.map_or_default(|state| format!("{state} "));
         assert!(
             pere_text::strip_ansi(&nav.app.rows()[0])
                 .starts_with(&format!("Title: {prefix}Reload review"))

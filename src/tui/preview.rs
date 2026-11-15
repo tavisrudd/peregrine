@@ -3048,7 +3048,7 @@ impl Preview {
     }
 
     fn make_room(&mut self, incoming: usize) {
-        let reserved = self.prefetch.as_ref().map_or(0, Prefetch::reserved);
+        let reserved = self.prefetch.as_ref().map_or_default(Prefetch::reserved);
         let capacity = KEPT_LOADS.saturating_sub(reserved + incoming);
         drop(self.kept.drain(..self.kept.len().saturating_sub(capacity)));
     }

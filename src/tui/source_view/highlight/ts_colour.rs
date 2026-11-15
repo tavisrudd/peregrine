@@ -710,7 +710,9 @@ impl TreeColourer {
 
     #[cfg(test)]
     pub(super) fn window_end(&self) -> usize {
-        self.window.as_ref().map_or(0, |window| window.lines.end)
+        self.window
+            .as_ref()
+            .map_or_default(|window| window.lines.end)
     }
 
     /// Drops the last window's tree once exact rows are being made.

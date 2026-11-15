@@ -1760,9 +1760,11 @@ impl QueryHistory {
         facts: OwnedQuery,
         bytes: usize,
     ) {
-        let bytes = bytes
-            .saturating_add(key.query.capacity())
-            .saturating_add(key.directory_scope.as_ref().map_or(0, |s| s.capacity()));
+        let bytes = bytes.saturating_add(key.query.capacity()).saturating_add(
+            key.directory_scope
+                .as_ref()
+                .map_or_default(|s| s.capacity()),
+        );
         let domain = QueryDomain {
             snapshot: Arc::downgrade(&snapshot.0),
             searched_at,
@@ -2529,7 +2531,7 @@ impl EntryWindow {
             (
                 self.source_feedback
                     .as_deref()
-                    .map_or("", SourceFeedback::text),
+                    .map_or_default(SourceFeedback::text),
                 false,
             )
         } else {
@@ -3422,7 +3424,7 @@ impl EntryWindow {
                 } else {
                     ""
                 },
-                self.query_facts.as_ref().map_or("", OwnedQuery::status),
+                self.query_facts.as_ref().map_or_default(OwnedQuery::status),
             );
         }
         if let Some(error) = self.startup_query_error.as_ref() {
@@ -4850,7 +4852,7 @@ impl EntryWindow {
         if root_repainted {
             self.root_painted_end = first_painted
                 .filter(|(row, _)| *row == 0)
-                .map_or(0, |(_, end)| end);
+                .map_or_default(|(_, end)| end);
         }
         if self.presentation == EntryPresentation::Navigation {
             self.preview.draw_allocated(
@@ -5474,7 +5476,11 @@ fn prepare_speculative_load(
         retained = retained
             .saturating_add(row.text.capacity())
             .saturating_add(row.highlights.capacity() * std::mem::size_of::<(usize, usize)>())
-            .saturating_add(row.target.as_ref().map_or(0, |(path, _)| path.capacity()));
+            .saturating_add(
+                row.target
+                    .as_ref()
+                    .map_or_default(|(path, _)| path.capacity()),
+            );
     }
     let Some(query_bytes) = entries
         .query_facts

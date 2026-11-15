@@ -680,7 +680,7 @@ pub(super) fn pending_worker_bits() -> u64 {
         LISTENER.with(|slot| {
             slot.borrow()
                 .as_ref()
-                .map_or(0, |listener| listener.pending_bits())
+                .map_or_default(|listener| listener.pending_bits())
         })
     }
     #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
@@ -695,7 +695,7 @@ pub(super) fn begin_collection() -> u64 {
         LISTENER.with(|slot| {
             slot.borrow()
                 .as_ref()
-                .map_or(0, |listener| listener.begin_collection())
+                .map_or_default(|listener| listener.begin_collection())
         })
     }
     #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]

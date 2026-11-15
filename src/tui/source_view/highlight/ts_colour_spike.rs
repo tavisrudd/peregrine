@@ -139,7 +139,7 @@ fn fixture() -> (PathBuf, Vec<u8>, Vec<usize>, usize) {
     let target = std::env::var("PERE_TS_SPIKE_LINE")
         .ok()
         .and_then(|value| value.parse::<usize>().ok())
-        .map_or(0, |line| line.saturating_sub(1))
+        .map_or_default(|line| line.saturating_sub(1))
         .min(starts.len().saturating_sub(VIEW_ROWS));
     (path, source, starts, target)
 }
