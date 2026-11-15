@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1226
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1225 terminal check, 2026-11-14
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a1dc08-3393-762c-b97e-0dd311dfe144
 :ADDED: [2026-11-14 Sat 14:48]
 :END:
+:CLOCK:
+CLOCK: [2026-11-15 Sun 00:53]--[2026-11-15 Sun 01:15] => 0:22
+CLOCK: [2026-11-15 Sun 01:18]--[2026-11-15 Sun 01:25] => 0:07
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-15 Sun 00:52]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+- Clock-in [2026-11-15 Sun 00:53]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1de31-c0a1-7ef3-8d0d-ac75f0a882a6
+- Clock-out [2026-11-15 Sun 01:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1de31-c0a1-7ef3-8d0d-ac75f0a882a6
+- Clock-in [2026-11-15 Sun 01:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1de31-c0a1-7ef3-8d0d-ac75f0a882a6
+- Clock-out [2026-11-15 Sun 01:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1de31-c0a1-7ef3-8d0d-ac75f0a882a6
+- Card state STARTED → DONE [2026-11-15 Sun 01:30]
+  Note: Landed 1130a3082 (cherry-picked) on the supervisor's diff check; screenshots checked
   Agent: opus-5.5-medium
   Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 :END:
@@ -29,15 +49,12 @@ Source view of a file in =conf-mode= (core/conf-mode, label "Config") whose
 name has no format-specific grammar, for example =app.conf= or a file named
 =config=.
 
-Today the generic configuration highlighting (=ConfigHighlight=, which falls
-back to the "Conf" syntax when no filename rule picks a grammar) colours a
-space-separated file inconsistently: in a file of =set $name value= lines,
-only the first line's =set= gets the keyword face and later identical lines
-stay plain, and =#= comment lines after the first few (such as
-=### Section= or =# note=) are not dimmed. The same text with a =.conf=
-extension shows the same pattern, so the fault is in the shared generic
-highlighting, not in mode selection. Readers lose the comment and keyword
-cues in exactly the files conf-mode is for.
+Previously the generic configuration highlighting (=ConfigHighlight=, which
+used a =Conf= fallback token) coloured a space-separated file inconsistently: in a file of =set $name value= lines,
+only the first line's =set= got the keyword face and later identical lines
+stayed plain, and =#= comment lines after the first few were not dimmed.
+Both filename forms showed the same fault. The generic fallback now gives
+consistent keyword faces and colours comments and quoted values.
 
 Target: every =#= comment line is dimmed, and keyword or quoted-value
 colouring is either consistent across identical lines or absent. Find why
@@ -58,14 +75,56 @@ Origin: seen in the C1225 terminal check, 2026-11-14.
 :END:
 
 Allowed paths: the conf highlighting in =src/mode.rs= and its tests, and the
-source-view highlighting it delegates to. Gate: a test with repeated
+source-view highlighting it delegates to. The supervisor also allowed
+[[file-rev:550df16ba:docs/context/source-view.org][the source context doc]] for this fix. Gate: a test with repeated
 keyword lines and several comment lines asserts consistent faces; a tmux
 check of a =.conf= file at 100 and 54 columns shows them.
 
-* TODO Consistent generic conf faces
+* DONE Consistent generic conf faces
 :PROPERTIES:
 :ID: org:01a1dc08-3393-762c-b97e-0dd0df23f706
 :ADDED: [2026-11-14 Sat 14:48]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-15 Sun 01:25] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1de31-c0a1-7ef3-8d0d-ac75f0a882a6
+:END:
 
 Diagnose the first-line difference, then fix or narrow the fallback. One commit.
+
+On main, the repeated-line regression fails: the first =set= has a
+keyword face while the identical later line is plain. The fixture also
+covers repeated comments and a quoted value in both configuration names.
+
+The fallback token =Conf= resolves by extension before name, selecting the
+nginx grammar. Its directive context starts with the first =set= and stays
+open without a semicolon, so later lines lose their normal directive and
+comment faces. The bundled syntax set has no grammar named =Conf=.
+The existing =DotENV= grammar gives consistent comments and quoted values
+without adding a parser or changing the shared highlighting path.
+
+The focused regression and existing configuration tests pass with the
+=DotENV= fallback, as do formatting and clippy. In private terminal checks
+at 100 and 54 columns, both filename forms showed all repeated keywords in
+the same plain face, each comment dimmed, and the quoted value coloured.
+All four screenshots were opened.
+Commit =00a9464be= passes the full workspace tests, formatting, clippy,
+and dependency checks on the rebased tip. The README description remains
+accurate; the source context doc now names the bundled grammar.
+
+The supervisor approved the source context doc correction. Screenshots to
+review before cleanup:
+
+- =/home/tavis/.cache/peregrine/tmp/codex-2.v3xOQC/app.conf-100.png=
+- =/home/tavis/.cache/peregrine/tmp/codex-2.v3xOQC/app.conf-54.png=
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1de46-3f14-77b6-a62a-03364ec579f8
+:ADDED: [2026-11-15 Sun 01:15]
+:END:
+The source context doc says the fallback uses Bat's generic Conf grammar,
+but no such grammar is bundled; it needs a correction for the proposed
+=DotENV= fallback. The card does not allow that doc path. May I update
+[[file-rev:98a585b6b:docs/context/source-view.org][the source context doc]] as part of this fix?
