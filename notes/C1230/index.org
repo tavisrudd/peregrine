@@ -10,6 +10,9 @@
 :ID: org:01a1de5d-ddb3-75a8-9729-1727ead78cbe
 :ADDED: [2026-11-15 Sun 01:40]
 :END:
+:CLOCK:
+CLOCK: [2026-11-15 Sun 12:37]--[2026-11-15 Sun 12:39] => 0:02
+:END:
 :LOGBOOK:
 - Card state TODO → WAITING [2026-11-15 Sun 01:41]
   Note: Rust 1.98 vs WASIX 1.97: options on the card; needs Tavis
@@ -22,6 +25,12 @@
 - Card state TODO → STARTED [2026-11-15 Sun 12:37]
   Agent: opus-5.5-medium
   Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+- Clock-in [2026-11-15 Sun 12:37]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1e0b6-d13c-72d1-ae17-5d75b44a2f47
+- Clock-out [2026-11-15 Sun 12:39]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1e0b6-d13c-72d1-ae17-5d75b44a2f47
 :END:
 #+title: C1230 — Browser build needs a Rust 1.98 compiler that WASIX does not ship
 #+date: 2026-11-15
