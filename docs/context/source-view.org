@@ -1066,8 +1066,9 @@ backend.
 
 The mode loader registers =core/conf-mode= for common configuration extensions,
 unit files and dotfiles listed in the README. Its =Highlight::fallback_syntax=
-capability selects Bat's generic Conf grammar only after the shared source
-highlighter fails to identify a grammar from the filename or first line.
+capability selects Bat's bundled DotENV grammar for comments and quoted values
+only after the shared source highlighter fails to identify a grammar from the
+filename or first line.
 Specialized INI, nginx, SSH, Git and environment mappings retain precedence;
 the extension =.conf= never forces all configuration files through INI.
 Ordinary source views and directory excerpts pass the same fallback capability

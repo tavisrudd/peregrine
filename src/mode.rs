@@ -940,7 +940,7 @@ impl Highlight for DefaultHighlight {}
 
 impl Highlight for ConfigHighlight {
     fn fallback_syntax(&self) -> Option<&'static str> {
-        Some("Conf")
+        Some("DotENV")
     }
 }
 

@@ -101,6 +101,38 @@ fn generic_config_fallback_colors_tokens_and_preserves_exact_preview_text() {
 }
 
 #[test]
+fn generic_config_repeated_lines_keep_consistent_faces() {
+    let source = b"set $name value\n# note\nset $name value\n### Section\n# note\nset $name value\n# note\nname = \"quoted value\"\n";
+    let assets = Assets::load();
+    for path in [Path::new("ordinary.conf"), Path::new("config")] {
+        let mode = mode_for(path);
+        let mut highlighter = assets
+            .highlighter_with_fallback(
+                source,
+                None,
+                path,
+                mode.highlight().syntax(),
+                mode.highlight().fallback_syntax(),
+                None,
+            )
+            .unwrap();
+        let chunk = highlighter.highlight(0, true, true).unwrap().unwrap();
+        let typed = chunk.typed.as_ref().unwrap();
+        let face = |row| typed.row(row).unwrap().runs[0].face;
+        assert_eq!(face(0), face(2), "repeated keywords: {path:?}");
+        assert_eq!(face(0), face(5), "repeated keywords: {path:?}");
+        for row in [3, 4, 6] {
+            assert_eq!(face(1), face(row), "comment row {row}: {path:?}");
+        }
+        assert_ne!(face(1), face(0), "comments have a distinct face: {path:?}");
+        assert!(
+            typed.row(7).unwrap().runs.len() > 1,
+            "quoted value: {path:?}"
+        );
+    }
+}
+
+#[test]
 fn config_fallback_preserves_existing_specialized_grammars() {
     let assets = Assets::load();
     for (name, text) in [
@@ -124,7 +156,7 @@ fn config_fallback_preserves_existing_specialized_grammars() {
             .unwrap()
             .rows;
         let actual = assets
-            .highlighter_with_fallback(text.as_bytes(), None, path, None, Some("Conf"), None)
+            .highlighter_with_fallback(text.as_bytes(), None, path, None, Some("DotENV"), None)
             .unwrap()
             .highlight(0, true, false)
             .unwrap()

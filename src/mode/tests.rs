@@ -30,7 +30,7 @@ fn configuration_names_share_format_detection_and_only_fallback_to_conf() {
         let mode = mode_for(Path::new(name));
         assert_eq!(mode, &CONF_MODE, "{name}");
         assert_eq!(mode.highlight().syntax(), None);
-        assert_eq!(mode.highlight().fallback_syntax(), Some("Conf"));
+        assert_eq!(mode.highlight().fallback_syntax(), Some("DotENV"));
         assert!(mode.row_projection().configurable_wrap());
     }
     assert_eq!(mode_for(Path::new("unknown.document")), &FUNDAMENTAL_MODE);
