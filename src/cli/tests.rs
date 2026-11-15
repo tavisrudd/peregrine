@@ -1015,15 +1015,20 @@ fn version_names_the_build_identity() {
 
 #[test]
 fn debug_builds_ignore_an_inherited_revision() {
-    // Dev and test builds report `dev` even when the environment named a
-    // revision at compile time; release-based builds use it.
+    // The binary passes its compile-time profile and `PERE_BUILD_REV` and
+    // `PERE_BUILD_DIRTY` values here. Dev and test builds report `dev` even
+    // when the environment named a revision; release-based builds use it.
+    let version = env!("CARGO_PKG_VERSION");
     let dev = crate::BuildIdentity::from_build("debug", Some("abc"), Some("1"));
     assert_eq!(dev, crate::BuildIdentity::DEV);
+    assert_eq!(dev.version_text(), format!("{version} (dev)"));
     let release = crate::BuildIdentity::from_build("release", Some("abc"), Some("1"));
     assert_eq!(
         (release.rev, release.dirty, release.profile),
         ("abc", true, "release")
     );
+    assert_eq!(release.version_text(), format!("{version} (abc, dirty)"));
     let unknown = crate::BuildIdentity::from_build("release", None, None);
     assert_eq!((unknown.rev, unknown.dirty), ("unknown", false));
+    assert_eq!(unknown.version_text(), format!("{version} (unknown)"));
 }
