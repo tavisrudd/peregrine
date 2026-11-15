@@ -781,7 +781,9 @@ window owners.
   =src/cli.rs= (the application layer that starts the TUI) and the test-only files, and compares
   the =crate::tui= items each names (use items, groups, globs, re-exports and fully
   qualified uses) with =ALLOWED=, one entry per file and imported name. Root and
-  workspace-crate sources use the same scan and exemptions. A new
+  workspace-crate sources use the same scan and exemptions. The manifest guard
+  rejects application dependencies in lower crates; the =pere-bin= package is
+  the named application entry and may depend on the application library. A new
   edge fails, and so does an entry whose edge is gone. Entries are only ever removed,
   never added: each extraction card deletes its own, and a new need moves the item
   to a neutral module. It shares the live source inventory, the production-part cut and

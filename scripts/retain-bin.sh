@@ -258,10 +258,10 @@ kinds = [kind for package in packages if package["name"] == "peregrine"
          for target in package.get("targets", []) for kind in target.get("kind", [])]
 print("lib" if "lib" in kinds else "bin")' <<<"$metadata_json")"
 if [[ "$test_target" == lib ]]; then
-  test_args=(--lib)
+  test_args=(-p peregrine --lib)
   test_name=peregrine
 else
-  test_args=(--bin "$binary_name")
+  test_args=(-p peregrine --bin "$binary_name")
   test_name="$binary_name"
 fi
 if ! grep -Fxq peregrine <<<"$package_names"; then
@@ -269,7 +269,7 @@ if ! grep -Fxq peregrine <<<"$package_names"; then
   exit 1
 fi
 clean_args=(clean --profile "$profile")
-for package in peregrine pere-render; do
+for package in peregrine pere-render pere-bin; do
   if grep -Fxq "$package" <<<"$package_names"; then
     clean_args+=(-p "$package")
   fi

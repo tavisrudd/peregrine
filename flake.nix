@@ -24,6 +24,7 @@
             version = cargoToml.package.version;
             src = self;
             cargoLock.lockFile = ./Cargo.lock;
+            cargoBuildFlags = [ "-p" "pere-bin" ];
             nativeBuildInputs = [ pkgs.makeWrapper ];
             # The thin pere binary embeds these (the source has no .git
             # here); --version and the on-disk log report them.

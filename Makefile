@@ -7,10 +7,10 @@ BUILD_LOCK ?= $(or $(PERE_BUILD_LOCK),$(HOME)/.cache/peregrine/build.lock)
 .PHONY: build release test check fmt deny unit focused clippy deploy browser-check
 
 build:
-	scripts/guarded-cargo build
+	scripts/guarded-cargo build -p pere-bin
 
 release:
-	scripts/guarded-cargo build --release
+	scripts/guarded-cargo build -p pere-bin --release
 
 # The full gate before ready; individual commits use focused test coverage.
 test: fmt deny unit clippy
@@ -31,7 +31,7 @@ unit:
 # Iteration aid for the application's unit tests, with an explicit filter.
 focused:
 	$(if $(strip $(TEST)),,$(error Usage: make focused TEST=module-or-test))
-	scripts/guarded-cargo test --lib "$(TEST)"
+	scripts/guarded-cargo test -p peregrine --lib "$(TEST)"
 
 clippy:
 	scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings

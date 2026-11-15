@@ -82,13 +82,12 @@ represent expanded blocks from several documents.
   passes the catalog it builds to =run=. It reads the build identity at compile
   time (=PERE_BUILD_REV=, =PERE_BUILD_DIRTY=, =PERE_BUILD_PROFILE=) and passes it
   to =run= through =BuildIdentity::from_build=, which selects the dev identity
-  for a =debug= profile whatever the environment held. =build.rs= supplies the revision from Git for release-based
-  profiles and only the profile for dev and test builds, which therefore report
-  =dev= and rebuild nothing on a commit with no source change. The Nix package
-  sets the revision in the environment, which the binary reads directly. A
-  release build in a checkout still reruns the build script on each commit,
-  which rebuilds the whole package; only a separate binary package with its own
-  build script would leave the library alone there.
+  for a =debug= profile whatever the environment held. The separate binary
+  package's =crates/pere-bin/build.rs= supplies the revision from Git for
+  release-based profiles and only the profile for dev and test builds. The
+  Nix package supplies the revision in the environment. A new checkout
+  revision reruns only the binary package's build script, leaving the
+  application library fresh.
 CLI help uses the existing Clap metadata as the one option authority. Root help
 groups human options by output, navigation, layout and standard input, with
 internal/developer options last. Command examples expose the manual subcommand

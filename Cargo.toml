@@ -4,20 +4,17 @@ version = "0.1.0"
 edition = "2024"
 rust-version.workspace = true
 publish = false
+autotests = false
+autobins = false
 description = "Read-only terminal viewer for Org, Markdown, and source files"
 
 # The application is a library; `pere` is a thin binary that passes the build
-# identity in (dev and test builds report "dev", see build.rs). The unit tests
+# identity in (dev and test builds report "dev", see crates/pere-bin/build.rs). The unit tests
 # run from the library target (`cargo test --lib`); doc comments are not
 # doctests.
 [lib]
 path = "src/lib.rs"
 doctest = false
-
-[[bin]]
-name = "pere"
-path = "src/main.rs"
-test = false
 
 [lints.rust]
 dead_code_pub_in_binary = "warn"
@@ -25,10 +22,10 @@ raw_borrows_via_references = "warn"
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_vendor, values("wasmer"))'] }
 
 [workspace]
-members = ["crates/pere-render", "crates/pere-text", "crates/pere-input", "crates/pere-ext", "crates/pere-runtime", "crates/pere-test-support"]
+members = ["crates/pere-bin", "crates/pere-render", "crates/pere-text", "crates/pere-input", "crates/pere-ext", "crates/pere-runtime", "crates/pere-test-support"]
 exclude = ["vendor/crossterm", "vendor/tree-sitter-lean4", "vendor/tree-sitter-nu"]
 # Plain `cargo test`, `cargo clippy` and the Nix check phase cover every crate.
-default-members = [".", "crates/pere-render", "crates/pere-text", "crates/pere-input", "crates/pere-ext", "crates/pere-runtime", "crates/pere-test-support"]
+default-members = [".", "crates/pere-bin", "crates/pere-render", "crates/pere-text", "crates/pere-input", "crates/pere-ext", "crates/pere-runtime", "crates/pere-test-support"]
 resolver = "2"
 
 [workspace.package]
@@ -81,7 +78,7 @@ glob = "=0.3.3"
 ignore = "0.4"
 # Byte searches in the fused render (already in the tree through orgize and regex).
 memchr = "2"
-# The process allocator (see `Allocator` in src/main.rs). `no_thp`: on Linux,
+# The process allocator (see `Allocator` in src/lib.rs). `no_thp`: on Linux,
 # mimalloc otherwise madvises its arenas for transparent huge pages, and the
 # kernel zeroing or compacting 2 MiB pages made startup slow and erratic.
 mimalloc = { version = "0.1.52", features = ["no_thp"] }

@@ -15,10 +15,12 @@
 //! The workspace's lower crates (`crates/*`, such as `pere-runtime`) sit
 //! below the whole application. The first line of that check is each lower
 //! crate's manifest: no dependency table (normal, development, build, or a
-//! target's) names the application package, `peregrine`, which also builds
-//! the `pere` viewer, whether by key, by `package =` or by a path to the
+//! target's) names the application library package, `peregrine`, whether by
+//! key, by `package =` or by a path to the
 //! workspace root; `ALLOWED_APPLICATION_DEPENDENCIES` would list a reasoned
-//! exception and is empty. The second line is their production source, which
+//! exception and is empty. The `pere-bin` package is the application entry
+//! point, not a lower crate, and depends on the application library. The second
+//! line is lower crates' production source, which
 //! never names the application (`peregrine::`, `use peregrine` or
 //! `extern crate peregrine`, an alias included) and never names the TUI.
 
@@ -309,6 +311,19 @@ fn resolves_to_root(crate_dir: &std::path::Path, path: &str) -> bool {
 fn manifest_problems(manifests: &[(&str, &str)]) -> Vec<String> {
     let mut problems = Vec::new();
     for (manifest, text) in manifests {
+        let parsed: toml::Table = text
+            .parse()
+            .unwrap_or_else(|error| panic!("{manifest}: {error}"));
+        // The executable starts the application; its dependency points down
+        // to the library, unlike an edge from a lower workspace crate.
+        if parsed
+            .get("package")
+            .and_then(|p| p.get("name"))
+            .and_then(toml::Value::as_str)
+            == Some("pere-bin")
+        {
+            continue;
+        }
         for table in application_dependencies(manifest, text) {
             if !ALLOWED_APPLICATION_DEPENDENCIES
                 .iter()
@@ -540,6 +555,14 @@ mod tests {
                 "{problems:?}"
             );
         }
+        let dependency = "[dependencies]\nperegrine = { path = \"../..\" }\n";
+        let entry = format!("[package]\nname = \"pere-bin\"\n{dependency}");
+        let lower = format!("[package]\nname = \"pere-runtime\"\n{dependency}");
+        assert!(manifest_problems(&[("crates/entry/Cargo.toml", &entry)]).is_empty());
+        assert_eq!(
+            manifest_problems(&[("crates/pere-runtime/Cargo.toml", &lower)]).len(),
+            1
+        );
         let clean = "[dependencies]\npere-text = { path = \"../pere-text\" }\nlibc = \"0.2\"\n\
                      [dev-dependencies]\npere-test-support = { path = \"../pere-test-support\" }\n";
         assert!(manifest_problems(&[(manifest, clean)]).is_empty());
