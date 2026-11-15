@@ -168,6 +168,24 @@ fn language_modes_have_their_file_type_rules() {
         ("paper.typ", &TYPST_MODE),
         ("App.vue", &VUE_MODE),
         ("shader.frag", &GLSL_MODE),
+        ("fast.pyx", &CYTHON_MODE),
+        ("fast.pxd", &CYTHON_MODE),
+        ("inc.pxi", &CYTHON_MODE),
+        ("fast.pyx.in", &CYTHON_MODE),
+        ("defs.bzl", &STARLARK_MODE),
+        ("BUILD", &STARLARK_MODE),
+        ("BUILD.bazel", &STARLARK_MODE),
+        ("MODULE.bazel", &STARLARK_MODE),
+        ("WORKSPACE", &STARLARK_MODE),
+        ("Tiltfile", &STARLARK_MODE),
+        ("lib.star", &STARLARK_MODE),
+        ("Snakefile", &SNAKEMAKE_MODE),
+        ("rules.smk", &SNAKEMAKE_MODE),
+        ("run.xsh", &XONSH_MODE),
+        (".xonshrc", &XONSH_MODE),
+        ("binding.gyp", &PYTHON_MODE),
+        ("wscript", &PYTHON_MODE),
+        ("analysis.ipynb", &JSON_MODE),
     ] {
         assert_eq!(mode_for(Path::new(name)), expected, "{name}");
     }
@@ -1100,6 +1118,10 @@ fn xref_backend_selection_is_pinned_per_mode() {
         "wgsl-mode: xref-ctags\n",
         "jsonnet-mode: xref-ctags\n",
         "odin-mode: xref-ctags\n",
+        "cython-mode: xref-ctags\n",
+        "starlark-mode: xref-ctags\n",
+        "snakemake-mode: xref-ctags\n",
+        "xonsh-mode: xref-ctags\n",
         "tally-mode:\n",
     );
     assert_eq!(xref_selection(), expected);

@@ -2815,7 +2815,9 @@ reStructuredText, Windows batch, BibTeX, man pages, VHDL and Verilog, as in
 stock Emacs, and Zig, Kotlin, Swift, Scala, Dart, Julia, OCaml, F#, Erlang,
 Clojure, Elm, Nim, Crystal, R, Groovy, Terraform, Protocol Buffers, GraphQL,
 Solidity, Svelte, Vue, PowerShell, fish, Typst, Sass, CoffeeScript, D,
-Puppet, Racket, GLSL, WGSL, Jsonnet and Odin. A Ruby, Perl, PHP, Lua, AWK,
+Puppet, Racket, GLSL, WGSL, Jsonnet and Odin, and the Python family: Cython,
+Starlark (Bazel `BUILD`, `.bzl`, `Tiltfile`), Snakemake and xonsh. Jupyter
+notebooks open as JSON, and `.gyp`, `wscript` and `.vpy` files as Python. A Ruby, Perl, PHP, Lua, AWK,
 Tcl, fish, R or other interpreter shebang selects its mode too, and an XML
 declaration selects XML for a file whose name says nothing more specific.
 LaTeX outlines include sections, labels, macros and environments. The new query-based

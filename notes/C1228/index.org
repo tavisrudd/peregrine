@@ -55,10 +55,15 @@ Allowed paths: =src/mode.rs=, =src/mode/tests.rs=, =README.md= where it lists
 languages. Gate: tests cover each new name; fmt, clippy and the full tests
 pass; a =.pyx= file shows "Cython" with Python colours in tmux.
 
-* TODO Python-family rules
+* DONE Python-family rules
 :PROPERTIES:
 :ID: org:01a1dd82-cac9-75a2-8878-4c41d5f31b3b
 :ADDED: [2026-11-14 Sat 21:41]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-14 Sat 21:45] \\
+  Agent: opus-5.5-medium
+  Session-ID: a7cf888b-3f50-4978-8b50-4cf325703049
 :END:
 
 Add the modes and rules. One commit.

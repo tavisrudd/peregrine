@@ -1721,6 +1721,10 @@ syntax_modes! {
     GLSL_MODE, "glsl-mode", "GLSL", "GLSL", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
     WGSL_MODE, "wgsl-mode", "WGSL", "WGSL", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
     JSONNET_MODE, "jsonnet-mode", "Jsonnet", "jsonnet", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    CYTHON_MODE, "cython-mode", "Cython", "Python", PROG_MODE, "", MODELINE_ICON_PYTHON, DIRECTORY_ENTRY_PYTHON;
+    STARLARK_MODE, "starlark-mode", "Starlark", "Python", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
+    SNAKEMAKE_MODE, "snakemake-mode", "Snakemake", "Python", PROG_MODE, "", MODELINE_ICON_PYTHON, DIRECTORY_ENTRY_PYTHON;
+    XONSH_MODE, "xonsh-mode", "Xonsh", "Python", PROG_MODE, "", MODELINE_ICON_PYTHON, DIRECTORY_ENTRY_PYTHON;
     ODIN_MODE, "odin-mode", "Odin", "Odin", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
 }
 
@@ -2545,6 +2549,10 @@ pub(crate) static MODES: &[&MajorMode] = &[
     &WGSL_MODE,
     &JSONNET_MODE,
     &ODIN_MODE,
+    &CYTHON_MODE,
+    &STARLARK_MODE,
+    &SNAKEMAKE_MODE,
+    &XONSH_MODE,
     #[cfg(test)]
     &TALLY_MODE,
 ];
@@ -2607,6 +2615,12 @@ static RULES: &[(Pattern<'static>, &MajorMode)] = &[
     (Pattern::Name("go.mod"), &GO_MODULE_MODE),
     (Pattern::Name("go.sum"), &GO_MODULE_MODE),
     (Pattern::Name("go.work"), &GO_MODULE_MODE),
+    (Pattern::Name("wscript"), &PYTHON_MODE),
+    (Pattern::Name("BUILD"), &STARLARK_MODE),
+    (Pattern::Name("WORKSPACE"), &STARLARK_MODE),
+    (Pattern::Name("Tiltfile"), &STARLARK_MODE),
+    (Pattern::Name("Snakefile"), &SNAKEMAKE_MODE),
+    (Pattern::Name(".xonshrc"), &XONSH_MODE),
     (Pattern::Name("Gemfile"), &RUBY_MODE),
     (Pattern::Name("Rakefile"), &RUBY_MODE),
     (Pattern::Name("Capfile"), &RUBY_MODE),
@@ -2832,6 +2846,18 @@ static RULES: &[(Pattern<'static>, &MajorMode)] = &[
     (Pattern::Extension("cc"), &CPP_MODE),
     (Pattern::Extension("cxx"), &CPP_MODE),
     (Pattern::Extension("hpp"), &CPP_MODE),
+    (Pattern::Extension("gyp"), &PYTHON_MODE),
+    (Pattern::Extension("gypi"), &PYTHON_MODE),
+    (Pattern::Extension("vpy"), &PYTHON_MODE),
+    (Pattern::Extension("pyx"), &CYTHON_MODE),
+    (Pattern::Extension("pxd"), &CYTHON_MODE),
+    (Pattern::Extension("pxi"), &CYTHON_MODE),
+    (Pattern::Extension("bzl"), &STARLARK_MODE),
+    (Pattern::Extension("bazel"), &STARLARK_MODE),
+    (Pattern::NameGlob("*.star"), &STARLARK_MODE),
+    (Pattern::Extension("smk"), &SNAKEMAKE_MODE),
+    (Pattern::Extension("xsh"), &XONSH_MODE),
+    (Pattern::Extension("ipynb"), &JSON_MODE),
     (Pattern::Extension("xml"), &XML_MODE),
     (Pattern::Extension("xsl"), &XML_MODE),
     (Pattern::Extension("xslt"), &XML_MODE),
