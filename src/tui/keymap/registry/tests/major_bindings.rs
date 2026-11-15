@@ -49,7 +49,11 @@ fn table() -> String {
     for line in &base {
         out.push_str(&format!("  {line}\n"));
     }
-    for &mode in MODES {
+    // Sections in name order, so the table does not depend on the order
+    // the mode packages list their modes in.
+    let mut modes: Vec<&'static MajorMode> = MODES.to_vec();
+    modes.sort_by_key(|mode| mode.name.render(NameDisplay::Qualified));
+    for mode in modes {
         let mut own: Vec<String> = keymap
             .bindings(Scope::Major(mode.name))
             .into_iter()
