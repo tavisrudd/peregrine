@@ -25,7 +25,7 @@ use crate::commit_outline::CommitOutline;
 use crate::org_scan::StartupVisibility;
 use crate::source_outline::{self, Symbol, TagsOutline, TreeOutline};
 use crate::ts_highlight::TreeSitterColour;
-use crate::tui::{faces, faces::FaceId, keymap::Command};
+use crate::tui::{faces, faces::FaceId};
 use crate::xref::{
     XrefBackend,
     ctags::Ctags,
@@ -41,8 +41,41 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// A command named as data, as a mode's keys bind it: its qualified name
+/// and the numeric argument the key passes (`f 3` runs
+/// `core/outline-show-levels` with 3). The viewer's keymap resolves it to
+/// the command through the same name index as `M-x` when the mode
+/// registers; a name it does not know is a registration error.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct CommandRef {
+    pub(crate) name: Name,
+    pub(crate) argument: Option<u8>,
+}
+
+impl CommandRef {
+    pub(crate) const fn new(name: Name) -> Self {
+        Self {
+            name,
+            argument: None,
+        }
+    }
+
+    /// The same command with the numeric argument a key passes it.
+    pub(crate) const fn with_argument(self, argument: u8) -> Self {
+        Self {
+            argument: Some(argument),
+            ..self
+        }
+    }
+}
+
+/// A command in the `core` namespace, for the built-in tables.
+const fn core(local: &'static str) -> CommandRef {
+    CommandRef::new(Name::core(local))
+}
+
 /// A key sequence in Emacs notation and the command it runs.
-pub(crate) type KeyBinding = (&'static str, Command);
+pub(crate) type KeyBinding = (&'static str, CommandRef);
 
 /// One major mode. Modes are compared by identity.
 pub(crate) struct MajorMode {
@@ -60,9 +93,10 @@ pub(crate) struct MajorMode {
     /// The keys this mode adds to the keys it inherits; a key bound here
     /// shadows the same key in a parent's map.
     pub(crate) keys: &'static [KeyBinding],
-    /// The commands this mode registers besides the ones it inherits, as
-    /// `keys` adds keys (see [`crate::tui::keymap::registry`]).
-    pub(crate) commands: &'static [Command],
+    /// The qualified names of the commands this mode registers besides the
+    /// ones it inherits, as `keys` adds keys; the keymap's registry resolves
+    /// them (see [`crate::tui::keymap::registry`]).
+    pub(crate) commands: &'static [Name],
     pub(crate) icon: Option<Icon>,
     /// Permit weak content signatures to override an ambiguous filename.
     pub(crate) weak_content_detection: bool,
@@ -215,11 +249,6 @@ impl MajorMode {
     /// their maps.
     pub(crate) fn lineage_names(&'static self) -> impl Iterator<Item = Name> {
         self.lineage().map(|mode| mode.name)
-    }
-
-    /// The command rows of this mode, then of each mode it derives from.
-    pub(crate) fn registered(&'static self) -> impl Iterator<Item = &'static [Command]> {
-        self.lineage().map(|mode| mode.commands)
     }
 
     /// The modes a user enters that stand for this one: itself, or for a
@@ -582,60 +611,60 @@ pub(crate) trait Document: Sync {
 
 /// The window keys every buffer has: `fundamental-mode`'s map.
 static WINDOW_KEYS: &[KeyBinding] = &[
-    ("ESC", Command::MenuCancel),
-    ("C-g", Command::MenuCancel),
-    ("RET", Command::OrgEnter),
-    ("t", Command::ToggleTree),
-    ("T", Command::HideTree),
-    ("r", Command::ShowMarks),
-    ("b", Command::PopMark),
-    ("[", Command::PreviousBuffer),
-    ("]", Command::NextBuffer),
-    ("z", Command::NarrowToSubtreeToggle),
-    ("w", Command::Widen),
-    ("l", Command::NextSibling),
-    ("n", Command::NextSibling),
-    ("h", Command::PreviousSibling),
-    ("p", Command::PreviousSibling),
-    ("u", Command::UpHeading),
-    ("/", Command::IsearchForward),
-    ("C-s", Command::IsearchForward),
-    ("C-r", Command::IsearchReverse),
-    ("C-l", Command::RecenterOrReload),
-    ("SPC", Command::PageDown),
-    ("<home>", Command::Start),
-    ("<end>", Command::End),
-    ("G", Command::End),
-    ("<down>", Command::LineDown),
-    ("<up>", Command::LineUp),
-    ("<next>", Command::HalfPageDown),
-    ("<prior>", Command::HalfPageUp),
-    ("k", Command::LineDown),
-    ("j", Command::LineUp),
-    ("M-t", Command::SearchHeadings),
-    ("M-<right>", Command::FoldChildren),
-    ("M-<left>", Command::UnfoldChildren),
+    ("ESC", core("menu-cancel")),
+    ("C-g", core("menu-cancel")),
+    ("RET", core("org-enter")),
+    ("t", core("toggle-tree")),
+    ("T", core("tree-hide")),
+    ("r", core("consult-mark-ring")),
+    ("b", core("pop-to-mark-command")),
+    ("[", core("previous-buffer")),
+    ("]", core("next-buffer")),
+    ("z", core("outline-narrow-to-subtree-toggle")),
+    ("w", core("widen")),
+    ("l", core("outline-forward-same-level")),
+    ("n", core("outline-forward-same-level")),
+    ("h", core("outline-backward-same-level")),
+    ("p", core("outline-backward-same-level")),
+    ("u", core("outline-up-heading")),
+    ("/", core("isearch-forward")),
+    ("C-s", core("isearch-forward")),
+    ("C-r", core("isearch-backward")),
+    ("C-l", core("recenter-or-reload")),
+    ("SPC", core("scroll-up-command")),
+    ("<home>", core("beginning-of-buffer")),
+    ("<end>", core("end-of-buffer")),
+    ("G", core("end-of-buffer")),
+    ("<down>", core("next-line")),
+    ("<up>", core("previous-line")),
+    ("<next>", core("scroll-up-half-command")),
+    ("<prior>", core("scroll-down-half-command")),
+    ("k", core("next-line")),
+    ("j", core("previous-line")),
+    ("M-t", core("consult-outline")),
+    ("M-<right>", core("fold-children")),
+    ("M-<left>", core("unfold-children")),
 ];
 
 /// The outline keys of a document mode: headings, items and folds.
 static OUTLINE_KEYS: &[KeyBinding] = &[
-    ("M-/", Command::KillBuffer),
-    ("TAB", Command::OrgCycle),
-    ("<backtab>", Command::OrgShifttab),
-    ("S-<backtab>", Command::OrgShifttab),
-    ("k", Command::NextItem),
-    ("j", Command::PreviousItem),
-    ("RET", Command::OrgEnter),
-    ("f 0", Command::FoldLevel(0)),
-    ("f 1", Command::FoldLevel(1)),
-    ("f 2", Command::FoldLevel(2)),
-    ("f 3", Command::FoldLevel(3)),
-    ("f 4", Command::FoldLevel(4)),
-    ("f 5", Command::FoldLevel(5)),
-    ("f <right>", Command::FoldMoreLevels),
-    ("f <up>", Command::FoldMoreLevels),
-    ("f <left>", Command::FoldFewerLevels),
-    ("f <down>", Command::FoldFewerLevels),
+    ("M-/", core("kill-buffer")),
+    ("TAB", core("org-cycle")),
+    ("<backtab>", core("org-shifttab")),
+    ("S-<backtab>", core("org-shifttab")),
+    ("k", core("next-item-or-heading")),
+    ("j", core("previous-item-or-heading")),
+    ("RET", core("org-enter")),
+    ("f 0", core("outline-show-levels").with_argument(0)),
+    ("f 1", core("outline-show-levels").with_argument(1)),
+    ("f 2", core("outline-show-levels").with_argument(2)),
+    ("f 3", core("outline-show-levels").with_argument(3)),
+    ("f 4", core("outline-show-levels").with_argument(4)),
+    ("f 5", core("outline-show-levels").with_argument(5)),
+    ("f <right>", core("outline-show-more-levels")),
+    ("f <up>", core("outline-show-more-levels")),
+    ("f <left>", core("outline-show-fewer-levels")),
+    ("f <down>", core("outline-show-fewer-levels")),
 ];
 
 /// Org's outline bindings plus its drawer and link-preview toggles.
@@ -646,13 +675,13 @@ const ORG_KEYS: [KeyBinding; OUTLINE_KEYS.len() + 2] = {
         keys[index] = OUTLINE_KEYS[index];
         index += 1;
     }
-    keys[OUTLINE_KEYS.len()] = ("d", Command::ToggleDrawers);
-    keys[OUTLINE_KEYS.len() + 1] = ("x p", Command::OrgLinkPreviewMode);
+    keys[OUTLINE_KEYS.len()] = ("d", core("toggle-drawers"));
+    keys[OUTLINE_KEYS.len() + 1] = ("x p", core("org-link-preview-mode"));
     keys
 };
 
 /// `*log*` and `*help*` close like a menu, besides `q`.
-static CLOSE_KEYS: &[KeyBinding] = &[("ESC", Command::KillBuffer), ("C-g", Command::KillBuffer)];
+static CLOSE_KEYS: &[KeyBinding] = &[("ESC", core("kill-buffer")), ("C-g", core("kill-buffer"))];
 
 /// The kind of element at a line of a document, as far as `org-cycle`
 /// (`TAB`) asks Emacs's `org-element-at-point`.
@@ -1453,7 +1482,7 @@ impl<'a> SessionData<'a> {
 /// How the session makes a generated buffer's text from its data.
 pub(crate) trait Generator: Sync {
     /// An optional named command for explicitly refreshing this generated buffer.
-    fn refresh_command(&self) -> Option<Command> {
+    fn refresh_command(&self) -> Option<Name> {
         None
     }
 
@@ -1530,8 +1559,8 @@ impl Special for InteractionStatsBuffer {
 }
 
 impl Generator for InteractionStatsBuffer {
-    fn refresh_command(&self) -> Option<Command> {
-        Some(Command::RefreshInteractionStats)
+    fn refresh_command(&self) -> Option<Name> {
+        Some(Name::core("interaction-stats-refresh-or-recenter"))
     }
 
     fn version(&self, session: &SessionData) -> u64 {
@@ -1760,21 +1789,21 @@ pub(crate) static CONF_MODE: MajorMode = MajorMode {
 };
 
 /// The outline and document commands of Org and Markdown.
-static OUTLINE_COMMANDS: &[Command] = &[
-    Command::OrgCycle,
-    Command::OrgShifttab,
-    Command::OrgLinkPreviewMode,
-    Command::OrgToggleLevelNumbers,
-    Command::SetFillColumn,
-    Command::FillColumnReset,
+static OUTLINE_COMMANDS: &[Name] = &[
+    Name::core("org-cycle"),
+    Name::core("org-shifttab"),
+    Name::core("org-link-preview-mode"),
+    Name::core("org-toggle-level-numbers"),
+    Name::core("set-fill-column"),
+    Name::core("fill-column-reset"),
 ];
 
 /// Org's own commands, inherited by the generated Org buffers.
-static ORG_COMMANDS: &[Command] = &[
-    Command::ToggleDrawers,
-    Command::OrgCycleKeywordMarkers,
-    Command::OutlineToggleIds,
-    Command::SurveyMode,
+static ORG_COMMANDS: &[Name] = &[
+    Name::core("toggle-drawers"),
+    Name::core("org-cycle-keyword-markers"),
+    Name::core("outline-toggle-ids"),
+    Name::core("survey-mode"),
 ];
 
 /// The base of the outline document modes, Org and Markdown, as Emacs's
@@ -2277,13 +2306,13 @@ pub(crate) static INTERACTION_STATS_MODE: MajorMode = MajorMode {
     name: Name::core("interaction-stats-mode"),
     label: "Interaction statistics",
     parent: Some(&ORG_MODE),
-    commands: &[Command::RefreshInteractionStats],
+    commands: &[Name::core("interaction-stats-refresh-or-recenter")],
     keys: &[
-        ("m", Command::StartMemorySampling),
-        ("M", Command::StopMemorySampling),
-        ("RET", Command::InspectAction),
-        ("ESC", Command::KillBuffer),
-        ("C-g", Command::KillBuffer),
+        ("m", core("interaction-stats-memory-sampling-start")),
+        ("M", core("interaction-stats-memory-sampling-stop")),
+        ("RET", core("inspect-action")),
+        ("ESC", core("kill-buffer")),
+        ("C-g", core("kill-buffer")),
     ],
     actions: Some(&GeneratedActionFacts),
     special: Some(&InteractionStatsBuffer),
@@ -2304,9 +2333,9 @@ pub(crate) static INSPECTION_MODE: MajorMode = MajorMode {
     parent: Some(&ORG_MODE),
     actions: Some(&GeneratedActionFacts),
     keys: &[
-        ("RET", Command::InspectAction),
-        ("q", Command::KillBuffer),
-        ("C-g", Command::KillBuffer),
+        ("RET", core("inspect-action")),
+        ("q", core("kill-buffer")),
+        ("C-g", core("kill-buffer")),
     ],
     ..MajorMode::BASE
 };
@@ -2346,35 +2375,35 @@ pub(crate) static DIRECTORY_MODE: MajorMode = MajorMode {
     // The listing's commands, selection mode, and a `pere pick`
     // invocation's acceptance (a single pick has no selection).
     commands: &[
-        Command::EntrySearch,
-        Command::EntryNextMatch,
-        Command::EntryPreviousMatch,
-        Command::EntryParent,
-        Command::EntryRefresh,
-        Command::EntryHidden,
-        Command::EntryIgnore,
-        Command::EntrySelectOrAcceptRow,
-        Command::PickerMode,
-        Command::PickerAccept,
-        Command::PickerCancel,
+        Name::core("directory-search"),
+        Name::core("directory-next-match"),
+        Name::core("directory-previous-match"),
+        Name::core("directory-parent"),
+        Name::core("directory-refresh"),
+        Name::core("directory-toggle-hidden"),
+        Name::core("directory-toggle-ignore"),
+        Name::core("directory-search-select-or-accept-row"),
+        Name::core("picker-mode"),
+        Name::core("picker-accept"),
+        Name::core("picker-cancel"),
     ],
     keys: &[
         (
             "<directory-row> <down-mouse-1>",
-            Command::EntrySelectOrAcceptRow,
+            core("directory-search-select-or-accept-row"),
         ),
-        ("<directory-row> <wheel-up>", Command::MenuPrevious),
-        ("<directory-row> <wheel-down>", Command::MenuNext),
-        ("C-s", Command::EntryNextMatch),
-        ("C-r", Command::EntryPreviousMatch),
-        ("ESC", Command::BuryBuffer),
-        ("C-g", Command::BuryBuffer),
-        ("RET", Command::MenuAccept),
-        ("<down>", Command::MenuNext),
-        ("<up>", Command::MenuPrevious),
-        ("C-l", Command::EntryParent),
-        ("M-h", Command::EntryHidden),
-        ("M-i", Command::EntryIgnore),
+        ("<directory-row> <wheel-up>", core("menu-previous")),
+        ("<directory-row> <wheel-down>", core("menu-next")),
+        ("C-s", core("directory-next-match")),
+        ("C-r", core("directory-previous-match")),
+        ("ESC", core("bury-buffer")),
+        ("C-g", core("bury-buffer")),
+        ("RET", core("menu-accept")),
+        ("<down>", core("menu-next")),
+        ("<up>", core("menu-previous")),
+        ("C-l", core("directory-parent")),
+        ("M-h", core("directory-toggle-hidden")),
+        ("M-i", core("directory-toggle-ignore")),
     ],
     ..MajorMode::BASE
 };
@@ -2436,12 +2465,15 @@ impl Generator for TallyBuffer {
     }
 }
 
-/// The named directory command and its startup key binding are loader data.
-pub(crate) const OPEN_DIRECTORY: Command = Command::SetMajorMode(&DIRECTORY_MODE);
-pub(crate) const COMMAND_BINDINGS: &[(&str, Command)] = &[
-    ("x f", OPEN_DIRECTORY),
-    ("C-x C-f", OPEN_DIRECTORY),
-    ("x d", OPEN_DIRECTORY),
+/// The mode the directory keys below enter, for `*help*`'s listing of them.
+pub(crate) const DIRECTORY_LISTING: &MajorMode = &DIRECTORY_MODE;
+
+/// The global keys that enter a major mode, as loader data: each binds the
+/// command named as the mode is.
+pub(crate) const COMMAND_BINDINGS: &[KeyBinding] = &[
+    ("x f", core("directory-mode")),
+    ("C-x C-f", core("directory-mode")),
+    ("x d", core("directory-mode")),
 ];
 
 /// Every major mode, as the keymap binds their maps.

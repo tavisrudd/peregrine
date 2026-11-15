@@ -970,7 +970,7 @@ fn another_windows_wheel_map_does_not_replace_active_maps_or_allocate() {
     assert_eq!(allocations, 0);
     assert_eq!(
         map.feed(KeyEvent::new(KeyCode::Char('f'), KeyModifiers::CONTROL)),
-        Resolution::Command(crate::mode::OPEN_DIRECTORY)
+        Resolution::Command(crate::tui::keymap::OPEN_DIRECTORY)
     );
     assert_eq!(
         map.feed(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL)),
@@ -1044,7 +1044,7 @@ fn direct_and_prefixed_file_commands_match() {
     );
     assert_eq!(
         map.feed(KeyEvent::new(KeyCode::Char('f'), KeyModifiers::CONTROL)),
-        Resolution::Command(crate::mode::OPEN_DIRECTORY)
+        Resolution::Command(crate::tui::keymap::OPEN_DIRECTORY)
     );
 }
 
@@ -1231,7 +1231,7 @@ fn default_file_navigation_and_modeline_use_the_named_directory_command() {
             assert_eq!(map.feed_chord(chords[0]), Resolution::Prefix);
             assert_eq!(
                 map.feed_chord(chords[1]),
-                Resolution::Command(crate::mode::OPEN_DIRECTORY)
+                Resolution::Command(crate::tui::keymap::OPEN_DIRECTORY)
             );
         }
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
@@ -2625,14 +2625,12 @@ fn which_key_lists_only_effective_continuations_and_keeps_prefix() {
             .any(|choice| choice.key == "z" && choice.command == Some(Command::Quit))
     );
     assert!(
-        choices
-            .entries
-            .iter()
-            .any(|choice| choice.key == "f" && choice.command == Some(crate::mode::OPEN_DIRECTORY))
+        choices.entries.iter().any(|choice| choice.key == "f"
+            && choice.command == Some(crate::tui::keymap::OPEN_DIRECTORY))
     );
     assert_eq!(
         map.feed(KeyEvent::new(KeyCode::Char('f'), KeyModifiers::NONE)),
-        Resolution::Command(crate::mode::OPEN_DIRECTORY)
+        Resolution::Command(crate::tui::keymap::OPEN_DIRECTORY)
     );
 }
 

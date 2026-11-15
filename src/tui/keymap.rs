@@ -145,6 +145,9 @@ impl From<KeyEvent> for KeyChord {
     }
 }
 
+/// The command that opens the directory listing (`x d`), as `*help*` lists it.
+pub(crate) const OPEN_DIRECTORY: Command = Command::SetMajorMode(crate::mode::DIRECTORY_LISTING);
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Command {
     KillBuffer,
@@ -521,6 +524,21 @@ impl CommandName {
         }
     }
 
+    /// Whether `name` is this command's qualified name, compared without
+    /// rendering either.
+    pub(crate) fn is_named(self, name: Name) -> bool {
+        self.namespace == name.namespace
+            && match self.mode {
+                None => self.short == name.local,
+                Some(mode) => {
+                    name.local
+                        .strip_prefix(mode.stem())
+                        .and_then(|rest| rest.strip_prefix('-'))
+                        == Some(self.short)
+                }
+            }
+    }
+
     /// The name `M-x`, `*help*` and the README show: `<ns>/<mode>-<cmd>`,
     /// leaving out the mode when the command is in the global map. The
     /// namespace part is [`NameDisplay::render`]'s.
@@ -664,19 +682,7 @@ impl Keymap {
         if Arc::strong_count(&self.bindings) != 1 {
             return Err("bindings are already shared".into());
         }
-        let keys = spec
-            .descriptor
-            .keys
-            .iter()
-            .map(|(keys, command)| {
-                let parsed = kbd(keys)?;
-                if parsed.is_empty() {
-                    return Err("empty mode binding".to_owned());
-                }
-                Ok((parsed, *command))
-            })
-            .collect::<Result<Vec<_>, String>>()?;
-        let mode = Arc::get_mut(&mut self.registry)
+        let (mode, keys) = Arc::get_mut(&mut self.registry)
             .ok_or("registration is complete before sharing the session")?
             .register_mode(owner, spec)?;
         for (keys, command) in keys {
@@ -786,8 +792,12 @@ impl Keymap {
             .unwrap();
         map.bind_kbd("M-RET", Command::EditInEditor).unwrap();
         map.bind_kbd("C-RET", Command::OpenLinkOtherWindow).unwrap();
-        for &(keys, command) in crate::mode::COMMAND_BINDINGS {
-            map.bind_kbd(keys, command).unwrap();
+        let global = map
+            .registry
+            .resolve_keys("global", crate::mode::COMMAND_BINDINGS)
+            .unwrap_or_else(|err| panic!("{err}"));
+        for (keys, command) in global {
+            map.bind(&keys, command);
         }
         map.bind_kbd(
             "<modeline-filename> <down-mouse-1>",
@@ -1153,10 +1163,19 @@ impl Keymap {
         // and its parents are active, innermost first. Resolved commands enter
         // the shared executor; remaining native input adapters retain the
         // genuine key where they need text or legacy input semantics.
-        for mode in crate::mode::MODES {
-            for &(key, command) in mode.keys {
-                map.bind_kbd_in(Scope::Major(mode.name), key, command)
-                    .unwrap();
+        // The descriptors name their commands; the registry resolves them,
+        // and a built-in mode naming an unknown command fails here, in every
+        // test that builds the default keymap.
+        for mode in crate::mode::MODES
+            .iter()
+            .filter(|mode| !mode.keys.is_empty())
+        {
+            let resolved = map
+                .registry
+                .resolve_keys(&mode.name.render(NameDisplay::Qualified), mode.keys)
+                .unwrap_or_else(|err| panic!("{err}"));
+            for (&(key, _), (keys, command)) in mode.keys.iter().zip(resolved) {
+                map.bind_in(Scope::Major(mode.name), &keys, command);
                 // A mode's physical page keys run the frame's page burst;
                 // their commands from `M-x` move point by one half page.
                 if matches!(key, "<next>" | "<prior>") {
@@ -2780,11 +2799,10 @@ impl Command {
             | Self::DisableTheme
             | Self::SetFrameRate
             | Self::Quit => true,
-            Self::RefreshInteractionStats => {
-                mode.generator()
-                    .and_then(|generator| generator.refresh_command())
-                    == Some(self)
-            }
+            Self::RefreshInteractionStats => mode
+                .generator()
+                .and_then(|generator| generator.refresh_command())
+                .is_some_and(|name| self.identity().is_named(name)),
             Self::Execute => context.window_input || search,
             Self::ZoxideJump => context.window_input,
             Self::ZoxideProjects => false,

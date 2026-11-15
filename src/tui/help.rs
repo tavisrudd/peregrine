@@ -189,7 +189,7 @@ const AREAS: &[Area] = &[
             Command::PreviousBuffer,
             Command::NextBuffer,
             Command::OpenProjectFile,
-            crate::mode::OPEN_DIRECTORY,
+            crate::tui::keymap::OPEN_DIRECTORY,
             Command::OpenMarkedBuffer,
             Command::FileInfo,
             Command::ShowLog,

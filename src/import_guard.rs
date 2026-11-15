@@ -36,7 +36,6 @@ const ALLOWED: &[(&str, &str)] = &[
     ("src/mode.rs", "faces"),
     ("src/mode.rs", "faces::FaceId"),
     ("src/mode.rs", "help::HelpBuffer"),
-    ("src/mode.rs", "keymap::Command"),
     ("src/mode.rs", "keymap::Keymap"),
     ("src/mode.rs", "keymap::Keymap::document_defaults"),
     ("src/mode.rs", "message_log::LogBuffer"),

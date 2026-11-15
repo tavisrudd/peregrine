@@ -44,6 +44,7 @@ fn unregistered_by_design(command: Command) -> bool {
 #[test]
 fn every_binding_is_registered_by_its_map_owner_lineage_or_global() {
     let keymap = Keymap::document_defaults();
+    let registry = keymap.registry();
     let mut missing = Vec::new();
     for scope in [Scope::Global, Scope::Override] {
         for (keys, command) in keymap.bindings(scope) {
@@ -55,7 +56,7 @@ fn every_binding_is_registered_by_its_map_owner_lineage_or_global() {
     for mode in MODES {
         for (keys, command) in keymap.bindings(Scope::Major(mode.name)) {
             let registered =
-                mode.registered().any(|rows| owns(rows, command)) || owns(GLOBAL, command);
+                registry.major_rows(mode).any(|rows| owns(rows, command)) || owns(GLOBAL, command);
             if !registered && !unregistered_by_design(command) {
                 missing.push(format!("{} {keys} {command:?}", mode.name.local));
             }
@@ -65,7 +66,10 @@ fn every_binding_is_registered_by_its_map_owner_lineage_or_global() {
         for (keys, command) in keymap.bindings(Scope::Minor(mode)) {
             let registered = owns(mode.rows(), command)
                 || under_minibuffer(mode) && owns(Mode::Minibuffer.rows(), command)
-                || mode == Mode::EntrySearch && owns(DIRECTORY_MODE.commands, command)
+                || mode == Mode::EntrySearch
+                    && registry
+                        .major_rows(&DIRECTORY_MODE)
+                        .any(|rows| owns(rows, command))
                 || owns(GLOBAL, command);
             if !registered && !unregistered_by_design(command) {
                 missing.push(format!("{} {keys} {command:?}", mode.name().local));
@@ -73,6 +77,56 @@ fn every_binding_is_registered_by_its_map_owner_lineage_or_global() {
         }
     }
     assert!(missing.is_empty(), "bound but not registered: {missing:#?}");
+}
+
+/// The qualified name of a command whose name is `<ns>/<cmd>` or
+/// `<ns>/<mode>-<cmd>`, as a mode descriptor names it.
+pub(in crate::tui) fn name_of(command: Command) -> Name {
+    let id = command.identity();
+    let local = match id.mode {
+        None => id.short,
+        Some(mode) => Box::leak(format!("{}-{}", mode.stem(), id.short).into_boxed_str()),
+    };
+    Name::new(id.namespace, local)
+}
+
+/// Every built-in mode's keys and commands name commands the session
+/// knows, and an unknown name is a registration error that names it.
+#[test]
+fn builtin_mode_names_resolve_and_unknown_names_are_refused() {
+    let registry = Registry::default();
+    for &mode in MODES {
+        let label = mode.name.render(NameDisplay::Qualified);
+        registry.resolve_keys(&label, mode.keys).unwrap();
+        registry.mode_rows(&label, mode.commands).unwrap();
+    }
+    registry
+        .resolve_keys("global", crate::mode::COMMAND_BINDINGS)
+        .unwrap();
+    let refused = registry
+        .resolve_keys(
+            "core/org-mode",
+            &[("C-c x", CommandRef::new(Name::core("no-such-command")))],
+        )
+        .err()
+        .unwrap();
+    assert!(refused.contains("core/org-mode C-c x"), "{refused}");
+    assert!(refused.contains("core/no-such-command"), "{refused}");
+    assert!(
+        registry
+            .mode_rows("core/org-mode", &[Name::core("no-such-command")])
+            .is_err()
+    );
+    // An argument reaches only a command that takes one.
+    assert_eq!(
+        registry.resolve(CommandRef::new(Name::core("outline-show-levels")).with_argument(3)),
+        Ok(Command::FoldLevel(3))
+    );
+    assert!(
+        registry
+            .resolve(CommandRef::new(Name::core("kill-buffer")).with_argument(3))
+            .is_err()
+    );
 }
 
 /// A context in which every capability the mode could offer is on. Link
@@ -207,7 +261,8 @@ fn route_lookup_finds_each_body_without_allocating() {
 
 #[test]
 fn owner_names_where_a_mode_command_works() {
-    let name = |command| owner(command, &crate::mode::Catalog::BUILTIN);
+    let registry = Registry::default();
+    let name = |command| owner(command, &registry);
     assert_eq!(
         name(Command::IsearchCompleteWord).as_deref(),
         Some("core/isearch-mode")
@@ -524,7 +579,8 @@ pub(in crate::tui) fn registered_mode_keymap_with(
     let (mut keymap, command) = registered_keymap(spec("hello"));
     let owner = keymap.claim_namespace("derived").unwrap();
     let mut mode = mode_spec(derived.parent.name.local, derived.parent, derived.rules);
-    mode.descriptor.keys = Box::leak(vec![("C-c h", command)].into_boxed_slice());
+    mode.descriptor.keys =
+        Box::leak(vec![("C-c h", CommandRef::new(name_of(command)))].into_boxed_slice());
     (derived.adjust)(&mut mode.descriptor);
     let mode = keymap.register_mode(&owner, mode).unwrap();
     (keymap, command, mode)
@@ -646,12 +702,23 @@ fn mode_registration_validates_before_publishing_and_replaces_ordinary_rules() {
     let (mut keymap, _) = registered_keymap(spec("hello"));
     let owner = keymap.claim_namespace("derived").unwrap();
     let mut invalid = mode_spec("bad", &ORG_MODE, &[]);
-    invalid.descriptor.keys = &[("C-", Command::Help)];
+    invalid.descriptor.keys = const { &[("C-", CommandRef::new(Name::core("help")))] };
     assert!(keymap.register_mode(&owner, invalid).is_err());
     assert!(keymap.registry().lookup("derived/bad").is_none());
+    // A name the session does not know refuses the mode, in its keys or its
+    // commands, before anything is published.
+    let mut unknown = mode_spec("unknown", &ORG_MODE, &[]);
+    unknown.descriptor.keys =
+        const { &[("C-c u", CommandRef::new(Name::core("no-such-command")))] };
+    let refused = keymap.register_mode(&owner, unknown).err().unwrap();
+    assert!(refused.contains("core/no-such-command"), "{refused}");
+    let mut unknown = mode_spec("unknown", &ORG_MODE, &[]);
+    unknown.descriptor.commands = const { &[Name::core("no-such-command")] };
+    assert!(keymap.register_mode(&owner, unknown).is_err());
+    assert!(keymap.registry().lookup("derived/unknown").is_none());
     let mut base = mode_spec("base-mode", &crate::mode::OUTLINE_MODE, &[]);
     base.doc = None;
-    base.descriptor.commands = &[Command::ConfirmYes];
+    base.descriptor.commands = const { &[Name::core("confirm-yes")] };
     let base = keymap.register_mode(&owner, base).unwrap();
     let mut derived = mode_spec(
         "custom-mode",
@@ -682,7 +749,7 @@ fn mode_registration_validates_before_publishing_and_replaces_ordinary_rules() {
         &crate::mode::HELP_MODE
     );
     assert_eq!(
-        super::owner(Command::ConfirmYes, &context.modes),
+        super::owner(Command::ConfirmYes, context),
         Some("derived/custom-mode".to_owned())
     );
     let mut other = Keymap::document_defaults();

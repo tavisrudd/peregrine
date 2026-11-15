@@ -1095,6 +1095,17 @@ Tree-only views and viewport previews answer with their selected position.
   another binding step once by name.
   Bind new keys here; a major mode's own keys are in its descriptor in
   =src/mode.rs=, and the keymap searches the maps of the mode and its parents.
+  A descriptor binds each key to a qualified command name as data
+  (=mode::CommandRef=: the name and the numeric argument a key passes, as
+  =f 3= passes 3 to =core/outline-show-levels=), never to =Command=; the
+  registry resolves the names through its qualified-name index, the one =M-x=
+  and recorded commands use (=Registry::resolve_keys=), when the default
+  keymap is built or a mode registers. An unknown name refuses the
+  registration; for a built-in mode, building the default keymap panics, so
+  every test catches it. A table test records each built-in mode's own
+  bindings and =M-x= listing
+  (=src/tui/keymap/registry/tests/major_bindings.txt=); after an intended
+  change, regenerate it with =PERE_BLESS_MAJOR_BINDINGS=1= and review the diff.
   PageDown and PageUp resolve to half-page commands in ordinary windows and
   minibuffer menus. C-v and M-v have no default binding. Named window movement
   and native picker input share the existing half-page primitive.
@@ -1172,8 +1183,11 @@ Tree-only views and viewport previews answer with their selected position.
   Minor modes and contexts remain
   [[file:../../notes/C1201/index.org][C1201]].
   The built-in global registrar, each major mode (its descriptor's =commands= in
-  =src/mode.rs=, beside =keys=) and each minor mode (=Mode::rows=) own a
-  static slice of commands. A window's registrars (=CommandStack=) are its
+  =src/mode.rs=, beside =keys=: qualified names that the registry resolves
+  once into per-mode rows, read through =Registry::major_rows=) and each
+  minor mode (=Mode::rows=) own a slice of commands. The commands only major
+  modes register have their built-in inventory in the registry
+  (=MAJOR_MODE_COMMANDS=), which gives each such name its command. A window's registrars (=CommandStack=) are its
   active minor modes, innermost first, then its major mode's lineage, then
   the global commands; buffer-local minor modes (tree focus, survey, selection,
   companion preview) count whenever their state is on, independent of which

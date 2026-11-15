@@ -924,7 +924,7 @@ mod view {
         if inv.key.is_some() {
             return Ok(None);
         }
-        if let Some(owner) = keymap::registry::owner(command, &runtime.registry.modes) {
+        if let Some(owner) = keymap::registry::owner(command, &runtime.registry) {
             let name = command.identity().render(NameDisplay::Qualified);
             runtime
                 .navigation

@@ -1,7 +1,10 @@
 //! Who registers each named command: the global registry, a major mode or
 //! a minor mode. Built-in registrars own static slices; the session snapshot
-//! adds registered command records. A major
-//! mode's is its descriptor's `commands`, beside its `keys`. A window's
+//! adds registered command records. A major mode names its commands and the
+//! commands its keys run as data in its descriptor (`commands` and `keys`);
+//! the registry resolves those names through its qualified-name index, the
+//! one `M-x` and recorded commands use, when the mode registers, and an
+//! unknown name refuses the registration. A window's
 //! registered commands are its active minor modes', then its major mode's
 //! lineage innermost first, then [`GLOBAL`]; `M-x` and `*help*` read them
 //! through [`CommandStack`]. Registration only says whether a command
@@ -13,8 +16,9 @@
 use super::super::commands::{self as routes, Executed};
 use super::super::frame_state::SessionRuntime;
 use super::{Command, CommandContext, CommandName, KeyChord, Mode};
+use crate::command_name::Name;
 use crate::command_name::{Interner, NameDisplay};
-use crate::mode::MajorMode;
+use crate::mode::{CommandRef, KeyBinding, MajorMode};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -33,6 +37,9 @@ pub(crate) struct Registry {
     by_name: HashMap<String, Command>,
     commands: Vec<Command>,
     globals: Vec<Command>,
+    /// Each major mode's resolved `commands`, by the mode's name; a mode
+    /// that registers none has no entry.
+    major: HashMap<Name, Vec<Command>>,
     #[cfg(test)]
     retirement_probe: std::sync::Mutex<Option<RetirementProbe>>,
 }
@@ -88,7 +95,7 @@ impl Default for Registry {
             .iter()
             .map(|command| (command.identity().render(NameDisplay::Qualified), *command))
             .collect();
-        Self {
+        let mut registry = Self {
             names: Interner::default(),
             modes: Arc::new(crate::mode::Catalog::default()),
             identity: Arc::new(()),
@@ -96,9 +103,20 @@ impl Default for Registry {
             by_name,
             commands,
             globals: Vec::new(),
+            major: HashMap::new(),
             #[cfg(test)]
             retirement_probe: Default::default(),
+        };
+        let modes = registry.modes.clone();
+        for mode in modes.modes().filter(|mode| !mode.commands.is_empty()) {
+            // A built-in mode naming an unknown command is a programming
+            // error that every test constructing a registry reports.
+            let rows = registry
+                .mode_rows(&mode.name.render(NameDisplay::Qualified), mode.commands)
+                .unwrap_or_else(|err| panic!("{err}"));
+            registry.install_rows(mode.name, rows);
         }
+        registry
     }
 }
 
@@ -172,6 +190,9 @@ pub(in crate::tui) struct ModeSpec<'a> {
     pub rules: &'a [crate::mode::Pattern<'a>],
 }
 
+/// A registered mode and its keys, parsed and resolved.
+pub(in crate::tui) type RegisteredMode = (&'static MajorMode, Vec<(Vec<KeyChord>, Command)>);
+
 /// One load-time record and optional global binding, validated as a batch.
 pub(in crate::tui) struct CommandSpec<'a> {
     pub namespace: &'a [&'a str],
@@ -211,6 +232,7 @@ impl Registry {
             by_name: self.by_name.clone(),
             commands: self.commands.clone(),
             globals: self.globals.clone(),
+            major: self.major.clone(),
             #[cfg(test)]
             retirement_probe: Default::default(),
         }
@@ -226,6 +248,64 @@ impl Registry {
 
     pub(in crate::tui) fn lookup(&self, qualified: &str) -> Option<Command> {
         self.by_name.get(qualified).copied()
+    }
+
+    /// The command a mode's descriptor names, through the same index as
+    /// [`Registry::decode`].
+    pub(in crate::tui) fn resolve(&self, command: CommandRef) -> Result<Command, String> {
+        self.decode(&RecordedCommand {
+            name: command.name.render(NameDisplay::Qualified),
+            argument: command.argument,
+        })
+    }
+
+    /// A mode's key bindings, parsed and resolved, or the first one whose
+    /// keys or command name are invalid.
+    /// `mode` is the mode's qualified name, for the error.
+    pub(in crate::tui) fn resolve_keys(
+        &self,
+        mode: &str,
+        keys: &[KeyBinding],
+    ) -> Result<Vec<(Vec<KeyChord>, Command)>, String> {
+        keys.iter()
+            .map(|&(spec, command)| {
+                let parsed = super::kbd(spec).map_err(|err| format!("{mode}: {err}"))?;
+                if parsed.is_empty() {
+                    return Err(format!("{mode}: empty mode binding"));
+                }
+                let command = self
+                    .resolve(command)
+                    .map_err(|err| format!("{mode} {spec}: {err}"))?;
+                Ok((parsed, command))
+            })
+            .collect()
+    }
+
+    /// The commands a mode's descriptor registers, resolved; `mode` is the
+    /// mode's qualified name, for the error.
+    fn mode_rows(&self, mode: &str, commands: &[Name]) -> Result<Vec<Command>, String> {
+        commands
+            .iter()
+            .map(|&name| {
+                self.resolve(CommandRef::new(name))
+                    .map_err(|err| format!("{mode}: {err}"))
+            })
+            .collect()
+    }
+
+    fn install_rows(&mut self, mode: Name, rows: Vec<Command>) {
+        if !rows.is_empty() {
+            self.major.insert(mode, rows);
+        }
+    }
+
+    /// The command rows of `mode`, then of each mode it derives from.
+    pub(in crate::tui) fn major_rows(
+        &self,
+        mode: &'static MajorMode,
+    ) -> impl Iterator<Item = &[Command]> + '_ {
+        mode.lineage_names()
+            .filter_map(|name| self.major.get(&name).map(Vec::as_slice))
     }
 
     /// Encode only references owned by this snapshot. A different session
@@ -308,12 +388,13 @@ impl Registry {
         Ok(qualified)
     }
 
+    /// Admit and install a derived mode, returning it with its resolved keys.
     #[allow(dead_code)] // C1115 is the first production registrar.
     pub(in crate::tui) fn register_mode(
         &mut self,
         owner: &ExtensionNamespace,
         spec: ModeSpec<'_>,
-    ) -> Result<&'static MajorMode, String> {
+    ) -> Result<RegisteredMode, String> {
         let qualified = self.admit_name(owner, spec.namespace, spec.local)?;
         if !spec
             .descriptor
@@ -325,21 +406,10 @@ impl Registry {
         if spec.label.trim().is_empty() || spec.doc.is_some_and(|doc| doc.trim().is_empty()) {
             return Err("a mode needs a label and nonempty documentation when invocable".into());
         }
-        for command in spec
-            .descriptor
-            .commands
-            .iter()
-            .chain(spec.descriptor.keys.iter().map(|(_, command)| command))
-        {
-            let valid = match command {
-                Command::Registered(descriptor) => self.owns(descriptor),
-                Command::SetMajorMode(mode) => self.modes.contains(mode),
-                _ => true,
-            };
-            if !valid {
-                return Err("mode command belongs to another session".into());
-            }
-        }
+        // Names resolve only through this session's index, so a mode cannot
+        // bind another session's command.
+        let keys = self.resolve_keys(&qualified, spec.descriptor.keys)?;
+        let rows = self.mode_rows(&qualified, spec.descriptor.commands)?;
         let catalog = Arc::get_mut(&mut self.modes).ok_or("mode catalog is already shared")?;
         let mut descriptor = spec.descriptor;
         descriptor.name = crate::command_name::Name::new(
@@ -350,13 +420,14 @@ impl Registry {
         descriptor.doc = spec.doc.map(|doc| self.names.text(doc));
         let mode = Box::leak(Box::new(descriptor));
         catalog.install(mode, spec.rules, &mut self.names);
+        self.install_rows(mode.name, rows);
         if mode.doc.is_some() {
             let command = Command::SetMajorMode(mode);
             self.by_name.insert(qualified, command);
             self.commands.push(command);
             self.globals.push(command);
         }
-        Ok(mode)
+        Ok((mode, keys))
     }
 
     /// Validate every name and binding before interning or publishing anything.
@@ -627,12 +698,24 @@ impl Mode {
     }
 }
 
-/// Built-in seed inventory: global, major and minor registrar rows, retaining
-/// repetitions. Runtime name consumers use the session's qualified-name index.
+/// The built-in commands that only major modes register. A mode's
+/// descriptor names the ones it registers; this inventory gives each such
+/// name its command in the session's qualified-name index.
+static MAJOR_MODE_COMMANDS: &[Command] = commands! {
+    OrgCycle, OrgShifttab, OrgLinkPreviewMode, OrgToggleLevelNumbers, SetFillColumn,
+    FillColumnReset, ToggleDrawers, OrgCycleKeywordMarkers, OutlineToggleIds, SurveyMode,
+    RefreshInteractionStats, EntrySearch, EntryNextMatch, EntryPreviousMatch, EntryParent,
+    EntryRefresh, EntryHidden, EntryIgnore, EntrySelectOrAcceptRow, PickerMode, PickerAccept,
+    PickerCancel,
+};
+
+/// Built-in seed inventory: global, major-mode and minor registrar rows,
+/// retaining repetitions. Runtime name consumers use the session's
+/// qualified-name index.
 pub(in crate::tui) fn builtin_commands() -> impl Iterator<Item = Command> {
     GLOBAL
         .iter()
-        .chain(crate::mode::MODES.iter().flat_map(|mode| mode.commands))
+        .chain(MAJOR_MODE_COMMANDS)
         .chain(MINOR_MODES.iter().flat_map(|mode| mode.rows()))
         .copied()
 }
@@ -657,12 +740,18 @@ pub(in crate::tui) fn route(command: Command) -> Option<Route> {
 /// Where `command` works when it is not global, for a message that names
 /// it: the major mode that owns it, else the minor mode. A base mode that is
 /// no command (`outline-mode`) is named by the modes derived from it.
-pub(in crate::tui) fn owner(command: Command, catalog: &crate::mode::Catalog) -> Option<String> {
+pub(in crate::tui) fn owner(command: Command, registry: &Registry) -> Option<String> {
     let owns = |rows: &[Command]| rows.iter().any(|owned| owned.is_same_command(command));
     if owns(GLOBAL) {
         return None;
     }
-    if let Some(mode) = catalog.modes().find(|mode| owns(mode.commands)) {
+    let catalog = &*registry.modes;
+    if let Some(mode) = catalog.modes().find(|mode| {
+        registry
+            .major
+            .get(&mode.name)
+            .is_some_and(|rows| owns(rows))
+    }) {
         let names: Vec<_> = mode
             .entered_as(catalog)
             .map(|name| name.render(NameDisplay::Qualified))
@@ -683,7 +772,7 @@ pub(in crate::tui) fn owner(command: Command, catalog: &crate::mode::Catalog) ->
 pub(in crate::tui) struct CommandStack<'a> {
     major: &'static MajorMode,
     minors: Vec<Mode>,
-    registered: &'a [Command],
+    registry: &'a Registry,
 }
 
 impl<'a> CommandStack<'a> {
@@ -704,7 +793,7 @@ impl<'a> CommandStack<'a> {
         Self {
             major: context.mode,
             minors: minors.into_iter().flatten().collect(),
-            registered: &registry.globals,
+            registry,
         }
     }
 
@@ -715,10 +804,10 @@ impl<'a> CommandStack<'a> {
             .iter()
             .rev()
             .map(|mode| mode.rows())
-            .chain(self.major.registered())
+            .chain(self.registry.major_rows(self.major))
             .chain(std::iter::once(GLOBAL))
             .flat_map(|rows| rows.iter().copied())
-            .chain(self.registered.iter().copied())
+            .chain(self.registry.globals.iter().copied())
     }
 
     /// Whether a registrar of this window owns `command`.
