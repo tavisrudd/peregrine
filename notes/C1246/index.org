@@ -1,0 +1,58 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1246
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1240 sub-agent, 2026-11-15
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:ID: org:01a1e140-95b5-702d-ab27-0c52a7b45b8a
+:ADDED: [2026-11-15 Sun 15:07]
+:DEPENDS_ON: C1240
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1240 [2026-11-15 Sun 15:07]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:END:
+#+title: C1246 — Pass the application's catalog down from run so the package list lives at the entry point
+#+date: 2026-11-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e140-95b5-702d-ab27-0c518bd853d7
+:ADDED: [2026-11-15 Sun 15:07]
+:END:
+
+Global: the mode catalog. After [[file:../C1240/index.org][catalog readers]]
+every reader goes through the catalog, but the ordered package list
+(=PACKAGES= in =src/mode/packages.rs=) is still read by =Catalog::default=,
+and the session registry, the extension manifest's parent lookup and some
+worker paths build the application's catalog where they are. Under Tavis's
+rule (window plan =decision-modes-outside-core=, =decision-mode-precedence=)
+the application binary owns the package list, so adding a mode family edits
+the entry point, not the core.
+
+Target: =peregrine::run= receives the catalog (or the package list) from the
+thin =pere= binary and passes it down to every place that needs it; no
+=Catalog::default= reads a package list inside the library.
+
+Origin: the C1240 sub-agent's note, 2026-11-15.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e140-95b5-702d-ab27-0c50eb2aeffd
+:ADDED: [2026-11-15 Sun 15:07]
+:END:
+
+Allowed paths: =src/main.rs=, =src/lib.rs=, the catalog's consumers, =src/mode/=. Gate: no package-list reader in the library (guard); workspace tests, clippy and the fast benchmark guard pass.
+
+* TODO Pass the application's catalog down from run so the package list lives at the entry point
+:PROPERTIES:
+:ID: org:01a1e140-95b5-702d-ab27-0c4f25167477
+:ADDED: [2026-11-15 Sun 15:07]
+:END:
+
+Pass the catalog down from the entry point; one commit per step.

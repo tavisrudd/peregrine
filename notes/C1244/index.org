@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1244
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1239 review, 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,38 @@
 :ADDED: [2026-11-15 Sun 14:21]
 :DEPENDS_ON: C1239
 :END:
+:CLOCK:
+CLOCK: [2026-11-15 Sun 14:32]--[2026-11-15 Sun 14:46] => 0:14
+CLOCK: [2026-11-15 Sun 14:47]--[2026-11-15 Sun 15:03] => 0:16
+CLOCK: [2026-11-15 Sun 15:03]--[2026-11-15 Sun 15:14] => 0:11
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1239 [2026-11-15 Sun 14:21]
   Agent: opus-5.5-medium
   Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 - Card state TODO → STARTED [2026-11-15 Sun 14:31]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+- Clock-in [2026-11-15 Sun 14:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e11f-f24a-7a40-a528-c54b0057edb3
+- Clock-out [2026-11-15 Sun 14:46]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e11f-f24a-7a40-a528-c54b0057edb3
+- Clock-in [2026-11-15 Sun 14:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e11f-f24a-7a40-a528-c54b0057edb3
+- Clock-out [2026-11-15 Sun 15:03]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e11f-f24a-7a40-a528-c54b0057edb3
+- Clock-in [2026-11-15 Sun 15:03]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e11f-f24a-7a40-a528-c54b0057edb3
+- Clock-out [2026-11-15 Sun 15:14]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e11f-f24a-7a40-a528-c54b0057edb3
+- Card state STARTED → DONE [2026-11-15 Sun 15:14]
+  Note: Landed 5ed2f6a00 and 9adf4f020 on the supervisor's diff check; nested golden rows unchanged by the fix
   Agent: opus-5.5-medium
   Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 :END:
@@ -53,10 +80,19 @@ Origin: pre-existing finding in the C1239 review, 2026-11-15.
 Allowed paths: =src/mode.rs=, =src/mode/= and their tests. Gate: the golden
 loader table unchanged; a rule-visit count test for nested suffixes.
 
-* TODO Nested backup suffixes rescan the early rules once per suffix
+* DONE Nested backup suffixes rescan the early rules once per suffix
 :PROPERTIES:
 :ID: org:01a1e116-5c8b-7650-95f0-0857934c1261
 :ADDED: [2026-11-15 Sun 14:21]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-15 Sun 14:46] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e11f-f24a-7a40-a528-c54b0057edb3
+:END:
 
 Bound the backup-suffix retry; one commit.
+
+The full two- and three-suffix combination comparison added about 112,000
+rows and found no selection changes with the fix. The retained golden table
+keeps representative combinations per mode and the requested edge cases.

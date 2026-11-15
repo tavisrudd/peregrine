@@ -1,0 +1,52 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1245
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   C1240 sub-agent, 2026-11-15
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:ID: org:01a1e140-9575-7268-91c5-444ff84b66e2
+:ADDED: [2026-11-15 Sun 15:07]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-15 Sun 15:16]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:END:
+#+title: C1245 — Clippy with the ext feature fails on two collapsible ifs
+#+date: 2026-11-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e140-9575-7268-91c5-444ecd75916e
+:ADDED: [2026-11-15 Sun 15:07]
+:END:
+
+Global: the developer checks. =scripts/guarded-cargo clippy --workspace
+--all-targets --features ext -- -D warnings= fails on two =collapsible_if=
+findings, in =src/tui/buffer.rs= and =src/tui/message_log.rs=; the default
+clippy gate does not build the =ext= feature, so it passes and the failure
+goes unnoticed until a card that touches the extension host runs it.
+
+Target: clippy with =--features ext= is clean (edition 2024 =if let= chains).
+
+Origin: found by the C1240 sub-agent, 2026-11-15.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e140-9575-7268-91c5-444d569cce96
+:ADDED: [2026-11-15 Sun 15:07]
+:END:
+
+Allowed paths: the two files. Gate: clippy with and without =--features ext= passes.
+
+* TODO Clippy with the ext feature fails on two collapsible ifs
+:PROPERTIES:
+:ID: org:01a1e140-9574-7152-b79a-67f6bff33500
+:ADDED: [2026-11-15 Sun 15:07]
+:END:
+
+Collapse the two ifs; one commit.
