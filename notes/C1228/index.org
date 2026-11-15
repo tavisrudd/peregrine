@@ -1,0 +1,64 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1228
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request, 2026-11-14
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a7cf888b-3f50-4978-8b50-4cf325703049
+:ID: org:01a1dd82-caca-769d-a1f9-b0264bede0db
+:ADDED: [2026-11-14 Sat 21:41]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-14 Sat 21:42]
+  Agent: opus-5.5-medium
+  Session-ID: a7cf888b-3f50-4978-8b50-4cf325703049
+:END:
+#+title: C1228 — Cython, Starlark and other Python-family files
+#+date: 2026-11-14
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1dd82-caca-769d-a1f9-b025ebcb8625
+:ADDED: [2026-11-14 Sat 21:41]
+:END:
+
+Global: the mode loader, which picks a buffer's major mode for file views,
+previews and listing icons.
+
+Today Cython sources (=.pyx=, =.pxd=, =.pxi=), Bazel and other Starlark
+files (=.bzl=, =BUILD=, =WORKSPACE=, =MODULE.bazel=, =Tiltfile=), Snakemake
+workflows, xonsh scripts, Jupyter notebooks and Python files under other
+names (=.gyp=, =wscript=, =.vpy=) open in =fundamental-mode=. They lose the
+Python icon and label, and highlighting relies on bat guessing from the path.
+
+Target: plain-Python files (=.gyp=, =.gypi=, =wscript=, =.vpy=) open in
+=python-mode=, with its tree-sitter outline. Python supersets and dialects
+that the Python grammar would misparse (Cython, Starlark, Snakemake, xonsh)
+get their own modes with bat's Python syntax, the Python icon (Bazel's for
+Starlark) and no outline. Notebooks (=.ipynb=) open in =json-mode=.
+
+Reuse: the =syntax_modes!= descriptors and the file type rules in
+[[file-rev:24753bcf3:src/mode.rs][src/mode.rs]] (C1227).
+
+Origin: user request, 2026-11-14.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1dd82-caca-769d-a1f9-b0242ac75573
+:ADDED: [2026-11-14 Sat 21:41]
+:END:
+
+Allowed paths: =src/mode.rs=, =src/mode/tests.rs=, =README.md= where it lists
+languages. Gate: tests cover each new name; fmt, clippy and the full tests
+pass; a =.pyx= file shows "Cython" with Python colours in tmux.
+
+* TODO Python-family rules
+:PROPERTIES:
+:ID: org:01a1dd82-cac9-75a2-8878-4c41d5f31b3b
+:ADDED: [2026-11-14 Sat 21:41]
+:END:
+
+Add the modes and rules. One commit.
