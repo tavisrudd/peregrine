@@ -10,8 +10,8 @@
 //! renamed into place, which replaces rather than rewrites a previous
 //! publication, so writers inherited from that one do not reach the new file.
 //!
-//! The unit tests reach this through `crate::test_fixtures`; integration tests
-//! through `tests/common`. It depends only on `std`.
+//! The application's unit tests reach this through its `test_fixtures`;
+//! integration tests through `tests/common`. It depends only on `std`.
 
 use std::ffi::OsStr;
 use std::io::{BufRead, BufReader, Write};
@@ -21,13 +21,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Publish `bytes` at `path` as an executable (mode 0755). The parent
 /// directory must exist; a file already at `path` is replaced.
-pub(crate) fn publish_executable(path: &Path, bytes: &[u8]) {
+pub fn publish_executable(path: &Path, bytes: &[u8]) {
     publish(path, "cat > \"$1\"", None, Some(bytes));
 }
 
 /// Publish a copy of the file at `source` at `path` as an executable
 /// (mode 0755), as [`publish_executable`] does.
-pub(crate) fn copy_executable(path: &Path, source: &Path) {
+pub fn copy_executable(path: &Path, source: &Path) {
     publish(path, "cat \"$2\" > \"$1\"", Some(source.as_os_str()), None);
 }
 
@@ -75,12 +75,12 @@ fn staging_path(path: &Path) -> PathBuf {
 /// A child process that keeps a writer to a file alive after the test closes
 /// its own handle: the fork-to-exec window of a sibling test's child,
 /// stretched until [`InheritedWriter::release`] or drop.
-pub(crate) struct InheritedWriter(Child);
+pub struct InheritedWriter(Child);
 
 impl InheritedWriter {
     /// Open `path` for writing, hand the writer to a waiting child as its
     /// stderr, close this process's handle, and return once the child runs.
-    pub(crate) fn hold(path: &Path) -> Self {
+    pub fn hold(path: &Path) -> Self {
         let writer = std::fs::OpenOptions::new().write(true).open(path).unwrap();
         let mut holder = Self(
             Command::new("/bin/sh")
@@ -100,7 +100,7 @@ impl InheritedWriter {
     }
 
     /// Let the child exit and check that it held the writer to the end.
-    pub(crate) fn release(mut self) {
+    pub fn release(mut self) {
         writeln!(self.0.stdin.take().unwrap(), "release").unwrap();
         assert!(self.0.wait().unwrap().success());
     }
@@ -112,3 +112,6 @@ impl Drop for InheritedWriter {
         let _ = self.0.wait();
     }
 }
+
+#[cfg(test)]
+mod tests;

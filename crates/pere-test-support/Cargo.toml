@@ -1,0 +1,17 @@
+[package]
+name = "pere-test-support"
+version = "0.1.0"
+edition = "2024"
+rust-version.workspace = true
+publish = false
+description = "Test fixtures shared by peregrine's crates: allocation counting, isolated test processes, fixture directories and PTYs"
+
+# Used only as a development dependency: by the application's unit and
+# integration tests and by the lower crates' own tests.
+[dependencies]
+libc = "0.2"
+rustix = { version = "1", default-features = false, features = ["std", "time"] }
+tempfile = "3.27"
+
+[lints.rust]
+raw_borrows_via_references = "warn"

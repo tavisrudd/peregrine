@@ -206,9 +206,10 @@ limit, five-second cancellation completion check and reaping assertions
 remain unchanged.
 
 Every test that writes an executable and then runs it publishes the file
-through =publish_executable= or =copy_executable= in =src/test_executable.rs=:
-=FixtureDir::executable= for unit tests, the link-handoff and zoxide database
-fixtures directly, and the integration tests through =tests/common=. The helper
+through =publish_executable= or =copy_executable= in the =executable= module of
+=crates/pere-test-support=: =FixtureDir::executable= for unit tests, the
+link-handoff and zoxide database fixtures directly, and the integration tests
+through the same crate. The helper
 writes a uniquely named staging file in a short-lived shell child, waits for its
 exit, then renames the closed file into place. The test process never opens that
 inode for writing: a child that a sibling test thread forks cannot inherit its

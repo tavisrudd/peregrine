@@ -25,10 +25,10 @@ raw_borrows_via_references = "warn"
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_vendor, values("wasmer"))'] }
 
 [workspace]
-members = ["crates/pere-render", "crates/pere-text", "crates/pere-input", "crates/pere-ext"]
+members = ["crates/pere-render", "crates/pere-text", "crates/pere-input", "crates/pere-ext", "crates/pere-test-support"]
 exclude = ["vendor/crossterm", "vendor/tree-sitter-lean4", "vendor/tree-sitter-nu"]
 # Plain `cargo test`, `cargo clippy` and the Nix check phase cover every crate.
-default-members = [".", "crates/pere-render", "crates/pere-text", "crates/pere-input", "crates/pere-ext"]
+default-members = [".", "crates/pere-render", "crates/pere-text", "crates/pere-input", "crates/pere-ext", "crates/pere-test-support"]
 resolver = "2"
 
 [workspace.package]
@@ -124,4 +124,5 @@ unicode-width = "0.2"
 url = "2.5"
 
 [dev-dependencies]
+pere-test-support = { path = "crates/pere-test-support" }
 proptest = "1"

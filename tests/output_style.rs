@@ -181,7 +181,7 @@ fn open_terminal_pair() -> (std::fs::File, std::fs::File) {
 fn renamed_executable() -> (tempfile::TempDir, std::path::PathBuf) {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("renamed-preview");
-    common::test_executable::copy_executable(&path, env!("CARGO_BIN_EXE_pere").as_ref());
+    pere_test_support::executable::copy_executable(&path, env!("CARGO_BIN_EXE_pere").as_ref());
     (directory, path)
 }
 

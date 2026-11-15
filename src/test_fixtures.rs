@@ -9,7 +9,6 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// `fixture!("tests/fixtures/x.org")` is `(path, contents)` for that
 /// repository-relative path, with the contents embedded at compile time.
@@ -121,13 +120,9 @@ fn load_checkout_sources(root: &Path, retained: bool) -> Vec<(String, String)> {
 /// Source files that are entirely test-only, so the source scans (the mode
 /// loader's and the import-direction guard) skip them.
 pub(crate) const TEST_ONLY_SOURCES: &[&str] = &[
-    "src/alloc_count.rs",
     "src/import_guard.rs",
     "src/org_corpus.rs",
     "src/test_fixtures.rs",
-    "src/test_executable.rs",
-    "src/test_executable/tests.rs",
-    "src/test_root.rs",
     "src/query/provider/tests.rs",
     "src/directory/tests.rs",
     "src/tui/alloc_regression.rs",
@@ -343,67 +338,16 @@ pub(crate) fn drop_user_directories(state: &mut Option<PathBuf>, config: &mut Op
     }
 }
 
-/// Execute a process-global fixture alone. The parent verifies that the
-/// selected test actually ran; the child returns true and executes its body.
+/// Execute a process-global fixture alone (`pere_test_support::run_isolated`).
+/// The child, which runs only this test, delivers real SIGWINCH signals
+/// (`wake::test_signals`).
 #[cfg(not(target_os = "wasi"))]
 pub(crate) fn run_isolated(test: &str, configure: impl FnOnce(&mut std::process::Command)) -> bool {
-    #[cfg(unix)]
-    use std::os::unix::process::CommandExt;
-    const CASE: &str = "PERE_ISOLATED_TEST_CASE";
-    if std::env::var_os(CASE).as_deref() == Some(std::ffi::OsStr::new(test)) {
-        // This process runs the one test, so a real SIGWINCH reaches only it.
+    let child = pere_test_support::run_isolated(test, configure);
+    if child {
         crate::wake::test_signals::deliver_in_this_process();
-        return true;
     }
-    let mut command = std::process::Command::new(std::env::current_exe().unwrap());
-    command
-        .args(["--exact", test, "--nocapture"])
-        .env(CASE, test);
-    #[cfg(unix)]
-    command.process_group(0);
-    configure(&mut command);
-    // A child that did not choose its own state and config directories gets
-    // fixture ones, never the user's (`drop_user_directories`).
-    let homes = FixtureDir::new(&[("state/.keep", b""), ("config/.keep", b"")]);
-    for (name, dir) in [("XDG_STATE_HOME", "state"), ("XDG_CONFIG_HOME", "config")] {
-        if !command.get_envs().any(|(key, _)| key == name) {
-            command.env(name, homes.path().join(dir));
-        }
-    }
-    let output = command.output().expect("run isolated test");
-    // A failing child's stderr is part of the parent's failure message below.
-    // Set this to see it from passing children too (run with --nocapture).
-    if std::env::var_os("PERE_ISOLATED_STDERR").is_some() {
-        eprint!("{}", String::from_utf8_lossy(&output.stderr));
-    }
-    assert_isolated_test_passed(test, &output);
-    false
-}
-
-#[cfg(not(target_os = "wasi"))]
-fn assert_isolated_test_passed(test: &str, output: &std::process::Output) {
-    assert!(
-        isolated_test_passed(output),
-        "{}",
-        isolated_report(test, output)
-    );
-}
-
-/// The parent's failure message: the child's status, stdout and stderr.
-#[cfg(not(target_os = "wasi"))]
-fn isolated_report(test: &str, output: &std::process::Output) -> String {
-    format!(
-        "isolated {test}: {}\n{}{}",
-        output.status,
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    )
-}
-
-#[cfg(not(target_os = "wasi"))]
-fn isolated_test_passed(output: &std::process::Output) -> bool {
-    output.status.success()
-        && String::from_utf8_lossy(&output.stdout).contains("test result: ok. 1 passed; 0 failed;")
+    child
 }
 
 /// Wait only for availability; preserve the polled value, including any error.
@@ -444,8 +388,6 @@ pub(crate) fn replace_preserving_mtime(path: &Path, bytes: &[u8], modified: std:
     replacement.persist(path).unwrap();
 }
 
-/// A temporary directory holding fixture files at their repository-relative
-/// paths.
 /// Run a display fixture with its physical temporary base as HOME, so the
 /// same visible geometry is available regardless of the caller's TMPDIR.
 #[cfg(not(target_os = "wasi"))]
@@ -455,82 +397,12 @@ pub(crate) fn run_with_fixture_home(test: &str) -> bool {
     })
 }
 
-/// A short private directory for Unix socket paths, whose OS limit can be
-/// smaller than a valid TMPDIR. Other fixture files stay under TMPDIR.
+pub(crate) use pere_test_support::{FixtureDir, fixture_temp_root};
 #[cfg(unix)]
-pub(crate) fn socket_fixture() -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix("pere-s-")
-        .tempdir_in("/tmp")
-        .unwrap()
-}
-
-#[path = "test_root.rs"]
-mod test_root;
-pub(crate) use test_root::fixture_temp_root;
-
-#[cfg(unix)]
-#[path = "test_executable.rs"]
-mod test_executable;
-#[cfg(unix)]
-pub(crate) use test_executable::{InheritedWriter, publish_executable};
-#[cfg(unix)]
-#[path = "test_executable/tests.rs"]
-mod test_executable_tests;
-
-pub(crate) struct FixtureDir {
-    root: PathBuf,
-}
-
-impl FixtureDir {
-    pub(crate) fn new(files: &[(&str, &[u8])]) -> Self {
-        static NEXT: AtomicUsize = AtomicUsize::new(0);
-        let root = fixture_temp_root().join(format!(
-            "pere-fixtures-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = std::fs::remove_dir_all(&root);
-        for (path, contents) in files {
-            let path = root.join(path);
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(path, contents).unwrap();
-        }
-        Self { root }
-    }
-
-    pub(crate) fn path(&self) -> &Path {
-        &self.root
-    }
-
-    /// Publish an executable through [`publish_executable`], which never
-    /// holds a writer a sibling test's child could inherit.
-    #[cfg(unix)]
-    pub(crate) fn executable(&self, name: &str, bytes: &[u8]) {
-        let path = self.root.join(name);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        publish_executable(&path, bytes);
-    }
-
-    /// Process-wide mutation: call only inside a run_isolated child.
-    #[cfg(unix)]
-    pub(crate) fn prepend_to_path(&self) {
-        let mut paths = vec![self.path().to_owned()];
-        paths.extend(std::env::split_paths(
-            &std::env::var_os("PATH").unwrap_or_default(),
-        ));
-        // SAFETY: callers run inside a run_isolated child, which runs one
-        // test, and call this before that test starts any thread that could
-        // read the environment concurrently.
-        unsafe { std::env::set_var("PATH", std::env::join_paths(paths).unwrap()) };
-    }
-}
-
-impl Drop for FixtureDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.root);
-    }
-}
+pub(crate) use pere_test_support::{
+    executable::{InheritedWriter, publish_executable},
+    open_test_pty, socket_fixture, test_pty_stdio,
+};
 
 /// Build a host projection containing a copied range from a member resource.
 pub(crate) fn included_document(
@@ -573,34 +445,6 @@ pub(crate) fn included_document(
     .unwrap()
 }
 
-/// A private test PTY with uniquely owned master and slave descriptors.
-#[cfg(unix)]
-pub(crate) fn open_test_pty(size: Option<libc::winsize>) -> (std::fs::File, std::fs::File) {
-    use std::os::fd::FromRawFd;
-    let mut master = -1;
-    let mut slave = -1;
-    // SAFETY: descriptor slots and size are valid; null arguments request defaults.
-    assert_eq!(
-        unsafe {
-            libc::openpty(
-                &mut master,
-                &mut slave,
-                std::ptr::null_mut(),
-                std::ptr::null(),
-                size.as_ref().map_or(std::ptr::null(), |size| size),
-            )
-        },
-        0
-    );
-    // SAFETY: openpty returned fresh descriptors, each owned exactly once.
-    unsafe {
-        (
-            std::fs::File::from_raw_fd(master),
-            std::fs::File::from_raw_fd(slave),
-        )
-    }
-}
-
 /// Create a FIFO fixture with the requested permissions.
 #[cfg(unix)]
 pub(crate) fn test_fifo(path: &std::path::Path, mode: u32) {
@@ -610,16 +454,6 @@ pub(crate) fn test_fifo(path: &std::path::Path, mode: u32) {
         rustix::fs::Mode::from_bits_truncate(mode),
     )
     .unwrap();
-}
-
-/// Connect all child terminal streams to the owned slave.
-#[cfg(unix)]
-pub(crate) fn test_pty_stdio(command: &mut std::process::Command, slave: std::fs::File) {
-    use std::process::Stdio;
-    command
-        .stdin(Stdio::from(slave.try_clone().unwrap()))
-        .stdout(Stdio::from(slave.try_clone().unwrap()))
-        .stderr(Stdio::from(slave));
 }
 
 /// Reap the fixture child even when an assertion aborts its parent test.
@@ -702,38 +536,6 @@ mod tests {
                 ("src/tests.rs", "src/main.rs"),
             ]
         );
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn isolated_test_rejects_successful_child_with_no_selected_test() {
-        use std::os::unix::process::ExitStatusExt;
-
-        let output = std::process::Output {
-            status: std::process::ExitStatus::from_raw(0),
-            stdout: b"running 0 tests\ntest result: ok. 0 passed; 0 failed;\n".to_vec(),
-            stderr: Vec::new(),
-        };
-        assert!(!super::isolated_test_passed(&output));
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn isolated_failure_report_carries_child_stderr() {
-        use std::os::unix::process::ExitStatusExt;
-
-        let output = std::process::Output {
-            status: std::process::ExitStatus::from_raw(101 << 8),
-            stdout: b"test result: FAILED. 0 passed; 1 failed;\n".to_vec(),
-            stderr: b"CHILD-STDERR-MARK\npanicked at child boom\n".to_vec(),
-        };
-        let report = super::isolated_report("a::b", &output);
-        assert!(
-            report.starts_with("isolated a::b: exit status: 101"),
-            "{report}"
-        );
-        assert!(report.contains("CHILD-STDERR-MARK"), "{report}");
-        assert!(report.contains("panicked at child boom"), "{report}");
     }
 
     #[test]

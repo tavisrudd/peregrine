@@ -1539,6 +1539,15 @@ name = "pere-render"
 version = "0.1.0"
 
 [[package]]
+name = "pere-test-support"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "rustix",
+ "tempfile",
+]
+
+[[package]]
 name = "pere-text"
 version = "0.1.0"
 
@@ -1562,6 +1571,7 @@ dependencies = [
  "pere-ext",
  "pere-input",
  "pere-render",
+ "pere-test-support",
  "pere-text",
  "proptest",
  "pulldown-cmark",
