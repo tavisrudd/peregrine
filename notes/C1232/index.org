@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1232
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1153 and C1231 answers, Tavis, 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,35 @@
 :ID: org:01a1e086-72da-721b-8006-79c473a1608c
 :ADDED: [2026-11-15 Sun 11:44]
 :END:
+:CLOCK:
+CLOCK: [2026-11-15 Sun 12:04]--[2026-11-15 Sun 13:24] => 1:20
+CLOCK: [2026-11-15 Sun 13:25]--[2026-11-15 Sun 13:27] => 0:02
+CLOCK: [2026-11-15 Sun 14:05]--[2026-11-15 Sun 14:09] => 0:04
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-15 Sun 11:58]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+- Clock-in [2026-11-15 Sun 12:04]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37/agent:a8ec49a320e3223b2
+- Clock-out [2026-11-15 Sun 13:24]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37/agent:a8ec49a320e3223b2
+- Clock-in [2026-11-15 Sun 13:25]
+  Agent: gpt-6.1-terra-medium
+  Session-ID: 01a1e0b8-5ad5-7973-8b31-5df54cd274d9
+- Clock-out [2026-11-15 Sun 13:27]
+  Agent: gpt-6.1-terra-medium
+  Session-ID: 01a1e0b8-5ad5-7973-8b31-5df54cd274d9
+- Clock-in [2026-11-15 Sun 14:05]
+  Agent: gpt-6.1-terra-medium
+  Session-ID: 01a1e0b8-5ad5-7973-8b31-5df54cd274d9
+- Clock-out [2026-11-15 Sun 14:09]
+  Agent: gpt-6.1-terra-medium
+  Session-ID: 01a1e0b8-5ad5-7973-8b31-5df54cd274d9
+- Card state STARTED → DONE [2026-11-15 Sun 14:12]
+  Note: Landed 9dadbf345..cbc36bc73; release-tier cost accepted as code layout
   Agent: opus-5.5-medium
   Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 :END:
@@ -57,10 +84,196 @@ commit with no source change rebuilds only the thin binary (show it with
 the revision on release and Nix builds and "dev" on dev builds; workspace
 tests, clippy and the fast benchmark guard pass; =make deploy= works.
 
-* TODO Build identity off the commit path: library plus thin pere binary
+* DONE Build identity off the commit path: library plus thin pere binary
 :PROPERTIES:
 :ID: org:01a1e086-72d9-71f8-8c9d-5dac7465cc8d
 :ADDED: [2026-11-15 Sun 11:44]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-15 Sun 14:12] \\
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:END:
 
 Library target and thin binary: work the card's target; one commit per step.
+
+Delivered on =claude/C1232=: the application is the library target
+=src/lib.rs= (module list, allocator, =BuildIdentity=, =run=) and
+=src/main.rs= is a thin =pere= binary that passes the identity in at
+startup. The disk log and =pere --version= read it through
+=BuildIdentity::current=. =build.rs= emits only the profile for dev and test
+builds, which report =dev= and no longer watch =HEAD=; release-based profiles
+keep the Git revision, and the Nix package's =PERE_BUILD_REV= reaches the
+binary from the environment. Unit tests now run with =cargo test --lib=;
+=make focused=, =make test-ext=, the matcher generator and =retain-bin.sh
+--tests= follow (the last picks the =pere= binary target for revisions that
+predate the library).
+
+Gate evidence:
+- No-source commit, dev: after an empty commit on the branch tip,
+  =cargo build -v=, =cargo test --workspace --no-run -v= and =cargo clippy
+  --workspace --all-targets -v= each reported every unit =Fresh=, with no
+  =Dirty= or =Compiling= line, and finished in about 0.1 s. Before, the same
+  commit rebuilt the whole main crate (81 s of clippy and test build, per
+  C1231). Nothing rebuilds, not even the thin binary, because the dev build
+  script no longer depends on =HEAD=.
+- =pere --version=: dev build =pere 0.1.0 (dev)=; the fast-tier retained
+  candidate (=bench-fast=, a release-based profile) =pere 0.1.0
+  (3a696ff25ece)=. A unit test pins the dev text and the disk log test pins
+  the dev identity in records.
+- Nix: =nix eval= of the branch flake gives =PERE_BUILD_REV= =c814e16= and
+  =PERE_BUILD_DIRTY= =0= for the derivation; its release build sees the
+  variable, so =build.rs= skips Git and the binary embeds that value.
+- Clippy with =-D warnings= passes, and the full =cargo test --workspace=
+  passes on the rebased tip =3a696ff25= (onto main =bae767cc4=).
+
+Open: the fast benchmark guard reports =regress=. Fast tier, core 19,
+control =bae767cc4= (main) against candidate =3a696ff25=: instructions per
+key rise 0.3 to 0.5 per cent on every workload (left-right at 170x48 and
+up-down at 54x30 on =docs/context/render.org=, =src/tui.rs= and
+=*interaction-stats*=), with the A/A null at 1.0000. No hot-path code
+changed; only the crate type did (an rlib linked into a small binary instead
+of one binary crate). The fast tier has no LTO and 256 codegen units, so
+cross-unit inlining depends on how the crate is compiled. The function
+symbol sets of the two arms are nearly identical. Naming the library crate
+=pere= (to keep the old symbol paths) on a throwaway commit gave the same
+0.3 to 0.45 per cent, so the crate name is not the cause. Unknown: whether the
+release profile (thin LTO, one codegen unit), which ships, shows any loss;
+a full-tier =retain-bin.sh= plus =bench_ab.py= comparison would answer it.
+
+Release-tier comparison (supervisor's call after the fast guard): retained
+release controls (thin LTO, one codegen unit, native CPU), control
+=bae767cc4= against candidate =3a696ff25=, core 19, instruction counts
+(=instructions:u=), A/A null on the control; the host was loaded (load about
+3), so latency is informative only.
+
+| Print corpus, user instructions | 100 cols cand/ctl | 100 null | 54 cols cand/ctl | 54 null |
+|---------------------------------+-------------------+----------+------------------+---------|
+| =README.md=                     |           1.00022 |  0.99993 |          1.00035 | 1.00000 |
+| =agents-guide.md=               |           1.00051 |  1.00036 |          1.00048 | 1.00019 |
+| =performance.org=               |           1.00011 |  1.00004 |          1.00028 | 1.00007 |
+| code review report              |           1.00009 |  1.00000 |          1.00017 | 1.00003 |
+| window plan                     |           1.00025 |  0.99992 |          1.00035 | 1.00006 |
+| =adr-0001-render-system.org=    |           1.00167 |  1.00030 |          1.00051 | 1.00000 |
+| =source-heavy-400.org=          |           0.99978 |  0.99969 |          0.99975 | 0.99973 |
+
+| Motion, instructions per key (median) | cand/ctl | null    |
+|---------------------------------------+----------+---------|
+| render.org 170x48 left-right          |   1.0006 |  1.0015 |
+| render.org 170x48 up-down             |   1.0014 |  0.9998 |
+| =src/tui.rs= 170x48 left-right        |   1.0008 |  0.9994 |
+| =src/tui.rs= 170x48 up-down           |   0.9979 |  0.9978 |
+| =*interaction-stats*= 170x48 l-r      |   1.0640 |  1.0008 |
+| =*interaction-stats*= 170x48 u-d      |   1.0571 |  0.9107 |
+| render.org 54x30 left-right           |   1.0024 |  1.0005 |
+| render.org 54x30 up-down              |   1.0000 |  1.0008 |
+| =src/tui.rs= 54x30 left-right         |   1.0178 |  1.0151 |
+| =src/tui.rs= 54x30 up-down            |   0.9985 |  0.9948 |
+| =*interaction-stats*= 54x30 l-r       |   1.0026 |  1.0077 |
+| =*interaction-stats*= 54x30 u-d       |   1.0018 |  1.0000 |
+
+Reading: output parity holds on every document. Print costs rise 0.01 to
+0.05 per cent, against nulls of 0.00 to 0.04 per cent; the one larger value,
++0.17 per cent at 100 columns, is on the smallest document (4.6 million
+instructions per copy), whose null range reaches +0.3 per cent. The motion
+workloads ran without the fast tier's kernel-wait mode, and their per-round
+ranges reach tens of per cent on this loaded host. Only the stable ones
+can be read: =render.org= up-down at 170x48 (rounds 0.9997 to 1.0024) is
++0.14 per cent, and the rest are within their nulls. So the fast tier's
+0.3 to 0.5 per cent mostly disappears with LTO, leaving about +0.0 to
++0.15 per cent. The source scroll harness matched the control and null at
+every case (for example 100x30 arrow settled p50 12 / 12 / 12 microseconds).
+
+Release disk log check: the retained release candidate printed =pere 0.1.0
+(3a696ff25ece)=, and with =[log] enabled = true= its disk log records (a
+=startup_over_budget= record and the error record of a failed file link)
+carried ="build":{"rev":"3a696ff25ece","dirty":false,"profile":"release"}=.
+
+Fix round 1, from the review below: =BuildIdentity::from_build= now picks
+the dev identity for a =debug= profile before reading =PERE_BUILD_REV= or
+=PERE_BUILD_DIRTY=. Fix round 2: a unit test calls that pure function
+directly (debug with =abc= and =1= gives =dev=; release with them gives
+=abc, dirty=; release without them gives =unknown=), and fails when the
+selection reads the values first. The executable test was dropped: the
+variables are read at compile time, so in a normal test build it could not
+fail. The
+process-global is gone: =run= passes the identity through =cli::run= to the
+Clap version text (Clap's =string= feature) and to every viewer entry point
+(=FileStartup=, the frontend, directory launcher and picker), whose
+=Telemetry::start= hands it to =DiskLog::start=; the disk log test records a
+release identity.
+Clippy and the full workspace tests pass on the rebased tip =158b96f3d=
+(onto main =1d6a591b4=).
+
+Limit: a release build in a checkout still reruns the build script on each
+commit, so it still rebuilds the whole package. Avoiding that needs the
+binary in a separate workspace package with its own build script (the
+integration tests that use the binary's path would move with it). Release
+builds are rare outside retained controls, which clean the package anyway,
+and Nix, which builds from scratch, so this was not done.
+
+** Review 2026-11-15
+:PROPERTIES:
+:ID: org:01a1e0e4-5109-7162-b43a-fe1b11a69e99
+:ADDED: [2026-11-15 Sun 13:27]
+:END:
+
+Verdicts: =c0903aed8= fix first; =3a696ff25= land.
+
+1. Medium — [[file-rev:9dadbf345:src/main.rs::11][src/main.rs]]: a dev build
+   made with =PERE_BUILD_REV= set to =abc= and =PERE_BUILD_DIRTY= set to
+   =1= reports =abc, dirty=
+   and writes that identity to the log, rather than the required =dev=.
+   Select =BuildIdentity::DEV= by profile before reading those variables;
+   test the executable with inherited variables. The new version and log
+   tests use the library fallback and never exercise a supplied identity.
+2. Medium — [[file-rev:9dadbf345:src/lib.rs::160][src/lib.rs]]: the supplied
+   identity is stored in a new process-global side channel. A second
+   =run= call silently keeps the first identity, and cached version text
+   also keeps the first value. Carry identity in the application state to
+   its consumers, per the no-global-side-channel rule.
+3. Medium — [[file-rev:9dadbf345:scripts/retain-bin.sh::255][retain-bin.sh]]
+   and the Makefile, flake, generator, fixture and import-guard edits lie
+   outside the card's allowed paths. The script updates support the target;
+   have the supervisor approve the necessary path expansion before landing.
+
+The retained-binary mock suite passes, including old and new test targets.
+Integration tests still address =CARGO_BIN_EXE_pere=. No library code embeds
+the revision; fast-deploy takes its version from the retained executable.
+The recorded fast guard regressed; the release comparison is still running.
+The card records Nix derivation variables, not a built Nix executable or a
+release disk-log check, so those gate outcomes remain unverified here.
+
+Supervisor's call on the review: the Makefile, =flake.nix=,
+=scripts/retain-bin.sh=, generator, fixture and import-guard edits are
+approved as necessary to the change. Findings 1 and 2 went back as fix
+round 1, with a release disk-log check added.
+
+** Re-review 2026-11-15
+:PROPERTIES:
+:ID: org:01a1e10a-a7fd-77c1-a9ef-06c60774a219
+:ADDED: [2026-11-15 Sun 14:08]
+:END:
+
+Verdict: =158b96f3d= fix first (one test defect). Findings 1 and 2 are
+resolved in the implementation; the supervisor approved finding 3.
+
+1. Medium — [[file-rev:558db04c9:tests/build_identity.rs::11][build_identity.rs]]
+   sets the variables only when executing the binary, but =option_env!=
+   reads them when compiling it. A normal test build without those variables
+   passes even with the old broken entry point. Arrange a regression check
+   that builds the executable with both variables set before running it.
+
+With both variables set during compilation, restoring the old entry point
+made this test fail: it reported =abc, dirty= instead of =dev=. The fix
+selects the dev value for the debug profile and carries the chosen identity
+through CLI and viewer startup to the log; no identity global or cached
+version remains. The fixed test pass is recorded above; the independent
+rerun was stopped while waiting for the shared build lock.
+
+Supervisor: the release-tier cost (+0.01% to +0.05% on most print cases,
+within or just above the A/A null, and +0.14% on one steady motion case on a
+loaded host) is accepted as code layout from the crate restructure Tavis
+approved. Landed after review and two fix rounds. A release build in a
+checkout still rebuilds the package per commit; the binary moving to its own
+workspace package is filed as a follow-up.

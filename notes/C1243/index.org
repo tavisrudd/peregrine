@@ -1,0 +1,58 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1243
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1232, 2026-11-15
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:ID: org:01a1e10d-e1ea-7789-9f5f-07ba78559eb1
+:ADDED: [2026-11-15 Sun 14:12]
+:END:
+#+title: C1243 — Thin pere binary in its own workspace package so release builds relink only
+#+date: 2026-11-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e10d-e1ea-7789-9f5f-07b95327f18d
+:ADDED: [2026-11-15 Sun 14:12]
+:END:
+
+Global: release builds in a checkout (=make deploy= from the Nix flake is not
+affected; retained benchmark binaries are). After
+[[file:../C1232/index.org][the thin binary card]] the application is a library
+plus a thin =pere= binary, and dev and test builds no longer rebuild on a
+commit with no source change. Release builds still embed the revision through
+=build.rs=, which belongs to the same package as the library, so every commit
+reruns it and rebuilds the whole package in release, about three minutes
+with one codegen unit.
+
+Target: the thin binary lives in its own workspace package whose build
+script alone reads the revision, so a release build after a commit with no
+source change relinks only the binary. The integration tests that use the
+binary's path (=CARGO_BIN_EXE_pere=) move with it or name the new package.
+
+Origin: the C1232 sub-agent's note, 2026-11-15.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e10d-e1ea-7789-9f5f-07b8e25bb8e6
+:ADDED: [2026-11-15 Sun 14:12]
+:END:
+
+Allowed paths: =Cargo.toml=, a new binary package, =build.rs=, =src/main.rs=,
+the integration tests that run the binary, =Makefile=, =flake.nix=,
+=scripts/retain-bin.sh=, docs naming them. Gate: a release build after a
+no-source commit only relinks the binary (cargo output); =pere --version=
+and the disk log keep the revision; =make deploy= works; workspace tests
+pass.
+
+* TODO Thin pere binary in its own workspace package so release builds relink only
+:PROPERTIES:
+:ID: org:01a1e10d-e1ea-7789-9f5f-07b7318ab6b9
+:ADDED: [2026-11-15 Sun 14:12]
+:END:
+
+Move the binary to its own package; one commit.
