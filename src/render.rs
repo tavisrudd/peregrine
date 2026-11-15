@@ -15,7 +15,7 @@ mod table;
 
 pub(crate) use backlinks::backlinks;
 use code::CodeBlock;
-pub(crate) use code::{CodeHighlightCache, install_worker_panic_hook, is_expected_worker_panic};
+pub(crate) use code::{CodeHighlightCache, install_worker_panic_hook};
 pub(crate) use fused::Unsupported;
 pub(crate) use meta_rows::MetaRows;
 pub(crate) use table::KEY_COLUMN_ATTRIBUTE;

@@ -38,19 +38,13 @@ pub(crate) fn install_worker_panic_hook() {
         std::panic::set_hook(Box::new(move |info| {
             if crate::worker::current_thread_name()
                 .as_deref()
-                .is_some_and(is_expected_worker_panic)
+                .is_some_and(crate::panic_report::is_expected_worker_panic)
             {
                 return;
             }
             previous(info);
         }));
     });
-}
-
-/// Highlight workers catch their own panics (bat grammars can panic on valid
-/// input) and fall back to plain text, so their panics are not reported.
-pub(crate) fn is_expected_worker_panic(thread_name: &str) -> bool {
-    thread_name.starts_with("pere-highlight-")
 }
 
 pub(super) fn syntax_extension(language: &str) -> &str {

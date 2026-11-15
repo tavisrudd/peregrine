@@ -1,5 +1,5 @@
 #+title: Measurement
-#+routes: src/tui/input_hop_harness.rs src/tui/interaction_details.rs src/alloc_count.rs src/test_fixtures.rs crates/pere-test-support/* src/org_corpus.rs src/tui/alloc_regression.rs src/tui/source_view/scroll_harness.rs src/context_routes.rs scripts/* bench*.py tests/* src/event_trace.rs src/tui/interaction_collector.rs src/tui/interaction_statistics.rs
+#+routes: src/tui/input_hop_harness.rs src/tui/interaction_details.rs src/alloc_count.rs src/test_fixtures.rs crates/pere-test-support/* src/org_corpus.rs src/tui/alloc_regression.rs src/tui/source_view/scroll_harness.rs src/context_routes.rs scripts/* bench*.py tests/* crates/pere-runtime/src/event_trace.rs src/tui/interaction_collector.rs src/tui/interaction_statistics.rs
 
 This document covers the tools that compare a change against a retained control and the
 figures they have recorded: retained executables, the comparison harness, allocation
@@ -251,7 +251,7 @@ ends/starts and repeated retention wraparound keep ingestion allocation-free.
 Preview cancellation and failure never enter its successful distribution; All,
 command distributions and rolling bands exclude preview samples.
 
-The =src/event_trace.rs= and =src/tui/interaction_*= regressions cover capture,
+The =crates/pere-runtime/src/event_trace.rs= and =src/tui/interaction_*= regressions cover capture,
 replay provenance, lifetime outcomes, bounded retention and warm allocations.
 Export checks correlate trace/span IDs, parent spans, timestamped events, typed
 attributes and links, with monotonic-to-Unix calibration. They check custom

@@ -154,7 +154,7 @@ impl Listener {
         size: fn() -> io::Result<(u16, u16)>,
     ) -> io::Result<Self> {
         #[cfg(all(test, target_os = "linux"))]
-        crate::cli::startup_audit::check("input listener");
+        crate::startup_audit::check("input listener");
         let hardware = MonitoredWait::detect(hint);
         let wake = UiWake::new()?;
         let rule = hardware.map(|hardware| hardware.instructions().power_rule());

@@ -1539,6 +1539,20 @@ name = "pere-render"
 version = "0.1.0"
 
 [[package]]
+name = "pere-runtime"
+version = "0.1.0"
+dependencies = [
+ "crossterm",
+ "libc",
+ "mimalloc",
+ "pere-test-support",
+ "rustix",
+ "serde",
+ "signal-hook",
+ "tempfile",
+]
+
+[[package]]
 name = "pere-test-support"
 version = "0.1.0"
 dependencies = [
@@ -1571,6 +1585,7 @@ dependencies = [
  "pere-ext",
  "pere-input",
  "pere-render",
+ "pere-runtime",
  "pere-test-support",
  "pere-text",
  "proptest",

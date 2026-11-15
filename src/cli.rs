@@ -1307,9 +1307,5 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>, build: crate::BuildIdentity
     }
 }
 
-/// Isolated CLI regressions fail before any forbidden startup side effect.
-#[cfg(all(test, target_os = "linux"))]
-pub(crate) mod startup_audit;
-
 #[cfg(test)]
 mod tests;

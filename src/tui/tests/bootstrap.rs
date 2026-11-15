@@ -345,10 +345,10 @@ fn ui_channel_violations(path: &str, source: &str) -> Vec<String> {
                 ) => true,
                 // The shared publication primitive owns the only raw UI result
                 // constructors and sends; its private receiver cannot escape it.
-                ("src/worker/ui_channel.rs", "ui_channel" | "ui_sync_channel", "channel")
+                ("crates/pere-runtime/src/worker/ui_channel.rs", "ui_channel" | "ui_sync_channel", "channel")
                 // Pipe chunks feed the subprocess worker, not the UI. Latest
                 // requests feed its serial worker; results use UiReceiver.
-                | ("src/worker.rs", "spawn_pipe_reader" | "spawn_notifying", "channel")
+                | ("crates/pere-runtime/src/worker.rs", "spawn_pipe_reader" | "spawn_notifying", "channel")
                 // RPC replies are awaited inside WorkerPermit operations. Their
                 // eventual presentation results go through WorkerJob.
                 | ("src/frontend/transport.rs", "from_socket" | "request_operation", "channel")
@@ -357,19 +357,19 @@ fn ui_channel_violations(path: &str, source: &str) -> Vec<String> {
                     *count += 1;
                     *count == 1
                 }
-                ("src/worker/ui_channel.rs", "publish_with" | "try_publish_with", "send:sender")
-                | ("src/worker.rs", "spawn_pipe_reader", "send:send")
-                | ("src/worker.rs", "request", "send:self.requests") => true,
+                ("crates/pere-runtime/src/worker/ui_channel.rs", "publish_with" | "try_publish_with", "send:sender")
+                | ("crates/pere-runtime/src/worker.rs", "spawn_pipe_reader", "send:send")
+                | ("crates/pere-runtime/src/worker.rs", "request", "send:self.requests") => true,
                 // Trace batches go to the collector and recycled storage goes
                 // back to producers. Collector presentation replies use UiReceiver.
-                ("src/event_trace.rs", "transport_at", "channel") => {
+                ("crates/pere-runtime/src/event_trace.rs", "transport_at", "channel") => {
                     let count = constructors.entry(function.clone()).or_default();
                     *count += 1;
                     *count <= 2
                 }
-                ("src/event_trace.rs", "drop", "send:self.recycle")
-                | ("src/event_trace.rs", "transport_at", "send:recycle")
-                | ("src/event_trace.rs", "publish_to", "send:recorder.sender") => true,
+                ("crates/pere-runtime/src/event_trace.rs", "drop", "send:self.recycle")
+                | ("crates/pere-runtime/src/event_trace.rs", "transport_at", "send:recycle")
+                | ("crates/pere-runtime/src/event_trace.rs", "publish_to", "send:recorder.sender") => true,
                 // Socket output is sent to the controller writer; pending replies
                 // only resume the worker operation, never UI collection.
                 ("src/frontend/transport.rs", "send", "send:self.outgoing")
@@ -679,7 +679,7 @@ const STARTUP_FUNCTIONS: [(&str, &str); 7] = [
     ("src/cli.rs", "run_arguments"),
     ("src/cli.rs", "color_forced"),
     ("src/tui/interaction_timing.rs", "full_usage_requested"),
-    ("src/worker/affinity.rs", "capture"),
+    ("crates/pere-runtime/src/worker/affinity.rs", "capture"),
     ("src/paths.rs", "home_dir"),
     // Calls std::path::absolute only on absolute paths, which never getcwd.
     ("src/paths.rs", "absolute_path"),

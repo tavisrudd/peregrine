@@ -1,5 +1,5 @@
 #+title: Background work
-#+routes: src/tui/hover_title.rs src/tui/navigation/readiness.rs src/tui/bootstrap.rs src/tui/bootstrap/* src/fix_org_links.rs src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/config.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/source_view/service.rs src/worker.rs src/worker/* src/mode/runtime.rs src/panic_report.rs src/wake.rs src/wake/* src/position.rs src/query/provider.rs src/query/provider/* src/query/dependencies.rs src/producer.rs src/tui/file_picker/release.rs src/tui/point_information.rs src/event_trace.rs src/tui/interaction_collector.rs src/tui/interaction_statistics.rs src/tui/interaction_dump.rs src/tui/quit_wait.rs src/tui/quit_wait/* src/tui/search_worker.rs src/tui/input_listener.rs
+#+routes: src/tui/hover_title.rs src/tui/navigation/readiness.rs src/tui/bootstrap.rs src/tui/bootstrap/* src/fix_org_links.rs src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/config.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/source_view/service.rs crates/pere-runtime/src/worker.rs crates/pere-runtime/src/worker/* src/mode/runtime.rs crates/pere-runtime/src/panic_report.rs crates/pere-runtime/src/wake.rs crates/pere-runtime/src/wake/* src/position.rs src/query/provider.rs src/query/provider/* src/query/dependencies.rs src/producer.rs src/tui/file_picker/release.rs src/tui/point_information.rs crates/pere-runtime/src/event_trace.rs src/tui/interaction_collector.rs src/tui/interaction_statistics.rs src/tui/interaction_dump.rs src/tui/quit_wait.rs src/tui/quit_wait/* src/tui/search_worker.rs src/tui/input_listener.rs crates/pere-runtime/* src/runtime_tests.rs src/runtime_tests/*
 
 This document covers background jobs, the threads and child processes they run, and the
 places where a frame waits for a result (document stages and code highlighting holds).
@@ -132,7 +132,7 @@ visible requests use the normal lane. A worker checks its declared retained
 source and row capacity ceiling before retaining each row and returns plain fallback on
 excess; it does not bound transient syntax-library allocations.
 
-=src/worker/pool.rs= runs finite =WorkerJob= work (every spawn variant but the
+=crates/pere-runtime/src/worker/pool.rs= runs finite =WorkerJob= work (every spawn variant but the
 service ones) on reused threads. A job takes an available thread or, when none
 is available, a new one at once, so a job blocked on a child process never delays
 another; up to four threads of the normal lane (fewer on small hosts), one
@@ -145,8 +145,8 @@ after its own collection returns; the new job cannot execute on a heap during
 collection. Native threads force =mi_collect(true)= because a parked thread may
 not allocate again to drive deferred purges. WASIX uses its runtime allocator
 and skips this mimalloc-specific collection. The collection choice is covered
-by the isolated parse-burst =collection_profile= in =src/worker/pool.rs=; it
-compares forced and non-forced collection CPU/wall time and resident memory
+by the isolated parse-burst =collection_profile= in =src/runtime_tests/pool.rs=
+(it parses with the application's source outline); it compares forced and non-forced collection CPU/wall time and resident memory
 on identical parse jobs, with a forced A/A null. It is ignored by normal tests
 and needs quiet-host approval before execution.
 While a job runs, =prctl= (=pthread_setname_np= on macOS) gives the thread the
@@ -227,13 +227,13 @@ publication always precedes pause acknowledgement. Cursor queries use the
 UI decoder without pausing. Off starts no listener or ring and retains the
 existing UI reader and kernel wait; browser sessions also read directly.
 
-=src/wake.rs= owns three separate 128-byte-aligned lines. The monitored
+=crates/pere-runtime/src/wake.rs= owns three separate 128-byte-aligned lines. The monitored
 doorbell contains only the listener tail and the worker word; UI writes head,
 and cold control has separate command and acknowledgement writers. Input
 publishes batched tail Release stores; UI acquires and copies records before
 releasing head. Neither input endpoint uses read-modify-write or locks.
 
-=src/worker/ui_channel.rs= is the result publication boundary. Its private
+=crates/pere-runtime/src/worker/ui_channel.rs= is the result publication boundary. Its private
 receiver is constructed only together with a sender and the session transport.
 Publication enqueues the payload, commits any owner metadata, then rings the
 doorbell and its nonblocking kernel socket. Wake and listener control share a
@@ -301,7 +301,7 @@ attached windows and split count do not participate in the wait predicate.
 
 After MONITORX, the UI rechecks raw-ring and doorbell readiness without clearing
 either, then executes at most a 250-microsecond slice within the three-second
-activity window. On Apple Silicon (=src/wake/darwin.rs=) =arm= only snapshots
+activity window. On Apple Silicon (=crates/pere-runtime/src/wake/darwin.rs=) =arm= only snapshots
 the doorbell's tail and worker word; =sleep= sets the exclusive monitor with
 =LDAXP= after the readiness predicate and waits with =WFE= (=WFET= to the
 slice deadline where =FEAT_WFxT= exists), within a one-second window on mains
@@ -316,7 +316,7 @@ served by the kernel wait (ADR 0002).
 Persistent source producers retain their requesting session scope through
 terminal publication, including when started before terminal ownership.
 
-=src/worker/affinity.rs= captures the inherited CPU mask and complete online
+=crates/pere-runtime/src/worker/affinity.rs= captures the inherited CPU mask and complete online
 sysfs topology before UI narrowing. Its shared pure classification prefers
 complete capacity facts; uniform capacity stays uniform even when boost maxima
 vary. With absent or partial capacity, known frequencies split at the unique
@@ -362,7 +362,7 @@ startup mask, and application intersects the current effective mask; fewer than
 four usable physical cores or two pool CPUs leaves placement unchanged. That pool policy remains off by default; on the measured host it made
 frames slower (see [[file:../../notes/C687/index.org][C687]]).
 
-On native targets, =src/worker/terminal_session.rs= runs inherited-stdio programs through a
+On native targets, =crates/pere-runtime/src/worker/terminal_session.rs= runs inherited-stdio programs through a
 =WorkerPermit= after the sole UI terminal owner transfers a move-only
 =ReleasedTerminal=. The terminal-mode owner mints a move-only release
 capability only after an active leave succeeds; the grant constructor consumes it.
@@ -441,7 +441,7 @@ the report, then acknowledges completion. The controller worker publishes an
 atomic no-clobber file in the same directory. Abandoned and failed requests
 remove the temporary file without cancelling the
 collector. Ordinary capture, chart requests and session shutdown do not write
-telemetry to disk. =src/event_trace.rs= supplies
+telemetry to disk. =crates/pere-runtime/src/event_trace.rs= supplies
 the bounded transport and context handoff used by workers and typed wakes;
 the collector retains the clock calibration and formats correlated spans using
 OpenTelemetry semantics in a custom JSON report, without an OTLP wire claim.
@@ -682,7 +682,23 @@ projection receiver or geometry worker -> provenance check -> compact window cap
   Navigation still owns eligibility, focus and replacement. Historical fallback
   runs inside the [[file:../../notes/C344/index.org][shared link transaction]];
   eligible completion preserves short echo and full typed-error logging.
-- =src/worker.rs=: =WorkerJob=, =LatestWorker= and =WorkerPermit= own cancellable
+- =crates/pere-runtime=: the runtime services below every document, mode and
+  view: =worker= (with its pool, affinity, child processes and UI result
+  channel), =wake=, =platform=, =event_trace=, =command_name=, =panic_report=
+  (including =is_expected_worker_panic=, the thread-name test for highlight
+  workers' caught panics), =startup_audit= and the process =Allocator=. The
+  application names them from its root (=crate::worker= and so on), so a
+  viewer edit does not recompile them. Test hooks the application's tests call
+  (scripted start failures, counters, =WorkerPermit::for_test=, the pool's
+  internals) are behind the crate's =test-support= feature, which the
+  application enables as a development dependency; a test build therefore also
+  builds the =pere= binary with them. None changes what the viewer does: the
+  one behavioural hook, the withheld SIGWINCH fallback (=wake::test_signals=),
+  is lifted by =wake::deliver_own_signals=, which =peregrine::run= calls. The
+  crate's tests live with its modules; tests that need the application's
+  openers, entry views, document stages or source outline, and the workspace
+  thread-name guard, are in =src/runtime_tests/=.
+- =crates/pere-runtime/src/worker.rs=: =WorkerJob=, =LatestWorker= and =WorkerPermit= own cancellable
   background jobs. A permit is privately minted on its worker and has a
   zero-sized thread-affinity marker: neither it nor a borrowed permit can cross
   threads. Job handles transfer cancellation state and results, never execution
@@ -706,7 +722,8 @@ projection receiver or geometry worker -> provenance check -> compact window cap
   language server client =xref-lsp= keeps for the session: it leads its own
   process group, registered with the job children, so =kill_child_groups=
   ends it with the session, and dropping it kills and reaps it.
-  The test-only thread source guard uses the existing Rust grammar to associate
+  The test-only thread source guard (=src/runtime_tests/thread_names.rs=)
+  uses the existing Rust grammar to associate
   literal names with qualified thread-builder receiver chains and the named
   worker helpers, including =try_spawn_named=. Constructor and name checks
   share one authority; unrelated builder names are not thread names. Macro
@@ -714,12 +731,12 @@ projection receiver or geometry worker -> provenance check -> compact window cap
   starts and hidden constructor imports remain rejected, with no CLI or
   whole-module exemption. Dynamic names retain their existing formatter contract.
 
-- =src/panic_report.rs= and =src/wake.rs=: shared panic notices and input wake
+- =crates/pere-runtime/src/panic_report.rs= and =crates/pere-runtime/src/wake.rs=: shared panic notices and input wake
   requests. Providers and workers can report completion without depending on
   the terminal viewer's state. Background panic reports are kept for the
   session's final stderr output and the echo queue, each limited to the most
   recent =MAX_BACKGROUND_REPORTS=.
-- =src/wake/darwin.rs=: the Apple Silicon =WFE= and =WFET= wait backend and
+- =crates/pere-runtime/src/wake/darwin.rs=: the Apple Silicon =WFE= and =WFET= wait backend and
   the =pmset= power-state read and parsers that gate it. The parsers compile
   on every host for tests against captured output in =tests/fixtures/pmset/=;
   the instructions are gated on Apple aarch64. =scripts/darwin-check.sh=
@@ -1060,7 +1077,7 @@ its streaming parser and hit limits without a runner-wide cumulative cap.
   guards. Pending jobs do not introduce another wait inside a deadline frame;
   animation scheduling does not acquire worker or provider ownership.
 
-- Background jobs (=WorkerJob=, =LatestWorker= in =src/worker.rs=)
+- Background jobs (=WorkerJob=, =LatestWorker= in =crates/pere-runtime/src/worker.rs=)
   run on named threads (finite jobs on reused pool threads that take the job's
   name while it runs), carry a cancellation token, a generation and a
   deadline, and kill and reap the child processes they start when cancelled,

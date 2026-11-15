@@ -25,10 +25,10 @@ raw_borrows_via_references = "warn"
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_vendor, values("wasmer"))'] }
 
 [workspace]
-members = ["crates/pere-render", "crates/pere-text", "crates/pere-input", "crates/pere-ext", "crates/pere-test-support"]
+members = ["crates/pere-render", "crates/pere-text", "crates/pere-input", "crates/pere-ext", "crates/pere-runtime", "crates/pere-test-support"]
 exclude = ["vendor/crossterm", "vendor/tree-sitter-lean4", "vendor/tree-sitter-nu"]
 # Plain `cargo test`, `cargo clippy` and the Nix check phase cover every crate.
-default-members = [".", "crates/pere-render", "crates/pere-text", "crates/pere-input", "crates/pere-ext", "crates/pere-test-support"]
+default-members = [".", "crates/pere-render", "crates/pere-text", "crates/pere-input", "crates/pere-ext", "crates/pere-runtime", "crates/pere-test-support"]
 resolver = "2"
 
 [workspace.package]
@@ -60,7 +60,7 @@ debug = "line-tables-only"
 default = []
 # The WebAssembly extension host (crates/pere-ext and src/ext). Off until the
 # default-on decision (C1114): a default build has no Wasmtime in its graph.
-ext = ["dep:pere-ext", "pere-ext/cranelift"]
+ext = ["dep:pere-ext", "pere-ext/cranelift", "pere-runtime/ext"]
 
 # Cargo.lock pins every version. bat and syntect are also pinned here because
 # the typed syntax path must colour rows exactly as bat does (see
@@ -93,6 +93,7 @@ orgize = { version = "=0.10.0-alpha.10", default-features = false }
 pere-render = { path = "crates/pere-render" }
 pere-text = { path = "crates/pere-text" }
 pere-input = { path = "crates/pere-input" }
+pere-runtime = { path = "crates/pere-runtime" }
 pulldown-cmark = { version = "0.13.0", default-features = false }
 pulldown-latex = "0.8.0"
 regex = "1"
@@ -124,5 +125,7 @@ unicode-width = "0.2"
 url = "2.5"
 
 [dev-dependencies]
+# The runtime's test hooks (see crates/pere-runtime/Cargo.toml).
+pere-runtime = { path = "crates/pere-runtime", features = ["test-support"] }
 pere-test-support = { path = "crates/pere-test-support" }
 proptest = "1"

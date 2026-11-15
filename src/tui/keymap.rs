@@ -2780,7 +2780,9 @@ impl Command {
                         .is_some_and(|entries| entries.supports_hosted(self))
             }
             Self::ModelineOpenPath | Self::ModelineHoverPath => context.window_input,
-            Self::Registered(descriptor) => descriptor.interactive.available(context),
+            Self::Registered(descriptor) => {
+                registry::interactive_available(&descriptor.interactive, context)
+            }
             Self::SetMajorMode(target) => {
                 context.window_input && (target.entries().is_some() || !mode.is_special())
             }

@@ -7,8 +7,8 @@
 # Covers: `cargo check`, `cargo clippy -- -D warnings` and full code
 # generation (which assembles the inline assembly) of the `pere` binary for
 # aarch64-apple-darwin, including the Apple-only code (the WFE/WFET wait in
-# src/wake/darwin.rs). Does not cover: linking (there is no Apple linker or SDK
-# here), running anything, or the test targets, which use Linux-only helpers
+# crates/pere-runtime/src/wake/darwin.rs). Does not cover: linking (there is
+# no Apple linker or SDK here), running anything, or the test targets, which use Linux-only helpers
 # and do not build for Darwin.
 #
 # The C dependencies' build scripts (tree-sitter grammars, oniguruma, mimalloc)

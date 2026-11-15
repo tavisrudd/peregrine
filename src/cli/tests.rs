@@ -9,7 +9,7 @@ use clap::{Command, CommandFactory, Parser};
 fn non_tui_commands_never_start_listener_detect_wait_or_change_affinity() {
     const CASE: &str = "PERE_TEST_NON_TUI_ARGUMENTS";
     if let Ok(arguments) = std::env::var(CASE) {
-        super::startup_audit::forbid();
+        crate::startup_audit::forbid();
         let arguments: Vec<String> = serde_json::from_str(&arguments).unwrap();
         super::run_arguments(
             arguments.into_iter().map(Into::into).collect(),

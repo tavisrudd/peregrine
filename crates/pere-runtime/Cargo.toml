@@ -1,0 +1,34 @@
+[package]
+name = "pere-runtime"
+version = "0.1.0"
+edition = "2024"
+rust-version.workspace = true
+publish = false
+description = "Peregrine's runtime services: background workers, the UI wake, platform adapters, event tracing, command names and panic capture"
+
+[features]
+default = []
+# The extension host's worker and naming hooks (the application's `ext`).
+ext = []
+# Test hooks the application's tests call (scripted failures, counters,
+# withheld signals). The application enables it as a development dependency;
+# this crate's own tests have them through `cfg(test)`.
+test-support = []
+
+[dependencies]
+# The vendored copy (see the application's manifest): level-triggered polls.
+crossterm = { version = "0.29", path = "../../vendor/crossterm", features = ["use-dev-tty"] }
+libc = "0.2"
+# The process allocator (`Allocator`), whose heap the worker pool collects.
+mimalloc = { version = "0.1.52", features = ["no_thp"] }
+rustix = { version = "1", default-features = false, features = ["std", "fs", "process", "termios", "stdio", "thread", "param", "time"] }
+serde = { version = "1", features = ["derive"] }
+signal-hook = "0.3"
+
+[dev-dependencies]
+pere-test-support = { path = "../pere-test-support" }
+tempfile = "3.27"
+
+[lints.rust]
+raw_borrows_via_references = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_vendor, values("wasmer"))'] }

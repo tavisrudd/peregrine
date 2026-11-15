@@ -130,12 +130,14 @@ pub(in crate::tui) struct ExtensionNamespace {
 
 pub(in crate::tui) use crate::command_name::{InteractiveSpec, Requirement};
 
-impl InteractiveSpec {
-    pub(in crate::tui) fn available(&self, context: &CommandContext) -> bool {
-        self.requires
-            .iter()
-            .all(|requirement| context.supports(*requirement))
-    }
+/// Whether `context` supports every requirement of `spec`.
+pub(in crate::tui) fn interactive_available(
+    spec: &InteractiveSpec,
+    context: &CommandContext,
+) -> bool {
+    spec.requires
+        .iter()
+        .all(|requirement| context.supports(*requirement))
 }
 
 /// Opaque guest function identity. Execution/effects belong to C1113/C1115.

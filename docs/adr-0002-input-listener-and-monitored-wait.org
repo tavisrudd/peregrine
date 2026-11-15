@@ -67,7 +67,7 @@ memory word, the doorbell, with the AMD =MONITORX=/=MWAITX= instructions:
    5 to 9 ms for the kernel socket at 30 ms gaps, at a cost of 80 to 100 mW
    with the performance cluster held at its top clock in every power state;
    lowering the waiting thread's QoS did not reduce that cost. The backend
-   is in [[file-rev:ff75de28f:src/wake.rs][wake]] and =src/wake/darwin.rs=
+   is in [[file-rev:ff75de28f:src/wake.rs][wake]] and =crates/pere-runtime/src/wake/darwin.rs=
    behind the same =WaitBackend= trait.
 
 =PERE_UI_ACTIVE_WAIT=off= keeps the earlier design: no listener, and the UI

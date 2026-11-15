@@ -77,7 +77,7 @@ fn bounded_resolution_matches_the_whole_outline() {
         "src/tui/source_view/highlight.rs",
         "src/resource.rs",
         "src/folds.rs",
-        "src/worker.rs",
+        "crates/pere-runtime/src/worker.rs",
     ];
     let (mut bounded, mut total) = (0, 0);
     for (path, text) in crate::test_fixtures::sources() {

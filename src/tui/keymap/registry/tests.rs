@@ -491,13 +491,13 @@ fn interactive_specs_evaluate_existing_capability_facts() {
         Requirement::Editor,
         Requirement::FileInfo,
     ] {
-        assert!(
-            InteractiveSpec {
+        assert!(interactive_available(
+            &InteractiveSpec {
                 requires: vec![requirement],
                 standalone_pick: false
-            }
-            .available(&context)
-        );
+            },
+            &context
+        ));
     }
     for requirement in [
         Requirement::ModeUpdate,
@@ -506,24 +506,27 @@ fn interactive_specs_evaluate_existing_capability_facts() {
         Requirement::Narrowed,
         Requirement::TreeVisible,
     ] {
-        assert!(
-            !InteractiveSpec {
+        assert!(!interactive_available(
+            &InteractiveSpec {
                 requires: vec![requirement],
                 standalone_pick: false
-            }
-            .available(&context)
-        );
+            },
+            &context
+        ));
     }
     context.window_input = false;
-    assert!(!InteractiveSpec::default().available(&context));
+    assert!(!interactive_available(
+        &InteractiveSpec::default(),
+        &context
+    ));
     context = CommandContext::for_mode(&RUST_MODE);
-    assert!(
-        !InteractiveSpec {
+    assert!(!interactive_available(
+        &InteractiveSpec {
             requires: vec![Requirement::Document],
             standalone_pick: false
-        }
-        .available(&context)
-    );
+        },
+        &context
+    ));
 }
 
 fn mode_spec<'a>(
