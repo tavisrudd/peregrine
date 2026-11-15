@@ -1232,7 +1232,11 @@ fn write_frame(
         }
         let start = bytes.len();
         bytes.extend_from_slice(b"\x1b[0m");
-        write!(bytes, "\x1b[{};{}r", body.y + 1, body.y + body.height)?;
+        bytes.extend_from_slice(b"\x1b[");
+        canvas::push_decimal(bytes, (body.y + 1) as u32);
+        bytes.push(b';');
+        canvas::push_decimal(bytes, (body.y + body.height) as u32);
+        bytes.push(b'r');
         push_move(bytes, body.y, 0);
         let distance = overlap.accepted.abs_diff(overlap.current);
         if distance == 1 {
@@ -1242,16 +1246,13 @@ fn write_frame(
                 b"\x1b[L"
             });
         } else {
-            write!(
-                bytes,
-                "\x1b[{}{}",
-                distance,
-                if overlap.accepted > overlap.current {
-                    'M'
-                } else {
-                    'L'
-                }
-            )?;
+            bytes.extend_from_slice(b"\x1b[");
+            canvas::push_decimal(bytes, distance as u32);
+            bytes.push(if overlap.accepted > overlap.current {
+                b'M'
+            } else {
+                b'L'
+            });
         }
         written.bytes += bytes.len() - start;
     }

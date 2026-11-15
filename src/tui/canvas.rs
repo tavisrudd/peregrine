@@ -174,10 +174,8 @@ impl Palette {
 }
 
 pub(super) fn push_decimal(out: &mut Vec<u8>, value: u32) {
-    if value >= 10 {
-        push_decimal(out, value / 10);
-    }
-    out.push(b'0' + (value % 10) as u8);
+    let mut buffer = std::fmt::NumBuffer::new();
+    out.extend_from_slice(value.format_into(&mut buffer).as_bytes());
 }
 
 fn write_rgb(out: &mut Vec<u8>, channel: u8, rgb: [u8; 3]) {

@@ -1,4 +1,23 @@
 #[test]
+fn decimal_escape_parameters_cover_u32_boundaries() {
+    let mut output = Vec::with_capacity(64);
+    for (value, expected) in [
+        (0, "0"),
+        (9, "9"),
+        (10, "10"),
+        (255, "255"),
+        (u32::MAX, "4294967295"),
+    ] {
+        output.clear();
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            push_decimal(&mut output, value);
+        });
+        assert_eq!(output, expected.as_bytes());
+        assert_eq!(allocations, 0);
+    }
+}
+
+#[test]
 fn encoded_styles_round_trip_colours_and_attributes() {
     let text = "\x1b[38;2;10;20;30;48;5;200;1;2;3;4;7;9;53mA\x1b[0mB\x1b[38;5;21;48;2;40;50;60mC";
     let mut source = Canvas::new(3, 1);

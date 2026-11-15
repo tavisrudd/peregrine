@@ -175,7 +175,7 @@ fn consecutive_styled_rows_use_compact_terminal_styles() {
 fn scroll_in_both_directions_reestablishes_style_after_cursor_moves() {
     use crate::tui::cell_map::BodyOverlap;
     let styled = format!("\x1b[38;5;123;1m{}", "x".repeat(54));
-    for (accepted, current) in [(1, 0), (0, 1)] {
+    for (accepted, current, len) in [(1, 0, 2), (0, 1, 2), (2, 0, 1), (0, 2, 1)] {
         let canvas = frame(&[&styled, &styled, &styled], 54, 3);
         let mut composer = FrameComposer::new(54, 3, 3).unwrap();
         composer
@@ -192,7 +192,7 @@ fn scroll_in_both_directions_reestablishes_style_after_cursor_moves() {
                 BodyOverlap {
                     accepted,
                     current,
-                    len: 2,
+                    len,
                 },
             )),
             recovery: false,
