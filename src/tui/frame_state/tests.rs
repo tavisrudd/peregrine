@@ -2078,6 +2078,7 @@ fn zoxide_cancel_and_jump_keep_standalone_window_policy_and_collection() {
         .pick_query_focus();
     let menu = |runtime: &SessionRuntime| {
         Box::new(zoxide::Menu::new(
+            crate::mode::Catalog::default().launcher(),
             runtime
                 .navigation
                 .app

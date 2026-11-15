@@ -490,7 +490,11 @@ fn document_prepared_action_clicks() {
         100,
     );
     projection.actions.provider = Some(std::sync::Arc::new(Actions));
-    let source = crate::mode::inspection_document(projection).unwrap();
+    let source = crate::document::OutlineDocument::from_projection(
+        &crate::mode::INSPECTION_MODE,
+        projection,
+    )
+    .unwrap();
     let path = std::path::PathBuf::from("*actions*");
     let output = Rc::new(RefCell::new(TestOutput::new()));
     let checkpoints = Rc::new(RefCell::new(Vec::new()));

@@ -20,10 +20,8 @@ pub(crate) mod runtime;
 mod yaml;
 
 pub(crate) use package::ModePackage;
-pub(crate) use packages::{MODES, PACKAGES};
-
-/// Tracked Org selection for the explicit link-maintenance command.
-pub(crate) const ORG_FILE_GLOB: &str = "*.org";
+use package::Role;
+pub(crate) use packages::PACKAGES;
 
 use crate::command_name::{Name, NameDisplay};
 use crate::commit_outline::CommitOutline;
@@ -2324,13 +2322,8 @@ pub(crate) static INTERACTION_STATS_MODE: MajorMode = MajorMode {
     ..MajorMode::BASE
 };
 
-/// Generated inspection content uses the same action facts and ordinary Org UI.
-pub(crate) fn inspection_document(
-    projection: crate::document::Projection<'static>,
-) -> Result<crate::document::OutlineDocument, String> {
-    crate::document::OutlineDocument::from_projection(&INSPECTION_MODE, projection)
-}
-
+/// Generated inspection content, with the same action facts and ordinary
+/// Org UI; the viewer package claims it as the inspection role.
 pub(crate) static INSPECTION_MODE: MajorMode = MajorMode {
     name: Name::core("inspection-mode"),
     label: "Inspection",
@@ -2468,23 +2461,6 @@ impl Generator for TallyBuffer {
             ))
         })
     }
-}
-
-/// The mode the directory keys below enter, for `*help*`'s listing of them.
-pub(crate) const DIRECTORY_LISTING: &MajorMode = &DIRECTORY_MODE;
-
-/// The global keys that enter a mode, with the name of the package that
-/// binds each group, as loader data: each binds the command named as the
-/// mode is.
-pub(crate) fn global_bindings() -> impl Iterator<Item = (&'static str, &'static [KeyBinding])> {
-    PACKAGES
-        .iter()
-        .map(|package| (package.name, package.global_bindings))
-}
-
-/// The modes `M-x` offers as commands, each setting the buffer's mode.
-pub(crate) fn commands() -> impl Iterator<Item = &'static MajorMode> {
-    MODES.iter().copied().filter(|mode| mode.doc.is_some())
 }
 
 /// The virtual path of the `*log*` buffer.
@@ -2632,9 +2608,13 @@ fn without_version_suffix(name: &str) -> Option<&str> {
         .map(|dot| &name[..dot])
 }
 
-/// The virtual path of a commit's buffer in the repository at `root`.
-pub(crate) fn git_show_virtual_path(root: &Path, sha: &str) -> PathBuf {
-    root.join(".git").join("peregrine-commit").join(sha)
+impl Pattern<'_> {
+    /// The virtual path [`Pattern::Commit`] matches for commit `sha` in the
+    /// repository at `root`: the buffer of whichever mode a package claims
+    /// commits for.
+    pub(crate) fn commit_path(root: &Path, sha: &str) -> PathBuf {
+        root.join(".git").join("peregrine-commit").join(sha)
+    }
 }
 
 /// The repository and commit a commit buffer's virtual path names.
@@ -2676,6 +2656,12 @@ pub(crate) fn file_globs(mode: &'static MajorMode) -> Vec<String> {
     Catalog::BUILTIN.file_globs(mode)
 }
 
+/// The built-in catalog's modes, in package order, for tests.
+#[cfg(test)]
+pub(crate) fn builtin_modes() -> Vec<&'static MajorMode> {
+    Catalog::BUILTIN.modes().collect()
+}
+
 /// [`Catalog::org_source_globs`] over the built-in rules, for tests.
 #[cfg(test)]
 pub(crate) fn org_source_globs() -> Vec<String> {
@@ -2710,8 +2696,19 @@ pub(crate) fn builtin_mode_for_content(path: &Path, content: &[u8]) -> &'static 
 #[derive(Clone)]
 pub(crate) struct Catalog {
     packages: &'static [&'static ModePackage],
+    roles: Claimed,
     modes: Vec<&'static MajorMode>,
     rules: Vec<(Pattern<'static>, &'static MajorMode)>,
+}
+
+/// The mode each role's last claiming package supplies, resolved once when
+/// the catalog is built.
+#[derive(Clone, Copy)]
+struct Claimed {
+    fallback: &'static MajorMode,
+    launcher: &'static MajorMode,
+    directory: &'static MajorMode,
+    inspection: &'static MajorMode,
 }
 
 impl Default for Catalog {
@@ -2728,9 +2725,16 @@ impl Catalog {
     pub(crate) const BUILTIN: Self = Self::new(PACKAGES);
 
     /// A catalog of `packages`, in load order, with no extension modes.
+    /// Every role must be claimed by one of them.
     pub(crate) const fn new(packages: &'static [&'static ModePackage]) -> Self {
         Self {
             packages,
+            roles: Claimed {
+                fallback: Role::Fallback.claimant(packages),
+                launcher: Role::Launcher.claimant(packages),
+                directory: Role::Directory.claimant(packages),
+                inspection: Role::Inspection.claimant(packages),
+            },
             modes: Vec::new(),
             rules: Vec::new(),
         }
@@ -2741,26 +2745,48 @@ impl Catalog {
         self.packages.iter().rev().copied()
     }
 
-    /// The mode the last package claiming a role supplies.
-    fn role(
-        &self,
-        role: impl Fn(&package::Roles) -> Option<&'static MajorMode>,
-    ) -> Option<&'static MajorMode> {
-        self.packages_newest_first()
-            .find_map(|package| role(&package.roles))
+    /// The mode a path no rule matches gets, and the mode of an inert
+    /// placeholder buffer while a real one is prepared.
+    pub(crate) fn fallback(&self) -> &'static MajorMode {
+        self.roles.fallback
     }
 
-    /// The mode a path no rule matches gets.
-    pub(crate) fn fallback(&self) -> &'static MajorMode {
-        self.role(|roles| roles.fallback)
-            .unwrap_or(&FUNDAMENTAL_MODE)
+    /// The entry mode of a launch without an initial file.
+    pub(crate) fn launcher(&self) -> &'static MajorMode {
+        self.roles.launcher
+    }
+
+    /// The mode generated inspection content opens in.
+    pub(crate) fn inspection(&self) -> &'static MajorMode {
+        self.roles.inspection
+    }
+
+    /// The global keys that enter a mode, with the name of the package
+    /// that binds each group, in package order: each binds the command
+    /// named as the mode is.
+    pub(crate) fn global_bindings(
+        &self,
+    ) -> impl Iterator<Item = (&'static str, &'static [KeyBinding])> + '_ {
+        self.packages
+            .iter()
+            .map(|package| (package.name, package.global_bindings))
+    }
+
+    /// The modes `M-x` offers as commands, each setting the buffer's mode.
+    pub(crate) fn mode_commands(&self) -> impl Iterator<Item = &'static MajorMode> + '_ {
+        self.modes().filter(|mode| mode.doc.is_some())
+    }
+
+    /// The mode whose qualified name is `name`.
+    #[cfg(feature = "ext")]
+    pub(crate) fn mode_named(&self, name: &str) -> Option<&'static MajorMode> {
+        self.modes()
+            .find(|mode| mode.name.render(NameDisplay::Qualified) == name)
     }
 
     pub(crate) fn listing_icon(&self, path: &Path, directory: bool) -> Icon {
         let icon = if directory {
-            self.role(|roles| roles.directory)
-                .unwrap_or(&DIRECTORY_MODE)
-                .icon()
+            self.roles.directory.icon()
         } else {
             self.mode_for(path).icon()
         };
@@ -3091,19 +3117,6 @@ impl Catalog {
 /// registered rules.
 fn borrowed_rule<'a>(rule: &'static package::Rule) -> &'a package::Rule {
     rule
-}
-
-/// Inert empty storage used while a real buffer provider is moved. It never
-/// participates in mode loading or invokes a feature preparation capability.
-pub(crate) fn placeholder_mode() -> &'static MajorMode {
-    Catalog::new(PACKAGES).fallback()
-}
-
-/// The entry mode used for launches without an initial file.
-pub(crate) fn launcher_mode() -> &'static MajorMode {
-    Catalog::new(PACKAGES)
-        .role(|roles| roles.launcher)
-        .unwrap_or(&DIRECTORY_MODE)
 }
 
 /// Restore the loader's interpretation of the accepted bytes and metadata.

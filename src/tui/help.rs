@@ -64,13 +64,68 @@ struct Area {
     commands: &'static [Command],
     /// A minor mode whose commands the area lists besides `commands`.
     mode: Option<Mode>,
+    /// The command after which the area lists the commands that the mode
+    /// packages' global keys run, as the session's catalog declares them.
+    package_keys_after: Option<Command>,
 }
 
 impl Area {
-    /// The commands the area lists, in order.
-    fn listed(&self) -> Vec<Command> {
-        let of_mode = self.mode.into_iter().flat_map(Mode::commands);
-        self.commands.iter().copied().chain(of_mode).collect()
+    /// The commands the area lists, in order, with `package_keys` (the
+    /// commands the packages' global keys run) where the area takes them.
+    fn listed(&self, package_keys: &[Command]) -> Vec<Command> {
+        let mut listed = Vec::new();
+        for &command in self.commands {
+            listed.push(command);
+            if self.package_keys_after == Some(command) {
+                listed.extend_from_slice(package_keys);
+            }
+        }
+        listed.extend(self.mode.into_iter().flat_map(Mode::commands));
+        listed
+    }
+}
+
+/// Every area's listed commands in [`AREAS`] order, read once per `*help*`
+/// text from the session's keymap.
+struct Listing(Vec<Vec<Command>>);
+
+impl Listing {
+    fn new(keymap: &Keymap) -> Self {
+        let registry = keymap.registry();
+        let mut package_keys: Vec<Command> = Vec::new();
+        for (package, bindings) in registry.modes.global_bindings() {
+            let resolved = registry
+                .resolve_keys(package, bindings)
+                .unwrap_or_else(|err| panic!("{err}"));
+            for (_, command) in resolved {
+                if !package_keys.contains(&command) {
+                    package_keys.push(command);
+                }
+            }
+        }
+        Self(
+            AREAS
+                .iter()
+                .map(|area| area.listed(&package_keys))
+                .collect(),
+        )
+    }
+
+    /// The area that lists `command`, if any.
+    fn area_of(&self, command: Command) -> Option<usize> {
+        self.0
+            .iter()
+            .position(|listed| listed.iter().any(|listed| listed.is_same_command(command)))
+    }
+
+    /// Where `command` is listed among the areas, so a table lists related
+    /// commands together.
+    fn order(&self, command: Command) -> usize {
+        self.0
+            .iter()
+            .flatten()
+            .position(|listed| listed.is_same_command(command))
+            .unwrap_or(usize::MAX)
     }
 }
 
@@ -82,6 +137,7 @@ const AREAS: &[Area] = &[
         intro: "The frame shows effective continuations while a key prefix is pending. A real pending binding or global override takes precedence over these controls.",
         commands: &[],
         mode: Some(Mode::WhichKey),
+        package_keys_after: None,
     },
     Area {
         title: "Movement",
@@ -106,6 +162,7 @@ const AREAS: &[Area] = &[
             Command::UpdateModeContent,
         ],
         mode: None,
+        package_keys_after: None,
     },
     Area {
         title: "Search",
@@ -117,6 +174,7 @@ const AREAS: &[Area] = &[
             Command::SearchHeadings,
         ],
         mode: None,
+        package_keys_after: None,
     },
     Area {
         title: "Outline and folds",
@@ -148,6 +206,7 @@ const AREAS: &[Area] = &[
             Command::ToggleDrawers,
         ],
         mode: None,
+        package_keys_after: None,
     },
     Area {
         title: "Reflow",
@@ -159,6 +218,7 @@ const AREAS: &[Area] = &[
             Command::LineWrapReset,
         ],
         mode: None,
+        package_keys_after: None,
     },
     Area {
         title: "Links and definitions",
@@ -177,6 +237,7 @@ const AREAS: &[Area] = &[
             Command::ClosePreview,
         ],
         mode: None,
+        package_keys_after: None,
     },
     Area {
         title: "Buffers and files",
@@ -189,7 +250,6 @@ const AREAS: &[Area] = &[
             Command::PreviousBuffer,
             Command::NextBuffer,
             Command::OpenProjectFile,
-            crate::tui::keymap::OPEN_DIRECTORY,
             Command::OpenMarkedBuffer,
             Command::FileInfo,
             Command::ShowLog,
@@ -202,6 +262,7 @@ const AREAS: &[Area] = &[
             Command::Help,
         ],
         mode: None,
+        package_keys_after: Some(Command::OpenProjectFile),
     },
     Area {
         title: "Windows",
@@ -224,12 +285,14 @@ const AREAS: &[Area] = &[
             Command::MouseDragVerticalLine,
         ],
         mode: None,
+        package_keys_after: None,
     },
     Area {
         title: "Marks",
         intro: "Leaving a place by a link, a picker or a jump puts a mark on the global mark ring.",
         commands: &[Command::PopMark, Command::ShowMarks, Command::ShowFileMarks],
         mode: None,
+        package_keys_after: None,
     },
     Area {
         title: "Pickers and the minibuffer",
@@ -265,6 +328,7 @@ const AREAS: &[Area] = &[
             Command::PreviewOpenPoint,
         ],
         mode: None,
+        package_keys_after: None,
     },
     Area {
         title: "Selection collector",
@@ -275,12 +339,14 @@ const AREAS: &[Area] = &[
             Command::PickerCancel,
         ],
         mode: Some(Mode::Picker),
+        package_keys_after: None,
     },
     Area {
         title: "File picker",
         intro: "The keys of core/find-file-mode, the picker for project files; the name of each command starts with core/find-file.",
         commands: &[],
         mode: Some(Mode::FindFile),
+        package_keys_after: None,
     },
     Area {
         title: "Zoxide directories",
@@ -291,6 +357,7 @@ const AREAS: &[Area] = &[
             Command::EntryParent,
         ],
         mode: None,
+        package_keys_after: None,
     },
     Area {
         title: "Directory trees",
@@ -314,18 +381,21 @@ const AREAS: &[Area] = &[
             Command::EntryContentView,
         ],
         mode: None,
+        package_keys_after: None,
     },
     Area {
         title: "Confirmation window",
         intro: "A web link asks in a small window before it opens, showing the whole link and a countdown; with no answer it says no after 5 seconds. Its buttons can be clicked, and keys it does not bind do nothing while it is open.",
         commands: &[],
         mode: Some(Mode::Confirm),
+        package_keys_after: None,
     },
     Area {
         title: "Survey mode",
         intro: "core/survey-mode answers the checkbox list items of an Org buffer and writes each answer to the file at once: the checkbox is ticked, → yes, → no or → other: TEXT ends the item's text and the heading's [n/m] or [n%] cookie is updated. A file with #+pere_survey: t starts in it; M-x core/survey-mode toggles it. The modeline shows Survey with the answered and total questions. Links work as usual.",
         commands: &[Command::SurveyMode],
         mode: Some(Mode::Survey),
+        package_keys_after: None,
     },
     Area {
         title: "Choice lists",
@@ -337,6 +407,7 @@ const AREAS: &[Area] = &[
             Command::DisableTheme,
         ],
         mode: Some(Mode::ChoiceList),
+        package_keys_after: None,
     },
     Area {
         title: "Other",
@@ -349,6 +420,7 @@ const AREAS: &[Area] = &[
             Command::OutlineToggleIds,
         ],
         mode: None,
+        package_keys_after: None,
     },
 ];
 
@@ -437,16 +509,6 @@ impl Row {
         }
         vec![OrgText::from(self.keys.join(", ")), OrgText::from(doc)]
     }
-}
-
-/// Where `command` is listed among the areas, so a table lists related
-/// commands together.
-fn area_order(command: Command) -> usize {
-    AREAS
-        .iter()
-        .flat_map(Area::listed)
-        .position(|listed| listed.is_same_command(command))
-        .unwrap_or(usize::MAX)
 }
 
 /// A table of `rows` with its header row. Its key column yields to the
@@ -560,7 +622,8 @@ pub(super) fn help_source_for(
     }
     // The mode every mode derives from: its keys are every buffer's.
     let root = mode.lineage_names().last().unwrap_or(mode.name);
-    let mut nodes = vec![mode_section(mode, root, &bindings)];
+    let listing = Listing::new(keymap);
+    let mut nodes = vec![mode_section(&listing, mode, root, &bindings)];
     let mut section_names = Vec::new();
 
     // Every buffer's keys and the minor modes' keys, by command.
@@ -623,20 +686,14 @@ pub(super) fn help_source_for(
                             intro: group.intro,
                             commands: &[],
                             mode: None,
+                            package_keys_after: None,
                         },
                         Vec::new(),
                     ));
                     areas.len() - 1
                 })
         } else {
-            AREAS
-                .iter()
-                .position(|area| {
-                    area.listed()
-                        .iter()
-                        .any(|listed| listed.is_same_command(row.command))
-                })
-                .unwrap_or(AREAS.len() - 1)
+            listing.area_of(row.command).unwrap_or(AREAS.len() - 1)
         };
         areas[slot].1.push(row);
     }
@@ -644,7 +701,7 @@ pub(super) fn help_source_for(
         if rows.is_empty() {
             continue;
         }
-        rows.sort_by_key(|row| area_order(row.command));
+        rows.sort_by_key(|row| listing.order(row.command));
         section_names.push(area.title);
         let mut node = OrgNode::new(None, area.title);
         node.body.push(OrgBlock::Paragraph(vec![area.intro.into()]));
@@ -742,6 +799,7 @@ fn mode_title(mode: &'static MajorMode) -> String {
 /// The keys of `mode` and the modes it derives from, below the root mode
 /// every buffer has, one table per mode that binds any, innermost first.
 fn mode_section(
+    listing: &Listing,
     mode: &'static MajorMode,
     root: Name,
     bindings: &[(String, Command, Option<Name>)],
@@ -757,7 +815,7 @@ fn mode_section(
             }
         }
         if !rows.is_empty() {
-            rows.sort_by_key(|row| area_order(row.command));
+            rows.sort_by_key(|row| listing.order(row.command));
             tables.push((*name, rows));
         }
     }

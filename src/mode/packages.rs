@@ -1,14 +1,13 @@
 //! The application's mode packages and their load order.
 //!
-//! [`PACKAGES`] is the ordered list the application passes the catalog,
-//! like the package list of an Emacs init file. It moves to the thin
-//! binary's library when the application becomes a library (C1232); the
-//! packages themselves move with their mode families.
+//! [`PACKAGES`] is the ordered list `Catalog::default` builds the
+//! application's catalog from, like the package list of an Emacs init file;
+//! only the catalog reads it. It stays in the library until the catalog is
+//! passed down from the entry point: the session registry and a few worker
+//! paths build the application's catalog where they stand. The packages
+//! themselves move with their mode families.
 
-use super::package::{
-    FallbackSignature, Interpreter, Magic, ModePackage, Roles, Rules, Signature, flatten_modes,
-    mode_count,
-};
+use super::package::{FallbackSignature, Interpreter, Magic, ModePackage, Roles, Rules, Signature};
 use super::*;
 
 /// An interpreter named exactly, with no version.
@@ -32,9 +31,6 @@ const fn image(prefix: &'static [u8]) -> FallbackSignature {
 /// first. Listings that follow package order (the MIME types and short
 /// names an unknown `--type` lists) start with the Org package.
 pub(crate) static PACKAGES: &[&ModePackage] = &[&ORG, &BASE, &LANG, &DIRECTORY, &VIEWER];
-
-/// Every major mode, in package order, as the keymap binds their maps.
-pub(crate) static MODES: &[&MajorMode] = &flatten_modes::<{ mode_count(PACKAGES) }>(PACKAGES);
 
 /// The base package: the fundamental, text, programming, special,
 /// configuration and YAML modes, the icon-only modes, the languages a bundled
@@ -862,6 +858,10 @@ static VIEWER: ModePackage = ModePackage {
             (Pattern::Path(TALLY_PATH), &TALLY_MODE),
         ],
         ..Rules::NONE
+    },
+    roles: Roles {
+        inspection: Some(&INSPECTION_MODE),
+        ..Roles::NONE
     },
     ..ModePackage::EMPTY
 };

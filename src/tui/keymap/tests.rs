@@ -970,7 +970,9 @@ fn another_windows_wheel_map_does_not_replace_active_maps_or_allocate() {
     assert_eq!(allocations, 0);
     assert_eq!(
         map.feed(KeyEvent::new(KeyCode::Char('f'), KeyModifiers::CONTROL)),
-        Resolution::Command(crate::tui::keymap::OPEN_DIRECTORY)
+        Resolution::Command(crate::tui::keymap::Command::SetMajorMode(
+            &crate::mode::DIRECTORY_MODE
+        ))
     );
     assert_eq!(
         map.feed(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL)),
@@ -1044,7 +1046,9 @@ fn direct_and_prefixed_file_commands_match() {
     );
     assert_eq!(
         map.feed(KeyEvent::new(KeyCode::Char('f'), KeyModifiers::CONTROL)),
-        Resolution::Command(crate::tui::keymap::OPEN_DIRECTORY)
+        Resolution::Command(crate::tui::keymap::Command::SetMajorMode(
+            &crate::mode::DIRECTORY_MODE
+        ))
     );
 }
 
@@ -1231,7 +1235,9 @@ fn default_file_navigation_and_modeline_use_the_named_directory_command() {
             assert_eq!(map.feed_chord(chords[0]), Resolution::Prefix);
             assert_eq!(
                 map.feed_chord(chords[1]),
-                Resolution::Command(crate::tui::keymap::OPEN_DIRECTORY)
+                Resolution::Command(crate::tui::keymap::Command::SetMajorMode(
+                    &crate::mode::DIRECTORY_MODE
+                ))
             );
         }
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
@@ -1300,7 +1306,7 @@ fn commands_bound_only_in_one_minor_mode_are_named_after_it() {
     let mut elsewhere = Vec::new();
     let mut scopes = vec![Scope::Override, Scope::Global];
     scopes.extend(
-        crate::mode::MODES
+        crate::mode::builtin_modes()
             .iter()
             .map(|mode| Scope::Major(mode.name)),
     );
@@ -1378,7 +1384,7 @@ fn every_bound_command_has_a_unique_name() {
     let map = Keymap::document_defaults();
     let mut scopes = vec![Scope::Override, Scope::Global];
     scopes.extend(
-        crate::mode::MODES
+        crate::mode::builtin_modes()
             .iter()
             .map(|mode| Scope::Major(mode.name)),
     );
@@ -1496,7 +1502,7 @@ fn every_binding_names_its_command_fully_qualified() {
     let map = Keymap::document_defaults();
     let mut scopes = vec![Scope::Override, Scope::Global];
     scopes.extend(
-        crate::mode::MODES
+        crate::mode::builtin_modes()
             .iter()
             .map(|mode| Scope::Major(mode.name)),
     );
@@ -2195,7 +2201,7 @@ fn link_preview_mode_is_bound_only_in_the_org_major_mode_map() {
     for mode in [&MARKDOWN_MODE, &RUST_MODE, &FUNDAMENTAL_MODE] {
         assert!(map.where_is(Scope::Major(mode.name), command).is_empty());
     }
-    for mode in crate::mode::MODES {
+    for mode in crate::mode::builtin_modes() {
         let mut context = CommandContext::for_mode(mode);
         assert!(!command.available(&context));
         context.link_preview_supported = true;
@@ -2316,7 +2322,7 @@ fn every_document_window_key_resolves_to_a_named_command() {
 fn z_toggles_narrowing_in_every_buffer_and_tree() {
     let mut map = Keymap::document_defaults();
     let press = |ch| KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE);
-    for mode in crate::mode::MODES {
+    for mode in crate::mode::builtin_modes() {
         for minors in [&[][..], &[Mode::Tree][..]] {
             map.set_modes(mode, minors, &[]);
             assert_eq!(
@@ -2355,7 +2361,7 @@ fn z_toggles_narrowing_in_every_buffer_and_tree() {
 fn question_mark_opens_help_from_every_buffer() {
     let mut map = Keymap::document_defaults();
     assert_eq!(map.where_is(Scope::Global, Command::Help), ["?"]);
-    for mode in crate::mode::MODES {
+    for mode in crate::mode::builtin_modes() {
         assert!(
             map.where_is(Scope::Major(mode.name), Command::Help)
                 .is_empty()
@@ -2444,7 +2450,7 @@ fn binding_labels_read_back_as_the_same_keys() {
     let map = Keymap::document_defaults();
     let mut scopes = vec![Scope::Override, Scope::Global];
     scopes.extend(
-        crate::mode::MODES
+        crate::mode::builtin_modes()
             .iter()
             .map(|mode| Scope::Major(mode.name)),
     );
@@ -2624,13 +2630,16 @@ fn which_key_lists_only_effective_continuations_and_keeps_prefix() {
             .iter()
             .any(|choice| choice.key == "z" && choice.command == Some(Command::Quit))
     );
-    assert!(
-        choices.entries.iter().any(|choice| choice.key == "f"
-            && choice.command == Some(crate::tui::keymap::OPEN_DIRECTORY))
-    );
+    assert!(choices.entries.iter().any(|choice| choice.key == "f"
+        && choice.command
+            == Some(crate::tui::keymap::Command::SetMajorMode(
+                &crate::mode::DIRECTORY_MODE
+            ))));
     assert_eq!(
         map.feed(KeyEvent::new(KeyCode::Char('f'), KeyModifiers::NONE)),
-        Resolution::Command(crate::tui::keymap::OPEN_DIRECTORY)
+        Resolution::Command(crate::tui::keymap::Command::SetMajorMode(
+            &crate::mode::DIRECTORY_MODE
+        ))
     );
 }
 

@@ -199,11 +199,10 @@ impl Manifest {
     }
 }
 
+/// The application's mode named `name`, as the catalog's packages declare
+/// it.
 fn builtin_mode(name: &str) -> Option<&'static crate::mode::MajorMode> {
-    crate::mode::MODES
-        .iter()
-        .copied()
-        .find(|mode| mode.name.render(NameDisplay::Qualified) == name)
+    crate::mode::Catalog::default().mode_named(name)
 }
 
 fn deserialize_parent<'de, D>(deserializer: D) -> Result<&'static crate::mode::MajorMode, D::Error>

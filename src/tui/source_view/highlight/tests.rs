@@ -5,7 +5,7 @@ use crate::tui::faces::SyntaxFaces;
 #[test]
 fn named_mode_syntax_tokens_exist_in_the_shipped_assets() {
     let assets = Assets::load();
-    for mode in crate::mode::commands() {
+    for mode in crate::mode::Catalog::default().mode_commands() {
         if let Some(token) = mode.highlight().syntax() {
             assert!(
                 assets

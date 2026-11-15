@@ -87,9 +87,10 @@ impl super::Keymap {
 
 impl Default for Registry {
     fn default() -> Self {
+        let modes = Arc::new(crate::mode::Catalog::default());
         let commands: Vec<_> = builtin_commands()
             .chain(Command::KEYED.iter().copied())
-            .chain(crate::mode::commands().map(Command::SetMajorMode))
+            .chain(modes.mode_commands().map(Command::SetMajorMode))
             .collect();
         let by_name = commands
             .iter()
@@ -97,7 +98,7 @@ impl Default for Registry {
             .collect();
         let mut registry = Self {
             names: Interner::default(),
-            modes: Arc::new(crate::mode::Catalog::default()),
+            modes,
             identity: Arc::new(()),
             roots: HashSet::new(),
             by_name,

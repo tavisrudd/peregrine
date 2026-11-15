@@ -655,7 +655,7 @@ mod tests {
         let output = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                "mode::tests::only_the_loader_names_file_types_or_modes",
+                "mode::tests::only_packages_and_the_catalog_name_modes_or_file_types",
             ])
             .output()
             .unwrap();

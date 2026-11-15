@@ -2173,7 +2173,7 @@ impl Navigation {
         if self.app.entries.is_some() {
             return None;
         }
-        self.entry_origin_key(size, crate::mode::launcher_mode())
+        self.entry_origin_key(size, self.registry.modes.launcher())
     }
 
     pub(super) fn directory_prefetch_key(

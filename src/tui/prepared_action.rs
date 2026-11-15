@@ -94,7 +94,10 @@ impl TargetPreparation for Preparation {
         {
             content.projection.actions.provider = Some(self.0.provider.clone());
         }
-        let document = crate::mode::inspection_document(content.projection)?;
+        let document = crate::document::OutlineDocument::from_projection(
+            request.registry.modes.inspection(),
+            content.projection,
+        )?;
         let mut app = App::from_document_in(
             &document,
             std::path::Path::new(&content.label),

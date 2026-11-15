@@ -356,6 +356,7 @@ fn menu_construction_does_not_probe_label_filesystem() {
         }),
         || {
             let _menu = Menu::new(
+                crate::mode::Catalog::default().launcher(),
                 PathBuf::from("/unopened-界-root"),
                 ("origin.org".into(), None),
                 WindowRef {
@@ -377,7 +378,7 @@ fn menu_construction_does_not_probe_label_filesystem() {
 fn menu(snapshot: Snapshot, source: &'static dyn EntrySource) -> Menu {
     let mut entries = EntryWindow::from_snapshot(
         source,
-        crate::mode::launcher_mode(),
+        crate::mode::Catalog::default().launcher(),
         OwnedSnapshot::new(Arc::new(snapshot)),
         EntryPolicy::default(),
         None,
@@ -1149,6 +1150,7 @@ fn same_directory_has_a_shared_preview_and_validated_fresh_root_policy() {
         fixture.path().join("origin.org"),
     );
     let mut menu = Menu::new(
+        crate::mode::Catalog::default().launcher(),
         root.clone(),
         nav.key(),
         nav.selected_window_ref(),

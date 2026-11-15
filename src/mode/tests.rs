@@ -696,9 +696,9 @@ fn interaction_statistics_generator_uses_only_the_captured_snapshot() {
 
 #[test]
 fn every_mode_is_registered_once_with_a_unique_name() {
-    for (index, mode) in MODES.iter().enumerate() {
+    for (index, mode) in builtin_modes().iter().enumerate() {
         assert!(
-            MODES[index + 1..]
+            builtin_modes()[index + 1..]
                 .iter()
                 .all(|other| other.name != mode.name),
             "{mode:?}"
@@ -706,17 +706,17 @@ fn every_mode_is_registered_once_with_a_unique_name() {
         assert!(mode.derives_from(&FUNDAMENTAL_MODE), "{mode:?}");
     }
     for (_, mode) in native_rules() {
-        assert!(MODES.contains(mode), "{mode:?}");
+        assert!(builtin_modes().contains(mode), "{mode:?}");
     }
     // Modes reached by file loading or an entry factory are commands.
-    for mode in MODES {
+    for mode in &builtin_modes() {
         assert!(!mode.label.is_empty(), "{mode:?}");
         // Ordinary file modes and entry factories are interactive mode
         // commands; other generated buffers open through their own command.
         // A base that no file type picks, only other modes derive from
         // (`outline-mode`), may be no command.
         let base = !native_rules().any(|(_, picked)| std::ptr::eq(*picked, *mode))
-            && MODES.iter().any(|child| {
+            && builtin_modes().iter().any(|child| {
                 child
                     .parent
                     .is_some_and(|parent| std::ptr::eq(parent, *mode))
@@ -729,27 +729,40 @@ fn every_mode_is_registered_once_with_a_unique_name() {
             );
         }
     }
-    assert!(commands().any(|mode| mode == &ORG_MODE));
-    assert!(commands().any(|mode| mode == &DIRECTORY_MODE));
-    assert!(!commands().any(|mode| mode == &LOG_MODE));
+    let commands = || Catalog::BUILTIN.mode_commands().collect::<Vec<_>>();
+    assert!(commands().contains(&&ORG_MODE));
+    assert!(commands().contains(&&DIRECTORY_MODE));
+    assert!(!commands().contains(&&LOG_MODE));
 }
 
-/// Only the loader knows file types. Outside `src/mode.rs`, its
-/// `src/mode/detection.rs` detection and the mode packages
-/// (`src/mode/package.rs`, `src/mode/packages.rs`), no
-/// production code reads a path's extension, names a file-type
-/// extension in a comparison, a match arm or a glob, names a particular
-/// mode, or compares mode names or labels; `ViewKind` stays gone. A
-/// mode's behaviour is asked of its capabilities instead. The exceptions
-/// are exact: the file picker's junk-file filter (a file filter, not a
-/// mode) and the language names of code blocks, which are a block's
-/// language rather than the buffer's mode.
+/// The package files: the mode packages (`src/mode/packages.rs`), the
+/// package type (`src/mode/package.rs`), and the catalog with its modes and
+/// detection (`src/mode.rs`, `src/mode/detection.rs`).
+const PACKAGE_AND_CATALOG_SOURCES: &[&str] = &[
+    "src/mode.rs",
+    "src/mode/detection.rs",
+    "src/mode/package.rs",
+    "src/mode/packages.rs",
+];
+
+/// Only the packages and the catalog know modes and file types. Outside
+/// [`PACKAGE_AND_CATALOG_SOURCES`], no production code reads a path's
+/// extension, names a file-type extension in a comparison, a match arm or
+/// a glob, names a particular mode or a mode-layer constant that stands for
+/// one, reads a static mode list, a package or the package list, builds a
+/// catalog of its own packages, or compares mode names or labels;
+/// `ViewKind` stays gone. Code asks the session's catalog (its roles, its
+/// modes, its globs) or a mode's capabilities instead. The exceptions are
+/// exact: the file picker's junk-file filter (a file filter, not a mode),
+/// the language names of code blocks, which are a block's language rather
+/// than the buffer's mode, and the mode-layer constants in
+/// [`MODE_LAYER_NAMES`].
 #[cfg_attr(
     pere_embed_test_corpus,
     ignore = "source scans require the build checkout"
 )]
 #[test]
-fn only_the_loader_names_file_types_or_modes() {
+fn only_packages_and_the_catalog_name_modes_or_file_types() {
     let sources = crate::test_fixtures::sources();
     assert!(sources.len() > 10, "found {}", sources.len());
     assert!(
@@ -758,12 +771,9 @@ fn only_the_loader_names_file_types_or_modes() {
             .any(|(path, _)| *path == "crates/pere-render/src/lib.rs")
     );
     for (path, text) in sources {
-        // Test-only modules have no production code, and the loader is
-        // the one place that may name file types.
-        if *path == "src/mode.rs"
-            || *path == "src/mode/detection.rs"
-            || *path == "src/mode/package.rs"
-            || *path == "src/mode/packages.rs"
+        // Test-only modules have no production code, and the packages and
+        // the catalog are the one place that may name modes and file types.
+        if PACKAGE_AND_CATALOG_SOURCES.contains(path)
             || crate::test_fixtures::is_test_only_source(path)
         {
             continue;
@@ -816,10 +826,42 @@ const COMMON_EXTENSIONS: &[&str] = &[
     "lock", "log", "pdf", "png", "svg", "rst", "adoc", "diff", "patch",
 ];
 
-/// The one violation of the loader rule in `text`, the production part
+/// The mode-layer constants code outside the packages may name: the virtual
+/// buffer paths and names the viewer opens, and the file types searches
+/// hide. None stands for a mode.
+const MODE_LAYER_NAMES: &[&str] = &[
+    "HELP_PATH",
+    "HIDDEN_EXTENSIONS",
+    "INTERACTION_STATS_PATH",
+    "LAUNCHER_NAME",
+    "LOG_PATH",
+    "STDIN_NAME",
+];
+
+/// The one violation of the package rule in `text`, the production part
 /// of the file at `path`, if any.
 fn check_production_source(path: &str, text: &str) -> Result<(), String> {
     let production = crate::test_fixtures::production_part(text);
+    // A static mode list, a package, the package list or a role, by name;
+    // or a catalog built from packages named here.
+    let package_list = regex::Regex::new(
+        r"\b(?:PACKAGES|ModePackage)\b|\bmode::(?:MODES|packages?|Role|Roles)\b|\bCatalog::new\(",
+    )
+    .unwrap();
+    // A mode-layer constant, qualified or imported, such as an alias that
+    // stands for a mode under another name.
+    let mode_constant = regex::Regex::new(r"\bmode::([A-Z][A-Z0-9_]*)\b").unwrap();
+    let mode_imports = regex::Regex::new(r"(?s)\bmode::\{([^}]*)\}").unwrap();
+    let constant = regex::Regex::new(r"\b[A-Z][A-Z0-9_]+\b").unwrap();
+    for imports in mode_imports.captures_iter(production) {
+        if let Some(name) = constant
+            .find_iter(&imports[1])
+            .map(|name| name.as_str())
+            .find(|name| !MODE_LAYER_NAMES.contains(name))
+        {
+            return Err(format!("imports a mode-layer constant: {path}: {name}"));
+        }
+    }
     let extensions: Vec<_> = native_rules()
         .filter_map(|(pattern, _)| match pattern {
             Pattern::Extension(extension) => Some(regex::escape(extension)),
@@ -872,6 +914,15 @@ fn check_production_source(path: &str, text: &str) -> Result<(), String> {
         }
         if named_mode.is_match(line) {
             return Err(at("names a mode"));
+        }
+        if package_list.is_match(line) {
+            return Err(at("reads a mode list or package"));
+        }
+        if mode_constant
+            .captures_iter(line)
+            .any(|name| !MODE_LAYER_NAMES.contains(&&name[1]))
+        {
+            return Err(at("names a mode-layer constant"));
         }
         if compares_names.is_match(line) {
             return Err(at("compares mode names"));
@@ -931,8 +982,29 @@ fn the_loader_guard_catches_each_kind_of_violation() {
         "if extension == \"org\" {",
         "if name.ends_with(\".weird\") {",
         "let glob = \"*.org\";",
+        // Static mode lists, packages and the aliases that stood for a mode.
+        "for mode in crate::mode::MODES {",
+        "let catalog = mode::Catalog::new(crate::mode::PACKAGES);",
+        "let catalog = Catalog::new(&[&LANG]);",
+        "fn register(package: &ModePackage) {}",
+        "let viewer = crate::mode::packages::VIEWER;",
+        "let launcher = mode::Role::Launcher;",
+        "const OPEN: Command = Command::SetMajorMode(crate::mode::DIRECTORY_LISTING);",
+        "let glob = crate::mode::ORG_FILE_GLOB;",
+        "use crate::mode::{MajorMode, DIRECTORY_LISTING};",
+        "use crate::{\n    mode::{\n        Catalog,\n        DIRECTORY_LISTING,\n    },\n};",
     ] {
         assert!(check("src/cli.rs", line), "missed: {line}");
+    }
+    // The catalog, the mode-layer names and terminal modes are fine.
+    for line in [
+        "let mode = nav.registry.modes.launcher();",
+        "let catalog = crate::mode::Catalog::default();",
+        "let path = crate::mode::HELP_PATH;",
+        "use crate::mode::{Catalog, MajorMode, STDIN_NAME};",
+        "MODES.enter(output, &mut tty)",
+    ] {
+        assert!(!check("src/cli.rs", line), "flagged: {line}");
     }
     // The exceptions are exact.
     assert!(check(
@@ -1002,7 +1074,7 @@ fn file_type_icons_are_shared_by_listings_and_modes() {
             "{name}"
         );
     }
-    for mode in MODES {
+    for mode in builtin_modes() {
         assert_eq!(
             unicode_width::UnicodeWidthStr::width(mode.icon().glyph),
             1,
@@ -1014,7 +1086,7 @@ fn file_type_icons_are_shared_by_listings_and_modes() {
 
 /// Each mode's `M-.` backend selection, as `name: backend backend …`.
 fn xref_selection() -> String {
-    MODES
+    builtin_modes()
         .iter()
         .map(|mode| {
             let backends: Vec<&str> = mode
@@ -1189,7 +1261,7 @@ fn grammar_is_reachable_without_symbols() {
 #[test]
 fn grammar_names_match_the_parsers_own() {
     let mut seen = Vec::new();
-    for mode in MODES {
+    for mode in builtin_modes() {
         let Some(grammar) = mode.grammar() else {
             continue;
         };

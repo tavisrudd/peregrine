@@ -1,6 +1,6 @@
 use super::*;
 use crate::alloc_count::count_allocations;
-use crate::mode::{DIRECTORY_MODE, MARKDOWN_MODE, MODES, ORG_MODE, RUST_MODE};
+use crate::mode::{DIRECTORY_MODE, MARKDOWN_MODE, ORG_MODE, RUST_MODE, builtin_modes};
 use crate::tui::entry_view::EntryCapabilities;
 use crate::tui::keymap::{Keymap, Scope};
 
@@ -53,7 +53,7 @@ fn every_binding_is_registered_by_its_map_owner_lineage_or_global() {
             }
         }
     }
-    for mode in MODES {
+    for mode in builtin_modes() {
         for (keys, command) in keymap.bindings(Scope::Major(mode.name)) {
             let registered =
                 registry.major_rows(mode).any(|rows| owns(rows, command)) || owns(GLOBAL, command);
@@ -95,12 +95,12 @@ pub(in crate::tui) fn name_of(command: Command) -> Name {
 #[test]
 fn builtin_mode_names_resolve_and_unknown_names_are_refused() {
     let registry = Registry::default();
-    for &mode in MODES {
+    for mode in builtin_modes() {
         let label = mode.name.render(NameDisplay::Qualified);
         registry.resolve_keys(&label, mode.keys).unwrap();
         registry.mode_rows(&label, mode.commands).unwrap();
     }
-    for (package, bindings) in crate::mode::global_bindings() {
+    for (package, bindings) in crate::mode::Catalog::default().global_bindings() {
         registry.resolve_keys(package, bindings).unwrap();
     }
     let refused = registry
@@ -192,7 +192,7 @@ fn registration_hides_no_command_m_x_can_run() {
     let registry = Registry::default();
     let mut lost = Vec::new();
     let mut checked = 0;
-    for &mode in MODES {
+    for mode in builtin_modes() {
         for (state, context) in contexts(mode) {
             let stack = CommandStack::new(&context, &registry);
             for command in Command::all() {

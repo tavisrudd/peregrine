@@ -1895,7 +1895,7 @@ fn markdown_projection(
                                 commit_root
                                     .as_ref()
                                     .filter(|_| looks_like_commit(&label))
-                                    .map(|root| crate::mode::git_show_virtual_path(root, &label))
+                                    .map(|root| crate::mode::Pattern::commit_path(root, &label))
                             },
                         )
                     })

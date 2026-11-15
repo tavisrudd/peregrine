@@ -356,8 +356,9 @@ window owners.
 - [[file-rev:2e44cb87:src/file_link.rs][src/file_link.rs]]: shared =file:= and =file-rev:= target parsing and lexical
   path mapping. Viewer resolution and standalone link maintenance use the same
   syntax; resource origin and repository selection remain with their callers.
-  The mode loader owns =ORG_FILE_GLOB=, the tracked format selection used by
-  explicit link maintenance; viewing continues to use mode capabilities.
+  Explicit link maintenance repairs the tracked files the catalog's Org source
+  globs match (=Catalog::org_source_globs=); viewing continues to use mode
+  capabilities.
 - =src/tui/file_picker/release.rs=: project-listing lifetime tickets and worker
   retirement. Final picker drop moves listing storage and the current scan job
   off the UI thread. Active, superseded and queued scans retain tickets until
@@ -665,8 +666,14 @@ window owners.
   Modes, file type rules and detection tables come from mode packages
   (=src/mode/package.rs=: =ModePackage=, one per mode family; =src/mode/packages.rs=:
   the base, Org, languages, directory and viewer packages and =PACKAGES=, the ordered
-  list the application passes the catalog, from which the flat =MODES= list is built
-  at compile time). Like Emacs's =auto-mode-alist=, rules are tried in fixed tiers by
+  list =Catalog::default= builds the application's catalog from). Every reader of
+  the modes goes through a catalog: the keymap, the command registry and =M-x=
+  read =Catalog::modes=, =Catalog::mode_commands= and =Catalog::global_bindings=,
+  the extension manifest resolves a parent with =Catalog::mode_named=, and
+  =*help*= lists the commands of the packages' global keys from the session's
+  catalog. The guard =only_packages_and_the_catalog_name_modes_or_file_types=
+  (=src/mode/tests.rs=) fails on production code outside these files that names
+  a mode, a mode-layer constant standing for one, a package or the package list. Like Emacs's =auto-mode-alist=, rules are tried in fixed tiers by
   kind: virtual paths and the commit path, exact names, name globs, =/etc= path globs,
   extensions and case-sensitive suffix globs such as =*.pm=, then the name without a
   backup or version suffix (=~=, =.orig=, =.in=, =.bak=, =.1.2=), then late globs such
@@ -675,8 +682,10 @@ window owners.
   interpreter, MIME type and alias has one owner among the native packages (a test
   rejects a pattern two of them claim), and a package that wants another's files
   declares a remap, as
-  =major-mode-remap-alist=, applied to whatever selected the mode. The launcher and
-  directory icon are package roles too; the global keys that enter a mode
+  =major-mode-remap-alist=, applied to whatever selected the mode. The launcher,
+  the directory icon and the inspection buffer's mode are package roles too,
+  resolved when a catalog is built (a package list that leaves a role unclaimed
+  is refused), and callers ask the catalog for them; the global keys that enter a mode
   (=x d=) are package data. Lookup never allocates and tries each rule at most once.
   The golden table =src/mode/tests/loader_golden.txt= pins every selection. Content detection (=src/mode/detection.rs=) runs mode cookies, Local Variables, shebangs and the YAML marker first, and image, zip and HTML signatures only when no name rule matched; also =HIDDEN_EXTENSIONS=, the one extension list (images, media, archives, objects, compiled artefacts; case-insensitive) behind the =rg= globs of =file_listing_command=, the picker's =known_junk= and =is_binary=, the one rule every file listing uses to hide binary files.
   The command registry owns one immutable =mode::Catalog= snapshot. Registered

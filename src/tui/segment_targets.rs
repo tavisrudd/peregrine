@@ -95,12 +95,8 @@ pub(super) fn open(
     directory: std::path::PathBuf,
     size: super::ScreenSize,
 ) -> Option<super::entry_view::Opening> {
-    super::entry_view::Opening::start_project_at(
-        navigation,
-        crate::mode::launcher_mode(),
-        Some(directory),
-        size,
-    )
+    let launcher = navigation.registry.modes.launcher();
+    super::entry_view::Opening::start_project_at(navigation, launcher, Some(directory), size)
 }
 
 /// Derive targets from the same chosen label that is painted. Only a label

@@ -379,9 +379,10 @@ mod buffers {
                 runtime.frame.display.requested,
             );
         } else {
+            let launcher = runtime.navigation.registry.modes.launcher();
             run_major_mode_command(
                 &mut runtime.navigation,
-                crate::mode::launcher_mode(),
+                launcher,
                 runtime.frame.display.requested,
                 ex.pending_entries,
                 ex.pending_visit,

@@ -140,7 +140,7 @@ impl TargetPreparation for LinkPreparation {
             })
             .transpose()?;
         if destination.directory {
-            let mode = crate::mode::launcher_mode();
+            let mode = request.registry.modes.launcher();
             let source = mode.entries().ok_or("Directory preview is unavailable")?;
             return crate::tui::entry_view::prepare_entry_preview(
                 source,

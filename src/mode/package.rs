@@ -4,8 +4,8 @@
 //! A package declares its major modes, its file type rules split by tier,
 //! the remaps it makes (Emacs's `major-mode-remap-alist`), its interpreter,
 //! content signature, MIME type and alias tables, the global keys that enter
-//! its modes, and the roles it fills (the fallback mode, the launcher and
-//! the directory icon). The application passes the catalog an ordered list
+//! its modes, and the roles it fills (the fallback mode, the launcher, the
+//! directory icon and the inspection buffer). The application passes the catalog an ordered list
 //! of packages; no package code runs while a mode is selected.
 
 use super::{KeyBinding, MajorMode, Pattern};
@@ -169,6 +169,8 @@ pub(crate) struct Roles {
     pub(crate) launcher: Option<&'static MajorMode>,
     /// The mode whose icon a directory shows in a listing.
     pub(crate) directory: Option<&'static MajorMode>,
+    /// The mode generated inspection content opens in.
+    pub(crate) inspection: Option<&'static MajorMode>,
 }
 
 impl Roles {
@@ -176,7 +178,48 @@ impl Roles {
         fallback: None,
         launcher: None,
         directory: None,
+        inspection: None,
     };
+}
+
+/// One of the [`Roles`] a catalog's callers ask for.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Role {
+    Fallback,
+    Launcher,
+    Directory,
+    Inspection,
+}
+
+impl Role {
+    const fn of(self, roles: &Roles) -> Option<&'static MajorMode> {
+        match self {
+            Self::Fallback => roles.fallback,
+            Self::Launcher => roles.launcher,
+            Self::Directory => roles.directory,
+            Self::Inspection => roles.inspection,
+        }
+    }
+
+    /// The mode the last of `packages` claiming the role supplies, as a
+    /// later package wins within a rule tier. A package list that leaves
+    /// the role unclaimed is refused: at compile time for a constant
+    /// catalog, when the catalog is built otherwise.
+    pub(crate) const fn claimant(self, packages: &[&ModePackage]) -> &'static MajorMode {
+        let mut index = packages.len();
+        while index > 0 {
+            index -= 1;
+            if let Some(mode) = self.of(&packages[index].roles) {
+                return mode;
+            }
+        }
+        match self {
+            Self::Fallback => panic!("no mode package claims the fallback role"),
+            Self::Launcher => panic!("no mode package claims the launcher role"),
+            Self::Directory => panic!("no mode package claims the directory role"),
+            Self::Inspection => panic!("no mode package claims the inspection role"),
+        }
+    }
 }
 
 /// One mode family's contribution to the loader.
@@ -216,36 +259,6 @@ impl ModePackage {
         global_bindings: &[],
         roles: Roles::NONE,
     };
-}
-
-/// How many modes `packages` declare, for [`flatten_modes`].
-pub(crate) const fn mode_count(packages: &[&ModePackage]) -> usize {
-    let (mut count, mut index) = (0, 0);
-    while index < packages.len() {
-        count += packages[index].modes.len();
-        index += 1;
-    }
-    count
-}
-
-/// Every mode `packages` declare, in list order, built at compile time so
-/// the flat mode list costs nothing at startup.
-pub(crate) const fn flatten_modes<const N: usize>(
-    packages: &[&ModePackage],
-) -> [&'static MajorMode; N] {
-    let mut out = [packages[0].modes[0]; N];
-    let (mut index, mut at) = (0, 0);
-    while index < packages.len() {
-        let modes = packages[index].modes;
-        let mut inner = 0;
-        while inner < modes.len() {
-            out[at] = modes[inner];
-            at += 1;
-            inner += 1;
-        }
-        index += 1;
-    }
-    out
 }
 
 /// A pattern two native packages both claim, in any tiers.

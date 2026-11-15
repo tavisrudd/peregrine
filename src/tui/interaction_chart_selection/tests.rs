@@ -163,7 +163,10 @@ fn frozen_membership_is_exact_slowest_first_even_without_trace_records() {
         assert!(text.find("#0 ·").unwrap() < text.find("#2 ·").unwrap());
         let mut projection = list.projection.clone();
         projection.actions.provider = Some(provider.clone());
-        let document = crate::mode::inspection_document(projection)?;
+        let document = crate::document::OutlineDocument::from_projection(
+            &crate::mode::INSPECTION_MODE,
+            projection,
+        )?;
         let mut app = super::super::App::from_document(
             &document,
             std::path::Path::new("*inspection-test*"),

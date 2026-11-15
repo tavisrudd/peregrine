@@ -1958,7 +1958,7 @@ pub(in crate::tui) fn source_files_fixture(
     let fixture = crate::test_fixtures::FixtureDir::new(files);
     let path = fixture.path().join(files[0].0);
     let source = crate::document::OutlineDocument::from_projection(
-        crate::mode::placeholder_mode(),
+        crate::mode::Catalog::default().fallback(),
         crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
     )
     .unwrap();
@@ -2446,7 +2446,7 @@ fn launcher_quit_key_waits_while_opening() {
     let fixture = crate::test_fixtures::FixtureDir::new(&[("sample.org", b"* First\n")]);
     let root = fixture.path().to_owned();
     let source = crate::document::OutlineDocument::from_projection(
-        crate::mode::placeholder_mode(),
+        crate::mode::Catalog::default().fallback(),
         crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
     )
     .unwrap();
@@ -2639,7 +2639,7 @@ fn standalone_pick_history_case(matching: bool, name: &str) {
     let fixture = crate::test_fixtures::FixtureDir::new(&[("sample.org", b"* First\n")]);
     let root = fixture.path().to_owned();
     let source = crate::document::OutlineDocument::from_projection(
-        crate::mode::placeholder_mode(),
+        crate::mode::Catalog::default().fallback(),
         crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
     )
     .unwrap();
@@ -2712,7 +2712,7 @@ fn standalone_picker_case(accept: bool, name: &str) {
     let fixture = crate::test_fixtures::FixtureDir::new(&[("sample.org", b"* First\n")]);
     let root = fixture.path().to_owned();
     let source = crate::document::OutlineDocument::from_projection(
-        crate::mode::placeholder_mode(),
+        crate::mode::Catalog::default().fallback(),
         crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
     )
     .unwrap();
@@ -3175,7 +3175,7 @@ fn initial_source_open_failure_reaches_runner() {
     let fixture = crate::test_fixtures::FixtureDir::new(&[("existing", b"")]);
     let path = fixture.path().join("missing.rs");
     let source = crate::document::OutlineDocument::from_projection(
-        crate::mode::placeholder_mode(),
+        crate::mode::Catalog::default().fallback(),
         crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
     )
     .unwrap();
@@ -4224,7 +4224,7 @@ fn pick_commands_case(width: usize, ending: &str, name: &str) {
     ]);
     let root = fixture.path().to_owned();
     let source = crate::document::OutlineDocument::from_projection(
-        crate::mode::placeholder_mode(),
+        crate::mode::Catalog::default().fallback(),
         crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
     )
     .unwrap();

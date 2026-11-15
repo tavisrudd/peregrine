@@ -36,7 +36,7 @@ fn directory_help_groups_entry_commands_without_org_bindings() {
         Command::EntryContentView,
     ] {
         assert!(help.contains(&command.identity().render(NameDisplay::Qualified)));
-        assert!(area_order(command) < usize::MAX);
+        assert!(Listing::new(&Keymap::document_defaults()).order(command) < usize::MAX);
     }
     assert!(!help.contains("* core/org-mode"));
 }
@@ -139,8 +139,8 @@ fn help_rows_show_command_names() {
 
 #[test]
 fn every_command_has_a_doc_sentence() {
-    for area in AREAS {
-        for command in area.listed() {
+    for listed in Listing::new(&Keymap::document_defaults()).0 {
+        for command in listed {
             let doc = command.doc();
             assert!(doc.ends_with('.'), "{command:?}: {doc}");
         }
@@ -152,20 +152,20 @@ fn every_command_has_a_doc_sentence() {
 #[test]
 fn every_bound_command_has_an_area() {
     let keymap = Keymap::document_defaults();
+    let listing = Listing::new(&keymap);
     let mut scopes = vec![Scope::Override, Scope::Global];
     scopes.extend(
-        crate::mode::MODES
-            .iter()
+        keymap
+            .registry()
+            .modes
+            .modes()
             .map(|mode| Scope::Major(mode.name)),
     );
     scopes.extend(keymap.minor_modes().into_iter().map(Scope::Minor));
     for scope in scopes {
         for (keys, command) in keymap.bindings(scope) {
             assert!(
-                AREAS.iter().any(|area| area
-                    .listed()
-                    .iter()
-                    .any(|listed| listed.is_same_command(command))),
+                listing.area_of(command).is_some(),
                 "{keys} runs {command:?}, which no area lists"
             );
         }

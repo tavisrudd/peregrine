@@ -3721,9 +3721,10 @@ fn a_mark_preview_in_a_short_subtree_shows_the_text_after_it() {
 }
 
 fn show_inspection(nav: &mut Navigation, label: &str, text: &str) {
-    let document = crate::mode::inspection_document(crate::document::Projection::plain(
-        std::borrow::Cow::Owned(text.to_owned()),
-    ))
+    let document = crate::document::OutlineDocument::from_projection(
+        &crate::mode::INSPECTION_MODE,
+        crate::document::Projection::plain(std::borrow::Cow::Owned(text.to_owned())),
+    )
     .unwrap();
     let path = PathBuf::from(label);
     let app = App::from_document(&document, &path, WIDTH, HEIGHT);

@@ -24,7 +24,8 @@ fn m_x(keymap: &Keymap, mode: &'static MajorMode) -> Vec<String> {
     let context = open_context(mode);
     let bindings = CommandBindings::for_hosted(keymap, mode, None, BindingInputs::Keyboard);
     let stack = CommandStack::new(&context, keymap.registry());
-    let modes = crate::mode::commands().map(Command::SetMajorMode);
+    let catalog = crate::mode::Catalog::default();
+    let modes = catalog.mode_commands().map(Command::SetMajorMode);
     let mut seen: Vec<Command> = Vec::new();
     let mut out = Vec::new();
     for command in stack.commands().chain(modes) {
@@ -51,7 +52,7 @@ fn table() -> String {
     }
     // Sections in name order, so the table does not depend on the order
     // the mode packages list their modes in.
-    let mut modes: Vec<&'static MajorMode> = MODES.to_vec();
+    let mut modes: Vec<&'static MajorMode> = builtin_modes().to_vec();
     modes.sort_by_key(|mode| mode.name.render(NameDisplay::Qualified));
     for mode in modes {
         let mut own: Vec<String> = keymap

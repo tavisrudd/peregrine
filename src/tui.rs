@@ -4125,8 +4125,8 @@ fn finish_link_destination(
             open_classified_file_link(nav, messages, link, screen, note)
         }
         navigation::LinkDestination::Directory { path, .. } => {
-            *pending_entries =
-                entry_view::Opening::reroot(nav, crate::mode::launcher_mode(), path, None, screen);
+            let launcher = nav.registry.modes.launcher();
+            *pending_entries = entry_view::Opening::reroot(nav, launcher, path, None, screen);
             None
         }
         navigation::LinkDestination::HistoricalDirectory { path, revision, .. } => {
@@ -4843,6 +4843,7 @@ fn open_zoxide_menu(runtime: &mut frame_state::SessionRuntime, query: String, ca
         })
         .unwrap_or_else(|| PathBuf::from("."));
     let mut menu = zoxide::Menu::new(
+        runtime.navigation.registry.modes.launcher(),
         cwd,
         runtime.navigation.key(),
         runtime.navigation.selected_window_ref(),

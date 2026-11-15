@@ -5422,7 +5422,7 @@ pub(super) fn prepare_speculative_project(
     size: ScreenSize,
     permit: &WorkerPermit,
 ) -> Result<Option<(BufferKey, Buffer)>, String> {
-    let mode = crate::mode::launcher_mode();
+    let mode = registry.modes.launcher();
     let source = mode.entries().expect("directory mode has an entry source");
     let (root_policy, load) =
         load_project_entries(source, file_location, navigation, None, size, permit)?;
@@ -6072,8 +6072,8 @@ impl Opening {
         policy: super::root_policy::RootPolicy,
         size: ScreenSize,
     ) -> Option<Self> {
-        let mut opening =
-            Self::reroot(nav, crate::mode::launcher_mode(), root, Some(policy), size)?;
+        let launcher = nav.registry.modes.launcher();
+        let mut opening = Self::reroot(nav, launcher, root, Some(policy), size)?;
         opening.root_zoomed = false;
         Some(opening)
     }

@@ -144,7 +144,7 @@ fn palette_lists_capabilities_instead_of_command_names_or_bindings() {
         assert!(!has(ViewCommand::FindFileToggleRoot));
         assert!(!has(ViewCommand::InputDeleteForward));
         // All loader mode-entry commands remain discoverable, unbound too.
-        for entry_mode in crate::mode::commands() {
+        for entry_mode in crate::mode::Catalog::default().mode_commands() {
             assert_eq!(
                 has(ViewCommand::SetMajorMode(entry_mode)),
                 entry_mode.entries().is_some() || !mode.is_special()
@@ -369,7 +369,11 @@ fn availability_inventory_checks_allocate_nothing() {
     let context = super::CommandContext::for_mode(&ORG_MODE);
     let check = || {
         crate::tui::keymap::registry::builtin_commands()
-            .chain(crate::mode::commands().map(ViewCommand::SetMajorMode))
+            .chain(
+                crate::mode::Catalog::default()
+                    .mode_commands()
+                    .map(ViewCommand::SetMajorMode),
+            )
             .filter(|command| command.available(&context))
             .count()
     };
@@ -823,7 +827,7 @@ fn every_command_reachable_from_m_x_appears_with_its_doc_and_key() {
         Some("g l")
     );
     // Every major mode that is a command is listed too.
-    for mode in crate::mode::commands() {
+    for mode in crate::mode::Catalog::default().mode_commands() {
         let name = mode.name.render(NameDisplay::DropCore);
         assert!(palette.entries.iter().any(|entry| entry.name == name));
     }
@@ -1201,7 +1205,7 @@ fn dump_builtin_help_and_palette() {
     };
     let keymap = Keymap::document_defaults();
     let mut out = String::new();
-    for &mode in crate::mode::MODES {
+    for mode in crate::mode::builtin_modes() {
         let qualified = mode.name.render(NameDisplay::Qualified);
         let help = crate::tui::help::help_source(&keymap, mode).text;
         writeln!(out, "=== help {qualified}\n{help}").unwrap();

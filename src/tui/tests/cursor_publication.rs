@@ -384,7 +384,7 @@ fn automatic_action_preview_publishes_cursor_replay_before_details_are_ready() {
         100,
     );
     projection.actions.provider = Some(Arc::new(Gated(ready.clone())));
-    let document = crate::mode::inspection_document(projection).unwrap();
+    let document = crate::document::OutlineDocument::from_projection(&crate::mode::INSPECTION_MODE, projection).unwrap();
     let path = Path::new("*automatic-replay*");
     let mut app = App::from_document(&document, path, 100, 30);
     let last = motion::PointMotion::window_rows(&app).height - 1;

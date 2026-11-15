@@ -356,7 +356,7 @@ impl App {
         catalog: &Arc<crate::mode::Catalog>,
     ) -> Self {
         let document = OutlineDocument::from_projection(
-            crate::mode::placeholder_mode(),
+            catalog.fallback(),
             crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
         )
         .expect("empty projection has no source mappings");

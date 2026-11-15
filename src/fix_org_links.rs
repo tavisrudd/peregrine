@@ -517,17 +517,18 @@ fn escaped(text: &str) -> String {
 fn plan(
     cwd: PathBuf,
     paths: Vec<PathBuf>,
+    org_globs: Vec<String>,
     validate: SearchValidator,
     permit: &WorkerPermit,
 ) -> Result<Plan, String> {
     let root = PathBuf::from(
         utf8(git_bytes(&cwd, &["rev-parse", "--show-toplevel"], permit)?)?.trim_end_matches('\n'),
     );
-    let tracked = utf8(git_bytes(
-        &root,
-        &["ls-files", "-z", "--", crate::mode::ORG_FILE_GLOB],
-        permit,
-    )?)?;
+    let arguments: Vec<&str> = ["ls-files", "-z", "--"]
+        .into_iter()
+        .chain(org_globs.iter().map(String::as_str))
+        .collect();
+    let tracked = utf8(git_bytes(&root, &arguments, permit)?)?;
     let mut selections = Vec::new();
     for path in paths {
         let path = cwd
@@ -762,8 +763,11 @@ fn apply_edits(
     publish_edits(edits, staged)
 }
 
+/// Repairs the tracked files `org_globs` match: the catalog's Org source
+/// globs.
 pub(crate) fn run(
     paths: Vec<PathBuf>,
+    org_globs: Vec<String>,
     dry_run: bool,
     validate: SearchValidator,
 ) -> Result<i32, String> {
@@ -771,7 +775,7 @@ pub(crate) fn run(
     let plan = WorkerJob::spawn_with_deadline(
         "Org link repair",
         Duration::from_secs(300),
-        move |permit| plan(cwd, paths, validate, permit),
+        move |permit| plan(cwd, paths, org_globs, validate, permit),
     )
     .wait_result()?;
     if !dry_run {

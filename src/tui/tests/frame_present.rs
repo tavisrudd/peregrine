@@ -845,7 +845,7 @@ fn visible_inspection_keeps_uncovered_rows_and_updates_linked_selection() {
         );
         let ready = Arc::new(AtomicBool::new(false));
         projection.actions.provider = Some(Arc::new(Related(ready.clone())));
-        let document = crate::mode::inspection_document(projection).unwrap();
+        let document = crate::document::OutlineDocument::from_projection(&crate::mode::INSPECTION_MODE, projection).unwrap();
         let first = document.actions().spans[0].start;
         let second = document.actions().spans[1].start;
         let path = Path::new("*retained-actions*");
@@ -2376,7 +2376,7 @@ fn no_entry_post_present_skips_origin_checks_and_allocations() {
 }
 
 fn zoxide_fixture_menu(fixture: &Fixture, session: &SessionRuntime) -> Box<super::super::zoxide::Menu> {
-    let mut menu = super::super::zoxide::Menu::new(fixture.root.clone(), session.navigation.key(),
+    let mut menu = super::super::zoxide::Menu::new(crate::mode::Catalog::default().launcher(), fixture.root.clone(), session.navigation.key(),
         session.navigation.selected_window_ref(), None, session.frame.display.surface, String::new());
     menu.capture_origin(&session.navigation);
     let deadline = Instant::now() + std::time::Duration::from_secs(10);
@@ -2748,7 +2748,7 @@ fn asynchronous_preview_surfaces_publish_hosts_before_the_gated_target() {
                 session.navigation.app.poll_link_preview(false, std::time::Duration::ZERO);
                 gate
             } else if surface == "zoxide" {
-                let mut menu = zoxide::Menu::new(fixture.root.clone(), session.navigation.key(),
+                let mut menu = zoxide::Menu::new(crate::mode::Catalog::default().launcher(), fixture.root.clone(), session.navigation.key(),
                     session.navigation.selected_window_ref(), None, session.frame.display.surface, String::new());
                 menu.capture_origin(&session.navigation);
                 let gate = menu.entries_mut().preview_for_test().gate_requests_for_test();

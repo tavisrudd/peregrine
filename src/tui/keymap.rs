@@ -145,9 +145,6 @@ impl From<KeyEvent> for KeyChord {
     }
 }
 
-/// The command that opens the directory listing (`x d`), as `*help*` lists it.
-pub(crate) const OPEN_DIRECTORY: Command = Command::SetMajorMode(crate::mode::DIRECTORY_LISTING);
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Command {
     KillBuffer,
@@ -793,7 +790,8 @@ impl Keymap {
         map.bind_kbd("M-RET", Command::EditInEditor).unwrap();
         map.bind_kbd("C-RET", Command::OpenLinkOtherWindow).unwrap();
         // The global keys each mode package declares for entering its modes.
-        for (package, bindings) in crate::mode::global_bindings() {
+        let catalog = map.registry.modes.clone();
+        for (package, bindings) in catalog.global_bindings() {
             let global = map
                 .registry
                 .resolve_keys(package, bindings)
@@ -1169,10 +1167,7 @@ impl Keymap {
         // The descriptors name their commands; the registry resolves them,
         // and a built-in mode naming an unknown command fails here, in every
         // test that builds the default keymap.
-        for mode in crate::mode::MODES
-            .iter()
-            .filter(|mode| !mode.keys.is_empty())
-        {
+        for mode in catalog.modes().filter(|mode| !mode.keys.is_empty()) {
             let resolved = map
                 .registry
                 .resolve_keys(&mode.name.render(NameDisplay::Qualified), mode.keys)
@@ -2264,7 +2259,11 @@ impl Command {
         let mut all: Vec<Self> = Vec::new();
         for command in registry::builtin_commands()
             .chain(Self::KEYED.iter().copied())
-            .chain(crate::mode::commands().map(Self::SetMajorMode))
+            .chain(
+                crate::mode::Catalog::default()
+                    .mode_commands()
+                    .map(Self::SetMajorMode),
+            )
         {
             if !all.contains(&command) {
                 all.push(command);

@@ -227,7 +227,10 @@ pub(super) struct Menu {
     validation_error: Option<String>,
 }
 impl Menu {
+    /// A menu whose entry window is in `mode`, the launcher mode of the
+    /// session's catalog.
     pub(super) fn new(
+        mode: &'static crate::mode::MajorMode,
         cwd: PathBuf,
         origin: BufferKey,
         window: WindowRef,
@@ -236,14 +239,9 @@ impl Menu {
         query: String,
     ) -> Self {
         let snapshot = OwnedSnapshot::new(Arc::new(Snapshot::empty(cwd)));
-        let mut entries = EntryWindow::from_snapshot(
-            &SOURCE,
-            crate::mode::launcher_mode(),
-            snapshot,
-            EntryPolicy::default(),
-            None,
-        )
-        .with_initial_query(query);
+        let mut entries =
+            EntryWindow::from_snapshot(&SOURCE, mode, snapshot, EntryPolicy::default(), None)
+                .with_initial_query(query);
         entries.set_refresh_failure_policy(entry_view::RefreshFailurePolicy::RetainInstalled);
         entries.mark_initial_snapshot_as_seed();
         entries.show_root_preview();

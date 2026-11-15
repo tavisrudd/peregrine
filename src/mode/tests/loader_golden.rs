@@ -133,7 +133,7 @@ fn rules() -> Vec<(Pattern<'static>, &'static MajorMode)> {
 
 /// Every built-in mode.
 fn modes() -> Vec<&'static MajorMode> {
-    MODES.to_vec()
+    builtin_modes().to_vec()
 }
 
 /// Every MIME type the loader knows.
@@ -323,8 +323,14 @@ fn table() -> String {
         ));
     }
     // The roles the loader's callers ask for.
-    rows.push(format!("role launcher -> {}", name(launcher_mode())));
-    rows.push(format!("role placeholder -> {}", name(placeholder_mode())));
+    rows.push(format!(
+        "role launcher -> {}",
+        name(Catalog::BUILTIN.launcher())
+    ));
+    rows.push(format!(
+        "role placeholder -> {}",
+        name(Catalog::BUILTIN.fallback())
+    ));
     rows.sort();
     rows.dedup();
     let mut out = rows.join("\n");

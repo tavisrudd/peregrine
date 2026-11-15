@@ -1,7 +1,7 @@
 //! Mode packages: one owner per pattern, remaps, tiers and lookup cost.
 
 use super::*;
-use package::{ModePackage, Rules, Tier, overlaps};
+use package::{ModePackage, Roles, Rules, Tier, overlaps};
 
 static C_PACKAGE: ModePackage = ModePackage {
     name: "test/c",
@@ -53,9 +53,35 @@ static RUBY_LATE: ModePackage = ModePackage {
     ..ModePackage::EMPTY
 };
 
+/// Claims every role a catalog's callers ask for, and no pattern.
+static ROLES: ModePackage = ModePackage {
+    name: "test/roles",
+    modes: &[&FUNDAMENTAL_MODE, &DIRECTORY_MODE, &INSPECTION_MODE],
+    roles: Roles {
+        fallback: Some(&FUNDAMENTAL_MODE),
+        launcher: Some(&DIRECTORY_MODE),
+        directory: Some(&DIRECTORY_MODE),
+        inspection: Some(&INSPECTION_MODE),
+    },
+    ..ModePackage::EMPTY
+};
+
+/// Claims the launcher role over [`ROLES`]'s, as a later package wins.
+static LATER_LAUNCHER: ModePackage = ModePackage {
+    name: "test/later-launcher",
+    modes: &[&TEXT_MODE],
+    roles: Roles {
+        launcher: Some(&TEXT_MODE),
+        ..Roles::NONE
+    },
+    ..ModePackage::EMPTY
+};
+
 static CROSS_TIER: &[&ModePackage] = &[&PERL_SUFFIX, &RUBY_LATE];
 static PLANTED: &[&ModePackage] = &[&C_PACKAGE, &CPP_CLAIMING_C];
-static REMAPPED: &[&ModePackage] = &[&C_PACKAGE, &CPP_REMAPPING_C];
+static REMAPPED: &[&ModePackage] = &[&ROLES, &C_PACKAGE, &CPP_REMAPPING_C];
+static RELAUNCHED: &[&ModePackage] = &[&ROLES, &LATER_LAUNCHER];
+static UNCLAIMED: &[&ModePackage] = &[&C_PACKAGE];
 
 #[test]
 fn a_pattern_two_native_packages_claim_is_rejected_and_a_remap_is_not() {
@@ -123,8 +149,8 @@ fn native_packages_claim_each_pattern_once_in_its_tier() {
         }
     }
     // Each mode belongs to one package.
-    for (index, mode) in MODES.iter().enumerate() {
-        assert!(!MODES[index + 1..].contains(mode), "{mode:?}");
+    for (index, mode) in builtin_modes().iter().enumerate() {
+        assert!(!builtin_modes()[index + 1..].contains(mode), "{mode:?}");
     }
 }
 
@@ -138,14 +164,28 @@ fn tiers_admit_only_their_kind_of_rule() {
 }
 
 #[test]
-fn the_package_roles_supply_fallback_launcher_and_directory_icon() {
-    assert_eq!(Catalog::BUILTIN.fallback(), &FUNDAMENTAL_MODE);
-    assert_eq!(placeholder_mode(), &FUNDAMENTAL_MODE);
-    assert_eq!(launcher_mode(), &DIRECTORY_MODE);
-    // A catalog with no package claiming the fallback still answers.
+fn the_package_roles_supply_fallback_launcher_directory_and_inspection() {
+    let builtin = Catalog::BUILTIN;
+    assert_eq!(builtin.fallback(), &FUNDAMENTAL_MODE);
+    assert_eq!(builtin.launcher(), &DIRECTORY_MODE);
+    assert_eq!(builtin.inspection(), &INSPECTION_MODE);
     assert_eq!(
-        Catalog::new(REMAPPED).mode_for(Path::new("unknown.document")),
+        builtin.listing_icon(Path::new("dir"), true).glyph,
+        DIRECTORY_MODE.icon().glyph
+    );
+    // The roles come from whichever packages claim them: a later package's
+    // claim wins, and a path no rule matches gets the claimed fallback.
+    let relaunched = Catalog::new(RELAUNCHED);
+    assert_eq!(relaunched.launcher(), &TEXT_MODE);
+    assert_eq!(
+        relaunched.mode_for(Path::new("unknown.document")),
         &FUNDAMENTAL_MODE
+    );
+    // A package list that leaves a role unclaimed is refused.
+    let refused = std::panic::catch_unwind(|| Catalog::new(UNCLAIMED).fallback()).unwrap_err();
+    assert_eq!(
+        refused.downcast_ref::<&str>(),
+        Some(&"no mode package claims the fallback role")
     );
 }
 

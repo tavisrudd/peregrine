@@ -113,7 +113,11 @@ fn action_host(width: usize, provider: Arc<dyn ActionProvider>) -> App {
         100,
     );
     projection.actions.provider = Some(provider);
-    let document = crate::mode::inspection_document(projection).unwrap();
+    let document = crate::document::OutlineDocument::from_projection(
+        &crate::mode::INSPECTION_MODE,
+        projection,
+    )
+    .unwrap();
     App::from_test_document(
         &document,
         std::path::Path::new("*automatic-host*"),
@@ -263,7 +267,11 @@ fn ready_inspection_highlights_cached_unicode_action_ranges_and_close_clears_the
             100,
         );
         projection.actions.provider = Some(provider.clone());
-        let document = crate::mode::inspection_document(projection).unwrap();
+        let document = crate::document::OutlineDocument::from_projection(
+            &crate::mode::INSPECTION_MODE,
+            projection,
+        )
+        .unwrap();
         let mut host =
             App::from_test_document(&document, std::path::Path::new("*charts*"), width, 30);
         host.show_prepared_action(Action {

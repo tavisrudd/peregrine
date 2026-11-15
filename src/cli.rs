@@ -293,7 +293,7 @@ impl PickCli {
             }
         };
         Ok(tui::entry_view::EntryLaunch {
-            mode: crate::mode::launcher_mode(),
+            mode: mode::Catalog::default().launcher(),
             invocation_directory: invocation_directory.to_owned(),
             root,
             pick_startup: None,
@@ -692,6 +692,10 @@ pub(crate) fn run(build: crate::BuildIdentity) {
 fn run_arguments(arguments: Vec<std::ffi::OsString>, build: crate::BuildIdentity) {
     tui::capture_startup_environment();
     install_worker_panic_hook();
+    // The application's catalog of its ordered mode packages. The CLI
+    // startup catalog: the session's own catalog does not exist yet, so
+    // runtimes prepared here keep this one (recorded limit, C1207).
+    let catalog = std::sync::Arc::new(mode::Catalog::default());
     if arguments
         .get(1)
         .is_some_and(|argument| argument == "tmux-pick")
@@ -719,15 +723,17 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>, build: crate::BuildIdentity
         let args =
             FixOrgLinksCli::try_parse_from(arguments[..1].iter().chain(arguments[2..].iter()))
                 .unwrap_or_else(|error| exit_parse_error(error));
-        let status = crate::fix_org_links::run(args.paths, args.dry_run, |source, path, search| {
-            crate::target_selection::org_file_search_target(source, path, search)
-                .map(|_| ())
-                .map_err(|error| error.to_string())
-        })
-        .unwrap_or_else(|error| {
-            diagnostic!("pere: {error}");
-            2
-        });
+        let globs = catalog.org_source_globs();
+        let status =
+            crate::fix_org_links::run(args.paths, globs, args.dry_run, |source, path, search| {
+                crate::target_selection::org_file_search_target(source, path, search)
+                    .map(|_| ())
+                    .map_err(|error| error.to_string())
+            })
+            .unwrap_or_else(|error| {
+                diagnostic!("pere: {error}");
+                2
+            });
         process::exit(status);
     }
     if let Some(pick) =
@@ -833,7 +839,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>, build: crate::BuildIdentity
         });
         if let Err(error) = tui::run_directory_launcher(
             tui::entry_view::EntryLaunch {
-                mode: crate::mode::launcher_mode(),
+                mode: catalog.launcher(),
                 invocation_directory: directory,
                 root: tui::entry_view::EntryRootStart::Project,
                 pick_startup: None,
@@ -875,7 +881,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>, build: crate::BuildIdentity
                 });
             if let Err(error) = tui::run_directory_launcher(
                 tui::entry_view::EntryLaunch {
-                    mode: crate::mode::launcher_mode(),
+                    mode: catalog.launcher(),
                     invocation_directory,
                     root: tui::entry_view::EntryRootStart::Explicit(directory),
                     pick_startup: None,
@@ -930,10 +936,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>, build: crate::BuildIdentity
             diagnostic!("pere: {problem}");
         }
     }
-    // The CLI startup catalog: the session's own catalog does not exist yet,
-    // so runtimes prepared here keep this one (recorded limit, C1207).
-    // The application passes its ordered mode packages here.
-    let initial_catalog = std::sync::Arc::new(mode::Catalog::new(mode::PACKAGES));
+    let initial_catalog = catalog;
     let resolved = if input_file == Path::new("-") {
         read_stdin_buffer(
             &initial_catalog,

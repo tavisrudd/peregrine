@@ -60,7 +60,9 @@ fn release_and_modifier_events_are_dropped_before_dispatch() {
     }
     assert_eq!(
         last,
-        Some(KeyResolution::Command(crate::tui::keymap::OPEN_DIRECTORY))
+        Some(KeyResolution::Command(
+            crate::tui::keymap::Command::SetMajorMode(&crate::mode::DIRECTORY_MODE)
+        ))
     );
 }
 
