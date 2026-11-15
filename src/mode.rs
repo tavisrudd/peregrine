@@ -2712,16 +2712,18 @@ struct Claimed {
 }
 
 impl Default for Catalog {
-    /// The application's packages ([`PACKAGES`]) and no extension modes.
+    /// The application's packages ([`PACKAGES`]) and no extension modes:
+    /// [`Catalog::BUILTIN`], evaluated when the crate is built.
     fn default() -> Self {
-        Self::new(PACKAGES)
+        Self::BUILTIN
     }
 }
 
 impl Catalog {
-    /// The built-in modes and rules alone. Production code always selects
-    /// through a session's catalog; only tests name this one.
-    #[cfg(test)]
+    /// The application's catalog: its packages and no extension modes. A
+    /// constant, so a package list that leaves a role unclaimed fails the
+    /// build rather than the first launch (see also the assertion beside
+    /// [`PACKAGES`]). Sessions copy it and add their extension modes.
     pub(crate) const BUILTIN: Self = Self::new(PACKAGES);
 
     /// A catalog of `packages`, in load order, with no extension modes.

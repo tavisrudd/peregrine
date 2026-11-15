@@ -201,17 +201,45 @@ impl Role {
         }
     }
 
+    const ALL: [Self; 4] = [
+        Self::Fallback,
+        Self::Launcher,
+        Self::Directory,
+        Self::Inspection,
+    ];
+
     /// The mode the last of `packages` claiming the role supplies, as a
-    /// later package wins within a rule tier. A package list that leaves
-    /// the role unclaimed is refused: at compile time for a constant
-    /// catalog, when the catalog is built otherwise.
-    pub(crate) const fn claimant(self, packages: &[&ModePackage]) -> &'static MajorMode {
+    /// later package wins within a rule tier.
+    const fn claimed_in(self, packages: &[&ModePackage]) -> Option<&'static MajorMode> {
         let mut index = packages.len();
         while index > 0 {
             index -= 1;
             if let Some(mode) = self.of(&packages[index].roles) {
-                return mode;
+                return Some(mode);
             }
+        }
+        None
+    }
+
+    /// The first role no package of `packages` claims, if any; a constant
+    /// assertion over the application's list makes it a build failure.
+    pub(crate) const fn unclaimed(packages: &[&ModePackage]) -> Option<Self> {
+        let mut index = 0;
+        while index < Self::ALL.len() {
+            if Self::ALL[index].claimed_in(packages).is_none() {
+                return Some(Self::ALL[index]);
+            }
+            index += 1;
+        }
+        None
+    }
+
+    /// [`Self::claimed_in`] for a package list that must claim the role:
+    /// one that does not is refused, at compile time for a constant
+    /// catalog, when the catalog is built otherwise.
+    pub(crate) const fn claimant(self, packages: &[&ModePackage]) -> &'static MajorMode {
+        if let Some(mode) = self.claimed_in(packages) {
+            return mode;
         }
         match self {
             Self::Fallback => panic!("no mode package claims the fallback role"),

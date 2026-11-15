@@ -7,7 +7,9 @@
 //! paths build the application's catalog where they stand. The packages
 //! themselves move with their mode families.
 
-use super::package::{FallbackSignature, Interpreter, Magic, ModePackage, Roles, Rules, Signature};
+use super::package::{
+    FallbackSignature, Interpreter, Magic, ModePackage, Role, Roles, Rules, Signature,
+};
 use super::*;
 
 /// An interpreter named exactly, with no version.
@@ -31,6 +33,13 @@ const fn image(prefix: &'static [u8]) -> FallbackSignature {
 /// first. Listings that follow package order (the MIME types and short
 /// names an unknown `--type` lists) start with the Org package.
 pub(crate) static PACKAGES: &[&ModePackage] = &[&ORG, &BASE, &LANG, &DIRECTORY, &VIEWER];
+
+// Every role the catalog's callers ask for is claimed, checked when the crate
+// is built: a list that drops a claim fails the build, not the first launch.
+const _: () = assert!(
+    Role::unclaimed(PACKAGES).is_none(),
+    "a role no application package claims"
+);
 
 /// The base package: the fundamental, text, programming, special,
 /// configuration and YAML modes, the icon-only modes, the languages a bundled

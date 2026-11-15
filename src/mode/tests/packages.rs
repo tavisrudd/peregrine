@@ -1,7 +1,7 @@
 //! Mode packages: one owner per pattern, remaps, tiers and lookup cost.
 
 use super::*;
-use package::{ModePackage, Roles, Rules, Tier, overlaps};
+use package::{ModePackage, Role, Roles, Rules, Tier, overlaps};
 
 static C_PACKAGE: ModePackage = ModePackage {
     name: "test/c",
@@ -77,11 +77,32 @@ static LATER_LAUNCHER: ModePackage = ModePackage {
     ..ModePackage::EMPTY
 };
 
+/// Claims every role but the inspection buffer's.
+static NO_INSPECTION: ModePackage = ModePackage {
+    name: "test/no-inspection",
+    modes: &[&FUNDAMENTAL_MODE, &DIRECTORY_MODE],
+    roles: Roles {
+        fallback: Some(&FUNDAMENTAL_MODE),
+        launcher: Some(&DIRECTORY_MODE),
+        directory: Some(&DIRECTORY_MODE),
+        inspection: None,
+    },
+    ..ModePackage::EMPTY
+};
+
 static CROSS_TIER: &[&ModePackage] = &[&PERL_SUFFIX, &RUBY_LATE];
 static PLANTED: &[&ModePackage] = &[&C_PACKAGE, &CPP_CLAIMING_C];
 static REMAPPED: &[&ModePackage] = &[&ROLES, &C_PACKAGE, &CPP_REMAPPING_C];
 static RELAUNCHED: &[&ModePackage] = &[&ROLES, &LATER_LAUNCHER];
 static UNCLAIMED: &[&ModePackage] = &[&C_PACKAGE];
+static UNCLAIMED_INSPECTION: &[&ModePackage] = &[&C_PACKAGE, &NO_INSPECTION];
+
+// The validator the build-time assertion beside `PACKAGES` runs, evaluated
+// at compile time over planted lists: the same constant expression over the
+// application's list fails the build when a claim is dropped.
+const PLANTED_UNCLAIMED: Option<Role> = Role::unclaimed(UNCLAIMED);
+const PLANTED_UNCLAIMED_INSPECTION: Option<Role> = Role::unclaimed(UNCLAIMED_INSPECTION);
+const APPLICATION_UNCLAIMED: Option<Role> = Role::unclaimed(PACKAGES);
 
 #[test]
 fn a_pattern_two_native_packages_claim_is_rejected_and_a_remap_is_not() {
@@ -187,6 +208,17 @@ fn the_package_roles_supply_fallback_launcher_directory_and_inspection() {
         refused.downcast_ref::<&str>(),
         Some(&"no mode package claims the fallback role")
     );
+}
+
+#[test]
+fn the_build_time_role_validator_finds_a_planted_unclaimed_role() {
+    assert!(matches!(PLANTED_UNCLAIMED, Some(Role::Fallback)));
+    assert!(matches!(
+        PLANTED_UNCLAIMED_INSPECTION,
+        Some(Role::Inspection)
+    ));
+    assert!(APPLICATION_UNCLAIMED.is_none());
+    assert!(Role::unclaimed(REMAPPED).is_none());
 }
 
 #[test]
