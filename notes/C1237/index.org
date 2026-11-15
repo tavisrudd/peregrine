@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1237
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C1153 and C1231 answers, Tavis, 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-15 Sun 11:58]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+- Card state STARTED → WAITING [2026-11-15 Sun 12:06]
+  Note: Design report done; six questions for Tavis
   Agent: opus-5.5-medium
   Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 :END:
@@ -68,3 +72,12 @@ slices become cards. Must precede the =pere-core= crate card.
 :END:
 
 Mode registration design: write the design report and stop at Tavis's approval.
+
+[[file:report--mode-registration.org][The mode registration report]]
+recommends mode packages: each mode family is a crate exporting one static
+package (major modes, tiered file type rules, interpreters, signatures, MIME
+types, faces, minor modes, global bindings), listed in load order by the thin
+application crate, with the loader's algorithm and the descriptor types in
+=pere-core= naming no mode. Out-of-tree modes keep the WebAssembly extension
+host; link-time registration is not recommended. It orders the slices, the
+first ones inside the current crate, and lists the questions awaiting Tavis.

@@ -1,0 +1,596 @@
+#+title: Mode registration: modes outside the core
+#+date: 2026-11-15
+
+* Summary and recommendation
+:PROPERTIES:
+:ID: org:01a1e09a-469e-7306-8efd-2460cfede94e
+:ADDED: [2026-11-15 Sun 12:06]
+:END:
+
+Read on =0718caa68=. The rule to meet is the window plan's
+[[file-rev:0718caa68:docs/window-and-position-plan-2026-09-28.org::decision-modes-outside-core][decision-modes-outside-core]]:
+as in Emacs, a new major or minor mode can be added without changing the
+core and without a full rebuild, and only the mode loader decides which mode
+a buffer gets.
+
+Today every built-in major mode, every file type rule, every interpreter,
+MIME type and content signature is a static in
+[[file-rev:0718caa68:src/mode.rs][src/mode.rs]] or its
+[[file-rev:0718caa68:src/mode/detection.rs][detection module]]. Minor modes
+are a closed enum in the viewer's keymap. The session catalog that
+[[file:../C1200/index.org][the registry card]] and
+[[file:../C1207/index.org][the catalog card]] built already accepts registered
+derived modes and rules at run time, but only for extensions; built-ins
+bypass it through the static tables.
+
+Recommendation:
+
+1. Native modes live in mode crates ("packages"), each exporting one static
+   =ModePackage=: its major modes, file type rules, interpreters, content
+   signatures, MIME types, faces, minor modes and global bindings, all as
+   static data. The loader's algorithm and the descriptor types move to
+   =pere-core= with no mode named in them.
+2. The thin application crate of [[file:../C1232/index.org][the thin binary card]]
+   holds the one explicit, ordered package list and passes it to the viewer
+   at startup. Order is load order, as in an Emacs init file: a later
+   package's rule wins over an earlier one's within the same rule tier.
+3. Out-of-tree modes keep using the WebAssembly extension host
+   ([[file:../C1115/index.org][the extension registry card]]); they enter
+   the same catalog through the same registration transaction.
+4. Link-time registration (=inventory=, =linkme=) is not recommended: it
+   still needs the application crate to name each crate, loses the
+   deterministic order the rule precedence needs, and adds a platform risk
+   for the WASIX build.
+
+The result: adding or editing a language mode rebuilds that mode crate and
+relinks the binary; =pere-core= and the viewer do not recompile.
+
+* How modes work today
+:PROPERTIES:
+:ID: org:01a1e09a-469e-7306-8efd-245fa981731c
+:ADDED: [2026-11-15 Sun 12:06]
+:END:
+** Major modes and the loader
+:PROPERTIES:
+:ID: org:01a1e09a-469e-7306-8efd-245ef88f986c
+:ADDED: [2026-11-15 Sun 12:06]
+:END:
+
+Each major mode is a =static MajorMode= descriptor
+([[file-rev:0718caa68:src/mode.rs][MajorMode]], src/mode.rs:48): a
+qualified name, a label, an optional doc (which makes it an =M-x= command),
+a parent, its keys as =(&str, Command)= pairs, its registered commands, an
+icon, and optional capability slots, each a =&'static dyn= reference to a
+small trait. Asking for a capability walks the parent chain, as decided in
+[[file-rev:0718caa68:docs/window-and-position-plan-2026-09-28.org::decision-mode-mechanism][decision-mode-mechanism]].
+Three macros generate the data-only modes: =raw_icon_modes!= (icon only,
+src/mode.rs:1621) and =syntax_modes!= (a bundled bat syntax,
+src/mode.rs:1652).
+
+Registration of the built-ins is a set of static tables in src/mode.rs:
+
+| Table                | Line | What it holds                                            |
+|----------------------+------+----------------------------------------------------------|
+| =MODES=              | 2448 | every major mode, as the keymap binds their maps         |
+| =RULES=              | 2599 | ordered file type rules, like =auto-mode-alist=          |
+| =LATE_RULES=         | 3023 | rules tried after a backup or version suffix is stripped |
+| =MIME_TYPES=         | 3477 | MIME type to mode                                        |
+| =COMMAND_BINDINGS=   | 2441 | the global =x f=, =C-x C-f=, =x d= directory bindings    |
+| =interpreter=        |  128 | detection.rs: shebang interpreter to mode                |
+| =magic=              |  197 | detection.rs: the YAML start marker                      |
+| =fallback_signature= |  212 | detection.rs: XML, HTML, image and archive signatures    |
+
+The session's =Catalog= (src/mode.rs:3241) is the one selection authority:
+=Catalog::mode_for= tries =RULES=, then the version-stripped retry, then
+=LATE_RULES=, falls back to =fundamental-mode=, and finally lets a
+registered rule (newest first) override anything that is not a special or
+generated buffer. Content detection (=mode_for_bytes=, detection.rs:12)
+runs in Emacs order: mode cookie, Local Variables block, shebang, magic,
+fallback signature, then the file name's mode. =Catalog::install= already
+takes a registered descriptor with its rules; =Catalog::modes= chains the
+static =MODES= with the registered ones.
+
+** Minor modes and commands
+:PROPERTIES:
+:ID: org:01a1e09a-469e-7306-8efd-245dd6adc17f
+:ADDED: [2026-11-15 Sun 12:06]
+:END:
+
+Minor modes are the closed enum =Mode= in
+[[file-rev:0718caa68:src/tui/keymap.rs][src/tui/keymap.rs]] (line 418): the
+pickers, isearch, the tree, the minibuffer, and two mode-specific ones,
+=Survey= and =Card=. Their names come from a match (line 449), their maps
+are bound in =Keymap::document_defaults= (line 742; the survey keys at line
+1141), and whether a window has one active comes from fixed flags in
+=CommandContext= (line 2547). =Mode::Custom(u32)= is an unused placeholder.
+[[file:../C1201/index.org][The minor-mode registry card]] replaces this
+with registered records and a per-window active set.
+
+Commands are the closed enum =Command= (keymap.rs:149) whose bodies run in
+the viewer's shared executor. Since the registry card, a
+=Command::Registered= variant points at a session-owned record with a doc,
+an interactive spec and a =CommandBody= (=Native= route or =GuestExport=),
+in [[file-rev:0718caa68:src/tui/keymap/registry.rs][the registry]]. Mode
+keys still name =Command= variants; [[file:../C1236/index.org][the mode keys card]]
+is changing them to qualified command names now.
+
+** Where the core names a mode or file type
+:PROPERTIES:
+:ID: org:01a1e09a-469e-7306-8efd-245ce99576ad
+:ADDED: [2026-11-15 Sun 12:06]
+:END:
+
+Outside the mode crate-to-be (src/mode.rs and src/mode/), these places name
+a specific mode, a mode's data, or the static tables. Each is a coupling a
+slice must remove. Tests are left out; they are covered under the slices.
+
+| Place                                             | What it names                                                       |
+|---------------------------------------------------+---------------------------------------------------------------------|
+| src/tui/keymap.rs:789, 1156, 2245                 | =COMMAND_BINDINGS=, =MODES= (binds every mode's keys), =commands()= |
+| src/tui/keymap/registry.rs:85, 635                | =commands()= and =MODES= for the built-in command set               |
+| src/tui/command_palette.rs:50                     | =commands()= for =M-x= mode switching                               |
+| src/ext/manifest.rs:203                           | =MODES=, to resolve a derived mode's parent by name                 |
+| src/ts_highlight/generator.rs:58, 64, 70          | =RUST_COLOUR=, =PYTHON_COLOUR=, =GO_COLOUR=                         |
+| src/ts_highlight/{rust,python,go}.rs              | per-language generated highlight matchers                           |
+| src/xref/dumb_jump/rules.rs:117 onward            | per-language definition rules                                       |
+| src/source_outline/elisp.rs, data.rs              | Elisp, JSON and TOML outline code                                   |
+| src/tui/faces.rs:529 to 591, 1594 to 1675         | per-mode icon and listing faces                                     |
+| src/tui/keymap.rs:418, 1141                       | the =Survey= and =Card= minor modes and their keys                  |
+| src/tui/help.rs:192                               | =OPEN_DIRECTORY= in the help layout                                 |
+| src/cli.rs:297, 820, 861 and nine viewer callers  | =launcher_mode()= (directory mode as the initial buffer)            |
+| src/tui/bootstrap.rs:329, 369, 446, 631           | =placeholder_mode()= (=fundamental-mode=)                           |
+| src/tui/document_view.rs:359                      | =placeholder_mode()=                                                |
+| src/tui.rs:3319, 3320, 5809; help.rs:690          | the =*help*= and statistics virtual paths                           |
+| src/tui/commands.rs:460, 742; message_log.rs:21   | the statistics and =*log*= virtual paths                            |
+| src/tui/bootstrap.rs:359, 444; file_picker.rs:686 | =LAUNCHER_NAME= (=*files*.org=)                                     |
+| src/document.rs:1898                              | =git_show_virtual_path=                                             |
+| src/tui/prepared_action.rs:97                     | =inspection_document= (=inspection-mode=)                           |
+| src/fix_org_links.rs:528                          | =ORG_FILE_GLOB= instead of the catalog's Org source globs           |
+
+In the other direction, src/mode.rs reaches up into the viewer and the
+implementation layers: =Command= and =faces= from the viewer (src/mode.rs:28),
+=HelpBuffer= and =LogBuffer= as special-buffer capabilities (2255, 2271),
+=EntrySource= from the entry view, and every capability implementation
+(=OrgDocument=, =query::Preparation=, =DirectorySource=, the xref backends,
+=CommitOutline=, =LogLevelFaces=). These edges are frozen in the import
+guard's allow list
+([[file-rev:0718caa68:src/import_guard.rs][src/import_guard.rs]], lines
+35 to 43).
+
+Two small gaps in the loader itself: =mode_for_type= and =short_names=
+(src/mode.rs:3543, 3563) read only the static =RULES= and =MIME_TYPES=, so
+a registered mode cannot be named by =--type=; and detection's =named=
+hard-codes the =sh= alias for Bash (detection.rs:40).
+
+** The guards
+:PROPERTIES:
+:ID: org:01a1e09a-469e-7306-8efd-245b10a8c4cc
+:ADDED: [2026-11-15 Sun 12:06]
+:END:
+
+[[file-rev:0718caa68:src/mode/tests.rs][only_the_loader_names_file_types_or_modes]]
+(src/mode/tests.rs:731) scans every embedded production source outside
+src/mode.rs and detection.rs and fails on a =*_MODE= identifier, a
+comparison of mode names or labels, an extension read, or an extension
+literal in a comparison or glob, with a few exact exceptions. The import
+guard keeps lower layers from importing the viewer. Both read the sources
+the build script embeds, which already include =crates/*/src=, so new crates
+are scanned without further work.
+
+* The target
+:PROPERTIES:
+:ID: org:01a1e09a-469e-7306-8efd-245a6bb2d57a
+:ADDED: [2026-11-15 Sun 12:06]
+:END:
+** What a mode crate contains
+:PROPERTIES:
+:ID: org:01a1e09a-469e-7306-8efd-24591c9f506a
+:ADDED: [2026-11-15 Sun 12:06]
+:END:
+
+A mode crate depends on =pere-core= and on the implementation crates whose
+capabilities it uses (=pere-org= for documents, =pere-syntax= for
+tree-sitter and xref, a grammar crate), never on the viewer. It exports one
+static package:
+
+#+begin_src rust
+pub static PACKAGE: ModePackage = ModePackage {
+    name: "core/lang",           // for diagnostics and the help layout
+    modes: &[&RUST_MODE, &PYTHON_MODE /* ... */],
+    rules: RuleTiers { names: &[...], extensions: &[...], /* ... */ },
+    interpreters: &[("python3", &PYTHON_MODE) /* ... */],
+    signatures: &[],             // magic and fallback content signatures
+    mime_types: &[("text/x-rust", &RUST_MODE) /* ... */],
+    aliases: &[],                // "sh" for bash-mode
+    faces: &[&MODELINE_ICON_RUST /* ... */],
+    minor_modes: &[],
+    global_bindings: &[],        // ("x d", "core/directory-mode")
+};
+#+end_src
+
+- Major modes: the existing =static MajorMode= descriptors, unchanged in
+  shape, with keys and registered commands as qualified command names
+  (the mode keys card) and capability slots filled by the crate's own
+  stateless trait implementations.
+- File type rules grouped by tier (see the precedence section), plus the
+  interpreter, signature, MIME and alias tables that detection.rs holds
+  today. The detection algorithm stays generic in =pere-core=.
+- Faces the crate's icons use, declared as data like Emacs's =defface=.
+- Minor modes: static records (name, doc, keys as command names, the
+  commands they register), once the minor-mode registry card lands.
+- Command bodies only for commands the mode truly owns. Most mode keys bind
+  generic commands (=core/org-cycle= runs the generic fold primitive over
+  the mode's =Elements= answers), which stay with the viewer. A mode's own
+  command body implements the same command contract as an extension
+  command: it receives a command context and returns typed effects through
+  the one dispatcher, per
+  [[file-rev:0718caa68:docs/window-and-position-plan-2026-09-28.org::decision-command-dispatch-authority][decision-command-dispatch-authority]]
+  and the "one contract, two linkages" extension decision.
+
+** What pere-core must expose
+:PROPERTIES:
+:ID: org:01a1e09a-469e-7306-8efd-24580c799944
+:ADDED: [2026-11-15 Sun 12:06]
+:END:
+
+- The capability traits and the =MajorMode= and =Icon= types, with every
+  trait that today lives with an implementation (=QueryBlocks=,
+  =QueryEntries=, =XrefBackend=, =EntrySource=, =Preparation=, =Special=,
+  =Generator=) and the grammar descriptor types (=Grammar=,
+  =LocalsGrammar=, =TagsGrammar=, =DefinitionRules=, =LanguageServer=), as
+  [[file:../C1153/index.org][the crate split card]]'s report already lists.
+- =ModePackage=, the rule =Pattern= and tier types, and the =Catalog= with
+  the loader and detection algorithms, holding the package list and the
+  extension-registered modes. It names no mode: the fallback mode, the
+  launcher mode and the directory icon become package roles ("this package
+  supplies =fundamental-mode= as the fallback", "the initial buffer is
+  =directory-mode="), like Emacs's =initial-buffer-choice=.
+- Command names (=command_name=, already data) and the keymap binding type
+  =(&str, Name)=, so mode crates never see the =Command= enum.
+- Face definitions: a =FaceDef= static (name, default spec) whose numeric
+  identity is assigned once when the catalog is built, so draw code keeps
+  reading a flat resolved table by index, as
+  [[file-rev:0718caa68:docs/window-and-position-plan-2026-09-28.org::decision-themes][decision-themes]]
+  requires. Theme files already name faces by string.
+- The command contract: the context a native mode command reads and the
+  effect vocabulary it returns, shared with guest commands.
+
+** How the two rules still hold
+:PROPERTIES:
+:ID: org:01a1e09a-469e-7306-8efd-2457f822f8cb
+:ADDED: [2026-11-15 Sun 12:06]
+:END:
+
+"Only the mode loader picks a buffer's mode": packages only declare data;
+=Catalog::mode_for=, =mode_for_content= and =mode_for_resource= in
+=pere-core= remain the only code that turns a path or content into a mode.
+No package code runs during selection, so a package cannot pick a mode
+outside the loader. The special buffers keep their virtual-path rules,
+declared next to their generators by the package that owns them.
+
+"No match on mode in generic code": generic code still asks capabilities.
+The source guard changes from "only src/mode.rs names a mode" to "a mode
+descriptor is named only inside a mode package (its own, or one that
+derives from it) and in the application crate's package list"; a package
+is a crate or module that declares itself one, which the guard reads. The
+file-type part of the guard is unchanged: no extension literals or
+extension reads outside a package's rule tables and the loader. The guard
+also fails if =pere-core= or the viewer names a package.
+
+* Registration mechanisms
+:PROPERTIES:
+:ID: org:01a1e09a-469e-7306-8efd-2456c72a291e
+:ADDED: [2026-11-15 Sun 12:06]
+:END:
+** Explicit list in the thin application crate
+:PROPERTIES:
+:ID: org:01a1e09a-469e-7306-8efd-24557e0548f1
+:ADDED: [2026-11-15 Sun 12:06]
+:END:
+
+The thin =pere= binary (the thin binary card) gets a small library with
+=pub static PACKAGES: &[&ModePackage]= in load order, gated per package by
+Cargo features where wanted; =main= passes it to the viewer with the build
+identity. Full-product tests (the =*help*= and =M-x= dumps, the loader
+golden table) link the same list from that library.
+
+- Rebuild cost: a new or edited mode crate compiles itself and relinks the
+  binary. =pere-core= and the viewer are untouched. Adding a mode edits one
+  line in the application crate, which is not the core: it is the
+  equivalent of a package list in an Emacs init file.
+- Precedence: the list order is explicit and reviewable, so "a later
+  package wins within a tier" is deterministic.
+- Derived modes: a derived mode's crate depends on its parent's crate and
+  names the parent statically (=parent: Some(&pere_org::ORG_MODE)=), which
+  the compiler checks and which costs nothing at run time, like Emacs's
+  =(require 'org)= before =define-derived-mode=. Keymaps and capabilities
+  follow the parent chain as today.
+- Startup: zero work. The list, the packages and their tier slices are
+  static data in the binary; selection iterates them in place. This meets
+  performance.org's startup rule (no work before the first frame beyond
+  what the first viewport needs) and needs nothing from the compiled
+  startup image.
+- Targets: plain Rust statics, identical on native, WASIX and any other
+  target; a package that the browser cannot support is left out by a
+  feature.
+
+** Link-time registration
+:PROPERTIES:
+:ID: org:01a1e09a-469d-7736-bd03-9ecc6e5e9fd7
+:ADDED: [2026-11-15 Sun 12:06]
+:END:
+
+Each mode crate submits its package with =inventory::submit!= or a
+=linkme= distributed slice, and the application iterates whatever the
+linker collected.
+
+- Rebuild cost: the same as the explicit list. It does not remove the
+  application edit either: a crate the binary never references is not
+  linked, so the application must still add the dependency and a
+  =use pere_lang as _;= line.
+- Precedence: link order is unspecified, so tier ties need explicit
+  numeric priorities on every rule, which is the central-list problem
+  moved into numbers.
+- Derived modes: as with the explicit list.
+- Startup: =linkme= costs nothing at run time; =inventory= builds its list
+  in constructors that run before =main=, a small amount of life-before-main
+  work outside the startup measurement.
+- Targets: =inventory= documents WebAssembly support that depends on the
+  module's constructors running through =__wasm_call_ctors=; =linkme=
+  depends on linker section symbols. Neither has been tried under the WASIX
+  toolchain, and the browser demo is frozen until WASIX catches up with the
+  workspace Rust version, so the risk could not be checked now.
+- Tests: every test binary sees every linked package, so a test cannot
+  choose a package set without a second mechanism.
+
+Not recommended: it buys nothing the explicit list lacks and costs order,
+testability and a platform risk.
+
+** WebAssembly extension host
+:PROPERTIES:
+:ID: org:01a1e09a-469d-7736-bd03-9ecb3b631271
+:ADDED: [2026-11-15 Sun 12:06]
+:END:
+
+Out-of-tree modes, loaded with no rebuild at all, are already planned:
+an extension's manifest declares derived modes, file rules and commands;
+=prepare_manifest= (src/tui/keymap/registry/extension.rs) turns them into
+one registry transaction that =Registry::register_mode= and
+=Catalog::install= publish.
+
+- Rebuild cost: none; the extension is compiled once into the artifact
+  cache.
+- Precedence: registered rules are tried newest first and override the
+  native result except for special and generated buffers (today's
+  =Catalog::mode_for=). That matches the extension decision that an
+  extension may replace a built-in mode for a file type.
+- Derived modes: a parent named by its qualified name and resolved against
+  the catalog at registration; capabilities a guest does not implement are
+  inherited from the native parent.
+- Startup: registration metadata comes from the one compiled startup image
+  ([[file-rev:0718caa68:docs/window-and-position-plan-2026-09-28.org::decision-startup][decision-startup]]);
+  instantiation is lazy, on first use of a capability.
+- Limits: only the capabilities the extension contract exposes (outline
+  and command effects today), the Wasmtime call cost on hot capabilities,
+  and no browser support for now. It is the right path for user modes, not
+  for the built-ins.
+
+** Dynamic Rust plugins
+:PROPERTIES:
+:ID: org:01a1e09a-469d-7736-bd03-9ecaa8b5bb85
+:ADDED: [2026-11-15 Sun 12:06]
+:END:
+
+Loading native mode crates as shared libraries at run time would avoid even
+the relink, but Rust has no stable ABI, every plugin would need the exact
+toolchain and crate versions, loading is unsafe, and WASIX has no dynamic
+loading. Rejected; the extension host covers the no-rebuild case.
+
+** Precedence, as auto-mode-alist
+:PROPERTIES:
+:ID: org:01a1e09a-469d-7736-bd03-9ec984b7c908
+:ADDED: [2026-11-15 Sun 12:06]
+:END:
+
+Today's =RULES= order is mostly by kind already: virtual paths and commits,
+exact names, name globs, system path globs, then extensions, with a few
+case-sensitive name globs (=*.pm=, =*.s=, =*.r=) among the extensions. The
+package design makes the kind order explicit as tiers that the loader walks
+in a fixed order:
+
+#+begin_example
+  user configuration rules (later card)
+  extension-registered rules, newest first     (not for special buffers)
+  1. virtual paths and the commit path
+  2. exact names
+  3. name globs
+  4. path globs
+  5. extensions and case-sensitive suffix globs
+  6. retry with a backup or version suffix stripped
+  7. late globs (conf.*, *.1 to *.9)
+  fallback: the package that claims the fallback role (fundamental-mode)
+#+end_example
+
+Within a tier, packages are tried from the last in the list to the first,
+so a later package shadows an earlier one, as =add-to-list= on
+=auto-mode-alist= does. A test fails when two native packages claim the
+same exact name, extension or interpreter unless the later one declares
+the override, so accidental shadowing cannot slip in. Content detection
+keeps its order (cookie, Local Variables, shebang, magic, fallback
+signature, name), with each table assembled from the packages in the same
+order. Each package stores its rules already split by tier, so a lookup
+still touches each rule at most once and allocates nothing.
+
+The first slice proves the tiering by comparing the new loader against
+today's tables over every rule's sample names before deleting the old
+tables.
+
+* Recommended crate boundary
+:PROPERTIES:
+:ID: org:01a1e09a-469d-7736-bd03-9ec89b84a56e
+:ADDED: [2026-11-15 Sun 12:06]
+:END:
+** pere-core
+:PROPERTIES:
+:ID: org:01a1e09a-469d-7736-bd03-9ec71daac7d2
+:ADDED: [2026-11-15 Sun 12:06]
+:END:
+
+=pere-core= is C1153's crate with the mode interfaces, minus anything that
+names a mode: the capability traits, =MajorMode=, =ModePackage=, rule
+tiers, the =Catalog= with the loader and detection algorithms, command
+names and the binding type, the face definition type and the core faces,
+the document, projection, position and fold types C1153 lists, and the
+command contract types. It names no grammar, no mode and no package.
+
+** Where the existing modes go
+:PROPERTIES:
+:ID: org:01a1e09a-469d-7736-bd03-9ec6d83eaea4
+:ADDED: [2026-11-15 Sun 12:06]
+:END:
+
+Modes go with the implementation they need, one package per family, so an
+edit rebuilds only that family:
+
+- Base package, in a new small =pere-modes= crate: fundamental, text,
+  prog, special, conf and yaml modes, the icon-only modes, the languages
+  highlighted by a bat syntax, diff and git-show.
+- Org package, in =pere-org=: outline, org and markdown modes; later the
+  survey minor mode, once its commands use the command contract.
+- Languages package, in a new =pere-lang= crate: the tree-sitter languages
+  with their grammars, tags and locals queries, definition rules, generated
+  highlight matchers, and the Elisp, JSON and TOML outlines.
+- Directory package, in =pere-directory=: directory mode and the files
+  launcher mode.
+- Viewer package, in the viewer library: the log, help, interaction
+  statistics and inspection buffers, and the UI minor modes (pickers,
+  isearch, the tree, the minibuffer).
+
+- =pere-lang= holds every tree-sitter language as a module with a
+  =lang-*= feature for the rarely used grammars, as C1153 suggested. A
+  language added later can be its own crate when it is large or optional;
+  the mechanism is the same.
+- The viewer is itself a package registrar for the buffers its own session
+  data generates. The help command still opens =*help*.org= through the
+  loader; the help module declares =help-mode= and its path rule beside its
+  generator, so there is no central list there either.
+- The viewer's tests that need a language today (=RUST_MODE= in the cursor
+  and source-view tests) take =pere-lang= as a development dependency. This
+  is not a cycle, since =pere-lang= does not depend on the viewer; a
+  language edit then rebuilds the viewer's test harness but not its
+  library.
+
+#+begin_example
+ pere-text  pere-render  pere-input
+        └──────┬───────┘
+          pere-runtime
+               │
+           pere-core        traits, MajorMode, ModePackage, Catalog + loader,
+               │            names, faces, command contract
+   ┌───────────┼──────────────┬────────────────┐
+ pere-org    pere-syntax    pere-directory    pere-ext
+ (org pkg)     │            (directory pkg)
+   │       ┌───┴──────┐
+   │    pere-modes  pere-lang
+   │    (base pkg)  (languages pkg)
+   └──────┬────┴────────┴──────┘
+     peregrine (lib)   viewer; its own buffers' package; no mode crate
+          │            except as a test dependency
+     pere (bin + lib)  PACKAGES list, build identity, main
+#+end_example
+
+The viewer library depends on =pere-org= for rendering, as today, so an Org
+mode edit still rebuilds the viewer; language, base and directory mode
+edits do not.
+
+* Slices in order
+:PROPERTIES:
+:ID: org:01a1e09a-469d-7736-bd03-9ec527fd052c
+:ADDED: [2026-11-15 Sun 12:06]
+:END:
+
+Each could become a card. All follow the mode keys card and the thin binary
+card.
+
+1. Loader tables to packages, in place. Introduce =ModePackage= and rule
+   tiers inside the main crate; turn =MODES=, =RULES=, =LATE_RULES=,
+   =MIME_TYPES=, the interpreter and signature tables, the =sh= alias and
+   =COMMAND_BINDINGS= into packages the catalog takes as a list; the
+   fallback, launcher and directory icon become package roles; =--type=
+   reads registered modes too. Gate: a golden test shows the tiered loader
+   picks the same mode as today's tables for every rule's sample names and
+   every interpreter and signature; *help* and =M-x= dumps unchanged; the
+   fast benchmark guard on file opening and directory listing.
+2. Every mode-list reader through the catalog. The keymap, registry, =M-x=,
+   manifest parent lookup, highlight generator and help layout read the
+   catalog, not statics; =launcher_mode=, =placeholder_mode=,
+   =ORG_FILE_GLOB=, =inspection_document= and =git_show_virtual_path=
+   callers ask the catalog or the owning package. Gate: no reader of a
+   static mode list outside the packages; the loader guard rewritten to the
+   package rule and passing.
+3. Registered faces. =FaceDef= statics with identities assigned when the
+   catalog is built; mode icon and listing faces move into their packages.
+   Gate: theme output identical; no per-frame lookup added (allocation
+   regression at zero); a real-terminal check of icons at desktop and phone
+   width.
+4. =pere-core= with the mode interfaces, as C1153's =pere-core= slice, now
+   including =ModePackage= and the catalog. Gate: =pere-core= names no mode,
+   grammar or package (guard); workspace tests; browser build check when
+   WASIX allows it.
+5. =pere-lang=. Move the tree-sitter languages, their queries, definition
+   rules, generated highlight matchers and data outlines into the crate,
+   with the viewer's tests using it as a development dependency. Gate:
+   editing a language mode rebuilds =pere-lang= and the binary only
+   (checked with cargo's build plan); outputs unchanged; fast benchmark
+   guard.
+6. =pere-modes=, and the Org and directory packages in their crates (with
+   the C1153 =pere-org= and =pere-directory= slices). Gate as slice five.
+7. Mode-owned command bodies through the command contract. Move the effect
+   vocabulary the guest commands use into =pere-core= so a native package
+   can register a command body; the survey minor mode moves to the Org
+   package as its first user. Depends on the minor-mode registry card.
+   Gate: survey behaviour unchanged in a real terminal; key dispatch shows
+   no instruction regression and zero warm allocation.
+8. A sample out-of-tree native mode in a test crate (for example a tiny
+   =ini-mode= package) linked only into a test build, proving that a new
+   mode needs no core edit. Gate: the test crate compiles without changes to
+   =pere-core= or the viewer, and its mode is selected, listed in =M-x= and
+   bound.
+
+Slices one to three are inside the main crate and pay off without the
+crate split; four to six ride on the C1153 slices; seven waits for the
+minor-mode registry card.
+
+* Questions for Tavis
+:PROPERTIES:
+:ID: org:01a1e09a-469c-7198-a425-a6f18bbdaf85
+:ADDED: [2026-11-15 Sun 12:06]
+:END:
+
+1. Is an explicit, ordered package list in the thin application crate
+   acceptable as "not changing the core"? Recommendation: yes; it is the
+   init-file package list, the binary relinks anyway, and it keeps
+   precedence deterministic. Link-time registration would still need the
+   same line.
+2. Packages per family (base, Org, languages, directory, viewer buffers)
+   rather than one crate per mode or one modes crate? Recommendation: per
+   family, with any new large or optional language free to be its own
+   crate.
+3. May the special buffers that the viewer's session data generates
+   (=*log*=, =*help*=, statistics, inspection) and the UI minor modes stay
+   in the viewer, registered by the viewer as its own package?
+   Recommendation: yes; they need the viewer's data, and they still go
+   through the same registration and loader.
+4. Rule precedence as fixed tiers with "later package wins within a tier",
+   and a test that rejects undeclared overlaps between native packages?
+   Recommendation: yes, after the golden test proves today's selections
+   are unchanged.
+5. Should a native mode's own command body use the same effect contract as
+   extension commands, rather than a direct call into the viewer?
+   Recommendation: yes; it keeps capability parity with extensions and
+   keeps the viewer out of mode crates, at the cost of moving the effect
+   vocabulary into =pere-core= first.
+6. Slices one to three before the crate split, as cards now?
+   Recommendation: yes; they remove the central lists and the faces
+   coupling inside the current crate, which is most of the design's value
+   even before =pere-core= exists.
