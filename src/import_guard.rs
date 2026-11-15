@@ -11,6 +11,10 @@
 //! Exempt by name: `src/tui.rs` and everything under `src/tui/` (the TUI
 //! itself), `src/main.rs`, `src/lib.rs` and `src/cli.rs` (the application
 //! layer that starts the TUI), and test-only files (`is_test_only_source`).
+//!
+//! The workspace's lower crates (`crates/*/src`, such as `pere-runtime`) sit
+//! below the whole application: their production code never names it
+//! (`peregrine::`) and never names the TUI. Those edges have no allowance.
 
 use std::collections::BTreeSet;
 
@@ -186,6 +190,10 @@ fn compare(actual: &BTreeSet<(String, String)>, allowed: &[(&str, &str)]) -> Vec
     for (file, name) in actual {
         if name == "TerminalRelease::new" {
             problems.push(format!("{file} mints a terminal release outside its owner"));
+        } else if name == "peregrine::" {
+            problems.push(format!(
+                "{file} names the application from a lower workspace crate: move the item down instead"
+            ));
         } else if !allowed.contains(&(file.as_str(), name.as_str())) {
             problems.push(format!(
                 "{file} imports crate::tui::{name}: move the item to a neutral module instead of importing it from the TUI"
@@ -202,6 +210,17 @@ fn compare(actual: &BTreeSet<(String, String)>, allowed: &[(&str, &str)]) -> Vec
     problems
 }
 
+/// A lower workspace crate's file, which may not name the application.
+fn is_lower_crate(path: &str) -> bool {
+    path.starts_with("crates/") && !is_test_only_source(path)
+}
+
+/// Whether the production part of `text` names the application crate.
+fn names_application(text: &str) -> bool {
+    let application = regex::Regex::new(r"\bperegrine\s*::").unwrap();
+    application.is_match(&production_code(text))
+}
+
 fn actual_edges(sources: &[(&str, &str)]) -> BTreeSet<(String, String)> {
     let mut actual = BTreeSet::new();
     let constructor = regex::Regex::new(r"\bTerminalRelease\s*::\s*new\b").unwrap();
@@ -216,6 +235,9 @@ fn actual_edges(sources: &[(&str, &str)]) -> BTreeSet<(String, String)> {
             for name in tui_edges(text) {
                 actual.insert(((*path).to_owned(), name));
             }
+        }
+        if is_lower_crate(path) && names_application(text) {
+            actual.insert(((*path).to_owned(), "peregrine::".to_owned()));
         }
     }
     actual
@@ -254,11 +276,14 @@ mod tests {
         let sources = [
             ("src/tui/external.rs", "TerminalRelease::new()"),
             ("src/tui/external/tests.rs", "TerminalRelease::new()"),
-            ("src/worker.rs", "crate::worker::TerminalRelease\n :: new()"),
+            (
+                "crates/pere-runtime/src/worker.rs",
+                "crate::worker::TerminalRelease\n :: new()",
+            ),
         ];
         let problems = compare(&actual_edges(&sources), &[]);
         assert_eq!(problems.len(), 1);
-        assert!(problems[0].contains("src/worker.rs"));
+        assert!(problems[0].contains("crates/pere-runtime/src/worker.rs"));
     }
 
     #[test]
@@ -354,6 +379,38 @@ mod tests {
                 "src/tuiish.rs"
             ]
         );
+    }
+
+    #[cfg_attr(
+        pere_embed_test_corpus,
+        ignore = "source scans require the build checkout"
+    )]
+    #[test]
+    fn a_lower_crate_naming_the_application_or_the_tui_fails() {
+        assert!(
+            sources()
+                .iter()
+                .any(|(path, _)| *path == "crates/pere-runtime/src/worker.rs")
+        );
+        let worker = "crates/pere-runtime/src/worker.rs";
+        for planted in [
+            "use peregrine::tui::faces::FaceId;",
+            "fn f() { peregrine::mode::mode_for(x) }",
+            "use crate::tui::keymap::Command;",
+        ] {
+            let problems = compare(&actual_edges(&[(worker, planted)]), &[]);
+            assert_eq!(problems.len(), 1, "{planted}: {problems:?}");
+            assert!(problems[0].contains(worker), "{problems:?}");
+        }
+        // Comments, test modules and the runtime's own tests are not edges.
+        for clean in [
+            "// see peregrine::tui",
+            "fn f() {}\n#[cfg(test)]\nmod tests {\n    use peregrine::x;\n}\n",
+            "let name = \"peregrine\";",
+        ] {
+            assert!(actual_edges(&[(worker, clean)]).is_empty(), "{clean}");
+        }
+        assert!(actual_edges(&[("src/cli.rs", "use peregrine::x;")]).is_empty());
     }
 
     #[cfg_attr(
