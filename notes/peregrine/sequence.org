@@ -78,7 +78,6 @@ start from main. C1221 waits on C1215's compiler decision.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-- [[file:../C1224/index.org][C1224]] — Browser primitive probe lockfile lacks pere-input.
 
 
 
