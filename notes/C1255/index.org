@@ -1,0 +1,52 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1255
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Architecture review of 2026-11-15
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:ID: org:01a1e21d-3ad5-72a8-a320-3288d17da9fb
+:ADDED: [2026-11-15 Sun 19:08]
+:END:
+#+title: C1255 — One dependency graph for build and test without the test-support feature
+#+date: 2026-11-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e21d-3ad5-72a8-a320-3287c26af538
+:ADDED: [2026-11-15 Sun 19:08]
+:END:
+
+Global: the dev build graph. [[file:../C1238/index.org][C1238]] put test hooks in
+=pere-runtime= behind a =test-support= feature enabled as a dev-dependency.
+Cargo unifies the feature, so =cargo test --workspace= builds =pere-runtime=,
+the library and the =pere= binary with the hooks and =cargo build= without
+them: two dev compilations of the library when alternating build and test.
+The integration tests also run a binary with test hooks, and
+=peregrine::run= calls =wake::deliver_own_signals()=, a process-global switch
+whose only job is to undo a test hook.
+
+Target (Tavis, 2026-11-15): build and test share one dependency graph. Drop
+the feature; the hooks compile always but stay inert until the test harness
+arms them explicitly; =deliver_own_signals= goes away.
+
+Origin: the architecture review of 2026-11-15 (supervisor session), finding M2.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e21d-3ad5-72a8-a320-3286885b74f7
+:ADDED: [2026-11-15 Sun 19:08]
+:END:
+
+Allowed paths: =Cargo.toml=, =crates/pere-runtime/=, =src/lib.rs=, the test harnesses. Gate: =cargo build= then =cargo test --no-run= rebuild nothing the second time (cargo -v); no process-global switch left; workspace tests, clippy.
+
+* TODO One dependency graph for build and test without the test-support feature
+:PROPERTIES:
+:ID: org:01a1e21d-3ad5-72a8-a320-32850fb96e9c
+:ADDED: [2026-11-15 Sun 19:08]
+:END:
+
+Remove the feature; one commit.

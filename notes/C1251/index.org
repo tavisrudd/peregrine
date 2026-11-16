@@ -1,0 +1,55 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1251
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Architecture review of 2026-11-15
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:ID: org:01a1e21d-39c2-7373-9786-9b4b405bbcf2
+:ADDED: [2026-11-15 Sun 19:08]
+:DEPENDS_ON: C1249
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1249 [2026-11-15 Sun 19:09]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:END:
+#+title: C1251 — pere-modes crate and the Org and directory packages leave the library
+#+date: 2026-11-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e21d-39c2-7373-9786-9b4a7e529fa4
+:ADDED: [2026-11-15 Sun 19:08]
+:END:
+
+Global: the remaining mode families. After [[file:../C1249/index.org][pere-core]]
+the base modes (fundamental, text, prog, special, conf, yaml, bat-syntax
+languages, diff, git-show), the Org and Markdown package and the directory
+package still live in the library.
+
+Target (slice 6 of [[file:../C1237/report--mode-registration.org][the mode registration design]]): the base package in a new =pere-modes=
+crate, the Org package in =pere-org= with the renderer, the directory package
+in =pere-directory=; the viewer keeps only its generated buffers and UI minor
+modes (window plan =decision-ui-modes-as-packages=).
+
+Origin: the architecture review of 2026-11-15 (supervisor session), finding H1; C1237 slice 6; C1153 slices 6 and 8.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e21d-39c2-7373-9786-9b493a2a9be1
+:ADDED: [2026-11-15 Sun 19:08]
+:END:
+
+Allowed paths: the new crates, the moved modules, =src/application_packages.rs=, import guard, docs. Gate: golden loader and bindings tables unchanged; workspace tests, clippy, fast guard.
+
+* TODO pere-modes crate and the Org and directory packages leave the library
+:PROPERTIES:
+:ID: org:01a1e21d-39c2-7373-9786-9b48422c06a3
+:ADDED: [2026-11-15 Sun 19:08]
+:END:
+
+Move the packages one per commit; plan first.

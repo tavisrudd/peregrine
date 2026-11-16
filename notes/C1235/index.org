@@ -121,3 +121,6 @@ print corpus and 1.7% to 3% on source motion, above the about-1% bound in
 =decision-build-profiles=, so the release profile stays at one codegen unit.
 Waiting on Tavis: keep one unit (recommended), try four units once, or accept
 the loss for the faster release rebuild.
+
+Tavis (2026-11-15): measure first. [[file:../C1254/index.org][C1254]] times a release
+build after a no-source commit and a one-file edit; this choice follows it.

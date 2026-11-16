@@ -1,0 +1,60 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1248
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Architecture review of 2026-11-15
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:ID: org:01a1e21d-38e1-742a-baef-36006121351a
+:ADDED: [2026-11-15 Sun 19:08]
+:END:
+#+title: C1248 — Source guards skip production code after the first test module declaration
+#+date: 2026-11-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e21d-38e1-742a-baef-35ffe712ee7b
+:ADDED: [2026-11-15 Sun 19:08]
+:END:
+
+Global: the source-scanning guard tests (the package guard
+=only_packages_and_the_catalog_name_modes_or_file_types=, the binary-list
+guard =only_the_binary_lists_the_packages=, the import-direction guard).
+=production_part= in =src/test_fixtures.rs= truncates each file at the first
+=#[cfg(test)] mod tests=. Under the rule that tests live in their own file,
+that line is a one-line declaration near the top, and production code follows
+it: =src/tui/source_view.rs= declares it at line 41 of about 9,700, and
+=src/tui/buffer.rs=, =src/render/conversion.rs= and =src/tui/navigation.rs=
+also continue past it. Thousands of production lines are invisible to every
+guard, so a mode match or an upward import there passes.
+
+The binary-list guard also matches old spellings, not the rule: a package
+array literal or =Self::new(&[...])= inside =src/mode.rs= passes, and the
+package guard exempts all of =src/mode.rs=.
+
+Target: guards strip only the test item (the =mod tests;= line, or an inline
+=mod tests { ... }= by brace matching) and keep scanning; the binary-list
+guard flags any slice or array literal of =&ModePackage= outside the binary
+and =Catalog::new=; planted cases for code after =mod tests;= and the new
+list spellings. Fix any real violation the wider scan finds, or record it.
+
+Origin: the architecture review of 2026-11-15 (supervisor session), findings H2 and M4.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e21d-38e1-742a-baef-35feebdb67c7
+:ADDED: [2026-11-15 Sun 19:08]
+:END:
+
+Allowed paths: =src/test_fixtures.rs=, the guard tests, and minimal fixes for violations the wider scan reveals. Gate: planted cases fail; the guards pass on main after fixes; workspace tests and clippy.
+
+* TODO Source guards skip production code after the first test module declaration
+:PROPERTIES:
+:ID: org:01a1e21d-38e1-742a-baef-35fdbfa8eae0
+:ADDED: [2026-11-15 Sun 19:08]
+:END:
+
+Scan the whole production file; one commit per step.

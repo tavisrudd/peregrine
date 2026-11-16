@@ -1,0 +1,57 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1253
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Architecture review of 2026-11-15
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:ID: org:01a1e21d-3a3c-70ed-96d8-678ae4337a79
+:ADDED: [2026-11-15 Sun 19:08]
+:DEPENDS_ON: C1251 C1252
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1251 [2026-11-15 Sun 19:09]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+- DEPENDS_ON C1251 → C1251 C1252 [2026-11-15 Sun 19:09]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:END:
+#+title: C1253 — A sample mode crate proves a mode family needs no core edit
+#+date: 2026-11-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e21d-3a3c-70ed-96d8-6789a6ebabc5
+:ADDED: [2026-11-15 Sun 19:08]
+:END:
+
+Global: proof of the mode rule. Tavis's rule (window plan
+=decision-modes-outside-core=) needs a test, not a claim.
+
+Target (slice 8 of [[file:../C1237/report--mode-registration.org][the mode registration design]]): a small test-only crate defines a mode
+family (a major mode with a file rule, one command and one minor mode) and an
+application test builds a catalog with it appended, without any edit to
+=pere-core=, the viewer library or the existing packages. The test fails if
+adding it would need such an edit.
+
+Origin: the architecture review of 2026-11-15 (supervisor session), finding H1; C1237 slice 8.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e21d-3a3c-70ed-96d8-6788d4e4bbc7
+:ADDED: [2026-11-15 Sun 19:08]
+:END:
+
+Allowed paths: a new test crate, the binary's test setup, docs. Gate: the sample mode opens, its command runs and its minor mode activates in a test; no core or library file changes in the commit.
+
+* TODO A sample mode crate proves a mode family needs no core edit
+:PROPERTIES:
+:ID: org:01a1e21d-3a3c-70ed-96d8-6787becca9d1
+:ADDED: [2026-11-15 Sun 19:08]
+:END:
+
+Write the sample crate and its test.

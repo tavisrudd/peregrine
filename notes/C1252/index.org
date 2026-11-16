@@ -1,0 +1,53 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1252
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Architecture review of 2026-11-15
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:ID: org:01a1e21d-39fe-74b8-9903-f735456e3a46
+:ADDED: [2026-11-15 Sun 19:08]
+:END:
+#+title: C1252 — Native mode command bodies through the effect contract
+#+date: 2026-11-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e21d-39fe-74b8-9903-f734878f1198
+:ADDED: [2026-11-15 Sun 19:08]
+:END:
+
+Global: commands that belong to a mode. Mode-specific commands still
+need a variant in the viewer's =Command= enum and an entry in
+=MAJOR_MODE_COMMANDS= (=src/tui/keymap/registry.rs=), the interim seed C1236
+added; the =minor_modes!= table and the =CommandStack::new= flag list are the
+same class of central list. A new mode with a command therefore edits the
+viewer.
+
+Target (slice 7 of [[file:../C1237/report--mode-registration.org][the mode registration design]]): a native mode owns its command bodies
+through the same effect contract extension commands use, so it registers
+commands without a viewer edit; =MAJOR_MODE_COMMANDS= is removed. Survey mode
+goes first. Tavis (2026-11-15, window plan =decision-mode-precedence=): use the
+effect contract where its measured cost allows; measure it against a direct
+call on the command path before converting.
+
+Origin: the architecture review of 2026-11-15 (supervisor session), findings H1, M8; C1237 slice 7.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e21d-39fe-74b8-9903-f733d5d510c6
+:ADDED: [2026-11-15 Sun 19:08]
+:END:
+
+Allowed paths: the command registry, keymap, survey mode, the effect contract, docs. Gate: the effect-contract cost measured against a direct call; =MAJOR_MODE_COMMANDS= gone; *help* and M-x dumps unchanged; workspace tests, clippy, fast guard.
+
+* TODO Native mode command bodies through the effect contract
+:PROPERTIES:
+:ID: org:01a1e21d-39fe-74b8-9903-f732e86968f2
+:ADDED: [2026-11-15 Sun 19:08]
+:END:
+
+Measure, then convert survey mode; plan first.

@@ -1,0 +1,58 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1257
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Architecture review of 2026-11-15
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:ID: org:01a1e21d-3b85-75ac-b543-e7928c6050fa
+:ADDED: [2026-11-15 Sun 19:08]
+:DEPENDS_ON: C1249
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1249 [2026-11-15 Sun 19:09]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:END:
+#+title: C1257 — Self-qualifying package list and binary sources in crates/pere-bin
+#+date: 2026-11-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e21d-3b85-75ac-b543-e7913e6e4f4a
+:ADDED: [2026-11-15 Sun 19:08]
+:END:
+
+Global: the application entry. =src/main.rs= and
+=src/application_packages.rs= sit in the library's =src/= but belong to
+=crates/pere-bin=, and both =src/main.rs= and =src/test_fixtures.rs= import the
+five package names, so adding a package edits library code. The binary also
+checks roles twice (a const assertion and the const panics in
+=Catalog::new=).
+
+Target: the list names packages through one module path (for example
+=&[&packages::ORG, ...]=) so each includer has one import; the binary's
+sources move to =crates/pere-bin/src/= with the test fixture including the
+list by relative path; one role check (=static CATALOG = Catalog::new(...)=)
+instead of two; a route for =crates/pere-bin=.
+
+Origin: the architecture review of 2026-11-15 (supervisor session), findings M5, L1 and L2. Easier after C1249.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e21d-3b85-75ac-b543-e790c471a8a4
+:ADDED: [2026-11-15 Sun 19:08]
+:END:
+
+Allowed paths: =src/main.rs=, =src/application_packages.rs=, =crates/pere-bin/=, =src/test_fixtures.rs=, docs and routes. Gate: adding a package edits only the list file (shown by a planted package in a test); workspace tests, clippy.
+
+* TODO Self-qualifying package list and binary sources in crates/pere-bin
+:PROPERTIES:
+:ID: org:01a1e21d-3b85-75ac-b543-e78fddea4264
+:ADDED: [2026-11-15 Sun 19:08]
+:END:
+
+Move and simplify; one commit per step.

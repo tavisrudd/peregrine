@@ -1,0 +1,58 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1259
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Architecture review of 2026-11-15
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:ID: org:01a1e21d-3c3b-7542-b558-b2f4a1e46352
+:ADDED: [2026-11-15 Sun 19:08]
+:END:
+#+title: C1259 — Architecture review leftovers: docs, duplicated settings, small escape hatches
+#+date: 2026-11-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e21d-3c3b-7542-b558-b2f395a1cad8
+:ADDED: [2026-11-15 Sun 19:08]
+:END:
+
+Global: small items from the architecture review of 2026-11-15:
+- =docs/context/measurement.org= routes =tests/*= though the integration tests
+  moved to =crates/pere-bin/tests=; AGENTS.md "Code layout" omits =pere-input=,
+  =pere-ext=, =pere-runtime=, =pere-test-support=, =pere-bin= and the package
+  list file; =docs/context/drawing-and-input.org= should call
+  =MAJOR_MODE_COMMANDS= interim debt.
+- Docs are embedded in library unit tests at compile time
+  (=src/context_routes.rs=, =src/render/tests.rs=), so a doc edit recompiles
+  the unit tests; read them at run time like the other source scans.
+- =[profile.dev] debug= is set in both =Cargo.toml= and =.cargo/config.toml=;
+  =bat= is pinned in two manifests.
+- Non-test =impl Default for BuildIdentity= is an escape hatch; make it
+  test-only if no production caller needs it.
+- =TALLY_MODE= ships in the =VIEWER= package under =#[cfg(test)]=; move it to
+  a test-only package the fixture appends.
+- =src/mode/detection.rs= strips a hard-coded =core/= from mode cookies.
+- The lower-crate =peregrine::= source check in the import guard cannot fire
+  once the manifest check rejects the dependency; drop it.
+
+Origin: the architecture review of 2026-11-15 (supervisor session), findings L3 to L9.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e21d-3c3b-7542-b558-b2f22307dbeb
+:ADDED: [2026-11-15 Sun 19:08]
+:END:
+
+Allowed paths: the files named above. Gate: each item fixed or recorded with a reason; workspace tests and clippy.
+
+* TODO Architecture review leftovers: docs, duplicated settings, small escape hatches
+:PROPERTIES:
+:ID: org:01a1e21d-3c3b-7542-b558-b2f1854d31a4
+:ADDED: [2026-11-15 Sun 19:08]
+:END:
+
+Work the list; one commit per item.

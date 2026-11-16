@@ -1,0 +1,54 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1250
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Architecture review of 2026-11-15
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:ID: org:01a1e21d-3984-71a9-8274-33808c273b11
+:ADDED: [2026-11-15 Sun 19:08]
+:DEPENDS_ON: C1249
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1249 [2026-11-15 Sun 19:09]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:END:
+#+title: C1250 — pere-lang crate for the tree-sitter language modes
+#+date: 2026-11-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e21d-3984-71a9-8274-337fe9b13c1d
+:ADDED: [2026-11-15 Sun 19:08]
+:END:
+
+Global: the tree-sitter language modes. After [[file:../C1249/index.org][pere-core]]
+a mode family can live in its own crate. The tree-sitter languages (grammars,
+tags and locals queries, definition rules, generated highlight matchers, the
+Elisp, JSON and TOML outlines) are the largest family and change often.
+
+Target (slice 5 of [[file:../C1237/report--mode-registration.org][the mode registration design]]): a =pere-lang= crate holds them as one
+package, with =lang-*= features for rarely used grammars, so a language edit
+rebuilds only that crate and relinks the binary.
+
+Origin: the architecture review of 2026-11-15 (supervisor session), finding H1; C1237 slice 5.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e21d-3984-71a9-8274-337e3a3be93a
+:ADDED: [2026-11-15 Sun 19:08]
+:END:
+
+Allowed paths: =crates/pere-lang/=, the moved language modules, =src/application_packages.rs=, the import guard, docs. Gate: golden loader table unchanged; a language edit does not rebuild the viewer library (cargo -v); workspace tests, clippy, fast guard.
+
+* TODO pere-lang crate for the tree-sitter language modes
+:PROPERTIES:
+:ID: org:01a1e21d-3984-71a9-8274-337d60c0d0de
+:ADDED: [2026-11-15 Sun 19:08]
+:END:
+
+Move the languages package; plan first.

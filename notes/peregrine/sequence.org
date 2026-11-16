@@ -64,6 +64,23 @@ and C1231 reports; they cut every later card's build and test time, so they
 go first.
 
 
+The architecture review of 2026-11-15 (Tavis agreed to its recommendations):
+the guard bug first, then the measurement that decides C1235, then the
+modes-outside-core slices in order.
+
+- [[file:../C1248/index.org][C1248]] — Source guards skip production code after the first test module declaration.
+- [[file:../C1256/index.org][C1256]] — Stale dirty flag in release builds from a checkout.
+- [[file:../C1254/index.org][C1254]] — Time a release build after a commit with no source change (decides C1235).
+- [[file:../C1255/index.org][C1255]] — One dependency graph for build and test.
+- [[file:../C1249/index.org][C1249]] — pere-core crate with the mode interfaces and command names.
+- [[file:../C1257/index.org][C1257]] — Self-qualifying package list and binary sources in crates/pere-bin.
+- [[file:../C1250/index.org][C1250]] — pere-lang crate (after C1249).
+- [[file:../C1251/index.org][C1251]] — pere-modes, Org and directory packages leave the library (after C1249).
+- [[file:../C1252/index.org][C1252]] — Native mode command bodies through the effect contract.
+- [[file:../C1253/index.org][C1253]] — Sample mode crate proves no core edit (after C1251, C1252).
+- [[file:../C1258/index.org][C1258]] — Listing visibility owned by mode packages.
+- [[file:../C1259/index.org][C1259]] — Architecture review leftovers.
+
 The user promoted the extension host slices (2026-11-09), in this order after
 C1105.
 

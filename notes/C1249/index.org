@@ -1,0 +1,55 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1249
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Architecture review of 2026-11-15
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:ID: org:01a1e21d-3920-73f6-9002-1b4515079175
+:ADDED: [2026-11-15 Sun 19:08]
+:END:
+#+title: C1249 — pere-core crate with the mode interfaces and command names
+#+date: 2026-11-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e21d-3920-73f6-9002-1b44ac3aa032
+:ADDED: [2026-11-15 Sun 19:08]
+:END:
+
+Global: the crate graph and the mode system. Tavis's rule (window plan
+=decision-modes-outside-core=) is that a new mode family needs no core change
+and no full rebuild. Today every mode, package, command and face is still
+library code under =src/mode/=: =MajorMode= and =ModePackage= expose fields
+only inside the crate, so the binary can only order packages the library
+defines. Adding a family touches about fifteen places.
+
+Target (slice 4 of [[file:../C1237/report--mode-registration.org][the mode registration design]]): a =pere-core= crate holds the capability
+traits, =MajorMode=, =ModePackage=, the catalog with the loader and detection,
+qualified command names, face definitions and the command-effect contract,
+and names no mode, grammar or package. Tavis decided on 2026-11-15 that
+command names (=crates/pere-runtime/src/command_name.rs=) move into
+=pere-core= when it is cut, so mode crates do not depend on the runtime crate.
+After this the library cannot name packages, and the binary-list guard can
+shrink.
+
+Origin: the architecture review of 2026-11-15 (supervisor session), finding H1, M7; C1237 slice 4; C1153 slice 5.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e21d-3920-73f6-9002-1b43207081f3
+:ADDED: [2026-11-15 Sun 19:08]
+:END:
+
+Allowed paths: =Cargo.toml=, =crates/pere-core/=, the moved modules and their callers, the import guard, docs and module maps. Gate: =pere-core= names no mode, grammar or package (guard); workspace tests, clippy, fast guard by equivalence; measured viewer-edit rebuild time.
+
+* TODO pere-core crate with the mode interfaces and command names
+:PROPERTIES:
+:ID: org:01a1e21d-3920-73f6-9002-1b42ef28b775
+:ADDED: [2026-11-15 Sun 19:08]
+:END:
+
+Plan first, then cut the crate.
