@@ -58,6 +58,12 @@ const SNIPPET_FILE_LIMIT: u64 = 4 << 20;
 const HOVER_SOURCE_LIMIT: usize = 16 << 10;
 const HOVER_LABEL_LIMIT: usize = 180;
 
+/// `LanguageServer` is the capability key of the language server a mode's buffers ask
+/// ([`crate::mode::MajorMode::get`]).
+impl pere_core::capability::Capability for LanguageServer {
+    type Value = Self;
+}
+
 /// What a mode tells the backend about its language server.
 pub(crate) struct LanguageServer {
     /// The LSP `languageId` of the mode's buffers.

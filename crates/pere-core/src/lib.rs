@@ -7,6 +7,8 @@
 //! `pere_core_names_no_mode_grammar_or_package` test enforces this over the
 //! crate's sources and manifest.
 //!
+//! - [`capability`]: typed capability records, the keyed list of what a
+//!   mode can do that each capability's owner declares.
 //! - [`command_effect`]: the effects a command body returns for the viewer
 //!   to apply, shared by extension and native commands.
 //! - [`command_name`]: qualified name values, their display policy, and
@@ -18,6 +20,7 @@
 //! - [`rules`]: file type rule patterns, the vocabulary of packages' rules
 //!   and the loader.
 
+pub mod capability;
 pub mod command_effect;
 pub mod command_name;
 pub mod faces;

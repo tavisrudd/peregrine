@@ -42,6 +42,12 @@ const MATCHES_PER_CHECK: usize = 256;
 /// `(parent kind, field)` positions; the field `*` covers every child.
 pub(crate) type Positions = &'static [(&'static str, &'static str)];
 
+/// `LocalsGrammar` is the capability key of a mode's locals query
+/// ([`crate::mode::MajorMode::get`]).
+impl pere_core::capability::Capability for LocalsGrammar {
+    type Value = Self;
+}
+
 /// What a mode tells the locals resolver about its language. The grammar
 /// itself is the mode's outline grammar.
 pub(crate) struct LocalsGrammar {

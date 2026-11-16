@@ -321,7 +321,16 @@ window owners.
   =src/mode/tests/core_guard.rs= scans its sources and manifest. Its =mode=
   module holds =Element=, the =Grammar= descriptor and the capability traits
   whose answers are plain values (=OutlinePresentation=, =CommentLinks=,
-  =RowProjection=); its =faces= module holds the face table, package face
+  =RowProjection=); its =capability= module holds the typed capability records
+  (=Capability=, =Entry=, =capabilities!=): a mode lists what it can do as
+  entries keyed by a type its owner declares beside the trait (=dyn Document=
+  in =src/mode.rs=, =dyn EntrySource= in =src/tui/entry_view.rs=,
+  =XrefBackendsSlot= in =src/xref.rs=), and =MajorMode::get= scans each mode
+  of the lineage comparing keys and makes one type check on the hit. The
+  core-owned trait slots (=outline_presentation=, =row_projection=,
+  =comment_links=) and plain data read per row (=icon=, =symbol_chars=) stay
+  fields. A test rejects a key listed twice in one mode
+  (=no_mode_lists_a_capability_twice=). Its =faces= module holds the face table, package face
   declarations and the active theme (module map in
   =docs/context/drawing-and-input.org=); its =rules= module holds what a file type rule matches
   (=Pattern=), the glob matcher, the backup-suffix retry and the commit
@@ -679,8 +688,8 @@ window owners.
   without consuming the remaining window's ring. Frame
   interaction ownership is explicit. [[file:../../notes/C306/index.org][The ownership card]] records lifecycle, reload
   and runtime acceptance, including the separate Markdown observer limit.
-- =src/mode.rs=: =MajorMode=, the session-lifetime major mode descriptors (name, parent, capability
-  slots of small traits with default methods, looked up along the parent chain), and
+- =src/mode.rs=: =MajorMode=, the session-lifetime major mode descriptors (name, parent, plain
+  data, and capabilities of small traits with default methods, looked up along the parent chain), and
   =Catalog::mode_for=, the mode loader, the only code that turns a path or content into a mode.
   Modes, file type rules and detection tables come from mode packages
   (=src/mode/package.rs=: =ModePackage=, one per mode family; =src/mode/packages.rs=:

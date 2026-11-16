@@ -1422,7 +1422,8 @@ fn resource_labels_use_the_buffer_name_a_mode_gives_its_path() {
         }
     }
     fn named(mode: &mut crate::mode::MajorMode) {
-        mode.special = Some(&Named);
+        static NAMED: Named = Named;
+        mode.add_capability::<dyn crate::mode::Special>(&NAMED);
     }
     let (registered, _) = crate::tui::keymap::registry::registered_catalog(
         crate::tui::keymap::registry::DerivedMode {

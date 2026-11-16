@@ -77,6 +77,12 @@ impl<'a> std::ops::Deref for PreparedProjection<'a> {
     }
 }
 
+/// `dyn Preparation` is the capability key of how a mode prepares its buffers' text
+/// ([`crate::mode::MajorMode::get`]).
+impl pere_core::capability::Capability for dyn Preparation {
+    type Value = Self;
+}
+
 pub(crate) trait Preparation: Sync {
     fn create(&self, mode: &'static MajorMode, path: &Path, context: Context) -> Box<dyn Provider>;
 }

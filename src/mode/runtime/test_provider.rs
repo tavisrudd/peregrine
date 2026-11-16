@@ -128,7 +128,9 @@ impl Drop for TestProvider {
 pub(crate) static MODE: MajorMode = MajorMode {
     name: crate::command_name::Name::core("test-preparation-mode"),
     parent: Some(&super::super::ORG_MODE),
-    preparation: Some(&Factory),
+    capabilities: pere_core::capabilities![
+        dyn super::Preparation => &Factory,
+    ],
     ..MajorMode::BASE
 };
 pub(crate) static DERIVED: MajorMode = MajorMode {

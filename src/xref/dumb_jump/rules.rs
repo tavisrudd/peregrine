@@ -56,6 +56,12 @@ pub(crate) enum CharLiteral {
     Prefixed(char),
 }
 
+/// `DefinitionRules` is the capability key of a mode's `xref-dumb-jump` rules
+/// ([`crate::mode::MajorMode::get`]).
+impl pere_core::capability::Capability for DefinitionRules {
+    type Value = Self;
+}
+
 /// A language's reference contexts and line syntax.
 pub(crate) struct DefinitionRules {
     contexts: &'static [UseContext],

@@ -49,7 +49,7 @@ pub(crate) fn guest_mode_with_reservation(
     let guest = Box::leak(Box::new(guest));
     let mut mode = MajorMode::derived(parent, "Guest outline fixture", None);
     mode.name = parent.name;
-    mode.symbols = Some(guest);
+    mode.add_capability::<dyn crate::mode::Symbols>(guest);
     (Box::leak(Box::new(mode)), guest)
 }
 pub(crate) fn synthetic(bytes: usize) -> String {

@@ -33,20 +33,24 @@ use crate::command_name::{CommandRef, KeyBinding, Name, NameDisplay};
 use crate::commit_outline::CommitOutline;
 use crate::faces::{self, FaceId, FaceRef};
 use crate::org_scan::StartupVisibility;
+use crate::query::{QueryBlocks, QueryEntries};
 use crate::source_outline::{self, Symbol, TagsOutline, TreeOutline};
 use crate::ts_highlight::TreeSitterColour;
+use crate::tui::entry_view::EntrySource;
 use crate::xref::{
-    XrefBackend,
+    XrefBackend, XrefBackendsSlot,
     ctags::Ctags,
     dumb_jump::{DumbJump, rules as definition_rules, rules::DefinitionRules},
     locals::{Locals, LocalsGrammar},
     lsp::{LanguageServer, Lsp, RaMultiplex},
     tags::TagsGrammar,
 };
+use pere_core::capability::{Capability, Entry};
 use pere_core::mode::{CommentLinks, Element, Grammar, OutlinePresentation, RowProjection};
 use pere_core::rules::{
     PathMatch, Pattern, git_show_location, glob_literal, without_version_suffix,
 };
+use runtime::Preparation;
 use std::{
     borrow::Cow,
     fmt, io,
@@ -82,35 +86,23 @@ pub(crate) struct MajorMode {
     pub(crate) icon: Option<Icon>,
     /// Permit weak content signatures to override an ambiguous filename.
     pub(crate) weak_content_detection: bool,
-    pub(crate) document: Option<&'static dyn Document>,
-    pub(crate) actions: Option<&'static dyn PreparedActionFacts>,
-    pub(crate) elements: Option<&'static dyn Elements>,
     /// The tree-sitter grammar the mode's text parses with, apart from
     /// how its outline is made: the tags and locals definition lookups use
     /// it, and `xref-ctags` applies only without it.
     pub(crate) grammar: Option<&'static Grammar>,
-    pub(crate) symbols: Option<&'static dyn Symbols>,
     pub(crate) outline_presentation: Option<&'static dyn OutlinePresentation>,
     pub(crate) row_projection: Option<&'static dyn RowProjection>,
     pub(crate) comment_links: Option<&'static dyn CommentLinks>,
-    pub(crate) highlight: Option<&'static dyn Highlight>,
-    pub(crate) definition_rules: Option<&'static DefinitionRules>,
-    pub(crate) xref_backends: Option<&'static [&'static dyn XrefBackend]>,
-    pub(crate) locals: Option<&'static LocalsGrammar>,
-    pub(crate) tags: Option<&'static TagsGrammar>,
     /// Loader modes that share project-search files use one explicit family.
     pub(crate) xref_family: Option<&'static MajorMode>,
-    pub(crate) language_server: Option<&'static LanguageServer>,
     /// Characters besides letters, digits and `_` that a symbol of this
     /// mode's text may contain, as in Emacs's syntax table: `-` in Lisp.
     pub(crate) symbol_chars: Option<&'static str>,
-    pub(crate) keyword_faces: Option<&'static dyn KeywordFaces>,
-    pub(crate) special: Option<&'static dyn Special>,
-    pub(crate) preparation: Option<&'static dyn runtime::Preparation>,
-    pub(crate) query_blocks: Option<&'static dyn crate::query::QueryBlocks>,
-    pub(crate) query_entries: Option<&'static dyn crate::query::QueryEntries>,
-    pub(crate) survey: Option<&'static dyn Survey>,
-    pub(crate) entries: Option<&'static dyn crate::tui::entry_view::EntrySource>,
+    /// What the mode can do beyond its plain data, each capability keyed by
+    /// the slot its owner declares (`dyn Document` beside [`Document`],
+    /// `XrefBackendsSlot` beside [`XrefBackend`]); looked up along the
+    /// parent chain ([`Self::get`]).
+    pub(crate) capabilities: &'static [Entry],
 }
 
 /// A mode's icon in the modeline and the file pickers. Its faces are
@@ -149,6 +141,15 @@ impl MajorMode {
         }
     }
 
+    /// Adds capability `value` of key `K` to a descriptor built at run time;
+    /// the list is leaked, as session-lifetime descriptors are.
+    #[cfg(test)]
+    pub(crate) fn add_capability<K: Capability + ?Sized>(&mut self, value: &'static K::Value) {
+        let mut capabilities = self.capabilities.to_vec();
+        capabilities.push(Entry::leaked::<K>(value));
+        self.capabilities = Box::leak(capabilities.into_boxed_slice());
+    }
+
     /// A mode with no capabilities of its own, for struct update syntax.
     const BASE: Self = Self {
         name: Name::core(""),
@@ -160,33 +161,17 @@ impl MajorMode {
         commands: &[],
         icon: None,
         weak_content_detection: false,
-        document: None,
-        actions: None,
-        elements: None,
-        symbols: None,
         outline_presentation: None,
         row_projection: None,
         comment_links: None,
-        highlight: None,
-        definition_rules: None,
-        xref_backends: None,
-        locals: None,
         grammar: None,
-        tags: None,
         xref_family: None,
-        language_server: None,
         symbol_chars: None,
-        keyword_faces: None,
-        special: None,
-        preparation: None,
-        query_blocks: None,
-        query_entries: None,
-        survey: None,
-        entries: None,
+        capabilities: &[],
     };
 
     pub(crate) fn actions(&'static self) -> Option<&'static dyn PreparedActionFacts> {
-        self.lineage().find_map(|mode| mode.actions)
+        self.get::<dyn PreparedActionFacts>()
     }
 
     /// The inherited factory is stateless; each interpretation owns its instance.
@@ -201,7 +186,7 @@ impl MajorMode {
         let preparation = if self.special().is_some() {
             None
         } else {
-            self.lineage().find_map(|mode| mode.preparation)
+            self.get::<dyn Preparation>()
         };
         runtime::Runtime::new(self, path, preparation, catalog)
     }
@@ -209,19 +194,26 @@ impl MajorMode {
     pub(crate) fn entries(
         &'static self,
     ) -> Option<&'static dyn crate::tui::entry_view::EntrySource> {
-        self.lineage().find_map(|mode| mode.entries)
+        self.get::<dyn EntrySource>()
     }
 
     pub(crate) fn query_blocks(&'static self) -> Option<&'static dyn crate::query::QueryBlocks> {
-        self.lineage().find_map(|mode| mode.query_blocks)
+        self.get::<dyn QueryBlocks>()
     }
     pub(crate) fn query_entries(&'static self) -> Option<&'static dyn crate::query::QueryEntries> {
-        self.lineage().find_map(|mode| mode.query_entries)
+        self.get::<dyn QueryEntries>()
     }
 
     /// Source comment syntax whose links may be rendered and activated.
     pub(crate) fn comment_links(&'static self) -> Option<&'static dyn CommentLinks> {
         self.lineage().find_map(|mode| mode.comment_links)
+    }
+
+    /// The capability of key `K` of the nearest mode in the lineage that
+    /// lists one.
+    pub(crate) fn get<K: Capability + ?Sized>(&'static self) -> Option<&'static K::Value> {
+        self.lineage()
+            .find_map(|mode| pere_core::capability::find::<K>(mode.capabilities))
     }
 
     /// This mode, then its parent, up to `fundamental-mode`.
@@ -275,7 +267,7 @@ impl MajorMode {
     /// buffers show as a document. A mode without it shows its raw text in
     /// the source view.
     pub(crate) fn document(&'static self) -> Option<&'static dyn Document> {
-        self.lineage().find_map(|mode| mode.document)
+        self.get::<dyn Document>()
     }
 
     /// The text the outline renderer reads for `source`: the document
@@ -318,13 +310,13 @@ impl MajorMode {
     /// What element is at a line of the buffer's prepared text, for modes
     /// whose documents `org-cycle` works on.
     pub(crate) fn elements(&'static self) -> Option<&'static dyn Elements> {
-        self.lineage().find_map(|mode| mode.elements)
+        self.get::<dyn Elements>()
     }
 
     /// The survey questions of the buffer's text, for modes whose list
     /// items can carry checkboxes (`core/survey-mode`).
     pub(crate) fn survey(&'static self) -> Option<&'static dyn Survey> {
-        self.lineage().find_map(|mode| mode.survey)
+        self.get::<dyn Survey>()
     }
 
     /// The tree-sitter grammar of the buffer's text, for modes that have
@@ -335,7 +327,7 @@ impl MajorMode {
 
     /// The symbol outline of the buffer's text, for modes that have one.
     pub(crate) fn symbols(&'static self) -> Option<&'static dyn Symbols> {
-        self.lineage().find_map(|mode| mode.symbols)
+        self.get::<dyn Symbols>()
     }
 
     /// Whether the buffer's text as written is Org (see
@@ -356,9 +348,7 @@ impl MajorMode {
 
     /// How the source view highlights the buffer's text.
     pub(crate) fn highlight(&'static self) -> &'static dyn Highlight {
-        self.lineage()
-            .find_map(|mode| mode.highlight)
-            .unwrap_or(&DefaultHighlight)
+        self.get::<dyn Highlight>().unwrap_or(&DefaultHighlight)
     }
 
     /// How literal source lines project into window rows.
@@ -370,17 +360,17 @@ impl MajorMode {
 
     /// Faces for the TODO keywords the mode's text declares beyond Org's.
     pub(crate) fn keyword_faces(&'static self) -> Option<&'static dyn KeywordFaces> {
-        self.lineage().find_map(|mode| mode.keyword_faces)
+        self.get::<dyn KeywordFaces>()
     }
 
     /// The `xref-dumb-jump` rules for lines that define a name in files of
     /// this mode, and for the text around a use.
     pub(crate) fn definition_rules(&'static self) -> Option<&'static DefinitionRules> {
-        self.lineage().find_map(|mode| mode.definition_rules)
+        self.get::<DefinitionRules>()
     }
 
     pub(crate) fn tags(&'static self) -> Option<(&'static TagsGrammar, tree_sitter::Language)> {
-        let tags = self.lineage().find_map(|mode| mode.tags)?;
+        let tags = self.get::<TagsGrammar>()?;
         Some((tags, self.grammar()?.language()))
     }
 
@@ -393,15 +383,13 @@ impl MajorMode {
     /// The xref backends `M-.` asks, in order, as Emacs's
     /// `xref-backend-functions`; see [`crate::xref`].
     pub(crate) fn xref_backends(&'static self) -> &'static [&'static dyn XrefBackend] {
-        self.lineage()
-            .find_map(|mode| mode.xref_backends)
-            .unwrap_or(&[])
+        self.get::<XrefBackendsSlot>().unwrap_or(&[])
     }
 
     /// What the `xref-locals` backend needs to resolve names by scope in
     /// this mode's text: the mode's locals query and its grammar.
     pub(crate) fn locals(&'static self) -> Option<(&'static LocalsGrammar, tree_sitter::Language)> {
-        let grammar = self.lineage().find_map(|mode| mode.locals)?;
+        let grammar = self.get::<LocalsGrammar>()?;
         Some((grammar, self.grammar()?.language()))
     }
 
@@ -413,7 +401,7 @@ impl MajorMode {
     /// The language server the `xref-lsp` backend asks for this mode's
     /// buffers.
     pub(crate) fn language_server(&'static self) -> Option<&'static LanguageServer> {
-        self.lineage().find_map(|mode| mode.language_server)
+        self.get::<LanguageServer>()
     }
 
     /// Whether `ch` can be part of a symbol in this mode's text.
@@ -429,7 +417,7 @@ impl MajorMode {
     /// What makes the buffer special, for a buffer the session makes
     /// rather than a file.
     fn special(&'static self) -> Option<&'static dyn Special> {
-        self.lineage().find_map(|mode| mode.special)
+        self.get::<dyn Special>()
     }
 
     /// The buffer's name when it is not its file's path, such as `*log*`.
@@ -502,6 +490,12 @@ impl fmt::Debug for MajorMode {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(&self.name.render(NameDisplay::Qualified))
     }
+}
+
+/// `dyn Document` is the capability key of a mode whose buffers show as an outline document
+/// ([`crate::mode::MajorMode::get`]).
+impl pere_core::capability::Capability for dyn Document {
+    type Value = Self;
 }
 
 /// A mode whose buffers show as an outline document: the text is projected
@@ -667,6 +661,12 @@ const ORG_KEYS: [KeyBinding; OUTLINE_KEYS.len() + 2] = {
 /// `*log*` and `*help*` close like a menu, besides `q`.
 static CLOSE_KEYS: &[KeyBinding] = &[("ESC", core("kill-buffer")), ("C-g", core("kill-buffer"))];
 
+/// `dyn Elements` is the capability key of the elements of a mode's documents
+/// ([`crate::mode::MajorMode::get`]).
+impl pere_core::capability::Capability for dyn Elements {
+    type Value = Self;
+}
+
 /// A mode whose documents say what element a line belongs to, for commands
 /// that act on the element at point, as Org's `org-cycle` does.
 pub(crate) trait Elements: Sync {
@@ -701,6 +701,12 @@ struct OrgElements;
 
 impl Elements for OrgElements {}
 
+/// `dyn Survey` is the capability key of a mode's survey questions
+/// ([`crate::mode::MajorMode::get`]).
+impl pere_core::capability::Capability for dyn Survey {
+    type Value = Self;
+}
+
 /// A mode whose text holds survey questions: list items with a checkbox,
 /// grouped under headings with statistics cookies. The mode only says where
 /// they are; `core/survey-mode` answers them and writes the file. Markdown
@@ -728,6 +734,12 @@ impl Survey for OrgSurvey {
 
 struct DefaultOutlinePresentation;
 impl OutlinePresentation for DefaultOutlinePresentation {}
+
+/// `dyn Symbols` is the capability key of a mode's symbol outline
+/// ([`crate::mode::MajorMode::get`]).
+impl pere_core::capability::Capability for dyn Symbols {
+    type Value = Self;
+}
 
 /// A mode whose text has a symbol outline, as imenu's index.
 pub(crate) trait Symbols: Sync {
@@ -807,6 +819,12 @@ impl RowProjection for WrappedRows {
     fn configurable_wrap(&self) -> bool {
         true
     }
+}
+
+/// `dyn Highlight` is the capability key of how the source view highlights a mode's text
+/// ([`crate::mode::MajorMode::get`]).
+impl pere_core::capability::Capability for dyn Highlight {
+    type Value = Self;
 }
 
 /// How the source view's highlight worker treats a mode's text. bat picks
@@ -1092,6 +1110,12 @@ pub(crate) static LEAN_LOCALS: LocalsGrammar = LocalsGrammar::new(
     ],
 );
 
+/// `dyn PreparedActionFacts` is the capability key of a mode's prepared action facts
+/// ([`crate::mode::MajorMode::get`]).
+impl pere_core::capability::Capability for dyn PreparedActionFacts {
+    type Value = Self;
+}
+
 /// Optional facts for producer-defined actions. Activation is a shared named
 /// command; this capability never executes input or dispatches callbacks.
 pub(crate) trait PreparedActionFacts: Sync {
@@ -1134,11 +1158,23 @@ pub(crate) struct SourceFace {
     pub background: Option<FaceId>,
 }
 
+/// `dyn KeywordFaces` is the capability key of a mode's TODO keyword faces
+/// ([`crate::mode::MajorMode::get`]).
+impl pere_core::capability::Capability for dyn KeywordFaces {
+    type Value = Self;
+}
+
 /// Faces for TODO keywords a mode's text declares beyond Org's own, such as
 /// `*log*`'s levels.
 pub(crate) trait KeywordFaces: Sync {
     /// The semantic face for `keyword`, if the mode gives it one.
     fn face(&self, keyword: &str) -> Option<FaceId>;
+}
+
+/// `dyn Special` is the capability key of what makes a mode's buffers special
+/// ([`crate::mode::MajorMode::get`]).
+impl pere_core::capability::Capability for dyn Special {
+    type Value = Self;
 }
 
 /// A buffer the session makes rather than a file the user visits. Generic
@@ -1547,7 +1583,6 @@ pub(crate) static FUNDAMENTAL_MODE: MajorMode = MajorMode {
     label: "Fundamental",
     doc: Some("Raw text, with optional project tags lookup"),
     weak_content_detection: true,
-    xref_backends: Some(&[&Ctags]),
     row_projection: Some(&WrappedRows),
     keys: WINDOW_KEYS,
     icon: Some(Icon {
@@ -1556,6 +1591,9 @@ pub(crate) static FUNDAMENTAL_MODE: MajorMode = MajorMode {
 
         listing: DIRECTORY_ENTRY_OTHER,
     }),
+    capabilities: pere_core::capabilities![
+        XrefBackendsSlot => &[&Ctags],
+    ],
     ..MajorMode::BASE
 };
 
@@ -1598,8 +1636,10 @@ macro_rules! syntax_modes {
             label: $label,
             doc: Some(concat!($label, " source, highlighted by its bundled syntax")),
             parent: Some(&$parent),
-            highlight: Some(&SyntaxHighlight($syntax)),
             icon: Some(Icon { glyph: $glyph, face: $face, listing: $listing }),
+            capabilities: pere_core::capabilities![
+                dyn Highlight => &SyntaxHighlight($syntax),
+            ],
             ..MajorMode::BASE
         };)*
     };
@@ -1685,8 +1725,10 @@ pub(crate) static YAML_MODE: MajorMode = MajorMode {
     label: "YAML",
     doc: Some("YAML source with embedded literal-block highlighting"),
     parent: Some(&FUNDAMENTAL_MODE),
-    highlight: Some(&yaml::YamlHighlight),
     comment_links: Some(&CommonCommentLinks),
+    capabilities: pere_core::capabilities![
+        dyn Highlight => &yaml::YamlHighlight,
+    ],
     ..MajorMode::BASE
 };
 
@@ -1696,8 +1738,10 @@ pub(crate) static CONF_MODE: MajorMode = MajorMode {
     doc: Some("Configuration text with format-specific or generic highlighting"),
     weak_content_detection: true,
     parent: Some(&FUNDAMENTAL_MODE),
-    highlight: Some(&ConfigHighlight),
     comment_links: Some(&CommonCommentLinks),
+    capabilities: pere_core::capabilities![
+        dyn Highlight => &ConfigHighlight,
+    ],
     ..MajorMode::BASE
 };
 
@@ -1743,12 +1787,14 @@ pub(crate) static ORG_MODE: MajorMode = MajorMode {
     parent: Some(&OUTLINE_MODE),
     keys: &ORG_KEYS,
     commands: ORG_COMMANDS,
-    document: Some(&crate::document::OrgDocument),
-    elements: Some(&OrgElements),
-    preparation: Some(&crate::query::Preparation),
-    query_blocks: Some(&crate::query::OrgQueries),
-    query_entries: Some(&crate::query::OrgQueries),
-    survey: Some(&OrgSurvey),
+    capabilities: pere_core::capabilities![
+        dyn Document => &crate::document::OrgDocument,
+        dyn Elements => &OrgElements,
+        dyn Preparation => &crate::query::Preparation,
+        dyn QueryBlocks => &crate::query::OrgQueries,
+        dyn QueryEntries => &crate::query::OrgQueries,
+        dyn Survey => &OrgSurvey,
+    ],
     ..MajorMode::BASE
 };
 
@@ -1764,8 +1810,10 @@ pub(crate) static MARKDOWN_MODE: MajorMode = MajorMode {
     }),
     parent: Some(&OUTLINE_MODE),
     keys: OUTLINE_KEYS,
-    document: Some(&crate::document::MarkdownDocument),
-    elements: Some(&OrgElements),
+    capabilities: pere_core::capabilities![
+        dyn Document => &crate::document::MarkdownDocument,
+        dyn Elements => &OrgElements,
+    ],
     ..MajorMode::BASE
 };
 
@@ -1774,9 +1822,11 @@ pub(crate) static PROG_MODE: MajorMode = MajorMode {
     label: "Prog",
     doc: Some("Raw text as a program in no particular language"),
     row_projection: Some(&WrappedRows),
-    xref_backends: Some(&[&Locals, &Lsp, &DumbJump, &Ctags]),
     parent: Some(&FUNDAMENTAL_MODE),
     comment_links: Some(&CommonCommentLinks),
+    capabilities: pere_core::capabilities![
+        XrefBackendsSlot => &[&Locals, &Lsp, &DumbJump, &Ctags],
+    ],
     ..MajorMode::BASE
 };
 
@@ -1789,34 +1839,37 @@ static GO_TAGS: TagsGrammar = TagsGrammar::new(include_str!("xref/tags/go.scm"))
 static ELISP_TAGS: TagsGrammar = TagsGrammar::new(include_str!("xref/tags/elisp.scm"));
 
 static RUST_GRAMMAR: Grammar = Grammar::new("rust", || tree_sitter_rust::LANGUAGE.into());
+pub(crate) static RUST_OUTLINE: TreeOutline = TreeOutline {
+    grammar: &RUST_GRAMMAR,
+    outline: source_outline::rust_declarations,
+    by_piece: true,
+    nesting: Some(source_outline::rust_nesting),
+};
 pub(crate) static RUST_MODE: MajorMode = MajorMode {
     name: Name::core("rust-mode"),
     label: "Rust",
     doc: Some("Rust source with its symbol outline"),
-    definition_rules: Some(&definition_rules::RUST),
-    highlight: Some(&TreeHighlight {
-        syntax: "Rust",
-        full_pass: true,
-        typed_rows: true,
-        colour: &RUST_COLOUR,
-    }),
     grammar: Some(&RUST_GRAMMAR),
-    symbols: Some(&TreeOutline {
-        grammar: &RUST_GRAMMAR,
-        outline: source_outline::rust_declarations,
-        by_piece: true,
-        nesting: Some(source_outline::rust_nesting),
-    }),
     icon: Some(Icon {
         glyph: "",
         face: MODELINE_ICON_RUST,
 
         listing: DIRECTORY_ENTRY_RUST,
     }),
-    locals: Some(&RUST_LOCALS),
-    language_server: Some(&RUST_LANGUAGE_SERVER),
-    tags: Some(&RUST_TAGS),
     parent: Some(&PROG_MODE),
+    capabilities: pere_core::capabilities![
+        DefinitionRules => &definition_rules::RUST,
+        dyn Highlight => &TreeHighlight {
+            syntax: "Rust",
+            full_pass: true,
+            typed_rows: true,
+            colour: &RUST_COLOUR,
+        },
+        dyn Symbols => &RUST_OUTLINE,
+        LocalsGrammar => &RUST_LOCALS,
+        LanguageServer => &RUST_LANGUAGE_SERVER,
+        TagsGrammar => &RUST_TAGS,
+    ],
     ..MajorMode::BASE
 };
 
@@ -1824,30 +1877,32 @@ static PYTHON_GRAMMAR: Grammar = Grammar::new("python", || tree_sitter_python::L
 pub(crate) static PYTHON_MODE: MajorMode = MajorMode {
     name: Name::core("python-mode"),
     label: "Python",
-    highlight: Some(&TreeHighlight {
-        syntax: "Python",
-        full_pass: false,
-        typed_rows: false,
-        colour: &PYTHON_COLOUR,
-    }),
     doc: Some("Python source with its symbol outline"),
-    definition_rules: Some(&definition_rules::PYTHON),
     grammar: Some(&PYTHON_GRAMMAR),
-    symbols: Some(&TreeOutline {
-        grammar: &PYTHON_GRAMMAR,
-        outline: source_outline::declarations,
-        by_piece: true,
-        nesting: None,
-    }),
     icon: Some(Icon {
         glyph: "",
         face: MODELINE_ICON_PYTHON,
 
         listing: DIRECTORY_ENTRY_PYTHON,
     }),
-    locals: Some(&PYTHON_LOCALS),
-    tags: Some(&PYTHON_TAGS),
     parent: Some(&PROG_MODE),
+    capabilities: pere_core::capabilities![
+        dyn Highlight => &TreeHighlight {
+            syntax: "Python",
+            full_pass: false,
+            typed_rows: false,
+            colour: &PYTHON_COLOUR,
+        },
+        DefinitionRules => &definition_rules::PYTHON,
+        dyn Symbols => &TreeOutline {
+            grammar: &PYTHON_GRAMMAR,
+            outline: source_outline::declarations,
+            by_piece: true,
+            nesting: None,
+        },
+        LocalsGrammar => &PYTHON_LOCALS,
+        TagsGrammar => &PYTHON_TAGS,
+    ],
     ..MajorMode::BASE
 };
 
@@ -1855,27 +1910,29 @@ static JS_GRAMMAR: Grammar = Grammar::new("javascript", || tree_sitter_javascrip
 pub(crate) static JS_MODE: MajorMode = MajorMode {
     name: Name::core("js-mode"),
     label: "JavaScript",
-    highlight: Some(&SyntaxHighlight("js")),
     doc: Some("JavaScript source with its symbol outline"),
-    definition_rules: Some(&definition_rules::SCRIPT),
     grammar: Some(&JS_GRAMMAR),
-    symbols: Some(&TreeOutline {
-        grammar: &JS_GRAMMAR,
-        outline: source_outline::declarations,
-        by_piece: true,
-        nesting: None,
-    }),
     icon: Some(Icon {
         glyph: "",
         face: MODELINE_ICON_JAVASCRIPT,
 
         listing: DIRECTORY_ENTRY_JAVASCRIPT,
     }),
-    locals: Some(&JS_LOCALS),
     symbol_chars: Some("$"),
-    tags: Some(&JS_TAGS),
     xref_family: Some(&JS_MODE),
     parent: Some(&PROG_MODE),
+    capabilities: pere_core::capabilities![
+        dyn Highlight => &SyntaxHighlight("js"),
+        DefinitionRules => &definition_rules::SCRIPT,
+        dyn Symbols => &TreeOutline {
+            grammar: &JS_GRAMMAR,
+            outline: source_outline::declarations,
+            by_piece: true,
+            nesting: None,
+        },
+        LocalsGrammar => &JS_LOCALS,
+        TagsGrammar => &JS_TAGS,
+    ],
     ..MajorMode::BASE
 };
 
@@ -1884,8 +1941,10 @@ pub(crate) static JS_MODULE_MODE: MajorMode = MajorMode {
     name: Name::core("js-module-mode"),
     label: "JS Module",
     doc: Some("JavaScript module source (.mjs highlighting)"),
-    highlight: Some(&ModuleHighlight),
     parent: Some(&JS_MODE),
+    capabilities: pere_core::capabilities![
+        dyn Highlight => &ModuleHighlight,
+    ],
     ..MajorMode::BASE
 };
 
@@ -1895,27 +1954,29 @@ static TYPESCRIPT_GRAMMAR: Grammar = Grammar::new("typescript", || {
 pub(crate) static TYPESCRIPT_MODE: MajorMode = MajorMode {
     name: Name::core("typescript-mode"),
     label: "TypeScript",
-    highlight: Some(&SyntaxHighlight("TypeScript")),
     doc: Some("TypeScript source with its symbol outline"),
-    definition_rules: Some(&definition_rules::SCRIPT),
     grammar: Some(&TYPESCRIPT_GRAMMAR),
-    symbols: Some(&TreeOutline {
-        grammar: &TYPESCRIPT_GRAMMAR,
-        outline: source_outline::declarations,
-        by_piece: true,
-        nesting: None,
-    }),
     icon: Some(Icon {
         glyph: "",
         face: MODELINE_ICON_TYPESCRIPT,
 
         listing: DIRECTORY_ENTRY_TYPESCRIPT,
     }),
-    locals: Some(&TYPESCRIPT_LOCALS),
     symbol_chars: Some("$"),
-    tags: Some(&TYPESCRIPT_TAGS),
     xref_family: Some(&TYPESCRIPT_MODE),
     parent: Some(&PROG_MODE),
+    capabilities: pere_core::capabilities![
+        dyn Highlight => &SyntaxHighlight("TypeScript"),
+        DefinitionRules => &definition_rules::SCRIPT,
+        dyn Symbols => &TreeOutline {
+            grammar: &TYPESCRIPT_GRAMMAR,
+            outline: source_outline::declarations,
+            by_piece: true,
+            nesting: None,
+        },
+        LocalsGrammar => &TYPESCRIPT_LOCALS,
+        TagsGrammar => &TYPESCRIPT_TAGS,
+    ],
     ..MajorMode::BASE
 };
 
@@ -1923,18 +1984,20 @@ static TSX_GRAMMAR: Grammar = Grammar::new("tsx", || tree_sitter_typescript::LAN
 pub(crate) static TSX_MODE: MajorMode = MajorMode {
     name: Name::core("tsx-mode"),
     label: "TSX",
-    highlight: Some(&SyntaxHighlight("tsx")),
     doc: Some("TypeScript JSX source with its symbol outline"),
     grammar: Some(&TSX_GRAMMAR),
-    symbols: Some(&TreeOutline {
-        grammar: &TSX_GRAMMAR,
-        outline: source_outline::declarations,
-        by_piece: true,
-        nesting: None,
-    }),
-    locals: Some(&TSX_LOCALS),
-    tags: Some(&TSX_TAGS),
     parent: Some(&TYPESCRIPT_MODE),
+    capabilities: pere_core::capabilities![
+        dyn Highlight => &SyntaxHighlight("tsx"),
+        dyn Symbols => &TreeOutline {
+            grammar: &TSX_GRAMMAR,
+            outline: source_outline::declarations,
+            by_piece: true,
+            nesting: None,
+        },
+        LocalsGrammar => &TSX_LOCALS,
+        TagsGrammar => &TSX_TAGS,
+    ],
     ..MajorMode::BASE
 };
 
@@ -1947,24 +2010,26 @@ pub(crate) static GO_MODE: MajorMode = MajorMode {
     }),
     name: Name::core("go-mode"),
     label: "Go",
-    highlight: Some(&TreeHighlight {
-        syntax: "Go",
-        full_pass: false,
-        typed_rows: false,
-        colour: &GO_COLOUR,
-    }),
     doc: Some("Go source with its symbol outline"),
-    definition_rules: Some(&definition_rules::GO),
     grammar: Some(&GO_GRAMMAR),
-    symbols: Some(&TreeOutline {
-        grammar: &GO_GRAMMAR,
-        outline: source_outline::declarations,
-        by_piece: true,
-        nesting: None,
-    }),
-    locals: Some(&GO_LOCALS),
-    tags: Some(&GO_TAGS),
     parent: Some(&PROG_MODE),
+    capabilities: pere_core::capabilities![
+        dyn Highlight => &TreeHighlight {
+            syntax: "Go",
+            full_pass: false,
+            typed_rows: false,
+            colour: &GO_COLOUR,
+        },
+        DefinitionRules => &definition_rules::GO,
+        dyn Symbols => &TreeOutline {
+            grammar: &GO_GRAMMAR,
+            outline: source_outline::declarations,
+            by_piece: true,
+            nesting: None,
+        },
+        LocalsGrammar => &GO_LOCALS,
+        TagsGrammar => &GO_TAGS,
+    ],
     ..MajorMode::BASE
 };
 
@@ -1978,14 +2043,16 @@ pub(crate) static C_MODE: MajorMode = MajorMode {
     }),
     name: Name::core("c-mode"),
     label: "C",
-    highlight: Some(&SyntaxHighlight("C")),
     doc: Some("C source with its symbol outline"),
     grammar: Some(&C_GRAMMAR),
-    symbols: Some(&TagsOutline::new(&C_GRAMMAR, &C_TAGS)),
-    tags: Some(&C_TAGS),
-    definition_rules: Some(&definition_rules::C),
-    locals: Some(&C_LOCALS),
     parent: Some(&PROG_MODE),
+    capabilities: pere_core::capabilities![
+        dyn Highlight => &SyntaxHighlight("C"),
+        dyn Symbols => &TagsOutline::new(&C_GRAMMAR, &C_TAGS),
+        TagsGrammar => &C_TAGS,
+        DefinitionRules => &definition_rules::C,
+        LocalsGrammar => &C_LOCALS,
+    ],
     ..MajorMode::BASE
 };
 
@@ -1999,14 +2066,16 @@ pub(crate) static BASH_MODE: MajorMode = MajorMode {
     }),
     name: Name::core("bash-mode"),
     label: "Bash",
-    highlight: Some(&SyntaxHighlight("bash")),
     doc: Some("Bash source with its symbol outline"),
     grammar: Some(&BASH_GRAMMAR),
-    symbols: Some(&TagsOutline::new(&BASH_GRAMMAR, &BASH_TAGS)),
-    tags: Some(&BASH_TAGS),
-    definition_rules: Some(&definition_rules::BASH),
-    locals: Some(&BASH_LOCALS),
     parent: Some(&PROG_MODE),
+    capabilities: pere_core::capabilities![
+        dyn Highlight => &SyntaxHighlight("bash"),
+        dyn Symbols => &TagsOutline::new(&BASH_GRAMMAR, &BASH_TAGS),
+        TagsGrammar => &BASH_TAGS,
+        DefinitionRules => &definition_rules::BASH,
+        LocalsGrammar => &BASH_LOCALS,
+    ],
     ..MajorMode::BASE
 };
 
@@ -2018,13 +2087,15 @@ static SQL_GRAMMAR: Grammar = Grammar::new("sql", || tree_sitter_sequel::LANGUAG
 pub(crate) static SQL_MODE: MajorMode = MajorMode {
     name: Name::core("sql-mode"),
     label: "SQL",
-    highlight: Some(&SyntaxHighlight("SQL")),
     doc: Some("SQL source with its symbol outline"),
     grammar: Some(&SQL_GRAMMAR),
-    symbols: Some(&TagsOutline::new(&SQL_GRAMMAR, &SQL_TAGS)),
-    tags: Some(&SQL_TAGS),
-    definition_rules: Some(&definition_rules::SQL),
     parent: Some(&PROG_MODE),
+    capabilities: pere_core::capabilities![
+        dyn Highlight => &SyntaxHighlight("SQL"),
+        dyn Symbols => &TagsOutline::new(&SQL_GRAMMAR, &SQL_TAGS),
+        TagsGrammar => &SQL_TAGS,
+        DefinitionRules => &definition_rules::SQL,
+    ],
     ..MajorMode::BASE
 };
 
@@ -2033,14 +2104,16 @@ static HASKELL_GRAMMAR: Grammar = Grammar::new("haskell", || tree_sitter_haskell
 pub(crate) static HASKELL_MODE: MajorMode = MajorMode {
     name: Name::core("haskell-mode"),
     label: "Haskell",
-    highlight: Some(&SyntaxHighlight("Haskell")),
     doc: Some("Haskell source with its symbol outline"),
     grammar: Some(&HASKELL_GRAMMAR),
-    symbols: Some(&TagsOutline::new(&HASKELL_GRAMMAR, &HASKELL_TAGS)),
-    tags: Some(&HASKELL_TAGS),
-    definition_rules: Some(&definition_rules::HASKELL),
     symbol_chars: Some("'"),
     parent: Some(&PROG_MODE),
+    capabilities: pere_core::capabilities![
+        dyn Highlight => &SyntaxHighlight("Haskell"),
+        dyn Symbols => &TagsOutline::new(&HASKELL_GRAMMAR, &HASKELL_TAGS),
+        TagsGrammar => &HASKELL_TAGS,
+        DefinitionRules => &definition_rules::HASKELL,
+    ],
     ..MajorMode::BASE
 };
 
@@ -2050,15 +2123,17 @@ static LEAN_GRAMMAR: Grammar = Grammar::new("lean", || tree_sitter_lean4::LANGUA
 pub(crate) static LEAN_MODE: MajorMode = MajorMode {
     name: Name::core("lean-mode"),
     label: "Lean",
-    highlight: Some(&SyntaxHighlight("Lean")),
     doc: Some("Lean source with its symbol outline"),
     grammar: Some(&LEAN_GRAMMAR),
-    symbols: Some(&TagsOutline::new(&LEAN_GRAMMAR, &LEAN_TAGS)),
-    tags: Some(&LEAN_TAGS),
-    definition_rules: Some(&definition_rules::LEAN),
-    locals: Some(&LEAN_LOCALS),
     symbol_chars: Some("'"),
     parent: Some(&PROG_MODE),
+    capabilities: pere_core::capabilities![
+        dyn Highlight => &SyntaxHighlight("Lean"),
+        dyn Symbols => &TagsOutline::new(&LEAN_GRAMMAR, &LEAN_TAGS),
+        TagsGrammar => &LEAN_TAGS,
+        DefinitionRules => &definition_rules::LEAN,
+        LocalsGrammar => &LEAN_LOCALS,
+    ],
     ..MajorMode::BASE
 };
 
@@ -2069,15 +2144,17 @@ pub(crate) static NUSHELL_MODE: MajorMode = MajorMode {
     label: "Nushell",
     // The shipped syntax pack has no Nushell grammar. Select plain explicitly
     // so both the viewer and Bat's CLI adapter ignore misleading filenames.
-    highlight: Some(&SyntaxHighlight("Plain Text")),
     doc: Some("Nushell source with its symbol outline"),
     grammar: Some(&NUSHELL_GRAMMAR),
-    symbols: Some(&TagsOutline::new(&NUSHELL_GRAMMAR, &NUSHELL_TAGS)),
-    tags: Some(&NUSHELL_TAGS),
-    definition_rules: Some(&definition_rules::NUSHELL),
-    locals: Some(&NUSHELL_LOCALS),
     symbol_chars: Some("-"),
     parent: Some(&PROG_MODE),
+    capabilities: pere_core::capabilities![
+        dyn Highlight => &SyntaxHighlight("Plain Text"),
+        dyn Symbols => &TagsOutline::new(&NUSHELL_GRAMMAR, &NUSHELL_TAGS),
+        TagsGrammar => &NUSHELL_TAGS,
+        DefinitionRules => &definition_rules::NUSHELL,
+        LocalsGrammar => &NUSHELL_LOCALS,
+    ],
     ..MajorMode::BASE
 };
 
@@ -2087,14 +2164,16 @@ static LATEX_GRAMMAR: Grammar = Grammar::new("latex", || tree_sitter_latex::LANG
 pub(crate) static LATEX_MODE: MajorMode = MajorMode {
     name: Name::core("latex-mode"),
     label: "LaTeX",
-    highlight: Some(&SyntaxHighlight("LaTeX")),
     doc: Some("LaTeX source with its symbol outline"),
     grammar: Some(&LATEX_GRAMMAR),
-    symbols: Some(&TagsOutline::new(&LATEX_GRAMMAR, &LATEX_TAGS)),
-    tags: Some(&LATEX_TAGS),
-    definition_rules: Some(&definition_rules::LATEX),
     symbol_chars: Some("\\:-"),
     parent: Some(&PROG_MODE),
+    capabilities: pere_core::capabilities![
+        dyn Highlight => &SyntaxHighlight("LaTeX"),
+        dyn Symbols => &TagsOutline::new(&LATEX_GRAMMAR, &LATEX_TAGS),
+        TagsGrammar => &LATEX_TAGS,
+        DefinitionRules => &definition_rules::LATEX,
+    ],
     ..MajorMode::BASE
 };
 
@@ -2102,15 +2181,8 @@ static JSON_GRAMMAR: Grammar = Grammar::new("json", || tree_sitter_json::LANGUAG
 pub(crate) static JSON_MODE: MajorMode = MajorMode {
     name: Name::core("json-mode"),
     label: "JSON",
-    highlight: Some(&SyntaxHighlight("JSON")),
     doc: Some("JSON data with its key outline"),
     grammar: Some(&JSON_GRAMMAR),
-    symbols: Some(&TreeOutline {
-        grammar: &JSON_GRAMMAR,
-        outline: source_outline::json_outline,
-        by_piece: false,
-        nesting: None,
-    }),
     icon: Some(Icon {
         glyph: "",
         face: MODELINE_ICON_JSON,
@@ -2118,6 +2190,15 @@ pub(crate) static JSON_MODE: MajorMode = MajorMode {
         listing: DIRECTORY_ENTRY_JSON,
     }),
     parent: Some(&PROG_MODE),
+    capabilities: pere_core::capabilities![
+        dyn Highlight => &SyntaxHighlight("JSON"),
+        dyn Symbols => &TreeOutline {
+            grammar: &JSON_GRAMMAR,
+            outline: source_outline::json_outline,
+            by_piece: false,
+            nesting: None,
+        },
+    ],
     ..MajorMode::BASE
 };
 
@@ -2125,15 +2206,8 @@ static TOML_GRAMMAR: Grammar = Grammar::new("toml", || tree_sitter_toml_ng::LANG
 pub(crate) static TOML_MODE: MajorMode = MajorMode {
     name: Name::core("toml-mode"),
     label: "TOML",
-    highlight: Some(&SyntaxHighlight("TOML")),
     doc: Some("TOML data with its table outline"),
     grammar: Some(&TOML_GRAMMAR),
-    symbols: Some(&TreeOutline {
-        grammar: &TOML_GRAMMAR,
-        outline: source_outline::toml_outline,
-        by_piece: false,
-        nesting: None,
-    }),
     icon: Some(Icon {
         glyph: "",
         face: MODELINE_ICON_TOML,
@@ -2141,6 +2215,15 @@ pub(crate) static TOML_MODE: MajorMode = MajorMode {
         listing: DIRECTORY_ENTRY_TOML,
     }),
     parent: Some(&PROG_MODE),
+    capabilities: pere_core::capabilities![
+        dyn Highlight => &SyntaxHighlight("TOML"),
+        dyn Symbols => &TreeOutline {
+            grammar: &TOML_GRAMMAR,
+            outline: source_outline::toml_outline,
+            by_piece: false,
+            nesting: None,
+        },
+    ],
     ..MajorMode::BASE
 };
 
@@ -2149,25 +2232,27 @@ pub(crate) static EMACS_LISP_MODE: MajorMode = MajorMode {
     name: Name::core("emacs-lisp-mode"),
     label: "ELisp",
     doc: Some("Emacs Lisp source with its definition outline"),
-    definition_rules: Some(&definition_rules::EMACS_LISP),
-    highlight: Some(&ElispHighlight),
     grammar: Some(&EMACS_LISP_GRAMMAR),
-    symbols: Some(&TreeOutline {
-        grammar: &EMACS_LISP_GRAMMAR,
-        outline: source_outline::elisp_outline,
-        by_piece: false,
-        nesting: None,
-    }),
     icon: Some(Icon {
         glyph: "",
         face: MODELINE_ICON_ELISP,
 
         listing: DIRECTORY_ENTRY_ELISP,
     }),
-    locals: Some(&ELISP_LOCALS),
     symbol_chars: Some("-+*/<>=!?$%&:^~"),
-    tags: Some(&ELISP_TAGS),
     parent: Some(&PROG_MODE),
+    capabilities: pere_core::capabilities![
+        DefinitionRules => &definition_rules::EMACS_LISP,
+        dyn Highlight => &ElispHighlight,
+        dyn Symbols => &TreeOutline {
+            grammar: &EMACS_LISP_GRAMMAR,
+            outline: source_outline::elisp_outline,
+            by_piece: false,
+            nesting: None,
+        },
+        LocalsGrammar => &ELISP_LOCALS,
+        TagsGrammar => &ELISP_TAGS,
+    ],
     ..MajorMode::BASE
 };
 
@@ -2177,7 +2262,9 @@ pub(crate) static SPECIAL_MODE: MajorMode = MajorMode {
     label: "Special",
     row_projection: Some(&ClippedRows),
     parent: Some(&FUNDAMENTAL_MODE),
-    special: Some(&SpecialBuffer),
+    capabilities: pere_core::capabilities![
+        dyn Special => &SpecialBuffer,
+    ],
     ..MajorMode::BASE
 };
 
@@ -2193,8 +2280,10 @@ pub(crate) static LOG_MODE: MajorMode = MajorMode {
     }),
     parent: Some(&ORG_MODE),
     keys: CLOSE_KEYS,
-    keyword_faces: Some(&crate::render::LogLevelFaces),
-    special: Some(&crate::tui::message_log::LogBuffer),
+    capabilities: pere_core::capabilities![
+        dyn KeywordFaces => &crate::render::LogLevelFaces,
+        dyn Special => &crate::tui::message_log::LogBuffer,
+    ],
     ..MajorMode::BASE
 };
 
@@ -2210,7 +2299,9 @@ pub(crate) static HELP_MODE: MajorMode = MajorMode {
     }),
     parent: Some(&ORG_MODE),
     keys: CLOSE_KEYS,
-    special: Some(&crate::tui::help::HelpBuffer),
+    capabilities: pere_core::capabilities![
+        dyn Special => &crate::tui::help::HelpBuffer,
+    ],
     ..MajorMode::BASE
 };
 
@@ -2227,8 +2318,10 @@ pub(crate) static INTERACTION_STATS_MODE: MajorMode = MajorMode {
         ("ESC", core("kill-buffer")),
         ("C-g", core("kill-buffer")),
     ],
-    actions: Some(&GeneratedActionFacts),
-    special: Some(&InteractionStatsBuffer),
+    capabilities: pere_core::capabilities![
+        dyn PreparedActionFacts => &GeneratedActionFacts,
+        dyn Special => &InteractionStatsBuffer,
+    ],
     ..MajorMode::BASE
 };
 
@@ -2237,13 +2330,15 @@ pub(crate) static INTERACTION_STATS_MODE: MajorMode = MajorMode {
 pub(crate) static INSPECTION_MODE: MajorMode = MajorMode {
     name: Name::core("inspection-mode"),
     label: "Inspection",
-    special: Some(&SpecialBuffer),
     parent: Some(&ORG_MODE),
-    actions: Some(&GeneratedActionFacts),
     keys: &[
         ("RET", core("inspect-action")),
         ("q", core("kill-buffer")),
         ("C-g", core("kill-buffer")),
+    ],
+    capabilities: pere_core::capabilities![
+        dyn Special => &SpecialBuffer,
+        dyn PreparedActionFacts => &GeneratedActionFacts,
     ],
     ..MajorMode::BASE
 };
@@ -2259,7 +2354,9 @@ pub(crate) static FILES_MODE: MajorMode = MajorMode {
         listing: DIRECTORY_ENTRY_OTHER,
     }),
     parent: Some(&ORG_MODE),
-    special: Some(&LauncherBuffer),
+    capabilities: pere_core::capabilities![
+        dyn Special => &LauncherBuffer,
+    ],
     ..MajorMode::BASE
 };
 
@@ -2278,8 +2375,6 @@ pub(crate) static DIRECTORY_MODE: MajorMode = MajorMode {
     parent: Some(&SPECIAL_MODE),
     // The generic document facade supplies the retained provider; directory
     // entries own the visible rows without inheriting Org commands or queries.
-    document: Some(&crate::document::OrgDocument),
-    entries: Some(&crate::directory::DirectorySource),
     // The listing's commands, selection mode, and a `pere pick`
     // invocation's acceptance (a single pick has no selection).
     commands: &[
@@ -2313,6 +2408,10 @@ pub(crate) static DIRECTORY_MODE: MajorMode = MajorMode {
         ("M-h", core("directory-toggle-hidden")),
         ("M-i", core("directory-toggle-ignore")),
     ],
+    capabilities: pere_core::capabilities![
+        dyn Document => &crate::document::OrgDocument,
+        dyn EntrySource => &crate::directory::DirectorySource,
+    ],
     ..MajorMode::BASE
 };
 
@@ -2321,8 +2420,10 @@ pub(crate) static GIT_SHOW_MODE: MajorMode = MajorMode {
     name: Name::core("git-show-mode"),
     label: "Commit",
     parent: Some(&SPECIAL_MODE),
-    special: Some(&CommitBuffer),
-    symbols: Some(&CommitOutline),
+    capabilities: pere_core::capabilities![
+        dyn Special => &CommitBuffer,
+        dyn Symbols => &CommitOutline,
+    ],
     ..MajorMode::BASE
 };
 
@@ -2333,7 +2434,9 @@ static TALLY_MODE: MajorMode = MajorMode {
     name: Name::core("tally-mode"),
     label: "Tally",
     parent: Some(&ORG_MODE),
-    special: Some(&TallyBuffer),
+    capabilities: pere_core::capabilities![
+        dyn Special => &TallyBuffer,
+    ],
     ..MajorMode::BASE
 };
 

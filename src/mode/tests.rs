@@ -1520,17 +1520,21 @@ fn grammar_is_reachable_without_symbols() {
     static GRAMMAR_ONLY: MajorMode = MajorMode {
         name: Name::core("grammar-only-mode"),
         grammar: Some(&RUST_GRAMMAR),
-        tags: Some(&RUST_TAGS),
-        locals: Some(&RUST_LOCALS),
         parent: Some(&PROG_MODE),
+        capabilities: pere_core::capabilities![
+            crate::xref::tags::TagsGrammar => &RUST_TAGS,
+            crate::xref::locals::LocalsGrammar => &RUST_LOCALS,
+        ],
         ..MajorMode::BASE
     };
     static OUTLINE_WITHOUT_GRAMMAR: MajorMode = MajorMode {
         name: Name::core("outline-without-grammar-mode"),
-        symbols: RUST_MODE.symbols,
-        tags: Some(&RUST_TAGS),
-        locals: Some(&RUST_LOCALS),
         parent: Some(&PROG_MODE),
+        capabilities: pere_core::capabilities![
+            dyn crate::mode::Symbols => &crate::mode::RUST_OUTLINE,
+            crate::xref::tags::TagsGrammar => &RUST_TAGS,
+            crate::xref::locals::LocalsGrammar => &RUST_LOCALS,
+        ],
         ..MajorMode::BASE
     };
     assert!(GRAMMAR_ONLY.symbols().is_none());
@@ -1612,5 +1616,19 @@ fn guard_scans_after_test_modules() {
         let production = crate::test_fixtures::production_part(&source);
         assert!(!production.contains("nested"));
         assert!(production.contains("ORG_MODE"));
+    }
+}
+
+#[test]
+fn no_mode_lists_a_capability_twice() {
+    for mode in crate::test_fixtures::CATALOG.modes() {
+        for (index, entry) in mode.capabilities.iter().enumerate() {
+            assert!(
+                !mode.capabilities[..index]
+                    .iter()
+                    .any(|earlier| earlier.same_key(entry)),
+                "{mode:?} lists capability {index} twice"
+            );
+        }
     }
 }

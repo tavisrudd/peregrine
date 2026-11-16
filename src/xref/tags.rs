@@ -18,6 +18,12 @@ use tree_sitter::{
 const SOURCE_LIMIT: usize = 2 << 20;
 const MATCHES_PER_CHECK: usize = 256;
 
+/// `TagsGrammar` is the capability key of a mode's tags query
+/// ([`crate::mode::MajorMode::get`]).
+impl pere_core::capability::Capability for TagsGrammar {
+    type Value = Self;
+}
+
 /// One mode's declaration query, compiled once for its supplied language.
 pub(crate) struct TagsGrammar {
     source: &'static str,

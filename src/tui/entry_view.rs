@@ -67,6 +67,12 @@ pub(crate) struct EntryPolicy {
     pub no_ignore: bool,
 }
 
+/// `dyn EntrySource` is the capability key of a mode whose buffers list entries
+/// ([`crate::mode::MajorMode::get`]).
+impl pere_core::capability::Capability for dyn EntrySource {
+    type Value = Self;
+}
+
 /// Modes supply facts; this controller owns filtering, selection and presentation.
 pub(crate) trait EntrySource: Sync {
     fn load(

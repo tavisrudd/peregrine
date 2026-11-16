@@ -1597,7 +1597,11 @@ fn shared_parse_keeps_the_mode_outline() {
 #[test]
 fn mismatched_outline_parses_its_own_grammar() {
     let mut mode = crate::mode::MajorMode::derived(&crate::mode::RUST_MODE, "Python outline", None);
-    mode.symbols = crate::mode::PYTHON_MODE.symbols();
+    mode.add_capability::<dyn crate::mode::Symbols>(
+        crate::mode::PYTHON_MODE
+            .symbols()
+            .expect("Python has an outline"),
+    );
     let mode = Box::leak(Box::new(mode));
     let source = b"class Example:\n    def method(self):\n        pass\n";
     let (outline, independently_parsed) = outlines(mode, source);
@@ -1712,7 +1716,7 @@ fn a_shared_outline_failure_is_propagated_without_empty_publication() {
     static FAILURE: FailedTree = FailedTree;
     let mut mode =
         crate::mode::MajorMode::derived(&crate::mode::RUST_MODE, "Failed shared outline", None);
-    mode.symbols = Some(&FAILURE);
+    mode.add_capability::<dyn crate::mode::Symbols>(&FAILURE);
     let mode = Box::leak(Box::new(mode));
     let source = b"fn complete() {}\n";
     let mut published = false;

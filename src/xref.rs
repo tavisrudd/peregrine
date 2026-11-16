@@ -223,6 +223,14 @@ impl Search {
     }
 }
 
+/// The capability key of the xref backends `M-.` asks for a mode, in
+/// order ([`crate::mode::MajorMode::get`]): a marker, since a slice cannot
+/// carry the impl.
+pub(crate) struct XrefBackendsSlot;
+impl pere_core::capability::Capability for XrefBackendsSlot {
+    type Value = [&'static dyn XrefBackend];
+}
+
 /// One way of finding definitions and references. Implementations are
 /// stateless; a
 /// backend's per-mode data (rules, queries, a server command) comes from

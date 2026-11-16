@@ -31,12 +31,25 @@ pub(crate) struct Block {
     pub(crate) error: Option<String>,
 }
 
+/// `dyn QueryBlocks` is the capability key of a mode's query blocks
+/// ([`crate::mode::MajorMode::get`]).
+impl pere_core::capability::Capability for dyn QueryBlocks {
+    type Value = Self;
+}
+
 /// Syntax capability: a mode only answers where query blocks occur.
 pub(crate) trait QueryBlocks: Sync {
     fn blocks(&self, _text: &str, _permit: &WorkerPermit) -> Result<Vec<Block>, String> {
         Ok(Vec::new())
     }
 }
+
+/// `dyn QueryEntries` is the capability key of a mode's query entries
+/// ([`crate::mode::MajorMode::get`]).
+impl pere_core::capability::Capability for dyn QueryEntries {
+    type Value = Self;
+}
+
 /// Index capability: no matching, sorting or presentation belongs to a mode.
 pub(crate) trait QueryEntries: Sync {
     fn entries(
