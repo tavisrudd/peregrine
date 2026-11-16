@@ -1,0 +1,10 @@
+[package]
+name = "pere-core"
+version = "0.1.0"
+edition = "2024"
+rust-version.workspace = true
+publish = false
+description = "Peregrine's object-model interfaces that mode packages fill; names no mode, grammar or package"
+
+[lints.rust]
+raw_borrows_via_references = "warn"

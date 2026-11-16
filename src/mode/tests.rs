@@ -1,5 +1,6 @@
 use super::*;
 use crate::test_fixtures::is_tui_test_suite;
+mod core_guard;
 mod loader_golden;
 mod packages;
 

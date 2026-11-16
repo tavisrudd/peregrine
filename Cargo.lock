@@ -1532,6 +1532,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "pere-core"
+version = "0.1.0"
+
+[[package]]
 name = "pere-ext"
 version = "0.1.0"
 dependencies = [

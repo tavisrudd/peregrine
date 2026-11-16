@@ -1,0 +1,8 @@
+//! Peregrine's core interfaces: the values and types that mode packages and
+//! the viewer share, below every other workspace crate except the leaves.
+//!
+//! The crate names no mode, grammar or package (window plan,
+//! `decision-modes-outside-core`): packages fill its interfaces, so a new
+//! mode or package never edits it. The application's
+//! `pere_core_names_no_mode_grammar_or_package` test enforces this over the
+//! crate's sources and manifest.
