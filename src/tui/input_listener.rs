@@ -141,6 +141,9 @@ pub(super) struct Listener {
     collected_generation: Cell<u64>,
     publication_generation: Cell<u64>,
     failure: RefCell<Option<io::Error>>,
+    /// Runs once between an empty ring read and the stop check.
+    #[cfg(test)]
+    pub(super) before_stop_check: RefCell<Option<Box<dyn FnOnce()>>>,
     pub(super) ingress_progress: RefCell<Option<Rc<Cell<super::ReaderProgress>>>>,
     pub(super) epoch: RefCell<Rc<str>>,
 }
@@ -256,6 +259,8 @@ impl Listener {
             collected_generation: Cell::new(0),
             publication_generation: Cell::new(0),
             failure: RefCell::new(None),
+            #[cfg(test)]
+            before_stop_check: RefCell::new(None),
             ingress_progress: RefCell::new(None),
             epoch: RefCell::new(crate::frontend::discriminator("i").into()),
         };
@@ -471,6 +476,7 @@ impl Listener {
         query: bool,
     ) -> io::Result<Option<Chunk>> {
         let started = Instant::now();
+        let mut stop_seen = false;
         loop {
             if let Some(error) = self.failure.borrow_mut().take() {
                 return Err(error);
@@ -505,8 +511,20 @@ impl Listener {
                     }
                 }
             }
+            #[cfg(test)]
+            if let Some(hook) = self.before_stop_check.borrow_mut().take() {
+                hook();
+            }
             if self.control.stopped.load(Ordering::Acquire) {
-                return Err(InputEnded::TerminalLost.into());
+                // The listener published its last bytes and end record before
+                // it stored `stopped` (Release), so they are visible now. The
+                // empty read above may predate them: read once more and end
+                // the input only when the ring is still empty.
+                if stop_seen {
+                    return Err(InputEnded::TerminalLost.into());
+                }
+                stop_seen = true;
+                continue;
             }
             if !query && self.worker_ready() {
                 return Ok(None);

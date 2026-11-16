@@ -5,6 +5,39 @@ fn key(code: KeyCode) -> Event {
 }
 
 #[test]
+fn chunk_drains_data_published_between_the_empty_read_and_the_stop_check() {
+    use std::io::Write;
+    if !crate::test_fixtures::run_isolated(
+        "tui::key_input::listener::tests::chunk_drains_data_published_between_the_empty_read_and_the_stop_check",
+        |_| {},
+    ) {
+        return;
+    }
+    let (listener, mut writer) = socket_listener();
+    let control = Arc::clone(&listener.control);
+    // After the empty ring read the listener publishes its last byte, then its
+    // end record and the stop flag.
+    *listener.before_stop_check.borrow_mut() = Some(Box::new(move || {
+        writer.write_all(b"x").unwrap();
+        drop(writer);
+        crate::test_fixtures::poll_until(
+            || control.stopped.load(Ordering::Acquire).then_some(()),
+            "the listener stop",
+        );
+    }));
+    let mut bytes = [0; 1024];
+    let chunk = listener.chunk(&mut bytes, None, false);
+    assert!(
+        matches!(chunk, Ok(Some(Chunk::Data { len: 1, .. }))),
+        "the last byte was dropped at end of input (error: {})",
+        chunk.is_err()
+    );
+    assert_eq!(bytes[0], b'x');
+    let ended = listener.chunk(&mut bytes, None, false);
+    assert!(ended.is_err(), "end of input follows the data");
+}
+
+#[test]
 fn fence_waits_for_the_whole_published_prefix() {
     use std::io::Write;
     if !crate::test_fixtures::run_isolated(
