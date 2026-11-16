@@ -323,7 +323,7 @@ cards; `c next` groups cards by state. `c path` remains a plain path.
 ```sh
 cargo fmt --check
 cargo deny check advisories bans sources    # deny.toml; no build, so no lock
-scripts/guarded-cargo test --workspace      # default-members covers the leaf crates too
+scripts/test-ledger                         # scripts/guarded-cargo test --workspace, skipped when this tree already passed
 scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
 ```
 
@@ -367,7 +367,9 @@ checkout and worktree:
 
 - Checks are tiered (Tavis, 2026-10-24). Each commit passes `cargo fmt
   --check`, clippy and the tests that cover what it changes. The full
-  workspace tests run once on the finished branch tip, after the final
+  workspace tests (`scripts/test-ledger`, which skips a tree with a recorded
+  pass and reruns only the corpus tests after Org-only changes; `--force`
+  bypasses) run once on the finished branch tip, after the final
   rebase, before it is reported ready or landed; a revision that already
   passed them is not rerun. Zero warnings throughout. Fix clippy findings;
   do not add `#[allow(...)]` without a comment saying why.

@@ -161,7 +161,8 @@ Before landing, and before any wall-time run that depends on new code:
    to the landed commits (`pere fix-org-links notes/C<ID>`; if it times out,
    `sed -i 's/file-rev:OLD:/file-rev:NEW:/g'` on the card). When source changed
    on main since the branch base, run the full workspace tests before landing.
-3. A fast-forward lands a tip the worker fully tested; do not rerun it. Run
+3. A fast-forward lands a tip the worker fully tested; do not rerun it
+   (`scripts/test-ledger` skips a tree with a recorded pass). Run
    `make test` on main only when branches combined there that were never
    tested together (a cherry-pick, or several landings since the last run).
 4. Commit the card's notes on main: run `c check`, then `c todo` for
@@ -189,6 +190,8 @@ Before landing, and before any wall-time run that depends on new code:
 8. Before committing card text on main, run
    `scripts/guarded-cargo test --workspace -- repository plain_keeps_`: the
    renderer corpus tests read every Org file, and card text has broken them.
+   `scripts/test-ledger` runs just those tests when only Org files changed
+   since a recorded full pass.
 
 ## Claude sub-agents for direct requests
 

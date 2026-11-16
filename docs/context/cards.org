@@ -79,6 +79,12 @@ Parent bodies and sibling branches are not included.
 :END:
 
 - =Makefile=: =build=, =release=, =test= and =deploy= over =scripts/guarded-cargo=.
+- =scripts/test-ledger=: wraps the full workspace tests (=make unit=) and records each
+  pass under =~/.cache/peregrine/test-ledger/=, keyed on the content of every tracked or
+  untracked file outside =notes/= and =docs/= plus the compiler version; a second key adds
+  every Org file. An identical tree skips, an Org-only change runs the corpus tests
+  (=repository plain_keeps_ plain_print=), =--force= bypasses, and extra cargo arguments
+  run unrecorded. Tests: =scripts/test_test_ledger.py=.
   =focused TEST=FILTER= builds and runs matching application unit tests for
   iteration; =test= remains the full pre-ready gate.
   =deploy= runs =scripts/deploy.sh=: under the shared build lock and

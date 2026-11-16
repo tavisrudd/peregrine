@@ -69,10 +69,12 @@ to the supervisor, not to you.
        scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
        scripts/guarded-cargo test --workspace -- <filters for what you changed>
 
-   Before reporting `ready`, after the final rebase, run the full
-   `scripts/guarded-cargo test --workspace` once on the branch tip; do not
-   rerun it on a revision that already passed. Never report `ready` without
-   that full run on the exact tip you report. Run the docs check in `AGENTS.md` (search the docs for every name you add,
+   Before reporting `ready`, after the final rebase, run `scripts/test-ledger`
+   once on the branch tip. It runs `scripts/guarded-cargo test --workspace`
+   and records the pass under a key of the tree content, so an identical tree
+   (or one that differs only in Org files, which reruns just the corpus
+   tests) is not retested; `--force` bypasses it. Never report `ready`
+   without a recorded pass for the exact tree you report. Run the docs check in `AGENTS.md` (search the docs for every name you add,
    rename or remove). Never commit after a failing run.
 5. Mark a task heading done with
    `c --root ~/src/peregrine todo ~/src/peregrine/notes/C<ID>/index.org <HEADING-ID> DONE`

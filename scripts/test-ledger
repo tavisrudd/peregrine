@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""test-ledger: run the full workspace tests unless this exact tree already passed.
+
+Usage: scripts/test-ledger [--force] [cargo test args...]
+
+With no cargo arguments this wraps `scripts/guarded-cargo test --workspace`
+and keeps a ledger of passing runs under ~/.cache/peregrine/test-ledger/
+(one small file per key, written only after a passing run).
+
+Keys (both are SHA-256 over file content, so a dirty tree never matches a
+clean pass unless its content is identical):
+- full key: every tracked file outside notes/ and docs/ plus untracked,
+  non-ignored files under the same paths, with `rustc --version`, the
+  profile and the feature flags.
+- corpus key: the full key plus the content of every Org file in the
+  repository, tracked or untracked.
+
+Behaviour:
+- full and corpus keys both passed: print the earlier pass, build nothing.
+- full key passed, corpus key not (only Org files changed): run only the
+  corpus filter and record it.
+- otherwise run the full suite and record both keys.
+- --force bypasses the ledger (the result is still recorded on a pass).
+- Extra cargo arguments mean a filtered run: always run, never record.
+
+Environment: PERE_TEST_LEDGER_DIR (ledger directory), PERE_TEST_LEDGER_CARGO
+(command to run instead of scripts/guarded-cargo, for tests).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+import time
+
+CORPUS_FILTERS = ["repository", "plain_keeps_", "plain_print"]
+EXCLUDED = ("notes/", "docs/")
+
+
+def git(root: Path, *args: str, stdin: bytes | None = None) -> bytes:
+    return subprocess.run(
+        ["git", "-C", str(root), *args], input=stdin, check=True, capture_output=True
+    ).stdout
+
+
+def listed(root: Path, *args: str) -> list[str]:
+    out = git(root, "ls-files", "-z", *args)
+    return [p.decode() for p in out.split(b"\0") if p]
+
+
+def content_digest(root: Path, paths: list[str]) -> str:
+    """Hash path, mode and content of each existing file, in path order."""
+    digest = hashlib.sha256()
+    for path in sorted(set(paths)):
+        full = root / path
+        if not full.is_file() and not full.is_symlink():
+            continue
+        digest.update(path.encode() + b"\0")
+        if full.is_symlink():
+            digest.update(b"link:" + os.readlink(full).encode())
+        else:
+            digest.update(b"exec:" if os.access(full, os.X_OK) else b"file:")
+            digest.update(hashlib.sha256(full.read_bytes()).digest())
+        digest.update(b"\0")
+    return digest.hexdigest()
+
+
+def rustc_version(root: Path) -> str:
+    try:
+        return subprocess.run(
+            ["rustc", "--version", "--verbose"],
+            cwd=root,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return "rustc unknown"
+
+
+def compute_keys(root: Path) -> tuple[str, str]:
+    everything = listed(root) + listed(root, "-o", "--exclude-standard")
+    source = [p for p in everything if not p.startswith(EXCLUDED)]
+    orgs = [p for p in everything if p.endswith(".org")]
+    full = hashlib.sha256()
+    full.update(content_digest(root, source).encode())
+    full.update(rustc_version(root).encode())
+    full.update(b"profile=debug;features=default;cmd=test --workspace")
+    full_key = full.hexdigest()[:32]
+    corpus = hashlib.sha256(full_key.encode() + content_digest(root, orgs).encode())
+    return full_key, corpus.hexdigest()[:32]
+
+
+def record(ledger: Path, kind: str, key: str, root: Path, command: str) -> None:
+    ledger.mkdir(parents=True, exist_ok=True)
+    commit = git(root, "rev-parse", "HEAD").decode().strip()
+    when = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    (ledger / f"{kind}-{key}").write_text(
+        f"commit={commit}\ntime={when}\ncommand={command}\n"
+    )
+
+
+def earlier(ledger: Path, kind: str, key: str) -> str | None:
+    path = ledger / f"{kind}-{key}"
+    return path.read_text().strip().replace("\n", " ") if path.is_file() else None
+
+
+def main(argv: list[str]) -> int:
+    force = "--force" in argv
+    extra = [a for a in argv if a != "--force"]
+    here = Path(__file__).resolve().parent
+    root = Path(git(here, "rev-parse", "--show-toplevel").decode().strip())
+    cargo = shlex.split(os.environ.get("PERE_TEST_LEDGER_CARGO", str(here / "guarded-cargo")))
+    ledger = Path(
+        os.environ.get("PERE_TEST_LEDGER_DIR", Path.home() / ".cache/peregrine/test-ledger")
+    )
+
+    def run(*args: str) -> int:
+        return subprocess.run([*cargo, *args], cwd=root).returncode
+
+    if extra:
+        # A filtered run proves nothing about the full suite.
+        return run("test", *extra)
+
+    full_key, corpus_key = compute_keys(root)
+    command = "test --workspace"
+    have_full = earlier(ledger, "full", full_key)
+    have_corpus = earlier(ledger, "corpus", corpus_key)
+    if not force and have_full and have_corpus:
+        print(f"test-ledger: this tree already passed ({have_corpus}); nothing to run")
+        return 0
+    if not force and have_full:
+        print("test-ledger: only Org files changed since a full pass; running the corpus tests")
+        status = run("test", "--workspace", "--", *CORPUS_FILTERS)
+        if status == 0:
+            record(ledger, "corpus", corpus_key, root, command + " -- " + " ".join(CORPUS_FILTERS))
+        return status
+    status = run("test", "--workspace")
+    if status == 0:
+        record(ledger, "full", full_key, root, command)
+        record(ledger, "corpus", corpus_key, root, command)
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

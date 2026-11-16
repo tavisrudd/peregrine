@@ -25,8 +25,9 @@ fmt:
 deny:
 	cargo deny check advisories bans sources
 
+# Skips when this exact tree already passed; see scripts/test-ledger.
 unit:
-	scripts/guarded-cargo test --workspace
+	scripts/test-ledger
 
 # Iteration aid for the application's unit tests, with an explicit filter.
 focused:
