@@ -6,18 +6,23 @@ run=$HOME/.cache/peregrine/supervisor
 repo=$HOME/src/peregrine
 verbose=${1:-}
 mailbox=$run/mailbox.log
+panes=${PERE_SUPERVISOR_PANES:-$run/panes.txt}
+tmux_cmd=(tmux)
+if [[ -n ${PERE_SUPERVISOR_TMUX_SOCKET:-} ]]; then
+  tmux_cmd+=(-L "$PERE_SUPERVISOR_TMUX_SOCKET" -f /dev/null)
+fi
 
-[[ -r $run/panes.txt ]] || { echo "no $run/panes.txt"; exit 1; }
+[[ -r $panes ]] || { echo "no $panes"; exit 1; }
 
-for entry in $(tr ' ' '\n' < "$run/panes.txt"); do
+for entry in $(tr ' ' '\n' < "$panes"); do
   worker=${entry%%=*}
   pane=${entry#*=}
-  if ! tmux display -p -t "$pane" '#{pane_id}' >/dev/null 2>&1; then
+  if ! "${tmux_cmd[@]}" list-panes -a -F '#{pane_id}' 2>/dev/null | grep -qxF "$pane"; then
     echo "$worker MISSING-PANE"
     continue
   fi
-  pane_pid=$(tmux display -p -t "$pane" '#{pane_pid}')
-  screen=$(tmux capture-pane -p -t "$pane" -S -60)
+  pane_pid=$("${tmux_cmd[@]}" display -p -t "$pane" '#{pane_pid}')
+  screen=$("${tmux_cmd[@]}" capture-pane -p -t "$pane" -S -60)
   # Codex shows "Working (" or a background-terminal wait while busy; its
   # input prompt is always visible, so the prompt alone means nothing.
   if grep -qE 'Working \(|Waiting for background terminal|esc to interrupt' <<<"$(tail -8 <<<"$screen")"; then
