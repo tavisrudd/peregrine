@@ -106,8 +106,25 @@ pub(crate) fn sources() -> &'static [(&'static str, &'static str)] {
     })
 }
 
-fn load_checkout_sources(root: &Path, retained: bool) -> Vec<(String, String)> {
+/// Read one file from the same checkout as the source scans.
+pub(crate) fn checkout_fixture(path: &'static str) -> (&'static str, Vec<u8>) {
+    require_checkout(cfg!(pere_embed_test_corpus));
+    (
+        path,
+        read_checkout_file(Path::new(env!("CARGO_MANIFEST_DIR")), Path::new(path)),
+    )
+}
+
+fn read_checkout_file(root: &Path, path: &Path) -> Vec<u8> {
+    std::fs::read(root.join(path)).expect("read checkout file")
+}
+
+fn require_checkout(retained: bool) {
     assert!(!retained, "source scans require the build checkout");
+}
+
+fn load_checkout_sources(root: &Path, retained: bool) -> Vec<(String, String)> {
+    require_checkout(retained);
     fn visit(root: &Path, dir: &Path, files: &mut Vec<(String, String)>) {
         for entry in std::fs::read_dir(dir).expect("read source directory") {
             let path = entry.expect("source entry").path();
@@ -117,7 +134,8 @@ fn load_checkout_sources(root: &Path, retained: bool) -> Vec<(String, String)> {
                 let relative = path.strip_prefix(root).expect("source under checkout");
                 files.push((
                     relative.to_str().expect("UTF-8 source path").to_owned(),
-                    std::fs::read_to_string(&path).expect("read source file"),
+                    String::from_utf8(read_checkout_file(root, relative))
+                        .expect("UTF-8 source file"),
                 ));
             }
         }

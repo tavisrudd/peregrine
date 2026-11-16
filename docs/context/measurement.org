@@ -314,8 +314,9 @@ outside the warm compositing claim.
   through the module tree by =test_module_owner=, which also lets the route
   check cover a test file through the module that declares it. =org_files()= reads the full live Org corpus
   once per ordinary test process, including notes edited since compilation.
-  Notes edits need no build-script refresh. Explicit =fixture!= inputs, such as
-  the context docs, still trigger compilation when they change.
+  Notes edits need no build-script refresh. The route guard discovers context
+  documents through that corpus. The shared checkout reader supplies Markdown
+  and guide files used by document scans without embedding them at compile time.
   =src/org_corpus.rs= supplies one inventory policy to runtime tests and
   =build.rs=, with the same hidden-directory and target exclusions.
   Retention sets =PERE_EMBED_TEST_CORPUS=1= and =build.rs= embeds that snapshot,
@@ -324,8 +325,8 @@ outside the warm compositing claim.
   directories are not detected until another input triggers a rebuild.
   Directory watches also observe other files below those paths.
   Corpus tests need no checkout and never switch to live files. Source scans
-  report an ignored test in retained binaries; ordinary scans require their
-  build checkout and fail if it is missing.
+  and document checks requiring live Markdown report an ignored test in retained
+  binaries; ordinary scans require their build checkout and fail if it is missing.
   =src/tui/alloc_regression.rs=: warm redraw allocation regressions.
 - =rust-toolchain.toml= pins the compiler (1.99.0) for every build, test and retained
   binary, so both arms of a comparison use one rustc by default. Never compare arms

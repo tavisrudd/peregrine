@@ -6,27 +6,12 @@
 //! `performance.org` route an agent to the doc of the area it changes, so a
 //! source file that no doc claims is a file whose area has no doc to read.
 
-use crate::test_fixtures::{fixture, org_files, sources, test_module_owner};
+use crate::test_fixtures::{checkout_fixture, org_files, sources, test_module_owner};
 
-/// The live `AGENTS.md`, whose routing table must name every context doc.
-const AGENTS_GUIDE: &[u8] = fixture!("AGENTS.md").1;
-
-/// Every context doc, embedded so the test runs away from its checkout.
-const CONTEXT_DOCS: &[(&str, &[u8])] = &[
-    fixture!("docs/context/browser-demo.org"),
-    fixture!("docs/context/resource-providers.org"),
-    fixture!("docs/context/background-work.org"),
-    fixture!("docs/context/cards.org"),
-    fixture!("docs/context/drawing-and-input.org"),
-    fixture!("docs/context/extensions.org"),
-    fixture!("docs/context/file-info-and-external.org"),
-    fixture!("docs/context/measurement.org"),
-    fixture!("docs/context/navigation-and-pickers.org"),
-    fixture!("docs/context/org-links.org"),
-    fixture!("docs/context/render.org"),
-    fixture!("docs/context/source-view.org"),
-    fixture!("docs/context/ui-testing.org"),
-];
+/// Context documents from the existing Org corpus reader.
+fn context_docs() -> impl Iterator<Item = (&'static str, &'static [u8])> {
+    org_files().filter(|(path, _)| path.starts_with("docs/context/"))
+}
 
 /// The routes of one doc: the words after `#+routes:`.
 fn routes_of(doc: &str) -> Vec<&str> {
@@ -59,8 +44,7 @@ fn routed_sources() -> impl Iterator<Item = &'static str> {
 }
 
 fn all_routes() -> Vec<&'static str> {
-    CONTEXT_DOCS
-        .iter()
+    context_docs()
         .flat_map(|(_, bytes)| routes_of(std::str::from_utf8(bytes).unwrap()))
         .collect()
 }
@@ -101,13 +85,17 @@ fn every_source_route_matches_a_source_file() {
 
 #[test]
 fn every_context_doc_is_checked() {
-    let embedded: Vec<&str> = CONTEXT_DOCS.iter().map(|(path, _)| *path).collect();
-    for (path, _) in org_files() {
-        if path.starts_with("docs/context/") {
-            assert!(embedded.contains(&path), "add {path} to CONTEXT_DOCS");
-        }
+    let docs: Vec<_> = context_docs().collect();
+    assert!(!docs.is_empty());
+    for (path, bytes) in docs {
+        assert!(
+            std::str::from_utf8(bytes)
+                .unwrap()
+                .lines()
+                .any(|line| line.starts_with("#+routes:")),
+            "{path} has no routes line"
+        );
     }
-    assert!(!embedded.is_empty());
 }
 
 #[test]
@@ -143,11 +131,16 @@ fn workspace_crate_sources_are_read_and_routed() {
     assert!(unrouted(routed_sources(), &all_routes()).is_empty());
 }
 
+#[cfg_attr(
+    pere_embed_test_corpus,
+    ignore = "source scans require the build checkout"
+)]
 #[test]
 fn every_context_doc_has_a_row_in_the_agents_routing_table() {
-    let guide = std::str::from_utf8(AGENTS_GUIDE).unwrap();
+    let (_, bytes) = checkout_fixture("AGENTS.md");
+    let guide = std::str::from_utf8(&bytes).unwrap();
     let table = &guide[guide.find("## Context docs").expect("routing section")..];
-    for (path, _) in CONTEXT_DOCS {
+    for (path, _) in context_docs() {
         assert!(table.contains(path), "AGENTS.md routing table lacks {path}");
     }
 }

@@ -658,13 +658,29 @@ fn a_modes_own_keywords_keep_no_marker() {
 /// A project root holding the Org corpus and `markdown` at their
 /// repository paths, so a live query block in a note scans the same
 /// files wherever the test executable runs.
-fn corpus_project(markdown: &[(&str, &[u8])]) -> crate::test_fixtures::FixtureDir {
+fn corpus_project(markdown: &[(&str, Vec<u8>)]) -> crate::test_fixtures::FixtureDir {
     let mut files = vec![(".git/HEAD", b"".as_slice())];
-    files.extend_from_slice(markdown);
+    files.extend(
+        markdown
+            .iter()
+            .map(|(path, bytes)| (*path, bytes.as_slice())),
+    );
     for file in crate::test_fixtures::org_files() {
         files.push(file);
     }
     crate::test_fixtures::FixtureDir::new(&files)
+}
+
+fn corpus_files<'a>(
+    markdown: &'a [(&'static str, Vec<u8>)],
+) -> impl Iterator<Item = (&'a str, &'a [u8])> + 'a {
+    markdown
+        .iter()
+        .map(|(path, bytes)| (*path, bytes.as_slice()))
+        .chain(
+            crate::test_fixtures::org_files()
+                .map(|(path, bytes)| -> (&'a str, &'a [u8]) { (path, bytes) }),
+        )
 }
 
 /// `--plain` text of `source` read as the file `path`.
@@ -676,21 +692,24 @@ fn plain_print(source: &str, path: impl AsRef<Path>, width: usize) -> String {
     mode.render_preview(&document, width, false, Decorations::Plain)
 }
 
+#[cfg_attr(
+    pere_embed_test_corpus,
+    ignore = "source scans require the build checkout"
+)]
 #[test]
 fn plain_print_has_none_of_the_terminal_decorations() {
     let markdown = [
-        crate::test_fixtures::fixture!("README.md"),
-        crate::test_fixtures::fixture!("AGENTS.md"),
-        crate::test_fixtures::fixture!("crates/pere-render/README.md"),
-        crate::test_fixtures::fixture!("docs/performance-review-2026-09-26.md"),
-        crate::test_fixtures::fixture!("docs/viewport-performance-2026-09-26.md"),
-        crate::test_fixtures::fixture!("examples/markdown/literals.md"),
-        crate::test_fixtures::fixture!("notes/file-picker-regression-2026-09-28.md"),
+        crate::test_fixtures::checkout_fixture("README.md"),
+        crate::test_fixtures::checkout_fixture("AGENTS.md"),
+        crate::test_fixtures::checkout_fixture("crates/pere-render/README.md"),
+        crate::test_fixtures::checkout_fixture("docs/performance-review-2026-09-26.md"),
+        crate::test_fixtures::checkout_fixture("docs/viewport-performance-2026-09-26.md"),
+        crate::test_fixtures::checkout_fixture("examples/markdown/literals.md"),
+        crate::test_fixtures::checkout_fixture("notes/file-picker-regression-2026-09-28.md"),
     ];
     let project = corpus_project(&markdown);
-    let org = crate::test_fixtures::org_files();
     let mut checked = 0;
-    for (path, bytes) in markdown.into_iter().chain(org) {
+    for (path, bytes) in corpus_files(&markdown) {
         let Ok(source) = std::str::from_utf8(bytes) else {
             continue;
         };
@@ -734,15 +753,14 @@ fn plain_print_shows_stars_blocks_and_tables_as_org_writes_them() {
         shown.contains("echo a [[x]] | long long long long long long long long long long long"),
         "{shown}"
     );
-    let agents = plain_print(
-        std::str::from_utf8(crate::test_fixtures::fixture!("AGENTS.md").1).unwrap(),
-        "AGENTS.md",
-        100,
-    );
-    assert!(
-        agents.contains("\n#+begin_src sh\ncargo fmt --check\n"),
-        "{agents}"
-    );
+    if !cfg!(pere_embed_test_corpus) {
+        let (_, bytes) = crate::test_fixtures::checkout_fixture("AGENTS.md");
+        let agents = plain_print(std::str::from_utf8(&bytes).unwrap(), "AGENTS.md", 100);
+        assert!(
+            agents.contains("\n#+begin_src sh\ncargo fmt --check\n"),
+            "{agents}"
+        );
+    }
 }
 
 /// The `--plain` rows of an Org `source`.
@@ -764,16 +782,19 @@ fn leading_spaces(line: &str) -> usize {
     line.len() - line.trim_start_matches(' ').len()
 }
 
+#[cfg_attr(
+    pere_embed_test_corpus,
+    ignore = "source scans require the build checkout"
+)]
 #[test]
 fn plain_print_ignores_width_when_tables_fit_the_structural_floor() {
     let markdown = [
-        crate::test_fixtures::fixture!("README.md"),
-        crate::test_fixtures::fixture!("AGENTS.md"),
-        crate::test_fixtures::fixture!("docs/performance-review-2026-09-26.md"),
+        crate::test_fixtures::checkout_fixture("README.md"),
+        crate::test_fixtures::checkout_fixture("AGENTS.md"),
+        crate::test_fixtures::checkout_fixture("docs/performance-review-2026-09-26.md"),
     ];
     let project = corpus_project(&markdown);
-    let org = crate::test_fixtures::org_files();
-    for (path, bytes) in markdown.into_iter().chain(org) {
+    for (path, bytes) in corpus_files(&markdown) {
         let Ok(source) = std::str::from_utf8(bytes) else {
             continue;
         };
@@ -850,23 +871,27 @@ fn markdown_escapes(source: &str) -> Vec<String> {
     found
 }
 
+#[cfg_attr(
+    pere_embed_test_corpus,
+    ignore = "source scans require the build checkout"
+)]
 #[test]
 fn plain_keeps_every_markdown_escape_of_the_corpus() {
     use crate::document::Escapes;
     let markdown = [
-        crate::test_fixtures::fixture!("README.md"),
-        crate::test_fixtures::fixture!("AGENTS.md"),
-        crate::test_fixtures::fixture!("crates/pere-render/README.md"),
-        crate::test_fixtures::fixture!("docs/performance-review-2026-09-26.md"),
-        crate::test_fixtures::fixture!("docs/viewport-performance-2026-09-26.md"),
-        crate::test_fixtures::fixture!("examples/commits/commits.md"),
-        crate::test_fixtures::fixture!("examples/markdown/literals.md"),
-        crate::test_fixtures::fixture!("notes/file-picker-regression-2026-09-28.md"),
-        crate::test_fixtures::fixture!("tests/corpus/agents-guide.md"),
+        crate::test_fixtures::checkout_fixture("README.md"),
+        crate::test_fixtures::checkout_fixture("AGENTS.md"),
+        crate::test_fixtures::checkout_fixture("crates/pere-render/README.md"),
+        crate::test_fixtures::checkout_fixture("docs/performance-review-2026-09-26.md"),
+        crate::test_fixtures::checkout_fixture("docs/viewport-performance-2026-09-26.md"),
+        crate::test_fixtures::checkout_fixture("examples/commits/commits.md"),
+        crate::test_fixtures::checkout_fixture("examples/markdown/literals.md"),
+        crate::test_fixtures::checkout_fixture("notes/file-picker-regression-2026-09-28.md"),
+        crate::test_fixtures::checkout_fixture("tests/corpus/agents-guide.md"),
     ];
     let mut total = 0;
     for (path, bytes) in markdown {
-        let source = std::str::from_utf8(bytes).unwrap();
+        let source = std::str::from_utf8(&bytes).unwrap();
         let plain = plain_markdown_rows(source, Escapes::Typed);
         let mut escapes = markdown_escapes(source);
         escapes.sort();
@@ -5205,19 +5230,21 @@ fn masking_unclosed_markers_keeps_the_parse_tree() {
         }
     }
     assert!(masked_cases > 1000, "{masked_cases}");
-    for (path, bytes) in [
-        crate::test_fixtures::fixture!("README.md"),
-        crate::test_fixtures::fixture!("tests/corpus/agents-guide.md"),
-        crate::test_fixtures::fixture!("tests/corpus/performance.org"),
-        crate::test_fixtures::fixture!("notes/C1/report--code-review-2026-09-28.org"),
-    ] {
-        let text = std::str::from_utf8(bytes).unwrap();
-        let masked = super::mask_unclosed_markers(text);
-        assert_eq!(
-            parse_shape(text),
-            parse_shape(masked.as_deref().unwrap_or(text)),
-            "{path}"
-        );
+    if !cfg!(pere_embed_test_corpus) {
+        for (path, bytes) in [
+            crate::test_fixtures::checkout_fixture("README.md"),
+            crate::test_fixtures::checkout_fixture("tests/corpus/agents-guide.md"),
+            crate::test_fixtures::checkout_fixture("tests/corpus/performance.org"),
+            crate::test_fixtures::checkout_fixture("notes/C1/report--code-review-2026-09-28.org"),
+        ] {
+            let text = std::str::from_utf8(&bytes).unwrap();
+            let masked = super::mask_unclosed_markers(text);
+            assert_eq!(
+                parse_shape(text),
+                parse_shape(masked.as_deref().unwrap_or(text)),
+                "{path}"
+            );
+        }
     }
 }
 
