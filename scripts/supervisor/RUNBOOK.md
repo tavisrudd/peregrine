@@ -643,3 +643,25 @@ commit card notes only when no worker's fast-forward is pending.
   (fixed to `core::fmt`). The browser demo's WASIX Rust (1.97) is behind the
   floor by Tavis's decision (window plan `decision-rust-floor`): browser cards
   stay parked until WASIX ships a toolchain at the workspace `rust-version`.
+- Claude sub-agents preferred, Codex for lighter work (Tavis, 2026-11-15):
+  on days Tavis says so, Opus sub-agents take design-heavy and refactor cards
+  (brief: `~/.cache/peregrine/supervisor/claude-briefs/card-brief-1115.md`,
+  which points them at PROTOCOL.md minus the mailbox); Terra or Luna Codex
+  workers take bounded fixes. Codex still does reviews (codex-3). Terra at high
+  effort stopped at its budget on a face-table refactor (C1241); hand such
+  cards to an Opus sub in the same worktree rather than another Codex round.
+- Sub-agents can stop without a final report (C1241 committed and went
+  quiet). Before closing the session or a wave, check each started card's
+  branch and card notes, and resume a quiet sub with SendMessage.
+- Crate-layout changes and the fast guard (2026-11-15, C1232, C1238): the
+  bench-fast profile has no LTO, so a new crate boundary shows +0.2-0.5%
+  instructions there. Judge such changes on the release tier (retain-bin.sh
+  plus bench_ab.py, pinned instructions): accepted when within the A/A null or
+  about +0.1-0.2% as code layout.
+- Since C1233 the corpus tests read notes live: `touch build.rs` before the
+  `repository plain_keeps_` check is no longer needed.
+- Rebases between parallel structural cards conflict in guard tests (C1240
+  over C1233); after landing one structural card, tell the others to rebase
+  before review, and review the rebased tip.
+- Scope expansions requested by a worker to keep docs or callers true are
+  approved on sight when they extend the same owner; record each on the card.
