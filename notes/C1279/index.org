@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1279
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1194 review, 2026-11-16
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,24 @@
 :ADDED: [2026-11-16 Mon 14:40]
 :DEPENDS_ON: C1194
 :END:
+:CLOCK:
+CLOCK: [2026-11-16 Mon 15:01]--[2026-11-16 Mon 15:17] => 0:16
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1194 [2026-11-16 Mon 14:40]
   Agent: opus-5.5-medium
   Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
 - Card state TODO → STARTED [2026-11-16 Mon 15:00]
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+- Clock-in [2026-11-16 Mon 15:01]
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a505bfd36f98f7b7b
+- Clock-out [2026-11-16 Mon 15:17]
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a505bfd36f98f7b7b
+- Card state STARTED → DONE [2026-11-16 Mon 15:18]
+  Note: edbc115ae; landed on the supervisor's diff check
   Agent: opus-5.5-medium
   Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
 :END:
@@ -55,10 +68,15 @@ Allowed paths: =src/tui/motion.rs= and its tests,
 table so point would land on a border) fails on main and passes; the motion
 fast-build guard shows no regression; terminal check at 100 and 54 columns.
 
-* TODO Wheel scroll never leaves point on a row without a position
+* DONE Wheel scroll never leaves point on a row without a position
 :PROPERTIES:
 :ID: org:01a1e64d-e31d-77c5-8cab-6f34f20aef27
 :ADDED: [2026-11-16 Mon 14:40]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-16 Mon 15:18] \\
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
 :END:
 
 After C1194 lands: reproduce, then route the wheel's point adjustment through
