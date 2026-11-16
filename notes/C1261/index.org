@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1261
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1117, 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,31 @@
 :ADDED: [2026-11-15 Sun 21:24]
 :DEPENDS_ON: C1117
 :END:
+:CLOCK:
+CLOCK: [2026-11-15 Sun 21:42]--[2026-11-15 Sun 22:01] => 0:19
+CLOCK: [2026-11-15 Sun 22:01]--[2026-11-15 Sun 22:04] => 0:03
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1117 [2026-11-15 Sun 21:24]
   Agent: opus-5.5-medium
   Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
 - Card state TODO → STARTED [2026-11-15 Sun 21:41]
+  Agent: opus-5.5-medium
+  Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
+- Clock-in [2026-11-15 Sun 21:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e2a9-4e97-7883-a8eb-7b7f500cab9b
+- Clock-out [2026-11-15 Sun 22:01]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e2a9-4e97-7883-a8eb-7b7f500cab9b
+- Clock-in [2026-11-15 Sun 22:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1e228-9f87-7ae1-8b1e-3e4c9a75b63f
+- Clock-out [2026-11-15 Sun 22:04]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1e228-9f87-7ae1-8b1e-3e4c9a75b63f
+- Card state STARTED → DONE [2026-11-15 Sun 22:04]
+  Note: 002ee7c14
   Agent: opus-5.5-medium
   Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
 :END:
@@ -59,11 +79,70 @@ owner if the line is dropped there, docs. Gate: a regression that fails on
 main (resolved line target lands on the first heading); real-terminal check
 at 100 and 54 columns; workspace tests, clippy.
 
-* TODO Frontend resource open ignores a resolved line target
+* DONE Frontend resource open ignores a resolved line target
 :PROPERTIES:
 :ID: org:01a1e299-1d8c-76c3-9429-d89d8c76721c
 :ADDED: [2026-11-15 Sun 21:24]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-15 Sun 21:52] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e2a9-4e97-7883-a8eb-7b7f500cab9b
+:END:
 
 Reproduce with a provider-resolved line target, record the failing
 regression, then carry the line into the document goal.
+
+The provider resolver preserves the line in =FileLink=. The shared document
+goal resolves search targets in =link_target=, and =land_on_link= owns point
+and pulse placement. Extend that goal for line targets and reuse the same
+landing for loaded and retained documents; keep search and plain opens intact.
+
+A real frontend provider returning line 3 reproduced the defect: point stayed
+on the first heading. The loaded-resource regression exercises the same
+resolved document completion, including search-only and plain controls. On
+the original revision, the line regression failed with point on row 0 instead
+of the target heading on row 2.
+
+The regression now passes, including the search-only and plain-open controls.
+At 100 and 54 columns, a real provider resolving line 3 placed point on the
+target heading; screen text and opened screenshots showed both headings and
+the resource modeline. Down moved point to the next heading. The pulse is
+covered by the regression; screenshots were taken after its fade.
+
+Commit =002ee7c14= carries the fix and regression. Formatting, clippy,
+focused tests and the full workspace tests passed on the rebased tip.
+
+** Review 2026-11-15
+:PROPERTIES:
+:ID: org:01a1e2be-532a-76fd-b2ac-ea162018d733
+:ADDED: [2026-11-15 Sun 22:04]
+:END:
+Verdict: =002ee7c14= — land; zero defects.
+
+The line becomes =InitialTarget::Jump(Line)= in the existing
+[[file-rev:002ee7c14:src/tui/navigation.rs][link_target]] resolver, then uses
+=land_on_link= and C1117's existing pulse intent. Retained documents use that
+same resolver; no second landing or animation path was added. Search-only and
+plain controls retain their prior behavior.
+
+Edge inspection: =apply_initial_target= rejects zero and out-of-range lines;
+=reveal_link_target= reveals folded ancestors before placement. Stale retained
+documents fail freshness admission and reload before line validation; an invalid
+line in a current whole document fails rather than silently clamping. Partial
+retention can retry against the whole resource. Source resources retain their
+existing =line_in_file= validation and C1117 pulse-intent adoption.
+
+The regression covers a line target, search-only target and plain open, each
+fresh and retained, including pulse location. On main its first line-target
+assertion fails because no target reaches the landing helper; the worker also
+records that failure. Edge behavior above was inspected in shared code rather
+than added to this focused regression.
+
+Worker screenshots were cleaned up. Reviewer built the exact tip, opened a
+fresh private-terminal screenshot at 54 columns and saw the pulse on the
+provider's requested line 3, with the first heading above it. The viewer was
+paused only to retain the pulse for capture, then resumed and exited; scratch
+files were removed. Worker reports the 100-column check, clippy and workspace
+tests. Reviewer formatting and diff checks pass; no tests or measurements were
+rerun. No separate pre-existing defect recorded.
