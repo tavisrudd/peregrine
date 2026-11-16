@@ -1635,14 +1635,23 @@ impl App {
         self.set_tree_search(None);
         self.set_search(None);
         self.viewport_preview = None;
-        if intent == buffer::MarkLanding::Jump || self.row_for_mark(&mark).is_none() {
-            self.reveal_mark_ancestors(local_line);
+        // Each fold or drawer change may move rows, so the row is found
+        // again only after one.
+        let mut found = None;
+        if intent == buffer::MarkLanding::Restore {
+            found = self.mark_row(&mark);
         }
-        if self.row_for_mark(&mark).is_none() && !self.show_drawers {
+        if found.is_none() {
+            self.reveal_mark_ancestors(local_line);
+            found = self.mark_row(&mark);
+        }
+        if found.is_none() && !self.show_drawers {
             self.set_show_drawers(true);
             self.reveal_mark_ancestors(local_line);
+            found = self.mark_row(&mark);
         }
-        if let Some(row) = self.row_for_mark(&mark) {
+        if let Some(found) = found {
+            let row = found.row;
             if self
                 .link_landing
                 .as_ref()
@@ -1654,8 +1663,7 @@ impl App {
             if row < start || row >= end {
                 self.widen_content();
             }
-            self.set_point_row(row);
-            self.retain_exact_mark(&mark);
+            self.place_point_on_mark(&mark, found);
             self.top = self.clamp_top(
                 row.saturating_sub(
                     mark.screen_offset

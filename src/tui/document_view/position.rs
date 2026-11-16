@@ -301,17 +301,44 @@ impl App {
     }
 
     pub(in crate::tui) fn row_for_mark(&self, mark: &Mark) -> Option<usize> {
+        self.mark_row(mark).map(|found| found.row)
+    }
+
+    /// Point on `mark` at `found`, its [`Self::mark_row`]: what
+    /// [`Self::set_point_row`] then [`Self::retain_exact_mark`] leave. A mark
+    /// whose exact position of this revision placed the row keeps that
+    /// position as point without mapping it to its row again.
+    pub(in crate::tui) fn place_point_on_mark(&mut self, mark: &Mark, found: MarkRow) {
+        if found.exact
+            && let Some(position) = mark
+                .exact
+                .as_ref()
+                .and_then(crate::position::SnapshotPosition::prepared)
+        {
+            self.visual_point = None;
+            self.cursor = found.row;
+            self.point = Some(position.clone());
+            return;
+        }
+        self.set_point_row(found.row);
+        self.retain_exact_mark(mark);
+    }
+
+    /// The row `mark` lands on, as [`Self::row_for_mark`] finds it.
+    pub(in crate::tui) fn mark_row(&self, mark: &Mark) -> Option<MarkRow> {
+        let document = self.buffer.prepared_document();
         if let Some(position) = mark
             .exact
             .as_ref()
             .and_then(crate::position::SnapshotPosition::prepared)
-            && let Some(row) = self.view.row_for_position(
-                self.buffer.prepared_document(),
-                self.source_byte_base,
-                position,
-            )
+            && let Some(row) = self
+                .view
+                .row_for_position(document, self.source_byte_base, position)
         {
-            return Some(row);
+            return Some(MarkRow {
+                row,
+                exact: position.revision() == &document.revision(),
+            });
         }
         let local_line = self.local_line_for_mark(mark)?;
         let target_offset = self.facts.source_line_offsets[local_line - 1];
@@ -330,7 +357,7 @@ impl App {
             }
             row += 1;
         }
-        Some(row)
+        Some(MarkRow { row, exact: false })
     }
 
     pub(in crate::tui) fn source_origin(
@@ -895,6 +922,14 @@ impl buffer::BufferMarks for App {
     fn clear_marks(&mut self) {
         self.buffer.marks().clear();
     }
+}
+
+/// The row a mark lands on ([`App::mark_row`]), and whether the mark's exact
+/// position of the current revision placed it there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::tui) struct MarkRow {
+    pub(in crate::tui) row: usize,
+    exact: bool,
 }
 
 /// The source line `row` renders and the visual row within it.

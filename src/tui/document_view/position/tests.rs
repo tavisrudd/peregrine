@@ -626,6 +626,39 @@ fn marks_and_reload_keep_the_copy() {
     }
 }
 
+/// Placing point on a found mark row leaves what the row placement then
+/// exact mark retention leave, for exact marks on either copy and for a line
+/// mark, while the exact ones skip mapping their position again.
+#[test]
+fn point_on_a_found_mark_matches_row_then_exact_retention() {
+    for width in [100, 54] {
+        let mut nav = card(width);
+        let groups = raw_row(&nav.app, ":GROUPS:");
+        let rendered = row_with(&nav.app, 0, "Groups:");
+        let raw_id = nav.app.view.plain_row(groups).find("C1154").unwrap();
+        install(&mut nav, width, groups, raw_id);
+        let raw_mark = nav.app.current_mark().unwrap();
+        let id = nav.app.view.plain_row(rendered).find("C1154").unwrap();
+        install(&mut nav, width, rendered, id);
+        let rendered_mark = nav.app.current_mark().unwrap();
+        let mut line_mark = raw_mark.clone();
+        line_mark.exact = None;
+        let state = |app: &App| (app.cursor, app.point.clone(), app.visual_point.is_none());
+        for (mark, exact) in [(raw_mark, true), (rendered_mark, true), (line_mark, false)] {
+            let found = nav.app.mark_row(&mark).unwrap();
+            assert_eq!(found.exact, exact);
+            nav.app.set_point_row(0);
+            nav.app.set_point_row(found.row);
+            nav.app.retain_exact_mark(&mark);
+            let expected = state(&nav.app);
+            nav.app.set_point_row(0);
+            nav.app.place_point_on_mark(&mark, found);
+            assert_eq!(state(&nav.app), expected, "width {width} exact {exact}");
+            assert_eq!(nav.app.cursor, found.row);
+        }
+    }
+}
+
 /// A point on a rendered row stays on that row at its value offset, clamped
 /// when the value shrinks.
 #[test]
