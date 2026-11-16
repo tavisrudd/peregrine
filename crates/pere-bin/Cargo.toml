@@ -17,7 +17,7 @@ ext = ["peregrine/ext"]
 peregrine = { path = "../.." }
 
 [dev-dependencies]
-bat = { version = "=0.26.1", default-features = false, features = ["regex-onig"] }
+bat.workspace = true
 pere-text = { path = "../pere-text" }
 libc = "0.2"
 pere-test-support = { path = "../pere-test-support" }

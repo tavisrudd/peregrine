@@ -28,6 +28,9 @@ exclude = ["vendor/crossterm", "vendor/tree-sitter-lean4", "vendor/tree-sitter-n
 default-members = [".", "crates/pere-bin", "crates/pere-render", "crates/pere-text", "crates/pere-input", "crates/pere-ext", "crates/pere-runtime", "crates/pere-test-support"]
 resolver = "2"
 
+[workspace.dependencies]
+bat = { version = "=0.26.1", default-features = false, features = ["regex-onig"] }
+
 [workspace.package]
 # The oldest compiler the code needs: `map_or_default` stabilized in 1.98.
 # Locked dependencies need 1.90 (tree-sitter-language).
@@ -67,7 +70,7 @@ ext = ["dep:pere-ext", "pere-ext/cranelift", "pere-runtime/ext"]
 pere-ext = { path = "crates/pere-ext", optional = true }
 base64 = "0.23"
 tempfile = "3.27"
-bat = { version = "=0.26.1", default-features = false, features = ["regex-onig"] }
+bat.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 clap = { version = "4.6.7", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "color", "wrap_help", "string"] }
 # Crossterm's level-triggered Unix poll backend keeps simultaneous TTY and
