@@ -1594,6 +1594,19 @@ fn shared_parse_keeps_the_mode_outline() {
     }
 }
 
+#[test]
+fn mismatched_outline_parses_its_own_grammar() {
+    let mut mode = crate::mode::MajorMode::derived(&crate::mode::RUST_MODE, "Python outline", None);
+    mode.symbols = crate::mode::PYTHON_MODE.symbols();
+    let mode = Box::leak(Box::new(mode));
+    let source = b"class Example:\n    def method(self):\n        pass\n";
+    let (outline, independently_parsed) = outlines(mode, source);
+    assert_eq!(outline, independently_parsed);
+    assert_eq!(outline.len(), 2);
+    assert!(outline[0].label.contains("Example"));
+    assert!(outline[1].label.contains("method"));
+}
+
 /// The same over the deep-open fixtures (`crate::test_fixtures::deep_open_dir`).
 #[test]
 #[ignore = "large fixtures; run in release"]

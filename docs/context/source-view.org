@@ -238,6 +238,9 @@ document facade. Resize continues to retain source caches and native owners.
   each built-in mode's selection). An outline that walks a tree it is given
   declares the grammar it accepts (=Symbols::tree_grammar=); =TagsOutline=
   declares none, because it runs its query on its own parse.
+  Grammar equality requires both the stable name and the tree-sitter language
+  identity. A matching name with a different language cannot authorize a tree
+  hand-off; the outline parses independently instead.
   Haskell uses bat/syntect colours and lexical project xref for =.hs= and
   =.hs-boot=; literate sources and operator resolution are outside that mode.
   Lean theorem

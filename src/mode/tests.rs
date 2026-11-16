@@ -1565,6 +1565,17 @@ fn grammar_names_match_the_parsers_own() {
 }
 
 #[test]
+fn grammar_identity_includes_the_language() {
+    let rust = Grammar::new("shared", || tree_sitter_rust::LANGUAGE.into());
+    let same = Grammar::new("shared", || tree_sitter_rust::LANGUAGE.into());
+    let python = Grammar::new("shared", || tree_sitter_python::LANGUAGE.into());
+    let renamed = Grammar::new("other", || tree_sitter_rust::LANGUAGE.into());
+    assert!(rust == same);
+    assert!(rust != python);
+    assert!(rust != renamed);
+}
+
+#[test]
 fn stdin_names_round_trip_through_a_registered_mode() {
     use crate::tui::keymap::registry::{DerivedMode, registered_catalog};
     let (catalog, registered) = registered_catalog(DerivedMode::of(&ORG_MODE));

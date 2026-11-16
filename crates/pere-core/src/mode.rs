@@ -23,10 +23,9 @@ pub enum Element {
 }
 
 /// A tree-sitter grammar the host bundles, as a mode capability apart from
-/// the mode's outline. Its name is its stable identity: an extension mode
-/// names a bundled grammar by it, and two grammars with one name are the
-/// same grammar. The `Language` answers the grammar's own questions: node
-/// kind and field names by id and back (`node_kind_for_id`,
+/// the mode's outline. An extension mode looks up a bundled grammar by name;
+/// equality also requires the same `Language`. The `Language` answers the
+/// grammar's own questions: node kind and field names by id and back (`node_kind_for_id`,
 /// `node_kind_is_named`, `field_id_for_name`), and the grammar's version
 /// (`metadata`) when its generated parser records one.
 pub struct Grammar {
@@ -47,7 +46,7 @@ impl Grammar {
 
 impl PartialEq for Grammar {
     fn eq(&self, other: &Self) -> bool {
-        self.name == other.name
+        self.name == other.name && self.language() == other.language()
     }
 }
 
