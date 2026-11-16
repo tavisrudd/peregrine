@@ -695,3 +695,8 @@ commit card notes only when no worker's fast-forward is pending.
 - Claude subs replace Codex entirely when Tavis says so (2026-11-16): coding
   and reviews both run as sub-agents (Sonnet where it fits, Opus for design
   or refactor cards), reviewers in the idle `worktrees/codex-3` checkout.
+- Quiet subs (2026-11-16, C1273 and C1277): a sub that reports "waiting" and
+  has no process left (`pgrep -f C_AGENT_ID=<id>`) will not wake; SendMessage
+  it to finish, and tell every sub not to end its turn while waiting on a job.
+  Finished subs can leave wait loops that keep notifying; kill them by agent
+  ID after landing.
