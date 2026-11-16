@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1277
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-16
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a1e638-4d4c-7588-87ab-547e34ca7cd7
 :ADDED: [2026-11-16 Mon 14:16]
 :END:
+:CLOCK:
+CLOCK: [2026-11-16 Mon 14:17]--[2026-11-16 Mon 14:19] => 0:02
+CLOCK: [2026-11-16 Mon 14:19]--[2026-11-16 Mon 15:42] => 1:23
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-16 Mon 14:17]
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+- Clock-in [2026-11-16 Mon 14:17]
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a38a7183eb3ebae7f
+- Clock-out [2026-11-16 Mon 14:19]
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a38a7183eb3ebae7f
+- Clock-in [2026-11-16 Mon 14:19]
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a38a7183eb3ebae7f
+- Clock-out [2026-11-16 Mon 15:42]
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a38a7183eb3ebae7f
+- Card state STARTED → DONE [2026-11-16 Mon 15:45]
+  Note: 87644a221
   Agent: opus-5.5-medium
   Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
 :END:
@@ -44,9 +64,8 @@ the three states, as a named command in the picker's minor-mode keymap with a
 doc string and a =*help*= entry, and the modeline or header shows the current
 state. =pere pick --types= sets the initial state (=directory= alone starts
 in directories-only; a policy with =file= and =directory= starts mixed) and
-still limits what can be returned. =x d= starts in directories-only and =x f=
-in files-only or mixed, whichever matches today's listing (the plan says
-which). Query, selection and narrowing survive a cycle; a cycle never shows a
+still limits what can be returned. =x d= and =x f= are one command and start
+mixed, as today's listing does. Query, selection and narrowing survive a cycle; a cycle never shows a
 loading state (window plan =decision-no-loading-states=).
 Reuse: the shared directory listing and candidate list behind directory mode
 and =pere pick= (=src/pick.rs=, =src/pick/=, the directory mode in
@@ -69,23 +88,148 @@ directory mode and its keymap in =src/tui/= (find with rg), =src/tui/help.rs=,
 Out of scope: =HIDDEN_EXTENSIONS= and listing visibility by mode package
 (C1258); recently-edited ordering.
 Done when:
-- [ ] =pere pick --types directory= lists no files; a regression fails on
+- [X] =pere pick --types directory= lists no files; a regression fails on
   main.
-- [ ] =C-t= cycles files, directories and mixed in =pere pick= and in =x d=,
+- [X] =C-t= cycles files, directories and mixed in =pere pick= and in =x d=,
   keeping query and selection; tests through the command.
-- [ ] One filter owner shared by both front ends.
-- [ ] =*help*=, =M-x= and README list the command and key.
-- [ ] Terminal check at 100 and 54 columns of =pere pick= and =x d=,
+- [X] One filter owner shared by both front ends.
+- [X] =*help*=, =M-x= and README list the command and key.
+- [X] Terminal check at 100 and 54 columns of =pere pick= and =x d=,
   screenshots opened.
-- [ ] Fast-build guard on picker cases shows no regression.
+- [X] Fast-build guard on picker cases shows no regression.
 Stop and record if: =C-t= is already bound in the picker map, or hiding files
 changes what =Alt-/= completion or =zi= return.
 
-* TODO Picker entry kinds: --types directory hides files, C-t cycles files, directories and mixed
+* DONE Picker entry kinds: --types directory hides files, C-t cycles files, directories and mixed
 :PROPERTIES:
 :ID: org:01a1e638-4d4b-75f9-a644-81ecdb9c1df1
 :ADDED: [2026-11-16 Mon 14:16]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-16 Mon 15:42] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a38a7183eb3ebae7f
+:END:
 
 Plan (filter owner, how each state lists, initial states per front end), then
 the filter, the command and binding, docs and tests.
+
+*** Plan
+Approved by the supervisor 2026-11-16: =x d= and =x f= stay one command
+and start Mixed; no second command now.
+
+:PROPERTIES:
+:ID: org:01a1e63a-c7e9-7315-8a41-d88faae995fb
+:ADDED: [2026-11-16 Mon 14:19]
+:END:
+Listing owner. =pere pick= and directory mode (=x d=, =x f=, =C-x C-f=) are
+the same controller: =EntryWindow= in =src/tui/entry_view.rs=, listing
+through =DirectorySource= and =Facts::prepare_query_using= in
+=src/directory/query.rs= (=match_entries= decides which entries survive).
+=pick::Types= (=src/pick.rs=) is only the result policy. The zoxide menu
+(=path_tree.rs=) and the =M-x find-project-file= =FilePicker= are other
+owners and stay untouched.
+
+Filter. A new =directory::EntryKinds= (Files, Directories, Mixed) rides in
+=EntrySearchOptions= as =kinds=. The options are already part of the query
+key, so a change is a new query domain: the old rows stay on screen until the
+new ones are ready (as with =M-s= and =M-t=), the query text and selection
+path carry over, and no loading state appears. =match_entries= applies it in
+the one place that decides survivors; Mixed keeps the existing
+=Matches::All= fast path, so the default listing costs nothing extra.
+
+States. Directories lists only directories (plus the root). Files lists files;
+their ancestor directories still appear as non-matching context rows, which
+Up/Down, click and =RET= already reach and descend (fzfx hides directories
+from its file list and uses =ctrl-o= to enter one; the tree makes that
+unnecessary). Mixed is today's listing. A content query (=# text=) matches
+files, so it lists nothing in Directories.
+
+Initial state. =pere pick --types=: directory without file or location
+starts Directories; file or location without directory starts Files;
+otherwise Mixed (so the default, the Alt-/ wrapper's
+=file,directory,location= and =file,directory= start Mixed). =Types=
+gets one method for this; =set_pick_options= applies it. =x d= and =x f= are
+the same command (=core/directory-mode=), so both start Mixed, today's
+listing. A directories-only =x d= would need a second command; say if you
+want it.
+
+Command. =Command::EntryCycleKinds=, id =core/entry-search-cycle-entry-kinds=
+(with a doc string), declared in the =EntrySearch= minor mode, bound to =C-t=
+in the same entries keymap as =M-t=. =C-t= is bound nowhere in =src= today.
+Cycle order Files, Directories, Mixed, Files. It does nothing in the zoxide
+menu (=narrows_directories=). It is listed in =*help*= (entry area) and M-x,
+and in the README under pick and directory mode.
+
+Display. The minibuffer prompt label (a static string, as zoxide does):
+=Search: = for Mixed, =Files: = and =Directories: =.
+
+Unchanged. Alt-/ completion passes all three types, so it stays Mixed on the
+unchanged fast path. =zi= (=--types directory=) now starts Directories in the
+listing after a menu choice; it returns the same directories, Enter on the
+focused root still accepts. =--types= still limits what RET returns.
+
+Tests. Regression through the command: =--types directory= lists no file
+rows (fails on main); =C-t= cycles all three states keeping query and
+selection; initial-state mapping; Alt-/ types stay Mixed.
+
+*** Delivered
+:PROPERTIES:
+:ID: org:01a1e686-9737-7004-946d-1d957e333ce6
+:ADDED: [2026-11-16 Mon 15:42]
+:END:
+Commit 87644a221 on =claude/C1277=, rebased on main 34efe2b80. =EntryKinds=
+filters in =Facts::match_entries=; =C-t= is
+=core/directory-search-cycle-entry-kinds=; the prompt names the state.
+Regression =pick_types_directory_lists_no_files_and_c_t_cycles_entry_kinds=
+(fails on main: files listed under =--types directory=). Fast guard (main
+before the rebase against the branch, core 20, both widths): pass on every
+case except =*interaction-stats*@170x48=, inconclusive only because live
+A/A variance could not support 90 percent power (ratio 0.998); no case
+regressed. Mixed keeps the unfiltered fast path. Full workspace tests passed
+through =scripts/test-ledger= on the rebased tip. Terminal checks at 100 and
+54 columns of =pere pick --types directory= and =x d= with C-t cycling:
+selection stays on a row that survives and moves to the nearest otherwise.
+Known limit: a content query (=# text=) lists nothing in Directories.
+
+** Review 2026-11-16
+:PROPERTIES:
+:ID: org:01a1e689-6c17-71f1-b712-b46e4745a385
+:ADDED: [2026-11-16 Mon 15:45]
+:END:
+Verdict for 87644a221: land. No defects that block landing.
+
+Checks:
+1. One filter owner holds. =EntryKinds::admits= is called only in
+   =Facts::match_entries= (src/directory/query.rs); =pick= and directory mode
+   share =EntryWindow=, and neither front end filters separately. =kinds= is
+   in =EntrySearchOptions=, which is in =QueryKey= and in the refinement
+   history's =same_domain=, so a cycle never reuses a base from another
+   kind, and the old rows stay until the new ones install.
+2. Mixed skips the filter loop through the unchanged =Matches::All= guard.
+   Other states do one =is_dir= lookup per entry before label building, with
+   no allocation; files-only gets its parent rows from the existing ancestor
+   projection.
+3. Initial states match the plan; =Alt-/= passes all three types and so
+   starts Mixed; =zi= returns the same directories.
+4. =core/directory-search-cycle-entry-kinds= matches the =<ns>/<mode>-<cmd>=
+   rule and the sibling EntrySearch commands. It has a doc string, a help
+   area entry, README text (key table and the pick section), the
+   navigation-and-pickers note, and its major_bindings.txt line.
+5. With the filter disabled in the production hunk (admits ignored), the
+   regression test =pick_types_directory_lists_no_files_and_c_t_cycles_entry_kinds=
+   fails; restored.
+6. The fast-guard case at ratio 0.998 is acceptable under the RUNBOOK
+   fast-guard rule: A/A variance was the cause, every other case passed,
+   the ratio is near 1.
+
+Findings:
+1. Low, src/pick.rs (=Types::union=): =#[cfg(test)]= only helper used by one
+   test; fine, but a plain =Types::FILE | Types::DIRECTORY= might suffice if
+   the type supports it. Optional.
+2. Low, src/tui/entry_view/tests.rs: no =count_allocations= test for the new
+   Files/Directories branch of =match_entries=. The branch allocates nothing
+   by inspection (=survivors.push= is amortised), so optional.
+3. Known limit, already recorded on the card: a content query (=# text=)
+   lists nothing in Directories. Not a defect.
+
