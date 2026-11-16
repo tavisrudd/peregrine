@@ -5,7 +5,7 @@ use super::{
     Decorations, Drawn, Markup, OrgStructure, StableHashMap, block_at, continues_glyph,
     excluded_overlaps, inline_text, take_cell_drawn, untab, visible_width,
 };
-use crate::tui::faces;
+use crate::faces;
 use unicode_width::UnicodeWidthChar;
 
 /// Whether a table row is an Org rule such as `|---+---|` or `|---|---|`.

@@ -104,7 +104,7 @@ impl Controller {
             self.due = self.value.is_none().then_some(now + EMPTY_RETRY);
             changed = true;
         }
-        let generation = super::faces::generation();
+        let generation = crate::faces::generation();
         if let Some(value) = &mut self.value
             && value.generation != generation
         {
@@ -122,7 +122,7 @@ impl Controller {
                 let path = target.source.path.to_owned();
                 let position = target.source.position.clone();
                 let cached = self.value.as_ref().map(|value| value.plain.clone());
-                let syntax = super::faces::syntax_colours();
+                let syntax = crate::faces::syntax_colours();
                 self.job = Some(WorkerJob::spawn_waking(
                     "Point type information",
                     move |permit| {
@@ -173,7 +173,7 @@ impl Controller {
             .flatten()
             .map(|value| super::frame_echo::Text {
                 plain: &value.plain,
-                styled: (value.generation == super::faces::generation())
+                styled: (value.generation == crate::faces::generation())
                     .then_some(value.styled.as_deref())
                     .flatten(),
             })

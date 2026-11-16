@@ -83,7 +83,7 @@ from wcwidth import wcwidth
 ROOT = Path(__file__).resolve().parent.parent
 FRAME_BEGIN = b"\x1b[?2026h"
 FRAME_END = b"\x1b[?2026l"
-# SELECTED_LINE and SEARCH_SELECTED_LINE in src/tui/faces.rs.
+# SELECTED_LINE and SEARCH_SELECTED_LINE in crates/pere-core/src/faces.rs.
 CURRENT_LINE_BG = {"262626", "303030"}
 MODELINE_BG = "222222"
 # SEARCH_MATCH and SEARCH_CURRENT_MATCH: a search's faces over a row's text.

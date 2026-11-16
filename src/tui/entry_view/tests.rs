@@ -113,7 +113,7 @@ impl EntrySnapshot for Snapshot {
             });
         Ok(EntryProjection {
             keyboard_start_row: 1,
-            match_face: crate::tui::faces::SEARCH_MATCH,
+            match_face: crate::faces::SEARCH_MATCH,
             matched: rows
                 .iter()
                 .skip(1)
@@ -571,6 +571,7 @@ fn named_entry_selection_and_paging_match_the_owner_operations() {
 
 #[test]
 fn spread_directory_rows_select_preview_open_and_step_as_their_files() {
+    crate::test_fixtures::activate_catalog_faces();
     let fixture = FileFixture::new("spread-rows");
     std::fs::create_dir_all(fixture.0.join("pair")).unwrap();
     for name in ["pair/x.org", "pair/y.org"]
@@ -663,7 +664,7 @@ fn spread_directory_rows_select_preview_open_and_step_as_their_files() {
         .id()
         .get();
     let org = crate::mode::org_faces::DIRECTORY_ENTRY_ORG.id().get();
-    let shade = crate::tui::faces::DIRECTORY_SEARCH_MATCH.get();
+    let shade = crate::faces::DIRECTORY_SEARCH_MATCH.get();
     let (fg, bg, attrs) = cell(&mut canvas, "pair/x.org", "pair");
     assert_eq!((fg, bg), (directory.fg, None));
     assert_ne!(attrs & pere_render::Face::BOLD, 0);
@@ -679,7 +680,7 @@ fn spread_directory_rows_select_preview_open_and_step_as_their_files() {
     let (_, bg, _) = cell(&mut canvas, "pair/y.org", "org");
     assert_eq!(
         bg,
-        crate::tui::faces::SEARCH_CURRENT_MATCH.bg,
+        crate::faces::SEARCH_CURRENT_MATCH.bg,
         "the selected match"
     );
 }
@@ -1276,10 +1277,7 @@ fn directory_window_exports_borrowed_input_without_painting_a_local_prompt() {
             assert_eq!(input.label, "Search: ");
             assert_eq!(input.query.as_ptr(), entries.query.as_ptr());
             assert_eq!(input.cursor_byte, entries.input_cursor);
-            assert_eq!(
-                input.label_face,
-                super::super::faces::DIRECTORY_SEARCH_PROMPT
-            );
+            assert_eq!(input.label_face, crate::faces::DIRECTORY_SEARCH_PROMPT);
             assert_eq!(input.suppressed_attrs, pere_render::Face::UNDERLINE);
             entries.draw(&mut canvas, layout).unwrap();
             let status = canvas.row_text(layout.rects.modeline.y);
@@ -1287,12 +1285,12 @@ fn directory_window_exports_borrowed_input_without_painting_a_local_prompt() {
             assert!(status.contains(entries.modeline_details()), "{status}");
             assert!(status.contains(&entries.metadata_details), "{status}");
             assert!(!entries.metadata_details.is_empty());
-            let cursor = canvas.style_of(&super::super::faces::MINIBUFFER_CURSOR);
+            let cursor = canvas.style_of(&crate::faces::MINIBUFFER_CURSOR);
             for row in 0..30 {
                 assert!(!canvas.row_text(row).contains("Search:"));
                 assert!(!canvas.row(row).iter().any(|cell| cell.bg == cursor.bg));
             }
-            let active = canvas.style_of(&super::super::faces::MODELINE_BAR);
+            let active = canvas.style_of(&crate::faces::MODELINE_BAR);
             assert_eq!(canvas.row(layout.rects.modeline.y)[width - 1].bg, active.bg);
         }
         let mut draw = || {
@@ -2669,7 +2667,7 @@ fn pending_resume_survives_two_partial_projections_without_accepting_another_row
     );
     let partial = || EntryProjection {
         keyboard_start_row: 0,
-        match_face: crate::tui::faces::SEARCH_MATCH,
+        match_face: crate::faces::SEARCH_MATCH,
         rows: vec![EntryRow {
             candidate: Some(crate::directory::candidate_for(
                 other.clone(),
@@ -2912,11 +2910,11 @@ fn navigation_counts_require_a_query_and_never_show_scroll() {
         if !query.trim().is_empty() {
             let notice = entries.minibuffer_notice().unwrap();
             assert_eq!(notice.query_gap, 9);
-            assert_eq!(notice.face, super::super::faces::DIRECTORY_SEARCH_COUNT);
+            assert_eq!(notice.face, crate::faces::DIRECTORY_SEARCH_COUNT);
             entries.collection_error = Some("Collection unavailable".to_owned());
             let notice = entries.minibuffer_notice().unwrap();
             assert_eq!(notice.query_gap, 2);
-            assert_eq!(notice.face, super::super::faces::SEARCH_RESULT);
+            assert_eq!(notice.face, crate::faces::SEARCH_RESULT);
             entries.collection_error = None;
         }
     }
@@ -2938,7 +2936,7 @@ fn navigation_counts_require_a_query_and_never_show_scroll() {
     assert_eq!(entries.notice, "Limited scan");
     assert_eq!(
         entries.minibuffer_notice().unwrap().face,
-        super::super::faces::SEARCH_RESULT
+        crate::faces::SEARCH_RESULT
     );
 }
 
@@ -4204,7 +4202,7 @@ fn initial_focus_lookup_has_no_per_row_allocations() {
     let initial = PathBuf::from("/initial");
     let mut projection = EntryProjection {
         keyboard_start_row: 1,
-        match_face: crate::tui::faces::SEARCH_MATCH,
+        match_face: crate::faces::SEARCH_MATCH,
         rows: (0..4096)
             .map(|index| EntryRow {
                 candidate: None,
@@ -6406,7 +6404,7 @@ fn changed_domain_movement_precedes_deferred_acceptance() {
                 .map(Path::to_owned);
             Ok(EntryProjection {
                 keyboard_start_row: 0,
-                match_face: crate::tui::faces::SEARCH_MATCH,
+                match_face: crate::faces::SEARCH_MATCH,
                 matched: rows.len(),
                 rows,
                 partial: false,

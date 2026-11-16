@@ -122,7 +122,7 @@ fn zoomed_and_large_jump_sections_keep_the_files_todo_keywords() {
     );
     // The done word draws in the done face, unlike the title.
     assert!(
-        expected[0].1.contains(crate::tui::faces::ORG_DONE.ansi),
+        expected[0].1.contains(crate::faces::ORG_DONE.ansi),
         "{:?}",
         expected[0].1
     );
@@ -172,7 +172,7 @@ fn zoomed_and_large_jump_sections_keep_the_files_todo_keywords() {
         assert!(whole_rows.contains(row), "{row:?} not in {whole_rows:?}");
     }
     assert!(
-        section_rows[0].contains(crate::tui::faces::ORG_DONE.ansi),
+        section_rows[0].contains(crate::faces::ORG_DONE.ansi),
         "{:?}",
         section_rows[0]
     );
@@ -218,7 +218,7 @@ fn document_line_zoom_selects_the_containing_heading_or_names_the_line() {
             zoom,
             false,
             crate::render::Decorations::Plain,
-            Some(crate::tui::faces::OUTLINE_ID.ansi),
+            Some(crate::faces::OUTLINE_ID.ansi),
         )
     };
     assert_eq!(tree(6, true).unwrap(), "** A1\n");

@@ -15,7 +15,6 @@ use service::SourceDemand;
 mod typed_syntax;
 use super::buffer;
 use super::canvas::{self, Canvas, Patch, Style};
-use super::faces::{self, FaceId, SyntaxColours};
 use super::frame_state::{SOURCE_DEMAND_DIRTY, SOURCE_RESULTS_DIRTY};
 use super::header_line::{HeaderAnchor, HeaderLine, HeaderOutline, HeaderVisibility, WithHeader};
 use super::message_log::{Echo, EchoKind};
@@ -37,6 +36,7 @@ use super::{
     CurrentLine, CurrentLineHighlight, CurrentLineOptions, FileLink, FileMark, LineContext,
     LinkHit, Orderless, SEARCH_PROMPT_STYLE, first_visible_match, search_line_in_bytes,
 };
+use crate::faces::{self, FaceId, SyntaxColours};
 use crate::mode::MajorMode;
 #[cfg(test)]
 use crate::mode::mode_for;
@@ -3265,7 +3265,7 @@ impl SourceView {
             outline: self.outline_generation,
             folds: self.fold_generation,
             narrowing: self.zoom_extent(),
-            theme: super::faces::generation(),
+            theme: crate::faces::generation(),
             geometry: request.into(),
             pending: !self.outline_ready,
             headerless: self.external_picker_rows.is_some() && self.picker_contents_only,

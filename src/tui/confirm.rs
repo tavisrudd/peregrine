@@ -22,9 +22,10 @@
 use super::{
     ScreenSize,
     canvas::{Canvas, Patch},
-    faces::{self, FaceSpec},
     keymap::Command,
 };
+
+use crate::faces::{self, FaceSpec};
 use crossterm::event::{Event, KeyEvent, MouseButton, MouseEventKind};
 use pere_text::sanitize_label;
 use std::{

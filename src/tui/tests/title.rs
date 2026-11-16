@@ -21,7 +21,7 @@ fn card_title_prefix_uses_prepared_metadata_and_standard_faces() {
         );
         assert_eq!(
             canvas.palette.rgb_of(canvas.row(0)[7].fg),
-            crate::tui::faces::ORG_DONE.get().fg
+            crate::faces::ORG_DONE.get().fg
         );
         assert_eq!(app.view.source_lines[0], None);
         // The long title wraps within the window instead of being cut.

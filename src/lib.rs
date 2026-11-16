@@ -63,6 +63,7 @@ use pere_runtime::{
 };
 // The core interfaces live in `pere-core`, named from the root the same way.
 use pere_core::command_name;
+use pere_core::faces;
 
 /// Tests install the counting allocator instead, which forwards to the same
 /// [`Allocator`].

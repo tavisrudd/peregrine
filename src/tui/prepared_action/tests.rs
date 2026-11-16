@@ -396,7 +396,8 @@ fn selection_survives_same_snapshot_reflow_and_theme_but_not_replacement() {
 
 #[test]
 fn selected_histograms_change_only_foreground_and_timeline_keeps_event_color() {
-    use super::super::{canvas::Canvas, faces};
+    use super::super::canvas::Canvas;
+    use crate::faces;
     let selection = Selection {
         provider: Arc::new(List),
         actions: vec![
@@ -457,7 +458,7 @@ fn selection_membership_requires_same_producer_and_allocates_nothing() {
             .into_iter()
             .map(|id| SelectedAction {
                 id,
-                face: super::super::faces::LINK_HOVER,
+                face: crate::faces::LINK_HOVER,
             })
             .collect(),
     };

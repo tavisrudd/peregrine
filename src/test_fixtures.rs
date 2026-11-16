@@ -65,6 +65,20 @@ pub(crate) fn catalog() -> std::sync::Arc<crate::mode::Catalog> {
     std::sync::Arc::new(CATALOG.clone())
 }
 
+/// Makes the default theme composed with [`CATALOG`]'s package faces active
+/// on this test thread, as the binary composes its catalog's at start-up,
+/// so package faces resolve to their own styles; returns its generation.
+/// The first call also makes it every thread's theme, for the workers that
+/// style rows off the test's thread; a test's own swaps stay per thread.
+pub(crate) fn activate_catalog_faces() -> u64 {
+    static WORKERS: std::sync::Once = std::sync::Once::new();
+    let layout = crate::faces::FaceLayout::of(CATALOG.package_faces());
+    let table = crate::faces::resolve(&layout, &[]);
+    WORKERS.call_once(|| crate::faces::install(table));
+    crate::faces::install_on_this_thread(table);
+    table.generation()
+}
+
 /// Cross-layer scanner, renderer and TAB drawer counterexample.
 pub(crate) const GENERIC_DRAWER_ITEMS: &str =
     "* H\n- outer\n  :PROPERTIES:\n  - inner\n    more\n    :END:\n    - after\n";

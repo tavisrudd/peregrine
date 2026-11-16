@@ -110,7 +110,7 @@ fn singleton_details_have_no_self_link_but_multiple_contributors_keep_their_back
                 document.projection.appearance.iter().any(|span| {
                     span.start <= start
                         && span.end >= start + "µs".len()
-                        && span.face == super::super::faces::STATS_TABLE_MICROSECONDS
+                        && span.face == crate::faces::STATS_TABLE_MICROSECONDS
                 }),
                 "unshaded duration in {}",
                 document.label

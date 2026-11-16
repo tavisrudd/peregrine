@@ -2,6 +2,7 @@
 //! Fields, callers and control flow retain their existing owners.
 
 use super::*;
+use crate::faces;
 
 impl App {
     pub(in crate::tui) fn modeline_text(&mut self, width: usize) -> &str {

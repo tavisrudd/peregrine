@@ -1,5 +1,6 @@
 //! One staged projection slot, with cancellable window preparation before admission.
 use super::*;
+use crate::faces;
 use crate::worker::{WorkerJob, WorkerPermit};
 
 pub(in crate::tui) struct StageSlot {

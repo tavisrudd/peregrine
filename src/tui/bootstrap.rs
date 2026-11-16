@@ -6,7 +6,7 @@ use super::{
     Navigation, Overlay, PageRamp, PositionNotice, ResolvedSource, ScreenSize, SourceView,
     UiOutput, ViewCommand, WheelRamp, WorkerJob, announce_duplicate_id, announce_face_problems,
     async_open, buffer, config, disk_log, display_home_path, document_title, entry_view, external,
-    faces, fatal_signal, file_monitor, frame_state, frontend, initial_source_mark, key_input,
+    fatal_signal, file_monitor, frame_state, frontend, initial_source_mark, key_input,
     large_file_section, navigation, panic_report, pick_invocation, run_core, spawn_named,
     stage_ends, terminal_region, which_key, window, zoom_source_section,
 };
@@ -1088,7 +1088,7 @@ pub(super) fn initialize<'a>(
     if let Some(duplicate) = duplicate {
         announce_duplicate_id(&mut nav, &mut messages, duplicate);
     }
-    announce_face_problems(&mut nav, &mut messages, faces::take_problems());
+    announce_face_problems(&mut nav, &mut messages, crate::tui::theme::take_problems());
     let last_echo_path: Option<PathBuf> = None;
     let echo_notice: Option<(String, Option<Instant>)> = None;
     let echo_pulse: Option<LinkPulse> = None;

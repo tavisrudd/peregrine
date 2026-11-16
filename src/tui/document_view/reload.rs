@@ -1,5 +1,6 @@
 //! Shared document window restoration for content and geometry workers.
 use super::*;
+use crate::faces;
 use crate::position::{LineMap, unique_matches};
 use crate::tui::async_open::WorkerPermit;
 

@@ -2,8 +2,9 @@
 //! Providers supply ranked paths; the shared tree owns grouping and presentation.
 use super::{EntryProjection, EntryRow};
 use crate::event_trace::{self, AttributeValue};
+use crate::faces;
 use crate::search_pattern::{Orderless, QueryOptions};
-use crate::tui::{faces, label::compact_path_label, outline_tree::TreeGutter};
+use crate::tui::{label::compact_path_label, outline_tree::TreeGutter};
 use crate::worker::WorkerPermit;
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -478,7 +479,7 @@ impl PathTree {
             });
         Ok(EntryProjection {
             keyboard_start_row: 0,
-            match_face: crate::tui::faces::SEARCH_MATCH,
+            match_face: crate::faces::SEARCH_MATCH,
             matched: targets.len(),
             overflow: rows.len() > budget,
             rows,

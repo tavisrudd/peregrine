@@ -125,7 +125,7 @@ fn open_document(path: &Path) -> DocumentBuffer {
 
 #[test]
 fn retained_document_requests_one_theme_stage_and_holds_its_old_rows() {
-    use crate::tui::faces::{self, FaceAttributes, Theme};
+    use crate::faces::{self, FaceAttributes, Theme};
 
     let path = Path::new("retained-theme.org");
     let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, "* Heading\n", path);
@@ -161,7 +161,7 @@ fn retained_document_requests_one_theme_stage_and_holds_its_old_rows() {
 
 #[test]
 fn failed_retained_theme_stage_is_not_restarted_at_the_same_generation() {
-    use crate::tui::faces::{self, FaceAttributes, Theme};
+    use crate::faces::{self, FaceAttributes, Theme};
 
     let path = Path::new("failed-retained-theme.org");
     let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, "* Heading\n", path);
@@ -4421,7 +4421,7 @@ fn the_buffer_list_shows_a_buried_source_view_once_its_rows_are_highlighted() {
     view.draw(&mut frame).unwrap();
     assert!(appearance::has_background(
         &frame,
-        crate::tui::faces::SELECTED_LINE.bg.unwrap()
+        crate::faces::SELECTED_LINE.bg.unwrap()
     ));
     // Cancelling puts it back in the list, as it was left.
     picker.preview.restore(&mut nav);
@@ -4517,7 +4517,7 @@ fn find_file_previews_a_file_without_the_current_line_and_buffers_with_it() {
     let selected_line = |nav: &mut Navigation| {
         let mut frame = crate::tui::canvas::Canvas::new(WIDTH, HEIGHT);
         nav.app.draw(&mut frame).unwrap();
-        appearance::has_background(&frame, crate::tui::faces::SELECTED_LINE.bg.unwrap())
+        appearance::has_background(&frame, crate::faces::SELECTED_LINE.bg.unwrap())
     };
     let mut nav = navigation_at(&files.a);
     let messages = MessageLog::default();
@@ -4939,10 +4939,10 @@ fn same_buffer_mark_preview_retains_companion_and_cancel_restores_position() {
 
 #[test]
 fn xref_previews_highlight_the_listed_locations_with_the_isearch_faces() {
+    use crate::faces;
     use crate::tui::{
         FileMark,
         canvas::Canvas,
-        faces,
         preview::{Landing, Preview, PreviewLocations, PreviewSearch, Target},
         source_view::SourceMark,
     };

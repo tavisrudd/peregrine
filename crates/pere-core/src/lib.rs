@@ -11,6 +11,8 @@
 //!   to apply, shared by extension and native commands.
 //! - [`command_name`]: qualified name values, their display policy, and
 //!   the command references mode keys bind.
+//! - [`faces`]: the face table, package face declarations and the active
+//!   resolved theme every render and draw path reads.
 //! - [`mode`]: the element kinds, the grammar descriptor and the capability
 //!   traits whose answers are plain values.
 //! - [`rules`]: file type rule patterns, the vocabulary of packages' rules
@@ -18,5 +20,6 @@
 
 pub mod command_effect;
 pub mod command_name;
+pub mod faces;
 pub mod mode;
 pub mod rules;

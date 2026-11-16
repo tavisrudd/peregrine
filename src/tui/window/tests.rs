@@ -468,13 +468,13 @@ fn inset_border_encloses_provider_chrome_with_external_blank_padding() {
     assert_eq!(layout.echo.height, 0);
     assert_eq!(layout.surface, layout.rects.total);
     let mut canvas = super::Canvas::new(100, 30);
-    super::draw_box_border(&mut canvas, inset.border, &super::faces::PREVIEW_BORDER);
+    super::draw_box_border(&mut canvas, inset.border, &crate::faces::PREVIEW_BORDER);
     assert!(canvas.row_text(1).contains("┌"));
     assert!(canvas.row_text(26).contains("┘"));
     assert!(canvas.row_text(27).trim().is_empty());
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..20 {
-            super::draw_box_border(&mut canvas, inset.border, &super::faces::PREVIEW_BORDER);
+            super::draw_box_border(&mut canvas, inset.border, &crate::faces::PREVIEW_BORDER);
         }
     });
     assert_eq!(allocations, 0);
@@ -487,7 +487,7 @@ fn inset_border_encloses_provider_chrome_with_external_blank_padding() {
                     height,
                     ..surface
                 },
-                &super::faces::PREVIEW_BORDER,
+                &crate::faces::PREVIEW_BORDER,
             );
         }
     }

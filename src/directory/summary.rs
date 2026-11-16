@@ -350,8 +350,8 @@ pub(super) fn format(
                     kind: RowKind::Unlisted(omitted[entry]),
                     text: format!(
                         "{}{prefix}{}{} unlisted\x1b[0m",
-                        crate::tui::faces::OUTLINE_PATH,
-                        crate::tui::faces::OUTLINE_FRONT_MATTER,
+                        crate::faces::OUTLINE_PATH,
+                        crate::faces::OUTLINE_FRONT_MATTER,
                         omitted[entry]
                     ),
                     highlights: Vec::new(),
@@ -375,8 +375,8 @@ pub(super) fn format(
                     kind: RowKind::Unexplored,
                     text: format!(
                         "{}{prefix}{}? unlisted\x1b[0m",
-                        crate::tui::faces::OUTLINE_PATH,
-                        crate::tui::faces::OUTLINE_FRONT_MATTER
+                        crate::faces::OUTLINE_PATH,
+                        crate::faces::OUTLINE_FRONT_MATTER
                     ),
                     highlights: Vec::new(),
                 });
@@ -508,7 +508,7 @@ pub(super) fn format(
         let _ = write!(
             text,
             "{}{prefix}{}{} ",
-            crate::tui::faces::OUTLINE_PATH,
+            crate::faces::OUTLINE_PATH,
             icon.face,
             icon.glyph
         );
@@ -539,7 +539,7 @@ pub(super) fn format(
                     text.push('/');
                     offset += 1;
                 }
-                let _ = write!(text, "\x1b[0m{}…", crate::tui::faces::OUTLINE_FRONT_MATTER);
+                let _ = write!(text, "\x1b[0m{}…", crate::faces::OUTLINE_FRONT_MATTER);
                 offset += 1;
             }
             if include_marker && marker_slash {
@@ -593,7 +593,7 @@ pub(super) fn format(
             let _ = write!(
                 text,
                 "{}{FOLDED_MARKER}\x1b[0m",
-                crate::tui::faces::OUTLINE_FRONT_MATTER
+                crate::faces::OUTLINE_FRONT_MATTER
             );
         }
         rows.push(Row {
@@ -628,7 +628,7 @@ pub(super) fn format(
         let excerpt_column = widest.saturating_add(4).min(columns / 2);
         let mut syntax_bytes = 0usize;
         let syntax = ExcerptSyntax {
-            theme: crate::tui::faces::settings().syntax_theme,
+            theme: crate::faces::settings().syntax_theme,
             catalog,
         };
         for row in &mut rows {
@@ -1152,7 +1152,7 @@ fn omission_rows(facts: &Facts, entry: usize, shown: usize, omitted: usize) -> u
 /// How content excerpts are coloured: the syntax theme, and the session
 /// catalog that selects each excerpt's mode from its file.
 pub(crate) struct ExcerptSyntax<'a> {
-    pub(crate) theme: Option<crate::tui::faces::SyntaxTheme>,
+    pub(crate) theme: Option<crate::faces::SyntaxTheme>,
     pub(crate) catalog: &'a crate::mode::Catalog,
 }
 
@@ -1181,7 +1181,7 @@ pub(crate) fn append_content_excerpt(
     } else {
         None
     };
-    text.push_str(crate::tui::faces::SEARCH_LINE.ansi);
+    text.push_str(crate::faces::SEARCH_LINE.ansi);
     text.push_str(&prefix);
     text.push_str("\x1b[0m");
     text.push_str(styled.as_deref().unwrap_or(&hit.extract));

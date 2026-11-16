@@ -3882,8 +3882,8 @@ fn worker_serves_requests_then_completes_the_full_pass() {
 
 /// A theme file whose `nord` names bat's Nord, whose `plain` sets a
 /// face only, and whose `storage` sets the storage keywords' face.
-fn syntax_themes() -> faces::FacesFile {
-    let (file, problems) = faces::parse_faces_file(
+fn syntax_themes() -> crate::tui::theme::FacesFile {
+    let (file, problems) = crate::tui::theme::parse_faces_file(
         "[themes.nord]\nsyntax-theme = \"Nord\"\n\
              [themes.plain]\norg-tag = { fg = \"#123456\" }\n\
              [themes.storage]\nsyntax-keyword-storage = { fg = \"#ff0000\" }\n",
@@ -4139,7 +4139,7 @@ fn source_current_line_highlight_waits_for_navigation() {
     view.draw(&mut frame).unwrap();
     assert!(!appearance::has_background(
         &frame,
-        super::super::faces::SELECTED_LINE.bg.unwrap()
+        crate::faces::SELECTED_LINE.bg.unwrap()
     ));
 
     view.go_to(2);
@@ -4147,7 +4147,7 @@ fn source_current_line_highlight_waits_for_navigation() {
     view.draw(&mut frame).unwrap();
     assert!(appearance::has_background(
         &frame,
-        super::super::faces::SELECTED_LINE.bg.unwrap()
+        crate::faces::SELECTED_LINE.bg.unwrap()
     ));
 
     view.external_picker_rows = Some(5);
@@ -4155,7 +4155,7 @@ fn source_current_line_highlight_waits_for_navigation() {
     view.draw(&mut frame).unwrap();
     assert!(!appearance::has_background(
         &frame,
-        super::super::faces::SELECTED_LINE.bg.unwrap()
+        crate::faces::SELECTED_LINE.bg.unwrap()
     ));
     std::fs::remove_file(path).unwrap();
 }
@@ -4181,7 +4181,7 @@ fn visible_pending_source_row_uses_cells_then_cached_syntax_stays_colored() {
     assert!(pending.contains("let sample = 42;"));
     assert!(!appearance::has_background(
         &frame,
-        super::super::faces::SELECTED_LINE.bg.unwrap()
+        crate::faces::SELECTED_LINE.bg.unwrap()
     ));
 
     view.cache.insert(
@@ -8381,7 +8381,7 @@ fn org_link_in_source_comment_shows_its_label_and_is_clickable() {
     let bat_row = format!("{comment}// See [[file:other.org::*Target][the target]].\x1b[0m");
     let styled = view.comment_link_line(1).unwrap().style(&bat_row);
     assert_eq!(pere_text::strip_ansi(&styled), "// See the target.");
-    assert!(styled.starts_with(&format!("{comment}// See {}the target", super::faces::LINK)));
+    assert!(styled.starts_with(&format!("{comment}// See {}the target", crate::faces::LINK)));
     assert!(styled.contains(&format!("target\x1b[0m{comment}.")));
     let mut row = Canvas::new(80, 1);
     row.text(

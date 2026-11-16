@@ -537,12 +537,12 @@ fn isearch_line_faces_keep_origin_through_repeat_wrap_resize_and_direction() {
                 vec![(2, true), (4, true), (4, true), (6, false)]
             );
             let old_theme_rows = app.view.clone();
-            crate::tui::faces::show_emphasis_markers();
+            crate::faces::show_emphasis_markers();
             app.search_mut().unwrap().query = "needl".into();
             app.refresh_search();
             super::support::settle_document_search(&mut app);
             assert!(!std::sync::Arc::ptr_eq(&old_theme_rows, &app.view));
-            crate::tui::faces::activate(&[]);
+            crate::faces::activate(&[]);
         }
     }
 }
@@ -928,7 +928,7 @@ fn outline_menu_preamble_uses_the_tree_face_and_keeps_match_italics() {
     assert!(frame.row_text(panel.y).contains("Front Matter"));
     assert_eq!(
         frame.palette.rgb_of(cell.fg),
-        crate::tui::faces::OUTLINE_FRONT_MATTER.get().fg
+        crate::faces::OUTLINE_FRONT_MATTER.get().fg
     );
     assert_ne!(cell.attrs & pere_render::Face::ITALIC, 0);
     let ordinary = frame.row(panel.y + 1)[column];
@@ -938,7 +938,7 @@ fn outline_menu_preamble_uses_the_tree_face_and_keeps_match_italics() {
     let cell = frame.row(panel.y)[column];
     assert_eq!(
         frame.palette.rgb_of(cell.fg),
-        crate::tui::faces::SEARCH_CURRENT_MATCH.get().fg
+        crate::faces::SEARCH_CURRENT_MATCH.get().fg
     );
     assert_ne!(cell.attrs & pere_render::Face::ITALIC, 0);
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
@@ -956,24 +956,21 @@ fn outline_menu_preamble_uses_the_tree_face_and_keeps_match_italics() {
 fn heading_paths_keep_outline_colors_and_line_highlight() {
     let app = App::new("* TODO Parent\n** DONE Child\n", Path::new("x.org"), 80, 24);
     let path = colored_outline_path(&app.outline[1], 40);
-    assert!(path.contains(&format!("{}Parent", crate::tui::faces::ORG_LEVEL_1.ansi)));
-    assert!(path.contains(&format!("{}Child", crate::tui::faces::ORG_LEVEL_2.ansi)));
+    assert!(path.contains(&format!("{}Parent", crate::faces::ORG_LEVEL_1.ansi)));
+    assert!(path.contains(&format!("{}Child", crate::faces::ORG_LEVEL_2.ansi)));
     assert_eq!(pere_text::strip_ansi(&path), "Parent / Child");
     assert_eq!(app.outline[1].keyword.as_deref(), Some("DONE"));
     let mut line = Canvas::new(14, 1);
     line.text(
         0,
         0,
-        &format!("{}Title\x1b[0m", crate::tui::faces::ORG_LEVEL_1.ansi),
+        &format!("{}Title\x1b[0m", crate::faces::ORG_LEVEL_1.ansi),
         12,
     );
-    line.fill_background(0, 0, 12, crate::tui::faces::SELECTED_LINE.bg.unwrap());
+    line.fill_background(0, 0, 12, crate::faces::SELECTED_LINE.bg.unwrap());
     let row = line.row(0);
     assert_eq!(rgb(&line, row[0].bg), Some([38, 38, 38]));
-    assert_eq!(
-        rgb(&line, row[0].fg),
-        crate::tui::faces::ORG_LEVEL_1.get().fg
-    );
+    assert_eq!(rgb(&line, row[0].fg), crate::faces::ORG_LEVEL_1.get().fg);
     assert_eq!(rgb(&line, row[11].bg), Some([38, 38, 38]));
     assert_eq!(rgb(&line, row[12].bg), None);
 }

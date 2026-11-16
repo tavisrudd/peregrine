@@ -1694,7 +1694,7 @@ impl DamageOverlay {
                 slot.map_or_default(|tint| self.level(tint))
             };
             let background = slot.filter(|_| level != 0).map(|tint| {
-                super::faces::damage_background(
+                crate::faces::damage_background(
                     cell.rgb,
                     cell.indexed,
                     matches!(tint.kind, DamageKind::Shift),

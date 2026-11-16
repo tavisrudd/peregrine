@@ -126,5 +126,7 @@ unicode-width = "0.2"
 url = "2.5"
 
 [dev-dependencies]
+# Per-thread theme swaps and the face table's test inspectors.
+pere-core = { path = "crates/pere-core", features = ["test-support"] }
 pere-test-support = { path = "crates/pere-test-support" }
 proptest = "1"

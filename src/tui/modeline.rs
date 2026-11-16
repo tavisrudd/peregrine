@@ -1,8 +1,9 @@
 //! Shared modeline formatting and the cache retained by each view.
 
 use super::label::{label_width, shorten_label};
+use super::visible_width;
 use super::window::{IconLabelRequest, ResponsivePolicy};
-use super::{faces, visible_width};
+use crate::faces;
 use crate::mode::MajorMode;
 use crate::paths::display_path;
 use chrono::{Datelike, Local};
@@ -469,7 +470,7 @@ pub(super) struct ModelineCache {
     /// The minor-mode lighters `text` was written with.
     minor: String,
     details: String,
-    icon: Option<(&'static str, super::faces::FaceId)>,
+    icon: Option<(&'static str, crate::faces::FaceId)>,
     key: Option<(&'static MajorMode, usize, u64, bool, bool)>,
     text: String,
     resource_path: Option<std::path::PathBuf>,

@@ -1385,10 +1385,10 @@ fn summary_appearance_preserves_long_unicode_text_without_phone_clipping_or_back
         }
     }
     for face in [
-        super::super::faces::STATS_TABLE_HEADER,
-        super::super::faces::OUTLINE_KEYWORD,
-        super::super::faces::STATS_SUMMARY,
-        super::super::faces::MODELINE_FILENAME,
+        crate::faces::STATS_TABLE_HEADER,
+        crate::faces::OUTLINE_KEYWORD,
+        crate::faces::STATS_SUMMARY,
+        crate::faces::MODELINE_FILENAME,
     ] {
         assert!(
             rows.iter()

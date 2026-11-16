@@ -2,6 +2,7 @@
 //! interactive mode, and hands the file to the renderer or the viewer.
 
 use crate::document;
+use crate::faces;
 use crate::input_safety;
 use crate::mode;
 use crate::paths::{Resolved, display_home_path, resolve_input_path};
@@ -360,7 +361,7 @@ impl PickCli {
                 }
             }),
         };
-        tui::faces::load_user_faces(catalog);
+        tui::theme::load_user_faces(catalog);
         tui::run_pick(
             launch,
             options,
@@ -794,7 +795,7 @@ fn run_arguments(
                     .ok_or_else(|| {
                         io::Error::other("--frontend-fd needs an initial resource URI")
                     })?;
-                tui::faces::load_user_faces(&catalog);
+                tui::theme::load_user_faces(&catalog);
                 tui::run_frontend(
                     uri.to_owned(),
                     args.fps,
@@ -825,7 +826,7 @@ fn run_arguments(
         }
     }
     // Faces resolve once, before anything renders.
-    tui::faces::load_user_faces(&catalog);
+    tui::theme::load_user_faces(&catalog);
     let default_fill = args.fill_column.unwrap_or(80);
     let _ = FILL_COLUMNS.set(FillColumns {
         org: args.org_fill_column.unwrap_or(default_fill),
@@ -953,7 +954,7 @@ fn run_arguments(
     // The viewer shows the faces file's problems in *log*; output without
     // it prints them.
     if !interactive {
-        for problem in tui::faces::take_problems() {
+        for problem in tui::theme::take_problems() {
             diagnostic!("pere: {problem}");
         }
     }
@@ -1093,7 +1094,7 @@ fn run_arguments(
         }
         let mut bytes = resource.bytes.to_vec();
         pere_text::sanitize_bytes(&mut bytes);
-        let colours = tui::faces::syntax_colours();
+        let colours = faces::syntax_colours();
         let print_pretty = |text: Vec<u8>| {
             if let (true, Some(colour)) = (style.color, envelope.mode.highlight().tree_sitter()) {
                 let mode = envelope.mode;
@@ -1255,7 +1256,7 @@ fn run_arguments(
                 args.zoom,
                 color,
                 tree_decorations,
-                Some(tui::faces::OUTLINE_ID.ansi),
+                Some(faces::OUTLINE_ID.ansi),
             )
         } else {
             crate::headless::print_zoomed_contents(

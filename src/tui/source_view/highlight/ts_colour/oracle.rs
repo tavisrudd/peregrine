@@ -12,12 +12,12 @@ use syntect::highlighting::Theme;
 use tree_sitter::{Parser, Query, QueryCursor, StreamingIterator, Tree};
 
 use super::{ColourRuns, LOOKBACK, Palette, WindowRule, partial};
+use crate::faces::SyntaxFaces;
 use crate::ts_highlight::TreeSitterColour;
 use crate::ts_highlight::generator::{
     GENERATED, Generated, RUST_FIXTURE, capture_diff, generated_captures, query_captures,
     split_patterns,
 };
-use crate::tui::faces::SyntaxFaces;
 
 /// Rows in a sampled viewport.
 pub(crate) const VIEW_ROWS: usize = 30;
@@ -244,7 +244,7 @@ func broken(
         "the {module} matcher needs its own row oracle sources"
     );
     let mut sources = vec![("fixture".to_owned(), RUST_FIXTURE.as_bytes().to_vec())];
-    for file in ["src/tui/faces.rs", "src/xref/locals.rs"] {
+    for file in ["crates/pere-core/src/faces.rs", "src/xref/locals.rs"] {
         let (_, text) = crate::test_fixtures::sources()
             .iter()
             .find(|(path, _)| *path == file)
@@ -411,7 +411,7 @@ fn generated_rows_match_query_sweep() {
         [
             "src/tui.rs",
             "src/render.rs",
-            "src/tui/faces.rs",
+            "crates/pere-core/src/faces.rs",
             "src/source_outline.rs",
             "src/xref/locals.rs",
         ]

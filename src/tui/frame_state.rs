@@ -4,6 +4,7 @@
 use super::interaction_input::InputEvent;
 use super::quit_wait::{self, PendingSave, QuitWait};
 use super::*;
+use crate::faces;
 
 pub(super) use super::frame_echo::FrameEcho;
 #[cfg(test)]

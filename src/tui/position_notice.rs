@@ -1,6 +1,6 @@
 //! Position and modification-time notices painted by the event loop.
 
-use super::faces;
+use crate::faces;
 use std::path::Path;
 use std::time::{Duration, Instant};
 

@@ -340,7 +340,7 @@ fn generated_buffer_over_the_query_threshold_keeps_its_styling() {
     projection.appearance = vec![SourceFace {
         start: 2,
         end: 9,
-        face: crate::tui::faces::LINK,
+        face: crate::faces::LINK,
         background: None,
     }];
     let document = crate::document::OutlineDocument::from_projection(

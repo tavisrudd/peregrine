@@ -63,7 +63,7 @@ fn typed_cached_faces_follow_glyph_geometry_and_preserve_other_channels() {
 
 #[test]
 fn named_event_foreground_and_band_background_retheme_without_rebuilding_ranges() {
-    let (themes, errors) = faces::parse_faces_file(
+    let (themes, errors) = crate::tui::theme::parse_faces_file(
         r##"
 [themes.first]
 stats-key = { fg = "#123456" }
@@ -92,17 +92,17 @@ org-block = { bg = "#456789" }
         region.text_mapped(0, 0, "a⠿⠇z", 50);
         paint_row_faces(&mut region, 0, &spans);
     };
-    faces::activate_stack(
+    crate::tui::theme::activate_stack(
         &themes,
-        &faces::ThemeStack::default().with_base(Some("first")),
+        &crate::tui::theme::ThemeStack::default().with_base(Some("first")),
     );
     draw(&mut canvas);
     let first = canvas.row(1)[3];
     assert_ne!(first.fg, canvas.row(1)[2].fg);
     assert_ne!(first.bg, canvas.row(1)[2].bg);
-    faces::activate_stack(
+    crate::tui::theme::activate_stack(
         &themes,
-        &faces::ThemeStack::default().with_base(Some("second")),
+        &crate::tui::theme::ThemeStack::default().with_base(Some("second")),
     );
     draw(&mut canvas);
     let second = canvas.row(1)[3];

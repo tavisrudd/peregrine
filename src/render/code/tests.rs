@@ -1,5 +1,5 @@
 use super::*;
-use crate::tui::faces;
+use crate::faces;
 use std::sync::Arc;
 
 const BLOCK: &str = "#+begin_src rust\nfn main() { let answer = \"forty-two\"; }\n#+end_src\n";
@@ -93,7 +93,7 @@ fn delayed_block_rows_keep_the_captured_theme() {
 
     let mut actual = block_cache();
     actual.line_gate = Some(Box::new(|| {
-        let (file, problems) = faces::parse_faces_file(
+        let (file, problems) = crate::tui::theme::parse_faces_file(
             "[themes.b]\norg-block = { bg = \"#ff0000\" }\norg-block-border = { fg = \"#00ff00\" }\n",
         );
         assert!(problems.is_empty(), "{problems:?}");
@@ -253,7 +253,7 @@ fn rendered_block_cache(
     use crate::render::{ParagraphLayout, RenderInput, RenderOutput, Renderer};
     let folds = Folds::new();
     let request = RenderInput {
-        theme: crate::tui::faces::current(),
+        theme: crate::faces::current(),
         source,
         width,
         color: true,
@@ -756,7 +756,8 @@ fn block_leases_end_at_dispatch_and_bottom_chrome_has_its_own_row() {
 
 #[test]
 fn source_blocks_take_the_themes_syntax_colours_on_every_path() {
-    let (file, problems) = faces::parse_faces_file("[themes.nord]\nsyntax-theme = \"Nord\"\n");
+    let (file, problems) =
+        crate::tui::theme::parse_faces_file("[themes.nord]\nsyntax-theme = \"Nord\"\n");
     assert!(problems.is_empty(), "{problems:?}");
     faces::activate(&[]);
     let default_row = content_row(true);

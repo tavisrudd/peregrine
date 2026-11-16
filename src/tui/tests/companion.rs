@@ -1376,9 +1376,9 @@ fn companion_focus_round_trips_preserve_contents_until_tree_movement() {
 
 #[test]
 fn companion_header_marks_focus_without_changing_selected_line_faces() {
+    use crate::faces;
     use crate::tui::{
         current_line::cell_background,
-        faces,
         window::{self, CompanionView},
     };
     for extension in ["org", "md"] {

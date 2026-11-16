@@ -228,7 +228,7 @@ impl DispatchEvidence {
         sample: RecentEvent,
         command: Option<&str>,
     ) -> Vec<crate::org_node::StyledLine> {
-        use super::faces;
+        use crate::faces;
         let mut rows = Vec::new();
         let gesture = if sample.kind == Kind::Key {
             self.complete_sequence().unwrap_or_else(|| {
@@ -341,7 +341,7 @@ impl DispatchEvidence {
 /// Cold literal rows retain all text and faces at the minimum tested phone width.
 /// This is report preparation, never a per-frame paint or parser branch.
 fn summary_row(
-    parts: impl IntoIterator<Item = (String, super::faces::FaceId)>,
+    parts: impl IntoIterator<Item = (String, crate::faces::FaceId)>,
 ) -> Vec<crate::org_node::StyledLine> {
     use crate::{mode::SourceFace, org_node::StyledLine};
     let empty = || StyledLine {

@@ -18,7 +18,7 @@ The TUI draws Org, Markdown and source text, header, modeline, echo area, picker
 |---|---|
 | `ScreenPresenter` terminal writes | Cell diff through `FrameComposer` for painted rows (`src/tui/presenter.rs`). |
 | `SourceView` rows | Canvas cells: typed syntax runs for printable ASCII rows, bat's styled rows decoded for the rest. |
-| `App` rows and UI labels | Canvas cells decoded from the renderer's styled rows and from labels built with `src/tui/faces.rs`. Typed runs from the renderer are future work. |
+| `App` rows and UI labels | Canvas cells decoded from the renderer's styled rows and from labels built with `crates/pere-core/src/faces.rs`. Typed runs from the renderer are future work. |
 | Search, selection, link hover, and target pulse | Canvas patches for every row, one path for both views. |
 | Window splits, named faces and theme switch | Modeled by core types; not connected to the live TUI. Frame composition is live for the one window. |
 

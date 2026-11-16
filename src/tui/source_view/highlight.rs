@@ -28,8 +28,8 @@ use syntect::{
 };
 
 use super::typed_syntax::{SyntaxChunk, TypedChunkBuilder};
+use crate::faces::{SyntaxColours, SyntaxTheme};
 use crate::ts_highlight::TreeSitterColour;
-use crate::tui::faces::{SyntaxColours, SyntaxTheme};
 
 /// Colour one bounded excerpt on its worker using the source view's grammars.
 /// A snippet starts a fresh parser: multiline context before it is unavailable.
@@ -243,7 +243,7 @@ static DEFAULT_THEME: OnceLock<Theme> = OnceLock::new();
 pub(super) fn theme(syntax: Option<SyntaxTheme>) -> &'static Theme {
     syntax.map_or_else(
         || DEFAULT_THEME.get_or_init(|| HighlightingAssets::from_binary().get_theme("").clone()),
-        SyntaxTheme::theme,
+        crate::render::syntax_theme_colours,
     )
 }
 
@@ -251,7 +251,7 @@ pub(super) fn theme(syntax: Option<SyntaxTheme>) -> &'static Theme {
 /// first highlighter of a picker's preview finds it ready rather than
 /// deserializing it on the preview's key path.
 pub(super) fn prefetch_theme() {
-    let syntax = crate::tui::faces::syntax_colours().theme;
+    let syntax = crate::faces::syntax_colours().theme;
     let loaded = syntax.map_or_else(|| DEFAULT_THEME.get().is_some(), SyntaxTheme::is_loaded);
     if !loaded {
         // Loading never polls for cancellation; dropping the job leaves it

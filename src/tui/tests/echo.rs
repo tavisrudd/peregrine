@@ -598,7 +598,8 @@ fn point_information_fits_the_phone_echo_row_as_unicode_text() {
 
 #[test]
 fn point_information_yields_to_query_prefix_and_exclusive_overlay() {
-    use crate::tui::{faces, frame_echo::OverlayEcho};
+    use crate::faces;
+    use crate::tui::frame_echo::OverlayEcho;
 
     let now = Instant::now();
     let mut echo = composed_echo(now);
@@ -646,7 +647,8 @@ fn point_information_yields_to_query_prefix_and_exclusive_overlay() {
 
 #[test]
 fn prefix_and_query_hide_echo_pulse_without_resetting_its_owner() {
-    use crate::tui::{faces, frame_echo::OverlayEcho};
+    use crate::faces;
+    use crate::tui::frame_echo::OverlayEcho;
     let mut echo = composed_echo(Instant::now());
     echo.pulse = Some(crate::tui::LinkPulse::echo("frame notice"));
     let now = echo.pulse.as_ref().unwrap().started + Duration::from_millis(300);
@@ -695,7 +697,7 @@ fn prefix_and_query_hide_echo_pulse_without_resetting_its_owner() {
 
 #[test]
 fn warm_frame_echo_composition_and_prompt_paint_allocate_nothing() {
-    use crate::tui::faces;
+    use crate::faces;
     let now = Instant::now();
     for width in [100, 54] {
         let mut echo = composed_echo(now);

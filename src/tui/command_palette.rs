@@ -428,7 +428,7 @@ impl CommandPalette {
                     label,
                     "{:<names$}  {}{}\x1b[0m",
                     entry.name,
-                    super::faces::COMPLETIONS_ANNOTATIONS,
+                    crate::faces::COMPLETIONS_ANNOTATIONS,
                     entry.detail
                 )
             } else {

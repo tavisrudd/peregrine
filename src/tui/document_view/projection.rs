@@ -5,6 +5,7 @@ use super::super::keymap::Command;
 use super::position::line_at_or_above;
 use super::viewport_preview::PreviewGeometry;
 use super::*;
+use crate::faces;
 
 /// The largest block a viewport preview extends to keep whole; a larger one
 /// is cut as before and the full render supplies it.
@@ -937,7 +938,7 @@ impl App {
             narrowing: self
                 .narrowed_to
                 .map(|offset| (offset, self.source_byte_base)),
-            theme: super::super::faces::generation(),
+            theme: crate::faces::generation(),
             geometry: request.into(),
             pending: self.viewport_preview.is_some(),
             headerless: (self.picker_rows.is_some() && self.picker_contents_only)

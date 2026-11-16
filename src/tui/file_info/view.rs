@@ -1,9 +1,9 @@
 //! Width-aware presentation of already fetched file facts. No filesystem or subprocess work.
 
 use super::{FileInfo, model::GitEntry};
+use crate::faces::{self, FaceId};
 use crate::tui::{
     canvas::{Canvas, Patch},
-    faces::{self, FaceId},
     visible_width,
 };
 use std::io;

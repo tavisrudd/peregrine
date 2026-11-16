@@ -1,7 +1,7 @@
 //! Demand and publication gates for worker-owned embedded syntax preparation.
 
 use super::*;
-use crate::tui::faces::SyntaxTheme;
+use crate::faces::SyntaxTheme;
 use std::sync::{Condvar, Mutex, Weak};
 
 #[derive(Default)]
@@ -215,7 +215,8 @@ fn embedded_detection_obeys_demand_cancellation_and_publication() {
 
     worker.send(3, true, None);
     DETECTOR.wait_for(|control| control.calls == 2);
-    let (themes, errors) = faces::parse_faces_file("[themes.embedded]\nsyntax-theme = \"Nord\"\n");
+    let (themes, errors) =
+        crate::tui::theme::parse_faces_file("[themes.embedded]\nsyntax-theme = \"Nord\"\n");
     assert!(errors.is_empty(), "{errors:?}");
     let newest_theme = themes.themes["embedded"].settings.syntax_theme;
     assert!(newest_theme.is_some());

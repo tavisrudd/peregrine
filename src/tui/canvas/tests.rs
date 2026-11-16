@@ -217,8 +217,8 @@ fn wide_glyphs_take_two_cells_and_never_split_at_the_limit() {
 #[test]
 fn link_index_and_paint_share_geometry_across_style_changes() {
     use crate::render::{Drawn, RenderOutput};
-    let link = crate::tui::faces::LINK.ansi;
-    let continuation = crate::tui::faces::link_continuation();
+    let link = crate::faces::LINK.ansi;
+    let continuation = crate::faces::link_continuation();
     let cases = [
         format!("{link}👨‍\x1b[1m👩‍👧‍👦\x1b[22m\x1b[0m {link}B\x1b[0m"),
         format!("{link}❤\x1b[0m{continuation}\x1b[1m️\x1b[22m\x1b[0m {link}B\x1b[0m"),
@@ -985,11 +985,11 @@ fn optional_source_search_uses_shared_faces_and_resource_proof_without_pointer_h
     });
     assert_eq!(
         canvas.palette.rgb_of(canvas.row(0)[1].bg),
-        super::super::faces::SEARCH_CURRENT_MATCH.bg
+        crate::faces::SEARCH_CURRENT_MATCH.bg
     );
     assert_eq!(
         canvas.palette.rgb_of(canvas.row(0)[5].bg),
-        super::super::faces::SEARCH_MATCH.bg
+        crate::faces::SEARCH_MATCH.bg
     );
     assert_eq!(canvas.row_text(0).trim_end(), "éfoo bar");
     // Equal text in a different immutable resource does not grant correspondence.

@@ -1,5 +1,5 @@
 use super::*;
-use crate::tui::faces;
+use crate::faces;
 
 #[test]
 fn foreground_admission_rejects_invalid_and_unsanitized_coordinates() {

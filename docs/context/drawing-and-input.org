@@ -1,5 +1,5 @@
 #+title: Drawing and input
-#+routes: crates/pere-input/* src/tui/hover_title.rs src/tui/startup_timing.rs src/tui/interaction_event_context.rs src/tui/pointer_context.rs src/tui/segment_targets.rs src/tui/segment_targets/* src/tui/interaction_chart_selection.rs src/tui/interaction_context.rs src/tui/interaction_diagnostics.rs src/tui/frame_rate.rs src/tui/line_layout.rs src/tui/line_wrap.rs src/tui/frame_present.rs src/tui/bootstrap.rs src/tui/frame_echo.rs src/tui/pulse.rs src/tui/terminal_region.rs vendor/crossterm/src/cursor.rs vendor/crossterm/src/cursor/sys/unix.rs src/tui/entry_pointer.rs src/tui.rs src/tui/commands.rs src/tui/commands/* src/tui/tests.rs src/tui/tests/* src/tui/fill_column.rs src/tui/frame_state.rs src/tui/which_key.rs src/tui/config.rs src/tui/document_view.rs src/tui/fold_state.rs src/tui/mark_ring.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/cell_map.rs src/tui/preview_point.rs src/tui/cursor_motion.rs src/tui/cursor_dispatch.rs src/tui/cursor_visibility.rs src/tui/cursor_tests.rs src/tui/presenter.rs src/tui/presenter/row_compare/tests.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/label.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/choice_list.rs src/tui/keymap.rs src/tui/keymap/registry.rs src/tui/command_history.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/window.rs src/tui/window/* src/tui/window_model_spike.rs crates/pere-render/* crates/pere-runtime/src/panic_report.rs crates/pere-runtime/src/wake.rs src/tui/state_transfer.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/point_information.rs crates/pere-runtime/src/event_trace.rs src/tui/interaction_input.rs src/tui/interaction_timing.rs src/tui/interaction_readiness.rs src/tui/input_listener.rs src/tui/input_* src/tui/interaction_wait.rs
+#+routes: crates/pere-input/* src/tui/hover_title.rs src/tui/startup_timing.rs src/tui/interaction_event_context.rs src/tui/pointer_context.rs src/tui/segment_targets.rs src/tui/segment_targets/* src/tui/interaction_chart_selection.rs src/tui/interaction_context.rs src/tui/interaction_diagnostics.rs src/tui/frame_rate.rs src/tui/line_layout.rs src/tui/line_wrap.rs src/tui/frame_present.rs src/tui/bootstrap.rs src/tui/frame_echo.rs src/tui/pulse.rs src/tui/terminal_region.rs vendor/crossterm/src/cursor.rs vendor/crossterm/src/cursor/sys/unix.rs src/tui/entry_pointer.rs src/tui.rs src/tui/commands.rs src/tui/commands/* src/tui/tests.rs src/tui/tests/* src/tui/fill_column.rs src/tui/frame_state.rs src/tui/which_key.rs src/tui/config.rs src/tui/document_view.rs src/tui/fold_state.rs src/tui/mark_ring.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/cell_map.rs src/tui/preview_point.rs src/tui/cursor_motion.rs src/tui/cursor_dispatch.rs src/tui/cursor_visibility.rs src/tui/cursor_tests.rs src/tui/presenter.rs src/tui/presenter/row_compare/tests.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/label.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs crates/pere-core/src/faces.rs src/tui/theme.rs src/tui/theme_picker.rs src/tui/choice_list.rs src/tui/keymap.rs src/tui/keymap/registry.rs src/tui/command_history.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/window.rs src/tui/window/* src/tui/window_model_spike.rs crates/pere-render/* crates/pere-runtime/src/panic_report.rs crates/pere-runtime/src/wake.rs src/tui/state_transfer.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/point_information.rs crates/pere-runtime/src/event_trace.rs src/tui/interaction_input.rs src/tui/interaction_timing.rs src/tui/interaction_readiness.rs src/tui/input_listener.rs src/tui/input_* src/tui/interaction_wait.rs
 
 This document covers the canvas, the presenter, the event loop and its frame pacing,
 faces and themes, the header and modeline, movement, narrowing and the keymap, with the
@@ -1976,8 +1976,10 @@ Tree-only views and viewport previews answer with their selected position.
 - =crates/pere-render=: cell types, =WindowSurface= and =FrameComposer=, which the
   canvas and presenter use for every row. Its Rust sources have this context
   route and participate in the shared source guards.
-- =src/tui/faces.rs=: the one face table. Every colour the renderer and the
-  interface draw is a named face (Emacs's name where one exists) with a
+- =crates/pere-core/src/faces.rs= (=crate::faces= in the application): the one
+  face table and the active resolved theme, below every crate that draws, so
+  mode packages declare their faces without naming the viewer. Every colour
+  the renderer and the interface draw is a named face (Emacs's name where one exists) with a
   built-in default; nothing else names a colour
   (=only_the_face_table_names_colours= scans the sources). The guard uses the
   shared =is_test_only_source= check and =production_part= helper, with exemptions
@@ -1999,29 +2001,36 @@ Tree-only views and viewport previews answer with their selected position.
   active =ResolvedTheme= owns the one =FaceLayout=: the core faces, then each
   package's faces in catalog package order, then the gradients' generated
   faces, then one plain face for a package the layout lacks.
-  =load_user_faces= composes the layout from the catalog at start-up, also
-  with no faces file, and parses the faces file and state against it; every
-  later =activate_stack= keeps the active layout, and tables intern by it.
+  =load_user_faces= composes the layout from the catalog at start-up
+  (=FaceLayout::of= over =Catalog::package_faces=), also with no faces file,
+  and parses the faces file and state against it; every later
+  =activate_stack= keeps the active layout, and tables intern by it.
   A =FaceRef= resolves to its package's base plus its index by pointer
   comparison over the layout's packages: no name lookup or allocation
   (=icon_faces_resolve_without_allocating=). Before start-up composes it,
-  the layout holds the core faces alone; unit tests use the application's
-  packages from the start. =Catalog::listing_icon= returns each mode icon's
+  the layout holds the core faces alone, in unit tests too: a test that needs
+  package faces placed calls =test_fixtures::activate_catalog_faces= first.
+  The core crate's =test-support= feature (on in the application's tests)
+  adds per-thread theme swaps (=install_on_this_thread=, =activate=) and the
+  face table's test inspectors. =Catalog::listing_icon= returns each mode icon's
   =listing= face.
   =directory-search-match= inherits =lazy-highlight= but unsets its
   foreground and bold; since a =Patch= keeps every channel its face leaves
   unset, its matches shade a listing name without recolouring it
   (=search_ui::match_patch_with=).
-  =activate= swaps it; caches of
-  styled output compare its generation (=App::restyle=,
+  =resolve= composites a stack into an interned table and =install= swaps it
+  in; caches of styled output compare its generation (=App::restyle=,
   =SourceView::restyle=). Besides faces a theme carries =ThemeSettings=,
   typed settings that composite through the same stack (topmost wins; parsed
   from the keys in =SETTINGS=): =syntax-theme=, the bat theme of source
-  files and source blocks (=SyntaxTheme=), and =hide-emphasis-markers=, which
+  files and source blocks (=SyntaxTheme=, a name handle in core whose bat
+  colours =render::syntax_theme_colours= loads once as the handle's payload),
+  and =hide-emphasis-markers=, which
   the renderer reads through =Markup= (a layout setting: the restyle renders
-  and wraps again). =ThemeStack= names the stack (a base theme and overlays),
-  =activate_stack= makes one active, and the chosen stack persists in a state
-  file beside the faces file. A =Gradient= is a family of named faces at
+  and wraps again). The viewer's =src/tui/theme.rs= reads faces files and
+  settings, validates syntax theme names against bat, and owns the
+  =ThemeStack= (a base theme and overlays): =activate_stack= makes one active,
+  and the chosen stack persists in a state file beside the faces file. A =Gradient= is a family of named faces at
   points along a scale (the statistics table's latencies from 8 ms up,
   =STATS_TABLE_SLOW=): building a =ResolvedTheme= also generates one unnamed
   face per step between the first and last point, on a monotone cubic

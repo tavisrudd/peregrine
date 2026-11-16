@@ -564,7 +564,7 @@ pub(crate) struct EntryProjection {
     pub keyboard_start_row: usize,
     /// The face of match spans on rows other than the selected one, which
     /// takes `isearch`: directory listings shade theirs.
-    pub match_face: crate::tui::faces::FaceId,
+    pub match_face: crate::faces::FaceId,
     pub rows: Vec<EntryRow>,
     pub matched: usize,
     pub partial: bool,
@@ -601,7 +601,7 @@ impl TreeEntries for EntryProjection {
     fn prepared_matches(&self, entry: usize) -> Option<&[(usize, usize)]> {
         Some(&self.rows[entry].highlights)
     }
-    fn match_face(&self) -> super::faces::FaceId {
+    fn match_face(&self) -> crate::faces::FaceId {
         self.match_face
     }
     fn gutter(&self, entry: usize) -> TreeGutter {
@@ -918,7 +918,7 @@ fn project_occurrences(
     let mut matched = 0;
     let mut syntax_bytes = 0;
     let syntax = crate::directory::ExcerptSyntax {
-        theme: super::faces::settings().syntax_theme,
+        theme: crate::faces::settings().syntax_theme,
         catalog,
     };
     for (entry, hits) in query.content_groups() {
@@ -1010,7 +1010,7 @@ fn project_occurrences(
         });
     Ok(EntryProjection {
         keyboard_start_row: 0,
-        match_face: crate::tui::faces::DIRECTORY_SEARCH_MATCH,
+        match_face: crate::faces::DIRECTORY_SEARCH_MATCH,
         overflow: rows.len() > budget,
         rows,
         matched,
@@ -1093,7 +1093,7 @@ fn project_directory(
     }
     Ok(EntryProjection {
         keyboard_start_row: 1,
-        match_face: crate::tui::faces::DIRECTORY_SEARCH_MATCH,
+        match_face: crate::faces::DIRECTORY_SEARCH_MATCH,
         selected: summary.selected.map(|id| facts.path(id)),
         matched: summary.matched,
         partial: summary.partial,
@@ -2247,7 +2247,7 @@ impl EntryWindow {
             input_cursor: 0,
             projection: EntryProjection {
                 keyboard_start_row: 1,
-                match_face: crate::tui::faces::SEARCH_MATCH,
+                match_face: crate::faces::SEARCH_MATCH,
                 rows: Vec::new(),
                 matched: 0,
                 partial: false,
@@ -2308,7 +2308,7 @@ impl EntryWindow {
             notice_is_match_count: false,
             show_root_preview: false,
             presentation: EntryPresentation::Navigation,
-            theme: super::faces::generation(),
+            theme: crate::faces::generation(),
             pointer_generation: 0,
             pointer_presentation: Default::default(),
             root_segments: Default::default(),
@@ -3155,7 +3155,7 @@ impl EntryWindow {
                 label: "Search: ",
                 query: &self.query,
                 cursor_byte: self.input_cursor,
-                label_face: super::faces::DIRECTORY_SEARCH_PROMPT,
+                label_face: crate::faces::DIRECTORY_SEARCH_PROMPT,
                 suppressed_attrs: pere_render::Face::UNDERLINE,
             },
         )
@@ -3178,9 +3178,9 @@ impl EntryWindow {
             // Occupied query columns include the cursor cell at the end.
             query_gap: if is_match_count { 9 } else { 2 },
             face: if is_match_count {
-                super::faces::DIRECTORY_SEARCH_COUNT
+                crate::faces::DIRECTORY_SEARCH_COUNT
             } else {
-                super::faces::SEARCH_RESULT
+                crate::faces::SEARCH_RESULT
             },
         })
     }
@@ -3215,7 +3215,7 @@ impl EntryWindow {
     ) -> String {
         let mut row = format!(
             "{}{}{} \x1b[22m",
-            super::faces::OUTLINE_PATH,
+            crate::faces::OUTLINE_PATH,
             icon.face,
             icon.glyph
         );
@@ -3231,7 +3231,7 @@ impl EntryWindow {
         let start = super::visible_width(icon.glyph) + 1;
         if let Some(span) = &path.project {
             append(&text[..span.start], start, &mut row);
-            row.push_str(super::faces::DIRECTORY_PROJECT_ROOT.ansi);
+            row.push_str(crate::faces::DIRECTORY_PROJECT_ROOT.ansi);
             row.push_str("\x1b[22m");
             append(
                 &text[span.clone()],
@@ -3658,7 +3658,7 @@ impl EntryWindow {
             changed |= self.land_discovery();
         }
         if dirty & ENTRY_THEME != 0 {
-            let theme = super::faces::generation();
+            let theme = crate::faces::generation();
             if self.theme != theme {
                 self.theme = theme;
                 self.schedule();
@@ -3864,7 +3864,7 @@ impl EntryWindow {
         self.notice = error;
         self.projection = EntryProjection {
             keyboard_start_row: 0,
-            match_face: crate::tui::faces::SEARCH_MATCH,
+            match_face: crate::faces::SEARCH_MATCH,
             rows: Vec::new(),
             matched: 0,
             partial: false,
@@ -3977,7 +3977,7 @@ impl EntryWindow {
             &mut self.projection,
             EntryProjection {
                 keyboard_start_row: 1,
-                match_face: crate::tui::faces::SEARCH_MATCH,
+                match_face: crate::faces::SEARCH_MATCH,
                 rows: Vec::new(),
                 matched: 0,
                 partial: false,
@@ -4846,7 +4846,7 @@ impl EntryWindow {
                 row,
                 0,
                 super::visible_width(&entry.text).min(pair.entries.width),
-                super::canvas::Patch::face(&super::faces::BOLD),
+                super::canvas::Patch::face(&crate::faces::BOLD),
             );
         }
         if root_repainted {
@@ -4886,7 +4886,7 @@ impl EntryWindow {
             0,
             0,
             rect.width,
-            super::canvas::Patch::face(&super::faces::MODELINE_BAR),
+            super::canvas::Patch::face(&crate::faces::MODELINE_BAR),
         );
         bar.text(0, 0, status, rect.width);
         if !layout.active {
@@ -4894,7 +4894,7 @@ impl EntryWindow {
                 0,
                 0,
                 rect.width,
-                super::canvas::Patch::face(&super::faces::MODELINE_INACTIVE),
+                super::canvas::Patch::face(&crate::faces::MODELINE_INACTIVE),
             );
         }
         Ok(())
@@ -5615,7 +5615,7 @@ fn prepare_validated_entry_provider(
             && entries.buffer.root_policy == options.root_policy
             && entries.snapshot.root() == load.snapshot.root()
             && entries.invocation == options.invocation
-            && entries.theme == super::faces::generation()
+            && entries.theme == crate::faces::generation()
             && entries.refresh_policy == policy;
         let same_facts = same_owner
             && permit.trace_task("entry-cache-validate", || {

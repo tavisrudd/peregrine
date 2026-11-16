@@ -165,7 +165,7 @@ fn reference_math_tail_and_prepared_markdown_keep_exact_content_proof() {
         let folds = Folds::new();
         for color in [false, true] {
             let input = RenderInput {
-                theme: crate::tui::faces::current(),
+                theme: crate::faces::current(),
                 source,
                 width: 54,
                 color,
@@ -214,7 +214,7 @@ fn actual_heading_and_drawer_rows_have_complete_classification() {
             layout.headings.keyword_markers = KeywordMarkers::Complement;
             let folds = Folds::new();
             let input = RenderInput {
-                theme: crate::tui::faces::current(),
+                theme: crate::faces::current(),
                 source,
                 width,
                 color,
@@ -320,7 +320,7 @@ fn actual_table_and_block_rows_require_complete_emission_proof() {
                         Decorations::Terminal
                     };
                     let input = RenderInput {
-                        theme: crate::tui::faces::current(),
+                        theme: crate::faces::current(),
                         source,
                         width,
                         color,
@@ -411,7 +411,7 @@ fn shared_formatted_writer_rejects_missing_classification_before_wrapping() {
             rendered: 0..source.len(),
             source: 0..source.len(),
         }];
-        let mut rows = WrapArena::<true>::with_theme(crate::tui::faces::current());
+        let mut rows = WrapArena::<true>::with_theme(crate::faces::current());
         let mut output = String::new();
         let mut mapped = Vec::new();
         let mut joined = crate::render::conversion::Joined::default();
@@ -522,7 +522,7 @@ fn actual_wrapped_paragraph_separators_keep_consumed_source_endpoints() {
             layout.decorations = Decorations::Terminal;
             let folds = Folds::new();
             let input = RenderInput {
-                theme: crate::tui::faces::current(),
+                theme: crate::faces::current(),
                 source: &source,
                 width,
                 color: false,
@@ -704,7 +704,7 @@ fn c307_tables_tabs_blocks_and_hidden_syntax_share_correspondence() {
         OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("all-producers.org"));
     for width in [100, 54] {
         let input = RenderInput {
-            theme: crate::tui::faces::current(),
+            theme: crate::faces::current(),
             source,
             width,
             color: true,
@@ -794,7 +794,7 @@ fn c307_fused_tables_and_literal_blocks_keep_reordered_source_positions() {
     for width in [100, 54] {
         let folds = Folds::new();
         let input = RenderInput {
-            theme: crate::tui::faces::current(),
+            theme: crate::faces::current(),
             source,
             width,
             color: true,
@@ -920,7 +920,7 @@ fn c307_multiline_labels_and_replacements_share_the_selected_renderer_map() {
         OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("mapped.org"));
     for width in [100, 54, 18] {
         let input = RenderInput {
-            theme: crate::tui::faces::current(),
+            theme: crate::faces::current(),
             source,
             width,
             color: true,
@@ -1008,7 +1008,7 @@ fn c307_expanded_label_endpoints_choose_first_and_last_wrapped_fragments() {
     let document =
         OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("inferred.org"));
     let input = RenderInput {
-        theme: crate::tui::faces::current(),
+        theme: crate::faces::current(),
         source,
         width: 18,
         color: true,
@@ -1056,7 +1056,7 @@ fn c307_expanded_label_endpoints_choose_first_and_last_wrapped_fragments() {
 #[test]
 fn c307_wrapped_heading_composition_visits_only_its_row() {
     let text = "word ".repeat(4096);
-    let mut rows = super::super::WrapArena::<true>::with_theme(crate::tui::faces::current());
+    let mut rows = super::super::WrapArena::<true>::with_theme(crate::faces::current());
     rows.wrap(&text, 18, false, crate::render::Hang::Marker, false);
     let &(from, to) = rows.ranges.last().unwrap();
     let source = super::Run {
@@ -1122,7 +1122,7 @@ fn block_frame_labels_prove_visible_source_bytes() {
             let mut layout = ParagraphLayout::for_mode(&ORG_MODE);
             layout.decorations = Decorations::Terminal;
             let input = RenderInput {
-                theme: crate::tui::faces::current(),
+                theme: crate::faces::current(),
                 source: &source,
                 width: 54,
                 color: true,
@@ -1172,7 +1172,7 @@ fn c307_labels_markers_and_heading_titles_keep_written_source_bytes() {
         [Decorations::Terminal, Decorations::Plain].map(|decorations| (width, decorations))
     }) {
         let input = RenderInput {
-            theme: crate::tui::faces::current(),
+            theme: crate::faces::current(),
             source,
             width,
             color: true,
@@ -1276,7 +1276,7 @@ fn c307_hidden_link_syntax_and_line_end_keep_display_boundaries() {
         for color in [false, true] {
             for reference in [false, true] {
                 let input = RenderInput {
-                    theme: crate::tui::faces::current(),
+                    theme: crate::faces::current(),
                     source,
                     width: 100,
                     color,
@@ -1342,7 +1342,7 @@ fn c307_preserved_blank_rows_have_explicit_source_boundaries() {
     for color in [false, true] {
         for reference in [false, true] {
             let input = RenderInput {
-                theme: crate::tui::faces::current(),
+                theme: crate::faces::current(),
                 source,
                 width: 100,
                 color,
@@ -1416,7 +1416,7 @@ fn c307_heading_prefix_and_tags_keep_requested_source_positions() {
         for color in [false, true] {
             for reference in [false, true] {
                 let input = RenderInput {
-                    theme: crate::tui::faces::current(),
+                    theme: crate::faces::current(),
                     source,
                     width: 54,
                     color,
@@ -1485,7 +1485,7 @@ fn explicit_display_boundaries_use_indexed_style_spans() {
         OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("display.org"));
     let folds = Folds::new();
     let input = RenderInput {
-        theme: crate::tui::faces::current(),
+        theme: crate::faces::current(),
         source,
         width: 100,
         color: true,
@@ -1592,7 +1592,7 @@ fn c307_actual_renderers_keep_repeated_joined_words_and_unicode_bytes() {
         OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("joined.org"));
     for width in [100, 54, 20] {
         let input = RenderInput {
-            theme: crate::tui::faces::current(),
+            theme: crate::faces::current(),
             source,
             width,
             color: true,
@@ -1686,7 +1686,7 @@ fn c307_literal_runs_and_retained_map_growth_are_bounded() {
     .unwrap();
     let mut output = RenderOutput::default();
     let input = RenderInput {
-        theme: crate::tui::faces::current(),
+        theme: crate::faces::current(),
         source,
         width: 54,
         color: true,
@@ -1719,7 +1719,7 @@ fn c307_literal_runs_and_retained_map_growth_are_bounded() {
     let document =
         OutlineDocument::from_source(&ORG_MODE, &large, std::path::Path::new("large.org"));
     let input = RenderInput {
-        theme: crate::tui::faces::current(),
+        theme: crate::faces::current(),
         source: &large,
         width: 54,
         color: true,
@@ -1811,7 +1811,7 @@ fn readable_glyph_window_rows(
     layout.headings.level_numbers = true;
     layout.headings.keyword_markers = markers;
     let input = RenderInput {
-        theme: crate::tui::faces::current(),
+        theme: crate::faces::current(),
         source,
         width,
         color: true,

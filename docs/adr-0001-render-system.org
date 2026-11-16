@@ -102,7 +102,7 @@ iteration order. A pulse may adjust foreground contrast while preserving
 the syntax face beneath it.
 
 <<faces-status>>Status of the face table (C156): every colour the renderer
-and the interface draw is a named face in =src/tui/faces.rs=, with Emacs's
+and the interface draw is a named face in =crates/pere-core/src/faces.rs=, with Emacs's
 name where one exists and a built-in default; the defaults are the complete
 default theme. A theme is a sparse map from face names to attributes
 (foreground, background, bold, italic, underline and the other SGR
@@ -345,7 +345,7 @@ text, which the Org and Markdown renderer, bat and delta still produce, is
 decoded into cells once as it is written; row effects (current line,
 search matches, link hover, landing pulse, picker backgrounds) are style
 patches over cell ranges, with colours from the one face table in
-=src/tui/faces.rs=. The presenter stages the canvas in the crate's
+=crates/pere-core/src/faces.rs=. The presenter stages the canvas in the crate's
 =FrameComposer= by swapping buffers and encodes only changed cells. The row helpers that edited
 escape sequences in place, the per-row clipping pass and the row backstop
 are gone. The canvas does not use =PaintPlan= or =ThemePalette=: it

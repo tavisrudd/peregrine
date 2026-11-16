@@ -208,7 +208,7 @@ fn mark_picker_shows_marked_body_line_and_searches_it() {
     nav.app.draw(&mut drawn).unwrap();
     assert!(appearance::has_background(
         &drawn,
-        crate::tui::faces::SELECTED_LINE.bg.unwrap()
+        crate::faces::SELECTED_LINE.bg.unwrap()
     ));
     std::fs::remove_file(path).unwrap();
 }
@@ -449,13 +449,13 @@ fn commit_target_renders_git_show_and_draws_current_line() {
     let line_rows: Vec<usize> = (1..23)
         .filter(|&y| {
             crate::tui::current_line::cell_background(&frame, y, 0)
-                == crate::tui::faces::SELECTED_LINE.bg
+                == crate::faces::SELECTED_LINE.bg
         })
         .collect();
     assert_eq!(line_rows.len(), 1, "one current line: {line_rows:?}");
     assert_ne!(
         crate::tui::current_line::cell_background(&frame, line_rows[0], 78),
-        crate::tui::faces::SELECTED_LINE.bg
+        crate::faces::SELECTED_LINE.bg
     );
 }
 

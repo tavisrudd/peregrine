@@ -1,10 +1,11 @@
 use super::{Purpose, open};
+use crate::faces;
 use crate::tui::App;
 use crate::tui::choice_list::{
     Action,
     tests::{key, test_layout},
 };
-use crate::tui::faces::{self, FacesFile, ThemeStack};
+use crate::tui::theme::{self, FacesFile, ThemeStack};
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
 
@@ -26,7 +27,7 @@ org-level-1 = { italic = true }
 "##;
 
 fn file() -> &'static FacesFile {
-    let (file, problems) = faces::parse_faces_file(FILE);
+    let (file, problems) = theme::parse_faces_file(FILE);
     assert!(problems.is_empty(), "{problems:?}");
     Box::leak(Box::new(file))
 }
@@ -70,7 +71,7 @@ fn moving_the_selection_previews_each_theme_and_escape_restores() {
     use crate::tui::keymap::{Command, Keymap, Mode, Resolution};
     let file = file();
     let origin = stack(None, &[]);
-    let before = faces::activate_stack(file, &origin);
+    let before = theme::activate_stack(file, &origin);
     let mut app = app();
     let mut view = None;
     let mut picker = open(Purpose::Load, file, origin.clone()).unwrap();
@@ -83,7 +84,7 @@ fn moving_the_selection_previews_each_theme_and_escape_restores() {
     // Down to cool: the shown document restyles on the next frame.
     picker.handle(key(KeyCode::Down), &mut app, &mut view, 24, test_layout(24));
     picker.handle(key(KeyCode::Down), &mut app, &mut view, 24, test_layout(24));
-    assert_eq!(faces::stack(), stack(Some("cool"), &[]));
+    assert_eq!(theme::stack(), stack(Some("cool"), &[]));
     assert_eq!(heading_fg(), Some([0, 0, 255]));
     assert_eq!(syntax_theme(), Some("Nord"));
     let cool = faces::generation();
@@ -137,26 +138,26 @@ fn moving_the_selection_previews_each_theme_and_escape_restores() {
         Action::Cancel
     );
     assert_eq!(faces::generation(), before);
-    assert_eq!(faces::stack(), origin);
+    assert_eq!(theme::stack(), origin);
     assert_eq!(syntax_theme(), None);
     assert_eq!(app.picker_rows, None);
     assert!(app.restyle());
     assert!(!app.rows()[0].contains("38;2;255;0;0"));
     // Back to a table seen before: its generation again.
-    assert_eq!(faces::activate_stack(file, &stack(Some("cool"), &[])), cool);
+    assert_eq!(theme::activate_stack(file, &stack(Some("cool"), &[])), cool);
 }
 
 #[test]
 fn c_g_restores_and_return_keeps_the_previewed_stack() {
     let file = file();
     let origin = stack(Some("warm"), &["big-tags"]);
-    let before = faces::activate_stack(file, &origin);
+    let before = theme::activate_stack(file, &origin);
     let mut app = app();
     let mut view = None;
     let mut picker = open(Purpose::Load, file, origin.clone()).unwrap();
     assert_eq!(picker.selected(), 3, "the current base is selected");
     picker.handle(key(KeyCode::Up), &mut app, &mut view, 24, test_layout(24));
-    assert_eq!(faces::stack(), stack(Some("cool"), &["big-tags"]));
+    assert_eq!(theme::stack(), stack(Some("cool"), &["big-tags"]));
     let ctrl_g = Event::Key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL));
     assert_eq!(
         picker.handle(ctrl_g, &mut app, &mut view, 24, test_layout(24)),
@@ -175,7 +176,7 @@ fn c_g_restores_and_return_keeps_the_previewed_stack() {
             test_layout(24),
         );
     }
-    assert_eq!(faces::stack(), stack(None, &["big-tags"]));
+    assert_eq!(theme::stack(), stack(None, &["big-tags"]));
     // The overlay stays on the new base.
     assert!(faces::ORG_LEVEL_1.attrs & pere_render::Face::ITALIC != 0);
     assert_eq!(
@@ -188,7 +189,7 @@ fn c_g_restores_and_return_keeps_the_previewed_stack() {
         ),
         Action::Accept(0)
     );
-    assert_eq!(faces::stack(), stack(None, &["big-tags"]));
+    assert_eq!(theme::stack(), stack(None, &["big-tags"]));
 
     // A query that matches nothing shows the opening stack; RET waits.
     let mut picker = open(Purpose::Load, file, stack(None, &[])).unwrap();
@@ -202,7 +203,7 @@ fn c_g_restores_and_return_keeps_the_previewed_stack() {
             test_layout(24),
         );
     }
-    assert_eq!(faces::stack(), stack(None, &[]));
+    assert_eq!(theme::stack(), stack(None, &[]));
     assert_eq!(
         picker.handle(
             key(KeyCode::Enter),
@@ -218,10 +219,10 @@ fn c_g_restores_and_return_keeps_the_previewed_stack() {
 #[test]
 fn enabling_a_theme_that_shows_markers_rewraps_the_document() {
     let (file, problems) =
-        faces::parse_faces_file("[themes.show-markers]\nhide-emphasis-markers = false\n");
+        theme::parse_faces_file("[themes.show-markers]\nhide-emphasis-markers = false\n");
     assert!(problems.is_empty(), "{problems:?}");
     let file: &'static FacesFile = Box::leak(Box::new(file));
-    faces::activate_stack(file, &stack(None, &[]));
+    theme::activate_stack(file, &stack(None, &[]));
     let source = "* A *bold* head\nSome *bold* and ~code~ words, then \
                       [[https://example.com][a link]] and =more= text.\n";
     let mut app = App::new(source, Path::new("m.org"), 40, 24);
@@ -255,8 +256,8 @@ fn enabling_a_theme_that_shows_markers_rewraps_the_document() {
 
     // Enabling the overlay previews it: the next frame renders again,
     // wider, and search and links follow the shown text.
-    let mut picker = open(Purpose::Enable, file, faces::stack()).unwrap();
-    assert_eq!(faces::stack(), stack(None, &["show-markers"]));
+    let mut picker = open(Purpose::Enable, file, theme::stack()).unwrap();
+    assert_eq!(theme::stack(), stack(None, &["show-markers"]));
     assert!(!faces::settings().hides_emphasis_markers());
     assert!(picker.entries().next().unwrap().1.contains("shows markers"));
     assert!(app.restyle());
@@ -292,14 +293,14 @@ fn enabling_a_theme_that_shows_markers_rewraps_the_document() {
 #[test]
 fn overlays_stack_in_order_and_unstack() {
     let file = file();
-    faces::activate_stack(file, &stack(Some("cool"), &[]));
+    theme::activate_stack(file, &stack(Some("cool"), &[]));
     let mut app = app();
     let mut view = None;
     // Enable offers the themes not in the stack and previews the first.
-    let mut picker = open(Purpose::Enable, file, faces::stack()).unwrap();
+    let mut picker = open(Purpose::Enable, file, theme::stack()).unwrap();
     let labels: Vec<_> = picker.entries().map(|(label, _)| label).collect();
     assert_eq!(labels, ["big-tags", "warm"]);
-    assert_eq!(faces::stack(), stack(Some("cool"), &["big-tags"]));
+    assert_eq!(theme::stack(), stack(Some("cool"), &["big-tags"]));
     // big-tags sets only italic on level 1: cool's colour shows through.
     assert_eq!(heading_fg(), Some([0, 0, 255]));
     assert_eq!(faces::ORG_TAG.fg, Some([0, 255, 0]));
@@ -315,10 +316,10 @@ fn overlays_stack_in_order_and_unstack() {
         ),
         Action::Accept(0)
     );
-    assert_eq!(faces::stack(), stack(Some("cool"), &["big-tags"]));
+    assert_eq!(theme::stack(), stack(Some("cool"), &["big-tags"]));
 
     // A second overlay goes on top and wins where both set a face.
-    let mut picker = open(Purpose::Enable, file, faces::stack()).unwrap();
+    let mut picker = open(Purpose::Enable, file, theme::stack()).unwrap();
     assert_eq!(picker.entries().count(), 1);
     picker.handle(
         key(KeyCode::Enter),
@@ -327,16 +328,16 @@ fn overlays_stack_in_order_and_unstack() {
         24,
         test_layout(24),
     );
-    assert_eq!(faces::stack(), stack(Some("cool"), &["big-tags", "warm"]));
+    assert_eq!(theme::stack(), stack(Some("cool"), &["big-tags", "warm"]));
     assert_eq!(heading_fg(), Some([255, 0, 0]));
     assert!(faces::ORG_LEVEL_1.attrs & pere_render::Face::ITALIC != 0);
     assert_eq!(
-        open(Purpose::Enable, file, faces::stack()).err(),
+        open(Purpose::Enable, file, theme::stack()).err(),
         Some("Every theme is already enabled".to_owned())
     );
 
     // Disable lists the overlays, top first; removing warm shows cool.
-    let mut picker = open(Purpose::Disable, file, faces::stack()).unwrap();
+    let mut picker = open(Purpose::Disable, file, theme::stack()).unwrap();
     let labels: Vec<_> = picker.entries().map(|(label, _)| label).collect();
     assert_eq!(labels, ["warm", "big-tags"]);
     assert_eq!(heading_fg(), Some([0, 0, 255]));
@@ -347,14 +348,14 @@ fn overlays_stack_in_order_and_unstack() {
         24,
         test_layout(24),
     );
-    assert_eq!(faces::stack(), stack(Some("cool"), &["big-tags"]));
+    assert_eq!(theme::stack(), stack(Some("cool"), &["big-tags"]));
 
     // Loading a base keeps the overlays above it.
-    let mut picker = open(Purpose::Load, file, faces::stack()).unwrap();
+    let mut picker = open(Purpose::Load, file, theme::stack()).unwrap();
     picker.handle(key(KeyCode::Down), &mut app, &mut view, 24, test_layout(24));
-    assert_eq!(faces::stack(), stack(Some("warm"), &["big-tags"]));
+    assert_eq!(theme::stack(), stack(Some("warm"), &["big-tags"]));
     picker.handle(key(KeyCode::Esc), &mut app, &mut view, 24, test_layout(24));
-    assert_eq!(faces::stack(), stack(Some("cool"), &["big-tags"]));
+    assert_eq!(theme::stack(), stack(Some("cool"), &["big-tags"]));
 
     let empty: &'static FacesFile = Box::leak(Box::default());
     assert!(open(Purpose::Enable, empty, ThemeStack::default()).is_err());
@@ -367,19 +368,19 @@ fn the_chosen_stack_persists_and_comes_back() {
     let dir = std::env::temp_dir().join(format!("pere-theme-state-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let faces_path = dir.join("faces.toml");
-    let state = faces::state_path(&faces_path);
+    let state = theme::state_path(&faces_path);
     assert_eq!(state, dir.join("faces.state.toml"));
     let chosen = stack(Some("warm"), &["big-tags", "cool"]);
-    faces::write_state(&state, &chosen).unwrap();
+    theme::write_state(&state, &chosen).unwrap();
     let text = std::fs::read_to_string(&state).unwrap();
     assert!(
         text.starts_with("# The themes peregrine last chose"),
         "{text}"
     );
-    assert_eq!(faces::parse_state(&text, file), (chosen, Vec::new()));
+    assert_eq!(theme::parse_state(&text, file), (chosen, Vec::new()));
     // A theme the faces file lost is dropped and reported.
     let (restored, problems) =
-        faces::parse_state("base = \"gone\"\noverlays = [\"cool\", \"x\"]\n", file);
+        theme::parse_state("base = \"gone\"\noverlays = [\"cool\", \"x\"]\n", file);
     assert_eq!(restored, stack(None, &["cool"]));
     assert_eq!(
         problems,
@@ -409,7 +410,7 @@ fn theme_swap_harness() {
     for round in 0..20 {
         let theme = if round % 2 == 0 { "cool" } else { "warm" };
         let started = std::time::Instant::now();
-        faces::activate_stack(file, &stack(Some(theme), &[]));
+        theme::activate_stack(file, &stack(Some(theme), &[]));
         assert!(app.restyle());
         canvas.begin_frame(width, 30);
         app.draw(&mut canvas).unwrap();

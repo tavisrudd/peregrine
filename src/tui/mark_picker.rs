@@ -1086,7 +1086,7 @@ impl MarkPicker {
             registry: nav.registry.clone(),
             candidates,
             labels,
-            labels_theme: super::faces::generation(),
+            labels_theme: crate::faces::generation(),
             sources,
             matches: Vec::new(),
             filter_history: Default::default(),
@@ -1242,8 +1242,8 @@ impl MarkPicker {
         let mut candidates = canvas.region(panel.candidates);
         let canvas = &mut candidates;
         let first = first_visible_match(self.matches.len(), self.selected, rows);
-        if self.labels_theme != super::faces::generation() {
-            self.labels_theme = super::faces::generation();
+        if self.labels_theme != crate::faces::generation() {
+            self.labels_theme = crate::faces::generation();
             for label in &mut self.labels {
                 label.colored = None;
             }
@@ -1292,7 +1292,7 @@ impl MarkPicker {
                 context_cells: visible_width(&context),
                 has_context: !context.is_empty(),
             });
-            let note = super::faces::COMPLETIONS_ANNOTATIONS;
+            let note = crate::faces::COMPLETIONS_ANNOTATIONS;
             let colored = if show_context {
                 format!("{note}{location}\x1b[0m  {colored_line}{note}  · {context}\x1b[0m")
             } else {

@@ -10,7 +10,7 @@
 
 use super::{MajorMode, Pattern};
 use crate::command_name::KeyBinding;
-use crate::tui::faces::{NO_FACES, PackageFaces};
+use crate::faces::{NO_FACES, PackageFaces};
 
 /// The kinds of file type rule, in the fixed order the loader tries them,
 /// like the order of entries Emacs's `auto-mode-alist` keeps by kind. The
@@ -279,7 +279,7 @@ pub struct ModePackage {
     pub(crate) roles: Roles,
     /// The faces the package declares, such as its modes' icon and listing
     /// faces. A theme composed with the catalog places them after the core
-    /// faces, in package order ([`crate::tui::faces::FaceLayout`]).
+    /// faces, in package order ([`crate::faces::FaceLayout`]).
     pub(crate) faces: &'static PackageFaces,
 }
 

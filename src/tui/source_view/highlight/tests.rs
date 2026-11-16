@@ -1,6 +1,6 @@
 use super::*;
+use crate::faces::SyntaxFaces;
 use crate::mode::mode_for;
-use crate::tui::faces::SyntaxFaces;
 
 #[test]
 fn named_mode_syntax_tokens_exist_in_the_shipped_assets() {
@@ -192,7 +192,7 @@ fn bounded_excerpts_keep_text_and_use_the_requested_syntax_theme() {
     let permit = crate::worker::WorkerPermit::for_test();
     let default = highlight_excerpt(source, path, None, mode_for(path), None, &permit).unwrap();
     let (themes, problems) =
-        crate::tui::faces::parse_faces_file("[themes.nord]\nsyntax-theme = \"Nord\"\n");
+        crate::tui::theme::parse_faces_file("[themes.nord]\nsyntax-theme = \"Nord\"\n");
     assert!(problems.is_empty());
     let nord = highlight_excerpt(
         source,
@@ -673,7 +673,7 @@ fn embedded_sparse_checkpoints_survive_retheme_and_far_first_access() {
     };
     let assets = Assets::load();
     let (themes, problems) =
-        crate::tui::faces::parse_faces_file("[themes.nord]\nsyntax-theme = \"Nord\"\n");
+        crate::tui::theme::parse_faces_file("[themes.nord]\nsyntax-theme = \"Nord\"\n");
     assert!(problems.is_empty());
     let nord = themes.themes["nord"].settings.syntax_theme;
     let theme_assets = Assets::load();
@@ -1110,7 +1110,7 @@ fn a_mode_without_tree_sitter_colouring_keeps_syntect_approximate_rows() {
 
 fn nord() -> Option<SyntaxTheme> {
     let (themes, problems) =
-        crate::tui::faces::parse_faces_file("[themes.nord]\nsyntax-theme = \"Nord\"\n");
+        crate::tui::theme::parse_faces_file("[themes.nord]\nsyntax-theme = \"Nord\"\n");
     assert!(problems.is_empty());
     themes.themes["nord"].settings.syntax_theme
 }
@@ -1132,7 +1132,7 @@ fn tree_sitter_retheme_restyles_rows_without_reparsing() {
                 highlighter.install(Some(whole_runs(source.as_bytes(), path)));
             }
             let before = highlighter.rows(22, true).unwrap();
-            highlighter.retheme(crate::tui::faces::SyntaxColours {
+            highlighter.retheme(crate::faces::SyntaxColours {
                 theme: nord(),
                 faces: Default::default(),
             });
@@ -1155,11 +1155,11 @@ fn tree_sitter_retheme_restyles_rows_without_reparsing() {
 
 /// The syntax faces `faces` (a `[faces]` table body) set.
 fn syntax_faces(faces: &str) -> SyntaxFaces {
-    let (file, problems) = crate::tui::faces::parse_faces_file(&format!("[faces]\n{faces}"));
+    let (file, problems) = crate::tui::theme::parse_faces_file(&format!("[faces]\n{faces}"));
     assert!(problems.is_empty(), "{problems:?}");
-    crate::tui::faces::activate(&[&file.faces]);
-    let faces = crate::tui::faces::syntax_colours().faces;
-    crate::tui::faces::activate(&[]);
+    crate::faces::activate(&[&file.faces]);
+    let faces = crate::faces::syntax_colours().faces;
+    crate::faces::activate(&[]);
     faces
 }
 
@@ -1334,7 +1334,7 @@ fn source_print_matches_tree_sitter_viewer_colours() {
         let path = sandbox.path().join(name);
         std::fs::write(&path, source).unwrap();
         let mut viewer = tree_highlighter(source, &path, true);
-        viewer.retheme(crate::tui::faces::SyntaxColours {
+        viewer.retheme(crate::faces::SyntaxColours {
             theme: nord(),
             faces: syntax_faces(face),
         });
@@ -1388,7 +1388,7 @@ fn a_syntax_face_colours_its_captures_over_the_syntax_theme() {
     let runs = whole_runs(source, path);
     let rows = |faces: SyntaxFaces| {
         let mut highlighter = tree_highlighter(source, path, true);
-        highlighter.retheme(crate::tui::faces::SyntaxColours { theme: None, faces });
+        highlighter.retheme(crate::faces::SyntaxColours { theme: None, faces });
         highlighter.install(Some(runs.clone()));
         highlighter.rows(0, false).unwrap().rows
     };
@@ -1560,7 +1560,7 @@ fn the_shared_parse_outline_equals_the_outline_parse() {
     for file in [
         "src/tui/source_view.rs",
         "src/tui.rs",
-        "src/tui/faces.rs",
+        "crates/pere-core/src/faces.rs",
         "src/source_outline.rs",
         "src/mode.rs",
     ] {
@@ -1622,7 +1622,7 @@ fn the_shared_parse_outline_equals_the_outline_parse_on_fixtures() {
 
 #[test]
 fn captured_palettes_share_concurrently_and_separate_styling_inputs() {
-    use crate::tui::faces::SyntaxColours;
+    use crate::faces::SyntaxColours;
     static NAMES: &[&str] = &["keyword", "string", "function"];
     static REORDERED: &[&str] = &["string", "keyword", "function"];
     let base = SyntaxColours::default();

@@ -16,7 +16,7 @@ fn layout() -> ParagraphLayout {
 /// to the background highlighter.
 fn input<'a>(source: &'a str, width: usize, color: bool, folded: &'a Folds) -> RenderInput<'a> {
     RenderInput {
-        theme: crate::tui::faces::current(),
+        theme: crate::faces::current(),
         source,
         width,
         color,
@@ -40,7 +40,7 @@ fn a_section_reads_its_documents_keywords_in_both_renderers_without_allocating()
     for width in [100, 54] {
         for color in [false, true] {
             let with_document = RenderInput {
-                theme: crate::tui::faces::current(),
+                theme: crate::faces::current(),
                 todo: Some(&todo),
                 ..input(section, width, color, &folds)
             };
@@ -63,7 +63,7 @@ fn a_section_reads_its_documents_keywords_in_both_renderers_without_allocating()
     let mut renderer = crate::render::Renderer::default();
     let mut out = RenderOutput::default();
     let with_document = RenderInput {
-        theme: crate::tui::faces::current(),
+        theme: crate::faces::current(),
         todo: Some(&todo),
         ..input(section, 80, true, &folds)
     };
@@ -255,7 +255,7 @@ fn hidden_only_blank_recipes_do_not_create_visible_anchors() {
 /// source blocks rendered as they are printed.
 fn plain_input<'a>(source: &'a str, width: usize, folded: &'a Folds) -> RenderInput<'a> {
     RenderInput {
-        theme: crate::tui::faces::current(),
+        theme: crate::faces::current(),
         highlight_source_blocks: true,
         layout: layout().with_decorations(Decorations::Plain),
         ..input(source, width, false, folded)
@@ -370,7 +370,7 @@ fn formatted_recipes_replay_the_raw_producer_oracle() {
             for color in [false, true] {
                 for plain in [false, true] {
                     let request = RenderInput {
-                        theme: crate::tui::faces::current(),
+                        theme: crate::faces::current(),
                         show_drawers: true,
                         layout: layout().with_decorations(if plain {
                             Decorations::Plain
@@ -466,7 +466,7 @@ fn formatted_recipes_reuse_warm_geometry_without_allocations() {
         for width in [100, 54, 18] {
             renderer.render(
                 &RenderInput {
-                    theme: crate::tui::faces::current(),
+                    theme: crate::faces::current(),
                     show_drawers: true,
                     ..input(source, width, true, &folds)
                 },
@@ -478,7 +478,7 @@ fn formatted_recipes_reuse_warm_geometry_without_allocations() {
         for width in [100, 54, 18, 100] {
             renderer.render(
                 &RenderInput {
-                    theme: crate::tui::faces::current(),
+                    theme: crate::faces::current(),
                     show_drawers: true,
                     ..input(source, width, true, &folds)
                 },
@@ -2209,7 +2209,7 @@ fn calendar_timestamps_keep_reference_styles_rows_and_hits() {
                 let folds = Folds::new();
                 let request = if plain {
                     RenderInput {
-                        theme: crate::tui::faces::current(),
+                        theme: crate::faces::current(),
                         highlight_source_blocks: false,
                         ..plain_input(&source, width, &folds)
                     }
@@ -2325,7 +2325,7 @@ fn braced_scripts_keep_reference_styles_rows_and_hits() {
                 let folds = Folds::new();
                 let request = if plain {
                     RenderInput {
-                        theme: crate::tui::faces::current(),
+                        theme: crate::faces::current(),
                         highlight_source_blocks: false,
                         ..plain_input(&source, width, &folds)
                     }
@@ -2547,7 +2547,7 @@ fn a_warm_rerender_does_not_allocate() {
     for width in [54, 100, 54, 100] {
         renderer.render(
             &RenderInput {
-                theme: crate::tui::faces::current(),
+                theme: crate::faces::current(),
                 todo: Some(&todo),
                 ..input(&source, width, true, &folds)
             },
@@ -2561,7 +2561,7 @@ fn a_warm_rerender_does_not_allocate() {
         for width in [100, 54, 100] {
             renderer.render(
                 &RenderInput {
-                    theme: crate::tui::faces::current(),
+                    theme: crate::faces::current(),
                     todo: Some(&todo),
                     ..input(&source, width, true, &folds)
                 },
@@ -2611,7 +2611,7 @@ fn canonical_conversion_leases_and_layout_reuse_allocate_nothing_warm() {
     for width in [54, 100, 54, 100] {
         renderer.render(
             &RenderInput {
-                theme: crate::tui::faces::current(),
+                theme: crate::faces::current(),
                 todo: Some(&todo),
                 ..input(&source, width, true, &folds)
             },
@@ -2623,7 +2623,7 @@ fn canonical_conversion_leases_and_layout_reuse_allocate_nothing_warm() {
         for width in [100, 54, 100] {
             renderer.render(
                 &RenderInput {
-                    theme: crate::tui::faces::current(),
+                    theme: crate::faces::current(),
                     todo: Some(&todo),
                     ..input(&source, width, true, &folds)
                 },
@@ -2810,7 +2810,7 @@ fn repository_org_files_render_as_the_reference_does_with_markers_shown() {
     let source = "a *bold* and ~code~ and /it/ =verb=\n";
     let none = Folds::new();
     let hidden = render_reference(&input(source, 60, false, &none)).text;
-    crate::tui::faces::show_emphasis_markers();
+    crate::faces::show_emphasis_markers();
     let shown = render_reference(&input(source, 60, false, &none)).text;
     assert_ne!(shown, hidden, "the setting changes the text");
     assert!(shown.contains("*bold*"), "{shown}");
@@ -2876,7 +2876,7 @@ fn refused_text_falls_back_to_the_reference_and_says_why() {
     let none = Folds::new();
     let viewer = input(source, 60, true, &none);
     let print = RenderInput {
-        theme: crate::tui::faces::current(),
+        theme: crate::faces::current(),
         highlight_source_blocks: true,
         ..viewer
     };
@@ -2893,7 +2893,7 @@ fn refused_text_falls_back_to_the_reference_and_says_why() {
         (print, "block highlighted in the render"),
         (
             RenderInput {
-                theme: crate::tui::faces::current(),
+                theme: crate::faces::current(),
                 literals: literals.view(0..source.len()),
                 ..viewer
             },
@@ -2916,7 +2916,7 @@ fn refused_text_falls_back_to_the_reference_and_says_why() {
     let mut out = RenderOutput::default();
     Renderer::default().render(
         &RenderInput {
-            theme: crate::tui::faces::current(),
+            theme: crate::faces::current(),
             color: false,
             ..print
         },
@@ -2926,7 +2926,7 @@ fn refused_text_falls_back_to_the_reference_and_says_why() {
     assert_eq!(
         out.text,
         render_reference(&RenderInput {
-            theme: crate::tui::faces::current(),
+            theme: crate::faces::current(),
             color: false,
             ..print
         })
@@ -2974,7 +2974,7 @@ fn bounded_prepared_renderer_keeps_visible_styles_links_and_positions() {
         let folds = Folds::new();
         for width in [100, 54] {
             let request = RenderInput {
-                theme: crate::tui::faces::current(),
+                theme: crate::faces::current(),
                 source: &document,
                 width,
                 color: true,

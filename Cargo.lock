@@ -1535,6 +1535,7 @@ dependencies = [
 name = "pere-core"
 version = "0.1.0"
 dependencies = [
+ "pere-render",
  "serde",
  "tree-sitter",
 ]

@@ -648,7 +648,7 @@ impl XrefPicker {
                     .unwrap_or(&candidate.path);
                 format!(
                     "{}{}:{}\x1b[0m  {}",
-                    super::faces::XREF_LOCATION,
+                    crate::faces::XREF_LOCATION,
                     display_home_path(file),
                     candidate.line,
                     candidate.snippet

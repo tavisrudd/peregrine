@@ -10,7 +10,7 @@ use crate::tui::{buffer, window};
 /// Installation rebuilds these facts once; settled turns inspect no cache slots.
 #[derive(Default)]
 pub(in crate::tui) struct CodeWorkset {
-    pub(super) theme: Option<&'static crate::tui::faces::ResolvedTheme>,
+    pub(super) theme: Option<&'static crate::faces::ResolvedTheme>,
     pending: Vec<usize>,
     requested: Vec<bool>,
     generation: u64,
@@ -31,7 +31,7 @@ struct VisibleCodeProof {
 }
 
 impl CodeWorkset {
-    pub(super) fn with_theme(theme: &'static crate::tui::faces::ResolvedTheme) -> Self {
+    pub(super) fn with_theme(theme: &'static crate::faces::ResolvedTheme) -> Self {
         Self {
             theme: Some(theme),
             ..Default::default()

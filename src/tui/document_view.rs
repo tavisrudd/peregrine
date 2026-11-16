@@ -2,6 +2,7 @@
 //! Resource/prepared facts are shared; point and render state remain window-local.
 
 use super::*;
+use crate::faces;
 
 mod adoption;
 pub(in crate::tui) mod chrome;

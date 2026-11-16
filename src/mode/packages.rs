@@ -7,7 +7,7 @@
 use super::package::{FallbackSignature, Interpreter, Magic, ModePackage, Roles, Rules, Signature};
 use super::*;
 
-crate::tui::faces::package_faces! {
+pere_core::package_faces! {
     /// The Org package's faces: its modes' icons in the mode line and their
     /// entries in a directory-mode listing, which inherit the icons' faces.
     org_faces;
@@ -21,7 +21,7 @@ crate::tui::faces::package_faces! {
     DIRECTORY_ENTRY_MARKDOWN "directory-entry-markdown" = inherits(Index::MODELINE_ICON_MARKDOWN, SAME);
 }
 
-crate::tui::faces::package_faces! {
+pere_core::package_faces! {
     /// The languages package's faces: its modes' icons in the mode line and their
     /// entries in a directory-mode listing, which inherit the icons' faces.
     lang_faces;
@@ -67,7 +67,7 @@ crate::tui::faces::package_faces! {
     DIRECTORY_ENTRY_BASH "directory-entry-bash" = inherits(Index::MODELINE_ICON_BASH, fg_only(155, 175, 180));
 }
 
-crate::tui::faces::package_faces! {
+pere_core::package_faces! {
     /// The base package's faces: its modes' icons in the mode line and their
     /// entries in a directory-mode listing, which inherit the icons' faces.
     base_faces;
@@ -173,12 +173,12 @@ crate::tui::faces::package_faces! {
     DIRECTORY_ENTRY_OTHER "directory-entry-other" = inherits(Index::MODELINE_ICON_OTHER, SAME);
 }
 
-crate::tui::faces::package_faces! {
+pere_core::package_faces! {
     /// The directory package's faces.
     directory_faces;
     /// Directories in a directory-mode listing.
     DIRECTORY_ENTRY_DIRECTORY "directory-entry-directory" = inherits_core(
-        crate::tui::faces::LINK,
+        crate::faces::LINK,
         FaceAttributes {
             attrs_mask: Face::UNDERLINE,
             ..SAME

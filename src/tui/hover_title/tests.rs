@@ -134,7 +134,7 @@ fn title_cache_is_bounded_and_theme_changes_only_restyle_cached_text() {
     let target = source(&path, &resource, "file:target-32.org");
     controller.echo(Some(target), 100);
     let generation = controller.style_key.unwrap().1;
-    use super::super::faces;
+    use crate::faces;
     faces::activate(&[&faces::Theme {
         name: "hover-title-test".to_owned(),
         faces: vec![(

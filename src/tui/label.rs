@@ -24,10 +24,10 @@ pub(super) fn color_directory_segments_into(label: &str, styled: &mut String) {
     let segment_count = directory.bytes().filter(|byte| *byte == b'/').count();
     for (index, segment) in directory.split_inclusive('/').enumerate() {
         let face = match segment_count - index - 1 {
-            0 => &super::faces::FILE_PICKER_DIRECTORY_NEAR,
-            1 => &super::faces::FILE_PICKER_DIRECTORY_MIDDLE,
-            2 => &super::faces::FILE_PICKER_DIRECTORY_FAR,
-            _ => &super::faces::FILE_PICKER_DIRECTORY_DISTANT,
+            0 => &crate::faces::FILE_PICKER_DIRECTORY_NEAR,
+            1 => &crate::faces::FILE_PICKER_DIRECTORY_MIDDLE,
+            2 => &crate::faces::FILE_PICKER_DIRECTORY_FAR,
+            _ => &crate::faces::FILE_PICKER_DIRECTORY_DISTANT,
         };
         styled.push_str(face.ansi);
         styled.push_str(segment);

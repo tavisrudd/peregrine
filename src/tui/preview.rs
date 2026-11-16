@@ -702,7 +702,7 @@ fn ready_candidate(
     let key = ReadyKey {
         size,
         picker,
-        theme: super::faces::generation(),
+        theme: crate::faces::generation(),
     };
     if pending.ready_proof == Some(key)
         && (!pending.provisional_proof || !pending.buffer.waiting_background_with_provisional(true))
@@ -1738,7 +1738,7 @@ impl Preview {
             && self.prefetch_generation == key.generation
             && self.size(None) == key.ready.size
             && self.picker() == key.ready.picker
-            && super::faces::generation() == key.ready.theme
+            && crate::faces::generation() == key.ready.theme
     }
 
     fn reconcile_prefetch(&mut self) {
@@ -1791,7 +1791,7 @@ impl Preview {
                     ready: ReadyKey {
                         size: self.size(None),
                         picker: self.picker(),
-                        theme: super::faces::generation(),
+                        theme: crate::faces::generation(),
                     },
                 },
                 remaining: neighbours,

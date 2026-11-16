@@ -220,7 +220,7 @@ impl Controller {
         let Some(title) = &self.title else {
             return Some(Text::plain(&capture.target));
         };
-        let key = (width, super::faces::generation());
+        let key = (width, crate::faces::generation());
         if self.style_key != Some(key) {
             self.plain.clear();
             self.plain.push_str(&capture.target);
@@ -237,9 +237,9 @@ impl Controller {
                     &mut self.styled,
                 );
                 self.styled.push_str(" — ");
-                self.styled.push_str(super::faces::LINK_TARGET_TITLE.ansi);
+                self.styled.push_str(crate::faces::LINK_TARGET_TITLE.ansi);
                 super::label::push_elided(&mut self.styled, title, title_columns);
-                self.styled.push_str(super::faces::SEARCH_RESULT.ansi);
+                self.styled.push_str(crate::faces::SEARCH_RESULT.ansi);
                 self.styled.push_str("\x1b[0m");
             }
             self.style_key = Some(key);

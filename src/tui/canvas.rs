@@ -10,9 +10,9 @@
 //! search matches, link hover, the landing pulse, picker backgrounds) are
 //! style patches over cell ranges, applied after the text is written.
 
-use super::faces::FaceSpec;
 #[cfg(test)]
 use super::window::FrameLayout;
+use crate::faces::FaceSpec;
 use pere_render::{Face, GlyphArenaId, StyledCell, WindowSurface};
 use pere_text::escape_end;
 use std::collections::HashMap;
@@ -1380,7 +1380,7 @@ impl Canvas {
         rect: Rect,
         texts: [Option<&str>; 6],
         options: super::cell_map::TextOptions,
-        faces: [Option<super::faces::FaceId>; 2],
+        faces: [Option<crate::faces::FaceId>; 2],
         animated: bool,
     ) -> bool {
         let layout = self.pending_layout.unwrap_or_else(|| {
@@ -1456,7 +1456,7 @@ impl Canvas {
                     identity,
                 },
                 layout,
-                theme: super::faces::generation(),
+                theme: crate::faces::generation(),
                 generation: self.generation(),
                 point_row: None,
                 chrome_hot: role == super::cell_map::PaintRole::Modeline
@@ -1601,7 +1601,7 @@ impl Canvas {
         let record = super::cell_map::PaintRecord {
             paint: super::cell_map::Paint::Body(paint),
             layout,
-            theme: super::faces::generation(),
+            theme: crate::faces::generation(),
             generation: self.generation(),
             point_row: point_row.map(|row| body.y + row),
             chrome_hot: false,

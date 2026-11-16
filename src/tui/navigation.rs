@@ -132,7 +132,7 @@ impl DocumentBuffer {
     /// Start the background stage for changed geometry or faces, unless one
     /// is already on its way. A failed theme request waits for a new theme.
     fn stage_reflow(&mut self) {
-        let theme = super::faces::generation();
+        let theme = crate::faces::generation();
         let theme_needed =
             self.app.theme_generation != theme && self.theme_stage_generation != Some(theme);
         if (self.app.reflow_pending() || theme_needed)
@@ -455,7 +455,7 @@ impl Buffer {
             Buffer::Document(document) => {
                 (document.stage_rx.is_some()
                     && (document.app.reflow_pending()
-                        || document.app.theme_generation != super::faces::generation()))
+                        || document.app.theme_generation != crate::faces::generation()))
                     || document
                         .app
                         .entries
@@ -473,7 +473,7 @@ impl Buffer {
         match self {
             Buffer::Document(document) => {
                 demand_full_stage(&mut document.app, &mut document.stage_rx);
-                let theme = super::faces::generation();
+                let theme = crate::faces::generation();
                 if document.app.theme_generation != theme
                     && document.theme_stage_generation != Some(theme)
                 {
@@ -489,7 +489,7 @@ impl Buffer {
                 });
                 let stage_changed = match advance_stage(&mut document.stage_rx, &mut document.app) {
                     StageStep::Installed { .. } => {
-                        if document.app.theme_generation == super::faces::generation() {
+                        if document.app.theme_generation == crate::faces::generation() {
                             document.theme_stage_generation = None;
                         }
                         true
@@ -2168,7 +2168,7 @@ impl Navigation {
             provider,
             window: self.selected_window_ref(),
             size,
-            theme: super::faces::generation(),
+            theme: crate::faces::generation(),
         })
     }
 
@@ -2412,8 +2412,8 @@ impl Navigation {
             app.echo_message = None;
             Buffer::Document(Box::new(DocumentBuffer {
                 theme_stage_generation: (stage_rx.is_some()
-                    && app.theme_generation != super::faces::generation())
-                .then_some(super::faces::generation()),
+                    && app.theme_generation != crate::faces::generation())
+                .then_some(crate::faces::generation()),
                 app,
                 source,
                 stage_rx,

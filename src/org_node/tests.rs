@@ -360,7 +360,7 @@ fn blank_spacing_separates_headings_and_blocks() {
 #[test]
 fn styled_literal_rows_render_without_a_frame_or_block_background() {
     use super::{StyledLine, write_blocks};
-    use crate::tui::faces;
+    use crate::faces;
     let lines = [
         "Count  min  p50",
         "100 │        ▂█ ⠿界",
@@ -421,8 +421,8 @@ fn styled_literal_rows_render_without_a_frame_or_block_background() {
 #[test]
 fn styled_literal_preserves_canonical_unicode_and_structural_text() {
     use super::{StyledLine, write_blocks};
+    use crate::faces;
     use crate::mode::SourceFace;
-    use crate::tui::faces;
     let lines = ["⠿界e\u{301}", "  ,* literal", "#+end_example"];
     let projection = write_blocks(
         &[OrgBlock::StyledLiteral(
@@ -468,8 +468,8 @@ fn styled_literal_preserves_canonical_unicode_and_structural_text() {
 #[test]
 fn styled_literal_discards_faces_when_line_sanitation_or_validation_changes_them() {
     use super::{StyledLine, write_blocks};
+    use crate::faces;
     use crate::mode::SourceFace;
-    use crate::tui::faces;
     let projection = write_blocks(
         &[OrgBlock::StyledLiteral(vec![
             StyledLine {

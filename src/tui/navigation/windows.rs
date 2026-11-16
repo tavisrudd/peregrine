@@ -581,8 +581,8 @@ impl Navigation {
         );
         Buffer::Document(Box::new(DocumentBuffer {
             theme_stage_generation: (self.stage_rx.is_some()
-                && self.app.theme_generation != super::super::faces::generation())
-            .then_some(super::super::faces::generation()),
+                && self.app.theme_generation != crate::faces::generation())
+            .then_some(crate::faces::generation()),
             app: std::mem::replace(&mut self.app, placeholder),
             source: self.switched_source.take(),
             stage_rx: self.stage_rx.take(),

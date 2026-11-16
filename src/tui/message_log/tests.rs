@@ -355,12 +355,12 @@ fn log_text_shows_as_typed_and_its_urls_stay_links() {
     assert!(plain.ends_with(&text), "{plain:?}");
     let styled = &app.rows()[row];
     for face in [
-        crate::tui::faces::BOLD,
-        crate::tui::faces::STRIKE_THROUGH,
-        crate::tui::faces::ORG_VERBATIM,
-        crate::tui::faces::ORG_CODE,
-        crate::tui::faces::ORG_TARGET,
-        crate::tui::faces::ORG_LATEX_AND_RELATED,
+        crate::faces::BOLD,
+        crate::faces::STRIKE_THROUGH,
+        crate::faces::ORG_VERBATIM,
+        crate::faces::ORG_CODE,
+        crate::faces::ORG_TARGET,
+        crate::faces::ORG_LATEX_AND_RELATED,
     ] {
         assert!(!styled.contains(face.ansi), "{face:?} in {styled:?}");
     }
@@ -516,7 +516,7 @@ fn a_shown_log_follows_new_entries_at_the_tail_and_keeps_folds() {
     let highlighted = |app: &mut super::super::App| {
         let mut frame = super::super::Canvas::new(200, 60);
         app.draw(&mut frame).unwrap();
-        appearance::has_background(&frame, super::super::faces::SELECTED_LINE.bg.unwrap())
+        appearance::has_background(&frame, crate::faces::SELECTED_LINE.bg.unwrap())
     };
     highlighted(&mut nav.app); // The first frame records where point starts.
     nav.app.jump_to_heading(nav.app.outline[1].offset).unwrap();

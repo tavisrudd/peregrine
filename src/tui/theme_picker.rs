@@ -1,7 +1,7 @@
 //! The theme picker: `M-x load-theme`, `enable-theme` and `disable-theme`,
 //! a client of the shared choice list (`choice_list.rs`). Moving the
 //! selection makes the stack it would give the active theme
-//! (`faces::activate_stack`), so the interface and the buffer on screen
+//! (`theme::activate_stack`), so the interface and the buffer on screen
 //! recolour on the next frame; Esc or `C-g` activates the stack the picker
 //! opened with again, and RET keeps the one shown and saves it for the next
 //! start. Once chosen, frames read the one flat face table as with a fixed
@@ -12,7 +12,7 @@
 
 use super::ViewCommand;
 use super::choice_list::{Choice, ChoiceClient, ChoiceEffects, ChoiceList};
-use super::faces::{self, FacesFile, ThemeStack};
+use super::theme::{self, FacesFile, ThemeStack};
 
 /// Which command opened the picker, and so what a choice does to the stack.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -101,7 +101,7 @@ impl ChoiceClient for ThemeChoices {
     fn selected(&mut self, entry: Option<usize>) {
         let candidate = self.candidate(entry);
         if candidate != self.shown {
-            faces::activate_stack(self.file, &candidate);
+            theme::activate_stack(self.file, &candidate);
             self.shown = candidate;
         }
     }
@@ -109,7 +109,7 @@ impl ChoiceClient for ThemeChoices {
     /// Restores the stack the picker opened with.
     fn cancelled(&mut self) {
         if self.shown != self.origin {
-            faces::activate_stack(self.file, &self.origin);
+            theme::activate_stack(self.file, &self.origin);
             self.shown = self.origin.clone();
         }
     }
@@ -117,7 +117,7 @@ impl ChoiceClient for ThemeChoices {
     /// Keeps the shown stack, the entry's, and saves it for the next start.
     fn accept(&mut self, _entry: usize, effects: &mut ChoiceEffects<'_>) {
         let label = stack_label(&self.shown);
-        match faces::save_stack(&self.shown) {
+        match theme::save_stack(&self.shown) {
             Ok(_) => effects.navigation.echo(format!("Theme: {label}")),
             Err(problem) => {
                 let warning = format!("Theme {label} not kept for the next start: {problem}");

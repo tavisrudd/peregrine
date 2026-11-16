@@ -31,10 +31,10 @@ use packages::{base_faces::*, directory_faces::*, lang_faces::*, org_faces::*};
 
 use crate::command_name::{CommandRef, KeyBinding, Name, NameDisplay};
 use crate::commit_outline::CommitOutline;
+use crate::faces::{self, FaceId, FaceRef};
 use crate::org_scan::StartupVisibility;
 use crate::source_outline::{self, Symbol, TagsOutline, TreeOutline};
 use crate::ts_highlight::TreeSitterColour;
-use crate::tui::faces::{self, FaceId, FaceRef};
 use crate::xref::{
     XrefBackend,
     ctags::Ctags,
@@ -114,7 +114,7 @@ pub(crate) struct MajorMode {
 }
 
 /// A mode's icon in the modeline and the file pickers. Its faces are
-/// usually its package's ([`crate::tui::faces::package_faces`]), which the
+/// usually its package's ([`pere_core::package_faces!`]), which the
 /// active theme places, so reading one is an index into the active table.
 #[derive(Clone, Copy)]
 pub(crate) struct Icon {
@@ -2530,7 +2530,7 @@ impl Catalog {
     /// Each package's faces, in package order.
     pub(crate) fn package_faces(
         &self,
-    ) -> impl Iterator<Item = &'static crate::tui::faces::PackageFaces> + '_ {
+    ) -> impl Iterator<Item = &'static crate::faces::PackageFaces> + '_ {
         self.packages.iter().map(|package| package.faces)
     }
 

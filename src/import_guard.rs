@@ -6,7 +6,7 @@
 //! file and imported name. The list shrinks: each extraction card that moves
 //! an item to a neutral module deletes its own entries, and new entries are
 //! not added except by a supervisor's recorded decision that names the card
-//! removing them (the C1241 face-declaration edges, removed by C1249). A new
+//! removing them. A new
 //! edge fails the guard, and so does an entry whose edge is gone.
 //!
 //! Exempt by name: `src/tui.rs` and everything under `src/tui/` (the TUI
@@ -40,37 +40,14 @@ const ALLOWED: &[(&str, &str)] = &[
     ("src/directory.rs", "root_policy::RootPolicy"),
     ("src/directory.rs", "root_policy::RootPolicy::resolve"),
     ("src/directory/scan.rs", "entry_view::EntryLoad"),
-    ("src/directory/summary.rs", "faces::OUTLINE_FRONT_MATTER"),
-    ("src/directory/summary.rs", "faces::OUTLINE_PATH"),
-    ("src/directory/summary.rs", "faces::SEARCH_LINE"),
-    ("src/directory/summary.rs", "faces::SyntaxTheme"),
-    ("src/directory/summary.rs", "faces::settings"),
     ("src/directory/summary.rs", "highlight_excerpt"),
     ("src/mode.rs", "entry_view::EntrySource"),
-    ("src/mode.rs", "faces"),
-    ("src/mode.rs", "faces::FaceId"),
-    // C1241: mode packages declare their own faces with the TUI's face
-    // declaration types. C1249 removes these edges when face definitions
-    // move into `pere-core`.
-    ("src/mode.rs", "faces::FaceRef"),
-    ("src/mode.rs", "faces::PackageFaces"),
     ("src/mode.rs", "help::HelpBuffer"),
     ("src/mode.rs", "keymap::Keymap"),
     ("src/mode.rs", "keymap::Keymap::document_defaults"),
     ("src/mode.rs", "message_log::LogBuffer"),
     ("src/mode.rs", "message_log::MessageLog"),
-    // C1241 edges; C1249 removes them with the face-definition move.
-    ("src/mode/package.rs", "faces::NO_FACES"),
-    ("src/mode/package.rs", "faces::PackageFaces"),
-    ("src/mode/packages.rs", "faces::LINK"),
-    ("src/mode/packages.rs", "faces::package_faces"),
     ("src/pick.rs", "encode_base64"),
-    ("src/render.rs", "faces"),
-    ("src/render.rs", "faces::FaceId"),
-    ("src/render/code.rs", "faces"),
-    ("src/render/code.rs", "faces::SyntaxTheme"),
-    ("src/render/fused.rs", "faces"),
-    ("src/render/table.rs", "faces"),
 ];
 
 /// Files of the application layer, which starts the TUI.
@@ -333,7 +310,7 @@ mod tests {
 
     #[test]
     fn simple_and_reexported_uses_are_edges() {
-        assert_eq!(edges("use crate::tui::faces::Face;"), ["faces::Face"]);
+        assert_eq!(edges("use crate::tui::theme::Theme;"), ["theme::Theme"]);
         assert_eq!(edges("pub use crate::tui::x::Y;"), ["x::Y"]);
         assert_eq!(edges("pub(crate) use crate::tui::x::Y;"), ["x::Y"]);
         assert_eq!(edges("use crate::tui::x::Y as Z;"), ["x::Y"]);
@@ -364,8 +341,8 @@ mod tests {
     fn fully_qualified_uses_in_code_are_edges() {
         assert_eq!(edges("let s = crate::tui::strip_ansi(s);"), ["strip_ansi"]);
         assert_eq!(
-            edges("fn f(x: crate::tui::faces::Face) -> Vec<crate::tui::Id<u8>> {}"),
-            ["Id", "faces::Face"]
+            edges("fn f(x: crate::tui::theme::Theme) -> Vec<crate::tui::Id<u8>> {}"),
+            ["Id", "theme::Theme"]
         );
         assert_eq!(edges("crate::tui::Foo::new()"), ["Foo::new"]);
         assert_eq!(edges("crate::tui::Foo::<u8>::new()"), ["Foo"]);
@@ -536,11 +513,11 @@ mod tests {
         );
         let found = actual_edges(&[(
             "crates/pere-render/src/lib.rs",
-            "use crate::tui::faces::FaceId;",
+            "use crate::tui::theme::FacesFile;",
         )]);
         assert!(found.contains(&(
             "crates/pere-render/src/lib.rs".to_owned(),
-            "faces::FaceId".to_owned()
+            "theme::FacesFile".to_owned()
         )));
     }
 }

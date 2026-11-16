@@ -789,6 +789,7 @@ fn compacted_chains_end_at_the_deepest_entry_and_matching_directories_keep_rows(
 
 #[test]
 fn joined_rows_draw_leading_directories_in_the_directory_face() {
+    crate::test_fixtures::activate_catalog_faces();
     let tree = Tree::new();
     tree.file("a/b/c.org");
     tree.file("pair/x.org");

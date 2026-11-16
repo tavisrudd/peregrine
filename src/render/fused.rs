@@ -19,8 +19,8 @@ use super::{
     looks_like_numbered_list, push_formatted, push_subscript_number, starts_ascii_ci,
     take_cell_drawn, visible_width,
 };
+use crate::faces;
 use crate::folds::{Fold, Folds};
-use crate::tui::faces;
 use orgize::SyntaxKind;
 use unicode_width::UnicodeWidthChar;
 

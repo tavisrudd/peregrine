@@ -2659,7 +2659,7 @@ fn loaded_document_content_previews_paint_first_frame_and_reuse_provider_for_new
                     let column = text[..column].chars().count();
                     assert_eq!(
                         canvas.palette.rgb_of(canvas.row(row)[column].bg),
-                        super::super::faces::SEARCH_CURRENT_MATCH.bg,
+                        crate::faces::SEARCH_CURRENT_MATCH.bg,
                         "{name} width {width}"
                     );
                     found = true;
@@ -2703,19 +2703,19 @@ fn loaded_document_content_previews_paint_first_frame_and_reuse_provider_for_new
                     .rgb_of(updated.row(row)[text[..needle].chars().count()].bg);
                 assert_ne!(
                     old_bg,
-                    super::super::faces::SEARCH_CURRENT_MATCH.bg,
+                    crate::faces::SEARCH_CURRENT_MATCH.bg,
                     "old query face cleared"
                 );
                 assert_ne!(
                     old_bg,
-                    super::super::faces::SEARCH_MATCH.bg,
+                    crate::faces::SEARCH_MATCH.bg,
                     "old query face cleared"
                 );
                 assert_eq!(
                     updated
                         .palette
                         .rgb_of(updated.row(row)[text[..omega].chars().count()].bg),
-                    super::super::faces::SEARCH_CURRENT_MATCH.bg,
+                    crate::faces::SEARCH_CURRENT_MATCH.bg,
                     "new query painted on reused provider"
                 );
                 checked_update = true;
@@ -2772,7 +2772,7 @@ fn loaded_document_content_previews_paint_first_frame_and_reuse_provider_for_new
                     canvas
                         .palette
                         .rgb_of(canvas.row(row)[text[..column].chars().count()].bg)
-                        == super::super::faces::SEARCH_CURRENT_MATCH.bg
+                        == crate::faces::SEARCH_CURRENT_MATCH.bg
                 })
             })
         );

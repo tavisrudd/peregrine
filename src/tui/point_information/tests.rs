@@ -32,7 +32,7 @@ fn ready(controller: &mut Controller, value: Option<&str>) {
     let value = value.map(|plain| Value {
         plain: plain.to_owned(),
         styled: None,
-        generation: super::super::faces::generation(),
+        generation: crate::faces::generation(),
     });
     let mut job = WorkerJob::spawn("Point information fixture", move |_| Ok(value));
     job.wait_ready();
@@ -57,12 +57,12 @@ fn cached_signature_uses_the_actual_mode_and_named_syntax_faces() {
     ready(&mut controller, Some(signature));
     controller.poll(Some(target()), now);
 
-    let (file, problems) = super::super::faces::parse_faces_file(
+    let (file, problems) = crate::tui::theme::parse_faces_file(
         "[faces]\nsyntax-keyword-storage = { fg = \"#ff0000\", bold = true }\n",
     );
     assert!(problems.is_empty(), "{problems:?}");
-    super::super::faces::activate(&[&file.faces]);
-    let colours = super::super::faces::syntax_colours();
+    crate::faces::activate(&[&file.faces]);
+    let colours = crate::faces::syntax_colours();
     controller.poll(Some(target()), now);
     controller.job.as_mut().unwrap().wait_ready();
     controller.poll(Some(target()), now);
@@ -98,7 +98,7 @@ fn cached_signature_uses_the_actual_mode_and_named_syntax_faces() {
         },
     )
     .unwrap();
-    super::super::faces::activate(&[]);
+    crate::faces::activate(&[]);
     assert_eq!(pere_text::strip_ansi(&actual), signature);
     let mut canvas = super::super::canvas::Canvas::new(100, 3);
     canvas.text(0, 0, &actual, 100);
@@ -121,8 +121,8 @@ fn a_theme_change_keeps_the_plain_reply_of_a_completed_hover() {
     let now = Instant::now();
     controller.poll(Some(at(&navigation, &position)), now);
     ready(&mut controller, Some("let index: usize"));
-    let old_generation = super::super::faces::generation();
-    assert_ne!(super::super::faces::show_emphasis_markers(), old_generation);
+    let old_generation = crate::faces::generation();
+    assert_ne!(crate::faces::show_emphasis_markers(), old_generation);
 
     controller.poll(Some(at(&navigation, &position)), now);
     assert_eq!(
@@ -142,7 +142,7 @@ fn a_theme_change_does_not_restart_an_in_flight_hover() {
     let mut controller = Controller::default();
     let now = Instant::now();
     controller.poll(Some(at(&navigation, &position)), now);
-    let old_generation = super::super::faces::generation();
+    let old_generation = crate::faces::generation();
     let (release, waiting) = std::sync::mpsc::channel();
     controller.job = Some(WorkerJob::spawn("Delayed point information", move |_| {
         waiting.recv().unwrap();
@@ -152,7 +152,7 @@ fn a_theme_change_does_not_restart_an_in_flight_hover() {
             generation: old_generation,
         }))
     }));
-    let new_generation = super::super::faces::show_emphasis_markers();
+    let new_generation = crate::faces::show_emphasis_markers();
     assert_ne!(old_generation, new_generation);
     controller.poll(Some(at(&navigation, &position)), now);
     assert!(controller.job.is_some(), "the hover remains in flight");

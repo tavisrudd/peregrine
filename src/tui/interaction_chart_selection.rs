@@ -125,7 +125,7 @@ fn action_line(text: String, id: ActionId) -> StyledLine {
         faces: vec![crate::mode::SourceFace {
             start: 0,
             end,
-            face: super::faces::LINK,
+            face: crate::faces::LINK,
             background: None,
         }],
         actions: vec![SourceAction {

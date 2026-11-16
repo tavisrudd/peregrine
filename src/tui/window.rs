@@ -6,11 +6,12 @@ use std::{io, time::Instant};
 use super::{
     Mark,
     canvas::Canvas,
-    faces,
     keymap::Command,
     motion::{Moved, OutlineMotion, PointMotion},
     outline_tree::Companion,
 };
+
+use crate::faces;
 
 use super::{HEADER_ROWS, ScreenSize, canvas::Rect};
 

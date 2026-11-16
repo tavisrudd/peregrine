@@ -1,6 +1,6 @@
 //! Selection adapters over the same entry query, projection and preview controller.
 use super::*;
-use crate::tui::faces;
+use crate::faces;
 
 use crate::selection::{CandidateId, Target as SelectionTarget};
 use std::collections::{HashMap, HashSet};
@@ -449,7 +449,7 @@ impl EntryQuery for ReviewQuery {
         }
         Ok(EntryProjection {
             keyboard_start_row: 0,
-            match_face: crate::tui::faces::SEARCH_MATCH,
+            match_face: crate::faces::SEARCH_MATCH,
             matched: rows.len(),
             overflow: rows.len() > budget,
             partial: false,

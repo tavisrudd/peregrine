@@ -6,12 +6,15 @@ use std::path::Path;
 
 #[test]
 fn a_theme_swap_restyles_the_shown_and_hidden_documents_on_the_next_frame() {
-    use crate::tui::faces::{self, FaceAttributes, Theme};
+    use crate::faces::{self, FaceAttributes, Theme};
     use crate::tui::{ScreenSize, fit_active_view};
     let screen = ScreenSize {
         width: 80,
         height: 24,
     };
+    // Pinned on this thread, so another test's start-up theme cannot move
+    // the default under it.
+    let default_generation = faces::activate(&[]);
     let default_heading = faces::ORG_LEVEL_1.ansi;
     let mut shown = App::new("* One\nBody\n", Path::new("shown.org"), 80, 24);
     let mut hidden = App::new("* Two\n", Path::new("hidden.org"), 80, 24);
@@ -56,7 +59,7 @@ fn a_theme_swap_restyles_the_shown_and_hidden_documents_on_the_next_frame() {
     assert!(hidden.rows()[0].contains(swapped));
 
     // Back to the default theme: its own generation, its own colours.
-    assert_eq!(faces::activate(&[]), 0);
+    assert_eq!(faces::activate(&[]), default_generation);
     assert!(fit_active_view(screen, &mut shown, None, &mut stage_rx));
     assert_eq!(shown.view.text, rows_before);
 }
@@ -243,7 +246,7 @@ fn tree_ids_are_hidden_until_toggled_and_the_search_matches_shown_text() {
     assert!(rows[0].ends_with("Root  [org:root]"), "{rows:?}");
     assert!(rows[1].ends_with("Child  [org:child]"), "{rows:?}");
     assert!(
-        nav.app.tree_cache.as_ref().unwrap().lines[0].contains(crate::tui::faces::OUTLINE_ID.ansi),
+        nav.app.tree_cache.as_ref().unwrap().lines[0].contains(crate::faces::OUTLINE_ID.ansi),
         "IDs use the outline-id face"
     );
 

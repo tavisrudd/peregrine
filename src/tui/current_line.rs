@@ -15,7 +15,7 @@ use super::buffer::PickerRows;
 #[cfg(test)]
 use super::canvas::Canvas;
 use super::canvas::RowCanvas;
-use super::faces::{self, FaceId};
+use crate::faces::{self, FaceId};
 
 /// Where the highlight's uses differ.
 #[derive(Clone, Copy)]

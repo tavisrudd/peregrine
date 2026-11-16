@@ -19,9 +19,10 @@ use super::search_ui::{self, SearchSelection, draw_blank_results, draw_result};
 use super::window::FrameLayout;
 use super::{
     App, Orderless, SEARCH_PROMPT_STYLE, ScreenSize, SourceView, ViewCommand, canvas::Canvas,
-    faces, first_visible_match, selection_counter,
+    first_visible_match, selection_counter,
 };
 use crate::command_name::NameDisplay;
+use crate::faces;
 use crossterm::event::{Event, KeyEventKind};
 
 /// One entry of the list: what the row shows and the query matches. The

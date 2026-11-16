@@ -26,8 +26,8 @@ use syntect::{
 };
 use tree_sitter::{Node, Parser, Tree};
 
+use crate::faces::{self, FaceAttributes, FaceId, SyntaxFaces};
 use crate::ts_highlight::TreeSitterColour;
-use crate::tui::faces::{self, FaceAttributes, FaceId, SyntaxFaces};
 
 #[cfg(test)]
 pub(super) mod oracle;

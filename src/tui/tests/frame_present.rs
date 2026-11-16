@@ -1268,7 +1268,7 @@ fn persistent_canvas_rejects_resize_theme_resume_failure_and_unpublished_drafts(
                 let size = session.lay_out_windows(ScreenSize { width: 54, height: 30 });
                 session.navigation.window_mut().fit(size.width, size.height);
             }
-            "theme" => { faces::activate_auto_dim("#123456"); }
+            "theme" => { crate::tui::theme::activate_auto_dim("#123456"); }
             "resume" => session.frame.display.presenter.invalidate(),
             "failed flush" => {
                 let mut failed = TestOutput::new();
@@ -1798,7 +1798,7 @@ fn split_retention_invalidations_match_full_repaint() {
                 publish_checked(&mut session, "warm split invalidation frame");
                 let context = format!("{change} source={source} width={width}");
                 match change {
-                    "theme" => { faces::activate_auto_dim("#123456"); },
+                    "theme" => { crate::tui::theme::activate_auto_dim("#123456"); },
                     "resize" => {
                         session.lay_out_windows(ScreenSize { width: 100, height: 32 });
                         settle_retention_layout(&mut session);
@@ -2131,7 +2131,7 @@ fn hover_title_publication_changes_only_echo_and_matches_a_full_repaint() {
             assert!(echo.contains("The target title"));
             let column = super::super::visible_width(&echo[..echo.find("The target title").unwrap()]);
             let target_column = echo.find("file:b.org").unwrap();
-            let title_face = session.frame.display.canvas.palette.rgb(super::super::faces::LINK_TARGET_TITLE.fg.unwrap());
+            let title_face = session.frame.display.canvas.palette.rgb(crate::faces::LINK_TARGET_TITLE.fg.unwrap());
             let cells = session.frame.display.canvas.surface().cells();
             assert_eq!(cells[29 * width + column].fg, title_face);
             assert_ne!(cells[29 * width + column].fg, cells[29 * width + target_column].fg);
@@ -2601,7 +2601,7 @@ fn presented_zoxide_admits_and_paints_a_prefetched_neighbour() {
                 menu.paste("choice-two");
             },
             "resize" => session.frame.display.surface.width = 54,
-            "theme" => { super::super::faces::activate_auto_dim("#123456"); },
+            "theme" => { crate::tui::theme::activate_auto_dim("#123456"); },
             _ => unreachable!(),
         }
         super::super::preview::poll_frame_boundary(&mut session);
@@ -2609,7 +2609,7 @@ fn presented_zoxide_admits_and_paints_a_prefetched_neighbour() {
         let Overlay::Zoxide(menu) = &mut session.frame.input.overlay else { unreachable!() };
         menu.entries_mut().preview_for_test().settle_prefetch_for_test();
         assert_eq!(menu.entries_mut().preview_for_test().retained_prefetch_count_for_test(), 0, "{change}");
-        if change == "theme" { super::super::faces::activate(&[]); }
+        if change == "theme" { crate::faces::activate(&[]); }
     }
 }
 

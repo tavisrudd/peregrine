@@ -11,6 +11,7 @@ fn test_modeline(path: &str, columns: usize) -> String {
 
 #[test]
 fn modeline_is_full_width_and_distinguishes_path_faces() {
+    crate::test_fixtures::activate_catalog_faces();
     let footer = test_modeline("notes/example.org", 80);
     assert_eq!(crate::tui::visible_width(&footer), 79);
     assert!(footer.contains("\x1b[48;2;34;34;34m"));
@@ -100,6 +101,7 @@ fn modeline_uses_available_width_for_filename_without_mtime() {
 
 #[test]
 fn modeline_glyphs_follow_file_type_and_yield_to_narrow_paths() {
+    crate::test_fixtures::activate_catalog_faces();
     // The icon is the buffer's mode's, whatever its label says.
     let log = pere_text::strip_ansi(&crate::tui::modeline(
         &ModelineFixture {

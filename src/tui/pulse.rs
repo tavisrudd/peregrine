@@ -1,9 +1,8 @@
 //! Shared timing and compositing for link landing pulses.
 
-use super::{
-    canvas::{Canvas, PulseCanvas},
-    faces,
-};
+use super::canvas::{Canvas, PulseCanvas};
+
+use crate::faces;
 use std::time::{Duration, Instant};
 
 pub(super) const LINK_PULSE_DURATION: Duration = Duration::from_millis(800);

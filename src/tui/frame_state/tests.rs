@@ -7805,7 +7805,7 @@ fn draw_frame(session: &mut SessionRuntime, width: usize) -> window::FrameLayout
     layout
 }
 
-fn theme_test_file() -> faces::FacesFile {
+fn theme_test_file() -> crate::tui::theme::FacesFile {
     const TEXT: &str = r##"
 [themes.blue]
 org-level-1 = { fg = "#0000ff" }
@@ -7815,17 +7815,21 @@ syntax-theme = "Nord"
 org-level-1 = { fg = "#ff0000" }
 syntax-theme = "gruvbox-dark"
 "##;
-    let (file, problems) = faces::parse_faces_file(TEXT);
+    let (file, problems) = crate::tui::theme::parse_faces_file(TEXT);
     assert!(problems.is_empty(), "{problems:?}");
     file
 }
 
-fn activate_test_theme(session: &mut SessionRuntime, file: &faces::FacesFile, name: Option<&str>) {
-    let stack = faces::ThemeStack {
+fn activate_test_theme(
+    session: &mut SessionRuntime,
+    file: &crate::tui::theme::FacesFile,
+    name: Option<&str>,
+) {
+    let stack = crate::tui::theme::ThemeStack {
         base: name.map(str::to_owned),
         overlays: Vec::new(),
     };
-    faces::activate_stack(file, &stack);
+    crate::tui::theme::activate_stack(file, &stack);
     if let Some(source) = session.navigation.source_view.as_mut() {
         source.restyle();
     } else {
@@ -8076,7 +8080,7 @@ fn theme_changes_stage_parked_shared_and_independent_documents_without_losing_st
             allocations, 0,
             "settled theme geometry polling is allocation-free"
         );
-        faces::activate_stack(&file, &faces::ThemeStack::default());
+        crate::tui::theme::activate_stack(&file, &crate::tui::theme::ThemeStack::default());
     }
 }
 
@@ -8199,7 +8203,7 @@ fn theme_preview_and_cancel_repaint_a_parked_source_beside_a_document() {
             allocations, 0,
             "settled source theme polling is allocation-free"
         );
-        faces::activate_stack(&file, &faces::ThemeStack::default());
+        crate::tui::theme::activate_stack(&file, &crate::tui::theme::ThemeStack::default());
     }
 }
 
@@ -8302,7 +8306,7 @@ fn only_the_unselected_window_body_and_tree_take_the_dim_background() {
     use super::super::current_line::cell_background;
     let fixture = Fixture::new("dim");
     let width = 210;
-    faces::activate_auto_dim("#0c0c0c");
+    crate::tui::theme::activate_auto_dim("#0c0c0c");
     let mut session = session(&fixture, width);
     let dim = faces::AUTO_DIM.bg;
     assert!(dim.is_some());

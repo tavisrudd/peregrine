@@ -1,5 +1,6 @@
 //! Immutable document search capture and worker-prepared fold projections.
 use super::*;
+use crate::faces;
 use crate::tui::search_worker::{Query, SearchCorpus, SearchSource, SearchWork};
 use crate::worker::{Latest, WorkerPermit};
 

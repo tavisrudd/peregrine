@@ -1,207 +1,8 @@
 use super::*;
+use crate::faces::*;
 use crate::mode::{base_faces::*, directory_faces::*, lang_faces::*, org_faces::*};
-
-#[test]
-fn damage_blends_light_dark_and_indexed_backgrounds() {
-    for base in [[240, 240, 240], [12, 19, 27]] {
-        assert_eq!(damage_background(Some(base), None, false, 0.0), base);
-        let red = damage_background(Some(base), None, false, 1.0);
-        assert!(red[0] > red[1] && red[0] > red[2]);
-        assert!(red.iter().zip(base).all(|(a, b)| a.abs_diff(b) < 45));
-        let green = damage_background(Some(base), None, true, 1.0);
-        assert!(green[1] > green[0] && green[1] > green[2]);
-    }
-    assert_eq!(damage_background(None, Some(16), false, 0.0), [0, 0, 0]);
-    assert_eq!(
-        damage_background(None, Some(231), false, 0.0),
-        [255, 255, 255]
-    );
-    assert_eq!(damage_background(None, Some(196), false, 0.0), [255, 0, 0]);
-    assert_eq!(
-        damage_background(None, Some(255), false, 0.0),
-        [238, 238, 238]
-    );
-}
-
-#[test]
-fn directory_prompt_has_independent_name_and_shared_minibuffer_defaults() {
-    assert_ne!(DIRECTORY_SEARCH_PROMPT.name(), SEARCH_PROMPT.name());
-    assert_eq!(
-        DIRECTORY_SEARCH_PROMPT.default_style(),
-        SEARCH_PROMPT.default_style()
-    );
-}
-
-fn theme(name: &str, faces: &[(FaceId, FaceAttributes)]) -> Theme {
-    Theme {
-        name: name.to_owned(),
-        faces: faces.to_vec(),
-        settings: ThemeSettings::default(),
-    }
-}
-
-#[test]
-fn default_sgr_strings_are_the_renderers_historic_literals() {
-    let theme = default_theme();
-    let ansi = |face: FaceId| theme.specs[face.0 as usize].ansi;
-    assert_eq!(ansi(ORG_LEVEL_1), "\x1b[1;38;2;175;215;255m");
-    assert_eq!(ansi(ORG_LEVEL_2), "\x1b[38;2;197;123;219m");
-    assert_eq!(ansi(LINK), "\x1b[1;4;38;2;81;175;239m");
-    assert_eq!(theme.link_continuation, "\x1b[4;1;38;2;81;175;239m");
-    assert_eq!(ansi(BOLD), "\x1b[1m");
-    assert_eq!(ansi(ORG_BLOCK), "\x1b[48;2;26;29;36m");
-    assert_eq!(
-        ansi(SEARCH_MATCH),
-        "\x1b[1;38;2;223;223;223;48;2;56;122;167m"
-    );
-}
-
-#[test]
-fn names_are_unique_kebab_case_and_documented() {
-    let mut seen = std::collections::HashSet::new();
-    for face in FaceId::all() {
-        let name = face.name();
-        assert!(seen.insert(name), "{name} twice");
-        assert!(
-            name.bytes()
-                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-'),
-            "{name}"
-        );
-        assert!(!face.doc().trim().is_empty(), "{name}");
-        assert_eq!(current().layout.named(name), Some(face));
-    }
-    assert_eq!(level(0), ORG_LEVEL_1);
-    assert_eq!(level(3), ORG_LEVEL_3);
-    assert_eq!(level(12), ORG_LEVEL_8);
-}
-
-#[test]
-fn later_overlays_win_and_unspecified_attributes_fall_through() {
-    let blue = FaceAttributes {
-        fg: Some(Some([0, 0, 255])),
-        attrs_mask: Face::ITALIC,
-        attrs: Face::ITALIC,
-        ..FaceAttributes::default()
-    };
-    let red_not_bold = FaceAttributes {
-        fg: Some(Some([255, 0, 0])),
-        attrs_mask: Face::BOLD,
-        ..FaceAttributes::default()
-    };
-    let under = theme("under", &[(ORG_LEVEL_1, blue), (ORG_TAG, blue)]);
-    let over = theme("over", &[(ORG_LEVEL_1, red_not_bold)]);
-    let styles = composite(&[&under, &over]);
-    // The top overlay's foreground and bold; the lower one's italic.
-    assert_eq!(
-        styles[ORG_LEVEL_1.0 as usize],
-        FaceStyle {
-            fg: Some([255, 0, 0]),
-            bg: None,
-            attrs: Face::ITALIC,
-        }
-    );
-    // Only the lower overlay names this face: its fg, the default's rest.
-    assert_eq!(
-        styles[ORG_TAG.0 as usize],
-        FaceStyle {
-            fg: Some([0, 0, 255]),
-            bg: None,
-            attrs: Face::ITALIC,
-        }
-    );
-    // No overlay names this one: the default.
-    assert_eq!(styles[LINK.0 as usize], LINK.default_style());
-    // A default background cleared by an overlay.
-    let clear = theme(
-        "clear",
-        &[(
-            ORG_BLOCK,
-            FaceAttributes {
-                bg: Some(None),
-                ..FaceAttributes::default()
-            },
-        )],
-    );
-    assert_eq!(composite(&[&clear])[ORG_BLOCK.0 as usize].bg, None);
-}
-
-#[test]
-fn tables_are_interned_by_content_with_their_own_generation() {
-    let a = theme(
-        "a",
-        &[(
-            ORG_LEVEL_7,
-            FaceAttributes {
-                fg: Some(Some([1, 2, 3])),
-                ..FaceAttributes::default()
-            },
-        )],
-    );
-    let first = intern(
-        &current().layout,
-        composite(&[&a]),
-        ThemeSettings::default(),
-        Vec::new(),
-    );
-    let again = intern(
-        &current().layout,
-        composite(&[&a]),
-        ThemeSettings::default(),
-        Vec::new(),
-    );
-    assert!(std::ptr::eq(first, again));
-    assert_ne!(first.generation, 0);
-    // An empty overlay is the default theme itself.
-    assert_eq!(
-        intern(
-            &current().layout,
-            composite(&[&Theme::default()]),
-            ThemeSettings::default(),
-            Vec::new()
-        )
-        .generation,
-        0
-    );
-    // The overlay's colour over the face's own weight.
-    let overlaid = FaceStyle {
-        fg: Some([1, 2, 3]),
-        ..ORG_LEVEL_7.default_style()
-    };
-    assert_eq!(first.specs[ORG_LEVEL_7.0 as usize].ansi, overlaid.sgr());
-}
-
-#[test]
-fn a_link_continuation_always_differs_from_the_link() {
-    for style in [
-        LINK.default_style(),
-        fg(1, 2, 3),
-        fg(1, 2, 3).bold(),
-        attrs(Face::UNDERLINE),
-        fg(1, 2, 3).bg(4, 5, 6),
-    ] {
-        let continuation = link_continuation_sgr(style.sgr_groups());
-        assert_ne!(continuation, style.sgr());
-        assert!(continuation.starts_with("\x1b["), "{continuation:?}");
-    }
-}
-
-#[test]
-fn a_link_face_that_sets_nothing_still_marks_links() {
-    let none = FaceAttributes {
-        fg: Some(None),
-        attrs_mask: Face::BOLD | Face::UNDERLINE,
-        ..FaceAttributes::default()
-    };
-    let styles = composite(&[&theme("plain", &[(LINK, none)])]);
-    let table = ResolvedTheme::build(
-        current().layout.clone(),
-        styles,
-        ThemeSettings::default(),
-        99,
-    );
-    assert_eq!(table.specs[LINK.0 as usize].ansi, "\x1b[24m");
-    assert_eq!(table.link_continuation, "\x1b[24;24m");
-}
+use crate::test_fixtures::activate_catalog_faces;
+use pere_render::Face;
 
 #[test]
 fn faces_file_overrides_and_reports_each_problem_once() {
@@ -227,7 +28,7 @@ org-level-8 = { bg = "default", italic = true }
     assert_eq!(stack.len(), 2);
     let styles = composite(&stack);
     assert_eq!(
-        styles[ORG_LEVEL_1.0 as usize],
+        styles[ORG_LEVEL_1.index()],
         FaceStyle {
             fg: Some([0xaa, 0xbb, 0xcc]),
             bg: None,
@@ -235,11 +36,11 @@ org-level-8 = { bg = "default", italic = true }
         }
     );
     assert_eq!(
-        styles[ORG_LEVEL_8.0 as usize].attrs,
+        styles[ORG_LEVEL_8.index()].attrs,
         ORG_LEVEL_8.default_style().attrs | Face::ITALIC
     );
     assert_eq!(
-        styles[LINK.0 as usize],
+        styles[LINK.index()],
         FaceStyle {
             fg: Some([0x7a, 0xa2, 0xf7]),
             bg: None,
@@ -247,7 +48,7 @@ org-level-8 = { bg = "default", italic = true }
         }
     );
     // The bad fields are skipped; the face keeps its default.
-    assert_eq!(styles[ORG_TAG.0 as usize], ORG_TAG.default_style());
+    assert_eq!(styles[ORG_TAG.index()], ORG_TAG.default_style());
     let joined = problems.join("\n");
     assert_eq!(problems.len(), 5, "{joined}");
     for expected in [
@@ -394,7 +195,7 @@ fn only_the_face_table_names_colours() {
     assert!(sources.len() > 10, "found {}", sources.len());
     let skipped = [
         // The table itself.
-        "src/tui/faces.rs",
+        "crates/pere-core/src/faces.rs",
         // bat's syntax colours, which faces do not set.
         "src/tui/source_view/typed_syntax.rs",
     ];
@@ -412,7 +213,7 @@ fn only_the_face_table_names_colours() {
     }
     assert!(
         found.is_empty(),
-        "colours outside src/tui/faces.rs; add a face instead:\n{}",
+        "colours outside crates/pere-core/src/faces.rs; add a face instead:\n{}",
         found.join("\n")
     );
 }
@@ -420,59 +221,6 @@ fn only_the_face_table_names_colours() {
 /// Every quarter millisecond from the budget to a 30fps frame.
 fn slow_slots() -> impl Iterator<Item = u64> {
     (8000..=33_000).step_by(250)
-}
-
-#[test]
-fn latency_gradient_blends_between_its_points() {
-    activate(&[]);
-    let theme = current();
-    let colour = |face: FaceId| theme.specs[face.0 as usize].fg.unwrap();
-    // The points keep their own named faces.
-    for (us, face) in STATS_TABLE_SLOW.points {
-        assert_eq!(stats_table_duration(u64::from(*us)), *face);
-    }
-    // Below the budget the green ramp is unchanged; at and above a
-    // frame, the last point.
-    assert_eq!(stats_table_duration(0), STATS_TABLE_FAST_00);
-    assert_eq!(stats_table_duration(7999), STATS_TABLE_FAST_15);
-    assert_eq!(stats_table_duration(1_000_000), STATS_TABLE_OVER_FRAME);
-    assert_ne!(stats_table_duration(32_999), STATS_TABLE_OVER_FRAME);
-    // A step's face holds until the next step.
-    assert_eq!(stats_table_duration(16_600), stats_table_duration(16_500));
-    let mut previous: Option<[u8; 3]> = None;
-    for pair in STATS_TABLE_SLOW.points.windows(2) {
-        let [(from, below), (to, above)] = [pair[0], pair[1]];
-        let (start, end) = (to_oklab(colour(below)), to_oklab(colour(above)));
-        let mut last = start;
-        for us in (from..=to).step_by(250) {
-            let face = stats_table_duration(u64::from(us));
-            assert!(STATS_TABLE_SLOW.contains(face) && is_stats_table_duration(face));
-            let rgb = colour(face);
-            if us != from {
-                assert_ne!(Some(rgb), previous, "{us} µs repeats the colour before");
-            }
-            previous = Some(rgb);
-            // Each Oklab channel moves monotonically from the point
-            // below to the one above, never past either (rounding to
-            // sRGB allows a hair of slack).
-            let here = to_oklab(rgb);
-            for channel in 0..3 {
-                let rising = end[channel] >= start[channel];
-                let (low, high) = if rising {
-                    (start[channel], end[channel])
-                } else {
-                    (end[channel], start[channel])
-                };
-                let value = here[channel];
-                assert!(value > low - 2e-3 && value < high + 2e-3, "{us} µs");
-                let moved = value - last[channel];
-                assert!(if rising { moved > -2e-3 } else { moved < 2e-3 }, "{us} µs");
-            }
-            last = here;
-        }
-    }
-    let distinct: std::collections::HashSet<_> = slow_slots().map(stats_table_duration).collect();
-    assert_eq!(distinct.len(), slow_slots().count());
 }
 
 #[test]
@@ -515,23 +263,17 @@ fn latency_faces_resolve_without_allocating() {
 }
 
 #[test]
-fn inheriting_faces_declare_their_resolved_defaults() {
+fn directory_entries_inherit_bold_without_underline() {
+    activate_catalog_faces();
     let resolved = composite(&[]);
-    for &(child, _, _) in INHERITS {
-        assert_eq!(
-            child.default_style(),
-            resolved[child.0 as usize],
-            "{}",
-            child.name()
-        );
-    }
-    let directory = resolved[DIRECTORY_ENTRY_DIRECTORY.id().0 as usize];
+    let directory = resolved[DIRECTORY_ENTRY_DIRECTORY.id().index()];
     assert_eq!(directory.attrs & Face::UNDERLINE, 0);
     assert_ne!(directory.attrs & Face::BOLD, 0);
 }
 
 #[test]
 fn a_theme_restyles_listing_faces_through_their_parent_or_alone() {
+    activate_catalog_faces();
     let red = FaceAttributes {
         fg: Some(Some([200, 30, 30])),
         ..SAME
@@ -548,7 +290,7 @@ fn a_theme_restyles_listing_faces_through_their_parent_or_alone() {
     };
     let styles = composite(&[&parent]);
     assert_eq!(
-        styles[DIRECTORY_ENTRY_RUST.id().0 as usize].fg,
+        styles[DIRECTORY_ENTRY_RUST.id().index()].fg,
         Some([200, 30, 30])
     );
     // The listing face alone changes only the listing.
@@ -559,17 +301,18 @@ fn a_theme_restyles_listing_faces_through_their_parent_or_alone() {
     };
     let styles = composite(&[&parent, &child]);
     assert_eq!(
-        styles[DIRECTORY_ENTRY_RUST.id().0 as usize].fg,
+        styles[DIRECTORY_ENTRY_RUST.id().index()].fg,
         Some([30, 200, 30])
     );
     assert_eq!(
-        styles[MODELINE_ICON_RUST.id().0 as usize].fg,
+        styles[MODELINE_ICON_RUST.id().index()].fg,
         Some([200, 30, 30])
     );
 }
 
 #[test]
 fn directory_matches_shade_names_and_follow_lazy_highlight() {
+    activate_catalog_faces();
     let underline = FaceAttributes {
         attrs_mask: Face::UNDERLINE,
         attrs: Face::UNDERLINE,
@@ -581,14 +324,14 @@ fn directory_matches_shade_names_and_follow_lazy_highlight() {
         settings: ThemeSettings::default(),
     };
     for styles in [composite(&[]), composite(&[&theme])] {
-        let face = styles[DIRECTORY_SEARCH_MATCH.0 as usize];
+        let face = styles[DIRECTORY_SEARCH_MATCH.index()];
         assert_eq!((face.fg, face.bg), (None, Some([60, 60, 60])));
         assert_eq!(face.attrs & Face::BOLD, 0);
     }
     // The parent's other attributes reach the directory face.
     let styles = composite(&[&theme]);
     assert_ne!(
-        styles[DIRECTORY_SEARCH_MATCH.0 as usize].attrs & Face::UNDERLINE,
+        styles[DIRECTORY_SEARCH_MATCH.index()].attrs & Face::UNDERLINE,
         0
     );
     // Contrast with every listing colour, as WCAG computes it.
@@ -645,24 +388,23 @@ fn directory_matches_shade_names_and_follow_lazy_highlight() {
         DIRECTORY_ENTRY_DART,
     ] {
         let face = face.id();
-        let ratio = (luminance(styles[face.0 as usize].fg.unwrap()) + 0.05) / (shade + 0.05);
+        let ratio = (luminance(styles[face.index()].fg.unwrap()) + 0.05) / (shade + 0.05);
         assert!(ratio >= 3.0, "{} contrast {ratio:.2}", face.name());
     }
 }
 
 #[test]
 fn listing_entries_stand_apart_from_directories() {
+    activate_catalog_faces();
     let resolved = composite(&[]);
-    let [r, g, b] = resolved[DIRECTORY_ENTRY_DIRECTORY.id().0 as usize]
-        .fg
-        .unwrap();
+    let [r, g, b] = resolved[DIRECTORY_ENTRY_DIRECTORY.id().index()].fg.unwrap();
     for face in [
         DIRECTORY_ENTRY_MARKDOWN,
         DIRECTORY_ENTRY_PYTHON,
         DIRECTORY_ENTRY_TYPESCRIPT,
     ] {
         let face = face.id();
-        let [fr, fg, fb] = resolved[face.0 as usize].fg.unwrap();
+        let [fr, fg, fb] = resolved[face.index()].fg.unwrap();
         let distance = (i32::from(fr) - i32::from(r)).abs()
             + (i32::from(fg) - i32::from(g)).abs()
             + (i32::from(fb) - i32::from(b)).abs();
@@ -680,6 +422,7 @@ fn listing_entries_stand_apart_from_directories() {
 
 #[test]
 fn the_readme_lists_every_face() {
+    activate_catalog_faces();
     let (_, readme) = crate::test_fixtures::fixture!("README.md");
     let readme = std::str::from_utf8(readme).unwrap();
     for face in FaceId::all() {
@@ -697,22 +440,15 @@ fn the_readme_lists_every_face() {
 
 #[test]
 fn resolved_face_dump_preserves_named_theme_overrides() {
+    activate_catalog_faces();
     let (file, problems) = parse_faces_file(
         "[faces]\nmode-line-icon-rust = { fg = \"#123456\", bold = true }\n\
          directory-entry-python = { fg = \"#abcdef\" }\n",
     );
     assert!(problems.is_empty(), "{problems:?}");
     let mut dump = String::new();
-    for (label, styles) in [
-        ("default", composite(&[])),
-        ("override", composite(&[&file.faces])),
-    ] {
-        let table = ResolvedTheme::build(
-            current().layout.clone(),
-            styles,
-            ThemeSettings::default(),
-            0,
-        );
+    for (label, overlays) in [("default", &[][..]), ("override", &[&file.faces][..])] {
+        let table = resolve(current().layout(), overlays);
         let mut faces: Vec<_> = FaceId::all().collect();
         faces.sort_by_key(|face| face.name());
         for face in faces {
@@ -736,22 +472,28 @@ fn resolved_face_dump_preserves_named_theme_overrides() {
 #[test]
 fn package_faces_follow_the_core_faces_in_catalog_package_order() {
     let catalog = &crate::test_fixtures::CATALOG;
-    let layout = FaceLayout::of_catalog(catalog);
-    let mut next = DEFAULTS.len() as u16;
+    let layout = FaceLayout::of(catalog.package_faces());
+    let mut next = usize::from(FaceLayout::of([]).named_count());
+    activate_catalog_faces();
     for faces in catalog.package_faces() {
         for (index, face) in faces.0.iter().enumerate() {
             let id = FaceRef::Package(faces, index as u16);
-            assert_eq!(layout.package_face(faces, index as u16), FaceId(next));
-            assert_eq!(layout.named(face.name), Some(FaceId(next)), "{}", face.name);
-            assert_eq!(id.id(), FaceId(next), "{}", face.name);
+            assert_eq!(layout.package_face(faces, index as u16).index(), next);
+            assert_eq!(
+                layout.named(face.name).map(FaceId::index),
+                Some(next),
+                "{}",
+                face.name
+            );
+            assert_eq!(id.id().index(), next, "{}", face.name);
             next += 1;
         }
     }
-    assert_eq!(layout.named, next);
+    assert_eq!(usize::from(layout.named_count()), next);
     // The gradients' generated faces follow every named face.
     assert_eq!(
-        STATS_TABLE_SLOW.face(8250),
-        Some(FaceId(next + 1)),
+        STATS_TABLE_SLOW.face(8250).map(FaceId::index),
+        Some(next + 1),
         "the first blended latency face"
     );
 }
@@ -764,8 +506,7 @@ fn a_package_face_outside_the_layout_is_plain_and_unnamed() {
         parse_faces_file_in("[faces]\nmode-line-icon-rust = { bold = true }\n", &core);
     assert!(file.faces.faces.is_empty());
     assert_eq!(problems, ["faces: unknown face mode-line-icon-rust"]);
-    let styles = composite_in(&core, &[]);
-    let table = ResolvedTheme::build(core.clone(), styles, ThemeSettings::default(), 0);
+    let table = resolve(&core, &[]);
     let rust = match MODELINE_ICON_RUST {
         FaceRef::Package(faces, index) => core.package_face(faces, index),
         FaceRef::Core(_) => unreachable!("a package face"),
@@ -781,15 +522,15 @@ fn a_package_face_outside_the_layout_is_plain_and_unnamed() {
 #[test]
 fn package_faces_inherit_only_earlier_faces() {
     // Composing walks each inheriting face's parent before the face itself.
-    let layout = FaceLayout::of_catalog(&crate::test_fixtures::CATALOG);
+    let layout = FaceLayout::of(crate::test_fixtures::CATALOG.package_faces());
     for (child, parent, _) in layout.package_inherits() {
-        assert!(parent.0 < child.0, "{}", layout.name(child));
+        assert!(parent.index() < child.index(), "{}", layout.name(child));
     }
 }
 
 #[test]
 fn icon_faces_resolve_without_allocating() {
-    activate(&[]);
+    activate_catalog_faces();
     let icons: Vec<crate::mode::Icon> = crate::test_fixtures::CATALOG
         .modes()
         .map(|mode| mode.icon())
@@ -799,9 +540,7 @@ fn icon_faces_resolve_without_allocating() {
             .iter()
             .map(|icon| {
                 let icon = std::hint::black_box(icon);
-                icon.face.ansi.len()
-                    + icon.listing.ansi.len()
-                    + icon.in_listing().face.id().0 as usize
+                icon.face.ansi.len() + icon.listing.ansi.len() + icon.in_listing().face.id().index()
             })
             .sum::<usize>()
     });

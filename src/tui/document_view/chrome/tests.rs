@@ -53,7 +53,7 @@ fn plain_generated_headings_need_no_face_preparation_allocation() {
 fn prepared_units_keep_their_face_in_a_section_header() {
     use crate::document::{OutlineDocument, Projection};
     use crate::mode::SourceFace;
-    let (themes, problems) = faces::parse_faces_file(
+    let (themes, problems) = crate::tui::theme::parse_faces_file(
         r##"[themes.changed]
 org-level-2 = { fg = "#112233" }
 stats-summary = { fg = "#445566" }
@@ -113,7 +113,7 @@ org-block = { bg = "#778899" }
 
 #[test]
 fn visible_inline_markers_keep_faces_across_a_theme_switch() {
-    let (theme, problems) = faces::parse_faces_file(
+    let (theme, problems) = crate::tui::theme::parse_faces_file(
         r##"[themes.changed]
 hide-emphasis-markers = false
 org-verbatim = { fg = "#123456" }

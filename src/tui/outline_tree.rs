@@ -4,12 +4,12 @@ use super::Canvas;
 use super::Orderless;
 use super::canvas::{Patch, RowCanvas};
 use super::current_line::{CurrentLineFrame, CurrentLineOptions};
-use super::faces;
 use super::motion::{
     MotionOptions, Move, Moved, OutlineLevels, OutlineMotion, PointMotion, RecenterCycle,
     WindowRows,
 };
 use super::search_ui::{SearchSelection, match_patch_with};
+use crate::faces;
 use std::{
     borrow::Cow,
     ops::Range,
@@ -371,7 +371,7 @@ pub(super) fn write_label(entry: &impl OutlineLabel, qualified: bool, text: &mut
 }
 
 pub(super) fn write_preamble(label: &str, text: &mut String) {
-    text.push_str(super::faces::OUTLINE_FRONT_MATTER.ansi);
+    text.push_str(crate::faces::OUTLINE_FRONT_MATTER.ansi);
     text.push_str(label);
     text.push_str("\x1b[0m");
 }

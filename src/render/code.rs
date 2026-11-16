@@ -6,7 +6,7 @@ use super::{
     CodeBlockSpan, Drawn, FRAME_BG, FRAME_COLOR, ORG_TARGET_COLOR, glyph_len, org_link_close,
     visible_width,
 };
-use crate::tui::faces::{self, SyntaxTheme};
+use crate::faces::{self, SyntaxTheme};
 use std::borrow::Cow;
 use std::sync::{Once, OnceLock};
 use syntect::{
@@ -27,8 +27,18 @@ fn block_theme(syntax: Option<SyntaxTheme>) -> &'static Theme {
     static THEMES: OnceLock<ThemeSet> = OnceLock::new();
     syntax.map_or_else(
         || &THEMES.get_or_init(ThemeSet::load_defaults).themes["base16-ocean.dark"],
-        SyntaxTheme::theme,
+        syntax_theme_colours,
     )
+}
+
+/// The colours of syntax theme `theme`, loaded from bat's theme set the
+/// first time and kept with the handle.
+pub(crate) fn syntax_theme_colours(theme: SyntaxTheme) -> &'static Theme {
+    theme.colours(|name| {
+        bat::assets::HighlightingAssets::from_binary()
+            .get_theme(name)
+            .clone()
+    })
 }
 
 pub(crate) fn install_worker_panic_hook() {

@@ -160,7 +160,7 @@ pub(super) struct TextPaint {
     pub texts: [String; 6],
     pub present: [bool; 6],
     pub options: TextOptions,
-    pub faces: [Option<super::faces::FaceId>; 2],
+    pub faces: [Option<crate::faces::FaceId>; 2],
 }
 #[derive(Clone, Default)]
 pub(super) struct PaintOwner(Arc<()>);
@@ -967,7 +967,7 @@ impl PresentedCells {
         &mut self,
         values: [Option<&str>; 6],
         options: TextOptions,
-        faces: [Option<super::faces::FaceId>; 2],
+        faces: [Option<crate::faces::FaceId>; 2],
     ) -> TextPaint {
         let mut texts = self.text_pool.pop().unwrap_or_default();
         for (text, value) in texts.iter_mut().zip(values) {

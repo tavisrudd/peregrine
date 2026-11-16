@@ -6,7 +6,15 @@ rust-version.workspace = true
 publish = false
 description = "Peregrine's object-model interfaces that mode packages fill; names no mode, grammar or package"
 
+[features]
+default = []
+# Test hooks the application's tests call: per-thread theme swaps and the
+# face table's test inspectors. Off in every non-test build.
+test-support = []
+
 [dependencies]
+# Cell attribute bits (`Face`) that face styles carry.
+pere-render = { path = "../pere-render" }
 # Command requirements and interactive specs read from extension manifests.
 serde = { version = "1", features = ["derive"] }
 # The runtime only (`Grammar`); never a grammar crate.

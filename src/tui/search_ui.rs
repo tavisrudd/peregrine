@@ -8,14 +8,15 @@ pub(super) use editing::{QueryEdit, edit_query, edit_query_command, insert_paste
 use super::{
     Orderless,
     canvas::{Patch, RowCanvas},
-    faces,
     window::{CandidateCapacity, QueryPromptRequest, ResponsivePolicy},
 };
+
 #[cfg(test)]
 use super::{
     ScreenSize,
     window::{FrameLayout, PanelRequest},
 };
+use crate::faces;
 use crate::position::SnapshotPosition;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind};
 use unicode_width::UnicodeWidthChar;

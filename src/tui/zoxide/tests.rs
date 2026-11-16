@@ -414,7 +414,7 @@ fn wait_for(menu: &mut Menu, predicate: impl Fn(&Menu) -> bool) {
 #[test]
 fn preparation_allocations_have_a_linear_ceiling() {
     // Theme initialization is process-wide, not projection work.
-    let _ = crate::tui::faces::current();
+    let _ = crate::faces::current();
     for count in [16, 256] {
         let output: String = (0..count)
             .map(|index| format!("/zoxide-choice-{index}\n"))

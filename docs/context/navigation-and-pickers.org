@@ -321,7 +321,9 @@ window owners.
   =src/mode/tests/core_guard.rs= scans its sources and manifest. Its =mode=
   module holds =Element=, the =Grammar= descriptor and the capability traits
   whose answers are plain values (=OutlinePresentation=, =CommentLinks=,
-  =RowProjection=); its =rules= module holds what a file type rule matches
+  =RowProjection=); its =faces= module holds the face table, package face
+  declarations and the active theme (module map in
+  =docs/context/drawing-and-input.org=); its =rules= module holds what a file type rule matches
   (=Pattern=), the glob matcher, the backup-suffix retry and the commit
   buffer's virtual path, which packages' rules and the loader share. The
   =import_guard::layers= test keeps every workspace crate above the crates

@@ -1,12 +1,13 @@
 //! Existing document search, reveal and staged landing methods.
 //! Fields, callers and control flow retain their existing owners.
 
+use crate::faces;
 use crate::tui::motion::{OutlineMotion, PointMotion};
 use crate::tui::{
     App, Folds, HeadingRow, MatchedRows, Orderless, Search, SearchMode, SearchSelection, ViewMode,
     initial_search_selection, search_ui,
 };
-use crate::tui::{STAGED_FOLD_BYTES, faces, half_page};
+use crate::tui::{STAGED_FOLD_BYTES, half_page};
 use crossterm::event::KeyEvent;
 
 pub(in crate::tui) struct DocumentSearchRows<'a> {

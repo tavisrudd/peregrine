@@ -15,7 +15,7 @@ mod table;
 
 pub(crate) use backlinks::backlinks;
 use code::CodeBlock;
-pub(crate) use code::{CodeHighlightCache, install_worker_panic_hook};
+pub(crate) use code::{CodeHighlightCache, install_worker_panic_hook, syntax_theme_colours};
 pub(crate) use fused::Unsupported;
 pub(crate) use meta_rows::MetaRows;
 pub(crate) use table::KEY_COLUMN_ATTRIBUTE;
@@ -34,8 +34,8 @@ pub(crate) struct RowAction {
     pub(crate) hover: bool,
 }
 
+use crate::faces::{self, FaceId};
 use crate::mode::{KeywordFaces, MajorMode, RowFace};
-use crate::tui::faces::{self, FaceId};
 use orgize::{
     ParseConfig, SyntaxKind,
     ast::{Clock, Drawer, Entity, Headline, Keyword, PropertyDrawer},

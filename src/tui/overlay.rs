@@ -8,7 +8,6 @@ use super::{
     choice_list::ChoiceList,
     command_palette::CommandPalette,
     confirm::Confirmation,
-    faces,
     file_info::FileInfo,
     file_location,
     file_picker::FilePicker,
@@ -22,6 +21,7 @@ use super::{
     window::{FrameLayout, WindowRef},
     xref::XrefPicker,
 };
+
 use std::{
     io,
     path::{Path, PathBuf},
@@ -424,7 +424,11 @@ pub(super) fn command_overlay(
                 _ => ThemePurpose::Disable,
             };
             Some(
-                match theme_picker::open(purpose, faces::faces_file(), faces::stack()) {
+                match theme_picker::open(
+                    purpose,
+                    crate::tui::theme::faces_file(),
+                    crate::tui::theme::stack(),
+                ) {
                     Ok(list) => {
                         list.adjust_viewport(&mut nav.app, &mut nav.source_view, height);
                         Overlay::Choice(list)

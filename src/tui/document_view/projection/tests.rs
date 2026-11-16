@@ -61,7 +61,7 @@ impl RenderGate {
 }
 
 fn activate_test_theme_b() {
-    let (file, problems) = faces::parse_faces_file(
+    let (file, problems) = crate::tui::theme::parse_faces_file(
         "[themes.b]\nhide-emphasis-markers = false\norg-level-1 = { fg = \"#ff0000\" }\norg-todo = { fg = \"#ff00ff\" }\nlink = { fg = \"#00ff00\" }\n",
     );
     assert!(problems.is_empty(), "{problems:?}");

@@ -31,7 +31,7 @@ fn input<'a>(
     decorations: Decorations,
 ) -> RenderInput<'a> {
     RenderInput {
-        theme: crate::tui::faces::current(),
+        theme: crate::faces::current(),
         source,
         width,
         color,

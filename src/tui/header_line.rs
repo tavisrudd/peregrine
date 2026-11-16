@@ -13,8 +13,8 @@
 //! shrinking breadcrumb only while point remains inside every held entry.
 
 use super::canvas::{Canvas, Rect};
-use super::faces;
 use super::label::{LabelFit, label_width};
+use crate::faces;
 use crate::render::heading_style;
 use std::time::{Duration, Instant};
 
@@ -501,7 +501,7 @@ impl HeaderLine {
             && !self.hold_expired
             && outline.header_may_hold()
             && self.cache.as_ref().is_none_or(|faces| {
-                let theme = super::faces::generation();
+                let theme = crate::faces::generation();
                 faces.shown[..self.shown.len].iter().all(|face| {
                     face.key
                         .as_ref()

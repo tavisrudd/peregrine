@@ -15,7 +15,7 @@ mod tests {
         let document = OutlineDocument::from_source(crate::mode::mode_for(path), source, path);
         let folds = Folds::new();
         let input = RenderInput {
-            theme: crate::tui::faces::current(),
+            theme: crate::faces::current(),
             source,
             width: 54,
             color: true,
@@ -100,7 +100,7 @@ mod tests {
                                 folds.set(0, Some(crate::folds::Fold::Subtree));
                             }
                             let input = RenderInput {
-                                theme: crate::tui::faces::current(),
+                                theme: crate::faces::current(),
                                 source,
                                 width,
                                 color,
@@ -269,7 +269,7 @@ mod tests {
         let other = OutlineDocument::from_source(crate::mode::mode_for(path), source, path);
         let folds = Folds::new();
         let input = RenderInput {
-            theme: crate::tui::faces::current(),
+            theme: crate::faces::current(),
             source,
             width: 54,
             color: false,
@@ -345,7 +345,7 @@ mod tests {
         let document = OutlineDocument::from_source(crate::mode::mode_for(path), source, path);
         let folds = Folds::new();
         let input = RenderInput {
-            theme: crate::tui::faces::current(),
+            theme: crate::faces::current(),
             source,
             width: 54,
             color: false,
@@ -407,7 +407,7 @@ mod tests {
                 for color in [false, true] {
                     let folds = Folds::new();
                     let input = RenderInput {
-                        theme: crate::tui::faces::current(),
+                        theme: crate::faces::current(),
                         source,
                         width,
                         color,

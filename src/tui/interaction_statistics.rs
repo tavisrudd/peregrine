@@ -1,7 +1,7 @@
 //! Allocation-free interaction accounting and cold, frozen Org statistics.
-use super::faces::{self, FaceId};
 use super::interaction_event_context::{EventContext, FixedIndex};
 use crate::document::Projection;
+use crate::faces::{self, FaceId};
 use crate::mode::SourceFace;
 use crate::org_node::{OrgBlock, OrgNode, OrgText, Spacing, StyledLine, write_document};
 use serde::Serialize;

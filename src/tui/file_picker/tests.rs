@@ -1504,6 +1504,7 @@ fn preview_error_stays_out_of_completion_rows() {
 
 #[test]
 fn file_results_use_colored_type_icons_and_selected_chevron() {
+    crate::test_fixtures::activate_catalog_faces();
     let path = std::env::temp_dir().join(format!("pere-picker-icon-{}.rs", std::process::id()));
     fs::write(&path, "fn main() {}\n").unwrap();
     let mut picker = FilePicker::marked_buffers(&path, std::slice::from_ref(&path), test_origin());

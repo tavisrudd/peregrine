@@ -335,7 +335,7 @@ fn full_tree_hides_bodies_and_zoom_opens_selected_contents_subtree() {
         false,
         false,
         crate::render::Decorations::Plain,
-        Some(crate::tui::faces::OUTLINE_ID.ansi),
+        Some(crate::faces::OUTLINE_ID.ansi),
     )
     .unwrap();
     assert!(full.contains("[org:root]"));
@@ -346,7 +346,7 @@ fn full_tree_hides_bodies_and_zoom_opens_selected_contents_subtree() {
         true,
         false,
         crate::render::Decorations::Plain,
-        Some(crate::tui::faces::OUTLINE_ID.ansi),
+        Some(crate::faces::OUTLINE_ID.ansi),
     )
     .unwrap();
     assert!(child_tree.contains("[org:child]"), "{child_tree}");
@@ -532,7 +532,7 @@ fn preview_rows_carry_the_link_pulse() {
         appearance::row_has_other_background(
             &frame,
             body + screen_row as usize,
-            crate::tui::faces::LINK_HOVER.bg.unwrap(),
+            crate::faces::LINK_HOVER.bg.unwrap(),
         ),
         "{row:?}"
     );

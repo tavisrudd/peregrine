@@ -2,13 +2,14 @@
 
 use super::App;
 use super::position::line_at_or_above;
+use crate::faces;
 use crate::render::{HeadingRow, RenderOutput};
 #[cfg(test)]
 use crate::tui::modeline;
 use crate::tui::outline_tree::TreeEntries;
 use crate::tui::{
     HeaderAnchor, HeaderLine, HeaderOutline, MajorMode, ModelineCache, ModelineData, PositionData,
-    WithHeader, faces, header_line,
+    WithHeader, header_line,
 };
 use std::path::Path;
 #[cfg(test)]

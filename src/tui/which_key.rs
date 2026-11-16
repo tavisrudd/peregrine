@@ -3,11 +3,12 @@
 
 use super::{
     canvas::{Canvas, Rect},
-    faces,
     keymap::{Command, Keymap},
     window::{PrefixMenuFit, ResponsivePolicy, WindowRef},
 };
+
 use crate::command_name::NameDisplay;
+use crate::faces;
 use unicode_width::UnicodeWidthStr;
 
 struct Choice {

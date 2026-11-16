@@ -20,7 +20,7 @@ fn current_line_survives_a_background_render_with_new_drawers_or_folds() {
     let highlighted = |app: &mut App| {
         let mut frame = Canvas::new(200, 60);
         app.draw(&mut frame).unwrap();
-        appearance::has_background(&frame, crate::tui::faces::SELECTED_LINE.bg.unwrap())
+        appearance::has_background(&frame, crate::faces::SELECTED_LINE.bg.unwrap())
     };
     let mut app = App::new(source, path, 80, 18);
     let document = app.buffer.prepared_document().clone();
@@ -89,7 +89,7 @@ fn current_line_highlight_starts_after_navigation_and_stays_off_in_preview() {
     app.draw(&mut frame).unwrap();
     assert!(!appearance::has_background(
         &frame,
-        crate::tui::faces::SELECTED_LINE.bg.unwrap()
+        crate::faces::SELECTED_LINE.bg.unwrap()
     ));
 
     app.set_point_row(1);
@@ -97,7 +97,7 @@ fn current_line_highlight_starts_after_navigation_and_stays_off_in_preview() {
     app.draw(&mut frame).unwrap();
     assert!(appearance::has_background(
         &frame,
-        crate::tui::faces::SELECTED_LINE.bg.unwrap()
+        crate::faces::SELECTED_LINE.bg.unwrap()
     ));
 
     app.picker_rows = Some(5);
@@ -105,7 +105,7 @@ fn current_line_highlight_starts_after_navigation_and_stays_off_in_preview() {
     app.draw(&mut frame).unwrap();
     assert!(!appearance::has_background(
         &frame,
-        crate::tui::faces::SELECTED_LINE.bg.unwrap()
+        crate::faces::SELECTED_LINE.bg.unwrap()
     ));
 }
 
@@ -156,7 +156,7 @@ fn every_document_buffer_draws_one_current_line() {
         assert_eq!(frame.row_text(row), before, "{path}: text unchanged");
         assert_eq!(
             cell_background(&frame, row, 0),
-            crate::tui::faces::SELECTED_LINE.bg
+            crate::faces::SELECTED_LINE.bg
         );
         assert_eq!(cell_background(&frame, row, 1), None, "{path}");
         assert_eq!(cell_background(&frame, row, width - 2), None, "{path}");
@@ -166,12 +166,12 @@ fn every_document_buffer_draws_one_current_line() {
         let frame = draw(&mut app);
         assert_eq!(
             cell_background(&frame, y(&app), 0),
-            crate::tui::faces::SEARCH_SELECTED_RESULT.bg,
+            crate::faces::SEARCH_SELECTED_RESULT.bg,
             "{path}: searching"
         );
         assert_eq!(
             cell_background(&frame, y(&app), width - 2),
-            crate::tui::faces::SEARCH_SELECTED_RESULT.bg
+            crate::faces::SEARCH_SELECTED_RESULT.bg
         );
     }
 }
@@ -192,7 +192,7 @@ fn a_document_preview_draws_the_line_when_the_picker_asks() {
         let mut frame = Canvas::new(80, 18);
         app.draw(&mut frame).unwrap();
         let expected = current_line
-            .then_some(crate::tui::faces::SELECTED_LINE.bg)
+            .then_some(crate::faces::SELECTED_LINE.bg)
             .flatten();
         assert_eq!(
             cell_background(

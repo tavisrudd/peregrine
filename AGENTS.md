@@ -104,8 +104,8 @@ thin `pere` binary (`crates/pere-bin/src/main.rs`) that passes the build identit
 `crates/pere-render` and `crates/pere-text` hold cell types and text sanitation;
 `crates/pere-input` owns terminal input and `crates/pere-ext` the extension host.
 `crates/pere-core` holds the interfaces mode packages fill (today the qualified
-command names, file type rule patterns, the grammar descriptor and the
-plain-valued capability traits) and names no mode, grammar or package. `crates/pere-runtime`
+command names, the face table with the active theme, file type rule
+patterns, the grammar descriptor and the plain-valued capability traits) and names no mode, grammar or package. `crates/pere-runtime`
 holds runtime services (workers, wake, platform adapters, event tracing and
 panic capture), which the application names from its root as `crate::worker`
 and so on, as it names `crate::command_name` from `pere-core`. `crates/pere-test-support` holds

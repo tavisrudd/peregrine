@@ -41,7 +41,7 @@ pub(super) struct Selection {
 }
 struct SelectedAction {
     id: ActionId,
-    face: super::faces::FaceId,
+    face: crate::faces::FaceId,
 }
 impl Selection {
     pub(super) fn paint(
@@ -117,10 +117,10 @@ impl TargetPreparation for Preparation {
                         id,
                         face: match self.0.provider.selection_appearance(id, permit) {
                             crate::document::actions::SelectionAppearance::Background => {
-                                super::faces::LINK_HOVER
+                                crate::faces::LINK_HOVER
                             }
                             crate::document::actions::SelectionAppearance::Foreground => {
-                                super::faces::STATS_DISTRIBUTION_SELECTED
+                                crate::faces::STATS_DISTRIBUTION_SELECTED
                             }
                         },
                     })

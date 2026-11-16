@@ -2,6 +2,7 @@
 //! Generic tree behavior lives in outline_tree and window.
 
 use super::*;
+use crate::faces;
 
 pub(super) struct OutlineItem {
     pub(super) preamble: bool,

@@ -38,8 +38,8 @@ fn inactive_companion_uses_content_column_for_acceptance() {
 
 #[test]
 fn an_unselected_window_draws_an_inactive_modeline_and_current_line() {
+    use crate::faces;
     use crate::tui::current_line::{CurrentLine, cell_background};
-    use crate::tui::faces;
     use crate::tui::window::Placement;
     let raw = format!("* Root\n{}", "body\n".repeat(20));
     let mut app = App::new(&raw, Path::new("inactive.org"), 50, 12);
@@ -86,13 +86,13 @@ fn an_unselected_window_draws_an_inactive_modeline_and_current_line() {
 
 #[test]
 fn the_dim_background_mixes_into_blocks_and_leaves_other_backgrounds() {
+    use crate::faces;
     use crate::tui::current_line::{CurrentLine, cell_background};
-    use crate::tui::faces;
     use crate::tui::visible_width;
     use crate::tui::window::Placement;
     let raw = "* Root\nSee [[https://example.com][a link]] here.\n\
                    #+begin_src sh\necho one\n#+end_src\n\nbody\n";
-    faces::activate_auto_dim("#0c0c0c");
+    crate::tui::theme::activate_auto_dim("#0c0c0c");
     let mut app = App::new(raw, Path::new("dim.org"), 50, 12);
     app.current_line_frame();
     app.set_point_row(0);
@@ -153,8 +153,8 @@ fn the_dim_background_mixes_into_blocks_and_leaves_other_backgrounds() {
 
 #[test]
 fn by_default_an_inactive_window_keeps_its_body_background() {
+    use crate::faces;
     use crate::tui::current_line::{CurrentLine, cell_background};
-    use crate::tui::faces;
     use crate::tui::window::Placement;
     let raw = "* Root\nSee [[https://example.com][a link]] here.\n\
                    #+begin_src sh\necho one\n#+end_src\n\nbody\n";
