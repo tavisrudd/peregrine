@@ -1187,7 +1187,9 @@ Tree-only views and viewport previews answer with their selected position.
   once into per-mode rows, read through =Registry::major_rows=) and each
   minor mode (=Mode::rows=) own a slice of commands. The commands only major
   modes register have their built-in inventory in the registry
-  (=MAJOR_MODE_COMMANDS=), which gives each such name its command. A window's registrars (=CommandStack=) are its
+  (=MAJOR_MODE_COMMANDS=), which gives each such name its command. This central
+  inventory is interim debt until the mode packages own those definitions.
+  A window's registrars (=CommandStack=) are its
   active minor modes, innermost first, then its major mode's lineage, then
   the global commands; buffer-local minor modes (tree focus, survey, selection,
   companion preview) count whenever their state is on, independent of which
