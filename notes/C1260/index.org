@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1260
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1249 plan, 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -23,6 +23,9 @@
   Note: Tavis 2026-11-16: slot route S1, core permit trait; plan first
   Agent: sonnet-5.5-medium
   Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a6b6125ba3c4619e9
+- Card state TODO → STARTED [2026-11-16 Mon 11:51]
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
 :END:
 #+title: C1260 — MajorMode, packages and catalog move into pere-core
 #+date: 2026-11-15

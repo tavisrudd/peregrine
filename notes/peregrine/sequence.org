@@ -76,7 +76,6 @@ the guard bug first, then the release profile (Tavis decided C1235 on
 - [[file:../C1235/index.org][C1235]] — Release profile with 16 codegen units for deploys and baselines.
 - [[file:../C1254/index.org][C1254]] — Time a release build after a commit with no source change (build-identity measurement).
 - [[file:../C1250/index.org][C1250]] — pere-lang crate (after C1249).
-- [[file:../C1260/index.org][C1260]] — MajorMode, packages and catalog move into pere-core (after C1249; plan first).
 - [[file:../C1251/index.org][C1251]] — pere-modes, Org and directory packages leave the library (after C1249).
 - [[file:../C1253/index.org][C1253]] — Sample mode crate proves no core edit (after C1251, C1252).
 - [[file:../C1258/index.org][C1258]] — Listing visibility owned by mode packages.
@@ -117,7 +116,6 @@ state, then wrong link targets or maintenance paths, blocked survey input and
 missing commands. Fold/query visibility and document presentation follow;
 misleading test oracles and developer guard failures come last.
 
-- [[file:../C1270/index.org][C1270]] — Listener reports end of input before draining the last data.
 - [[file:../C1194/index.org][C1194]] — Row motions never leave point on decoration rows.
 - [[file:../C1196/index.org][C1196]] — Blank rows at the top after d with point on the first heading.
 - [[file:../C1212/index.org][C1212]] — Alias link in an included member opens the member as its own view.

@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1270
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1184 loaded runs, 2026-11-16
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
 :ID: org:01a1e5af-dc00-7768-9d66-8a37919ec09c
 :ADDED: [2026-11-16 Mon 11:47]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-16 Mon 11:51]
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
 :END:
 #+title: C1270 — Listener reports end of input before draining the last data
 #+date: 2026-11-16
