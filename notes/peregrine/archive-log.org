@@ -1068,6 +1068,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-15 Sun 22:56] [[file:../C1137/index.org][C1137]] — eedb760c9 (supervisor diff check)
 - [2026-11-15 Sun 23:00] [[file:../C1187/index.org][C1187]] — 235ed7423 (supervisor diff check)
 - [2026-11-16 Mon 11:11] [[file:../C1231/index.org][C1231]] — All questions answered 2026-11-16; slices carded C1264-C1267, C1235
+- [2026-11-16 Mon 11:35] [[file:../C1252/index.org][C1252]] — Foundation landed 55fb31e3a (c7a6827d4..55fb31e3a); survey navigation conversion moved to C1262
 * meta
 :PROPERTIES:
 :LANE:     peregrine

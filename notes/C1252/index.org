@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1252
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Architecture review of 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -10,10 +10,23 @@
 :ID: org:01a1e21d-39fe-74b8-9903-f735456e3a46
 :ADDED: [2026-11-15 Sun 19:08]
 :END:
+:CLOCK:
+CLOCK: [2026-11-16 Mon 10:58]--[2026-11-16 Mon 11:28] => 0:30
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-15 Sun 22:01]
   Agent: opus-5.5-medium
   Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
+- Clock-in [2026-11-16 Mon 10:58]
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a4757e9cbb1ae17de
+- Clock-out [2026-11-16 Mon 11:28]
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a4757e9cbb1ae17de
+- Card state STARTED → DONE [2026-11-16 Mon 11:35]
+  Note: Foundation landed 55fb31e3a (c7a6827d4..55fb31e3a); survey navigation conversion moved to C1262
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
 :END:
 #+title: C1252 — Native mode command bodies through the effect contract
 #+date: 2026-11-15
@@ -49,10 +62,15 @@ Origin: the architecture review of 2026-11-15 (supervisor session), findings H1,
 
 Allowed paths: the command registry, keymap, survey mode, the effect contract, docs. Gate: the effect-contract cost measured against a direct call; =MAJOR_MODE_COMMANDS= gone; *help* and M-x dumps unchanged; workspace tests, clippy, fast guard.
 
-* TODO Native mode command bodies through the effect contract
+* DONE Native mode command bodies through the effect contract
 :PROPERTIES:
 :ID: org:01a1e21d-39fe-74b8-9903-f732e86968f2
 :ADDED: [2026-11-15 Sun 19:08]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-16 Mon 11:35] \\
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
 :END:
 
 Measure, then convert survey mode; plan first.
@@ -266,3 +284,122 @@ with a recommendation. The three green commits stay on =claude/C1252=
 unlanded: native command registration has no production user until survey
 navigation converts.
 
+
+** Mark landing cost and the survey conversion blocker
+:PROPERTIES:
+:ID: org:01a1e594-0a6e-73d1-941b-1039f056ace4
+:ADDED: [2026-11-16 Mon 11:17]
+:END:
+Mark landing in Org buffers is cheaper, and the contract now meets the
+accepted threshold on both survey sizes. Survey navigation is still not
+converted: its commands live in the survey minor mode, and a registered
+command cannot sit there without C1201's minor-mode records.
+
+Attribution (callgrind on the contract arm, 5-question survey): of the 4,281
+extra instructions, about 3,700 were three calls mapping the mark's exact
+position to its row (=row_for_position=): =pop_mark_with_intent= asked
+=row_for_mark= twice for the same layout, and =retain_exact_mark= mapped the
+same position again after =set_point_row= had already placed its row and a
+row-start point it then replaced. Branch commit =55fb31e3a= finds the row
+once per fold or drawer change (=App::mark_row=) and, when the mark's exact
+position of this revision placed it, keeps that position as point directly
+(=App::place_point_on_mark=). The test
+=point_on_a_found_mark_matches_row_then_exact_retention= checks the result is
+identical to the old placement for exact marks on both card copies and for a
+line mark, at 100 and 54 columns. No per-line scan returns.
+
+Remeasured with the same ignored test (=navigation_contract_cost=,
+=bench-fast= test build, pinned to core 17; A/A ratio 1.0000, zero warm
+allocations on both arms):
+
+| Questions | Direct | Contract | Ratio | Extra   |
+|-----------+--------+----------+-------+---------|
+|         5 |  5,950 |    7,245 |  1.22 |  +1,295 |
+|       200 | 39,319 |    8,679 |  0.22 | −30,639 |
+
+Both limits hold: +1,295 is under the 2,000-instruction limit on the small
+survey, and the large survey costs less than the direct call, well inside
+the 5 % limit. Limit of the harness: the
+test binary compiles the =cfg(test)= =row_for_position= (the bounded-map
+query); production uses the legacy variant, so production counts differ,
+though the removed calls are removed on both.
+
+Blocker for converting survey navigation: =core/survey-next-unanswered= and
+=core/survey-previous-unanswered= are rows of the survey minor mode
+(=minor_modes!= in =src/tui/keymap/registry.rs=) and keys of its minor map
+(=N=, =P=). A package's native command is a runtime =Command::Registered= and
+belongs to a window only when a major mode names it; static minor rows cannot
+hold it, and no requirement expresses "survey active and readable". The
+survey's pending-save gate and its 32-command queue also run in
+=survey::run= before the body, which the generic =commands::registered= path
+does not call. Converting therefore needs minor-mode records (C1201) or a
+stopgap the supervisor ruled out, so per the card's stop rule the
+conversion and =MAJOR_MODE_COMMANDS= removal are not done here.
+
+On the branch tip =55fb31e3a= (rebased on =86df8ad07=, which adds only
+documents and notes since the guarded base): the fast-build
+instruction guard against =430692be2= passes every case (geometric ratios
+0.9993 to 0.9997, A/A within 0.15 %), and the full workspace tests pass.
+
+** Review 2026-11-16
+:PROPERTIES:
+:ID: org:01a1e5a4-50c5-74bd-8f36-27fa69e4f14c
+:ADDED: [2026-11-16 Mon 11:35]
+:END:
+Verdict: land as the foundation (four commits). No blocking defect. Four
+low or medium findings, none needing a fix before landing; items 1 and 2 are
+worth a card.
+
+1. (medium, [[file-rev:55fb31e3a:src/tui/survey/tests.rs]] =navigation_contract_cost=,
+   line 803) The measured "contract" arm does not run the contract. It calls
+   =apply_to_view= and re-implements the applier's validity check inline
+   (a copy of the =command_accepts_byte= filter in
+   =src/tui/commands/effects.rs:44-50=), and skips =run_native=, the
+   =command_source= borrow and the real body. The recorded +1,295 / 0.22 is
+   therefore the landing and buffer cost, not the full dispatch. When survey
+   navigation converts (C1262), remeasure through =run_native= (extract the
+   validate step into a function the harness calls) before trusting the
+   2,000-instruction limit.
+2. (medium, =src/tui/commands/effects.rs:23=) =prefix: 1= is hard-coded, so a
+   native body never sees the numeric prefix (=C-u 4=) although
+   =CommandInput.prefix= is part of the contract and the guest path passes
+   it. No production body uses it yet; wire the real prefix before the first
+   one does.
+3. (low, =src/tui/commands/effects.rs:49=) =SetFolds= from a native body is
+   always refused ("invalid effect") because the input lends no outline
+   nodes. Documented in extensions.org, but the shared =Effect= vocabulary
+   accepts a value one applier path can never honour; fine for now.
+4. (low, card) The fast guard is recorded as "ratios 0.9993 to 0.9997" against
+   =430692be2= with no report or command line to check; the base differs from
+   the branch base only by documents, so the claim is plausible and the
+   comparison is as named. Not rerun.
+
+Checks, all clean:
+- Duplication: no second path. Nothing is converted, so no direct dispatch
+  sits beside the applier; =Effect=, =Effects=, =FoldAssignment= exist once in
+  pere-core and =src/ext/command.rs= re-exports them. Guest collection
+  and native bodies share =apply_to_view= and =publish_messages=. The
+  =TALLY_COMMANDS= fixtures are new, not copied. Only the inline validity
+  check in item 1 is duplicated.
+- Mark landing: =pop_mark_with_intent= keeps the old order (Jump always
+  reveals; Restore reveals only when no row; drawers fallback) and finds the
+  row after each reveal. =place_point_on_mark= matches =set_point_row= plus
+  =retain_exact_mark= for exact marks (same =row_for_position=, same revision
+  filter) and falls back to the old pair otherwise; no per-line scan returns.
+  =widen_content= between the lookup and placement only clears narrowing, so
+  the cached row stays valid. The test covers both copies and a line mark at
+  100 and 54 columns; it does not cover the narrowed (widen) path, low risk.
+- Mode dispatch: no match or if on a mode or file type added; the =builtin=
+  flag on =ExtensionNamespace= is about the core authority, not a mode.
+- Performance: =run_native= reuses the session's =Effects=; the
+  =native_dispatch_allocates_nothing_once_warm= test holds. The document
+  =MovePoint= no longer builds a =FileMark= (removes a path clone). Guest
+  and native text input agree (=whole()= and =body_text()= both cover
+  =0..body_len=).
+- Docs: extensions.org, drawing-and-input.org and navigation-and-pickers.org
+  cover the new types, field and applier; =MAJOR_MODE_COMMANDS= mentions stay
+  true. No doc names =mark_row= or =place_point_on_mark=.
+- Rules: =cargo check --lib --features ext --tests= compiles; commits carry
+  no attribution; the =#[allow(dead_code)]= on =register_commands= is removed
+  and the function is now used. Native registration has no production user
+  until C1262 (test package only).

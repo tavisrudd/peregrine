@@ -100,3 +100,28 @@ a prompt effect with a string argument. Both are for native commands only.
 They are exposed to extensions later, and only behind an extension permission
 model. The card still depends on C1201 and C1252. Recorded as
 [[file-rev:85ae9d62e:docs/window-and-position-plan-2026-09-28.org::decision-effect-file-edit-prompt][decision-effect-file-edit-prompt]].
+
+** Moved from C1252
+:PROPERTIES:
+:ID: org:01a1e5a4-b64a-72c9-a2fd-b17892934fb8
+:ADDED: [2026-11-16 Mon 11:35]
+:END:
+Supervisor's call (2026-11-16): survey navigation (=N=, =P=) converts here,
+not on C1252. Those commands are rows of the survey minor mode, so they need
+C1201's registered minor-mode records, and the survey's pending-save gate and
+command queue must run before the registered body. Removing
+=MAJOR_MODE_COMMANDS= moves here too. C1252 landed the foundation: effect
+values in =pere-core=, native command bodies registered by packages and run
+through one effect applier (=src/tui/commands/effects.rs=), cheaper mark
+landing in Org buffers, and the =navigation_contract_cost= harness (5
+questions 1.22x direct, 200 questions 0.22x).
+
+Open points from the C1252 review, to settle in this card's plan:
+1. =navigation_contract_cost= in =src/tui/survey/tests.rs= calls
+   =apply_to_view= and copies the applier's validity filter inline; remeasure
+   through =run_native= when navigation converts, and drop the copied filter.
+2. The native command input hard-codes =prefix: 1=
+   (=src/tui/commands/effects.rs=); wire the numeric prefix before a body
+   uses it.
+3. A native body's =SetFolds= is always refused because the input lends no
+   outline nodes; either lend them or keep the refusal explicit in the type.
