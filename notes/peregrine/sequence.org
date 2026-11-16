@@ -142,7 +142,6 @@ lowest risk to highest.
 The uniform rows migration (Tavis approved the C1077 design, 2026-11-09)
 comes first in this group, in slice order.
 
-- [[file:../C1159/index.org][C1159]] — Physical coordinates through origins.
 - [[file:../C1160/index.org][C1160]] — Indicator glyphs as readable text or decoration.
 - [[file:../C1168/index.org][C1168]] — LaTeX environments carry source runs.
 - [[file:../C1192/index.org][C1192]] — Org round-tripping when the viewer writes back to files (after C1190; design).
@@ -199,7 +198,6 @@ comes first in this group, in slice order.
 - [[file:../C1122/index.org][C1122]] — Binary wrapper instead of a Bash script for pere (about 2.3 ms per launch, no security cost).
 - [[file:../C1136/index.org][C1136]] — Browser demo full check fails on Alt-z and a stale face.
 - [[file:../C1120/index.org][C1120]] — Flaky body mouse source tree and header clicks test.
-- [[file:../C1184/index.org][C1184]] — Listener and key-input tests that sleep before publishing.
 - [[file:../C1188/index.org][C1188]] — Flaky allocation test: warmed source horizontal and vertical event loop.
 - [[file:../C1189/index.org][C1189]] — Flaky test: tree-sitter preview parses whole only once accepted.
 - [[file:../C1185/index.org][C1185]] — Terminal checkers wait for any frame after a scroll and fall out of step.
