@@ -970,7 +970,7 @@ fn place_rows(
     let (cursor, top) = layout.rows(|mark| app.row_for_mark(&mark), app.cursor);
     app.cursor = cursor;
     app.retain_exact_mark(&layout.point);
-    app.top = if geometry.is_some_and(|geometry| geometry.point_first) {
+    app.top = if geometry.is_some_and(|geometry| geometry.point_first && !geometry.wheel) {
         // The metadata toggle's own landing rule (`drawer_toggle_top`).
         app.clamp_top(cursor)
     } else if geometry.is_some_and(|geometry| geometry.preview) {
@@ -995,7 +995,9 @@ fn place_rows(
                 .min(app.view.row_count().saturating_sub(app.viewport_height()));
         }
         Some(GeometryViewport {
-            point_first: true, ..
+            point_first: true,
+            wheel: false,
+            ..
         }) => {}
         Some(_) => app.keep_point_visible(),
         None => {}

@@ -1327,3 +1327,45 @@ fn metadata_toggle_with_a_short_drawer_keeps_the_beginning_in_view() {
         assert!(app.view.plain_row(app.cursor).contains("Context"));
     }
 }
+
+#[test]
+fn metadata_toggle_fit_test_matches_the_landed_body_height() {
+    // Sweep point's new row across the viewport edge: the beginning stays
+    // exactly while point's row is a drawn body row of the top-0 window.
+    for drawer in 0..30 {
+        let app = toggle_with_point_on_context(&card_source(drawer, 60), 100, 24);
+        if app.cursor < app.viewport_height() {
+            assert_eq!(app.top, 0, "drawer {drawer}");
+        } else {
+            assert_eq!(app.top, app.cursor, "drawer {drawer}");
+        }
+    }
+}
+
+#[test]
+fn a_wheel_scroll_before_the_staged_landing_wins_over_point_first() {
+    let path = std::path::Path::new("notes/C9002/index.org");
+    let mut app = App::new(&card_source(80, 8000), path, 100, 24);
+    app.set_point_row(2);
+    let mut nav = Navigation::new(app, None, false, path.to_owned());
+    let document = nav.app.buffer.prepared_document().clone();
+    let size = ScreenSize {
+        width: 100,
+        height: 24,
+    };
+    crate::tui::visibility_dispatch::run_visibility_command(
+        &mut nav,
+        &document,
+        None,
+        Command::ToggleDrawers,
+        size,
+        None,
+    );
+    let preview = nav.app.viewport_preview.as_mut().expect("a staged preview");
+    assert!(preview.point_first);
+    preview.top = 200;
+    preview.wheel_scrolled = true;
+    let stage = nav.stage_rx.take().expect("the toggle is staged");
+    nav.app.adopt_stage(stage.recv().unwrap());
+    assert_ne!(nav.app.top, nav.app.cursor, "the wheel scroll is kept");
+}
