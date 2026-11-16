@@ -39,3 +39,14 @@ Allowed paths: the test and the source-view test seams it uses; production only 
 :END:
 
 Reproduce, name the awaited event, and make the test wait on it.
+
+** Occurrence 2026-11-16
+:PROPERTIES:
+:ID: org:01a1e5b7-b0cf-733b-8b99-8a5bf4a717bf
+:ADDED: [2026-11-16 Mon 11:56]
+:END:
+Full workspace run on main at =60810bae4= (after C1252, C1184 and C1269
+landed), host busy with other agents' builds: the test failed at
+=src/tui/source_view/tests.rs:2809= with
+=assertion failed: !view.waiting_with_provisional(true)=; 4309 other tests
+passed.
