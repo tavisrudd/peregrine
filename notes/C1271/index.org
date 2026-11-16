@@ -1,0 +1,63 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1271
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1159, 2026-11-16
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+:ID: org:01a1e5b4-cf48-7546-9b90-5cc968ac52b8
+:ADDED: [2026-11-16 Mon 11:53]
+:DEPENDS_ON: C1159
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1159 [2026-11-16 Mon 11:53]
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+:END:
+#+title: C1271 — Control characters in ordinary files hand over their own column
+#+date: 2026-11-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e5b4-cf48-7546-9b90-5cc89d173efd
+:ADDED: [2026-11-16 Mon 11:53]
+:END:
+
+Global: editor handoff and stored links from Org, Markdown and source views
+of an ordinary file (not query output). A control character in the file is
+replaced on display (sanitized). =Origins::identity= in
+=src/document/origins.rs= anchors a rewritten line's whole changed prefix at
+the line start, so a handoff from a replaced control character names column
+1 instead of the character's own column. Query output already anchors each
+replaced control at its own byte, so there the real column is handed over.
+Why it matters: the editor opens at the start of the line rather than at the
+character the user pointed at; small, but it is the one remaining case where
+the handoff column is not the file column.
+Target: identity origins anchor a sanitized control character at its own
+byte, as query output does, through the one origin owner.
+Reuse: =PreparedPosition::origin= and the =line_origin= helper from C1159,
+and the query-output anchoring in the same module.
+Origin: C1159's handoff fixtures, 2026-11-16.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e5b4-cf48-7546-9b90-5cc71b5b0959
+:ADDED: [2026-11-16 Mon 11:53]
+:END:
+
+Allowed paths: =src/document/origins.rs= and its tests,
+=docs/context/render.org=. Gate: a regression on an ordinary file with a
+control character fails on main and passes; focused tests, clippy, fmt; the
+fast-build instruction guard shows no regression on render.
+
+* TODO Control characters in ordinary files hand over their own column
+:PROPERTIES:
+:ID: org:01a1e5b4-cf48-7546-9b90-5cc6b7d3d034
+:ADDED: [2026-11-16 Mon 11:53]
+:END:
+
+After C1159 lands: reproduce, then anchor sanitized controls at their own
+byte in identity origins.

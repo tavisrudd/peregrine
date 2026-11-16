@@ -157,6 +157,7 @@ The uniform rows migration (Tavis approved the C1077 design, 2026-11-09)
 comes first in this group, in slice order.
 
 - [[file:../C1263/index.org][C1263]] — File line marks keep buffer lines after an include (after C1159).
+- [[file:../C1271/index.org][C1271]] — Control characters in ordinary files hand over their own column (after C1159).
 - [[file:../C1160/index.org][C1160]] — Indicator glyphs as readable text or decoration.
 - [[file:../C1168/index.org][C1168]] — LaTeX environments carry source runs.
 - [[file:../C1192/index.org][C1192]] — Org round-tripping when the viewer writes back to files (after C1190; design).
