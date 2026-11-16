@@ -704,8 +704,9 @@ commit card notes only when no worker's fast-forward is pending.
   and C1280 Singular mode "took way too long"; about three hours and over an
   hour). A new mode row, a new command or key binding, a doc or test fix: the
   supervisor writes the design into the brief (no plan round trip); Sonnet;
-  focused tests plus one terminal check at one width; no fast guard unless the
-  change touches a per-key or per-frame path; no review worker, the
+  focused tests plus one terminal check at one width; no benchmark at all when
+  existing paths are unchanged (Tavis: hygiene and the performance.org rules
+  read are enough; `AGENTS.md` says so); no review worker, the
   supervisor's diff check lands it; the full workspace tests once through
   `scripts/test-ledger`. Schedule them ahead of heavy measurement: do not start
   release-tier comparisons or long benchmarks while a fast-lane card waits on

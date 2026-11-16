@@ -169,8 +169,9 @@ cache ownership, and how to measure. Repo mechanics it does not cover:
   its end. Run external tools through `WorkerPermit::run` or `run_command`,
   which enforce deadlines in-process; never through GNU `timeout`.
 - Review every larger change for performance regressions before it lands:
-  anything touching rendering, drawing, the presenter, input, caches, reflow
-  or background jobs gets the default fast-build instruction guard through
+  a change that modifies an existing path in rendering, drawing, the
+  presenter, input, caches, reflow or background jobs gets the default
+  fast-build instruction guard through
   `scripts/bench_fast.py`, per `docs/context/measurement.org`. Performance
   cards and checkpoints use full retained release comparisons through
   `scripts/retain-bin.sh --tests` and `scripts/bench_ab.py`, including output
@@ -179,6 +180,10 @@ cache ownership, and how to measure. Repo mechanics it does not cover:
   in the commit's finding note.
   New per-row or per-frame loops get an allocation regression (`count_allocations`).
   The recipe is in `docs/context/measurement.org`.
+  An additive change that leaves existing paths unchanged (a new mode, a new
+  command reached only when invoked) runs no benchmark: fmt, clippy, the
+  tests, and a read of the change against `performance.org` (Tavis,
+  2026-11-16).
 
 ## Workflow rules
 
