@@ -1,0 +1,50 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1272
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1270 loaded runs, 2026-11-16
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a7ba1d0d024cae1c6
+:ID: org:01a1e5f2-9e02-758d-a8ae-9e47ad9fa78c
+:ADDED: [2026-11-16 Mon 13:00]
+:END:
+#+title: C1272 — Monitored raw-byte wait returns no chunk after a store wake
+#+date: 2026-11-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e5f2-9e02-758d-a8ae-9e460b87e462
+:ADDED: [2026-11-16 Mon 13:00]
+:END:
+
+Global: the input listener (=Listener::chunk= in =src/tui/input_listener.rs=)
+and its test =raw_bytes_resume_monitored_and_kernel_waits_without_a_timer=.
+In one of 3,000 loaded runs of the =tui::key_input= tests the UI's monitored
+wait ended on a store wake and =chunk= returned no chunk although the test's
+byte was published (panic at =tests.rs:795=: "expected the published raw
+byte (monitored true), got no chunk; worker bits 0x4", wait record
+=monitored: 9, store: 1, timeout: 1, spurious: 7=). If the cause is in
+production, a real key press could be delayed to the next wake; if in the
+test, its publication ordering needs fixing like C1184's. Target: find which,
+and fix it with a regression. Reuse =publish_in_ui_wait= and
+=UiNotifier::waits_entered=. Origin: C1270's loaded runs, 2026-11-16.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e5f2-9e02-758d-a8ae-9e45a9dbeca9
+:ADDED: [2026-11-16 Mon 13:00]
+:END:
+
+Allowed paths: =src/tui/input_listener.rs=, its tests, =crates/pere-runtime/src/wake.rs=. Gate: cause identified, regression, 3,000 loaded runs of the =tui::key_input= tests without a failure.
+
+* TODO Monitored raw-byte wait returns no chunk after a store wake
+:PROPERTIES:
+:ID: org:01a1e5f2-9e01-775d-8d59-6014fec9f1b2
+:ADDED: [2026-11-16 Mon 13:00]
+:END:
+
+Reproduce under load, decide whether the cause is in production or in the
+test's publication order, then fix with a regression that fails on main.

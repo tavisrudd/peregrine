@@ -116,6 +116,8 @@ state, then wrong link targets or maintenance paths, blocked survey input and
 missing commands. Fold/query visibility and document presentation follow;
 misleading test oracles and developer guard failures come last.
 
+- [[file:../C1272/index.org][C1272]] — Monitored raw-byte wait returns no chunk after a store wake.
+
 
 
 These reproduction additions prioritize resource validation and wrong window
