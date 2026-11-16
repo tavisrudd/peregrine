@@ -185,9 +185,7 @@ fn pointer_host() -> Navigation {
 
 #[test]
 fn changed_request_captures_its_own_preview_lifecycle_and_cause() {
-    let _observation = crate::wake::NotificationContext::capture()
-        .observe_workers_for_test()
-        .install();
+    let _observation = crate::wake::NotificationContext::observe_workers_scope_for_test();
     use crate::event_trace::{self as trace, Context, Origin, Record};
     if !crate::test_fixtures::run_isolated(
         "tui::preview::tests::changed_request_captures_its_own_preview_lifecycle_and_cause",

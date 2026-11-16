@@ -784,12 +784,15 @@ thread_local! {
         }) };
 }
 impl NotificationContext {
-    pub fn observe_workers_for_test(mut self) -> Self {
+    fn observe_workers_for_test(mut self) -> Self {
         self.observe_workers = true;
         self
     }
     pub(crate) fn workers_observed(&self) -> bool {
         self.observe_workers
+    }
+    pub fn observe_workers_scope_for_test() -> NotificationScope {
+        Self::capture().observe_workers_for_test().install()
     }
     pub fn suppress_fallback_for_test(mut self) -> Self {
         self.suppress_fallback = true;
@@ -801,6 +804,9 @@ impl NotificationContext {
     }
     pub(crate) fn startup_audit_context(&self) -> Option<Box<Self>> {
         self.audit_startup.then(|| Box::new(self.clone()))
+    }
+    pub(crate) fn current_startup_audit_context() -> Option<Box<Self>> {
+        NOTIFICATION.with(|slot| slot.borrow().startup_audit_context())
     }
     pub(crate) fn startup_audited() -> bool {
         NOTIFICATION.with(|slot| slot.borrow().audit_startup)

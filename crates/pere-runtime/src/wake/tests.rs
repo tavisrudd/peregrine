@@ -248,6 +248,25 @@ fn warm_monitor_rechecks_and_returns_allocate_nothing() {
     assert_eq!(allocations, 0);
 }
 
+#[test]
+fn startup_audit_capture_is_scoped_and_unarmed_capture_allocates_nothing() {
+    let (_, allocations) = pere_test_support::count_allocations(|| {
+        for _ in 0..32 {
+            assert!(NotificationContext::current_startup_audit_context().is_none());
+        }
+    });
+    assert_eq!(allocations, 0);
+    {
+        let _scope = NotificationContext::capture()
+            .audit_startup_for_test()
+            .install();
+        let captured = NotificationContext::current_startup_audit_context().unwrap();
+        let _nested = captured.install();
+        assert!(NotificationContext::startup_audited());
+    }
+    assert!(NotificationContext::current_startup_audit_context().is_none());
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn worker_inherits_the_armed_startup_audit() {

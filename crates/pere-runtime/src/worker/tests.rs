@@ -980,9 +980,7 @@ fn queue_uncancelled<R: Send + 'static, T>(worker: &mut LatestWorker<R, T>, requ
 
 #[test]
 fn latest_worker_takes_the_newest_waiting_request() {
-    let _observation = crate::wake::NotificationContext::capture()
-        .observe_workers_for_test()
-        .install();
+    let _observation = crate::wake::NotificationContext::observe_workers_scope_for_test();
     let (callbacks, callback_ids) = mpsc::channel();
     let (first_started, first_started_rx) = mpsc::channel();
     let (last_started, last_started_rx) = mpsc::channel();
@@ -1029,9 +1027,7 @@ fn latest_worker_takes_the_newest_waiting_request() {
 
 #[test]
 fn latest_worker_runs_requests_separated_by_completion_acknowledgements() {
-    let _observation = crate::wake::NotificationContext::capture()
-        .observe_workers_for_test()
-        .install();
+    let _observation = crate::wake::NotificationContext::observe_workers_scope_for_test();
     let (callbacks, callback_ids) = mpsc::channel();
     let mut worker = LatestWorker::spawn("Latest interleaved test", move |_, value: u32| {
         let _ = callbacks.send(value);
@@ -1048,9 +1044,7 @@ fn latest_worker_runs_requests_separated_by_completion_acknowledgements() {
 
 #[test]
 fn a_request_superseded_while_running_is_shown_as_stale() {
-    let _observation = crate::wake::NotificationContext::capture()
-        .observe_workers_for_test()
-        .install();
+    let _observation = crate::wake::NotificationContext::observe_workers_scope_for_test();
     let mut worker = LatestWorker::spawn("Stale test", |_, value: u32| {
         thread::sleep(Duration::from_millis(30));
         Ok(value)
@@ -1067,9 +1061,7 @@ fn a_request_superseded_while_running_is_shown_as_stale() {
 
 #[test]
 fn a_held_key_gets_results_while_it_is_held() {
-    let _observation = crate::wake::NotificationContext::capture()
-        .observe_workers_for_test()
-        .install();
+    let _observation = crate::wake::NotificationContext::observe_workers_scope_for_test();
     // A new request arrives before every load finishes. The test decides
     // when each load finishes, so no scheduler timing is involved:
     // results must arrive while requests keep coming, not only after.
@@ -1101,9 +1093,7 @@ fn a_held_key_gets_results_while_it_is_held() {
 
 #[test]
 fn results_that_pile_up_between_polls_deliver_only_the_newest() {
-    let _observation = crate::wake::NotificationContext::capture()
-        .observe_workers_for_test()
-        .install();
+    let _observation = crate::wake::NotificationContext::observe_workers_scope_for_test();
     // Loads finish faster than the caller polls (a held key over small
     // files): each poll must take every result ready and deliver the
     // newest, not the oldest one per poll, which trailed the selection
@@ -1138,9 +1128,7 @@ fn results_that_pile_up_between_polls_deliver_only_the_newest() {
 
 #[test]
 fn a_cancelled_result_is_never_delivered() {
-    let _observation = crate::wake::NotificationContext::capture()
-        .observe_workers_for_test()
-        .install();
+    let _observation = crate::wake::NotificationContext::observe_workers_scope_for_test();
     let mut worker = LatestWorker::spawn("Cancel test", |_, value: u32| {
         thread::sleep(Duration::from_millis(30));
         Ok(value)
@@ -1155,9 +1143,7 @@ fn a_cancelled_result_is_never_delivered() {
 
 #[test]
 fn a_superseded_load_is_cancelled_at_its_next_check() {
-    let _observation = crate::wake::NotificationContext::capture()
-        .observe_workers_for_test()
-        .install();
+    let _observation = crate::wake::NotificationContext::observe_workers_scope_for_test();
     let mut worker = LatestWorker::spawn("Slow test", |permit, value: u32| {
         let deadline = Instant::now() + Duration::from_secs(5);
         while value == 1 && Instant::now() < deadline {

@@ -190,8 +190,7 @@ pub fn prewarm() {
     if STARTED.swap(true, Ordering::Relaxed) {
         return;
     }
-    let context = crate::wake::NotificationContext::startup_audited()
-        .then(|| Box::new(crate::wake::NotificationContext::capture()));
+    let context = crate::wake::NotificationContext::current_startup_audit_context();
     let job_context = context.clone();
     let _ = submit(
         Lane::Normal,
@@ -217,8 +216,7 @@ pub fn fill(pool: &'static LanePool) {
             }
             state.resident += 1;
         }
-        let context = crate::wake::NotificationContext::startup_audited()
-            .then(|| Box::new(crate::wake::NotificationContext::capture()));
+        let context = crate::wake::NotificationContext::current_startup_audit_context();
         if start_thread(pool, true, None, context).is_err() {
             return;
         }

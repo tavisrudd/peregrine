@@ -211,9 +211,7 @@ fn collection_admits_reuse_without_starting_a_job_on_the_collecting_heap() {
 
 #[test]
 fn startup_context_does_not_leak_into_resident_tasks() {
-    let _context = crate::wake::NotificationContext::capture()
-        .observe_workers_for_test()
-        .install();
+    let _context = crate::wake::NotificationContext::observe_workers_scope_for_test();
     let pool = private_pool();
     let (send, receive) = mpsc::channel();
     submit_to_with_context(
