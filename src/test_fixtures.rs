@@ -55,11 +55,26 @@ pub(crate) static APPLICATION_PACKAGES: &[&pere_core::mode::ModePackage] = &{
     packages
 };
 
-/// The catalog tests use wherever the application passes its own: built from
-/// [`APPLICATION_PACKAGES`], with no extension modes. A static, so its roles
-/// are checked when the tests are built.
-pub(crate) static CATALOG: pere_core::mode::Catalog =
+/// [`CATALOG`]'s value, a constant so its roles are checked when the tests
+/// are built.
+const FIXTURE_CATALOG: pere_core::mode::Catalog =
     pere_core::mode::Catalog::new(APPLICATION_PACKAGES);
+
+/// The catalog tests use wherever the application passes its own: built from
+/// [`APPLICATION_PACKAGES`], with no extension modes. Building it composes
+/// its package faces into every thread's default theme once, as the binary
+/// does at start-up, so no test sees a different default by test order.
+pub(crate) static CATALOG: std::sync::LazyLock<pere_core::mode::Catalog> =
+    std::sync::LazyLock::new(|| {
+        crate::faces::install(catalog_faces_theme(&FIXTURE_CATALOG));
+        FIXTURE_CATALOG
+    });
+
+/// The default theme composed with `catalog`'s package faces.
+fn catalog_faces_theme(catalog: &pere_core::mode::Catalog) -> &'static crate::faces::ResolvedTheme {
+    let layout = crate::faces::FaceLayout::of(catalog.package_faces());
+    crate::faces::resolve(&layout, &[])
+}
 
 /// [`CATALOG`] as the shared snapshot sessions and requests hold.
 pub(crate) fn catalog() -> std::sync::Arc<pere_core::mode::Catalog> {
@@ -67,15 +82,10 @@ pub(crate) fn catalog() -> std::sync::Arc<pere_core::mode::Catalog> {
 }
 
 /// Makes the default theme composed with [`CATALOG`]'s package faces active
-/// on this test thread, as the binary composes its catalog's at start-up,
-/// so package faces resolve to their own styles; returns its generation.
-/// The first call also makes it every thread's theme, for the workers that
-/// style rows off the test's thread; a test's own swaps stay per thread.
+/// on this test thread, which a test that swapped its own theme returns to;
+/// returns its generation.
 pub(crate) fn activate_catalog_faces() -> u64 {
-    static WORKERS: std::sync::Once = std::sync::Once::new();
-    let layout = crate::faces::FaceLayout::of(CATALOG.package_faces());
-    let table = crate::faces::resolve(&layout, &[]);
-    WORKERS.call_once(|| crate::faces::install(table));
+    let table = catalog_faces_theme(&CATALOG);
     crate::faces::install_on_this_thread(table);
     table.generation()
 }

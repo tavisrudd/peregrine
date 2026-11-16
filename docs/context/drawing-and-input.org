@@ -2008,8 +2008,11 @@ Tree-only views and viewport previews answer with their selected position.
   A =FaceRef= resolves to its package's base plus its index by pointer
   comparison over the layout's packages: no name lookup or allocation
   (=icon_faces_resolve_without_allocating=). Before start-up composes it,
-  the layout holds the core faces alone, in unit tests too: a test that needs
-  package faces placed calls =test_fixtures::activate_catalog_faces= first.
+  the layout holds the core faces alone. In unit tests, building the fixture
+  catalog (=test_fixtures::CATALOG=) installs its composed default theme once
+  for every thread, as start-up does; a test that touches package faces
+  without the catalog, or swapped its own theme, calls
+  =test_fixtures::activate_catalog_faces= on its thread.
   The core crate's =test-support= feature (on in the application's tests)
   adds per-thread theme swaps (=install_on_this_thread=, =activate=) and the
   face table's test inspectors. =Catalog::listing_icon= returns each mode icon's
