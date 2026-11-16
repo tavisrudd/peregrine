@@ -1126,7 +1126,7 @@ Completing a command, changing focus or entering a minibuffer closes the menu.
 | `Left`, `C-b`             | Move point backward one viewport cell                                 |
 | `C-<right>`, `C-<left>`    | Move forward or backward one displayed word                           |
 | `C-a`, `C-e`              | Move to the beginning or end of the displayed row                      |
-| `C-<down>`, `C-<up>`, `M-}`, `M-{` | Move to the paragraph's end or start separator line (blank lines; headings too in Org and Markdown) |
+| `C-<down>`, `C-<up>`      | Move to the paragraph's end or start line (`M-}`, `M-{` too)          |
 | Space                     | Scroll a page; point keeps its row on screen                           |
 | `PageDown`                | Move point down half a page                                           |
 | `PageUp`                  | Move point up half a page                                              |
@@ -1134,6 +1134,11 @@ Completing a command, changing focus or entering a minibuffer closes the menu.
 | `u`                       | The current heading, then its parent (Org and Markdown)                |
 | `g s`, `g e`              | Jump to the start and end, leaving a mark                               |
 | `M-x recenter-top-bottom` | Cycle the current line through the center, top and bottom, and repaint |
+
+Paragraph motion follows Emacs: blank lines separate paragraphs, and in Org and
+Markdown a heading line does too, so moving backward from the first line under a
+heading lands on the separator before the heading's own line. Holding the key
+repeats the motion; there are no numeric prefix arguments.
 
 `M-x beginning-of-buffer` and `M-x end-of-buffer` run the same boundary commands
 as `g s` and `g e`. In entry windows they select the first or last entry.

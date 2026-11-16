@@ -3255,3 +3255,56 @@ fn paragraph_keys_reach_the_paragraph_commands() {
         );
     }
 }
+
+/// Kitty-protocol terminals report Alt with a shifted punctuation key as
+/// Shift plus either the base key or the shifted character.
+#[test]
+fn shifted_punctuation_chords_ignore_the_reported_shift() {
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
+    map.set_modes(&ORG_MODE, &[], &[]);
+    let alt_shift = KeyModifiers::ALT | KeyModifiers::SHIFT;
+    for (code, modifiers, command) in [
+        (KeyCode::Char('{'), alt_shift, Command::BackwardParagraph),
+        (KeyCode::Char('['), alt_shift, Command::BackwardParagraph),
+        (KeyCode::Char('}'), alt_shift, Command::ForwardParagraph),
+        (KeyCode::Char(']'), alt_shift, Command::ForwardParagraph),
+    ] {
+        assert_eq!(
+            map.feed(KeyEvent::new(code, modifiers)),
+            Resolution::Command(command),
+            "{code:?} {modifiers:?}"
+        );
+    }
+    // Every spelling of M-< is the one chord, and so is a bare `?`.
+    let chord = |code, modifiers| KeyChord::from(KeyEvent::new(code, modifiers));
+    let meta_less = chord(KeyCode::Char('<'), KeyModifiers::ALT);
+    assert_eq!(meta_less, chord(KeyCode::Char('<'), alt_shift));
+    assert_eq!(meta_less, chord(KeyCode::Char(','), alt_shift));
+    assert_eq!(meta_less, kbd("M-<").unwrap()[0]);
+    assert_eq!(
+        chord(KeyCode::Char('?'), KeyModifiers::SHIFT),
+        chord(KeyCode::Char('/'), KeyModifiers::SHIFT)
+    );
+    // Letters keep their Shift under Alt.
+    assert_ne!(
+        chord(KeyCode::Char('a'), alt_shift),
+        chord(KeyCode::Char('a'), KeyModifiers::ALT)
+    );
+}
+
+/// The find-file picker's own `C-<up>` and `C-<down>` win over the global
+/// paragraph bindings.
+#[test]
+fn find_file_keeps_its_root_keys_over_the_paragraph_keys() {
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
+    map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::FindFile], &[]);
+    for (code, command) in [
+        (KeyCode::Up, Command::FindFilePreviousRoot),
+        (KeyCode::Down, Command::FindFileNextRoot),
+    ] {
+        assert_eq!(
+            map.feed(KeyEvent::new(code, KeyModifiers::CONTROL)),
+            Resolution::Command(command)
+        );
+    }
+}

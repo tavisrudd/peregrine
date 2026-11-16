@@ -25,7 +25,13 @@ pub(super) fn typed_char(key: KeyEvent) -> Option<char> {
     if !key.modifiers.contains(KeyModifiers::SHIFT) {
         return Some(ch);
     }
-    Some(match ch {
+    Some(shifted_char(ch))
+}
+
+/// The character Shift types on a US keyboard from `ch`'s key; a character
+/// with no such mapping (one that already is the shifted form) stays.
+fn shifted_char(ch: char) -> char {
+    match ch {
         'a'..='z' => ch.to_ascii_uppercase(),
         '1' => '!',
         '2' => '@',
@@ -49,7 +55,7 @@ pub(super) fn typed_char(key: KeyEvent) -> Option<char> {
         '/' => '?',
         '`' => '~',
         _ => ch,
-    })
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -137,6 +143,19 @@ impl From<KeyEvent> for KeyChord {
             return Self {
                 key: ChordKey::Key(KeyCode::Char(ch)),
                 modifiers: KeyModifiers::NONE,
+            };
+        }
+        // Alt or Control with a shifted punctuation key: kitty-protocol
+        // terminals report the key's character plus Shift, as the base key
+        // or as the shifted character itself. A printable character is the
+        // key itself, so `M-{` binds `M-{` from every terminal.
+        if let KeyCode::Char(ch) = key.code
+            && key.modifiers.contains(KeyModifiers::SHIFT)
+            && !ch.is_alphabetic()
+        {
+            return Self {
+                key: ChordKey::Key(KeyCode::Char(shifted_char(ch))),
+                modifiers: chord_modifiers(key.modifiers - KeyModifiers::SHIFT),
             };
         }
         Self {

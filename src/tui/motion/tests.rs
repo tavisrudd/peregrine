@@ -440,7 +440,7 @@ fn modes_answer_which_lines_separate_paragraphs() {
 
 #[test]
 fn markdown_paragraph_motion_stops_at_headings_of_its_projection() {
-    use super::{CursorWindow, move_paragraph_in};
+    use super::move_paragraph_in;
     use crate::document::OutlineDocument;
     use crate::tui::App;
     use std::path::Path;
@@ -448,14 +448,87 @@ fn markdown_paragraph_motion_stops_at_headings_of_its_projection() {
     let source = "# One\ntext one\nmore\n\n## Two\ntext two\n";
     let document = OutlineDocument::from_source(&crate::mode::MARKDOWN_MODE, source, path);
     let mut app = App::from_document(&document, path, 100, 30);
-    // Rows of the projection start at the first heading.
-    let lines = app.buffer_text().unwrap().to_owned();
-    assert!(
-        lines.lines().any(|line| line.starts_with("* One")),
-        "{lines:?}"
-    );
     let line = |app: &App| app.editor_origin().unwrap().line_column().0;
-    let first = line(&app);
-    move_paragraph_in(&mut app, true);
-    assert!(line(&app) > first);
+    assert_eq!(line(&app), 1);
+    // The heading starts the paragraph and the blank line ends it; the next
+    // heading line is a separator too, so the last paragraph ends the text.
+    // Backward from there skips the heading and blank line and lands on the
+    // first heading, and forward again stops on the blank line.
+    for (forward, expected) in [(true, 4), (true, 6), (false, 1), (true, 4)] {
+        move_paragraph_in(&mut app, forward);
+        assert_eq!(line(&app), expected, "forward {forward}");
+    }
+}
+
+/// A view that takes point only on some bytes, as one that shows no stop on
+/// a separator line.
+struct Refusing<'a> {
+    text: &'a str,
+    point: usize,
+    refused: &'a [usize],
+    window: Window,
+}
+
+impl super::CursorWindow for Refusing<'_> {
+    fn character_hit(&self) -> Option<crate::tui::cell_map::Hit> {
+        Some(crate::tui::cell_map::Hit {
+            byte: self.point,
+            affinity: crate::document::Affinity::Before,
+        })
+    }
+    fn character_point(&self) -> Option<(&str, usize)> {
+        Some((self.text, self.point))
+    }
+    fn buffer_text(&self) -> Option<&str> {
+        Some(self.text)
+    }
+    fn put_character_point(&mut self, byte: usize) {
+        if !self.refused.contains(&byte) {
+            self.point = byte;
+        }
+    }
+}
+
+impl PointMotion for Refusing<'_> {
+    fn motion_options(&self) -> MotionOptions {
+        self.window.motion_options()
+    }
+    fn window_rows(&self) -> WindowRows {
+        self.window.window_rows()
+    }
+    fn set_window_rows(&mut self, rows: WindowRows, moved: Moved) {
+        self.window.set_window_rows(rows, moved);
+    }
+    fn recenter_cycle(&mut self) -> &mut RecenterCycle {
+        self.window.recenter_cycle()
+    }
+}
+
+#[test]
+fn a_separator_without_a_position_lands_on_the_paragraphs_first_line() {
+    let text = "one\ntwo\n\nthree\nfour\n\nfive\n";
+    // Blank lines start at bytes 8 and 20. Forward from "one": the blank at
+    // 8 has no position, so point lands on the paragraph's first line, "one"
+    // at byte 0, which is not ahead of point; point stays only when nothing
+    // ahead is available. From "three" the fallback is "three" itself.
+    let at = |point, forward, refused: &[usize]| {
+        let mut view = Refusing {
+            text,
+            point,
+            refused,
+            window: Window(rows(0, 0, 100, 10), RecenterCycle::default()),
+        };
+        super::move_paragraph_in(&mut view, forward);
+        view.point
+    };
+    // With the separator available, point lands on it.
+    assert_eq!(at(9, true, &[]), 20);
+    // Without it, point lands on the first line of the paragraph walked; from
+    // "four" that is behind point, so the motion stops where it is.
+    assert_eq!(at(9, true, &[20]), 9);
+    assert_eq!(at(0, true, &[8]), 0);
+    // Backward: the separator before "three" is refused; the paragraph's
+    // first line, "three", is behind point and is taken.
+    assert_eq!(at(15, false, &[8]), 9);
+    assert_eq!(at(15, false, &[]), 8);
 }
