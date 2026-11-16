@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1196
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1158 result and review, 2026-11-10
 :CREATED_BY: opus-5.5-medium
@@ -13,6 +13,8 @@
 :CLOCK:
 CLOCK: [2026-11-12 Thu 14:10]--[2026-11-12 Thu 14:10] => 0:00
 CLOCK: [2026-11-12 Thu 14:11]--[2026-11-12 Thu 14:13] => 0:02
+CLOCK: [2026-11-16 Mon 12:11]--[2026-11-16 Mon 12:41] => 0:30
+CLOCK: [2026-11-16 Mon 12:46]--[2026-11-16 Mon 12:53] => 0:07
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-12 Thu 14:09]
@@ -39,6 +41,22 @@ CLOCK: [2026-11-12 Thu 14:11]--[2026-11-12 Thu 14:13] => 0:02
   Agent: sonnet-5.5-medium
   Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a6b6125ba3c4619e9
 - Card state TODO → STARTED [2026-11-16 Mon 12:11]
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+- Clock-in [2026-11-16 Mon 12:11]
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:aeae5ac0af425e719
+- Clock-out [2026-11-16 Mon 12:41]
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:aeae5ac0af425e719
+- Clock-in [2026-11-16 Mon 12:46]
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:aeae5ac0af425e719
+- Clock-out [2026-11-16 Mon 12:53]
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:aeae5ac0af425e719
+- Card state STARTED → DONE [2026-11-16 Mon 12:53]
+  Note: 93d82f1e8 8ac570bc9
   Agent: opus-5.5-medium
   Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
 :END:
@@ -87,10 +105,15 @@ The user decision on what =d= keeps in view is made (option 1, see the
 decision heading); implement it. Stop and record if the shared restoration
 path needs changes outside these paths.
 
-* TODO Explain and fix the blank top rows after d
+* DONE Explain and fix the blank top rows after d
 :PROPERTIES:
 :ID: org:01a1c756-dd14-73b6-96d7-eae870f00c0d
 :ADDED: [2026-11-10 Tue 14:22]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-16 Mon 12:53] \\
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
 :END:
 
 Reproduce, explain which rule produces the blank rows, and propose the fix.
@@ -171,3 +194,66 @@ beginning in view when it and point both still fit; otherwise put point at
 the top of the body. Farther down the document, keep the point-offset policy.
 Recorded as
 [[file-rev:85ae9d62e:docs/window-and-position-plan-2026-09-28.org::decision-d-toggle-view][decision-d-toggle-view]].
+
+** Result 2026-11-16
+:PROPERTIES:
+:ID: org:01a1e5e0-b4c4-7382-85f7-9449ed21b551
+:ADDED: [2026-11-16 Mon 12:41]
+:END:
+Commit 93d82f1e8 on claude/C1196. One rule, =App::drawer_toggle_top=
+in projection.rs, serves the immediate toggle (small buffers,
+=toggle_drawers= in tui.rs) and the staged preview; the staged landing
+keeps the rule through =ViewportPreview::point_first= in reload.rs.
+Scope extension: tui.rs, reload.rs and viewport_preview.rs, same owner
+chain. Tests in projection/tests.rs cover long and short drawers at
+widths 100 and 54, small and staged sizes. Terminal checks on C1010 and
+a padded copy at both widths show Context first, no blank rows.
+
+** Review 2026-11-16
+:PROPERTIES:
+:ID: org:01a1e5e5-40e3-75a7-ac08-062b002e0d8b
+:ADDED: [2026-11-16 Mon 12:46]
+:END:
+Verdict for 93d82f1e8: land. No blocking defects; two low findings.
+
+Checked clean:
+- One rule: =App::drawer_toggle_top= is the only placement after =d=. Both
+  callers (=toggle_drawers=, staged =prepare_viewport_preview=) use it. The
+  only production =ViewportPreview= construction is projection.rs, and
+  =point_first= is true only when the show-drawers flag differs, so fold and
+  other previews never set it. =GeometryViewport::capture= reads it from the
+  preview that the landing consumes. It is a narrow input to landing
+  placement, not a second header rule: the landing sets the top to point's
+  row and the existing header policy runs unchanged.
+- The four test-file additions are constructor updates only.
+- Both new tests fail with the policy reverted (=drawer_toggle_top= always
+  returns the offset top). The long-drawer test also fails with only the
+  reload.rs landing branch disabled, so both halves are covered.
+- Second =d= from the point-first window: the top is no longer 0, so the
+  offset policy applies and the window stays at =Context=. This matches the
+  decision (the beginning was not in view, so it is not restored).
+- No loading state or blank flash: the preview places point first and the
+  landing keeps that row. The docs paragraph in drawing-and-input.org
+  matches the code.
+
+Findings:
+1. low, reload.rs:973: the =point_first= branch precedes the wheel branch,
+   so a wheel scroll between the staged =d= and the landing is discarded
+   (=wheel_scrolled= is ignored). Smallest fix: test =!geometry.wheel= in
+   the point_first condition. Narrow window; no test.
+2. low, projection.rs drawer_toggle_top: the =point_row < viewport_height=
+   test uses the full viewport height, not the body height after a header
+   row may be allocated. A point row of exactly height-1 could land one row
+   off. Not reproduced; check once with a tmux run at 54 columns if
+   desired.
+
+** Fix round 1
+:PROPERTIES:
+:ID: org:01a1e5e6-d7e1-77d1-bf0e-e96867e87efa
+:ADDED: [2026-11-16 Mon 12:47]
+:END:
+The landing's point-first branch now yields to a wheel scroll
+(=!geometry.wheel=), with a regression test. The fit test needed no
+change: with the top at 0 no header row is allocated, so the viewport
+height is the body height, and a sweep of point's row across the edge
+(drawer length 0 to 29 at height 24) lands exactly where the rule says.
