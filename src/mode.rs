@@ -88,6 +88,10 @@ pub(crate) trait ModeCapabilities {
 
     fn symbols(&'static self) -> Option<&'static dyn Symbols>;
 
+    /// Which lines separate paragraphs; blank lines unless the mode says
+    /// otherwise.
+    fn paragraph_lines(&'static self) -> &'static dyn pere_core::mode::ParagraphLines;
+
     fn org_source(&'static self) -> bool;
 
     fn startup_visibility(&'static self, text: &str) -> StartupVisibility;
@@ -132,6 +136,11 @@ pub(crate) trait ModeCapabilities {
 }
 
 impl ModeCapabilities for MajorMode {
+    fn paragraph_lines(&'static self) -> &'static dyn pere_core::mode::ParagraphLines {
+        self.get::<dyn pere_core::mode::ParagraphLines>()
+            .unwrap_or(&pere_core::mode::BlankLines)
+    }
+
     fn actions(&'static self) -> Option<&'static dyn PreparedActionFacts> {
         self.get::<dyn PreparedActionFacts>()
     }
@@ -485,6 +494,16 @@ pub(crate) trait Elements: Sync {
         show_drawers: bool,
     ) -> bool {
         document.fold_facts().body(heading, show_drawers)
+    }
+}
+
+/// Org text, and Markdown's projection to it, also separate paragraphs at
+/// heading lines.
+struct OrgParagraphs;
+
+impl pere_core::mode::ParagraphLines for OrgParagraphs {
+    fn separates(&self, line: &str) -> bool {
+        line.trim().is_empty() || crate::org_scan::heading_level(line).is_some()
     }
 }
 
@@ -1577,6 +1596,7 @@ pub(crate) static ORG_MODE: MajorMode = MajorMode {
     capabilities: pere_core::capabilities![
         dyn Document => &crate::document::OrgDocument,
         dyn Elements => &OrgElements,
+        dyn pere_core::mode::ParagraphLines => &OrgParagraphs,
         dyn Preparation => &crate::query::Preparation,
         dyn QueryBlocks => &crate::query::OrgQueries,
         dyn QueryEntries => &crate::query::OrgQueries,
@@ -1600,6 +1620,7 @@ pub(crate) static MARKDOWN_MODE: MajorMode = MajorMode {
     capabilities: pere_core::capabilities![
         dyn Document => &crate::document::MarkdownDocument,
         dyn Elements => &OrgElements,
+        dyn pere_core::mode::ParagraphLines => &OrgParagraphs,
     ],
     ..MajorMode::BASE
 };

@@ -423,3 +423,39 @@ fn paragraph_scan_reads_only_the_lines_it_walks() {
     assert_eq!(landings, [Some(6), Some(0)]);
     assert_eq!(allocations, 0);
 }
+
+#[test]
+fn modes_answer_which_lines_separate_paragraphs() {
+    use crate::mode::{MARKDOWN_MODE, ModeCapabilities as _, ORG_MODE, RUST_MODE, TEXT_MODE};
+    for mode in [&ORG_MODE, &MARKDOWN_MODE] {
+        assert!(mode.paragraph_lines().separates("** Heading"));
+        assert!(mode.paragraph_lines().separates("  "));
+        assert!(!mode.paragraph_lines().separates("body"));
+    }
+    for mode in [&RUST_MODE, &TEXT_MODE] {
+        assert!(!mode.paragraph_lines().separates("* not a heading here"));
+        assert!(mode.paragraph_lines().separates(""));
+    }
+}
+
+#[test]
+fn markdown_paragraph_motion_stops_at_headings_of_its_projection() {
+    use super::{CursorWindow, move_paragraph_in};
+    use crate::document::OutlineDocument;
+    use crate::tui::App;
+    use std::path::Path;
+    let path = Path::new("paragraphs.md");
+    let source = "# One\ntext one\nmore\n\n## Two\ntext two\n";
+    let document = OutlineDocument::from_source(&crate::mode::MARKDOWN_MODE, source, path);
+    let mut app = App::from_document(&document, path, 100, 30);
+    // Rows of the projection start at the first heading.
+    let lines = app.buffer_text().unwrap().to_owned();
+    assert!(
+        lines.lines().any(|line| line.starts_with("* One")),
+        "{lines:?}"
+    );
+    let line = |app: &App| app.editor_origin().unwrap().line_column().0;
+    let first = line(&app);
+    move_paragraph_in(&mut app, true);
+    assert!(line(&app) > first);
+}

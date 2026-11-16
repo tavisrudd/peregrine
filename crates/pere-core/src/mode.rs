@@ -96,6 +96,10 @@ pub trait ParagraphLines: Sync {
     }
 }
 
+impl Capability for dyn ParagraphLines {
+    type Value = Self;
+}
+
 /// The default rule: blank lines separate paragraphs.
 pub struct BlankLines;
 impl ParagraphLines for BlankLines {}

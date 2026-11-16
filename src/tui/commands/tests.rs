@@ -1024,7 +1024,7 @@ fn paragraph_commands_move_point_in_documents_and_source() {
         turn(locals.run(&mut runtime, Command::ForwardParagraph, named()));
         assert_eq!(line(&runtime), target);
     }
-    for target in [7, 4, 1] {
+    for target in [8, 5, 2, 1] {
         turn(locals.run(&mut runtime, Command::BackwardParagraph, named()));
         assert_eq!(line(&runtime), target);
     }

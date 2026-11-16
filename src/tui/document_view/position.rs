@@ -763,6 +763,9 @@ impl motion::CursorWindow for App {
         }
         Some((self.buffer.prepared_document(), self.source_point()?.byte()))
     }
+    fn paragraph_lines(&self) -> &'static dyn pere_core::mode::ParagraphLines {
+        crate::mode::ModeCapabilities::paragraph_lines(self.buffer.major_mode())
+    }
     fn buffer_text(&self) -> Option<&str> {
         if self.tree_visible || self.viewport_preview.is_some() || self.picker_rows.is_some() {
             return None;
