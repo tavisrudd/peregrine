@@ -805,7 +805,11 @@ Tree-only views and viewport previews answer with their selected position.
   the motion began; then it takes the last real row before the run going
   down and the first real row after it going up; a press that would land
   where the motion began crosses the run instead, so paging never sticks
-  (=decision-row-motion-positions=, =decision-buffer-text=). Highlight capture
+  (=decision-row-motion-positions=, =decision-buffer-text=). A wheel scroll that
+  moves point onto such a row lands through the same rule
+  (=PointMotion::land_wheel_point=): on a positioned row inside the window,
+  first the way the wheel went and then back, else on the nearest positioned
+  row outside it; the window never moves for it. Highlight capture
   observes movement since the last draw before carrying the existing state.
   Its shared tree-search capture retains direction, input position, selected
   node and independent cancellation selection/top through immutable anchors.

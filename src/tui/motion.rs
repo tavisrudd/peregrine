@@ -702,6 +702,7 @@ pub(super) trait PointMotion {
     fn scroll(&mut self, delta: isize) {
         let options = self.motion_options();
         let mut rows = self.window_rows();
+        let from = rows.point;
         rows.scroll(delta, options);
         self.set_window_rows(rows, Moved::Wheel);
         // Scrolling off the top of the file brings the header, which covers
@@ -714,6 +715,42 @@ pub(super) trait PointMotion {
             placed.point = placed.point.clamp(top.min(last), last);
             self.set_window_rows(placed, Moved::Wheel);
         }
+        let mut landed = self.window_rows();
+        if landed.point != from && self.land_wheel_point(&mut landed, delta) {
+            self.set_window_rows(landed, Moved::Wheel);
+        }
+    }
+
+    /// After a wheel scroll moved point onto a row without a position, puts
+    /// it on one through [`Self::land_on_position`]: first inside the rows
+    /// the window shows, going the way the wheel went and then back, and
+    /// otherwise on the nearest positioned row outside them. The window
+    /// does not move. Returns whether point changed.
+    fn land_wheel_point(&self, rows: &mut WindowRows, delta: isize) -> bool {
+        if self.row_has_position(rows.point) {
+            return false;
+        }
+        let edge = rows.point;
+        let top = rows.top.max(0) as usize;
+        let last = (top + rows.rows() - 1).min(rows.last());
+        let mut visible = *rows;
+        visible.start = top.min(last);
+        visible.end = last + 1;
+        for forward in [delta > 0, delta <= 0] {
+            visible.point = edge;
+            // `land_on_position` goes the way point lies from `from`.
+            let from = if forward { edge } else { edge + 1 };
+            self.land_on_position(&mut visible, from);
+            if (visible.start..visible.end).contains(&visible.point)
+                && self.row_has_position(visible.point)
+            {
+                rows.point = visible.point;
+                return true;
+            }
+        }
+        let before = rows.point;
+        self.land_on_position(rows, if delta > 0 { edge } else { edge + 1 });
+        rows.point != before
     }
 
     /// Moves the window and point a page of `delta` rows together.

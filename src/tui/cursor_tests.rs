@@ -2285,3 +2285,31 @@ fn paging_across_a_long_border_run_stops_at_the_edge_of_the_run() {
         "backward crosses from inside the run"
     );
 }
+
+/// The wheel clamps point to a visible edge row; when that row is a table
+/// border it lands on a nearby row with a position inside the window instead.
+#[test]
+fn wheel_scroll_never_leaves_point_on_a_border_row() {
+    use crate::tui::motion::PointMotion;
+    let mut text = String::new();
+    for index in 0..60 {
+        text.push_str(&format!("|---+---|\n| {index} | x |\n"));
+    }
+    text.push_str("|---+---|\nAfter.\n");
+    for direction in [1isize, -1] {
+        let mut nav = document(&text, "wheel.org", 100);
+        if direction < 0 {
+            nav.app.point_to_end();
+        }
+        for step in 0..40 {
+            nav.app.scroll(direction);
+            let rows = nav.app.window_rows();
+            assert!(
+                nav.app.row_has_position(rows.point),
+                "direction {direction} step {step}: point on row {} without a position",
+                rows.point
+            );
+            assert!(rows.shows_point(), "point stays in the window");
+        }
+    }
+}
