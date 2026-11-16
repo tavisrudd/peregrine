@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1186
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1170 re-review, 2026-11-09
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a1c429-3c92-754a-ba68-72da0dcfe6e6
 :ADDED: [2026-11-09 Mon 23:33]
 :END:
+:CLOCK:
+CLOCK: [2026-11-15 Sun 22:13]--[2026-11-15 Sun 22:14] => 0:01
+CLOCK: [2026-11-15 Sun 22:14]--[2026-11-15 Sun 22:23] => 0:09
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-15 Sun 22:12]
+  Agent: opus-5.5-medium
+  Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
+- Clock-in [2026-11-15 Sun 22:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e2c5-e161-7cd0-9b25-48733b89689c
+- Clock-out [2026-11-15 Sun 22:14]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e2c5-e161-7cd0-9b25-48733b89689c
+- Clock-in [2026-11-15 Sun 22:14]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e2c5-e161-7cd0-9b25-48733b89689c
+- Clock-out [2026-11-15 Sun 22:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e2c5-e161-7cd0-9b25-48733b89689c
+- Card state STARTED → DONE [2026-11-15 Sun 22:23]
+  Note: fed0f8764 (supervisor diff check)
   Agent: opus-5.5-medium
   Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
 :END:
@@ -37,10 +57,50 @@ Origin: C1170 re-review, 2026-11-09.
 
 Allowed paths: =src/render/table.rs= and its tests; =docs/context/render.org= if its description changes. Gate: tests for the three cases; focused render tests pass.
 
-* TODO Table attribute scan follows Org affiliated-keyword rules
+* DONE Table attribute scan follows Org affiliated-keyword rules
 :PROPERTIES:
 :ID: org:01a1c429-3c92-754a-ba68-72d76fc5d581
 :ADDED: [2026-11-09 Mon 23:33]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-15 Sun 22:23] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e2c5-e161-7cd0-9b25-48733b89689c
+:END:
 
 Match Org's affiliated-keyword scan and first-wins, case-sensitive property lookup.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1e2c6-c74f-766a-8e68-0a99c3798071
+:ADDED: [2026-11-15 Sun 22:14]
+:END:
+The table scan is the shared owner of key-column lookup for both renderers.
+The fused scanner has a private general keyword parser, but no affiliated
+keyword classifier. The pinned Org parser already classifies affiliated
+keywords in its private syntax module, using its configurable keyword list
+and the ATTR_ prefix. Reusing that classifier directly would require a change
+outside the allowed paths; copying its rules would duplicate existing logic.
+Should the scope expand to establish a shared recognizer, and where should it
+live? Parsing each table prefix through Org is another possible route, but
+would add parsing and allocation to table rendering. No code or tests were
+changed before this stop.
+
+The supervisor decided that the external parser's private classifier is not
+a shared project owner. Implement the Org-defined recognizer in the table scan
+without allocations; if the fused scanner needs it later, move it to one shared
+function then.
+
+The three regression tests failed against the unchanged main implementation:
+first occurrence, case-sensitive values and names, and non-affiliated boundaries.
+
+The table scan now keeps the first property in source order, matches property
+names and =nil= case-sensitively, and stops at a non-affiliated line. Both
+renderers use this scan; the fused scanner has no affiliated classifier. The
+focused render and help tests pass, including the phone-width binding tables.
+At 100 and 54 columns, a terminal check showed the marked table retain a
+readable description and the table after a source block use ordinary fitting.
+The phone-width help table also retained its readable description.
+
+Commit =fed0f8764= passed formatting, workspace clippy, focused render and
+help tests, and the full workspace test suite on the rebased tip.
