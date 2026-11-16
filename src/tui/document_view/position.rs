@@ -485,7 +485,7 @@ impl buffer::CommandEffects for App {
         };
         buffer::LandOnMark::land_on_mark(self, &target);
     }
-    fn command_folds(&mut self, assignments: &[crate::ext::command::FoldAssignment]) {
+    fn command_folds(&mut self, assignments: &[pere_core::command_effect::FoldAssignment]) {
         crate::tui::cursor_dispatch::capture_projection(self);
         let mut folded = self.folded.clone();
         for assignment in assignments {
@@ -500,7 +500,7 @@ impl buffer::CommandEffects for App {
     }
     fn command_stage(
         &mut self,
-        effects: std::sync::Arc<crate::ext::command::Effects>,
+        effects: std::sync::Arc<pere_core::command_effect::Effects>,
     ) -> Option<crate::tui::preparation::StageSlot> {
         Some(crate::tui::preparation::stage_command_transaction(
             self, effects,

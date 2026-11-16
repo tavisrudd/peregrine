@@ -539,7 +539,8 @@ regressions remain in the feature/default test gates without a component.
 
 [[file-rev:90a45c851:crates/pere-ext/wit/command.wit][The command interface]] supplies immutable sanitized UTF-8 text, source byte
 and affinity, a prefix, generational window/buffer references and preorder
-outline nodes. [[file-rev:90a45c851:src/ext/command.rs][The command adapter]] invokes the packed =command/run= export through
+outline nodes. The effect values the decoder produces are the plain
+=pere_core::command_effect= types. [[file-rev:90a45c851:src/ext/command.rs][The command adapter]] invokes the packed =command/run= export through
 =Host::call= on a worker. The bounded decoder validates the entire answer
 before materialization: =Message=, exact =MovePoint= with optional mark push,
 and absolute =SetFolds= assignments. Invalid framing, owners, coordinates,

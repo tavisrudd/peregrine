@@ -9714,7 +9714,7 @@ impl buffer::CommandEffects for SourceView {
             screen_offset: self.visible_row().saturating_sub(self.top),
         });
     }
-    fn command_folds(&mut self, assignments: &[crate::ext::command::FoldAssignment]) {
+    fn command_folds(&mut self, assignments: &[pere_core::command_effect::FoldAssignment]) {
         self.absolute_folds(
             assignments
                 .iter()

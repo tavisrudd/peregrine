@@ -326,6 +326,10 @@ window owners.
   buffer's virtual path, which packages' rules and the loader share. The
   =import_guard::layers= test keeps every workspace crate above the crates
   it depends on.
+- =crates/pere-core/src/command_effect.rs=: the command effect contract's plain
+  values (=Effect=, =Effects= with its message and fold arenas,
+  =FoldAssignment=), outside the =ext= feature; the
+  WebAssembly decoding of a guest's packed answer stays in =src/ext/command.rs=.
 - =crates/pere-core/src/command_name.rs=: immutable namespace and qualified name
   values, and =CommandRef= and =KeyBinding=, the command references mode keys
   bind; with the explicit qualified or leading-core-dropping display policy.

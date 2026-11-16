@@ -155,7 +155,7 @@ pub(super) fn stage_view_change(nav: &mut Navigation, change: (bool, Folds, Opti
 #[cfg(feature = "ext")]
 pub(super) fn stage_command_transaction(
     app: &mut App,
-    effects: Arc<crate::ext::command::Effects>,
+    effects: Arc<pere_core::command_effect::Effects>,
 ) -> StageSlot {
     let transaction = geometry::FoldTransaction {
         folded: app.folded.clone(),

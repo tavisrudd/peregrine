@@ -97,7 +97,7 @@ fn failed_absolute_fold_transaction_keeps_canonical_folds_and_point() {
 #[cfg(feature = "ext")]
 #[test]
 fn prepared_mixed_effect_transaction_has_no_live_prefix_before_installation() {
-    use crate::ext::command::{Effect, Effects, FoldAssignment};
+    use pere_core::command_effect::{Effect, Effects, FoldAssignment};
     let mut app = App::new(
         "* Root\n** Child\nbody word\n",
         Path::new("mixed.org"),
@@ -652,8 +652,8 @@ fn warm_geometry_idle_poll_and_applicability_allocate_nothing() {
 #[cfg(feature = "ext")]
 #[test]
 fn command_point_transaction_keeps_its_target_inside_the_displayed_viewport() {
-    use crate::ext::command::{Effect, Effects};
     use crate::tui::buffer::CommandEffects;
+    use pere_core::command_effect::{Effect, Effects};
     let text = format!("* Root\n{}", "word paragraph\n\n".repeat(80));
     let mut app = App::new(&text, Path::new("point-transaction.org"), 100, 30);
     let effects = Arc::new(Effects {

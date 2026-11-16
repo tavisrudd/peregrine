@@ -7,6 +7,8 @@
 //! `pere_core_names_no_mode_grammar_or_package` test enforces this over the
 //! crate's sources and manifest.
 //!
+//! - [`command_effect`]: the effects a command body returns for the viewer
+//!   to apply, shared by extension and native commands.
 //! - [`command_name`]: qualified name values, their display policy, and
 //!   the command references mode keys bind.
 //! - [`mode`]: the element kinds, the grammar descriptor and the capability
@@ -14,6 +16,7 @@
 //! - [`rules`]: file type rule patterns, the vocabulary of packages' rules
 //!   and the loader.
 
+pub mod command_effect;
 pub mod command_name;
 pub mod mode;
 pub mod rules;

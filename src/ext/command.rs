@@ -4,6 +4,7 @@ use super::{
     host::{Extension, Host},
 };
 use crate::worker::WorkerPermit;
+pub(crate) use pere_core::command_effect::{Effect, Effects, FoldAssignment};
 use pere_ext::wasmtime::component::{ComponentType, Lift, Lower, WasmList};
 use std::time::Duration;
 
@@ -78,36 +79,6 @@ impl Snapshot {
 struct Packed {
     words: WasmList<u32>,
     heap: WasmList<u8>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(crate) struct FoldAssignment {
-    pub node: u32,
-    pub folded: bool,
-}
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(crate) enum Effect {
-    Message {
-        first: u32,
-        count: u32,
-        level: u32,
-    },
-    MovePoint {
-        byte: u32,
-        after: bool,
-        push_mark: bool,
-    },
-    SetFolds {
-        first: u32,
-        count: u32,
-    },
-}
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
-pub(crate) struct Effects {
-    pub effects: Vec<Effect>,
-    pub messages: String,
-    pub folds: Vec<FoldAssignment>,
-    pub dropped_messages: u32,
 }
 
 fn reserve<T>(values: &mut Vec<T>, count: usize) -> Result<(), &'static str> {

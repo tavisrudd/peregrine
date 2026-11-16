@@ -22,7 +22,7 @@ pub(super) struct FoldTransaction {
     pub(super) folded: Folds,
     pub(super) landing: FoldLanding,
     #[cfg(feature = "ext")]
-    pub(super) effects: Option<Arc<crate::ext::command::Effects>>,
+    pub(super) effects: Option<Arc<pere_core::command_effect::Effects>>,
 }
 pub(in crate::tui) enum StagePoll {
     Pending,

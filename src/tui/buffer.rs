@@ -717,12 +717,12 @@ pub(super) trait CommandEffects {
     fn command_move(&mut self, _byte: usize, _after: bool) {}
 
     #[cfg(feature = "ext")]
-    fn command_folds(&mut self, _assignments: &[crate::ext::command::FoldAssignment]) {}
+    fn command_folds(&mut self, _assignments: &[pere_core::command_effect::FoldAssignment]) {}
 
     #[cfg(feature = "ext")]
     fn command_stage(
         &mut self,
-        _effects: std::sync::Arc<crate::ext::command::Effects>,
+        _effects: std::sync::Arc<pere_core::command_effect::Effects>,
     ) -> Option<super::preparation::StageSlot> {
         None
     }
@@ -738,8 +738,8 @@ pub(super) trait CommandEffects {
     /// Called only on an entirely validated batch, or a private worker facade.
     /// Marks are returned for publication after the candidate is installed.
     #[cfg(feature = "ext")]
-    fn command_apply(&mut self, effects: &crate::ext::command::Effects) -> Vec<Mark> {
-        use crate::ext::command::Effect;
+    fn command_apply(&mut self, effects: &pere_core::command_effect::Effects) -> Vec<Mark> {
+        use pere_core::command_effect::Effect;
         let mut marks = Vec::new();
         for effect in &effects.effects {
             match *effect {
