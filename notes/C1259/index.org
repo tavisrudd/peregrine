@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1259
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Architecture review of 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,49 @@
 :ID: org:01a1e21d-3c3b-7542-b558-b2f4a1e46352
 :ADDED: [2026-11-15 Sun 19:08]
 :END:
+:CLOCK:
+CLOCK: [2026-11-15 Sun 20:30]--[2026-11-15 Sun 20:31] => 0:01
+CLOCK: [2026-11-15 Sun 20:31]--[2026-11-15 Sun 20:54] => 0:23
+CLOCK: [2026-11-15 Sun 20:54]--[2026-11-15 Sun 20:55] => 0:01
+CLOCK: [2026-11-15 Sun 20:55]--[2026-11-15 Sun 21:01] => 0:06
+CLOCK: [2026-11-15 Sun 21:01]--[2026-11-15 Sun 21:02] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-15 Sun 20:29]
+  Agent: opus-5.5-medium
+  Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
+- Clock-in [2026-11-15 Sun 20:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e267-81ba-7e20-b794-e93de2b9956a
+- Clock-out [2026-11-15 Sun 20:31]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e267-81ba-7e20-b794-e93de2b9956a
+- Clock-in [2026-11-15 Sun 20:31]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e267-81ba-7e20-b794-e93de2b9956a
+- Clock-out [2026-11-15 Sun 20:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e267-81ba-7e20-b794-e93de2b9956a
+- Clock-in [2026-11-15 Sun 20:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e267-81ba-7e20-b794-e93de2b9956a
+- Clock-out [2026-11-15 Sun 20:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e267-81ba-7e20-b794-e93de2b9956a
+- Clock-in [2026-11-15 Sun 20:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e267-81ba-7e20-b794-e93de2b9956a
+- Clock-out [2026-11-15 Sun 21:01]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e267-81ba-7e20-b794-e93de2b9956a
+- Clock-in [2026-11-15 Sun 21:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1e228-9f87-7ae1-8b1e-3e4c9a75b63f
+- Clock-out [2026-11-15 Sun 21:02]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1e228-9f87-7ae1-8b1e-3e4c9a75b63f
+- Card state STARTED → DONE [2026-11-15 Sun 21:02]
+  Note: de4dded44..616c96e51
   Agent: opus-5.5-medium
   Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
 :END:
@@ -54,10 +95,103 @@ Origin: the architecture review of 2026-11-15 (supervisor session), findings L3 
 
 Allowed paths: the files named above. Gate: each item fixed or recorded with a reason; workspace tests and clippy.
 
-* TODO Architecture review leftovers: docs, duplicated settings, small escape hatches
+* DONE Architecture review leftovers: docs, duplicated settings, small escape hatches
 :PROPERTIES:
 :ID: org:01a1e21d-3c3b-7542-b558-b2f1854d31a4
 :ADDED: [2026-11-15 Sun 19:08]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-15 Sun 21:01] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e267-81ba-7e20-b794-e93de2b9956a
+:END:
 
 Work the list; one commit per item.
+
+The route and workspace layout now reflect the current crates. Document
+checks read the live checkout, while retained runs skip checks that require
+live Markdown. Duplicate build settings are shared or removed. The build
+identity default is test-only, and mode cookies use the namespace owner.
+The tally package is test-only; the manifest guard retains responsibility
+for application dependencies in lower crates. C1241's face allowances stay.
+
+The branch has ten item commits, from =de4dded44= through =616c96e51=.
+Formatting, dependency policy, clippy and the full workspace tests passed on
+=616c96e51= after rebasing onto =2cc7947d5=.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1e269-0c75-71f5-95dd-85b495c8610e
+:ADDED: [2026-11-15 Sun 20:31]
+:END:
+The runtime document reader needs an owner outside the allowed paths.
+The existing =sources= reader in =src/test_fixtures.rs= visits only Rust
+files in source directories; it cannot read the Markdown and guide files
+embedded by the renderer tests. The Org corpus reader covers Org files only.
+The shared owner to extend is =src/test_fixtures.rs=; adding another reader
+in the allowed files would duplicate it. May this path be added to scope?
+
+The measurement route edit is uncommitted. Its validation also uses that
+source reader, which currently excludes the integration test directory.
+
+The supervisor approved =src/test_fixtures.rs= as an additional allowed
+path for the runtime document reader.
+
+The existing route matcher remains the owner of route matching; the route
+guard also checks a routed directory that the Rust source scan does not
+visit. For document reads, the existing source-scan fixture is the shared
+owner to extend; the Org corpus already has its own retained snapshot.
+The qualified-name owner supplies =Namespace::CORE= and its separator for
+cookie names. Cargo workspace dependencies own the shared =bat= setting.
+
+The first group and the command-inventory note are committed and the branch
+is rebased onto main. Moving the tally mode into a test-only package needs
+=src/mode.rs= and =src/mode/packages.rs=, plus =src/test_fixtures.rs= to
+append the package to the shared test catalog. The card does not name the
+first two paths, and the earlier scope extension limited the fixture path to
+the runtime document item. May these paths be used for the tally item?
+The existing shared catalog in =src/test_fixtures.rs= remains the sole owner
+of the test package list.
+
+The supervisor approved =src/mode.rs=, =src/mode/packages.rs= and
+=src/test_fixtures.rs= for the tally item only. The package remains test-only.
+
+The shared package list in =src/application_packages.rs= currently says the
+test catalog loads exactly the binary's packages. Appending the tally package
+will make that comment false. May this path be added for the comment update?
+
+The supervisor approved the package-list comment update and other comment
+or documentation lines made stale by this card's changes.
+
+The tally change updates the =src/application_packages.rs= comment to
+describe the extra test-only package in the fixture catalog.
+The import guard's module comment now describes the retained manifest and
+TUI checks without the removed source-name scan.
+
+** Review 2026-11-15
+:PROPERTIES:
+:ID: org:01a1e285-842a-75ae-b946-7d52ffe79975
+:ADDED: [2026-11-15 Sun 21:02]
+:END:
+1. =de4dded44= — land. Integration-test route names the moved directory;
+   nonexistent routes and unrouted source files still fail.
+2. =f9cd2cf85= — land. Workspace layout matches the current owners.
+3. =4a395a546= — land. Document reads and Rust source reads share
+   =read_checkout_file=; context documents use the existing Org reader.
+   Route matching and missing-route assertions remain active for live tests;
+   retained-only exclusions are explicit.
+4. =a26e8e48f= — land. The manifest retains the dev debug setting.
+5. =bb8e20e12= — land. Both consumers inherit the same bat pin and features.
+6. =e785604f8= — land. Default is test-only; production passes the binary's
+   identity explicitly, with no production default caller remaining.
+7. =751a8f0a1= — land. Core prefix and separator come from Namespace.
+   Unqualified Org cookies and qualified names preserve prior parsing.
+8. =7641e5a80= — land. The central command inventory is recorded as debt.
+9. =44fa38ce7= — land. Tally mode, its package and its fixture registration
+   are test-only; every production package omits its mode and path rule.
+10. =616c96e51= — land. Only the redundant application-name source check and
+    its cases are removed. Manifest dependency rejection, TUI-edge checks and
+    terminal-release ownership checks remain.
+
+Defects: none. Formatting, clippy and workspace tests are worker-reported on
+=616c96e51=; not rerun.
