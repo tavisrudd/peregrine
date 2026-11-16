@@ -122,7 +122,5 @@ unicode-width = "0.2"
 url = "2.5"
 
 [dev-dependencies]
-# The runtime's test hooks (see crates/pere-runtime/Cargo.toml).
-pere-runtime = { path = "crates/pere-runtime", features = ["test-support"] }
 pere-test-support = { path = "crates/pere-test-support" }
 proptest = "1"

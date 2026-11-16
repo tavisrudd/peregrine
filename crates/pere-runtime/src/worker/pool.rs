@@ -82,13 +82,15 @@ pub struct LanePool {
     pub resident_cap: usize,
     startup_affinity: OnceLock<Arc<super::affinity::StartupAffinity>>,
     /// Threads this lane has started, for tests that check reuse.
-    pub started: AtomicUsize,
+    started: OnceLock<AtomicUsize>,
     /// Pool-owned collection control for isolated ordering and memory tests.
-    #[cfg(any(test, feature = "test-support"))]
     pub collect: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 impl LanePool {
+    pub fn observe_starts_for_test(&self) -> &AtomicUsize {
+        self.started.get_or_init(|| AtomicUsize::new(0))
+    }
     pub const fn new(lane: Lane, resident_cap: usize) -> Self {
         Self {
             lane,
@@ -98,8 +100,7 @@ impl LanePool {
             }),
             resident_cap,
             startup_affinity: OnceLock::new(),
-            started: AtomicUsize::new(0),
-            #[cfg(any(test, feature = "test-support"))]
+            started: OnceLock::new(),
             collect: None,
         }
     }
@@ -189,14 +190,19 @@ pub fn prewarm() {
     if STARTED.swap(true, Ordering::Relaxed) {
         return;
     }
+    let context = crate::wake::NotificationContext::startup_audited()
+        .then(|| Box::new(crate::wake::NotificationContext::capture()));
+    let job_context = context.clone();
     let _ = submit(
         Lane::Normal,
-        Box::new(|| {
+        Box::new(move || {
+            let _context = job_context.map(|context| (*context).install());
             let _name = job_name(JobTag::Thread("pere-pool-prewarm"));
             fill(lane(Lane::Normal));
             fill(lane(Lane::Low));
             fill(lane(Lane::Io));
         }),
+        context,
     );
 }
 
@@ -211,27 +217,41 @@ pub fn fill(pool: &'static LanePool) {
             }
             state.resident += 1;
         }
-        if start_thread(pool, true, None).is_err() {
+        let context = crate::wake::NotificationContext::startup_audited()
+            .then(|| Box::new(crate::wake::NotificationContext::capture()));
+        if start_thread(pool, true, None, context).is_err() {
             return;
         }
     }
 }
 
-#[cfg(any(test, feature = "test-support"))]
 thread_local! {
     /// Pool submissions on this thread, for tests of submission sharing.
-    pub static TEST_SUBMISSIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub static TEST_SUBMISSIONS: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
 }
 
 /// Runs `task` on an idle thread of `lane`, or on a new one. Fails only when
 /// a new thread cannot be started; the task is then dropped unrun.
-pub(super) fn submit(lane_kind: Lane, task: Task) -> io::Result<()> {
-    #[cfg(any(test, feature = "test-support"))]
-    TEST_SUBMISSIONS.set(TEST_SUBMISSIONS.get() + 1);
-    submit_to(lane(lane_kind), task)
+pub(super) fn submit(
+    lane_kind: Lane,
+    task: Task,
+    context: Option<Box<crate::wake::NotificationContext>>,
+) -> io::Result<()> {
+    if let Some(count) = TEST_SUBMISSIONS.get() {
+        TEST_SUBMISSIONS.set(Some(count + 1));
+    }
+    submit_to_with_context(lane(lane_kind), task, context)
 }
 
 pub fn submit_to(pool: &'static LanePool, task: Task) -> io::Result<()> {
+    submit_to_with_context(pool, task, None)
+}
+
+fn submit_to_with_context(
+    pool: &'static LanePool,
+    task: Task,
+    context: Option<Box<crate::wake::NotificationContext>>,
+) -> io::Result<()> {
     let mut state = pool.state.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(slot) = state.idle.pop() {
         drop(state);
@@ -244,18 +264,34 @@ pub fn submit_to(pool: &'static LanePool, task: Task) -> io::Result<()> {
         state.resident += 1;
     }
     drop(state);
-    start_thread(pool, resident, Some(task))
+    start_thread(pool, resident, Some(task), context)
 }
 
 /// Starts a pool thread that runs `first`, or parks at once without one. A
 /// resident thread was already counted; a failed start uncounts it.
-fn start_thread(pool: &'static LanePool, resident: bool, first: Option<Task>) -> io::Result<()> {
+fn start_thread(
+    pool: &'static LanePool,
+    resident: bool,
+    first: Option<Task>,
+    context: Option<Box<crate::wake::NotificationContext>>,
+) -> io::Result<()> {
     let spawned = thread::Builder::new()
         .name(IDLE_NAME.to_owned())
-        .spawn(move || run_thread(pool, resident, first));
+        .spawn(move || {
+            {
+                let _context = context.map(|context| (*context).install());
+                if let Some(startup) = pool.startup_affinity.get() {
+                    startup.restore();
+                }
+                super::affinity::apply_to_pool_thread();
+            }
+            run_thread(pool, resident, first)
+        });
     match spawned {
         Ok(_) => {
-            pool.started.fetch_add(1, Ordering::Relaxed);
+            if let Some(started) = pool.started.get() {
+                started.fetch_add(1, Ordering::Relaxed);
+            }
             Ok(())
         }
         Err(error) => {
@@ -271,10 +307,6 @@ fn start_thread(pool: &'static LanePool, resident: bool, first: Option<Task>) ->
 }
 
 fn run_thread(pool: &'static LanePool, resident: bool, first: Option<Task>) {
-    if let Some(startup) = pool.startup_affinity.get() {
-        startup.restore();
-    }
-    super::affinity::apply_to_pool_thread();
     if pool.lane == Lane::Low {
         set_nice(LOW_NICE);
     }
@@ -318,11 +350,11 @@ fn next_task(pool: &LanePool, slot: &Arc<Slot>) -> Task {
     // A submitter can claim this slot while collection runs. Only this
     // thread takes its task, below, after its own heap collection returns.
     // Do not hold either mutex across collection: admission must not wait.
-    #[cfg(any(test, feature = "test-support"))]
-    let collect = pool.collect.as_deref().unwrap_or(&return_free_pages);
-    #[cfg(not(any(test, feature = "test-support")))]
-    let collect = return_free_pages;
-    collect();
+    if let Some(collect) = &pool.collect {
+        collect();
+    } else {
+        return_free_pages();
+    }
     let mut task = slot.task.lock().unwrap_or_else(PoisonError::into_inner);
     loop {
         if let Some(next) = task.take() {
@@ -439,7 +471,7 @@ pub fn lower_priority() {
 }
 
 /// The calling thread's nice value, if it is the low lane's.
-#[cfg(all(any(test, feature = "test-support"), feature = "ext"))]
+#[cfg(feature = "ext")]
 pub fn has_low_priority() -> bool {
     nice() == Some(LOW_NICE)
 }
@@ -453,16 +485,11 @@ pub(super) fn set_nice(value: i32) {
     let _ = value;
 }
 
-/// C914 accessors keep the production pool private and its paths unchanged.
-#[cfg(all(
-    any(test, feature = "test-support"),
-    target_os = "linux",
-    target_arch = "x86_64"
-))]
+/// Accessors for the isolated hop harness use the shared production pool.
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 pub mod hop_access;
 
 /// Waits until at least `count` threads of `pool` are parked.
-#[cfg(any(test, feature = "test-support"))]
 pub fn wait_idle(pool: &LanePool, count: usize) {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     while pool.state.lock().unwrap().idle.len() < count {

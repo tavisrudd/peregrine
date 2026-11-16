@@ -25,10 +25,7 @@ type TerminalAttributes = rustix::termios::Termios;
 #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
 type TerminalAttributes = libc::termios;
 
-#[cfg(all(
-    any(test, feature = "test-support"),
-    not(all(target_os = "wasi", target_vendor = "wasmer"))
-))]
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 thread_local! {
     static PANIC_AFTER_HANDOFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static PANIC_WHEN_RAW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -273,14 +270,11 @@ fn execute(
     }
     session.child = Some(OwnedChild::new(command.spawn()?));
     let pid = session.child.as_ref().unwrap().0.as_ref().unwrap().id() as libc::pid_t;
-    #[cfg(any(test, feature = "test-support"))]
     if FAIL_HANDOFF.replace(false) {
         return Err(io::Error::from_raw_os_error(libc::EPERM));
     }
     let tty = &session.terminal.as_ref().unwrap().tty;
-    #[cfg(any(test, feature = "test-support"))]
     let simulated_short_exit = SHORT_HANDOFF_FAILURE.replace(false);
-    #[cfg(any(test, feature = "test-support"))]
     if simulated_short_exit {
         let until = Instant::now() + Duration::from_secs(5);
         while !session.child.as_ref().unwrap().leader_exited() {
@@ -288,14 +282,11 @@ fn execute(
             std::thread::sleep(super::CHILD_POLL);
         }
     }
-    #[cfg(any(test, feature = "test-support"))]
     let handoff = if simulated_short_exit {
         Err(io::Error::from_raw_os_error(libc::ESRCH))
     } else {
         set_foreground(tty, pid)
     };
-    #[cfg(not(any(test, feature = "test-support")))]
-    let handoff = set_foreground(tty, pid);
     if let Err(error) = handoff {
         // Some systems remove an exited child's empty group before handoff.
         // Only the still-owned, WNOWAIT-confirmed exit authorizes completion;
@@ -321,11 +312,9 @@ fn execute(
     {
         return Err(error.into());
     }
-    #[cfg(any(test, feature = "test-support"))]
     if PANIC_AFTER_HANDOFF.replace(false) {
         panic!("test panic after foreground handoff");
     }
-    #[cfg(any(test, feature = "test-support"))]
     if PANIC_WHEN_RAW.replace(false) {
         let until = Instant::now() + Duration::from_secs(5);
         while read_termios(tty)?

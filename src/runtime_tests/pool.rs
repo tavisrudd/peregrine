@@ -109,8 +109,8 @@ fn warm_openers_start_no_additional_workers() {
             rustix::io::Errno::CHILD
         );
     };
-    let starts = pool.started.load(Ordering::Relaxed);
-    TEST_SUBMISSIONS.set(0);
+    let starts = pool.observe_starts_for_test().load(Ordering::Relaxed);
+    TEST_SUBMISSIONS.set(Some(0));
     for _ in 0..4 {
         let mut child_pid = None;
         crate::tui::opener_reuse_fixture("https://example.com/reuse", || {
@@ -126,9 +126,12 @@ fn warm_openers_start_no_additional_workers() {
         });
         reaped(child_pid.unwrap());
         wait_idle(pool, pool.resident_cap);
-        assert_eq!(pool.started.load(Ordering::Relaxed), starts);
+        assert_eq!(
+            pool.observe_starts_for_test().load(Ordering::Relaxed),
+            starts
+        );
     }
-    assert_eq!(TEST_SUBMISSIONS.get(), 4);
+    assert_eq!(TEST_SUBMISSIONS.get(), Some(4));
     assert_eq!(
         std::fs::read_to_string(&log).unwrap(),
         "https://example.com/reuse\n".repeat(4)
@@ -154,9 +157,9 @@ fn warm_openers_start_no_additional_workers() {
 
 #[test]
 fn retirement_burst_shares_pool_submission() {
-    TEST_SUBMISSIONS.set(0);
+    TEST_SUBMISSIONS.set(Some(0));
     crate::tui::entry_view::retirement_submission_burst(|| {
-        assert_eq!(TEST_SUBMISSIONS.get(), 1);
+        assert_eq!(TEST_SUBMISSIONS.get(), Some(1));
     });
 }
 
@@ -271,6 +274,7 @@ fn collection_profile_child(force: bool) {
             .unwrap();
     }));
     let pool = Box::leak(Box::new(pool));
+    pool.observe_starts_for_test();
     let parse_job = || -> Task {
         Box::new(|| {
             // Install the same worker capability that ordinary WorkerJob
@@ -303,7 +307,7 @@ fn collection_profile_child(force: bool) {
         rss_kib.push(rss);
         anonymous_kib.push(anonymous);
     }
-    assert_eq!(pool.started.load(Ordering::Relaxed), 1);
+    assert_eq!(pool.observe_starts_for_test().load(Ordering::Relaxed), 1);
     println!(
         "COLLECTION_CHILD={}",
         serde_json::json!({

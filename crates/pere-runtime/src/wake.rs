@@ -322,61 +322,11 @@ fn signal_transport() {
     let _ = crossterm::event::wake();
     #[cfg(unix)]
     {
-        #[cfg(any(test, feature = "test-support"))]
-        if !test_signals::deliver() {
-            return;
-        }
         // Both backends call only getpid and kill, which are signal-safe.
         let _ = rustix::process::kill_process(
             rustix::process::getpid(),
             rustix::process::Signal::WINCH,
         );
-    }
-}
-
-/// Marks this process as the viewer, which raises its own SIGWINCH fallback.
-/// Builds with test hooks (the `test-support` feature, which a test build of
-/// the application unifies into the `pere` binary it runs) otherwise withhold
-/// it; in every other build this does nothing.
-pub fn deliver_own_signals() {
-    #[cfg(all(unix, any(test, feature = "test-support")))]
-    test_signals::deliver_in_this_process();
-}
-
-/// Parallel tests share one process, and every live `UiWake` and input
-/// listener answers any SIGWINCH. A fallback in one test would therefore wake
-/// every other test's owner. Builds with test hooks withhold the process
-/// signal and count it on the sending thread; only a child process running
-/// one test alone (`run_isolated`, or a child that opts in) and the viewer
-/// itself ([`deliver_own_signals`]) deliver it. The request flags above are
-/// still set, exactly as in production.
-#[cfg(any(test, feature = "test-support"))]
-pub mod test_signals {
-    use std::sync::atomic::{AtomicBool, Ordering};
-
-    static DELIVER: AtomicBool = AtomicBool::new(false);
-    thread_local! {
-        // Const-initialized with no destructor: safe to touch from the
-        // fatal-signal callbacks that also reach `signal_only`.
-        static WITHHELD: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-    }
-
-    /// Only for a process that runs one test alone.
-    pub fn deliver_in_this_process() {
-        DELIVER.store(true, Ordering::Release);
-    }
-
-    pub(super) fn deliver() -> bool {
-        if DELIVER.load(Ordering::Acquire) {
-            return true;
-        }
-        WITHHELD.with(|count| count.set(count.get() + 1));
-        false
-    }
-
-    /// Fallback signals this thread withheld.
-    pub fn withheld() -> u64 {
-        WITHHELD.with(std::cell::Cell::get)
     }
 }
 
@@ -585,17 +535,14 @@ fn monitored_step(
 /// Counts monitored waits for [`UiNotifier::waits_entered`]. The count lands
 /// between the post-arm recheck and the sleep; a store to the armed line after
 /// it still ends the sleep at once.
-#[cfg(all(
-    any(test, feature = "test-support"),
-    not(all(target_os = "wasi", target_vendor = "wasmer"))
-))]
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 mod test_waits {
     use super::WaitBackend;
     use std::sync::atomic::{AtomicU64, Ordering};
 
     pub(super) struct Entered<'a, B> {
         pub(super) backend: B,
-        pub(super) entered: &'a AtomicU64,
+        pub(super) entered: Option<&'a AtomicU64>,
     }
 
     impl<B: WaitBackend> WaitBackend for Entered<'_, B> {
@@ -603,7 +550,9 @@ mod test_waits {
             self.backend.arm(doorbell);
         }
         fn sleep(&mut self, ticks: u32, hint: u32) {
-            self.entered.fetch_add(1, Ordering::Release);
+            if let Some(entered) = self.entered {
+                entered.fetch_add(1, Ordering::Release);
+            }
             self.backend.sleep(ticks, hint);
         }
     }
@@ -612,7 +561,7 @@ mod test_waits {
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 impl MonitoredWait {
     pub fn detect(hint: Option<u32>) -> Option<Self> {
-        #[cfg(all(any(test, feature = "test-support"), target_os = "linux"))]
+        #[cfg(target_os = "linux")]
         crate::startup_audit::check("MWAITX detection");
         let hint = hint?;
         #[cfg(target_arch = "x86_64")]
@@ -718,7 +667,7 @@ impl MonitoredWait {
         ))
     }
 
-    #[cfg(any(target_arch = "x86_64", test, feature = "test-support"))]
+    #[cfg(any(target_arch = "x86_64", test))]
     fn supported(extended: u32, vendor: [u32; 3], features: u32, power: u32) -> bool {
         extended >= 0x8000_0007
             && vendor
@@ -731,7 +680,7 @@ impl MonitoredWait {
             && power & (1 << 8) != 0
     }
 
-    #[cfg(any(target_arch = "x86_64", test, feature = "test-support"))]
+    #[cfg(any(target_arch = "x86_64", test))]
     fn monitor_geometry(minimum: u32, maximum: u32) -> bool {
         minimum == maximum && minimum.is_power_of_two() && (16..=128).contains(&minimum)
     }
@@ -796,6 +745,9 @@ pub struct NotificationContext {
     #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
     generation: u64,
     worker_bit: u64,
+    suppress_fallback: bool,
+    audit_startup: bool,
+    observe_workers: bool,
 }
 struct NotificationSession {
     ui: std::thread::ThreadId,
@@ -826,9 +778,33 @@ thread_local! {
             #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
             generation: 0,
             worker_bit: WORKER_RESULTS,
+            suppress_fallback: false,
+            audit_startup: false,
+            observe_workers: false,
         }) };
 }
 impl NotificationContext {
+    pub fn observe_workers_for_test(mut self) -> Self {
+        self.observe_workers = true;
+        self
+    }
+    pub(crate) fn workers_observed(&self) -> bool {
+        self.observe_workers
+    }
+    pub fn suppress_fallback_for_test(mut self) -> Self {
+        self.suppress_fallback = true;
+        self
+    }
+    pub fn audit_startup_for_test(mut self) -> Self {
+        self.audit_startup = true;
+        self
+    }
+    pub(crate) fn startup_audit_context(&self) -> Option<Box<Self>> {
+        self.audit_startup.then(|| Box::new(self.clone()))
+    }
+    pub(crate) fn startup_audited() -> bool {
+        NOTIFICATION.with(|slot| slot.borrow().audit_startup)
+    }
     pub fn for_worker(mut self, bit: u64) -> Self {
         self.worker_bit = bit;
         self
@@ -864,7 +840,12 @@ impl NotificationContext {
             }
         }
         let _ = bit;
-        signal_transport();
+        if self.suppress_fallback {
+            #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+            TERMINAL_REQUESTED.store(true, Ordering::Release);
+        } else {
+            signal_transport();
+        }
     }
     pub fn drained(&self) -> bool {
         if let Some(session) = &self.session
@@ -932,12 +913,17 @@ pub struct UiNotifier {
     /// the UI is blocked: counted after a monitored wait is armed and
     /// rechecked, and just before each kernel poll, so a publication made
     /// after an observed increment ends that same wait.
-    #[cfg(any(test, feature = "test-support"))]
-    pub waits_entered: AtomicU64,
+    waits_entered: std::sync::OnceLock<std::sync::Arc<AtomicU64>>,
 }
 
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 impl UiNotifier {
+    pub fn observe_waits_for_test(&self) -> std::sync::Arc<AtomicU64> {
+        std::sync::Arc::clone(
+            self.waits_entered
+                .get_or_init(|| std::sync::Arc::new(AtomicU64::new(0))),
+        )
+    }
     /// Low 32 bits name owners, high 32 bits count publications until the
     /// single per-wake swap. A zero owner bit still leaves the word ready.
     /// The socket latch also preserves readiness across count wrap and queries.
@@ -975,7 +961,6 @@ impl UiNotifier {
     pub fn take_worker_word(&self) -> u64 {
         self.lines.doorbell.worker_bits.swap(0, Ordering::AcqRel)
     }
-    #[cfg(any(test, feature = "test-support"))]
     pub fn take_worker_bits(&self) -> u64 {
         self.take_worker_word() & u64::from(u32::MAX)
     }
@@ -993,8 +978,7 @@ impl UiWake {
             lines: std::sync::Arc::new(UiLines::new()),
             writer,
             reader,
-            #[cfg(any(test, feature = "test-support"))]
-            waits_entered: AtomicU64::new(0),
+            waits_entered: std::sync::OnceLock::new(),
         });
         let session = context
             .session
@@ -1025,6 +1009,9 @@ impl UiWake {
             session: Some(session),
             generation,
             worker_bit: WORKER_RESULTS,
+            suppress_fallback: context.suppress_fallback,
+            audit_startup: context.audit_startup,
+            observe_workers: context.observe_workers,
         }
         .install();
         Ok(Self {
@@ -1043,12 +1030,13 @@ impl UiWake {
     ) -> std::io::Result<(MonitoredEnd, Instant)> {
         let ticks = hardware.ticks(timeout);
         let hint = hardware.hint;
-        #[cfg(not(any(test, feature = "test-support")))]
-        let mut backend = hardware.backend();
-        #[cfg(any(test, feature = "test-support"))]
         let mut backend = test_waits::Entered {
             backend: hardware.backend(),
-            entered: &self.notifier.waits_entered,
+            entered: self
+                .notifier
+                .waits_entered
+                .get()
+                .map(std::sync::Arc::as_ref),
         };
         let deadline = Instant::now() + timeout;
         let publications = self.notifier.publications();
@@ -1083,8 +1071,9 @@ impl UiWake {
                 Some(self.notifier.reader.as_fd()),
                 libc::POLLIN,
             )];
-            #[cfg(any(test, feature = "test-support"))]
-            self.notifier.waits_entered.fetch_add(1, Ordering::Release);
+            if let Some(entered) = self.notifier.waits_entered.get() {
+                entered.fetch_add(1, Ordering::Release);
+            }
             let error =
                 match crate::platform::poll::poll(&mut fd, millis.min(i32::MAX as u128) as i32) {
                     Ok(result) => return Ok(result > 0),

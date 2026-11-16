@@ -74,6 +74,20 @@ fn record() -> Record {
     }
 }
 #[test]
+fn unarmed_trace_publication_allocates_nothing() {
+    let (recorder, mut reader) = transport_at(DEFAULT_CAPTURE_CAPACITY, 2, Instant::now());
+    let ((), allocations) = pere_test_support::count_allocations(|| {
+        for _ in 0..32 {
+            emit_to(&recorder, record());
+            flush_to(&recorder);
+            drop(reader.try_recv().unwrap());
+        }
+    });
+    assert_eq!(allocations, 0);
+    assert!(recorder.shared.observation.get().is_none());
+}
+
+#[test]
 fn an_empty_flush_sends_nothing_and_leaves_the_tls_array_in_place() {
     let (recorder, mut reader) = transport(DEFAULT_CAPTURE_CAPACITY, 1);
     BUFFER.with_borrow_mut(|buffer| buffer.batch = Batch::EMPTY);
@@ -160,16 +174,40 @@ fn small_publications_wake_once_at_the_completed_frame_boundary() {
             publish_to(&recorder); // The top-of-loop boundary.
             flush_to(&recorder); // An empty worker/handling boundary.
             assert_eq!(
-                recorder.shared.notifications.load(Ordering::Relaxed),
+                recorder
+                    .shared
+                    .observation
+                    .get()
+                    .unwrap()
+                    .notifications
+                    .load(Ordering::Relaxed),
                 frame - 1
             );
             emit_to(&recorder, record()); // The terminal write has completed.
             flush_after_frame_to(&recorder);
-            assert_eq!(recorder.shared.notifications.load(Ordering::Relaxed), frame);
+            assert_eq!(
+                recorder
+                    .shared
+                    .observation
+                    .get()
+                    .unwrap()
+                    .notifications
+                    .load(Ordering::Relaxed),
+                frame
+            );
             assert_eq!(reader.try_recv().unwrap().len, 1);
             assert_eq!(reader.try_recv().unwrap().len, 1);
             flush_after_frame_to(&recorder);
-            assert_eq!(recorder.shared.notifications.load(Ordering::Relaxed), frame);
+            assert_eq!(
+                recorder
+                    .shared
+                    .observation
+                    .get()
+                    .unwrap()
+                    .notifications
+                    .load(Ordering::Relaxed),
+                frame
+            );
         }
     });
     assert_eq!(allocations, 0);
@@ -183,9 +221,27 @@ fn an_empty_frame_boundary_wakes_previously_published_records() {
     BUFFER.with_borrow_mut(|buffer| buffer.len = 0);
     emit_to(&recorder, record());
     publish_to(&recorder);
-    assert_eq!(recorder.shared.notifications.load(Ordering::Relaxed), 0);
+    assert_eq!(
+        recorder
+            .shared
+            .observation
+            .get()
+            .unwrap()
+            .notifications
+            .load(Ordering::Relaxed),
+        0
+    );
     flush_after_frame_to(&recorder);
-    assert_eq!(recorder.shared.notifications.load(Ordering::Relaxed), 1);
+    assert_eq!(
+        recorder
+            .shared
+            .observation
+            .get()
+            .unwrap()
+            .notifications
+            .load(Ordering::Relaxed),
+        1
+    );
     assert_eq!(reader.try_recv().unwrap().len, 1);
 }
 
@@ -199,13 +255,40 @@ fn half_full_handling_boundaries_wake_without_waiting_for_a_frame() {
             emit_to(&recorder, record());
         }
         post_event_to(&recorder);
-        assert_eq!(recorder.shared.notifications.load(Ordering::Relaxed), 0);
+        assert_eq!(
+            recorder
+                .shared
+                .observation
+                .get()
+                .unwrap()
+                .notifications
+                .load(Ordering::Relaxed),
+            0
+        );
         emit_to(&recorder, record());
         post_event_to(&recorder);
-        assert_eq!(recorder.shared.notifications.load(Ordering::Relaxed), 1);
+        assert_eq!(
+            recorder
+                .shared
+                .observation
+                .get()
+                .unwrap()
+                .notifications
+                .load(Ordering::Relaxed),
+            1
+        );
         assert_eq!(reader.try_recv().unwrap().len, capacity.div_ceil(2));
         flush_after_frame_to(&recorder);
-        assert_eq!(recorder.shared.notifications.load(Ordering::Relaxed), 1);
+        assert_eq!(
+            recorder
+                .shared
+                .observation
+                .get()
+                .unwrap()
+                .notifications
+                .load(Ordering::Relaxed),
+            1
+        );
     }
 }
 
@@ -220,7 +303,13 @@ fn small_publications_wake_a_drain_without_any_frame() {
         for _ in 0..DEFAULT_QUEUED_BATCHES * 8 {
             emit_to(&recorder, record());
             publish_to(&recorder);
-            let current = recorder.shared.notifications.load(Ordering::Relaxed);
+            let current = recorder
+                .shared
+                .observation
+                .get()
+                .unwrap()
+                .notifications
+                .load(Ordering::Relaxed);
             if current != notifications {
                 // The parked collector drains only in response to a wake.
                 while let Ok(batch) = reader.try_recv() {

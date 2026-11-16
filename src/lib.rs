@@ -167,6 +167,5 @@ impl Default for BuildIdentity {
 /// `catalog`, the application's mode packages, to every reader of the modes.
 pub fn run(identity: BuildIdentity, catalog: mode::Catalog) {
     let _ = tui::LAUNCHED.set(std::time::Instant::now());
-    wake::deliver_own_signals();
     cli::run(identity, catalog);
 }

@@ -261,16 +261,13 @@ also follow jobs, latest requests and syntax service actors. Exceptional
 signal-safe callbacks retain SIGWINCH; identified unchanged-size transport
 resizes are discarded even after their collection has completed.
 
-Test builds withhold that SIGWINCH (=wake::test_signals=). Parallel tests
-share one process, and every live =UiWake= and input listener answers any
-SIGWINCH, so one test's fallback would wake every other test's owner. The
-fallback still sets the request flags and counts the withheld signal on the
-sending thread. A child that runs one test alone (=test_fixtures::run_isolated=,
-or a child that calls =deliver_in_this_process=) delivers it, so tests of real
-signal delivery run there, and so must any test that raises SIGWINCH itself.
+Fallback SIGWINCH is delivered in every build. A test can arm suppression on
+its notification context, which follows its jobs, without changing other
+sessions. Signal-safe callbacks always deliver; tests of real signal delivery
+run in isolated child processes, as do tests that raise SIGWINCH themselves.
 
 A test that must publish only once the UI is blocked waits on the test-only
-count =UiNotifier::waits_entered=, never on a sleep. The count rises after a
+counter from =UiNotifier::observe_waits_for_test=, never on a sleep. The count rises after a
 monitored wait is armed and rechecked, just before its sleep, and just before
 each kernel poll, so a publication made after an observed increase ends that
 same wait.
@@ -688,13 +685,9 @@ projection receiver or geometry worker -> provenance check -> compact window cap
   (including =is_expected_worker_panic=, the thread-name test for highlight
   workers' caught panics), =startup_audit= and the process =Allocator=. The
   application names them from its root (=crate::worker= and so on), so a
-  viewer edit does not recompile them. Test hooks the application's tests call
-  (scripted start failures, counters, =WorkerPermit::for_test=, the pool's
-  internals) are behind the crate's =test-support= feature, which the
-  application enables as a development dependency; a test build therefore also
-  builds the =pere= binary with them. None changes what the viewer does: the
-  one behavioural hook, the withheld SIGWINCH fallback (=wake::test_signals=),
-  is lifted by =wake::deliver_own_signals=, which =peregrine::run= calls. The
+  viewer edit does not recompile them. Test hooks compile in every build and
+  are inert until tests arm their owning context, pool, job or counter. Build
+  and test therefore use the same runtime dependency features. The
   crate's tests live with its modules; tests that need the application's
   openers, entry views, document stages or source outline, and the workspace
   thread-name guard, are in =src/runtime_tests/=.

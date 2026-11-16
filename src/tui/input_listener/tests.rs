@@ -728,7 +728,8 @@ fn raw_bytes_resume_monitored_and_kernel_waits_without_a_timer() {
             listener.activity(Instant::now());
         }
         let (release, held) = std::sync::mpsc::channel();
-        let notifier = std::sync::Arc::clone(&listener.wake.notifier);
+        let waits = listener.wake.notifier.observe_waits_for_test();
+        let writer_waits = std::sync::Arc::clone(&waits);
         let writer = std::thread::Builder::new()
             .name("pere-test-raw-byte-writer".to_owned())
             .spawn(move || {
@@ -737,7 +738,7 @@ fn raw_bytes_resume_monitored_and_kernel_waits_without_a_timer() {
                 // kernel: the byte and listener socket publication then end
                 // that wait, and they are its only wake sources.
                 crate::test_fixtures::poll_until(
-                    || (notifier.waits_entered.load(Ordering::Acquire) > before).then_some(()),
+                    || (writer_waits.load(Ordering::Acquire) > before).then_some(()),
                     "the UI wait",
                 );
                 writer.write_all(b"x").map_err(|error| error.to_string())
@@ -748,7 +749,7 @@ fn raw_bytes_resume_monitored_and_kernel_waits_without_a_timer() {
         // SAFETY: this watchdog belongs only to the isolated child.
         unsafe { libc::alarm(5) };
         let started = Instant::now();
-        let entered = listener.wake.notifier.waits_entered.load(Ordering::Acquire);
+        let entered = waits.load(Ordering::Acquire);
         release.take().unwrap().send(entered).unwrap();
         let chunk = listener.chunk(&mut bytes, None, false).unwrap();
         // SAFETY: cancel the same child-local watchdog after admission.
@@ -815,7 +816,6 @@ fn terminal_contract_probe() {
     let enabled = mode == "on";
     // This child runs alone on its PTY. With the listener off, a worker's
     // wake is the real SIGWINCH fallback, which crossterm reads as a resize.
-    crate::wake::test_signals::deliver_in_this_process();
     {
         use std::os::unix::fs::MetadataExt;
         let original = rustix::fs::fcntl_getfl(std::io::stdin()).unwrap();

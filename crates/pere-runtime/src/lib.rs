@@ -11,15 +11,13 @@
 //! - [`startup_audit`]: the test guard on non-interactive startup.
 //!
 //! The application re-exports these modules at its crate root, so its code
-//! names them `crate::worker` and so on. Test hooks that the application's
-//! tests call are behind the `test-support` feature, which it enables as a
-//! development dependency; none of them changes what a viewer process does.
+//! names them `crate::worker` and so on. Test hooks are explicitly armed.
 
 pub mod command_name;
 pub mod event_trace;
 pub mod panic_report;
 pub mod platform;
-#[cfg(all(any(test, feature = "test-support"), target_os = "linux"))]
+#[cfg(target_os = "linux")]
 pub mod startup_audit;
 pub mod wake;
 pub mod worker;
@@ -48,16 +46,10 @@ static GLOBAL: pere_test_support::CountingAllocator<Allocator> =
 
 #[cfg(test)]
 mod test_support {
-    /// `pere_test_support::run_isolated`; the child, which runs only this
-    /// test, delivers real SIGWINCH signals (`wake::test_signals`).
     pub(crate) fn run_isolated(
         test: &str,
         configure: impl FnOnce(&mut std::process::Command),
     ) -> bool {
-        let child = pere_test_support::run_isolated(test, configure);
-        if child {
-            crate::wake::test_signals::deliver_in_this_process();
-        }
-        child
+        pere_test_support::run_isolated(test, configure)
     }
 }

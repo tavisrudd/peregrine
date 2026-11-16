@@ -236,13 +236,26 @@ fn warm_monitor_rechecks_and_returns_allocate_nothing() {
         fn sleep(&mut self, _: u32, _: u32) {}
     }
     let doorbell = Doorbell::new();
-    let mut backend = Fake;
+    let mut backend = test_waits::Entered {
+        backend: Fake,
+        entered: None,
+    };
     let (_, allocations) = pere_test_support::count_allocations(|| {
         for _ in 0..32 {
             monitored_step(&doorbell, 0, || Ok(false), &mut backend, 1, 0).unwrap();
         }
     });
     assert_eq!(allocations, 0);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn worker_inherits_the_armed_startup_audit() {
+    let _audit = crate::startup_audit::forbid();
+    let job = crate::worker::WorkerJob::spawn("Audit context", |_| {
+        Ok(NotificationContext::startup_audited())
+    });
+    assert!(job.wait_result().unwrap());
 }
 
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
@@ -454,28 +467,27 @@ fn only_a_same_size_resize_after_a_request_is_a_wake() {
     assert!(!take_wake(&requested, &Event::Resize(80, 24), 80, 24));
 }
 
-/// Parallel tests share this process. A fallback publication in one test, from
-/// a thread whose session has no live notifier, used to send SIGWINCH to the
-/// whole process and ring every other test's `UiWake` with `TERMINAL_CAUSE`.
+/// A test can suppress its own fallback without changing another session.
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 #[test]
-fn a_fallback_publish_in_one_test_never_reaches_another_tests_wake() {
+fn scoped_fallback_suppression_does_not_notify_another_wake() {
+    if !crate::test_support::run_isolated(
+        "wake::tests::scoped_fallback_suppression_does_not_notify_another_wake",
+        |_| {},
+    ) {
+        return;
+    }
     let wake = UiWake::new().unwrap();
-    wake.notifier.take_worker_word();
-    // Another test's producer: a fresh thread has its own session and no
-    // notifier, so each publication takes the signal fallback.
-    let withheld = std::thread::spawn(|| {
+    let other = std::thread::spawn(|| {
+        let _scope = NotificationContext::capture()
+            .suppress_fallback_for_test()
+            .install();
         result_ready();
         result_ready_for(MODE_RESULTS);
-        signal_only();
-        test_signals::withheld()
-    })
-    .join()
-    .unwrap();
-    // A delivered signal runs this wake's callback within moments.
+    });
+    other.join().unwrap();
     assert!(!wake.poll(std::time::Duration::from_millis(100)).unwrap());
     assert_eq!(wake.notifier.take_worker_word(), 0);
-    assert_eq!(withheld, 3, "every publication took the signal fallback");
 }
 
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]

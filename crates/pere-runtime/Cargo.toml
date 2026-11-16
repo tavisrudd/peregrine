@@ -10,10 +10,6 @@ description = "Peregrine's runtime services: background workers, the UI wake, pl
 default = []
 # The extension host's worker and naming hooks (the application's `ext`).
 ext = []
-# Test hooks the application's tests call (scripted failures, counters,
-# withheld signals). The application enables it as a development dependency;
-# this crate's own tests have them through `cfg(test)`.
-test-support = []
 
 [dependencies]
 # The vendored copy (see the application's manifest): level-triggered polls.

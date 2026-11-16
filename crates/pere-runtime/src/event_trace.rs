@@ -685,11 +685,13 @@ impl Drop for PublishedBatch {
         }
     }
 }
-struct Shared {
-    #[cfg(any(test, feature = "test-support"))]
+#[derive(Default)]
+struct TraceObservation {
     published: AtomicU64,
-    #[cfg(any(test, feature = "test-support"))]
     notifications: AtomicU64,
+}
+struct Shared {
+    observation: OnceLock<TraceObservation>,
     data_pending: AtomicBool,
     queued_publications: AtomicUsize,
     dropped: AtomicU64,
@@ -702,8 +704,9 @@ struct Shared {
 impl Shared {
     fn notify(&self) {
         if let Some(thread) = self.waker.get() {
-            #[cfg(any(test, feature = "test-support"))]
-            self.notifications.fetch_add(1, Ordering::Relaxed);
+            if let Some(observation) = self.observation.get() {
+                observation.notifications.fetch_add(1, Ordering::Relaxed);
+            }
             thread.unpark();
         }
     }
@@ -727,9 +730,13 @@ pub struct Counters {
     shared: Arc<Shared>,
 }
 impl Counters {
-    #[cfg(any(test, feature = "test-support"))]
     pub fn published_count(&self) -> u64 {
-        self.shared.published.load(Ordering::Acquire)
+        self.shared
+            .observation
+            .get()
+            .expect("trace observation armed")
+            .published
+            .load(Ordering::Acquire)
     }
     pub fn dropped_count(&self) -> u64 {
         self.shared.dropped.load(Ordering::Relaxed)
@@ -738,10 +745,15 @@ impl Counters {
 pub struct Reader {
     receiver: Receiver<PublishedBatch>,
     shared: Arc<Shared>,
-    #[cfg(any(test, feature = "test-support"))]
-    received: u64,
+    received: Option<u64>,
 }
 impl Reader {
+    pub fn arm_observation_for_test(&mut self) {
+        self.shared
+            .observation
+            .get_or_init(TraceObservation::default);
+        self.received = Some(0);
+    }
     pub fn enable_startup_diagnostics(&self) {
         self.shared
             .startup_diagnostics
@@ -762,18 +774,16 @@ impl Reader {
     pub fn epoch(&self) -> Instant {
         self.shared.epoch
     }
-    #[cfg(any(test, feature = "test-support"))]
     pub fn received_count(&self) -> u64 {
-        self.received
+        self.received.expect("trace observation armed")
     }
     pub fn try_recv(&mut self) -> Result<PublishedBatch, TryRecvError> {
         let batch = self.receiver.try_recv()?;
         self.shared
             .queued_publications
             .fetch_sub(1, Ordering::AcqRel);
-        #[cfg(any(test, feature = "test-support"))]
-        {
-            self.received += 1;
+        if let Some(received) = &mut self.received {
+            *received += 1;
         }
         Ok(batch)
     }
@@ -831,12 +841,12 @@ thread_local! {
     static THREAD: Cell<u32> = const { Cell::new(0) };
 }
 
-#[cfg(any(test, feature = "test-support"))]
 fn transport(capture_capacity: usize, queued_batches: usize) -> (Recorder, Reader) {
-    transport_at(capture_capacity, queued_batches, Instant::now())
+    let (recorder, mut reader) = transport_at(capture_capacity, queued_batches, Instant::now());
+    reader.arm_observation_for_test();
+    (recorder, reader)
 }
 
-#[cfg(any(test, feature = "test-support"))]
 pub fn reader_with_deferred_batches(batches: &[&[Record]]) -> Reader {
     let (recorder, reader) = transport(DEFAULT_CAPTURE_CAPACITY, DEFAULT_QUEUED_BATCHES);
     BUFFER.with_borrow_mut(|buffer| buffer.len = 0);
@@ -870,10 +880,7 @@ fn transport_at(
         .checked_sub(installed.saturating_duration_since(epoch))
         .unwrap_or(UNIX_EPOCH);
     let shared = Arc::new(Shared {
-        #[cfg(any(test, feature = "test-support"))]
-        published: AtomicU64::new(0),
-        #[cfg(any(test, feature = "test-support"))]
-        notifications: AtomicU64::new(0),
+        observation: OnceLock::new(),
         data_pending: AtomicBool::new(false),
         queued_publications: AtomicUsize::new(0),
         dropped: AtomicU64::new(0),
@@ -895,8 +902,7 @@ fn transport_at(
         Reader {
             receiver,
             shared,
-            #[cfg(any(test, feature = "test-support"))]
-            received: 0,
+            received: None,
         },
     )
 }
@@ -1281,8 +1287,9 @@ fn publish_to(recorder: &Recorder) -> usize {
         .fetch_add(1, Ordering::AcqRel);
     if recorder.sender.try_send(publication).is_ok() {
         recorder.shared.data_pending.store(true, Ordering::Release);
-        #[cfg(any(test, feature = "test-support"))]
-        recorder.shared.published.fetch_add(1, Ordering::Release);
+        if let Some(observation) = recorder.shared.observation.get() {
+            observation.published.fetch_add(1, Ordering::Release);
+        }
         if recorder.shared.queued_publications.load(Ordering::Acquire)
             >= recorder.queue_wake_threshold
         {
@@ -1368,7 +1375,6 @@ impl SpanGuard {
             guard,
         }
     }
-    #[cfg(any(test, feature = "test-support"))]
     pub fn context(&self) -> Context {
         Context {
             event_id: self.context.event_id,
@@ -1379,7 +1385,6 @@ impl SpanGuard {
     pub fn set_status(&mut self, status: Status) {
         self.status = status;
     }
-    #[cfg(any(test, feature = "test-support"))]
     pub fn span_id(&self) -> Option<SpanId> {
         self.span
     }

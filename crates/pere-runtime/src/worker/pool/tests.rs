@@ -25,7 +25,9 @@ fn private_pool() -> &'static LanePool {
 }
 
 fn private_pool_of(lane: Lane, resident_cap: usize) -> &'static LanePool {
-    Box::leak(Box::new(LanePool::new(lane, resident_cap)))
+    let pool = Box::leak(Box::new(LanePool::new(lane, resident_cap)));
+    pool.observe_starts_for_test();
+    pool
 }
 
 fn wait_parked(pool: &LanePool) {
@@ -106,11 +108,11 @@ fn prewarming_parks_the_resident_threads_for_later_jobs() {
     let pool = private_pool_of(Lane::Normal, 3);
     fill(pool);
     wait_idle(pool, 3);
-    assert_eq!(pool.started.load(Ordering::Relaxed), 3);
+    assert_eq!(pool.observe_starts_for_test().load(Ordering::Relaxed), 3);
     assert_eq!(pool.state.lock().unwrap().resident, 3);
     // Filling again starts nothing.
     fill(pool);
-    assert_eq!(pool.started.load(Ordering::Relaxed), 3);
+    assert_eq!(pool.observe_starts_for_test().load(Ordering::Relaxed), 3);
     // Three jobs at once all run on prewarmed threads.
     let (release, blocked) = mpsc::channel::<()>();
     let blocked = Arc::new(Mutex::new(blocked));
@@ -128,7 +130,7 @@ fn prewarming_parks_the_resident_threads_for_later_jobs() {
         .unwrap();
         ran.recv_timeout(Duration::from_secs(5)).unwrap();
     }
-    assert_eq!(pool.started.load(Ordering::Relaxed), 3);
+    assert_eq!(pool.observe_starts_for_test().load(Ordering::Relaxed), 3);
     drop(release);
     wait_idle(pool, 3);
 }
@@ -150,7 +152,7 @@ fn prewarmed_low_threads_lower_their_priority_before_parking() {
         receive.recv_timeout(Duration::from_secs(5)).unwrap(),
         Some(LOW_NICE)
     );
-    assert_eq!(pool.started.load(Ordering::Relaxed), 1);
+    assert_eq!(pool.observe_starts_for_test().load(Ordering::Relaxed), 1);
 }
 
 #[test]
@@ -177,6 +179,7 @@ fn collection_admits_reuse_without_starting_a_job_on_the_collecting_heap() {
             }
         }));
         let pool = Box::leak(Box::new(pool));
+        pool.observe_starts_for_test();
         let first = run_on(pool, || {});
         collecting.recv().unwrap();
         let (send, receive) = mpsc::channel();
@@ -188,7 +191,7 @@ fn collection_admits_reuse_without_starting_a_job_on_the_collecting_heap() {
             }),
         )
         .unwrap();
-        let started = pool.started.load(Ordering::Relaxed);
+        let started = pool.observe_starts_for_test().load(Ordering::Relaxed);
         let early = receive.try_recv().ok();
         drop(release);
         let second = early.unwrap_or_else(|| receive.recv().unwrap());
@@ -204,6 +207,25 @@ fn collection_admits_reuse_without_starting_a_job_on_the_collecting_heap() {
         );
         wait_parked(pool);
     }
+}
+
+#[test]
+fn startup_context_does_not_leak_into_resident_tasks() {
+    let _context = crate::wake::NotificationContext::capture()
+        .observe_workers_for_test()
+        .install();
+    let pool = private_pool();
+    let (send, receive) = mpsc::channel();
+    submit_to_with_context(
+        pool,
+        Box::new(move || {
+            send.send(crate::wake::NotificationContext::capture().workers_observed())
+                .unwrap();
+        }),
+        Some(Box::new(crate::wake::NotificationContext::capture())),
+    )
+    .unwrap();
+    assert!(!receive.recv_timeout(Duration::from_secs(5)).unwrap());
 }
 
 #[test]

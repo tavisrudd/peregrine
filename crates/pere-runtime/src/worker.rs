@@ -36,19 +36,12 @@ mod ui_channel;
 pub use ui_channel::{UiReceiver, UiSender, ui_channel, ui_sync_channel};
 
 // The application's pool tests reach its internals through test hooks.
-#[cfg(any(test, feature = "test-support"))]
 pub mod pool;
-#[cfg(not(any(test, feature = "test-support")))]
-mod pool;
-#[cfg(all(
-    any(test, feature = "test-support"),
-    target_os = "linux",
-    target_arch = "x86_64"
-))]
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 pub use pool::hop_access as hop_pool;
 mod terminal_session;
 use pool::Lane;
-#[cfg(all(any(test, feature = "test-support"), feature = "ext"))]
+#[cfg(feature = "ext")]
 pub use pool::has_low_priority;
 #[cfg(feature = "ext")]
 pub use pool::lower_priority;
@@ -261,11 +254,9 @@ impl WorkerPermit {
     }
     /// Runs `work` on the calling thread as this permit's job, as a pool job
     /// runs: `WorkerPermit::current` and cancellation polls see this permit.
-    #[cfg(any(test, feature = "test-support"))]
     pub fn run_as_job<T>(&self, work: impl FnOnce() -> T) -> T {
         with_job(&self.control, work)
     }
-    #[cfg(any(test, feature = "test-support"))]
     pub fn for_test() -> Self {
         Self::from_control(JobControl::new(OPEN_DEADLINE))
     }
@@ -307,7 +298,6 @@ impl WorkerPermit {
     /// [`Self::trace_task`] for guest code: the task also carries the
     /// extension and the capability or command it calls, as attributes
     /// rather than a formatted label, so nothing allocates per call.
-    #[cfg(any(test, feature = "test-support", feature = "ext"))]
     pub fn trace_extension_task<T>(
         &self,
         label: &'static str,
@@ -596,7 +586,6 @@ fn live_groups() -> std::sync::MutexGuard<'static, Vec<i32>> {
 }
 
 /// Whether `group` is still owned (registered for cleanup at session end).
-#[cfg(any(test, feature = "test-support"))]
 pub fn owns_group(group: i32) -> bool {
     live_groups().contains(&group)
 }
@@ -862,6 +851,7 @@ fn submit_named(
     work: impl FnOnce() + Send + 'static,
 ) -> io::Result<()> {
     let notification = crate::wake::NotificationContext::capture();
+    let startup_context = notification.startup_audit_context();
     pool::submit(
         lane,
         Box::new(move || {
@@ -869,6 +859,7 @@ fn submit_named(
             let _name = pool::job_name(pool::JobTag::Thread(name));
             work();
         }),
+        startup_context,
     )
 }
 
@@ -907,8 +898,8 @@ pub fn spawn_dedicated(name: &str, work: impl FnOnce() + Send + 'static) {
     thread::Builder::new()
         .name(name.to_owned())
         .spawn(move || {
-            restore_startup_affinity();
             let _notification = notification.install();
+            restore_startup_affinity();
             work();
         })
         .unwrap_or_else(|error| panic!("could not start thread {name}: {error}"));
@@ -1251,13 +1242,11 @@ pub struct WorkerJob<T> {
     label: &'static str,
 }
 
-#[cfg(any(test, feature = "test-support"))]
 thread_local! {
     static FAIL_NEXT_START: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 impl<T: Send + 'static> WorkerJob<T> {
-    #[cfg(any(test, feature = "test-support"))]
     pub fn fail_next_start_for_test() {
         FAIL_NEXT_START.set(true);
     }
@@ -1266,7 +1255,6 @@ impl<T: Send + 'static> WorkerJob<T> {
         self.control.initiating_context
     }
 
-    #[cfg(any(test, feature = "test-support"))]
     pub fn expired_for_test() -> (Self, UiSender<Result<T, String>>) {
         let (send, result) = ui_channel(crate::wake::WORKER_RESULTS);
         (
@@ -1285,7 +1273,6 @@ impl<T: Send + 'static> WorkerJob<T> {
             send,
         )
     }
-    #[cfg(any(test, feature = "test-support"))]
     pub fn finished(&self) -> bool {
         Arc::strong_count(&self.control) == 1
     }
@@ -1442,7 +1429,6 @@ impl<T: Send + 'static> WorkerJob<T> {
         )
     }
 
-    #[cfg(any(test, feature = "test-support"))]
     pub fn spawn_waking_observed_for_test(
         label: &'static str,
         published: impl FnOnce() + Send + 'static,
@@ -1469,16 +1455,7 @@ impl<T: Send + 'static> WorkerJob<T> {
         lane: Option<Lane>,
         work: impl FnOnce(&WorkerPermit) -> Result<T, String> + Send + 'static,
     ) -> Self {
-        Self::spawn_notifying_inner(
-            label,
-            control,
-            notify,
-            trace_task,
-            lane,
-            #[cfg(any(test, feature = "test-support"))]
-            None,
-            work,
-        )
+        Self::spawn_notifying_inner(label, control, notify, trace_task, lane, None, work)
     }
 
     fn spawn_notifying_inner(
@@ -1487,12 +1464,13 @@ impl<T: Send + 'static> WorkerJob<T> {
         notify: Option<fn()>,
         trace_task: bool,
         lane: Option<Lane>,
-        #[cfg(any(test, feature = "test-support"))] published: Option<Box<dyn FnOnce() + Send>>,
+        published: Option<Box<dyn FnOnce() + Send>>,
         work: impl FnOnce(&WorkerPermit) -> Result<T, String> + Send + 'static,
     ) -> Self {
         let worker_control = Arc::clone(&control);
         let (send, mut result) = ui_channel(crate::wake::WORKER_RESULTS);
         let trace = TraceCapture::capture();
+        let startup_context = trace.notification.startup_audit_context();
         let job = move || {
             let _ending = ResultEnd {
                 control: Arc::clone(&worker_control),
@@ -1505,7 +1483,6 @@ impl<T: Send + 'static> WorkerJob<T> {
             scope.result(&result);
             publish_result(&send, result, || {
                 permit.control.result_ready.store(true, Ordering::Release);
-                #[cfg(any(test, feature = "test-support"))]
                 if let Some(published) = published {
                     published();
                 }
@@ -1517,24 +1494,23 @@ impl<T: Send + 'static> WorkerJob<T> {
             crate::event_trace::flush();
         };
         let start = || match lane {
-            Some(lane) => pool::submit(lane, Box::new(job)),
+            Some(lane) => pool::submit(lane, Box::new(job), startup_context),
             None => thread::Builder::new()
                 .name(thread_name(label))
                 .spawn(move || {
+                    let _notification = startup_context.map(|context| (*context).install());
                     restore_startup_affinity();
                     job();
                 })
                 .map(drop),
         };
-        #[cfg(any(test, feature = "test-support"))]
-        let spawned = if FAIL_NEXT_START.replace(false) {
+        let spawned = if FAIL_NEXT_START.get() {
+            FAIL_NEXT_START.set(false);
             drop(start);
             Err(io::Error::other("scripted start failure"))
         } else {
             start()
         };
-        #[cfg(not(any(test, feature = "test-support")))]
-        let spawned = start();
         if let Err(error) = spawned {
             let (send, failed) = ui_channel(crate::wake::WORKER_RESULTS);
             publish_result(
@@ -1588,7 +1564,6 @@ impl<T> WorkerJob<T> {
     }
 
     /// Block on publication while leaving the result for the ordinary owner poll.
-    #[cfg(any(test, feature = "test-support"))]
     pub fn wait_ready(&mut self) {
         let result = self.wait_result();
         let (send, receive) = ui_channel(crate::wake::WORKER_RESULTS);
@@ -1606,7 +1581,6 @@ impl<T> WorkerJob<T> {
         self.poll_clock(Instant::now)
     }
 
-    #[cfg(any(test, feature = "test-support"))]
     pub fn poll_at_for_test(&self, now: Instant) -> Option<Result<T, String>> {
         self.poll_clock(|| now)
     }
@@ -1675,20 +1649,18 @@ pub struct LatestWorker<R, T> {
     results: UiReceiver<Published<(u64, Result<T, String>)>>,
     progress: Arc<ResultProgress>,
     consumed: u64,
-    /// The generation the worker last started, which tests wait on.
-    #[cfg(test)]
-    started: Arc<AtomicU64>,
-    /// The generation whose result the worker last sent, which tests wait
-    /// on.
-    #[cfg(any(test, feature = "test-support"))]
-    finished: Arc<AtomicU64>,
-    #[cfg(any(test, feature = "test-support"))]
+    observation: Option<Arc<LatestObservation>>,
     requested_context: Option<crate::event_trace::Context>,
     current: Option<Arc<JobControl>>,
     /// The newest generation delivered, so an older result never replaces
     /// a newer one.
     delivered: u64,
     label: &'static str,
+}
+
+#[derive(Default)]
+struct LatestObservation {
+    started: AtomicU64,
 }
 
 /// Takes and runs a [`LatestWorker`]'s waiting requests.
@@ -1705,7 +1677,7 @@ struct Serial {
 
 impl Serial {
     /// Makes sure a drain will take a request just sent.
-    fn schedule(self: &Arc<Self>) {
+    fn schedule(self: &Arc<Self>, startup_context: Option<Box<crate::wake::NotificationContext>>) {
         // The request's channel send is a release, not a SeqCst store: this
         // fence and the drain's fence after clearing `running` make the two
         // orders total, so either this swap sees the flag cleared or the
@@ -1725,6 +1697,7 @@ impl Serial {
                 let mut drain = serial.drain.lock().unwrap_or_else(PoisonError::into_inner);
                 drain(&serial.running);
             }),
+            startup_context,
         );
         if submitted.is_err() {
             // The request waits for the next one; its owner's poll reports
@@ -1781,10 +1754,10 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
     ) -> Self {
         let (requests, receive_requests) = mpsc::channel::<Request<R>>();
         let (send_results, results) = ui_channel(crate::wake::WORKER_RESULTS);
-        let started = Arc::new(AtomicU64::new(0));
-        let worker_started = Arc::clone(&started);
-        let finished = Arc::new(AtomicU64::new(0));
-        let worker_finished = Arc::clone(&finished);
+        let observation = send_results
+            .workers_observed()
+            .then(|| Arc::new(LatestObservation::default()));
+        let worker_observation = observation.clone();
         let progress = Arc::new(ResultProgress::new());
         let publication = Arc::clone(&progress);
         let mut sequence = 0u64;
@@ -1813,7 +1786,11 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
             let (control, request, trace) = next;
             // Publish the start (tests wait on it), then skip a request
             // cancelled while it waited.
-            worker_started.store(control.generation, Ordering::SeqCst);
+            if let Some(observation) = &worker_observation {
+                observation
+                    .started
+                    .store(control.generation, Ordering::SeqCst);
+            }
             if control.cancelled.load(Ordering::SeqCst) {
                 continue;
             }
@@ -1840,7 +1817,6 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
                 // The owner is gone; nothing more can be asked.
                 return;
             }
-            worker_finished.store(control.generation, Ordering::SeqCst);
         };
         Self {
             requests,
@@ -1852,11 +1828,7 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
             results,
             progress,
             consumed: 0,
-            #[cfg(test)]
-            started,
-            #[cfg(any(test, feature = "test-support"))]
-            finished,
-            #[cfg(any(test, feature = "test-support"))]
+            observation,
             requested_context: None,
             current: None,
             delivered: 0,
@@ -1865,7 +1837,6 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
     }
 
     /// The context the latest request captured, even once its result is taken.
-    #[cfg(any(test, feature = "test-support"))]
     pub fn requested_context(&self) -> Option<crate::event_trace::Context> {
         self.requested_context
     }
@@ -1878,14 +1849,13 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
         }
         let control = JobControl::new(OPEN_DEADLINE);
         let generation = control.generation;
-        #[cfg(any(test, feature = "test-support"))]
-        {
+        if self.observation.is_some() {
             self.requested_context = control.initiating_context;
         }
-        let _ = self
-            .requests
-            .send((Arc::clone(&control), request, TraceCapture::capture()));
-        self.serial.schedule();
+        let trace = TraceCapture::capture();
+        let startup_context = trace.notification.startup_audit_context();
+        let _ = self.requests.send((Arc::clone(&control), request, trace));
+        self.serial.schedule(startup_context);
         self.current = Some(control);
         generation
     }
@@ -1965,19 +1935,22 @@ impl<R, T> LatestWorker<R, T> {
     }
 
     /// Waits until the worker has sent the latest request's result.
-    #[cfg(any(test, feature = "test-support"))]
     pub fn wait_finished(&self) {
         let Some(current) = &self.current else {
             return;
         };
         let deadline = Instant::now() + Duration::from_secs(10);
-        while self.finished.load(Ordering::SeqCst) != current.generation {
+        while Arc::strong_count(current) != 1 {
             assert!(
                 Instant::now() < deadline,
                 "the latest request never finished"
             );
             thread::sleep(Duration::from_millis(1));
         }
+        assert!(
+            self.result_ready(),
+            "the latest worker stopped before publication"
+        );
     }
 
     /// Cancels the latest request; no result older than it is delivered,

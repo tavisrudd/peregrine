@@ -321,7 +321,11 @@ mod tests {
 
     fn isolated(name: &str) -> bool {
         let test = format!("tui::key_input::listener::hop_harness::tests::{name}");
-        crate::test_fixtures::run_isolated(&test, |_| {})
+        let child = crate::test_fixtures::run_isolated(&test, |_| {});
+        if child {
+            pool::observe_starts_for_test();
+        }
+        child
     }
 
     #[test]
@@ -583,6 +587,7 @@ mod tests {
     #[test]
     #[ignore = "quiet-host timing; supervisor GO required"]
     fn pool_wake_profile() {
+        pool::observe_starts_for_test();
         assert!(rdtscp_available());
         let ProfileConfig {
             samples,
@@ -607,6 +612,7 @@ mod tests {
     #[test]
     #[ignore = "quiet-host timing; supervisor GO required"]
     fn hop_profile() {
+        pool::observe_starts_for_test();
         // Each arm is a fresh process. Capture all diagnostic input before loops.
         let ProfileConfig {
             samples,

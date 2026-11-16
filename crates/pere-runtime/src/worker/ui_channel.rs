@@ -92,7 +92,9 @@ impl<T> fmt::Debug for UiSender<T> {
     }
 }
 impl<T> UiSender<T> {
-    #[cfg(any(test, feature = "test-support"))]
+    pub(super) fn workers_observed(&self) -> bool {
+        self.publication.context.workers_observed()
+    }
     pub fn send(&self, value: T) -> Result<(), mpsc::SendError<T>> {
         self.publish(value)
     }

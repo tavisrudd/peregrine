@@ -72,6 +72,9 @@ fn move_under(app: &mut App, context: crate::event_trace::Context, row: usize) {
 
 #[test]
 fn preview_load_records_under_the_last_movement_before_it() {
+    let _observation = crate::wake::NotificationContext::capture()
+        .observe_workers_for_test()
+        .install();
     use crate::event_trace::{self, Context};
     let mut app = linked();
     app.reflow(100, 30);
@@ -162,6 +165,9 @@ fn hover_under(app: &mut App, context: crate::event_trace::Context, index: usize
 
 #[test]
 fn hover_load_records_under_the_winning_pointer_event() {
+    let _observation = crate::wake::NotificationContext::capture()
+        .observe_workers_for_test()
+        .install();
     use crate::event_trace::{self, Context};
     let mut app = hover_fixture();
     let first = Context::root(event_trace::new_event_id());
@@ -175,6 +181,9 @@ fn hover_load_records_under_the_winning_pointer_event() {
 
 #[test]
 fn hover_owner_does_not_survive_a_miss_or_revision_change() {
+    let _observation = crate::wake::NotificationContext::capture()
+        .observe_workers_for_test()
+        .install();
     use crate::event_trace::{self, Context};
     let mut app = hover_fixture();
     let pointer = Context::root(event_trace::new_event_id());
@@ -207,6 +216,9 @@ fn hover_owner_does_not_survive_a_miss_or_revision_change() {
 
 #[test]
 fn unstamped_hover_and_later_reprojection_do_not_borrow_poll_owner() {
+    let _observation = crate::wake::NotificationContext::capture()
+        .observe_workers_for_test()
+        .install();
     use crate::event_trace::{self, Context};
     let mut app = hover_fixture();
     let (mouse, body) = hover_mouse(&app, 0);
@@ -222,6 +234,9 @@ fn unstamped_hover_and_later_reprojection_do_not_borrow_poll_owner() {
 
 #[test]
 fn hover_request_carries_pointer_command_to_preview_worker() {
+    let _observation = crate::wake::NotificationContext::capture()
+        .observe_workers_for_test()
+        .install();
     use crate::event_trace::{self as trace, Context, Phase, Record};
     if !crate::test_fixtures::run_isolated(
         "tui::link_preview::tests::hover_request_carries_pointer_command_to_preview_worker",

@@ -22,7 +22,6 @@ impl Namespace {
     }
 
     /// A namespace from its path, root first.
-    #[cfg(any(test, feature = "test-support"))]
     pub const fn new(path: &'static [&'static str]) -> Self {
         Self(path)
     }
@@ -175,7 +174,6 @@ impl Default for InteractiveSpec {
 /// A qualified name split at its last `/`: the segments of the namespace
 /// and the local part (`<mode>-<cmd>` or `<cmd>`), as a key binding in a
 /// user's config would write it.
-#[cfg(any(feature = "ext", test, feature = "test-support"))]
 pub fn split_qualified(text: &str) -> Option<(Vec<&str>, &str)> {
     let (path, local) = text.rsplit_once(Namespace::SEPARATOR)?;
     let segments: Vec<_> = path.split(Namespace::SEPARATOR).collect();

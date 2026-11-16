@@ -396,15 +396,9 @@ pub(crate) fn drop_user_directories(state: &mut Option<PathBuf>, config: &mut Op
 }
 
 /// Execute a process-global fixture alone (`pere_test_support::run_isolated`).
-/// The child, which runs only this test, delivers real SIGWINCH signals
-/// (`wake::test_signals`).
 #[cfg(not(target_os = "wasi"))]
 pub(crate) fn run_isolated(test: &str, configure: impl FnOnce(&mut std::process::Command)) -> bool {
-    let child = pere_test_support::run_isolated(test, configure);
-    if child {
-        crate::wake::test_signals::deliver_in_this_process();
-    }
-    child
+    pere_test_support::run_isolated(test, configure)
 }
 
 /// Wait only for availability; preserve the polled value, including any error.

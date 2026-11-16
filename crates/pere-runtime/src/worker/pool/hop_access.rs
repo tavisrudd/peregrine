@@ -1,9 +1,13 @@
 pub fn submit(task: Box<dyn FnOnce() + Send>) -> std::io::Result<()> {
-    super::submit(super::Lane::Normal, task)
+    super::submit(super::Lane::Normal, task, None)
 }
 
 pub fn capacity() -> usize {
     super::lane(super::Lane::Normal).resident_cap
+}
+
+pub fn observe_starts_for_test() {
+    super::lane(super::Lane::Normal).observe_starts_for_test();
 }
 
 pub fn snapshot() -> (usize, usize, usize) {
@@ -14,7 +18,10 @@ pub fn snapshot() -> (usize, usize, usize) {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     (
         state.idle.len(),
-        pool.started.load(std::sync::atomic::Ordering::Relaxed),
+        pool.started
+            .get()
+            .expect("pool observation armed")
+            .load(std::sync::atomic::Ordering::Relaxed),
         state.resident,
     )
 }
