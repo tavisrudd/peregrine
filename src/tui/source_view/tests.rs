@@ -3500,7 +3500,7 @@ fn managed_source_peer_preserves_facade_after_provider_eviction() {
         );
         std::thread::yield_now();
     };
-    let Opened::Source(provider) = opened else {
+    let Opened::Source(provider, _) = opened else {
         panic!("source result");
     };
     nav.finish_source_open(provider);

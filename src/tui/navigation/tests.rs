@@ -1661,7 +1661,7 @@ fn wait_for_opened(job: &OpenJob) -> Opened {
 }
 
 fn source_result(opened: Opened) -> Provider<Box<SourceView>> {
-    let Opened::Source(view) = opened else {
+    let Opened::Source(view, _) = opened else {
         panic!("source view")
     };
     view
@@ -1685,7 +1685,7 @@ fn finish_pending_visit(nav: &mut Navigation, visit: Visit) {
                     let view = nav.checked_fresh_source(*prepared).unwrap();
                     nav.finish_visit(pending.route, view);
                 }
-                Opened::Source(view) => nav.finish_visit(pending.route, view),
+                Opened::Source(view, _) => nav.finish_visit(pending.route, view),
                 Opened::Document(document) => nav.finish_visit_document(pending.route, *document),
                 Opened::RetainedMode(checked) => {
                     let next = nav.finish_retained_mode(*checked, pending.saved, WIDTH, HEIGHT);
@@ -2153,7 +2153,7 @@ fn source_resume_keeps_readiness_until_the_receipt_can_be_taken() {
     let older_waiter = receipt.hold_for_test();
     assert!(job.poll().is_none());
     drop(older_waiter);
-    let Opened::Source(view) = job.poll().unwrap().unwrap() else {
+    let Opened::Source(view, _) = job.poll().unwrap().unwrap() else {
         panic!("source");
     };
     nav.finish_visit(Return::History, view);
@@ -2336,7 +2336,7 @@ fn source_receipt_rejects_a_replaced_resource_without_a_late_landing() {
         let mark = nav.location();
         assert_ne!(old, replacement);
         if !cancelled {
-            let Opened::Source(view) = job.wait_result().unwrap() else {
+            let Opened::Source(view, _) = job.wait_result().unwrap() else {
                 panic!("source");
             };
             nav.finish_visit(Return::History, view);
@@ -2470,7 +2470,7 @@ fn a_deleted_source_buffer_restarts_its_worker_from_retained_bytes() {
         panic!("a buried source is prepared from its retained bytes");
     };
     let opened = pending.job.wait_result().unwrap();
-    let Opened::Source(view) = opened else {
+    let Opened::Source(view, _) = opened else {
         panic!("the retained source worker returns a source view");
     };
     nav.finish_visit(pending.route, view);
@@ -6096,6 +6096,7 @@ fn checked_out_source_resize_publishes_fold_edits_only_after_ui_return() {
             },
             54,
             12,
+            true,
         );
         let result = poll_until(|| job.poll(), "resize worker").unwrap();
         assert_eq!(nav.store.validate(runtime), Ok(Availability::CheckedOut));
@@ -6108,7 +6109,7 @@ fn checked_out_source_resize_publishes_fold_edits_only_after_ui_return() {
             "prepared reveal is not buffer authority"
         );
         if install {
-            let Opened::Source(provider) = result else {
+            let Opened::Source(provider, _) = result else {
                 panic!("source result")
             };
             assert!(
@@ -6878,4 +6879,36 @@ fn untargeted_open_does_not_pulse_but_link_landing_does() {
     let mut nav = navigation_at(&files.a);
     nav.follow_now(&files.link(&files.b, None)).unwrap();
     assert!(nav.app.link_flash.is_some(), "a link to a file also pulses");
+}
+
+#[test]
+fn resolved_source_open_keeps_landing_mark_and_only_pulses_for_a_landing() {
+    let files = Files::new("source-resource-pulse");
+    for pulse in [false, true] {
+        let mut nav = navigation_at(&files.a);
+        let link = files.link(&files.rust, pulse.then_some("fn second"));
+        let envelope = nav
+            .registry
+            .load_resource_envelope(&link, None, WIDTH)
+            .unwrap();
+        let opened = Opened::Resolved(Box::new(ResolvedResource {
+            link,
+            envelope,
+            pulse,
+        }));
+        let Finished::Next(job) = nav.finish_open(opened, WIDTH, HEIGHT).unwrap() else {
+            panic!("source resource should prepare on a worker");
+        };
+        let opened = wait_for_opened(&job);
+        nav.finish_open(opened, WIDTH, HEIGHT).unwrap();
+        let view = nav.source_view.as_ref().unwrap();
+        assert!(
+            !view.mark_snapshot().is_empty(),
+            "landing mark must be retained"
+        );
+        assert_eq!(view.link_flash_deadline().is_some(), pulse);
+        if pulse {
+            assert_eq!(view.mark().line, 83);
+        }
+    }
 }

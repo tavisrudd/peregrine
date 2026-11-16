@@ -127,7 +127,8 @@ impl Navigation {
                     });
                     return Some(VisitUpdate::Retrying { redraw: false });
                 }
-                self.checked_fresh_source(*prepared).map(Opened::Source)
+                self.checked_fresh_source(*prepared)
+                    .map(|view| Opened::Source(view, true))
             }
             other => other,
         };
@@ -146,7 +147,7 @@ impl Navigation {
             let result = match result {
                 Ok(Opened::Reload(reloaded)) => {
                     let resize = match &reloaded.primary {
-                        Opened::Source(view) => {
+                        Opened::Source(view, _) => {
                             let (width, height, _, _) = view.panel_geometry();
                             (width, height) != (size.width, size.height)
                         }
@@ -172,7 +173,7 @@ impl Navigation {
                 other => other,
             };
             let result = match result {
-                Ok(Opened::Source(view)) => {
+                Ok(Opened::Source(view, pulse)) => {
                     let (width, height, _, _) = view.panel_geometry();
                     if (width, height) != (size.width, size.height) {
                         let mark = view.mark();
@@ -186,12 +187,13 @@ impl Navigation {
                                 mark,
                                 size.width,
                                 size.height,
+                                pulse,
                             )
                             .into(),
                         });
                         return Some(VisitUpdate::Retrying { redraw: false });
                     }
-                    Ok(Opened::Source(view))
+                    Ok(Opened::Source(view, pulse))
                 }
                 other => other,
             };
@@ -241,7 +243,7 @@ impl Navigation {
             );
         }
         Some(match result {
-            Ok(Opened::Source(view)) => {
+            Ok(Opened::Source(view, pulse)) => {
                 let (width, height, _, _) = view.panel_geometry();
                 if (width, height) != (size.width, size.height) {
                     let mark = saved.source_mark();
@@ -257,8 +259,14 @@ impl Navigation {
                             )
                             .expect("consumed receipt releases its retained slot")
                         } else {
-                            async_open::prepare_resized_visit(view, mark, size.width, size.height)
-                                .into()
+                            async_open::prepare_resized_visit(
+                                view,
+                                mark,
+                                size.width,
+                                size.height,
+                                pulse,
+                            )
+                            .into()
                         },
                     });
                     VisitUpdate::Retrying { redraw: true }

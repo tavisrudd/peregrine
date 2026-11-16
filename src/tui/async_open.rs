@@ -250,7 +250,7 @@ impl SourceJob {
                 delivered.store(true, Ordering::Release);
                 receipt.consumed.store(true, Ordering::Release);
                 receipt.notify();
-                Some(Ok(Opened::Source(view)))
+                Some(Ok(Opened::Source(view, true)))
             }
         }
     }
@@ -389,7 +389,7 @@ impl OpenJob {
                 SourceView::from_envelope(&link, envelope, width, height, &context.modes)
                     .map_err(|error| error.to_string())?;
             view.wait_for_first_viewport(permit)?;
-            Ok(Opened::source(view))
+            Ok(Opened::source(view, true))
         })
     }
 
@@ -494,7 +494,7 @@ impl super::keymap::registry::Registry {
             view.set_external_picker_rows(picker_rows);
             view.restore_external_mark(mark);
             view.wait_for_first_viewport(permit)?;
-            Ok(Opened::source(view))
+            Ok(Opened::source(view, true))
         })
     }
 }
@@ -719,15 +719,16 @@ pub(super) fn prepare_resized_visit(
     mark: SourceMark,
     width: usize,
     height: usize,
+    pulse: bool,
 ) -> WorkerJob<Opened> {
     view.prepare_worker_view();
     WorkerJob::spawn_waking("Source preview", move |permit| {
         let (identity, payload) = view.split();
         resized_source(*payload, mark, width, height, None, permit).map(|view| {
-            Opened::Source(super::buffer_store::Provider::join(
-                identity,
-                Box::new(view),
-            ))
+            Opened::Source(
+                super::buffer_store::Provider::join(identity, Box::new(view)),
+                pulse,
+            )
         })
     })
 }
@@ -754,16 +755,16 @@ pub(super) fn prepare_resized_reload(
     height: usize,
 ) -> WorkerJob<Opened> {
     WorkerJob::spawn_waking("Reload source resize", move |permit| {
-        let Opened::Source(view) = reload.primary else {
+        let Opened::Source(view, pulse) = reload.primary else {
             return Err("Reload resize requires a source view".to_owned());
         };
         let mark = view.mark();
         let (identity, payload) = view.split();
         let view = resized_source(*payload, mark, width, height, None, permit)?;
-        reload.primary = Opened::Source(super::buffer_store::Provider::join(
-            identity,
-            Box::new(view),
-        ));
+        reload.primary = Opened::Source(
+            super::buffer_store::Provider::join(identity, Box::new(view)),
+            pulse,
+        );
         Ok(Opened::Reload(Box::new(reload)))
     })
 }

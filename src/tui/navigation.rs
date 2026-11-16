@@ -865,8 +865,8 @@ pub(super) enum Opened {
     RetainedMode(Box<RetainedMode>),
     FreshSource(Box<super::async_open::FreshSource>),
     Resolved(Box<ResolvedResource>),
-    /// A source view with the rows on screen highlighted.
-    Source(Provider<Box<SourceView>>),
+    /// A source view with highlighted rows and the request's landing-pulse intent.
+    Source(Provider<Box<SourceView>>, bool),
     /// A document buffer that already lands on the link or mark, for `key`.
     Document(Box<OpenedDocument>),
     /// A link open that borrowed a retained document and can retry if it dies.
@@ -892,14 +892,14 @@ impl Opened {
         }))
     }
 
-    pub(super) fn source(view: SourceView) -> Self {
+    pub(super) fn source(view: SourceView, pulse: bool) -> Self {
         let key = view.mark_key();
-        Self::Source(Provider::provisional(key.into(), Box::new(view)))
+        Self::Source(Provider::provisional(key.into(), Box::new(view)), pulse)
     }
     #[cfg(test)]
     pub(super) fn into_source(self) -> SourceView {
         match self {
-            Opened::Source(view) => *view.split().1,
+            Opened::Source(view, _) => *view.split().1,
             Opened::Reload(reloaded) => reloaded.primary.into_source(),
             _ => panic!("the job opened no source view"),
         }
@@ -4272,7 +4272,7 @@ impl Navigation {
                             )
                             .map_err(|error| error.to_string())?;
                             view.wait_for_first_viewport(permit)?;
-                            Ok(Opened::source(view))
+                            Ok(Opened::source(view, pulse))
                         },
                     )))
                 }
@@ -4284,11 +4284,11 @@ impl Navigation {
                 let source = self
                     .checked_fresh_source(*prepared)
                     .map_err(io::Error::other)?;
-                self.finish_source_open_at(source, width, height)?;
+                self.finish_source_open_at(source, width, height, true)?;
                 Ok(Finished::Done(None))
             }
-            Opened::Source(view) => {
-                self.finish_source_open_at(view, width, height)?;
+            Opened::Source(view, pulse) => {
+                self.finish_source_open_at(view, width, height, pulse)?;
                 Ok(Finished::Done(None))
             }
             Opened::Document(opened) => {
@@ -4554,7 +4554,7 @@ impl Navigation {
     pub(super) fn finish_source_open(&mut self, next: impl IntoSourceProvider) {
         let next = next.into_source_provider();
         let (width, height, _, _) = next.panel_geometry();
-        if let Err(error) = self.finish_source_open_at(next, width, height) {
+        if let Err(error) = self.finish_source_open_at(next, width, height, true) {
             self.echo(error.to_string());
         }
     }
@@ -4564,6 +4564,7 @@ impl Navigation {
         next: Provider<Box<SourceView>>,
         width: usize,
         height: usize,
+        pulse: bool,
     ) -> io::Result<()> {
         let key = next.mark_key();
         if let Some(origin) = &next.resume_origin
@@ -4602,7 +4603,11 @@ impl Navigation {
         }
         if let Some(view) = &mut self.source_view {
             view.resize(width, height);
-            view.record_link_landing();
+            if pulse {
+                view.record_link_landing();
+            } else {
+                view.record_landing_mark();
+            }
             self.global_marks.source_landing(view);
         }
         Ok(())

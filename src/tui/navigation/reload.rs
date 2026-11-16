@@ -123,7 +123,11 @@ impl CapturedWindow {
                     primary.app.buffer.prepared_document().clone(),
                 )))
             }
-            (Opened::Source(primary), WindowReloadState::Source(state), Mapping::Source(map)) => {
+            (
+                Opened::Source(primary, _),
+                WindowReloadState::Source(state),
+                Mapping::Source(map),
+            ) => {
                 let mut view = primary.payload().attached_view(self.width, self.height);
                 view.prepare_worker_view();
                 state.restore_with_map(&mut view, map, permit, false)?;
@@ -580,7 +584,7 @@ impl Navigation {
                     super::super::source_view::reload::Map::new(&state, &view, &old, &new, permit)?;
                 state.restore_with_map(&mut view, &mapping, permit, true)?;
                 view.wait_for_first_viewport(permit)?;
-                let primary = Opened::source(view);
+                let primary = Opened::source(view, true);
                 let peers = peers
                     .into_iter()
                     .map(|peer| peer.prepare(&primary, Mapping::Source(&mapping), permit))
@@ -674,7 +678,7 @@ impl Navigation {
             Opened::Document(document) => document
                 .buffer
                 .map(|document| Buffer::Document(Box::new(document))),
-            Opened::Source(view) => view.map(Buffer::Source),
+            Opened::Source(view, _) => view.map(Buffer::Source),
             _ => return false,
         };
         // Attach before dropping the final old lease. This is a refresh, so
