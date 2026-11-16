@@ -1,0 +1,56 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1247
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1243 review, 2026-11-15
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+:ID: org:01a1e1b5-d8fd-72b9-8dd2-070489164a3c
+:ADDED: [2026-11-15 Sun 17:15]
+:END:
+#+title: C1247 — Browser build manifest follows the pere binary package
+#+filetags: :parked:
+#+date: 2026-11-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e1b5-d8fd-72b9-8dd2-070367c9c2ce
+:ADDED: [2026-11-15 Sun 17:15]
+:END:
+
+Browser demo build (=browser-demo/build.py=, viewer and check modes); no
+viewer screen. The browser build is frozen (window plan =decision-rust-floor=)
+until WASIX ships a Rust toolchain at the workspace =rust-version=.
+
+[[file:../C1243/index.org][C1243]] moved the =pere= binary into its own workspace
+package (=crates/pere-bin=) with the build script that embeds the revision.
+=viewer_manifest= in =build.py= still generates the browser manifest from the
+root package, which now has no binary target, so once the build is thawed its
+check covers only the library and the viewer build does not produce the
+=pere.wasm= it expects.
+
+Target: the generated browser manifest builds the binary package and its
+identity build script, so =build.py --mode viewer= produces =pere.wasm= again.
+
+Origin: the C1243 review, 2026-11-15.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e1b5-d8fd-72b9-8dd2-07027c9d28ca
+:ADDED: [2026-11-15 Sun 17:15]
+:END:
+
+Allowed paths: =browser-demo/build.py=, =docs/context/browser-demo.org=.
+Gate: =build.py --mode viewer= and =--mode check= pass once the WASIX
+toolchain allows; parked until then.
+
+* TODO Browser build manifest follows the pere binary package
+:PROPERTIES:
+:ID: org:01a1e1b5-d8fd-72b9-8dd2-070111488279
+:ADDED: [2026-11-15 Sun 17:15]
+:END:
+
+Point the browser manifest at the binary package; one commit.

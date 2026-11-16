@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1243
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1232, 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,49 @@
 :ID: org:01a1e10d-e1ea-7789-9f5f-07ba78559eb1
 :ADDED: [2026-11-15 Sun 14:12]
 :END:
+:CLOCK:
+CLOCK: [2026-11-15 Sun 16:43]--[2026-11-15 Sun 16:43] => 0:00
+CLOCK: [2026-11-15 Sun 16:43]--[2026-11-15 Sun 16:57] => 0:14
+CLOCK: [2026-11-15 Sun 16:57]--[2026-11-15 Sun 17:13] => 0:16
+CLOCK: [2026-11-15 Sun 17:13]--[2026-11-15 Sun 17:15] => 0:02
+CLOCK: [2026-11-15 Sun 17:15]--[2026-11-15 Sun 17:18] => 0:03
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-15 Sun 16:42]
+  Agent: opus-5.5-medium
+  Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+- Clock-in [2026-11-15 Sun 16:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e197-7af2-73b0-9b30-662c6c4072e7
+- Clock-out [2026-11-15 Sun 16:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e197-7af2-73b0-9b30-662c6c4072e7
+- Clock-in [2026-11-15 Sun 16:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e197-7af2-73b0-9b30-662c6c4072e7
+- Clock-out [2026-11-15 Sun 16:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e197-7af2-73b0-9b30-662c6c4072e7
+- Clock-in [2026-11-15 Sun 16:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e197-7af2-73b0-9b30-662c6c4072e7
+- Clock-out [2026-11-15 Sun 17:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e197-7af2-73b0-9b30-662c6c4072e7
+- Clock-in [2026-11-15 Sun 17:13]
+  Agent: gpt-6.1-terra-medium
+  Session-ID: 01a1e0b8-5ad5-7973-8b31-5df54cd274d9
+- Clock-out [2026-11-15 Sun 17:15]
+  Agent: gpt-6.1-terra-medium
+  Session-ID: 01a1e0b8-5ad5-7973-8b31-5df54cd274d9
+- Clock-in [2026-11-15 Sun 17:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e197-7af2-73b0-9b30-662c6c4072e7
+- Clock-out [2026-11-15 Sun 17:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e197-7af2-73b0-9b30-662c6c4072e7
+- Card state STARTED → DONE [2026-11-15 Sun 17:18]
+  Note: Landed d48a2dd66 and f5481c6cb after review and one fix round
   Agent: opus-5.5-medium
   Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 :END:
@@ -54,10 +95,125 @@ no-source commit only relinks the binary (cargo output); =pere --version=
 and the disk log keep the revision; =make deploy= works; workspace tests
 pass.
 
-* TODO Thin pere binary in its own workspace package so release builds relink only
+* DONE Thin pere binary in its own workspace package so release builds relink only
 :PROPERTIES:
 :ID: org:01a1e10d-e1ea-7789-9f5f-07b7318ab6b9
 :ADDED: [2026-11-15 Sun 14:12]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-15 Sun 17:12] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e197-7af2-73b0-9b30-662c6c4072e7
+:END:
 
 Move the binary to its own package; one commit.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1e198-4bbc-734d-b434-f88105493677
+:ADDED: [2026-11-15 Sun 16:43]
+:END:
+Add =crates/pere-bin= as a workspace and default member, with the =pere=
+binary target and a build script that alone embeds the revision. Keep the
+root build script for the Org corpus. The binary includes the existing
+=src/application_packages.rs= expression by relative path; the library's
+=test_fixtures::CATALOG= keeps including that same source.
+
+Assign the existing binary integration tests to the new package with explicit
+=test= targets, disabling their automatic discovery in the root package.
+Their shared module and paths stay in place; the new package declares their
+existing test dependencies. =CARGO_BIN_EXE_pere= then names its own binary.
+
+Select the binary package explicitly in Makefile builds and the Nix build and
+install, retaining workspace checks. Teach =scripts/retain-bin.sh= to discover
+and clean the binary owner from metadata while retaining its old library/bin
+test-target selection for historical revisions. Update relevant docs. The
+workspace change requires =Cargo.lock=; exercise the retained-script mock
+suite and extend it for the new layout in =scripts/test_retain_bin.py=.
+These two paths need scope approval alongside this plan.
+
+Verify release freshness across a no-source commit, version and disk-log
+identity in dev, release and a built Nix package, plus workspace tests and
+clippy. Deployment remains with the supervisor.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1e1a4-e561-7500-a9f9-5a9919694a6b
+:ADDED: [2026-11-15 Sun 16:57]
+:END:
+The full workspace run found two guard failures. The new context route has no
+scanned source because the binary source remains at =src/main.rs=; removing
+that route is within scope. The lower-crate import guard treats every package
+under =crates/= as below the application and rejects the binary package's
+necessary dependency on =peregrine=. May I add =src/import_guard.rs= to scope
+to classify =pere-bin= as an application entry package and retain the guard
+for all lower crates? The existing guard tests need a corresponding regression.
+
+The current branch has commit =e1181e47e=; a same-tree commit amendment made
+the release build report =Fresh peregrine= and only =Dirty pere-bin=. The
+release version and disk log report =e1181e47e341=; dev reports =dev=. The
+workspace test run failed at the two guards above. Nix build remains pending.
+
+The supervisor approved adding =src/import_guard.rs= to scope and classifying
+=pere-bin= by package name as the application entry. All other workspace
+crates remain subject to the lower-crate dependency guard.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1e1b2-ea55-7747-b466-6004bb2ce97f
+:ADDED: [2026-11-15 Sun 17:12]
+:END:
+The binary package owns the executable and build identity script; the root
+library keeps the Org corpus script. The binary and the library test catalog
+include the same package-list expression. Binary integration tests belong to
+the binary package, and retention selects the library tests for new revisions
+while retaining the older binary-test selection.
+
+On a same-tree commit amendment, verbose release output showed the application
+library fresh and only =pere-bin= dirty and compiled. The final commit
+=d48a2dd66= likewise kept the library fresh. The dev executable and disk log
+reported =dev=; the final release executable and log reported
+=d48a2dd66b9e=, and the built Nix executable and log reported =d48a2dd=.
+
+The full workspace tests passed on =d48a2dd66= after rebasing; focused guard
+and integration tests, clippy, formatting, Cargo Deny and the retention mock
+suite passed. The Nix package built and installed its wrapped executable. Its
+Rust 1.98 compiler warned that it does not recognize the existing
+=raw_borrows_via_references= lint; the pinned 1.100 toolchain checks were
+warning-free. The supervisor will deploy at landing.
+
+** Review 2026-11-15
+:PROPERTIES:
+:ID: org:01a1e1b5-9862-7000-9c6d-895b6f6afe9a
+:ADDED: [2026-11-15 Sun 17:15]
+:END:
+
+Verdict: =d48a2dd66= fix first (two defects).
+
+1. Medium — [[file-rev:d48a2dd66:Cargo.toml::7][autotests]] disables
+   discovery in the root, while [[file-rev:d48a2dd66:crates/pere-bin/Cargo.toml::27][pere-bin]]
+   enumerates the existing integration targets. A new =tests/example.rs=
+   is silently omitted by =cargo test --workspace= unless someone also
+   edits the binary manifest. Restore discovery or add a guard comparing
+   the integration files with the declared targets.
+2. Low — [[file-rev:d48a2dd66:browser-demo/build.py::90][viewer_manifest]]
+   still generates the browser manifest from the root package, which now
+   has =autobins = false= and no binary target. Once the frozen WASIX build
+   is resumed, its check will cover only the library and its viewer build
+   will not produce the =pere.wasm= it expects. Adapt the browser manifest
+   to the binary package and its identity build script when thawing it.
+
+All eight pre-existing integration targets remain declared, with the same
+57 test functions; their =CARGO_BIN_EXE_pere= references belong to the
+binary package. The import guard's exception is by package name, and its
+planted lower-crate dependency test still checks refusal. The card records
+freshness, dev/release/Nix identity and log checks, workspace checks and
+retention tests. The browser finding is by inspection: that build is frozen.
+
+Review fix: moved the binary integration tests and their shared module into
+=crates/pere-bin/tests/= and restored Cargo's automatic discovery. Root test
+discovery is also enabled. The move preserved all 57 test functions in eight
+targets; all 57 passed through the binary package after the move. No test
+paths needed behavioral changes. Formatting, clippy and the full workspace
+tests passed on the rebased fix tip =f5481c6cb=. The browser finding remains
+on its separate parked card.
