@@ -3,10 +3,11 @@
 //! Production code outside the TUI does not import from `crate::tui`: the
 //! TUI is the top layer, and lower layers that name its items make it a
 //! dependency hub. Today's violations are frozen in `ALLOWED`, one entry per
-//! file and imported name. The list only shrinks: each extraction card that
-//! moves an item to a neutral module deletes its own entries, and new entries
-//! are never added. A new edge fails the guard, and so does an entry whose
-//! edge is gone.
+//! file and imported name. The list shrinks: each extraction card that moves
+//! an item to a neutral module deletes its own entries, and new entries are
+//! not added except by a supervisor's recorded decision that names the card
+//! removing them (the C1241 face-declaration edges, removed by C1249). A new
+//! edge fails the guard, and so does an entry whose edge is gone.
 //!
 //! Exempt by name: `src/tui.rs` and everything under `src/tui/` (the TUI
 //! itself), `src/main.rs`, `src/lib.rs` and `src/cli.rs` (the application
@@ -29,7 +30,8 @@ use std::collections::BTreeSet;
 use crate::test_fixtures::{is_test_only_source, production_part, sources};
 
 /// Today's edges as `(file, name)`, where the name is the path after
-/// `crate::tui::` (`self` for the module itself). Sorted; only ever shrinks.
+/// `crate::tui::` (`self` for the module itself). Sorted; shrinks except as
+/// the module documentation records.
 const ALLOWED: &[(&str, &str)] = &[
     ("src/directory.rs", "entry_view::EntryLoad"),
     ("src/directory.rs", "entry_view::EntryPolicy"),
@@ -47,11 +49,21 @@ const ALLOWED: &[(&str, &str)] = &[
     ("src/mode.rs", "entry_view::EntrySource"),
     ("src/mode.rs", "faces"),
     ("src/mode.rs", "faces::FaceId"),
+    // C1241: mode packages declare their own faces with the TUI's face
+    // declaration types. C1249 removes these edges when face definitions
+    // move into `pere-core`.
+    ("src/mode.rs", "faces::FaceRef"),
+    ("src/mode.rs", "faces::PackageFaces"),
     ("src/mode.rs", "help::HelpBuffer"),
     ("src/mode.rs", "keymap::Keymap"),
     ("src/mode.rs", "keymap::Keymap::document_defaults"),
     ("src/mode.rs", "message_log::LogBuffer"),
     ("src/mode.rs", "message_log::MessageLog"),
+    // C1241 edges; C1249 removes them with the face-definition move.
+    ("src/mode/package.rs", "faces::NO_FACES"),
+    ("src/mode/package.rs", "faces::PackageFaces"),
+    ("src/mode/packages.rs", "faces::LINK"),
+    ("src/mode/packages.rs", "faces::package_faces"),
     ("src/pick.rs", "encode_base64"),
     ("src/render.rs", "faces"),
     ("src/render.rs", "faces::FaceId"),

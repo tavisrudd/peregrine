@@ -784,9 +784,12 @@ window owners.
   workspace-crate sources use the same scan and exemptions. The manifest guard
   rejects application dependencies in lower crates; the =pere-bin= package is
   the named application entry and may depend on the application library. A new
-  edge fails, and so does an entry whose edge is gone. Entries are only ever removed,
-  never added: each extraction card deletes its own, and a new need moves the item
-  to a neutral module. It shares the live source inventory, the production-part cut and
+  edge fails, and so does an entry whose edge is gone. Entries are removed, not
+  added: each extraction card deletes its own, and a new need moves the item
+  to a neutral module. The one recorded exception is the mode packages' face
+  declaration edges (=FaceRef=, =PackageFaces=, =NO_FACES=, =package_faces=,
+  =LINK=), allowed by the supervisor for C1241 until C1249 moves face
+  definitions into =pere-core=. It shares the live source inventory, the production-part cut and
   the test-only file list with the file-type guard (=src/test_fixtures.rs=),
   which also checks workspace-crate sources. The same guard reserves
   terminal release capability construction for the shared terminal-mode owner.
