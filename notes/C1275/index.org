@@ -1,0 +1,82 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1275
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-16
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+:ID: org:01a1e627-2553-74b1-b59e-618947c90c95
+:ADDED: [2026-11-16 Mon 13:58]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-16 Mon 13:58]
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+:END:
+#+title: C1275 — Alt-/ completion keeps the shell's command line visible above the picker
+#+date: 2026-11-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e627-2553-74b1-b59e-618895aab07d
+:ADDED: [2026-11-16 Mon 13:58]
+:END:
+
+Bash shell integration: =Alt-/= completion from
+[[file-rev:3a3e84ad3:shell/bash-completion.bash][shell/bash-completion.bash]],
+which runs the =pere pick= file picker inline (=--height=auto=) from a
+Readline callback. Today the prompt line and the command being typed (for
+example =ls -lah=) disappear while the picker is open: the callback calls
+=_pere_pick_clear_display= in
+[[file-rev:3a3e84ad3:shell/pick-common.bash][shell/pick-common.bash]]
+(carriage return and clear to end of line) before the picker, and the
+picker then draws over the cleared line. Tavis's screenshots of 2026-11-16
+show the picker's tree directly under the shell's status line with the
+=> ls -lah= line gone.
+Why it matters: the user loses sight of the command being completed, which
+the fzfx completion this replaces keeps visible: with fzf, the => ls -lah=
+line stays on screen and the candidate list opens on the lines below it.
+Target: while the picker is open, the prompt and the edited command line stay
+visible above it, as with fzfx; when the picker closes, Readline redraws the
+line with the accepted words as today, with no leftover picker rows and no
+duplicated prompt. Both the bash and any other shell integration in =shell/=
+that uses the same helper behave alike (one helper).
+Reuse: =_pere_pick_clear_display= and =_pere_pick_results= in
+=shell/pick-common.bash= (the one shared handoff), the inline-height picker
+start in =src/pick.rs= and =src/pick/=, and the shell tests in
+=scripts/test_pick_shell.py=.
+Origin: Tavis, 2026-11-16.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e627-2553-74b1-b59e-6187b07e81b1
+:ADDED: [2026-11-16 Mon 13:58]
+:END:
+
+Allowed paths: =shell/=, =src/pick.rs= and =src/pick/= (only the inline
+start position, if the picker itself clears or reuses the cursor line),
+=scripts/test_pick_shell.py=, =README.md= (shell integration section),
+=docs/context/file-info-and-external.org=.
+Done when:
+- [ ] A test in =scripts/test_pick_shell.py= (or a pick test) shows the
+  command line text still on screen while the picker is open, and fails on
+  main.
+- [ ] After accept and after cancel the line is redrawn once, with no
+  leftover picker rows.
+- [ ] A real-terminal check in a private tmux server running bash with the
+  integration sourced, at 100 and 54 columns: screenshots with the picker
+  open and after accept, opened.
+Stop and record if: keeping the line needs the picker to draw in a different
+mode (full screen or a different inline protocol); bring the options.
+
+* TODO Alt-/ completion keeps the shell's command line visible above the picker
+:PROPERTIES:
+:ID: org:01a1e627-2553-74b1-b59e-61866303185c
+:ADDED: [2026-11-16 Mon 13:58]
+:END:
+
+Reproduce in tmux, find which step erases the line (the shell's clear or the
+picker's inline start), fix it at that one owner, test.
