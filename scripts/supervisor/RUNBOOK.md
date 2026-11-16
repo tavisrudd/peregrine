@@ -700,3 +700,14 @@ commit card notes only when no worker's fast-forward is pending.
   it to finish, and tell every sub not to end its turn while waiting on a job.
   Finished subs can leave wait loops that keep notifying; kill them by agent
   ID after landing.
+- Fast lane for small additive cards (Tavis, 2026-11-16: C1273 paragraph keys
+  and C1280 Singular mode "took way too long"; about three hours and over an
+  hour). A new mode row, a new command or key binding, a doc or test fix: the
+  supervisor writes the design into the brief (no plan round trip); Sonnet;
+  focused tests plus one terminal check at one width; no fast guard unless the
+  change touches a per-key or per-frame path; no review worker, the
+  supervisor's diff check lands it; the full workspace tests once through
+  `scripts/test-ledger`. Schedule them ahead of heavy measurement: do not start
+  release-tier comparisons or long benchmarks while a fast-lane card waits on
+  the build lock. Subs run long jobs in the foreground of a tool call, never
+  "end turn and wait".
