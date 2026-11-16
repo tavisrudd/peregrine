@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1248
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Architecture review of 2026-11-15
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 :ID: org:01a1e21d-38e1-742a-baef-36006121351a
 :ADDED: [2026-11-15 Sun 19:08]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-15 Sun 19:19]
+  Agent: opus-5.5-medium
+  Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
 :END:
 #+title: C1248 — Source guards skip production code after the first test module declaration
 #+date: 2026-11-15
