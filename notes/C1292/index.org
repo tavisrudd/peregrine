@@ -1,0 +1,93 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1292
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1282 test audit (2026-11-16)
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a3fac13f3caf292a7
+:ID: org:01a1e6c6-ee81-7168-967a-6f02ccf6dcc8
+:ADDED: [2026-11-16 Mon 16:52]
+:END:
+#+title: C1292 — Frame, cursor and input fixture helpers
+#+date: 2026-11-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e6c9-1796-7679-8e5d-74fb41ffdb40
+:ADDED: [2026-11-16 Mon 16:55]
+:END:
+
+Where: the cursor tests
+([[file-rev:3c0428b5:src/tui/cursor_tests.rs][cursor_tests]]), the frame state
+tests, the key input tests, the cell map, presenter and echo tests, and the loop
+harness key helper.
+
+Today the same fixtures are defined in several test modules: a =source()=
+function in the cursor tests with inline copies, a =key(code, modifiers)=
+function in five modules, a search command owner block copied five times in the
+frame state tests, two counting writers, a =Bytes= source next to =Chunks= in
+the key input tests, and smaller twins.
+
+Why it matters: about 290 lines of test setup that only has to be read once, and
+five places to change when a key type changes. Tavis's test-cleanup rule decides
+each case: keep good tests; delete a test when no plausible production defect
+fails it, when it only restates the implementation, or when another test covers
+the same defect; merge duplicate setup.
+
+Target: one shared owner per row, tests unchanged otherwise.
+
+| Duplicated setup                                                 | Shared owner to use           |
+|------------------------------------------------------------------+-------------------------------|
+| cursor_tests source() and its inline copies, cell map copy       | source() taking path and mode |
+| frame state: the search command owner block (five copies)        | one search_owner helper       |
+| key(code, modifiers) defined in five test modules                | the loop harness key helper   |
+| key_input tests: Bytes source next to Chunks                     | Chunks with one entry         |
+| frame state: observed key admission and timing entry             | one helper                    |
+| presenter FailedFlush and cell map Failing; two counting writers | one writer each               |
+| cell map navigation() and buffer() against cursor_tests          | cursor_tests document()       |
+| presenter tests frame and echo tests frame_of                    | one helper                    |
+
+The frame state held-search tests stay as they are, sharing setup only: each
+guards a distinct contract
+([[id:org:01a1e6bb-203e-76da-9a0f-4fef00a17bb8][Tests that look redundant but stay]]).
+Evidence: the report section
+[[id:org:01a1e6c4-6ab0-7371-83e4-51fc3ea83040][Frame, cursor and input fixture helpers]].
+
+Origin:
+[[file-rev:ebb5da6b2:notes/C1282/report--test-audit.org][the C1282 test audit report]],
+follow-up of [[file:../C1282/index.org][C1282]] (2026-11-16).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e6c9-1796-7679-8e5d-74fa568982e8
+:ADDED: [2026-11-16 Mon 16:55]
+:END:
+
+Allowed paths: the cursor, frame state, key input, cell map, presenter, echo and
+loop harness test files and =crates/pere-test-support=; no other production
+code.
+
+Out of scope: deleting a test, the source view and render helpers (C1291), and
+the picker, navigation and directory helpers (C1293).
+
+Done when:
+- [ ] Every test case still exists and fails when its assertion is broken.
+- [ ] The cleanup shrinks test code over the branch and keeps every case.
+- [ ] Tests pass and clippy is clean.
+- [ ] Net test lines removed are recorded in the card's task note.
+
+Stop and record if: two copies differ in behaviour that a test depends on, or a
+helper needs a production change.
+
+* TODO Merge frame, cursor and input fixture helpers
+:PROPERTIES:
+:ID: org:01a1e6c9-1796-7679-8e5d-74f9425137a7
+:ADDED: [2026-11-16 Mon 16:55]
+:END:
+
+Start with the cursor =source()= and the five-way =key= helper since they remove
+the most; then the frame state search owner; then the writers and small twins.
+One commit per row, each checked with the focused module tests.

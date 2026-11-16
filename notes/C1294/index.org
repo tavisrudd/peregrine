@@ -1,0 +1,109 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1294
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1282 test audit (2026-11-16)
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a3fac13f3caf292a7
+:ID: org:01a1e6c6-eef4-75bc-a592-dd2d5261bc3f
+:ADDED: [2026-11-16 Mon 16:52]
+:END:
+#+title: C1294 — Window model spike removal
+#+filetags: :parked:
+#+filetags: :parked:
+#+filetags: :parked:
+#+filetags: :parked:
+#+date: 2026-11-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e6c9-17b6-707f-9eaf-fba80a9dd440
+:ADDED: [2026-11-16 Mon 16:55]
+:END:
+
+Where:
+[[file-rev:3c0428b5:src/tui/window_model_spike.rs][window_model_spike.rs]], a
+test-only design spike from 2026-09-28, with its module line in =src/tui.rs=,
+its entry in =TEST_ONLY_SOURCES= in
+[[file-rev:3c0428b5:src/test_fixtures.rs][test_fixtures.rs]], and
+[[file-rev:3c0428b5:docs/window-and-position-plan-2026-09-28.org][the window plan]].
+
+Today the spike defines its own types (=SourcePos=, =FrameModel=, =Session=, key
+map stacks, search panel rectangles) that the viewer does not use; the live
+windows are in [[file-rev:3c0428b5:src/tui/window.rs][window.rs]] and
+[[file-rev:3c0428b5:src/tui/window/tree.rs][tree.rs]]. Most of its tests assert
+only those types, so no production defect can fail them. Four reach production
+through =WindowTree=: =one_cell_resize_moves_the_divider_by_one_cell=,
+=resize_with_extreme_delta_respects_minimums=,
+=nested_splits_resize_on_both_axes_without_moving_points= and
+=resizing_a_nested_split_respects_the_whole_subtree_minimum=. The tree's tests
+in [[file-rev:3c0428b5:src/tui/window/tree/tests.rs][window/tree/tests.rs]]
+cover the same calls:
+=nested_resize_uses_nearest_axis_parent_and_clamps_each_subtree= asserts exact
+cell deltas and the =isize::MAX= and =isize::MIN= clamps, and
+=a_split_that_does_not_fit_shows_only_the_selected_window= covers the small
+frame suspension.
+
+Why it matters: this is the largest single deletion in the audit, about 1,340
+lines. It is parked because the window plan names the spike as its executable
+model, and Tavis must confirm the plan no longer needs it.
+
+Target: delete the spike module, its module line and its =TEST_ONLY_SOURCES=
+entry, and make the window plan true: update its "Status and ownership" section
+and remove its =cargo test window_model_spike= line. Evidence: a mutation that
+doubles every keyboard resize delta in =WindowTree::resize= failed both the
+spike's one-cell test and the tree's nested resize test. See the report section
+[[id:org:01a1e6bb-203e-76da-9a0f-4ff7dd40d40d][Window model spike]].
+
+Origin:
+[[file-rev:ebb5da6b2:notes/C1282/report--test-audit.org][the C1282 test audit report]],
+follow-up of [[file:../C1282/index.org][C1282]] (2026-11-16).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e6c9-17b6-707f-9eaf-fba7b4961904
+:ADDED: [2026-11-16 Mon 16:55]
+:END:
+
+Allowed paths: =src/tui/window_model_spike.rs= (deleted), the module line in
+=src/tui.rs=, the =TEST_ONLY_SOURCES= entry in =src/test_fixtures.rs=,
+=docs/window-and-position-plan-2026-09-28.org= (its "Status and ownership"
+section and the =cargo test window_model_spike= line) and =docs/context/= or
+README lines that name the spike.
+
+Out of scope: any other test, the live window code, and the window plan's
+decisions (only its status and the spike line change).
+
+Done when:
+- [ ] Tavis has confirmed that the window plan no longer needs the spike; his
+  answer is recorded in the task note.
+- [ ] The window plan's "Status and ownership" section and its =cargo test
+  window_model_spike= line are updated and =rg -n window_model_spike README.md
+  AGENTS.md docs notes performance.org src= finds nothing stale.
+- [ ] Every deleted test's defect still fails a named covering test, shown by
+  rerunning the mutation the report records (or, where the report gives only a
+  read, by a new mutation of the production code the deleted test exercised),
+  and the covering test is named in the commit. The mutation doubling the
+  keyboard resize delta in =WindowTree::resize= fails
+  =nested_resize_uses_nearest_axis_parent_and_clamps_each_subtree=.
+- [ ] Tests pass and clippy is clean.
+- [ ] Net test lines removed are recorded in the card's task note.
+
+Stop and record if: Tavis wants the spike kept, the tree's nested resize test
+does not fail on the delta mutation, or the deletion needs a production change
+beyond the module line.
+
+* TODO Delete the window model spike
+:PROPERTIES:
+:ID: org:01a1e6c9-17b6-707f-9eaf-fba6f6d6d8e8
+:ADDED: [2026-11-16 Mon 16:55]
+:END:
+
+First task: wait for Tavis's confirmation that the plan no longer needs the
+spike; until then the card stays parked and nothing is edited. After that, rerun
+the doubled-delta mutation to confirm the tree test fails, delete the module,
+its module line and the =TEST_ONLY_SOURCES= entry, update the plan's "Status and
+ownership" section and test line, run the docs check, and record lines removed.

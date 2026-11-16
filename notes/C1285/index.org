@@ -1,0 +1,119 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1285
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1282 test audit (2026-11-16)
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a3fac13f3caf292a7
+:ID: org:01a1e6c6-ec86-7791-9df0-f5ba04fd58a9
+:ADDED: [2026-11-16 Mon 16:52]
+:END:
+#+title: C1285 — Proven duplicate tests
+#+date: 2026-11-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e6c9-172a-76b3-addf-c2f10ff9cf4e
+:ADDED: [2026-11-16 Mon 16:55]
+:END:
+
+Where: the unit tests of the interaction statistics, frame state, xref, mode,
+file picker, entry view, command palette, navigation outline motion, render,
+keymap and key input modules (the files are listed per candidate in the report
+section).
+
+Today fifteen tests assert a defect that a second test already catches. Every
+candidate except the last four was checked by a mutation of production code that
+failed both the candidate and its covering test; the last four were judged by
+reading the same inputs, path and assertions. Tavis's test-cleanup rule decides
+each case: keep good tests; delete a test when no plausible production defect
+fails it, when it only restates the implementation, or when another test covers
+the same defect; merge duplicate setup.
+
+Why it matters: the duplicates add roughly 255 lines of test code and the build
+and review time that goes with them, and each one is one more place to edit when
+behaviour changes deliberately.
+
+Target: each candidate is deleted (or, where the report says so, trimmed to the
+one block that duplicates) with its covering test intact. Candidates that carry
+a card's bug history may move the card name into the covering test's doc comment
+first. The candidates and covering tests are:
+
+| Candidate test                                              | Covering test                                                        |
+|-------------------------------------------------------------+----------------------------------------------------------------------|
+| warm_recording_wraps_without_allocating_or_losing_lifetime… | configured_recent_rings_wrap_without_allocations_and_keep_lifetime…  |
+| the_divider_stops_at_the_default_minimum                    | two_windows_compose_at_the_minimum_and_at_21_columns                 |
+| moving_onto_the_other_window_ends_the_selected_window_hover | link_hover_follows_the_pointer_into_any_window_and_ends_on_focus_…   |
+| source_modes_ask_locals_then_dumb_jump                      | xref_backend_selection_is_pinned_per_mode                            |
+| log_stays_out_of_buffer_search                              | accepting_an_empty_buffer_picker_publishes_the_shared_notice         |
+| directory_forward_delete_accepts_raw_ctrl_d_from_the_share… | named_entry_commands_use_command_identity_without_a_physical_key     |
+| enter_and_toggle_fold_are_independent_palette_commands      | every_bound_command_has_a_unique_name, every_command_reachable_from… |
+| C-l block in document_edges_and_page_keys_share_the_window… | control_l_cycles_middle_top_bottom_and_navigation_resets             |
+| launcher_paste_replays_as_query_text_after_seed_admission   | ordinary_directory_search_accepts_paste_through_shared_query_editor  |
+| pending_match_step_applies_to_the_completed_query           | pending_match_order_and_later_accept_survive_publication             |
+| inactive_control_link_press_selects_before_replay           | inactive_link_replay_keeps_its_accepted_target_and_rejects_a_chan…   |
+| source_block_rows_keep_their_border_around_emoji_clusters   | source_block_frame_holds_around_wide_glyphs                          |
+| built_ins_are_all_in_core                                   | a_qualified_name_splits_at_its_last_slash                            |
+| a_key_after_a_folded_alt_key_is_left_alone                  | observed_source_ingress_precedes_return_and_assigns_one_logical_id   |
+| repeated_turn_dispatch_does_not_allocate                    | none needed (nothing in Turn::apply can allocate)                    |
+
+Evidence and caveats per candidate are in the report section
+[[id:org:01a1e6bb-203e-76da-9a0f-4ff5c418b42d][Proven duplicates]]; read it
+before each deletion. In particular: the hover candidate is the C380 regression
+test and its covering C401 test is a strict superset, so name C380 in the
+covering test. Keep the two =available()= lines of the xref candidate (TSX true,
+JSON false) by moving them into a remaining test. For the =C-l= candidate delete
+only its =C-l= block. The emoji border and =built_ins_are_all_in_core= rows rest
+on a read only; the report notes a mutation of the U+FE0F widening branch failed
+neither emoji test. Before deleting the key input candidate, confirm the
+covering test asserts the plain =y=.
+
+Origin:
+[[file-rev:ebb5da6b2:notes/C1282/report--test-audit.org][the C1282 test audit report]],
+follow-up of [[file:../C1282/index.org][C1282]] (2026-11-16).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e6c9-172a-76b3-addf-c2f0c69265fc
+:ADDED: [2026-11-16 Mon 16:55]
+:END:
+
+Allowed paths: the test files named in the report section for each candidate
+(=src/tui/interaction_statistics/tests.rs=, =src/tui/frame_state/tests.rs=,
+=src/xref/tests.rs=, =src/mode/tests.rs=, =src/tui/file_picker/tests.rs=,
+=src/tui/entry_view/tests.rs=, =src/tui/command_palette/tests.rs=,
+=src/tui/tests/outline_motion.rs=, =src/render/tests.rs=,
+=src/tui/keymap/tests.rs=, =src/tui/key_input/tests.rs=); no production code.
+
+Out of scope: the medium-confidence overlaps and keymap restatements (their own
+cards), fixture merging, and keeping tests the report lists under tests that
+look redundant but stay.
+
+Done when:
+- [ ] Every deleted test's defect still fails a named covering test, shown by
+  rerunning the mutation the report records (or, where the report gives only a
+  read, by a new mutation of the production code the deleted test exercised),
+  and the covering test is named in the commit.
+- [ ] The hover candidate's C380 history is named in its covering test, and the
+  two xref =available()= lines survive in a remaining test.
+- [ ] Tests pass and clippy is clean.
+- [ ] Net test lines removed are recorded in the card's task note.
+
+Stop and record if: a covering test turns out not to fail on the mutation the
+report records, or a deletion would need a production change.
+
+* TODO Delete the proven duplicate tests
+:PROPERTIES:
+:ID: org:01a1e6c9-172a-76b3-addf-c2ef76379af5
+:ADDED: [2026-11-16 Mon 16:55]
+:END:
+
+Work the table row by row. For each row: reproduce the recorded mutation (or
+choose one that exercises the deleted test's input), confirm the covering test
+fails, delete the candidate, rerun the module. Order the rows with the
+proven-by-mutation ones first and the four read-only rows last, and skip a
+read-only row whose covering test does not assert the same final state. Commit
+once per source module so a regression bisects.

@@ -1,0 +1,105 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1291
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1282 test audit (2026-11-16)
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a3fac13f3caf292a7
+:ID: org:01a1e6c6-ee4a-73b7-b0e9-e01f419e17d5
+:ADDED: [2026-11-16 Mon 16:52]
+:END:
+#+title: C1291 — Source view and render fixture helpers
+#+date: 2026-11-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e6c9-1785-72eb-9883-277fdd7f33aa
+:ADDED: [2026-11-16 Mon 16:55]
+:END:
+
+Where: the source view tests under
+[[file-rev:3c0428b5:src/tui/source_view/tests.rs][source_view/tests.rs]] and its
+reload tests, the renderer tests under
+[[file-rev:3c0428b5:src/render/tests.rs][render/tests.rs]], its conversion,
+table, code, provenance, fused and plain tests, the document, link resolution
+and mark picker tests, and
+[[file-rev:3c0428b5:src/test_fixtures.rs][test_fixtures.rs]].
+
+Today each test builds its own view or renderer input: a temp file, a =FileLink=
+literal and =SourceView::open= in about sixty places, in-memory construction in
+about two dozen more, a =Joined::default= and configure pair, a spelled-out
+=RenderInput= literal, and git setup commands in three test modules.
+
+Why it matters: the repeated setup is by far the largest block of removable test
+code, about 1,350 lines by the report's estimate. Merging it keeps every case
+and speeds review. The source view figure is the least certain, at eight to ten
+lines per site. Tavis's test-cleanup rule decides each case: keep good tests;
+delete a test when no plausible production defect fails it, when it only
+restates the implementation, or when another test covers the same defect; merge
+duplicate setup.
+
+Target: one shared helper per row below, with each test's assertions untouched.
+The fused allocation tests stay as separate tests; only their body moves into
+the helper.
+
+| Duplicated setup                                                   | Shared owner to use                        |
+|--------------------------------------------------------------------+--------------------------------------------|
+| source view: temp file, FileLink literal, SourceView::open         | open_ready with size and outline wait      |
+| source view and reload: FileLink, ResourceData, from_resource      | one view_from_text helper                  |
+| render conversion, table, code: Joined::default and configure      | one joined helper                          |
+| render provenance, fused, plain: the RenderInput literal           | one document_input helper                  |
+| fused warm rerender allocation tests (about ten)                   | one assert_warm_rerender_allocates_nothing |
+| source view: start search, set query, refresh, wait                | one search_for helper                      |
+| document, link resolution, mark picker tests: git runs             | one test_fixtures git helper               |
+| source view: press t until the tree shows                          | one focus_tree helper                      |
+| source view: warm tree redraw sweep (two copies)                   | one sweep helper                           |
+| table and code tests: budget row prefix comparison                 | one assertion helper                       |
+| render corpus block and drawer line state machine                  | one iterator                               |
+| smaller copies (markdown render closure, cache wait, outline wait) | the existing helpers                       |
+
+Evidence: the report section
+[[id:org:01a1e6bb-203e-76da-9a0f-4ff2a590d94a][Source view and render fixture helpers]].
+Existing shared helpers and =FixtureDir= in =pere-test-support= come first; per
+AGENTS.md add a new helper only where none exists.
+
+Origin:
+[[file-rev:ebb5da6b2:notes/C1282/report--test-audit.org][the C1282 test audit report]],
+follow-up of [[file:../C1282/index.org][C1282]] (2026-11-16).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e6c9-1785-72eb-9883-277eb94a1a04
+:ADDED: [2026-11-16 Mon 16:55]
+:END:
+
+Allowed paths: the source view, renderer, document, link resolution and mark
+picker test files, =src/test_fixtures.rs= and =crates/pere-test-support= for
+shared helpers; no other production code.
+
+Out of scope: deleting any test, changing an assertion, the frame, cursor and
+input helpers (C1292), and the picker, navigation and directory helpers (C1293).
+
+Done when:
+- [ ] Every test case still exists and fails when its assertion is broken; the
+  test name listing is unchanged except for merged fixtures, recorded in the
+  task note.
+- [ ] The cleanup shrinks test code over the branch and keeps every case.
+- [ ] Tests pass and clippy is clean.
+- [ ] Net test lines removed are recorded in the card's task note.
+
+Stop and record if: a helper needs a production change to expose state, or the
+merged fixtures slow a test enough to show in the suite time.
+
+* TODO Merge source view and render fixture helpers
+:PROPERTIES:
+:ID: org:01a1e6c9-1785-72eb-9883-277ded7208b4
+:ADDED: [2026-11-16 Mon 16:55]
+:END:
+
+Take the rows by size: the source view open sites first, converted a file region
+at a time and verified with =make focused TEST=tui::source_view=, then the
+renderer rows. One commit per row. Record lines saved per row; if the first row
+saves much less than the estimate, report that before continuing.

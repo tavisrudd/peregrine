@@ -1,0 +1,120 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1288
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1282 test audit (2026-11-16)
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a3fac13f3caf292a7
+:ID: org:01a1e6c6-ed65-7773-a023-659d074dd36c
+:ADDED: [2026-11-16 Mon 16:52]
+:END:
+#+title: C1288 — Medium overlap tests in frame, input and render
+#+date: 2026-11-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e6c9-1757-70ad-98ea-957368b963f7
+:ADDED: [2026-11-16 Mon 16:55]
+:END:
+
+Where: unit tests in the frame state, navigation, canvas, source view, render
+table and key input modules.
+
+Today eight tests overlap a covering test that the audit read or, for the first
+three rows, mutated. Tavis's test-cleanup rule decides each case: keep good
+tests; delete a test when no plausible production defect fails it, when it only
+restates the implementation, or when another test covers the same defect; merge
+duplicate setup. The overlaps are medium confidence: an allocation guard might
+cover a path the nested layout never reaches, and some covering tests take a
+different branch.
+
+Why it matters: about 145 lines of test code and the time to read them, against
+a small risk of losing a guard Tavis may prefer to keep. The warm allocation
+tests in particular may stay on Tavis's call.
+
+Target: delete or trim each candidate after its covering test is confirmed to
+fail on a mutation of the code the candidate exercised. The candidates and
+covering tests are:
+
+| Candidate                                                  | Covering test                                                       |
+|------------------------------------------------------------+---------------------------------------------------------------------|
+| warm_two_window_composition_does_not_allocate              | nested_divider_composition_and_hit_routing_allocate_nothing_w…      |
+| warm_below_split_layout_and_paint_do_not_allocate          | same                                                                |
+| bury_at_the_starting_file_goes_back_while_there_is_history | bury_restores_a_deleted_history_file_from_its_retained_copy         |
+| styled_text_becomes_cells_and_other_escapes_are_dropped    | hostile_text_keeps_only_its_glyphs_and_colours                      |
+| a_partial_projection_is_bounded_in_bytes                   | failed_reflow_without_a_partial_window_stays_unready_without_…      |
+| second half of styles_survive_skipped_rows_and_erase       | consecutive_styled_rows_use_compact_terminal_styles                 |
+| key_column_attribute_marks_only_the_table_below_it         | key_column_attribute_is_read_as_an_attribute_list and the scan test |
+| a_lone_esc_stays_esc                                       | only_a_lone_esc_reports_its_decoder_wait, once it asserts Esc       |
+
+- The two warm allocation tests in
+  [[file-rev:3c0428b5:src/tui/frame_state/tests.rs][frame_state/tests.rs]] run
+  the same =draw_in= and =draw_other_windows= path as the nested divider test,
+  including a below split; a mutation that allocates in =draw_other_windows=
+  failed all three. They differ in width and geometry, so ask Tavis before
+  deleting them.
+
+- =bury_at_the_starting_file_goes_back_while_there_is_history= in
+  [[file-rev:3c0428b5:src/tui/navigation/tests.rs][navigation/tests.rs]]: a
+  mutation returning no visit for a single history entry failed all three tests,
+  but the covering tests take the retained-copy branch of =visit=, not the fresh
+  one.
+
+- Read only, not mutated: the
+  [[file-rev:3c0428b5:src/tui/canvas/tests.rs][canvas]] hostile text test (the
+  candidate's colour and reset checks live in
+  =encoded_styles_round_trip_colours_and_attributes=); the two projection tests
+  in the source view tests (move the candidate's one extra
+  =projection_job.is_some()= line into the covering test); the
+  [[file-rev:3c0428b5:src/render/table/tests.rs][table tests]] key column scan
+  tests; and in
+  [[file-rev:3c0428b5:src/tui/key_input/tests.rs][key_input/tests.rs]] add the
+  event assertion to the decoder-wait test before deleting
+  =a_lone_esc_stays_esc=.
+
+Evidence: the report section
+[[id:org:01a1e6c4-6ab0-7371-83e4-51fde949c305][Medium overlaps in frame, input and render]].
+
+Origin:
+[[file-rev:ebb5da6b2:notes/C1282/report--test-audit.org][the C1282 test audit report]],
+follow-up of [[file:../C1282/index.org][C1282]] (2026-11-16).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e6c9-1757-70ad-98ea-9572d1415611
+:ADDED: [2026-11-16 Mon 16:55]
+:END:
+
+Allowed paths: the test files named above and the source view tests file that
+holds the projection tests; no production code.
+
+Out of scope: the proven duplicates (their own card), fixture merging, and tests
+that the report lists as staying.
+
+Done when:
+- [ ] Every deleted test's defect still fails a named covering test, shown by
+  rerunning the mutation the report records (or, where the report gives only a
+  read, by a new mutation of the production code the deleted test exercised),
+  and the covering test is named in the commit.
+- [ ] Any assertion the report says to move into a covering test is moved before
+  the deletion.
+- [ ] Candidates Tavis asks to keep are recorded as kept in the task note.
+- [ ] Tests pass and clippy is clean.
+- [ ] Net test lines removed are recorded in the card's task note.
+
+Stop and record if: a covering test does not fail on the mutation, the
+allocation guards turn out to reach a path the nested layout does not, or a
+deletion needs a production change.
+
+* TODO Trim the medium-confidence overlaps
+:PROPERTIES:
+:ID: org:01a1e6c9-1757-70ad-98ea-95716b0bb98f
+:ADDED: [2026-11-16 Mon 16:55]
+:END:
+
+Take the rows in the table's order. For the read-only rows write the mutation
+first, since none exists. Ask Tavis about the two warm allocation tests before
+touching them. Commit per module.

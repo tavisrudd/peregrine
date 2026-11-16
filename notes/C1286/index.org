@@ -1,0 +1,97 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1286
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1282 test audit (2026-11-16)
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a3fac13f3caf292a7
+:ID: org:01a1e6c6-ecc2-71eb-9066-03bbcc58111d
+:ADDED: [2026-11-16 Mon 16:52]
+:END:
+#+title: C1286 — Loop harness isolated-run merge
+#+date: 2026-11-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e6c9-1739-7706-b149-78a43bacc400
+:ADDED: [2026-11-16 Mon 16:55]
+:END:
+
+Where: the event loop harness tests:
+[[file-rev:3c0428b5:src/tui/tests/loop_harness.rs][loop_harness.rs]],
+[[file-rev:3c0428b5:src/tui/tests/body_mouse.rs][body_mouse.rs]],
+[[file-rev:3c0428b5:src/tui/tests/minibuffer_growth.rs][minibuffer_growth.rs]],
+the helpers in [[file-rev:3c0428b5:src/tui/tests/support.rs][support.rs]],
+[[file-rev:3c0428b5:src/tui/tests/meta_minus_quits.rs][meta_minus_quits.rs]] and
+[[file-rev:3c0428b5:src/tui/tests/frame_present.rs][frame_present.rs]].
+
+Today each event loop case runs in a child process. The same block is repeated
+about 27 times: a =FixtureDir= with empty config and state directories, then
+=run_isolated= with both XDG variables set. Separately, several families of
+near-identical wrapper tests differ only in a width, a key or an argument.
+
+Why it matters: roughly 300 lines of repeated preamble make every new loop case
+costly to add and review, and the literal test path in each wrapper is a place
+to make a typo. The size is setup, not coverage.
+
+Target: one helper in =support.rs= returns the outcome and the fixture (the
+history case reads the state directory after the child exits), and builds the
+test path from a module prefix as =body_mouse.rs= already does, saving about 130
+lines. The families become one table each with no lost case, saving about 170
+lines more: the reload-by-name family (side by side or stacked, with or without
+link preview), the palette cursor after source search family (wide, phone, CRLF;
+keep the C1030 case named in the table), the pick command family (accept wide
+and phone, bury, kill, cancel), the quit family, the standalone picker accept
+and cancel pair, the history-write pair, the input error wrappers, the mark
+label wrappers, the ten =meta_minus_quits.rs= cases and the two retained preview
+reload twins in =frame_present.rs=. A failure names the family, so the table
+prints the failing case.
+
+Evidence: the report section
+[[id:org:01a1e6bb-203e-76da-9a0f-4ff35913aca9][Loop harness isolated runs and families]].
+Keep the quit tests in the loop harness, which assert the shutdown report; the
+report lists them under tests that stay
+([[id:org:01a1e6bb-203e-76da-9a0f-4fef00a17bb8][Tests that look redundant but stay]]).
+
+Origin:
+[[file-rev:ebb5da6b2:notes/C1282/report--test-audit.org][the C1282 test audit report]],
+follow-up of [[file:../C1282/index.org][C1282]] (2026-11-16).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e6c9-1739-7706-b149-78a32e911599
+:ADDED: [2026-11-16 Mon 16:55]
+:END:
+
+Allowed paths: the six test files named above and =src/tui/tests.rs= only if a
+module declaration must change; no other production code.
+
+Out of scope: the tests' assertions, the fixtures in other test modules (their
+own cards), and the ignored benchmarks.
+
+Done when:
+- [ ] Every case of every merged family still runs and fails when its assertion
+  is broken; the listing of test names before and after differs only by merged
+  family names, recorded in the task note.
+- [ ] A table case failure prints the case name.
+- [ ] The cleanup shrinks test code over the branch and keeps every case.
+- [ ] Tests pass and clippy is clean.
+- [ ] Net test lines removed are recorded in the card's task note.
+
+Stop and record if: a family's cases turn out to differ in setup beyond the
+table's columns (leave that family unmerged and record why), or isolation
+changes timing enough to flake a case.
+
+* TODO Merge the loop harness isolated runs
+:PROPERTIES:
+:ID: org:01a1e6c9-1739-7706-b149-78a24b2ad19a
+:ADDED: [2026-11-16 Mon 16:55]
+:END:
+
+First add the isolated-run helper and convert the 27 sites, then convert the
+families one at a time, one commit per file. Before each family merge, list its
+case names; afterwards confirm the same cases run through the table. Run the
+focused module with =make focused TEST=tui::tests= between steps.

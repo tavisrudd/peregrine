@@ -1,0 +1,99 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1293
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1282 test audit (2026-11-16)
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a3fac13f3caf292a7
+:ID: org:01a1e6c6-eeb9-7098-8dba-c8e15cc2491a
+:ADDED: [2026-11-16 Mon 16:52]
+:END:
+#+title: C1293 — Picker, navigation and directory fixture helpers
+#+date: 2026-11-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e6c9-17a6-72c2-98a1-371b7269f83b
+:ADDED: [2026-11-16 Mon 16:55]
+:END:
+
+Where: the file picker, navigation, entry view, directory query and content,
+link preview, zoxide, keymap, interaction collector and buffer list test files.
+
+Today the same setup is rebuilt per test: hand-made temp directories with manual
+removal at 27 sites in the file picker tests (which also leak their directory
+when a test panics), about twenty switches to the Rust fixture in the navigation
+tests, entry view metadata and refresh-failure injections, link literals next to
+=Files::link=, and more rows below.
+
+Why it matters: about 640 lines of setup, and a real leak on panic in the file
+picker tests that =FixtureDir= from =pere-test-support= already fixes. Tavis's
+test-cleanup rule decides each case: keep good tests; delete a test when no
+plausible production defect fails it, when it only restates the implementation,
+or when another test covers the same defect; merge duplicate setup.
+
+Target: one shared owner per row, with each test's assertions unchanged.
+
+| Duplicated setup                                               | Shared owner to use                   |
+|----------------------------------------------------------------+---------------------------------------|
+| file picker: hand-made temp dirs and manual removal (27 sites) | FixtureDir from pere-test-support     |
+| navigation: switch to the Rust fixture (about twenty copies)   | one Files::show_rust helper           |
+| entry view metadata and refresh-failure injections             | three small helpers                   |
+| entry view: opening poll loop and directory navigation         | poll_opening and directory_navigation |
+| navigation: FileLink literals next to Files::link              | Files::link as a free function        |
+| directory query: Facts::scan calls next to Tree::facts         | Tree::facts                           |
+| link preview: hover setup and hover-poll-unhover idiom         | hover_first_link taking an index      |
+| zoxide: fixture and accept-wait copies                         | gated_fixture, renamed                |
+| navigation: the DocumentBuffer literal                         | one DocumentBuffer::bare helper       |
+| keymap tests: three hand-copied search mode lists              | one constant                          |
+| interaction collector: report rendering inline                 | one render_report helper              |
+| buffer list Files against navigation helpers                   | the navigation test helpers           |
+| directory and content Tree temp dirs                           | FixtureDir                            |
+| navigation: mark preview and accept block (two copies)         | one helper                            |
+| entry view FileFixture                                         | FixtureDir                            |
+
+The entry view metadata and refresh-failure tests each cover a different failure
+branch, so only their setup merges
+([[id:org:01a1e6bb-203e-76da-9a0f-4fef00a17bb8][Tests that look redundant but stay]]).
+The keymap mode list constant is shared with [[file:../C1289/index.org][C1289]];
+whichever card lands second reuses it. Evidence: the report section
+[[id:org:01a1e6c4-6ab0-7371-83e4-51fb1b8b9acd][Picker, navigation and directory helpers]].
+
+Origin:
+[[file-rev:ebb5da6b2:notes/C1282/report--test-audit.org][the C1282 test audit report]],
+follow-up of [[file:../C1282/index.org][C1282]] (2026-11-16).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e6c9-17a6-72c2-98a1-371a2a7cb6f9
+:ADDED: [2026-11-16 Mon 16:55]
+:END:
+
+Allowed paths: the test files of the modules named above, =src/test_fixtures.rs=
+and =crates/pere-test-support=; no other production code.
+
+Out of scope: deleting a test, the helpers of the other two fixture cards
+(C1291, C1292), and the keymap restatement deletions (C1289).
+
+Done when:
+- [ ] Every test case still exists and fails when its assertion is broken.
+- [ ] No file picker test leaks its directory when it panics.
+- [ ] The cleanup shrinks test code over the branch and keeps every case.
+- [ ] Tests pass and clippy is clean.
+- [ ] Net test lines removed are recorded in the card's task note.
+
+Stop and record if: a helper needs a production change, or =FixtureDir= cannot
+represent a fixture a test needs (record the gap and leave that test).
+
+* TODO Merge picker, navigation and directory fixture helpers
+:PROPERTIES:
+:ID: org:01a1e6c9-17a6-72c2-98a1-3719c521db09
+:ADDED: [2026-11-16 Mon 16:55]
+:END:
+
+Start with the file picker =FixtureDir= conversion, the largest and the only one
+with a behaviour gain, then the navigation helpers, then the rest by size. One
+commit per row, each checked with the focused module tests.

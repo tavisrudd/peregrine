@@ -1,0 +1,93 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1287
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1282 test audit (2026-11-16)
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a3fac13f3caf292a7
+:ID: org:01a1e6c6-ed14-7156-b966-db114ebe193e
+:ADDED: [2026-11-16 Mon 16:52]
+:END:
+#+title: C1287 — Colour spike C633 removal
+#+date: 2026-11-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e6c9-1748-72dc-9753-a870664405cb
+:ADDED: [2026-11-16 Mon 16:55]
+:END:
+
+Where:
+[[file-rev:3c0428b5:src/tui/source_view/highlight/ts_colour_spike.rs][ts_colour_spike.rs]],
+a test-only spike under the source view highlight module that holds the C631,
+C633, C635, C636 and C641 colour measurements.
+
+Today all but one of its tests are ignored measurements. The one that runs in
+every suite pass, =c633_split_matches_tree_sitter=, checks the spike's own
+=split_patterns=, =classify_pattern= and =strip_predicates=, which no production
+code calls (production splits queries with a different =split_patterns= in
+[[file-rev:3c0428b5:src/ts_highlight/generator.rs][generator.rs]]). C633 was
+cancelled.
+
+Why it matters: the test exercises code that cannot fail production, and the
+C633 helpers and ignored measurements (=c633_classes=, =c633_compile_cold=,
+=c633_pattern_costs=) add about 300 lines. Tavis's test-cleanup rule decides
+each case: keep good tests; delete a test when no plausible production defect
+fails it, when it only restates the implementation, or when another test covers
+the same defect; merge duplicate setup.
+
+Target: delete the C633 test, its helpers and its ignored measurements. Before
+removing a helper such as =rust_full_query=, check whether the C631 and C641
+measurements still use it, and keep it if they do. That check is why the audit
+rates this medium-high and not high.
+
+The ignored measurements for C631, C635, C636 and C641 (about 1,100 lines with
+their helpers) stay:
+[[file-rev:3c0428b5:docs/context/source-view.org][source-view.org]] keeps them
+on purpose as rerunnable measurements, so removing them is Tavis's call and out
+of scope here. Evidence: the report section
+[[id:org:01a1e6bb-203e-76da-9a0f-4ff653811ba3][C633 part of the colour spike]].
+
+Origin:
+[[file-rev:ebb5da6b2:notes/C1282/report--test-audit.org][the C1282 test audit report]],
+follow-up of [[file:../C1282/index.org][C1282]] (2026-11-16).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e6c9-1748-72dc-9753-a86f6beb3591
+:ADDED: [2026-11-16 Mon 16:55]
+:END:
+
+Allowed paths: =src/tui/source_view/highlight/ts_colour_spike.rs=; the module
+line and =TEST_ONLY_SOURCES= entry only if the whole file would otherwise be
+empty (it will not be); =docs/context/source-view.org= only if it names a
+deleted C633 item.
+
+Out of scope: the C631, C635, C636 and C641 measurements and every helper they
+use, the ignored measurement parts beyond C633, and production code.
+
+Done when:
+- [ ] The C633 test, helpers used by nothing else, and the C633 ignored
+  measurements are gone; the helper-use check is recorded in the task note.
+- [ ] The remaining ignored measurements still compile (=scripts/guarded-cargo
+  test --no-run=) and the documented rerun commands in
+  =docs/context/source-view.org= are still true.
+- [ ] Tests pass and clippy is clean.
+- [ ] Net test lines removed are recorded in the card's task note.
+
+Stop and record if: a C633 helper turns out to be used by a kept measurement and
+cannot be separated without editing that measurement, or removal needs a
+production change.
+
+* TODO Delete the colour spike C633 test and helpers
+:PROPERTIES:
+:ID: org:01a1e6c9-1748-72dc-9753-a86e42bb3b20
+:ADDED: [2026-11-16 Mon 16:55]
+:END:
+
+List every function in the file with its callers. Mark the C633-only ones,
+delete them from the leaves up, and confirm compilation after each step. Update
+the source view context doc only where it names a removed C633 item.
