@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1137
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1134 (2026-11-09): src/test_fixtures.rs keeps an inline mod tests, against the tests-outside-module rule
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1c120-1f46-7712-86be-fce77ed8ba0d
 :ADDED: [2026-11-09 Mon 09:24]
 :END:
+:CLOCK:
+CLOCK: [2026-11-15 Sun 22:53]--[2026-11-15 Sun 22:56] => 0:03
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-15 Sun 22:52]
+  Agent: opus-5.5-medium
+  Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
+- Clock-in [2026-11-15 Sun 22:53]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e2ea-521f-7ac0-b6f7-7d534ef63c7f
+- Clock-out [2026-11-15 Sun 22:56]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e2ea-521f-7ac0-b6f7-7d534ef63c7f
+- Card state STARTED → DONE [2026-11-15 Sun 22:56]
+  Note: eedb760c9 (supervisor diff check)
   Agent: opus-5.5-medium
   Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
 :END:
@@ -49,10 +62,20 @@ Allowed paths: =src/test_fixtures.rs= and the new
 =src/test_fixtures/tests.rs=. Gate: the moved tests pass; the audit no longer
 lists the file; clippy clean.
 
-* TODO Move the inline tests
+* DONE Move the inline tests
 :PROPERTIES:
 :ID: org:01a1c120-1f46-7712-86be-fce451029f7e
 :ADDED: [2026-11-09 Mon 09:24]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-15 Sun 22:55] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e2ea-521f-7ac0-b6f7-7d534ef63c7f
+:END:
 
 Move, run the tests and the audit.
+
+The five tests retain their names and bodies; all five pass after the move.
+The audit no longer lists the original file. Format, clippy and the full
+workspace tests pass on commit =eedb760c9=. The optional cargo-deny check
+could not run because cargo-deny is not installed.
