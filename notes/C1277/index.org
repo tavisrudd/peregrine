@@ -1,0 +1,91 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1277
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-16
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+:ID: org:01a1e638-4d4c-7588-87ab-547e34ca7cd7
+:ADDED: [2026-11-16 Mon 14:16]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-16 Mon 14:17]
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+:END:
+#+title: C1277 — Picker entry kinds: --types directory hides files, C-t cycles files, directories and mixed
+#+date: 2026-11-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e638-4d4c-7588-87ab-547d40fe57d5
+:ADDED: [2026-11-16 Mon 14:16]
+:END:
+
+The file picker in both of its uses: =pere pick= from the shell (and the
+=Alt-/= completion and =zi= zoxide jump built on it), and directory mode in
+the viewer (=x d=, =x f=, =C-x C-f=). Today =pere pick --types directory=
+still lists files: =--types= only limits what can be returned, and the README
+says "Directories remain visible and navigable with every type policy", so
+files stay in the list but pressing RET on one is refused ("Result type is
+excluded by --types"). There is no way to change which kinds of entries are
+listed while the picker is open.
+Why it matters: picking a directory means scrolling past files that cannot be
+chosen, and the fzfx picker this replaces has =ctrl-t= to cycle the list
+between files, directories and mixed (Tavis, 2026-11-16).
+Target: the picker has one entry-kind filter with three states, files,
+directories and mixed. Directories-only lists only directories; files-only
+lists files (directories still navigable, as fzfx keeps them for =ctrl-o=,
+the plan says how they show); mixed lists both. =C-t= in the picker cycles
+the three states, as a named command in the picker's minor-mode keymap with a
+doc string and a =*help*= entry, and the modeline or header shows the current
+state. =pere pick --types= sets the initial state (=directory= alone starts
+in directories-only; a policy with =file= and =directory= starts mixed) and
+still limits what can be returned. =x d= starts in directories-only and =x f=
+in files-only or mixed, whichever matches today's listing (the plan says
+which). Query, selection and narrowing survive a cycle; a cycle never shows a
+loading state (window plan =decision-no-loading-states=).
+Reuse: the shared directory listing and candidate list behind directory mode
+and =pere pick= (=src/pick.rs=, =src/pick/=, the directory mode in
+=src/tui/=), its existing filters (hidden files, ignore rules), and the
+existing =--types= parsing in =src/cli.rs=. One filter in the listing owner,
+used by both front ends; never a per-front-end copy.
+Origin: Tavis, 2026-11-16.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e638-4d4c-7588-87ab-547c48dd02bc
+:ADDED: [2026-11-16 Mon 14:16]
+:END:
+
+Allowed paths: =src/pick.rs=, =src/pick/=, =src/cli.rs= (=--types=), the
+directory mode and its keymap in =src/tui/= (find with rg), =src/tui/help.rs=,
+=README.md= (pick and directory mode sections),
+=docs/context/navigation-and-pickers.org= and
+=docs/context/file-info-and-external.org=, and their tests.
+Out of scope: =HIDDEN_EXTENSIONS= and listing visibility by mode package
+(C1258); recently-edited ordering.
+Done when:
+- [ ] =pere pick --types directory= lists no files; a regression fails on
+  main.
+- [ ] =C-t= cycles files, directories and mixed in =pere pick= and in =x d=,
+  keeping query and selection; tests through the command.
+- [ ] One filter owner shared by both front ends.
+- [ ] =*help*=, =M-x= and README list the command and key.
+- [ ] Terminal check at 100 and 54 columns of =pere pick= and =x d=,
+  screenshots opened.
+- [ ] Fast-build guard on picker cases shows no regression.
+Stop and record if: =C-t= is already bound in the picker map, or hiding files
+changes what =Alt-/= completion or =zi= return.
+
+* TODO Picker entry kinds: --types directory hides files, C-t cycles files, directories and mixed
+:PROPERTIES:
+:ID: org:01a1e638-4d4b-75f9-a644-81ecdb9c1df1
+:ADDED: [2026-11-16 Mon 14:16]
+:END:
+
+Plan (filter owner, how each state lists, initial states per front end), then
+the filter, the command and binding, docs and tests.
