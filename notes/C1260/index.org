@@ -1,0 +1,83 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1260
+:LANE:     peregrine
+:TODO_STATE: WAITING
+:MODE:     CONTRACT
+:ORIGIN:   C1249 plan, 2026-11-15
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
+:ID: org:01a1e27b-d734-7362-98c7-2879018f7c60
+:ADDED: [2026-11-15 Sun 20:52]
+:DEPENDS_ON: C1249
+:END:
+:LOGBOOK:
+- Card state TODO → WAITING [2026-11-15 Sun 20:52]
+  Note: Tavis: slot route S1 or S2, and permit direction
+  Agent: opus-5.5-medium
+  Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
+- DEPENDS_ON (none) → C1249 [2026-11-15 Sun 20:52]
+  Agent: opus-5.5-medium
+  Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
+:END:
+#+title: C1260 — MajorMode, packages and catalog move into pere-core
+#+date: 2026-11-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e27b-d734-7362-98c7-287808b7d957
+:ADDED: [2026-11-15 Sun 20:52]
+:END:
+
+Global: the crate graph and the mode system. C1249 cut =pere-core= with
+command names, face declarations, rule patterns and the self-contained mode
+types, but =MajorMode=, =ModePackage=, the catalog and detection stayed in the
+library. A mode family therefore still compiles inside the library, against
+Tavis's rule (window plan =decision-modes-outside-core=) that a new mode family
+needs no core edit and no full rebuild.
+
+They could not move because the capability slots on =MajorMode= name types
+that live above core. =Document=, =Elements=, =PreparedActionFacts=, =Survey=,
+=Preparation=, the query traits, =EntrySource=, =Special= (through
+=Generator=), =Symbols=, =Highlight= and =XrefBackend= name the renderer's
+document, projection and fold types and viewer entry, session, outline,
+matcher and xref types. =XrefBackend=, the query traits, =EntrySource= and
+=Generator= also take =&WorkerPermit= from =pere-runtime=, while
+=pere-runtime= now depends on =pere-core= for command names, so naming the
+permit in core would make the two crates depend on each other.
+
+Target: =MajorMode=, =ModePackage=, the catalog and detection live in
+=pere-core= with no dependency cycle and no per-mode branch in core. Two
+choices decide the route:
+- Slot types: S1, typed capability records declared by each trait's owner
+  (like an Emacs symbol property list; no core edit per capability family,
+  one type check per lookup), or S2, move the document types into core first
+  (C1153 slice 5, second half).
+- The permit: core defines a small permit trait (cancelled, run a command)
+  that =WorkerPermit= implements, so core stays lowest (supervisor's
+  recommendation); or core depends on =pere-runtime= and =event_trace= stores
+  names as plain data (the C1249 plan's option b).
+
+Origin: the C1249 plan of 2026-11-15, questions 1 and 2.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e27b-d734-7362-98c7-2877586bd0a5
+:ADDED: [2026-11-15 Sun 20:52]
+:END:
+
+Waiting on Tavis for the two choices above. Allowed paths after the decision:
+=crates/pere-core/=, =src/mode.rs= and =src/mode/=, the slot owners'
+signatures, the guards, docs. Gate: =pere-core= names no mode, grammar or
+package and has no dependency cycle; workspace tests, clippy, fast guard
+(release tier for crate-boundary deltas).
+
+* TODO MajorMode, packages and catalog move into pere-core
+:PROPERTIES:
+:ID: org:01a1e27b-d734-7362-98c7-2876dc4ea3a1
+:ADDED: [2026-11-15 Sun 20:52]
+:END:
+
+Plan first after Tavis chooses the slot route and the permit direction; then
+move the types one commit per step.

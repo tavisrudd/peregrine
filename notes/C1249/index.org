@@ -59,6 +59,157 @@ Allowed paths: =Cargo.toml=, =crates/pere-core/=, the moved modules and their ca
 
 Plan first, then cut the crate.
 
+** Plan
+:PROPERTIES:
+:ID: org:01a1e27a-d7c1-70e8-8c41-16e91d431b08
+:ADDED: [2026-11-15 Sun 20:51]
+:END:
+
+Phase A needs only the first question below. It moves command names, face
+identities and declarations, rule patterns and the self-contained mode
+types. Phase B moves =MajorMode=, =ModePackage= and the catalog, and is
+blocked by the second question: the slot signatures name =WorkerPermit= and
+renderer and viewer types.
+
+*** Crate boundary
+:PROPERTIES:
+:ID: org:01a1e27a-d7c1-70e8-8c41-16e85f7b0750
+:ADDED: [2026-11-15 Sun 20:51]
+:END:
+
+Phase A moves into =crates/pere-core=:
+- =command_name= from =pere-runtime=, with =CommandRef= and =KeyBinding=.
+- Faces: =FaceId= and the core face table, =FaceSpec=, =FaceStyle=,
+  =FaceAttributes=, =FaceDefault=, =Parent=, =FaceDef=, =PackageFaces=,
+  =NO_FACES=, =FaceRef=, =package_faces!=, =FaceLayout=, and the active
+  face table that =FaceId= and =FaceRef= dereference. The table is one
+  pointer holding the layout, the specs and the viewer's theme data as a
+  payload, so activation stays one store. Theme parsing, composition,
+  settings and gradients stay in the viewer, renamed =tui::theme=. The
+  test theme override needs a =test-support= feature (the C1238 pattern).
+- Rule matching: =Tier=, =Pattern= and the glob helpers.
+- =Element=, =Grammar=, =Icon=, =CommentLinks=, =RowProjection=,
+  =OutlinePresentation= and =KeywordFaces=.
+
+Phase B: =MajorMode=, =ModePackage=, =Role=, =Rule=, =Catalog= and
+detection. =mode_for_resource= (which names =ResourceData=) becomes a
+library function.
+
+These stay in the library: the mode descriptors and packages, every trait
+implementation, and =Generator= and =SessionData= (they carry the viewer's
+keymap and log). The command-effect contract waits for C1237 slice 7: it is
+behind the =ext= feature, takes a =WorkerPermit=, and has no native user
+yet.
+
+Dependencies: =tree-sitter= (the runtime only), =pere-render= (=Face=),
+=serde=. Never a grammar crate or =peregrine=.
+
+*** Callers
+:PROPERTIES:
+:ID: org:01a1e27a-d7c1-70e8-8c41-16e78009deef
+:ADDED: [2026-11-15 Sun 20:51]
+:END:
+
+Callers' =use= paths are updated. There are no glob re-exports or shims.
+- =command_name= (41 files): the private root =use= in =src/lib.rs= points
+  at =pere_core= instead (the C1238 precedent).
+- Faces (about 630 references in 79 files, 47 with =tui::faces= paths):
+  each file imports =pere_core::faces= and/or =crate::tui::theme=.
+- Phase A mode types: 4 to 14 files each.
+- Phase B: =MajorMode= 84 files, =Catalog= 55, =ModePackage= 7. Fields
+  become =pub=.
+
+*** Guards
+:PROPERTIES:
+:ID: org:01a1e27a-d7c1-70e8-8c41-16e64a78a2ab
+:ADDED: [2026-11-15 Sun 20:51]
+:END:
+
+1. New =pere_core_names_no_mode_grammar_or_package=: it fails if
+   =pere-core= code declares a mode or package static, names a package
+   static (read from =src/mode/packages.rs=), a =tree_sitter_<lang>= crate
+   or a =...-mode= literal, or if its manifest lists a grammar crate or
+   =peregrine=. Planted cases cover each form.
+2. Import guard: a workspace layer order over the manifests. Delete the six
+   C1241 entries, their documentation sentence, and =src/mode.rs='s =faces=
+   entries.
+3. Phase B: the loader guard's exemption splits into loader sources in
+   =pere-core= (generic glob and extension reads, never mode names) and
+   package sources. The binary-list guard loses its =src/mode.rs= cases,
+   because =Catalog::new= lives in a scanned lower crate.
+
+*** Commits and measurement
+:PROPERTIES:
+:ID: org:01a1e27a-d7c1-70e8-8c41-16e54d5d373a
+:ADDED: [2026-11-15 Sun 20:51]
+:END:
+
+Commits, in order:
+1. Skeleton crate and guard 1.
+2. Names (with the =event_trace= change, if the first question picks
+   option b) and the layer order.
+3. Faces and the C1241 entries.
+4. Patterns and plain mode types.
+5. Phase B, if approved.
+6. Docs and module maps.
+
+Each commit gets =cargo fmt --check=, clippy with =-D warnings= and the
+focused tests (=mode::tests=, =import_guard=, faces, =command_name=,
+=pere-core=). The full workspace run happens once, on the rebased tip.
+Commit 3 starts after C1259 lands, because it edits =import_guard.rs=,
+=detection.rs= and =AGENTS.md=.
+
+Rebuild time uses the C1238 method on the same host. Measure an incremental
+dev build and =test --lib --no-run= after appending one comment line to
+=src/tui/search_ui.rs=, =src/mode/packages.rs= and a =pere-core= file:
+three rounds, Cargo's Finished time, =uptime= recorded. "Before" is taken
+at the base and "after" on the tip.
+
+Fast guard: =scripts/bench_fast.py BASE TIP=. A +0.2 to 0.5% regression is
+judged on the release tier per the RUNBOOK's crate-layout rule. Face reads
+cross the boundary on the draw path, so that tier is likely.
+
+*** Risks, stop conditions and questions
+:PROPERTIES:
+:ID: org:01a1e27a-d7c1-70e8-8c41-16e4c4589f9d
+:ADDED: [2026-11-15 Sun 20:51]
+:END:
+
+- Question 1, the direction of the runtime edge. =XrefBackend=, the query
+  traits, =EntrySource= and =Generator= take =&WorkerPermit=, and
+  =event_trace= names =Name=, so with names in core the two crates would
+  depend on each other.
+  - Option a: core stays lowest, and those slots stay out of core.
+  - Option b: core depends on =pere-runtime=, and =event_trace= stores the
+    namespace and local name as its =Command= variant already does.
+  Recommendation: b, since mode backends need the permit anyway. It
+  contradicts the card's reason for the move, so it is Tavis's call.
+- Question 2, the slot signatures. =Document=, =Elements=,
+  =PreparedActionFacts=, =Survey=, =Preparation=, the query traits,
+  =EntrySource=, =Special= (through =Generator=), =Symbols=, =Highlight=
+  and =XrefBackend= name the renderer's document, projection and fold
+  types, viewer entry and session types, outline, matcher and xref types.
+  - S1: typed capability records declared by each trait's owner, like an
+    Emacs symbol property list. It needs no core edit per capability
+    family, at the cost of a type check per lookup.
+  - S2: move the document types into core first (C1153 slice 5, second
+    half).
+  - S3: move only the data types now; =MajorMode= waits for a follow-up.
+  Recommendation: S3 in this card, and a card that chooses S1 or S2.
+- Question 3: confirm that the effect contract is deferred.
+- Stop on a dependency cycle, a mode name or per-mode branch in core, a
+  function-pointer hook for face reads, or two separately published theme
+  pointers.
+
+Supervisor's call (2026-11-15): this card does Phase A only (option S3):
+command names, face declarations and the active face table, rule patterns
+and the self-contained mode types. =pere-core= stays the lowest crate and
+=pere-runtime= depends on it for command names, as Tavis decided; Phase A
+moves no slot that takes =WorkerPermit=, so question 1 does not arise here.
+The effect contract stays in place for C1252. =MajorMode=, =ModePackage=,
+the catalog and detection, with the slot-route and permit choices, moved to
+[[file:../C1260/index.org][C1260]], which waits on Tavis.
+
 * COMMENT grooming
 :PROPERTIES:
 :ID: org:01a1e273-2c40-7334-b9f2-9bb0dd0b786f
