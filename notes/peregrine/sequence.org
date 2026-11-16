@@ -116,7 +116,6 @@ state, then wrong link targets or maintenance paths, blocked survey input and
 missing commands. Fold/query visibility and document presentation follow;
 misleading test oracles and developer guard failures come last.
 
-- [[file:../C1194/index.org][C1194]] — Row motions never leave point on decoration rows.
 
 
 These reproduction additions prioritize resource validation and wrong window
