@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1117
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1099 spike (2026-11-07): stock frame_check run reports README.md row 2 drawn with many colourings
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,49 @@
 :ID: org:01a1b899-aec4-7780-9bc9-64cdf6fbe4bd
 :ADDED: [2026-11-07 Sat 17:40]
 :END:
+:CLOCK:
+CLOCK: [2026-11-15 Sun 21:06]--[2026-11-15 Sun 21:13] => 0:07
+CLOCK: [2026-11-15 Sun 21:13]--[2026-11-15 Sun 21:23] => 0:10
+CLOCK: [2026-11-15 Sun 21:24]--[2026-11-15 Sun 21:29] => 0:05
+CLOCK: [2026-11-15 Sun 21:29]--[2026-11-15 Sun 21:38] => 0:09
+CLOCK: [2026-11-15 Sun 21:39]--[2026-11-15 Sun 21:40] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-15 Sun 21:06]
+  Agent: opus-5.5-medium
+  Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
+- Clock-in [2026-11-15 Sun 21:06]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e288-d482-77b0-be82-a38fcecf2774
+- Clock-out [2026-11-15 Sun 21:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e288-d482-77b0-be82-a38fcecf2774
+- Clock-in [2026-11-15 Sun 21:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e288-d482-77b0-be82-a38fcecf2774
+- Clock-out [2026-11-15 Sun 21:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e288-d482-77b0-be82-a38fcecf2774
+- Clock-in [2026-11-15 Sun 21:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1e228-9f87-7ae1-8b1e-3e4c9a75b63f
+- Clock-out [2026-11-15 Sun 21:29]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1e228-9f87-7ae1-8b1e-3e4c9a75b63f
+- Clock-in [2026-11-15 Sun 21:29]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e288-d482-77b0-be82-a38fcecf2774
+- Clock-out [2026-11-15 Sun 21:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e288-d482-77b0-be82-a38fcecf2774
+- Clock-in [2026-11-15 Sun 21:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1e228-9f87-7ae1-8b1e-3e4c9a75b63f
+- Clock-out [2026-11-15 Sun 21:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1e228-9f87-7ae1-8b1e-3e4c9a75b63f
+- Card state STARTED → DONE [2026-11-15 Sun 21:40]
+  Note: 270c4dc63 d190c388d
   Agent: opus-5.5-medium
   Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
 :END:
@@ -62,11 +103,158 @@ paints the logo row if the viewer is at fault, plus the UI testing doc. Gate:
 the cause is stated; the README scroll run is clean at 100 and 54 columns; a
 regression test covers the fixed case.
 
-* TODO Explain and clear the logo finding
+* DONE Explain and clear the logo finding
 :PROPERTIES:
 :ID: org:01a1b899-aec3-7571-b5a0-7a204d5111df
 :ADDED: [2026-11-07 Sat 17:40]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-15 Sun 21:23] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e288-d482-77b0-be82-a38fcecf2774
+:END:
 
 Reproduce, capture the frames for the logo row, decide viewer or checker,
 fix.
+
+The guarded Rust 1.100.0 release build reproduces one finding at both 100
+and 54 columns: document row 0, =● peregrine=, has 26 colourings. In the
+100-column capture, the first visible cells of that row have foreground /
+background =afd7ff/0c131b= in frame 0, =c9e3ff/1a3357= in frame 20, and
+=ebf2ff/2c5da4= in frame 41. The README image-link text on screen row 2
+keeps default foreground and background in those frames. The flagged row is
+a heading; it is not a row of multicoloured image art.
+
+The colours follow the shared landing pulse: its resting and peak backgrounds
+are those of frames 0 and 41, and its foreground also brightens.
+[[file-rev:f08cd1412:src/tui/pulse.rs][The pulse compositor]] defines this animation;
+[[file-rev:f08cd1412:src/tui/navigation.rs][document landing]] starts it even when no explicit target is supplied.
+The checker launches through a frontend resource, so the issue is not the
+repeated-art case described in the card.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1e28e-e954-72ca-93f0-e8ea9b670160
+:ADDED: [2026-11-15 Sun 21:12]
+:END:
+The observed animation changes real cells on the heading during frontend
+opening. Should an untargeted frontend open start a landing pulse? If it
+should, what evidence should the checker use to distinguish that pulse from a
+real repeated-row colour defect? Blanket suppression of changing colours or
+rows with the pulse palette could conceal a real defect; changing the landing
+route is outside the allowed logo painter. No fix has been made.
+
+The supervisor's decision: README specifies a pulse after a link landing and
+for =M-.=, but not on a plain untargeted open. Investigate the original
+change and fix the landing/open owner if no decision requested that pulse;
+preserve documented targeted landings and check both behaviours in a terminal.
+
+The unconditional pulse was introduced by
+[[file:../C43/index.org][C43]] in commit =6e2540224= while moving followed
+links off the UI thread. Its card describes link follows and no requirement
+for a plain untargeted open.
+
+The fix carries the open's landing intent through resource resolution, document
+preparation and retained-buffer retries. Plain frontend opens no longer start a
+pulse; actual followed file links, including links without a search suffix,
+still do. Commit =270c4dc63= contains the fix and regression. The regression
+failed on the original unconditional pulse.
+
+The release README scroll check reports zero findings at both widths. The
+private terminal check displayed the untargeted frontend README without a
+pulse, and a followed Org heading link with a visible pulse, at 100 and 54
+columns. Screen text and all four corresponding screenshots were inspected.
+Formatting, clippy and the full workspace tests passed on the rebased tip.
+
+Separate observation: a frontend provider resolving an Org resource with a
+line-3 target still displayed and pulsed its first heading, not line 3. The
+document goal currently uses the search field but not the resolved line. This
+pre-existing target-placement issue is outside this pulse fix and needs its own
+follow-up.
+
+** Review 2026-11-15
+:PROPERTIES:
+:ID: org:01a1e29d-92b1-75b9-95c6-7c8c17653e9e
+:ADDED: [2026-11-15 Sun 21:28]
+:END:
+Verdict: =270c4dc63= — fix first; one defect.
+
+1. P2 — plain source-resource opens still pulse. In
+   [[file-rev:270c4dc63:src/tui/navigation.rs][finish_open]], lines 4259–4275,
+   the source branch drops the resolved =pulse= choice. Source adoption at
+   line 4605 unconditionally calls =record_link_landing=, which starts the
+   animation. Reproduction: initialize a frontend provider, resolve an
+   untargeted resource to Rust content =fn plain_open() {}=, with no search,
+   line or authored link target. Its first line pulses despite =pulse=false=.
+   Reproduced in a private 54-column terminal; screenshot opened, with the
+   viewer paused only to retain the visible pulse for inspection. Carry the
+   existing request intent through source adoption too; preserve landing
+   marks separately from animation. Extend the regression to an untargeted
+   source resource and a targeted source landing. This source behavior
+   predates the commit but leaves the approved plain-open gate incomplete.
+
+Caller audit:
+- Same-file document links without a suffix still call =pulse_link_target=.
+- Document links with or without a suffix and ID links use =document_job=,
+  whose default intent remains true. Snapshot links explicitly pass true.
+- =OpenJob::start= document results retain true through =Opened::resolved=.
+- Frontend document resolution uses authored-link, line or search intent;
+  only a plain untargeted document open receives false.
+- =prepare_document= carries that intent through shown text, fresh documents,
+  buried documents, stale retained reloads and rejected-provider retries.
+  =land_in_shown= and =land_buried= preserve it through their shared landing.
+- =Registry::file_goal_in= still pulses an explicit initial target.
+- Local document links in =link_activation= remain unchanged.
+- Source link follows, source xref (=M-.=) adoption, current/buried source
+  landings and their pulse helpers remain unchanged; the unconditional source
+  adoption is the defect above.
+- Mark-picker returns, same-buffer history/mark returns, buried document
+  returns and fresh mark restoration retain their prior pulse conditions.
+  Plain file-picker acceptance still records a landing mark without adding
+  an animation, as before.
+
+The intent remains existing request/result metadata, without a new view flag
+or parallel open path. No duplicated pulse implementation was introduced.
+The added document regression exercises both explicit false and followed-file
+true; restoring the former unconditional landing call defeats its no-pulse
+assertions. The worker reports that pre-fix failure, clean README scrolling
+at 100/54, clippy and workspace tests. Reviewer formatting and diff checks pass.
+
+The worker's four screenshots were already removed and could not be opened.
+Reviewer instead built the exact tip and opened fresh 54-column captures of a
+plain frontend Markdown document and the source failure above. Both private
+viewers exited and reviewer scratch files were removed. No measurements or
+workspace tests were rerun. The separately recorded resolved-line placement
+issue is pre-existing and outside this finding.
+
+Commit =d190c388d= carries the existing pulse intent through the source
+worker result and source adoption. An untargeted open records its landing
+mark without animation; a targeted source landing retains both. The added
+regression failed before the fix because the untargeted source pulsed, and
+now checks the mark and both pulse choices.
+
+The completed-frame observer saw the plain Rust first-cell background change
+from pulse-rest to default. In private terminals at 100 and 54 columns, the
+untargeted frontend Rust resource had no pulse, and following an Org link to
+the Rust symbol pulsed that symbol. Screen text and all four screenshots were
+opened and inspected. Formatting, clippy, pulse-focused tests and the full
+workspace tests passed on the rebased tip.
+
+** Re-review 2026-11-15
+:PROPERTIES:
+:ID: org:01a1e2a7-ea1a-70bd-be40-b2e34047a9d5
+:ADDED: [2026-11-15 Sun 21:40]
+:END:
+Verdict: =d190c388d= — land; zero remaining defects in the requested scope.
+
+The finding is resolved. Source preparation carries the existing resolved
+request intent in =Opened::Source= through adoption and resize retries;
+there is no additional view flag. Untargeted adoption calls
+=record_landing_mark= without animation, while targeted adoption retains
+=record_link_landing=. Existing targeted source callers keep true.
+
+The new regression exercises both resolved-source choices, asserts the landing
+mark remains, checks pulse presence and checks the targeted line. Restoring the
+old unconditional adoption call makes its false case fail; the worker records
+that pre-fix failure. Diff check passes. This narrow re-review did not rerun
+builds, tests or measurements.

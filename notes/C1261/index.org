@@ -1,0 +1,66 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1261
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1117, 2026-11-15
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
+:ID: org:01a1e299-1d8c-76c3-9429-d8a07958e6c2
+:ADDED: [2026-11-15 Sun 21:24]
+:DEPENDS_ON: C1117
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1117 [2026-11-15 Sun 21:24]
+  Agent: opus-5.5-medium
+  Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
+:END:
+#+title: C1261 — Frontend resource open ignores a resolved line target
+#+date: 2026-11-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e299-1d8c-76c3-9429-d89ff12f0693
+:ADDED: [2026-11-15 Sun 21:24]
+:END:
+
+Org document view, opened through a resource provider (the frontend open path
+that resolves a resource to a file and an optional target). When the provider
+resolves an Org resource with a line target (for example line 3), the view
+shows and lands on the document's first heading instead of line 3: the
+document goal takes the resolved target's search field but drops its line.
+A user following such a resource reference lands in the wrong place.
+
+Target: a resolved line target places point on that line, and the landing
+pulse marks it, through the same landing goal that link follows use; a
+resource with only a search field behaves as today.
+
+Reuse: the landing intent and document goal carried through resource
+resolution and document preparation in
+[[file-rev:270c4dc63:src/tui/navigation.rs][navigation]] (C1117 added the
+targeted-or-untargeted landing intent there).
+
+Origin: observed during C1117's terminal check, 2026-11-15 (a frontend
+provider resolving an Org resource with a line-3 target).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e299-1d8c-76c3-9429-d89e774257c1
+:ADDED: [2026-11-15 Sun 21:24]
+:END:
+
+Allowed paths: =src/tui/navigation.rs= and its tests, the resource resolution
+owner if the line is dropped there, docs. Gate: a regression that fails on
+main (resolved line target lands on the first heading); real-terminal check
+at 100 and 54 columns; workspace tests, clippy.
+
+* TODO Frontend resource open ignores a resolved line target
+:PROPERTIES:
+:ID: org:01a1e299-1d8c-76c3-9429-d89d8c76721c
+:ADDED: [2026-11-15 Sun 21:24]
+:END:
+
+Reproduce with a provider-resolved line target, record the failing
+regression, then carry the line into the document goal.

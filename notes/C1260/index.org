@@ -59,7 +59,15 @@ choices decide the route:
   recommendation); or core depends on =pere-runtime= and =event_trace= stores
   names as plain data (the C1249 plan's option b).
 
-Origin: the C1249 plan of 2026-11-15, questions 1 and 2.
+Faces move here too (C1249's question on the active face table, option F3):
+=FaceId= and =FaceRef= dereference the active theme, so the default theme's
+resolution engine (core face table, inheritance, package defaults, gradients,
+SGR strings) moves with them, and the catalog builds the default layout. When
+they move, remove C1241's allowed entries for the mode packages' imports from
+=tui::faces= in =src/import_guard.rs=.
+
+Origin: the C1249 plan of 2026-11-15, questions 1 and 2, and its face-table
+question.
 
 * Scope and gate
 :PROPERTIES:
