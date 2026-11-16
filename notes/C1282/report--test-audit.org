@@ -1,0 +1,553 @@
+#+title: C1282 — Test audit for safe removals
+#+date: 2026-11-16
+
+* Findings and proposed batches
+:PROPERTIES:
+:ID: org:01a1e6bb-203e-76da-9a0f-4ff862079267
+:ADDED: [2026-11-16 Mon 16:39]
+:END:
+
+The suite holds far more test code than production code (see
+=scripts/loc_split.py=), but very little of it is redundant in the sense of
+Tavis's rule. A textual near-duplicate scan over every =#[test]= function
+found almost no copied test bodies; the size comes from long scenario tests and
+from per-file fixture code. The savings therefore fall into three kinds:
+
+- Spike modules that only test their own test-only code. These are the largest
+  single deletions: the window model spike and the cancelled C633 part of the
+  tree-sitter colour spike.
+- A small set of tests whose defect another test already catches, most of them
+  proven by a mutation that fails both tests.
+- Repeated fixture and harness code: the isolated-process wrapper in the loop
+  harness, view and renderer construction in the source view and render tests,
+  temporary directories in the picker tests, and scenario preambles in the
+  navigation and entry view tests. Merging these keeps every case and saves
+  more lines than all the deletions together.
+
+Each batch below is one card. Line savings are estimates from the current
+files at revision =3c0428b5=.
+
+| Batch                                       | Kind          | Confidence  | Expected lines removed |
+|---------------------------------------------+---------------+-------------+------------------------|
+| Spike tests: window model spike             | delete module | high        | about 1,340            |
+| Spike tests: C633 part of the colour spike  | delete part   | medium-high | about 300              |
+| Proven duplicates                           | delete tests  | high        | about 255              |
+| Medium overlaps in frame, input and render  | delete, trim  | medium      | about 145              |
+| Keymap and palette restatements             | delete, trim  | medium      | about 200              |
+| Mode file-type lists against the golden     | delete part   | medium      | about 105              |
+| Loop harness isolated runs and families     | merge         | high        | about 300              |
+| Source view and render fixture helpers      | merge         | medium      | about 1,350            |
+| Frame, cursor and input fixture helpers     | merge         | medium      | about 290              |
+| Picker, navigation and directory helpers    | merge         | medium      | about 640              |
+
+Separately, a few tests have defects of their own and should be fixed rather
+than deleted (see "Test defects to fix"). The low-confidence candidates and the
+larger optional deletion (the measured, ignored parts of the colour spike,
+which a context doc says are kept on purpose) are listed separately and are not
+part of any batch.
+
+** Spike tests: window model spike
+:PROPERTIES:
+:ID: org:01a1e6bb-203e-76da-9a0f-4ff7dd40d40d
+:ADDED: [2026-11-16 Mon 16:39]
+:END:
+
+[[file-rev:3c0428b5:src/tui/window_model_spike.rs][window_model_spike.rs]] is
+a test-only design spike from 2026-09-28. Its own types (=SourcePos=,
+=FrameModel=, =Session=, key map stacks, search panel rectangles) are not
+used by the viewer; the live windows are in
+[[file-rev:3c0428b5:src/tui/window.rs][window.rs]] and
+[[file-rev:3c0428b5:src/tui/window/tree.rs][window/tree.rs]].
+
+- Rule (a) for most of its tests: they assert the spike's own source
+  positions, frames, bury and close, key map prefixes, focus, minibuffer host
+  and search panel layout. No defect in production code can fail them.
+- Rule (c) for the tests that reach production through =WindowTree= (=split=,
+  =resize=, =layout_into=): =one_cell_resize_moves_the_divider_by_one_cell=,
+  =resize_with_extreme_delta_respects_minimums=,
+  =nested_splits_resize_on_both_axes_without_moving_points= and
+  =resizing_a_nested_split_respects_the_whole_subtree_minimum=. The tree's own
+  tests in [[file-rev:3c0428b5:src/tui/window/tree/tests.rs][window/tree/tests.rs]]
+  cover the same calls:
+  =nested_resize_uses_nearest_axis_parent_and_clamps_each_subtree=
+  asserts exact cell deltas and the =isize::MAX= and =isize::MIN= clamps, and
+  =a_split_that_does_not_fit_shows_only_the_selected_window= covers the small
+  frame suspension.
+- Evidence: a mutation that doubles every keyboard resize delta in
+  =WindowTree::resize= failed both the spike's one-cell test and the tree's
+  nested resize test.
+- The deletion also removes the module line in =src/tui.rs=, its entry in
+  =TEST_ONLY_SOURCES= in =src/test_fixtures.rs=, and updates the "Status and
+  ownership" section and the =cargo test window_model_spike= line of
+  [[file-rev:3c0428b5:docs/window-and-position-plan-2026-09-28.org][the window plan]].
+  Because the plan names the spike as its executable model, the card should
+  confirm with Tavis that the plan no longer needs it.
+
+** Spike tests: C633 part of the colour spike
+:PROPERTIES:
+:ID: org:01a1e6bb-203e-76da-9a0f-4ff653811ba3
+:ADDED: [2026-11-16 Mon 16:39]
+:END:
+
+[[file-rev:3c0428b5:src/tui/source_view/highlight/ts_colour_spike.rs][ts_colour_spike.rs]]
+holds the C631, C633, C635, C636 and C641 measurements. All but one of its
+tests are ignored measurements. The one test that runs in every suite pass,
+=c633_split_matches_tree_sitter=, checks the spike's own =split_patterns=,
+=classify_pattern= and =strip_predicates=, which no production code calls
+(production splits queries with =split_patterns= in
+[[file-rev:3c0428b5:src/ts_highlight/generator.rs][generator.rs]], a different
+function). C633 was cancelled, so rule (a) applies to that test and to the
+C633 helpers and ignored measurements (=c633_classes=, =c633_compile_cold=,
+=c633_pattern_costs=). The card must check which helpers (for example
+=rust_full_query=) the C631 and C641 measurements still use before removing
+them; that is why this is medium-high and not high.
+
+** Proven duplicates
+:PROPERTIES:
+:ID: org:01a1e6bb-203e-76da-9a0f-4ff5c418b42d
+:ADDED: [2026-11-16 Mon 16:39]
+:END:
+
+Every candidate here was checked by a mutation of production code that failed
+both the candidate and its covering test, except the last four rows, whose
+evidence is a read of the same inputs, path and assertions.
+
+| Candidate test                                              | Covering test                                                         | Lines |
+|-------------------------------------------------------------+-----------------------------------------------------------------------+-------|
+| warm_recording_wraps_without_allocating_or_losing_lifetime… | configured_recent_rings_wrap_without_allocations_and_keep_lifetime…   |    25 |
+| the_divider_stops_at_the_default_minimum                    | two_windows_compose_at_the_minimum_and_at_21_columns                  |    15 |
+| moving_onto_the_other_window_ends_the_selected_window_hover | link_hover_follows_the_pointer_into_any_window_and_ends_on_focus_…    |    32 |
+| source_modes_ask_locals_then_dumb_jump                      | xref_backend_selection_is_pinned_per_mode                             |    18 |
+| log_stays_out_of_buffer_search                              | accepting_an_empty_buffer_picker_publishes_the_shared_notice          |     4 |
+| directory_forward_delete_accepts_raw_ctrl_d_from_the_share… | named_entry_commands_use_command_identity_without_a_physical_key      |    13 |
+| enter_and_toggle_fold_are_independent_palette_commands      | every_bound_command_has_a_unique_name, every_command_reachable_from…  |    10 |
+| C-l block in document_edges_and_page_keys_share_the_window… | control_l_cycles_middle_top_bottom_and_navigation_resets              |    10 |
+| launcher_paste_replays_as_query_text_after_seed_admission   | ordinary_directory_search_accepts_paste_through_shared_query_editor   |    13 |
+| pending_match_step_applies_to_the_completed_query           | pending_match_order_and_later_accept_survive_publication              |    16 |
+| inactive_control_link_press_selects_before_replay           | inactive_link_replay_keeps_its_accepted_target_and_rejects_a_chan…    |    50 |
+| source_block_rows_keep_their_border_around_emoji_clusters   | source_block_frame_holds_around_wide_glyphs                           |    19 |
+| built_ins_are_all_in_core                                   | a_qualified_name_splits_at_its_last_slash                             |     9 |
+| a_key_after_a_folded_alt_key_is_left_alone                  | observed_source_ingress_precedes_return_and_assigns_one_logical_id    |     6 |
+| repeated_turn_dispatch_does_not_allocate                    | none needed (rule a)                                                  |    15 |
+
+- Interaction statistics, in
+  [[file-rev:3c0428b5:src/tui/interaction_statistics/tests.rs][interaction_statistics/tests.rs]]:
+  =Statistics::default= is =with_capacity= of the default capacity, and both
+  tests drive =record= into a wrapping ring and assert zero allocations,
+  ring length, the oldest sample and lifetime counts. The covering test runs
+  two capacities. Mutation: the ring pops one sample late; both failed.
+- Divider minimum, in
+  [[file-rev:3c0428b5:src/tui/frame_state/tests.rs][frame_state/tests.rs]]:
+  all three tests drag through =apply_divider_drag= and =set_trailing_edge=.
+  Mutation: default minimum 9 instead of 10; the candidate,
+  =two_windows_compose_at_the_minimum_and_at_21_columns= and
+  =the_default_minimum_lets_a_phone_split_and_a_pair_fit_in_21_columns= failed.
+- Hover across windows, same file: the candidate is the regression test for
+  C380; the C401 test is a strict superset (same =other_window_input(Moved)=
+  path, same three assertions, plus hover in the other window). Mutation:
+  remove =self.pointer_left()= in the other-window branch of
+  [[file-rev:3c0428b5:src/tui/frame_state.rs][frame_state.rs]]; both failed.
+  Because it carries a card's bug, the card may prefer to keep its doc comment
+  by naming C380 in the covering test.
+- Cross-reference backends: the candidate in
+  [[file-rev:3c0428b5:src/xref/tests.rs][xref/tests.rs]] asserts the Rust and
+  Python backend order that the pinned per-mode table in
+  [[file-rev:3c0428b5:src/mode/tests.rs][mode/tests.rs]] already lists.
+  Mutation: Lsp before Locals; both failed. Keep its two =available()= lines
+  (TSX true, JSON false) by moving them into a remaining test.
+- Empty buffer picker, in
+  [[file-rev:3c0428b5:src/tui/file_picker/tests.rs][file_picker/tests.rs]]:
+  the candidate builds an empty picker and counts zero matches; the C29 bug it
+  named (the log in buffer search) cannot occur in today's
+  =buffer_candidates=. Mutation: append the log path to every candidate list;
+  both failed.
+- Forward delete in the entry window, in
+  [[file-rev:3c0428b5:src/tui/entry_view/tests.rs][entry_view/tests.rs]]:
+  same fixture and the same =edit_search_query= path; the covering test checks
+  both the named and the keyed command. Mutation: forward delete mapped to
+  backspace; both failed.
+- Palette commands, in
+  [[file-rev:3c0428b5:src/tui/command_palette/tests.rs][command_palette/tests.rs]]:
+  mutation gave =ToggleFold= the name =org-enter=; the candidate, the unique
+  name test in keymap tests and the M-x listing test all failed. The sibling
+  =kill_and_bury_buffers_are_executable_palette_commands= has the same shape
+  but was not mutated (medium; it is in the keymap batch).
+- =C-l= cycle, in
+  [[file-rev:3c0428b5:src/tui/tests/outline_motion.rs][outline_motion.rs]]:
+  delete only the =C-l= block of the candidate; the rest of that test stays.
+  Mutation: top and bottom swapped in =RecenterCycle=; both failed.
+- Directory query paste, in =entry_view/tests.rs=: the two bodies are
+  identical except that the candidate sets the launcher invocation, which
+  =EntryWindow::command_text= never reads; the seed its name mentions is never
+  built (the seed case is
+  =failed_seed_keeps_pasted_query_without_searching_seed_facts=).
+  Mutation: the paste no longer schedules a query; both failed.
+- Deferred match step, in =entry_view/tests.rs=: same counting window and held
+  query; the covering test queues previous, next and accept and asserts the
+  same final selection. Mutation: the replayed match step does nothing; both
+  failed.
+- Inactive window link press, in =frame_state/tests.rs=: same link split,
+  selection, draw, parked witnesses and Ctrl press; the covering test also
+  checks the replayed target. Mutation: no replay stored after the press; both
+  failed.
+- =a_key_after_a_folded_alt_key_is_left_alone=, in
+  [[file-rev:3c0428b5:src/tui/key_input/tests.rs][key_input/tests.rs]]: the
+  covering test feeds the same Esc, =x=, =y= input through the same
+  =read_observed= path and asserts Alt-x then a plain =y=, plus stamps.
+- =repeated_turn_dispatch_does_not_allocate=, in =frame_state/tests.rs=:
+  =Turn::apply= is a three-arm match whose only effect is a counter increment;
+  nothing in it can allocate (rule a), and repaint counting is covered by
+  =repaint_generation_tracks_each_request_even_when_pending=.
+- Emoji border, in [[file-rev:3c0428b5:src/render/tests.rs][render/tests.rs]]:
+  both render the same hearts and family glyphs in a source block through
+  =render_view= and assert every frame row matches the top row's width and
+  closing glyph; the covering test runs at two widths and adds CJK and skin
+  tone glyphs. Evidence by reading only; a mutation of the U+FE0F widening
+  branch failed neither test, so that branch is not what these tests guard.
+- =built_ins_are_all_in_core=, in
+  [[file-rev:3c0428b5:src/tui/keymap/tests.rs][keymap/tests.rs]]: the covering
+  test loops over every command and asserts its namespace path is exactly
+  =core=, which implies the candidate's assertion through the same
+  =Command::identity=. Evidence by reading.
+
+** Medium overlaps in frame, input and render
+:PROPERTIES:
+:ID: org:01a1e6c4-6ab0-7371-83e4-51fde949c305
+:ADDED: [2026-11-16 Mon 16:49]
+:END:
+
+| Candidate                                                     | Covering test                                                   | Lines |
+|---------------------------------------------------------------+-----------------------------------------------------------------+-------|
+| warm_two_window_composition_does_not_allocate                 | nested_divider_composition_and_hit_routing_allocate_nothing_w…  |    40 |
+| warm_below_split_layout_and_paint_do_not_allocate             | same                                                            |    32 |
+| bury_at_the_starting_file_goes_back_while_there_is_history    | bury_restores_a_deleted_history_file_from_its_retained_copy     |    18 |
+| styled_text_becomes_cells_and_other_escapes_are_dropped       | hostile_text_keeps_only_its_glyphs_and_colours                  |    17 |
+| a_partial_projection_is_bounded_in_bytes                      | failed_reflow_without_a_partial_window_stays_unready_without_…  |    13 |
+| second half of styles_survive_skipped_rows_and_erase          | consecutive_styled_rows_use_compact_terminal_styles             |    12 |
+| key_column_attribute_marks_only_the_table_below_it            | key_column_attribute_is_read_as_an_attribute_list and scan test |     8 |
+| a_lone_esc_stays_esc                                          | only_a_lone_esc_reports_its_decoder_wait, once it asserts Esc   |     4 |
+
+- The two warm allocation tests in =frame_state/tests.rs= run the same
+  =draw_in= and =draw_other_windows= path as the nested divider test, which
+  includes a below split. A mutation that allocates in =draw_other_windows=
+  failed all three. They stay medium because they are allocation guards and
+  differ in width and geometry; an allocation only in a code path the nested
+  layout never reaches would escape. Tavis may prefer to keep them.
+- =bury_at_the_starting_file_goes_back_while_there_is_history= in
+  [[file-rev:3c0428b5:src/tui/navigation/tests.rs][navigation/tests.rs]] runs
+  the same visit and bury sequence as the deleted-copy test and the history
+  dedup test; a mutation that returns no visit for a single history entry
+  failed all three. Medium because the covering tests take the retained-copy
+  branch of =visit= rather than the fresh one.
+- The rest were read, not mutated. In
+  [[file-rev:3c0428b5:src/tui/canvas/tests.rs][canvas/tests.rs]], the hostile
+  text test drops a superset of the escapes through the same =Canvas::text=;
+  the candidate's colour and reset checks are in
+  =encoded_styles_round_trip_colours_and_attributes=. In the source view tests
+  the two projection tests share the fixture and assert
+  =projection_window.is_none()=; move the candidate's one extra line
+  (=projection_job.is_some()=) into the covering test. In
+  [[file-rev:3c0428b5:src/render/table/tests.rs][table/tests.rs]] the key
+  column scan tests cover the blank line and the =#+name= crossing through
+  =table_has_key_column=. In =key_input/tests.rs= add the event assertion to
+  the decoder-wait test before deleting =a_lone_esc_stays_esc=.
+
+** Keymap and palette restatements
+:PROPERTIES:
+:ID: org:01a1e6bb-203e-76da-9a0f-4ff458a8014c
+:ADDED: [2026-11-16 Mon 16:39]
+:END:
+
+Medium confidence: the covering tests were read, not mutated. All are in
+[[file-rev:3c0428b5:src/tui/keymap/tests.rs][keymap/tests.rs]] unless noted.
+
+| Candidate                                                     | Covering test or reason                                        | Lines |
+|---------------------------------------------------------------+----------------------------------------------------------------+-------|
+| every_binding_names_its_command_fully_qualified               | every command splits to core; bound set is within all commands |    26 |
+| direct_and_prefixed_file_commands_match                       | override_scope_wins…, default_file_navigation_and_modeline…    |    21 |
+| entry_and_native_search_share_the_minibuffer_self_insert_…    | overlay_typing_uses_shared_fallback…, once extended            |    33 |
+| interaction_dump_is_an_explicit_global_named_command          | registration_hides_no_command_m_x_can_run; rest restates names |    18 |
+| frame_rate_command_is_global_and_unbound                      | same as above                                                  |    13 |
+| kill_and_bury_buffers_are_executable_palette_commands         | same path as the proven palette duplicate                      |     6 |
+| builtin_commands().any(..) lines and core/ name restatements  | registration_hides_no_command_m_x_can_run                      |    80 |
+
+- =every_binding_names_its_command_fully_qualified=: keep its one unique check
+  (major mode scope names start with =core/=) by moving it into
+  =every_bound_command_has_a_unique_name=.
+- =entry_and_native_search_share_the_minibuffer_self_insert_identity= covers
+  five search modes that
+  =overlay_typing_uses_shared_fallback_with_binding_and_owner_precedence=
+  does not list. Extend that test's mode list first (or share one constant
+  with the mode list in =src/tui/keymap.rs=), then delete the candidate.
+- The trims inside surviving tests: the =builtin_commands().any(..)= lines,
+  which [[file-rev:3c0428b5:src/tui/keymap/registry/tests.rs][registry/tests.rs]]
+  covers for every command; repeated =identity().render(Qualified) == "core/…"=
+  string checks (keep the one that ties the statistics button constants to
+  their commands); the =z= tree check that duplicates the next test; the TAB in
+  isearch check that duplicates a later one; and in
+  [[file-rev:3c0428b5:src/tui/navigation/reload/tests.rs][reload/tests.rs]]
+  the log half of =assert_echo_and_log=, which builds a new log from the echo
+  text and never reads the navigation's own log (rule b; fix it to read the
+  real log rather than delete it).
+
+** Loop harness isolated runs and families
+:PROPERTIES:
+:ID: org:01a1e6bb-203e-76da-9a0f-4ff35913aca9
+:ADDED: [2026-11-16 Mon 16:39]
+:END:
+
+[[file-rev:3c0428b5:src/tui/tests/loop_harness.rs][loop_harness.rs]] runs each
+event loop case in a child process. The same block (a =FixtureDir= with empty
+config and state directories, then =run_isolated= with both XDG variables set)
+is repeated about 27 times across =loop_harness.rs=, =body_mouse.rs= and
+=minibuffer_growth.rs=. One helper in
+[[file-rev:3c0428b5:src/tui/tests/support.rs][support.rs]] that returns the
+outcome and the fixture (the history case reads the state directory after the
+child exits) saves about 130 lines. Building the test path from a module prefix,
+as =body_mouse.rs= already does, removes the literal path in each wrapper.
+
+Families that become one table each, with no lost case: the reload by name
+family (side by side or stacked, with or without link preview), the palette
+cursor after source search family (wide, phone, CRLF; keep the C1030 case named
+in the table), the pick command family (accept wide and phone, bury, kill,
+cancel), the quit family, the standalone picker accept and cancel pair, the
+history-write pair, the input error wrappers, the mark label wrappers, the ten
+=meta_minus_quits.rs= cases and the two retained preview reload twins in
+=frame_present.rs=. Together about 170 lines. The cost is that a failure names
+the family, so the table should print the failing case.
+
+** Source view and render fixture helpers
+:PROPERTIES:
+:ID: org:01a1e6bb-203e-76da-9a0f-4ff2a590d94a
+:ADDED: [2026-11-16 Mon 16:39]
+:END:
+
+| Duplicated setup                                                   | Shared owner to use                         | Lines |
+|--------------------------------------------------------------------+---------------------------------------------+-------|
+| source view: temp file, FileLink literal, SourceView::open         | open_ready with size and outline wait       |   450 |
+| source view and reload: FileLink, ResourceData, from_resource      | one view_from_text helper                   |   250 |
+| render conversion, table, code: Joined::default and configure      | one joined helper                           |   180 |
+| render provenance, fused, plain: the RenderInput literal           | one document_input helper                   |   150 |
+| fused warm rerender allocation tests (about ten)                   | one assert_warm_rerender_allocates_nothing  |    90 |
+| source view: start search, set query, refresh, wait                | one search_for helper                       |    80 |
+| document, link resolution, mark picker tests: spelled-out git runs | one test_fixtures git helper                |    60 |
+| source view: press t until the tree shows                          | one focus_tree helper                       |    40 |
+| source view: warm tree redraw sweep (two copies)                   | one sweep helper                            |    15 |
+| table and code tests: budget row prefix comparison                 | one assertion helper                        |    15 |
+| render corpus block and drawer line state machine (two tests)      | one iterator                                |    12 |
+| smaller copies (markdown render closure, cache wait, outline wait) | the existing helpers                        |    18 |
+
+The fused allocation tests stay as separate tests; only their body moves into
+the helper. The source view estimates are the least certain: about sixty open
+sites and two dozen in-memory construction sites, each saving eight to ten
+lines.
+
+** Frame, cursor and input fixture helpers
+:PROPERTIES:
+:ID: org:01a1e6c4-6ab0-7371-83e4-51fc3ea83040
+:ADDED: [2026-11-16 Mon 16:49]
+:END:
+
+| Duplicated setup                                                 | Shared owner to use                         | Lines |
+|------------------------------------------------------------------+---------------------------------------------+-------|
+| cursor_tests source() and its inline copies, cell map copy       | source() taking path and mode               |   150 |
+| frame state: the search command owner block (five copies)        | one search_owner helper                     |    45 |
+| key(code, modifiers) defined in five test modules                | the loop harness key helper                 |    25 |
+| key_input tests: Bytes source next to Chunks                     | Chunks with one entry                       |    20 |
+| frame state: observed key admission and timing entry             | one helper                                  |    15 |
+| presenter FailedFlush and cell map Failing; two counting writers | one writer each                             |    15 |
+| cell map navigation() and buffer() against cursor_tests document | cursor_tests document()                     |    10 |
+| presenter tests frame and echo tests frame_of                    | one helper                                  |     7 |
+
+** Picker, navigation and directory helpers
+:PROPERTIES:
+:ID: org:01a1e6c4-6ab0-7371-83e4-51fb1b8b9acd
+:ADDED: [2026-11-16 Mon 16:49]
+:END:
+
+| Duplicated setup                                                     | Shared owner to use                         | Lines |
+|----------------------------------------------------------------------+---------------------------------------------+-------|
+| file picker: hand-made temp dirs and manual removal (27 sites)       | FixtureDir from pere-test-support           |   140 |
+| navigation: switch to the Rust fixture (about twenty copies)         | one Files::show_rust helper                 |    80 |
+| entry view metadata and refresh-failure injections                   | three small helpers                         |    60 |
+| entry view: the opening poll loop and directory navigation rebuilt   | poll_opening and directory_navigation       |    45 |
+| navigation: FileLink literals next to Files::link                    | Files::link as a free function              |    45 |
+| directory query: Facts::scan calls next to Tree::facts               | Tree::facts                                 |    45 |
+| link preview: link-row hover setup and hover-poll-unhover idiom      | hover_first_link taking an index            |    40 |
+| zoxide: fixture and accept-wait copies                               | gated_fixture, renamed                      |    40 |
+| navigation: the DocumentBuffer literal                               | one DocumentBuffer::bare helper             |    30 |
+| keymap tests: three hand-copied search mode lists                    | one constant                                |    30 |
+| interaction collector: report rendering inline                       | one render_report helper                    |    30 |
+| buffer list Files against navigation open_document and navigation_at | the navigation test helpers                 |    20 |
+| directory and content Tree temp dirs                                 | FixtureDir                                  |    15 |
+| navigation: mark preview and accept block (two copies)               | one helper                                  |    14 |
+| entry view FileFixture                                               | FixtureDir                                  |     8 |
+
+The file picker sites also leak their directory when a test panics, which
+=FixtureDir= fixes.
+
+** Mode file-type lists against the golden
+:PROPERTIES:
+:ID: org:01a1e6bb-203e-76da-9a0f-4ff1aa677a0a
+:ADDED: [2026-11-16 Mon 16:39]
+:END:
+
+In [[file-rev:3c0428b5:src/mode/tests.rs][mode/tests.rs]], the name-to-mode
+loop of =language_modes_have_their_file_type_rules= (keep its last lines on
+=derives_from= and syntax) and
+=emacs_file_names_and_extensions_select_their_modes=
+assert file names that the recorded table in
+[[file-rev:3c0428b5:src/mode/tests/loader_golden.rs][loader_golden.rs]] also
+asserts through the same =CATALOG.mode_for=. A sample grep of the listed names
+found each one in the golden. Medium, because a golden can be re-blessed
+without reading it, while the explicit lists record intent; Tavis may prefer
+to keep them. =emacs_name_globs_system_paths_and_backup_suffixes= stays: its
+edge names are not in the golden.
+
+* Test defects to fix
+:PROPERTIES:
+:ID: org:01a1e6c4-6ab0-7371-83e4-51fab5a1c80f
+:ADDED: [2026-11-16 Mon 16:49]
+:END:
+
+These are not deletions; each is a small fix that could share one card.
+
+- [[file-rev:3c0428b5:src/tui/source_view/reload/tests.rs][reload/tests.rs]]
+  prints a leftover =TEMPMEASURE= line with =eprintln!=, which the test rules
+  forbid.
+- =mjs_uses_the_typescript_grammar= in
+  [[file-rev:3c0428b5:src/tui/source_view/highlight/tests.rs][highlight/tests.rs]]
+  passes =TypeScript= to the highlighter itself and never asks the
+  =js-module-mode=. A mutation that made that mode answer =JavaScript= left it
+  passing, so the mode choice that avoids a JavaScript grammar panic is
+  unguarded. Rewrite it to ask the mode.
+- The log half of =assert_echo_and_log= in =navigation/reload/tests.rs= builds
+  a new log from the echo text and never reads the navigation's own log.
+- An orphaned doc comment about hover echoes sits on
+  =warm_source_tree_redraw_does_not_allocate= in the source view tests; it
+  belongs on
+  =a_hover_echo_in_a_rust_buffer_is_transient_and_stays_out_of_the_log=.
+
+* Low confidence and not in a batch
+:PROPERTIES:
+:ID: org:01a1e6bb-203e-76da-9a0f-4ff0719c06af
+:ADDED: [2026-11-16 Mon 16:39]
+:END:
+
+- The ignored measurements for C631, C635, C636 and C641 in the colour spike
+  (about 1,100 lines with their helpers). They catch no defect, but
+  [[file-rev:3c0428b5:docs/context/source-view.org][source-view.org]] keeps
+  them on purpose as rerunnable measurements. Deleting them is Tavis's call.
+- =typed_query_prefixes_handle_*= (three tests) in
+  [[file-rev:3c0428b5:src/tui/tests/bench_harness.rs][bench_harness.rs]] guard
+  a helper used only by an ignored benchmark. Delete with that benchmark or
+  fold into one test.
+- =idle_echo_area_remains_below_modeline= in =echo.rs=, the =Esc= arm of
+  =control_g_in_heading_search_matches_escape= in =search.rs=, and the title
+  entry of =a_new_window_has_a_point_to_move_from= in =cursor_tests.rs=: each
+  repeats a nearby test's input, but the gain is a few lines.
+- =a_source_view_finds_bare_urls_in_comment_lines_only= in the source view
+  tests: the comment-versus-code rule is covered by
+  =bare_urls_in_source_comments_are_links=, but the view wiring through the
+  buffer's comment syntax only partly.
+- The fused renderer parity tests on two fixture documents, which the
+  repository corpus parity tests also render; dropping them loses width 12
+  only, and saves run time rather than lines.
+- =plain_and_pretty_conflict= and =print_on_a_pipe_is_plain_too= in
+  [[file-rev:3c0428b5:crates/pere-bin/tests/output_style.rs][output_style.rs]]
+  repeat the parse and decision-table unit tests in
+  [[file-rev:3c0428b5:src/cli/tests.rs][cli/tests.rs]] through the binary.
+  The binary run also checks exit status and wiring, so the saving is small.
+- =a_section_views_its_documents_literal_spans= in
+  [[file-rev:3c0428b5:src/document/tests.rs][document/tests.rs]] is mostly
+  covered by the Markdown title test's shifted literal view, but it is the
+  only positive =overlaps= check.
+- =hidden_edge_flags_preserve_placement_stride= in the render conversion
+  tests: drop only its mirror struct of the old field list; the size check
+  alone guards the stride.
+- =only_keyboard_and_mouse_kinds_arm_the_monitored_wait= in
+  =key_input/tests.rs= restates a match arm for arm, but the input listener
+  test that covers it cannot fail on a host without the monitored wait.
+- The trailing highlight loop of
+  =reused_label_ancestry_preserves_nested_unicode_and_sanitized_highlights=
+  in the directory query tests repeats the reference highlight comparison of
+  =compressed_rows_match_per_node_reference_highlights=.
+
+* Tests that look redundant but stay
+:PROPERTIES:
+:ID: org:01a1e6bb-203e-76da-9a0f-4fef00a17bb8
+:ADDED: [2026-11-16 Mon 16:39]
+:END:
+
+| Tests                                                       | Why they stay                                                 |
+|-------------------------------------------------------------+---------------------------------------------------------------|
+| single-key binding tests in keymap tests                    | only guard on default keys; help reads keys back from the map |
+| panel_draw_and_mouse_use_their_explicit_layouts (4 pickers) | each picker wires the shared layout through its own handlers  |
+| accepting an empty picker (file, mark, entry)               | each picker has its own accept path to the shared notice      |
+| a_file_changed_on_disk_is_read_again                        | only test that fails when the stamp ignores mtime             |
+| plain render marker and link tests in render tests          | corpus tests skip the tables, headings and escapes they check |
+| fused per-construct reference parity tests                  | also check links, drawer faces, fallbacks and caches          |
+| fused corpus parity with markers shown                      | a different theme configuration from the plain corpus run     |
+| source view jump-rule tests                                 | late outline and symbol extents the Org tests never reach     |
+| Python and Go shared tree colour tests                      | each pins a different grammar's wiring                        |
+| heading search and isearch centring near the end of file    | different placement functions                                 |
+| pulse tests in canvas tests and link pulse tests            | different painters and the fallback when the needle moves     |
+| long_org_title_draws_at_narrow_terminal_widths              | the only draw of a title at width 20; a panic guard           |
+| quit tests in the loop harness and meta_minus_quits         | the loop tests assert the shutdown report                     |
+| interaction statistics allocation tests other than above    | different rings (idle memory, feedback pairs)                 |
+| worker, wake and pool tests in pere-runtime                 | process, deadline and concurrency guards                      |
+| profile and scroll harnesses                                | measurement tools named by the measurement recipe             |
+| frame state held-search tests                               | shared setup, but each guards a distinct contract             |
+| presenter damage-fade tests                                 | each targets a different fade or restore mechanism            |
+| entry view metadata and refresh-failure tests               | each a different failure branch; merge only the setup         |
+| navigation kill, startup, pulse and generated-refresh tests | each exercises a distinct branch                              |
+| link preview hover-retention tests                          | each releases retention through a different motion            |
+| mode-cache and bury equal-mtime return tests                | different paths: mode toggle against bury                     |
+| source view in-memory search anchor tests                   | pending edits against a warm selection                        |
+| c307 provenance tests and readable-glyph guards             | card regressions                                              |
+
+All tests named after a card's bug and all allocation tests were kept unless
+listed above with a covering test proven by mutation.
+
+* Coverage of this audit
+:PROPERTIES:
+:ID: org:01a1e6bb-203e-76da-9a0f-4fee29ac020e
+:ADDED: [2026-11-16 Mon 16:39]
+:END:
+
+Method: a token-shingle scan of every =#[test]= body for near duplicates (it
+found only a handful of pairs, none worth merging beyond the families above), a
+scan for tests without assertions (almost all are ignored measurements or
+property checks through helpers), a scan for helper names defined in several
+test modules, then reading by area, largest first, and mutation experiments for
+the strongest candidates. Areas are listed largest first.
+
+| Area                                         | Depth                                                     |
+|----------------------------------------------+-----------------------------------------------------------|
+| src/tui/tests                                | all names; harness and families read; scenario bodies not |
+| src/tui/source_view                          | about half the bodies, both ends of the main file         |
+| src/render (fused, plain, corpus)            | fused parity, corpus, table, code read; provenance part   |
+| src/tui/navigation and reload                | about half the bodies; reload read                        |
+| src/tui/frame_state                          | about a third: hold, batch, wheel, link, allocation       |
+| src/tui/entry_view                           | about half the bodies                                     |
+| src/directory                                | label, scan, query and content sections read              |
+| crates/pere-runtime                          | names only                                                |
+| src/tui/keymap and registry                  | most bodies read                                          |
+| src/xref                                     | top of xref tests; sub-backends names only                |
+| src/tui/window and window model spike        | read                                                      |
+| pickers, preview, link preview, zoxide       | targeted sections; hover and accept clusters read         |
+| src/mode                                     | file-type tests and golden read                           |
+| interaction statistics, collector, details   | ring, width and report sections read                      |
+| presenter, cell map, cursor, canvas, input   | presenter read; others in sections                        |
+| src/document                                 | the second half read                                      |
+| crates/pere-bin integration tests            | output style read                                         |
+| cli, frontend transport, query provider      | names only                                                |
+| ext, search pattern, smaller modules         | names from the assertion scan only                        |
+| Python script tests under scripts/           | mapped to their scripts; all still have a target          |
+
+Not covered and worth a later pass: the scenario bodies in =src/tui/tests=
+(link resolution, tree search, bootstrap, element cycle), the theme and
+publication sections of the frame state tests, the provenance tests other than
+the card regressions, the cross-reference backend tests, and the runtime crate.
+The names in these areas showed no clusters, so fewer candidates are expected
+there than in the areas already read.
