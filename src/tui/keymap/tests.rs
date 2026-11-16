@@ -3219,3 +3219,39 @@ fn page_keys_mark_their_binding_as_the_page_burst() {
         None
     );
 }
+
+/// The paragraph keys, `C-<down>`/`C-<up>` and Emacs's `M-}`/`M-{`. A terminal
+/// sends Alt with a shifted punctuation key as the printed character.
+#[test]
+fn paragraph_keys_reach_the_paragraph_commands() {
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
+    map.set_modes(&ORG_MODE, &[], &[]);
+    for (code, modifiers, command) in [
+        (
+            KeyCode::Down,
+            KeyModifiers::CONTROL,
+            Command::ForwardParagraph,
+        ),
+        (
+            KeyCode::Up,
+            KeyModifiers::CONTROL,
+            Command::BackwardParagraph,
+        ),
+        (
+            KeyCode::Char('}'),
+            KeyModifiers::ALT,
+            Command::ForwardParagraph,
+        ),
+        (
+            KeyCode::Char('{'),
+            KeyModifiers::ALT,
+            Command::BackwardParagraph,
+        ),
+    ] {
+        assert_eq!(
+            map.feed(KeyEvent::new(code, modifiers)),
+            Resolution::Command(command),
+            "{code:?} {modifiers:?}"
+        );
+    }
+}

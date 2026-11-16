@@ -327,6 +327,8 @@ pub(crate) enum Command {
     EndOfLine,
     LineDown,
     LineUp,
+    ForwardParagraph,
+    BackwardParagraph,
     PageDown,
     HalfPageDown,
     HalfPageUp,
@@ -785,6 +787,10 @@ impl Keymap {
         map.bind_kbd("<right>", Command::ForwardChar).unwrap();
         map.bind_kbd("C-<left>", Command::BackwardWord).unwrap();
         map.bind_kbd("C-<right>", Command::ForwardWord).unwrap();
+        map.bind_kbd("C-<down>", Command::ForwardParagraph).unwrap();
+        map.bind_kbd("C-<up>", Command::BackwardParagraph).unwrap();
+        map.bind_kbd("M-}", Command::ForwardParagraph).unwrap();
+        map.bind_kbd("M-{", Command::BackwardParagraph).unwrap();
         map.bind_kbd("C-a", Command::BeginningOfLine).unwrap();
         map.bind_kbd("C-e", Command::EndOfLine).unwrap();
         map.bind_kbd("g s", Command::Start).unwrap();
@@ -2186,6 +2192,12 @@ impl Command {
             Self::EndOfLine => "Move to the row end, or source line end with wrapping off.",
             Self::LineDown => "Move point down a line; the window scrolls at its edge.",
             Self::LineUp => "Move point up a line; the window scrolls at its edge.",
+            Self::ForwardParagraph => {
+                "Move point forward to the separator line that ends the paragraph."
+            }
+            Self::BackwardParagraph => {
+                "Move point backward to the separator line that starts the paragraph."
+            }
             Self::PageDown => "Scroll down a page; point keeps its row on screen.",
             Self::HalfPageDown => "Move point down half a page.",
             Self::HalfPageUp => "Move point up half a page.",
@@ -2376,6 +2388,8 @@ impl Command {
             Self::EndOfLine => Id::global("end-of-line"),
             Self::LineDown => Id::global("next-line"),
             Self::LineUp => Id::global("previous-line"),
+            Self::ForwardParagraph => Id::global("forward-paragraph"),
+            Self::BackwardParagraph => Id::global("backward-paragraph"),
             Self::PageDown => Id::global("scroll-up-command"),
             Self::HalfPageDown => Id::global("scroll-up-half-command"),
             Self::HalfPageUp => Id::global("scroll-down-half-command"),
@@ -2555,6 +2569,8 @@ impl Command {
                 | Self::BackwardWord
                 | Self::BeginningOfLine
                 | Self::EndOfLine
+                | Self::ForwardParagraph
+                | Self::BackwardParagraph
                 | Self::ToggleDrawers
                 | Self::FoldChildren
                 | Self::UnfoldChildren
@@ -2925,7 +2941,9 @@ impl Command {
             | Self::ForwardWord
             | Self::BackwardWord
             | Self::BeginningOfLine
-            | Self::EndOfLine => ordinary,
+            | Self::EndOfLine
+            | Self::ForwardParagraph
+            | Self::BackwardParagraph => ordinary,
             Self::Start | Self::End => context.window_input,
             Self::SelectionStart
             | Self::SelectionEnd

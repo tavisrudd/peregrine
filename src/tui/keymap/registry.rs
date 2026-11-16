@@ -686,6 +686,7 @@ pub(in crate::tui) static GLOBAL: &[Command] = commands! {
     RecenterOrReload, ReloadBuffer, UpdateModeContent, LoadTheme, EnableTheme, DisableTheme,
     ToggleLineWrap, SetFrameRate, LineWrapReset, IsearchReverse, ForwardChar, BackwardChar,
     ForwardWord, BackwardWord, BeginningOfLine, EndOfLine, Start, End, LineDown, LineUp,
+    ForwardParagraph, BackwardParagraph,
     PageDown, HalfPageDown, HalfPageUp, NextSibling, PreviousSibling, UpHeading,
     NarrowToSubtreeToggle, NarrowToSubtree, Widen, PopMark,
 };

@@ -763,6 +763,12 @@ impl motion::CursorWindow for App {
         }
         Some((self.buffer.prepared_document(), self.source_point()?.byte()))
     }
+    fn buffer_text(&self) -> Option<&str> {
+        if self.tree_visible || self.viewport_preview.is_some() || self.picker_rows.is_some() {
+            return None;
+        }
+        Some(self.buffer.prepared_document())
+    }
     fn put_character_point(&mut self, byte: usize) {
         self.visual_point = None;
         let Some(position) = self

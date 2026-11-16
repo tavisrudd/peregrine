@@ -1001,3 +1001,56 @@ fn command_cancellation_exhaustion_retains_storage_without_admission_allocation(
     assert!(!runtime.extensions.as_ref().unwrap().pending());
     assert_eq!(runtime.extensions.as_ref().unwrap().submissions, 0);
 }
+
+#[test]
+fn paragraph_commands_move_point_in_documents_and_source() {
+    let fixture = Fixture::new("paragraph-commands");
+
+    // An Org document: paragraphs end at the blank line after each section.
+    let mut runtime = session(&fixture, 100);
+    let mut locals = Locals::new(&runtime);
+    let line = |runtime: &SessionRuntime| {
+        runtime
+            .navigation
+            .app
+            .editor_origin()
+            .unwrap()
+            .line_column()
+            .0
+    };
+    let start = line(&runtime);
+    for target in [4, 7, 10] {
+        runtime.frame.input.admit_controller();
+        turn(locals.run(&mut runtime, Command::ForwardParagraph, named()));
+        assert_eq!(line(&runtime), target);
+    }
+    for target in [7, 4, 1] {
+        turn(locals.run(&mut runtime, Command::BackwardParagraph, named()));
+        assert_eq!(line(&runtime), target);
+    }
+    turn(locals.run(&mut runtime, Command::BackwardParagraph, named()));
+    assert_eq!(line(&runtime), start.min(1));
+
+    // A source file: blank lines separate; the buffer's ends stop point.
+    let mut source = rust_session(&fixture, 100);
+    let mut locals = Locals::new(&source);
+    let line =
+        |runtime: &SessionRuntime| runtime.navigation.source_view.as_ref().unwrap().mark().line;
+    assert_eq!(line(&source), 1);
+    for target in [4, 8, 12] {
+        turn(locals.run(&mut source, Command::ForwardParagraph, named()));
+        assert_eq!(line(&source), target);
+    }
+    turn(locals.run(&mut source, Command::BackwardParagraph, named()));
+    assert_eq!(line(&source), 8);
+    for _ in 0..80 {
+        turn(locals.run(&mut source, Command::ForwardParagraph, named()));
+    }
+    let last = line(&source);
+    turn(locals.run(&mut source, Command::ForwardParagraph, named()));
+    assert_eq!(line(&source), last);
+    for _ in 0..80 {
+        turn(locals.run(&mut source, Command::BackwardParagraph, named()));
+    }
+    assert_eq!(line(&source), 1);
+}

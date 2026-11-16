@@ -86,6 +86,20 @@ pub trait CommentLinks: Sync {
     }
 }
 
+/// Which buffer lines separate paragraphs, as Emacs's `paragraph-separate`
+/// does. The default, and the answer of a mode without the capability, is a
+/// blank line; Org and Markdown also count a heading line.
+pub trait ParagraphLines: Sync {
+    /// Whether `line` (without its newline) separates paragraphs.
+    fn separates(&self, line: &str) -> bool {
+        line.trim().is_empty()
+    }
+}
+
+/// The default rule: blank lines separate paragraphs.
+pub struct BlankLines;
+impl ParagraphLines for BlankLines {}
+
 /// A mode's literal-line layout; movement operates on the resulting rows.
 pub trait RowProjection: Sync {
     /// Whether ordinary buffers may override the session's wrapping default.

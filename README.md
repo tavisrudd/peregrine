@@ -1126,6 +1126,7 @@ Completing a command, changing focus or entering a minibuffer closes the menu.
 | `Left`, `C-b`             | Move point backward one viewport cell                                 |
 | `C-<right>`, `C-<left>`    | Move forward or backward one displayed word                           |
 | `C-a`, `C-e`              | Move to the beginning or end of the displayed row                      |
+| `C-<down>`, `C-<up>`, `M-}`, `M-{` | Move to the paragraph's end or start separator line (blank lines; headings too in Org and Markdown) |
 | Space                     | Scroll a page; point keeps its row on screen                           |
 | `PageDown`                | Move point down half a page                                           |
 | `PageUp`                  | Move point up half a page                                              |

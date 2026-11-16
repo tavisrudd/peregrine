@@ -90,6 +90,10 @@ pub(super) fn execute(
             cursor_dispatch::run(runtime, command, inv.key);
             Ok(Some(Redraw))
         }
+        ForwardParagraph | BackwardParagraph => {
+            motion::move_paragraph(runtime, command == ForwardParagraph);
+            Ok(Some(Redraw))
+        }
         command if view::visibility_admitted(command, runtime) => {
             view::visibility(command, inv, ex)
         }

@@ -26,6 +26,7 @@
 //! list whose display keeps the selection centred.
 
 use crossterm::event::KeyCode;
+use pere_core::mode::{BlankLines, ParagraphLines};
 use std::ops::Range;
 
 /// Half a page of `rows`, the page keys' step.
@@ -408,6 +409,16 @@ pub(super) trait CursorWindow {
     fn put_cell_point(&mut self, _point: VisualPoint) {}
     #[cfg(test)]
     fn character_point(&self) -> Option<(&str, usize)>;
+    /// The buffer's text, borrowed, which point's bytes index; absent while
+    /// the window shows no buffer text (a tree, a preview or a picker).
+    fn buffer_text(&self) -> Option<&str> {
+        None
+    }
+    /// Which of the buffer's lines separate paragraphs: its major mode's
+    /// answer, blank lines by default.
+    fn paragraph_lines(&self) -> &'static dyn ParagraphLines {
+        &BlankLines
+    }
     fn put_character_point(&mut self, byte: usize);
     #[cfg(test)]
     fn move_line_boundary(&mut self, end: bool) {
@@ -541,6 +552,104 @@ pub(super) fn reveal_cell_edge(view: &mut impl PointMotion, forward: bool, count
         installed_top > previous_top
     } else {
         installed_top < previous_top
+    }
+}
+
+/// Where `forward-paragraph` and `backward-paragraph` may put point, best
+/// first: the separator line that ends or starts the paragraph, then (when
+/// the view shows no stop there) the paragraph's own first or last line.
+/// Only the lines walked are read: the walk runs from point's line to the
+/// destination.
+pub(super) fn paragraph_landings(
+    text: &str,
+    point: usize,
+    forward: bool,
+    rule: &dyn ParagraphLines,
+) -> [Option<usize>; 2] {
+    let line_end = |start: usize| text[start..].find('\n').map_or(text.len(), |at| start + at);
+    let separates = |start: usize| rule.separates(&text[start..line_end(start)]);
+    let line_start = |at: usize| text[..at].rfind('\n').map_or(0, |at| at + 1);
+    let start = line_start(point.min(text.len()));
+    if forward {
+        let mut at = start;
+        while at < text.len() && separates(at) {
+            at = line_end(at) + 1;
+        }
+        let (first, mut last) = (at.min(text.len()), None);
+        while at < text.len() && !separates(at) {
+            last = Some(at);
+            at = line_end(at) + 1;
+        }
+        let at = at.min(text.len());
+        let fallback = if at == text.len() { last } else { Some(first) };
+        [Some(at), fallback]
+    } else {
+        let previous = |at: usize| line_start(at - 1);
+        let mut at = start;
+        if point == start {
+            if start == 0 {
+                return [None, None];
+            }
+            at = previous(start);
+        }
+        while separates(at) {
+            if at == 0 {
+                return [Some(0), None];
+            }
+            at = previous(at);
+        }
+        let mut first = at;
+        loop {
+            if at == 0 {
+                return [Some(0), None];
+            }
+            at = previous(at);
+            if separates(at) {
+                return [Some(at), Some(first)];
+            }
+            first = at;
+        }
+    }
+}
+
+/// `forward-paragraph` and `backward-paragraph`: the one motion every
+/// window runs, over the buffer's text and its mode's separator rule.
+pub(super) fn move_paragraph_in(view: &mut (impl CursorWindow + PointMotion), forward: bool) {
+    let Some(hit) = view.character_hit() else {
+        return;
+    };
+    let rule = view.paragraph_lines();
+    let landings = {
+        let Some(text) = view.buffer_text() else {
+            return;
+        };
+        paragraph_landings(text, hit.byte, forward, rule)
+    };
+    view.point_motion_started();
+    for byte in landings.into_iter().flatten() {
+        if (forward && byte <= hit.byte) || (!forward && byte >= hit.byte) {
+            continue;
+        }
+        view.put_character_point(byte);
+        if let Some(state) = view.visibility_state() {
+            state.explicit_motion();
+        }
+        view.keep_point_visible();
+        if view.character_hit().is_some_and(|now| now.byte == byte) {
+            return;
+        }
+    }
+}
+
+/// The selected window's paragraph motion.
+pub(super) fn move_paragraph(runtime: &mut super::frame_state::SessionRuntime, forward: bool) {
+    if runtime.navigation.staging() {
+        return;
+    }
+    if let Some(view) = runtime.navigation.source_view.as_mut() {
+        move_paragraph_in(view, forward);
+    } else {
+        move_paragraph_in(&mut runtime.navigation.app, forward);
     }
 }
 

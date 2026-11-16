@@ -364,3 +364,62 @@ fn the_next_entry_is_strictly_after_point_and_the_previous_strictly_before() {
     assert_eq!(entry_after(3, row, 11, false), Some(1));
     assert_eq!(entry_after(3, row, 2, false), None);
 }
+
+struct HeadingsToo;
+impl pere_core::mode::ParagraphLines for HeadingsToo {
+    fn separates(&self, line: &str) -> bool {
+        line.trim().is_empty() || line.starts_with("* ")
+    }
+}
+
+fn landed(text: &str, point: usize, forward: bool) -> Vec<usize> {
+    super::paragraph_landings(text, point, forward, &pere_core::mode::BlankLines)
+        .into_iter()
+        .flatten()
+        .collect()
+}
+
+#[test]
+fn paragraphs_stop_on_the_separator_line_after_and_before() {
+    let text = "one\ntwo\n\nthree\nfour\n\n\nfive\n";
+    // Forward from inside the first paragraph: the blank line after it.
+    assert_eq!(landed(text, 1, true), [8, 0]);
+    // From the blank line: the next paragraph's end.
+    assert_eq!(landed(text, 8, true), [20, 9]);
+    // From a run of blank lines the whole run is skipped.
+    assert_eq!(landed(text, 20, true), [text.len(), 22]);
+    // Backward from inside the second paragraph, and from its first line.
+    assert_eq!(landed(text, 12, false), [8, 9]);
+    assert_eq!(landed(text, 9, false), [0]);
+    assert!(landed(text, 0, false).is_empty());
+    // From the last paragraph back over the blank run to the first separator.
+    assert_eq!(landed(text, 22, false), [8, 9]);
+}
+
+#[test]
+fn a_mode_rule_makes_headings_separate_paragraphs() {
+    let text = "* Head\nbody\nmore\n* Next\ntail\n";
+    let landings = |point, forward| {
+        super::paragraph_landings(text, point, forward, &HeadingsToo)
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(landings(0, true), [17, 7]);
+    assert_eq!(landings(8, true), [17, 7]);
+    assert_eq!(landings(26, false), [17, 24]);
+    assert_eq!(landings(10, false), [0, 7]);
+    // Without the rule the heading is ordinary text.
+    assert_eq!(landed(text, 0, true), [text.len(), 24]);
+}
+
+#[test]
+fn paragraph_scan_reads_only_the_lines_it_walks() {
+    let mut text = String::from("alpha\n\nbeta\n");
+    text.push_str(&"x".repeat(1_000_000));
+    let (landings, allocations) = crate::alloc_count::count_allocations(|| {
+        super::paragraph_landings(&text, 1, true, &pere_core::mode::BlankLines)
+    });
+    assert_eq!(landings, [Some(6), Some(0)]);
+    assert_eq!(allocations, 0);
+}

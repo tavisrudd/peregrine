@@ -8981,6 +8981,12 @@ impl super::motion::CursorWindow for SourceView {
             self.source_point()?.byte(),
         ))
     }
+    fn buffer_text(&self) -> Option<&str> {
+        if self.tree_visible {
+            return None;
+        }
+        self.buffer.resource.text().ok()
+    }
     fn put_character_point(&mut self, byte: usize) {
         self.install_source_anchor(super::cell_map::Hit {
             byte,

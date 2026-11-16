@@ -152,6 +152,8 @@ const AREAS: &[Area] = &[
             Command::EndOfLine,
             Command::LineDown,
             Command::LineUp,
+            Command::ForwardParagraph,
+            Command::BackwardParagraph,
             Command::PageDown,
             Command::HalfPageDown,
             Command::HalfPageUp,
