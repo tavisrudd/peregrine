@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1194
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1158 result and review, 2026-11-10
 :CREATED_BY: opus-5.5-medium
@@ -13,6 +13,8 @@
 :CLOCK:
 CLOCK: [2026-11-13 Fri 07:43]--[2026-11-13 Fri 07:43] => 0:00
 CLOCK: [2026-11-13 Fri 07:44]--[2026-11-13 Fri 07:45] => 0:01
+CLOCK: [2026-11-16 Mon 13:15]--[2026-11-16 Mon 14:17] => 1:02
+CLOCK: [2026-11-16 Mon 14:40]--[2026-11-16 Mon 14:52] => 0:12
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-13 Fri 07:41]
@@ -39,6 +41,22 @@ CLOCK: [2026-11-13 Fri 07:44]--[2026-11-13 Fri 07:45] => 0:01
   Agent: sonnet-5.5-medium
   Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a6b6125ba3c4619e9
 - Card state TODO → STARTED [2026-11-16 Mon 13:15]
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+- Clock-in [2026-11-16 Mon 13:15]
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a48661dd5266e1de7
+- Clock-out [2026-11-16 Mon 14:17]
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a48661dd5266e1de7
+- Clock-in [2026-11-16 Mon 14:40]
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a48661dd5266e1de7
+- Clock-out [2026-11-16 Mon 14:52]
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a48661dd5266e1de7
+- Card state STARTED → DONE [2026-11-16 Mon 14:52]
+  Note: 59ea10594; fast-guard case at +0.003% accepted as noise
   Agent: opus-5.5-medium
   Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
 :END:
@@ -92,10 +110,15 @@ supervisor's call: =src/tui/interaction_diagnostics.rs= and
 =src/tui/cursor_tests.rs=. Stop and record if the motion fast-build guard
 regresses beyond noise.
 
-* TODO Row motions land on a position
+* DONE Row motions land on a position
 :PROPERTIES:
 :ID: org:01a1c756-dc8f-74f6-857f-4c25eadf9d2e
 :ADDED: [2026-11-10 Tue 14:22]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-16 Mon 14:52] \\
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
 :END:
 
 Make row motions land on a position and retire the nearest-cell start.
@@ -159,3 +182,99 @@ Tavis decided (2026-11-16): row motions skip to the next row that has a
 position, except when that row is more than one page away; then point lands
 on the last real row before the border run. Recorded as
 [[file-rev:85ae9d62e:docs/window-and-position-plan-2026-09-28.org::decision-row-motion-positions][decision-row-motion-positions]].
+
+*** Plan and result
+:PROPERTIES:
+:ID: org:01a1e62d-6e98-7208-84d1-60bdb581cd1a
+:ADDED: [2026-11-16 Mon 14:04]
+:END:
+The shared owner is =PointMotion= in =src/tui/motion.rs=. Its
+=move_point= and =page= (used by =j=, =k=, =SPC=, half pages and bursts) now
+call =land_on_position=, which asks the window =row_has_position=. The
+document view answers from the row boundary positions the position adapter
+already uses; list and source windows answer true. The rule is the decision
+above, with distance measured from where the motion began. The cursor engine
+already skipped rows without painted stops, so Up and Down were unchanged.
+
+=nearest_start=, =start_from_nearest_cell= and =unproven_content_row= are
+removed. Per the supervisor, =src/tui/interaction_diagnostics.rs= drops the
+=unproven_content_row= field, since the case is now impossible.
+
+Tests: the C1158 border test is now
+=row_motion_onto_a_table_border_skips_to_the_next_row_with_a_position=, plus
+=paging_across_a_long_border_run_stops_at_the_edge_of_the_run= (40 separator
+rows, down and up). Both fail without =land_on_position=.
+
+Validation: motion fast-build guard against main at core 18 passed in every
+case (geometric ratios 0.9998 to 1.0000, no regression). Terminal checks at
+100 and 54 columns on a table and block file and on the long border run
+showed point on data rows only; SPC across the 40-row run stays on the last
+real row before it.
+
+Open: repeated =SPC= (and =j=) stays on that row when a run is longer than a
+page, as decided; Down still crosses it row by row.
+
+*** Review round 1
+:PROPERTIES:
+:ID: org:01a1e63a-7204-7697-93e7-b58ac8d92d0f
+:ADDED: [2026-11-16 Mon 14:19]
+:END:
+Supervisor's call (2026-11-16): repeated =SPC= on a border run longer than a
+page must not stay on the same row, since =decision-buffer-text= says motion
+never gets stuck. =land_on_position= now crosses to the first real row after
+the run (mirrored going up) when the landing would be the row the motion
+began on. The first press still lands before the run, as Tavis decided. The
+paging test covers two presses down and up across the 40-row run.
+
+=j= in Org and Markdown moves by list item (README), so it not moving in the
+fixture, which has no list items, is expected.
+
+** Review 2026-11-16
+:PROPERTIES:
+:ID: org:01a1e64d-a6e6-74da-bf61-d02dae5599f8
+:ADDED: [2026-11-16 Mon 14:40]
+:END:
+Verdict (0d50d482c): land. No blocking defects; the new tests fail with
+=land_on_position= disabled and pass with it; the cursor-related tests pass.
+
+Checks: every row motion (=j=/=k= non-list, half pages, =SPC=, paging
+bursts) goes through =PointMotion::move_point= or =page=, which call
+=land_on_position=. Arrow Up/Down take the cursor engine, which already skips
+rows without painted stops. =nearest_start=, =start_from_nearest_cell= and
+=unproven_content_row= have no callers or doc mentions left outside dated
+notes; the removed diagnostics field only fed the interaction dump JSON.
+An exact-one-page distance is allowed (=<= page). All-border buffers and a
+stale map revision leave point unchanged without looping. No allocation.
+
+1. Low, src/tui/motion.rs:585-598 (scan bound). The forward scan runs to the
+   end of the buffer when no positioned row follows (or every row answers
+   false because the map revision is stale), calling
+   =row_boundary_position= per row. A page-bounded scan (stop at
+   =from + rows()+1=, and treat "none within the bound" as "no crossing")
+   would cost at most a page except when crossing is needed. Fix: bound the
+   forward scan to what the crossing rule needs (first real row after the run),
+   or accept.
+2. Low, src/tui/motion.rs:600-610. If =from= is itself a row without a position
+   (wheel or mouse left point on a border) and the next positioned row is more
+   than a page ahead, the backward scan passes =from= and lands before it, so
+   =j= moves up. Fix: when the backward result is on the wrong side of =from=
+   take the crossing row.
+3. Pre-existing, not in scope: wheel scroll (=WindowRows::scroll=) clamps point
+   to an edge row that may be a border, leaving point unset. Card for follow-up.
+4. Info: on =SPC= the landing is always the target, so a border landing always
+   falls back to before the run (never "skip ahead"); matches the decision.
+
+No performance guard rerun (not wall-time suspect). Docs match.
+
+*** Review round 2
+:PROPERTIES:
+:ID: org:01a1e652-292a-7431-bf14-d29783328811
+:ADDED: [2026-11-16 Mon 14:45]
+:END:
+Supervisor's call (2026-11-16): a forward motion never moves point backward,
+mirrored for backward. The first scan is bounded to a page from where the
+motion began; the scan before the run stops at that row; only the crossing
+case scans on to the end of the run. A regression starts inside the run
+(as a wheel scroll can leave point) and moves one row each way; it fails on
+the earlier tip. Wheel scroll leaving point on a border row is a separate
+card.

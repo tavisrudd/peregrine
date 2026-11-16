@@ -39,3 +39,13 @@ Allowed paths: =src/tui/source_view/wake_tests.rs= and the highlight service tes
 :END:
 
 Find the shared state behind the None and make the test independent of other tests.
+
+** Occurrence 2026-11-16
+:PROPERTIES:
+:ID: org:01a1e63a-7b3f-70cf-8b0f-82c4c4d3fe68
+:ADDED: [2026-11-16 Mon 14:19]
+:END:
+Failed once in a full =test --workspace= run on the C1194 branch tip (under
+host load) and passed alone and on the rerun. Panic at
+=src/tui/source_view/wake_tests.rs:306:5=: assertion =left == right= failed,
+left =None=, right =Some([0, 3])=.
