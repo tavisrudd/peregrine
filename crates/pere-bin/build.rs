@@ -25,6 +25,14 @@ fn build_identity(root: &str) {
     if env::var("PERE_BUILD_REV").is_ok_and(|rev| !rev.is_empty()) {
         return;
     }
+    if let Some(checkout) = git(root, &["rev-parse", "--show-toplevel"]) {
+        for path in ["src", "crates", "Cargo.toml"] {
+            println!(
+                "cargo:rerun-if-changed={}",
+                Path::new(&checkout).join(path).display()
+            );
+        }
+    }
     for name in ["HEAD", "logs/HEAD"] {
         if let Some(path) = git(root, &["rev-parse", "--git-path", name]) {
             println!(
