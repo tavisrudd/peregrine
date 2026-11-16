@@ -9,12 +9,15 @@
 :SESSION_ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 :ID: org:01a1e21d-3984-71a9-8274-33808c273b11
 :ADDED: [2026-11-15 Sun 19:08]
-:DEPENDS_ON: C1249
+:DEPENDS_ON: C1249 C1260
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1249 [2026-11-15 Sun 19:09]
   Agent: opus-5.5-medium
   Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+- DEPENDS_ON C1249 → C1249 C1260 [2026-11-15 Sun 22:01]
+  Agent: opus-5.5-medium
+  Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
 :END:
 #+title: C1250 — pere-lang crate for the tree-sitter language modes
 #+date: 2026-11-15

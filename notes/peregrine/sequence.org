@@ -72,7 +72,6 @@ modes-outside-core slices in order.
 - [[file:../C1250/index.org][C1250]] — pere-lang crate (after C1249).
 - [[file:../C1260/index.org][C1260]] — MajorMode, packages and catalog move into pere-core (after C1249; waiting on Tavis).
 - [[file:../C1251/index.org][C1251]] — pere-modes, Org and directory packages leave the library (after C1249).
-- [[file:../C1252/index.org][C1252]] — Native mode command bodies through the effect contract.
 - [[file:../C1253/index.org][C1253]] — Sample mode crate proves no core edit (after C1251, C1252).
 - [[file:../C1258/index.org][C1258]] — Listing visibility owned by mode packages.
 
