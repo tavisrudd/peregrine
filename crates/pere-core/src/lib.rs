@@ -6,3 +6,8 @@
 //! mode or package never edits it. The application's
 //! `pere_core_names_no_mode_grammar_or_package` test enforces this over the
 //! crate's sources and manifest.
+//!
+//! - [`command_name`]: qualified name values, their display policy, and
+//!   the command references mode keys bind.
+
+pub mod command_name;

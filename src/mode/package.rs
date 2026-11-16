@@ -8,7 +8,8 @@
 //! directory icon and the inspection buffer). The application passes the catalog an ordered list
 //! of packages; no package code runs while a mode is selected.
 
-use super::{KeyBinding, MajorMode, Pattern};
+use super::{MajorMode, Pattern};
+use crate::command_name::KeyBinding;
 use crate::tui::faces::{NO_FACES, PackageFaces};
 
 /// The kinds of file type rule, in the fixed order the loader tries them,

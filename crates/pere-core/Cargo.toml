@@ -6,5 +6,9 @@ rust-version.workspace = true
 publish = false
 description = "Peregrine's object-model interfaces that mode packages fill; names no mode, grammar or package"
 
+[dependencies]
+# Command requirements and interactive specs read from extension manifests.
+serde = { version = "1", features = ["derive"] }
+
 [lints.rust]
 raw_borrows_via_references = "warn"

@@ -6,14 +6,12 @@
 //!   the monitored wait.
 //! - [`platform`]: native and WASIX operating-system adapters.
 //! - [`event_trace`]: causal event tracing.
-//! - [`command_name`]: qualified name values and their display policy.
 //! - [`panic_report`]: panic capture and the background-panic channel.
 //! - [`startup_audit`]: the test guard on non-interactive startup.
 //!
 //! The application re-exports these modules at its crate root, so its code
 //! names them `crate::worker` and so on. Test hooks are explicitly armed.
 
-pub mod command_name;
 pub mod event_trace;
 pub mod panic_report;
 pub mod platform;

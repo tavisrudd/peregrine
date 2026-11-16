@@ -219,7 +219,7 @@ pub const TASK_CALL: &str = "pere.task.call";
 
 /// What a guest-code worker task is attributed to in the interaction
 /// statistics. Both names are static: a namespace is static like the
-/// segments of a [`crate::command_name::Namespace`], and capability and
+/// segments of a [`pere_core::command_name::Namespace`], and capability and
 /// command names are interned where they are registered.
 #[derive(Clone, Copy, Debug)]
 pub struct ExtensionTask {

@@ -681,7 +681,7 @@ projection receiver or geometry worker -> provenance check -> compact window cap
   eligible completion preserves short echo and full typed-error logging.
 - =crates/pere-runtime=: the runtime services below every document, mode and
   view: =worker= (with its pool, affinity, child processes and UI result
-  channel), =wake=, =platform=, =event_trace=, =command_name=, =panic_report=
+  channel), =wake=, =platform=, =event_trace=, =panic_report=
   (including =is_expected_worker_panic=, the thread-name test for highlight
   workers' caught panics), =startup_audit= and the process =Allocator=. The
   application names them from its root (=crate::worker= and so on), so a

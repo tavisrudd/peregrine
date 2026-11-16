@@ -17,8 +17,9 @@ use super::super::commands::{self as routes, Executed};
 use super::super::frame_state::SessionRuntime;
 use super::{Command, CommandContext, CommandName, KeyChord, Mode};
 use crate::command_name::Name;
+use crate::command_name::{CommandRef, KeyBinding};
 use crate::command_name::{Interner, NameDisplay};
-use crate::mode::{CommandRef, KeyBinding, MajorMode};
+use crate::mode::MajorMode;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 

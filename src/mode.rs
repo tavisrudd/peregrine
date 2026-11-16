@@ -28,7 +28,7 @@ pub use packages::{BASE, DIRECTORY, LANG, ORG, VIEWER};
 pub(crate) use packages::{base_faces, directory_faces, lang_faces, org_faces};
 use packages::{base_faces::*, directory_faces::*, lang_faces::*, org_faces::*};
 
-use crate::command_name::{Name, NameDisplay};
+use crate::command_name::{CommandRef, KeyBinding, Name, NameDisplay};
 use crate::commit_outline::CommitOutline;
 use crate::org_scan::StartupVisibility;
 use crate::source_outline::{self, Symbol, TagsOutline, TreeOutline};
@@ -49,41 +49,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// A command named as data, as a mode's keys bind it: its qualified name
-/// and the numeric argument the key passes (`f 3` runs
-/// `core/outline-show-levels` with 3). The viewer's keymap resolves it to
-/// the command through the same name index as `M-x` when the mode
-/// registers; a name it does not know is a registration error.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct CommandRef {
-    pub(crate) name: Name,
-    pub(crate) argument: Option<u8>,
-}
-
-impl CommandRef {
-    pub(crate) const fn new(name: Name) -> Self {
-        Self {
-            name,
-            argument: None,
-        }
-    }
-
-    /// The same command with the numeric argument a key passes it.
-    pub(crate) const fn with_argument(self, argument: u8) -> Self {
-        Self {
-            argument: Some(argument),
-            ..self
-        }
-    }
-}
-
 /// A command in the `core` namespace, for the built-in tables.
 const fn core(local: &'static str) -> CommandRef {
     CommandRef::new(Name::core(local))
 }
-
-/// A key sequence in Emacs notation and the command it runs.
-pub(crate) type KeyBinding = (&'static str, CommandRef);
 
 /// One major mode. Modes are compared by identity.
 pub(crate) struct MajorMode {

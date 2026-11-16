@@ -1534,6 +1534,9 @@ dependencies = [
 [[package]]
 name = "pere-core"
 version = "0.1.0"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "pere-ext"
@@ -1562,6 +1565,7 @@ dependencies = [
  "crossterm",
  "libc",
  "mimalloc",
+ "pere-core",
  "pere-test-support",
  "rustix",
  "serde",
@@ -1599,6 +1603,7 @@ dependencies = [
  "mimalloc",
  "num-traits",
  "orgize",
+ "pere-core",
  "pere-ext",
  "pere-input",
  "pere-render",

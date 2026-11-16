@@ -59,8 +59,10 @@ mod xref;
 #[cfg(all(test, target_os = "linux"))]
 use pere_runtime::startup_audit;
 use pere_runtime::{
-    Allocator, PROCESS_ALLOCATOR, command_name, event_trace, panic_report, platform, wake, worker,
+    Allocator, PROCESS_ALLOCATOR, event_trace, panic_report, platform, wake, worker,
 };
+// The core interfaces live in `pere-core`, named from the root the same way.
+use pere_core::command_name;
 
 /// Tests install the counting allocator instead, which forwards to the same
 /// [`Allocator`].

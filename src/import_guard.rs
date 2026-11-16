@@ -598,5 +598,9 @@ mod tests {
 }
 
 #[cfg(test)]
+#[path = "import_guard/layers.rs"]
+mod layers;
+
+#[cfg(test)]
 #[path = "import_guard/regression_tests.rs"]
 mod regression_tests;

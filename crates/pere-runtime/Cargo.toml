@@ -15,6 +15,8 @@ ext = []
 # The vendored copy (see the application's manifest): level-triggered polls.
 crossterm = { version = "0.29", path = "../../vendor/crossterm", features = ["use-dev-tty"] }
 libc = "0.2"
+# Command names, which the event trace records.
+pere-core = { path = "../pere-core" }
 # The process allocator (`Allocator`), whose heap the worker pool collects.
 mimalloc = { version = "0.1.52", features = ["no_thp"] }
 rustix = { version = "1", default-features = false, features = ["std", "fs", "process", "termios", "stdio", "thread", "param", "time"] }

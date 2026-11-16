@@ -586,13 +586,13 @@ pub enum Record {
     },
     OwnerMode {
         id: EventId,
-        mode: crate::command_name::Name,
+        mode: pere_core::command_name::Name,
     },
     /// Winning lookup evidence, never inferred by reverse command lookup.
     Keymap {
         id: EventId,
         kind: &'static str,
-        mode: Option<crate::command_name::Name>,
+        mode: Option<pere_core::command_name::Name>,
         sequence_len: u32,
     },
     /// One indivisible identity: retaining or dropping part of a command must
@@ -611,7 +611,7 @@ pub enum Record {
     /// Authoritative implementation owner supplied by the executing handler.
     CommandImplementation {
         context: Context,
-        owner: crate::command_name::Name,
+        owner: pere_core::command_name::Name,
     },
     /// An independent retained resource snapshot, not an atomic Command field.
     /// Long paths keep their suffix so the target filename remains visible.

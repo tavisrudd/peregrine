@@ -1033,7 +1033,7 @@ Tree-only views and viewport previews answer with their selected position.
   publication, and marks/messages wait for acceptance of the complete result.
   Native document fold failure policy remains unchanged.
 - =src/tui/keymap.rs=: named commands and key sequences, and the global and minor-mode
-  maps. Qualified namespace and name values come from =crates/pere-runtime/src/command_name.rs=;
+  maps. Qualified namespace and name values come from =crates/pere-core/src/command_name.rs=;
   command identities retain their mode association and dispatch here.
   =Command::available= evaluates explicit requirements against immutable
   =CommandContext= facts. M-x constructs this snapshot from the selected window,

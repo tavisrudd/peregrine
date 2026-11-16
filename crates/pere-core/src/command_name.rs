@@ -180,3 +180,34 @@ pub fn split_qualified(text: &str) -> Option<(Vec<&str>, &str)> {
     (!local.is_empty() && segments.iter().all(|segment| !segment.is_empty()))
         .then_some((segments, local))
 }
+
+/// A command named as data, as a mode's keys bind it: its qualified name
+/// and the numeric argument the key passes (`f 3` runs
+/// `core/outline-show-levels` with 3). The viewer's keymap resolves it to
+/// the command through the same name index as `M-x` when the mode
+/// registers; a name it does not know is a registration error.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CommandRef {
+    pub name: Name,
+    pub argument: Option<u8>,
+}
+
+impl CommandRef {
+    pub const fn new(name: Name) -> Self {
+        Self {
+            name,
+            argument: None,
+        }
+    }
+
+    /// The same command with the numeric argument a key passes it.
+    pub const fn with_argument(self, argument: u8) -> Self {
+        Self {
+            argument: Some(argument),
+            ..self
+        }
+    }
+}
+
+/// A key sequence in Emacs notation and the command it runs.
+pub type KeyBinding = (&'static str, CommandRef);
