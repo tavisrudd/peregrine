@@ -20,10 +20,8 @@
 //! key, by `package =` or by a path to the
 //! workspace root; `ALLOWED_APPLICATION_DEPENDENCIES` would list a reasoned
 //! exception and is empty. The `pere-bin` package is the application entry
-//! point, not a lower crate, and depends on the application library. The second
-//! line is lower crates' production source, which
-//! never names the application (`peregrine::`, `use peregrine` or
-//! `extern crate peregrine`, an alias included) and never names the TUI.
+//! point, not a lower crate, and depends on the application library. The
+//! production source scan also checks lower crates for TUI imports.
 
 use std::collections::BTreeSet;
 
@@ -210,10 +208,6 @@ fn compare(actual: &BTreeSet<(String, String)>, allowed: &[(&str, &str)]) -> Vec
     for (file, name) in actual {
         if name == "TerminalRelease::new" {
             problems.push(format!("{file} mints a terminal release outside its owner"));
-        } else if name == "peregrine::" {
-            problems.push(format!(
-                "{file} names the application from a lower workspace crate: move the item down instead"
-            ));
         } else if !allowed.contains(&(file.as_str(), name.as_str())) {
             problems.push(format!(
                 "{file} imports crate::tui::{name}: move the item to a neutral module instead of importing it from the TUI"
@@ -228,22 +222,6 @@ fn compare(actual: &BTreeSet<(String, String)>, allowed: &[(&str, &str)]) -> Vec
         }
     }
     problems
-}
-
-/// A lower workspace crate's file, which may not name the application.
-fn is_lower_crate(path: &str) -> bool {
-    path.starts_with("crates/") && !is_test_only_source(path)
-}
-
-/// Whether the production part of `text` names the application crate: a
-/// qualified path, a `use` of the crate (an alias included) or an
-/// `extern crate`.
-fn names_application(text: &str) -> bool {
-    let application = regex::Regex::new(
-        r"\bperegrine\s*::|\buse\s+(?:::\s*)?peregrine\b|\bextern\s+crate\s+peregrine\b",
-    )
-    .unwrap();
-    application.is_match(&production_code(text))
 }
 
 /// The application package, which lower crates never depend on.
@@ -364,9 +342,6 @@ fn actual_edges(sources: &[(&str, &str)]) -> BTreeSet<(String, String)> {
             for name in tui_edges(text) {
                 actual.insert(((*path).to_owned(), name));
             }
-        }
-        if is_lower_crate(path) && names_application(text) {
-            actual.insert(((*path).to_owned(), "peregrine::".to_owned()));
         }
     }
     actual
@@ -585,35 +560,19 @@ mod tests {
         ignore = "source scans require the build checkout"
     )]
     #[test]
-    fn a_lower_crate_naming_the_application_or_the_tui_fails() {
+    fn a_lower_crate_naming_the_tui_fails() {
         assert!(
             sources()
                 .iter()
                 .any(|(path, _)| *path == "crates/pere-runtime/src/worker.rs")
         );
         let worker = "crates/pere-runtime/src/worker.rs";
-        for planted in [
-            "use peregrine::tui::faces::FaceId;",
-            "fn f() { peregrine::mode::mode_for(x) }",
-            "use peregrine as app;\nfn f() { app::run(x) }",
-            "use ::peregrine as app;",
-            "extern crate peregrine as app;",
-            "use crate::tui::keymap::Command;",
-        ] {
-            let problems = compare(&actual_edges(&[(worker, planted)]), &[]);
-            assert_eq!(problems.len(), 1, "{planted}: {problems:?}");
-            assert!(problems[0].contains(worker), "{problems:?}");
-        }
-        // Comments, test modules and the runtime's own tests are not edges.
-        for clean in [
-            "// see peregrine::tui",
-            "fn f() {}\n#[cfg(test)]\nmod tests {\n    use peregrine::x;\n}\n",
-            "let name = \"peregrine\";",
-            "use peregrine_like::x;",
-        ] {
-            assert!(actual_edges(&[(worker, clean)]).is_empty(), "{clean}");
-        }
-        assert!(actual_edges(&[("src/cli.rs", "use peregrine::x;")]).is_empty());
+        let problems = compare(
+            &actual_edges(&[(worker, "use crate::tui::keymap::Command;")]),
+            &[],
+        );
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].contains(worker), "{problems:?}");
     }
 
     #[cfg_attr(
