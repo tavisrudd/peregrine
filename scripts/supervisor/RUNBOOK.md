@@ -665,3 +665,19 @@ commit card notes only when no worker's fast-forward is pending.
   before review, and review the rebased tip.
 - Scope expansions requested by a worker to keep docs or callers true are
   approved on sight when they extend the same owner; record each on the card.
+- Codex default model (2026-11-15): Tavis's Codex config now defaults to
+  Terra at medium, so a bare `codex --yolo` is Terra. Launch the review worker
+  with `-m gpt-6.1-sol` explicitly; coding workers with
+  `-m gpt-6.1-terra -c model_reasoning_effort=high`.
+- Scope drips (2026-11-15, C1257): a move or rename card asks one question
+  per stale reference. After the first such question, grant standing approval
+  for files whose only change repoints a reference to the moved code
+  (record each on the card), and ask only for changes beyond repointing.
+- A sub-agent notification marked "finished" while its text says it is
+  waiting means it has no live background job and will not wake: check its
+  log or processes and send it on with SendMessage.
+- Fix rounds that only tighten a test are the supervisor's diff check; a fix
+  round that adds a lock, a cache or other concurrency goes back to the review
+  worker even when small (C1147's stale-publication race).
+- After several rebased landings, the full workspace test on main is
+  incremental and fast (about a minute); run it before the session's deploy.
