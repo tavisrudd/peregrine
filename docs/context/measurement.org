@@ -1,5 +1,5 @@
 #+title: Measurement
-#+routes: src/tui/input_hop_harness.rs src/tui/interaction_details.rs src/alloc_count.rs src/test_fixtures.rs crates/pere-test-support/* src/org_corpus.rs src/tui/alloc_regression.rs src/tui/source_view/scroll_harness.rs src/context_routes.rs scripts/* bench*.py tests/* crates/pere-runtime/src/event_trace.rs src/tui/interaction_collector.rs src/tui/interaction_statistics.rs
+#+routes: src/tui/input_hop_harness.rs src/tui/interaction_details.rs src/alloc_count.rs src/test_fixtures.rs crates/pere-test-support/* src/org_corpus.rs src/tui/alloc_regression.rs src/tui/source_view/scroll_harness.rs src/context_routes.rs scripts/* bench*.py crates/pere-bin/tests/* crates/pere-runtime/src/event_trace.rs src/tui/interaction_collector.rs src/tui/interaction_statistics.rs
 
 This document covers the tools that compare a change against a retained control and the
 figures they have recorded: retained executables, the comparison harness, allocation

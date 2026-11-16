@@ -87,8 +87,13 @@ fn every_source_route_matches_a_source_file() {
     for route in all_routes() {
         if route.starts_with("src/") || route.starts_with("crates/") {
             assert!(
-                sources().iter().any(|(path, _)| route_matches(route, path)),
-                "route {route} matches no source file"
+                sources().iter().any(|(path, _)| route_matches(route, path))
+                    || route.strip_suffix("/*").is_some_and(|directory| {
+                        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                            .join(directory)
+                            .is_dir()
+                    }),
+                "route {route} matches no source file or directory"
             );
         }
     }
