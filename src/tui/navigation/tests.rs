@@ -6882,6 +6882,47 @@ fn untargeted_open_does_not_pulse_but_link_landing_does() {
 }
 
 #[test]
+fn resolved_document_open_lands_and_pulses_on_provider_line() {
+    let files = Files::new("document-resource-line");
+    fs::write(
+        &files.b,
+        "* B1\nFirst body\n* Target heading\nTarget body\n* B2\nmore\n",
+    )
+    .unwrap();
+    for (line, search, expected, pulse) in [
+        (Some(3), None, "Target heading", true),
+        (None, Some("*B2"), "B2", true),
+        (None, None, "B1", false),
+    ] {
+        let mut nav = navigation_at(&files.a);
+        for _ in 0..2 {
+            let mut link = files.link(&files.b, search);
+            link.line = line;
+            let envelope = nav
+                .registry
+                .load_resource_envelope(&link, None, WIDTH)
+                .unwrap();
+            let opened = Opened::Resolved(Box::new(ResolvedResource {
+                link,
+                envelope,
+                pulse,
+            }));
+            let Finished::Next(job) = nav.finish_open(opened, WIDTH, HEIGHT).unwrap() else {
+                panic!("document resource should prepare on a worker");
+            };
+            nav.finish_open(wait_for_opened(&job), WIDTH, HEIGHT)
+                .unwrap();
+            assert_eq!(nav.app.cursor, heading_row(&nav.app, expected));
+            assert_eq!(nav.app.link_flash.is_some(), pulse);
+            if let Some(flash) = &nav.app.link_flash {
+                assert_eq!(Some(flash.line), nav.app.view.source_lines[nav.app.cursor]);
+            }
+            nav.follow_now(&files.link(&files.a, None)).unwrap();
+        }
+    }
+}
+
+#[test]
 fn resolved_source_open_keeps_landing_mark_and_only_pulses_for_a_landing() {
     let files = Files::new("source-resource-pulse");
     for pulse in [false, true] {

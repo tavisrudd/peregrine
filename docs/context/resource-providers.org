@@ -165,6 +165,9 @@ results from being installed. A refresh error leaves the accepted snapshot
 usable. Pinned historical resources retain their requested version.
 
 Controller opens report success only after the resolved resource is installed.
+A resolved line target uses the shared document landing and pulses that line;
+a search-only target uses the existing search landing. Untargeted opens do not
+pulse.
 Named execution acknowledges dispatch through the existing command path.
 Cancellation releases the request disposition and its queued work. Controllers
 use =session.shutdown= for an acknowledged exit with a bounded socket drain;

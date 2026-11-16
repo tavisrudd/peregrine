@@ -5324,7 +5324,7 @@ fn land_buried(
         .map_or(!*partial_zoom, |source| !holds_part(app, source));
     let target = match (id, &link.search) {
         (Some(id), _) => Some(InitialTarget::Jump(JumpTarget::Id(id.to_owned()))),
-        (None, Some(_)) => {
+        (None, _) if link.line.is_some() || link.search.is_some() => {
             let raw = app
                 .buffer
                 .resource()
@@ -5349,13 +5349,13 @@ fn land_buried(
                 }
             }
         }
-        (None, None) => None,
+        (None, _) => None,
     };
     land_on_link(app, target.as_ref().map(|t| (t, whole)), pulse)
 }
 
 /// The Org or Markdown file a link names, as its mode's document, and where
-/// the link lands in it: the Org ID `id`, else the link's search target.
+/// the link lands in it: the Org ID `id`, else the link's line or search target.
 impl super::keymap::registry::Registry {
     pub(super) fn load_document_goal(
         self: &Arc<Self>,
@@ -5411,6 +5411,9 @@ fn link_target(
     raw: &str,
     source: &OutlineDocument,
 ) -> io::Result<Option<InitialTarget>> {
+    if let Some(line) = link.line {
+        return Ok(Some(InitialTarget::Jump(JumpTarget::Line(line))));
+    }
     let Some(search) = &link.search else {
         return Ok(None);
     };
