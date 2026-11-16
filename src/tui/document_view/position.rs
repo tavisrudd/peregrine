@@ -75,7 +75,7 @@ impl App {
         visual_row: usize,
         screen_offset: usize,
     ) -> Option<Mark> {
-        let (line, column) = self.prepared_line_column(position.byte())?;
+        let (line, column) = self.buffer_line_column(position.byte())?;
         let mut exact = self.mark_for_line(
             line.checked_sub(self.source_line_base)?,
             visual_row,
@@ -156,20 +156,16 @@ impl App {
         );
     }
 
-    /// The line and column of prepared `byte` ([`OutlineDocument::line_column`]).
-    pub(in crate::tui) fn prepared_line_column(&self, byte: usize) -> Option<(usize, usize)> {
+    /// The buffer line and column of prepared `byte`
+    /// ([`OutlineDocument::line_column`]), the coordinates a [`Mark`] keeps
+    /// (window plan, =decision-buffer-text=). File coordinates come only from
+    /// origins ([`Self::line_origin`], [`Self::editor_origin`]).
+    fn buffer_line_column(&self, byte: usize) -> Option<(usize, usize)> {
         self.buffer
             .prepared_document()
             .line_column(byte, || Ok(()))
             .ok()
             .flatten()
-    }
-
-    /// A mapped click or search retains its exact validated preparation byte.
-    pub(in crate::tui) fn editor_position(&self, line: usize) -> (usize, usize) {
-        self.exact_point()
-            .and_then(|position| self.prepared_line_column(position.byte()))
-            .unwrap_or((line, 1))
     }
 
     #[cfg(test)]
@@ -370,39 +366,35 @@ impl App {
         {
             return self.buffer.prepared_document().resolve_position(position);
         }
-        let line = self.mark_at(row, self.top)?.source_line;
-        let document = self.buffer.prepared_document();
-        let offset = *document
-            .facts()
-            .source_line_offsets
-            .get(line.saturating_sub(1))?;
-        document.origins().resolve(offset)
+        self.line_origin(self.mark_at(row, self.top)?.source_line)
     }
 
-    pub(in crate::tui) fn editor_origin(&self) -> Option<crate::document::origins::Origin> {
-        if self.viewport_preview.is_none()
-            && let Some(position) = self.source_point()
-        {
-            return self.buffer.prepared_document().resolve_position(position);
-        }
-        let line = self.current_mark()?.source_line;
-        let (line, column) = if self.viewport_preview.is_some() {
-            (line, 1)
-        } else {
-            self.editor_position(line)
-        };
+    /// Where buffer `line` starts in the file its text came from, through
+    /// the start's [`PreparedPosition::origin`](crate::document::PreparedPosition::origin):
+    /// copied text names its file line at column 1, an anchored start its
+    /// anchor.
+    fn line_origin(&self, line: usize) -> Option<crate::document::origins::Origin> {
         let document = self.buffer.prepared_document();
         let start = *document
             .facts()
             .source_line_offsets
             .get(line.checked_sub(1)?)?;
-        let text = document.get(start..)?.lines().next().unwrap_or("");
-        let byte = text
-            .char_indices()
-            .nth(column.saturating_sub(1))
-            .map_or(text.len(), |(byte, _)| byte);
-        let offset = start + byte;
-        document.resolve_position(&document.position(offset, crate::document::Affinity::Before)?)
+        document
+            .position(start, crate::document::Affinity::Before)?
+            .origin()
+    }
+
+    /// The file position editor handoff opens: the origin of point, or of
+    /// a viewport preview's own point, else the start of the shown line.
+    pub(in crate::tui) fn editor_origin(&self) -> Option<crate::document::origins::Origin> {
+        let point = match &self.viewport_preview {
+            Some(preview) => preview.point.as_ref(),
+            None => self.source_point(),
+        };
+        if let Some(position) = point {
+            return self.buffer.prepared_document().resolve_position(position);
+        }
+        self.line_origin(self.current_mark()?.source_line)
     }
 }
 

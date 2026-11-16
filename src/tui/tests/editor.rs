@@ -18,7 +18,7 @@ fn editor_location_uses_clicked_source_column() {
     let clicked = text.find("banana").unwrap() + 3;
     view.set_editor_column_from_click(row, clicked);
     assert_eq!(view.current_mark().unwrap().source_line, 2);
-    assert_eq!(view.editor_position(2), (2, 6));
+    assert_eq!(view.editor_origin().unwrap().line_column(), (2, 6));
 }
 
 #[test]
@@ -37,13 +37,13 @@ fn editor_location_on_a_reflowed_row_names_the_clicked_source_line() {
     let text = view.plain_rows()[row].clone();
     let clicked = text.find("delta").unwrap() + 2;
     view.set_editor_column_from_click(row, clicked);
-    assert_eq!(view.editor_position(mark_line), (3, 9));
+    assert_eq!(view.editor_origin().unwrap().line_column(), (3, 9));
     let clicked = text.find("alpha").unwrap();
     view.set_editor_column_from_click(row, clicked);
-    assert_eq!(view.editor_position(mark_line), (2, 1));
+    assert_eq!(view.editor_origin().unwrap().line_column(), (2, 1));
     let clicked = text.find("zeta").unwrap() + 3;
     view.set_editor_column_from_click(row, clicked);
-    assert_eq!(view.editor_position(mark_line), (4, 12));
+    assert_eq!(view.editor_origin().unwrap().line_column(), (4, 12));
 }
 
 #[test]
