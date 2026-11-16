@@ -1,6 +1,64 @@
 use super::*;
 
 #[test]
+fn excludes_lookup_reuses_admitted_configs_and_invalidates_changes() {
+    let tree = super::super::tests::Tree::new();
+    let config = tree.0.join("config");
+    let paths = crate::paths::StartupPaths::new(None, None, Ok(tree.0.clone()), |name| {
+        (name == "GIT_CONFIG_GLOBAL")
+            .then(|| config.as_os_str().to_owned())
+            .or_else(|| {
+                (name == "GIT_CONFIG_SYSTEM").then(|| tree.0.join("system").into_os_string())
+            })
+    });
+    let permit = WorkerPermit::for_test();
+    let calls = std::cell::Cell::new(0);
+    let scan = || {
+        paths
+            .global_excludes_path(&permit, || {
+                calls.set(calls.get() + 1);
+                Some(config.clone())
+            })
+            .unwrap()
+    };
+    assert_eq!(scan(), Some(config.clone()));
+    assert_eq!(scan(), Some(config.clone()));
+    assert_eq!(calls.get(), 1);
+    std::fs::write(&config, "one").unwrap();
+    assert_eq!(scan(), Some(config.clone()));
+    assert_eq!(calls.get(), 2);
+    std::fs::write(&config, "a larger config").unwrap();
+    assert_eq!(scan(), Some(config.clone()));
+    assert_eq!(calls.get(), 3);
+    std::fs::remove_file(&config).unwrap();
+    assert_eq!(scan(), Some(config));
+    assert_eq!(calls.get(), 4);
+}
+
+#[test]
+fn concurrent_excludes_lookups_do_not_hold_the_cache_lock_while_parsing() {
+    let tree = super::super::tests::Tree::new();
+    let paths = crate::paths::StartupPaths::new(None, None, Ok(tree.0.clone()), |name| {
+        (name == "GIT_CONFIG_SYSTEM").then(|| tree.0.join("system").into_os_string())
+    });
+    let barrier = std::sync::Barrier::new(2);
+    std::thread::scope(|scope| {
+        for _ in 0..2 {
+            let paths = &paths;
+            let barrier = &barrier;
+            scope.spawn(move || {
+                paths
+                    .global_excludes_path(&WorkerPermit::for_test(), || {
+                        barrier.wait();
+                        None
+                    })
+                    .unwrap();
+            });
+        }
+    });
+}
+
+#[test]
 fn config_admission_checks_cancellation_between_probes() {
     super::super::tests::assert_cancelled_when(|permit, cancel| {
         let tree = super::super::tests::Tree::new();

@@ -16,12 +16,19 @@ use std::{env, fs};
 pub(crate) struct StartupPaths {
     pub(crate) home: Option<PathBuf>,
     pub(crate) git_config: [Option<PathBuf>; 4],
+    /// Only directory scan workers acquire this lock; never the UI thread.
+    pub(crate) git_excludes_cache: std::sync::Mutex<Option<GitExcludesCache>>,
     /// The process working directory at startup. The viewer never changes
     /// it, so relative paths resolve against this spelling for the whole
     /// session, even if the directory is renamed meanwhile.
     pub(crate) working_directory: Option<PathBuf>,
     /// Why the startup working directory could not be read, as the OS said.
     pub(crate) working_directory_error: Option<String>,
+}
+
+pub(crate) struct GitExcludesCache {
+    pub(crate) stamps: Vec<Option<crate::resource::FileStamp>>,
+    pub(crate) path: Option<PathBuf>,
 }
 
 impl StartupPaths {
@@ -39,6 +46,7 @@ impl StartupPaths {
             .map_or_else(|| PathBuf::from("/etc/gitconfig"), PathBuf::from);
         Self {
             home,
+            git_excludes_cache: std::sync::Mutex::new(None),
             git_config: [
                 global.map(PathBuf::from),
                 git_home.map(|home| home.join(".gitconfig")),
