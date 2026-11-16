@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1273
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-16
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,35 @@
 :ID: org:01a1e60b-e4b5-718f-a34d-bad427662dc7
 :ADDED: [2026-11-16 Mon 13:28]
 :END:
+:CLOCK:
+CLOCK: [2026-11-16 Mon 13:29]--[2026-11-16 Mon 13:30] => 0:01
+CLOCK: [2026-11-16 Mon 13:30]--[2026-11-16 Mon 15:44] => 2:14
+CLOCK: [2026-11-16 Mon 15:50]--[2026-11-16 Mon 15:58] => 0:08
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-16 Mon 13:28]
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+- Clock-in [2026-11-16 Mon 13:29]
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a7738002c7b6cd120
+- Clock-out [2026-11-16 Mon 13:30]
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a7738002c7b6cd120
+- Clock-in [2026-11-16 Mon 13:30]
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a7738002c7b6cd120
+- Clock-out [2026-11-16 Mon 15:44]
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a7738002c7b6cd120
+- Clock-in [2026-11-16 Mon 15:50]
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a7738002c7b6cd120
+- Clock-out [2026-11-16 Mon 15:58]
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a7738002c7b6cd120
+- Card state STARTED → DONE [2026-11-16 Mon 16:02]
+  Note: 792b28ae8 c94d2f5fc 5f3dc0609
   Agent: opus-5.5-medium
   Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
 :END:
@@ -32,16 +59,17 @@ views, generated buffers such as =*log*=). Today there is no paragraph motion:
 Reading long prose or code means repeated =j=/=k= or paging past the spot.
 Target, as in Emacs's =backward-paragraph= and =forward-paragraph=: =C-<down>=
 moves point forward to the end of the paragraph (the separator line after
-it), =C-<up>= backward to the separator line before it, with a numeric prefix
-repeating the motion; at the buffer's end or start point stops there. A
+it), =C-<up>= backward to the separator line before it; peregrine has no
+numeric prefix arguments, so key repeat repeats the motion; at the buffer's end or start point stops there. A
 paragraph is a run of non-blank lines; blank lines separate paragraphs, and in
 Org and Markdown a heading line also starts one. If a separator line has no
 point position in the view (per window plan =decision-buffer-text=), point
 lands on the nearest position on the paragraph's first line instead; the
 plan records which case applies per view. The find-file picker keeps its own
 =C-<up>=/=C-<down>= bindings (its minor-mode map wins).
-Reuse: the shared =PointMotion= owner in =src/tui/motion.rs= (point, top row,
-preferred column, window placement), written once; the paragraph boundary is
+Reuse: the shared =CursorWindow= adapter in =src/tui/motion.rs= (point
+landing through =put_character_point= and =keep_point_visible=), one default
+method written once; the paragraph boundary is
 a small question a mode answers (like Emacs's =paragraph-start= and
 =paragraph-separate=), with a default over buffer lines and the Org/Markdown
 heading rule supplied by those modes, never a =match= on mode in the motion.
@@ -60,25 +88,123 @@ keymap registry, =src/tui/help.rs=, the mode capability trait and the Org and
 Markdown mode files that answer the paragraph question, the document and
 source position adapters that implement =PointMotion=, =README.md= (motion
 keys table), =docs/context/drawing-and-input.org=.
-Out of scope: =M-{= and =M-}= bindings (ask Tavis), Org element-aware
+Also in scope (Tavis, 2026-11-16): =M-{= and =M-}= bound to the same commands.
+Out of scope: Org element-aware
 paragraphs (list items, blocks) beyond blank lines and headings.
 Done when:
-- [ ] =C-<down>= and =C-<up>= move by paragraph in an Org file, a Markdown
-  file and a source file, with tests through the commands; a prefix repeats.
-- [ ] One implementation in =PointMotion=; modes answer only the boundary
+- [x] =C-<down>= and =C-<up>= move by paragraph in an Org file, a Markdown
+  file and a source file, with tests through the commands (no prefix argument;
+  key repeat repeats).
+- [x] One implementation in =CursorWindow=; modes answer only the boundary
   question.
-- [ ] =M-x= and =*help*= list both commands; README's motion table names
+- [x] =M-x= and =*help*= list both commands; README's motion table names
   the keys.
-- [ ] Motion fast-build guard shows no regression.
-- [ ] Terminal check at 100 and 54 columns, screenshots opened.
+- [x] Motion fast-build guard shows no regression.
+- [x] Terminal check at 100 and 54 columns, screenshots opened.
 Stop and record if: the boundary rule needs a per-view implementation, or
 the find-file picker's bindings would change.
 
-* TODO C-up and C-down move by paragraph
+* DONE C-up and C-down move by paragraph
 :PROPERTIES:
 :ID: org:01a1e60b-e4b5-718f-a34d-bad1d42319a2
 :ADDED: [2026-11-16 Mon 13:28]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-16 Mon 15:44] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a7738002c7b6cd120
+:END:
 
 Plan (owner extended, boundary question, where point lands per view), then
 the commands, bindings, help and README, with tests.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1e60b-e4b5-7e00-a000-c127300000001
+:ADDED: [2026-11-16 Mon 14:00]
+:END:
+Findings from reading the code.
+
+- Dispatch today. =j=/=k=/arrows/=C-f=/=C-<right>= are =ViewCommand=s routed in
+  =src/tui/commands.rs= to =cursor_dispatch::run=, which runs the presented-cell
+  engine (=src/tui/cursor_motion.rs=, =CursorCommand=). =PointMotion::apply_move=
+  (=Move::Lines=) is only the fallback for the tree and viewport previews;
+  a paragraph motion written there would not move point in a real Org or source
+  window. So the card's "extend PointMotion" is not where point moves.
+- Prefix. Numeric prefix arguments are not supported (=drawing-and-input.org=,
+  README). The card asks for a prefix repeat. Decision needed: skip it (held or
+  repeated keys repeat, as =j= does), or add a prefix mechanism, which is a
+  separate card. Plan assumes skip.
+- Mode question. A small plain-valued trait in =pere-core= =mode.rs=, next to
+  =CommentLinks=: =ParagraphLines::separates(&self, line: &str) -> bool=. Default
+  (no slot, or absent): the line is blank. Org and Markdown packages supply a
+  slot whose answer is blank-or-heading (Org =*+ = prefix, Markdown ATX =#= and
+  setext-free). Source modes use the default. Slot =paragraphs: Option<&dyn
+  ParagraphLines>= on =MajorMode= with a =lineage()= accessor, copied from
+  =comment_links=, so C1260 moves it with its siblings; it is one field, one
+  accessor and one line per mode, the smallest possible conflict. A heading
+  helper already exists for =Element::Heading=; reuse it, no new regex.
+- Motion, written once. A default method on =CursorWindow= (=src/tui/motion.rs=):
+  =move_paragraph(forward) -> bool= over two small adapter questions,
+  =buffer_text() -> Option<&str>= (the existing test-only =character_point=
+  text, made production in the document and source adapters) and
+  =paragraph_rule() -> &dyn ParagraphLines= (the buffer's mode). It scans buffer
+  lines from point's byte to the next separator run (Emacs rule: skip separators,
+  then stop at the next separator), then installs the byte through the existing
+  validated landing (=put_character_point= + =keep_point_visible=). Cursor
+  visibility reconciliation already moves a byte hidden by folds to its visible
+  proxy. No per-mode match anywhere.
+- Landing. Target is the separator line's start byte. If the view presents no stop
+  there, fall back to the first byte of the paragraph's first line: checked by
+  =row_for_position=/=position= returning none, and by a fixture test per view.
+  Cases to confirm by test first: Org (blank lines and headings), Markdown
+  (projected text, so the answer is asked of the projected text), source, and
+  generated =*log*= (default rule). At buffer end or start point stops there.
+  Mode question stays on text only, so the per-view-implementation stop
+  condition does not trigger; the cell proof is checked by existing adapters.
+- Commands. =ViewCommand::ForwardParagraph= / =BackwardParagraph=, ids
+  =core/forward-paragraph=, =core/backward-paragraph=, doc strings, bound
+  =C-<down>= / =C-<up>= in the global map, listed in the Movement help area and
+  in =changes_visibility=. The find-file picker's minor map already binds the
+  same keys and wins; its bindings do not change.
+- Commits. 1: pere-core trait + slot + Org/Markdown answers. 2: CursorWindow
+  motion, adapters, commands, bindings, help, tests (Org, Markdown, source,
+  boundaries, help/M-x listing). 3: README motion table and
+  =drawing-and-input.org=. Then fast guard, tmux at 100 and 54 columns, full tests.
+- Risks. A very long separator-free file scans to the end of text once per
+  keypress; bounded by a line scan from point, no allocation. The fast guard
+  motion cases confirm.
+
+Supervisor approval 2026-11-16: no numeric prefix; owner is CursorWindow; the MajorMode slot (Org/Markdown headings) is the last commit, declared through C1260's capability records if C1260 has landed by then; the text accessor borrows and the scan is bounded to the lines walked.
+
+** Review 2026-11-16
+:PROPERTIES:
+:ID: org:01a1e68d-9473-7660-b12f-55d02bc2fa71
+:ADDED: [2026-11-16 Mon 15:50]
+:END:
+Verdict: eaca5f3a5 (motion, commands, keys) fix first; 36087f7dd (Org and Markdown heading rule) land.
+Architecture checks pass: one scan in =CursorWindow= (=move_paragraph_in=), modes answer only
+=ParagraphLines= through the typed capability; no =match= on mode; the borrowed
+=buffer_text= copies nothing; =count_allocations= test shows zero allocations; both scan
+directions walk only the lines between point and the destination (a separator-free file walks to
+the end once per key, no allocation). With =move_paragraph_in= disabled, the commands test and the
+Markdown test fail. Names, doc strings, help area, README row and the recorded M-x table are in place.
+
+1. Medium. =src/tui/keymap.rs= (=bind_kbd("M-}")=, =M-{=): the viewer enables kitty keyboard
+   enhancement (=src/tui/external.rs=). Such terminals report Alt+Shift+= '{' = as ALT|SHIFT.
+   =typed_char= returns None for that (modifiers are not exactly SHIFT), so the chord is
+   =ALT|SHIFT '{'= and does not match =M-{=. The keymap test feeds only ALT, so it misses this.
+   Fix: also bind or normalize ALT|SHIFT for shifted punctuation, and add a test.
+2. Medium. No test that the find-file picker's own =C-<up>=/=C-<down>= still win over the new
+   global bindings. Dispatch order (=resolved_node=, active scopes first) makes it true, but
+   the card made it a gate. Fix: feed =C-<up>= with the FindFile minor scope active and assert
+   =FindFilePreviousRoot=.
+3. Low. =src/tui/motion/tests.rs= =markdown_paragraph_motion_stops_at_headings_of_its_projection=
+   asserts only =line > first=. It does not prove landing on the heading or blank line, nor
+   the fallback when the separator has no stop. Fix: assert exact lines, and add a case
+   where the separator line has no position (hidden or folded).
+4. Low. Backward from a paragraph's first line under an Org heading skips the heading and lands
+   on the separator before it (Emacs rule, but heading-after-paragraph then needs two presses).
+   Acceptable; note in README if intended.
+5. Low. The Plan's commit order differs (slot last); acceptable. The README row text is not
+   column-aligned with its neighbours.
