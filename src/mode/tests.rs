@@ -803,82 +803,96 @@ fn only_the_binary_lists_the_packages() {
     }
 }
 
-/// A package added to the shared expression needs no per-package import in
-/// either includer. Compile their actual declarations with a planted package.
+/// The binary and fixture share the real package module and list, with no
+/// per-package export or import surface to update when a package is added.
 #[cfg_attr(
     pere_embed_test_corpus,
     ignore = "source scans require the build checkout"
 )]
 #[test]
-fn a_planted_package_needs_only_the_shared_list() {
+fn package_list_uses_the_public_package_module() {
     let sources = crate::test_fixtures::sources();
     let source = |path: &str| sources.iter().find(|(name, _)| *name == path).unwrap().1;
-    let list = source(BINARY_SOURCES[1]);
-    let end = list.rfind(']').unwrap();
-    let planted = format!("{}    &packages::PLANTED,\n{}", &list[..end], &list[end..]);
     let binary = source(BINARY_SOURCES[0]);
-    let import = binary
-        .lines()
-        .find(|line| line.starts_with("use peregrine::mode::"))
+    let fixture = source("src/test_fixtures.rs");
+    let list = crate::test_fixtures::production_code(source(BINARY_SOURCES[1]));
+    assert!(binary.contains("use peregrine::mode::{Catalog, ModePackage, packages};"));
+    assert!(binary.contains("include!(\"application_packages.rs\")"));
+    assert!(fixture.contains("use crate::mode::packages;"));
+    assert!(fixture.contains("include!(\"../crates/pere-bin/src/application_packages.rs\")"));
+    let entry = regex::Regex::new(r"&packages::[A-Z][A-Z0-9_]*").unwrap();
+    assert!(entry.is_match(&list));
+    assert!(
+        entry
+            .replace_all(&list, "")
+            .chars()
+            .all(|c| c.is_whitespace() || "&[],".contains(c))
+    );
+    let names = crate::test_fixtures::package_statics();
+    assert!(package_export_topology(
+        source("src/mode.rs"),
+        source("src/mode/packages.rs"),
+        &names
+    ));
+}
+
+/// Check the actual module and its top-level public package declarations.
+fn package_export_topology(mode: &str, packages: &str, names: &[&str]) -> bool {
+    let mode = crate::test_fixtures::production_code(mode);
+    let reexport = regex::Regex::new(r"(?s)\bpub\s+use\s+[^;]*\bpackages\b").unwrap();
+    let package_reexport = regex::Regex::new(r"\bpub\s+use\b").unwrap();
+    if !mode.lines().any(|line| line.trim() == "pub mod packages;")
+        || reexport.is_match(&mode)
+        || package_reexport.is_match(&crate::test_fixtures::production_code(packages))
+    {
+        return false;
+    }
+    let mut parser = tree_sitter::Parser::new();
+    parser
+        .set_language(&tree_sitter_rust::LANGUAGE.into())
         .unwrap();
-    let declaration = binary
-        .lines()
-        .find(|line| line.starts_with("static PACKAGES:"))
-        .unwrap();
-    let fixture_source = source("src/test_fixtures.rs");
-    let start = fixture_source.find("const BINARY_PACKAGES:").unwrap();
-    let end = start + fixture_source[start..].find("\n};").unwrap() + 3;
-    let fixture_declaration = &fixture_source[start..end];
-    let statics = crate::test_fixtures::package_statics()
-        .into_iter()
-        .map(|name| format!("pub static {name}: u8 = 0;"))
-        .collect::<String>();
-    let modules = format!(
-        "pub mod mode {{ pub type ModePackage = u8; pub struct Catalog; pub mod packages {{ {statics} pub static PLANTED: u8 = 37; }} }}"
-    );
-    let binary_test = format!(
-        "extern crate self as peregrine; {modules} {import} {declaration} const _: () = assert!(*PACKAGES[PACKAGES.len() - 1] == 37);"
-    );
-    let fixture_test = format!(
-        "{modules} {fixture_declaration} const _: () = assert!(*BINARY_PACKAGES[BINARY_PACKAGES.len() - 1] == 37);"
-    );
-    let files = crate::test_fixtures::FixtureDir::new(&[
-        (BINARY_SOURCES[1], planted.as_bytes()),
-        (BINARY_SOURCES[0], binary_test.as_bytes()),
-        ("src/test_fixtures.rs", fixture_test.as_bytes()),
-    ]);
-    let root = files.path().to_owned();
-    let job = crate::worker::WorkerJob::spawn_with_deadline(
-        "Compile planted package",
-        std::time::Duration::from_secs(30),
-        move |permit| {
-            for (index, path) in [BINARY_SOURCES[0], "src/test_fixtures.rs"]
-                .iter()
-                .enumerate()
-            {
-                let mut command = std::process::Command::new("rustc");
-                command
-                    .current_dir(env!("CARGO_MANIFEST_DIR"))
-                    .args(["--edition=2024", "--crate-type=lib", "--emit=metadata"])
-                    .arg(root.join(path))
-                    .arg("-o")
-                    .arg(root.join(format!("{index}.rmeta")));
-                let output = permit
-                    .run(&mut command, std::time::Duration::from_secs(15), 4096)
-                    .map_err(|error| error.to_string())?;
-                if !output.success() {
-                    return Err(String::from_utf8_lossy(&output.stderr).into_owned());
-                }
-            }
-            Ok(())
-        },
-    );
-    crate::test_fixtures::poll_until_within(
-        || job.poll(),
-        "planted package compilation",
-        std::time::Duration::from_secs(35),
-    )
-    .unwrap();
+    let tree = parser.parse(packages, None).unwrap();
+    let root = tree.root_node();
+    let mut cursor = root.walk();
+    let declarations: Vec<_> = root
+        .named_children(&mut cursor)
+        .filter(|node| node.kind() == "static_item")
+        .filter_map(|node| {
+            let text = node.utf8_text(packages.as_bytes()).ok()?;
+            text.starts_with("pub static ")
+                .then(|| node.child_by_field_name("name"))?
+                .and_then(|name| name.utf8_text(packages.as_bytes()).ok())
+        })
+        .collect();
+    !names.is_empty() && names.iter().all(|name| declarations.contains(name))
+}
+
+#[test]
+fn package_export_topology_rejects_restricted_exports() {
+    let statics = "pub static ORG: ModePackage = PACKAGE; pub static LANG: ModePackage = PACKAGE;";
+    let names = ["ORG", "LANG"];
+    assert!(package_export_topology(
+        "pub mod packages;",
+        statics,
+        &names
+    ));
+    for (mode, packages) in [
+        (
+            "mod inner; pub mod packages { pub use super::inner::{ORG, LANG}; }",
+            statics,
+        ),
+        ("pub mod packages;\npub use packages::ORG;", statics),
+        (
+            "pub mod packages;",
+            "mod inner { pub static ORG: ModePackage = PACKAGE; pub static LANG: ModePackage = PACKAGE; } pub use inner::{ORG, LANG};",
+        ),
+        (
+            "pub mod packages;",
+            "pub static ORG: ModePackage = PACKAGE; pub(crate) static LANG: ModePackage = PACKAGE;",
+        ),
+    ] {
+        assert!(!package_export_topology(mode, packages, &names));
+    }
 }
 
 /// The one way the production part of the library file at `path` builds or

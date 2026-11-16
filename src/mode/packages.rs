@@ -1039,7 +1039,7 @@ pub static VIEWER: ModePackage = ModePackage {
 
 /// A generated buffer used only by the shared test catalog.
 #[cfg(test)]
-pub(crate) static TEST_TALLY: ModePackage = ModePackage {
+pub static TEST_TALLY: ModePackage = ModePackage {
     name: "test/tally",
     modes: &[&TALLY_MODE],
     rules: Rules {
