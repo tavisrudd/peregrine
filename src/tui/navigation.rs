@@ -885,7 +885,11 @@ pub(super) enum Opened {
 
 impl Opened {
     pub(super) fn resolved(link: FileLink, envelope: crate::loading::Envelope) -> Self {
-        Self::Resolved(Box::new(ResolvedResource { link, envelope }))
+        Self::Resolved(Box::new(ResolvedResource {
+            link,
+            envelope,
+            pulse: true,
+        }))
     }
 
     pub(super) fn source(view: SourceView) -> Self {
@@ -905,6 +909,7 @@ impl Opened {
 pub(super) struct ResolvedResource {
     pub(super) link: FileLink,
     envelope: crate::loading::Envelope,
+    pulse: bool,
 }
 
 pub(super) struct RetainedMode {
@@ -925,6 +930,7 @@ pub(super) struct RetainedDocumentOpen {
     opened: Box<OpenedDocument>,
     link: FileLink,
     id: Option<IdGoal>,
+    pulse: bool,
 }
 
 enum GeneratedAction {
@@ -963,7 +969,7 @@ pub(super) struct LinkText {
     path: PathBuf,
     contents: OutlineDocument,
     target: Option<InitialTarget>,
-    pulse: String,
+    pulse: Option<String>,
 }
 
 pub(super) struct FoundId {
@@ -4032,6 +4038,7 @@ impl Navigation {
         let context = self.registry.clone();
         OpenJob::spawn(uri.clone(), "Resource resolution", move |permit| {
             let client = crate::frontend::active().ok_or("controller disconnected")?;
+            let followed_link = target.is_some();
             let target = target
                 .as_ref()
                 .map(|target| target.wire_text(permit))
@@ -4052,9 +4059,11 @@ impl Navigation {
                 path: envelope.path.clone(),
                 ..link
             };
+            let pulse = followed_link || link.line.is_some() || link.search.is_some();
             Ok(Opened::Resolved(Box::new(ResolvedResource {
                 link,
                 envelope,
+                pulse,
             })))
         })
     }
@@ -4111,8 +4120,8 @@ impl Navigation {
                 link,
                 None,
                 DocumentFrom::Snapshot(snapshot.resource.clone(), target),
-                width,
-                height,
+                (width, height),
+                true,
             )
         })
     }
@@ -4133,7 +4142,7 @@ impl Navigation {
         id: Option<IdGoal>,
         width: usize,
         height: usize,
-        envelope: Option<crate::loading::Envelope>,
+        envelope: Option<(crate::loading::Envelope, bool)>,
     ) -> OpenJob {
         let key = (link.path.clone(), link.revision.clone());
         let from = if self.source_view.is_none() && self.shows(&key) {
@@ -4162,6 +4171,8 @@ impl Navigation {
                 None => DocumentFrom::Disk,
             }
         };
+        let (envelope, pulse) =
+            envelope.map_or((None, true), |(envelope, pulse)| (Some(envelope), pulse));
         let from = match (from, envelope) {
             (DocumentFrom::Disk, Some(envelope)) => DocumentFrom::Loaded(envelope),
             (from, _) => from,
@@ -4170,7 +4181,8 @@ impl Navigation {
         OpenJob::spawn_file(link, "Document open", move |permit, link| {
             let retry =
                 matches!(&from, DocumentFrom::Buried(_)).then(|| (link.clone(), id.clone()));
-            let opened = prepare_document(permit, &context, link, id, from, width, height)?;
+            let opened =
+                prepare_document(permit, &context, link, id, from, (width, height), pulse)?;
             Ok(match (opened, retry) {
                 (Opened::Document(opened), Some((link, id)))
                     if matches!(&opened.buffer, Provider::Returned(_)) =>
@@ -4179,6 +4191,7 @@ impl Navigation {
                         opened,
                         link,
                         id,
+                        pulse,
                     }))
                 }
                 (opened, _) => opened,
@@ -4196,7 +4209,12 @@ impl Navigation {
     ) -> io::Result<Finished> {
         match opened {
             Opened::RetainedDocumentOpen(retained) => {
-                let RetainedDocumentOpen { opened, link, id } = *retained;
+                let RetainedDocumentOpen {
+                    opened,
+                    link,
+                    id,
+                    pulse,
+                } = *retained;
                 if self.installable(&opened.buffer) {
                     return self.finish_open(Opened::Document(opened), width, height);
                 }
@@ -4212,8 +4230,8 @@ impl Navigation {
                             link,
                             id,
                             DocumentFrom::Disk,
-                            width,
-                            height,
+                            (width, height),
+                            pulse,
                         )
                     },
                 )))
@@ -4225,14 +4243,18 @@ impl Navigation {
                 })
             }
             Opened::Resolved(resolved) => {
-                let ResolvedResource { link, envelope } = *resolved;
+                let ResolvedResource {
+                    link,
+                    envelope,
+                    pulse,
+                } = *resolved;
                 if envelope.mode.document().is_some() {
                     Ok(Finished::Next(self.document_job_loaded(
                         link,
                         None,
                         width,
                         height,
-                        Some(envelope),
+                        Some((envelope, pulse)),
                     )))
                 } else {
                     let context = self.registry.clone();
@@ -4339,7 +4361,11 @@ impl Navigation {
         let before = self.app.current_mark();
         self.revisit_in_place(&(path.clone(), None), true);
         let whole = !holds_part(&self.app, &contents);
-        if land_on_link(&mut self.app, target.as_ref().map(|t| (t, whole)), &pulse)? {
+        if land_on_link(
+            &mut self.app,
+            target.as_ref().map(|t| (t, whole)),
+            pulse.as_deref(),
+        )? {
             self.app.record_link_jump(before);
             return Ok(());
         }
@@ -4350,7 +4376,11 @@ impl Navigation {
             height,
             self.app.buffer.runtime().clone(),
         );
-        land_on_link(&mut next, target.as_ref().map(|t| (t, true)), &pulse)?;
+        land_on_link(
+            &mut next,
+            target.as_ref().map(|t| (t, true)),
+            pulse.as_deref(),
+        )?;
         next.buffer.transfer_marks_from(&mut self.app.buffer);
         next.record_link_jump(before);
         self.app.carry_window_state(&mut next);
@@ -4970,7 +5000,7 @@ impl super::keymap::registry::Registry {
         };
         let mut app = if let Some(initial) = initial {
             let mut app = App::from_prepared(&contents, path, width, height);
-            land_on_link(&mut app, Some((&initial, true)), "")
+            land_on_link(&mut app, Some((&initial, true)), Some(""))
                 .map_err(|error| error.to_string())?;
             app
         } else {
@@ -5065,7 +5095,7 @@ fn land_on_mark(app: &mut App, mark: Mark) -> bool {
 fn land_on_link(
     app: &mut App,
     target: Option<(&InitialTarget, bool)>,
-    pulse: &str,
+    pulse: Option<&str>,
 ) -> io::Result<bool> {
     if let Some((target, whole)) = target {
         app.reveal_link_target(target);
@@ -5075,7 +5105,9 @@ fn land_on_link(
             Err(error) => return Err(error),
         }
     }
-    app.pulse_link_target(pulse);
+    if let Some(pulse) = pulse {
+        app.pulse_link_target(pulse);
+    }
     Ok(true)
 }
 
@@ -5131,8 +5163,8 @@ fn prepare_document(
     link: FileLink,
     id: Option<IdGoal>,
     from: DocumentFrom,
-    width: usize,
-    height: usize,
+    (width, height): (usize, usize),
+    should_pulse: bool,
 ) -> Result<Opened, String> {
     let key = (link.path.clone(), link.revision.clone());
     let failed = |error: io::Error, buried: Option<Provider<Box<DocumentBuffer>>>| {
@@ -5141,10 +5173,10 @@ fn prepare_document(
             buried: buried.map(|document| (key.clone(), document)),
         }))
     };
-    let pulse = match &id {
+    let pulse = should_pulse.then(|| match &id {
         Some(goal) => format!("id:{}", goal.id),
         None => link.search.clone().unwrap_or_default(),
-    };
+    });
     let wanted = id.as_ref().map(|goal| goal.id.as_str());
     let duplicate = id.as_ref().and_then(|goal| goal.duplicate.clone());
     let mut snapshot = None;
@@ -5190,9 +5222,23 @@ fn prepare_document(
         ) || (document.app.buffer.resource().backing_path.is_none()
             && document.app.buffer.major_mode().is_special());
         if !reusable {
-            return prepare_document(permit, context, link, id, DocumentFrom::Disk, width, height);
+            return prepare_document(
+                permit,
+                context,
+                link,
+                id,
+                DocumentFrom::Disk,
+                (width, height),
+                should_pulse,
+            );
         }
-        match land_buried(&mut document, &link, wanted, &pulse, &context.modes) {
+        match land_buried(
+            &mut document,
+            &link,
+            wanted,
+            pulse.as_deref(),
+            &context.modes,
+        ) {
             Ok(true) => {
                 return Ok(Opened::Document(Box::new(OpenedDocument {
                     key,
@@ -5234,7 +5280,11 @@ fn prepare_document(
     let mut app = App::from_prepared(&contents, &link.path, width, height);
     let contents = contents.document;
     permit.check()?;
-    if let Err(error) = land_on_link(&mut app, target.as_ref().map(|t| (t, true)), &pulse) {
+    if let Err(error) = land_on_link(
+        &mut app,
+        target.as_ref().map(|t| (t, true)),
+        pulse.as_deref(),
+    ) {
         return Ok(failed(error, None));
     }
     Ok(Opened::Document(Box::new(OpenedDocument {
@@ -5253,7 +5303,7 @@ fn land_buried(
     document: &mut DocumentBuffer,
     link: &FileLink,
     id: Option<&str>,
-    pulse: &str,
+    pulse: Option<&str>,
     catalog: &Arc<crate::mode::Catalog>,
 ) -> io::Result<bool> {
     let DocumentBuffer {

@@ -594,6 +594,10 @@ originless Markdown sequence opens v1, explicitly reloads v2 and accepts a
 watched v3 replacement through ordinary guarded publication at both widths.
 Use =--refresh-only= to run that sequence alone.
 
+The README scroll run in =frame_check.py= also opens an untargeted frontend
+resource. Its row-colour comparisons include the initial heading: a plain open
+has no landing pulse, while followed links retain their pulse.
+
 #+begin_src sh
 # Use a Python environment containing pyte and the candidate binary.
 choom -n 1000 -- python3 scripts/frontend_startup_check.py --binary target/debug/pere

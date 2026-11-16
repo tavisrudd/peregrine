@@ -6847,3 +6847,35 @@ fn generated_settled_log_and_statistics_refreshes_start_fresh_budgets() {
         }
     }
 }
+
+#[test]
+fn untargeted_open_does_not_pulse_but_link_landing_does() {
+    let files = Files::new("untargeted-pulse");
+    let mut plain = open_document(&files.a).app;
+    assert!(land_on_link(&mut plain, None, None).unwrap());
+    assert!(plain.link_flash.is_none(), "plain open must not pulse");
+
+    let target = InitialTarget::Jump(JumpTarget::Line(2));
+    let mut linked = open_document(&files.a).app;
+    assert!(land_on_link(&mut linked, Some((&target, true)), Some("")).unwrap());
+    assert!(linked.link_flash.is_some(), "link landing must pulse");
+
+    let mut nav = navigation_at(&files.a);
+    let link = files.link(&files.b, None);
+    let envelope = nav
+        .registry
+        .load_resource_envelope(&link, None, WIDTH)
+        .unwrap();
+    let job = nav.document_job_loaded(link, None, WIDTH, HEIGHT, Some((envelope, false)));
+    let opened = wait_for_opened(&job);
+    nav.finish_open(opened, WIDTH, HEIGHT).unwrap();
+    assert_eq!(nav.current_path, files.b);
+    assert!(
+        nav.app.link_flash.is_none(),
+        "a plain resolved open must not pulse"
+    );
+
+    let mut nav = navigation_at(&files.a);
+    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    assert!(nav.app.link_flash.is_some(), "a link to a file also pulses");
+}
