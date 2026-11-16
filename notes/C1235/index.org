@@ -145,4 +145,4 @@ measured 1% to 3.3% instruction cost ("we're fast enough to tolerate those
 changes"). The measurements above are the evidence. This supersedes the wait
 for [[file:../C1254/index.org][C1254]]. A one-codegen-unit fully optimized build becomes an opt-in
 configuration, filed separately. Recorded as
-[[file-rev:da9b6db78:docs/window-and-position-plan-2026-09-28.org::decision-release-codegen-units][decision-release-codegen-units]].
+[[file-rev:85ae9d62e:docs/window-and-position-plan-2026-09-28.org::decision-release-codegen-units][decision-release-codegen-units]].

@@ -99,4 +99,4 @@ applied by the existing survey writer as the one guarded file-edit owner, and
 a prompt effect with a string argument. Both are for native commands only.
 They are exposed to extensions later, and only behind an extension permission
 model. The card still depends on C1201 and C1252. Recorded as
-[[file-rev:da9b6db78:docs/window-and-position-plan-2026-09-28.org::decision-effect-file-edit-prompt][decision-effect-file-edit-prompt]].
+[[file-rev:85ae9d62e:docs/window-and-position-plan-2026-09-28.org::decision-effect-file-edit-prompt][decision-effect-file-edit-prompt]].

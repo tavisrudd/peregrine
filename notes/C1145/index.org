@@ -149,4 +149,4 @@ source scan guard would then reject =chrono::Local= outside that owner.
 Tavis decided (2026-11-16): add the =jiff= crate with default features off and
 =std= plus =tz-system=; capture the system zone once at startup; keep chrono
 for formatting. Recorded as
-[[file-rev:da9b6db78:docs/window-and-position-plan-2026-09-28.org::decision-time-zone-jiff][decision-time-zone-jiff]].
+[[file-rev:85ae9d62e:docs/window-and-position-plan-2026-09-28.org::decision-time-zone-jiff][decision-time-zone-jiff]].

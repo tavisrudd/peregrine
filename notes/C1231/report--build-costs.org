@@ -532,7 +532,7 @@ eight both change where targets live and are easiest done together.
    the targets of a closed card.
 
 Answers from Tavis, 2026-11-16 (window plan
-[[file-rev:da9b6db78:docs/window-and-position-plan-2026-09-28.org::decision-build-cost-answers][decision-build-cost-answers]]):
+[[file-rev:85ae9d62e:docs/window-and-position-plan-2026-09-28.org::decision-build-cost-answers][decision-build-cost-answers]]):
 - Question 3: yes. Skip a full test run when identical build inputs and, for
   the corpus tests, the same Org files already passed; keep a forced bypass;
   the final tip still needs a recorded pass.

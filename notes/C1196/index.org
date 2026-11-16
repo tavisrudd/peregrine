@@ -167,4 +167,4 @@ Tavis decided (2026-11-16): option 1. After the =d= toggle, keep the
 beginning in view when it and point both still fit; otherwise put point at
 the top of the body. Farther down the document, keep the point-offset policy.
 Recorded as
-[[file-rev:da9b6db78:docs/window-and-position-plan-2026-09-28.org::decision-d-toggle-view][decision-d-toggle-view]].
+[[file-rev:85ae9d62e:docs/window-and-position-plan-2026-09-28.org::decision-d-toggle-view][decision-d-toggle-view]].

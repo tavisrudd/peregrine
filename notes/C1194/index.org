@@ -155,4 +155,4 @@ candidate or performance comparison was made.
 Tavis decided (2026-11-16): row motions skip to the next row that has a
 position, except when that row is more than one page away; then point lands
 on the last real row before the border run. Recorded as
-[[file-rev:da9b6db78:docs/window-and-position-plan-2026-09-28.org::decision-row-motion-positions][decision-row-motion-positions]].
+[[file-rev:85ae9d62e:docs/window-and-position-plan-2026-09-28.org::decision-row-motion-positions][decision-row-motion-positions]].

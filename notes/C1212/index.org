@@ -138,4 +138,4 @@ owners and prove the member-to-host occurrence without duplicating mapping.
 Tavis decided (2026-11-16): stay in the host document when the target has a
 proved occurrence there; open the member view only when it does not.
 Recorded as
-[[file-rev:da9b6db78:docs/window-and-position-plan-2026-09-28.org::decision-included-link-landing][decision-included-link-landing]].
+[[file-rev:85ae9d62e:docs/window-and-position-plan-2026-09-28.org::decision-included-link-landing][decision-included-link-landing]].

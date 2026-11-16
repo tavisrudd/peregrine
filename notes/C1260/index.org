@@ -106,4 +106,4 @@ by each trait's owner, so no core edit is needed per capability family. The
 permit direction is the small permit trait in core (cancelled, run a command)
 that =WorkerPermit= implements, so =pere-core= stays the lowest crate. Next
 step: write the plan first. Recorded as
-[[file-rev:da9b6db78:docs/window-and-position-plan-2026-09-28.org::decision-capability-slots][decision-capability-slots]].
+[[file-rev:85ae9d62e:docs/window-and-position-plan-2026-09-28.org::decision-capability-slots][decision-capability-slots]].

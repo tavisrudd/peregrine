@@ -667,7 +667,7 @@ outline slot has been wired.
 :END:
 
 Tavis decided (2026-11-16), recorded as
-[[file-rev:da9b6db78:docs/window-and-position-plan-2026-09-28.org::decision-extension-activation][decision-extension-activation]]:
+[[file-rev:85ae9d62e:docs/window-and-position-plan-2026-09-28.org::decision-extension-activation][decision-extension-activation]]:
 - Activation: in the long term, registration from a compiled startup image
   (option C). In the short term, either automatic discovery (option B) or
   registration in the user's configuration with hooks that load the
