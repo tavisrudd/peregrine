@@ -2301,6 +2301,12 @@ parser or preview provider. The existing summary traversal consumes those facts
 and retains its ancestor, selection and omission policies.
 
 Content matching defaults to one physical line, with CRLF terminators removed.
+The entry-kind filter (=directory::EntryKinds=, in =EntrySearchOptions=) is
+applied once, in =Facts::match_entries=, for directory mode and =pere pick=
+alike; the mixed state keeps the unfiltered fast path. =C-t=
+(=core/directory-search-cycle-entry-kinds=) cycles it, the search prompt names
+the state, and =pick::Types::entry_kinds= picks the initial state (directory
+mode starts mixed). Files-only keeps parent directories as context rows.
 The named =core/directory-search-content-scope= command (=M-s=) switches that
 window between line and whole-file predicates. Both use the same compiled
 language. The backend lists raw NUL-delimited paths through the shared rg policy,

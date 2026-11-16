@@ -898,7 +898,10 @@ fn content_hit_without_snapshot_identity_marks_partial() {
             &DirectoryQuery::parse("# needle"),
             ContentScope::Line,
             false,
-            None,
+            crate::directory::Narrowing {
+                candidates: None,
+                kinds: crate::directory::EntryKinds::Mixed,
+            },
             Some(crate::directory::RetainedContent {
                 listing: &listing,
                 base: None,

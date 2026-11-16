@@ -380,6 +380,7 @@ const AREAS: &[Area] = &[
             Command::EntryIgnore,
             Command::EntryContentScope,
             Command::EntryContentView,
+            Command::EntryCycleKinds,
         ],
         mode: None,
         package_keys_after: None,

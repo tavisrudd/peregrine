@@ -28,8 +28,26 @@ impl Types {
     pub(crate) fn insert(&mut self, other: Self) {
         self.0 |= other.0;
     }
+    #[cfg(test)]
+    pub(crate) fn union(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
     pub(crate) fn contains(self, other: Self) -> bool {
         self.0 & other.0 != 0
+    }
+    /// The kinds of entries a picker starts by listing: directories alone
+    /// when only directories can be returned, files when directories cannot,
+    /// else both.
+    pub(crate) fn entry_kinds(self) -> crate::directory::EntryKinds {
+        use crate::directory::EntryKinds;
+        match (
+            self.contains(Self::DIRECTORY),
+            self.contains(Self::FILE) || self.contains(Self::LOCATION),
+        ) {
+            (true, false) => EntryKinds::Directories,
+            (false, true) => EntryKinds::Files,
+            _ => EntryKinds::Mixed,
+        }
     }
     pub(crate) fn permits(self, target: &Target) -> bool {
         match target {

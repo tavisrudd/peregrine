@@ -324,7 +324,12 @@ its containing file.
 `--single` accepts only the focused target and disables collection commands.
 `--types` takes a comma-separated list of `file`, `directory` and `location`.
 The default is `file,location,directory` for text and JSONL, and `file,directory` for paths0.
-Directories remain visible and navigable with every type policy. `paths0`
+`--types directory` alone starts the listing with directories only, `file` or
+`location` without `directory` starts with files (their parent directories stay
+as context rows), and any other policy starts with both. `C-t`
+(`M-x directory-search-cycle-entry-kinds`) cycles files, directories and both
+without losing the query or selection; the prompt reads `Files:`, `Directories:`
+or `Search:`. `--types` still limits what can be returned. `paths0`
 rejects a policy containing `location` before opening the UI.
 There is no select-all. This invocation keeps directory navigation, previews,
 query editing, review and theme controls; file/buffer switching is unavailable.
@@ -1410,6 +1415,7 @@ the directory keeps its own view until it leaves.
 | `M-i`                   | Toggle ignore rules and refresh                                      |
 | `M-s`                   | Toggle content conditions between one line and the whole file        |
 | `M-t`                   | Toggle content results between tree and occurrence list              |
+| `C-t`                   | Cycle the listing between files, directories and both                |
 | `M-x directory-refresh` | Refresh directory discovery                                          |
 | `C-h`                   | Show help                                                            |
 

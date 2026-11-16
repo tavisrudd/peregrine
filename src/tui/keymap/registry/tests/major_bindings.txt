@@ -220,6 +220,7 @@
   m-x + core/directory-search []
   m-x + core/directory-search-content-scope []
   m-x + core/directory-search-content-view []
+  m-x + core/directory-search-cycle-entry-kinds []
   m-x + core/directory-search-preview-click []
   m-x + core/directory-search-preview-hover []
   m-x + core/directory-search-root-click []

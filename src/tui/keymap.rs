@@ -279,6 +279,7 @@ pub(crate) enum Command {
     EntryIgnore,
     EntryContentScope,
     EntryContentView,
+    EntryCycleKinds,
     FindFileParentDirectory,
     /// Move the root this many directories toward the selected file, as an
     /// Emacs command takes a numeric argument: `M-o` and `M-1` one, `M-2`
@@ -1125,6 +1126,7 @@ impl Keymap {
             ("M-i", Command::EntryIgnore),
             ("M-s", Command::EntryContentScope),
             ("M-t", Command::EntryContentView),
+            ("C-t", Command::EntryCycleKinds),
             ("M-.", Command::EntryToggleRoot),
             ("C-s", Command::EntryNextMatch),
             ("M-x", Command::Execute),
@@ -2115,6 +2117,9 @@ impl Command {
             Self::EntryContentView => {
                 "Toggle content results between a directory tree and a flat list of matching lines; keep the query and selected file."
             }
+            Self::EntryCycleKinds => {
+                "Cycle the listing between files (their directories stay as context rows), directories only and both; keep the query and selected entry."
+            }
             Self::FindFileParentDirectory => "Search from the parent directory.",
             Self::FindFileChildDirectory(_) => {
                 "Search one directory down, toward the selected file; M-2 to M-4 go that many levels down, stopping at the selected file's directory. The query and the selected file stay."
@@ -2454,6 +2459,7 @@ impl Command {
             Self::EntryIgnore => Id::global("directory-toggle-ignore"),
             Self::EntryContentScope => Id::in_mode(Mode::EntrySearch, "content-scope"),
             Self::EntryContentView => Id::in_mode(Mode::EntrySearch, "content-view"),
+            Self::EntryCycleKinds => Id::in_mode(Mode::EntrySearch, "cycle-entry-kinds"),
             Self::FindFileParentDirectory => Id::in_mode(Mode::FindFile, "parent-directory"),
             Self::FindFileChildDirectory(_) => Id::in_mode(Mode::FindFile, "child-directory"),
             Self::FindFileAnchorDirectory => Id::in_mode(Mode::FindFile, "file-directory"),
@@ -2731,6 +2737,7 @@ impl Command {
                 | Self::EntryIgnore
                 | Self::EntryContentScope
                 | Self::EntryContentView
+                | Self::EntryCycleKinds
                 | Self::ConfirmYes
                 | Self::ConfirmNo
         )
@@ -2843,7 +2850,8 @@ impl Command {
             | Self::EntryHidden
             | Self::EntryIgnore
             | Self::EntryContentScope
-            | Self::EntryContentView => context.window_input && entries,
+            | Self::EntryContentView
+            | Self::EntryCycleKinds => context.window_input && entries,
             Self::IsearchCompleteWord => context.native_search == Some(Mode::Isearch),
             Self::IsearchForward | Self::IsearchReverse => context.window_input || search,
             Self::SearchHeadings => {

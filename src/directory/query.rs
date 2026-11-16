@@ -77,6 +77,7 @@ pub(crate) struct QueryFacts {
     match_visits: usize,
     pub(super) matches: Matches,
     pub(super) fact_count: usize,
+    kinds: super::EntryKinds,
     /// Highlighted source nodes and their sorted, deduplicated span ranges.
     spans: Vec<(u32, u32)>,
     span_nodes: Vec<u32>,
@@ -463,6 +464,15 @@ fn compress_rows(triples: &mut Vec<(u32, u32, u32)>) -> (Vec<(u32, u32)>, Vec<u3
     (spans, nodes, offsets)
 }
 
+/// What narrows a query's survivors before its patterns run.
+#[derive(Clone, Copy)]
+pub(crate) struct Narrowing<'a> {
+    /// A proved base's survivors, which the query tests alone.
+    pub(crate) candidates: Option<&'a [u32]>,
+    /// Which kinds of entries may survive.
+    pub(crate) kinds: super::EntryKinds,
+}
+
 /// The session's retained listing, and the completed result a refining
 /// content query may narrow from (its refinement already proved).
 #[derive(Clone, Copy)]
@@ -499,7 +509,17 @@ impl Facts {
         candidates: Option<&[u32]>,
         permit: &WorkerPermit,
     ) -> Result<QueryFacts, String> {
-        self.prepare_query_using(query, scope, occurrences, candidates, None, permit)
+        self.prepare_query_using(
+            query,
+            scope,
+            occurrences,
+            Narrowing {
+                candidates,
+                kinds: super::EntryKinds::Mixed,
+            },
+            None,
+            permit,
+        )
     }
 
     pub(crate) fn prepare_query_using(
@@ -507,11 +527,12 @@ impl Facts {
         query: &DirectoryQuery,
         scope: ContentScope,
         occurrences: bool,
-        candidates: Option<&[u32]>,
+        narrowing: Narrowing<'_>,
         retained: Option<RetainedContent<'_>>,
         permit: &WorkerPermit,
     ) -> Result<QueryFacts, String> {
         permit.check()?;
+        let Narrowing { candidates, kinds } = narrowing;
         let matcher = Orderless::from_query(&query.files, QueryOptions::PATH);
         if !matcher.errors().is_empty() {
             return Err(matcher.errors().join("; "));
@@ -576,6 +597,7 @@ impl Facts {
             match_visits: 0,
             matches: Matches::Some(Vec::new()),
             fact_count: self.len(),
+            kinds,
             spans: Vec::new(),
             span_nodes: Vec::new(),
             offsets: Vec::new(),
@@ -685,7 +707,8 @@ impl Facts {
         previous.clear();
         survivors.clear();
         label_chars.clear();
-        if all_paths && !has_content && candidates.is_none() {
+        let kinds = prepared.kinds;
+        if all_paths && !has_content && candidates.is_none() && kinds == super::EntryKinds::Mixed {
             prepared.matches = Matches::All(self.len());
             return Ok(());
         }
@@ -709,6 +732,9 @@ impl Facts {
                 return Err("Directory candidates belong to another snapshot".to_owned());
             }
             if has_content && prepared.content_ranges[entry].is_empty() {
+                continue;
+            }
+            if !kinds.admits(self.is_dir(entry)) {
                 continue;
             }
             // With no file predicate there can be no path paint spans. Keep

@@ -458,6 +458,8 @@ pub(crate) struct EntrySearchOptions {
     pub(crate) occurrences: bool,
     pub(crate) collect: bool,
     pub(crate) projects_only: bool,
+    /// Which kinds of entries the listing offers (`C-t`).
+    pub(crate) kinds: crate::directory::EntryKinds,
 }
 /// Choose the newest proved base using the shared parsed implication.
 pub(super) fn refining_candidates<'a>(
@@ -767,7 +769,10 @@ impl EntrySnapshot for crate::directory::Facts {
             &parsed,
             options.scope,
             options.occurrences,
-            candidates,
+            crate::directory::Narrowing {
+                candidates,
+                kinds: options.kinds,
+            },
             listing
                 .as_ref()
                 .map(|listing| crate::directory::RetainedContent {
@@ -3159,7 +3164,7 @@ impl EntryWindow {
     pub(super) fn minibuffer_prompt(&self) -> Option<super::window::MinibufferPrompt<'_>> {
         (self.presentation == EntryPresentation::Navigation).then_some(
             super::window::MinibufferPrompt {
-                label: "Search: ",
+                label: self.search_options.kinds.prompt(),
                 query: &self.query,
                 cursor_byte: self.input_cursor,
                 label_face: crate::faces::DIRECTORY_SEARCH_PROMPT,
@@ -4363,6 +4368,11 @@ impl EntryWindow {
                 self.cancel_accept();
                 self.schedule();
             }
+            EntryOperation::CycleKinds => {
+                self.search_options.kinds = self.search_options.kinds.cycled();
+                self.cancel_accept();
+                self.schedule();
+            }
             EntryOperation::Accept => {
                 // The same first-click identity gates immediate and replayed
                 // acceptance. Pending rows defer this check until they install.
@@ -5072,6 +5082,7 @@ impl EntryCapabilities {
             Command::EntryIgnore => EntryOperation::Ignore,
             Command::EntryContentScope => EntryOperation::ContentScope,
             Command::EntryContentView => EntryOperation::ContentView,
+            Command::EntryCycleKinds if !self.narrows_directories => EntryOperation::CycleKinds,
             Command::MenuAccept => EntryOperation::Accept,
             _ => return None,
         })
@@ -5121,6 +5132,7 @@ enum EntryOperation {
     Ignore,
     ContentScope,
     ContentView,
+    CycleKinds,
     Accept,
 }
 

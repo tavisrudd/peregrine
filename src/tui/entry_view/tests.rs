@@ -6932,3 +6932,86 @@ fn first_directory_search_key_lays_the_listing_out_once() {
         }
     }
 }
+
+fn listed_paths(entries: &EntryWindow) -> Vec<String> {
+    entries
+        .projection
+        .rows
+        .iter()
+        .filter_map(|row| row.target.as_ref())
+        .filter(|(path, _)| path != entries.root())
+        .map(|(path, directory)| {
+            let name = path.strip_prefix(entries.root()).unwrap().display();
+            if *directory {
+                format!("{name}/")
+            } else {
+                name.to_string()
+            }
+        })
+        .collect()
+}
+
+fn pick_options(types: crate::pick::Types) -> crate::pick::Options {
+    crate::pick::Options {
+        single: false,
+        format: crate::pick::Format::Text,
+        types,
+        invocation_cwd: PathBuf::new(),
+        initial_query: String::new(),
+        resume: None,
+    }
+}
+
+#[test]
+fn pick_types_directory_lists_no_files_and_c_t_cycles_entry_kinds() {
+    let fixture = FileFixture::new("entry-kinds");
+    std::fs::create_dir(fixture.0.join("sub")).unwrap();
+    std::fs::write(fixture.0.join("sub/inner.txt"), "inner\n").unwrap();
+    let mut entries = fixture.entries();
+    entries.size = (100, 30);
+    entries.configure_pick(&pick_options(crate::pick::Types::DIRECTORY), None);
+    settle(&mut entries);
+    assert_eq!(listed_paths(&entries), ["sub/"]);
+    assert_eq!(entries.minibuffer_prompt().unwrap().label, "Directories: ");
+
+    // Directories -> Mixed keeps the query and lists both kinds.
+    entries.query = "sub".to_owned();
+    entries.input_cursor = 3;
+    entries.schedule();
+    settle(&mut entries);
+    entries.command(Command::EntryCycleKinds, key(KeyCode::Null));
+    settle(&mut entries);
+    assert_eq!(entries.query, "sub");
+    assert_eq!(entries.minibuffer_prompt().unwrap().label, "Search: ");
+    assert_eq!(listed_paths(&entries), ["sub/", "sub/inner.txt"]);
+
+    // Mixed -> Files: the directory stays as a context row above its file.
+    entries.command(Command::EntryCycleKinds, key(KeyCode::Null));
+    settle(&mut entries);
+    assert_eq!(entries.minibuffer_prompt().unwrap().label, "Files: ");
+    assert_eq!(entries.query, "sub");
+    let rows = entries.projection.rows.iter().filter(|row| row.matched);
+    assert!(
+        rows.clone()
+            .all(|row| row.target.as_ref().is_some_and(|(_, directory)| !directory))
+    );
+    assert!(listed_paths(&entries).contains(&"sub/".to_owned()));
+
+    // Files -> Directories again.
+    entries.command(Command::EntryCycleKinds, key(KeyCode::Null));
+    settle(&mut entries);
+    assert_eq!(listed_paths(&entries), ["sub/"]);
+}
+
+#[test]
+fn entry_kinds_start_from_the_pick_types() {
+    use crate::directory::EntryKinds;
+    use crate::pick::Types;
+    let both = Types::FILE.union(Types::DIRECTORY);
+    assert_eq!(Types::DIRECTORY.entry_kinds(), EntryKinds::Directories);
+    assert_eq!(Types::FILE.entry_kinds(), EntryKinds::Files);
+    assert_eq!(Types::LOCATION.entry_kinds(), EntryKinds::Files);
+    assert_eq!(both.entry_kinds(), EntryKinds::Mixed);
+    assert_eq!(Types::DEFAULT.entry_kinds(), EntryKinds::Mixed);
+    assert_eq!(Types::PATHS.entry_kinds(), EntryKinds::Mixed);
+}

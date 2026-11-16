@@ -18,7 +18,9 @@ use std::{
 };
 
 pub(crate) use content::{ContentMatch, ContentScope};
-pub(crate) use query::{QueryFacts, RetainedContent, candidate_for, directory_candidate_for};
+pub(crate) use query::{
+    Narrowing, QueryFacts, RetainedContent, candidate_for, directory_candidate_for,
+};
 pub(crate) use summary::{ExcerptSyntax, append_content_excerpt};
 pub(crate) use summary::{RowKind, Summary};
 
@@ -131,6 +133,45 @@ impl crate::tui::entry_view::EntrySource for DirectorySource {
             rows,
             permit,
         )?))
+    }
+}
+
+/// Which kinds of entries a listing offers: the one filter behind `C-t` and
+/// `pere pick --types`, shared by every directory listing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum EntryKinds {
+    /// Files; their parent directories remain as context rows.
+    Files,
+    /// Directories only.
+    Directories,
+    /// Files and directories.
+    #[default]
+    Mixed,
+}
+
+impl EntryKinds {
+    /// The next state of the `C-t` cycle.
+    pub(crate) fn cycled(self) -> Self {
+        match self {
+            Self::Files => Self::Directories,
+            Self::Directories => Self::Mixed,
+            Self::Mixed => Self::Files,
+        }
+    }
+    pub(crate) fn admits(self, directory: bool) -> bool {
+        match self {
+            Self::Files => !directory,
+            Self::Directories => directory,
+            Self::Mixed => true,
+        }
+    }
+    /// The search prompt, which names the state.
+    pub(crate) fn prompt(self) -> &'static str {
+        match self {
+            Self::Files => "Files: ",
+            Self::Directories => "Directories: ",
+            Self::Mixed => "Search: ",
+        }
     }
 }
 

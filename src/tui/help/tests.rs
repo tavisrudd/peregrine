@@ -37,6 +37,7 @@ fn directory_help_groups_entry_commands_without_org_bindings() {
         Command::EntryIgnore,
         Command::EntryContentScope,
         Command::EntryContentView,
+        Command::EntryCycleKinds,
     ] {
         assert!(help.contains(&command.identity().render(NameDisplay::Qualified)));
         assert!(

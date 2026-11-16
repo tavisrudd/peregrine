@@ -716,6 +716,7 @@ minor_modes! {
     EntrySearch => {
         EntrySelectOrAcceptRow, EntryRootClick, EntryRootHover, EntryPreviewClick,
         EntryPreviewHover, EntryToggleRoot, EntryContentScope, EntryContentView,
+        EntryCycleKinds,
     }
     // The zoxide menu hosts directory entries over any buffer.
     Zoxide => {

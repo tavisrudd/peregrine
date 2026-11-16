@@ -111,6 +111,7 @@ impl EntryWindow {
         self.dirty |= ENTRY_COLLECTION;
         self.pick_types = Some(types);
         self.search_options.collect = true;
+        self.search_options.kinds = types.entry_kinds();
         if let Some(query) = query {
             // File-only queries ignore the occurrence option; content queries
             // start with individual physical-line candidates.
