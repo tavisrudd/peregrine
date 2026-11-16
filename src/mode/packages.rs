@@ -1018,8 +1018,6 @@ pub static VIEWER: ModePackage = ModePackage {
         &HELP_MODE,
         &INTERACTION_STATS_MODE,
         &INSPECTION_MODE,
-        #[cfg(test)]
-        &TALLY_MODE,
     ],
     rules: Rules {
         virtual_paths: &[
@@ -1029,14 +1027,24 @@ pub static VIEWER: ModePackage = ModePackage {
                 Pattern::Path(INTERACTION_STATS_PATH),
                 &INTERACTION_STATS_MODE,
             ),
-            #[cfg(test)]
-            (Pattern::Path(TALLY_PATH), &TALLY_MODE),
         ],
         ..Rules::NONE
     },
     roles: Roles {
         inspection: Some(&INSPECTION_MODE),
         ..Roles::NONE
+    },
+    ..ModePackage::EMPTY
+};
+
+/// A generated buffer used only by the shared test catalog.
+#[cfg(test)]
+pub(crate) static TEST_TALLY: ModePackage = ModePackage {
+    name: "test/tally",
+    modes: &[&TALLY_MODE],
+    rules: Rules {
+        virtual_paths: &[(Pattern::Path(TALLY_PATH), &TALLY_MODE)],
+        ..Rules::NONE
     },
     ..ModePackage::EMPTY
 };

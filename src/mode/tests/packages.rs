@@ -3,6 +3,27 @@
 use super::*;
 use package::{ModePackage, Role, Roles, Rules, Tier, overlaps};
 
+#[test]
+fn tally_is_only_in_the_test_package() {
+    assert!(
+        !VIEWER
+            .modes
+            .iter()
+            .any(|mode| std::ptr::eq(*mode, &TALLY_MODE))
+    );
+    assert!(
+        !VIEWER
+            .rules
+            .virtual_paths
+            .iter()
+            .any(|(_, mode)| std::ptr::eq(*mode, &TALLY_MODE))
+    );
+    assert!(std::ptr::eq(
+        crate::test_fixtures::CATALOG.mode_for(Path::new(TALLY_PATH)),
+        &TALLY_MODE,
+    ));
+}
+
 static C_PACKAGE: ModePackage = ModePackage {
     name: "test/c",
     modes: &[&C_MODE],

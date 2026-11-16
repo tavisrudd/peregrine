@@ -21,6 +21,8 @@ mod yaml;
 
 pub use package::ModePackage;
 use package::Role;
+#[cfg(test)]
+pub(crate) use packages::TEST_TALLY;
 pub use packages::{BASE, DIRECTORY, LANG, ORG, VIEWER};
 #[cfg(test)]
 pub(crate) use packages::{base_faces, directory_faces, lang_faces, org_faces};

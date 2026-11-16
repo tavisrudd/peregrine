@@ -39,11 +39,20 @@ pub(crate) fn deep_open_dir() -> PathBuf {
     cache.join("deep-open-timing")
 }
 
-/// The application's mode packages, in the load order the `pere` binary
-/// lists them: both include `src/application_packages.rs`.
-pub(crate) static APPLICATION_PACKAGES: &[&crate::mode::ModePackage] = {
+/// The binary's packages followed by the test-only tally package.
+const BINARY_PACKAGES: &[&crate::mode::ModePackage] = {
     use crate::mode::{BASE, DIRECTORY, LANG, ORG, VIEWER};
     include!("application_packages.rs")
+};
+
+pub(crate) static APPLICATION_PACKAGES: &[&crate::mode::ModePackage] = &{
+    let mut packages = [&crate::mode::TEST_TALLY; BINARY_PACKAGES.len() + 1];
+    let mut index = 0;
+    while index < BINARY_PACKAGES.len() {
+        packages[index] = BINARY_PACKAGES[index];
+        index += 1;
+    }
+    packages
 };
 
 /// The catalog tests use wherever the application passes its own: built from
