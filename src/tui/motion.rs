@@ -402,13 +402,6 @@ pub(super) trait CursorWindow {
     fn visual_point(&self) -> Option<&VisualPoint> {
         None
     }
-    /// The content row the window sits on when it has no source point to
-    /// move from (a row motion left it on decoration without stops), so
-    /// motion can start from the nearest proven cell instead of being
-    /// refused.
-    fn unproven_content_row(&self) -> Option<usize> {
-        None
-    }
     fn cell_point_valid(&self, _point: &VisualPoint) -> bool {
         false
     }
@@ -561,6 +554,77 @@ pub(super) trait PointMotion {
     /// The window's `C-l` cycle.
     fn recenter_cycle(&mut self) -> &mut RecenterCycle;
 
+    /// Whether point may rest on `row`: false for decoration without stops
+    /// (a table border, a block frame). The document view answers from its
+    /// row boundary positions; a list or source window has a position on
+    /// every row.
+    fn row_has_position(&self, _row: usize) -> bool {
+        true
+    }
+
+    /// Moves `rows.point`, which a row motion put on `from + delta`, off a
+    /// row without a position so point is never left unset. Going in the
+    /// direction of travel it takes the next row with a position unless that
+    /// row is more than a page from `from`; then it takes the nearest row
+    /// with a position before the run of rows without one (the last real
+    /// row before the run going down, the first after it going up). Window
+    /// plan `decision-row-motion-positions`. When that row is where the motion
+    /// began, it crosses the run to the first row with a position beyond it,
+    /// so repeated presses never stick.
+    fn land_on_position(&self, rows: &mut WindowRows, from: usize) {
+        if self.row_has_position(rows.point) {
+            return;
+        }
+        let forward = rows.point >= from;
+        let last = rows.last();
+        let next = |row: usize, forward: bool| {
+            if forward {
+                (row < last).then_some(row + 1)
+            } else {
+                row.checked_sub(1).filter(|&row| row >= rows.start)
+            }
+        };
+        // The page-distance rule needs only a page of rows from `from`.
+        let page = rows.rows();
+        let mut ahead = rows.point;
+        while let Some(row) = next(ahead, forward) {
+            if row.abs_diff(from) > page {
+                break;
+            }
+            ahead = row;
+            if self.row_has_position(row) {
+                rows.point = row;
+                return;
+            }
+        }
+        // The next real row is further than a page: take the last real row
+        // before the run, but only when that is progress. The scan stops at
+        // `from`, so it never moves point against the direction of travel.
+        let mut behind = rows.point;
+        while behind != from {
+            let Some(row) = next(behind, !forward) else {
+                break;
+            };
+            behind = row;
+            if behind != from && self.row_has_position(row) {
+                rows.point = row;
+                return;
+            }
+        }
+        // No progress is possible before the run (`decision-buffer-text`:
+        // motion never gets stuck): cross to the first row with a position
+        // beyond it, the one scan that may run to the end of the run.
+        let mut beyond = rows.point;
+        while let Some(row) = next(beyond, forward) {
+            beyond = row;
+            if self.row_has_position(row) {
+                rows.point = row;
+                return;
+            }
+        }
+        rows.point = from;
+    }
+
     /// Explicit command entry points notify the existing cursor visibility owner.
     /// Projection clamps and reveal/recenter helpers do not call this hook.
     fn point_motion_started(&mut self) {}
@@ -572,7 +636,10 @@ pub(super) trait PointMotion {
     fn move_point(&mut self, delta: isize) {
         let end = self.motion_options().end;
         let mut rows = self.window_rows();
+        let from = rows.point;
         rows.step(delta, end);
+        self.land_on_position(&mut rows, from);
+        rows.reveal(end);
         self.set_window_rows(rows, Moved::Point);
     }
 
@@ -653,7 +720,10 @@ pub(super) trait PointMotion {
     fn page(&mut self, delta: isize) {
         let end = self.motion_options().end;
         let mut rows = self.window_rows();
+        let from = rows.point;
         rows.page(delta, end);
+        self.land_on_position(&mut rows, from);
+        rows.reveal(end);
         self.set_window_rows(rows, Moved::Point);
     }
 

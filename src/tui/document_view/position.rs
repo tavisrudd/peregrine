@@ -575,6 +575,17 @@ impl PointMotion for App {
     fn recenter_cycle(&mut self) -> &mut RecenterCycle {
         &mut self.recenter
     }
+
+    fn row_has_position(&self, row: usize) -> bool {
+        self.view
+            .row_boundary_position(
+                self.buffer.prepared_document(),
+                self.source_byte_base,
+                row,
+                false,
+            )
+            .is_some()
+    }
 }
 
 impl CurrentLine for App {
@@ -704,11 +715,6 @@ impl motion::CursorWindow for App {
     }
     fn visual_point(&self) -> Option<&motion::VisualPoint> {
         self.visual_point.as_ref()
-    }
-    fn unproven_content_row(&self) -> Option<usize> {
-        let hidden =
-            self.tree_visible || self.viewport_preview.is_some() || self.picker_rows.is_some();
-        (!hidden && self.source_point().is_none()).then_some(self.cursor)
     }
     fn cell_point_valid(&self, point: &motion::VisualPoint) -> bool {
         let current = self.position_witness(point.witness.buffer, self.frame_layout());

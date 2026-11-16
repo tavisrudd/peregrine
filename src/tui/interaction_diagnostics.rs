@@ -80,7 +80,6 @@ fn view_context(view: &(impl CursorWindow + PointMotion)) -> Value {
         "underlying_point": view.underlying_point().map(|hit| json!({"byte": hit.byte, "affinity": format!("{:?}", hit.affinity)})),
         "visual_point": visual,
         "rows": {"point": rows.point, "top": rows.top, "start": rows.start, "end": rows.end, "height": rows.height},
-        "unproven_content_row": view.unproven_content_row(),
         "validity": view.point_validity(),
     })
 }

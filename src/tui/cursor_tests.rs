@@ -1035,7 +1035,6 @@ fn new_window_point_starts_on_the_title_row_so_the_cursor_shows_and_moves() {
 
 #[test]
 fn motion_reaches_every_letter_of_the_title_row() {
-    use super::cursor_dispatch::nearest_start;
     let text = "#+title: Two words\n\nIntro text.\n\n* H\nBody.\n";
     let mut nav = document(text, "cursor.org", 80);
     nav.app.set_point_row(0);
@@ -1060,16 +1059,6 @@ fn motion_reaches_every_letter_of_the_title_row() {
             .prepared_document()
             .body_byte(state.target.hit.byte),
         words + "words".len() - 1
-    );
-    // A point with source authority takes no nearest-cell start.
-    assert!(
-        nearest_start(
-            &nav.app,
-            &canvas.positions,
-            &witness,
-            CursorCommand::NextRow
-        )
-        .is_none()
     );
 }
 
@@ -2229,31 +2218,70 @@ fn a_ten_column_window_wraps_its_text_and_keeps_the_cursor_visible() {
     }
 }
 
-/// Row motions (`j`, `SPC`, paging) move by rows, so they can leave point
-/// on a decoration row that has no stop, such as a table border. The next
-/// character or row command then starts from the nearest proven cell rather
-/// than being refused.
+/// Row motions (`j`, `SPC`, paging) never leave point on a decoration row
+/// without stops, such as a table border: they skip to the next row that has
+/// a position (window plan `decision-row-motion-positions`).
 #[test]
-fn row_motion_onto_a_table_border_leaves_a_start_for_the_next_key() {
-    use super::cursor_dispatch::nearest_start;
+fn row_motion_onto_a_table_border_skips_to_the_next_row_with_a_position() {
+    use crate::tui::motion::{Move, PointMotion};
     let mut nav = document(
         "| a | b |\n|---+---|\n| 1 | 2 |\nAfter.\n",
         "border.org",
         80,
     );
-    crate::tui::motion::PointMotion::apply_move(&mut nav.app, crate::tui::motion::Move::Lines(1));
-    assert!(nav.app.view.plain_row(nav.app.cursor).contains('─'));
-    assert!(nav.app.source_point().is_none(), "a border row has no stop");
-    let (canvas, witness) = present(&mut nav, 80);
-    let start = nearest_start(
-        &nav.app,
-        &canvas.positions,
-        &witness,
-        CursorCommand::NextRow,
-    )
-    .expect("motion starts from the nearest cell");
-    assert_ne!(
-        start.target.row,
-        witness.body.y + nav.app.cursor - witness.top
+    let first = nav.app.cursor;
+    nav.app.apply_move(Move::Lines(1));
+    assert!(nav.app.cursor > first);
+    assert!(!nav.app.view.plain_row(nav.app.cursor).contains('─'));
+    assert!(nav.app.source_point().is_some(), "point is set");
+    nav.app.apply_move(Move::Lines(-1));
+    assert_eq!(nav.app.cursor, first);
+    assert!(nav.app.source_point().is_some());
+}
+
+/// More than a page of border rows: a page lands on the last real row before
+/// the run going down and the first real row after it going up, never inside.
+#[test]
+fn paging_across_a_long_border_run_stops_at_the_edge_of_the_run() {
+    use crate::tui::motion::{Move, PointMotion};
+    let mut text = String::from("| a | b |\n|---+---|\n| 1 | 2 |\n");
+    for _ in 0..40 {
+        text.push_str("|---+---|\n");
+    }
+    text.push_str("| 3 | 4 |\nAfter.\n");
+    let mut nav = document(&text, "run.org", 100);
+    let row_of = |nav: &Navigation, needle: &str| {
+        (0..nav.app.content_range().1)
+            .find(|&row| nav.app.view.plain_row(row).contains(needle))
+            .unwrap()
+    };
+    let first = row_of(&nav, "1");
+    let last = row_of(&nav, "3");
+    let above = row_of(&nav, "a");
+    // From above the run the first press lands before it, the second crosses.
+    nav.app.set_point_row(above);
+    nav.app.apply_move(Move::Page);
+    assert_eq!(nav.app.cursor, first, "last real row before the run");
+    assert!(nav.app.source_point().is_some());
+    nav.app.apply_move(Move::Page);
+    assert_eq!(nav.app.cursor, last, "second press crosses the run");
+    assert!(nav.app.source_point().is_some());
+    // Backward: the first press lands after the run, the second crosses.
+    nav.app.set_point_row(last + 1);
+    nav.app.apply_move(Move::HalfPages(-1));
+    assert_eq!(nav.app.cursor, last, "first real row after the run");
+    nav.app.apply_move(Move::HalfPages(-1));
+    assert_eq!(nav.app.cursor, first, "crosses the run going up");
+    assert!(nav.app.source_point().is_some());
+    // Point left inside the run (the wheel can do that) never moves against
+    // the direction of travel: a row motion crosses the run.
+    nav.app.set_point_row(first + 5);
+    nav.app.apply_move(Move::Lines(1));
+    assert_eq!(nav.app.cursor, last, "forward crosses from inside the run");
+    nav.app.set_point_row(last - 5);
+    nav.app.apply_move(Move::Lines(-1));
+    assert_eq!(
+        nav.app.cursor, first,
+        "backward crosses from inside the run"
     );
 }
