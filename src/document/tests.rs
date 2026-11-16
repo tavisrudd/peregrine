@@ -1350,7 +1350,7 @@ fn section_elements_share_prepared_fold_indices_for_org_and_projected_markdown()
         let (_, bytes) = crate::org_scan::tests::source_bytes_during(|| {
             assert_eq!(
                 elements.element_at(&section, item),
-                crate::mode::Element::Item
+                pere_core::mode::Element::Item
             );
             assert_eq!(elements.list_items(&section, item).len(), 2);
             assert!(elements.entry_shows_text(&section, heading, false));

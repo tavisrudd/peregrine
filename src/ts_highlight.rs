@@ -31,7 +31,7 @@ pub(crate) type Visit = for<'t> fn(&mut Walk<'t>, &mut Emit<'_, 't>);
 /// What a mode colours its text with through tree-sitter: the grammar and
 /// the matcher generated from its highlight query.
 pub(crate) struct TreeSitterColour {
-    pub(crate) grammar: &'static crate::mode::Grammar,
+    pub(crate) grammar: &'static pere_core::mode::Grammar,
     pub(crate) visit: Visit,
     /// Capture names by capture index, numbered as `Query` numbers them.
     pub(crate) capture_names: &'static [&'static str],

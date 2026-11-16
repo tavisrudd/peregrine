@@ -748,8 +748,14 @@ fn every_mode_is_registered_once_with_a_unique_name() {
 
 /// The package files: the mode packages (`src/mode/packages.rs`), the
 /// package type (`src/mode/package.rs`), and the catalog with its modes and
-/// detection (`src/mode.rs`, `src/mode/detection.rs`).
+/// detection (`src/mode.rs`, `src/mode/detection.rs`); and in `pere-core`,
+/// the mode interfaces (`mode.rs`, whose `Grammar` compares grammar names)
+/// and the rule patterns the loader matches paths with (`rules.rs`, which
+/// reads extensions), both held by `pere_core_names_no_mode_grammar_or_package`
+/// to naming no mode at all.
 const PACKAGE_AND_CATALOG_SOURCES: &[&str] = &[
+    "crates/pere-core/src/mode.rs",
+    "crates/pere-core/src/rules.rs",
     "src/mode.rs",
     "src/mode/detection.rs",
     "src/mode/package.rs",

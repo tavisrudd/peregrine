@@ -4,9 +4,9 @@ use crate::command_name::NameDisplay;
 use crate::document::OutlineDocument;
 use crate::file_link::normalize_path;
 use crate::folds::{CycleEntry, Fold, Folds, GlobalCycle};
+use crate::mode::MajorMode;
 #[cfg(test)]
 use crate::mode::mode_for;
-use crate::mode::{Element, MajorMode};
 use crate::navigation_target::{InitialTarget, JumpTarget, ResolvedSource};
 use crate::org_scan::list_item_indent;
 use crate::paths::display_home_path;
@@ -23,6 +23,7 @@ use chrono::{DateTime, Datelike, Local};
 use crossterm::event::{
     Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
+use pere_core::mode::Element;
 use regex::Regex;
 use std::{
     collections::{HashMap, VecDeque},

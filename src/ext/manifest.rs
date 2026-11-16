@@ -74,11 +74,11 @@ pub(crate) enum FileRule {
 }
 
 impl FileRule {
-    pub(crate) fn pattern(&self) -> crate::mode::Pattern<'_> {
+    pub(crate) fn pattern(&self) -> pere_core::rules::Pattern<'_> {
         match self {
-            Self::Extension(text) => crate::mode::Pattern::Extension(text),
-            Self::Name(text) => crate::mode::Pattern::Name(text),
-            Self::Path(text) => crate::mode::Pattern::Path(text),
+            Self::Extension(text) => pere_core::rules::Pattern::Extension(text),
+            Self::Name(text) => pere_core::rules::Pattern::Name(text),
+            Self::Path(text) => pere_core::rules::Pattern::Path(text),
         }
     }
 }

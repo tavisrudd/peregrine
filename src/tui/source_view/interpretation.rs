@@ -20,7 +20,7 @@ pub(in crate::tui) struct SourceInterpretation {
     /// The buffer's major mode. Set once and never reassigned, for the same
     /// reason as `resource`; readers outside `source_view` use [`Self::major_mode`].
     pub(super) major_mode: &'static MajorMode,
-    pub(super) comment_link_syntax: Option<&'static dyn crate::mode::CommentLinks>,
+    pub(super) comment_link_syntax: Option<&'static dyn pere_core::mode::CommentLinks>,
     pub(super) path: PathBuf,
     pub(super) path_label: String,
     pub(super) modified_label: Option<String>,

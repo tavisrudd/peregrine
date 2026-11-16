@@ -1907,7 +1907,9 @@ fn markdown_projection(
                                 commit_root
                                     .as_ref()
                                     .filter(|_| looks_like_commit(&label))
-                                    .map(|root| crate::mode::Pattern::commit_path(root, &label))
+                                    .map(|root| {
+                                        pere_core::rules::Pattern::commit_path(root, &label)
+                                    })
                             },
                         )
                     })

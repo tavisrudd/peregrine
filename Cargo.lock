@@ -1536,6 +1536,7 @@ name = "pere-core"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "tree-sitter",
 ]
 
 [[package]]

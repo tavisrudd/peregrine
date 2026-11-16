@@ -5,7 +5,7 @@
 
 use super::{LabelRole, LabelSpan, Symbol};
 use crate::{
-    mode::{Grammar, Symbols},
+    mode::Symbols,
     worker::WorkerPermit,
     xref::{
         SourceIndex,
@@ -13,6 +13,7 @@ use crate::{
         tags::{self, TagsGrammar},
     },
 };
+use pere_core::mode::Grammar;
 use std::ops::Range;
 
 /// A mode's tags query paired with its tree-sitter grammar.

@@ -598,7 +598,7 @@ impl CommentLinks {
         projector: &mut buffer::LiteralProjector,
         display: &str,
         raw: &str,
-        syntax: Option<&dyn crate::mode::CommentLinks>,
+        syntax: Option<&dyn pere_core::mode::CommentLinks>,
         check: impl FnMut() -> Result<(), String>,
     ) -> Result<(buffer::LiteralLine, Self), String> {
         let links = Self::parse_with_syntax(display, 0, syntax);
@@ -629,7 +629,7 @@ impl CommentLinks {
     fn parse_with_syntax(
         raw: &str,
         origin: usize,
-        syntax: Option<&dyn crate::mode::CommentLinks>,
+        syntax: Option<&dyn pere_core::mode::CommentLinks>,
     ) -> Self {
         Self::parse_with_work(raw, origin, syntax, |_, _| {})
     }
@@ -637,7 +637,7 @@ impl CommentLinks {
     fn parse_with_work(
         raw: &str,
         origin: usize,
-        syntax: Option<&dyn crate::mode::CommentLinks>,
+        syntax: Option<&dyn pere_core::mode::CommentLinks>,
         mut visited: impl FnMut(CommentSearch, usize),
     ) -> Self {
         let raw = raw.trim_end_matches(['\r', '\n']);

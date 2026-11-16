@@ -1685,7 +1685,7 @@ fn a_shared_outline_failure_is_propagated_without_empty_publication() {
             // Falling back after a shared-parse failure would hide it.
             Ok(Vec::new())
         }
-        fn tree_grammar(&self) -> Option<&'static crate::mode::Grammar> {
+        fn tree_grammar(&self) -> Option<&'static pere_core::mode::Grammar> {
             crate::mode::RUST_MODE.grammar()
         }
         fn tree_symbols(

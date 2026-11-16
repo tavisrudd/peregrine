@@ -318,7 +318,14 @@ window owners.
 - =crates/pere-core=: the interfaces mode packages fill, the lowest crate
   above the leaves. It names no mode, grammar or package; the
   =pere_core_names_no_mode_grammar_or_package= test in
-  =src/mode/tests/core_guard.rs= scans its sources and manifest.
+  =src/mode/tests/core_guard.rs= scans its sources and manifest. Its =mode=
+  module holds =Element=, the =Grammar= descriptor and the capability traits
+  whose answers are plain values (=OutlinePresentation=, =CommentLinks=,
+  =RowProjection=); its =rules= module holds what a file type rule matches
+  (=Pattern=), the glob matcher, the backup-suffix retry and the commit
+  buffer's virtual path, which packages' rules and the loader share. The
+  =import_guard::layers= test keeps every workspace crate above the crates
+  it depends on.
 - =crates/pere-core/src/command_name.rs=: immutable namespace and qualified name
   values, and =CommandRef= and =KeyBinding=, the command references mode keys
   bind; with the explicit qualified or leading-core-dropping display policy.

@@ -9,6 +9,8 @@ description = "Peregrine's object-model interfaces that mode packages fill; name
 [dependencies]
 # Command requirements and interactive specs read from extension manifests.
 serde = { version = "1", features = ["derive"] }
+# The runtime only (`Grammar`); never a grammar crate.
+tree-sitter = "0.26.3"
 
 [lints.rust]
 raw_borrows_via_references = "warn"

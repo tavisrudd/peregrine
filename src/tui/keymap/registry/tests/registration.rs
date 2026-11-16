@@ -55,7 +55,7 @@ pub(in crate::tui) fn prepare(source: RegistrationSource) -> Registration {
     let mut mode = mode_spec(
         "org-mode",
         &ORG_MODE,
-        &[crate::mode::Pattern::Extension("derived")],
+        &[pere_core::rules::Pattern::Extension("derived")],
     );
     mode.namespace = &["ext"];
     source

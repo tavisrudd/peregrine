@@ -1029,7 +1029,7 @@ impl ListItem {
 /// first line), and a heading or two blank lines in a row end the list.
 #[cfg(test)]
 pub(crate) fn list_items(text: &str, line: usize) -> Vec<ListItem> {
-    if element_at(text, line) != crate::mode::Element::Item {
+    if element_at(text, line) != pere_core::mode::Element::Item {
         return Vec::new();
     }
     let mut arena = ListItemArena::default();
@@ -1076,7 +1076,8 @@ impl ListItemArena {
             scanned.offset += line;
             scanned.end += line;
             if self.items.is_empty()
-                && (scanned.offset != line || line_element(scanned) != crate::mode::Element::Item)
+                && (scanned.offset != line
+                    || line_element(scanned) != pere_core::mode::Element::Item)
             {
                 break;
             }
@@ -1170,7 +1171,7 @@ impl ListItemArena {
 /// Immutable scanner fold indices retained by the canonical SourceFacts owner.
 #[derive(Default)]
 pub(crate) struct FoldFacts {
-    lines: Vec<(usize, crate::mode::Element)>,
+    lines: Vec<(usize, pere_core::mode::Element)>,
     bodies: Vec<(usize, [bool; 2])>,
     items: ListItemArena,
     drawers: Vec<std::ops::Range<usize>>,
@@ -1190,7 +1191,7 @@ impl FoldFacts {
     ) -> Result<(), String> {
         check()?;
         let element = line_element(line);
-        if element != crate::mode::Element::Text {
+        if element != pere_core::mode::Element::Text {
             self.lines.push((line.offset, element));
         }
         match line.kind {
@@ -1257,11 +1258,11 @@ impl FoldFacts {
         Ok(())
     }
 
-    pub(crate) fn element(&self, line: usize) -> crate::mode::Element {
+    pub(crate) fn element(&self, line: usize) -> pere_core::mode::Element {
         self.lines
             .binary_search_by_key(&line, |(offset, _)| *offset)
             .ok()
-            .map_or(crate::mode::Element::Text, |index| self.lines[index].1)
+            .map_or(pere_core::mode::Element::Text, |index| self.lines[index].1)
     }
 
     pub(crate) fn body(&self, heading: usize, show_drawers: bool) -> bool {
@@ -1522,8 +1523,8 @@ fn line_shows_text(line: OrgLine<'_>, show_drawers: bool) -> bool {
     }
 }
 
-fn line_element(line: OrgLine<'_>) -> crate::mode::Element {
-    use crate::mode::Element;
+fn line_element(line: OrgLine<'_>) -> pere_core::mode::Element {
+    use pere_core::mode::Element;
     match line.kind {
         LineKind::Heading(_) => Element::Heading,
         LineKind::BlockBegin { .. } => Element::Block,
@@ -1539,11 +1540,11 @@ fn line_element(line: OrgLine<'_>) -> crate::mode::Element {
 /// line, a drawer's opening line, a plain list item's first line, or text.
 /// See [`crate::mode::Elements`].
 #[cfg(test)]
-pub(crate) fn element_at(section: &str, line: usize) -> crate::mode::Element {
+pub(crate) fn element_at(section: &str, line: usize) -> pere_core::mode::Element {
     structure(section)
         .find(|scanned| scanned.offset >= line)
         .filter(|found| found.offset == line)
-        .map_or(crate::mode::Element::Text, line_element)
+        .map_or(pere_core::mode::Element::Text, line_element)
 }
 
 /// What `fold` hides on the element whose first line starts at byte `line`

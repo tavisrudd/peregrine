@@ -458,7 +458,7 @@ fn canonical_fold_queries_are_prepared_once_and_allocate_nothing() {
     let item = source.find("- item").unwrap();
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..100 {
-            assert_eq!(facts.folds.element(item), crate::mode::Element::Item);
+            assert_eq!(facts.folds.element(item), pere_core::mode::Element::Item);
             assert_eq!(facts.folds.items(item).len(), 2);
             assert!(facts.folds.body(0, false));
             assert!(!facts.folds.body(source.find("** Empty").unwrap(), false));

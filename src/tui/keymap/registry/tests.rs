@@ -532,7 +532,7 @@ fn interactive_specs_evaluate_existing_capability_facts() {
 fn mode_spec<'a>(
     local: &'a str,
     parent: &'static MajorMode,
-    rules: &'a [crate::mode::Pattern<'a>],
+    rules: &'a [pere_core::rules::Pattern<'a>],
 ) -> ModeSpec<'a> {
     ModeSpec {
         namespace: &["derived"],
@@ -560,7 +560,7 @@ pub(in crate::tui) fn registered_mode_keymap_for(
 #[derive(Clone, Copy)]
 pub(crate) struct DerivedMode {
     pub parent: &'static MajorMode,
-    pub rules: &'static [crate::mode::Pattern<'static>],
+    pub rules: &'static [pere_core::rules::Pattern<'static>],
     pub adjust: fn(&mut MajorMode),
 }
 
@@ -570,7 +570,7 @@ impl DerivedMode {
         fn unchanged(_: &mut MajorMode) {}
         Self {
             parent,
-            rules: &[crate::mode::Pattern::Extension("derived")],
+            rules: &[pere_core::rules::Pattern::Extension("derived")],
             adjust: unchanged,
         }
     }
@@ -696,7 +696,7 @@ fn registered_modes_use_the_real_loader_and_inherit_capabilities() {
 #[test]
 fn mode_registration_validates_before_publishing_and_replaces_ordinary_rules() {
     struct Preamble;
-    impl crate::mode::OutlinePresentation for Preamble {
+    impl pere_core::mode::OutlinePresentation for Preamble {
         fn front_matter_label(&self) -> &'static str {
             "Introduction"
         }
@@ -726,7 +726,7 @@ fn mode_registration_validates_before_publishing_and_replaces_ordinary_rules() {
     let mut derived = mode_spec(
         "custom-mode",
         base,
-        &[crate::mode::Pattern::Extension("org")],
+        &[pere_core::rules::Pattern::Extension("org")],
     );
     derived.descriptor.outline_presentation = Some(&PREAMBLE);
     let derived = keymap.register_mode(&owner, derived).unwrap();

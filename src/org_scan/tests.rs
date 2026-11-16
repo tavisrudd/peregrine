@@ -14,7 +14,7 @@ use super::{
     id_source_section, is_comment_title, lines, list_items, startup_visibility,
 };
 use crate::folds::Fold;
-use crate::mode::Element;
+use pere_core::mode::Element;
 
 fn kinds(source: &str) -> Vec<LineKind<'_>> {
     lines(source).map(|line| line.kind).collect()

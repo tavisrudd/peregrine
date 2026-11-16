@@ -50,7 +50,7 @@ fn tabs_match_org_code_block_with_wide_characters() {
 #[test]
 fn linked_line_projection_matches_drawing_links_then_projecting() {
     // Whole-file projection and both search paths share this one step.
-    let syntax: &dyn crate::mode::CommentLinks = &crate::mode::CommonCommentLinks;
+    let syntax: &dyn pere_core::mode::CommentLinks = &crate::mode::CommonCommentLinks;
     let options = crate::tui::line_layout::WrapOptions::default();
     for display in [
         "let x = 1; // see [[https://a.org/x][docs]] and https://b.org/y",

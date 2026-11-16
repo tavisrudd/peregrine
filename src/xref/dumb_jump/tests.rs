@@ -791,7 +791,7 @@ fn candidates_and_hits_take_their_mode_from_the_session_catalog() {
         ("found", vec![("other.rs".to_owned(), 1)])
     );
     let (replaced, _) = registered_catalog(DerivedMode {
-        rules: &[crate::mode::Pattern::Extension("rs")],
+        rules: &[pere_core::rules::Pattern::Extension("rs")],
         ..DerivedMode::of(&crate::mode::PYTHON_MODE)
     });
     query.catalog = replaced;
@@ -804,9 +804,9 @@ fn registered_file_names_are_discovered_literally() {
     if !rg_available() {
         return;
     }
-    static RULES: [crate::mode::Pattern<'static>; 2] = [
-        crate::mode::Pattern::Name("lib[1]"),
-        crate::mode::Pattern::Name("!defs"),
+    static RULES: [pere_core::rules::Pattern<'static>; 2] = [
+        pere_core::rules::Pattern::Name("lib[1]"),
+        pere_core::rules::Pattern::Name("!defs"),
     ];
     fn rust_family(mode: &mut MajorMode) {
         mode.xref_family = Some(&RUST_MODE);

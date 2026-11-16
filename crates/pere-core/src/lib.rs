@@ -9,5 +9,11 @@
 //!
 //! - [`command_name`]: qualified name values, their display policy, and
 //!   the command references mode keys bind.
+//! - [`mode`]: the element kinds, the grammar descriptor and the capability
+//!   traits whose answers are plain values.
+//! - [`rules`]: file type rule patterns, the vocabulary of packages' rules
+//!   and the loader.
 
 pub mod command_name;
+pub mod mode;
+pub mod rules;

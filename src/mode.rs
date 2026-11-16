@@ -42,6 +42,10 @@ use crate::xref::{
     lsp::{LanguageServer, Lsp, RaMultiplex},
     tags::TagsGrammar,
 };
+use pere_core::mode::{CommentLinks, Element, Grammar, OutlinePresentation, RowProjection};
+use pere_core::rules::{
+    PathMatch, Pattern, git_show_location, glob_literal, without_version_suffix,
+};
 use std::{
     borrow::Cow,
     fmt, io,
@@ -662,25 +666,6 @@ const ORG_KEYS: [KeyBinding; OUTLINE_KEYS.len() + 2] = {
 /// `*log*` and `*help*` close like a menu, besides `q`.
 static CLOSE_KEYS: &[KeyBinding] = &[("ESC", core("kill-buffer")), ("C-g", core("kill-buffer"))];
 
-/// The kind of element at a line of a document, as far as `org-cycle`
-/// (`TAB`) asks Emacs's `org-element-at-point`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Element {
-    /// A heading line.
-    Heading,
-    /// The first line of a plain list item.
-    Item,
-    /// The `#+begin_` line of a closed block (`#+begin_src` to
-    /// `#+end_src`); its other lines are text, as `org-cycle` folds a
-    /// block only from its first line.
-    Block,
-    /// The opening line of a drawer (`:PROPERTIES:`, `:LOGBOOK:`).
-    Drawer,
-    /// Anything else: paragraphs, tables, keywords, the rest of an item
-    /// or a drawer.
-    Text,
-}
-
 /// A mode whose documents say what element a line belongs to, for commands
 /// that act on the element at point, as Org's `org-cycle` does.
 pub(crate) trait Elements: Sync {
@@ -740,45 +725,8 @@ impl Survey for OrgSurvey {
     }
 }
 
-/// Presentation questions for a mode's outline entries.
-pub(crate) trait OutlinePresentation: Sync {
-    fn front_matter_label(&self) -> &'static str {
-        "Front Matter"
-    }
-}
 struct DefaultOutlinePresentation;
 impl OutlinePresentation for DefaultOutlinePresentation {}
-
-/// A tree-sitter grammar the host bundles, as a mode capability apart from
-/// the mode's outline. Its name is its stable identity: an extension mode
-/// names a bundled grammar by it, and two grammars with one name are the
-/// same grammar. The `Language` answers the grammar's own questions: node
-/// kind and field names by id and back (`node_kind_for_id`,
-/// `node_kind_is_named`, `field_id_for_name`), and the grammar's version
-/// (`metadata`) when its generated parser records one.
-pub(crate) struct Grammar {
-    /// The grammar's name, as its generated parser records it when it does.
-    pub(crate) name: &'static str,
-    language: fn() -> tree_sitter::Language,
-}
-
-impl Grammar {
-    pub(crate) const fn new(name: &'static str, language: fn() -> tree_sitter::Language) -> Self {
-        Self { name, language }
-    }
-
-    pub(crate) fn language(&self) -> tree_sitter::Language {
-        (self.language)()
-    }
-}
-
-impl PartialEq for Grammar {
-    fn eq(&self, other: &Self) -> bool {
-        self.name == other.name
-    }
-}
-
-impl Eq for Grammar {}
 
 /// A mode whose text has a symbol outline, as imenu's index.
 pub(crate) trait Symbols: Sync {
@@ -831,14 +779,6 @@ pub(crate) trait Symbols: Sync {
     }
 }
 
-/// The text boundary after which source links may be interpreted. Absence of
-/// this capability preserves literal text and supplies no source-link targets.
-pub(crate) trait CommentLinks: Sync {
-    fn comment_start(&self, _text: &str) -> Option<usize> {
-        None
-    }
-}
-
 pub(crate) struct CommonCommentLinks;
 impl CommentLinks for CommonCommentLinks {
     fn comment_start(&self, text: &str) -> Option<usize> {
@@ -856,15 +796,6 @@ impl CommentLinks for CommonCommentLinks {
             from = start + 2;
         }
         None
-    }
-}
-
-/// A mode's literal-line layout; movement operates on the resulting rows.
-pub(crate) trait RowProjection: Sync {
-    /// Whether ordinary buffers may override the session's wrapping default.
-    /// Fixed generated layouts keep their own projection policy.
-    fn configurable_wrap(&self) -> bool {
-        false
     }
 }
 
@@ -2453,180 +2384,6 @@ pub(crate) const INTERACTION_STATS_PATH: &str = "*interaction-stats*.org";
 /// The file name of the directory launcher's buffer, in the directory it
 /// lists.
 pub(crate) const LAUNCHER_NAME: &str = "*files*.org";
-
-/// What a file type rule matches.
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum Pattern<'a> {
-    /// The whole path, for a virtual buffer.
-    Path(&'a str),
-    /// The file name.
-    Name(&'a str),
-    /// The extension, ignoring case.
-    Extension(&'a str),
-    /// A commit's virtual path (see [`git_show_location`]).
-    Commit,
-    /// The file name against a glob whose `*` matches any run of
-    /// characters, like an Emacs `auto-mode-alist` regexp on the name.
-    NameGlob(&'a str),
-    /// The whole path against a glob whose `*` matches any run within one
-    /// path component, for system files such as `/etc/fstab`.
-    PathGlob(&'a str),
-}
-
-/// Borrowed path decomposition shared by every ordered file-type rule.
-struct PathMatch<'a> {
-    path: &'a Path,
-    name: Option<&'a std::ffi::OsStr>,
-    extension: Option<&'a str>,
-}
-
-impl<'a> PathMatch<'a> {
-    fn new(path: &'a Path) -> Self {
-        let name = path.file_name();
-        Self {
-            path,
-            name,
-            extension: name
-                .and_then(|name| Path::new(name).extension())
-                .and_then(|extension| extension.to_str()),
-        }
-    }
-}
-
-impl Pattern<'_> {
-    fn matches(&self, facts: &PathMatch<'_>) -> bool {
-        match self {
-            Self::Path(virtual_path) => facts.path == Path::new(virtual_path),
-            Self::Name(name) => facts.name.is_some_and(|file| file == *name),
-            Self::Extension(extension) => facts
-                .extension
-                .is_some_and(|found| found.eq_ignore_ascii_case(extension)),
-            Self::Commit => facts
-                .name
-                .and_then(|name| git_show_location_with_name(facts.path, name))
-                .is_some(),
-            Self::NameGlob(glob) => facts
-                .name
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| glob_matches(glob.as_bytes(), name.as_bytes(), None)),
-            Self::PathGlob(glob) => facts
-                .path
-                .to_str()
-                .is_some_and(|path| glob_matches(glob.as_bytes(), path.as_bytes(), Some(b'/'))),
-        }
-    }
-}
-
-/// Whether `text` matches `glob`, whose only wildcard `*` matches any run of
-/// bytes other than `stop`. Allocation-free backtracking over the last `*`.
-fn glob_matches(glob: &[u8], text: &[u8], stop: Option<u8>) -> bool {
-    let (mut g, mut t) = (0, 0);
-    let mut star: Option<(usize, usize)> = None;
-    while t < text.len() {
-        if glob.get(g) == Some(&b'*') {
-            star = Some((g, t));
-            g += 1;
-        } else if glob.get(g) == Some(&text[t]) {
-            g += 1;
-            t += 1;
-        } else if let Some((star_glob, star_text)) = star
-            && Some(text[star_text]) != stop
-        {
-            g = star_glob + 1;
-            t = star_text + 1;
-            star = Some((star_glob, t));
-        } else {
-            return false;
-        }
-    }
-    glob[g..].iter().all(|&byte| byte == b'*')
-}
-
-/// `name` without one backup or version suffix, which Emacs strips before
-/// retrying its file type rules: a trailing `~` or `.~TAG~`, `.orig`, `.in`,
-/// `.bak` in any case, or a numeric version such as `.1.2`.
-fn without_version_suffix(name: &str) -> Option<&str> {
-    if let Some(body) = name.strip_suffix('~') {
-        if let Some(dot) = body.rfind(".~")
-            && dot > 0
-        {
-            return Some(&name[..dot]);
-        }
-        return (!body.is_empty()).then_some(body);
-    }
-    for suffix in [".orig", ".in"] {
-        if let Some(body) = name.strip_suffix(suffix)
-            && !body.is_empty()
-        {
-            return Some(body);
-        }
-    }
-    let cut = name.len().saturating_sub(4);
-    if cut > 0 && name.is_char_boundary(cut) && name[cut..].eq_ignore_ascii_case(".bak") {
-        return Some(&name[..cut]);
-    }
-    // Emacs's `\.~?[0-9]+\.[0-9][-.0-9]*~?\'`, leftmost match; the `~`
-    // forms were handled above.
-    let bytes = name.as_bytes();
-    let tail = bytes
-        .iter()
-        .rposition(|byte| !(byte.is_ascii_digit() || matches!(byte, b'.' | b'-')))
-        .map_or_default(|last| last + 1);
-    (tail.max(1)..bytes.len())
-        .filter(|&dot| bytes[dot] == b'.')
-        .find(|&dot| {
-            let digits = bytes[dot + 1..]
-                .iter()
-                .take_while(|byte| byte.is_ascii_digit())
-                .count();
-            digits > 0
-                && bytes.get(dot + 1 + digits) == Some(&b'.')
-                && bytes.get(dot + 2 + digits).is_some_and(u8::is_ascii_digit)
-        })
-        .map(|dot| &name[..dot])
-}
-
-impl Pattern<'_> {
-    /// The virtual path [`Pattern::Commit`] matches for commit `sha` in the
-    /// repository at `root`: the buffer of whichever mode a package claims
-    /// commits for.
-    pub(crate) fn commit_path(root: &Path, sha: &str) -> PathBuf {
-        root.join(".git").join("peregrine-commit").join(sha)
-    }
-}
-
-/// The repository and commit a commit buffer's virtual path names.
-pub(crate) fn git_show_location(path: &Path) -> Option<(&Path, &str)> {
-    git_show_location_with_name(path, path.file_name()?)
-}
-
-fn git_show_location_with_name<'a>(
-    path: &'a Path,
-    name: &'a std::ffi::OsStr,
-) -> Option<(&'a Path, &'a str)> {
-    let sha = name.to_str()?;
-    if !(7..=40).contains(&sha.len())
-        || !sha.bytes().all(|byte| byte.is_ascii_hexdigit())
-        || path.parent()?.file_name()? != "peregrine-commit"
-        || path.parent()?.parent()?.file_name()? != ".git"
-    {
-        return None;
-    }
-    Some((path.parent()?.parent()?.parent()?, sha))
-}
-
-/// `text` as a ripgrep glob that matches it literally: each glob
-/// metacharacter, and a leading `!` that would negate the glob, is escaped.
-fn glob_literal(text: &str) -> String {
-    let mut glob = String::with_capacity(text.len());
-    for character in text.chars() {
-        if matches!(character, '*' | '?' | '[' | ']' | '{' | '}' | '\\' | '!') {
-            glob.push('\\');
-        }
-        glob.push(character);
-    }
-    glob
-}
 
 /// [`Catalog::file_globs`] over the test fixture catalog.
 #[cfg(test)]

@@ -122,7 +122,7 @@ standalone-pick=false
     assert_eq!(manifest.modes()[0].rules.len(), 3);
     std::assert_matches!(
         manifest.modes()[0].rules[1].pattern(),
-        crate::mode::Pattern::Name("note[1]")
+        pere_core::rules::Pattern::Name("note[1]")
     );
     let Capability::Command {
         interactive,

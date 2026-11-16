@@ -394,7 +394,7 @@ fn commit_target_renders_git_show_and_draws_current_line() {
     );
     let output = git(&["rev-parse", "--short", "HEAD"]).output().unwrap();
     let sha = String::from_utf8(output.stdout).unwrap().trim().to_owned();
-    let path = crate::mode::Pattern::commit_path(&root, &sha);
+    let path = pere_core::rules::Pattern::commit_path(&root, &sha);
     let load_path = path.clone();
     let loaded = crate::worker::WorkerJob::spawn("Commit fixture", move |_| {
         Ok(crate::mode::GIT_SHOW_MODE

@@ -561,9 +561,9 @@ fn absolute_path_matches_the_standard_library_for_absolute_inputs() {
 
 #[test]
 fn org_ids_count_only_where_the_session_catalog_selects_org_source() {
-    use crate::mode::Pattern;
     use crate::navigation_target::{InitialTarget, JumpTarget};
     use crate::tui::keymap::registry::{DerivedMode, registered_catalog};
+    use pere_core::rules::Pattern;
     let fixture = crate::test_fixtures::FixtureDir::new(&[
         (
             "note.derived",
@@ -603,9 +603,9 @@ fn org_ids_count_only_where_the_session_catalog_selects_org_source() {
 
 #[test]
 fn org_id_discovery_matches_registered_file_names_literally() {
-    use crate::mode::Pattern;
     use crate::navigation_target::{InitialTarget, JumpTarget};
     use crate::tui::keymap::registry::{DerivedMode, registered_catalog};
+    use pere_core::rules::Pattern;
     // Rule text is literal; each of these names is also glob syntax.
     const NAMES: [&str; 8] = [
         "note[1]",

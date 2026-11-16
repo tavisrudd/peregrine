@@ -34,7 +34,7 @@ impl RetainedCache<Key, LiteralProjection> {
         source: &crate::resource::ResourceBytes,
         raw: &crate::resource::ResourceBytes,
         key: Key,
-        syntax: Option<&'static dyn crate::mode::CommentLinks>,
+        syntax: Option<&'static dyn pere_core::mode::CommentLinks>,
         permit: &WorkerPermit,
     ) -> Result<Arc<LiteralProjection>, String> {
         self.prepare(key, permit, || {
@@ -266,7 +266,7 @@ impl LiteralProjection {
         width: usize,
         wrapped: bool,
         options: crate::tui::line_layout::WrapOptions,
-        syntax: Option<&'static dyn crate::mode::CommentLinks>,
+        syntax: Option<&'static dyn pere_core::mode::CommentLinks>,
         permit: Option<&WorkerPermit>,
     ) -> Result<Self, String> {
         Self::prepare_lines(
@@ -294,7 +294,7 @@ impl LiteralProjection {
         width: usize,
         wrapped: bool,
         options: crate::tui::line_layout::WrapOptions,
-        syntax: Option<&'static dyn crate::mode::CommentLinks>,
+        syntax: Option<&'static dyn pere_core::mode::CommentLinks>,
         starts: &[usize],
         lines: std::ops::Range<usize>,
         opening: Option<usize>,
@@ -321,7 +321,7 @@ impl LiteralProjection {
         width: usize,
         wrapped: bool,
         options: crate::tui::line_layout::WrapOptions,
-        syntax: Option<&'static dyn crate::mode::CommentLinks>,
+        syntax: Option<&'static dyn pere_core::mode::CommentLinks>,
         permit: Option<&WorkerPermit>,
         window: Option<(std::ops::Range<usize>, &[usize])>,
         opening: Option<usize>,

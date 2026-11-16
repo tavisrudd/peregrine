@@ -230,7 +230,7 @@ document facade. Resize continues to retain source caches and native owners.
   =src/source_outline/tags.rs= builds generic symbol hierarchy from the shared
   declarations produced by =src/xref/tags.rs=. C, Bash, SQL, Haskell, Lean,
   Nushell and LaTeX supply static grammar/query data through =TagsOutline=.
-  The tree-sitter grammar is its own mode capability (=mode::Grammar=, the
+  The tree-sitter grammar is its own mode capability (=pere_core::mode::Grammar=, the
   =grammar= slot, with a stable name an extension mode can name), apart from
   the outline: the tags and locals definition lookups take their grammar
   from it and =xref-ctags= applies only without it, so the way a mode's

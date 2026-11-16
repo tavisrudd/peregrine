@@ -2504,8 +2504,8 @@ fn listing_icons_and_excerpt_syntax_select_through_the_session_catalog() {
     }
     let (registered, _) = registered_catalog(DerivedMode {
         rules: Box::leak(Box::new([
-            crate::mode::Pattern::Extension("derived"),
-            crate::mode::Pattern::Path(named),
+            pere_core::rules::Pattern::Extension("derived"),
+            pere_core::rules::Pattern::Path(named),
         ])),
         adjust: marked,
         ..DerivedMode::of(&crate::mode::RUST_MODE)

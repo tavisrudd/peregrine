@@ -200,7 +200,7 @@ pub(in crate::tui) struct ModeSpec<'a> {
     pub descriptor: MajorMode,
     pub label: &'a str,
     pub doc: Option<&'a str>,
-    pub rules: &'a [crate::mode::Pattern<'a>],
+    pub rules: &'a [pere_core::rules::Pattern<'a>],
 }
 
 /// A registered mode and its keys, parsed and resolved.
