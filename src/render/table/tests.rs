@@ -678,10 +678,60 @@ fn key_column_attribute_is_read_as_an_attribute_list() {
     assert!(!marked("#+attr_pere: :key-column :foo bar\n"));
     assert!(!marked("#+attr_pere: :key-column\n"));
     assert!(!marked("#+attr_html: :key-column t\n"));
-    // The line nearest the table wins.
-    assert!(!marked(
-        "#+attr_pere: :key-column t\n#+attr_pere: :key-column nil\n"
-    ));
     // A blank line ends the affiliated keywords.
     assert!(!marked("#+attr_pere: :key-column t\n\n"));
+}
+
+#[test]
+fn key_column_first_attribute_occurrence_wins() {
+    let source = "#+attr_pere: :key-column t\n#+attr_pere: :key-column nil\n| a | b |\n";
+    assert!(table_has_key_column(source, source.find("| a").unwrap()));
+    let source = "#+attr_pere: :key-column nil :key-column t\n| a | b |\n";
+    assert!(!table_has_key_column(source, source.find("| a").unwrap()));
+}
+
+#[test]
+fn key_column_property_and_nil_are_case_sensitive() {
+    for (attribute, expected) in [(":KEY-COLUMN t", false), (":key-column NIL", true)] {
+        let source = format!("#+attr_pere: {attribute}\n| a | b |\n");
+        assert_eq!(
+            table_has_key_column(&source, source.find("| a").unwrap()),
+            expected
+        );
+    }
+}
+
+#[test]
+fn key_column_scan_stops_at_non_affiliated_lines() {
+    for boundary in ["#+end_src", "#+title: Title"] {
+        let source =
+            format!("#+begin_src org\n#+attr_pere: :key-column t\n{boundary}\n| a | b |\n");
+        assert!(!table_has_key_column(&source, source.find("| a").unwrap()));
+    }
+}
+
+#[test]
+fn key_column_scan_crosses_org_affiliated_keywords() {
+    for keyword in [
+        "CAPTION[short]",
+        "DATA",
+        "HEADER",
+        "HEADERS",
+        "LABEL",
+        "NAME",
+        "PLOT",
+        "RESNAME",
+        "RESULT",
+        "RESULTS",
+        "SOURCE",
+        "SRCNAME",
+        "TBLNAME",
+        "ATTR_HTML",
+    ] {
+        let source = format!("#+attr_pere: :key-column t\n#+{keyword}: value\n| a | b |\n");
+        assert!(
+            table_has_key_column(&source, source.find("| a").unwrap()),
+            "{keyword}"
+        );
+    }
 }

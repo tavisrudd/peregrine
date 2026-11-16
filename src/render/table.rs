@@ -135,18 +135,44 @@ pub(super) fn table_needs_clipping(columns: usize, available: usize) -> bool {
 /// above a table may carry the property ([`table_has_key_column`]).
 pub(crate) const KEY_COLUMN_ATTRIBUTE: &str = "#+attr_pere: :key-column t";
 
-/// Whether the affiliated `#+attr_pere:` keywords right above the table
-/// that starts at `table_start` set `:key-column` to a value other than
-/// `nil`. Each line's value is an Org attribute list; when several lines
-/// set the property, the one nearest the table wins.
+/// Whether an Org keyword can be affiliated with the following element.
+/// The names follow Org's `org-element-affiliated-keywords`, plus ATTR_ backends.
+fn affiliated_keyword(line: &str) -> bool {
+    let Some(rest) = line.trim_start().strip_prefix("#+") else {
+        return false;
+    };
+    let Some((key, _)) = rest.split_once(':') else {
+        return false;
+    };
+    let key = if let Some((key, optional)) = key.split_once('[') {
+        if !optional.ends_with(']') {
+            return false;
+        }
+        key
+    } else {
+        key
+    };
+    key.get(..5)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("ATTR_"))
+        || [
+            "CAPTION", "DATA", "HEADER", "HEADERS", "LABEL", "NAME", "PLOT", "RESNAME", "RESULT",
+            "RESULTS", "SOURCE", "SRCNAME", "TBLNAME",
+        ]
+        .iter()
+        .any(|name| key.eq_ignore_ascii_case(name))
+}
+
+/// Whether affiliated `#+attr_pere:` keywords set `:key-column` to a
+/// value other than `nil`. The first property occurrence in source order wins.
 pub(super) fn table_has_key_column(source: &str, table_start: usize) -> bool {
     const KEYWORD: &str = "#+attr_pere:";
+    let mut setting = None;
     for line in source
         .get(..table_start)
         .unwrap_or_default()
         .lines()
         .rev()
-        .take_while(|line| line.trim_start().starts_with("#+"))
+        .take_while(|line| affiliated_keyword(line))
     {
         let line = line.trim_start();
         let Some(keyword) = line.get(..KEYWORD.len()) else {
@@ -156,20 +182,16 @@ pub(super) fn table_has_key_column(source: &str, table_start: usize) -> bool {
             continue;
         }
         let mut words = line[KEYWORD.len()..].split_whitespace();
-        let mut setting = None;
         while let Some(word) = words.next() {
-            if word.eq_ignore_ascii_case(":key-column") {
+            if word == ":key-column" {
                 let value = words.next();
-                setting = Some(value.is_some_and(|value| {
-                    !value.starts_with(':') && !value.eq_ignore_ascii_case("nil")
-                }));
+                setting =
+                    Some(value.is_some_and(|value| !value.starts_with(':') && value != "nil"));
+                break;
             }
         }
-        if let Some(on) = setting {
-            return on;
-        }
     }
-    false
+    setting.unwrap_or(false)
 }
 
 /// Narrow a fitted key column so the last column (the text the keys

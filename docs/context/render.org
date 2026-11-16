@@ -628,8 +628,9 @@ inputs count toward the query byte budget.
   neutral =src/key_column.rs=, which the import guard keeps out of the TUI), so the last column keeps a readable width on narrow frames while long
   keys wrap (28 description cells, a 16-cell key minimum); on wide frames the
   fit is unchanged. Both emitters read the keyword
-  through =table_has_key_column=. Its shared
-  =table_cells= iterator treats pipes inside projected literal spans as cell text
+  through =table_has_key_column=. The scan stops at non-affiliated lines;
+  property names and =nil= are case-sensitive, and the first occurrence wins.
+  Its shared =table_cells= iterator treats pipes inside projected literal spans as cell text
   in both width measurement and row painting; it allocates nothing and searches
   only the current row's markup. It also skips =LiteralKind::Protected= spans (kind
   =LITERAL_PROTECTED=): the projection marks each =|= of a Markdown link destination in
