@@ -30,6 +30,11 @@ pub(in crate::tui) struct ViewportPreview {
     pub(in crate::tui) meta_points: Vec<crate::document::PreparedPosition>,
     pub(in crate::tui) top: isize,
     pub(in crate::tui) wheel_scrolled: bool,
+    /// The metadata toggle put point's row first in a window that started at
+    /// the beginning ([`App::drawer_toggle_top`]): the landing keeps that
+    /// row as the logical top, under the header that names it, rather than
+    /// drawing it below an empty header.
+    pub(in crate::tui) point_first: bool,
     /// The row just past the opening rows of the first heading the landed
     /// window will show ([`super::chrome::opening_rows_end`]), when that
     /// heading is in the preview's rows or below them; `None` when it is

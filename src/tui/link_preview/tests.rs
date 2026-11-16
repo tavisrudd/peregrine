@@ -1097,6 +1097,7 @@ fn provisional_viewport_preserves_selection_and_cover_suspends_it() {
         cursor: 0,
         top: 0,
         wheel_scrolled: false,
+        point_first: false,
         header_end: None,
         meta_points: Vec::new(),
         projection: Default::default(),

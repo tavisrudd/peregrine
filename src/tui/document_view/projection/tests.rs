@@ -1257,3 +1257,73 @@ fn staged_drawer_toggle_keeps_wrapped_continuation_point() {
         );
     }
 }
+
+/// A card as in `notes/C1010`: a title, a groups row and `* Context` as the
+/// third rendered row, preceded in the file by a metadata drawer of
+/// `drawer_lines` lines.
+fn card_source(drawer_lines: usize, body_lines: usize) -> String {
+    let mut text = String::from(
+        "* COMMENT meta\n:PROPERTIES:\n:CARD_ID:  C9002\n:GROUPS: C1009\n:END:\n:LOGBOOK:\n",
+    );
+    for line in 0..drawer_lines {
+        text.push_str(&format!(
+            "- Clock-in [2026-10-31 Sat 17:{:02}]\n",
+            line % 60
+        ));
+    }
+    text.push_str(":END:\n#+title: Fixture title\n#+date: 2026-10-31\n\n* Context\n");
+    text.push_str(&"Body line.\n\n".repeat(body_lines));
+    text
+}
+
+/// `d` as the event loop runs it, with point first moved onto `* Context`
+/// (the third row with the metadata hidden).
+fn toggle_with_point_on_context(text: &str, width: usize, height: usize) -> App {
+    let path = std::path::Path::new("notes/C9002/index.org");
+    let mut app = App::new(text, path, width, height);
+    let context = (0..app.view.row_count())
+        .find(|row| app.view.plain_row(*row).contains("Context"))
+        .unwrap();
+    assert_eq!(context, 2, "Context is the third row with metadata hidden");
+    app.set_point_row(context);
+    assert_eq!(app.top, 0);
+    let mut nav = Navigation::new(app, None, false, path.to_owned());
+    let document = nav.app.buffer.prepared_document().clone();
+    let size = ScreenSize { width, height };
+    crate::tui::visibility_dispatch::run_visibility_command(
+        &mut nav,
+        &document,
+        None,
+        Command::ToggleDrawers,
+        size,
+        None,
+    );
+    // Large buffers stage the change behind a preview; small ones toggle at once.
+    if let Some(stage) = nav.stage_rx.take() {
+        nav.app.adopt_stage(stage.recv().unwrap());
+    }
+    assert!(nav.app.show_drawers);
+    nav.app
+}
+
+#[test]
+fn metadata_toggle_with_a_long_drawer_puts_point_at_the_top_of_the_body() {
+    for (width, body) in [(100, 60), (54, 60), (100, 8000), (54, 8000)] {
+        let app = toggle_with_point_on_context(&card_source(80, body), width, 24);
+        let rows = app.view.plain_row(app.cursor);
+        assert!(rows.contains("Context"), "width {width} body {body}");
+        assert_eq!(
+            app.top, app.cursor,
+            "width {width} body {body}: no blank rows above point"
+        );
+    }
+}
+
+#[test]
+fn metadata_toggle_with_a_short_drawer_keeps_the_beginning_in_view() {
+    for (width, body) in [(100, 60), (54, 60), (100, 8000), (54, 8000)] {
+        let app = toggle_with_point_on_context(&card_source(2, body), width, 40);
+        assert_eq!(app.top, 0, "width {width} body {body}");
+        assert!(app.view.plain_row(app.cursor).contains("Context"));
+    }
+}

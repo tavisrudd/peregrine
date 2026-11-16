@@ -1571,6 +1571,7 @@ impl App {
     fn toggle_drawers(&mut self) {
         let source_line = self.view.source_lines.get(self.cursor).copied().flatten();
         let screen_offset = self.cursor.saturating_sub(self.top);
+        let from_start = self.top == 0;
         let (show, folded) = self.toggled_drawers();
         self.folded = folded;
         self.set_show_drawers(show);
@@ -1579,7 +1580,12 @@ impl App {
         {
             self.set_point_row(row);
         }
-        self.top = self.clamp_top(self.cursor.saturating_sub(screen_offset));
+        let top = self.drawer_toggle_top(
+            from_start,
+            self.cursor,
+            self.cursor.saturating_sub(screen_offset),
+        );
+        self.top = self.clamp_top(top);
     }
 
     fn jump_with_mark(&mut self, navigate: impl FnOnce(&mut Self)) {

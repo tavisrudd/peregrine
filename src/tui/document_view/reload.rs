@@ -8,6 +8,7 @@ use crate::tui::async_open::WorkerPermit;
 struct GeometryViewport {
     wheel: bool,
     preview: bool,
+    point_first: bool,
 }
 impl GeometryViewport {
     fn capture(app: &App) -> Self {
@@ -17,6 +18,10 @@ impl GeometryViewport {
                 .as_ref()
                 .is_some_and(|preview| preview.wheel_scrolled),
             preview: app.viewport_preview.is_some(),
+            point_first: app
+                .viewport_preview
+                .as_ref()
+                .is_some_and(|preview| preview.point_first),
         }
     }
 }
@@ -965,7 +970,10 @@ fn place_rows(
     let (cursor, top) = layout.rows(|mark| app.row_for_mark(&mark), app.cursor);
     app.cursor = cursor;
     app.retain_exact_mark(&layout.point);
-    app.top = if geometry.is_some_and(|geometry| geometry.preview) {
+    app.top = if geometry.is_some_and(|geometry| geometry.point_first) {
+        // The metadata toggle's own landing rule (`drawer_toggle_top`).
+        app.clamp_top(cursor)
+    } else if geometry.is_some_and(|geometry| geometry.preview) {
         // Preview offsets name painted body rows. Ordinary saved tops name
         // logical rows; use the shared header-boundary conversion once.
         let moved = if geometry.is_some_and(|geometry| geometry.wheel) {
@@ -986,6 +994,9 @@ fn place_rows(
                 .top
                 .min(app.view.row_count().saturating_sub(app.viewport_height()));
         }
+        Some(GeometryViewport {
+            point_first: true, ..
+        }) => {}
         Some(_) => app.keep_point_visible(),
         None => {}
     }

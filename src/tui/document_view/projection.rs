@@ -368,6 +368,15 @@ impl App {
             ViewportPreview::screen_offset,
         );
         let mut top = selected as isize - screen_offset as isize;
+        let mut point_first = false;
+        if show_drawers != self.show_drawers {
+            let from_start = self
+                .viewport_preview
+                .as_ref()
+                .map_or(self.top == 0, |preview| preview.top <= 0);
+            top = self.drawer_toggle_top(from_start, selected, top.max(0) as usize) as isize;
+            point_first = from_start && top > 0;
+        }
         if first_byte == narrowing.start {
             // The complete view cannot scroll above its document/scope start.
             top = top.max(0);
@@ -420,7 +429,31 @@ impl App {
             meta_points,
             top,
             wheel_scrolled: false,
+            point_first,
         })
+    }
+
+    /// Where the window starts after the metadata toggle (`d`) put point on
+    /// `point_row` of the new rows. A window that started at the beginning
+    /// of the document (`from_start`) keeps the beginning in view when it
+    /// and point both fit; otherwise point's row is the first body row.
+    /// `offset_top` is the start that keeping point's screen row would give,
+    /// which is what a window farther down the document keeps. The one rule
+    /// of the immediate toggle and of the preview of a staged one.
+    pub(in crate::tui) fn drawer_toggle_top(
+        &self,
+        from_start: bool,
+        point_row: usize,
+        offset_top: usize,
+    ) -> usize {
+        if !from_start {
+            return offset_top;
+        }
+        if point_row < self.viewport_height() {
+            0
+        } else {
+            point_row
+        }
     }
 
     /// [`ViewportPreview::header_end`] for a preview of the source `slice`,

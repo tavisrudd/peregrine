@@ -939,6 +939,12 @@ Tree-only views and viewport previews answer with their selected position.
   buffer's immutable heading facts under the preview's drawer state. A
   precomputed visible predecessor skips hidden metadata subtrees without a
   source scan; landed headers retain their existing outline lookup.
+  The metadata toggle (=d=) places the window through =App::drawer_toggle_top=,
+  called by the immediate toggle and by the staged preview: a window that started
+  at the document's beginning keeps it in view when point's new row fits, and
+  otherwise makes point's row the logical top, which the landing keeps
+  (=ViewportPreview::point_first=) instead of drawing it under an empty header.
+  A window farther down keeps point's screen row.
   Frame policy belongs to =window::ResponsivePolicy=; the existing view
   wrappers supply typed requests and consume the resolved =FrameLayout=.
   Semantic chrome/full-panel decisions delegate to that same frame policy.
