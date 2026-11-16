@@ -1,8 +1,11 @@
 //! Imenu-style symbol outlines for source files. The parser runs once at open;
 //! scrolling and highlighting never traverse a syntax tree.
 
-use crate::mode::{MajorMode, Symbols};
+use crate::mode::ModeCapabilities as _;
+use crate::mode::Symbols;
+
 use pere_core::mode::Grammar;
+use pere_core::mode::MajorMode;
 use tree_sitter::{Node, Parser};
 
 mod bounded;

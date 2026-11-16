@@ -1,5 +1,6 @@
 use super::*;
 use crate::mode;
+use crate::mode::ModeCapabilities as _;
 
 static C: Grammar = Grammar::new("c", || tree_sitter_c::LANGUAGE.into());
 static RUST: Grammar = Grammar::new("rust", || tree_sitter_rust::LANGUAGE.into());
@@ -128,7 +129,7 @@ fn sibling_fact_allocation_growth_is_linear() {
 
 #[test]
 fn registered_tag_modes_build_outlines_through_the_shared_parse_path() {
-    let cases: &[(&'static mode::MajorMode, &[u8], &str, &str)] = &[
+    let cases: &[(&'static pere_core::mode::MajorMode, &[u8], &str, &str)] = &[
         (
             &mode::C_MODE,
             b"// int phantom;\nint actual;\n",

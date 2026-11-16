@@ -37,7 +37,7 @@ pub(super) fn prepare(
     query: &str,
     budget: usize,
     selected: Option<&Path>,
-    catalog: &crate::mode::Catalog,
+    catalog: &pere_core::mode::Catalog,
     permit: &WorkerPermit,
 ) -> Result<Summary, String> {
     let query = facts.prepare_query(
@@ -54,7 +54,7 @@ pub(super) fn project(
     budget: usize,
     columns: usize,
     selected: Option<&Path>,
-    catalog: &crate::mode::Catalog,
+    catalog: &pere_core::mode::Catalog,
     permit: &WorkerPermit,
 ) -> Result<Summary, String> {
     let plan = plan(facts, query, budget, selected, permit)?;
@@ -291,7 +291,7 @@ pub(super) fn format(
     budget: usize,
     columns: usize,
     plan: &Plan,
-    catalog: &crate::mode::Catalog,
+    catalog: &pere_core::mode::Catalog,
     permit: &WorkerPermit,
 ) -> Result<Summary, String> {
     permit.check()?;
@@ -1153,7 +1153,7 @@ fn omission_rows(facts: &Facts, entry: usize, shown: usize, omitted: usize) -> u
 /// catalog that selects each excerpt's mode from its file.
 pub(crate) struct ExcerptSyntax<'a> {
     pub(crate) theme: Option<crate::faces::SyntaxTheme>,
-    pub(crate) catalog: &'a crate::mode::Catalog,
+    pub(crate) catalog: &'a pere_core::mode::Catalog,
 }
 
 /// The tree and flat occurrence list share line-number faces, highlight offsets

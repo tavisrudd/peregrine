@@ -1,5 +1,6 @@
 //! Read-only native queries. Modes supply structure; preparation owns evaluation.
 use crate::document::{LiteralSpan, Literals, Projection};
+use crate::mode::ModeCapabilities as _;
 use crate::org_node::{FileSpot, OrgBlock, OrgText, file_link, write_blocks};
 use crate::worker::WorkerPermit;
 use std::{
@@ -32,7 +33,7 @@ pub(crate) struct Block {
 }
 
 /// `dyn QueryBlocks` is the capability key of a mode's query blocks
-/// ([`crate::mode::MajorMode::get`]).
+/// ([`pere_core::mode::MajorMode::get`]).
 impl pere_core::capability::Capability for dyn QueryBlocks {
     type Value = Self;
 }
@@ -45,7 +46,7 @@ pub(crate) trait QueryBlocks: Sync {
 }
 
 /// `dyn QueryEntries` is the capability key of a mode's query entries
-/// ([`crate::mode::MajorMode::get`]).
+/// ([`pere_core::mode::MajorMode::get`]).
 impl pere_core::capability::Capability for dyn QueryEntries {
     type Value = Self;
 }
@@ -148,8 +149,8 @@ impl QueryIndex {
 /// must already own a worker permit and an immutable loaded host document.
 fn evaluate(
     permit: &WorkerPermit,
-    mode: &'static crate::mode::MajorMode,
-    catalog: &crate::mode::Catalog,
+    mode: &'static pere_core::mode::MajorMode,
+    catalog: &pere_core::mode::Catalog,
     document: Projection<'_>,
     host: Arc<Source>,
 ) -> Result<(Projection<'static>, QueryIndex), String> {
@@ -377,7 +378,7 @@ fn containing(
     permit: &WorkerPermit,
     host: &Arc<Source>,
     spec: &Spec,
-    mode: &'static crate::mode::MajorMode,
+    mode: &'static pere_core::mode::MajorMode,
 ) -> Result<Entry, String> {
     let source = host.clone();
     let capability = mode
@@ -425,8 +426,8 @@ fn records(
     host: &Arc<Source>,
     spec: &Spec,
     cache: &mut QueryIndex,
-    mode: &'static crate::mode::MajorMode,
-    catalog: &crate::mode::Catalog,
+    mode: &'static pere_core::mode::MajorMode,
+    catalog: &pere_core::mode::Catalog,
 ) -> Result<Arc<Vec<Entry>>, String> {
     let origin = host.path.clone();
     let root = match spec.scope.as_str() {

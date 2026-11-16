@@ -553,7 +553,7 @@ impl App {
 }
 
 impl ModelineData for App {
-    fn modeline_icon(&self) -> crate::mode::Icon {
+    fn modeline_icon(&self) -> pere_core::mode::Icon {
         self.entries.as_ref().map_or_else(
             || self.buffer.major_mode().icon(),
             |entries| entries.modeline_icon(),

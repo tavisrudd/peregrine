@@ -11,8 +11,9 @@ use super::keymap::registry::CommandStack;
 use super::keymap::{BindingInputs, Command, Keymap, Mode, Scope, key_order};
 use crate::command_name::{Name, NameDisplay};
 use crate::document::Projection;
-use crate::mode::{Generator, MajorMode, SessionData, Special};
+use crate::mode::{Generator, SessionData, Special};
 use crate::org_node::{OrgBlock, OrgInline, OrgNode, OrgText, Spacing, write_document};
+use pere_core::mode::MajorMode;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 

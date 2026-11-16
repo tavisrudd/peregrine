@@ -5,6 +5,7 @@ use crate::document;
 use crate::faces;
 use crate::input_safety;
 use crate::mode;
+use crate::mode::ModeCapabilities as _;
 use crate::paths::{Resolved, display_home_path, resolve_input_path};
 use crate::render::{Decorations, FILL_COLUMNS, FillColumns, install_worker_panic_hook, render};
 use crate::tui;
@@ -274,7 +275,7 @@ impl PickCli {
     fn launch(
         &self,
         invocation_directory: &Path,
-        catalog: &mode::Catalog,
+        catalog: &pere_core::mode::Catalog,
     ) -> io::Result<tui::entry_view::EntryLaunch> {
         let root = match &self.directory {
             None => tui::entry_view::EntryRootStart::Project,
@@ -308,7 +309,7 @@ impl PickCli {
     fn choose(
         self,
         invocation_cwd: PathBuf,
-        catalog: &std::sync::Arc<mode::Catalog>,
+        catalog: &std::sync::Arc<pere_core::mode::Catalog>,
         build: crate::BuildIdentity,
     ) -> io::Result<crate::pick::Outcome> {
         let launch = self.launch(&invocation_cwd, catalog)?;
@@ -376,7 +377,7 @@ impl PickCli {
 
     fn run(
         self,
-        catalog: &std::sync::Arc<mode::Catalog>,
+        catalog: &std::sync::Arc<pere_core::mode::Catalog>,
         build: crate::BuildIdentity,
     ) -> io::Result<i32> {
         match self.choose(crate::paths::require_working_directory()?, catalog, build)? {
@@ -629,7 +630,10 @@ struct StdinOptions<'a> {
 /// each. The virtual path is always `*stdin*` with the mode's extension in
 /// that directory, never PATH itself, so a read of the real file (a link to
 /// it) still reaches the disk. Org without any of them.
-fn read_stdin_buffer(catalog: &mode::Catalog, options: &StdinOptions) -> Result<Resolved, String> {
+fn read_stdin_buffer(
+    catalog: &pere_core::mode::Catalog,
+    options: &StdinOptions,
+) -> Result<Resolved, String> {
     let (as_directory, as_name, as_mode) = match options.as_path {
         Some(as_path) => {
             let absolute = crate::paths::absolute_path(as_path)
@@ -696,14 +700,14 @@ fn read_stdin_buffer(catalog: &mode::Catalog, options: &StdinOptions) -> Result<
 /// The document type of standard input when `--mime` is absent.
 const DEFAULT_MIME: &str = "text/x-org";
 
-pub(crate) fn run(build: crate::BuildIdentity, catalog: mode::Catalog) {
+pub(crate) fn run(build: crate::BuildIdentity, catalog: pere_core::mode::Catalog) {
     run_arguments(env::args_os().collect(), build, catalog);
 }
 
 fn run_arguments(
     arguments: Vec<std::ffi::OsString>,
     build: crate::BuildIdentity,
-    catalog: mode::Catalog,
+    catalog: pere_core::mode::Catalog,
 ) {
     tui::capture_startup_environment();
     install_worker_panic_hook();
@@ -737,7 +741,7 @@ fn run_arguments(
         let args =
             FixOrgLinksCli::try_parse_from(arguments[..1].iter().chain(arguments[2..].iter()))
                 .unwrap_or_else(|error| exit_parse_error(error));
-        let globs = catalog.org_source_globs();
+        let globs = crate::mode::org_source_globs_in(&catalog);
         let status =
             crate::fix_org_links::run(args.paths, globs, args.dry_run, |source, path, search| {
                 crate::target_selection::org_file_search_target(source, path, search)
@@ -1023,25 +1027,25 @@ fn run_arguments(
         let catalog = initial_catalog.clone();
         crate::worker::WorkerJob::spawn("Initial resource", move |permit| {
             let _stage = crate::event_trace::startup_stage("initial resource load");
-            catalog
-                .load(
-                    &load_path,
-                    None,
-                    preferred,
-                    width,
-                    Some(permit),
-                    |path, _, loaded_mode, width| {
-                        if let Some(loaded) = loaded_mode.load_special(path, width) {
-                            loaded
-                        } else {
-                            input_safety::read_text_bytes(path).map(|plain| mode::LoadedText {
-                                plain,
-                                styled: None,
-                            })
-                        }
-                    },
-                )
-                .map_err(|error| error.to_string())
+            crate::loading::load(
+                &catalog,
+                &load_path,
+                None,
+                preferred,
+                width,
+                Some(permit),
+                |path, _, loaded_mode, width| {
+                    if let Some(loaded) = loaded_mode.load_special(path, width) {
+                        loaded
+                    } else {
+                        input_safety::read_text_bytes(path).map(|plain| mode::LoadedText {
+                            plain,
+                            styled: None,
+                        })
+                    }
+                },
+            )
+            .map_err(|error| error.to_string())
         })
     };
     let envelope = load.wait_result().unwrap_or_else(|error| {

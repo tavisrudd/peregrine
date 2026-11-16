@@ -95,7 +95,7 @@ fn view_label(view: &Buffer) -> &str {
 
 /// The label a view of `resource` in `mode` shows under `visit`.
 fn label_under(
-    mode: &'static crate::mode::MajorMode,
+    mode: &'static pere_core::mode::MajorMode,
     visit: &Path,
     resource: &crate::resource::ResourceData,
 ) -> String {

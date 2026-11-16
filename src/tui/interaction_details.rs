@@ -4,6 +4,7 @@ use super::interaction_statistics::{Kind, Outcome};
 use crate::event_trace::{
     AttributeValue, Context, EventId, Milestone, Phase, Record, UsageCapture,
 };
+use crate::mode::ModeCapabilities as _;
 use crate::org_node::{OrgBlock, OrgNode, OrgText};
 use crate::worker::WorkerPermit;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -724,7 +725,7 @@ fn cpu_label(table: &[Option<u32>], cpu: u32) -> String {
 /// any other resource shows its path.
 /// `catalog` is the requesting session's mode catalog.
 pub(super) fn resource_label(
-    catalog: &crate::mode::Catalog,
+    catalog: &pere_core::mode::Catalog,
     original_len: u64,
     bytes: &[u8; 64],
     truncated: bool,
@@ -755,7 +756,7 @@ pub(super) fn resource_label(
 
 fn resource_context(
     records: &[&Record],
-    catalog: &crate::mode::Catalog,
+    catalog: &pere_core::mode::Catalog,
     permit: &WorkerPermit,
 ) -> Result<OrgNode, String> {
     let mut section = OrgNode::new(None, "Resource evidence");
@@ -853,13 +854,13 @@ struct TraceIndex<'a> {
     first_ui: HashMap<EventId, (Instant, Phase)>,
     publications: HashMap<(u64, u64), Vec<&'a Record>>,
     /// The requesting session's catalog, which names resources.
-    catalog: &'a crate::mode::Catalog,
+    catalog: &'a pere_core::mode::Catalog,
 }
 
 impl<'a> TraceIndex<'a> {
     fn new(
         trace: &'a VecDeque<Record>,
-        catalog: &'a crate::mode::Catalog,
+        catalog: &'a pere_core::mode::Catalog,
         permit: &WorkerPermit,
     ) -> Result<Self, String> {
         let mut index = Self {
@@ -1313,7 +1314,7 @@ pub(super) fn startup_label(target: crate::event_trace::StartupTarget) -> String
 pub(super) fn event_report(
     trace: &VecDeque<Record>,
     sample: RecentEvent,
-    catalog: &crate::mode::Catalog,
+    catalog: &pere_core::mode::Catalog,
     permit: &WorkerPermit,
 ) -> Result<OrgNode, String> {
     let index = TraceIndex::new(trace, catalog, permit)?;
@@ -2021,7 +2022,7 @@ pub(super) fn slow_interactions(
     trace: &VecDeque<Record>,
     recent: &[RecentEvent],
     retention: Retention,
-    catalog: &crate::mode::Catalog,
+    catalog: &pere_core::mode::Catalog,
     permit: &WorkerPermit,
 ) -> Result<OrgNode, String> {
     permit.check()?;

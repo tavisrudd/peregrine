@@ -1,7 +1,7 @@
 //! Mode-prepared document state, distinct from the window's rendering and point.
 use crate::document::OutlineDocument;
-use crate::mode::MajorMode;
 use crate::tui::Mark;
+use pere_core::mode::MajorMode;
 use std::{path::PathBuf, sync::Arc};
 
 #[derive(Clone)]

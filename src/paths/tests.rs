@@ -1,4 +1,5 @@
 use super::{DirectoryPathLabel, capture_startup_paths, home_dir, home_relative_path};
+use crate::mode::ModeCapabilities as _;
 use std::{path::PathBuf, process::Command};
 
 #[test]
@@ -574,7 +575,7 @@ fn org_ids_count_only_where_the_session_catalog_selects_org_source() {
             b":PROPERTIES:\n:ID: replaced-id\n:END:\n* Plain\n",
         ),
     ]);
-    let find = |id: &str, catalog: &crate::mode::Catalog| {
+    let find = |id: &str, catalog: &pere_core::mode::Catalog| {
         let target = InitialTarget::Jump(JumpTarget::Id(id.into()));
         super::resolve_input_path(fixture.path(), Some(&target), catalog).map(|found| found.path)
     };

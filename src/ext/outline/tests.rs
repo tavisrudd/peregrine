@@ -1,9 +1,7 @@
 use super::*;
-use crate::{
-    mode::{JSON_MODE, MajorMode},
-    source_outline,
-    worker::WorkerJob,
-};
+use crate::mode::ModeCapabilities as _;
+use crate::{mode::JSON_MODE, source_outline, worker::WorkerJob};
+use pere_core::mode::MajorMode;
 use pere_ext::{Compile, InProcess, Kind, load_bytes};
 use std::sync::OnceLock;
 

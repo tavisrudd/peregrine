@@ -14,7 +14,7 @@ fn meta_minus(modifiers: KeyModifiers, kind: KeyEventKind) -> Event {
 /// `M--` quits with the keymap in the modes `run_core` sets for a
 /// state: legacy `ESC -` and kitty CSI-u presses and repeats, with
 /// Alt or Meta, also after a pending prefix; a release never quits.
-fn assert_quits(major: &'static crate::mode::MajorMode, minors: &[KeyMode]) {
+fn assert_quits(major: &'static pere_core::mode::MajorMode, minors: &[KeyMode]) {
     for modifiers in [KeyModifiers::ALT, KeyModifiers::META] {
         for kind in [KeyEventKind::Press, KeyEventKind::Repeat] {
             let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());

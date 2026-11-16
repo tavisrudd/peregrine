@@ -167,7 +167,7 @@ impl EntrySnapshot for Snapshot {
         query: &str,
         budget: usize,
         selected: Option<&Path>,
-        _catalog: Option<&crate::mode::Catalog>,
+        _catalog: Option<&pere_core::mode::Catalog>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
         self.project(query, budget, usize::MAX, selected, permit)
@@ -201,7 +201,7 @@ impl EntryQuery for Query {
         budget: usize,
         columns: usize,
         selected: Option<&Path>,
-        _catalog: Option<&crate::mode::Catalog>,
+        _catalog: Option<&pere_core::mode::Catalog>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
         self.snapshot
@@ -230,7 +230,7 @@ impl Menu {
     /// A menu whose entry window is in `mode`, the launcher mode of the
     /// session's catalog.
     pub(super) fn new(
-        mode: &'static crate::mode::MajorMode,
+        mode: &'static pere_core::mode::MajorMode,
         cwd: PathBuf,
         origin: BufferKey,
         window: WindowRef,

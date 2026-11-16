@@ -4,6 +4,7 @@ use super::{
     SelectionInfo,
     model::{FileFacts, GitEntry},
 };
+use crate::mode::ModeCapabilities as _;
 use crate::paths::display_home_path;
 use crate::tui::async_open::WorkerPermit;
 use chrono::{DateTime, Local};
@@ -20,7 +21,7 @@ pub(super) fn load(
     permit: &WorkerPermit,
     path: &Path,
     selected_id: Option<String>,
-    mode: &'static crate::mode::MajorMode,
+    mode: &'static pere_core::mode::MajorMode,
 ) -> Result<FileFacts, String> {
     let metadata = MetadataFacts::read(path, permit)?;
     let id = selected_id
@@ -87,7 +88,7 @@ pub(super) fn selection_info(path: &Path, permit: &WorkerPermit) -> Result<Selec
     })
 }
 
-fn file_org_id(path: &Path, mode: &'static crate::mode::MajorMode) -> Option<String> {
+fn file_org_id(path: &Path, mode: &'static pere_core::mode::MajorMode) -> Option<String> {
     if !mode.org_source() {
         return None;
     }

@@ -18,7 +18,8 @@ use super::{
     buffer::{self, PointHeading, PointPlace},
     kill::{CopyContext, CopyKind},
 };
-use crate::mode::MajorMode;
+use crate::mode::ModeCapabilities as _;
+use pere_core::mode::MajorMode;
 use std::{path::Path, sync::Arc};
 
 impl buffer::StorePoint for App {

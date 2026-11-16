@@ -24,7 +24,7 @@ pub(crate) struct Preparation;
 impl runtime::Preparation for Preparation {
     fn create(
         &self,
-        mode: &'static crate::mode::MajorMode,
+        mode: &'static pere_core::mode::MajorMode,
         path: &Path,
         context: runtime::Context,
     ) -> Box<dyn Provider> {
@@ -58,7 +58,7 @@ struct Refresh {
 struct Queries {
     context: runtime::Context,
     notify: fn(),
-    mode: &'static crate::mode::MajorMode,
+    mode: &'static pere_core::mode::MajorMode,
     // Initial worker admission only touches cache; expensive evaluation never
     // holds either lock. Refresh is coordinated solely by nonblocking UI calls.
     cache: Mutex<Option<Arc<Cache>>>,
@@ -94,7 +94,7 @@ impl CompletionGate {
 }
 
 impl Queries {
-    fn new(mode: &'static crate::mode::MajorMode, context: runtime::Context) -> Self {
+    fn new(mode: &'static pere_core::mode::MajorMode, context: runtime::Context) -> Self {
         Self {
             mode,
             context,

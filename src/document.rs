@@ -11,9 +11,12 @@ pub(crate) mod generated;
 pub(crate) mod origins;
 pub(crate) mod structure;
 
-use crate::mode::{Document, MajorMode, SourceFace};
+use crate::mode::ModeCapabilities as _;
+use crate::mode::{Document, SourceFace};
+
 use crate::org_scan::StartupVisibility;
 use crate::render::StableHashMap;
+use pere_core::mode::MajorMode;
 use pulldown_cmark::{CodeBlockKind, Event, MetadataBlockKind, Options, Parser, Tag, TagEnd};
 use std::{
     borrow::Cow,
@@ -485,7 +488,7 @@ impl OutlineDocument {
         resource: Arc<crate::resource::ResourceData>,
         path: &Path,
         escapes: Escapes,
-        catalog: &Arc<crate::mode::Catalog>,
+        catalog: &Arc<pere_core::mode::Catalog>,
     ) -> Result<Prepared, String> {
         Self::prepare_resource_with_structure(mode, resource, path, escapes, true, catalog)
     }
@@ -498,7 +501,7 @@ impl OutlineDocument {
         path: &Path,
         escapes: Escapes,
         structure: bool,
-        catalog: &Arc<crate::mode::Catalog>,
+        catalog: &Arc<pere_core::mode::Catalog>,
     ) -> Result<Prepared, String> {
         let runtime = mode.create_runtime(path, catalog);
         let document = Self::from_runtime_with_structure(
@@ -532,7 +535,7 @@ impl OutlineDocument {
         resource: Arc<crate::resource::ResourceData>,
         path: &Path,
         escapes: Escapes,
-        catalog: &Arc<crate::mode::Catalog>,
+        catalog: &Arc<pere_core::mode::Catalog>,
     ) -> Result<Self, String> {
         let runtime = mode.create_runtime(path, catalog);
         Self::from_runtime(mode, resource, path, runtime, escapes)

@@ -1524,6 +1524,7 @@ version = "0.1.0"
 dependencies = [
  "bat",
  "libc",
+ "pere-core",
  "pere-test-support",
  "pere-text",
  "peregrine",

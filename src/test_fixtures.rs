@@ -40,12 +40,12 @@ pub(crate) fn deep_open_dir() -> PathBuf {
 }
 
 /// The binary's packages followed by the test-only tally package.
-const BINARY_PACKAGES: &[&crate::mode::ModePackage] = {
+const BINARY_PACKAGES: &[&pere_core::mode::ModePackage] = {
     use crate::mode::packages;
     include!("../crates/pere-bin/src/application_packages.rs")
 };
 
-pub(crate) static APPLICATION_PACKAGES: &[&crate::mode::ModePackage] = &{
+pub(crate) static APPLICATION_PACKAGES: &[&pere_core::mode::ModePackage] = &{
     let mut packages = [&crate::mode::TEST_TALLY; BINARY_PACKAGES.len() + 1];
     let mut index = 0;
     while index < BINARY_PACKAGES.len() {
@@ -58,10 +58,11 @@ pub(crate) static APPLICATION_PACKAGES: &[&crate::mode::ModePackage] = &{
 /// The catalog tests use wherever the application passes its own: built from
 /// [`APPLICATION_PACKAGES`], with no extension modes. A static, so its roles
 /// are checked when the tests are built.
-pub(crate) static CATALOG: crate::mode::Catalog = crate::mode::Catalog::new(APPLICATION_PACKAGES);
+pub(crate) static CATALOG: pere_core::mode::Catalog =
+    pere_core::mode::Catalog::new(APPLICATION_PACKAGES);
 
 /// [`CATALOG`] as the shared snapshot sessions and requests hold.
-pub(crate) fn catalog() -> std::sync::Arc<crate::mode::Catalog> {
+pub(crate) fn catalog() -> std::sync::Arc<pere_core::mode::Catalog> {
     std::sync::Arc::new(CATALOG.clone())
 }
 

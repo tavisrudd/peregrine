@@ -257,7 +257,7 @@ pub(super) trait PreambleEntry: Sized {
 /// isearch and heading pickers then share the same indices and source anchor.
 pub(super) fn include_preamble<E: PreambleEntry>(
     entries: &mut Vec<E>,
-    mode: &'static crate::mode::MajorMode,
+    mode: &'static pere_core::mode::MajorMode,
     start: usize,
 ) -> bool {
     let Some(first) = entries.first().filter(|entry| entry.start() > start) else {

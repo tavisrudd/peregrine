@@ -3,6 +3,7 @@ use super::{
     frame_echo::Text, link_preview::target::LinkPreparation, navigation::Navigation,
     window::WindowRef,
 };
+use crate::mode::ModeCapabilities as _;
 use crate::{
     document::{OutlineDocument, PreparedRevision, origins::Snapshot},
     resource::{FileStamp, ResourceData},
@@ -30,7 +31,7 @@ pub(super) struct Target<'a> {
     window: WindowRef,
     source: Source<'a>,
     /// The session catalog that selects the linked file's mode.
-    catalog: &'a Arc<crate::mode::Catalog>,
+    catalog: &'a Arc<pere_core::mode::Catalog>,
 }
 
 pub(super) fn target<'a>(
@@ -253,7 +254,7 @@ impl Controller {
 
 fn load_title(
     preparation: &LinkPreparation,
-    catalog: &crate::mode::Catalog,
+    catalog: &pere_core::mode::Catalog,
     cache: &Mutex<VecDeque<Entry>>,
     permit: &WorkerPermit,
 ) -> Result<Option<Arc<str>>, String> {

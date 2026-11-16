@@ -57,7 +57,7 @@ pub(crate) enum CharLiteral {
 }
 
 /// `DefinitionRules` is the capability key of a mode's `xref-dumb-jump` rules
-/// ([`crate::mode::MajorMode::get`]).
+/// ([`pere_core::mode::MajorMode::get`]).
 impl pere_core::capability::Capability for DefinitionRules {
     type Value = Self;
 }

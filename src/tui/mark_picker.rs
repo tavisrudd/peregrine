@@ -29,14 +29,15 @@ use super::{
     },
     source_line_offsets, wheel_direction, zoom_source_section,
 };
+use crate::mode::ModeCapabilities as _;
 use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::{
     document::{OutlineDocument, Projection},
-    mode::MajorMode,
     paths::display_path,
     render::{TodoKeywords, document_title, render_view_with_source_highlighting, visible_width},
 };
 use crossterm::event::{Event, KeyEventKind};
+use pere_core::mode::MajorMode;
 use std::{borrow::Cow, collections::HashMap, io, path::PathBuf, sync::Arc};
 
 /// Which mark ring a mark picker lists.
@@ -288,7 +289,7 @@ pub(super) fn file_mark_source(mark: &FileMark) -> io::Result<crate::document::P
 
 fn prepare_file_mark_envelope(
     envelope: crate::loading::Envelope,
-    catalog: &Arc<crate::mode::Catalog>,
+    catalog: &Arc<pere_core::mode::Catalog>,
 ) -> io::Result<crate::document::Prepared> {
     OutlineDocument::prepare_resource(
         envelope.mode,
@@ -559,7 +560,7 @@ fn mark_location(saved: &FileMark) -> String {
 }
 
 pub(super) fn mark_picker_row_label(
-    catalog: &crate::mode::Catalog,
+    catalog: &pere_core::mode::Catalog,
     saved: &FileMark,
     label: &MarkLabel,
     width: usize,
@@ -935,7 +936,7 @@ impl MarkPicker {
     /// session generates, such as `*log*` or `*help*` (`r`). Those marks stay
     /// in the global ring; `r` only does not list them.
     fn in_ring(
-        catalog: &crate::mode::Catalog,
+        catalog: &pere_core::mode::Catalog,
         scope: Option<&BufferKey>,
         saved: &FileMark,
     ) -> bool {

@@ -8,7 +8,8 @@
 //! instead. Dev and test builds report `dev` whatever those hold
 //! ([`peregrine::BuildIdentity::from_build`]).
 
-use peregrine::mode::{Catalog, ModePackage, packages};
+use pere_core::mode::{Catalog, ModePackage};
+use peregrine::mode::packages;
 
 /// The application's mode packages in load order, like the package list of
 /// an Emacs init file (see `application_packages.rs`).

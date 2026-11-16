@@ -168,7 +168,7 @@ impl Default for BuildIdentity {
 /// The viewer's entry point: records the launch time, then dispatches the
 /// command line, carrying `identity` to the commands that report it and
 /// `catalog`, the application's mode packages, to every reader of the modes.
-pub fn run(identity: BuildIdentity, catalog: mode::Catalog) {
+pub fn run(identity: BuildIdentity, catalog: pere_core::mode::Catalog) {
     let _ = tui::LAUNCHED.set(std::time::Instant::now());
     cli::run(identity, catalog);
 }

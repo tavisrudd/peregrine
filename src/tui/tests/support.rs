@@ -71,7 +71,7 @@ impl crate::tui::ModelineData for ModelineFixture<'_> {
         self.path
     }
 
-    fn modeline_mode(&self) -> &'static crate::mode::MajorMode {
+    fn modeline_mode(&self) -> &'static pere_core::mode::MajorMode {
         crate::mode::mode_for(Path::new(self.path))
     }
 }
@@ -292,7 +292,7 @@ pub(in crate::tui) fn settle_document_search(app: &mut App) {
 
 /// Exercise named Unicode and shifted insertion through a mode's keymap.
 pub(in crate::tui) fn named_search_insertion(
-    mode: &'static crate::mode::MajorMode,
+    mode: &'static pere_core::mode::MajorMode,
     mut insert: impl FnMut(ViewCommand, KeyEvent) -> bool,
 ) -> crate::tui::keymap::Keymap {
     use crate::tui::keymap::{Keymap, Mode, Resolution};
@@ -426,7 +426,7 @@ impl crate::tui::presenter::FrameOutput for TestOutput {
 pub(super) fn generated_session<'a>(
     messages: &'a crate::tui::MessageLog,
     keymap: &'a crate::tui::keymap::Keymap,
-    mode: &'static crate::mode::MajorMode,
+    mode: &'static pere_core::mode::MajorMode,
     defaults: &'a std::sync::Arc<crate::resource::NavigationContext>,
 ) -> crate::mode::SessionData<'a> {
     let mut data = crate::mode::SessionData::with_log(messages);

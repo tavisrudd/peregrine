@@ -4,6 +4,7 @@ use super::{
     navigation::{Buffer, DocumentBuffer},
     preview::{Landing, PreparationIdentity, Request, Target, TargetPreparation},
 };
+use crate::mode::ModeCapabilities as _;
 use crate::{
     document::actions::{ActionId, ActionProvider},
     worker::WorkerPermit,

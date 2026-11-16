@@ -1527,7 +1527,7 @@ fn a_cancelled_whole_parse_stops_without_colours_or_outline() {
 /// The outline `parse_whole` walks from its tree, and the one
 /// `source_outline::parse` makes (by pieces above 256 KiB).
 fn outlines(
-    mode: &'static crate::mode::MajorMode,
+    mode: &'static pere_core::mode::MajorMode,
     source: &[u8],
 ) -> (
     Vec<crate::source_outline::Symbol>,
@@ -1596,7 +1596,8 @@ fn shared_parse_keeps_the_mode_outline() {
 
 #[test]
 fn mismatched_outline_parses_its_own_grammar() {
-    let mut mode = crate::mode::MajorMode::derived(&crate::mode::RUST_MODE, "Python outline", None);
+    let mut mode =
+        pere_core::mode::MajorMode::derived(&crate::mode::RUST_MODE, "Python outline", None);
     mode.add_capability::<dyn crate::mode::Symbols>(
         crate::mode::PYTHON_MODE
             .symbols()
@@ -1715,7 +1716,7 @@ fn a_shared_outline_failure_is_propagated_without_empty_publication() {
     }
     static FAILURE: FailedTree = FailedTree;
     let mut mode =
-        crate::mode::MajorMode::derived(&crate::mode::RUST_MODE, "Failed shared outline", None);
+        pere_core::mode::MajorMode::derived(&crate::mode::RUST_MODE, "Failed shared outline", None);
     mode.add_capability::<dyn crate::mode::Symbols>(&FAILURE);
     let mode = Box::leak(Box::new(mode));
     let source = b"fn complete() {}\n";

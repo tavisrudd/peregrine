@@ -1,5 +1,6 @@
 //! Generated and help links and registered context authority.
 
+use crate::mode::ModeCapabilities as _;
 use crate::tui::App;
 use crate::tui::motion::PointMotion;
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};

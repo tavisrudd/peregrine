@@ -1,11 +1,12 @@
 //! Per-interpretation mode preparation and optional asynchronous content effects.
 //! Providers receive immutable sources and worker permits, never window objects.
-use super::MajorMode;
+use crate::mode::ModeCapabilities as _;
 use crate::{
     document::{Escapes, Projection},
     resource::ResourceData,
     worker::WorkerPermit,
 };
+use pere_core::mode::MajorMode;
 use std::{
     path::{Path, PathBuf},
     sync::{
@@ -78,7 +79,7 @@ impl<'a> std::ops::Deref for PreparedProjection<'a> {
 }
 
 /// `dyn Preparation` is the capability key of how a mode prepares its buffers' text
-/// ([`crate::mode::MajorMode::get`]).
+/// ([`pere_core::mode::MajorMode::get`]).
 impl pere_core::capability::Capability for dyn Preparation {
     type Value = Self;
 }
@@ -161,7 +162,7 @@ struct Applicability {
     acknowledged: AtomicU64,
     /// The session catalog the runtime was created under; providers select
     /// other files' modes through it, and replacements inherit it.
-    catalog: Arc<super::Catalog>,
+    catalog: Arc<pere_core::mode::Catalog>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Ticket {
@@ -179,7 +180,7 @@ impl Context {
         Self::for_test_with(crate::test_fixtures::catalog())
     }
     #[cfg(test)]
-    pub(crate) fn for_test_with(catalog: Arc<super::Catalog>) -> Self {
+    pub(crate) fn for_test_with(catalog: Arc<pere_core::mode::Catalog>) -> Self {
         Self(Arc::new(Applicability {
             activation: AtomicU64::new(0),
             latest: AtomicU64::new(0),
@@ -187,7 +188,7 @@ impl Context {
             catalog,
         }))
     }
-    pub(crate) fn catalog(&self) -> &Arc<super::Catalog> {
+    pub(crate) fn catalog(&self) -> &Arc<pere_core::mode::Catalog> {
         &self.0.catalog
     }
     pub(crate) fn request(&self) -> Ticket {
@@ -252,7 +253,7 @@ impl Runtime {
         mode: &'static MajorMode,
         path: &Path,
         capability: Option<&'static dyn Preparation>,
-        catalog: &Arc<super::Catalog>,
+        catalog: &Arc<pere_core::mode::Catalog>,
     ) -> Self {
         let context = Context(Arc::new(Applicability {
             activation: AtomicU64::new(0),
@@ -273,7 +274,7 @@ impl Runtime {
         }))
     }
     /// The session catalog this runtime was created under.
-    pub(crate) fn catalog(&self) -> &Arc<super::Catalog> {
+    pub(crate) fn catalog(&self) -> &Arc<pere_core::mode::Catalog> {
         self.0.context.catalog()
     }
     pub(crate) fn initialize(&self, resource: &Arc<ResourceData>) {

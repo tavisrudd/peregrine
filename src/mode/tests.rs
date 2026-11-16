@@ -1,6 +1,11 @@
 use super::*;
 use crate::test_fixtures::is_tui_test_suite;
+use pere_core::command_name::NameDisplay;
+use pere_core::mode::{OutlinePresentation, PROBE_BYTES, STDIN_NAME, package};
+use pere_core::rules::{PathMatch, without_version_suffix};
+use std::path::PathBuf;
 mod core_guard;
+mod detection;
 mod loader_golden;
 mod packages;
 
@@ -746,21 +751,26 @@ fn every_mode_is_registered_once_with_a_unique_name() {
     assert!(!commands().contains(&&LOG_MODE));
 }
 
-/// The package files: the mode packages (`src/mode/packages.rs`), the
-/// package type (`src/mode/package.rs`), and the catalog with its modes and
-/// detection (`src/mode.rs`, `src/mode/detection.rs`); and in `pere-core`,
-/// the mode interfaces (`mode.rs`, whose `Grammar` compares grammar names)
-/// and the rule patterns the loader matches paths with (`rules.rs`, which
-/// reads extensions), both held by `pere_core_names_no_mode_grammar_or_package`
-/// to naming no mode at all.
+/// The package files: the mode packages (`src/mode/packages.rs`) and their
+/// descriptors (`src/mode.rs`); and in `pere-core`, the loader sources: the
+/// mode interfaces with `MajorMode` (`mode.rs`, whose `Grammar` compares
+/// grammar names), the package type (`mode/package.rs`), the catalog
+/// (`mode/catalog.rs`), content detection (`mode/detection.rs`) and the rule
+/// patterns the loader matches paths with (`rules.rs`, which reads
+/// extensions), all held by `pere_core_names_no_mode_grammar_or_package` to
+/// naming no mode at all.
 const PACKAGE_AND_CATALOG_SOURCES: &[&str] = &[
     "crates/pere-core/src/mode.rs",
+    "crates/pere-core/src/mode/catalog.rs",
+    "crates/pere-core/src/mode/detection.rs",
+    "crates/pere-core/src/mode/package.rs",
     "crates/pere-core/src/rules.rs",
     "src/mode.rs",
-    "src/mode/detection.rs",
-    "src/mode/package.rs",
     "src/mode/packages.rs",
 ];
+
+/// The catalog's source, whose `Self::new` would build a catalog.
+const CATALOG_SOURCE: &str = "crates/pere-core/src/mode/catalog.rs";
 
 /// The `pere` binary's sources, outside the library: its entry point and the
 /// package list it builds the application's catalog from.
@@ -816,7 +826,8 @@ fn package_list_uses_the_public_package_module() {
     let binary = source(BINARY_SOURCES[0]);
     let fixture = source("src/test_fixtures.rs");
     let list = crate::test_fixtures::production_code(source(BINARY_SOURCES[1]));
-    assert!(binary.contains("use peregrine::mode::{Catalog, ModePackage, packages};"));
+    assert!(binary.contains("use pere_core::mode::{Catalog, ModePackage};"));
+    assert!(binary.contains("use peregrine::mode::packages;"));
     assert!(binary.contains("include!(\"application_packages.rs\")"));
     assert!(fixture.contains("use crate::mode::packages;"));
     assert!(fixture.contains("include!(\"../crates/pere-bin/src/application_packages.rs\")"));
@@ -924,7 +935,7 @@ fn check_library_catalog(path: &str, text: &str) -> Result<(), String> {
     let code = crate::test_fixtures::production_code(text);
     if list_literal.is_match(&code)
         || package_literal.is_match(&code)
-        || (path == "src/mode.rs" && self_new_list.is_match(&code))
+        || (path == CATALOG_SOURCE && self_new_list.is_match(&code))
     {
         return Err(format!("lists the packages or builds a catalog: {path}"));
     }
@@ -956,15 +967,15 @@ fn the_binary_list_guard_catches_each_kind_of_reader() {
         "let list: [&ModePackage; 1] = [&ORG];",
         "let list = [&ORG, &BASE];",
         "let list = &[&crate::mode::packages::ORG];",
-        "const LIST: [ &crate::mode::ModePackage; 1 ] = [ &ORG ];",
+        "const LIST: [ &pere_core::mode::ModePackage; 1 ] = [ &ORG ];",
         "let list: &[&ModePackage] = &[&ORG];",
         "let list: [\n &ModePackage; 1\n] = [\n &ORG\n];",
         "let catalog = Catalog::default();",
-        "let catalog = crate::mode::Catalog::default();",
+        "let catalog = pere_core::mode::Catalog::default();",
         "pub(crate) const BUILTIN: Self = Self::new(PACKAGES);",
         "let catalog = Catalog::BUILTIN;",
         "impl Default for Catalog {",
-        "let catalog = mode::Catalog::new(LIST);",
+        "let catalog = pere_core::mode::Catalog::new(LIST);",
         "static LIST: &[&ModePackage] = include!(\"../application_packages.rs\");",
     ] {
         for path in ["src/mode.rs", "src/mode/packages.rs", "src/cli.rs"] {
@@ -972,7 +983,7 @@ fn the_binary_list_guard_catches_each_kind_of_reader() {
         }
     }
     assert!(check(
-        "src/mode.rs",
+        CATALOG_SOURCE,
         "const BUILTIN: Self = Self::new(&[&ORG]);"
     ));
     for line in [
@@ -982,7 +993,7 @@ fn the_binary_list_guard_catches_each_kind_of_reader() {
         "// Catalog::default() is gone.",
         "for package in self.packages.iter() {",
     ] {
-        assert!(!check("src/mode.rs", line), "flagged: {line}");
+        assert!(!check(CATALOG_SOURCE, line), "flagged: {line}");
     }
 }
 
@@ -1258,9 +1269,9 @@ fn the_loader_guard_catches_each_kind_of_violation() {
         "let glob = \"*.org\";",
         // Static mode lists, packages and the aliases that stood for a mode.
         "for mode in crate::mode::MODES {",
-        "let catalog = mode::Catalog::new(crate::mode::PACKAGES);",
-        "let catalog = crate::mode::Catalog::default();",
-        "let catalog = mode::Catalog::BUILTIN;",
+        "let catalog = pere_core::mode::Catalog::new(crate::mode::PACKAGES);",
+        "let catalog = pere_core::mode::Catalog::default();",
+        "let catalog = pere_core::mode::Catalog::BUILTIN;",
         "let catalog = Catalog::new(&[&LANG]);",
         "fn register(package: &ModePackage) {}",
         "let viewer = crate::mode::packages::VIEWER;",
@@ -1630,5 +1641,14 @@ fn no_mode_lists_a_capability_twice() {
                 "{mode:?} lists capability {index} twice"
             );
         }
+    }
+}
+
+/// The loader's `session_buffer` flag, which core reads, says the same as
+/// the `dyn Special` capability the viewer reads.
+#[test]
+fn session_buffers_are_the_modes_with_a_special_capability() {
+    for mode in crate::test_fixtures::CATALOG.modes() {
+        assert_eq!(mode.is_session_buffer(), mode.is_special(), "{mode:?}");
     }
 }

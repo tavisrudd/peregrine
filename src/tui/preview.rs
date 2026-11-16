@@ -36,6 +36,7 @@ use super::{
 };
 #[cfg(test)]
 use crate::document::Projection;
+use crate::mode::ModeCapabilities as _;
 use crate::position::SourceHint;
 use std::{
     sync::Arc,

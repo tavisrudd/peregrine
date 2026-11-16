@@ -1,4 +1,11 @@
+//! Content detection: cookies, Local Variables, shebangs, magic and
+//! fallback signatures over the fixture catalog.
+
 use super::*;
+
+fn mode_for_content(path: &Path, content: &str) -> &'static MajorMode {
+    crate::test_fixtures::CATALOG.mode_for_content(path, content.as_bytes())
+}
 #[test]
 fn precedence_and_registered_declarations_are_deterministic() {
     for (path, text, expected) in [
@@ -163,7 +170,7 @@ fn byte_probes_do_not_decode_the_middle_and_keep_utf8_edges() {
     bytes.extend(std::iter::repeat_n(b'x', PROBE_BYTES * 3));
     bytes[PROBE_BYTES + 1] = 0xff;
     assert_eq!(
-        mode_for_bytes(&crate::test_fixtures::CATALOG, Path::new("script"), &bytes),
+        crate::test_fixtures::CATALOG.mode_for_content(Path::new("script"), &bytes),
         &super::super::PYTHON_MODE
     );
     let text = format!(
@@ -171,11 +178,7 @@ fn byte_probes_do_not_decode_the_middle_and_keep_utf8_edges() {
         "界".repeat(PROBE_BYTES)
     );
     assert_eq!(
-        mode_for_bytes(
-            &crate::test_fixtures::CATALOG,
-            Path::new("script"),
-            text.as_bytes()
-        ),
+        crate::test_fixtures::CATALOG.mode_for_content(Path::new("script"), text.as_bytes()),
         &super::super::RUST_MODE
     );
 }
@@ -246,7 +249,7 @@ fn signatures_pick_a_mode_only_when_no_name_rule_matched() {
         ("plain", b"<!-- unclosed", &super::super::FUNDAMENTAL_MODE),
     ] {
         assert_eq!(
-            mode_for_bytes(catalog, Path::new(name), bytes),
+            catalog.mode_for_content(Path::new(name), bytes),
             expected,
             "{name}"
         );

@@ -257,7 +257,7 @@ struct Origin {
     buffer: Option<BufferId>,
     window: window::WindowRef,
     resource: Arc<ResourceData>,
-    mode: &'static crate::mode::MajorMode,
+    mode: &'static pere_core::mode::MajorMode,
     identity: Option<super::buffer_store::IdentityWitness>,
 }
 impl Origin {
@@ -384,7 +384,7 @@ pub(super) struct Support {
 }
 impl Support {
     fn for_document(
-        mode: &'static crate::mode::MajorMode,
+        mode: &'static pere_core::mode::MajorMode,
         document: &OutlineDocument,
         resource: &Arc<ResourceData>,
     ) -> Self {

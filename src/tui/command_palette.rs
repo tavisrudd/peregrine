@@ -12,9 +12,9 @@ use super::{
     search_ui::draw_result, selection_counter,
 };
 use crate::command_name::NameDisplay;
-#[cfg(test)]
-use crate::mode::MajorMode;
 use crossterm::event::{Event, KeyEventKind};
+#[cfg(test)]
+use pere_core::mode::MajorMode;
 use std::io;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 

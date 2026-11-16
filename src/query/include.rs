@@ -11,7 +11,7 @@ pub(super) fn present(
     block: &Block,
     selected: &[&Entry],
     total: usize,
-    catalog: &crate::mode::Catalog,
+    catalog: &pere_core::mode::Catalog,
 ) -> Result<(Projection<'static>, Vec<Run>), String> {
     let host_path = host
         .resource

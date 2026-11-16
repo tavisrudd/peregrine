@@ -51,7 +51,7 @@ impl EntrySnapshot for Snapshot {
         query: &str,
         _: usize,
         selected: Option<&Path>,
-        _catalog: Option<&crate::mode::Catalog>,
+        _catalog: Option<&pere_core::mode::Catalog>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
         permit.check()?;
@@ -2008,7 +2008,7 @@ fn final_snapshot_owner_is_released_on_worker() {
             query: &str,
             budget: usize,
             selected: Option<&Path>,
-            _catalog: Option<&crate::mode::Catalog>,
+            _catalog: Option<&pere_core::mode::Catalog>,
             permit: &WorkerPermit,
         ) -> Result<EntryProjection, String> {
             self.source.prepare(
@@ -4702,7 +4702,7 @@ fn prepared_provider_geometry_matches_its_attached_entry_chrome() {
             query: &str,
             budget: usize,
             selected: Option<&Path>,
-            _catalog: Option<&crate::mode::Catalog>,
+            _catalog: Option<&pere_core::mode::Catalog>,
             permit: &WorkerPermit,
         ) -> Result<EntryProjection, String> {
             self.inner.prepare(
@@ -4736,7 +4736,7 @@ fn prepared_provider_geometry_matches_its_attached_entry_chrome() {
             rows: usize,
             columns: usize,
             selected: Option<&Path>,
-            _catalog: Option<&crate::mode::Catalog>,
+            _catalog: Option<&pere_core::mode::Catalog>,
             permit: &WorkerPermit,
         ) -> Result<EntryProjection, String> {
             self.bounds.lock().unwrap().push((columns, rows));
@@ -5183,7 +5183,7 @@ impl EntrySnapshot for CountingSnapshot {
         _: &str,
         _: usize,
         _: Option<&Path>,
-        _catalog: Option<&crate::mode::Catalog>,
+        _catalog: Option<&pere_core::mode::Catalog>,
         _: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
         Err("query capability owns preparation".to_owned())
@@ -5241,7 +5241,7 @@ impl EntryQuery for CountingQuery {
         budget: usize,
         _columns: usize,
         selected: Option<&Path>,
-        _catalog: Option<&crate::mode::Catalog>,
+        _catalog: Option<&pere_core::mode::Catalog>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
         self.projections
@@ -5292,7 +5292,7 @@ fn replacement_query_retires_old_facts_on_its_own_worker_even_when_cancelled() {
             _: usize,
             _: usize,
             _: Option<&Path>,
-            _: Option<&crate::mode::Catalog>,
+            _: Option<&pere_core::mode::Catalog>,
             _: &WorkerPermit,
         ) -> Result<EntryProjection, String> {
             Err("superseded query must not project".into())
@@ -5321,7 +5321,7 @@ fn replacement_query_retires_old_facts_on_its_own_worker_even_when_cancelled() {
             query: &str,
             budget: usize,
             selected: Option<&Path>,
-            _catalog: Option<&crate::mode::Catalog>,
+            _catalog: Option<&pere_core::mode::Catalog>,
             permit: &WorkerPermit,
         ) -> Result<EntryProjection, String> {
             self.source.prepare(
@@ -5515,7 +5515,7 @@ fn refresh_definition_changes_cancel_intent_without_a_query_key() {
             query: &str,
             budget: usize,
             selected: Option<&Path>,
-            _catalog: Option<&crate::mode::Catalog>,
+            _catalog: Option<&pere_core::mode::Catalog>,
             permit: &WorkerPermit,
         ) -> Result<EntryProjection, String> {
             self.0.prepare(
@@ -6337,7 +6337,7 @@ fn changed_domain_movement_precedes_deferred_acceptance() {
             _: &str,
             _: usize,
             _: Option<&Path>,
-            _catalog: Option<&crate::mode::Catalog>,
+            _catalog: Option<&pere_core::mode::Catalog>,
             _: &WorkerPermit,
         ) -> Result<EntryProjection, String> {
             unreachable!("query capability owns preparation")
@@ -6368,7 +6368,7 @@ fn changed_domain_movement_precedes_deferred_acceptance() {
             _: usize,
             _: usize,
             selected: Option<&Path>,
-            _catalog: Option<&crate::mode::Catalog>,
+            _catalog: Option<&pere_core::mode::Catalog>,
             permit: &WorkerPermit,
         ) -> Result<EntryProjection, String> {
             permit.check()?;

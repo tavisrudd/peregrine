@@ -181,7 +181,7 @@ fn formatted_modeline_keeps_glyph_and_name_fit_boundaries() {
 }
 #[test]
 fn stale_marker_fits_shared_widths_and_is_not_a_filename_hit() {
-    struct Stale(&'static crate::mode::MajorMode);
+    struct Stale(&'static pere_core::mode::MajorMode);
     impl ModelineData for Stale {
         fn modeline_path(&self) -> &str {
             "some/directory/long_Unicode_中_filename.rs"

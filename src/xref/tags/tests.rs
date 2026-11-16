@@ -1,5 +1,6 @@
 use super::*;
 use crate::mode;
+use crate::mode::ModeCapabilities as _;
 
 static RUST_TAGS: TagsGrammar = TagsGrammar::new(include_str!("../tags/rust.scm"));
 static LEAN_TAGS: TagsGrammar =
@@ -453,7 +454,12 @@ fn cancelled_and_expired_worker_permits_stop_before_parse() {
 #[test]
 fn registered_modes_confirm_exact_declaration_kinds() {
     use DefinitionKind::*;
-    let cases: &[(&'static mode::MajorMode, &str, &str, DefinitionKind)] = &[
+    let cases: &[(
+        &'static pere_core::mode::MajorMode,
+        &str,
+        &str,
+        DefinitionKind,
+    )] = &[
         (
             &mode::RUST_MODE,
             "struct Actual { field: u8 }",

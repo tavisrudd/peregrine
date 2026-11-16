@@ -1,7 +1,9 @@
 //! Generic generated entry buffers: immutable facts, window search and previews.
 mod chrome;
 mod publication;
+use crate::mode::ModeCapabilities as _;
 use chrome::EntryChrome;
+use pere_core::mode::MajorMode;
 pub(super) mod speculative;
 use super::{
     App, ScreenSize,
@@ -24,7 +26,6 @@ use super::{
 use crate::position::SourceHint;
 use crate::{
     document::{OutlineDocument, Projection},
-    mode::MajorMode,
     worker::{WorkerJob, WorkerPermit},
 };
 use crossterm::event::KeyEvent;
@@ -68,7 +69,7 @@ pub(crate) struct EntryPolicy {
 }
 
 /// `dyn EntrySource` is the capability key of a mode whose buffers list entries
-/// ([`crate::mode::MajorMode::get`]).
+/// ([`pere_core::mode::MajorMode::get`]).
 impl pere_core::capability::Capability for dyn EntrySource {
     type Value = Self;
 }
@@ -237,7 +238,7 @@ pub(crate) trait EntrySnapshot: Send + Sync + std::any::Any {
         query: &str,
         budget: usize,
         selected: Option<&Path>,
-        catalog: Option<&crate::mode::Catalog>,
+        catalog: Option<&pere_core::mode::Catalog>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String>;
     /// Optional expensive query facts, independent of presentation geometry.
@@ -525,7 +526,7 @@ pub(crate) trait EntryQuery: Send + Sync + std::any::Any {
         budget: usize,
         columns: usize,
         selected: Option<&Path>,
-        catalog: Option<&crate::mode::Catalog>,
+        catalog: Option<&pere_core::mode::Catalog>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String>;
 }
@@ -539,7 +540,7 @@ impl EntryQuery for LegacyQuery {
         budget: usize,
         columns: usize,
         selected: Option<&Path>,
-        catalog: Option<&crate::mode::Catalog>,
+        catalog: Option<&pere_core::mode::Catalog>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
         let _ = columns;
@@ -656,7 +657,7 @@ impl EntrySnapshot for crate::directory::Facts {
         query: &str,
         budget: usize,
         selected: Option<&Path>,
-        catalog: Option<&crate::mode::Catalog>,
+        catalog: Option<&pere_core::mode::Catalog>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
         let catalog = catalog.ok_or("Directory listings require the session catalog")?;
@@ -879,7 +880,7 @@ impl EntryQuery for DirectoryQueryProjection {
         budget: usize,
         columns: usize,
         selected: Option<&Path>,
-        catalog: Option<&crate::mode::Catalog>,
+        catalog: Option<&pere_core::mode::Catalog>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
         if self.occurrences && self.facts.content_scope().is_some() {
@@ -917,7 +918,7 @@ fn project_occurrences(
     collect: bool,
     budget: usize,
     selected: Option<&Path>,
-    catalog: &crate::mode::Catalog,
+    catalog: &pere_core::mode::Catalog,
     permit: &WorkerPermit,
 ) -> Result<EntryProjection, String> {
     let mut rows = Vec::new();
@@ -1636,7 +1637,7 @@ impl OwnedQuery {
         budget: usize,
         columns: usize,
         selected: Option<&Path>,
-        catalog: Option<&crate::mode::Catalog>,
+        catalog: Option<&pere_core::mode::Catalog>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
         self.0
@@ -1867,7 +1868,7 @@ impl FilterHistory {
 /// Immutable geometry and selection captured before query work begins. Both
 /// the fused first projection and later geometry-only requests use this path.
 struct ProjectionRequest {
-    catalog: Option<Arc<crate::mode::Catalog>>,
+    catalog: Option<Arc<pere_core::mode::Catalog>>,
     snapshot: OwnedSnapshot,
     revision: u64,
     generation: u64,
@@ -3095,7 +3096,7 @@ impl EntryWindow {
     pub(super) fn modeline_path(&self) -> &str {
         Self::label(&self.selection_label, &self.selection_work.chrome.root)
     }
-    pub(super) fn modeline_icon(&self) -> crate::mode::Icon {
+    pub(super) fn modeline_icon(&self) -> pere_core::mode::Icon {
         let (path, directory) = self
             .selected_target()
             .map_or((self.root(), true), |(path, directory)| {
@@ -3216,7 +3217,7 @@ impl EntryWindow {
     }
     fn root_row_text(
         path: &crate::paths::DirectoryPathLabel,
-        icon: crate::mode::Icon,
+        icon: pere_core::mode::Icon,
         segments: &super::segment_targets::PathTargets,
     ) -> String {
         let mut row = format!(

@@ -19,6 +19,7 @@ use std::{
     sync::{Mutex, OnceLock},
 };
 
+use crate::mode::ModeCapabilities as _;
 use bat::{SyntaxMapping, assets::HighlightingAssets};
 use syntect::{
     highlighting::{
@@ -40,7 +41,7 @@ pub(crate) fn highlight_excerpt(
     text: &str,
     path: &Path,
     syntax: Option<SyntaxTheme>,
-    mode: &'static crate::mode::MajorMode,
+    mode: &'static pere_core::mode::MajorMode,
     colours: Option<SyntaxColours>,
     permit: &crate::worker::WorkerPermit,
 ) -> Option<String> {
@@ -99,7 +100,7 @@ pub(crate) fn highlight_excerpt(
 pub(crate) fn highlight_ordered_rows(
     text: &str,
     path: &Path,
-    mode: &'static crate::mode::MajorMode,
+    mode: &'static pere_core::mode::MajorMode,
     lines: &[usize],
     mut check: impl FnMut() -> Result<(), String>,
 ) -> Result<Vec<(usize, String)>, String> {
@@ -120,7 +121,7 @@ pub(crate) fn highlight_ordered_rows(
 /// chooses the mode and appearance once and owns output framing.
 pub(crate) fn visit_tree_rows(
     source: &[u8],
-    mode: &'static crate::mode::MajorMode,
+    mode: &'static pere_core::mode::MajorMode,
     colour: &'static TreeSitterColour,
     colours: SyntaxColours,
     permit: &crate::worker::WorkerPermit,
@@ -937,7 +938,7 @@ pub(in crate::tui::source_view) use ts_colour::ColourRuns;
 /// callbacks it has not reached are not called.
 pub(super) fn parse_whole(
     colour: &'static TreeSitterColour,
-    mode: &'static crate::mode::MajorMode,
+    mode: &'static pere_core::mode::MajorMode,
     source: &[u8],
     starts: &[usize],
     outline: Option<&mut dyn FnMut(Vec<crate::source_outline::Symbol>)>,

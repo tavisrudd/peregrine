@@ -27,6 +27,7 @@ use std::{
     path::PathBuf,
 };
 
+use crate::mode::ModeCapabilities as _;
 use regex_syntax::hir::{Class, Hir, HirKind, Look};
 use tree_sitter::{Language, Parser, Query, QueryCursor, StreamingIterator, Tree};
 

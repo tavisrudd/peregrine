@@ -92,7 +92,7 @@ fn the_core_guard_catches_each_way_of_naming_a_mode_grammar_or_package() {
     let path = "crates/pere-core/src/lib.rs";
     for planted in [
         "pub static ORG_MODE: MajorMode = MajorMode::BASE;",
-        "static FALLBACK: &crate::mode::MajorMode = &X;",
+        "static FALLBACK: &pere_core::mode::MajorMode = &X;",
         "pub static BASE: ModePackage = ModePackage::EMPTY;",
         "fn fallback() -> &'static MajorMode { &FUNDAMENTAL_MODE }",
         "let language = tree_sitter_rust::LANGUAGE;",

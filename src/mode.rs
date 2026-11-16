@@ -1,26 +1,16 @@
-//! Major modes and the mode loader.
+//! The application's major modes: the mode descriptors and packages, and
+//! the capability traits whose answers name viewer, renderer or xref types.
 //!
-//! Every buffer holds one major mode, a static [`MajorMode`] descriptor like
-//! an Emacs mode symbol with its properties: a name, a parent, and optional
-//! capability slots. Each slot is a reference to one small trait with
-//! default methods, implemented by a stateless type that only answers
-//! questions about text it is given; per-buffer state stays in the buffer.
-//! Asking a mode for a capability walks its parent chain to the first mode
-//! that fills the slot, so a derived mode inherits what it does not
-//! override, as with `define-derived-mode`.
-//!
-//! [`mode_for`] is the mode loader, the equivalent of `auto-mode-alist`,
-//! and this module is the only code that names file types. Everything else
-//! asks the buffer's mode.
+//! [`MajorMode`], [`pere_core::mode::ModePackage`] and the loader
+//! ([`Catalog`]) live in `pere-core`, which names no mode. Each trait here
+//! declares its capability key beside it (`dyn Document`, `dyn Special`),
+//! and [`ModeCapabilities`] asks a mode for them. The packages in
+//! [`packages`] are the only code here that names file types.
 
-mod detection;
-mod package;
 pub mod packages;
 pub(crate) mod runtime;
 mod yaml;
 
-pub use package::ModePackage;
-use package::Role;
 #[cfg(test)]
 pub(crate) use packages::TEST_TALLY;
 #[cfg(test)]
@@ -29,7 +19,7 @@ use packages::VIEWER;
 pub(crate) use packages::{base_faces, directory_faces, lang_faces, org_faces};
 use packages::{base_faces::*, directory_faces::*, lang_faces::*, org_faces::*};
 
-use crate::command_name::{CommandRef, KeyBinding, Name, NameDisplay};
+use crate::command_name::{CommandRef, KeyBinding, Name};
 use crate::commit_outline::CommitOutline;
 use crate::faces::{self, FaceId, FaceRef};
 use crate::org_scan::StartupVisibility;
@@ -45,140 +35,108 @@ use crate::xref::{
     lsp::{LanguageServer, Lsp, RaMultiplex},
     tags::TagsGrammar,
 };
-use pere_core::capability::{Capability, Entry};
-use pere_core::mode::{CommentLinks, Element, Grammar, OutlinePresentation, RowProjection};
-use pere_core::rules::{
-    PathMatch, Pattern, git_show_location, glob_literal, without_version_suffix,
+use pere_core::mode::{
+    Catalog, ClippedRows, CommentLinks, Element, Grammar, Icon, MajorMode, RowProjection,
 };
+use pere_core::rules::{Pattern, git_show_location};
 use runtime::Preparation;
-use std::{
-    borrow::Cow,
-    fmt, io,
-    ops::Range,
-    path::{Path, PathBuf},
-};
+use std::{borrow::Cow, io, ops::Range, path::Path};
 
 /// A command in the `core` namespace, for the built-in tables.
 const fn core(local: &'static str) -> CommandRef {
     CommandRef::new(Name::core(local))
 }
 
-/// One major mode. Modes are compared by identity.
-pub(crate) struct MajorMode {
-    /// The mode's name, qualified by its namespace (`core/org-mode`); the
-    /// command `M-x` lists is named the same.
-    pub(crate) name: Name,
-    /// The name the modeline shows, as Emacs's `mode-name`.
-    pub(crate) label: &'static str,
-    /// What `M-x` says the mode is for. A mode without it is not a command:
-    /// special buffers need their session's data.
-    pub(crate) doc: Option<&'static str>,
-    parent: Option<&'static MajorMode>,
-    /// Temporary navigation buffers are retained only while a window shows them.
-    close_on_departure: bool,
-    /// The keys this mode adds to the keys it inherits; a key bound here
-    /// shadows the same key in a parent's map.
-    pub(crate) keys: &'static [KeyBinding],
-    /// The qualified names of the commands this mode registers besides the
-    /// ones it inherits, as `keys` adds keys; the keymap's registry resolves
-    /// them (see [`crate::tui::keymap::registry`]).
-    pub(crate) commands: &'static [Name],
-    pub(crate) icon: Option<Icon>,
-    /// Permit weak content signatures to override an ambiguous filename.
-    pub(crate) weak_content_detection: bool,
-    /// The tree-sitter grammar the mode's text parses with, apart from
-    /// how its outline is made: the tags and locals definition lookups use
-    /// it, and `xref-ctags` applies only without it.
-    pub(crate) grammar: Option<&'static Grammar>,
-    pub(crate) outline_presentation: Option<&'static dyn OutlinePresentation>,
-    pub(crate) row_projection: Option<&'static dyn RowProjection>,
-    pub(crate) comment_links: Option<&'static dyn CommentLinks>,
-    /// Loader modes that share project-search files use one explicit family.
-    pub(crate) xref_family: Option<&'static MajorMode>,
-    /// Characters besides letters, digits and `_` that a symbol of this
-    /// mode's text may contain, as in Emacs's syntax table: `-` in Lisp.
-    pub(crate) symbol_chars: Option<&'static str>,
-    /// What the mode can do beyond its plain data, each capability keyed by
-    /// the slot its owner declares (`dyn Document` beside [`Document`],
-    /// `XrefBackendsSlot` beside [`XrefBackend`]); looked up along the
-    /// parent chain ([`Self::get`]).
-    pub(crate) capabilities: &'static [Entry],
+/// What the viewer asks a major mode beyond core's plain data: each
+/// method looks up the capability its owner keys (see
+/// [`pere_core::capability`]) along the mode's parent chain, with the
+/// viewer's defaults where the mode sets none. Implemented once, for
+/// [`MajorMode`].
+pub(crate) trait ModeCapabilities {
+    fn actions(&'static self) -> Option<&'static dyn PreparedActionFacts>;
+
+    fn create_runtime(
+        &'static self,
+        path: &Path,
+        catalog: &std::sync::Arc<Catalog>,
+    ) -> runtime::Runtime;
+
+    fn entries(&'static self) -> Option<&'static dyn crate::tui::entry_view::EntrySource>;
+
+    fn query_blocks(&'static self) -> Option<&'static dyn crate::query::QueryBlocks>;
+
+    fn query_entries(&'static self) -> Option<&'static dyn crate::query::QueryEntries>;
+
+    fn document(&'static self) -> Option<&'static dyn Document>;
+
+    fn prepare<'a>(
+        &'static self,
+        source: &'a str,
+        path: Option<&Path>,
+    ) -> crate::document::Projection<'a>;
+
+    fn prepare_with<'a>(
+        &'static self,
+        source: &'a str,
+        path: Option<&Path>,
+        escapes: crate::document::Escapes,
+    ) -> crate::document::Projection<'a>;
+
+    fn elements(&'static self) -> Option<&'static dyn Elements>;
+
+    fn survey(&'static self) -> Option<&'static dyn Survey>;
+
+    fn symbols(&'static self) -> Option<&'static dyn Symbols>;
+
+    fn org_source(&'static self) -> bool;
+
+    fn startup_visibility(&'static self, text: &str) -> StartupVisibility;
+
+    fn highlight(&'static self) -> &'static dyn Highlight;
+
+    fn keyword_faces(&'static self) -> Option<&'static dyn KeywordFaces>;
+
+    fn definition_rules(&'static self) -> Option<&'static DefinitionRules>;
+
+    fn tags(&'static self) -> Option<(&'static TagsGrammar, tree_sitter::Language)>;
+
+    fn xref_backends(&'static self) -> &'static [&'static dyn XrefBackend];
+
+    fn locals(&'static self) -> Option<(&'static LocalsGrammar, tree_sitter::Language)>;
+
+    fn parses_in_pieces(&'static self) -> bool;
+
+    fn language_server(&'static self) -> Option<&'static LanguageServer>;
+
+    fn special(&'static self) -> Option<&'static dyn Special>;
+
+    fn buffer_name(&'static self, path: &Path) -> Option<String>;
+
+    fn generator(&'static self) -> Option<&'static dyn Generator>;
+
+    fn is_generated(&'static self) -> bool;
+
+    fn is_special(&'static self) -> bool;
+
+    fn is_transient(&'static self) -> bool;
+
+    fn load_special(&'static self, path: &Path, width: usize) -> Option<io::Result<LoadedText>>;
+
+    fn render_preview(
+        &'static self,
+        source: &crate::document::OutlineDocument,
+        width: usize,
+        color: bool,
+        decorations: crate::render::Decorations,
+    ) -> String;
 }
 
-/// A mode's icon in the modeline and the file pickers. Its faces are
-/// usually its package's ([`pere_core::package_faces!`]), which the
-/// active theme places, so reading one is an index into the active table.
-#[derive(Clone, Copy)]
-pub(crate) struct Icon {
-    pub(crate) glyph: &'static str,
-    /// The icon's face in the mode line.
-    pub(crate) face: FaceRef,
-    /// Its face, and its entry name's, in a directory-mode listing.
-    pub(crate) listing: FaceRef,
-}
-impl Icon {
-    pub(crate) fn in_listing(self) -> Self {
-        Self {
-            face: self.listing,
-            ..self
-        }
-    }
-}
-
-impl MajorMode {
-    /// A derived descriptor inherits every unfilled capability slot.
-    #[allow(dead_code)] // C1115 builds descriptors from extension manifests.
-    pub(crate) fn derived(
-        parent: &'static MajorMode,
-        label: &'static str,
-        doc: Option<&'static str>,
-    ) -> Self {
-        Self {
-            parent: Some(parent),
-            label,
-            doc,
-            ..Self::BASE
-        }
-    }
-
-    /// Adds capability `value` of key `K` to a descriptor built at run time;
-    /// the list is leaked, as session-lifetime descriptors are.
-    #[cfg(test)]
-    pub(crate) fn add_capability<K: Capability + ?Sized>(&mut self, value: &'static K::Value) {
-        let mut capabilities = self.capabilities.to_vec();
-        capabilities.push(Entry::leaked::<K>(value));
-        self.capabilities = Box::leak(capabilities.into_boxed_slice());
-    }
-
-    /// A mode with no capabilities of its own, for struct update syntax.
-    const BASE: Self = Self {
-        name: Name::core(""),
-        label: "",
-        doc: None,
-        parent: None,
-        close_on_departure: false,
-        keys: &[],
-        commands: &[],
-        icon: None,
-        weak_content_detection: false,
-        outline_presentation: None,
-        row_projection: None,
-        comment_links: None,
-        grammar: None,
-        xref_family: None,
-        symbol_chars: None,
-        capabilities: &[],
-    };
-
-    pub(crate) fn actions(&'static self) -> Option<&'static dyn PreparedActionFacts> {
+impl ModeCapabilities for MajorMode {
+    fn actions(&'static self) -> Option<&'static dyn PreparedActionFacts> {
         self.get::<dyn PreparedActionFacts>()
     }
 
-    /// The inherited factory is stateless; each interpretation owns its instance.
-    /// A special buffer gets no preparation: its text is generated with its own
-    /// face spans, literal rows and actions, which a re-parse of that text
-    /// cannot reproduce, so no mode update may ever replace it.
-    pub(crate) fn create_runtime(
+    fn create_runtime(
         &'static self,
         path: &Path,
         catalog: &std::sync::Arc<Catalog>,
@@ -191,88 +149,23 @@ impl MajorMode {
         runtime::Runtime::new(self, path, preparation, catalog)
     }
 
-    pub(crate) fn entries(
-        &'static self,
-    ) -> Option<&'static dyn crate::tui::entry_view::EntrySource> {
+    fn entries(&'static self) -> Option<&'static dyn crate::tui::entry_view::EntrySource> {
         self.get::<dyn EntrySource>()
     }
 
-    pub(crate) fn query_blocks(&'static self) -> Option<&'static dyn crate::query::QueryBlocks> {
+    fn query_blocks(&'static self) -> Option<&'static dyn crate::query::QueryBlocks> {
         self.get::<dyn QueryBlocks>()
     }
-    pub(crate) fn query_entries(&'static self) -> Option<&'static dyn crate::query::QueryEntries> {
+
+    fn query_entries(&'static self) -> Option<&'static dyn crate::query::QueryEntries> {
         self.get::<dyn QueryEntries>()
     }
 
-    /// Source comment syntax whose links may be rendered and activated.
-    pub(crate) fn comment_links(&'static self) -> Option<&'static dyn CommentLinks> {
-        self.lineage().find_map(|mode| mode.comment_links)
-    }
-
-    /// The capability of key `K` of the nearest mode in the lineage that
-    /// lists one.
-    pub(crate) fn get<K: Capability + ?Sized>(&'static self) -> Option<&'static K::Value> {
-        self.lineage()
-            .find_map(|mode| pere_core::capability::find::<K>(mode.capabilities))
-    }
-
-    /// This mode, then its parent, up to `fundamental-mode`.
-    fn lineage(&'static self) -> impl Iterator<Item = &'static MajorMode> {
-        std::iter::successors(Some(self), |mode| mode.parent)
-    }
-
-    /// This mode, then each mode it derives from, as the keymap searches
-    /// their maps.
-    pub(crate) fn lineage_names(&'static self) -> impl Iterator<Item = Name> {
-        self.lineage().map(|mode| mode.name)
-    }
-
-    /// The modes a user enters that stand for this one: itself, or for a
-    /// base that is no command (`outline-mode`), the commands derived from it.
-    pub(crate) fn entered_as<'a>(
-        &'static self,
-        catalog: &'a Catalog,
-    ) -> impl Iterator<Item = Name> + 'a {
-        let children = catalog.modes().filter(move |mode| {
-            self.doc.is_none() && mode.doc.is_some() && mode.parent.is_some_and(|p| p == self)
-        });
-        let own = (self.doc.is_some() || children.clone().next().is_none()).then_some(self.name);
-        own.into_iter().chain(children.map(|mode| mode.name))
-    }
-
-    /// The major maps the keymap searches for this mode: its own, then each
-    /// parent's that binds keys. A parent without keys (`outline-mode`,
-    /// `text-mode`) has no map, so leaving it out saves a lookup per key;
-    /// keys bound into such a parent's map would therefore be ignored.
-    pub(crate) fn keymap_names(&'static self) -> impl Iterator<Item = Name> {
-        std::iter::once(self.name).chain(
-            self.lineage()
-                .skip(1)
-                .filter(|mode| !mode.keys.is_empty())
-                .map(|mode| mode.name),
-        )
-    }
-
-    pub(crate) fn parent(&self) -> Option<&'static MajorMode> {
-        self.parent
-    }
-
-    /// Whether this mode is `ancestor` or derives from it.
-    #[cfg(test)]
-    pub(crate) fn derives_from(&'static self, ancestor: &'static MajorMode) -> bool {
-        self.lineage().any(|mode| mode == ancestor)
-    }
-
-    /// How the buffer's text becomes an outline document, for modes whose
-    /// buffers show as a document. A mode without it shows its raw text in
-    /// the source view.
-    pub(crate) fn document(&'static self) -> Option<&'static dyn Document> {
+    fn document(&'static self) -> Option<&'static dyn Document> {
         self.get::<dyn Document>()
     }
 
-    /// The text the outline renderer reads for `source`: the document
-    /// capability's projection, or the text itself.
-    pub(crate) fn prepare<'a>(
+    fn prepare<'a>(
         &'static self,
         source: &'a str,
         path: Option<&Path>,
@@ -280,9 +173,7 @@ impl MajorMode {
         self.prepare_with(source, path, crate::document::Escapes::Dropped)
     }
 
-    /// [`Self::prepare`], with `escapes` deciding what a Markdown backslash
-    /// escape leaves in the text.
-    pub(crate) fn prepare_with<'a>(
+    fn prepare_with<'a>(
         &'static self,
         source: &'a str,
         path: Option<&Path>,
@@ -294,178 +185,93 @@ impl MajorMode {
         )
     }
 
-    pub(crate) fn outline_presentation(&'static self) -> &'static dyn OutlinePresentation {
-        self.lineage()
-            .find_map(|mode| mode.outline_presentation)
-            .unwrap_or(&DefaultOutlinePresentation)
-    }
-
-    /// The icon of the nearest mode in the lineage that has one.
-    pub(crate) fn icon(&'static self) -> Icon {
-        self.lineage()
-            .find_map(|mode| mode.icon)
-            .expect("fundamental-mode has an icon")
-    }
-
-    /// What element is at a line of the buffer's prepared text, for modes
-    /// whose documents `org-cycle` works on.
-    pub(crate) fn elements(&'static self) -> Option<&'static dyn Elements> {
+    fn elements(&'static self) -> Option<&'static dyn Elements> {
         self.get::<dyn Elements>()
     }
 
-    /// The survey questions of the buffer's text, for modes whose list
-    /// items can carry checkboxes (`core/survey-mode`).
-    pub(crate) fn survey(&'static self) -> Option<&'static dyn Survey> {
+    fn survey(&'static self) -> Option<&'static dyn Survey> {
         self.get::<dyn Survey>()
     }
 
-    /// The tree-sitter grammar of the buffer's text, for modes that have
-    /// one (see [`Grammar`]).
-    pub(crate) fn grammar(&'static self) -> Option<&'static Grammar> {
-        self.lineage().find_map(|mode| mode.grammar)
-    }
-
-    /// The symbol outline of the buffer's text, for modes that have one.
-    pub(crate) fn symbols(&'static self) -> Option<&'static dyn Symbols> {
+    fn symbols(&'static self) -> Option<&'static dyn Symbols> {
         self.get::<dyn Symbols>()
     }
 
-    /// Whether the buffer's text as written is Org (see
-    /// [`Document::org_source`]).
-    pub(crate) fn org_source(&'static self) -> bool {
+    fn org_source(&'static self) -> bool {
         self.document()
             .is_some_and(|document| document.org_source())
     }
 
-    /// How a buffer of `text` first shows (see
-    /// [`Document::startup_visibility`]).
-    pub(crate) fn startup_visibility(&'static self, text: &str) -> StartupVisibility {
+    fn startup_visibility(&'static self, text: &str) -> StartupVisibility {
         self.document()
             .map_or_else(StartupVisibility::default, |document| {
                 document.startup_visibility(text)
             })
     }
 
-    /// How the source view highlights the buffer's text.
-    pub(crate) fn highlight(&'static self) -> &'static dyn Highlight {
+    fn highlight(&'static self) -> &'static dyn Highlight {
         self.get::<dyn Highlight>().unwrap_or(&DefaultHighlight)
     }
 
-    /// How literal source lines project into window rows.
-    pub(crate) fn row_projection(&'static self) -> &'static dyn RowProjection {
-        self.lineage()
-            .find_map(|mode| mode.row_projection)
-            .unwrap_or(&ClippedRows)
-    }
-
-    /// Faces for the TODO keywords the mode's text declares beyond Org's.
-    pub(crate) fn keyword_faces(&'static self) -> Option<&'static dyn KeywordFaces> {
+    fn keyword_faces(&'static self) -> Option<&'static dyn KeywordFaces> {
         self.get::<dyn KeywordFaces>()
     }
 
-    /// The `xref-dumb-jump` rules for lines that define a name in files of
-    /// this mode, and for the text around a use.
-    pub(crate) fn definition_rules(&'static self) -> Option<&'static DefinitionRules> {
+    fn definition_rules(&'static self) -> Option<&'static DefinitionRules> {
         self.get::<DefinitionRules>()
     }
 
-    pub(crate) fn tags(&'static self) -> Option<(&'static TagsGrammar, tree_sitter::Language)> {
+    fn tags(&'static self) -> Option<(&'static TagsGrammar, tree_sitter::Language)> {
         let tags = self.get::<TagsGrammar>()?;
         Some((tags, self.grammar()?.language()))
     }
 
-    fn xref_family(&'static self) -> &'static MajorMode {
-        self.lineage()
-            .find_map(|mode| mode.xref_family)
-            .unwrap_or(self)
-    }
-
-    /// The xref backends `M-.` asks, in order, as Emacs's
-    /// `xref-backend-functions`; see [`crate::xref`].
-    pub(crate) fn xref_backends(&'static self) -> &'static [&'static dyn XrefBackend] {
+    fn xref_backends(&'static self) -> &'static [&'static dyn XrefBackend] {
         self.get::<XrefBackendsSlot>().unwrap_or(&[])
     }
 
-    /// What the `xref-locals` backend needs to resolve names by scope in
-    /// this mode's text: the mode's locals query and its grammar.
-    pub(crate) fn locals(&'static self) -> Option<(&'static LocalsGrammar, tree_sitter::Language)> {
+    fn locals(&'static self) -> Option<(&'static LocalsGrammar, tree_sitter::Language)> {
         let grammar = self.get::<LocalsGrammar>()?;
         Some((grammar, self.grammar()?.language()))
     }
 
-    /// Whether this mode's text parses a run of top-level items at a time.
-    pub(crate) fn parses_in_pieces(&'static self) -> bool {
+    fn parses_in_pieces(&'static self) -> bool {
         self.symbols().is_some_and(|symbols| symbols.pieces())
     }
 
-    /// The language server the `xref-lsp` backend asks for this mode's
-    /// buffers.
-    pub(crate) fn language_server(&'static self) -> Option<&'static LanguageServer> {
+    fn language_server(&'static self) -> Option<&'static LanguageServer> {
         self.get::<LanguageServer>()
     }
 
-    /// Whether `ch` can be part of a symbol in this mode's text.
-    pub(crate) fn symbol_char(&'static self, ch: char) -> bool {
-        ch == '_'
-            || ch.is_alphanumeric()
-            || self
-                .lineage()
-                .find_map(|mode| mode.symbol_chars)
-                .is_some_and(|chars| chars.contains(ch))
-    }
-
-    /// What makes the buffer special, for a buffer the session makes
-    /// rather than a file.
     fn special(&'static self) -> Option<&'static dyn Special> {
         self.get::<dyn Special>()
     }
 
-    /// The buffer's name when it is not its file's path, such as `*log*`.
-    pub(crate) fn buffer_name(&'static self, path: &Path) -> Option<String> {
+    fn buffer_name(&'static self, path: &Path) -> Option<String> {
         self.special()?.buffer_name(path)
     }
 
-    /// How the session generates the buffer's text from its own data, for
-    /// a generated buffer such as `*log*`.
-    pub(crate) fn generator(&'static self) -> Option<&'static dyn Generator> {
+    fn generator(&'static self) -> Option<&'static dyn Generator> {
         self.special()?.generator()
     }
 
-    /// Whether the session generates the buffer's text from its own data.
-    pub(crate) fn is_generated(&'static self) -> bool {
+    fn is_generated(&'static self) -> bool {
         self.generator().is_some()
     }
 
-    /// Whether the session makes the buffer rather than it visiting a file.
-    pub(crate) fn is_special(&'static self) -> bool {
+    fn is_special(&'static self) -> bool {
         self.special().is_some()
     }
 
-    /// Close a departing window rather than retaining its temporary buffer.
-    /// This does not restrict splitting or temporarily displaying a picker preview.
-    pub(crate) fn closes_on_departure(&'static self) -> bool {
-        self.lineage().any(|mode| mode.close_on_departure)
-    }
-
-    /// Whether the buffer is dropped when left (see [`Special::transient`]).
-    pub(crate) fn is_transient(&'static self) -> bool {
+    fn is_transient(&'static self) -> bool {
         self.special().is_some_and(|special| special.transient())
     }
 
-    /// The text of the buffer at `path`, `width` columns wide, for a
-    /// special buffer that a tool produces rather than a file holds, such
-    /// as a commit; `None` for a buffer whose text is its file's.
-    pub(crate) fn load_special(
-        &'static self,
-        path: &Path,
-        width: usize,
-    ) -> Option<io::Result<LoadedText>> {
+    fn load_special(&'static self, path: &Path, width: usize) -> Option<io::Result<LoadedText>> {
         self.special()?.load(path, width)
     }
 
-    /// The static `--print` rendering of prepared text: the rendered
-    /// body, in this mode's paragraph layout.
-    pub(crate) fn render_preview(
+    fn render_preview(
         &'static self,
         source: &crate::document::OutlineDocument,
         width: usize,
@@ -475,20 +281,6 @@ impl MajorMode {
         let layout = crate::render::ParagraphLayout::for_mode(self).with_decorations(decorations);
         let literals = source.literals().view(0..source.len());
         crate::render::render_document_named(source, literals, layout, width, color)
-    }
-}
-
-impl PartialEq for MajorMode {
-    fn eq(&self, other: &Self) -> bool {
-        std::ptr::eq(self, other)
-    }
-}
-
-impl Eq for MajorMode {}
-
-impl fmt::Debug for MajorMode {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.name.render(NameDisplay::Qualified))
     }
 }
 
@@ -732,9 +524,6 @@ impl Survey for OrgSurvey {
     }
 }
 
-struct DefaultOutlinePresentation;
-impl OutlinePresentation for DefaultOutlinePresentation {}
-
 /// `dyn Symbols` is the capability key of a mode's symbol outline
 /// ([`crate::mode::MajorMode::get`]).
 impl pere_core::capability::Capability for dyn Symbols {
@@ -812,9 +601,7 @@ impl CommentLinks for CommonCommentLinks {
     }
 }
 
-struct ClippedRows;
 struct WrappedRows;
-impl RowProjection for ClippedRows {}
 impl RowProjection for WrappedRows {
     fn configurable_wrap(&self) -> bool {
         true
@@ -2262,6 +2049,7 @@ pub(crate) static SPECIAL_MODE: MajorMode = MajorMode {
     label: "Special",
     row_projection: Some(&ClippedRows),
     parent: Some(&FUNDAMENTAL_MODE),
+    session_buffer: true,
     capabilities: pere_core::capabilities![
         dyn Special => &SpecialBuffer,
     ],
@@ -2280,6 +2068,7 @@ pub(crate) static LOG_MODE: MajorMode = MajorMode {
     }),
     parent: Some(&ORG_MODE),
     keys: CLOSE_KEYS,
+    session_buffer: true,
     capabilities: pere_core::capabilities![
         dyn KeywordFaces => &crate::render::LogLevelFaces,
         dyn Special => &crate::tui::message_log::LogBuffer,
@@ -2299,6 +2088,7 @@ pub(crate) static HELP_MODE: MajorMode = MajorMode {
     }),
     parent: Some(&ORG_MODE),
     keys: CLOSE_KEYS,
+    session_buffer: true,
     capabilities: pere_core::capabilities![
         dyn Special => &crate::tui::help::HelpBuffer,
     ],
@@ -2318,6 +2108,7 @@ pub(crate) static INTERACTION_STATS_MODE: MajorMode = MajorMode {
         ("ESC", core("kill-buffer")),
         ("C-g", core("kill-buffer")),
     ],
+    session_buffer: true,
     capabilities: pere_core::capabilities![
         dyn PreparedActionFacts => &GeneratedActionFacts,
         dyn Special => &InteractionStatsBuffer,
@@ -2336,6 +2127,7 @@ pub(crate) static INSPECTION_MODE: MajorMode = MajorMode {
         ("q", core("kill-buffer")),
         ("C-g", core("kill-buffer")),
     ],
+    session_buffer: true,
     capabilities: pere_core::capabilities![
         dyn Special => &SpecialBuffer,
         dyn PreparedActionFacts => &GeneratedActionFacts,
@@ -2354,6 +2146,7 @@ pub(crate) static FILES_MODE: MajorMode = MajorMode {
         listing: DIRECTORY_ENTRY_OTHER,
     }),
     parent: Some(&ORG_MODE),
+    session_buffer: true,
     capabilities: pere_core::capabilities![
         dyn Special => &LauncherBuffer,
     ],
@@ -2420,6 +2213,7 @@ pub(crate) static GIT_SHOW_MODE: MajorMode = MajorMode {
     name: Name::core("git-show-mode"),
     label: "Commit",
     parent: Some(&SPECIAL_MODE),
+    session_buffer: true,
     capabilities: pere_core::capabilities![
         dyn Special => &CommitBuffer,
         dyn Symbols => &CommitOutline,
@@ -2434,6 +2228,7 @@ static TALLY_MODE: MajorMode = MajorMode {
     name: Name::core("tally-mode"),
     label: "Tally",
     parent: Some(&ORG_MODE),
+    session_buffer: true,
     capabilities: pere_core::capabilities![
         dyn Special => &TallyBuffer,
     ],
@@ -2501,10 +2296,10 @@ pub(crate) fn builtin_modes() -> Vec<&'static MajorMode> {
     crate::test_fixtures::CATALOG.modes().collect()
 }
 
-/// [`Catalog::org_source_globs`] over the test fixture catalog.
+/// [`org_source_globs_in`] over the test fixture catalog.
 #[cfg(test)]
 pub(crate) fn org_source_globs() -> Vec<String> {
-    crate::test_fixtures::CATALOG.org_source_globs()
+    org_source_globs_in(&crate::test_fixtures::CATALOG)
 }
 
 /// Listing presentation follows the same mode loader and icon descriptors;
@@ -2529,447 +2324,23 @@ pub(crate) fn builtin_mode_for_content(path: &Path, content: &[u8]) -> &'static 
     crate::test_fixtures::CATALOG.mode_for_content(path, content)
 }
 
-/// Immutable after registration; the mode owner supplies every loader query.
-/// It holds the application's ordered package list and the modes and rules
-/// extensions register at run time. The `pere` binary builds the
-/// application's catalog from its package list and passes it to
-/// `peregrine::run`, which hands it down; the library builds none of its own.
-#[derive(Clone)]
-pub struct Catalog {
-    packages: &'static [&'static ModePackage],
-    roles: Claimed,
-    modes: Vec<&'static MajorMode>,
-    rules: Vec<(Pattern<'static>, &'static MajorMode)>,
-}
-
-/// The mode each role's last claiming package supplies, resolved once when
-/// the catalog is built.
-#[derive(Clone, Copy)]
-struct Claimed {
-    fallback: &'static MajorMode,
-    launcher: &'static MajorMode,
-    directory: &'static MajorMode,
-    inspection: &'static MajorMode,
-}
-
-impl Catalog {
-    /// Whether some package of `packages` claims each role the catalog's
-    /// callers ask for.
-    pub const fn claims_every_role(packages: &[&ModePackage]) -> bool {
-        Role::unclaimed(packages).is_none()
-    }
-
-    /// A catalog of `packages`, in load order, with no extension modes.
-    /// Every role must be claimed by one of them. Sessions copy it and add
-    /// their extension modes.
-    pub const fn new(packages: &'static [&'static ModePackage]) -> Self {
-        Self {
-            packages,
-            roles: Claimed {
-                fallback: Role::Fallback.claimant(packages),
-                launcher: Role::Launcher.claimant(packages),
-                directory: Role::Directory.claimant(packages),
-                inspection: Role::Inspection.claimant(packages),
-            },
-            modes: Vec::new(),
-            rules: Vec::new(),
-        }
-    }
-
-    /// The packages, last first, as rule tiers try them.
-    fn packages_newest_first(&self) -> impl Iterator<Item = &'static ModePackage> + Clone {
-        self.packages.iter().rev().copied()
-    }
-
-    /// The mode a path no rule matches gets, and the mode of an inert
-    /// placeholder buffer while a real one is prepared.
-    pub(crate) fn fallback(&self) -> &'static MajorMode {
-        self.roles.fallback
-    }
-
-    /// The entry mode of a launch without an initial file.
-    pub(crate) fn launcher(&self) -> &'static MajorMode {
-        self.roles.launcher
-    }
-
-    /// The mode generated inspection content opens in.
-    pub(crate) fn inspection(&self) -> &'static MajorMode {
-        self.roles.inspection
-    }
-
-    /// The global keys that enter a mode, with the name of the package
-    /// that binds each group, in package order: each binds the command
-    /// named as the mode is.
-    pub(crate) fn global_bindings(
-        &self,
-    ) -> impl Iterator<Item = (&'static str, &'static [KeyBinding])> + '_ {
-        self.packages
-            .iter()
-            .map(|package| (package.name, package.global_bindings))
-    }
-
-    /// The commands with native bodies the packages define, in package
-    /// order.
-    pub(crate) fn native_commands(
-        &self,
-    ) -> impl Iterator<Item = &'static pere_core::command_effect::NativeCommand> + '_ {
-        self.packages
-            .iter()
-            .flat_map(|package| package.commands.iter())
-    }
-
-    /// The modes `M-x` offers as commands, each setting the buffer's mode.
-    pub(crate) fn mode_commands(&self) -> impl Iterator<Item = &'static MajorMode> + '_ {
-        self.modes().filter(|mode| mode.doc.is_some())
-    }
-
-    /// The mode whose qualified name is `name`.
-    #[cfg(feature = "ext")]
-    pub(crate) fn mode_named(&self, name: &str) -> Option<&'static MajorMode> {
-        self.modes()
-            .find(|mode| mode.name.render(NameDisplay::Qualified) == name)
-    }
-
-    /// Each package's faces, in package order.
-    pub(crate) fn package_faces(
-        &self,
-    ) -> impl Iterator<Item = &'static crate::faces::PackageFaces> + '_ {
-        self.packages.iter().map(|package| package.faces)
-    }
-
-    pub(crate) fn listing_icon(&self, path: &Path, directory: bool) -> Icon {
-        let icon = if directory {
-            self.roles.directory.icon()
-        } else {
-            self.mode_for(path).icon()
-        };
-        icon.in_listing()
-    }
-
-    pub(crate) fn modes(&self) -> impl Iterator<Item = &'static MajorMode> + Clone + '_ {
-        self.packages
-            .iter()
-            .flat_map(|package| package.modes.iter().copied())
-            .chain(self.modes.iter().copied())
-    }
-
-    pub(crate) fn contains(&self, mode: &'static MajorMode) -> bool {
-        self.modes().any(|known| known == mode)
-    }
-
-    /// The registry validates names and parent ownership before publishing.
-    pub(crate) fn install(
-        &mut self,
-        mode: &'static MajorMode,
-        rules: &[Pattern<'_>],
-        names: &mut crate::command_name::Interner,
-    ) {
-        self.modes.push(mode);
-        self.rules.extend(rules.iter().map(|rule| {
-            (
-                match rule {
-                    Pattern::Path(text) => Pattern::Path(names.text(text)),
-                    Pattern::Name(text) => Pattern::Name(names.text(text)),
-                    Pattern::Extension(text) => Pattern::Extension(names.text(text)),
-                    Pattern::Commit => Pattern::Commit,
-                    Pattern::NameGlob(text) => Pattern::NameGlob(names.text(text)),
-                    Pattern::PathGlob(text) => Pattern::PathGlob(names.text(text)),
-                },
-                mode,
-            )
-        }));
-    }
-
-    /// The native rules in the order the loader tries them: tier by tier,
-    /// the last package first within a tier.
-    fn native_rules(
-        &self,
-    ) -> impl Iterator<Item = &'static (Pattern<'static>, &'static MajorMode)> {
-        let packages = self.packages_newest_first();
-        package::Tier::EARLY
-            .into_iter()
-            .chain([package::Tier::Late])
-            .flat_map(move |tier| {
-                packages
-                    .clone()
-                    .flat_map(move |package| package.rules.tier(tier).iter())
-            })
-    }
-
-    /// Every rule a discovery filter may name: registered rules newest
-    /// first, then the native ones.
-    fn all_rules(&self) -> impl Iterator<Item = &(Pattern<'static>, &'static MajorMode)> + '_ {
-        self.rules
-            .iter()
-            .rev()
-            .chain(self.native_rules().map(borrowed_rule))
-    }
-
-    /// Conservative discovery globs for files whose mode `accepts`: each
-    /// extension, file-name and file-name glob rule naming an accepted
-    /// mode. A name found only after stripping a backup suffix is not
-    /// searched. A glob only
-    /// narrows a search; callers keep a found file only when
-    /// [`Self::mode_for`] selects an accepted mode for it, so a rule another
-    /// one overrides cannot admit the wrong file type. Whole-path rules name
-    /// virtual buffers or system files and get no glob.
-    /// A file-name rule whose extension already has a glob adds none.
-    fn discovery_globs(&self, accepts: impl Fn(&'static MajorMode) -> bool) -> Vec<String> {
-        // A rule counts for the mode it selects after remaps.
-        let accepted = || {
-            self.all_rules()
-                .filter(|(_, mode)| accepts(self.remapped(mode)))
-        };
-        let mut extensions: Vec<&str> = Vec::new();
-        for (pattern, _) in accepted() {
-            if let Pattern::Extension(extension) = pattern
-                && !extensions.contains(extension)
-            {
-                extensions.push(extension);
-            }
-        }
-        // Extension and name rule text matches literally; only the `*` of
-        // `*.EXT` and of a name glob is a wildcard.
-        let mut globs: Vec<String> = extensions
-            .iter()
-            .map(|extension| format!("*.{}", glob_literal(extension)))
-            .collect();
-        for (pattern, _) in accepted() {
-            if let Pattern::NameGlob(glob) = pattern
-                && !globs.iter().any(|known| known == glob)
-            {
-                globs.push((*glob).to_owned());
-            }
-            if let Pattern::Name(name) = pattern {
-                let covered = Path::new(name).extension().is_some_and(|extension| {
-                    extensions
-                        .iter()
-                        .any(|known| extension.eq_ignore_ascii_case(known))
-                });
-                let glob = glob_literal(name);
-                if !covered && !globs.contains(&glob) {
-                    globs.push(glob);
-                }
-            }
-        }
-        globs
-    }
-
-    /// Globs for the files of `mode`'s search family, such as `*.rs`, for
-    /// searches that stay within one file type; see [`Self::discovery_globs`].
-    pub(crate) fn file_globs(&self, mode: &'static MajorMode) -> Vec<String> {
-        self.discovery_globs(|rule| rule.xref_family() == mode.xref_family())
-    }
-
-    /// The mode this catalog selects for `path` when it is in `mode`'s search
-    /// family: the final authority behind [`Self::file_globs`].
-    pub(crate) fn in_search_family(
-        &self,
-        path: &Path,
-        mode: &'static MajorMode,
-    ) -> Option<&'static MajorMode> {
-        let selected = self.mode_for(path);
-        (selected.xref_family() == mode.xref_family()).then_some(selected)
-    }
-
-    /// Globs for the files whose text is Org as written, such as `*.org`,
-    /// for the Org ID lookup; see [`Self::discovery_globs`].
-    pub(crate) fn org_source_globs(&self) -> Vec<String> {
-        self.discovery_globs(MajorMode::org_source)
-    }
-
-    /// The virtual path of the buffer standard input fills, in `directory`,
-    /// which links and other relative paths resolve against. The file name
-    /// carries the extension of a file type rule that selects `mode` after
-    /// remaps, registered rules first, kept only when this catalog then selects `mode` for it, so the
-    /// buffer gets that mode like any file's. The name is never a real
-    /// file's, so reading a real file of the same directory is never
-    /// answered from standard input.
-    pub(crate) fn stdin_path(&self, directory: &Path, mode: &'static MajorMode) -> PathBuf {
-        self.all_rules()
-            .filter_map(|(pattern, rule_mode)| match pattern {
-                Pattern::Extension(extension) if self.remapped(rule_mode) == mode => {
-                    Some(directory.join(format!("{STDIN_NAME}.{extension}")))
-                }
-                _ => None,
-            })
-            .find(|path| self.mode_for(path) == mode)
-            .unwrap_or_else(|| directory.join(STDIN_NAME))
-    }
-
-    /// The major mode a buffer visiting `path` starts in.
-    pub(crate) fn mode_for(&self, path: &Path) -> &'static MajorMode {
-        self.remapped(self.mode_by_name(path))
-    }
-
-    /// `mode` after the remaps the packages declare, as Emacs's
-    /// `major-mode-remap-alist`: the last package's remap wins. Special and
-    /// generated buffers keep their mode.
-    pub(crate) fn remapped(&self, mode: &'static MajorMode) -> &'static MajorMode {
-        if mode.is_special() || mode.is_generated() {
-            return mode;
-        }
-        self.packages_newest_first()
-            .flat_map(|package| package.remaps.iter())
-            .find(|(from, _)| *from == mode)
-            .map_or(mode, |(_, to)| *to)
-    }
-
-    /// The mode the file type rules select for `path`, before remaps:
-    /// extension rules newest first, except for a special buffer's path,
-    /// then the native tiers. Allocation-free, and each rule is tried at most
-    /// once (and once more for the name with a backup suffix stripped).
-    fn mode_by_name(&self, path: &Path) -> &'static MajorMode {
-        self.mode_by_name_counted(path, &mut || {})
-    }
-
-    fn mode_by_name_counted(&self, path: &Path, visit: &mut impl FnMut()) -> &'static MajorMode {
-        visit();
-        let facts = PathMatch::new(path);
-        let native = self.native_mode(path, &facts, visit);
-        if native.is_special() || native.is_generated() {
-            return native;
-        }
-        self.rules
-            .iter()
-            .rev()
-            .find(|(pattern, _)| pattern.matches(&facts))
-            .map_or(native, |(_, mode)| *mode)
-    }
-
-    /// The native tiers in their fixed order: the early tiers, the retry
-    /// with a backup or version suffix stripped, the late globs, then the
-    /// fallback role.
-    fn native_mode(
-        &self,
-        path: &Path,
-        facts: &PathMatch<'_>,
-        visit: &mut impl FnMut(),
-    ) -> &'static MajorMode {
-        let in_tier = |tier: package::Tier| {
-            self.packages_newest_first().find_map(|package| {
-                package
-                    .rules
-                    .tier(tier)
-                    .iter()
-                    .find(|(pattern, _)| pattern.matches(facts))
-                    .map(|(_, mode)| *mode)
-            })
-        };
-        package::Tier::EARLY
-            .into_iter()
-            .find_map(in_tier)
-            .or_else(|| {
-                // Retry on a borrowed prefix of the path, so lookup never
-                // allocates.
-                let name = facts.name?.to_str()?;
-                let text = path.to_str()?.strip_suffix(name)?;
-                let mut stripped = without_version_suffix(name)?;
-                while let Some(prefix) = without_version_suffix(stripped) {
-                    stripped = prefix;
-                }
-                Some(self.mode_by_name_counted(
-                    Path::new(&path.to_str()?[..text.len() + stripped.len()]),
-                    visit,
-                ))
-            })
-            .or_else(|| in_tier(package::Tier::Late))
-            .unwrap_or_else(|| self.fallback())
-    }
-
-    pub(crate) fn mode_for_content(&self, path: &Path, content: &[u8]) -> &'static MajorMode {
-        detection::mode_for_bytes(self, path, content)
-    }
-
-    pub(crate) fn mode_for_resource(
-        &self,
-        path: &Path,
-        resource: &crate::resource::ResourceData,
-    ) -> io::Result<&'static MajorMode> {
-        if let Some(mime) = &resource.mime {
-            self.mode_for_type(mime).map_err(io::Error::other)
-        } else {
-            Ok(self.mode_for_content(path, &resource.bytes))
-        }
-    }
-
-    /// The short names a document type can be given, each with its mode:
-    /// every file extension a file type rule maps to a mode (`md`, `rs`,
-    /// `py`), extension rules first, and the mode's own name without its
-    /// namespace and `-mode` (`org`, `markdown`, `rust`, `emacs-lisp`). They
-    /// come from the rules, so a mode the loader learns to open is named
-    /// here with no second list.
-    fn short_names(&self) -> impl Iterator<Item = (&'static str, &'static MajorMode)> + '_ {
-        self.rules
-            .iter()
-            .rev()
-            .chain(
-                self.packages
-                    .iter()
-                    .flat_map(|package| package.rules.extensions),
-            )
-            .filter_map(|(pattern, mode)| match pattern {
-                Pattern::Extension(extension) => Some((*extension, *mode)),
-                _ => None,
-            })
-            .flat_map(|(extension, mode)| {
-                let local = mode.name.local;
-                let stem = local.strip_suffix("-mode").unwrap_or(local);
-                [(stem, mode), (extension, mode)]
-            })
-    }
-
-    /// The major mode a document type names: a MIME type (parameters such
-    /// as `; charset=utf-8` and case are ignored) or a short name (see
-    /// [`Self::short_names`]).
-    pub(crate) fn mode_for_type(&self, name: &str) -> Result<&'static MajorMode, UnknownMime> {
-        let essence = name.split(';').next().unwrap_or("").trim();
-        self.packages
-            .iter()
-            .flat_map(|package| package.mime_types)
-            .find(|(known, _)| known.eq_ignore_ascii_case(essence))
-            .map(|(_, mode)| *mode)
-            .or_else(|| {
-                self.short_names()
-                    .find(|(short, _)| short.eq_ignore_ascii_case(essence))
-                    .map(|(_, mode)| mode)
-            })
-            .map(|mode| self.remapped(mode))
-            .ok_or_else(|| self.unknown_type(name))
-    }
-
-    fn unknown_type(&self, name: &str) -> UnknownMime {
-        let mut message = format!("unknown type {name:?}; MIME types: ");
-        for (index, (mime, _)) in self
-            .packages
-            .iter()
-            .flat_map(|package| package.mime_types)
-            .enumerate()
-        {
-            if index > 0 {
-                message.push_str(", ");
-            }
-            message.push_str(mime);
-        }
-        message.push_str("; short names: ");
-        let mut seen: Vec<&str> = Vec::new();
-        for (short, _) in self.short_names() {
-            if !seen.contains(&short) {
-                if !seen.is_empty() {
-                    message.push_str(", ");
-                }
-                seen.push(short);
-                message.push_str(short);
-            }
-        }
-        UnknownMime(message)
+/// The mode of a resource: its provider's MIME type, else its content.
+pub(crate) fn mode_for_resource_in(
+    catalog: &Catalog,
+    path: &Path,
+    resource: &crate::resource::ResourceData,
+) -> io::Result<&'static MajorMode> {
+    if let Some(mime) = &resource.mime {
+        catalog.mode_for_type(mime).map_err(io::Error::other)
+    } else {
+        Ok(catalog.mode_for_content(path, &resource.bytes))
     }
 }
 
-/// A native rule as a borrow of any lifetime, to chain after the
-/// registered rules.
-fn borrowed_rule<'a>(rule: &'static package::Rule) -> &'a package::Rule {
-    rule
+/// Globs for the files whose text is Org as written, such as `*.org`,
+/// for the Org ID lookup; see [`Catalog::discovery_globs`].
+pub(crate) fn org_source_globs_in(catalog: &Catalog) -> Vec<String> {
+    catalog.discovery_globs(|mode| mode.org_source())
 }
 
 /// Restore the loader's interpretation of the accepted bytes and metadata.
@@ -2983,38 +2354,24 @@ pub(crate) fn toggled_mode_for_resource(
     if current == catalog.fallback() {
         resource.map_or_else(
             || Ok(catalog.mode_for(path)),
-            |resource| catalog.mode_for_resource(path, resource),
+            |resource| mode_for_resource_in(catalog, path, resource),
         )
     } else {
         Ok(catalog.fallback())
     }
 }
 
-/// The display name of the buffer standard input fills.
-pub(crate) const STDIN_NAME: &str = "*stdin*";
-
-/// A document type name the loader has no mode for, with the names it
-/// knows.
-#[derive(Debug)]
-pub(crate) struct UnknownMime(String);
-
-impl std::fmt::Display for UnknownMime {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for UnknownMime {}
-
 /// [`Catalog::mode_for_type`] over the test fixture catalog.
 #[cfg(test)]
-pub(crate) fn mode_for_type(name: &str) -> Result<&'static MajorMode, UnknownMime> {
+pub(crate) fn mode_for_type(
+    name: &str,
+) -> Result<&'static MajorMode, pere_core::mode::UnknownMime> {
     crate::test_fixtures::CATALOG.mode_for_type(name)
 }
 
 /// [`Catalog::stdin_path`] over the test fixture catalog.
 #[cfg(test)]
-pub(crate) fn stdin_path(directory: &Path, mode: &'static MajorMode) -> PathBuf {
+pub(crate) fn stdin_path(directory: &Path, mode: &'static MajorMode) -> std::path::PathBuf {
     crate::test_fixtures::CATALOG.stdin_path(directory, mode)
 }
 
@@ -3080,7 +2437,7 @@ pub(crate) fn builtin_mode_for_resource(
     path: &std::path::Path,
     resource: &crate::resource::ResourceData,
 ) -> std::io::Result<&'static MajorMode> {
-    crate::test_fixtures::CATALOG.mode_for_resource(path, resource)
+    mode_for_resource_in(&crate::test_fixtures::CATALOG, path, resource)
 }
 
 #[cfg(test)]

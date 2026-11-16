@@ -1,4 +1,5 @@
 use super::*;
+use crate::mode::ModeCapabilities as _;
 use crate::{document::Affinity, resource::ResourceData, tui::App};
 
 fn navigation() -> Navigation {

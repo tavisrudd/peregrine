@@ -57,7 +57,7 @@ impl FileInfo {
     pub(super) fn open(
         path: PathBuf,
         selected_id: Option<String>,
-        mode: &'static crate::mode::MajorMode,
+        mode: &'static pere_core::mode::MajorMode,
     ) -> Self {
         let label = crate::paths::stdin_name(&path).unwrap_or_else(|| display_home_path(&path));
         let job = WorkerJob::spawn("File info", move |permit| {

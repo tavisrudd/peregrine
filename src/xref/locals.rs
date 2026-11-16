@@ -25,8 +25,9 @@
 
 use super::{Answer, Location, XrefBackend, XrefQuery};
 use crate::command_name::Name;
-use crate::mode::MajorMode;
+use crate::mode::ModeCapabilities as _;
 use crate::worker::WorkerPermit;
+use pere_core::mode::MajorMode;
 use std::{ops::ControlFlow, sync::OnceLock};
 use tree_sitter::{
     Language, Node, ParseOptions, Parser, Query, QueryCursor, StreamingIterator, Tree, TreeCursor,
@@ -43,7 +44,7 @@ const MATCHES_PER_CHECK: usize = 256;
 pub(crate) type Positions = &'static [(&'static str, &'static str)];
 
 /// `LocalsGrammar` is the capability key of a mode's locals query
-/// ([`crate::mode::MajorMode::get`]).
+/// ([`pere_core::mode::MajorMode::get`]).
 impl pere_core::capability::Capability for LocalsGrammar {
     type Value = Self;
 }

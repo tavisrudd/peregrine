@@ -8,6 +8,7 @@ use super::disk_log::{DiskLog, ShutdownReport};
 use super::entry_view::Retired;
 use super::frame_timing::FrameReport;
 use crate::document::Projection;
+use crate::mode::ModeCapabilities as _;
 use crate::mode::{Generator, SessionData, Special};
 use crate::org_node::{FileSpot, OrgBlock, OrgNode, OrgText, Spacing, file_link, write_document};
 use crate::paths::display_home_path;
@@ -409,7 +410,7 @@ impl MessageLog {
     pub(super) fn push_render_fallback(
         &mut self,
         path: &Path,
-        mode: &'static crate::mode::MajorMode,
+        mode: &'static pere_core::mode::MajorMode,
         line: Option<usize>,
         what: &'static str,
     ) {
@@ -484,7 +485,7 @@ impl MessageLog {
     pub(super) fn set_disk_context(
         &mut self,
         file: &Path,
-        mode: &'static crate::mode::MajorMode,
+        mode: &'static pere_core::mode::MajorMode,
         size: (usize, usize),
     ) {
         #[cfg(test)]

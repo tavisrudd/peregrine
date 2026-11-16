@@ -1798,7 +1798,7 @@ fn c307_literal_runs_and_retained_map_growth_are_bounded() {
 /// readable-glyph guard). Each renderer form the window can reach.
 fn readable_glyph_window_rows(
     document: &crate::document::OutlineDocument,
-    mode: &'static crate::mode::MajorMode,
+    mode: &'static pere_core::mode::MajorMode,
     width: usize,
     folds: &crate::folds::Folds,
     show_drawers: bool,

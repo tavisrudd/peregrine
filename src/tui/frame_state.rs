@@ -362,7 +362,7 @@ impl FrameInput {
         &mut self,
         command: ViewCommand,
         path: Option<&Path>,
-        pointer_mode: Option<&'static crate::mode::MajorMode>,
+        pointer_mode: Option<&'static pere_core::mode::MajorMode>,
     ) -> bool {
         Self::admit_command_to(
             &mut self.last_admitted_command,
@@ -379,7 +379,7 @@ impl FrameInput {
         timing: &mut interaction_timing::Tracker,
         command: ViewCommand,
         path: Option<&Path>,
-        pointer_mode: Option<&'static crate::mode::MajorMode>,
+        pointer_mode: Option<&'static pere_core::mode::MajorMode>,
     ) -> bool {
         if super::interaction_context::is_statistics_command(command.identity()) {
             timing.exclude_statistics_command();

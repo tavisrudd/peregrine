@@ -161,7 +161,7 @@ pub(crate) fn print_source_pretty(
 /// symbol's own lines `line..=end_line`. The selection is the viewer's
 /// ([`crate::target_selection::select_symbol`]).
 pub(crate) fn print_source_outline(
-    mode: &'static crate::mode::MajorMode,
+    mode: &'static pere_core::mode::MajorMode,
     bytes: &[u8],
     target: Option<&JumpTarget>,
     tree: bool,

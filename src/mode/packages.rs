@@ -4,8 +4,10 @@
 //! library never lists them itself. The packages move with their mode
 //! families.
 
-use super::package::{FallbackSignature, Interpreter, Magic, ModePackage, Roles, Rules, Signature};
 use super::*;
+use pere_core::mode::package::{
+    FallbackSignature, Interpreter, Magic, ModePackage, Roles, Rules, Signature,
+};
 
 pere_core::package_faces! {
     /// The Org package's faces: its modes' icons in the mode line and their

@@ -1,6 +1,7 @@
 //! Cancellable, frame-owned type information for the selected window's point.
 use super::{buffer_store::RuntimeId, navigation::Navigation, window::WindowRef};
-use crate::{mode::MajorMode, position::LiteralPosition, worker::WorkerJob};
+use crate::{position::LiteralPosition, worker::WorkerJob};
+use pere_core::mode::MajorMode;
 use std::{
     path::Path,
     time::{Duration, Instant},

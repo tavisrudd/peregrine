@@ -531,7 +531,7 @@ fn package_faces_inherit_only_earlier_faces() {
 #[test]
 fn icon_faces_resolve_without_allocating() {
     activate_catalog_faces();
-    let icons: Vec<crate::mode::Icon> = crate::test_fixtures::CATALOG
+    let icons: Vec<pere_core::mode::Icon> = crate::test_fixtures::CATALOG
         .modes()
         .map(|mode| mode.icon())
         .collect();

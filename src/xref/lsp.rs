@@ -23,8 +23,9 @@
 
 use super::{Answer, Location, Search, XrefBackend, XrefQuery};
 use crate::command_name::Name;
-use crate::mode::MajorMode;
+use crate::mode::ModeCapabilities as _;
 use crate::worker::{ServiceChild, WorkerPermit};
+use pere_core::mode::MajorMode;
 use serde_json::{Value, json};
 use std::{
     collections::{HashMap, HashSet},
@@ -59,7 +60,7 @@ const HOVER_SOURCE_LIMIT: usize = 16 << 10;
 const HOVER_LABEL_LIMIT: usize = 180;
 
 /// `LanguageServer` is the capability key of the language server a mode's buffers ask
-/// ([`crate::mode::MajorMode::get`]).
+/// ([`pere_core::mode::MajorMode::get`]).
 impl pere_core::capability::Capability for LanguageServer {
     type Value = Self;
 }

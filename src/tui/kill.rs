@@ -4,7 +4,7 @@
 //! [`CopyContext`] says what was copied and from where.
 
 use super::{buffer::PointHeading, navigation::Navigation, presenter::ScreenPresenter};
-use crate::mode::MajorMode;
+use pere_core::mode::MajorMode;
 use std::{io::Write, path::PathBuf};
 
 /// What kind of text a copy holds.

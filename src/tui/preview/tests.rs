@@ -2898,14 +2898,14 @@ fn generated_preview_rejects_changed_input_before_publication() {
 
 /// Live generator authorities shared by open and preview ownership regressions.
 pub(crate) struct GeneratedFixture {
-    pub mode: &'static crate::mode::MajorMode,
+    pub mode: &'static pere_core::mode::MajorMode,
     pub log: crate::tui::message_log::MessageLog,
     pub keymap: crate::tui::keymap::Keymap,
     pub statistics: Option<(u64, std::sync::Arc<crate::document::Projection<'static>>)>,
     pub revision: crate::mode::Generation,
 }
 impl GeneratedFixture {
-    pub fn new(mode: &'static crate::mode::MajorMode, present: bool) -> Self {
+    pub fn new(mode: &'static pere_core::mode::MajorMode, present: bool) -> Self {
         let mut fixture = Self {
             mode,
             log: Default::default(),

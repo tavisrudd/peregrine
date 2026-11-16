@@ -190,11 +190,16 @@ fn content_detection_uses_loaded_bytes_and_preserves_explicit_mode() {
     for preferred in [None, Some(&crate::mode::FUNDAMENTAL_MODE)] {
         let path = path.clone();
         let envelope = crate::worker::WorkerJob::spawn("Detected mode fixture", move |permit| {
-            crate::test_fixtures::CATALOG
-                .load(&path, None, preferred, 80, Some(permit), |_, _, _, _| {
-                    panic!("ordinary snapshot must not reread for content detection")
-                })
-                .map_err(|error| error.to_string())
+            super::load(
+                &crate::test_fixtures::CATALOG,
+                &path,
+                None,
+                preferred,
+                80,
+                Some(permit),
+                |_, _, _, _| panic!("ordinary snapshot must not reread for content detection"),
+            )
+            .map_err(|error| error.to_string())
         })
         .wait_result()
         .unwrap();
@@ -212,14 +217,21 @@ fn ordinary_snapshot_keeps_bytes_and_stamp_from_one_generation() {
     let path = fixture.path().join("notes.org");
     let load_path = path.clone();
     let envelope = crate::worker::WorkerJob::spawn("Coherent load fixture", move |permit| {
-        crate::test_fixtures::CATALOG
-            .load(&load_path, None, None, 80, Some(permit), |path, _, _, _| {
+        super::load(
+            &crate::test_fixtures::CATALOG,
+            &load_path,
+            None,
+            None,
+            80,
+            Some(permit),
+            |path, _, _, _| {
                 Ok(LoadedText {
                     plain: std::fs::read(path)?,
                     styled: None,
                 })
-            })
-            .map_err(|error| error.to_string())
+            },
+        )
+        .map_err(|error| error.to_string())
     })
     .wait_result()
     .unwrap();
@@ -237,9 +249,15 @@ fn ordinary_snapshot_keeps_bytes_and_stamp_from_one_generation() {
 fn ordinary_disk_loading_requires_a_worker_permit() {
     let fixture = crate::test_fixtures::FixtureDir::new(&[("notes.org", b"* File\n")]);
     let path = fixture.path().join("notes.org");
-    let result = crate::test_fixtures::CATALOG.load(&path, None, None, 80, None, |_, _, _, _| {
-        panic!("raw loader must not run without a worker")
-    });
+    let result = super::load(
+        &crate::test_fixtures::CATALOG,
+        &path,
+        None,
+        None,
+        80,
+        None,
+        |_, _, _, _| panic!("raw loader must not run without a worker"),
+    );
     assert!(matches!(
         result,
         Err(error) if error.to_string() == "resource loading requires a worker"
@@ -302,11 +320,16 @@ fn initial_text_loading_keeps_binary_and_invalid_utf8_policy() {
     let path = fixture.path().join("source.rs");
     let load_path = path.clone();
     let envelope = crate::worker::WorkerJob::spawn("Text policy fixture", move |permit| {
-        crate::test_fixtures::CATALOG
-            .load(&load_path, None, None, 80, Some(permit), |_, _, _, _| {
-                unreachable!("ordinary files use the captured text reader")
-            })
-            .map_err(|error| error.to_string())
+        super::load(
+            &crate::test_fixtures::CATALOG,
+            &load_path,
+            None,
+            None,
+            80,
+            Some(permit),
+            |_, _, _, _| unreachable!("ordinary files use the captured text reader"),
+        )
+        .map_err(|error| error.to_string())
     })
     .wait_result()
     .unwrap();
@@ -315,11 +338,16 @@ fn initial_text_loading_keeps_binary_and_invalid_utf8_policy() {
 
     let binary_path = fixture.path().join("binary.rs");
     let result = crate::worker::WorkerJob::spawn("Binary policy fixture", move |permit| {
-        crate::test_fixtures::CATALOG
-            .load(&binary_path, None, None, 80, Some(permit), |_, _, _, _| {
-                unreachable!("ordinary files use the captured text reader")
-            })
-            .map_err(|error| error.to_string())
+        super::load(
+            &crate::test_fixtures::CATALOG,
+            &binary_path,
+            None,
+            None,
+            80,
+            Some(permit),
+            |_, _, _, _| unreachable!("ordinary files use the captured text reader"),
+        )
+        .map_err(|error| error.to_string())
     })
     .wait_result();
     let error = match result {
@@ -399,12 +427,17 @@ fn ordinary_fifo_dispatch_uses_the_nonblocking_snapshot_reader() {
     crate::test_fixtures::test_fifo(&path, 0o600);
     let load_path = path.clone();
     let job = crate::worker::WorkerJob::spawn("Reject ordinary FIFO", move |permit| {
-        crate::test_fixtures::CATALOG
-            .load(&load_path, None, None, 80, Some(permit), |_, _, _, _| {
-                panic!("ordinary FIFO reached the raw loader")
-            })
-            .map(|_| ())
-            .map_err(|error| error.to_string())
+        super::load(
+            &crate::test_fixtures::CATALOG,
+            &load_path,
+            None,
+            None,
+            80,
+            Some(permit),
+            |_, _, _, _| panic!("ordinary FIFO reached the raw loader"),
+        )
+        .map(|_| ())
+        .map_err(|error| error.to_string())
     });
     let result = wait_for_rejection(job);
     assert!(result.is_err(), "a FIFO was admitted as an ordinary file");
@@ -430,14 +463,21 @@ fn mounted_alias_load_keeps_physical_origin_and_canonical_link_namespace() {
     .unwrap();
     let alias = root.join("mount/C1/index.org");
     let loaded = crate::worker::WorkerJob::spawn("Mounted load fixture", move |permit| {
-        crate::test_fixtures::CATALOG
-            .load(&alias, None, None, 100, Some(permit), |path, _, _, _| {
+        super::load(
+            &crate::test_fixtures::CATALOG,
+            &alias,
+            None,
+            None,
+            100,
+            Some(permit),
+            |path, _, _, _| {
                 Ok(LoadedText {
                     plain: std::fs::read(path)?,
                     styled: None,
                 })
-            })
-            .map_err(|error| error.to_string())
+            },
+        )
+        .map_err(|error| error.to_string())
     })
     .wait_result()
     .unwrap();
@@ -465,11 +505,16 @@ fn mounted_alias_load_keeps_physical_origin_and_canonical_link_namespace() {
 fn load_on_worker(path: &Path) -> Result<Envelope, String> {
     let path = path.to_owned();
     crate::worker::WorkerJob::spawn("Identity load fixture", move |permit| {
-        crate::test_fixtures::CATALOG
-            .load(&path, None, None, 80, Some(permit), |_, _, _, _| {
-                panic!("ordinary disk text reached the raw loader")
-            })
-            .map_err(|error| error.to_string())
+        super::load(
+            &crate::test_fixtures::CATALOG,
+            &path,
+            None,
+            None,
+            80,
+            Some(permit),
+            |_, _, _, _| panic!("ordinary disk text reached the raw loader"),
+        )
+        .map_err(|error| error.to_string())
     })
     .wait_result()
 }

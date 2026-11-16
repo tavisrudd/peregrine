@@ -1,4 +1,5 @@
 use super::async_open::{WorkerJob, WorkerPermit};
+use crate::mode::ModeCapabilities as _;
 mod highlight;
 pub(crate) use highlight::{highlight_excerpt, highlight_ordered_rows, visit_tree_rows};
 mod index_cache;
@@ -37,7 +38,6 @@ use super::{
     LinkHit, Orderless, SEARCH_PROMPT_STYLE, first_visible_match, search_line_in_bytes,
 };
 use crate::faces::{self, FaceId, SyntaxColours};
-use crate::mode::MajorMode;
 #[cfg(test)]
 use crate::mode::mode_for;
 use crate::source_outline::{self, Symbol};
@@ -46,6 +46,7 @@ use crossterm::event::{
     Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
 use interpretation::SourceInterpretation;
+use pere_core::mode::MajorMode;
 use projection::{LiteralProjection, ProjectionColumns, ProjectionLines, ProjectionLinks};
 #[cfg(test)]
 use std::fs;
@@ -1906,7 +1907,7 @@ impl super::outline_tree::TreeLabelSnapshot for SourceLabelSnapshot {
 fn prepare_outline(
     mut symbols: Vec<Symbol>,
     total: usize,
-    mode: &'static crate::mode::MajorMode,
+    mode: &'static pere_core::mode::MajorMode,
 ) -> PreparedOutline {
     super::outline_tree::include_preamble(&mut symbols, mode, 1);
     let mut parents = vec![usize::MAX; symbols.len()];
@@ -2712,7 +2713,7 @@ impl SourceView {
         envelope: crate::loading::Envelope,
         width: usize,
         height: usize,
-        catalog: &Arc<crate::mode::Catalog>,
+        catalog: &Arc<pere_core::mode::Catalog>,
     ) -> io::Result<Self> {
         Self::from_loaded_resource(
             link,
@@ -2753,7 +2754,7 @@ impl SourceView {
         (width, height): (usize, usize),
         picker: Option<buffer::PickerRows>,
         resource: Arc<crate::resource::ResourceData>,
-        catalog: &Arc<crate::mode::Catalog>,
+        catalog: &Arc<pere_core::mode::Catalog>,
     ) -> io::Result<Self> {
         if resource.revision != link.revision {
             return Err(io::Error::new(
@@ -9568,7 +9569,7 @@ enum SourceRuntime<'a> {
         crate::mode::runtime::Runtime,
         crate::mode::runtime::Diagnostics,
     ),
-    Create(&'a Arc<crate::mode::Catalog>),
+    Create(&'a Arc<pere_core::mode::Catalog>),
 }
 
 #[cfg(test)]

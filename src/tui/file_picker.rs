@@ -18,10 +18,12 @@ use super::{
 use super::{ScreenSize, ViewCommand, search_ui, source_view};
 use crate::document::project_root;
 use crate::file_link::map_path;
-use crate::mode::{Catalog, SessionData};
+use crate::mode::ModeCapabilities as _;
+use crate::mode::SessionData;
 use crate::paths::display_home_path;
 use crate::platform::ffi::OsStrExt;
 use crossterm::event::{Event, KeyEventKind};
+use pere_core::mode::Catalog;
 use std::{
     cell::RefCell,
     collections::HashSet,
@@ -1288,7 +1290,7 @@ impl FilePicker {
         let matcher =
             Orderless::with_options(&self.query, crate::search_pattern::QueryOptions::PATH);
         for (display_row, &index) in self.matches[first..].iter().take(rows).enumerate() {
-            let crate::mode::Icon {
+            let pere_core::mode::Icon {
                 glyph,
                 face: icon_face,
                 ..
@@ -1373,7 +1375,7 @@ fn prepare_candidate_facts(
 /// made when the candidate is prepared; painting reuses them.
 struct CandidateLabel {
     text: String,
-    icon: crate::mode::Icon,
+    icon: pere_core::mode::Icon,
 }
 
 fn candidate_label(catalog: &Catalog, root: &Path, path: &Path) -> CandidateLabel {

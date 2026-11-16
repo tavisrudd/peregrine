@@ -252,7 +252,7 @@ pub(super) fn dispatch_double(
 
 /// Resolve commands for a parked entry window without changing frame focus.
 pub(super) fn dispatch_window(
-    mode: &'static crate::mode::MajorMode,
+    mode: &'static pere_core::mode::MajorMode,
     entries: &mut super::entry_view::EntryWindow,
     keymap: &mut Keymap,
     layout: FrameLayout,
@@ -283,7 +283,7 @@ fn dispatch_entries(
     serial: Option<u64>,
     mouse: MouseEvent,
     root: Option<&mut Option<(std::path::PathBuf, bool)>>,
-    resolve: impl FnOnce(PointerArea) -> Option<(Command, &'static crate::mode::MajorMode)>,
+    resolve: impl FnOnce(PointerArea) -> Option<(Command, &'static pere_core::mode::MajorMode)>,
 ) -> bool {
     if current.owner.frame != layout.frame || current.owner.window != layout.window {
         return false;

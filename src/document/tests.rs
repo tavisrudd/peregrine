@@ -310,6 +310,7 @@ use super::{
     markdown_outline_source_with_path,
 };
 use crate::mode::MARKDOWN_MODE;
+use crate::mode::ModeCapabilities as _;
 use crate::render::StableHashMap;
 use pulldown_cmark::{Event, Parser};
 use std::path::Path;

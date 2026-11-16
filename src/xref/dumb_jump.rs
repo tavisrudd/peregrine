@@ -8,7 +8,8 @@ pub(crate) mod rules;
 
 use self::rules::{CharLiteral, LineSyntax};
 use super::{Answer, Location, SEARCH_DEADLINE, XrefBackend, XrefQuery};
-use crate::mode::MajorMode;
+use crate::mode::ModeCapabilities as _;
+use pere_core::mode::MajorMode;
 
 use crate::command_name::Name;
 use crate::worker::{Ended, WorkerPermit};

@@ -15,6 +15,7 @@ use super::{
     resize_events::WinchFlag,
 };
 use crate::document::OutlineDocument;
+use crate::mode::ModeCapabilities as _;
 use crossterm::terminal;
 use pere_text::fs::xdg_dir;
 use std::{
@@ -287,7 +288,7 @@ pub(crate) struct FileStartup<'a> {
     pub full_usage: Option<bool>,
     /// The application's catalog: it selected the initial resource's mode,
     /// and the session is built with it.
-    pub catalog: &'a std::sync::Arc<crate::mode::Catalog>,
+    pub catalog: &'a std::sync::Arc<pere_core::mode::Catalog>,
     /// The running executable, which the disk log records.
     pub build: crate::BuildIdentity,
 }
@@ -327,7 +328,7 @@ pub(crate) fn run_frontend(
     uri: String,
     fps: Option<super::FpsPolicy>,
     escape_time: Option<u64>,
-    catalog: std::sync::Arc<crate::mode::Catalog>,
+    catalog: std::sync::Arc<pere_core::mode::Catalog>,
     build: crate::BuildIdentity,
 ) -> io::Result<()> {
     let path = Path::new("*frontend*");
@@ -361,7 +362,7 @@ pub(crate) fn run_directory_launcher(
     launch: entry_view::EntryLaunch,
     fps: Option<super::FpsPolicy>,
     escape_time: Option<u64>,
-    catalog: std::sync::Arc<crate::mode::Catalog>,
+    catalog: std::sync::Arc<pere_core::mode::Catalog>,
     build: crate::BuildIdentity,
 ) -> io::Result<()> {
     let launcher = launch.invocation_directory.join(crate::mode::LAUNCHER_NAME);
@@ -421,13 +422,13 @@ pub(super) struct Startup<'a> {
     build: crate::BuildIdentity,
     /// The application's catalog, which the session's command registry and
     /// key bindings are built from.
-    catalog: std::sync::Arc<crate::mode::Catalog>,
+    catalog: std::sync::Arc<pere_core::mode::Catalog>,
 }
 
 impl Startup<'_> {
     /// A launch of `build` with the application's `catalog` and nothing else
     /// set, for `..` in the launch functions.
-    fn new(catalog: std::sync::Arc<crate::mode::Catalog>, build: crate::BuildIdentity) -> Self {
+    fn new(catalog: std::sync::Arc<pere_core::mode::Catalog>, build: crate::BuildIdentity) -> Self {
         Self {
             telemetry: None,
             initial_mode_runtime: None,
@@ -489,7 +490,7 @@ pub(crate) fn run_pick(
     fps: Option<super::FpsPolicy>,
     escape_time: Option<u64>,
     zoxide: bool,
-    catalog: std::sync::Arc<crate::mode::Catalog>,
+    catalog: std::sync::Arc<pere_core::mode::Catalog>,
     build: crate::BuildIdentity,
 ) -> io::Result<crate::pick::Outcome> {
     let initial_zoxide_query = zoxide.then(|| std::mem::take(&mut options.initial_query));

@@ -4,7 +4,7 @@ use crate::command_name::NameDisplay;
 use crate::document::OutlineDocument;
 use crate::file_link::normalize_path;
 use crate::folds::{CycleEntry, Fold, Folds, GlobalCycle};
-use crate::mode::MajorMode;
+use crate::mode::ModeCapabilities as _;
 #[cfg(test)]
 use crate::mode::mode_for;
 use crate::navigation_target::{InitialTarget, JumpTarget, ResolvedSource};
@@ -24,6 +24,7 @@ use crossterm::event::{
     Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
 use pere_core::mode::Element;
+use pere_core::mode::MajorMode;
 use regex::Regex;
 use std::{
     collections::{HashMap, VecDeque},
@@ -3358,7 +3359,7 @@ fn logs_open(
 /// copy, with a short warning in the echo area and the full list in the
 /// message log.
 /// `catalog` is the session catalog, captured before the lookup is scheduled.
-fn follow_id_elsewhere(origin: &Path, id: &str, catalog: Arc<crate::mode::Catalog>) -> OpenJob {
+fn follow_id_elsewhere(origin: &Path, id: &str, catalog: Arc<pere_core::mode::Catalog>) -> OpenJob {
     let origin = origin.to_owned();
     let wanted = id.to_owned();
     OpenJob::spawn(format!("id:{id}"), "Org ID lookup", move |permit| {
@@ -3691,7 +3692,8 @@ impl keymap::registry::Registry {
         permit: Option<&WorkerPermit>,
         after_read: impl FnOnce(),
     ) -> io::Result<crate::loading::Envelope> {
-        self.modes.load_after_snapshot(
+        crate::loading::load_after_snapshot(
+            &self.modes,
             &link.path,
             link.revision.as_deref(),
             preferred,
@@ -4802,7 +4804,7 @@ fn command_context(runtime: &frame_state::SessionRuntime) -> keymap::CommandCont
 
 fn run_major_mode_command(
     navigation: &mut Navigation,
-    mode: &'static crate::mode::MajorMode,
+    mode: &'static pere_core::mode::MajorMode,
     size: ScreenSize,
     pending_entries: &mut Option<entry_view::Opening>,
     pending_visit: &mut Option<PendingVisit>,

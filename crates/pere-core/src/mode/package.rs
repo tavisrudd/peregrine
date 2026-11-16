@@ -8,16 +8,17 @@
 //! directory icon and the inspection buffer). The application passes the catalog an ordered list
 //! of packages; no package code runs while a mode is selected.
 
-use super::{MajorMode, Pattern};
+use super::MajorMode;
 use crate::command_name::KeyBinding;
 use crate::faces::{NO_FACES, PackageFaces};
+use crate::rules::Pattern;
 
 /// The kinds of file type rule, in the fixed order the loader tries them,
 /// like the order of entries Emacs's `auto-mode-alist` keeps by kind. The
 /// retry with a backup or version suffix stripped runs between
 /// [`Tier::Extension`] and [`Tier::Late`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Tier {
+pub enum Tier {
     /// Virtual buffer paths and the commit path.
     Virtual,
     /// Exact file names.
@@ -34,7 +35,7 @@ pub(crate) enum Tier {
 
 impl Tier {
     /// The tiers tried before the suffix retry, in order.
-    pub(crate) const EARLY: [Self; 5] = [
+    pub const EARLY: [Self; 5] = [
         Self::Virtual,
         Self::Name,
         Self::NameGlob,
@@ -43,8 +44,8 @@ impl Tier {
     ];
 
     /// Whether a rule of this kind belongs in this tier.
-    #[cfg(test)]
-    pub(crate) fn admits(self, pattern: &Pattern<'_>) -> bool {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn admits(self, pattern: &Pattern<'_>) -> bool {
         match (self, pattern) {
             (Self::Virtual, Pattern::Path(_) | Pattern::Commit)
             | (Self::Name, Pattern::Name(_))
@@ -60,22 +61,22 @@ impl Tier {
 }
 
 /// A file type rule and the mode it selects.
-pub(crate) type Rule = (Pattern<'static>, &'static MajorMode);
+pub type Rule = (Pattern<'static>, &'static MajorMode);
 
 /// A package's file type rules, one slice per tier, each in the order the
 /// loader tries it.
 #[derive(Clone, Copy)]
-pub(crate) struct Rules {
-    pub(crate) virtual_paths: &'static [Rule],
-    pub(crate) names: &'static [Rule],
-    pub(crate) name_globs: &'static [Rule],
-    pub(crate) path_globs: &'static [Rule],
-    pub(crate) extensions: &'static [Rule],
-    pub(crate) late_globs: &'static [Rule],
+pub struct Rules {
+    pub virtual_paths: &'static [Rule],
+    pub names: &'static [Rule],
+    pub name_globs: &'static [Rule],
+    pub path_globs: &'static [Rule],
+    pub extensions: &'static [Rule],
+    pub late_globs: &'static [Rule],
 }
 
 impl Rules {
-    pub(crate) const NONE: Self = Self {
+    pub const NONE: Self = Self {
         virtual_paths: &[],
         names: &[],
         name_globs: &[],
@@ -84,7 +85,7 @@ impl Rules {
         late_globs: &[],
     };
 
-    pub(crate) fn tier(&self, tier: Tier) -> &'static [Rule] {
+    pub fn tier(&self, tier: Tier) -> &'static [Rule] {
         match tier {
             Tier::Virtual => self.virtual_paths,
             Tier::Name => self.names,
@@ -96,8 +97,8 @@ impl Rules {
     }
 
     /// Every rule with its tier, in tier order.
-    #[cfg(test)]
-    pub(crate) fn all(&self) -> impl Iterator<Item = (Tier, &'static Rule)> + '_ {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn all(&self) -> impl Iterator<Item = (Tier, &'static Rule)> + '_ {
         Tier::EARLY
             .into_iter()
             .chain([Tier::Late])
@@ -107,15 +108,15 @@ impl Rules {
 
 /// An interpreter a shebang names, as Emacs's `interpreter-mode-alist`.
 #[derive(Clone, Copy)]
-pub(crate) struct Interpreter {
-    pub(crate) name: &'static str,
+pub struct Interpreter {
+    pub name: &'static str,
     /// Also matches the name followed by a version, such as `python3.12`.
-    pub(crate) versioned: bool,
-    pub(crate) mode: &'static MajorMode,
+    pub versioned: bool,
+    pub mode: &'static MajorMode,
 }
 
 impl Interpreter {
-    pub(crate) fn matches(&self, command: &str) -> bool {
+    pub fn matches(&self, command: &str) -> bool {
         match command.strip_prefix(self.name) {
             Some(version) if self.versioned => version
                 .bytes()
@@ -129,17 +130,17 @@ impl Interpreter {
 /// A text start that selects a mode before the file name's mode does, as
 /// Emacs's `magic-mode-alist`.
 #[derive(Clone, Copy)]
-pub(crate) struct Magic {
-    pub(crate) prefixes: &'static [&'static str],
+pub struct Magic {
+    pub prefixes: &'static [&'static str],
     /// Applies only when the file name's mode permits weak content
     /// detection ([`MajorMode::weak_content_detection`]).
-    pub(crate) weak: bool,
-    pub(crate) mode: &'static MajorMode,
+    pub weak: bool,
+    pub mode: &'static MajorMode,
 }
 
 /// What a fallback content signature tests.
 #[derive(Clone, Copy)]
-pub(crate) enum Signature {
+pub enum Signature {
     /// The bytes start with this.
     Prefix(&'static [u8]),
     /// A RIFF container of WebP data.
@@ -156,27 +157,27 @@ pub(crate) enum Signature {
 /// `magic-fallback-mode-alist`: it refines the mode the file name gave
 /// (`after`), usually the fallback mode.
 #[derive(Clone, Copy)]
-pub(crate) struct FallbackSignature {
-    pub(crate) after: &'static MajorMode,
-    pub(crate) signature: Signature,
-    pub(crate) mode: &'static MajorMode,
+pub struct FallbackSignature {
+    pub after: &'static MajorMode,
+    pub signature: Signature,
+    pub mode: &'static MajorMode,
 }
 
 /// The modes a package supplies for roles the loader's callers ask for.
 #[derive(Clone, Copy)]
-pub(crate) struct Roles {
+pub struct Roles {
     /// The mode a path no rule matches gets, and the inert placeholder.
-    pub(crate) fallback: Option<&'static MajorMode>,
+    pub fallback: Option<&'static MajorMode>,
     /// The mode of a launch without an initial file.
-    pub(crate) launcher: Option<&'static MajorMode>,
+    pub launcher: Option<&'static MajorMode>,
     /// The mode whose icon a directory shows in a listing.
-    pub(crate) directory: Option<&'static MajorMode>,
+    pub directory: Option<&'static MajorMode>,
     /// The mode generated inspection content opens in.
-    pub(crate) inspection: Option<&'static MajorMode>,
+    pub inspection: Option<&'static MajorMode>,
 }
 
 impl Roles {
-    pub(crate) const NONE: Self = Self {
+    pub const NONE: Self = Self {
         fallback: None,
         launcher: None,
         directory: None,
@@ -186,7 +187,7 @@ impl Roles {
 
 /// One of the [`Roles`] a catalog's callers ask for.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum Role {
+pub enum Role {
     Fallback,
     Launcher,
     Directory,
@@ -225,7 +226,7 @@ impl Role {
 
     /// The first role no package of `packages` claims, if any; a constant
     /// assertion over the application's list makes it a build failure.
-    pub(crate) const fn unclaimed(packages: &[&ModePackage]) -> Option<Self> {
+    pub const fn unclaimed(packages: &[&ModePackage]) -> Option<Self> {
         let mut index = 0;
         while index < Self::ALL.len() {
             if Self::ALL[index].claimed_in(packages).is_none() {
@@ -239,7 +240,7 @@ impl Role {
     /// [`Self::claimed_in`] for a package list that must claim the role:
     /// one that does not is refused, at compile time for a constant
     /// catalog, when the catalog is built otherwise.
-    pub(crate) const fn claimant(self, packages: &[&ModePackage]) -> &'static MajorMode {
+    pub const fn claimant(self, packages: &[&ModePackage]) -> &'static MajorMode {
         if let Some(mode) = self.claimed_in(packages) {
             return mode;
         }
@@ -257,35 +258,35 @@ impl Role {
 /// the library.
 pub struct ModePackage {
     /// The package's name, for diagnostics and the global keys' label.
-    pub(crate) name: &'static str,
-    pub(crate) modes: &'static [&'static MajorMode],
-    pub(crate) rules: Rules,
+    pub name: &'static str,
+    pub modes: &'static [&'static MajorMode],
+    pub rules: Rules,
     /// Modes this package replaces with its own, wherever any rule, detection
     /// or type name selects them, as Emacs's `major-mode-remap-alist`. A
     /// package that wants another package's files declares a remap instead
     /// of claiming the same pattern.
-    pub(crate) remaps: &'static [(&'static MajorMode, &'static MajorMode)],
-    pub(crate) interpreters: &'static [Interpreter],
+    pub remaps: &'static [(&'static MajorMode, &'static MajorMode)],
+    pub interpreters: &'static [Interpreter],
     /// Other names a mode cookie or Local Variables line may use for a mode.
-    pub(crate) aliases: &'static [(&'static str, &'static MajorMode)],
-    pub(crate) magic: &'static [Magic],
-    pub(crate) signatures: &'static [FallbackSignature],
-    pub(crate) mime_types: &'static [(&'static str, &'static MajorMode)],
+    pub aliases: &'static [(&'static str, &'static MajorMode)],
+    pub magic: &'static [Magic],
+    pub signatures: &'static [FallbackSignature],
+    pub mime_types: &'static [(&'static str, &'static MajorMode)],
     /// Global keys that enter the package's modes.
-    pub(crate) global_bindings: &'static [KeyBinding],
+    pub global_bindings: &'static [KeyBinding],
     /// Commands with native bodies the package defines; its modes name
     /// them in their commands and bind them by name.
-    pub(crate) commands: &'static [pere_core::command_effect::NativeCommand],
-    pub(crate) roles: Roles,
+    pub commands: &'static [crate::command_effect::NativeCommand],
+    pub roles: Roles,
     /// The faces the package declares, such as its modes' icon and listing
     /// faces. A theme composed with the catalog places them after the core
     /// faces, in package order ([`crate::faces::FaceLayout`]).
-    pub(crate) faces: &'static PackageFaces,
+    pub faces: &'static PackageFaces,
 }
 
 impl ModePackage {
     /// A package that contributes nothing, for `..` in package statics.
-    pub(crate) const EMPTY: Self = Self {
+    pub const EMPTY: Self = Self {
         name: "",
         modes: &[],
         rules: Rules::NONE,
@@ -303,18 +304,18 @@ impl ModePackage {
 }
 
 /// A pattern two native packages both claim, in any tiers.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) struct Overlap {
-    pub(crate) pattern: String,
-    pub(crate) first: &'static str,
-    pub(crate) second: &'static str,
+pub struct Overlap {
+    pub pattern: String,
+    pub first: &'static str,
+    pub second: &'static str,
 }
 
 /// The comparable text of a claim: the rule kind and its text, whatever
 /// tier holds it, so one pattern has one owner across tiers; extensions in
 /// lower case since they match ignoring case.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 fn claim_key(pattern: &Pattern<'_>) -> String {
     match pattern {
         Pattern::Path(text) => format!("path {text}"),
@@ -329,8 +330,8 @@ fn claim_key(pattern: &Pattern<'_>) -> String {
 /// Patterns, interpreters, MIME types and aliases that two native packages
 /// both claim. Each has one owner; a package that wants another's files
 /// declares a remap instead.
-#[cfg(test)]
-pub(crate) fn overlaps(packages: &[&'static ModePackage]) -> Vec<Overlap> {
+#[cfg(any(test, feature = "test-support"))]
+pub fn overlaps(packages: &[&'static ModePackage]) -> Vec<Overlap> {
     let mut owners: Vec<(String, &'static str)> = Vec::new();
     let mut found = Vec::new();
     for package in packages {

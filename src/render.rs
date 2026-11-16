@@ -13,6 +13,7 @@ pub(crate) mod provenance;
 mod recipe_queries;
 mod table;
 
+use crate::mode::ModeCapabilities as _;
 pub(crate) use backlinks::backlinks;
 use code::CodeBlock;
 pub(crate) use code::{CodeHighlightCache, install_worker_panic_hook, syntax_theme_colours};
@@ -35,13 +36,14 @@ pub(crate) struct RowAction {
 }
 
 use crate::faces::{self, FaceId};
-use crate::mode::{KeywordFaces, MajorMode, RowFace};
+use crate::mode::{KeywordFaces, RowFace};
 use orgize::{
     ParseConfig, SyntaxKind,
     ast::{Clock, Drawer, Entity, Headline, Keyword, PropertyDrawer},
     config::UseSubSuperscript,
     rowan::ast::AstNode,
 };
+use pere_core::mode::MajorMode;
 use std::borrow::Cow;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, OnceLock};

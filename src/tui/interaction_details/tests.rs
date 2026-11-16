@@ -1400,7 +1400,7 @@ fn summary_appearance_preserves_long_unicode_text_without_phone_clipping_or_back
 #[test]
 fn resource_labels_use_the_buffer_name_a_mode_gives_its_path() {
     let builtin = crate::test_fixtures::CATALOG.clone();
-    let label_in = |catalog: &crate::mode::Catalog, path: &str, truncated: bool| {
+    let label_in = |catalog: &pere_core::mode::Catalog, path: &str, truncated: bool| {
         let mut bytes = [0; 64];
         bytes[..path.len()].copy_from_slice(path.as_bytes());
         resource_label(catalog, path.len() as u64, &bytes, truncated)
@@ -1421,7 +1421,7 @@ fn resource_labels_use_the_buffer_name_a_mode_gives_its_path() {
             Some("*registered*".to_owned())
         }
     }
-    fn named(mode: &mut crate::mode::MajorMode) {
+    fn named(mode: &mut pere_core::mode::MajorMode) {
         static NAMED: Named = Named;
         mode.add_capability::<dyn crate::mode::Special>(&NAMED);
     }

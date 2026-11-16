@@ -21,6 +21,7 @@ use super::{
     window::{FrameLayout, WindowRef},
     xref::XrefPicker,
 };
+use crate::mode::ModeCapabilities as _;
 
 use std::{
     io,

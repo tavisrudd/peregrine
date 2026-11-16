@@ -1,7 +1,7 @@
 use super::*;
 
 fn source<'a>(path: &'a Path, resource: &'a Arc<ResourceData>, target: &'a str) -> Target<'a> {
-    static EMPTY: std::sync::OnceLock<Arc<crate::mode::Catalog>> = std::sync::OnceLock::new();
+    static EMPTY: std::sync::OnceLock<Arc<pere_core::mode::Catalog>> = std::sync::OnceLock::new();
     source_in(
         path,
         resource,
@@ -13,7 +13,7 @@ fn source_in<'a>(
     path: &'a Path,
     resource: &'a Arc<ResourceData>,
     target: &'a str,
-    catalog: &'a Arc<crate::mode::Catalog>,
+    catalog: &'a Arc<pere_core::mode::Catalog>,
 ) -> Target<'a> {
     Target {
         window: WindowRef::PRIMARY,

@@ -17,7 +17,7 @@
 
 use super::message_log::{EntryKind, Level, LogEntry};
 use crate::command_name::NameDisplay;
-use crate::mode::MajorMode;
+use pere_core::mode::MajorMode;
 use serde_json::{Map, Value, json};
 use std::io::Write;
 use std::path::{Path, PathBuf};

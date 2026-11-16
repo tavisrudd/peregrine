@@ -15,7 +15,7 @@ pub(super) struct FrozenDetails {
     pub(super) trace: VecDeque<Record>,
     pub(super) samples: Vec<RecentEvent>,
     /// The catalog of the session whose request froze these details.
-    pub(super) catalog: Arc<crate::mode::Catalog>,
+    pub(super) catalog: Arc<pere_core::mode::Catalog>,
 }
 struct Group {
     label: String,

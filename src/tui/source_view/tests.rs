@@ -2361,7 +2361,7 @@ fn worker_setup(source: &str, name: &str) -> WorkerSetup {
 /// the source text.
 fn assert_shared_tree_colours(
     name: &str,
-    mode: &'static crate::mode::MajorMode,
+    mode: &'static pere_core::mode::MajorMode,
     language: tree_sitter::Language,
     source: &str,
     line: usize,

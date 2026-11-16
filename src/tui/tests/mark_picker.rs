@@ -1,5 +1,6 @@
 //! Ring order, labels, asynchronous preparation and parity.
 
+use crate::mode::ModeCapabilities as _;
 use crate::tui::tests::support as appearance;
 use crate::tui::{App, Canvas};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind};

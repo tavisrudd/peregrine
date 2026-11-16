@@ -1273,7 +1273,7 @@ fn export_correlates_roots_children_events_links_and_typed_attributes() {
 fn disabled_fixture_collector_is_idle_and_allocation_free() {
     let mut collector = Collector::default();
     // The session's catalog is shared, so a request only clones its handle.
-    let catalog: Arc<crate::mode::Catalog> = crate::test_fixtures::catalog();
+    let catalog: Arc<pere_core::mode::Catalog> = crate::test_fixtures::catalog();
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..100 {
             assert!(!collector.capture(54, catalog.clone()));

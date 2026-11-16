@@ -73,7 +73,7 @@ fn query_provider_prepares_tables_lists_empty_results_and_errors() {
 fn query_members_select_their_mode_through_the_session_catalog() {
     use crate::tui::keymap::registry::{DerivedMode, registered_catalog};
     let (registered, _) = registered_catalog(DerivedMode::of(&crate::mode::ORG_MODE));
-    let builtin: Arc<crate::mode::Catalog> = crate::test_fixtures::catalog();
+    let builtin: Arc<pere_core::mode::Catalog> = crate::test_fixtures::catalog();
     let fixture = Fixture::new();
     let nested = "#+BEGIN: pere-query :scope \".\" :entries files :query \"(contains GROUPS $CARD_ID)\"\n#+END:\n";
     fixture.write(

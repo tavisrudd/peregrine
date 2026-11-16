@@ -40,7 +40,7 @@ pub(crate) enum Capability {
 #[derive(Clone, Debug)]
 pub(crate) struct DerivedMode {
     pub(crate) qualified: String,
-    pub(crate) parent: &'static crate::mode::MajorMode,
+    pub(crate) parent: &'static pere_core::mode::MajorMode,
     pub(crate) label: String,
     pub(crate) doc: String,
     pub(crate) rules: Vec<FileRule>,
@@ -111,7 +111,7 @@ pub(crate) struct Manifest {
 impl Manifest {
     /// The manifest in `text`, its derived modes' parents and outline modes
     /// resolved in `catalog`, the application's catalog.
-    pub(crate) fn parse(text: &str, catalog: &crate::mode::Catalog) -> Result<Self, String> {
+    pub(crate) fn parse(text: &str, catalog: &pere_core::mode::Catalog) -> Result<Self, String> {
         let raw: Declaration = toml::from_str(text).map_err(|e| e.to_string())?;
         Interner::validate_namespace(&[&raw.namespace])?;
         if !valid_content_hash(&raw.sha256) {
@@ -304,7 +304,7 @@ impl Verified {
 /// Manifests resolve the modes they name in `catalog`, the session's catalog.
 pub(crate) fn on_trigger(
     directories: Vec<PathBuf>,
-    catalog: Arc<crate::mode::Catalog>,
+    catalog: Arc<pere_core::mode::Catalog>,
 ) -> WorkerJob<Vec<Result<Verified, String>>> {
     WorkerJob::spawn("Extension manifests", move |permit| {
         let mut results = Vec::with_capacity(directories.len());
@@ -321,7 +321,7 @@ pub(crate) fn on_trigger(
 
 fn read(
     directory: &Path,
-    catalog: &crate::mode::Catalog,
+    catalog: &pere_core::mode::Catalog,
     permit: &WorkerPermit,
 ) -> Result<Verified, String> {
     let metadata = crate::loading::read_file_snapshot_bounded(

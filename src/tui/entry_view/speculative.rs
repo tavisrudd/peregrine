@@ -7,7 +7,7 @@ use crate::tui::buffer_store::RuntimeId;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::tui) struct Key {
     pub runtime: RuntimeId,
-    pub provider: &'static crate::mode::MajorMode,
+    pub provider: &'static pere_core::mode::MajorMode,
     pub window: WindowRef,
     pub size: ScreenSize,
     pub theme: u64,

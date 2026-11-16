@@ -499,7 +499,7 @@ static PROBLEMS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// activates its start-up stack, else the default theme. Runs once, before
 /// the first frame; problems wait for [`take_problems`]. A missing file at
 /// the default place is no problem; a missing `$PERE_FACES` file is.
-pub(crate) fn load_user_faces(catalog: &crate::mode::Catalog) {
+pub(crate) fn load_user_faces(catalog: &pere_core::mode::Catalog) {
     let layout = FaceLayout::of(catalog.package_faces());
     let Some((path, explicit)) = faces_file_path() else {
         activate_in(&layout, &[]);

@@ -3,9 +3,9 @@
 //! snapshots must prove the line and unique name before a location is returned.
 
 use super::{Answer, Search, SourceIndex, XrefBackend, XrefQuery, name_offsets};
-use crate::{
-    command_name::Name, loading::read_file_snapshot_bounded, mode::MajorMode, worker::WorkerPermit,
-};
+use crate::mode::ModeCapabilities as _;
+use crate::{command_name::Name, loading::read_file_snapshot_bounded, worker::WorkerPermit};
+use pere_core::mode::MajorMode;
 use std::{borrow::Cow, collections::HashSet, io, path::PathBuf};
 
 const INDEX_LIMIT: usize = 8 << 20;

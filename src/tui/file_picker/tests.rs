@@ -2841,7 +2841,7 @@ fn drawing_picker(query: &str) -> FilePicker {
 /// [`drawing_picker`] under `catalog`, its candidates named with `extension`.
 fn drawing_picker_in(
     query: &str,
-    catalog: std::sync::Arc<crate::mode::Catalog>,
+    catalog: std::sync::Arc<pere_core::mode::Catalog>,
     extension: &str,
 ) -> FilePicker {
     let home = PathBuf::from(std::env::var_os("HOME").expect("HOME is set for tests"));
@@ -2920,8 +2920,8 @@ fn resolved_commands_own_file_query_and_cancellation() {
 /// C172 owns: no scope label, prompt, row label or range allocation.
 #[test]
 fn warmed_draw_allocates_only_the_matcher() {
-    fn marked(mode: &mut crate::mode::MajorMode) {
-        mode.icon = Some(crate::mode::Icon {
+    fn marked(mode: &mut pere_core::mode::MajorMode) {
+        mode.icon = Some(pere_core::mode::Icon {
             glyph: "Ж",
             ..crate::mode::RUST_MODE.icon()
         });

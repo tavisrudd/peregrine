@@ -525,7 +525,7 @@ impl GuestCommands {
     fn collect_installation(
         &mut self,
         command: ViewCommand,
-        catalog: &Arc<crate::mode::Catalog>,
+        catalog: &Arc<pere_core::mode::Catalog>,
     ) -> Result<bool, String> {
         let name = command.identity();
         let namespace = name.namespace.segments()[0];

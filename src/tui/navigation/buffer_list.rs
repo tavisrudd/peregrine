@@ -135,7 +135,7 @@ fn temporary(mode: &'static MajorMode) -> bool {
 /// name alone: not a generated, special, temporary, controller or stdin
 /// buffer. Whether that file is there is [`Navigation::known_absent`]'s
 /// question.
-pub(in crate::tui) fn visits_a_file(catalog: &crate::mode::Catalog, path: &Path) -> bool {
+pub(in crate::tui) fn visits_a_file(catalog: &pere_core::mode::Catalog, path: &Path) -> bool {
     let mode = catalog.mode_for(path);
     !temporary(mode) && origin_of(mode, path) == BufferOrigin::File
 }

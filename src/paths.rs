@@ -2,6 +2,7 @@
 //! terminal controls replaced) and resolving an input path, including the
 //! Org ID lookup below a directory.
 
+use crate::mode::ModeCapabilities as _;
 use crate::org_scan::org_id_in_file;
 use crate::platform::ffi::OsStringExt;
 use crate::worker::run_command;
@@ -337,7 +338,7 @@ impl StdinBuffer {
         Self {
             path,
             bytes,
-            name: crate::mode::STDIN_NAME.to_owned(),
+            name: pere_core::mode::STDIN_NAME.to_owned(),
             context: None,
         }
     }
@@ -465,7 +466,7 @@ impl DirectoryPathLabel {
 pub(crate) fn resolve_input_path(
     path: &Path,
     target: Option<&crate::navigation_target::InitialTarget>,
-    catalog: &crate::mode::Catalog,
+    catalog: &pere_core::mode::Catalog,
 ) -> io::Result<Resolved> {
     let path = &absolute_path(path)?;
     if !path.is_dir() {
@@ -497,8 +498,7 @@ pub(crate) fn resolve_input_path(
             "--fixed-strings",
         ])
         .args(
-            catalog
-                .org_source_globs()
+            crate::mode::org_source_globs_in(catalog)
                 .iter()
                 .flat_map(|glob| ["--glob", glob]),
         )

@@ -560,7 +560,7 @@ impl Facts {
         query: &str,
         budget: usize,
         selected: Option<&Path>,
-        catalog: &crate::mode::Catalog,
+        catalog: &pere_core::mode::Catalog,
         permit: &WorkerPermit,
     ) -> Result<Summary, String> {
         summary::prepare(self, query, budget, selected, catalog, permit)

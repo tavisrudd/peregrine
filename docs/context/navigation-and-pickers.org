@@ -688,11 +688,17 @@ window owners.
   without consuming the remaining window's ring. Frame
   interaction ownership is explicit. [[file:../../notes/C306/index.org][The ownership card]] records lifecycle, reload
   and runtime acceptance, including the separate Markdown observer limit.
-- =src/mode.rs=: =MajorMode=, the session-lifetime major mode descriptors (name, parent, plain
-  data, and capabilities of small traits with default methods, looked up along the parent chain), and
-  =Catalog::mode_for=, the mode loader, the only code that turns a path or content into a mode.
+- =crates/pere-core/src/mode.rs= and =src/mode.rs=: =MajorMode= (in core), the
+  session-lifetime major mode descriptors (name, parent, plain data, and capabilities of small
+  traits with default methods, looked up along the parent chain), and =Catalog::mode_for=
+  (=crates/pere-core/src/mode/catalog.rs=), the mode loader, the only code that turns a path or
+  content into a mode. =src/mode.rs= holds the application's descriptors and the capability
+  traits that name viewer, renderer or xref types, each with its key, and =ModeCapabilities=, the
+  one implementation of the viewer's questions to a mode over =MajorMode::get=. The catalog never
+  remaps a mode with =session_buffer= set (Emacs's =mode-class special=); a test keeps that flag
+  equal to the presence of the =dyn Special= capability.
   Modes, file type rules and detection tables come from mode packages
-  (=src/mode/package.rs=: =ModePackage=, one per mode family; =src/mode/packages.rs=:
+  (=crates/pere-core/src/mode/package.rs=: =ModePackage=, one per mode family; =src/mode/packages.rs=:
   the base, Org, languages, directory and viewer packages). The =pere= binary owns the
   ordered package list (=crates/pere-bin/src/application_packages.rs=), builds a
   static catalog with =Catalog::new=, which validates its roles at compile time,
@@ -723,7 +729,7 @@ window owners.
   resolved when a catalog is built (a package list that leaves a role unclaimed
   is refused), and callers ask the catalog for them; the global keys that enter a mode
   (=x d=) are package data. Lookup never allocates and tries each rule at most once.
-  The golden table =src/mode/tests/loader_golden.txt= pins every selection. Content detection (=src/mode/detection.rs=) runs mode cookies, Local Variables, shebangs and the YAML marker first, and image, zip and HTML signatures only when no name rule matched; also =HIDDEN_EXTENSIONS=, the one extension list (images, media, archives, objects, compiled artefacts; case-insensitive) behind the =rg= globs of =file_listing_command=, the picker's =known_junk= and =is_binary=, the one rule every file listing uses to hide binary files.
+  The golden table =src/mode/tests/loader_golden.txt= pins every selection. Content detection (=crates/pere-core/src/mode/detection.rs=) runs mode cookies, Local Variables, shebangs and the YAML marker first, and image, zip and HTML signatures only when no name rule matched; also =HIDDEN_EXTENSIONS=, the one extension list (images, media, archives, objects, compiled artefacts; case-insensitive) behind the =rg= globs of =file_listing_command=, the picker's =known_junk= and =is_binary=, the one rule every file listing uses to hide binary files.
   The command registry owns one immutable =mode::Catalog= snapshot. Registered
   descriptors inherit the same parent-chain capabilities and may replace slots;
   no view has a mode-specific dispatch path. Registered file rules precede the

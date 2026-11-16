@@ -15,11 +15,11 @@ use super::{
     window::FrameLayout,
 };
 use crate::document::{Affinity, OutlineDocument, PreparedPosition, project_root_with_permit};
-use crate::mode::MajorMode;
 use crate::paths::display_home_path;
 use crate::resource::ResourceBytes;
 use crate::xref::{Location, SEARCH_DEADLINE, Search, SourceIndex, XrefQuery};
 use crossterm::event::{Event, KeyEventKind};
+use pere_core::mode::MajorMode;
 use regex::Regex;
 use std::{
     collections::HashMap,
@@ -66,7 +66,7 @@ enum Request {
     Symbols {
         mode: &'static MajorMode,
         /// The session catalog, captured when the UI starts the search.
-        catalog: Arc<crate::mode::Catalog>,
+        catalog: Arc<pere_core::mode::Catalog>,
         search: Search,
         origin_line: usize,
         source: Option<Arc<ResourceBytes>>,
@@ -210,7 +210,7 @@ impl XrefPicker {
         view: &SourceView,
         origin_key: BufferKey,
         search: Search,
-        catalog: Arc<crate::mode::Catalog>,
+        catalog: Arc<pere_core::mode::Catalog>,
     ) -> Self {
         // Only in-memory work here: this runs on the UI thread.
         let context = view.xref_context();

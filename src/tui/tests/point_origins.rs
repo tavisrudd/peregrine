@@ -1,5 +1,6 @@
 //! Exact Unicode bytes, includes and physical-origin gaps.
 
+use crate::mode::ModeCapabilities as _;
 use crate::tui::{App, SearchMode};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;

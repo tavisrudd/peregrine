@@ -14,6 +14,8 @@ test = false
 ext = ["peregrine/ext"]
 
 [dependencies]
+# The catalog and package types the binary builds its catalog from.
+pere-core = { path = "../pere-core" }
 peregrine = { path = "../.." }
 
 [dev-dependencies]

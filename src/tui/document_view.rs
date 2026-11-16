@@ -264,7 +264,7 @@ impl App {
         path: &Path,
         width: usize,
         height: usize,
-        catalog: &Arc<crate::mode::Catalog>,
+        catalog: &Arc<pere_core::mode::Catalog>,
     ) -> Self {
         Self::from_document_with_runtime(
             source,
@@ -360,7 +360,7 @@ impl App {
         path: &Path,
         width: usize,
         height: usize,
-        catalog: &Arc<crate::mode::Catalog>,
+        catalog: &Arc<pere_core::mode::Catalog>,
     ) -> Self {
         let document = OutlineDocument::from_projection(
             catalog.fallback(),

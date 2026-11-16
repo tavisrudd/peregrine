@@ -389,7 +389,7 @@ fn drawn_org_title_mark_uses_cached_display_title() {
 fn external_mark_picker(
     current_path: &std::path::Path,
     current_text: &str,
-    mode: &'static crate::mode::MajorMode,
+    mode: &'static pere_core::mode::MajorMode,
     size: (usize, usize),
     marks: &[(PathBuf, usize, usize, Option<usize>)],
     configure: impl FnOnce(&mut App),

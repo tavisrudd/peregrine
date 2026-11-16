@@ -23,6 +23,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use crate::mode::ModeCapabilities as _;
 use syntect::highlighting::Theme;
 use tree_sitter::{
     Language, Parser, Point, Query, QueryCursor, Range as TsRange, StreamingIterator, Tree,

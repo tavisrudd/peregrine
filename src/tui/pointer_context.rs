@@ -139,7 +139,7 @@ fn route_record(
 
 /// Capture this routing witness's owner before focus, point or preview changes.
 /// The resource is borrowed; paths never allocate or undergo display formatting.
-pub(super) fn owner(mode: &'static crate::mode::MajorMode, path: &std::path::Path) {
+pub(super) fn owner(mode: &'static pere_core::mode::MajorMode, path: &std::path::Path) {
     if let Some(context) = trace::current().filter(|_| trace::enabled()) {
         trace::emit(Record::OwnerMode {
             id: context.event_id,

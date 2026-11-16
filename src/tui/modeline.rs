@@ -4,9 +4,10 @@ use super::label::{label_width, shorten_label};
 use super::visible_width;
 use super::window::{IconLabelRequest, ResponsivePolicy};
 use crate::faces;
-use crate::mode::MajorMode;
+use crate::mode::ModeCapabilities as _;
 use crate::paths::display_path;
 use chrono::{Datelike, Local};
+use pere_core::mode::MajorMode;
 use std::path::Path;
 
 /// The modeline name of a buffer, from its identity: the major mode's
@@ -149,7 +150,7 @@ pub(super) trait ModelineData {
     }
     /// The buffer's major mode.
     fn modeline_mode(&self) -> &'static MajorMode;
-    fn modeline_icon(&self) -> crate::mode::Icon {
+    fn modeline_icon(&self) -> pere_core::mode::Icon {
         self.modeline_mode().icon()
     }
     fn modeline_stale(&self) -> bool {
@@ -169,7 +170,7 @@ const STALE: &str = " (stale)";
 /// Immutable presentation choices for the shared modeline formatter.
 #[derive(Clone, Copy)]
 pub(super) struct ModelineOptions<'a> {
-    pub(super) icon: Option<crate::mode::Icon>,
+    pub(super) icon: Option<pere_core::mode::Icon>,
     pub(super) stale: bool,
     pub(super) minor: &'a str,
     pub(super) details: &'a str,
@@ -212,14 +213,14 @@ fn modeline_parts_with_status(
 
 fn modeline_parts_for(
     path: &str,
-    (mode, icon): (&'static MajorMode, crate::mode::Icon),
+    (mode, icon): (&'static MajorMode, pere_core::mode::Icon),
     columns: usize,
     stale: bool,
     resource: (Option<&Path>, Option<&str>),
     hover: Option<usize>,
     targets: &mut Vec<super::segment_targets::PathTarget>,
 ) -> (String, usize) {
-    let crate::mode::Icon {
+    let pere_core::mode::Icon {
         glyph,
         face: icon_face,
         ..

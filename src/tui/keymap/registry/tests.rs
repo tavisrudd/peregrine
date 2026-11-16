@@ -1,5 +1,6 @@
 use super::*;
 use crate::alloc_count::count_allocations;
+use crate::mode::ModeCapabilities as _;
 use crate::mode::{DIRECTORY_MODE, MARKDOWN_MODE, ORG_MODE, RUST_MODE, builtin_modes};
 use crate::tui::entry_view::EntryCapabilities;
 use crate::tui::keymap::{Keymap, Scope};
@@ -593,7 +594,7 @@ pub(in crate::tui) fn registered_mode_keymap_with(
 /// outside the viewer that receive only the catalog.
 pub(crate) fn registered_catalog(
     derived: DerivedMode,
-) -> (std::sync::Arc<crate::mode::Catalog>, &'static MajorMode) {
+) -> (std::sync::Arc<pere_core::mode::Catalog>, &'static MajorMode) {
     let (keymap, _, mode) = registered_mode_keymap_with(derived);
     (keymap.registry().modes.clone(), mode)
 }

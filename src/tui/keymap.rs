@@ -3,8 +3,9 @@
 //! bindings can override editing defaults without copying the whole map.
 
 use crate::command_name::{Name, NameDisplay, Namespace};
-use crate::mode::MajorMode;
+use crate::mode::ModeCapabilities as _;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+use pere_core::mode::MajorMode;
 use std::{collections::HashMap, sync::Arc};
 
 use super::window::WindowId;
@@ -745,7 +746,7 @@ impl KeyNode {
 impl Keymap {
     /// The viewer's key bindings over a registry of `catalog`, the
     /// application's catalog.
-    pub(crate) fn document_defaults(catalog: Arc<crate::mode::Catalog>) -> Self {
+    pub(crate) fn document_defaults(catalog: Arc<pere_core::mode::Catalog>) -> Self {
         let mut map = Self {
             bindings: Default::default(),
             bindings_generation: Default::default(),

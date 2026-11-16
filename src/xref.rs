@@ -14,8 +14,9 @@ pub(crate) mod lsp;
 pub(crate) mod project_tags;
 pub(crate) mod tags;
 
-use crate::mode::MajorMode;
+use crate::mode::ModeCapabilities as _;
 use crate::resource::ResourceBytes;
+use pere_core::mode::MajorMode;
 
 use crate::command_name::{Name, NameDisplay};
 use crate::worker::{WorkerJob, WorkerPermit};
@@ -40,7 +41,7 @@ pub(crate) struct XrefQuery {
     /// The origin buffer's major mode.
     pub(crate) mode: &'static MajorMode,
     /// The session catalog that selects each candidate file's mode.
-    pub(crate) catalog: Arc<crate::mode::Catalog>,
+    pub(crate) catalog: Arc<pere_core::mode::Catalog>,
     /// The project the search covers.
     pub(crate) root: PathBuf,
     /// The origin buffer's text, for backends that read it.
@@ -224,7 +225,7 @@ impl Search {
 }
 
 /// The capability key of the xref backends `M-.` asks for a mode, in
-/// order ([`crate::mode::MajorMode::get`]): a marker, since a slice cannot
+/// order ([`pere_core::mode::MajorMode::get`]): a marker, since a slice cannot
 /// carry the impl.
 pub(crate) struct XrefBackendsSlot;
 impl pere_core::capability::Capability for XrefBackendsSlot {

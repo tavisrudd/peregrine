@@ -14,6 +14,7 @@
 //! without changing it; every other switch puts the buffer it shows first.
 
 pub(in crate::tui) mod reload;
+use crate::mode::ModeCapabilities as _;
 use crate::target_selection::org_file_search_target;
 pub(super) use reload::ReloadGuard;
 
@@ -51,10 +52,11 @@ use windows::{AttachedWindow, WindowState};
 
 use crate::document::OutlineDocument;
 use crate::folds::Folds;
+use crate::mode::SessionData;
 #[cfg(test)]
 use crate::mode::mode_for;
-use crate::mode::{MajorMode, SessionData};
 use crate::paths::{DuplicateId, Resolved, resolve_input_path};
+use pere_core::mode::MajorMode;
 #[cfg(test)]
 use std::fs;
 use std::{
@@ -1324,7 +1326,7 @@ impl super::visit_ring::RingEntry for FileMark {
 fn prepare_generated_open(
     source: OutlineDocument,
     path: &Path,
-    catalog: &Arc<crate::mode::Catalog>,
+    catalog: &Arc<pere_core::mode::Catalog>,
     width: usize,
     height: usize,
     mark: Option<Mark>,
@@ -2148,7 +2150,7 @@ impl Navigation {
     pub(super) fn entry_origin_key(
         &self,
         size: super::ScreenSize,
-        provider: &'static crate::mode::MajorMode,
+        provider: &'static pere_core::mode::MajorMode,
     ) -> Option<super::entry_view::speculative::Key> {
         #[cfg(test)]
         self.entry_origin_checks
@@ -5262,9 +5264,7 @@ fn prepare_document(
     let (contents, target) = match snapshot {
         Some((resource, target)) => (
             OutlineDocument::prepare_resource(
-                context
-                    .modes
-                    .mode_for_resource(&link.path, &resource)
+                crate::mode::mode_for_resource_in(&context.modes, &link.path, &resource)
                     .map_err(|error| error.to_string())?,
                 resource,
                 &link.path,
@@ -5309,7 +5309,7 @@ fn land_buried(
     link: &FileLink,
     id: Option<&str>,
     pulse: Option<&str>,
-    catalog: &Arc<crate::mode::Catalog>,
+    catalog: &Arc<pere_core::mode::Catalog>,
 ) -> io::Result<bool> {
     let DocumentBuffer {
         app,
@@ -5382,7 +5382,7 @@ fn document_goal_from_envelope(
     link: &FileLink,
     id: Option<&str>,
     envelope: crate::loading::Envelope,
-    catalog: &Arc<crate::mode::Catalog>,
+    catalog: &Arc<pere_core::mode::Catalog>,
 ) -> io::Result<(crate::document::Prepared, Option<InitialTarget>)> {
     let resource = envelope.resource;
     let source = OutlineDocument::prepare_resource(
@@ -5478,7 +5478,7 @@ pub(super) fn lookup_id(
     permit: &WorkerPermit,
     root: &Path,
     id: &str,
-    catalog: &crate::mode::Catalog,
+    catalog: &pere_core::mode::Catalog,
 ) -> Result<Opened, String> {
     let target = InitialTarget::Jump(JumpTarget::Id(id.to_owned()));
     let found = resolve_input_path(root, Some(&target), catalog);

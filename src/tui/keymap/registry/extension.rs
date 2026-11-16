@@ -2,6 +2,7 @@
 //! executable validation remain extension-host responsibilities.
 use super::*;
 use crate::ext::manifest::{Capability, Manifest};
+use crate::mode::ModeCapabilities as _;
 
 impl RegistrationSource {
     /// Prepare metadata only. No component is installed or made callable here.

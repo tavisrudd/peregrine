@@ -13,6 +13,7 @@ fn test_layout(height: usize) -> crate::tui::window::FrameLayout {
 
 use super::{Action, CommandPalette, Entry, SearchSelection, ViewCommand};
 use crate::command_name::{NameDisplay, Namespace};
+use crate::mode::ModeCapabilities as _;
 use crate::mode::{MARKDOWN_MODE, ORG_MODE};
 use crate::tui::App;
 use crate::tui::keymap::{CommandName, Keymap, Mode, Resolution};
@@ -23,7 +24,7 @@ fn key(code: KeyCode) -> Event {
     Event::Key(KeyEvent::new(code, KeyModifiers::NONE))
 }
 
-fn palette_for(mode: &'static crate::mode::MajorMode) -> CommandPalette {
+fn palette_for(mode: &'static pere_core::mode::MajorMode) -> CommandPalette {
     CommandPalette::new(
         &Keymap::document_defaults(crate::test_fixtures::catalog()),
         mode,

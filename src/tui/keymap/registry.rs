@@ -19,7 +19,7 @@ use super::{Command, CommandContext, CommandName, KeyChord, Mode};
 use crate::command_name::Name;
 use crate::command_name::{CommandRef, KeyBinding};
 use crate::command_name::{Interner, NameDisplay};
-use crate::mode::MajorMode;
+use pere_core::mode::MajorMode;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -32,7 +32,7 @@ mod extension;
 /// Binding trees borrow this same immutable snapshot; they do not own records.
 pub(crate) struct Registry {
     names: Interner,
-    pub(in crate::tui) modes: Arc<crate::mode::Catalog>,
+    pub(in crate::tui) modes: Arc<pere_core::mode::Catalog>,
     identity: Arc<()>,
     roots: HashSet<&'static str>,
     by_name: HashMap<String, Command>,
@@ -97,7 +97,7 @@ impl Default for Registry {
 impl Registry {
     /// The built-in commands and the commands and keys of the modes of
     /// `modes`, the application's catalog.
-    pub(in crate::tui) fn new(modes: Arc<crate::mode::Catalog>) -> Self {
+    pub(in crate::tui) fn new(modes: Arc<pere_core::mode::Catalog>) -> Self {
         let commands: Vec<_> = builtin_commands()
             .chain(Command::KEYED.iter().copied())
             .chain(modes.mode_commands().map(Command::SetMajorMode))
@@ -136,7 +136,7 @@ impl Registry {
     /// Register the packages' native commands under the built-in `core`
     /// authority, through the same admission as an extension's commands, so
     /// the modes' command lists and keys can name them.
-    fn register_native_commands(&mut self, modes: &crate::mode::Catalog) {
+    fn register_native_commands(&mut self, modes: &pere_core::mode::Catalog) {
         let owner = ExtensionNamespace {
             identity: self.identity.clone(),
             root: "core",

@@ -2497,8 +2497,8 @@ fn listing_icons_and_excerpt_syntax_select_through_the_session_catalog() {
             .to_owned()
             .into_boxed_str(),
     );
-    fn marked(mode: &mut crate::mode::MajorMode) {
-        mode.icon = Some(crate::mode::Icon {
+    fn marked(mode: &mut pere_core::mode::MajorMode) {
+        mode.icon = Some(pere_core::mode::Icon {
             glyph: "Ж",
             ..crate::mode::RUST_MODE.icon()
         });
@@ -2514,7 +2514,7 @@ fn listing_icons_and_excerpt_syntax_select_through_the_session_catalog() {
     let builtin = crate::test_fixtures::CATALOG.clone();
     let facts = tree.facts();
     let permit = WorkerPermit::for_test();
-    let icon_rows = |catalog: &crate::mode::Catalog| {
+    let icon_rows = |catalog: &pere_core::mode::Catalog| {
         let summary = facts.summary_in("", 20, None, catalog, &permit).unwrap();
         summary
             .rows
@@ -2533,7 +2533,7 @@ fn listing_icons_and_excerpt_syntax_select_through_the_session_catalog() {
             &permit,
         )
         .unwrap();
-    let excerpt = |catalog: &crate::mode::Catalog| {
+    let excerpt = |catalog: &pere_core::mode::Catalog| {
         let summary =
             super::summary::project(&facts, &query, 8, 100, None, catalog, &permit).unwrap();
         summary

@@ -35,7 +35,7 @@ struct Request {
     kind: RequestKind,
     /// The requesting session's mode catalog, which names resources in the
     /// details and dumps this request formats.
-    catalog: Arc<crate::mode::Catalog>,
+    catalog: Arc<pere_core::mode::Catalog>,
     context: Option<Context>,
     notification: crate::wake::NotificationContext,
     #[cfg(test)]
@@ -150,11 +150,11 @@ impl Collector {
         )
     }
 
-    pub(super) fn capture(&mut self, width: usize, catalog: Arc<crate::mode::Catalog>) -> bool {
+    pub(super) fn capture(&mut self, width: usize, catalog: Arc<pere_core::mode::Catalog>) -> bool {
         self.request(RequestKind::Snapshot(width), catalog)
     }
 
-    pub(super) fn dump_sender(&self, catalog: Arc<crate::mode::Catalog>) -> Option<DumpSender> {
+    pub(super) fn dump_sender(&self, catalog: Arc<pere_core::mode::Catalog>) -> Option<DumpSender> {
         if self.pending {
             return None;
         }
@@ -166,7 +166,7 @@ impl Collector {
         })
     }
 
-    fn request(&mut self, kind: RequestKind, catalog: Arc<crate::mode::Catalog>) -> bool {
+    fn request(&mut self, kind: RequestKind, catalog: Arc<pere_core::mode::Catalog>) -> bool {
         if self.pending {
             return false;
         }
@@ -230,7 +230,7 @@ impl Collector {
 }
 
 pub(super) struct DumpSender {
-    catalog: Arc<crate::mode::Catalog>,
+    catalog: Arc<pere_core::mode::Catalog>,
     sender: SyncSender<Request>,
     context: Option<Context>,
     notification: crate::wake::NotificationContext,
@@ -262,7 +262,7 @@ struct DumpCheck<'a> {
     permit: &'a WorkerPermit,
     cancelled: &'a super::interaction_dump::RequestCancellation,
     /// The requesting session's catalog, which names dumped resources.
-    catalog: &'a crate::mode::Catalog,
+    catalog: &'a pere_core::mode::Catalog,
 }
 impl DumpCheck<'_> {
     fn check(&self) -> Result<(), String> {
@@ -1155,7 +1155,7 @@ fn apply_patch(
     span: &mut Value,
     record: Record,
     (epoch, unix_epoch): (Instant, SystemTime),
-    catalog: &crate::mode::Catalog,
+    catalog: &pere_core::mode::Catalog,
 ) {
     let unix_ns = |at: Instant| unix_ns(epoch, unix_epoch, at);
     if let Record::Command {
@@ -1424,7 +1424,7 @@ fn outcome_kind(outcome: event_trace::Outcome) -> Outcome {
     }
 }
 
-fn record_json(record: Record, epoch: Instant, catalog: &crate::mode::Catalog) -> Value {
+fn record_json(record: Record, epoch: Instant, catalog: &pere_core::mode::Catalog) -> Value {
     let ns = |at: Instant| {
         at.saturating_duration_since(epoch)
             .as_nanos()

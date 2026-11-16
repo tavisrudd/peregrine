@@ -293,7 +293,7 @@ impl<T> CheckedOut<T> {
 
 struct Membership {
     nonce: u64,
-    interpretation: &'static crate::mode::MajorMode,
+    interpretation: &'static pere_core::mode::MajorMode,
     cell: Arc<RuntimeCell>,
     resource_epoch: Option<u64>,
 }
@@ -313,7 +313,7 @@ pub(super) struct LiveBuffer<'a> {
     pub id: BufferId,
     pub key: &'a ResourceKey,
     /// The buffer's active interpretation, or its newest live one.
-    pub interpretation: &'static crate::mode::MajorMode,
+    pub interpretation: &'static pere_core::mode::MajorMode,
 }
 
 struct BufferRecord {
@@ -399,7 +399,7 @@ impl BufferStore {
     pub(super) fn register<T>(
         &mut self,
         provisional: Provisional<T>,
-        interpretation: &'static crate::mode::MajorMode,
+        interpretation: &'static pere_core::mode::MajorMode,
     ) -> Result<Registered<T>, IdentityError> {
         // Dispose witnesses are reconciled without a worker callback or poll.
         let live: Vec<_> = self
@@ -464,7 +464,7 @@ impl BufferStore {
         &mut self,
         id: BufferId,
         payload: T,
-        interpretation: &'static crate::mode::MajorMode,
+        interpretation: &'static pere_core::mode::MajorMode,
     ) -> Result<Registered<T>, IdentityError> {
         self.reconcile(id)?;
         let nonce = self.nonce()?;
@@ -714,7 +714,7 @@ impl BufferStore {
     pub(super) fn interpretation(
         &mut self,
         runtime: RuntimeId,
-    ) -> Result<&'static crate::mode::MajorMode, IdentityError> {
+    ) -> Result<&'static pere_core::mode::MajorMode, IdentityError> {
         self.validate(runtime)?;
         Ok(self
             .record(runtime.buffer)?

@@ -478,7 +478,7 @@ impl Navigation {
         reference: WindowRef,
     ) -> Option<(
         super::super::buffer_store::RuntimeId,
-        &'static crate::mode::MajorMode,
+        &'static pere_core::mode::MajorMode,
         &mut super::super::entry_view::EntryWindow,
     )> {
         let window = self.attached_window_mut(reference).ok()?;

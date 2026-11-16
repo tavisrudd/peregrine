@@ -2,16 +2,12 @@
 use super::{Catalog, MajorMode, package::Signature};
 use std::path::Path;
 
-const PROBE_BYTES: usize = 4096;
-
-#[cfg(test)]
-fn mode_for_content(path: &Path, content: &str) -> &'static MajorMode {
-    mode_for_bytes(&crate::test_fixtures::CATALOG, path, content.as_bytes())
-}
+/// How many bytes at each end of a file content detection reads.
+pub const PROBE_BYTES: usize = 4096;
 
 pub(super) fn mode_for_bytes(catalog: &Catalog, path: &Path, content: &[u8]) -> &'static MajorMode {
     let filename = catalog.mode_by_name(path);
-    if filename.is_special() || filename.is_generated() {
+    if filename.is_session_buffer() {
         return filename;
     }
     let prefix = &content[..content.len().min(PROBE_BYTES)];
@@ -71,7 +67,7 @@ fn named(catalog: &Catalog, name: &str) -> Option<&'static MajorMode> {
                     .local
                     .strip_suffix("-mode")
                     .is_some_and(|short| short.eq_ignore_ascii_case(name)));
-        !mode.is_special() && !mode.is_generated() && (qualified || builtin_alias)
+        !mode.is_session_buffer() && (qualified || builtin_alias)
     })
 }
 
@@ -231,6 +227,3 @@ fn html_start(head: &str) -> bool {
     };
     starts("<!doctype html") || starts("<html")
 }
-
-#[cfg(test)]
-mod tests;

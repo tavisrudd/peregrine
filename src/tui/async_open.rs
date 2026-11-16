@@ -1,10 +1,11 @@
 //! Keep fallible source loading and external preview tools off the UI thread.
 
 use super::{FileLink, SourceMark, SourceView, display_home_path, navigation::Opened};
-use crate::mode::MajorMode;
+use crate::mode::ModeCapabilities as _;
 pub(crate) use crate::worker::{
     Ended, Latest, LatestWorker, WorkerJob, WorkerPermit, kill_child_groups, spawn_named,
 };
+use pere_core::mode::MajorMode;
 use std::path::PathBuf;
 use std::sync::{
     Arc, Mutex,
@@ -637,7 +638,7 @@ pub(super) fn prepare_initial_source(
 pub(super) fn prepare_initial_source_from_envelope(
     link: FileLink,
     envelope: crate::loading::Envelope,
-    catalog: Arc<crate::mode::Catalog>,
+    catalog: Arc<pere_core::mode::Catalog>,
     zoom: Option<crate::navigation_target::JumpTarget>,
     source_location: Option<(usize, usize)>,
     width: usize,
@@ -657,7 +658,7 @@ pub(super) fn prepare_initial_source_from_envelope(
 fn prepare_initial_source_with_input(
     link: FileLink,
     envelope: Option<crate::loading::Envelope>,
-    catalog: Arc<crate::mode::Catalog>,
+    catalog: Arc<pere_core::mode::Catalog>,
     zoom: Option<crate::navigation_target::JumpTarget>,
     source_location: Option<(usize, usize)>,
     width: usize,

@@ -968,7 +968,7 @@ impl Tracker {
     pub(super) fn capture(
         &mut self,
         width: usize,
-        catalog: std::sync::Arc<crate::mode::Catalog>,
+        catalog: std::sync::Arc<pere_core::mode::Catalog>,
     ) -> bool {
         trace::flush();
         let accepted = self.collector.capture(width, catalog);

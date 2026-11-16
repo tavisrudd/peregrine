@@ -231,7 +231,7 @@ impl QueryFacts {
         budget: usize,
         columns: usize,
         selected: Option<&Path>,
-        catalog: &crate::mode::Catalog,
+        catalog: &pere_core::mode::Catalog,
         permit: &WorkerPermit,
     ) -> Result<Summary, String> {
         permit.check()?;
