@@ -294,10 +294,30 @@ pub(crate) fn manifest_package(manifest: &str, text: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// The root manifest's `[workspace.dependencies]`, which a member's
+/// `name.workspace = true` inherits; empty when it has none.
+pub(crate) fn workspace_dependencies(root: &str) -> toml::Table {
+    let parsed: toml::Table = root
+        .parse()
+        .unwrap_or_else(|error| panic!("Cargo.toml: {error}"));
+    parsed
+        .get("workspace")
+        .and_then(|workspace| workspace.get("dependencies"))
+        .and_then(toml::Value::as_table)
+        .cloned()
+        .unwrap_or_default()
+}
+
 /// Every dependency of the manifest at `manifest` (a path relative to the
 /// workspace root), in its normal, development and build tables and in each
-/// target's.
-pub(crate) fn manifest_dependencies(manifest: &str, text: &str) -> Vec<ManifestDependency> {
+/// target's. An inherited dependency (`workspace = true`) resolves against
+/// `workspace` ([`workspace_dependencies`]): its package rename and its path,
+/// relative to the root, are the workspace entry's.
+pub(crate) fn manifest_dependencies(
+    manifest: &str,
+    text: &str,
+    workspace: &toml::Table,
+) -> Vec<ManifestDependency> {
     const TABLES: [&str; 3] = ["dependencies", "dev-dependencies", "build-dependencies"];
     let parsed: toml::Table = text
         .parse()
@@ -319,6 +339,15 @@ pub(crate) fn manifest_dependencies(manifest: &str, text: &str) -> Vec<ManifestD
     let mut dependencies = Vec::new();
     for (label, table) in tables {
         for (key, spec) in table.as_table().into_iter().flatten() {
+            let inherited = spec.get("workspace").and_then(toml::Value::as_bool) == Some(true);
+            let (spec, base) = if inherited {
+                let entry = workspace
+                    .get(key)
+                    .unwrap_or_else(|| panic!("{manifest}: {key} is not a workspace dependency"));
+                (entry, Path::new(""))
+            } else {
+                (spec, crate_dir)
+            };
             dependencies.push(ManifestDependency {
                 table: label.clone(),
                 package: spec
@@ -329,7 +358,7 @@ pub(crate) fn manifest_dependencies(manifest: &str, text: &str) -> Vec<ManifestD
                 path: spec
                     .get("path")
                     .and_then(toml::Value::as_str)
-                    .and_then(|path| normalized_in_workspace(&crate_dir.join(path))),
+                    .and_then(|path| normalized_in_workspace(&base.join(path))),
             });
         }
     }

@@ -7,7 +7,8 @@ const CORE_SOURCES: &str = "crates/pere-core/src/";
 const CORE_MANIFEST: &str = "crates/pere-core/Cargo.toml";
 
 use crate::test_fixtures::{
-    manifest_dependencies, package_statics, production_code, workspace_manifests,
+    manifest_dependencies, package_statics, production_code, workspace_dependencies,
+    workspace_manifests,
 };
 
 /// Each way the production code of the core file `path` names a mode, a
@@ -41,9 +42,9 @@ fn core_source_violations(path: &str, text: &str, packages: &[&str]) -> Vec<Stri
 
 /// Each dependency of the core manifest that is a grammar or the
 /// application, in any dependency table.
-fn core_manifest_violations(text: &str) -> Vec<String> {
+fn core_manifest_violations(text: &str, workspace: &toml::Table) -> Vec<String> {
     let mut violations = Vec::new();
-    for dependency in manifest_dependencies(CORE_MANIFEST, text) {
+    for dependency in manifest_dependencies(CORE_MANIFEST, text, workspace) {
         let package = dependency.package;
         if package.starts_with("tree-sitter-") {
             violations.push(format!("{CORE_MANIFEST} depends on a grammar: {package}"));
@@ -80,7 +81,8 @@ fn pere_core_names_no_mode_grammar_or_package() {
         .iter()
         .find(|(path, _)| path == CORE_MANIFEST)
         .expect("the core manifest");
-    violations.extend(core_manifest_violations(manifest));
+    let workspace = workspace_dependencies(&manifests[0].1);
+    violations.extend(core_manifest_violations(manifest, &workspace));
     assert!(violations.is_empty(), "\n{}", violations.join("\n"));
 }
 
@@ -117,14 +119,25 @@ fn the_core_guard_catches_each_way_of_naming_a_mode_grammar_or_package() {
             "flagged: {clean}"
         );
     }
+    let none = toml::Table::new();
     for planted in [
         "[dependencies]\ntree-sitter-rust = \"0.24\"\n",
         "[dev-dependencies]\nrust = { package = \"tree-sitter-rust\", version = \"0.24\" }\n",
         "[target.'cfg(unix)'.dependencies]\nperegrine = { path = \"../..\" }\n",
     ] {
-        assert_eq!(core_manifest_violations(planted).len(), 1, "{planted}");
+        assert_eq!(
+            core_manifest_violations(planted, &none).len(),
+            1,
+            "{planted}"
+        );
     }
     let clean =
         "[dependencies]\ntree-sitter = \"0.25\"\npere-render = { path = \"../pere-render\" }\n";
-    assert!(core_manifest_violations(clean).is_empty());
+    assert!(core_manifest_violations(clean, &none).is_empty());
+    // Core inheriting a renamed grammar alias from the workspace.
+    let workspace = workspace_dependencies(
+        "[workspace.dependencies]\nrust_grammar = { package = \"tree-sitter-rust\", version = \"0.24\" }\n",
+    );
+    let inherited = "[dependencies]\nrust_grammar = { workspace = true }\n";
+    assert_eq!(core_manifest_violations(inherited, &workspace).len(), 1);
 }

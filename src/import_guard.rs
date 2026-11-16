@@ -230,9 +230,9 @@ const ALLOWED_APPLICATION_DEPENDENCIES: &[(&str, &str, &str)] = &[];
 /// key, by `package =` or by a `path =` that resolves to the workspace root.
 /// Each table is named as Cargo spells it (`dev-dependencies`, or
 /// `target.'cfg(unix)'.dependencies`).
-fn application_dependencies(manifest: &str, text: &str) -> Vec<String> {
+fn application_dependencies(manifest: &str, text: &str, workspace: &toml::Table) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();
-    for dependency in manifest_dependencies(manifest, text) {
+    for dependency in manifest_dependencies(manifest, text, workspace) {
         let root = dependency
             .path
             .as_ref()
@@ -247,7 +247,7 @@ fn application_dependencies(manifest: &str, text: &str) -> Vec<String> {
 
 /// One message per lower crate manifest table that depends on the
 /// application without an allowed reason.
-fn manifest_problems(manifests: &[(&str, &str)]) -> Vec<String> {
+fn manifest_problems(manifests: &[(&str, &str)], workspace: &toml::Table) -> Vec<String> {
     let mut problems = Vec::new();
     for (manifest, text) in manifests {
         // The executable starts the application; its dependency points down
@@ -255,7 +255,7 @@ fn manifest_problems(manifests: &[(&str, &str)]) -> Vec<String> {
         if manifest_package(manifest, text).as_deref() == Some("pere-bin") {
             continue;
         }
-        for table in application_dependencies(manifest, text) {
+        for table in application_dependencies(manifest, text, workspace) {
             if !ALLOWED_APPLICATION_DEPENDENCIES
                 .iter()
                 .any(|(file, allowed, _)| file == manifest && *allowed == table)
@@ -432,7 +432,9 @@ mod tests {
     )]
     #[test]
     fn lower_crate_manifests_never_depend_on_the_application() {
-        let manifests: Vec<_> = crate::test_fixtures::workspace_manifests()
+        let manifests = crate::test_fixtures::workspace_manifests();
+        let workspace = crate::test_fixtures::workspace_dependencies(&manifests[0].1);
+        let manifests: Vec<_> = manifests
             .into_iter()
             .filter(|(path, _)| path.starts_with("crates/"))
             .collect();
@@ -446,13 +448,14 @@ mod tests {
             .iter()
             .map(|(path, text)| (path.as_str(), text.as_str()))
             .collect();
-        let problems = manifest_problems(&manifests);
+        let problems = manifest_problems(&manifests, &workspace);
         assert!(problems.is_empty(), "\n{}", problems.join("\n"));
     }
 
     #[test]
     fn a_manifest_dependency_on_the_application_fails() {
         let manifest = "crates/pere-runtime/Cargo.toml";
+        let none = toml::Table::new();
         for (planted, table) in [
             (
                 "[dependencies]\nperegrine = { path = \"../..\" }\n",
@@ -471,7 +474,7 @@ mod tests {
                 "target.'cfg(unix)'.dev-dependencies",
             ),
         ] {
-            let problems = manifest_problems(&[(manifest, planted)]);
+            let problems = manifest_problems(&[(manifest, planted)], &none);
             assert_eq!(problems.len(), 1, "{planted}: {problems:?}");
             assert!(
                 problems[0].contains(manifest) && problems[0].contains(&format!("[{table}]")),
@@ -481,14 +484,23 @@ mod tests {
         let dependency = "[dependencies]\nperegrine = { path = \"../..\" }\n";
         let entry = format!("[package]\nname = \"pere-bin\"\n{dependency}");
         let lower = format!("[package]\nname = \"pere-runtime\"\n{dependency}");
-        assert!(manifest_problems(&[("crates/entry/Cargo.toml", &entry)]).is_empty());
+        assert!(manifest_problems(&[("crates/entry/Cargo.toml", &entry)], &none).is_empty());
         assert_eq!(
-            manifest_problems(&[("crates/pere-runtime/Cargo.toml", &lower)]).len(),
+            manifest_problems(&[("crates/pere-runtime/Cargo.toml", &lower)], &none).len(),
+            1
+        );
+        // An inherited alias whose root-relative path is the workspace root.
+        let workspace = crate::test_fixtures::workspace_dependencies(
+            "[workspace.dependencies]\napp = { path = \".\" }\n",
+        );
+        let inherited = "[dependencies]\napp.workspace = true\n";
+        assert_eq!(
+            manifest_problems(&[(manifest, inherited)], &workspace).len(),
             1
         );
         let clean = "[dependencies]\npere-text = { path = \"../pere-text\" }\nlibc = \"0.2\"\n\
                      [dev-dependencies]\npere-test-support = { path = \"../pere-test-support\" }\n";
-        assert!(manifest_problems(&[(manifest, clean)]).is_empty());
+        assert!(manifest_problems(&[(manifest, clean)], &none).is_empty());
     }
 
     #[cfg_attr(

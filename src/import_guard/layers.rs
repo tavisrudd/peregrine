@@ -3,7 +3,9 @@
 //! never rebuilds a lower one. `pere-core` is the lowest crate above the
 //! leaves; `pere-runtime` depends on it for command names.
 
-use crate::test_fixtures::{manifest_dependencies, manifest_package, workspace_manifests};
+use crate::test_fixtures::{
+    manifest_dependencies, manifest_package, workspace_dependencies, workspace_manifests,
+};
 
 /// The workspace packages, lowest layer first. A package's dependencies of
 /// every kind (normal, development, build, per target) on another workspace
@@ -28,7 +30,7 @@ fn layer(package: &str) -> Option<usize> {
 
 /// One message per manifest that is missing from [`LAYERS`] and per
 /// dependency on a workspace package in the same or a higher layer.
-fn layer_problems(manifests: &[(&str, &str)]) -> Vec<String> {
+fn layer_problems(manifests: &[(&str, &str)], workspace: &toml::Table) -> Vec<String> {
     let mut problems = Vec::new();
     for (manifest, text) in manifests {
         let Some(name) = manifest_package(manifest, text) else {
@@ -38,7 +40,7 @@ fn layer_problems(manifests: &[(&str, &str)]) -> Vec<String> {
             problems.push(format!("{manifest}: {name} has no layer in LAYERS"));
             continue;
         };
-        for dependency in manifest_dependencies(manifest, text) {
+        for dependency in manifest_dependencies(manifest, text, workspace) {
             if let Some(other) = layer(&dependency.package)
                 && other >= own
             {
@@ -59,6 +61,8 @@ fn layer_problems(manifests: &[(&str, &str)]) -> Vec<String> {
 #[test]
 fn workspace_crates_depend_only_on_lower_layers() {
     let manifests = workspace_manifests();
+    assert_eq!(manifests[0].0, "Cargo.toml");
+    let workspace = workspace_dependencies(&manifests[0].1);
     assert!(
         manifests
             .iter()
@@ -69,12 +73,13 @@ fn workspace_crates_depend_only_on_lower_layers() {
         .iter()
         .map(|(path, text)| (path.as_str(), text.as_str()))
         .collect();
-    let problems = layer_problems(&manifests);
+    let problems = layer_problems(&manifests, &workspace);
     assert!(problems.is_empty(), "\n{}", problems.join("\n"));
 }
 
 #[test]
 fn an_edge_to_an_equal_or_higher_layer_fails() {
+    let none = toml::Table::new();
     let manifest = |name: &str, table: &str, dependency: &str| {
         format!("[package]\nname = \"{name}\"\n[{table}]\n{dependency} = {{ path = \"../x\" }}\n")
     };
@@ -85,19 +90,25 @@ fn an_edge_to_an_equal_or_higher_layer_fails() {
         ("pere-render", "dependencies", "pere-input"),
     ] {
         let text = manifest(name, table, dependency);
-        assert_eq!(layer_problems(&[("m", &text)]).len(), 1, "{text}");
+        assert_eq!(layer_problems(&[("m", &text)], &none).len(), 1, "{text}");
     }
     let renamed = "[package]\nname = \"pere-core\"\n\
                    [target.'cfg(unix)'.dependencies]\nrt = { package = \"pere-runtime\", path = \"../r\" }\n";
-    assert_eq!(layer_problems(&[("m", renamed)]).len(), 1);
+    assert_eq!(layer_problems(&[("m", renamed)], &none).len(), 1);
+    // A leaf inheriting a workspace alias of pere-core.
+    let workspace = workspace_dependencies(
+        "[workspace.dependencies]\ncore_api = { package = \"pere-core\", path = \"crates/pere-core\" }\n",
+    );
+    let inherited = "[package]\nname = \"pere-text\"\n[dependencies]\ncore_api.workspace = true\n";
+    assert_eq!(layer_problems(&[("m", inherited)], &workspace).len(), 1);
     let unknown = "[package]\nname = \"pere-new\"\n";
-    assert_eq!(layer_problems(&[("m", unknown)]).len(), 1);
+    assert_eq!(layer_problems(&[("m", unknown)], &none).len(), 1);
     for (name, dependency) in [
         ("pere-runtime", "pere-core"),
         ("pere-core", "pere-render"),
         ("peregrine", "pere-runtime"),
     ] {
         let text = manifest(name, "dependencies", dependency);
-        assert!(layer_problems(&[("m", &text)]).is_empty(), "{text}");
+        assert!(layer_problems(&[("m", &text)], &none).is_empty(), "{text}");
     }
 }
