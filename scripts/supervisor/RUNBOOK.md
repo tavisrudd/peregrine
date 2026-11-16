@@ -685,3 +685,13 @@ commit card notes only when no worker's fast-forward is pending.
   worker even when small (C1147's stale-publication race).
 - After several rebased landings, the full workspace test on main is
   incremental and fast (about a minute); run it before the session's deploy.
+- Release order for a sub's worktree (2026-11-16, three slips that day): clock
+  closed first (a sub that left its clock open is resumed to run
+  `c clock-out`), then `c set done`, commit the card, `git -C WT switch
+  --detach main`, `git branch -f BR main`, `c worktree complete`, `c worktree
+  integrate`, and only then remove the worktree and delete the branch. A
+  record whose branch was deleted too early completes after recreating the
+  branch at main.
+- Claude subs replace Codex entirely when Tavis says so (2026-11-16): coding
+  and reviews both run as sub-agents (Sonnet where it fits, Opus for design
+  or refactor cards), reviewers in the idle `worktrees/codex-3` checkout.
