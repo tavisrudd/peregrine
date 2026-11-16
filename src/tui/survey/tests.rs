@@ -790,3 +790,101 @@ pub(in crate::tui) fn expire_pending_quit(runtime: &mut crate::tui::frame_state:
     ));
     assert!(runtime.quit_wait.deadline().is_none());
 }
+
+/// C1252's measurement: survey navigation's landing through the effect
+/// contract (a `MovePoint` in the reused effect buffer, validated and
+/// applied by the shared applier) against the direct call to [`land`], on
+/// the UI thread. The question scan both paths share is left out, so the
+/// ratio overstates the contract's share of a whole command. Run pinned:
+/// `taskset -c CORE target/.../peregrine-* --ignored --exact
+/// tui::survey::tests::navigation_contract_cost --nocapture`.
+#[test]
+#[ignore = "instruction measurement; run pinned by hand"]
+fn navigation_contract_cost() {
+    use crate::directory::profile_harness::sample;
+    use crate::tui::buffer::CommandEffects;
+    use pere_core::command_effect::{Effect, Effects};
+    const DISPATCHES: usize = 200;
+    const ROUNDS: usize = 9;
+    for questions in [5, 200] {
+        let mut source = format!("#+pere_survey: t\n* Questions [0/{questions}]\n");
+        for index in 0..questions {
+            source.push_str(&format!("- [ ] question {index}\n"));
+        }
+        let path = std::env::temp_dir().join(format!("pere-c1252-{questions}.org"));
+        let resource = ResourceData::from_file(source.clone().into_bytes(), None, &path);
+        let document =
+            OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource, &path).unwrap();
+        let mut app = App::from_document(&document, &path, 100, 30);
+        let facts = survey_facts(&source);
+        let middle = questions / 2;
+        let targets = [
+            facts.questions[middle - 1].start,
+            facts.questions[middle].start,
+        ];
+        let line_start = |offset: usize| source[..offset].rfind('\n').map_or(0, |at| at + 1);
+        let mut effects = Effects::default();
+        let direct = |app: &mut App| {
+            for step in 0..DISPATCHES {
+                land(app, &source, targets[step % 2]);
+            }
+        };
+        let mut contract = |app: &mut App| {
+            for step in 0..DISPATCHES {
+                effects.clear();
+                effects.move_point(line_start(targets[step % 2]), false, false);
+                let valid = effects.effects.iter().all(|effect| match *effect {
+                    Effect::MovePoint { byte, .. } => app.command_accepts_byte(byte as usize),
+                    _ => false,
+                });
+                assert!(valid);
+                crate::tui::commands::effects::apply_to_view(app, &effects);
+            }
+        };
+        // Warm both paths, and check they land on the same row.
+        direct(&mut app);
+        let direct_row = app.cursor;
+        contract(&mut app);
+        assert_eq!(app.cursor, direct_row, "both arms land on the same row");
+        let mut ratios = Vec::new();
+        let mut nulls = Vec::new();
+        let mut per = [0f64; 3];
+        let mut allocations = [0u64; 3];
+        for round in 0..ROUNDS {
+            let mut run = |arm: usize, app: &mut App| {
+                let (_, phase) = if arm == 1 {
+                    sample(|| contract(app))
+                } else {
+                    sample(|| direct(app))
+                };
+                allocations[arm] += phase.allocations;
+                phase.instructions.expect("instruction counter") as f64 / DISPATCHES as f64
+            };
+            // Rotate the order so launch position balances across arms.
+            let mut values = [0f64; 3];
+            for offset in 0..3 {
+                let arm = (round + offset) % 3;
+                values[arm] = run(arm, &mut app);
+            }
+            for arm in 0..3 {
+                per[arm] += values[arm] / ROUNDS as f64;
+            }
+            ratios.push((values[1] / values[0]).ln());
+            nulls.push((values[2] / values[0]).ln());
+        }
+        let mean = |values: &[f64]| values.iter().sum::<f64>() / values.len() as f64;
+        println!(
+            "questions={questions} direct={:.0} contract={:.0} direct_aa={:.0} \
+             instructions/dispatch; contract/direct={:.4} aa={:.4}; \
+             extra={:.0}; allocations/dispatch direct={:.2} contract={:.2}",
+            per[0],
+            per[1],
+            per[2],
+            mean(&ratios).exp(),
+            mean(&nulls).exp(),
+            per[1] - per[0],
+            allocations[0] as f64 / (ROUNDS * DISPATCHES) as f64,
+            allocations[1] as f64 / (ROUNDS * DISPATCHES) as f64,
+        );
+    }
+}

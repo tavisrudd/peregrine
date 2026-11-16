@@ -487,13 +487,11 @@ impl buffer::CommandEffects for App {
         else {
             return;
         };
-        let target = FileMark {
-            target: crate::tui::mark_ring::ReturnTarget::Resource,
-            path: self.buffer.path().to_owned(),
-            revision: None,
-            mark,
-        };
-        buffer::LandOnMark::land_on_mark(self, &target);
+        // A jump landing in this buffer, as `land_on_mark` makes, without
+        // building a file mark the document landing never reads.
+        if self.land_document_mark(mark, buffer::MarkLanding::Jump) {
+            self.place_jump();
+        }
     }
     fn command_folds(&mut self, assignments: &[pere_core::command_effect::FoldAssignment]) {
         crate::tui::cursor_dispatch::capture_projection(self);
@@ -863,7 +861,7 @@ impl buffer::LandOnMark for App {
         }
     }
     fn land_on_mark(&mut self, mark: &FileMark) -> bool {
-        if self.land_document_mark(mark, buffer::MarkLanding::Jump) {
+        if self.land_document_mark(mark.mark.clone(), buffer::MarkLanding::Jump) {
             self.place_jump();
             true
         } else {
@@ -871,14 +869,14 @@ impl buffer::LandOnMark for App {
         }
     }
     fn restore_on_mark(&mut self, mark: &FileMark) -> bool {
-        self.land_document_mark(mark, buffer::MarkLanding::Restore)
+        self.land_document_mark(mark.mark.clone(), buffer::MarkLanding::Restore)
     }
 }
 
 impl App {
-    fn land_document_mark(&mut self, mark: &FileMark, intent: buffer::MarkLanding) -> bool {
+    fn land_document_mark(&mut self, mark: Mark, intent: buffer::MarkLanding) -> bool {
         let focused = self.tree_visible;
-        self.buffer.marks().push(mark.mark.clone());
+        self.buffer.marks().push(mark);
         let restored = self.pop_mark_with_intent(intent);
         self.tree_visible = focused;
         if !restored {
