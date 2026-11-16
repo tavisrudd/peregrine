@@ -53,3 +53,20 @@ Allowed paths: =Cargo.toml=, =crates/pere-core/=, the moved modules and their ca
 :END:
 
 Plan first, then cut the crate.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1e273-2c40-7334-b9f2-9bb0dd0b786f
+:ADDED: [2026-11-15 Sun 20:42]
+:END:
+
+** Face declaration edges from C1241
+:PROPERTIES:
+:ID: org:01a1e273-2c3f-765e-91e4-cf532bbabc86
+:ADDED: [2026-11-15 Sun 20:42]
+:END:
+
+C1241 allowed the mode packages to import =FaceRef=, =PackageFaces=,
+=NO_FACES=, =package_faces= and =LINK= from =tui::faces= in
+=src/import_guard.rs=. When the face definitions move into =pere-core=,
+remove those allowed entries and their comments.

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1241
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1237 design, Tavis's answers 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -11,6 +11,15 @@
 :ADDED: [2026-11-15 Sun 12:32]
 :DEPENDS_ON: C1239
 :END:
+:CLOCK:
+CLOCK: [2026-11-15 Sun 15:40]--[2026-11-15 Sun 15:40] => 0:00
+CLOCK: [2026-11-15 Sun 15:40]--[2026-11-15 Sun 15:42] => 0:02
+CLOCK: [2026-11-15 Sun 15:42]--[2026-11-15 Sun 15:54] => 0:12
+CLOCK: [2026-11-15 Sun 16:42]--[2026-11-15 Sun 16:43] => 0:01
+CLOCK: [2026-11-15 Sun 16:43]--[2026-11-15 Sun 16:44] => 0:01
+CLOCK: [2026-11-15 Sun 16:45]--[2026-11-15 Sun 16:46] => 0:01
+CLOCK: [2026-11-15 Sun 20:37]--[2026-11-15 Sun 20:41] => 0:04
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1239 [2026-11-15 Sun 12:33]
   Agent: opus-5.5-medium
@@ -18,6 +27,52 @@
 - Card state TODO → STARTED [2026-11-15 Sun 15:39]
   Agent: opus-5.5-medium
   Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+- Clock-in [2026-11-15 Sun 15:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e15d-e672-7d91-8a52-388dc2199494
+- Clock-out [2026-11-15 Sun 15:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e15d-e672-7d91-8a52-388dc2199494
+- Clock-in [2026-11-15 Sun 15:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e15d-e672-7d91-8a52-388dc2199494
+- Clock-out [2026-11-15 Sun 15:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e15d-e672-7d91-8a52-388dc2199494
+- Clock-in [2026-11-15 Sun 15:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e15d-e672-7d91-8a52-388dc2199494
+- Clock-out [2026-11-15 Sun 15:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e15d-e672-7d91-8a52-388dc2199494
+- Clock-in [2026-11-15 Sun 16:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e15d-e672-7d91-8a52-388dc2199494
+- Clock-out [2026-11-15 Sun 16:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e15d-e672-7d91-8a52-388dc2199494
+- Clock-in [2026-11-15 Sun 16:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e15d-e672-7d91-8a52-388dc2199494
+- Clock-out [2026-11-15 Sun 16:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e15d-e672-7d91-8a52-388dc2199494
+- Clock-in [2026-11-15 Sun 16:45]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e15d-e672-7d91-8a52-388dc2199494
+- Clock-out [2026-11-15 Sun 16:46]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e15d-e672-7d91-8a52-388dc2199494
+- Clock-in [2026-11-15 Sun 20:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1e228-9f87-7ae1-8b1e-3e4c9a75b63f
+- Clock-out [2026-11-15 Sun 20:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1e228-9f87-7ae1-8b1e-3e4c9a75b63f
+- Card state STARTED → DONE [2026-11-15 Sun 20:41]
+  Note: 64762a58a 8d8dd1680 397f524fc
+  Agent: opus-5.5-medium
+  Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
 :END:
 #+title: C1241 — Mode packages register their own faces
 #+date: 2026-11-15
@@ -51,10 +106,267 @@ dumps the resolved faces before and after); allocation regression at zero
 for drawing; real-terminal check of mode icons in the modeline and directory
 listing at 100 and 54 columns, screenshots opened.
 
-* TODO Mode packages register their own faces
+* DONE Mode packages register their own faces
 :PROPERTIES:
 :ID: org:01a1e0b2-884f-74de-aa48-6a70e1bf3981
 :ADDED: [2026-11-15 Sun 12:32]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-15 Sun 20:41] \\
+  Agent: opus-5.5-medium
+  Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
+:END:
 
 Package faces: work the target to its gate.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1e15e-9852-73de-b0fa-170fd90e5bb3
+:ADDED: [2026-11-15 Sun 15:40]
+:END:
+The current table declares =mode-line-icon-*= and =directory-entry-*=
+faces for org, markdown, rust, python, javascript, typescript, json,
+toml, elisp, go, c, bash, nix, makefile, lock, license, image, archive,
+pdf, dockerfile, css, html, cpp, xml, perl, ruby, lua, php, java, csharp,
+elixir, zig, kotlin, swift, scala, dart and other. The listing also has
+=directory-entry-directory=, which inherits =link= without underline.
+Listing faces inherit their icon faces, with distinct listing foregrounds
+for typescript, toml, bash, makefile, pdf, css and html.
+
+Drawing carries =FaceId= indexes; =FaceId::get= reads the active resolved
+theme and =ResolvedTheme::face= indexes its flat table. Theme composition
+applies defaults, inheritance and overlays before drawing. Extend that one
+face table with package face definitions and inheritance data, and assign
+identities when the catalog is built. Resolve the mode icons to those
+identities before drawing; retain direct indexed drawing without per-frame
+name lookup or allocation. Keep catalog changes confined to face registration
+so the parallel catalog-passing work can integrate.
+
+First add a resolved-face dump regression against the current code, including
+theme overrides and inheritance; retain its expected output across the
+change. Verify zero drawing allocations, real-terminal modeline and directory
+listing icons at 100 and 54 columns with opened screenshots, workspace
+tests, clippy and the fast guard on core 18 by equivalence.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1e160-5f40-740d-94e7-7b87b04bb3ed
+:ADDED: [2026-11-15 Sun 15:42]
+:END:
+The approved plan assigns face identities from the supplied catalog, but
+the current =MajorMode::icon()= returns an =Icon= holding preassigned
+=FaceId= values without receiving a catalog. Drawing and preparation call
+it directly in [[file-rev:6e4388641:src/tui/modeline.rs][the modeline]],
+[[file-rev:6e4388641:src/tui/entry_view.rs][entry views]],
+[[file-rev:6e4388641:src/tui/file_picker.rs][the file picker]] and
+[[file-rev:6e4388641:src/tui/document_view/chrome.rs][document chrome]].
+Those files are outside the card's allowed paths. A catalog-specific identity
+cannot be carried from catalog construction to those calls by changing only
+the package and face-table owners; resolving a name or definition in drawing
+would violate the no-per-frame-lookup gate, and a process-global identity
+side channel is forbidden.
+
+May this card change the direct icon callers and their tests to carry the
+catalog-resolved identities, or should C1246 supply that wiring? The exact
+interface should be coordinated with C1246's catalog propagation. The
+resolved-face baseline test is not yet written; the host build lock was busy
+and its queued test was cancelled before any compilation.
+
+Supervisor's call: this card continues after C1246, which carries the
+catalog in application state; then the four icon callers (modeline, entry
+views, file picker, document chrome) join the allowed paths and take
+catalog-resolved identities from that state. The resolved-face baseline
+regression lands first, on main's code.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1e197-deb6-7646-880f-6ab6def524c5
+:ADDED: [2026-11-15 Sun 16:43]
+:END:
+C1246 passes the catalog to the CLI, but the face initialization boundary
+does not receive it. All three calls to =load_user_faces()= in
+[[file-rev:1987bed85:src/cli.rs][the CLI]] omit the catalog, and the
+function returns without initializing a table when no faces file exists.
+Theme parsing and composition currently read the static =DEFAULTS= table,
+so they cannot include a package's newly registered face or resolve its
+name unless the catalog's face definitions reach that boundary.
+
+May this card also change =src/cli.rs= and its tests to pass the existing
+catalog to face initialization? The face owner can retain that catalog's
+resolved definitions with the existing theme data for later theme changes,
+including the no-user-file path. This keeps one table and avoids a new
+process-global catalog side channel. The branch has been rebased; no
+implementation edits have been made.
+
+The supervisor approved =src/cli.rs= for passing the existing catalog to
+face initialization, including the no-user-file path.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1e199-4178-7334-8b13-134fca03b55f
+:ADDED: [2026-11-15 Sun 16:44]
+:END:
+The CLI boundary is now in scope, but I cannot establish a compliant place
+to retain each catalog-resolved mode icon through the drawing callers.
+=MajorMode= descriptors are static and =Icon= currently stores numeric
+=FaceId= values directly. The generic =ModelineData= default obtains that
+icon on demand; [[file-rev:1987bed85:src/tui/source_view.rs][SourceView]]
+uses that default. Entry views also obtain icons on demand. Resolving a
+face definition through the catalog on each call adds the prohibited
+per-frame lookup; mutating the static descriptor or publishing a second
+process-global catalog would violate the shared-state rules.
+
+One possible route is to cache catalog-resolved icons in the shared
+modeline and entry owners, resolving on catalog or mode changes; another
+is to store them alongside each buffer's major mode when the buffer is
+created. The latter reaches buffer and source-view owners outside the
+current allowed paths. I have not established that the first can cover
+all callers without a per-frame lookup or further scope. Which owner
+should carry those identities, and may the necessary buffer/source-view
+paths be included if the second route is intended? No implementation
+edits have been made; the baseline commit remains on the rebased branch.
+
+The supervisor chose the resolved theme as the identity owner. Package
+faces follow the core defaults in catalog order; package-relative icon
+references resolve by a package base plus local index in that theme.
+
+** Investigation limit
+:PROPERTIES:
+:ID: org:01a1e19a-8af2-768c-a655-8e6b4d93f8f7
+:ADDED: [2026-11-15 Sun 16:46]
+:END:
+The resolved-face baseline is committed, but package registration is not
+implemented. I evaluated the per-buffer and shared-owner cache approaches,
+and the supervisor selected the resolved theme instead. I could not finish
+the selected integration within this investigation: =FaceId= currently
+indexes =DEFAULTS= directly in parsing, composition and documentation,
+while gradient identities begin at =DEFAULTS.len()=. Package faces inserted
+after those defaults therefore also require the gradient base and the
+resolved-theme interning key to account for each catalog's layout. User
+themes must parse against that same layout before activation, including
+when no user faces file exists.
+
+A continuation needs to implement and test that single catalog-specific
+layout through theme initialization and theme changes, then complete the
+terminal, allocation, workspace and performance gates. The baseline test
+and its captured named overrides remain on the rebased branch; no package
+registration code was committed.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1e210-f136-7419-8233-932122320285
+:ADDED: [2026-11-15 Sun 18:55]
+:END:
+Implemented on =codex/codex-2/C1241=: [[file-rev:64762a58a:src/tui/faces/tests.rs][the resolved-face baseline]]
+and [[file-rev:8d8dd1680:src/tui/faces.rs][package faces placed by the theme layout]].
+
+- Each mode package declares its faces with =package_faces!= in
+  [[file-rev:8d8dd1680:src/mode/packages.rs][the packages]]: the Org, languages
+  and base packages own their =mode-line-icon-*= faces and the
+  =directory-entry-*= faces that inherit them; the directory package owns
+  =directory-entry-directory=, which inherits =link=. None remain in the core
+  =DEFAULTS=.
+- =Icon= stores =FaceRef= values (a core =FaceId=, or a package's face table
+  and index). The active =ResolvedTheme= owns the one =FaceLayout=: core
+  faces, package faces in catalog order, gradient faces, then one plain face
+  for a package the layout lacks. A package face resolves to base plus index;
+  the base is found by pointer comparison over the layout's few packages,
+  since a static mode descriptor cannot know its catalog slot. No name
+  lookup, no allocation, no new global.
+- =load_user_faces(catalog)= composes the layout at start-up, including the
+  no-file and unreadable-file paths, and parses the faces file and state
+  against it. Theme changes keep the active layout; interning compares it.
+- Callers keep calling =icon()=; only the modeline's =(glyph, FaceId)= tuple
+  takes =.id()=.
+- Outside the allowed paths: =src/directory/tests.rs= names the moved listing
+  faces by their new paths (three constants, a test-only rename).
+
+** Gate evidence
+:PROPERTIES:
+:ID: org:01a1e210-f136-7419-8233-93208bd8db52
+:ADDED: [2026-11-15 Sun 18:55]
+:END:
+- Baseline dump test passes with =resolved_faces.txt= unchanged (defaults
+  and named overrides of =mode-line-icon-rust= and =directory-entry-python=).
+- =icon_faces_resolve_without_allocating=: zero allocations resolving every
+  catalog mode's icon and listing faces. New tests also cover layout order,
+  a package missing from the layout, and inheritance order.
+- Real terminal (private tmux server, scratch XDG dirs): at 100 columns the
+  Rust modeline icon is orange (=38;2;222;143;74=); the directory listing
+  shows each entry in its previous colour (TypeScript 220,120,130, TOML
+  220,145,105, Makefile 150,177,185, directories 81,175,239). At 54 columns
+  the same listing and a short modeline draw correctly. With a =faces.toml=
+  setting =mode-line-icon-rust= to =#ff00ff=, the 54-column modeline icon
+  and the listing's =main.rs= (inheriting) turn magenta. Screenshots opened.
+- Fast instruction guard (=scripts/bench_fast.py=, core 18, main against
+  the branch): pass by equivalence on all six quick cases. Median
+  instruction ratios lie between -0.02% and +0.04%, inside each case's A/A
+  null and minimum detectable effect.
+- After the rebase onto C1248's wider source guards, the =import_guard= and
+  =mode::tests= filters pass unchanged.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1e210-f136-7419-8233-931f9b154c58
+:ADDED: [2026-11-15 Sun 18:55]
+:END:
+The full workspace run fails one test,
+=import_guard::tests::production_code_outside_the_tui_imports_only_allowed_tui_edges=:
+the mode packages now import =FaceRef=, =PackageFaces=, =NO_FACES=,
+=package_faces= and =LINK= from =tui::faces=. The selected design puts
+package face identities in the resolved theme, so these edges follow from it,
+but =src/import_guard.rs= is outside the allowed paths and its =ALLOWED= list
+freezes existing violations. Either add these edges to =ALLOWED= (one-line
+entries), or move the face declaration types (=FaceDef=, =FaceDefault=,
+=PackageFaces=, =FaceRef=, the macro, and the core =FaceId= they name) to a
+neutral module, which is a larger change. Which?
+
+The supervisor chose the first option: the six edges join =ALLOWED= in
+[[file-rev:397f524fc:src/import_guard.rs][the import guard]] with a comment
+that C1249 removes them when face definitions move into =pere-core=; the
+types stay in =tui::faces= for now. The import-guard entry in the
+navigation and pickers context doc records the exception.
+
+** Review 2026-11-15
+:PROPERTIES:
+:ID: org:01a1e271-b44c-77e6-9801-a62704ecb947
+:ADDED: [2026-11-15 Sun 20:41]
+:END:
+Verdicts: =64762a58a= land; =8d8dd1680= land; =397f524fc= land,
+subject to the worker's final workspace gate. Zero defects found.
+
+The production growth implements the selected identity ownership: package
+references, declaration data, layout placement and layout-aware parsing and
+interning. It does not introduce another resolved table or inheritance engine;
+package inheritance feeds the existing compositor. No redundant production
+layer needs cutting in this scope. The temporary import edges match the
+supervisor's recorded C1249 exception.
+
+The package-base scan does run per modeline frame, including cache hits, in
+[[file-rev:397f524fc:src/tui/modeline.rs][ModelineCache::text_with_options]].
+It compares pointers across the fixed catalog package list (five in this
+application), with no allocation, formatting, lock or name lookup. Listing
+strings resolve faces during preparation. The zero-allocation regression
+covers both icon faces and listing references. This is bounded linear lookup,
+not a pre-resolved numeric identity; it follows the supervisor's selected
+package-relative design.
+
+[[file-rev:397f524fc:src/tui/faces.rs][FaceLayout]] places core, package and
+gradient identities in the approved order. Initialization activates that
+layout even without a faces path or after a read failure. Faces-file parsing
+uses it, subsequent theme changes retain it, and interning compares package
+identity and order alongside styles and settings. No second inheritance
+implementation found. The resolved-face dump is byte-identical to its
+baseline in =64762a58a=; the named override assertions remain.
+
+Reviewer built the exact tip for a private 54-column terminal listing and
+opened its screenshot. Rust, Python, TypeScript, TOML, Markdown, Makefile and
+directory icons and names retain distinct expected colours; the modeline fits.
+The private viewer exited and its scratch fixture was removed. Formatting and
+diff checks pass; Cargo is 1.100.0. The worker's full workspace run was not
+rerun; its final result remains the supervisor's landing gate.
+
+The existing core-18 fast receipt passes all six equivalence cases with its
+null. Its measured candidate is the pre-rebase =68fdc9ac7=; the production
+face, package, CLI and modeline files are identical to this tip. No measurement
+was rerun. No separate pre-existing defect identified.
