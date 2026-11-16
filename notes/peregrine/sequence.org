@@ -158,6 +158,7 @@ The uniform rows migration (Tavis approved the C1077 design, 2026-11-09)
 comes first in this group, in slice order.
 
 - [[file:../C1280/index.org][C1280]] — Singular mode for .sing files with basic syntax colours (Tavis, 2026-11-16).
+- [[file:../C1281/index.org][C1281]] — Graph view minor mode for Graphviz and Mermaid files (Tavis, 2026-11-16; plan first).
 - [[file:../C1263/index.org][C1263]] — File line marks keep buffer lines after an include (after C1159).
 - [[file:../C1271/index.org][C1271]] — Control characters in ordinary files hand over their own column (after C1159).
 - [[file:../C1160/index.org][C1160]] — Indicator glyphs as readable text or decoration.

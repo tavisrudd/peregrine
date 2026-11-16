@@ -1,0 +1,94 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1281
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-16
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+:ID: org:01a1e668-515d-725d-94b2-a2ff80f1b291
+:ADDED: [2026-11-16 Mon 15:09]
+:END:
+#+title: C1281 — Graph view minor mode for Graphviz and Mermaid files
+#+date: 2026-11-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e668-515d-725d-94b2-a2fea7a670fc
+:ADDED: [2026-11-16 Mon 15:09]
+:END:
+
+Source views of graph description files: Graphviz (=.dot=, =.gv=) and Mermaid
+(=.mmd=, =.mermaid=). Today these open as plain text (Graphviz has no mode;
+Mermaid has none either), so reading a graph means reading its edge list.
+Why it matters: Tavis wants to see the graph itself in the terminal, over
+SSH, in tmux and at phone width, where image protocols do not work
+(2026-11-16).
+Target: a =graph-view-mode= minor mode with one UX for every graph language:
+one toggle command (=core/graph-view-mode=, bound in the source view's map,
+listed in =M-x= and =*help*=) switches the window between the source and a
+text rendering (Unicode box drawing) laid out for the window's width; the
+rendered view scrolls, pages, searches and keeps point like any generated
+buffer; it re-lays out on resize; a parse or layout error keeps the source on
+screen and says why in the echo area and =*log*=. The rendering runs on a
+worker, cached by (content, width), and the source stays on screen until the
+rendering is ready (no loading state, window plan
+=decision-no-loading-states=). Only the backend differs by language: the
+buffer's major mode supplies a graph-rendering capability (C1260's typed
+capability records) that turns source text and a width into rows. New major
+modes =graphviz-dot-mode= and =mermaid-mode= (children of =prog-mode=, with
+basic source colours where bat has a syntax) declare that capability; the
+minor mode works for any major mode that has it and is unavailable
+otherwise. A third language later adds only a mode and a backend.
+Backends to compare in the plan (license, Rust toolchain, dependency weight,
+text quality at 54 and 100 columns, speed on a 200-node graph): for Mermaid,
+the crates C14 lists (=mermaid-text=, =mmdflux= with its CLI feature off);
+for Graphviz, a Rust layout crate with a text renderer if one exists, else an
+external tool run through =WorkerPermit::run= (=graph-easy=, or Graphviz's
+=dot -Tplain= layout drawn by our own box renderer), noting what each needs
+installed. Backends are chosen by the plan with the supervisor; new
+dependencies go to Tavis with the comparison.
+Reuse: C1260's capability records for the backend; generated-buffer rows and
+the shared window behaviours (motion, search, header) for the rendered view;
+=WorkerJob::spawn= and the retired-data owner for the worker and cache; the
+minor-mode machinery that C1201 builds (registered minor modes with a
+per-window active set) if it has landed, otherwise the existing minor-mode
+table. C14 (Mermaid blocks inside Org and Markdown) should reuse the same
+backend registry, so the plan names the shared piece.
+Origin: Tavis, 2026-11-16.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e668-515d-725d-94b2-a2fdeb2a7cbd
+:ADDED: [2026-11-16 Mon 15:09]
+:END:
+
+Research and plan first: the backend comparison and the design (capability
+shape, where the rendered rows live, toggle command and keymap, cache and
+worker, error path, relation to C14 and C1201) as a plan under the task, then
+stop for the supervisor; dependency choices go to Tavis.
+After approval, allowed paths: the new modes in =src/mode.rs= and
+=src/mode/packages.rs=, the graph capability in =crates/pere-core=, a new
+graph module for the backends, the source view and generated-row adapters,
+the keymap and =src/tui/help.rs=, =Cargo.toml= for an approved crate,
+=README.md=, the context docs for source views and drawing.
+Done when:
+- [ ] A =.dot= and a =.mmd= file each toggle between source and a rendered
+  graph with the same command, at 100 and 54 columns.
+- [ ] One minor mode and one toggle; each language adds only a mode and a
+  backend.
+- [ ] Errors keep the source and report the cause; no loading state.
+- [ ] Rendering runs off the UI thread, cached by content and width; the
+  fast-build guard shows no regression on unrelated views.
+- [ ] Terminal checks with screenshots opened.
+
+* TODO Graph view minor mode for Graphviz and Mermaid files
+:PROPERTIES:
+:ID: org:01a1e668-515d-725d-94b2-a2fc81782523
+:ADDED: [2026-11-16 Mon 15:09]
+:END:
+
+Compare backends, write the plan, stop for approval; then the modes, the
+capability, the minor mode and the backends, one commit per step.
