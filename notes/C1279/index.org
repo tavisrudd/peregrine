@@ -1,0 +1,62 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1279
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1194 review, 2026-11-16
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+:ID: org:01a1e64d-e31d-77c5-8cab-6f37794bd6e7
+:ADDED: [2026-11-16 Mon 14:40]
+:DEPENDS_ON: C1194
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1194 [2026-11-16 Mon 14:40]
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+:END:
+#+title: C1279 — Wheel scroll never leaves point on a row without a position
+#+date: 2026-11-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e64d-e31d-77c5-8cab-6f36b3f85ca4
+:ADDED: [2026-11-16 Mon 14:40]
+:END:
+
+Global: mouse-wheel scrolling in document views (Org and Markdown). When the
+wheel scrolls point off screen, =WindowRows::scroll= in =src/tui/motion.rs=
+moves point onto a visible row without asking whether that row has a
+position, so point can end on a table border or block frame row with no
+position. C1194 made every key row motion land on a positioned row through
+=PointMotion::land_on_position=; the wheel is the one path left.
+Why it matters: the window plan's =decision-buffer-text= requires that point
+always has a position; after a wheel scroll the next key starts from a row
+point cannot be on.
+Target: the wheel's point adjustment lands through the same
+=land_on_position= rule, preferring a positioned row inside the visible
+window.
+Reuse: =land_on_position= and =row_has_position= from C1194.
+Origin: the C1194 review, 2026-11-16.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e64d-e31d-77c5-8cab-6f35a4744b8c
+:ADDED: [2026-11-16 Mon 14:40]
+:END:
+
+Allowed paths: =src/tui/motion.rs= and its tests,
+=docs/context/drawing-and-input.org=. Gate: a regression (wheel over a
+table so point would land on a border) fails on main and passes; the motion
+fast-build guard shows no regression; terminal check at 100 and 54 columns.
+
+* TODO Wheel scroll never leaves point on a row without a position
+:PROPERTIES:
+:ID: org:01a1e64d-e31d-77c5-8cab-6f34f20aef27
+:ADDED: [2026-11-16 Mon 14:40]
+:END:
+
+After C1194 lands: reproduce, then route the wheel's point adjustment through
+=land_on_position=.
