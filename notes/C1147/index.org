@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1147
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :CARD_PRIORITY: C
 :MODE:     CONTRACT
 :ORIGIN:   C1144 runtime host check audit (2026-11-09)
@@ -10,6 +10,11 @@
 :SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120/agent:a056144c1b4a44612
 :ID: org:01a1c170-8b11-71e1-897b-03206e7b959e
 :ADDED: [2026-11-09 Mon 10:52]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-15 Sun 22:26]
+  Agent: opus-5.5-medium
+  Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
 :END:
 #+title: C1147 — Reuse the global excludes path across directory scans
 #+date: 2026-11-09
