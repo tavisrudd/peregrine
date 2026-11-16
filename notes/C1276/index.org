@@ -1,0 +1,55 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1276
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1275, 2026-11-16
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+:ID: org:01a1e630-8fe8-7374-8c48-501c1f31f454
+:ADDED: [2026-11-16 Mon 14:08]
+:END:
+#+title: C1276 — Shell pick tests fail on main: stub results and cache path spelling
+#+date: 2026-11-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e630-8fe8-7374-8c48-501badc2ae00
+:ADDED: [2026-11-16 Mon 14:08]
+:END:
+
+Developer checks: =scripts/test_pick_shell.py=, the pty tests of the shell
+integration in =shell/= (=Alt-/= completion, the zoxide jump, the
+=pere_pick_files= action). On main, about 18 of its tests fail. The ones
+looked at during C1275 show a wrong picker stub result and a path spelled
+through =/cache/tavis/...= where the test expects =/home/tavis/.cache/...=
+(the cache directory is a symlink), so comparisons of absolute paths fail.
+Why it matters: shell changes cannot be checked by these tests, so a
+regression in the shell integration would go unnoticed; C1275 had to judge
+its change by one new test and a terminal check.
+Target: the suite passes on main; tests compare paths after resolving the
+same symlinks the scripts resolve (=pwd -P=), and the stub returns what each
+test expects.
+Reuse: the existing stub and pty helpers in the test file.
+Origin: C1275's test run, 2026-11-16.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e630-8fe8-7374-8c48-501a85d8b842
+:ADDED: [2026-11-16 Mon 14:08]
+:END:
+
+Allowed paths: =scripts/test_pick_shell.py=; =shell/= only if a failure is a
+real script defect (record it, with a regression). Gate: the whole file
+passes on main from the main checkout and from a worktree under the cache
+directory.
+
+* TODO Shell pick tests fail on main: stub results and cache path spelling
+:PROPERTIES:
+:ID: org:01a1e630-8fe8-7374-8c48-5019211409c0
+:ADDED: [2026-11-16 Mon 14:08]
+:END:
+
+Run the suite, group the failures by cause, fix each cause once.

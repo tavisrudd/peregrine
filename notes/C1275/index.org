@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1275
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-16
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1e627-2553-74b1-b59e-618947c90c95
 :ADDED: [2026-11-16 Mon 13:58]
 :END:
+:CLOCK:
+CLOCK: [2026-11-16 Mon 13:59]--[2026-11-16 Mon 14:08] => 0:09
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-16 Mon 13:58]
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+- Clock-in [2026-11-16 Mon 13:59]
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a72d20422d506ced0
+- Clock-out [2026-11-16 Mon 14:08]
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a72d20422d506ced0
+- Card state STARTED → DONE [2026-11-16 Mon 14:08]
+  Note: fd97075c9; landed on the supervisor's diff check
   Agent: opus-5.5-medium
   Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
 :END:
@@ -61,21 +74,26 @@ start position, if the picker itself clears or reuses the cursor line),
 =scripts/test_pick_shell.py=, =README.md= (shell integration section),
 =docs/context/file-info-and-external.org=.
 Done when:
-- [ ] A test in =scripts/test_pick_shell.py= (or a pick test) shows the
+- [X] A test in =scripts/test_pick_shell.py= (or a pick test) shows the
   command line text still on screen while the picker is open, and fails on
   main.
-- [ ] After accept and after cancel the line is redrawn once, with no
+- [X] After accept and after cancel the line is redrawn once, with no
   leftover picker rows.
-- [ ] A real-terminal check in a private tmux server running bash with the
+- [X] A real-terminal check in a private tmux server running bash with the
   integration sourced, at 100 and 54 columns: screenshots with the picker
   open and after accept, opened.
 Stop and record if: keeping the line needs the picker to draw in a different
 mode (full screen or a different inline protocol); bring the options.
 
-* TODO Alt-/ completion keeps the shell's command line visible above the picker
+* DONE Alt-/ completion keeps the shell's command line visible above the picker
 :PROPERTIES:
 :ID: org:01a1e627-2553-74b1-b59e-61866303185c
 :ADDED: [2026-11-16 Mon 13:58]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-16 Mon 14:08] \\
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
 :END:
 
 Reproduce in tmux, find which step erases the line (the shell's clear or the

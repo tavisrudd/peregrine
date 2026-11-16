@@ -118,6 +118,7 @@ misleading test oracles and developer guard failures come last.
 
 - [[file:../C1272/index.org][C1272]] — Monitored raw-byte wait returns no chunk after a store wake.
 - [[file:../C1274/index.org][C1274]] — Listener error exits flush the ring and keep the error record.
+- [[file:../C1276/index.org][C1276]] — Shell pick tests fail on main: stub results and cache path spelling.
 
 
 
