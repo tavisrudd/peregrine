@@ -151,13 +151,53 @@ pub(crate) const TEST_ONLY_SOURCES: &[&str] = &[
     "src/tui/source_view/wake_tests.rs",
 ];
 
-/// The production part of a source file: the text before its inline test
-/// module (`#[cfg(test)] mod tests`, or the test provider module), or all of
-/// it when it has none.
-pub(crate) fn production_part(text: &str) -> &str {
-    text.find("#[cfg(test)]\nmod tests")
-        .or_else(|| text.find("#[cfg(test)]\npub(crate) mod test_provider"))
-        .map_or(text, |end| &text[..end])
+/// Remove registered test modules while retaining the rest of the source and
+/// its line numbers. Tree-sitter matches braces without counting those inside
+/// strings or comments.
+pub(crate) fn production_part(text: &str) -> String {
+    let marker = regex::Regex::new(
+        r"#\[cfg\(test\)\]\s*(?:mod\s+tests|pub\(crate\)\s+mod\s+test_provider)\s*[;{]",
+    )
+    .unwrap();
+    if !marker.is_match(text) {
+        return text.to_owned();
+    }
+    let mut parser = tree_sitter::Parser::new();
+    parser
+        .set_language(&tree_sitter_rust::LANGUAGE.into())
+        .unwrap();
+    let tree = parser.parse(text, None).expect("parse Rust source");
+    let mut result = text.as_bytes().to_vec();
+    for found in marker.find_iter(text) {
+        let Some(mut attribute) = tree
+            .root_node()
+            .descendant_for_byte_range(found.start(), found.start() + 1)
+        else {
+            continue;
+        };
+        while attribute.kind() != "attribute_item" {
+            let Some(parent) = attribute.parent() else {
+                break;
+            };
+            attribute = parent;
+        }
+        if attribute.kind() != "attribute_item" || attribute.start_byte() != found.start() {
+            continue;
+        }
+        let Some(item) = attribute
+            .next_named_sibling()
+            .filter(|node| node.kind() == "mod_item")
+        else {
+            continue;
+        };
+        let end = item.end_byte();
+        for byte in &mut result[found.start()..end] {
+            if *byte != b'\n' && *byte != b'\r' {
+                *byte = b' ';
+            }
+        }
+    }
+    String::from_utf8(result).unwrap()
 }
 
 /// Whether `path` is the TUI's test module or one of its suites: under

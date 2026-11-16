@@ -983,7 +983,7 @@ fn check_production_source(path: &str, text: &str) -> Result<(), String> {
     )
     .unwrap();
     let constant = regex::Regex::new(r"\b[A-Z][A-Z0-9_]+\b").unwrap();
-    for imports in mode_imports.captures_iter(production) {
+    for imports in mode_imports.captures_iter(&production) {
         if let Some(name) = constant
             .find_iter(&imports[1])
             .map(|name| name.as_str())
@@ -1020,7 +1020,7 @@ fn check_production_source(path: &str, text: &str) -> Result<(), String> {
     ))
     .unwrap();
     // Exact exceptions: (file, function, what it may do there).
-    let in_function = |name: &str| function_lines(production, name);
+    let in_function = |name: &str| function_lines(&production, name);
     let junk_filter = if path == "src/tui/file_picker.rs" {
         in_function("known_junk")
     } else {
@@ -1450,5 +1450,19 @@ fn nested_backup_suffixes_retry_only_once() {
             .mode_by_name_counted(Path::new(name), &mut || visits += 1);
         assert_eq!(mode, &FUNDAMENTAL_MODE, "{name}");
         assert_eq!(visits, 2, "{name}");
+    }
+}
+
+#[test]
+fn guard_scans_after_test_modules() {
+    for module in [
+        "#[cfg(test)]\nmod tests;",
+        "#[cfg(test)]\nmod tests { fn nested() { let s = \"}\"; } }",
+    ] {
+        let source = format!("{module}\nif mode == &ORG_MODE {{ }}\n");
+        assert!(check_production_source("src/example.rs", &source).is_err());
+        let production = crate::test_fixtures::production_part(&source);
+        assert!(!production.contains("nested"));
+        assert!(production.contains("ORG_MODE"));
     }
 }
