@@ -2,7 +2,6 @@
 # (.cargo/bench-fast.toml) and release keep their own profiles.
 [profile.dev]
 incremental = true
-debug = "line-tables-only"
 
 [profile.test]
 incremental = true
