@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1212
 :LANE:     peregrine
-:TODO_STATE: WAITING
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C1084, 2026-11-13
 :CREATED_BY: opus-5.5-medium
@@ -27,6 +27,10 @@ CLOCK: [2026-11-13 Fri 04:11]--[2026-11-13 Fri 04:12] => 0:01
   Note: Landing policy for included-member links: options on the card; needs Tavis
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+- Card state WAITING → TODO [2026-11-16 Mon 11:11]
+  Note: Tavis 2026-11-16: stay in host when occurrence proved
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a6b6125ba3c4619e9
 :END:
 #+title: C1212 — Alias link in an included member opens the member as its own view
 #+date: 2026-11-13
@@ -76,8 +80,9 @@ Done when:
 - [ ] A test through the real activation path and a terminal check at 100
   and 54 columns agree on where the link lands.
 
-Stop and record if: staying in the host or opening the member is a policy
-choice the link rules do not settle; bring the options.
+The landing policy is decided (see the decision heading): host first, member
+view only without a proved host occurrence. Record the rule in
+=docs/context/navigation-and-pickers.org=.
 
 * TODO Alias link in an included member opens the member as its own view
 :PROPERTIES:
@@ -123,3 +128,14 @@ The shared owner to examine is =execute_prepared_here= in
 =follow_snapshot_link= owns separate snapshot opening, and the existing
 prepared landing owns in-document movement. A change must reuse those
 owners and prove the member-to-host occurrence without duplicating mapping.
+
+** Decision 2026-11-16
+:PROPERTIES:
+:ID: org:01a1e58e-f81f-727b-b4a5-85786ecebeab
+:ADDED: [2026-11-16 Mon 11:11]
+:END:
+
+Tavis decided (2026-11-16): stay in the host document when the target has a
+proved occurrence there; open the member view only when it does not.
+Recorded as
+[[file-rev:da9b6db78:docs/window-and-position-plan-2026-09-28.org::decision-included-link-landing][decision-included-link-landing]].

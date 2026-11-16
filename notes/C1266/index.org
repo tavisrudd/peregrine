@@ -1,0 +1,71 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1266
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1231 report, Tavis 2026-11-16
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a6b6125ba3c4619e9
+:ID: org:01a1e58d-fb64-734d-9709-ca4816f90ebf
+:ADDED: [2026-11-16 Mon 11:10]
+:DEPENDS_ON: C1264
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1264 [2026-11-16 Mon 11:11]
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a6b6125ba3c4619e9
+:END:
+#+title: C1266 — Fast-tier benchmark arms reuse builds from identical inputs
+#+date: 2026-11-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e58d-fb64-734d-9709-ca473bd9626f
+:ADDED: [2026-11-16 Mon 11:10]
+:END:
+
+Global: the fast benchmark tier (=scripts/bench_fast.py=,
+=scripts/retain-bin.sh=). Each run builds two arms, control and candidate, in
+trees under =~/.cache/peregrine/fast-target/= (0.7 to 5 GB each), even when
+the control's build inputs match an earlier build, which is common when main
+moved only by notes. Each arm costs two to three minutes and a few GB written.
+
+Target: retained fast-arm executables are named by the build-input tree hash
+and the fast profile key, not by commit, calling checkout and arm, so a
+control whose inputs match an earlier candidate or control is reused. Both
+arms and all checkouts share one target per fast profile key, keeping their
+worktrees separate. Only the explicit A/A calibration forces two independent
+builds. The documented choice that same-source arms are always built
+independently is reversed, so build nondeterminism shows only in the A/A run.
+
+Reuse: the build-input tree key from the test pass ledger card, the retained
+binary layout in =scripts/retain-bin.sh=, and the stub tests for both
+scripts.
+
+Origin: Tavis answered the build cost report's question 5 with yes on
+2026-11-16 ([[file:../C1231/report--build-costs.org][C1231 report]], slice 8; window plan
+=decision-build-cost-answers=).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e58d-fb64-734d-9709-ca463ddf71c8
+:ADDED: [2026-11-16 Mon 11:10]
+:END:
+
+Allowed paths: =scripts/retain-bin.sh=, =scripts/bench_fast.py=, their stub
+tests, =docs/context/measurement.org=. Gate: a second run with identical
+inputs builds no arm; changed inputs build only the changed arm; the A/A
+calibration still builds two independent arms; the default fast guard runs
+with its A/A null; disk use drops to one target per profile key.
+
+* TODO Fast-tier benchmark arms reuse builds from identical inputs
+:PROPERTIES:
+:ID: org:01a1e58d-fb64-734d-9709-ca45acb7af93
+:ADDED: [2026-11-16 Mon 11:10]
+:END:
+
+Rename retained arms by input hash and profile key, share the target, keep the
+A/A path independent, update the stub tests and the measurement doc. Stop at
+the gate.

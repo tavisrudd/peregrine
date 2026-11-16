@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1231
 :LANE:     peregrine
-:TODO_STATE: WAITING
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -18,6 +18,10 @@
   Note: Report done; questions 3, 5, 6 and 7 need Tavis
   Agent: opus-5.5-medium
   Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+- Card state WAITING → DONE [2026-11-16 Mon 11:11]
+  Note: All questions answered 2026-11-16; slices carded C1264-C1267, C1235
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a6b6125ba3c4619e9
 :END:
 #+title: C1231 — Audit build, test and benchmark costs of the crate layout
 #+date: 2026-11-15
@@ -74,10 +78,15 @@ writes go today (measured), each proposal with its expected saving, cost
 and risk, a ranked order of slices, and questions for Tavis. Gate: Tavis
 approves; slices become cards.
 
-* TODO Audit build, test and benchmark costs of the crate layout
+* DONE Audit build, test and benchmark costs of the crate layout
 :PROPERTIES:
 :ID: org:01a1e070-a254-763c-bff6-32dfe4033eee
 :ADDED: [2026-11-15 Sun 11:20]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-16 Mon 11:11] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a6b6125ba3c4619e9
 :END:
 
 Measure, evaluate the tactics, write the report; stop at the report.
@@ -97,6 +106,12 @@ incremental builds' extra writes are acceptable there.
 Answered on 2026-11-15: the cache stays on the internal NVMe pool (the USB
 SSD was unstable); dev builds may report a fixed identity, through the thin
 binary of C1232; incremental builds return (C1234). Filed from this report:
-C1232, C1233 and C1234 (with the C1153 slices). Still open for Tavis:
-questions 3 (skip full runs whose inputs already passed), 5 (fast-tier arm
-reuse), 6 (one shared dependency target) and 7 (cleanup idle age).
+C1232, C1233 and C1234 (with the C1153 slices).
+
+Answered on 2026-11-16 (answers recorded in the report): questions 3, 5, 6
+and 7 are yes (test pass ledger, fast-tier arm reuse, one shared dependency
+target, cleanup at three days idle once the cache passes 60 GB). Cards filed
+for the slices they unblock: the test pass ledger, the shared dependency
+target, fast-tier arm reuse and automatic cache cleanup; C1235 covers the
+codegen-unit slice. The flaky-test, lighter per-commit command and corpus
+sharding slices needed no answer and keep their own follow-up routes.

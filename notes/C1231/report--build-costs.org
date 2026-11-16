@@ -530,3 +530,16 @@ eight both change where targets live and are easiest done together.
 7. What idle age should automatic cleanup use for benchmark targets and
    finished worktrees? Recommendation: three days, and immediately for
    the targets of a closed card.
+
+Answers from Tavis, 2026-11-16 (window plan
+[[file-rev:da9b6db78:docs/window-and-position-plan-2026-09-28.org::decision-build-cost-answers][decision-build-cost-answers]]):
+- Question 3: yes. Skip a full test run when identical build inputs and, for
+  the corpus tests, the same Org files already passed; keep a forced bypass;
+  the final tip still needs a recorded pass.
+- Question 5: yes. Fast-tier arms reuse one executable when build inputs are
+  identical; independent builds only for the A/A calibration.
+- Question 6: yes. One shared dependency target directory for all agents; a
+  bare =cargo clean= there is forbidden.
+- Question 7: automatic cleanup of benchmark targets and finished worktrees
+  at three days idle, and of closed cards' targets immediately, but cleanup
+  only triggers when the cache passes 60 GB.

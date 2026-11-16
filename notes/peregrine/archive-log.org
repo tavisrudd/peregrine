@@ -1067,6 +1067,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-15 Sun 22:51] [[file:../C1147/index.org][C1147]] — 0bb09cffe 22d9b9e48
 - [2026-11-15 Sun 22:56] [[file:../C1137/index.org][C1137]] — eedb760c9 (supervisor diff check)
 - [2026-11-15 Sun 23:00] [[file:../C1187/index.org][C1187]] — 235ed7423 (supervisor diff check)
+- [2026-11-16 Mon 11:11] [[file:../C1231/index.org][C1231]] — All questions answered 2026-11-16; slices carded C1264-C1267, C1235
 * meta
 :PROPERTIES:
 :LANE:     peregrine

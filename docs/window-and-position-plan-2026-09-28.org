@@ -158,6 +158,68 @@ Zoom is per window, including when two windows display the same buffer.
   keymaps bind qualified command names instead of the =Command= enum. The
   profile setting and rebuild measurements are recorded on
   [[file:../notes/C1234/index.org][C1234]].
+- <<decision-capability-slots>> User direction, 2026-11-16: the capability
+  slots on =MajorMode= are typed capability records declared by each trait's
+  owner, like an Emacs symbol property list, so a new capability family needs
+  no edit in =pere-core= and each lookup is one type check. The permit
+  direction: =pere-core= defines a small permit trait (cancelled, run a
+  command) that =WorkerPermit= implements, so =pere-core= stays the lowest
+  crate. [[file:../notes/C1260/index.org][The mode types move card]] plans it first.
+- <<decision-effect-file-edit-prompt>> User direction, 2026-11-16: the effect
+  contract gains a file-edit effect, applied by the existing survey writer as
+  the one guarded file-edit owner, and a prompt effect with a string argument.
+  Both are for native commands only. They are exposed to extensions later,
+  and only behind an extension permission model.
+  [[file:../notes/C1262/index.org][The survey commands card]] depends on them.
+- <<decision-extension-activation>> User direction, 2026-11-16: extension
+  activation is registration from a compiled startup image in the long term.
+  In the short term it is either automatic discovery or registration in the
+  user's configuration with hooks that load the extensions; the plan on
+  [[file:../notes/C1115/index.org][the extension registry card]] picks one and justifies it, and the supervisor
+  reviews. An explicit =M-x load-extensions= command is not the chosen route.
+  A guest outline replaces a built-in mode's outline only when an installed
+  derived mode explicitly names that override. The two extension-only control
+  rows in =M-x= and =*help*= (load and describe-mode) are an approved
+  exception to the unchanged-output gate; default-build dumps stay unchanged.
+- <<decision-build-cost-answers>> User direction, 2026-11-16, answering
+  [[file:../notes/C1231/report--build-costs.org][the build cost report]]: a full test run is skipped when identical build
+  inputs and, for the corpus tests, the same Org files already passed, with a
+  forced bypass, and the final branch tip still needs a recorded pass.
+  Fast-tier benchmark arms reuse one executable when build inputs are
+  identical; independent builds are kept only for the A/A calibration. All
+  agents share one dependency target directory, and a bare =cargo clean= there
+  is forbidden. Automatic cleanup removes benchmark targets and finished
+  worktrees idle for three days, and the targets of closed cards at once, but
+  runs only when the cache passes 60 GB.
+- <<decision-release-codegen-units>> User direction, 2026-11-16: faster builds
+  win over the last percent of speed. Deploys and retained baselines use 16
+  codegen units with thin LTO despite the measured 1% to 3.3% instruction cost,
+  because the viewer is fast enough to tolerate it. This supersedes the 1%
+  bound in =decision-build-profiles=. A later opt-in profile gives one codegen
+  unit and full optimization for users who want it.
+  [[file:../notes/C1235/index.org][The profile card]] lands it.
+- <<decision-nix-pinned-toolchain>> User direction, 2026-11-16: the Nix
+  package builds with the Rust 1.100 toolchain pinned by =rust-toolchain.toml=
+  (through rust-overlay or fenix) instead of the nixpkgs compiler, so deploys
+  match what is tested. This unblocks the std APIs that need 1.99 and 1.100.
+- <<decision-time-zone-jiff>> User direction, 2026-11-16: the =jiff= crate is
+  added with default features off and =std= plus =tz-system=. The system zone
+  is captured once at startup; chrono stays for formatting.
+  [[file:../notes/C1145/index.org][The time zone card]] implements it.
+- <<decision-d-toggle-view>> User direction, 2026-11-16: after the =d= metadata
+  toggle in an Org document, the beginning stays in view when it and point both
+  still fit; otherwise point goes to the top of the body. Farther down the
+  document the point-offset policy stays.
+  [[file:../notes/C1196/index.org][The blank top rows card]] implements it.
+- <<decision-row-motion-positions>> User direction, 2026-11-16: row motions
+  skip to the next row that has a position. When that row is more than one
+  page away (a page of only table borders), point lands on the last real row
+  before the border run instead.
+  [[file:../notes/C1194/index.org][The row motion card]] implements it.
+- <<decision-included-link-landing>> User direction, 2026-11-16: a link inside
+  an included member stays in the host document when the target has a proved
+  occurrence there; the member view opens only when it does not.
+  [[file:../notes/C1212/index.org][The included member link card]] implements it.
 - <<decision-rust-floor>> User direction, 2026-11-15: the workspace stays at
   Rust 1.98 and keeps the 1.98 library APIs, although the WASIX Rust fork that
   builds the browser demo ships only 1.97 and shows no work toward a newer

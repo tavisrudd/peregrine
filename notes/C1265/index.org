@@ -1,0 +1,66 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1265
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1231 report, Tavis 2026-11-16
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a6b6125ba3c4619e9
+:ID: org:01a1e58d-fb2a-758d-8a36-15cd1ad3932d
+:ADDED: [2026-11-16 Mon 11:10]
+:END:
+#+title: C1265 — One shared dependency target directory for all agents
+#+date: 2026-11-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e58d-fb2a-758d-8a36-15ccabee7461
+:ADDED: [2026-11-16 Mon 11:10]
+:END:
+
+Global: where agents build. Each worker, the review worker and each sub-agent
+has its own =CARGO_TARGET_DIR= (for example
+=~/.cache/peregrine/target/codex-<n>=). Every extra target holds about 1.2 GB
+of dependency artifacts and costs one cold dependency build (about 240
+CPU-seconds and 2 GB written for clippy and test) per toolchain or dependency
+change.
+
+Target: all agents share one dependency target directory. Builds are already
+serialized by the host lock, the main crate's artifacts stay separate per
+worktree because a path package's identity includes its path, and the build
+script's fixture root is already keyed per checkout. A bare =cargo clean= in
+the shared target is forbidden because it clears every agent's dependencies;
+the protocol says so. Agents with different profile settings keep separate
+artifacts, so settings should be uniform (incremental builds are on for dev
+and test since C1234).
+
+Reuse: =scripts/guarded-cargo= (where the target is set), the supervisor
+runbook and protocol, and the agent briefs.
+
+Origin: Tavis answered the build cost report's question 6 with yes on
+2026-11-16 ([[file:../C1231/report--build-costs.org][C1231 report]], slice 7; window plan
+=decision-build-cost-answers=).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e58d-fb2a-758d-8a36-15cb1b450998
+:ADDED: [2026-11-16 Mon 11:10]
+:END:
+
+Allowed paths: =scripts/guarded-cargo=, =scripts/supervisor/PROTOCOL.md=,
+=scripts/supervisor/RUNBOOK.md=, =AGENTS.md= build wording,
+=docs/context/measurement.org=. Gate: two worktrees build against the one
+target and the second does not rebuild dependencies; the guard refuses a bare
+=cargo clean= in that target; documented in the protocol. Retained benchmark
+trees are out of scope (they follow the arm reuse card).
+
+* TODO One shared dependency target directory for all agents
+:PROPERTIES:
+:ID: org:01a1e58d-fb2a-758d-8a36-15caeb6b5d6b
+:ADDED: [2026-11-16 Mon 11:10]
+:END:
+
+Point every agent build at the shared target, add the clean guard, update the
+protocol, and show the second-worktree reuse. Stop at the gate.

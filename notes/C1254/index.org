@@ -50,3 +50,13 @@ Measurement only; no source edits. Gate: the timings recorded with method and lo
 :END:
 
 Measure and record.
+
+** Decision 2026-11-16
+:PROPERTIES:
+:ID: org:01a1e58e-f867-7156-85eb-68813cae796e
+:ADDED: [2026-11-16 Mon 11:11]
+:END:
+
+Tavis decided C1235 on 2026-11-16 (16 codegen units with thin LTO), so this
+measurement no longer gates it. It stays as the build-identity measurement:
+the timings still show what a no-source commit and a one-file edit cost.

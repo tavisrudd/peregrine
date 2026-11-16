@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1235
 :LANE:     peregrine
-:TODO_STATE: WAITING
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C1153 and C1231 answers, Tavis, 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -27,6 +27,10 @@ CLOCK: [2026-11-15 Sun 12:40]--[2026-11-15 Sun 13:21] => 0:41
   Note: 16 units cost 1-3.3% instructions; above the 1% bound; Tavis to choose
   Agent: opus-5.5-medium
   Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
+- Card state WAITING → TODO [2026-11-16 Mon 11:11]
+  Note: Tavis 2026-11-16: adopt 16 codegen units despite 1-3.3% cost
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a6b6125ba3c4619e9
 :END:
 #+title: C1235 — Release profile with 16 codegen units for deploys and baselines
 #+date: 2026-11-15
@@ -44,8 +48,9 @@ codegen unit; a release rebuild takes 136 s. C1153 measured 16 codegen units
 with thin LTO at 41 s, with about 1% or less runtime loss on =--print=.
 
 Target: 16 codegen units with thin LTO for both deploys and retained
-benchmark baselines (one profile, so comparisons measure what ships), kept
-only if the full-tier comparison shows a loss of about 1% or less. Retained
+benchmark baselines (one profile, so comparisons measure what ships). The
+first plan kept it only if the loss stayed near 1%; Tavis later accepted the
+measured cost for faster builds. Retained
 controls built before the change are not comparable with candidates after
 it; rebuild both arms. Tavis decided this on 2026-11-15 (window plan
 =decision-build-profiles=).
@@ -59,10 +64,13 @@ Origin: [[file:../C1153/report--crate-split.org][C1153's crate split report]] (s
 :END:
 
 Allowed paths: =Cargo.toml= profiles, =flake.nix= if it overrides them,
-=scripts/retain-bin.sh=, =docs/context/measurement.org=. Gate: a full-tier
-=scripts/bench_ab.py= comparison with its A/A null, including
-=source_scroll_harness= and the motion workloads, shows at most about 1%
-loss; release rebuild time recorded; =make deploy= works.
+=scripts/retain-bin.sh=, =docs/context/measurement.org=. Tavis accepted the
+measured 1% to 3.3% instruction cost on 2026-11-16 (see the decision
+heading), so the 1% bound no longer gates. Remaining work: land the profile
+change (16 codegen units, thin LTO), rebuild the retained controls so arms
+share the profile, and confirm =make deploy= works. Gate: the existing
+comparison below is the evidence and is not rerun; release rebuild time
+recorded; retained controls rebuilt; =make deploy= works.
 
 * TODO Release profile with 16 codegen units for deploys and baselines
 :PROPERTIES:
@@ -124,3 +132,17 @@ the loss for the faster release rebuild.
 
 Tavis (2026-11-15): measure first. [[file:../C1254/index.org][C1254]] times a release
 build after a no-source commit and a one-file edit; this choice follows it.
+
+** Decision 2026-11-16
+:PROPERTIES:
+:ID: org:01a1e58e-f837-712d-91bd-cc231c230b9f
+:ADDED: [2026-11-16 Mon 11:11]
+:END:
+
+Tavis decided (2026-11-16): faster build times are favoured, so adopt 16
+codegen units with thin LTO for deploys and retained baselines despite the
+measured 1% to 3.3% instruction cost ("we're fast enough to tolerate those
+changes"). The measurements above are the evidence. This supersedes the wait
+for [[file:../C1254/index.org][C1254]]. A one-codegen-unit fully optimized build becomes an opt-in
+configuration, filed separately. Recorded as
+[[file-rev:da9b6db78:docs/window-and-position-plan-2026-09-28.org::decision-release-codegen-units][decision-release-codegen-units]].

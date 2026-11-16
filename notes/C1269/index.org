@@ -1,0 +1,58 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1269
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis 2026-11-16, C1215 and C1221
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a6b6125ba3c4619e9
+:ID: org:01a1e58d-fc16-77a9-8273-f73fa7ede582
+:ADDED: [2026-11-16 Mon 11:10]
+:END:
+#+title: C1269 — Nix package builds with the pinned Rust toolchain
+#+date: 2026-11-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e58d-fc16-77a9-8273-f73e3715295b
+:ADDED: [2026-11-16 Mon 11:10]
+:END:
+
+Global: deploys (=make deploy=, the Nix package in =flake.nix=). The Nix
+package builds with the nixpkgs rustc 1.98.1, while =rust-toolchain.toml= pins
+1.100.0 for every checkout and test run. A deploy therefore runs code compiled
+by a different compiler than the one tested, and std APIs added in 1.99 and
+1.100 cannot be used (C1215 needs the std =DropGuard=; C1221 adopts other
+1.99 and 1.100 APIs).
+
+Target: the Nix package builds with a 1.100 toolchain taken from the pinned
+toolchain file, through rust-overlay or fenix, so deploys match what is
+tested. Tavis approved this on 2026-11-16 (window plan
+=decision-nix-pinned-toolchain=).
+
+Reuse: =rust-toolchain.toml=, =flake.nix= and its lock, and =scripts/deploy.sh=.
+
+Origin: the compiler decision C1215 and C1221 waited on.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e58d-fc16-77a9-8273-f73d995ccc67
+:ADDED: [2026-11-16 Mon 11:10]
+:END:
+
+Allowed paths: =flake.nix=, =flake.lock=, =scripts/deploy.sh= if needed,
+=docs/context/cards.org= build targets, =README.md= build section. Gate: the
+Nix package's compiler version equals =rust-toolchain.toml=; =make deploy=
+works under the build lock; the deployed binary runs. Unblocks C1215 and
+C1221.
+
+* TODO Nix package builds with the pinned Rust toolchain
+:PROPERTIES:
+:ID: org:01a1e58d-fc16-77a9-8273-f73c3d788448
+:ADDED: [2026-11-16 Mon 11:10]
+:END:
+
+Add the overlay input, build the package from the pinned toolchain file, and
+confirm a deploy. Stop at the gate.

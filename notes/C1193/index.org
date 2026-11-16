@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1193
 :LANE:     peregrine
-:TODO_STATE: WAITING
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-10: C-right repeats then C-left gives backward-char; also seen in Emacs
 :CREATED_BY: opus-5.5-medium
@@ -27,8 +27,16 @@ CLOCK: [2026-11-12 Thu 14:26]--[2026-11-12 Thu 14:41] => 0:15
   Note: Decoder fix landed in d0b7fc8ef; needs Tavis's raw-byte captures
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+- Card state WAITING → TODO [2026-11-16 Mon 11:11]
+  Note: Parked by Tavis 2026-11-16; needs raw-byte captures
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a6b6125ba3c4619e9
+- Card tag +parked [2026-11-16 Mon 11:11]
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a6b6125ba3c4619e9
 :END:
 #+title: C1193 — Word motion stays word motion when a held C-right turns into C-left
+#+filetags: :parked:
 #+date: 2026-11-10
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -257,3 +265,12 @@ ratios per workload ranged from 0.99994 to 1.00022 (geometric ratio
 ranged from 0.99982 to 1.00006 and also passed. Conclusion: the added
 per-byte predicate costs nothing measurable; no regression. Latency output
 was ignored.
+
+** Decision 2026-11-16
+:PROPERTIES:
+:ID: org:01a1e58e-f84f-70bc-aba9-6525c45ed577
+:ADDED: [2026-11-16 Mon 11:11]
+:END:
+
+Tavis decided (2026-11-16): leave this card parked. The raw-byte captures
+from the real stack are still needed before it can resume.

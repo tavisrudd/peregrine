@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1115
 :LANE:     peregrine
-:TODO_STATE: WAITING
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C1108 extension host slice plan (2026-11-07)
 :CREATED_BY: opus-5.5-medium
@@ -55,6 +55,10 @@ CLOCK: [2026-11-13 Fri 06:11]--[2026-11-13 Fri 06:21] => 0:10
   Note: Core landed 8718517b6; activation route, outline option and ext M-x/help rows need Tavis
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+- Card state WAITING → TODO [2026-11-16 Mon 11:11]
+  Note: Tavis 2026-11-16: activation B or config hooks (plan picks), outline option 2, ext rows approved
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a6b6125ba3c4619e9
 :END:
 #+title: C1115 — Extension commands and derived modes in the registry
 #+date: 2026-11-07
@@ -130,7 +134,9 @@ Depends on the C1097 implementation card, [[file:../C424/index.org][C424]],
 
 Gate: =M-x= and =*help*= list the fixture's commands with their doc strings
 under its namespace; a key bound to one invokes it; =*help*= and =M-x= output
-for built-ins is unchanged; key dispatch shows no instruction regression under
+for built-ins is unchanged (the two extension-only control rows for load and
+describe-mode are the one approved exception, and only in extension builds;
+default-build dumps stay unchanged); key dispatch shows no instruction regression under
 =scripts/bench_fast.py= with an A/A null; the warm key-dispatch allocation
 regression stays at zero; a real-terminal check at desktop and phone width.
 
@@ -653,3 +659,23 @@ This readiness applies to the approved core only. The card and its activation
 work remain open pending Tavis's activation route, live-outline choice and
 ext-only control-row decision. No trigger, describe-mode command or guest
 outline slot has been wired.
+
+** Decision 2026-11-16
+:PROPERTIES:
+:ID: org:01a1e58e-f7c3-76e4-81e4-8906af77d945
+:ADDED: [2026-11-16 Mon 11:11]
+:END:
+
+Tavis decided (2026-11-16), recorded as
+[[file-rev:da9b6db78:docs/window-and-position-plan-2026-09-28.org::decision-extension-activation][decision-extension-activation]]:
+- Activation: in the long term, registration from a compiled startup image
+  (option C). In the short term, either automatic discovery (option B) or
+  registration in the user's configuration with hooks that load the
+  extensions. The activation plan under this task picks one of the two and
+  justifies it; the supervisor reviews. Explicit =M-x load-extensions=
+  (option A) is not the chosen route.
+- Outline: option 2 is approved. A guest outline replaces a built-in mode's
+  outline only when an installed derived mode explicitly names that override.
+- Control rows: the two extension-only rows in =M-x= and =*help*= (load and
+  describe-mode) are approved as an exception to the unchanged-output gate.
+  Default-build dumps stay unchanged.

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1194
 :LANE:     peregrine
-:TODO_STATE: WAITING
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C1158 result and review, 2026-11-10
 :CREATED_BY: opus-5.5-medium
@@ -34,6 +34,10 @@ CLOCK: [2026-11-13 Fri 07:44]--[2026-11-13 Fri 07:45] => 0:01
   Note: Paging through a page of only table borders: options on the card; needs Tavis
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+- Card state WAITING → TODO [2026-11-16 Mon 11:11]
+  Note: Tavis 2026-11-16: skip to next positioned row unless over a page away
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a6b6125ba3c4619e9
 :END:
 #+title: C1194 — Row motions never leave point unset on decoration rows
 #+date: 2026-11-10
@@ -78,9 +82,12 @@ Allowed paths: =src/tui/motion.rs=, =src/tui/cursor_dispatch.rs=,
 =src/tui/document_view/position.rs=, their tests,
 =docs/context/drawing-and-input.org=.
 
-Stop and record if: skipping decoration rows changes paging distance in a
-way a user would notice (for example a page of only table borders), or the
-motion fast-build guard regresses beyond noise.
+The paging-distance question is decided (see the decision heading): skip to
+the next row with a position unless it is more than a page away, then land
+on the last real row before the border run. Also allowed, per the
+supervisor's call: =src/tui/interaction_diagnostics.rs= and
+=src/tui/cursor_tests.rs=. Stop and record if the motion fast-build guard
+regresses beyond noise.
 
 * TODO Row motions land on a position
 :PROPERTIES:
@@ -138,3 +145,14 @@ The updated border regression in the worktree fails on main: moving one
 row leaves point on the border instead of the next data row. The regression
 is uncommitted. The terminal reproduction used the installed viewer; no
 candidate or performance comparison was made.
+
+** Decision 2026-11-16
+:PROPERTIES:
+:ID: org:01a1e58e-f809-7530-a6af-322e92e75c3c
+:ADDED: [2026-11-16 Mon 11:11]
+:END:
+
+Tavis decided (2026-11-16): row motions skip to the next row that has a
+position, except when that row is more than one page away; then point lands
+on the last real row before the border run. Recorded as
+[[file-rev:da9b6db78:docs/window-and-position-plan-2026-09-28.org::decision-row-motion-positions][decision-row-motion-positions]].
