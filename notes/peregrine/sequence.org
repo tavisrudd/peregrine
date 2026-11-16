@@ -119,7 +119,6 @@ misleading test oracles and developer guard failures come last.
 - [[file:../C1274/index.org][C1274]] — Listener error exits flush the ring and keep the error record.
 - [[file:../C1276/index.org][C1276]] — Shell pick tests fail on main: stub results and cache path spelling.
 - [[file:../C1278/index.org][C1278]] — retain-bin.sh cleans every workspace crate between builds.
-- [[file:../C1279/index.org][C1279]] — Wheel scroll never leaves point on a row without a position (after C1194).
 
 
 
