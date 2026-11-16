@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1255
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Architecture review of 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,49 @@
 :ID: org:01a1e21d-3ad5-72a8-a320-3288d17da9fb
 :ADDED: [2026-11-15 Sun 19:08]
 :END:
+:CLOCK:
+CLOCK: [2026-11-15 Sun 19:44]--[2026-11-15 Sun 19:44] => 0:00
+CLOCK: [2026-11-15 Sun 19:45]--[2026-11-15 Sun 19:46] => 0:01
+CLOCK: [2026-11-15 Sun 19:46]--[2026-11-15 Sun 20:19] => 0:33
+CLOCK: [2026-11-15 Sun 20:23]--[2026-11-15 Sun 20:26] => 0:03
+CLOCK: [2026-11-15 Sun 20:27]--[2026-11-15 Sun 20:27] => 0:00
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-15 Sun 19:43]
+  Agent: opus-5.5-medium
+  Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
+- Clock-in [2026-11-15 Sun 19:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e23c-fd28-75c1-ac23-d9e01924501f
+- Clock-out [2026-11-15 Sun 19:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e23c-fd28-75c1-ac23-d9e01924501f
+- Clock-in [2026-11-15 Sun 19:45]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e23c-fd28-75c1-ac23-d9e01924501f
+- Clock-out [2026-11-15 Sun 19:46]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e23c-fd28-75c1-ac23-d9e01924501f
+- Clock-in [2026-11-15 Sun 19:46]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e23c-fd28-75c1-ac23-d9e01924501f
+- Clock-out [2026-11-15 Sun 20:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e23c-fd28-75c1-ac23-d9e01924501f
+- Clock-in [2026-11-15 Sun 20:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e23c-fd28-75c1-ac23-d9e01924501f
+- Clock-out [2026-11-15 Sun 20:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e23c-fd28-75c1-ac23-d9e01924501f
+- Clock-in [2026-11-15 Sun 20:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1e228-9f87-7ae1-8b1e-3e4c9a75b63f
+- Clock-out [2026-11-15 Sun 20:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1e228-9f87-7ae1-8b1e-3e4c9a75b63f
+- Card state STARTED → DONE [2026-11-15 Sun 20:27]
+  Note: 4c171674b b6d905015
   Agent: opus-5.5-medium
   Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
 :END:
@@ -48,10 +89,168 @@ Origin: the architecture review of 2026-11-15 (supervisor session), finding M2.
 
 Allowed paths: =Cargo.toml=, =crates/pere-runtime/=, =src/lib.rs=, the test harnesses. Gate: =cargo build= then =cargo test --no-run= rebuild nothing the second time (cargo -v); no process-global switch left; workspace tests, clippy.
 
-* TODO One dependency graph for build and test without the test-support feature
+* DONE One dependency graph for build and test without the test-support feature
 :PROPERTIES:
 :ID: org:01a1e21d-3ad5-72a8-a320-32850fb96e9c
 :ADDED: [2026-11-15 Sun 19:08]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-15 Sun 20:19] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e23c-fd28-75c1-ac23-d9e01924501f
+:END:
 
 Remove the feature; one commit.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1e23e-3803-701c-a730-aff1f11c16db
+:ADDED: [2026-11-15 Sun 19:44]
+:END:
+Concept searches covered hooks, counters, scripted failures, wake transport,
+thread ownership, collection, admission and publication. The shared owners are
+=NotificationContext= and =UiWake= for wake transport and wait observation,
+=WorkerJob= and =LanePool= for jobs and thread reuse, and the trace transport
+=Shared= for publication counters. Extend those owners; no second scheduler,
+wake transport or trace collector.
+
+- =signal_transport= fallback: per worker publication when no notifier exists,
+  and occasionally on signal ingress. Deliver by default; tests explicitly
+  arm a scoped suppression on the existing notification context for ordinary
+  publications, inherited by worker jobs. Keep =signal_only= signal-safe and
+  deliver normally; isolate tests exercising it. Remove =deliver_own_signals=
+  and its startup call; isolated tests need no delivery switch.
+- =UiWake::monitored_wait= and =poll=: per idle wait, potentially per event.
+  Tests arm an optional notifier-owned wait counter; the unarmed path takes
+  one predictable branch, including the post-arm monitored sleep boundary.
+- Trace =Shared::notify=, =publish_to= and =Reader::try_recv=: per trace batch
+  or collector receive, potentially per event. Tests arm transport-owned
+  optional counters; unarmed sites branch once and perform no counter update.
+- =pool::submit=, thread-start counting and =next_task= collection: per job,
+  potentially per event. Thread-start counters are explicitly pool-owned.
+  Tests arm thread-scoped submission counting and pool-owned collection
+  callbacks; each unarmed site branches once. =WorkerJob= start failure and
+  publication callback: per job, potentially per event; preserve explicit
+  thread-scoped failure arming and optional per-job callback.
+- =LatestWorker= request context and start observation: per request,
+  potentially per event. Tests explicitly arm per-worker observation; unarmed
+  sites branch once. Its completion wait reuses the job control ownership
+  count, as =WorkerJob::finished= does, with no completion hook.
+- Terminal handoff failure, short-exit and panic hooks: per external terminal
+  handoff, not per event. Preserve explicit thread-scoped arm calls. Startup
+  audit checks at wait detection and affinity changes are startup-only; replace
+  its process-global flag with a scoped test guard carried by the existing job
+  context when a worker needs it. Input-listener audit remains a test harness
+  call.
+- Expose existing test constructors, accessors and pool facade without feature
+  gates; these have no production hook site. Remove the manifest feature and
+  dev-dependency feature unification. Test each armed behavior and production
+  defaults, then run the specified graph, workspace and core 17 fast gates.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1e23f-a1f6-726a-b96e-9eb468d4fc81
+:ADDED: [2026-11-15 Sun 19:46]
+:END:
+The required documentation update needs a path outside this card's allowed
+list. [[file-rev:e70db7862:docs/context/background-work.org][Background work]] says test builds withhold SIGWINCH and that the
+runtime hooks use =test-support= and =deliver_own_signals=. The approved
+change makes both statements false. May this context document be added to
+the allowed paths so the current-state documentation can be corrected?
+
+The supervisor approved adding the background-work context and any other
+document lines made stale by removed names to the allowed paths.
+
+** Delivered
+:PROPERTIES:
+:ID: org:01a1e25d-b226-726b-ab3d-514f69fc0334
+:ADDED: [2026-11-15 Sun 20:19]
+:END:
+Commit =4c171674b= removes the feature and the process-wide signal and
+startup-audit switches. Fallback signals deliver by default; tests arm
+suppression or observation on their notification, pool, job or trace owner.
+The audit context follows startup without leaking into reused pool threads.
+The latest-worker completion wait uses the existing job-control ownership
+count. Unarmed monitored waits and trace publication allocate nothing in the
+covered paths.
+
+The build followed by workspace test compilation reported =Fresh= for
+=pere-runtime=, =peregrine= and =pere-bin=, with no compilation in the second
+command. The workspace tests, focused tests, formatting and clippy pass on
+the rebased commit. Rust and Cargo are 1.100.0. =cargo deny= is unavailable
+on this host, so the advisory, ban and source checks were not run.
+
+The fast instruction guard on core 17 passes by equivalence against
+=e70db7862=; its interleaved null is included. This is an instruction-only
+comparison and makes no latency claim.
+
+** Review 2026-11-15
+:PROPERTIES:
+:ID: org:01a1e261-8e67-753c-b572-5f50f1aa9067
+:ADDED: [2026-11-15 Sun 20:23]
+:END:
+Verdict: =4c171674b= — fix first; one architecture defect.
+
+1. P2 — duplicated arming setup in
+   [[file-rev:4c171674b:src/tui/link_preview/tests.rs][link-preview tests]],
+   lines 168–170 and 184–186 (also the other new observation scopes in
+   preview and runtime worker tests). Each repeats capture, observation
+   arming and scope installation rather than using one fixture. The same
+   new duplication occurs in
+   [[file-rev:4c171674b:crates/pere-runtime/src/worker/pool.rs][pool startup context]],
+   lines 193–194 and 220–221: both repeat the audit predicate and boxed
+   capture already owned by =NotificationContext::startup_audit_context=.
+   The resulting arming policy has multiple maintenance sites, contrary to
+   the review rule requiring shared setup and one implementation. Add one
+   scoped worker-observation fixture and reuse it at the test sites; route
+   pool startup capture through the existing audit-context helper while
+   preserving the unarmed branch and allocation contract.
+
+No armed-context leak found: job scopes restore their pool thread's prior
+context; thread-start context ends before resident tasks; collection callbacks
+belong to private pools; shared-pool start observation runs in isolated
+children. Production fallback and =signal_only= still deliver SIGWINCH;
+=signal_only= does not access TLS. The removed feature and delivery switch
+have no remaining implementation references. Background-work documentation
+matches the implementation.
+
+Cargo reports 1.100.0. Reviewer formatting and diff checks pass. Graph reuse,
+clippy and workspace tests are worker-reported; no redundant build was run.
+The existing core-17 fast receipt names the exact base and tip, clean matching
+fast profiles and kernel waits, with an interleaved null. Its six equivalence
+verdicts pass and support the recorded conclusion. Measurements were not rerun.
+No separate pre-existing defect identified.
+
+** Fix round 1
+:PROPERTIES:
+:ID: org:01a1e264-740f-7695-b9cf-5ee31e0b93fd
+:ADDED: [2026-11-15 Sun 20:26]
+:END:
+Commit =b6d905015= shares the scoped worker-observation fixture across the
+runtime and application tests. Pool startup obtains its audit context through
+the existing context owner; an unarmed capture allocates nothing and an armed
+scope is restored.
+
+Formatting, clippy, focused tests and full workspace tests pass on the
+rebased tip. Build followed by workspace test compilation again reports
+=Fresh= for the runtime, application and binary. The fast guard was not
+rerun: the only production-path change routes pool startup through the
+existing audit-context helper, as approved by the supervisor.
+
+** Re-review 2026-11-15
+:PROPERTIES:
+:ID: org:01a1e265-3d80-769b-86d3-91c8c90d3502
+:ADDED: [2026-11-15 Sun 20:27]
+:END:
+Verdict: =b6d905015= — land; zero remaining defects in the requested scope.
+
+The prior finding is resolved. Every worker-observation site uses the shared
+=observe_workers_scope_for_test= fixture; repeated setup is deleted and all
+existing assertions remain. Both pool startup paths call
+=current_startup_audit_context=, which delegates to
+=NotificationContext::startup_audit_context=. Its unarmed branch returns
+=None= without cloning, allocating or formatting. The added regression covers
+zero allocations and restoration of the armed scope.
+
+Diff and formatting checks pass; Cargo reports 1.100.0. This was a source-only
+re-review of the finding; builds, tests and measurements were not rerun.
