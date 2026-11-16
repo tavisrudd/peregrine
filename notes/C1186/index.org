@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1186
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1170 re-review, 2026-11-09
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :ID: org:01a1c429-3c92-754a-ba68-72da0dcfe6e6
 :ADDED: [2026-11-09 Mon 23:33]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-15 Sun 22:12]
+  Agent: opus-5.5-medium
+  Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
 :END:
 #+title: C1186 — Table attribute scan follows Org affiliated-keyword rules
 #+date: 2026-11-09
