@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1256
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Architecture review of 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1e21d-3b29-77b5-8ad1-dc903ee2fbdf
 :ADDED: [2026-11-15 Sun 19:08]
 :END:
+:CLOCK:
+CLOCK: [2026-11-15 Sun 19:31]--[2026-11-15 Sun 19:42] => 0:11
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-15 Sun 19:30]
+  Agent: opus-5.5-medium
+  Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
+- Clock-in [2026-11-15 Sun 19:31]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e231-217d-7782-a013-68fe8b9f9519
+- Clock-out [2026-11-15 Sun 19:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e231-217d-7782-a013-68fe8b9f9519
+- Card state STARTED → DONE [2026-11-15 Sun 19:42]
+  Note: 03c5ae292
   Agent: opus-5.5-medium
   Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
 :END:
@@ -45,10 +58,25 @@ Origin: the architecture review of 2026-11-15 (supervisor session), finding M3.
 
 Allowed paths: =crates/pere-bin/build.rs=. Gate: an uncommitted edit makes a release build report dirty; a clean tree reports clean; dev builds still report dev and stay fresh.
 
-* TODO Stale dirty flag in release builds from a checkout
+* DONE Stale dirty flag in release builds from a checkout
 :PROPERTIES:
 :ID: org:01a1e21d-3b29-77b5-8ad1-dc8d5856febc
 :ADDED: [2026-11-15 Sun 19:08]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-15 Sun 19:41] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e231-217d-7782-a013-68fe8b9f9519
+:END:
 
 Fix the watch; one commit.
+
+Before the fix, a release rebuild after an uncommitted source edit still
+reported =pere 0.1.0 (eb6670436b6a)=, with no dirty marker.
+
+With commit =03c5ae292=, a release build reported dirty after a source
+edit and clean after its removal. Verbose Cargo output showed only the
+binary package dirty while the application library stayed fresh. A dev
+build reported =dev=; after the same edit, Cargo rebuilt the binary while
+the identity build script stayed fresh. Formatting, clippy and the full
+workspace tests passed on the rebased commit.
