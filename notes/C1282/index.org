@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1282
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-16
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
 :ID: org:01a1e6a3-b14c-733a-acc0-687a05d04220
 :ADDED: [2026-11-16 Mon 16:14]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-16 Mon 16:25]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
 #+title: C1282 — Audit tests for ones safe to remove
 #+date: 2026-11-16

@@ -39,7 +39,6 @@ Live status is in =c=. Remove a card's line when it starts or closes.
 
 Tavis selected the test audit (2026-11-16) to run first after the session restart.
 
-- [[file:../C1282/index.org][C1282]] — Audit tests for ones safe to remove (research; next after restart).
 
 
 The user selected the buffer-text rework (2026-11-10, window plan
