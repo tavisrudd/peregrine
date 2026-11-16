@@ -1,0 +1,64 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1263
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1159 plan, 2026-11-16
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+:ID: org:01a1e585-deb4-7266-b6f2-6f5648dc4efc
+:ADDED: [2026-11-16 Mon 11:01]
+:DEPENDS_ON: C1159
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1159 [2026-11-16 Mon 11:02]
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+:END:
+#+title: C1263 — File line marks keep buffer lines after an include
+#+date: 2026-11-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e585-deb4-7266-b6f2-6f55946d82fd
+:ADDED: [2026-11-16 Mon 11:01]
+:END:
+
+Global: the mark ring (=src/tui/mark_ring.rs=) in Org document views whose
+file uses =#+INCLUDE:= or a =pere-query= include. A line mark recorded on the
+buffer's own file stores the buffer line, the line in the displayed text with
+the included content expanded. After an include, that line no longer matches
+the line in the file on disk, so anything that hands the mark to the file
+(an editor handoff, a mark shown with its file position) can point at the
+wrong line. Peregrine shows buffers, not files (window plan
+=decision-buffer-text=), so marks rightly keep buffer coordinates; the defect
+is only where a file mark is treated as a file line.
+Target: a file line mark either stays a buffer position and converts to a
+file position through the prepared origins only at a file handoff, or is
+recorded as a file position from the start; one rule for both.
+Reuse: =PreparedPosition::origin= and the buffer-line-to-file helper that
+C1159 adds in =src/tui/document_view/position.rs=.
+Origin: found while planning C1159 (physical coordinates through origins),
+2026-11-16.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e585-deb4-7266-b6f2-6f5406f80cb9
+:ADDED: [2026-11-16 Mon 11:01]
+:END:
+
+Allowed paths: =src/tui/mark_ring.rs= and its tests, the mark picker and
+reload readers of mark lines if the chosen rule needs them,
+=docs/context/navigation-and-pickers.org=. Gate: a regression on a file with
+an include fails on main and passes; focused tests, clippy, fmt.
+
+* TODO File line marks keep buffer lines after an include
+:PROPERTIES:
+:ID: org:01a1e585-deb4-7266-b6f2-6f53e61d2c1b
+:ADDED: [2026-11-16 Mon 11:01]
+:END:
+
+After C1159 lands: reproduce with a regression that fails on main, choose the
+rule above with the supervisor, fix it at the mark owner.
