@@ -225,7 +225,10 @@ Zoom is per window, including when two windows display the same buffer.
   builds the browser demo ships only 1.97 and shows no work toward a newer
   release. The browser demo is frozen at =7102514c2=, the last revision it
   builds from, and browser cards stay parked until WASIX ships a toolchain at
-  or above the workspace =rust-version=.
+  or above the workspace =rust-version=. The 1.98 library floor is superseded
+  by =decision-nix-pinned-toolchain= (2026-11-16): with the Nix package on the
+  pinned toolchain, cards may adopt 1.99 and 1.100 APIs; the browser demo stays
+  frozen.
   [[file:../notes/C1230/index.org][The Rust floor card]] records the options and the check.
 - <<decision-drawers-org-only>> User direction, 2026-10-21: =d= toggles drawers
   only in Org mode and has no binding in any other mode, Markdown included.

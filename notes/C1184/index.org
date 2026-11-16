@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1184
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1179 loaded runs, 2026-11-09
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1c3de-e102-7059-90c4-1487ba6ec403
 :ADDED: [2026-11-09 Mon 22:12]
 :END:
+:CLOCK:
+CLOCK: [2026-11-16 Mon 10:58]--[2026-11-16 Mon 11:47] => 0:49
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-16 Mon 10:58]
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+- Clock-in [2026-11-16 Mon 10:58]
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a3ab89eb38261f0c4
+- Clock-out [2026-11-16 Mon 11:47]
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a3ab89eb38261f0c4
+- Card state STARTED → DONE [2026-11-16 Mon 11:51]
+  Note: bf3e10f28 bce642654; 1 of 3,000 loaded runs failed on the listener end-of-input race, filed as C1270
   Agent: opus-5.5-medium
   Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
 :END:
@@ -37,10 +50,59 @@ Origin: C1179's loaded runs, 2026-11-09.
 
 Allowed paths: the two test files and the test-only counter in =src/wake.rs=. Gate: no sleep-before-publish left in those tests; 3,000 loaded runs of the listener and key-input tests without a failure.
 
-* TODO Listener and key-input tests that sleep before publishing
+* DONE Listener and key-input tests that sleep before publishing
 :PROPERTIES:
 :ID: org:01a1c3de-e102-7059-90c4-1484e6ea355a
 :ADDED: [2026-11-09 Mon 22:12]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-16 Mon 11:51] \\
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+:END:
 
 Replace sleep-before-publish waits with the UI wait counter; confirm the escape-expiry cause.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1e5ab-bcab-75a8-b1b5-eba2f4de349b
+:ADDED: [2026-11-16 Mon 11:43]
+:END:
+Every sleep before a publication in the two test files is gone, and the
+escape-expiry failure's cause is confirmed. The loaded gate met one failure,
+from an end-of-input race in the listener itself, outside this card's paths.
+
+- Listener tests. The owner-publication test
+  (=every_owner_publication_wakes_both_idle_paths_without_a_bit_gate=) and
+  the worker and controller socket test
+  (=worker_and_controller_socket_wakes_never_enter_the_monitored_wait=)
+  slept 5 ms before publishing. Both now publish through one test helper,
+  =publish_in_ui_wait=, which waits for the test-only count
+  =UiNotifier::waits_entered= (now in =crates/pere-runtime/src/wake.rs=,
+  read through =observe_waits_for_test=) to rise. The raw byte test from
+  C1179 uses the same helper instead of its own copy. The counter needed no
+  change.
+- Escape-expiry test. Cause confirmed: the test placed the Esc so that its
+  deadline fell 2.5 ms after the test began (default window 10 ms, key 5 ms
+  later), while the decoder compares that deadline with the real clock. A
+  test thread descheduled for more than 2.5 ms saw the window expire and got
+  a plain Esc instead of a deferral. With a 5 ms delay injected before the
+  first read, the old placement fails and the new one passes. The Esc now
+  starts in the future, so the deadline cannot pass during the test.
+- Scripted decoder source. The loaded loop also failed
+  =a_key_after_a_folded_alt_key_is_left_alone= once: the shared =Script=
+  source stamped each event when it was read, so a descheduled thread could
+  put more than 10 ms between the Esc and the next key. =Script= now gives
+  all its events the time of its first read, as its doc comment already
+  described (events ready at once, as one terminal read delivers them).
+
+Gate: 3,000 runs of the key-input and listener tests (the =tui::key_input=
+filter, 32 test threads) beside a loop of full application test runs, as
+C1179 ran them. One run failed:
+=raw_listener_fixture_ignores_peer_sigwinch= got =TerminalLost= from
+=Listener::chunk= before draining all bytes. Reading =chunk= in
+=src/tui/input_listener.rs=: after an empty ring read it checks
+=control.stopped=, and the listener can publish its last data, its end record
+and the stop flag between those two checks, so the UI reports the end with
+data still in the ring. Fixing it means re-reading the ring before returning
+on =stopped=, a production change outside this card; it needs its own card.

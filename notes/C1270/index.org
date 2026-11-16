@@ -1,0 +1,61 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1270
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1184 loaded runs, 2026-11-16
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+:ID: org:01a1e5af-dc00-7768-9d66-8a37919ec09c
+:ADDED: [2026-11-16 Mon 11:47]
+:END:
+#+title: C1270 — Listener reports end of input before draining the last data
+#+date: 2026-11-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e5af-dc00-7768-9d66-8a36ee2ce904
+:ADDED: [2026-11-16 Mon 11:47]
+:END:
+
+Global: the terminal input listener (=Listener::chunk= in
+=src/tui/input_listener.rs=), which hands raw terminal bytes from the
+listener thread's ring to the UI thread. When =chunk= finds the ring empty it
+then checks the listener's =stopped= flag. Between those two reads the
+listener thread can publish its last bytes, its end record and the stop flag,
+so =chunk= returns =TerminalLost= (end of input) while data is still in the
+ring.
+Why it matters: the last keys or bytes before the terminal goes away are
+dropped, and the test =raw_listener_fixture_ignores_peer_sigwinch= fails
+about once in 3,000 loaded runs.
+Target: =chunk= reads the ring again after seeing =stopped= and returns end of
+input only when the ring is empty after the stop was observed; a regression
+that forces the interleaving (a test hook between the empty read and the stop
+check) fails on main.
+Reuse: the existing ring and stop flag; the =publish_in_ui_wait= test helper
+and =UiNotifier::waits_entered= counter from C1184 for ordering tests.
+Origin: C1184's loaded runs, 2026-11-16.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e5af-dc00-7768-9d66-8a3551a3640a
+:ADDED: [2026-11-16 Mon 11:47]
+:END:
+
+Allowed paths: =src/tui/input_listener.rs= and its tests,
+=docs/context/drawing-and-input.org=. Gate: the forced-interleaving
+regression fails on main and passes; 3,000 loaded runs of the listener tests
+without a failure; focused tests, clippy, fmt; the fast-build instruction
+guard shows no regression on input.
+Stop and record if: the fix needs a lock or new wake on the input path.
+
+* TODO Listener reports end of input before draining the last data
+:PROPERTIES:
+:ID: org:01a1e5af-dc00-7768-9d66-8a3423341246
+:ADDED: [2026-11-16 Mon 11:47]
+:END:
+
+Reproduce with a forced interleaving that fails on main, then recheck the
+ring after the stop flag.

@@ -636,9 +636,10 @@ commit card notes only when no worker's fast-forward is pending.
 - Stub cards left uncommitted by an ended session (C1222, a duplicate of
   C1223) are filled with a pointer to the real card, cancelled with `c set`,
   and committed by the supervisor (2026-11-14).
-- Rust version floor (2026-11-15, C1230): the Nix package builds with
-  nixpkgs rustc (1.98.1), older than the pinned native toolchain; a card that
-  raises `rust-version` or adopts a new std API runs `make deploy` (or a Nix
+- Rust version floor (2026-11-15, C1230): until C1269 (2026-11-16) the Nix
+  package built with nixpkgs rustc (1.98.1); it now reads
+  `rust-toolchain.toml` through rust-overlay. A card that raises
+  `rust-version` or adopts a new std API still runs `make deploy` (or a Nix
   build) before landing. C1220 used a `std::fmt` path the Nix 1.98 lacks
   (fixed to `core::fmt`). The browser demo's WASIX Rust (1.97) is behind the
   floor by Tavis's decision (window plan `decision-rust-floor`): browser cards
