@@ -385,7 +385,7 @@ window owners.
   path mapping. Viewer resolution and standalone link maintenance use the same
   syntax; resource origin and repository selection remain with their callers.
   Explicit link maintenance repairs the tracked files the catalog's Org source
-  globs match (=Catalog::org_source_globs=); viewing continues to use mode
+  globs match (=mode::org_source_globs_in=); viewing continues to use mode
   capabilities.
 - =src/tui/file_picker/release.rs=: project-listing lifetime tickets and worker
   retirement. Final picker drop moves listing storage and the current scan job
@@ -762,7 +762,7 @@ window owners.
   on the UI thread; its worker asks that mode whether the file's text is Org
   before reading a file-level ID.
   Org ID lookup (=paths::resolve_input_path=) takes the caller's catalog: its
-  =rg= globs come from =Catalog::org_source_globs=, a conservative superset of
+  =rg= globs come from =mode::org_source_globs_in=, a conservative superset of
   the extension and file-name rules of Org-source modes, and a found file counts
   only when the catalog selects an Org-source mode for it. Following an =id:=
   link captures the session catalog before its lookup job is scheduled; the
