@@ -1,0 +1,55 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1278
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1260, 2026-11-16
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+:ID: org:01a1e63c-331f-762e-8750-2d4021cdfe87
+:ADDED: [2026-11-16 Mon 14:21]
+:END:
+#+title: C1278 — retain-bin.sh cleans every workspace crate between builds
+#+date: 2026-11-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e63c-331f-762e-8750-2d3ff0016951
+:ADDED: [2026-11-16 Mon 14:21]
+:END:
+
+Benchmark tooling: =scripts/retain-bin.sh=, which builds the retained release
+binaries that =scripts/bench_ab.py= compares. Before a build it cleans only a
+fixed list of application packages (=peregrine=, =pere-render=, =pere-bin=,
+around line 272), so the workspace crates added since (=pere-core=,
+=pere-runtime=, =pere-text=, =pere-input=, =pere-ext= and later ones) keep
+their previous build when a worktree path is reused for another revision.
+Why it matters: a retained binary can link a stale build of a workspace
+crate, so a comparison measures the wrong code. C1260 moved the mode types
+and faces into =pere-core=, which makes this likelier.
+Target: the clean step derives the package list from the workspace members
+present in the tree being built (=cargo metadata --no-deps=), so new crates
+are covered without editing the script.
+Reuse: the existing "packages present in this tree" check beside the list.
+Origin: found during C1260's release-tier comparison, 2026-11-16.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e63c-331f-762e-8750-2d3e36482832
+:ADDED: [2026-11-16 Mon 14:21]
+:END:
+
+Allowed paths: =scripts/retain-bin.sh=, its tests if any,
+=docs/context/measurement.org=. Gate: a retained build of two revisions that
+differ only in =pere-core= on a reused worktree path produces binaries that
+differ; the script still builds older revisions that lack some crates.
+
+* TODO retain-bin.sh cleans every workspace crate between builds
+:PROPERTIES:
+:ID: org:01a1e63c-331f-762e-8750-2d3dac12b129
+:ADDED: [2026-11-16 Mon 14:21]
+:END:
+
+Derive the clean list from workspace members; check with two revisions.
