@@ -1,5 +1,5 @@
 #+title: File information and external tools
-#+routes: src/headless.rs src/main.rs src/application_packages.rs src/lib.rs src/cli.rs src/file_link.rs src/fix_org_links.rs tests/fix_org_links.rs src/pick.rs src/pick/* src/tmux_pick.rs src/tmux_pick/* src/tui/external.rs src/tui/external/* src/tui/file_info.rs src/tui/file_info/* tests/query_output.rs src/producer.rs shell/* scripts/test_pick_shell.py scripts/test_tmux_pick.py
+#+routes: src/headless.rs src/main.rs src/application_packages.rs src/lib.rs src/cli.rs src/file_link.rs src/fix_org_links.rs src/pick.rs src/pick/* src/tmux_pick.rs src/tmux_pick/* src/tui/external.rs src/tui/external/* src/tui/file_info.rs src/tui/file_info/* src/producer.rs shell/* scripts/test_pick_shell.py scripts/test_tmux_pick.py
 
 This document covers the command line, =x i= file information, and the handoffs to other
 programs (the editor, suspend and the URL opener). Read it before any change to =x i=,
@@ -16,7 +16,7 @@ the editor handoff, suspend, URL opening or the CLI output modes.
 :ID:       org:01a0f3ca-770f-7318-9123-20024b74b426
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
-- [[file-rev:9fc625be:tests/query_output.rs][tests/query_output.rs]]: actual file-backed query print integration verifies
+- [[file-rev:9fc625be:tests/query_output.rs][Query output integration tests]]: actual file-backed query print integration verifies
   evaluated output and unchanged host/member files. CLI and viewer loading both
   consume the inherited mode preparation envelope, rather than invoking a
   separate print evaluator.

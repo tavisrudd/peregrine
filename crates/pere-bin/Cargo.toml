@@ -23,35 +23,3 @@ libc = "0.2"
 pere-test-support = { path = "../pere-test-support" }
 serde_json = "1"
 tempfile = "3.27"
-
-[[test]]
-name = "cli_stderr"
-path = "../../tests/cli_stderr.rs"
-
-[[test]]
-name = "config_isolation"
-path = "../../tests/config_isolation.rs"
-
-[[test]]
-name = "fix_org_links"
-path = "../../tests/fix_org_links.rs"
-
-[[test]]
-name = "output_style"
-path = "../../tests/output_style.rs"
-
-[[test]]
-name = "provider_output"
-path = "../../tests/provider_output.rs"
-
-[[test]]
-name = "query_output"
-path = "../../tests/query_output.rs"
-
-[[test]]
-name = "source_zoom"
-path = "../../tests/source_zoom.rs"
-
-[[test]]
-name = "stdin_input"
-path = "../../tests/stdin_input.rs"

@@ -4,10 +4,10 @@ version = "0.1.0"
 edition = "2024"
 rust-version.workspace = true
 publish = false
-autotests = false
 autobins = false
 description = "Read-only terminal viewer for Org, Markdown, and source files"
 
+# Executable integration tests live in crates/pere-bin/tests for Cargo discovery.
 # The application is a library; `pere` is a thin binary that passes the build
 # identity in (dev and test builds report "dev", see crates/pere-bin/build.rs). The unit tests
 # run from the library target (`cargo test --lib`); doc comments are not
