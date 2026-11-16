@@ -1,0 +1,84 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1273
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-16
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+:ID: org:01a1e60b-e4b5-718f-a34d-bad427662dc7
+:ADDED: [2026-11-16 Mon 13:28]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-16 Mon 13:28]
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+:END:
+#+title: C1273 — C-up and C-down move by paragraph
+#+date: 2026-11-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e60b-e4b5-718f-a34d-bad3a87f234c
+:ADDED: [2026-11-16 Mon 13:28]
+:END:
+
+Global: point motion in every window (Org and Markdown document views, source
+views, generated buffers such as =*log*=). Today there is no paragraph motion:
+=C-<up>= and =C-<down>= are bound only in the =x f= find-file picker (to
+=find-file-previous-root= and =find-file-next-root=) and do nothing elsewhere.
+Reading long prose or code means repeated =j=/=k= or paging past the spot.
+Target, as in Emacs's =backward-paragraph= and =forward-paragraph=: =C-<down>=
+moves point forward to the end of the paragraph (the separator line after
+it), =C-<up>= backward to the separator line before it, with a numeric prefix
+repeating the motion; at the buffer's end or start point stops there. A
+paragraph is a run of non-blank lines; blank lines separate paragraphs, and in
+Org and Markdown a heading line also starts one. If a separator line has no
+point position in the view (per window plan =decision-buffer-text=), point
+lands on the nearest position on the paragraph's first line instead; the
+plan records which case applies per view. The find-file picker keeps its own
+=C-<up>=/=C-<down>= bindings (its minor-mode map wins).
+Reuse: the shared =PointMotion= owner in =src/tui/motion.rs= (point, top row,
+preferred column, window placement), written once; the paragraph boundary is
+a small question a mode answers (like Emacs's =paragraph-start= and
+=paragraph-separate=), with a default over buffer lines and the Org/Markdown
+heading rule supplied by those modes, never a =match= on mode in the motion.
+The commands are named =core/forward-paragraph= and =core/backward-paragraph=
+with doc strings and a =*help*= area, bound in the global keymap.
+Origin: Tavis, 2026-11-16.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e60b-e4b5-718f-a34d-bad256e42d10
+:ADDED: [2026-11-16 Mon 13:28]
+:END:
+
+Allowed paths: =src/tui/motion.rs= and its tests, =src/tui/keymap.rs= and the
+keymap registry, =src/tui/help.rs=, the mode capability trait and the Org and
+Markdown mode files that answer the paragraph question, the document and
+source position adapters that implement =PointMotion=, =README.md= (motion
+keys table), =docs/context/drawing-and-input.org=.
+Out of scope: =M-{= and =M-}= bindings (ask Tavis), Org element-aware
+paragraphs (list items, blocks) beyond blank lines and headings.
+Done when:
+- [ ] =C-<down>= and =C-<up>= move by paragraph in an Org file, a Markdown
+  file and a source file, with tests through the commands; a prefix repeats.
+- [ ] One implementation in =PointMotion=; modes answer only the boundary
+  question.
+- [ ] =M-x= and =*help*= list both commands; README's motion table names
+  the keys.
+- [ ] Motion fast-build guard shows no regression.
+- [ ] Terminal check at 100 and 54 columns, screenshots opened.
+Stop and record if: the boundary rule needs a per-view implementation, or
+the find-file picker's bindings would change.
+
+* TODO C-up and C-down move by paragraph
+:PROPERTIES:
+:ID: org:01a1e60b-e4b5-718f-a34d-bad1d42319a2
+:ADDED: [2026-11-16 Mon 13:28]
+:END:
+
+Plan (owner extended, boundary question, where point lands per view), then
+the commands, bindings, help and README, with tests.
