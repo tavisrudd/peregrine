@@ -37,7 +37,11 @@ pub(super) fn mode_for_bytes(catalog: &Catalog, path: &Path, content: &[u8]) -> 
 }
 
 fn named(catalog: &Catalog, name: &str) -> Option<&'static MajorMode> {
-    let name = name.trim().strip_prefix("core/").unwrap_or(name.trim());
+    let name = name.trim();
+    let name = name
+        .strip_prefix(crate::command_name::Namespace::CORE.segments()[0])
+        .and_then(|rest| rest.strip_prefix(crate::command_name::Namespace::SEPARATOR))
+        .unwrap_or(name);
     if let Some((_, mode)) = catalog
         .packages_newest_first()
         .flat_map(|package| package.aliases)
