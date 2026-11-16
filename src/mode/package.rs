@@ -4,11 +4,12 @@
 //! A package declares its major modes, its file type rules split by tier,
 //! the remaps it makes (Emacs's `major-mode-remap-alist`), its interpreter,
 //! content signature, MIME type and alias tables, the global keys that enter
-//! its modes, and the roles it fills (the fallback mode, the launcher, the
+//! its modes, its faces, and the roles it fills (the fallback mode, the launcher, the
 //! directory icon and the inspection buffer). The application passes the catalog an ordered list
 //! of packages; no package code runs while a mode is selected.
 
 use super::{KeyBinding, MajorMode, Pattern};
+use crate::tui::faces::{NO_FACES, PackageFaces};
 
 /// The kinds of file type rule, in the fixed order the loader tries them,
 /// like the order of entries Emacs's `auto-mode-alist` keeps by kind. The
@@ -272,6 +273,10 @@ pub struct ModePackage {
     /// Global keys that enter the package's modes.
     pub(crate) global_bindings: &'static [KeyBinding],
     pub(crate) roles: Roles,
+    /// The faces the package declares, such as its modes' icon and listing
+    /// faces. A theme composed with the catalog places them after the core
+    /// faces, in package order ([`crate::tui::faces::FaceLayout`]).
+    pub(crate) faces: &'static PackageFaces,
 }
 
 impl ModePackage {
@@ -288,6 +293,7 @@ impl ModePackage {
         mime_types: &[],
         global_bindings: &[],
         roles: Roles::NONE,
+        faces: &NO_FACES,
     };
 }
 

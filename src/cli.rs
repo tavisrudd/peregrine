@@ -360,7 +360,7 @@ impl PickCli {
                 }
             }),
         };
-        tui::faces::load_user_faces();
+        tui::faces::load_user_faces(catalog);
         tui::run_pick(
             launch,
             options,
@@ -794,7 +794,7 @@ fn run_arguments(
                     .ok_or_else(|| {
                         io::Error::other("--frontend-fd needs an initial resource URI")
                     })?;
-                tui::faces::load_user_faces();
+                tui::faces::load_user_faces(&catalog);
                 tui::run_frontend(
                     uri.to_owned(),
                     args.fps,
@@ -825,7 +825,7 @@ fn run_arguments(
         }
     }
     // Faces resolve once, before anything renders.
-    tui::faces::load_user_faces();
+    tui::faces::load_user_faces(&catalog);
     let default_fill = args.fill_column.unwrap_or(80);
     let _ = FILL_COLUMNS.set(FillColumns {
         org: args.org_fill_column.unwrap_or(default_fill),

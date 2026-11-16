@@ -12,6 +12,14 @@
 //! Everything on the render and draw paths reads that flat table through a
 //! [`FaceId`], an index: no name lookup, no merging and no allocation.
 //!
+//! The core faces are the constants here. Each mode package declares its
+//! own faces besides ([`package_faces`]: its modes' icon and directory
+//! listing faces), and a mode descriptor names one with a [`FaceRef`]. When
+//! a theme is composed with the application's catalog ([`load_user_faces`]),
+//! its [`FaceLayout`] places each package's faces after the core faces in
+//! package order, so a package face is its package's base plus its index,
+//! and a faces file names it like any other face.
+//!
 //! A [`Gradient`] is a family of named faces at points along a scale (the
 //! statistics table's latencies). Resolving a theme also generates unnamed
 //! faces blended between its points from that theme's colours, with ids
@@ -73,42 +81,214 @@ impl FaceId {
         current().face(self)
     }
 
+    /// Its name in the active theme's layout.
     #[cfg(test)]
     pub(crate) fn name(self) -> &'static str {
-        DEFAULTS[self.0 as usize].0
+        current().layout.name(self)
     }
 
-    /// Whether this is a source syntax face (see [`SyntaxFaces`]).
+    /// Whether this is a source syntax face (see [`SyntaxFaces`]); every
+    /// one is a core face.
     fn is_syntax(self) -> bool {
-        DEFAULTS[self.0 as usize].0.starts_with("syntax-")
-    }
-
-    /// The face called `name`.
-    pub(crate) fn named(name: &str) -> Option<Self> {
         DEFAULTS
-            .iter()
-            .position(|(face, _, _)| *face == name)
-            .map(|index| Self(index as u16))
+            .get(self.0 as usize)
+            .is_some_and(|(name, _, _)| name.starts_with("syntax-"))
     }
 
-    /// Every face, in table order.
+    /// Every named face of the active theme's layout, in table order.
     #[cfg(test)]
     pub(crate) fn all() -> impl Iterator<Item = Self> {
-        (0..DEFAULTS.len()).map(|index| Self(index as u16))
+        (0..current().layout.named).map(Self)
     }
 
     /// What the face is for, as the README lists it.
     #[cfg(test)]
     pub(crate) fn doc(self) -> &'static str {
-        DEFAULTS[self.0 as usize].2.trim()
+        current().layout.doc(self).trim()
     }
 
-    /// The built-in default of this face.
+    /// The built-in default of this core face.
     #[cfg(test)]
     pub(crate) fn default_style(self) -> FaceStyle {
         DEFAULTS[self.0 as usize].1
     }
 }
+
+/// The default of a face a mode package declares: a style of its own, or
+/// the composited style of the face it inherits with its own attributes
+/// over it (see [`INHERITS`] for the core faces' inheritance).
+#[derive(Clone, Copy)]
+pub(crate) enum FaceDefault {
+    Style(FaceStyle),
+    Inherit(Parent, FaceAttributes),
+}
+
+/// The face a package face inherits from: a core face, or an earlier face
+/// of the same package by its index there.
+#[derive(Clone, Copy)]
+pub(crate) enum Parent {
+    Core(FaceId),
+    Local(u16),
+}
+
+/// One face a mode package declares.
+pub(crate) struct FaceDef {
+    pub(crate) name: &'static str,
+    pub(crate) default: FaceDefault,
+    /// What the face is for, which the README's face table repeats; only
+    /// the test that keeps the two in step reads it.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) doc: &'static str,
+}
+
+/// The faces one mode package declares, in its order ([`package_faces`]
+/// writes them). Always a static, so its address identifies the package's
+/// faces in a [`FaceLayout`].
+pub(crate) struct PackageFaces(pub(crate) &'static [FaceDef]);
+
+/// The face table of a package that declares no faces.
+pub(crate) static NO_FACES: PackageFaces = PackageFaces(&[]);
+
+/// A face as a mode descriptor names it: a core face, or a package's face
+/// by its package's table and its index there. The active theme's layout
+/// places each package's faces ([`FaceLayout`]), so [`Self::id`] is that
+/// package's base plus the index: no name lookup and no allocation.
+/// Dereferencing reads the active table, as for a [`FaceId`].
+#[derive(Clone, Copy)]
+pub(crate) enum FaceRef {
+    Core(FaceId),
+    Package(&'static PackageFaces, u16),
+}
+
+impl FaceRef {
+    /// This face's identity in the active theme.
+    pub(crate) fn id(self) -> FaceId {
+        match self {
+            Self::Core(face) => face,
+            Self::Package(faces, index) => current().layout.package_face(faces, index),
+        }
+    }
+}
+
+impl PartialEq for FaceRef {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Core(a), Self::Core(b)) => a == b,
+            (Self::Package(a, i), Self::Package(b, j)) => std::ptr::eq(*a, *b) && i == j,
+            _ => false,
+        }
+    }
+}
+
+impl Eq for FaceRef {}
+
+impl std::fmt::Debug for FaceRef {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Core(face) => write!(f, "FaceRef::Core({face:?})"),
+            Self::Package(faces, index) => {
+                let name = faces.0.get(usize::from(*index)).map(|face| face.name);
+                write!(f, "FaceRef::Package({name:?})")
+            }
+        }
+    }
+}
+
+/// Formats as the face's SGR sequence in the active theme.
+impl std::fmt::Display for FaceRef {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.ansi)
+    }
+}
+
+impl Deref for FaceRef {
+    type Target = FaceSpec;
+
+    fn deref(&self) -> &FaceSpec {
+        match *self {
+            Self::Core(face) => face.get(),
+            Self::Package(faces, index) => {
+                let theme = current();
+                theme.face(theme.layout.package_face(faces, index))
+            }
+        }
+    }
+}
+
+/// What a [`package_faces`] block's defaults are written with.
+pub(crate) mod package_face_defaults {
+    pub(crate) use super::{FaceAttributes, FaceDefault, FaceStyle, Parent, SAME, fg};
+    pub(crate) use pere_render::Face;
+
+    /// A face with a style of its own.
+    pub(crate) const fn own(style: FaceStyle) -> FaceDefault {
+        FaceDefault::Style(style)
+    }
+
+    /// A face inheriting core face `parent`, with `own` over it.
+    pub(crate) const fn inherits_core(parent: super::FaceId, own: FaceAttributes) -> FaceDefault {
+        FaceDefault::Inherit(Parent::Core(parent), own)
+    }
+
+    /// Attributes that set only the foreground.
+    pub(crate) const fn fg_only(r: u8, g: u8, b: u8) -> FaceAttributes {
+        FaceAttributes {
+            fg: Some(Some([r, g, b])),
+            ..SAME
+        }
+    }
+}
+
+/// Declares one mode package's faces as a module: its table `FACES` for
+/// the package's `faces` field, and a [`FaceRef`] constant per face for its
+/// mode descriptors. Inside, a default is `own(style)`,
+/// `inherits(Index::EARLIER, attributes)` for an earlier face of the same
+/// package, or `inherits_core(faces::FACE, attributes)`; the documentation
+/// is the face's, which the README's face table repeats.
+macro_rules! package_faces {
+    ($(#[doc = $mdoc:literal])+ $module:ident;
+     $($(#[doc = $doc:literal])+ $id:ident $name:literal = $default:expr;)*) => {
+        $(#[doc = $mdoc])+
+        pub(crate) mod $module {
+            // A package's defaults use some of the helpers, not all.
+            #[allow(unused_imports)]
+            use $crate::tui::faces::package_face_defaults::*;
+
+            // The variants only number the faces, named as their constants,
+            // and are constructed only as an inheriting face's parent.
+            #[allow(non_camel_case_types, clippy::upper_case_acronyms, dead_code)]
+            #[derive(Clone, Copy)]
+            #[repr(u16)]
+            enum Index {
+                $($id),*
+            }
+
+            /// A face inheriting the package's earlier face `parent`, with
+            /// `own` over it.
+            #[allow(dead_code)] // A package may have no inheriting face.
+            const fn inherits(parent: Index, own: FaceAttributes) -> FaceDefault {
+                FaceDefault::Inherit(Parent::Local(parent as u16), own)
+            }
+
+            /// Every face of the package, in its order.
+            pub(crate) static FACES: $crate::tui::faces::PackageFaces =
+                $crate::tui::faces::PackageFaces(&[$(
+                    $crate::tui::faces::FaceDef {
+                        name: $name,
+                        default: $default,
+                        doc: concat!($($doc),+),
+                    }
+                ),*]);
+
+            $(
+                $(#[doc = $doc])+
+                pub(crate) const $id: $crate::tui::faces::FaceRef =
+                    $crate::tui::faces::FaceRef::Package(&FACES, Index::$id as u16);
+            )*
+        }
+    };
+}
+pub(crate) use package_faces;
 
 /// Formats as the face's SGR sequence, so `format!("{FACE}text")` styles.
 impl std::fmt::Display for FaceId {
@@ -134,32 +314,32 @@ pub(crate) struct FaceStyle {
 }
 
 impl FaceStyle {
-    const fn plain() -> Self {
+    pub(crate) const fn plain() -> Self {
         Self {
             fg: None,
             bg: None,
             attrs: 0,
         }
     }
-    const fn fg(self, r: u8, g: u8, b: u8) -> Self {
+    pub(crate) const fn fg(self, r: u8, g: u8, b: u8) -> Self {
         Self {
             fg: Some([r, g, b]),
             ..self
         }
     }
-    const fn bg(self, r: u8, g: u8, b: u8) -> Self {
+    pub(crate) const fn bg(self, r: u8, g: u8, b: u8) -> Self {
         Self {
             bg: Some([r, g, b]),
             ..self
         }
     }
-    const fn with(self, attr: u16) -> Self {
+    pub(crate) const fn with(self, attr: u16) -> Self {
         Self {
             attrs: self.attrs | attr,
             ..self
         }
     }
-    const fn bold(self) -> Self {
+    pub(crate) const fn bold(self) -> Self {
         self.with(Face::BOLD)
     }
 
@@ -207,13 +387,13 @@ const ATTRIBUTES: &[(&str, u16, &str)] = &[
     ("overline", Face::OVERLINE, "53"),
 ];
 
-const fn fg(r: u8, g: u8, b: u8) -> FaceStyle {
+pub(crate) const fn fg(r: u8, g: u8, b: u8) -> FaceStyle {
     FaceStyle::plain().fg(r, g, b)
 }
-const fn bg(r: u8, g: u8, b: u8) -> FaceStyle {
+pub(crate) const fn bg(r: u8, g: u8, b: u8) -> FaceStyle {
     FaceStyle::plain().bg(r, g, b)
 }
-const fn attrs(attrs: u16) -> FaceStyle {
+pub(crate) const fn attrs(attrs: u16) -> FaceStyle {
     FaceStyle::plain().with(attrs)
 }
 
@@ -525,80 +705,6 @@ faces! {
     MODELINE_DIRECTORY "mode-line-directory" = fg(160, 160, 160);
     /// The file name in the mode line.
     MODELINE_FILENAME "mode-line-buffer-id" = fg(231, 231, 231).bold();
-    /// The Org mode icon in the mode line.
-    MODELINE_ICON_ORG "mode-line-icon-org" = fg(197, 123, 219);
-    /// The Markdown mode icon in the mode line.
-    MODELINE_ICON_MARKDOWN "mode-line-icon-markdown" = fg(221, 221, 221);
-    /// The Rust mode icon in the mode line.
-    MODELINE_ICON_RUST "mode-line-icon-rust" = fg(222, 143, 74);
-    /// The Python mode icon in the mode line.
-    MODELINE_ICON_PYTHON "mode-line-icon-python" = fg(255, 188, 3);
-    /// The JavaScript mode icon in the mode line.
-    MODELINE_ICON_JAVASCRIPT "mode-line-icon-javascript" = fg(219, 193, 89);
-    /// The TypeScript mode icon in the mode line.
-    MODELINE_ICON_TYPESCRIPT "mode-line-icon-typescript" = fg(90, 153, 215);
-    /// The JSON mode icon in the mode line.
-    MODELINE_ICON_JSON "mode-line-icon-json" = fg(203, 203, 65);
-    /// The TOML mode icon in the mode line.
-    MODELINE_ICON_TOML "mode-line-icon-toml" = fg(156, 66, 33);
-    /// The Emacs Lisp mode icon in the mode line.
-    MODELINE_ICON_ELISP "mode-line-icon-elisp" = fg(157, 116, 198);
-    /// Go file icon colour.
-    MODELINE_ICON_GO "mode-line-icon-go" = fg(0, 173, 216);
-    /// C file icon colour.
-    MODELINE_ICON_C "mode-line-icon-c" = fg(89, 158, 255);
-    /// Bash file icon colour.
-    MODELINE_ICON_BASH "mode-line-icon-bash" = fg(77, 90, 94);
-    /// Nix file icon colour.
-    MODELINE_ICON_NIX "mode-line-icon-nix" = fg(126, 186, 228);
-    /// Makefile file icon colour.
-    MODELINE_ICON_MAKEFILE "mode-line-icon-makefile" = fg(109, 128, 134);
-    /// Lock file icon colour.
-    MODELINE_ICON_LOCK "mode-line-icon-lock" = fg(187, 187, 187);
-    /// License file icon colour.
-    MODELINE_ICON_LICENSE "mode-line-icon-license" = fg(208, 191, 65);
-    /// Image file icon colour.
-    MODELINE_ICON_IMAGE "mode-line-icon-image" = fg(160, 116, 196);
-    /// Archive file icon colour.
-    MODELINE_ICON_ARCHIVE "mode-line-icon-archive" = fg(236, 165, 23);
-    /// Pdf file icon colour.
-    MODELINE_ICON_PDF "mode-line-icon-pdf" = fg(179, 11, 0);
-    /// Dockerfile file icon colour.
-    MODELINE_ICON_DOCKERFILE "mode-line-icon-dockerfile" = fg(69, 142, 230);
-    /// Css file icon colour.
-    MODELINE_ICON_CSS "mode-line-icon-css" = fg(102, 51, 153);
-    /// Html file icon colour.
-    MODELINE_ICON_HTML "mode-line-icon-html" = fg(228, 77, 38);
-    /// Cpp file icon colour.
-    MODELINE_ICON_CPP "mode-line-icon-cpp" = fg(81, 154, 186);
-    /// XML file icon colour.
-    MODELINE_ICON_XML "mode-line-icon-xml" = fg(227, 121, 51);
-    /// Perl file icon colour.
-    MODELINE_ICON_PERL "mode-line-icon-perl" = fg(90, 160, 210);
-    /// Ruby file icon colour.
-    MODELINE_ICON_RUBY "mode-line-icon-ruby" = fg(240, 90, 80);
-    /// Lua file icon colour.
-    MODELINE_ICON_LUA "mode-line-icon-lua" = fg(81, 160, 207);
-    /// PHP file icon colour.
-    MODELINE_ICON_PHP "mode-line-icon-php" = fg(160, 116, 196);
-    /// Java file icon colour.
-    MODELINE_ICON_JAVA "mode-line-icon-java" = fg(230, 100, 90);
-    /// C# file icon colour.
-    MODELINE_ICON_CSHARP "mode-line-icon-csharp" = fg(170, 120, 230);
-    /// Elixir file icon colour.
-    MODELINE_ICON_ELIXIR "mode-line-icon-elixir" = fg(180, 130, 220);
-    /// Zig file icon colour.
-    MODELINE_ICON_ZIG "mode-line-icon-zig" = fg(247, 164, 29);
-    /// Kotlin file icon colour.
-    MODELINE_ICON_KOTLIN "mode-line-icon-kotlin" = fg(169, 123, 255);
-    /// Swift file icon colour.
-    MODELINE_ICON_SWIFT "mode-line-icon-swift" = fg(240, 81, 56);
-    /// Scala file icon colour.
-    MODELINE_ICON_SCALA "mode-line-icon-scala" = fg(235, 90, 85);
-    /// Dart file icon colour.
-    MODELINE_ICON_DART "mode-line-icon-dart" = fg(64, 196, 255);
-    /// Every other mode's icon in the mode line.
-    MODELINE_ICON_OTHER "mode-line-icon-other" = fg(164, 164, 164);
     /// The breadcrumb header, unfilled by default.
     HEADER "header-line" = FaceStyle::plain();
     /// A companion header while its window has keyboard focus.
@@ -655,84 +761,8 @@ faces! {
     PATH_TREE_DIRECTORY "path-tree-directory" = FaceStyle::plain();
     /// The project component in a current-directory path below its root.
     DIRECTORY_PROJECT_ROOT "directory-project-root" = fg(197, 123, 219).bold();
-    // Directory-mode entries. Each inherits the face named in `INHERITS`, so
-    // a theme can restyle the listing alone.
-    /// Directories in a directory-mode listing.
-    DIRECTORY_ENTRY_DIRECTORY "directory-entry-directory" = fg(81, 175, 239).bold();
-    /// Org files in a directory-mode listing.
-    DIRECTORY_ENTRY_ORG "directory-entry-org" = fg(197, 123, 219);
-    /// Markdown files in a directory-mode listing.
-    DIRECTORY_ENTRY_MARKDOWN "directory-entry-markdown" = fg(221, 221, 221);
-    /// Rust files in a directory-mode listing.
-    DIRECTORY_ENTRY_RUST "directory-entry-rust" = fg(222, 143, 74);
-    /// Python files in a directory-mode listing.
-    DIRECTORY_ENTRY_PYTHON "directory-entry-python" = fg(255, 188, 3);
-    /// JavaScript files in a directory-mode listing.
-    DIRECTORY_ENTRY_JAVASCRIPT "directory-entry-javascript" = fg(219, 193, 89);
-    /// TypeScript files in a directory-mode listing.
-    DIRECTORY_ENTRY_TYPESCRIPT "directory-entry-typescript" = fg(220, 120, 130);
-    /// JSON files in a directory-mode listing.
-    DIRECTORY_ENTRY_JSON "directory-entry-json" = fg(203, 203, 65);
-    /// TOML files in a directory-mode listing.
-    DIRECTORY_ENTRY_TOML "directory-entry-toml" = fg(220, 145, 105);
-    /// Emacs Lisp files in a directory-mode listing.
-    DIRECTORY_ENTRY_ELISP "directory-entry-elisp" = fg(157, 116, 198);
-    /// Go file icon colour.
-    DIRECTORY_ENTRY_GO "directory-entry-go" = fg(0, 173, 216);
-    /// C file icon colour.
-    DIRECTORY_ENTRY_C "directory-entry-c" = fg(89, 158, 255);
-    /// Bash file icon colour.
-    DIRECTORY_ENTRY_BASH "directory-entry-bash" = fg(155, 175, 180);
-    /// Nix file icon colour.
-    DIRECTORY_ENTRY_NIX "directory-entry-nix" = fg(126, 186, 228);
-    /// Makefile file icon colour.
-    DIRECTORY_ENTRY_MAKEFILE "directory-entry-makefile" = fg(150, 177, 185);
-    /// Lock file icon colour.
-    DIRECTORY_ENTRY_LOCK "directory-entry-lock" = fg(187, 187, 187);
-    /// License file icon colour.
-    DIRECTORY_ENTRY_LICENSE "directory-entry-license" = fg(208, 191, 65);
-    /// Image file icon colour.
-    DIRECTORY_ENTRY_IMAGE "directory-entry-image" = fg(160, 116, 196);
-    /// Archive file icon colour.
-    DIRECTORY_ENTRY_ARCHIVE "directory-entry-archive" = fg(236, 165, 23);
-    /// Pdf file icon colour.
-    DIRECTORY_ENTRY_PDF "directory-entry-pdf" = fg(245, 115, 105);
-    /// Dockerfile file icon colour.
-    DIRECTORY_ENTRY_DOCKERFILE "directory-entry-dockerfile" = fg(69, 142, 230);
-    /// Css file icon colour.
-    DIRECTORY_ENTRY_CSS "directory-entry-css" = fg(185, 145, 230);
-    /// Html file icon colour.
-    DIRECTORY_ENTRY_HTML "directory-entry-html" = fg(240, 105, 70);
-    /// Cpp file icon colour.
-    DIRECTORY_ENTRY_CPP "directory-entry-cpp" = fg(81, 154, 186);
-    /// XML file icon colour.
-    DIRECTORY_ENTRY_XML "directory-entry-xml" = fg(227, 121, 51);
-    /// Perl file icon colour.
-    DIRECTORY_ENTRY_PERL "directory-entry-perl" = fg(90, 160, 210);
-    /// Ruby file icon colour.
-    DIRECTORY_ENTRY_RUBY "directory-entry-ruby" = fg(240, 90, 80);
-    /// Lua file icon colour.
-    DIRECTORY_ENTRY_LUA "directory-entry-lua" = fg(81, 160, 207);
-    /// PHP file icon colour.
-    DIRECTORY_ENTRY_PHP "directory-entry-php" = fg(160, 116, 196);
-    /// Java file icon colour.
-    DIRECTORY_ENTRY_JAVA "directory-entry-java" = fg(230, 100, 90);
-    /// C# file icon colour.
-    DIRECTORY_ENTRY_CSHARP "directory-entry-csharp" = fg(170, 120, 230);
-    /// Elixir file icon colour.
-    DIRECTORY_ENTRY_ELIXIR "directory-entry-elixir" = fg(180, 130, 220);
-    /// Zig file icon colour.
-    DIRECTORY_ENTRY_ZIG "directory-entry-zig" = fg(247, 164, 29);
-    /// Kotlin file icon colour.
-    DIRECTORY_ENTRY_KOTLIN "directory-entry-kotlin" = fg(169, 123, 255);
-    /// Swift file icon colour.
-    DIRECTORY_ENTRY_SWIFT "directory-entry-swift" = fg(240, 81, 56);
-    /// Scala file icon colour.
-    DIRECTORY_ENTRY_SCALA "directory-entry-scala" = fg(235, 90, 85);
-    /// Dart file icon colour.
-    DIRECTORY_ENTRY_DART "directory-entry-dart" = fg(64, 196, 255);
-    /// Other files in a directory-mode listing.
-    DIRECTORY_ENTRY_OTHER "directory-entry-other" = fg(164, 164, 164);
+    // Each mode's icon and directory-mode entry faces belong to its mode
+    // package (`PackageFaces`).
     /// Unselected search matches in a directory-mode listing.
     DIRECTORY_SEARCH_MATCH "directory-search-match" = bg(60, 60, 60);
     /// The minibuffer's cursor.
@@ -840,12 +870,27 @@ pub(crate) const STATS_TABLE_SLOW: Gradient = Gradient {
         (33_000, STATS_TABLE_OVER_FRAME),
     ],
     step: 250,
-    first: DEFAULTS.len() as u16,
+    offset: 0,
 };
 
 /// Every gradient, its generated faces laid out after the named ones in
-/// this order (each `first` follows the one before).
+/// this order (each `offset` follows the one before).
 const GRADIENTS: &[&Gradient] = &[&STATS_TABLE_SLOW];
+
+/// How many faces the gradients generate.
+const GENERATED: u16 = {
+    let mut total = 0;
+    let mut index = 0;
+    while index < GRADIENTS.len() {
+        assert!(
+            GRADIENTS[index].offset as usize == total,
+            "gradient ids overlap"
+        );
+        total += GRADIENTS[index].len();
+        index += 1;
+    }
+    total as u16
+};
 
 const _: () = assert!(STATS_TABLE_SLOW.is_valid());
 
@@ -871,14 +916,16 @@ pub(crate) fn is_stats_table_duration(face: FaceId) -> bool {
 /// last, its colour on a smooth curve through the points' colours in Oklab
 /// ([`OklabCurve`]), so a theme that sets a point's colour moves the blend
 /// around it. The
-/// generated faces have [`FaceId`]s of their own after the named ones, so a
-/// position maps to a face by arithmetic and drawing stays a table lookup.
+/// generated faces have [`FaceId`]s of their own after the named ones (the
+/// core faces, then each package's: [`FaceLayout`]), so a position maps to a
+/// face by arithmetic and drawing stays a table lookup.
 pub(crate) struct Gradient {
     /// Positions, ascending, each a multiple of `step` from the first.
     points: &'static [(u32, FaceId)],
     step: u32,
-    /// The [`FaceId`] index of the generated face at the first point.
-    first: u16,
+    /// The index of the generated face at the first point among the
+    /// generated faces, which follow the layout's named faces.
+    offset: u16,
 }
 
 impl Gradient {
@@ -917,15 +964,20 @@ impl Gradient {
             self.points
                 .iter()
                 .find(|(point, _)| u64::from(*point) == at)
-                .map_or(FaceId(self.first + slot as u16), |(_, face)| *face),
+                .map_or_else(
+                    || FaceId(current().layout.named + self.offset + slot as u16),
+                    |(_, face)| *face,
+                ),
         )
     }
 
     /// Whether `face` is one of this gradient's, named or generated.
     #[cfg(test)]
     pub(crate) fn contains(&self, face: FaceId) -> bool {
-        self.points.iter().any(|(_, point)| *point == face)
-            || (self.first..self.first + self.len() as u16).contains(&face.0)
+        self.points.iter().any(|(_, point)| *point == face) || {
+            let first = current().layout.named + self.offset;
+            (first..first + self.len() as u16).contains(&face.0)
+        }
     }
 
     /// The generated styles from the named ones in `styles`, in slot order.
@@ -1146,9 +1198,166 @@ pub(super) fn damage_background(
     })
 }
 
+/// Where each face of a theme sits in its flat table: the core faces
+/// ([`DEFAULTS`]) first, then each mode package's faces in the catalog's
+/// package order, then the gradients' generated faces, then one plain face
+/// for a package face whose package the layout lacks. The active resolved
+/// theme owns it, so every theme composed for one catalog shares it and a
+/// [`FaceId`] stays valid across theme changes.
+#[derive(Clone)]
+pub(crate) struct FaceLayout {
+    /// Each package's faces and the [`FaceId`] index of its first.
+    packages: Box<[(&'static PackageFaces, u16)]>,
+    /// How many named faces: the core's and every package's.
+    named: u16,
+}
+
+impl FaceLayout {
+    /// The layout of the core faces and `packages`' faces, in that order.
+    pub(crate) fn of(packages: impl IntoIterator<Item = &'static PackageFaces>) -> Self {
+        let mut next = DEFAULTS.len();
+        let packages = packages
+            .into_iter()
+            .map(|faces| {
+                let base = next;
+                next += faces.0.len();
+                (faces, base as u16)
+            })
+            .collect();
+        assert!(
+            next + usize::from(GENERATED) < usize::from(u16::MAX),
+            "too many faces"
+        );
+        Self {
+            packages,
+            named: next as u16,
+        }
+    }
+
+    /// The layout of a catalog's packages.
+    pub(crate) fn of_catalog(catalog: &crate::mode::Catalog) -> Self {
+        Self::of(catalog.package_faces())
+    }
+
+    /// The layout a theme has before one is composed with a catalog: the
+    /// core faces alone. Tests compose every theme with the application's
+    /// packages, as the binary does at start-up.
+    fn initial() -> Self {
+        #[cfg(test)]
+        return Self::of_catalog(&crate::test_fixtures::CATALOG);
+        #[cfg(not(test))]
+        Self::of([])
+    }
+
+    /// Package face `index` of `faces`: its package's base plus the index,
+    /// or the plain face when the layout lacks the package.
+    fn package_face(&self, faces: &'static PackageFaces, index: u16) -> FaceId {
+        self.packages
+            .iter()
+            .find(|(placed, _)| std::ptr::eq(*placed, faces))
+            .filter(|_| usize::from(index) < faces.0.len())
+            .map_or(self.absent(), |(_, base)| FaceId(base + index))
+    }
+
+    /// The plain face that stands for a package face of a package the
+    /// layout lacks: after the generated faces.
+    fn absent(&self) -> FaceId {
+        FaceId(self.named + GENERATED)
+    }
+
+    /// The package face at `face`, if it is one.
+    #[cfg(test)]
+    fn package_def(&self, face: FaceId) -> Option<&'static FaceDef> {
+        self.packages
+            .iter()
+            .rev()
+            .find(|(_, base)| *base <= face.0)
+            .and_then(|(faces, base)| faces.0.get(usize::from(face.0 - base)))
+    }
+
+    /// The face called `name`.
+    fn named(&self, name: &str) -> Option<FaceId> {
+        DEFAULTS
+            .iter()
+            .map(|(face, _, _)| *face)
+            .chain(
+                self.packages
+                    .iter()
+                    .flat_map(|(faces, _)| faces.0.iter().map(|face| face.name)),
+            )
+            .position(|face| face == name)
+            .map(|index| FaceId(index as u16))
+    }
+
+    #[cfg(test)]
+    fn name(&self, face: FaceId) -> &'static str {
+        DEFAULTS.get(face.0 as usize).map_or_else(
+            || self.package_def(face).expect("a named face").name,
+            |(name, _, _)| name,
+        )
+    }
+
+    #[cfg(test)]
+    fn doc(&self, face: FaceId) -> &'static str {
+        DEFAULTS.get(face.0 as usize).map_or_else(
+            || self.package_def(face).expect("a named face").doc,
+            |(_, _, doc)| doc,
+        )
+    }
+
+    /// The package faces' defaults, after the core faces'.
+    fn package_styles(&self) -> impl Iterator<Item = FaceStyle> + '_ {
+        self.packages.iter().flat_map(|(faces, _)| {
+            faces.0.iter().map(|face| match face.default {
+                FaceDefault::Style(style) => style,
+                FaceDefault::Inherit(..) => FaceStyle::plain(),
+            })
+        })
+    }
+
+    /// Each inheriting package face, its parent and its own attributes, in
+    /// layout order, so a parent resolves before its children.
+    fn package_inherits(&self) -> impl Iterator<Item = (FaceId, FaceId, FaceAttributes)> + '_ {
+        self.packages.iter().flat_map(|(faces, base)| {
+            faces
+                .0
+                .iter()
+                .enumerate()
+                .filter_map(move |(index, face)| match face.default {
+                    FaceDefault::Style(_) => None,
+                    FaceDefault::Inherit(parent, own) => {
+                        let parent = match parent {
+                            Parent::Core(parent) => parent,
+                            Parent::Local(parent) => {
+                                assert!(
+                                    usize::from(parent) < index,
+                                    "{} inherits a later face",
+                                    face.name
+                                );
+                                FaceId(base + parent)
+                            }
+                        };
+                        Some((FaceId(base + index as u16), parent, own))
+                    }
+                })
+        })
+    }
+
+    /// Whether `other` places the same packages at the same places.
+    fn same(&self, other: &Self) -> bool {
+        self.packages.len() == other.packages.len()
+            && self
+                .packages
+                .iter()
+                .zip(&other.packages)
+                .all(|((a, _), (b, _))| std::ptr::eq(*a, *b))
+    }
+}
+
 /// A composited, flat theme: every face resolved, with its SGR string.
 pub(crate) struct ResolvedTheme {
     generation: u64,
+    layout: FaceLayout,
     styles: Box<[FaceStyle]>,
     settings: ThemeSettings,
     specs: Box<[FaceSpec]>,
@@ -1176,14 +1385,26 @@ impl ResolvedTheme {
         self.link_continuation
     }
 
-    fn build(styles: Vec<FaceStyle>, settings: ThemeSettings, generation: u64) -> Self {
+    fn build(
+        layout: FaceLayout,
+        styles: Vec<FaceStyle>,
+        settings: ThemeSettings,
+        generation: u64,
+    ) -> Self {
         let leak = |text: String| -> &'static str { Box::leak(text.into_boxed_str()) };
-        // The named faces, then each gradient's generated ones at its ids.
+        // The named faces, then each gradient's generated ones at its ids,
+        // then the plain face a missing package's faces resolve to.
+        assert_eq!(
+            styles.len(),
+            usize::from(layout.named),
+            "faces off the layout"
+        );
         let mut all = styles.clone();
         for gradient in GRADIENTS {
-            assert_eq!(all.len(), gradient.first as usize, "gradient ids overlap");
             all.extend(gradient.generate(&styles));
         }
+        all.push(FaceStyle::plain());
+        debug_assert_eq!(all.len(), usize::from(layout.absent().0) + 1);
         let mut specs: Vec<FaceSpec> = all
             .iter()
             .map(|style| FaceSpec {
@@ -1203,6 +1424,7 @@ impl ResolvedTheme {
         let link_continuation = leak(link_continuation_sgr(link));
         Self {
             generation,
+            layout,
             styles: styles.into_boxed_slice(),
             settings,
             specs: specs.into_boxed_slice(),
@@ -1245,8 +1467,11 @@ static TABLES: Mutex<Vec<&'static ResolvedTheme>> = Mutex::new(Vec::new());
 
 fn default_theme() -> &'static ResolvedTheme {
     DEFAULT_THEME.get_or_init(|| {
+        let layout = FaceLayout::initial();
+        let styles = composite_in(&layout, &[]);
         let theme: &'static ResolvedTheme = Box::leak(Box::new(ResolvedTheme::build(
-            composite(&[]),
+            layout,
+            styles,
             ThemeSettings::default(),
             0,
         )));
@@ -1307,6 +1532,7 @@ pub(crate) fn syntax_colours() -> SyntaxColours {
 /// `syntax`: an earlier one with the same content, or a new one with the
 /// next generation.
 fn intern(
+    layout: &FaceLayout,
     styles: Vec<FaceStyle>,
     settings: ThemeSettings,
     syntax: Vec<(FaceId, FaceAttributes)>,
@@ -1314,13 +1540,16 @@ fn intern(
     default_theme();
     let mut tables = TABLES.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(table) = tables.iter().find(|table| {
-        *table.styles == *styles && table.settings == settings && *table.syntax == *syntax
+        table.layout.same(layout)
+            && *table.styles == *styles
+            && table.settings == settings
+            && *table.syntax == *syntax
     }) {
         return table;
     }
     let generation = tables.len() as u64;
     let table: &'static ResolvedTheme = Box::leak(Box::new(
-        ResolvedTheme::build(styles, settings, generation).with_syntax(syntax),
+        ResolvedTheme::build(layout.clone(), styles, settings, generation).with_syntax(syntax),
     ));
     tables.push(table);
     table
@@ -1570,114 +1799,20 @@ impl SettingsLoader {
 }
 
 /// Attributes that change nothing, for an inheriting face with no own default.
-const SAME: FaceAttributes = FaceAttributes {
+pub(crate) const SAME: FaceAttributes = FaceAttributes {
     fg: None,
     bg: None,
     attrs_mask: 0,
     attrs: 0,
 };
 
-/// Faces that inherit, as Emacs's `:inherit` does: the parent's composited
-/// style, then the face's own default attributes, then what each theme sets
-/// for the face itself. A parent comes before any face inheriting from it.
-/// Each face's entry in `DEFAULTS` is what this yields in the default theme
-/// (a test keeps the two in step).
+/// Core faces that inherit, as Emacs's `:inherit` does: the parent's
+/// composited style, then the face's own default attributes, then what each
+/// theme sets for the face itself. A parent comes before any face inheriting
+/// from it. Each face's entry in `DEFAULTS` is what this yields in the
+/// default theme (a test keeps the two in step). Package faces inherit the
+/// same way through [`FaceDefault::Inherit`], after these.
 const INHERITS: &[(FaceId, FaceId, FaceAttributes)] = &[
-    (
-        DIRECTORY_ENTRY_DIRECTORY,
-        LINK,
-        FaceAttributes {
-            attrs_mask: Face::UNDERLINE,
-            ..SAME
-        },
-    ),
-    (DIRECTORY_ENTRY_ORG, MODELINE_ICON_ORG, SAME),
-    // TypeScript uses a different listing colour from its mode-line blue.
-    (DIRECTORY_ENTRY_MARKDOWN, MODELINE_ICON_MARKDOWN, SAME),
-    (DIRECTORY_ENTRY_RUST, MODELINE_ICON_RUST, SAME),
-    (DIRECTORY_ENTRY_PYTHON, MODELINE_ICON_PYTHON, SAME),
-    (DIRECTORY_ENTRY_JAVASCRIPT, MODELINE_ICON_JAVASCRIPT, SAME),
-    (
-        DIRECTORY_ENTRY_TYPESCRIPT,
-        MODELINE_ICON_TYPESCRIPT,
-        FaceAttributes {
-            fg: Some(Some([220, 120, 130])),
-            ..SAME
-        },
-    ),
-    (DIRECTORY_ENTRY_JSON, MODELINE_ICON_JSON, SAME),
-    (
-        DIRECTORY_ENTRY_TOML,
-        MODELINE_ICON_TOML,
-        FaceAttributes {
-            fg: Some(Some([220, 145, 105])),
-            ..SAME
-        },
-    ),
-    (DIRECTORY_ENTRY_ELISP, MODELINE_ICON_ELISP, SAME),
-    (DIRECTORY_ENTRY_GO, MODELINE_ICON_GO, SAME),
-    (DIRECTORY_ENTRY_C, MODELINE_ICON_C, SAME),
-    (
-        DIRECTORY_ENTRY_BASH,
-        MODELINE_ICON_BASH,
-        FaceAttributes {
-            fg: Some(Some([155, 175, 180])),
-            ..SAME
-        },
-    ),
-    (DIRECTORY_ENTRY_NIX, MODELINE_ICON_NIX, SAME),
-    (
-        DIRECTORY_ENTRY_MAKEFILE,
-        MODELINE_ICON_MAKEFILE,
-        FaceAttributes {
-            fg: Some(Some([150, 177, 185])),
-            ..SAME
-        },
-    ),
-    (DIRECTORY_ENTRY_LOCK, MODELINE_ICON_LOCK, SAME),
-    (DIRECTORY_ENTRY_LICENSE, MODELINE_ICON_LICENSE, SAME),
-    (DIRECTORY_ENTRY_IMAGE, MODELINE_ICON_IMAGE, SAME),
-    (DIRECTORY_ENTRY_ARCHIVE, MODELINE_ICON_ARCHIVE, SAME),
-    (
-        DIRECTORY_ENTRY_PDF,
-        MODELINE_ICON_PDF,
-        FaceAttributes {
-            fg: Some(Some([245, 115, 105])),
-            ..SAME
-        },
-    ),
-    (DIRECTORY_ENTRY_DOCKERFILE, MODELINE_ICON_DOCKERFILE, SAME),
-    (
-        DIRECTORY_ENTRY_CSS,
-        MODELINE_ICON_CSS,
-        FaceAttributes {
-            fg: Some(Some([185, 145, 230])),
-            ..SAME
-        },
-    ),
-    (
-        DIRECTORY_ENTRY_HTML,
-        MODELINE_ICON_HTML,
-        FaceAttributes {
-            fg: Some(Some([240, 105, 70])),
-            ..SAME
-        },
-    ),
-    (DIRECTORY_ENTRY_CPP, MODELINE_ICON_CPP, SAME),
-    (DIRECTORY_ENTRY_XML, MODELINE_ICON_XML, SAME),
-    (DIRECTORY_ENTRY_PERL, MODELINE_ICON_PERL, SAME),
-    (DIRECTORY_ENTRY_RUBY, MODELINE_ICON_RUBY, SAME),
-    (DIRECTORY_ENTRY_LUA, MODELINE_ICON_LUA, SAME),
-    (DIRECTORY_ENTRY_PHP, MODELINE_ICON_PHP, SAME),
-    (DIRECTORY_ENTRY_JAVA, MODELINE_ICON_JAVA, SAME),
-    (DIRECTORY_ENTRY_CSHARP, MODELINE_ICON_CSHARP, SAME),
-    (DIRECTORY_ENTRY_ELIXIR, MODELINE_ICON_ELIXIR, SAME),
-    (DIRECTORY_ENTRY_ZIG, MODELINE_ICON_ZIG, SAME),
-    (DIRECTORY_ENTRY_KOTLIN, MODELINE_ICON_KOTLIN, SAME),
-    (DIRECTORY_ENTRY_SWIFT, MODELINE_ICON_SWIFT, SAME),
-    (DIRECTORY_ENTRY_SCALA, MODELINE_ICON_SCALA, SAME),
-    (DIRECTORY_ENTRY_DART, MODELINE_ICON_DART, SAME),
-    (DIRECTORY_ENTRY_OTHER, MODELINE_ICON_OTHER, SAME),
     // A listing has a match on most rows, so its matches only shade the
     // name: no foreground and no bold, which a match patch then leaves to
     // the name's own face. The grey keeps a WCAG contrast of 3 or more with
@@ -1694,17 +1829,29 @@ const INHERITS: &[(FaceId, FaceId, FaceAttributes)] = &[
     ),
 ];
 
-/// The default theme with `overlays` applied in order, later ones winning;
-/// unspecified attributes fall through to the layer below, and inheriting
-/// faces resolve from their parents (see [`INHERITS`]).
+/// The default theme of the active layout with `overlays` applied (see
+/// [`composite_in`]).
+#[cfg(test)]
 pub(crate) fn composite(overlays: &[&Theme]) -> Vec<FaceStyle> {
-    let mut styles: Vec<FaceStyle> = DEFAULTS.iter().map(|(_, style, _)| *style).collect();
+    composite_in(&current().layout, overlays)
+}
+
+/// The default theme of `layout` with `overlays` applied in order, later
+/// ones winning; unspecified attributes fall through to the layer below,
+/// and inheriting faces resolve from their parents (see [`INHERITS`] and
+/// [`FaceDefault::Inherit`]).
+fn composite_in(layout: &FaceLayout, overlays: &[&Theme]) -> Vec<FaceStyle> {
+    let mut styles: Vec<FaceStyle> = DEFAULTS
+        .iter()
+        .map(|(_, style, _)| *style)
+        .chain(layout.package_styles())
+        .collect();
     for theme in overlays {
         for (face, attributes) in &theme.faces {
             attributes.apply(&mut styles[face.0 as usize]);
         }
     }
-    for &(child, parent, own) in INHERITS {
+    for (child, parent, own) in INHERITS.iter().copied().chain(layout.package_inherits()) {
         let mut style = styles[parent.0 as usize];
         own.apply(&mut style);
         for theme in overlays {
@@ -1748,15 +1895,27 @@ fn composite_settings(overlays: &[&Theme]) -> ThemeSettings {
         })
 }
 
-/// Makes the default theme with `overlays` the active theme and returns
-/// its generation. Off the frame path: a user action or start-up.
+/// Makes the default theme with `overlays` the active theme, in the active
+/// theme's layout, and returns its generation. Off the frame path: a user
+/// action or start-up.
+#[cfg(test)]
 pub(crate) fn activate(overlays: &[&Theme]) -> u64 {
+    activate_in(&current().layout, overlays)
+}
+
+/// [`activate`] in `layout`, which start-up composes from the catalog.
+fn activate_in(layout: &FaceLayout, overlays: &[&Theme]) -> u64 {
     let settings = composite_settings(overlays);
     // The syntax theme loads now, off the frame path, not in a highlighter.
     if let Some(syntax_theme) = settings.syntax_theme {
         syntax_theme.theme();
     }
-    let table = intern(composite(overlays), settings, composite_syntax(overlays));
+    let table = intern(
+        layout,
+        composite_in(layout, overlays),
+        settings,
+        composite_syntax(overlays),
+    );
     #[cfg(not(test))]
     CURRENT.store(std::ptr::from_ref(table).cast_mut(), Ordering::Release);
     #[cfg(test)]
@@ -1964,13 +2123,18 @@ pub(crate) fn stack() -> ThemeStack {
 /// Makes `stack` over `file` the active theme and returns its generation.
 /// A stack activated before reuses its table: no work beyond the lookup.
 pub(crate) fn activate_stack(file: &FacesFile, stack: &ThemeStack) -> u64 {
+    activate_stack_in(&current().layout, file, stack)
+}
+
+/// [`activate_stack`] in `layout`.
+fn activate_stack_in(layout: &FaceLayout, file: &FacesFile, stack: &ThemeStack) -> u64 {
     #[cfg(not(test))]
     {
         *STACK.lock().unwrap_or_else(PoisonError::into_inner) = stack.clone();
     }
     #[cfg(test)]
     TEST_STACK.with(|current| *current.borrow_mut() = stack.clone());
-    activate(&stack.layers(file))
+    activate_in(layout, &stack.layers(file))
 }
 
 /// Keeps `stack` for the next start, in the state file beside the faces
@@ -1989,9 +2153,17 @@ pub(crate) fn save_stack(stack: &ThemeStack) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-/// Parses a faces file. Each problem is one line naming the face and
-/// field; the rest of the file still applies.
+/// Parses a faces file against the active theme's layout (see
+/// [`parse_faces_file_in`]).
+#[cfg(test)]
 pub(crate) fn parse_faces_file(text: &str) -> (FacesFile, Vec<String>) {
+    parse_faces_file_in(text, &current().layout)
+}
+
+/// Parses a faces file, naming faces as `layout` places them. Each problem
+/// is one line naming the face and field; the rest of the file still
+/// applies.
+fn parse_faces_file_in(text: &str, layout: &FaceLayout) -> (FacesFile, Vec<String>) {
     let mut file = FacesFile::default();
     let mut problems = Vec::new();
     let table = match text.parse::<toml::Table>() {
@@ -2013,13 +2185,14 @@ pub(crate) fn parse_faces_file(text: &str) -> (FacesFile, Vec<String>) {
                 }
             }
             ("faces", toml::Value::Table(faces)) => {
-                file.faces = parse_theme("faces", faces, &mut loader, &mut problems);
+                file.faces = parse_theme("faces", faces, layout, &mut loader, &mut problems);
             }
             ("themes", toml::Value::Table(themes)) => {
                 for (name, theme) in themes {
                     match theme {
                         toml::Value::Table(faces) => {
-                            let theme = parse_theme(name, faces, &mut loader, &mut problems);
+                            let theme =
+                                parse_theme(name, faces, layout, &mut loader, &mut problems);
                             file.themes.insert(name.clone(), theme);
                         }
                         _ => problems.push(format!("themes.{name}: not a table of faces")),
@@ -2044,6 +2217,7 @@ pub(crate) fn parse_faces_file(text: &str) -> (FacesFile, Vec<String>) {
 fn parse_theme(
     name: &str,
     faces: &toml::Table,
+    layout: &FaceLayout,
     loader: &mut SettingsLoader,
     problems: &mut Vec<String>,
 ) -> Theme {
@@ -2058,7 +2232,7 @@ fn parse_theme(
             }
             continue;
         }
-        let Some(face) = FaceId::named(face_name) else {
+        let Some(face) = layout.named(face_name) else {
             problems.push(format!("{name}: unknown face {face_name}"));
             continue;
         };
@@ -2149,23 +2323,28 @@ static LOADED_FROM: OnceLock<PathBuf> = OnceLock::new();
 /// Problems found while loading, until the viewer shows them.
 static PROBLEMS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
-/// Reads the user's faces file, if there is one, and activates its
-/// start-up stack. Runs once, before the first frame; problems wait for
-/// [`take_problems`]. A missing file at the default place is no problem;
-/// a missing `$PERE_FACES` file is.
-pub(crate) fn load_user_faces() {
+/// Composes the faces with `catalog`'s package faces ([`FaceLayout`]),
+/// reads the user's faces file against that layout if there is one, and
+/// activates its start-up stack, else the default theme. Runs once, before
+/// the first frame; problems wait for [`take_problems`]. A missing file at
+/// the default place is no problem; a missing `$PERE_FACES` file is.
+pub(crate) fn load_user_faces(catalog: &crate::mode::Catalog) {
+    let layout = FaceLayout::of_catalog(catalog);
     let Some((path, explicit)) = faces_file_path() else {
+        activate_in(&layout, &[]);
         return;
     };
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
-        Err(error) if !explicit && error.kind() == std::io::ErrorKind::NotFound => return,
         Err(error) => {
-            report(&path, vec![format!("could not read: {error}")]);
+            if explicit || error.kind() != std::io::ErrorKind::NotFound {
+                report(&path, vec![format!("could not read: {error}")]);
+            }
+            activate_in(&layout, &[]);
             return;
         }
     };
-    let (file, problems) = parse_faces_file(&text);
+    let (file, problems) = parse_faces_file_in(&text, &layout);
     report(&path, problems);
     let file = LOADED.get_or_init(|| file);
     let _ = LOADED_FROM.set(path.clone());
@@ -2188,7 +2367,7 @@ pub(crate) fn load_user_faces() {
             }
         }
     };
-    activate_stack(file, &stack);
+    activate_stack_in(&layout, file, &stack);
 }
 
 fn report(path: &Path, problems: Vec<String>) {

@@ -540,7 +540,7 @@ impl ModelineCache {
         options: ModelineOptions<'_>,
     ) -> &str {
         let generation = faces::generation();
-        let icon = options.icon.map(|icon| (icon.glyph, icon.face));
+        let icon = options.icon.map(|icon| (icon.glyph, icon.face.id()));
         // The window's spelling names the path segments, so a new spelling of
         // the same resource lays the text out again.
         let same_resource = match (&self.resource, options.resource) {

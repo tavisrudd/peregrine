@@ -789,7 +789,6 @@ fn compacted_chains_end_at_the_deepest_entry_and_matching_directories_keep_rows(
 
 #[test]
 fn joined_rows_draw_leading_directories_in_the_directory_face() {
-    use crate::tui::faces;
     let tree = Tree::new();
     tree.file("a/b/c.org");
     tree.file("pair/x.org");
@@ -805,26 +804,26 @@ fn joined_rows_draw_leading_directories_in_the_directory_face() {
             .find(|row| pere_text::strip_ansi(&row.text).ends_with(suffix))
             .unwrap_or_else(|| panic!("{suffix} in {:?}", plain_rows(&summary)))
     };
-    let directory = faces::DIRECTORY_ENTRY_DIRECTORY.ansi;
+    let directory = crate::mode::directory_faces::DIRECTORY_ENTRY_DIRECTORY.ansi;
     assert!(!directory.is_empty());
     for (suffix, lead, name, face) in [
         (
             " a/b/c.org",
             "a/b/",
             "c.org",
-            faces::DIRECTORY_ENTRY_ORG.ansi,
+            crate::mode::org_faces::DIRECTORY_ENTRY_ORG.ansi,
         ),
         (
             " pair/x.org",
             "pair/",
             "x.org",
-            faces::DIRECTORY_ENTRY_ORG.ansi,
+            crate::mode::org_faces::DIRECTORY_ENTRY_ORG.ansi,
         ),
         (
             " pair/yo.md",
             "pair/",
             "yo.md",
-            faces::DIRECTORY_ENTRY_MARKDOWN.ansi,
+            crate::mode::org_faces::DIRECTORY_ENTRY_MARKDOWN.ansi,
         ),
     ] {
         let text = &row(suffix).text;
@@ -835,7 +834,9 @@ fn joined_rows_draw_leading_directories_in_the_directory_face() {
     }
     // A row of its own keeps its single listing face.
     let text = &row(" z.org").text;
-    assert!(face_before(text, "z.org").starts_with(faces::DIRECTORY_ENTRY_ORG.ansi));
+    assert!(
+        face_before(text, "z.org").starts_with(crate::mode::org_faces::DIRECTORY_ENTRY_ORG.ansi)
+    );
     assert!(!text.contains(directory), "{text:?}");
 }
 

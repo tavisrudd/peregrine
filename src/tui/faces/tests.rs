@@ -1,4 +1,5 @@
 use super::*;
+use crate::mode::{base_faces::*, directory_faces::*, lang_faces::*, org_faces::*};
 
 #[test]
 fn damage_blends_light_dark_and_indexed_backgrounds() {
@@ -67,7 +68,7 @@ fn names_are_unique_kebab_case_and_documented() {
             "{name}"
         );
         assert!(!face.doc().trim().is_empty(), "{name}");
-        assert_eq!(FaceId::named(name), Some(face));
+        assert_eq!(current().layout.named(name), Some(face));
     }
     assert_eq!(level(0), ORG_LEVEL_1);
     assert_eq!(level(3), ORG_LEVEL_3);
@@ -136,13 +137,24 @@ fn tables_are_interned_by_content_with_their_own_generation() {
             },
         )],
     );
-    let first = intern(composite(&[&a]), ThemeSettings::default(), Vec::new());
-    let again = intern(composite(&[&a]), ThemeSettings::default(), Vec::new());
+    let first = intern(
+        &current().layout,
+        composite(&[&a]),
+        ThemeSettings::default(),
+        Vec::new(),
+    );
+    let again = intern(
+        &current().layout,
+        composite(&[&a]),
+        ThemeSettings::default(),
+        Vec::new(),
+    );
     assert!(std::ptr::eq(first, again));
     assert_ne!(first.generation, 0);
     // An empty overlay is the default theme itself.
     assert_eq!(
         intern(
+            &current().layout,
             composite(&[&Theme::default()]),
             ThemeSettings::default(),
             Vec::new()
@@ -181,7 +193,12 @@ fn a_link_face_that_sets_nothing_still_marks_links() {
         ..FaceAttributes::default()
     };
     let styles = composite(&[&theme("plain", &[(LINK, none)])]);
-    let table = ResolvedTheme::build(styles, ThemeSettings::default(), 99);
+    let table = ResolvedTheme::build(
+        current().layout.clone(),
+        styles,
+        ThemeSettings::default(),
+        99,
+    );
     assert_eq!(table.specs[LINK.0 as usize].ansi, "\x1b[24m");
     assert_eq!(table.link_continuation, "\x1b[24;24m");
 }
@@ -508,7 +525,7 @@ fn inheriting_faces_declare_their_resolved_defaults() {
             child.name()
         );
     }
-    let directory = resolved[DIRECTORY_ENTRY_DIRECTORY.0 as usize];
+    let directory = resolved[DIRECTORY_ENTRY_DIRECTORY.id().0 as usize];
     assert_eq!(directory.attrs & Face::UNDERLINE, 0);
     assert_ne!(directory.attrs & Face::BOLD, 0);
 }
@@ -526,27 +543,27 @@ fn a_theme_restyles_listing_faces_through_their_parent_or_alone() {
     // A parent's colour reaches an entry that keeps the parent's colour.
     let parent = Theme {
         name: "parent".to_owned(),
-        faces: vec![(MODELINE_ICON_RUST, red)],
+        faces: vec![(MODELINE_ICON_RUST.id(), red)],
         settings: ThemeSettings::default(),
     };
     let styles = composite(&[&parent]);
     assert_eq!(
-        styles[DIRECTORY_ENTRY_RUST.0 as usize].fg,
+        styles[DIRECTORY_ENTRY_RUST.id().0 as usize].fg,
         Some([200, 30, 30])
     );
     // The listing face alone changes only the listing.
     let child = Theme {
         name: "child".to_owned(),
-        faces: vec![(DIRECTORY_ENTRY_RUST, green)],
+        faces: vec![(DIRECTORY_ENTRY_RUST.id(), green)],
         settings: ThemeSettings::default(),
     };
     let styles = composite(&[&parent, &child]);
     assert_eq!(
-        styles[DIRECTORY_ENTRY_RUST.0 as usize].fg,
+        styles[DIRECTORY_ENTRY_RUST.id().0 as usize].fg,
         Some([30, 200, 30])
     );
     assert_eq!(
-        styles[MODELINE_ICON_RUST.0 as usize].fg,
+        styles[MODELINE_ICON_RUST.id().0 as usize].fg,
         Some([200, 30, 30])
     );
 }
@@ -627,6 +644,7 @@ fn directory_matches_shade_names_and_follow_lazy_highlight() {
         DIRECTORY_ENTRY_SCALA,
         DIRECTORY_ENTRY_DART,
     ] {
+        let face = face.id();
         let ratio = (luminance(styles[face.0 as usize].fg.unwrap()) + 0.05) / (shade + 0.05);
         assert!(ratio >= 3.0, "{} contrast {ratio:.2}", face.name());
     }
@@ -635,12 +653,15 @@ fn directory_matches_shade_names_and_follow_lazy_highlight() {
 #[test]
 fn listing_entries_stand_apart_from_directories() {
     let resolved = composite(&[]);
-    let [r, g, b] = resolved[DIRECTORY_ENTRY_DIRECTORY.0 as usize].fg.unwrap();
+    let [r, g, b] = resolved[DIRECTORY_ENTRY_DIRECTORY.id().0 as usize]
+        .fg
+        .unwrap();
     for face in [
         DIRECTORY_ENTRY_MARKDOWN,
         DIRECTORY_ENTRY_PYTHON,
         DIRECTORY_ENTRY_TYPESCRIPT,
     ] {
+        let face = face.id();
         let [fr, fg, fb] = resolved[face.0 as usize].fg.unwrap();
         let distance = (i32::from(fr) - i32::from(r)).abs()
             + (i32::from(fg) - i32::from(g)).abs()
@@ -686,7 +707,12 @@ fn resolved_face_dump_preserves_named_theme_overrides() {
         ("default", composite(&[])),
         ("override", composite(&[&file.faces])),
     ] {
-        let table = ResolvedTheme::build(styles, ThemeSettings::default(), 0);
+        let table = ResolvedTheme::build(
+            current().layout.clone(),
+            styles,
+            ThemeSettings::default(),
+            0,
+        );
         let mut faces: Vec<_> = FaceId::all().collect();
         faces.sort_by_key(|face| face.name());
         for face in faces {
@@ -705,4 +731,80 @@ fn resolved_face_dump_preserves_named_theme_overrides() {
         }
     }
     assert_eq!(dump, include_str!("tests/resolved_faces.txt"));
+}
+
+#[test]
+fn package_faces_follow_the_core_faces_in_catalog_package_order() {
+    let catalog = &crate::test_fixtures::CATALOG;
+    let layout = FaceLayout::of_catalog(catalog);
+    let mut next = DEFAULTS.len() as u16;
+    for faces in catalog.package_faces() {
+        for (index, face) in faces.0.iter().enumerate() {
+            let id = FaceRef::Package(faces, index as u16);
+            assert_eq!(layout.package_face(faces, index as u16), FaceId(next));
+            assert_eq!(layout.named(face.name), Some(FaceId(next)), "{}", face.name);
+            assert_eq!(id.id(), FaceId(next), "{}", face.name);
+            next += 1;
+        }
+    }
+    assert_eq!(layout.named, next);
+    // The gradients' generated faces follow every named face.
+    assert_eq!(
+        STATS_TABLE_SLOW.face(8250),
+        Some(FaceId(next + 1)),
+        "the first blended latency face"
+    );
+}
+
+#[test]
+fn a_package_face_outside_the_layout_is_plain_and_unnamed() {
+    let core = FaceLayout::of([]);
+    assert_eq!(core.named("mode-line-icon-rust"), None);
+    let (file, problems) =
+        parse_faces_file_in("[faces]\nmode-line-icon-rust = { bold = true }\n", &core);
+    assert!(file.faces.faces.is_empty());
+    assert_eq!(problems, ["faces: unknown face mode-line-icon-rust"]);
+    let styles = composite_in(&core, &[]);
+    let table = ResolvedTheme::build(core.clone(), styles, ThemeSettings::default(), 0);
+    let rust = match MODELINE_ICON_RUST {
+        FaceRef::Package(faces, index) => core.package_face(faces, index),
+        FaceRef::Core(_) => unreachable!("a package face"),
+    };
+    assert_eq!(rust, core.absent());
+    let spec = table.face(rust);
+    assert_eq!(
+        (spec.fg, spec.bg, spec.attrs, spec.ansi),
+        (None, None, 0, "")
+    );
+}
+
+#[test]
+fn package_faces_inherit_only_earlier_faces() {
+    // Composing walks each inheriting face's parent before the face itself.
+    let layout = FaceLayout::of_catalog(&crate::test_fixtures::CATALOG);
+    for (child, parent, _) in layout.package_inherits() {
+        assert!(parent.0 < child.0, "{}", layout.name(child));
+    }
+}
+
+#[test]
+fn icon_faces_resolve_without_allocating() {
+    activate(&[]);
+    let icons: Vec<crate::mode::Icon> = crate::test_fixtures::CATALOG
+        .modes()
+        .map(|mode| mode.icon())
+        .collect();
+    let (sum, allocations) = crate::alloc_count::count_allocations(|| {
+        icons
+            .iter()
+            .map(|icon| {
+                let icon = std::hint::black_box(icon);
+                icon.face.ansi.len()
+                    + icon.listing.ansi.len()
+                    + icon.in_listing().face.id().0 as usize
+            })
+            .sum::<usize>()
+    });
+    assert!(sum > 0);
+    assert_eq!(allocations, 0);
 }

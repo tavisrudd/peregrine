@@ -7,6 +7,185 @@
 use super::package::{FallbackSignature, Interpreter, Magic, ModePackage, Roles, Rules, Signature};
 use super::*;
 
+crate::tui::faces::package_faces! {
+    /// The Org package's faces: its modes' icons in the mode line and their
+    /// entries in a directory-mode listing, which inherit the icons' faces.
+    org_faces;
+    /// The Org mode icon in the mode line.
+    MODELINE_ICON_ORG "mode-line-icon-org" = own(fg(197, 123, 219));
+    /// The Markdown mode icon in the mode line.
+    MODELINE_ICON_MARKDOWN "mode-line-icon-markdown" = own(fg(221, 221, 221));
+    /// Org files in a directory-mode listing.
+    DIRECTORY_ENTRY_ORG "directory-entry-org" = inherits(Index::MODELINE_ICON_ORG, SAME);
+    /// Markdown files in a directory-mode listing.
+    DIRECTORY_ENTRY_MARKDOWN "directory-entry-markdown" = inherits(Index::MODELINE_ICON_MARKDOWN, SAME);
+}
+
+crate::tui::faces::package_faces! {
+    /// The languages package's faces: its modes' icons in the mode line and their
+    /// entries in a directory-mode listing, which inherit the icons' faces.
+    lang_faces;
+    /// The Rust mode icon in the mode line.
+    MODELINE_ICON_RUST "mode-line-icon-rust" = own(fg(222, 143, 74));
+    /// The Python mode icon in the mode line.
+    MODELINE_ICON_PYTHON "mode-line-icon-python" = own(fg(255, 188, 3));
+    /// The JavaScript mode icon in the mode line.
+    MODELINE_ICON_JAVASCRIPT "mode-line-icon-javascript" = own(fg(219, 193, 89));
+    /// The TypeScript mode icon in the mode line.
+    MODELINE_ICON_TYPESCRIPT "mode-line-icon-typescript" = own(fg(90, 153, 215));
+    /// The JSON mode icon in the mode line.
+    MODELINE_ICON_JSON "mode-line-icon-json" = own(fg(203, 203, 65));
+    /// The TOML mode icon in the mode line.
+    MODELINE_ICON_TOML "mode-line-icon-toml" = own(fg(156, 66, 33));
+    /// The Emacs Lisp mode icon in the mode line.
+    MODELINE_ICON_ELISP "mode-line-icon-elisp" = own(fg(157, 116, 198));
+    /// Go file icon colour.
+    MODELINE_ICON_GO "mode-line-icon-go" = own(fg(0, 173, 216));
+    /// C file icon colour.
+    MODELINE_ICON_C "mode-line-icon-c" = own(fg(89, 158, 255));
+    /// Bash file icon colour.
+    MODELINE_ICON_BASH "mode-line-icon-bash" = own(fg(77, 90, 94));
+    /// Rust files in a directory-mode listing.
+    DIRECTORY_ENTRY_RUST "directory-entry-rust" = inherits(Index::MODELINE_ICON_RUST, SAME);
+    /// Python files in a directory-mode listing.
+    DIRECTORY_ENTRY_PYTHON "directory-entry-python" = inherits(Index::MODELINE_ICON_PYTHON, SAME);
+    /// JavaScript files in a directory-mode listing.
+    DIRECTORY_ENTRY_JAVASCRIPT "directory-entry-javascript" = inherits(Index::MODELINE_ICON_JAVASCRIPT, SAME);
+    /// TypeScript files in a directory-mode listing.
+    DIRECTORY_ENTRY_TYPESCRIPT "directory-entry-typescript" = inherits(Index::MODELINE_ICON_TYPESCRIPT, fg_only(220, 120, 130));
+    /// JSON files in a directory-mode listing.
+    DIRECTORY_ENTRY_JSON "directory-entry-json" = inherits(Index::MODELINE_ICON_JSON, SAME);
+    /// TOML files in a directory-mode listing.
+    DIRECTORY_ENTRY_TOML "directory-entry-toml" = inherits(Index::MODELINE_ICON_TOML, fg_only(220, 145, 105));
+    /// Emacs Lisp files in a directory-mode listing.
+    DIRECTORY_ENTRY_ELISP "directory-entry-elisp" = inherits(Index::MODELINE_ICON_ELISP, SAME);
+    /// Go file icon colour.
+    DIRECTORY_ENTRY_GO "directory-entry-go" = inherits(Index::MODELINE_ICON_GO, SAME);
+    /// C file icon colour.
+    DIRECTORY_ENTRY_C "directory-entry-c" = inherits(Index::MODELINE_ICON_C, SAME);
+    /// Bash file icon colour.
+    DIRECTORY_ENTRY_BASH "directory-entry-bash" = inherits(Index::MODELINE_ICON_BASH, fg_only(155, 175, 180));
+}
+
+crate::tui::faces::package_faces! {
+    /// The base package's faces: its modes' icons in the mode line and their
+    /// entries in a directory-mode listing, which inherit the icons' faces.
+    base_faces;
+    /// Nix file icon colour.
+    MODELINE_ICON_NIX "mode-line-icon-nix" = own(fg(126, 186, 228));
+    /// Makefile file icon colour.
+    MODELINE_ICON_MAKEFILE "mode-line-icon-makefile" = own(fg(109, 128, 134));
+    /// Lock file icon colour.
+    MODELINE_ICON_LOCK "mode-line-icon-lock" = own(fg(187, 187, 187));
+    /// License file icon colour.
+    MODELINE_ICON_LICENSE "mode-line-icon-license" = own(fg(208, 191, 65));
+    /// Image file icon colour.
+    MODELINE_ICON_IMAGE "mode-line-icon-image" = own(fg(160, 116, 196));
+    /// Archive file icon colour.
+    MODELINE_ICON_ARCHIVE "mode-line-icon-archive" = own(fg(236, 165, 23));
+    /// Pdf file icon colour.
+    MODELINE_ICON_PDF "mode-line-icon-pdf" = own(fg(179, 11, 0));
+    /// Dockerfile file icon colour.
+    MODELINE_ICON_DOCKERFILE "mode-line-icon-dockerfile" = own(fg(69, 142, 230));
+    /// Css file icon colour.
+    MODELINE_ICON_CSS "mode-line-icon-css" = own(fg(102, 51, 153));
+    /// Html file icon colour.
+    MODELINE_ICON_HTML "mode-line-icon-html" = own(fg(228, 77, 38));
+    /// Cpp file icon colour.
+    MODELINE_ICON_CPP "mode-line-icon-cpp" = own(fg(81, 154, 186));
+    /// XML file icon colour.
+    MODELINE_ICON_XML "mode-line-icon-xml" = own(fg(227, 121, 51));
+    /// Perl file icon colour.
+    MODELINE_ICON_PERL "mode-line-icon-perl" = own(fg(90, 160, 210));
+    /// Ruby file icon colour.
+    MODELINE_ICON_RUBY "mode-line-icon-ruby" = own(fg(240, 90, 80));
+    /// Lua file icon colour.
+    MODELINE_ICON_LUA "mode-line-icon-lua" = own(fg(81, 160, 207));
+    /// PHP file icon colour.
+    MODELINE_ICON_PHP "mode-line-icon-php" = own(fg(160, 116, 196));
+    /// Java file icon colour.
+    MODELINE_ICON_JAVA "mode-line-icon-java" = own(fg(230, 100, 90));
+    /// C# file icon colour.
+    MODELINE_ICON_CSHARP "mode-line-icon-csharp" = own(fg(170, 120, 230));
+    /// Elixir file icon colour.
+    MODELINE_ICON_ELIXIR "mode-line-icon-elixir" = own(fg(180, 130, 220));
+    /// Zig file icon colour.
+    MODELINE_ICON_ZIG "mode-line-icon-zig" = own(fg(247, 164, 29));
+    /// Kotlin file icon colour.
+    MODELINE_ICON_KOTLIN "mode-line-icon-kotlin" = own(fg(169, 123, 255));
+    /// Swift file icon colour.
+    MODELINE_ICON_SWIFT "mode-line-icon-swift" = own(fg(240, 81, 56));
+    /// Scala file icon colour.
+    MODELINE_ICON_SCALA "mode-line-icon-scala" = own(fg(235, 90, 85));
+    /// Dart file icon colour.
+    MODELINE_ICON_DART "mode-line-icon-dart" = own(fg(64, 196, 255));
+    /// Every other mode's icon in the mode line.
+    MODELINE_ICON_OTHER "mode-line-icon-other" = own(fg(164, 164, 164));
+    /// Nix file icon colour.
+    DIRECTORY_ENTRY_NIX "directory-entry-nix" = inherits(Index::MODELINE_ICON_NIX, SAME);
+    /// Makefile file icon colour.
+    DIRECTORY_ENTRY_MAKEFILE "directory-entry-makefile" = inherits(Index::MODELINE_ICON_MAKEFILE, fg_only(150, 177, 185));
+    /// Lock file icon colour.
+    DIRECTORY_ENTRY_LOCK "directory-entry-lock" = inherits(Index::MODELINE_ICON_LOCK, SAME);
+    /// License file icon colour.
+    DIRECTORY_ENTRY_LICENSE "directory-entry-license" = inherits(Index::MODELINE_ICON_LICENSE, SAME);
+    /// Image file icon colour.
+    DIRECTORY_ENTRY_IMAGE "directory-entry-image" = inherits(Index::MODELINE_ICON_IMAGE, SAME);
+    /// Archive file icon colour.
+    DIRECTORY_ENTRY_ARCHIVE "directory-entry-archive" = inherits(Index::MODELINE_ICON_ARCHIVE, SAME);
+    /// Pdf file icon colour.
+    DIRECTORY_ENTRY_PDF "directory-entry-pdf" = inherits(Index::MODELINE_ICON_PDF, fg_only(245, 115, 105));
+    /// Dockerfile file icon colour.
+    DIRECTORY_ENTRY_DOCKERFILE "directory-entry-dockerfile" = inherits(Index::MODELINE_ICON_DOCKERFILE, SAME);
+    /// Css file icon colour.
+    DIRECTORY_ENTRY_CSS "directory-entry-css" = inherits(Index::MODELINE_ICON_CSS, fg_only(185, 145, 230));
+    /// Html file icon colour.
+    DIRECTORY_ENTRY_HTML "directory-entry-html" = inherits(Index::MODELINE_ICON_HTML, fg_only(240, 105, 70));
+    /// Cpp file icon colour.
+    DIRECTORY_ENTRY_CPP "directory-entry-cpp" = inherits(Index::MODELINE_ICON_CPP, SAME);
+    /// XML file icon colour.
+    DIRECTORY_ENTRY_XML "directory-entry-xml" = inherits(Index::MODELINE_ICON_XML, SAME);
+    /// Perl file icon colour.
+    DIRECTORY_ENTRY_PERL "directory-entry-perl" = inherits(Index::MODELINE_ICON_PERL, SAME);
+    /// Ruby file icon colour.
+    DIRECTORY_ENTRY_RUBY "directory-entry-ruby" = inherits(Index::MODELINE_ICON_RUBY, SAME);
+    /// Lua file icon colour.
+    DIRECTORY_ENTRY_LUA "directory-entry-lua" = inherits(Index::MODELINE_ICON_LUA, SAME);
+    /// PHP file icon colour.
+    DIRECTORY_ENTRY_PHP "directory-entry-php" = inherits(Index::MODELINE_ICON_PHP, SAME);
+    /// Java file icon colour.
+    DIRECTORY_ENTRY_JAVA "directory-entry-java" = inherits(Index::MODELINE_ICON_JAVA, SAME);
+    /// C# file icon colour.
+    DIRECTORY_ENTRY_CSHARP "directory-entry-csharp" = inherits(Index::MODELINE_ICON_CSHARP, SAME);
+    /// Elixir file icon colour.
+    DIRECTORY_ENTRY_ELIXIR "directory-entry-elixir" = inherits(Index::MODELINE_ICON_ELIXIR, SAME);
+    /// Zig file icon colour.
+    DIRECTORY_ENTRY_ZIG "directory-entry-zig" = inherits(Index::MODELINE_ICON_ZIG, SAME);
+    /// Kotlin file icon colour.
+    DIRECTORY_ENTRY_KOTLIN "directory-entry-kotlin" = inherits(Index::MODELINE_ICON_KOTLIN, SAME);
+    /// Swift file icon colour.
+    DIRECTORY_ENTRY_SWIFT "directory-entry-swift" = inherits(Index::MODELINE_ICON_SWIFT, SAME);
+    /// Scala file icon colour.
+    DIRECTORY_ENTRY_SCALA "directory-entry-scala" = inherits(Index::MODELINE_ICON_SCALA, SAME);
+    /// Dart file icon colour.
+    DIRECTORY_ENTRY_DART "directory-entry-dart" = inherits(Index::MODELINE_ICON_DART, SAME);
+    /// Other files in a directory-mode listing.
+    DIRECTORY_ENTRY_OTHER "directory-entry-other" = inherits(Index::MODELINE_ICON_OTHER, SAME);
+}
+
+crate::tui::faces::package_faces! {
+    /// The directory package's faces.
+    directory_faces;
+    /// Directories in a directory-mode listing.
+    DIRECTORY_ENTRY_DIRECTORY "directory-entry-directory" = inherits_core(
+        crate::tui::faces::LINK,
+        FaceAttributes {
+            attrs_mask: Face::UNDERLINE,
+            ..SAME
+        },
+    );
+}
+
 /// An interpreter named exactly, with no version.
 const fn exact(name: &'static str, mode: &'static MajorMode) -> Interpreter {
     Interpreter {
@@ -605,6 +784,7 @@ pub static BASE: ModePackage = ModePackage {
         fallback: Some(&FUNDAMENTAL_MODE),
         ..Roles::NONE
     },
+    faces: &base_faces::FACES,
     ..ModePackage::EMPTY
 };
 
@@ -628,6 +808,7 @@ pub static ORG: ModePackage = ModePackage {
         ("text/markdown", &MARKDOWN_MODE),
         ("text/x-markdown", &MARKDOWN_MODE),
     ],
+    faces: &org_faces::FACES,
     ..ModePackage::EMPTY
 };
 
@@ -800,6 +981,7 @@ pub static LANG: ModePackage = ModePackage {
         ("shell", &BASH_MODE),
         ("shell-mode", &BASH_MODE),
     ],
+    faces: &lang_faces::FACES,
     ..ModePackage::EMPTY
 };
 
@@ -824,6 +1006,7 @@ pub static DIRECTORY: ModePackage = ModePackage {
         directory: Some(&DIRECTORY_MODE),
         ..Roles::NONE
     },
+    faces: &directory_faces::FACES,
     ..ModePackage::EMPTY
 };
 

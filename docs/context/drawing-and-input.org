@@ -1976,9 +1976,24 @@ Tree-only views and viewport previews answer with their selected position.
   resolve as Emacs's =:inherit= does during compositing: the parent's
   composited style, the face's own default attributes, then each layer's
   attributes for the face itself; their =DEFAULTS= entry restates the
-  default-theme result (a test keeps them equal). The =directory-entry-*=
-  listing faces, returned by =Catalog::listing_icon= from each mode icon's
-  =listing= face, inherit the mode-line icon faces and =link= this way.
+  default-theme result (a test keeps them equal). Mode packages declare their
+  own faces with =package_faces!= (a =PackageFaces= table per package in
+  =src/mode/packages.rs=): each mode's =mode-line-icon-*= face and its
+  =directory-entry-*= listing face, which inherits the icon face (or =link=
+  for directories) through =FaceDefault::Inherit=. A mode's =Icon= names its
+  faces with =FaceRef=, a core =FaceId= or a package table and index. The
+  active =ResolvedTheme= owns the one =FaceLayout=: the core faces, then each
+  package's faces in catalog package order, then the gradients' generated
+  faces, then one plain face for a package the layout lacks.
+  =load_user_faces= composes the layout from the catalog at start-up, also
+  with no faces file, and parses the faces file and state against it; every
+  later =activate_stack= keeps the active layout, and tables intern by it.
+  A =FaceRef= resolves to its package's base plus its index by pointer
+  comparison over the layout's packages: no name lookup or allocation
+  (=icon_faces_resolve_without_allocating=). Before start-up composes it,
+  the layout holds the core faces alone; unit tests use the application's
+  packages from the start. =Catalog::listing_icon= returns each mode icon's
+  =listing= face.
   =directory-search-match= inherits =lazy-highlight= but unsets its
   foreground and bold; since a =Patch= keeps every channel its face leaves
   unset, its matches shade a listing name without recolouring it
@@ -1997,7 +2012,7 @@ Tree-only views and viewport previews answer with their selected position.
   =STATS_TABLE_SLOW=): building a =ResolvedTheme= also generates one unnamed
   face per step between the first and last point, on a monotone cubic
   curve through the points' colours in Oklab (=OklabCurve=), at =FaceId=
-  indices after the named faces. =Gradient::face= maps a position to its
+  indices after the layout's named faces. =Gradient::face= maps a position to its
   face by arithmetic, so a blended colour is still a =FaceId= and a table
   lookup; a theme that changes a point regenerates the blend around it.
   The =syntax-*= faces are the faces of tree-sitter highlight captures. They

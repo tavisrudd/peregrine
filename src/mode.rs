@@ -22,13 +22,16 @@ mod yaml;
 pub use package::ModePackage;
 use package::Role;
 pub use packages::{BASE, DIRECTORY, LANG, ORG, VIEWER};
+#[cfg(test)]
+pub(crate) use packages::{base_faces, directory_faces, lang_faces, org_faces};
+use packages::{base_faces::*, directory_faces::*, lang_faces::*, org_faces::*};
 
 use crate::command_name::{Name, NameDisplay};
 use crate::commit_outline::CommitOutline;
 use crate::org_scan::StartupVisibility;
 use crate::source_outline::{self, Symbol, TagsOutline, TreeOutline};
 use crate::ts_highlight::TreeSitterColour;
-use crate::tui::{faces, faces::FaceId};
+use crate::tui::faces::{self, FaceId, FaceRef};
 use crate::xref::{
     XrefBackend,
     ctags::Ctags,
@@ -134,14 +137,16 @@ pub(crate) struct MajorMode {
     pub(crate) entries: Option<&'static dyn crate::tui::entry_view::EntrySource>,
 }
 
-/// A mode's icon in the modeline and the file pickers.
+/// A mode's icon in the modeline and the file pickers. Its faces are
+/// usually its package's ([`crate::tui::faces::package_faces`]), which the
+/// active theme places, so reading one is an index into the active table.
 #[derive(Clone, Copy)]
 pub(crate) struct Icon {
     pub(crate) glyph: &'static str,
     /// The icon's face in the mode line.
-    pub(crate) face: FaceId,
+    pub(crate) face: FaceRef,
     /// Its face, and its entry name's, in a directory-mode listing.
-    pub(crate) listing: FaceId,
+    pub(crate) listing: FaceRef,
 }
 impl Icon {
     pub(crate) fn in_listing(self) -> Self {
@@ -1644,9 +1649,9 @@ pub(crate) static FUNDAMENTAL_MODE: MajorMode = MajorMode {
     keys: WINDOW_KEYS,
     icon: Some(Icon {
         glyph: "",
-        face: faces::MODELINE_ICON_OTHER,
+        face: MODELINE_ICON_OTHER,
 
-        listing: faces::DIRECTORY_ENTRY_OTHER,
+        listing: DIRECTORY_ENTRY_OTHER,
     }),
     ..MajorMode::BASE
 };
@@ -1660,7 +1665,7 @@ macro_rules! raw_icon_modes {
             doc: Some($doc),
             parent: Some(&FUNDAMENTAL_MODE),
             weak_content_detection: true,
-            icon: Some(Icon { glyph: $glyph, face: faces::$face, listing: faces::$listing }),
+            icon: Some(Icon { glyph: $glyph, face: $face, listing: $listing }),
             ..MajorMode::BASE
         };)*
     };
@@ -1691,7 +1696,7 @@ macro_rules! syntax_modes {
             doc: Some(concat!($label, " source, highlighted by its bundled syntax")),
             parent: Some(&$parent),
             highlight: Some(&SyntaxHighlight($syntax)),
-            icon: Some(Icon { glyph: $glyph, face: faces::$face, listing: faces::$listing }),
+            icon: Some(Icon { glyph: $glyph, face: $face, listing: $listing }),
             ..MajorMode::BASE
         };)*
     };
@@ -1828,9 +1833,9 @@ pub(crate) static ORG_MODE: MajorMode = MajorMode {
     doc: Some("Org outline: headings, folds, links and rendered markup"),
     icon: Some(Icon {
         glyph: "",
-        face: faces::MODELINE_ICON_ORG,
+        face: MODELINE_ICON_ORG,
 
-        listing: faces::DIRECTORY_ENTRY_ORG,
+        listing: DIRECTORY_ENTRY_ORG,
     }),
     parent: Some(&OUTLINE_MODE),
     keys: &ORG_KEYS,
@@ -1850,9 +1855,9 @@ pub(crate) static MARKDOWN_MODE: MajorMode = MajorMode {
     doc: Some("Markdown shown as an outline, like Org"),
     icon: Some(Icon {
         glyph: "",
-        face: faces::MODELINE_ICON_MARKDOWN,
+        face: MODELINE_ICON_MARKDOWN,
 
-        listing: faces::DIRECTORY_ENTRY_MARKDOWN,
+        listing: DIRECTORY_ENTRY_MARKDOWN,
     }),
     parent: Some(&OUTLINE_MODE),
     keys: OUTLINE_KEYS,
@@ -1901,9 +1906,9 @@ pub(crate) static RUST_MODE: MajorMode = MajorMode {
     }),
     icon: Some(Icon {
         glyph: "",
-        face: faces::MODELINE_ICON_RUST,
+        face: MODELINE_ICON_RUST,
 
-        listing: faces::DIRECTORY_ENTRY_RUST,
+        listing: DIRECTORY_ENTRY_RUST,
     }),
     locals: Some(&RUST_LOCALS),
     language_server: Some(&RUST_LANGUAGE_SERVER),
@@ -1933,9 +1938,9 @@ pub(crate) static PYTHON_MODE: MajorMode = MajorMode {
     }),
     icon: Some(Icon {
         glyph: "",
-        face: faces::MODELINE_ICON_PYTHON,
+        face: MODELINE_ICON_PYTHON,
 
-        listing: faces::DIRECTORY_ENTRY_PYTHON,
+        listing: DIRECTORY_ENTRY_PYTHON,
     }),
     locals: Some(&PYTHON_LOCALS),
     tags: Some(&PYTHON_TAGS),
@@ -1959,9 +1964,9 @@ pub(crate) static JS_MODE: MajorMode = MajorMode {
     }),
     icon: Some(Icon {
         glyph: "",
-        face: faces::MODELINE_ICON_JAVASCRIPT,
+        face: MODELINE_ICON_JAVASCRIPT,
 
-        listing: faces::DIRECTORY_ENTRY_JAVASCRIPT,
+        listing: DIRECTORY_ENTRY_JAVASCRIPT,
     }),
     locals: Some(&JS_LOCALS),
     symbol_chars: Some("$"),
@@ -1999,9 +2004,9 @@ pub(crate) static TYPESCRIPT_MODE: MajorMode = MajorMode {
     }),
     icon: Some(Icon {
         glyph: "",
-        face: faces::MODELINE_ICON_TYPESCRIPT,
+        face: MODELINE_ICON_TYPESCRIPT,
 
-        listing: faces::DIRECTORY_ENTRY_TYPESCRIPT,
+        listing: DIRECTORY_ENTRY_TYPESCRIPT,
     }),
     locals: Some(&TYPESCRIPT_LOCALS),
     symbol_chars: Some("$"),
@@ -2034,8 +2039,8 @@ static GO_GRAMMAR: Grammar = Grammar::new("go", || tree_sitter_go::LANGUAGE.into
 pub(crate) static GO_MODE: MajorMode = MajorMode {
     icon: Some(Icon {
         glyph: "",
-        face: faces::MODELINE_ICON_GO,
-        listing: faces::DIRECTORY_ENTRY_GO,
+        face: MODELINE_ICON_GO,
+        listing: DIRECTORY_ENTRY_GO,
     }),
     name: Name::core("go-mode"),
     label: "Go",
@@ -2065,8 +2070,8 @@ static C_GRAMMAR: Grammar = Grammar::new("c", || tree_sitter_c::LANGUAGE.into())
 pub(crate) static C_MODE: MajorMode = MajorMode {
     icon: Some(Icon {
         glyph: "",
-        face: faces::MODELINE_ICON_C,
-        listing: faces::DIRECTORY_ENTRY_C,
+        face: MODELINE_ICON_C,
+        listing: DIRECTORY_ENTRY_C,
     }),
     name: Name::core("c-mode"),
     label: "C",
@@ -2086,8 +2091,8 @@ static BASH_GRAMMAR: Grammar = Grammar::new("bash", || tree_sitter_bash::LANGUAG
 pub(crate) static BASH_MODE: MajorMode = MajorMode {
     icon: Some(Icon {
         glyph: "",
-        face: faces::MODELINE_ICON_BASH,
-        listing: faces::DIRECTORY_ENTRY_BASH,
+        face: MODELINE_ICON_BASH,
+        listing: DIRECTORY_ENTRY_BASH,
     }),
     name: Name::core("bash-mode"),
     label: "Bash",
@@ -2205,9 +2210,9 @@ pub(crate) static JSON_MODE: MajorMode = MajorMode {
     }),
     icon: Some(Icon {
         glyph: "",
-        face: faces::MODELINE_ICON_JSON,
+        face: MODELINE_ICON_JSON,
 
-        listing: faces::DIRECTORY_ENTRY_JSON,
+        listing: DIRECTORY_ENTRY_JSON,
     }),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
@@ -2228,9 +2233,9 @@ pub(crate) static TOML_MODE: MajorMode = MajorMode {
     }),
     icon: Some(Icon {
         glyph: "",
-        face: faces::MODELINE_ICON_TOML,
+        face: MODELINE_ICON_TOML,
 
-        listing: faces::DIRECTORY_ENTRY_TOML,
+        listing: DIRECTORY_ENTRY_TOML,
     }),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
@@ -2252,9 +2257,9 @@ pub(crate) static EMACS_LISP_MODE: MajorMode = MajorMode {
     }),
     icon: Some(Icon {
         glyph: "",
-        face: faces::MODELINE_ICON_ELISP,
+        face: MODELINE_ICON_ELISP,
 
-        listing: faces::DIRECTORY_ENTRY_ELISP,
+        listing: DIRECTORY_ENTRY_ELISP,
     }),
     locals: Some(&ELISP_LOCALS),
     symbol_chars: Some("-+*/<>=!?$%&:^~"),
@@ -2279,9 +2284,9 @@ pub(crate) static LOG_MODE: MajorMode = MajorMode {
     label: "Log",
     icon: Some(Icon {
         glyph: "󰍩",
-        face: faces::MODELINE_ICON_OTHER,
+        face: MODELINE_ICON_OTHER,
 
-        listing: faces::DIRECTORY_ENTRY_OTHER,
+        listing: DIRECTORY_ENTRY_OTHER,
     }),
     parent: Some(&ORG_MODE),
     keys: CLOSE_KEYS,
@@ -2296,9 +2301,9 @@ pub(crate) static HELP_MODE: MajorMode = MajorMode {
     label: "Help",
     icon: Some(Icon {
         glyph: "󰋖",
-        face: faces::MODELINE_ICON_OTHER,
+        face: MODELINE_ICON_OTHER,
 
-        listing: faces::DIRECTORY_ENTRY_OTHER,
+        listing: DIRECTORY_ENTRY_OTHER,
     }),
     parent: Some(&ORG_MODE),
     keys: CLOSE_KEYS,
@@ -2346,9 +2351,9 @@ pub(crate) static FILES_MODE: MajorMode = MajorMode {
     label: "Files",
     icon: Some(Icon {
         glyph: "",
-        face: faces::MODELINE_ICON_OTHER,
+        face: MODELINE_ICON_OTHER,
 
-        listing: faces::DIRECTORY_ENTRY_OTHER,
+        listing: DIRECTORY_ENTRY_OTHER,
     }),
     parent: Some(&ORG_MODE),
     special: Some(&LauncherBuffer),
@@ -2362,9 +2367,9 @@ pub(crate) static DIRECTORY_MODE: MajorMode = MajorMode {
     close_on_departure: true,
     icon: Some(Icon {
         glyph: "󰉋",
-        face: faces::LINK,
+        face: FaceRef::Core(faces::LINK),
 
-        listing: faces::DIRECTORY_ENTRY_DIRECTORY,
+        listing: DIRECTORY_ENTRY_DIRECTORY,
     }),
     doc: Some("Browse a directory tree with Orderless search and file or directory preview."),
     parent: Some(&SPECIAL_MODE),
@@ -2783,6 +2788,13 @@ impl Catalog {
     pub(crate) fn mode_named(&self, name: &str) -> Option<&'static MajorMode> {
         self.modes()
             .find(|mode| mode.name.render(NameDisplay::Qualified) == name)
+    }
+
+    /// Each package's faces, in package order.
+    pub(crate) fn package_faces(
+        &self,
+    ) -> impl Iterator<Item = &'static crate::tui::faces::PackageFaces> + '_ {
+        self.packages.iter().map(|package| package.faces)
     }
 
     pub(crate) fn listing_icon(&self, path: &Path, directory: bool) -> Icon {

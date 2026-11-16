@@ -659,8 +659,10 @@ fn spread_directory_rows_select_preview_open_and_step_as_their_files() {
             cell.attrs,
         )
     };
-    let directory = crate::tui::faces::DIRECTORY_ENTRY_DIRECTORY.get();
-    let org = crate::tui::faces::DIRECTORY_ENTRY_ORG.get();
+    let directory = crate::mode::directory_faces::DIRECTORY_ENTRY_DIRECTORY
+        .id()
+        .get();
+    let org = crate::mode::org_faces::DIRECTORY_ENTRY_ORG.id().get();
     let shade = crate::tui::faces::DIRECTORY_SEARCH_MATCH.get();
     let (fg, bg, attrs) = cell(&mut canvas, "pair/x.org", "pair");
     assert_eq!((fg, bg), (directory.fg, None));
