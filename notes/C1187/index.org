@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1187
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1105 review, 2026-11-09
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1c438-88ef-7715-aaef-297852f18ab1
 :ADDED: [2026-11-09 Mon 23:50]
 :END:
+:CLOCK:
+CLOCK: [2026-11-15 Sun 22:32]--[2026-11-15 Sun 23:00] => 0:28
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-15 Sun 22:31]
+  Agent: opus-5.5-medium
+  Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
+- Clock-in [2026-11-15 Sun 22:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e2d7-4ae7-7463-bd16-2ebad5682c99
+- Clock-out [2026-11-15 Sun 23:00]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e2d7-4ae7-7463-bd16-2ebad5682c99
+- Card state STARTED → DONE [2026-11-15 Sun 23:00]
+  Note: 235ed7423 (supervisor diff check)
   Agent: opus-5.5-medium
   Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
 :END:
@@ -37,10 +50,31 @@ Origin: C1105 review, 2026-11-09.
 
 Allowed paths: =src/mode.rs=, =src/mode/tests.rs=, the source-view highlight tests; =docs/context/source-view.org= if the identity rule changes. Gate: the two tests; focused tests; fast instruction guard if the comparison changes.
 
-* TODO Grammar identity guard and mismatched-grammar hand-off test
+* DONE Grammar identity guard and mismatched-grammar hand-off test
 :PROPERTIES:
 :ID: org:01a1c438-88ef-7715-aaef-29752fd5d84d
 :ADDED: [2026-11-09 Mon 23:50]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-15 Sun 23:00] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e2d7-4ae7-7463-bd16-2ebad5682c99
+:END:
 
 Guard grammar identity and test the mismatched-grammar hand-off.
+
+Existing ownership: =Grammar::eq= owns identity; =parse_whole= owns the
+tree hand-off, and =TreeOutline= owns independent parsing. The existing
+=outlines= test fixture compares both routes. Extend the identity owner and
+the fixture; reuse the built-in Rust colour and Python outline capabilities.
+
+The shared identity now requires both name and language. The mismatch
+fixture reuses Rust colours and Python symbols and checks both named
+declarations against an independently parsed outline. The identity
+regression fails against the original name-only comparison.
+
+The fast instruction guard compared =458350c60= with =bc16dff88= on core
+18 using Rust 1.100.0. All six motion cases passed corrected equivalence
+with the interleaved null; this does not measure latency. The later rebase
+adds unrelated main changes; the full workspace gate runs on the reported
+tip.
