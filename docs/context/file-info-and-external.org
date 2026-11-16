@@ -177,12 +177,15 @@ meaning. Local viewer navigation retains those filename bytes as a path.
   physical origin, a source view its point line and character column in the
   resource's physical file. A document point with no exact position, or a
   viewport preview without its own point, names the origin of its line's
-  start. File line and column come only from origins
-  (=PreparedPosition::origin=), so Markdown, whose projection rewrites
-  columns, and included members, whose lines are not the buffer's, hand the
-  file's own coordinates; an anchored byte hands its anchor. Marks keep
-  buffer lines and columns (window plan, =decision-buffer-text=). Generated rows and resources without a physical
-  origin have no location, and stdin is refused before launch.
+  start; a preview on a generated metadata row holds its own point and names
+  that point's origin, as the window's point there does. File line and
+  column come only from origins (=PreparedPosition::origin=), so Markdown,
+  whose projection rewrites columns, and included members, whose lines are
+  not the buffer's, hand the file's own coordinates; generated text hands
+  the file position it copies, and an anchored byte its anchor. Marks keep
+  buffer lines and columns (window plan, =decision-buffer-text=). Text
+  with no origin and resources without a physical origin have no location,
+  and stdin is refused before launch.
   Pure source-position admission precedes worker-only filesystem validation,
   descriptor queries and process execution. Separate terminal/completion
   declarations validate into Detached, BackgroundAwait or TerminalSession;

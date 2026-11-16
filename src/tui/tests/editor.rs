@@ -218,3 +218,41 @@ fn included_editor_handoff_names_each_files_line_and_column() {
     );
     assert_eq!(handoff(&app), (member_path, 6, 18));
 }
+
+/// A viewport preview whose cursor is on a generated metadata row carries
+/// that row's own point, and the handoff names the file position that
+/// point's text copies (the `#+title:` line), as the window's own point
+/// on the row does, rather than the start of a line.
+#[test]
+fn preview_on_a_metadata_row_hands_the_copied_file_position() {
+    use crate::tui::buffer::StorePoint;
+    let card = "* COMMENT meta\n:PROPERTIES:\n:CARD_ID:  C9001\n:TODO_STATE: STARTED\n:GROUPS:   C1154\n:END:\n#+title: Fixture card\n\n* Context\nBody.\n";
+    let path = Path::new("notes/C9001/index.org");
+    let mut app = App::new(card, path, 100, 30);
+    // Point on the title row's `card`, past the line start.
+    let region = app.buffer.prepared_document().generated().unwrap().clone();
+    let value = region.title().unwrap().value.0;
+    let card_byte = value + "Fixture ".len();
+    point_at(&mut app, card_byte);
+    app.viewport_preview = app.prepare_viewport_preview(app.show_drawers, &app.folded, None);
+    let preview = app.viewport_preview.as_ref().expect("a preview");
+    let point = preview
+        .point
+        .clone()
+        .expect("the preview holds a metadata point");
+    assert!(
+        app.buffer
+            .prepared_document()
+            .generated()
+            .is_some_and(|region| region.contains(point.byte())),
+        "the preview point is on a generated row"
+    );
+    let (line, column) = point.copied_origin().expect("copied text").line_column();
+    assert_eq!((line, column), (7, 18), "`card` on the title line");
+    let previewed = handoff(&app);
+    assert_eq!(previewed, (path.to_owned(), line, column));
+    assert!(app.editor_supported());
+    app.viewport_preview = None;
+    app.point = Some(point);
+    assert_eq!(handoff(&app), previewed);
+}
