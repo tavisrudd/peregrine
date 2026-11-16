@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1212
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1084, 2026-11-13
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,7 @@
 :END:
 :CLOCK:
 CLOCK: [2026-11-13 Fri 04:11]--[2026-11-13 Fri 04:12] => 0:01
+CLOCK: [2026-11-16 Mon 12:54]--[2026-11-16 Mon 13:14] => 0:20
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-13 Fri 04:10]
@@ -32,6 +33,16 @@ CLOCK: [2026-11-13 Fri 04:11]--[2026-11-13 Fri 04:12] => 0:01
   Agent: sonnet-5.5-medium
   Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a6b6125ba3c4619e9
 - Card state TODO → STARTED [2026-11-16 Mon 12:53]
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+- Clock-in [2026-11-16 Mon 12:54]
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a8fb433393689b27e
+- Clock-out [2026-11-16 Mon 13:14]
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a8fb433393689b27e
+- Card state STARTED → DONE [2026-11-16 Mon 13:14]
+  Note: f464c7f8a; landed on the supervisor's diff check
   Agent: opus-5.5-medium
   Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
 :END:
@@ -80,17 +91,22 @@ their tests, =docs/context/navigation-and-pickers.org=.
 
 Done when:
 - [X] The cause of the difference is recorded under the task.
-- [ ] A test through the real activation path and a terminal check at 100
+- [X] A test through the real activation path and a terminal check at 100
   and 54 columns agree on where the link lands.
 
 The landing policy is decided (see the decision heading): host first, member
 view only without a proved host occurrence. Record the rule in
 =docs/context/navigation-and-pickers.org=.
 
-* TODO Alias link in an included member opens the member as its own view
+* DONE Alias link in an included member opens the member as its own view
 :PROPERTIES:
 :ID: org:01a1d428-c058-7486-b2d1-e80904db067b
 :ADDED: [2026-11-13 Fri 02:06]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-16 Mon 13:14] \\
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
 :END:
 
 Explain and resolve the difference between the test and the terminal.
@@ -142,3 +158,28 @@ Tavis decided (2026-11-16): stay in the host document when the target has a
 proved occurrence there; open the member view only when it does not.
 Recorded as
 [[file-rev:85ae9d62e:docs/window-and-position-plan-2026-09-28.org::decision-included-link-landing][decision-included-link-landing]].
+
+*** Plan
+:PROPERTIES:
+:ID: org:01a1e5ff-536d-76a4-b48e-ea86c93f6d84
+:ADDED: [2026-11-16 Mon 13:14]
+:END:
+=execute_prepared_here= asks the host's origin map, =Origins::locate=
+(=src/document/origins.rs=, the C1159 member-to-prepared mapping, made
+non-test), for the member line a same-file =Line= target names. A unique
+hit lands through the existing prepared in-document landing with the host
+line and position; no hit (ID targets, lines the host does not show,
+repeated includes) keeps =follow_snapshot_link=. =origins.rs= is outside
+the allowed paths: only its =#[cfg(test)]= on =locate= was dropped.
+
+*** Result
+:PROPERTIES:
+:ID: org:01a1e5ff-536d-76a4-b48e-ea85156d867a
+:ADDED: [2026-11-16 Mon 13:14]
+:END:
+Branch =claude/C1212=, one commit. =included_member_alias_follow_resolves_off_ui=
+now continues into =finish_prepared= and fails on main (member view job
+returned). Terminal check at 100 and 54 columns: the click leaves the
+modeline on =host.org=, point on the host's Content row, no opener run.
+The include's headings are generated rows anchored to the member, so the
+proof is the anchor match, not only copied runs.

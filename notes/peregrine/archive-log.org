@@ -1073,6 +1073,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-16 Mon 11:51] [[file:../C1184/index.org][C1184]] — bf3e10f28 bce642654; 1 of 3,000 loaded runs failed on the listener end-of-input race, filed as C1270
 - [2026-11-16 Mon 12:10] [[file:../C1159/index.org][C1159]] — 9c8fa649c 9999a56c7 236ee0054
 - [2026-11-16 Mon 12:53] [[file:../C1196/index.org][C1196]] — 93d82f1e8 8ac570bc9
+- [2026-11-16 Mon 13:14] [[file:../C1212/index.org][C1212]] — f464c7f8a; landed on the supervisor's diff check
 * meta
 :PROPERTIES:
 :LANE:     peregrine
