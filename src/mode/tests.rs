@@ -817,21 +817,16 @@ fn check_library_catalog(path: &str, text: &str) -> Result<(), String> {
     let self_new_list = regex::Regex::new(r"\bSelf::new\s*\(\s*&?\s*\[").unwrap();
     // Infer unannotated literals from the package statics declared by the
     // mode package owner, including qualified names and later list elements.
-    let declarations = regex::Regex::new(r"\bstatic\s+(\w+)\s*:\s*ModePackage\b").unwrap();
-    let names = declarations
-        .captures_iter(include_str!("packages.rs"))
-        .map(|capture| regex::escape(&capture[1]))
+    let names = crate::test_fixtures::package_statics()
+        .into_iter()
+        .map(regex::escape)
         .collect::<Vec<_>>()
         .join("|");
     let package_literal = regex::Regex::new(&format!(
         r"(?s)\[[^\[\];]*&\s*(?:\w+::)*(?:{names})\b[^\[\];]*\]"
     ))
     .unwrap();
-    let code = production
-        .lines()
-        .filter(|line| !line.trim_start().starts_with("//"))
-        .collect::<Vec<_>>()
-        .join("\n");
+    let code = crate::test_fixtures::production_code(text);
     if list_literal.is_match(&code)
         || package_literal.is_match(&code)
         || (path == "src/mode.rs" && self_new_list.is_match(&code))

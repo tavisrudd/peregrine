@@ -6,24 +6,14 @@
 const CORE_SOURCES: &str = "crates/pere-core/src/";
 const CORE_MANIFEST: &str = "crates/pere-core/Cargo.toml";
 
-/// The package statics the mode packages declare (`pub static ORG:
-/// ModePackage`), which core may not name.
-fn package_names() -> Vec<String> {
-    let declaration = regex::Regex::new(r"\bstatic\s+(\w+)\s*:\s*ModePackage\b").unwrap();
-    declaration
-        .captures_iter(include_str!("../packages.rs"))
-        .map(|capture| capture[1].to_owned())
-        .collect()
-}
+use crate::test_fixtures::{
+    manifest_dependencies, package_statics, production_code, workspace_manifests,
+};
 
 /// Each way the production code of the core file `path` names a mode, a
 /// grammar or a package.
-fn core_source_violations(path: &str, text: &str, packages: &[String]) -> Vec<String> {
-    let code = crate::test_fixtures::production_part(text)
-        .lines()
-        .filter(|line| !line.trim_start().starts_with("//"))
-        .collect::<Vec<_>>()
-        .join("\n");
+fn core_source_violations(path: &str, text: &str, packages: &[&str]) -> Vec<String> {
+    let code = production_code(text);
     let checks = [
         (
             "declares a mode or a package",
@@ -52,28 +42,14 @@ fn core_source_violations(path: &str, text: &str, packages: &[String]) -> Vec<St
 /// Each dependency of the core manifest that is a grammar or the
 /// application, in any dependency table.
 fn core_manifest_violations(text: &str) -> Vec<String> {
-    const TABLES: [&str; 3] = ["dependencies", "dev-dependencies", "build-dependencies"];
-    let parsed: toml::Table = text.parse().expect("core manifest parses");
-    let mut tables: Vec<&toml::Value> =
-        TABLES.iter().filter_map(|kind| parsed.get(*kind)).collect();
-    if let Some(targets) = parsed.get("target").and_then(toml::Value::as_table) {
-        for target in targets.values() {
-            tables.extend(TABLES.iter().filter_map(|kind| target.get(*kind)));
-        }
-    }
     let mut violations = Vec::new();
-    for table in tables.iter().filter_map(|table| table.as_table()) {
-        for (key, spec) in table {
-            let package = spec
-                .get("package")
-                .and_then(toml::Value::as_str)
-                .unwrap_or(key);
-            if package.starts_with("tree-sitter-") {
-                violations.push(format!("{CORE_MANIFEST} depends on a grammar: {package}"));
-            }
-            if package == "peregrine" {
-                violations.push(format!("{CORE_MANIFEST} depends on the application"));
-            }
+    for dependency in manifest_dependencies(CORE_MANIFEST, text) {
+        let package = dependency.package;
+        if package.starts_with("tree-sitter-") {
+            violations.push(format!("{CORE_MANIFEST} depends on a grammar: {package}"));
+        }
+        if package == "peregrine" {
+            violations.push(format!("{CORE_MANIFEST} depends on the application"));
         }
     }
     violations
@@ -85,8 +61,8 @@ fn core_manifest_violations(text: &str) -> Vec<String> {
 )]
 #[test]
 fn pere_core_names_no_mode_grammar_or_package() {
-    let packages = package_names();
-    assert!(packages.iter().any(|name| name == "ORG"), "{packages:?}");
+    let packages = package_statics();
+    assert!(packages.contains(&"ORG"), "{packages:?}");
     let sources = crate::test_fixtures::sources();
     assert!(
         sources
@@ -99,15 +75,18 @@ fn pere_core_names_no_mode_grammar_or_package() {
         .filter(|(path, _)| !crate::test_fixtures::is_test_only_source(path))
         .flat_map(|(path, text)| core_source_violations(path, text, &packages))
         .collect();
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let manifest = std::fs::read_to_string(root.join(CORE_MANIFEST)).unwrap();
-    violations.extend(core_manifest_violations(&manifest));
+    let manifests = workspace_manifests();
+    let (_, manifest) = manifests
+        .iter()
+        .find(|(path, _)| path == CORE_MANIFEST)
+        .expect("the core manifest");
+    violations.extend(core_manifest_violations(manifest));
     assert!(violations.is_empty(), "\n{}", violations.join("\n"));
 }
 
 #[test]
 fn the_core_guard_catches_each_way_of_naming_a_mode_grammar_or_package() {
-    let packages = package_names();
+    let packages = package_statics();
     let path = "crates/pere-core/src/lib.rs";
     for planted in [
         "pub static ORG_MODE: MajorMode = MajorMode::BASE;",

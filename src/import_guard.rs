@@ -25,7 +25,9 @@
 
 use std::collections::BTreeSet;
 
-use crate::test_fixtures::{is_test_only_source, production_part, sources};
+use crate::test_fixtures::{
+    is_test_only_source, manifest_dependencies, manifest_package, production_code, sources,
+};
 
 /// Today's edges as `(file, name)`, where the name is the path after
 /// `crate::tui::` (`self` for the module itself). Sorted; shrinks except as
@@ -79,14 +81,6 @@ fn is_scanned(path: &str) -> bool {
         && !path.starts_with("src/tui/")
         && !APPLICATION_LAYER.contains(&path)
         && !is_test_only_source(path)
-}
-
-fn production_code(text: &str) -> String {
-    production_part(text)
-        .lines()
-        .filter(|line| !line.trim_start().starts_with("//"))
-        .collect::<Vec<_>>()
-        .join("\n")
 }
 
 /// The `crate::tui` items the production part of `text` names, each as the
@@ -237,63 +231,18 @@ const ALLOWED_APPLICATION_DEPENDENCIES: &[(&str, &str, &str)] = &[];
 /// Each table is named as Cargo spells it (`dev-dependencies`, or
 /// `target.'cfg(unix)'.dependencies`).
 fn application_dependencies(manifest: &str, text: &str) -> Vec<String> {
-    const TABLES: [&str; 3] = ["dependencies", "dev-dependencies", "build-dependencies"];
-    let parsed: toml::Table = text
-        .parse()
-        .unwrap_or_else(|error| panic!("{manifest}: {error}"));
-    let crate_dir = std::path::Path::new(manifest)
-        .parent()
-        .expect("manifest in a crate directory");
-    let names_application = |name: &str, spec: &toml::Value| {
-        let package = spec
-            .get("package")
-            .and_then(toml::Value::as_str)
-            .unwrap_or(name);
-        let root = spec
-            .get("path")
-            .and_then(toml::Value::as_str)
-            .is_some_and(|path| resolves_to_root(crate_dir, path));
-        package == APPLICATION_PACKAGE || root
-    };
-    let mut found = Vec::new();
-    let mut check = |label: String, table: Option<&toml::Value>| {
-        if let Some(table) = table.and_then(toml::Value::as_table)
-            && table
-                .iter()
-                .any(|(name, spec)| names_application(name, spec))
+    let mut found: Vec<String> = Vec::new();
+    for dependency in manifest_dependencies(manifest, text) {
+        let root = dependency
+            .path
+            .as_ref()
+            .is_some_and(|path| path.as_os_str().is_empty());
+        if (dependency.package == APPLICATION_PACKAGE || root) && !found.contains(&dependency.table)
         {
-            found.push(label);
-        }
-    };
-    for kind in TABLES {
-        check(kind.to_owned(), parsed.get(kind));
-    }
-    if let Some(targets) = parsed.get("target").and_then(toml::Value::as_table) {
-        for (target, tables) in targets {
-            for kind in TABLES {
-                check(format!("target.'{target}'.{kind}"), tables.get(kind));
-            }
+            found.push(dependency.table);
         }
     }
     found
-}
-
-/// Whether `path`, relative to `crate_dir` (itself relative to the workspace
-/// root), names the workspace root.
-fn resolves_to_root(crate_dir: &std::path::Path, path: &str) -> bool {
-    let mut parts: Vec<std::ffi::OsString> = Vec::new();
-    for component in crate_dir.join(path).components() {
-        match component {
-            std::path::Component::ParentDir => {
-                if parts.pop().is_none() {
-                    return false;
-                }
-            }
-            std::path::Component::Normal(part) => parts.push(part.to_owned()),
-            _ => {}
-        }
-    }
-    parts.is_empty()
 }
 
 /// One message per lower crate manifest table that depends on the
@@ -301,17 +250,9 @@ fn resolves_to_root(crate_dir: &std::path::Path, path: &str) -> bool {
 fn manifest_problems(manifests: &[(&str, &str)]) -> Vec<String> {
     let mut problems = Vec::new();
     for (manifest, text) in manifests {
-        let parsed: toml::Table = text
-            .parse()
-            .unwrap_or_else(|error| panic!("{manifest}: {error}"));
         // The executable starts the application; its dependency points down
         // to the library, unlike an edge from a lower workspace crate.
-        if parsed
-            .get("package")
-            .and_then(|p| p.get("name"))
-            .and_then(toml::Value::as_str)
-            == Some("pere-bin")
-        {
+        if manifest_package(manifest, text).as_deref() == Some("pere-bin") {
             continue;
         }
         for table in application_dependencies(manifest, text) {
@@ -491,15 +432,10 @@ mod tests {
     )]
     #[test]
     fn lower_crate_manifests_never_depend_on_the_application() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-        let mut manifests = Vec::new();
-        for entry in std::fs::read_dir(root.join("crates")).unwrap() {
-            let path = entry.unwrap().path().join("Cargo.toml");
-            if path.is_file() {
-                let relative = path.strip_prefix(root).unwrap().to_str().unwrap();
-                manifests.push((relative.to_owned(), std::fs::read_to_string(&path).unwrap()));
-            }
-        }
+        let manifests: Vec<_> = crate::test_fixtures::workspace_manifests()
+            .into_iter()
+            .filter(|(path, _)| path.starts_with("crates/"))
+            .collect();
         assert!(
             manifests
                 .iter()

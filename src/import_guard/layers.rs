@@ -3,6 +3,8 @@
 //! never rebuilds a lower one. `pere-core` is the lowest crate above the
 //! leaves; `pere-runtime` depends on it for command names.
 
+use crate::test_fixtures::{manifest_dependencies, manifest_package, workspace_manifests};
+
 /// The workspace packages, lowest layer first. A package's dependencies of
 /// every kind (normal, development, build, per target) on another workspace
 /// package must name one in a strictly lower layer.
@@ -27,43 +29,23 @@ fn layer(package: &str) -> Option<usize> {
 /// One message per manifest that is missing from [`LAYERS`] and per
 /// dependency on a workspace package in the same or a higher layer.
 fn layer_problems(manifests: &[(&str, &str)]) -> Vec<String> {
-    const TABLES: [&str; 3] = ["dependencies", "dev-dependencies", "build-dependencies"];
     let mut problems = Vec::new();
     for (manifest, text) in manifests {
-        let parsed: toml::Table = text
-            .parse()
-            .unwrap_or_else(|error| panic!("{manifest}: {error}"));
-        let Some(name) = parsed
-            .get("package")
-            .and_then(|package| package.get("name"))
-            .and_then(toml::Value::as_str)
-        else {
+        let Some(name) = manifest_package(manifest, text) else {
             continue;
         };
-        let Some(own) = layer(name) else {
+        let Some(own) = layer(&name) else {
             problems.push(format!("{manifest}: {name} has no layer in LAYERS"));
             continue;
         };
-        let mut tables: Vec<&toml::Value> =
-            TABLES.iter().filter_map(|kind| parsed.get(*kind)).collect();
-        if let Some(targets) = parsed.get("target").and_then(toml::Value::as_table) {
-            for target in targets.values() {
-                tables.extend(TABLES.iter().filter_map(|kind| target.get(*kind)));
-            }
-        }
-        for table in tables.iter().filter_map(|table| table.as_table()) {
-            for (key, spec) in table {
-                let package = spec
-                    .get("package")
-                    .and_then(toml::Value::as_str)
-                    .unwrap_or(key);
-                if let Some(other) = layer(package)
-                    && other >= own
-                {
-                    problems.push(format!(
-                        "{manifest}: {name} depends on {package}, which is not in a lower layer"
-                    ));
-                }
+        for dependency in manifest_dependencies(manifest, text) {
+            if let Some(other) = layer(&dependency.package)
+                && other >= own
+            {
+                problems.push(format!(
+                    "{manifest}: {name} depends on {}, which is not in a lower layer",
+                    dependency.package
+                ));
             }
         }
     }
@@ -76,18 +58,7 @@ fn layer_problems(manifests: &[(&str, &str)]) -> Vec<String> {
 )]
 #[test]
 fn workspace_crates_depend_only_on_lower_layers() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut manifests = vec![(
-        "Cargo.toml".to_owned(),
-        std::fs::read_to_string(root.join("Cargo.toml")).unwrap(),
-    )];
-    for entry in std::fs::read_dir(root.join("crates")).unwrap() {
-        let path = entry.unwrap().path().join("Cargo.toml");
-        if path.is_file() {
-            let relative = path.strip_prefix(root).unwrap().to_str().unwrap();
-            manifests.push((relative.to_owned(), std::fs::read_to_string(&path).unwrap()));
-        }
-    }
+    let manifests = workspace_manifests();
     assert!(
         manifests
             .iter()

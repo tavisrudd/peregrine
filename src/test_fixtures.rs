@@ -227,6 +227,131 @@ pub(crate) fn production_part(text: &str) -> String {
     String::from_utf8(result).unwrap()
 }
 
+/// The production part of `text` without its comment lines: the code the
+/// source guards match.
+pub(crate) fn production_code(text: &str) -> String {
+    production_part(text)
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("//"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The names of the package statics the mode packages declare
+/// (`pub static ORG: ModePackage`), which the package guards look for.
+pub(crate) fn package_statics() -> Vec<&'static str> {
+    let declaration = regex::Regex::new(r"\bstatic\s+(\w+)\s*:\s*ModePackage\b").unwrap();
+    declaration
+        .captures_iter(include_str!("mode/packages.rs"))
+        .map(|capture| capture.get(1).unwrap().as_str())
+        .collect()
+}
+
+/// The workspace manifests from the checkout, as `(path, text)` with the
+/// path relative to the workspace root: the root `Cargo.toml` first, then
+/// each `crates/*/Cargo.toml`.
+pub(crate) fn workspace_manifests() -> Vec<(String, String)> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let read = |path: &Path| std::fs::read_to_string(path).expect("read manifest");
+    let mut manifests = vec![("Cargo.toml".to_owned(), read(&root.join("Cargo.toml")))];
+    let mut crates = Vec::new();
+    for entry in std::fs::read_dir(root.join("crates")).expect("read workspace crates") {
+        let path = entry
+            .expect("workspace crate entry")
+            .path()
+            .join("Cargo.toml");
+        if path.is_file() {
+            let relative = path.strip_prefix(root).unwrap().to_str().unwrap();
+            crates.push((relative.to_owned(), read(&path)));
+        }
+    }
+    crates.sort_unstable();
+    manifests.extend(crates);
+    manifests
+}
+
+/// One dependency a manifest declares.
+pub(crate) struct ManifestDependency {
+    /// Its table as Cargo spells it (`dev-dependencies`, or
+    /// `target.'cfg(unix)'.dependencies`).
+    pub(crate) table: String,
+    /// The package it names: the `package =` rename, else its key.
+    pub(crate) package: String,
+    /// Its `path =`, relative to the workspace root and normalized, when it
+    /// has one inside the workspace (empty for the root itself).
+    pub(crate) path: Option<PathBuf>,
+}
+
+/// The package name `manifest`'s `[package]` table declares, if any.
+pub(crate) fn manifest_package(manifest: &str, text: &str) -> Option<String> {
+    let parsed: toml::Table = text
+        .parse()
+        .unwrap_or_else(|error| panic!("{manifest}: {error}"));
+    parsed
+        .get("package")
+        .and_then(|package| package.get("name"))
+        .and_then(toml::Value::as_str)
+        .map(str::to_owned)
+}
+
+/// Every dependency of the manifest at `manifest` (a path relative to the
+/// workspace root), in its normal, development and build tables and in each
+/// target's.
+pub(crate) fn manifest_dependencies(manifest: &str, text: &str) -> Vec<ManifestDependency> {
+    const TABLES: [&str; 3] = ["dependencies", "dev-dependencies", "build-dependencies"];
+    let parsed: toml::Table = text
+        .parse()
+        .unwrap_or_else(|error| panic!("{manifest}: {error}"));
+    let crate_dir = Path::new(manifest).parent().unwrap_or(Path::new(""));
+    let mut tables: Vec<(String, &toml::Value)> = TABLES
+        .iter()
+        .filter_map(|kind| Some(((*kind).to_owned(), parsed.get(*kind)?)))
+        .collect();
+    if let Some(targets) = parsed.get("target").and_then(toml::Value::as_table) {
+        for (target, target_tables) in targets {
+            for kind in TABLES {
+                if let Some(table) = target_tables.get(kind) {
+                    tables.push((format!("target.'{target}'.{kind}"), table));
+                }
+            }
+        }
+    }
+    let mut dependencies = Vec::new();
+    for (label, table) in tables {
+        for (key, spec) in table.as_table().into_iter().flatten() {
+            dependencies.push(ManifestDependency {
+                table: label.clone(),
+                package: spec
+                    .get("package")
+                    .and_then(toml::Value::as_str)
+                    .unwrap_or(key)
+                    .to_owned(),
+                path: spec
+                    .get("path")
+                    .and_then(toml::Value::as_str)
+                    .and_then(|path| normalized_in_workspace(&crate_dir.join(path))),
+            });
+        }
+    }
+    dependencies
+}
+
+/// `path`, relative to the workspace root, with `..` resolved; `None` when it
+/// leaves the workspace.
+fn normalized_in_workspace(path: &Path) -> Option<PathBuf> {
+    let mut parts: Vec<&std::ffi::OsStr> = Vec::new();
+    for component in path.components() {
+        match component {
+            std::path::Component::ParentDir => {
+                parts.pop()?;
+            }
+            std::path::Component::Normal(part) => parts.push(part),
+            _ => {}
+        }
+    }
+    Some(parts.iter().collect())
+}
+
 /// Whether `path` is the TUI's test module or one of its suites: under
 /// `src/tui/tests/` (or `src/tui/tests.rs` itself), while the TUI root
 /// registers `tests` only under `#[cfg(test)]`. Without that
