@@ -2,14 +2,21 @@
   description = "Read-only terminal viewer for Org, Markdown, and source files";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  inputs.rust-overlay = {
+    url = "github:oxalica/rust-overlay";
+    inputs.nixpkgs.follows = "nixpkgs";
+  };
 
-  outputs = { self, nixpkgs }:
+  outputs = { self, nixpkgs, rust-overlay }:
     let
       # Keep only systems the locked nixpkgs still exposes; nixpkgs 26.11
       # dropped x86_64-darwin, and evaluating it throws.
       systems = builtins.filter (system: builtins.elem system nixpkgs.lib.systems.flakeExposed)
         [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
-      forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
+      forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f (import nixpkgs {
+        inherit system;
+        overlays = [ rust-overlay.overlays.default ];
+      }));
       cargoToml = nixpkgs.lib.importTOML ./Cargo.toml;
     in {
       packages = forAllSystems (pkgs:
@@ -19,7 +26,14 @@
           # the code still calls it on macOS, where it fails.
           runtimeTools = [ pkgs.ripgrep pkgs.git pkgs.delta ]
             ++ lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.xdg-utils;
-          peregrine = pkgs.rustPlatform.buildRustPackage {
+          # The toolchain file is the one source of the compiler version, so
+          # deploys compile with the compiler that checkouts and tests use.
+          toolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
+          rustPlatform = pkgs.makeRustPlatform {
+            cargo = toolchain;
+            rustc = toolchain;
+          };
+          peregrine = rustPlatform.buildRustPackage {
             pname = cargoToml.package.name;
             version = cargoToml.package.version;
             src = self;

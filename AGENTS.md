@@ -327,8 +327,8 @@ scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
 
 The tracked `rust-toolchain.toml` pins Rust 1.100.0 with rustfmt and clippy, so plain
 `cargo` and `scripts/guarded-cargo` select it in every worktree; set no
-`RUSTUP_TOOLCHAIN` override. The Nix package builds with the rustc of the flake's
-locked nixpkgs, which can differ; it is not a performance arm.
+`RUSTUP_TOOLCHAIN` override. The Nix package reads the same file through rust-overlay, so it builds with
+the same compiler; it is still not a performance arm.
 
 `make test` runs these; `make build`, `make release` and `make deploy`
 (`scripts/deploy.sh`: `nix profile upgrade --cores 6 --max-jobs 1 peregrine`
