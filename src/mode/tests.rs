@@ -801,6 +801,36 @@ fn check_library_catalog(path: &str, text: &str) -> Result<(), String> {
         r"\bPACKAGES\b|\b(?:static|const)\s+\w+\s*:\s*&(?:'static\s+)?\[\s*&(?:'static\s+)?ModePackage\b|\bCatalog::(?:default|BUILTIN)\b|\bCatalog::new\(|\bimpl\s+Default\s+for\s+(?:crate::mode::|mode::)?Catalog\b|application_packages\.rs",
     )
     .unwrap();
+    // A type annotation on an array or slice initializer can span lines.
+    // Parameters and fields have no `= [..]` initializer and are permitted.
+    let list_literal = regex::Regex::new(
+        r"(?s)\[\s*&(?:'static\s+)?(?:\w+::)*ModePackage\s*(?:;[^\]]+)?\]\s*=\s*&?\s*\[",
+    )
+    .unwrap();
+    let self_new_list = regex::Regex::new(r"\bSelf::new\s*\(\s*&?\s*\[").unwrap();
+    // Infer unannotated literals from the package statics declared by the
+    // mode package owner, including qualified names and later list elements.
+    let declarations = regex::Regex::new(r"\bstatic\s+(\w+)\s*:\s*ModePackage\b").unwrap();
+    let names = declarations
+        .captures_iter(include_str!("packages.rs"))
+        .map(|capture| regex::escape(&capture[1]))
+        .collect::<Vec<_>>()
+        .join("|");
+    let package_literal = regex::Regex::new(&format!(
+        r"(?s)\[[^\[\];]*&\s*(?:\w+::)*(?:{names})\b[^\[\];]*\]"
+    ))
+    .unwrap();
+    let code = production
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("//"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    if list_literal.is_match(&code)
+        || package_literal.is_match(&code)
+        || (path == "src/mode.rs" && self_new_list.is_match(&code))
+    {
+        return Err(format!("lists the packages or builds a catalog: {path}"));
+    }
     for (index, line) in production.lines().enumerate() {
         let line = line.trim();
         if line.starts_with("//") {
@@ -826,6 +856,12 @@ fn the_binary_list_guard_catches_each_kind_of_reader() {
     for line in [
         "pub(crate) static PACKAGES: &[&ModePackage] = &[&ORG, &BASE];",
         "static LIST: &[&'static ModePackage] = &[&ORG];",
+        "let list: [&ModePackage; 1] = [&ORG];",
+        "let list = [&ORG, &BASE];",
+        "let list = &[&crate::mode::packages::ORG];",
+        "const LIST: [ &crate::mode::ModePackage; 1 ] = [ &ORG ];",
+        "let list: &[&ModePackage] = &[&ORG];",
+        "let list: [\n &ModePackage; 1\n] = [\n &ORG\n];",
         "let catalog = Catalog::default();",
         "let catalog = crate::mode::Catalog::default();",
         "pub(crate) const BUILTIN: Self = Self::new(PACKAGES);",
@@ -838,6 +874,10 @@ fn the_binary_list_guard_catches_each_kind_of_reader() {
             assert!(check(path, line), "missed in {path}: {line}");
         }
     }
+    assert!(check(
+        "src/mode.rs",
+        "const BUILTIN: Self = Self::new(&[&ORG]);"
+    ));
     for line in [
         "pub const fn new(packages: &'static [&'static ModePackage]) -> Self {",
         "pub const fn claims_every_role(packages: &[&ModePackage]) -> bool {",
