@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1148
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Supervise packaging (2026-11-09): tmux exits 0 for a missing pane, so scripts/supervisor/status.sh misses it
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1c17e-66ba-7661-badf-c2174e22ac38
 :ADDED: [2026-11-09 Mon 11:07]
 :END:
+:CLOCK:
+CLOCK: [2026-11-15 Sun 21:04]--[2026-11-15 Sun 21:05] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-15 Sun 21:04]
+  Agent: opus-5.5-medium
+  Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
+- Clock-in [2026-11-15 Sun 21:04]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e287-4045-7000-88ec-029af0300274
+- Clock-out [2026-11-15 Sun 21:05]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e287-4045-7000-88ec-029af0300274
+- Card state STARTED → DONE [2026-11-15 Sun 21:06]
+  Note: e09c877ef
   Agent: opus-5.5-medium
   Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
 :END:
@@ -56,10 +69,15 @@ Allowed paths: =scripts/supervisor/status.sh= and the runbook if its
 wording changes. Gate: a killed pane shows as missing in =status.sh -v= on a
 private tmux server; live panes report as before.
 
-* TODO Report missing panes
+* DONE Report missing panes
 :PROPERTIES:
 :ID: org:01a1c17e-66ba-7661-badf-c21414e54e64
 :ADDED: [2026-11-09 Mon 11:07]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-15 Sun 21:05] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e287-4045-7000-88ec-029af0300274
 :END:
 
 Check the pane list directly, test on a private tmux server.
