@@ -102,10 +102,12 @@ thin `pere` binary (`src/main.rs`, owned by `crates/pere-bin`) that passes the b
 `src/tui/outline_tree.rs` owning the shared document and source tree controller; `src/render.rs` and
 `src/render/` are the Org and Markdown renderer. Workspace leaf crates
 `crates/pere-render` and `crates/pere-text` hold cell types and text sanitation;
-`crates/pere-runtime` holds the runtime services (workers, wake, platform
-adapters, event tracing, command names, panic capture), which the application
-names from its root as `crate::worker` and so on; `crates/pere-test-support`
-holds the test fixtures several crates share.
+`crates/pere-input` owns terminal input and `crates/pere-ext` the extension host.
+`crates/pere-runtime` holds runtime services (workers, wake, platform adapters,
+event tracing, command names and panic capture), which the application names
+from its root as `crate::worker` and so on. `crates/pere-test-support` holds
+fixtures shared by crates; `crates/pere-bin` owns the binary and integration
+tests. `src/application_packages.rs` lists the application mode packages.
 Design documents are in `docs/` and cards and reports in `notes/`. Each area's module map,
 implementation notes and recorded debt are in its context doc, routed below.
 
