@@ -1,0 +1,68 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1280
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-16
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+:ID: org:01a1e666-82b1-75e5-94ca-42e91b2c4b0d
+:ADDED: [2026-11-16 Mon 15:07]
+:END:
+#+title: C1280 — Singular mode for .sing files with basic syntax colours
+#+date: 2026-11-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e666-82b1-75e5-94ca-42e8d2aeaf45
+:ADDED: [2026-11-16 Mon 15:07]
+:END:
+
+Source views and file listings for Singular files (=.sing=, scripts for the
+Singular computer algebra system). Today a =.sing= file has no mode of its
+own: it opens as plain text with no colours, and the directory listing and
+modeline show the generic icon.
+Why it matters: Tavis reads Singular code in peregrine (2026-11-16);
+comments, strings, numbers and keywords are hard to tell apart without
+colour.
+Target: a =singular-mode= (=core/singular-mode=), child of =prog-mode=,
+selected by the =.sing= extension, with basic colours. Singular's syntax is
+C-like (=//= and =/* */= comments, double-quoted strings, =;= statements,
+=if=, =else=, =for=, =while=, =return=, =proc=), and bat's bundled syntaxes
+have no Singular definition, so the mode uses the bundled C syntax for its
+colours. If C misreads common Singular code badly (for example =ring r=0,(x,y),dp;=
+or =proc name(...) { }=), record the cases; a dedicated syntax definition or
+tree-sitter grammar is a later card.
+Reuse: one row in the =syntax_modes!= table in =src/mode.rs= (name, mode
+name, modeline label, syntect syntax, parent, glyph, icon faces), as AWK,
+Tcl and Fortran do, and one =Pattern::Extension("sing")= rule in the language
+package in =src/mode/packages.rs=.
+Origin: Tavis, 2026-11-16.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e666-82b1-75e5-94ca-42e7a7e31162
+:ADDED: [2026-11-16 Mon 15:07]
+:END:
+
+Allowed paths: =src/mode.rs= (the =syntax_modes!= row), =src/mode/packages.rs=
+(the extension rule and package list), their tests, =README.md= (supported
+file types, if it lists them), =docs/context/source-view.org=.
+Out of scope: the =.lib= extension (shared with other languages), an outline
+of =proc= definitions, a dedicated grammar.
+Done when:
+- [ ] A =.sing= file opens in =singular-mode= with C-syntax colours; a
+  detection test and a highlight test on a small Singular sample.
+- [ ] =M-x= lists =core/singular-mode=; the help and mode dumps are updated.
+- [ ] Terminal check at 100 columns of a sample file, screenshot opened.
+
+* TODO Singular mode for .sing files with basic syntax colours
+:PROPERTIES:
+:ID: org:01a1e666-82af-70ff-a08a-a250f6026c97
+:ADDED: [2026-11-16 Mon 15:07]
+:END:
+
+Add the mode row and the extension rule, test detection and colours on a
+Singular sample, check it in a terminal.
