@@ -1059,7 +1059,8 @@ than a conflicting filename grammar. The =syntax_modes!= descriptors in
 =src/mode.rs= are languages with a bat syntax and no tree-sitter outline
 (XML, Ruby, Zig and others): each names its bat syntax explicitly, derives
 from =prog-mode= or =text-mode=, and has only the ctags cross-reference
-backend.
+backend. Singular (=.sing=) borrows the bundled C syntax, since bat has no
+Singular definition.
 
 * Configuration highlighting
 :PROPERTIES:

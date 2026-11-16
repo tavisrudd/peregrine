@@ -2824,7 +2824,7 @@ Lean outlines label theorem declarations as `theorem`.
 
 Many more languages have a mode with syntax colours, a modeline label and a
 listing icon, but no outline: XML, Perl, Ruby, Lua, PHP, Java, C#, Elixir,
-Tcl, AWK, Scheme, Common Lisp, CMake, Fortran, Pascal, assembly, diffs,
+Tcl, Singular, AWK, Scheme, Common Lisp, CMake, Fortran, Pascal, assembly, diffs,
 reStructuredText, Windows batch, BibTeX, man pages, VHDL and Verilog, as in
 stock Emacs, and Zig, Kotlin, Swift, Scala, Dart, Julia, OCaml, F#, Erlang,
 Clojure, Elm, Nim, Crystal, R, Groovy, Terraform, Protocol Buffers, GraphQL,

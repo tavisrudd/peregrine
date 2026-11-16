@@ -1737,3 +1737,38 @@ fn a_shared_outline_failure_is_propagated_without_empty_publication() {
         "failed tree callback published an empty outline"
     );
 }
+
+#[test]
+fn singular_files_use_the_c_syntax_for_comments_and_strings() {
+    let path = Path::new("example.sing");
+    assert_eq!(mode_for(path), &crate::mode::SINGULAR_MODE);
+    let permit = crate::worker::WorkerPermit::for_test();
+    let styled = |line: &str| {
+        let out = highlight_excerpt(line, path, None, mode_for(path), None, &permit).unwrap();
+        assert_eq!(pere_text::strip_ansi(&out), line);
+        out
+    };
+    // First SGR sequence of the first non-space token.
+    let first_colour = |out: &str| out.split('m').next().unwrap_or("").to_string();
+    let plain = styled("ring r=0,(x,y),dp;");
+    let line_comment = styled("// a line comment");
+    let block_comment = styled("/* a block comment */");
+    let string = styled("string s = \"text\";");
+    let proc_line = styled("proc square(int n) {");
+    assert!(line_comment.contains('\x1b'), "{line_comment:?}");
+    assert!(block_comment.contains('\x1b'), "{block_comment:?}");
+    assert_eq!(first_colour(&line_comment), first_colour(&block_comment));
+    assert_ne!(first_colour(&line_comment), first_colour(&plain));
+    // The string literal carries a colour that differs from the comment's.
+    let comment_colour = first_colour(&line_comment);
+    let string_runs: Vec<&str> = string.split("\x1b[").collect();
+    assert!(
+        string_runs
+            .iter()
+            .any(|run| run.contains("text") && !run.starts_with(&comment_colour[2..])),
+        "{string:?}"
+    );
+    let loop_line = styled("for (int i = 1; i <= 3; i++) { return(i); }");
+    assert!(loop_line.contains('\x1b'));
+    assert!(proc_line.contains('\x1b'));
+}

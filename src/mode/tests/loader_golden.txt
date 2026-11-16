@@ -513,6 +513,7 @@ cookie "core/rust-mode" -> rust-mode
 cookie "core/sass-mode" -> sass-mode
 cookie "core/scala-mode" -> scala-mode
 cookie "core/scheme-mode" -> scheme-mode
+cookie "core/singular-mode" -> singular-mode
 cookie "core/snakemake-mode" -> snakemake-mode
 cookie "core/solidity-mode" -> solidity-mode
 cookie "core/special-mode" -> fundamental-mode
@@ -688,6 +689,8 @@ cookie "sh" -> bash-mode
 cookie "sh-mode" -> bash-mode
 cookie "shell" -> bash-mode
 cookie "shell-mode" -> bash-mode
+cookie "singular" -> singular-mode
+cookie "singular-mode" -> singular-mode
 cookie "snakemake" -> snakemake-mode
 cookie "snakemake-mode" -> snakemake-mode
 cookie "solidity" -> solidity-mode
@@ -841,6 +844,7 @@ cookie-mode "core/rust-mode" -> rust-mode
 cookie-mode "core/sass-mode" -> sass-mode
 cookie-mode "core/scala-mode" -> scala-mode
 cookie-mode "core/scheme-mode" -> scheme-mode
+cookie-mode "core/singular-mode" -> singular-mode
 cookie-mode "core/snakemake-mode" -> snakemake-mode
 cookie-mode "core/solidity-mode" -> solidity-mode
 cookie-mode "core/special-mode" -> fundamental-mode
@@ -1016,6 +1020,8 @@ cookie-mode "sh" -> bash-mode
 cookie-mode "sh-mode" -> bash-mode
 cookie-mode "shell" -> bash-mode
 cookie-mode "shell-mode" -> bash-mode
+cookie-mode "singular" -> singular-mode
+cookie-mode "singular-mode" -> singular-mode
 cookie-mode "snakemake" -> snakemake-mode
 cookie-mode "snakemake-mode" -> snakemake-mode
 cookie-mode "solidity" -> solidity-mode
@@ -1169,6 +1175,7 @@ local-variables "core/rust-mode" -> rust-mode
 local-variables "core/sass-mode" -> sass-mode
 local-variables "core/scala-mode" -> scala-mode
 local-variables "core/scheme-mode" -> scheme-mode
+local-variables "core/singular-mode" -> singular-mode
 local-variables "core/snakemake-mode" -> snakemake-mode
 local-variables "core/solidity-mode" -> solidity-mode
 local-variables "core/special-mode" -> fundamental-mode
@@ -1344,6 +1351,8 @@ local-variables "sh" -> bash-mode
 local-variables "sh-mode" -> bash-mode
 local-variables "shell" -> bash-mode
 local-variables "shell-mode" -> bash-mode
+local-variables "singular" -> singular-mode
+local-variables "singular-mode" -> singular-mode
 local-variables "snakemake" -> snakemake-mode
 local-variables "snakemake-mode" -> snakemake-mode
 local-variables "solidity" -> solidity-mode
@@ -1486,6 +1495,7 @@ path *.cf.x.rs -> rust-mode
 path *.cf.x.rst -> rst-mode
 path *.cf.x.sass -> sass-mode
 path *.cf.x.sbt -> scala-mode
+path *.cf.x.sing -> singular-mode
 path *.cf.x.smk -> snakemake-mode
 path *.cf.x.sol -> solidity-mode
 path *.cf.x.sql -> sql-mode
@@ -1597,6 +1607,7 @@ path *.cfg.x.rs -> rust-mode
 path *.cfg.x.rst -> rst-mode
 path *.cfg.x.sass -> sass-mode
 path *.cfg.x.sbt -> scala-mode
+path *.cfg.x.sing -> singular-mode
 path *.cfg.x.smk -> snakemake-mode
 path *.cfg.x.sol -> solidity-mode
 path *.cfg.x.sql -> sql-mode
@@ -1708,6 +1719,7 @@ path *.conf.x.rs -> rust-mode
 path *.conf.x.rst -> rst-mode
 path *.conf.x.sass -> sass-mode
 path *.conf.x.sbt -> scala-mode
+path *.conf.x.sing -> singular-mode
 path *.conf.x.smk -> snakemake-mode
 path *.conf.x.sol -> solidity-mode
 path *.conf.x.sql -> sql-mode
@@ -1819,6 +1831,7 @@ path *.config.x.rs -> rust-mode
 path *.config.x.rst -> rst-mode
 path *.config.x.sass -> sass-mode
 path *.config.x.sbt -> scala-mode
+path *.config.x.sing -> singular-mode
 path *.config.x.smk -> snakemake-mode
 path *.config.x.sol -> solidity-mode
 path *.config.x.sql -> sql-mode
@@ -1930,6 +1943,7 @@ path *.htm.x.rs -> rust-mode
 path *.htm.x.rst -> rst-mode
 path *.htm.x.sass -> sass-mode
 path *.htm.x.sbt -> scala-mode
+path *.htm.x.sing -> singular-mode
 path *.htm.x.smk -> snakemake-mode
 path *.htm.x.sol -> solidity-mode
 path *.htm.x.sql -> sql-mode
@@ -2041,6 +2055,7 @@ path *.html.x.rs -> rust-mode
 path *.html.x.rst -> rst-mode
 path *.html.x.sass -> sass-mode
 path *.html.x.sbt -> scala-mode
+path *.html.x.sing -> singular-mode
 path *.html.x.smk -> snakemake-mode
 path *.html.x.sol -> solidity-mode
 path *.html.x.sql -> sql-mode
@@ -2152,6 +2167,7 @@ path *.shtml.x.rs -> rust-mode
 path *.shtml.x.rst -> rst-mode
 path *.shtml.x.sass -> sass-mode
 path *.shtml.x.sbt -> scala-mode
+path *.shtml.x.sing -> singular-mode
 path *.shtml.x.smk -> snakemake-mode
 path *.shtml.x.sol -> solidity-mode
 path *.shtml.x.sql -> sql-mode
@@ -2263,6 +2279,7 @@ path *.xhtml.x.rs -> rust-mode
 path *.xhtml.x.rst -> rst-mode
 path *.xhtml.x.sass -> sass-mode
 path *.xhtml.x.sbt -> scala-mode
+path *.xhtml.x.sing -> singular-mode
 path *.xhtml.x.smk -> snakemake-mode
 path *.xhtml.x.sol -> solidity-mode
 path *.xhtml.x.sql -> sql-mode
@@ -2683,6 +2700,7 @@ path /etc/acpi/x.rs -> conf-mode
 path /etc/acpi/x.rst -> conf-mode
 path /etc/acpi/x.sass -> conf-mode
 path /etc/acpi/x.sbt -> conf-mode
+path /etc/acpi/x.sing -> conf-mode
 path /etc/acpi/x.smk -> conf-mode
 path /etc/acpi/x.sol -> conf-mode
 path /etc/acpi/x.sql -> conf-mode
@@ -2799,6 +2817,7 @@ path /etc/acpid/x.rs -> conf-mode
 path /etc/acpid/x.rst -> conf-mode
 path /etc/acpid/x.sass -> conf-mode
 path /etc/acpid/x.sbt -> conf-mode
+path /etc/acpid/x.sing -> conf-mode
 path /etc/acpid/x.smk -> conf-mode
 path /etc/acpid/x.sol -> conf-mode
 path /etc/acpid/x.sql -> conf-mode
@@ -2917,6 +2936,7 @@ path /etc/aliases.d/x.rs -> conf-mode
 path /etc/aliases.d/x.rst -> conf-mode
 path /etc/aliases.d/x.sass -> conf-mode
 path /etc/aliases.d/x.sbt -> conf-mode
+path /etc/aliases.d/x.sing -> conf-mode
 path /etc/aliases.d/x.smk -> conf-mode
 path /etc/aliases.d/x.sol -> conf-mode
 path /etc/aliases.d/x.sql -> conf-mode
@@ -3035,6 +3055,7 @@ path /etc/default/x.rs -> conf-mode
 path /etc/default/x.rst -> conf-mode
 path /etc/default/x.sass -> conf-mode
 path /etc/default/x.sbt -> conf-mode
+path /etc/default/x.sing -> conf-mode
 path /etc/default/x.smk -> conf-mode
 path /etc/default/x.sol -> conf-mode
 path /etc/default/x.sql -> conf-mode
@@ -3168,6 +3189,7 @@ path /etc/hosts.x.rs -> conf-mode
 path /etc/hosts.x.rst -> conf-mode
 path /etc/hosts.x.sass -> conf-mode
 path /etc/hosts.x.sbt -> conf-mode
+path /etc/hosts.x.sing -> conf-mode
 path /etc/hosts.x.smk -> conf-mode
 path /etc/hosts.x.sol -> conf-mode
 path /etc/hosts.x.sql -> conf-mode
@@ -3308,6 +3330,7 @@ path /etc/pam.d/x.rs -> conf-mode
 path /etc/pam.d/x.rst -> conf-mode
 path /etc/pam.d/x.sass -> conf-mode
 path /etc/pam.d/x.sbt -> conf-mode
+path /etc/pam.d/x.sing -> conf-mode
 path /etc/pam.d/x.smk -> conf-mode
 path /etc/pam.d/x.sol -> conf-mode
 path /etc/pam.d/x.sql -> conf-mode
@@ -3434,6 +3457,7 @@ path /etc/permissions.d/x.rs -> conf-mode
 path /etc/permissions.d/x.rst -> conf-mode
 path /etc/permissions.d/x.sass -> conf-mode
 path /etc/permissions.d/x.sbt -> conf-mode
+path /etc/permissions.d/x.sing -> conf-mode
 path /etc/permissions.d/x.smk -> conf-mode
 path /etc/permissions.d/x.sol -> conf-mode
 path /etc/permissions.d/x.sql -> conf-mode
@@ -3576,6 +3600,7 @@ path /etc/sysconfig/x.rs -> conf-mode
 path /etc/sysconfig/x.rst -> conf-mode
 path /etc/sysconfig/x.sass -> conf-mode
 path /etc/sysconfig/x.sbt -> conf-mode
+path /etc/sysconfig/x.sing -> conf-mode
 path /etc/sysconfig/x.smk -> conf-mode
 path /etc/sysconfig/x.sol -> conf-mode
 path /etc/sysconfig/x.sql -> conf-mode
@@ -3746,6 +3771,7 @@ path Containerfile.x.rs -> rust-mode
 path Containerfile.x.rst -> rst-mode
 path Containerfile.x.sass -> sass-mode
 path Containerfile.x.sbt -> scala-mode
+path Containerfile.x.sing -> singular-mode
 path Containerfile.x.smk -> snakemake-mode
 path Containerfile.x.sol -> solidity-mode
 path Containerfile.x.sql -> sql-mode
@@ -3870,6 +3896,7 @@ path Dockerfile.x.rs -> rust-mode
 path Dockerfile.x.rst -> rst-mode
 path Dockerfile.x.sass -> sass-mode
 path Dockerfile.x.sbt -> scala-mode
+path Dockerfile.x.sing -> singular-mode
 path Dockerfile.x.smk -> snakemake-mode
 path Dockerfile.x.sol -> solidity-mode
 path Dockerfile.x.sql -> sql-mode
@@ -4111,6 +4138,7 @@ path cf.x.rs -> rust-mode
 path cf.x.rst -> rst-mode
 path cf.x.sass -> sass-mode
 path cf.x.sbt -> scala-mode
+path cf.x.sing -> singular-mode
 path cf.x.smk -> snakemake-mode
 path cf.x.sol -> solidity-mode
 path cf.x.sql -> sql-mode
@@ -4230,6 +4258,7 @@ path cfg.x.rs -> rust-mode
 path cfg.x.rst -> rst-mode
 path cfg.x.sass -> sass-mode
 path cfg.x.sbt -> scala-mode
+path cfg.x.sing -> singular-mode
 path cfg.x.smk -> snakemake-mode
 path cfg.x.sol -> solidity-mode
 path cfg.x.sql -> sql-mode
@@ -4351,6 +4380,7 @@ path conf.x.rs -> rust-mode
 path conf.x.rst -> rst-mode
 path conf.x.sass -> sass-mode
 path conf.x.sbt -> scala-mode
+path conf.x.sing -> singular-mode
 path conf.x.smk -> snakemake-mode
 path conf.x.sol -> solidity-mode
 path conf.x.sql -> sql-mode
@@ -4470,6 +4500,7 @@ path config.x.rs -> rust-mode
 path config.x.rst -> rst-mode
 path config.x.sass -> sass-mode
 path config.x.sbt -> scala-mode
+path config.x.sing -> singular-mode
 path config.x.smk -> snakemake-mode
 path config.x.sol -> solidity-mode
 path config.x.sql -> sql-mode
@@ -4793,6 +4824,7 @@ path dir/file.SERVICE -> conf-mode
 path dir/file.SH -> bash-mode
 path dir/file.SHAR -> bash-mode
 path dir/file.SHTML -> html-mode
+path dir/file.SING -> singular-mode
 path dir/file.SLD -> scheme-mode
 path dir/file.SLNX -> xml-mode
 path dir/file.SLS -> scheme-mode
@@ -6175,6 +6207,17 @@ path file.shtml.1.2 -> html-mode
 path file.shtml.orig -> html-mode
 path file.shtml~ -> html-mode
 path file.sh~ -> bash-mode
+path file.sing -> singular-mode
+path file.sing.1.2 -> singular-mode
+path file.sing.1.2.orig~ -> singular-mode
+path file.sing.bak -> singular-mode
+path file.sing.in -> singular-mode
+path file.sing.in~ -> singular-mode
+path file.sing.orig -> singular-mode
+path file.sing.~2~ -> singular-mode
+path file.sing.~2~.bak -> singular-mode
+path file.sing~ -> singular-mode
+path file.sing~.orig -> singular-mode
 path file.sld -> scheme-mode
 path file.sld.1.2 -> scheme-mode
 path file.sld.orig -> scheme-mode
@@ -6957,6 +7000,7 @@ stdin rust-mode -> dir/*stdin*.rs
 stdin sass-mode -> dir/*stdin*.sass
 stdin scala-mode -> dir/*stdin*.scala
 stdin scheme-mode -> dir/*stdin*.scm
+stdin singular-mode -> dir/*stdin*.sing
 stdin snakemake-mode -> dir/*stdin*.smk
 stdin solidity-mode -> dir/*stdin*.sol
 stdin special-mode -> dir/*stdin*
@@ -7256,6 +7300,8 @@ type "SERVICE" -> conf-mode
 type "SH" -> bash-mode
 type "SHAR" -> bash-mode
 type "SHTML" -> html-mode
+type "SING" -> singular-mode
+type "SINGULAR" -> singular-mode
 type "SLD" -> scheme-mode
 type "SLNX" -> xml-mode
 type "SLS" -> scheme-mode
@@ -7624,6 +7670,8 @@ type "service" -> conf-mode
 type "sh" -> bash-mode
 type "shar" -> bash-mode
 type "shtml" -> html-mode
+type "sing" -> singular-mode
+type "singular" -> singular-mode
 type "sld" -> scheme-mode
 type "slnx" -> xml-mode
 type "sls" -> scheme-mode

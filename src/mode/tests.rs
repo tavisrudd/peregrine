@@ -1443,6 +1443,7 @@ fn xref_backend_selection_is_pinned_per_mode() {
         "elixir-mode: xref-ctags\n",
         "heex-mode: xref-ctags\n",
         "tcl-mode: xref-ctags\n",
+        "singular-mode: xref-ctags\n",
         "awk-mode: xref-ctags\n",
         "scheme-mode: xref-ctags\n",
         "lisp-mode: xref-ctags\n",
