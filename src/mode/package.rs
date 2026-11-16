@@ -273,6 +273,9 @@ pub struct ModePackage {
     pub(crate) mime_types: &'static [(&'static str, &'static MajorMode)],
     /// Global keys that enter the package's modes.
     pub(crate) global_bindings: &'static [KeyBinding],
+    /// Commands with native bodies the package defines; its modes name
+    /// them in their commands and bind them by name.
+    pub(crate) commands: &'static [pere_core::command_effect::NativeCommand],
     pub(crate) roles: Roles,
     /// The faces the package declares, such as its modes' icon and listing
     /// faces. A theme composed with the catalog places them after the core
@@ -293,6 +296,7 @@ impl ModePackage {
         signatures: &[],
         mime_types: &[],
         global_bindings: &[],
+        commands: &[],
         roles: Roles::NONE,
         faces: &NO_FACES,
     };

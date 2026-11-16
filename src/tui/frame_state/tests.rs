@@ -2240,6 +2240,7 @@ pub(in crate::tui) fn session_around(
         #[cfg(feature = "ext")]
         extensions: Some(Default::default()),
         registry: frame.input.keymap.registry().clone(),
+        command_effects: Default::default(),
         editor: Default::default(),
         openers: Default::default(),
         navigation_defaults: std::sync::Arc::new(crate::resource::NavigationContext {

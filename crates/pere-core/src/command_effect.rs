@@ -72,5 +72,29 @@ impl Effects {
     }
 }
 
+/// What a native command body reads: the buffer's source text and point,
+/// borrowed for the call, and the numeric prefix.
+#[derive(Clone, Copy, Debug)]
+pub struct CommandInput<'a> {
+    pub text: &'a str,
+    pub byte: usize,
+    pub after: bool,
+    pub prefix: i32,
+}
+
+/// A native command body: it reads the input and appends its effects.
+pub type NativeBody = fn(&CommandInput<'_>, &mut Effects);
+
+/// A command a package defines with a native body, registered under the
+/// package's namespace like an extension's command. The mode that owns it
+/// names it in its descriptor's commands, and its keys bind it by name.
+pub struct NativeCommand {
+    pub namespace: &'static [&'static str],
+    pub local: &'static str,
+    pub doc: &'static str,
+    pub requires: &'static [crate::command_name::Requirement],
+    pub body: NativeBody,
+}
+
 #[cfg(test)]
 mod tests;

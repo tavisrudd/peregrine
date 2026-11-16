@@ -847,6 +847,12 @@ impl OutlineDocument {
         Ok(Some((line, column)))
     }
 
+    /// The whole prepared text before any generated region, as a command
+    /// body reads it.
+    pub(crate) fn body_text(&self) -> &str {
+        self.prepared.body()
+    }
+
     /// The whole prepared text, generated region included.
     pub(crate) fn prepared_text(&self) -> &str {
         &self.prepared.text

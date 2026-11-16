@@ -695,7 +695,12 @@ pub(super) trait CommandEffects {
         None
     }
 
-    #[cfg(feature = "ext")]
+    /// The source text and point a native command body reads, borrowed:
+    /// the text, point's byte in it, and whether point sits after that byte.
+    fn command_source(&self) -> Option<(&str, usize, bool)> {
+        None
+    }
+
     fn command_accepts_byte(&self, _byte: usize) -> bool {
         false
     }
@@ -705,18 +710,14 @@ pub(super) trait CommandEffects {
         Err("This buffer has no command source snapshot")
     }
 
-    #[cfg(feature = "ext")]
     fn command_mark(&self) -> Option<Mark> {
         None
     }
 
-    #[cfg(feature = "ext")]
     fn command_push_mark(&mut self, _mark: Mark) {}
 
-    #[cfg(feature = "ext")]
     fn command_move(&mut self, _byte: usize, _after: bool) {}
 
-    #[cfg(feature = "ext")]
     fn command_folds(&mut self, _assignments: &[pere_core::command_effect::FoldAssignment]) {}
 
     #[cfg(feature = "ext")]
@@ -737,7 +738,6 @@ pub(super) trait CommandEffects {
 
     /// Called only on an entirely validated batch, or a private worker facade.
     /// Marks are returned for publication after the candidate is installed.
-    #[cfg(feature = "ext")]
     fn command_apply(&mut self, effects: &pere_core::command_effect::Effects) -> Vec<Mark> {
         use pere_core::command_effect::Effect;
         let mut marks = Vec::new();
@@ -762,9 +762,6 @@ pub(super) trait CommandEffects {
         marks
     }
 }
-
-#[cfg(not(feature = "ext"))]
-impl<T: ?Sized> CommandEffects for T {}
 
 #[cfg(feature = "ext")]
 pub(super) type CommandInput = Box<

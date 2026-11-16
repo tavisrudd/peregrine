@@ -564,6 +564,17 @@ The selected view must also pass =SharedFreshness= against its shared buffer
 authority. A peer fold edit cancels an already-published answer; collection
 does not refresh a stale view and apply that answer to the newer state.
 
+A package's native command body (=CommandBody::Effects=) answers with the
+same effects synchronously: the shared applier (=src/tui/commands/effects.rs=)
+lends it the selected window's source and point without copying, refuses
+the whole answer when a point is one the window does not accept or it names
+folds (a native input lends no outline nodes yet), and otherwise applies
+point and marks through =CommandEffects::command_apply= and publishes
+messages. Guest answers use
+the same view application and message publication after their worker turn.
+The session reuses one effect buffer, so the contract itself allocates
+nothing once warm.
+
 Document effects use the existing StageSlot/PreparedStage private transaction
 option. Source effects use the same scalar landing and absolute-fold primitive
 as native operations. Generic effect ordering lives in =CommandEffects=;

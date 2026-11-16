@@ -379,9 +379,8 @@ impl App {
     }
 }
 
-#[cfg(feature = "ext")]
 impl buffer::CommandEffects for App {
-    #[cfg(test)]
+    #[cfg(all(feature = "ext", test))]
     fn command_fold_keys(&self) -> Vec<usize> {
         let mut keys: Vec<_> = self
             .reload_fold_snapshot()
@@ -392,14 +391,24 @@ impl buffer::CommandEffects for App {
         keys.sort_unstable();
         keys
     }
+    #[cfg(feature = "ext")]
     fn command_outline_generation(&self) -> u64 {
         self.outline_generation
     }
+    #[cfg(feature = "ext")]
     fn command_witness(
         &self,
         buffer: crate::tui::buffer_store::BufferId,
     ) -> Option<cell_map::Witness> {
         Some(self.position_witness(buffer, self.frame_layout()))
+    }
+    fn command_source(&self) -> Option<(&str, usize, bool)> {
+        let point = self.source_point()?;
+        Some((
+            self.buffer.prepared_document().body_text(),
+            point.byte(),
+            point.affinity() == crate::document::Affinity::After,
+        ))
     }
     fn command_accepts_byte(&self, byte: usize) -> bool {
         self.buffer
@@ -408,6 +417,7 @@ impl buffer::CommandEffects for App {
             .is_some()
             && (self.source_byte_base..=self.source_byte_base + self.source.len()).contains(&byte)
     }
+    #[cfg(feature = "ext")]
     fn command_input(
         &self,
         ticket: u64,
@@ -498,6 +508,7 @@ impl buffer::CommandEffects for App {
         }
         self.apply_folds(folded, crate::tui::FoldLanding::Heading);
     }
+    #[cfg(feature = "ext")]
     fn command_stage(
         &mut self,
         effects: std::sync::Arc<pere_core::command_effect::Effects>,
@@ -506,6 +517,7 @@ impl buffer::CommandEffects for App {
             self, effects,
         ))
     }
+    #[cfg(feature = "ext")]
     fn command_poll_stage(
         &mut self,
         stage: &mut Option<crate::tui::preparation::StageSlot>,

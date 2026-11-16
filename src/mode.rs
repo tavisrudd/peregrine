@@ -2505,6 +2505,16 @@ impl Catalog {
             .map(|package| (package.name, package.global_bindings))
     }
 
+    /// The commands with native bodies the packages define, in package
+    /// order.
+    pub(crate) fn native_commands(
+        &self,
+    ) -> impl Iterator<Item = &'static pere_core::command_effect::NativeCommand> + '_ {
+        self.packages
+            .iter()
+            .flat_map(|package| package.commands.iter())
+    }
+
     /// The modes `M-x` offers as commands, each setting the buffer's mode.
     pub(crate) fn mode_commands(&self) -> impl Iterator<Item = &'static MajorMode> + '_ {
         self.modes().filter(|mode| mode.doc.is_some())

@@ -1189,6 +1189,12 @@ Tree-only views and viewport previews answer with their selected position.
   modes register have their built-in inventory in the registry
   (=MAJOR_MODE_COMMANDS=), which gives each such name its command. This central
   inventory is interim debt until the mode packages own those definitions.
+  A package may define commands with native bodies (=ModePackage::commands=,
+  =pere_core::command_effect::NativeCommand=). =Registry::new= admits them
+  through =register_commands= under the built-in =core= authority, so a mode
+  names and binds them like any other command; they are not global. Their
+  body (=CommandBody::Effects=) reads the window's borrowed source and point
+  and answers with the effect contract, applied by =commands::effects=.
   A window's registrars (=CommandStack=) are its
   active minor modes, innermost first, then its major mode's lineage, then
   the global commands; buffer-local minor modes (tree focus, survey, selection,

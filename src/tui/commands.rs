@@ -9,6 +9,7 @@
 use super::*;
 use frame_state::SessionRuntime;
 use frame_state::Turn::{self, Continue, Redraw};
+pub(in crate::tui) mod effects;
 #[cfg(feature = "ext")]
 pub(in crate::tui) mod guest;
 
@@ -179,6 +180,7 @@ pub(in crate::tui) fn registered(runtime: &mut SessionRuntime, command: ViewComm
     }
     match descriptor.body {
         keymap::registry::CommandBody::Native(run) => run(runtime, command),
+        keymap::registry::CommandBody::Effects(body) => effects::run_native(runtime, body),
         keymap::registry::CommandBody::GuestExport(export) => {
             #[cfg(feature = "ext")]
             if export.component == 0 && export.function == 0 {

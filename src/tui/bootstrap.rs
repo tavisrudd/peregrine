@@ -1134,6 +1134,7 @@ pub(super) fn initialize<'a>(
             environment.paths.extension_cache.clone(),
         )),
         registry: keymap.registry().clone(),
+        command_effects: Default::default(),
         editor: external::editor::Controller::new(editor_provider),
         openers: Default::default(),
         navigation_defaults,

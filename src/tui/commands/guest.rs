@@ -238,24 +238,7 @@ impl GuestCommands {
                 run_ns: None,
             });
         }
-        for effect in &effects.effects {
-            if let Effect::Message {
-                first,
-                count,
-                level,
-            } = *effect
-            {
-                let text = effects.messages[first as usize..(first + count) as usize].to_owned();
-                match level {
-                    1 => runtime.messages.push_warning(text.clone()),
-                    2 => runtime.messages.push_error(text.clone()),
-                    _ => runtime.messages.push(text.clone()),
-                }
-                runtime.messages.mark_echo_logged(&text);
-                runtime.navigation.echo(text);
-            }
-        }
-        runtime.frame.display.redraw.request();
+        super::effects::publish_messages(runtime, effects);
         #[cfg(test)]
         {
             self.adoptions += 1;
@@ -376,10 +359,10 @@ impl GuestCommands {
                             self.active = Some(active);
                             return;
                         }
-                        let view = runtime.navigation.selected_view_mut();
-                        for mark in view.command_apply(&effects) {
-                            view.command_push_mark(mark);
-                        }
+                        super::effects::apply_to_view(
+                            runtime.navigation.selected_view_mut(),
+                            &effects,
+                        );
                         self.publish(runtime, &effects, &active.request);
                     }
                     Some(Ok(Err(error))) => {

@@ -9597,22 +9597,31 @@ impl SourceView {
     }
 }
 
-#[cfg(feature = "ext")]
 impl buffer::CommandEffects for SourceView {
-    #[cfg(test)]
+    #[cfg(all(feature = "ext", test))]
     fn command_fold_keys(&self) -> Vec<usize> {
         let mut keys: Vec<_> = self.folded.iter().copied().collect();
         keys.sort_unstable();
         keys
     }
+    #[cfg(feature = "ext")]
     fn command_outline_generation(&self) -> u64 {
         self.outline_generation
     }
+    #[cfg(feature = "ext")]
     fn command_witness(
         &self,
         buffer: super::buffer_store::BufferId,
     ) -> Option<super::cell_map::Witness> {
         Some(self.position_witness(buffer, self.frame_layout()))
+    }
+    fn command_source(&self) -> Option<(&str, usize, bool)> {
+        let point = self.source_point()?;
+        Some((
+            self.buffer.resource.text().ok()?,
+            point.byte(),
+            point.affinity() == crate::document::Affinity::After,
+        ))
     }
     fn command_accepts_byte(&self, byte: usize) -> bool {
         crate::position::LiteralPosition::new(
@@ -9622,6 +9631,7 @@ impl buffer::CommandEffects for SourceView {
         )
         .is_some()
     }
+    #[cfg(feature = "ext")]
     fn command_input(
         &self,
         ticket: u64,

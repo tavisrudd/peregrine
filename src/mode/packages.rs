@@ -1046,5 +1046,42 @@ pub static TEST_TALLY: ModePackage = ModePackage {
         virtual_paths: &[(Pattern::Path(TALLY_PATH), &TALLY_MODE)],
         ..Rules::NONE
     },
+    commands: &TALLY_COMMANDS,
     ..ModePackage::EMPTY
+};
+
+/// Native commands of the test package, which no mode names: they register
+/// without changing any mode's listing.
+#[cfg(test)]
+static TALLY_COMMANDS: [pere_core::command_effect::NativeCommand; 3] = {
+    use pere_core::command_effect::{CommandInput, Effects, NativeCommand};
+    fn next_line(input: &CommandInput<'_>, effects: &mut Effects) {
+        match input.text[input.byte..].find('\n') {
+            Some(end) if input.byte + end + 1 < input.text.len() => {
+                effects.move_point(input.byte + end + 1, false, false)
+            }
+            _ => effects.message("No next line", 0),
+        }
+    }
+    fn past_end(input: &CommandInput<'_>, effects: &mut Effects) {
+        effects.move_point(input.text.len() + 1, false, false);
+    }
+    fn nothing(_: &CommandInput<'_>, _: &mut Effects) {}
+    const fn command(
+        local: &'static str,
+        body: pere_core::command_effect::NativeBody,
+    ) -> NativeCommand {
+        NativeCommand {
+            namespace: &["core"],
+            local,
+            doc: "A test package's native command.",
+            requires: &[],
+            body,
+        }
+    }
+    [
+        command("tally-next-line", next_line),
+        command("tally-past-end", past_end),
+        command("tally-nothing", nothing),
+    ]
 };

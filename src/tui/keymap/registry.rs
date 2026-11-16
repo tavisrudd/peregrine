@@ -119,6 +119,7 @@ impl Registry {
             retirement_probe: Default::default(),
         };
         let modes = registry.modes.clone();
+        registry.register_native_commands(&modes);
         for mode in modes.modes().filter(|mode| !mode.commands.is_empty()) {
             // A built-in mode naming an unknown command is a programming
             // error that every test constructing a registry reports.
@@ -131,11 +132,48 @@ impl Registry {
     }
 }
 
+impl Registry {
+    /// Register the packages' native commands under the built-in `core`
+    /// authority, through the same admission as an extension's commands, so
+    /// the modes' command lists and keys can name them.
+    fn register_native_commands(&mut self, modes: &crate::mode::Catalog) {
+        let owner = ExtensionNamespace {
+            identity: self.identity.clone(),
+            root: "core",
+            builtin: true,
+        };
+        let specs: Vec<_> = modes
+            .native_commands()
+            .map(|command| CommandSpec {
+                namespace: command.namespace,
+                local: command.local,
+                doc: command.doc,
+                interactive: InteractiveSpec {
+                    requires: command.requires.to_vec(),
+                    standalone_pick: false,
+                },
+                help_group: None,
+                body: CommandBody::Effects(command.body),
+                binding: None,
+            })
+            .collect();
+        if !specs.is_empty() {
+            // A package defining an invalid command is a programming error
+            // that every test constructing a registry reports.
+            self.register_commands(&owner, &specs)
+                .unwrap_or_else(|err| panic!("{err}"));
+        }
+    }
+}
+
 /// A registrar's authority over one unique top-level namespace in one session.
 /// The first production issuer is C1115's manifest loader.
 pub(in crate::tui) struct ExtensionNamespace {
     identity: Arc<()>,
     root: &'static str,
+    /// The built-in packages' authority over `core`: their commands belong
+    /// to the modes that name them, not to every window.
+    builtin: bool,
 }
 
 pub(in crate::tui) use crate::command_name::{InteractiveSpec, Requirement};
@@ -162,6 +200,8 @@ pub(in crate::tui) struct GuestExport {
 pub(in crate::tui) enum CommandBody {
     Native(Route),
     GuestExport(GuestExport),
+    /// A package's native body, answering through the effect contract.
+    Effects(pere_core::command_effect::NativeBody),
 }
 
 /// Presentation metadata shared by commands in one help area.
@@ -365,6 +405,7 @@ impl Registry {
         Ok(ExtensionNamespace {
             identity: self.identity.clone(),
             root,
+            builtin: false,
         })
     }
 
@@ -384,7 +425,13 @@ impl Registry {
         local: &str,
     ) -> Result<String, String> {
         self.admit_owner(owner)?;
-        Interner::validate_namespace(namespace)?;
+        if owner.builtin {
+            namespace
+                .iter()
+                .try_for_each(|segment| Interner::validate_local(segment))?;
+        } else {
+            Interner::validate_namespace(namespace)?;
+        }
         Interner::validate_local(local)?;
         if namespace[0] != owner.root {
             return Err("namespace is outside the extension's root".into());
@@ -444,7 +491,6 @@ impl Registry {
     }
 
     /// Validate every name and binding before interning or publishing anything.
-    #[allow(dead_code)] // First production registrar is C1115.
     pub(in crate::tui) fn register_commands(
         &mut self,
         owner: &ExtensionNamespace,
@@ -513,7 +559,9 @@ impl Registry {
             })));
             self.by_name.insert(qualified, command);
             self.commands.push(command);
-            self.globals.push(command);
+            if !owner.builtin {
+                self.globals.push(command);
+            }
             registered.push((command, keys));
         }
         Ok(registered)
