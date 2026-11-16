@@ -1,0 +1,79 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1282
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-16
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+:ID: org:01a1e6a3-b14c-733a-acc0-687a05d04220
+:ADDED: [2026-11-16 Mon 16:14]
+:END:
+#+title: C1282 — Audit tests for ones safe to remove
+#+date: 2026-11-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e6a3-b14c-733a-acc0-6879c028e1b7
+:ADDED: [2026-11-16 Mon 16:14]
+:END:
+
+Global: the test suite (application unit tests under =src/=, workspace crate
+tests under =crates/=, integration tests in =crates/pere-bin=, and the
+Python script tests under =scripts/=). It has grown with every card; test code
+now outweighs production code in many modules (=scripts/loc_split.py= tracks
+the split), and every full run costs build and run time on the shared build
+lock.
+Why it matters: tests that cannot catch a plausible defect cost build time,
+review time and maintenance without protecting anything. Tavis's rule for
+test cleanup (2026-10-27, supervisor RUNBOOK): keep good tests; delete a test
+when no plausible defect fails it, when it restates the implementation, or
+when another test covers the same defect; merge duplicate setup and harness
+code.
+Target: a report that lists removal candidates with evidence, so they can be
+deleted without losing coverage. For each candidate: the test, the defect it
+was meant to catch (from its name, comments and the card that added it), the
+other test that catches that defect (named, with how you know: the same
+assertion path, or a revert experiment showing that test fails too), and a
+confidence. Also list duplicate setup and harness code to merge, and tests
+that look redundant but guard something real (keep, with the reason). Group
+candidates into small deletion batches, each one card-sized, with the
+expected lines removed.
+Reuse: =scripts/loc_split.py= (production versus test lines, =--audit=),
+=cargo test -- --list= for the inventory, the card notes that added each
+test (rg the test name in =notes/=), and revert experiments in a scratch
+worktree to prove that another test catches the same defect.
+Origin: Tavis, 2026-11-16 (next after the session restart).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e6a3-b14c-733a-acc0-68786ebd25af
+:ADDED: [2026-11-16 Mon 16:14]
+:END:
+
+Research only: no deletions and no source edits on this card. Output:
+=notes/C1282/report--test-audit.org= with the candidate tables, the
+evidence, and the proposed deletion batches; the deletions become follow-up
+cards after the supervisor vets the report.
+Builds only through =scripts/guarded-cargo= with a private target directory
+under =~/.cache/peregrine/target/claude-C1282=, removed at the end. Revert
+experiments run in the card's worktree and are never committed.
+Done when:
+- [ ] Every crate and test area is covered, with the largest test files
+  first.
+- [ ] Each high-confidence candidate names the covering test and the
+  evidence; candidates without evidence are marked low confidence.
+- [ ] Deletion batches are proposed with expected line savings.
+Stop and record if: the audit would take more than about three hours; report
+what is covered so far, largest areas first.
+
+* TODO Audit tests for ones safe to remove
+:PROPERTIES:
+:ID: org:01a1e6a3-b14c-733a-acc0-687725a9bcbf
+:ADDED: [2026-11-16 Mon 16:14]
+:END:
+
+Inventory the tests by area and size, find candidates by the three rules,
+prove coverage for the strong ones, and write the report with batches.
