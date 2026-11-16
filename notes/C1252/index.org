@@ -194,3 +194,75 @@ No stopgap for minor-mode records: survey answers, the survey toggle,
 =minor_modes!= and the =CommandStack::new= flags, with the file-edit and
 prompt effects, moved to [[file:../C1262/index.org][C1262]], which follows
 C1201 and waits on Tavis for the two effects.
+
+** State and measurement
+:PROPERTIES:
+:ID: org:01a1e2e5-85e6-7360-8c67-68924eaece04
+:ADDED: [2026-11-15 Sun 22:47]
+:END:
+
+Stopped at the measurement gate: the contract misses the accepted threshold
+on the small survey, so survey navigation is not converted and
+=MAJOR_MODE_COMMANDS= is still present. Branch =claude/C1252=, rebased on
+=458350c60=:
+- =1676ab908= The plain effect values (=Effect=, =Effects=,
+  =FoldAssignment=) live in =pere_core::command_effect=; the WebAssembly
+  decoding stays behind =ext=.
+- =54830590b= A package declares =NativeCommand= records
+  (=ModePackage::commands=); =Registry::new= admits them through
+  =register_commands= under a built-in =core= authority (not global; a mode
+  names and binds them). =CommandBody::Effects= runs the body on the
+  selected window's borrowed source and point, and =commands::effects= is
+  the one applier: guest answers now use its view application and message
+  publication too. Tests cover a package command moving point, refusal of an
+  invalid point, no window ownership until a mode names it, and zero warm
+  allocations on the native dispatch path.
+- =5198d9c5c= The ignored =navigation_contract_cost= test in the survey
+  tests, and document =MovePoint= no longer clones the buffer path into a
+  file mark it never reads (one allocation per move before).
+
+Measurement: UI-thread =instructions:u= per dispatch, =bench-fast= test
+build, pinned to core 20, survey navigation landing on alternating
+unanswered questions, direct =land= against a =MovePoint= validated and
+applied through =commands::effects::apply_to_view=. Both arms land on the
+same row; the A/A ratio is 1.0000 (counts are deterministic).
+
+| Questions | Direct | Contract | Ratio | Extra   | Warm allocations |
+|-----------+--------+----------+-------+---------+------------------|
+|         5 |  5,950 |   10,231 |  1.72 |  +4,281 | 0 and 0          |
+|       200 | 39,319 |   13,065 |  0.33 | −26,253 | 0 and 0          |
+
+The contract machinery itself is cheap (buffer reuse, validation, no
+allocation). The cost difference is the document's =MovePoint= landing:
+=command_move= lands through the mark path (=mark_for_position=, then
+=pop_mark= with a jump), which has a higher fixed cost than survey's line
+landing on a short file but avoids that landing's scan of every source line
+on a long one.
+
+Next step, for the supervisor: either accept the result (the contract is
+cheaper from a few dozen questions upward and the small-file excess is
+about 4,300 instructions per key), or first make the document mark landing's
+fixed cost cheaper and measure again. Then convert survey navigation,
+derive the built-in name index from the =Command= enum, remove
+=MAJOR_MODE_COMMANDS=, compare the =*help*= and =M-x= dumps, and check survey
+in a real terminal. No other =MAJOR_MODE_COMMANDS= entry fits the existing
+effects as a mode-owned body: all are generic viewer commands.
+
+** Measurement gate decision
+:PROPERTIES:
+:ID: org:01a1e2e7-bc4a-711c-8c50-bccabd59fd23
+:ADDED: [2026-11-15 Sun 22:50]
+:END:
+Supervisor's call (2026-11-15): do not convert survey navigation yet. The
+contract's own cost is small; the miss on a 5-question survey (+4,281
+instructions, ratio 1.72) comes from mark landing's fixed cost in Org
+buffers, while the 200-question survey is 3x cheaper through the contract.
+Next: make point landing in Org buffers cheaper at its owner (the fixed cost
+of mark landing, without restoring a per-line scan), remeasure both survey
+sizes, then convert survey navigation and remove =MAJOR_MODE_COMMANDS= if the
+threshold holds. If it still misses on small surveys, bring Tavis the
+measured trade (a small fixed cost against a large saving on big surveys)
+with a recommendation. The three green commits stay on =claude/C1252=
+unlanded: native command registration has no production user until survey
+navigation converts.
+

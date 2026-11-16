@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1147
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :CARD_PRIORITY: C
 :MODE:     CONTRACT
 :ORIGIN:   C1144 runtime host check audit (2026-11-09)
@@ -11,8 +11,49 @@
 :ID: org:01a1c170-8b11-71e1-897b-03206e7b959e
 :ADDED: [2026-11-09 Mon 10:52]
 :END:
+:CLOCK:
+CLOCK: [2026-11-15 Sun 22:26]--[2026-11-15 Sun 22:26] => 0:00
+CLOCK: [2026-11-15 Sun 22:27]--[2026-11-15 Sun 22:39] => 0:12
+CLOCK: [2026-11-15 Sun 22:39]--[2026-11-15 Sun 22:43] => 0:04
+CLOCK: [2026-11-15 Sun 22:43]--[2026-11-15 Sun 22:50] => 0:07
+CLOCK: [2026-11-15 Sun 22:50]--[2026-11-15 Sun 22:51] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-15 Sun 22:26]
+  Agent: opus-5.5-medium
+  Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
+- Clock-in [2026-11-15 Sun 22:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e2d1-e768-7091-96ed-f6be9fb59c39
+- Clock-out [2026-11-15 Sun 22:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e2d1-e768-7091-96ed-f6be9fb59c39
+- Clock-in [2026-11-15 Sun 22:27]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e2d1-e768-7091-96ed-f6be9fb59c39
+- Clock-out [2026-11-15 Sun 22:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e2d1-e768-7091-96ed-f6be9fb59c39
+- Clock-in [2026-11-15 Sun 22:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1e228-9f87-7ae1-8b1e-3e4c9a75b63f
+- Clock-out [2026-11-15 Sun 22:43]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1e228-9f87-7ae1-8b1e-3e4c9a75b63f
+- Clock-in [2026-11-15 Sun 22:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e2d1-e768-7091-96ed-f6be9fb59c39
+- Clock-out [2026-11-15 Sun 22:50]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e2d1-e768-7091-96ed-f6be9fb59c39
+- Clock-in [2026-11-15 Sun 22:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1e228-9f87-7ae1-8b1e-3e4c9a75b63f
+- Clock-out [2026-11-15 Sun 22:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1e228-9f87-7ae1-8b1e-3e4c9a75b63f
+- Card state STARTED → DONE [2026-11-15 Sun 22:51]
+  Note: 0bb09cffe 22d9b9e48
   Agent: opus-5.5-medium
   Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
 :END:
@@ -77,11 +118,125 @@ the dependency lookup, and a changed, added or removed config makes one;
 the existing isolated discovery fixture still agrees; the background-work
 doc's exception paragraph describes the reuse.
 
-* TODO Excludes path reuse
+* DONE Excludes path reuse
 :PROPERTIES:
 :ID: org:01a1c170-8b11-71e1-897b-031d99f2ba57
 :ADDED: [2026-11-09 Mon 10:52]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-15 Sun 22:39] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e2d1-e768-7091-96ed-f6be9fb59c39
+:END:
 
 Cache the lookup result against the admission stamps, test both cases, and
 update the context doc.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1e2d2-9053-74f9-b0f0-ba666056a70f
+:ADDED: [2026-11-15 Sun 22:26]
+:END:
+The shared owner needed for reuse is outside the allowed paths.
+=Rules= and =Scanner= are created per scan; =DirectorySource= is a
+zero-sized value. The existing query cache belongs to one facts snapshot
+and its thread-local scratch is worker-local, so neither shares results
+across concurrent scans. The only existing shared owner of the candidate
+paths is =StartupPaths=, held by =STARTUP_PATHS= in =src/paths.rs=. The
+ignore-rules module has no existing process-wide owner or cache.
+
+Proposed plan: extend =StartupPaths= with a synchronized cache, retain
+admission stamps and the dependency lookup result there, and exercise the
+cache through an instance-local parser seam. Keep admission and parsing in
+the existing ignore-rules implementation. This requires changing
+=src/paths.rs=, outside the card. May the scope be expanded to include it?
+
+The supervisor approved adding =src/paths.rs= to the allowed paths.
+The cache lock is worker-only; parsing occurs outside it, allowing rare
+duplicate parses. The test seam belongs to the owner instance.
+
+The shared startup path capture now retains the lookup result against the
+admitted candidate stamps. Concurrent workers parse outside the lock; a
+publication preserves a concurrently changed cache entry. Existing discovery behavior
+and the bounded read of the selected excludes file remain in place.
+
+Commit =0bb09cffe= passes formatting, workspace clippy with warnings denied,
+focused directory tests, and the full workspace tests on the rebased tip.
+The regression covers reuse, added, changed and removed configurations,
+and concurrent lookups without holding the lock during parsing.
+
+** Review 2026-11-15
+:PROPERTIES:
+:ID: org:01a1e2e1-af0a-707c-adab-324c0a5caf3c
+:ADDED: [2026-11-15 Sun 22:43]
+:END:
+Verdict: =0bb09cffe= — fix first; one defect.
+
+1. P2 — parsed results can be cached under the wrong file generation. In
+   [[file-rev:0bb09cffe:src/directory/ignore_rules.rs][global_excludes_path]],
+   lines 323–327 capture stamps before =lookup=, while lines 341–352 publish
+   its result without checking what changed during parsing. Reproduction:
+   GIT_CONFIG_GLOBAL names a symlink to existing config A. Admission records
+   A's stamp; switch the symlink to existing config B before the dependency
+   reads it. The cache stores B's excludes path under A's stamp. Switch back
+   to A after publication: metadata follows A again, including its unchanged
+   inode, size, mtime and ctime, so every later scan reuses B's path without
+   parsing. Main would parse A on the next scan. This extends the existing
+   admission/read race into persistent incorrect ignore behavior.
+
+   Validate admitted stamps again after a cache-miss parse and decline cache
+   publication when they changed, using the same admission helper; preserve
+   the existing single admission cost on hits and keep parsing outside the
+   lock. Add an instance-local seam regression for the replacement/restoration
+   sequence and for an old lookup finishing after a newer publication. The
+   current barrier test proves only that parsing does not hold the lock.
+
+The predecessor comparison preserves a cache entry changed after the first
+lock, but does not prove that its original stamps describe the parsed bytes.
+The reproduction above is a source-traced interleaving; no test was added or
+run by the reviewer.
+
+Other checks pass inspection: cache ownership is StartupPaths, the seam is
+instance-local, and production lock entry is through permit-taking worker scan
+loaders rather than the UI. Stamps reuse the existing admission metadata,
+including presence and FileStamp identity; there is no second stat in this
+implementation. The dependency remains the only config parser, its precedence
+and include behavior are unchanged, and selected excludes contents still use
+the bounded snapshot reader.
+
+The parser-count regression distinguishes cached behavior from main's repeated
+lookup and covers presence and size changes. A baseline failure execution is
+not recorded in the card. Formatting, clippy and workspace tests are
+worker-reported and were not rerun. Reviewer diff check passes. No separate
+pre-existing defect recorded beyond the already documented admission/read race.
+
+Fix =22d9b9e48= re-admits candidates after a cache-miss parse and publishes
+only when their stamps remain unchanged. Cache-entry identity prevents an
+older lookup from replacing a newer publication, including an ABA sequence.
+A cache hit still admits once; parsing stays outside the worker-only lock.
+
+Both new instance-local regressions fail against =0bb09cffe=: the restored
+symlink reuses the other config's result, and an older lookup overwrites a
+newer publication after an ABA sequence. Both pass with the fix, along with
+focused directory tests, formatting, workspace clippy with warnings denied,
+and full workspace tests on the rebased tip.
+
+** Re-review 2026-11-15
+:PROPERTIES:
+:ID: org:01a1e2e8-b8d6-778e-8d97-469e2b1f253e
+:ADDED: [2026-11-15 Sun 22:51]
+:END:
+Verdict: =22d9b9e48= — land; zero remaining defects in the requested scope.
+
+Misses re-admit through the same helper after parsing and skip publication
+when stamps differ or re-admission fails. Hits return after the first
+admission. Parsing and re-admission both remain outside the worker-only lock.
+The saved Arc identifies the exact prior cache entry, so an older lookup
+cannot overwrite a newer publication even when its stamps return to an earlier
+value; retaining that Arc also prevents address reuse during the comparison.
+
+Both instance-local regressions exercise the reported failures: replacement
+then restoration exposes the wrong cached path on =0bb09cffe=; the concurrent
+ABA case exposes its stamp-only predecessor check. The worker records both
+pre-fix failures and passing tip checks. Diff check passes. Tests, builds and
+measurements were not rerun in this narrow re-review.
