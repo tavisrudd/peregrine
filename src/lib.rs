@@ -154,8 +154,8 @@ impl BuildIdentity {
     }
 }
 
-/// Code that starts without the binary's identity (the unit tests, and
-/// startup structures built field by field) carries the dev identity.
+/// Unit tests that build startup structures field by field use the dev identity.
+#[cfg(test)]
 impl Default for BuildIdentity {
     fn default() -> Self {
         Self::DEV
