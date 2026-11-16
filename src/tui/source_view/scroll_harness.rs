@@ -246,6 +246,9 @@ fn run_scroll(
         column: None,
     };
     let sweep = sweep_mode != Sweep::Off;
+    // Package faces (the modeline icon) styled as the binary styles them once
+    // start-up composes its catalog's faces.
+    crate::test_fixtures::activate_catalog_faces();
     let mut view = SourceView::open(&link, width, height).expect("open source file");
     if truncate {
         use crate::tui::line_wrap::{Defaults, LineWrapOwner, Style};
