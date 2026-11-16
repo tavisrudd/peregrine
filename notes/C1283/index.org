@@ -1,0 +1,59 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1283
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1280, 2026-11-16
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+:ID: org:01a1e6a8-0fce-712b-957f-ddb15266cc0a
+:ADDED: [2026-11-16 Mon 16:18]
+:END:
+#+title: C1283 — Singular syntax definition for keywords, types and implicit products
+#+date: 2026-11-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e6a8-0fce-712b-957f-ddb070ce6c3d
+:ADDED: [2026-11-16 Mon 16:18]
+:END:
+
+Source views of Singular files (=singular-mode=, =.sing=, added by C1280).
+The mode borrows bat's C syntax for colours, so Singular's own keywords and
+types (=ring=, =ideal=, =poly=, =string=, =proc=, =LIB=) stay plain,
+polynomial terms such as =x2= and =3x= split into plain and coloured
+pieces, and =proc name(...)= is read as a C function signature.
+Why it matters: the basic colours help, but the most common Singular lines
+(ring and ideal declarations, polynomials) are the ones the C syntax colours
+least.
+Target: Singular's keywords, type names and procedure definitions get their
+faces, and polynomial terms read as one token, through a dedicated syntax
+definition (a small =.sublime-syntax= loaded into the syntect set beside
+bat's, if the code supports extra definitions) or a tree-sitter grammar if
+one exists; the plan says which and what it costs.
+Reuse: the =syntax_modes!= row from C1280 (change only its syntax name) and
+however other non-bat syntaxes are loaded, if any.
+Origin: C1280's terminal check, 2026-11-16.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e6a8-0fce-712b-957f-ddaf650977f5
+:ADDED: [2026-11-16 Mon 16:18]
+:END:
+
+Allowed paths: the syntax loading in =src/render/code.rs= (only to add a
+definition), a new syntax file, the =singular-mode= row in =src/mode.rs=,
+their tests, =docs/context/source-view.org=. Gate: a highlight test shows the
+keywords, types and a polynomial term with their faces; terminal check at 100
+columns. Stop and ask before adding a dependency.
+
+* TODO Singular syntax definition for keywords, types and implicit products
+:PROPERTIES:
+:ID: org:01a1e6a8-0fce-712b-957f-ddaef2f4dde5
+:ADDED: [2026-11-16 Mon 16:18]
+:END:
+
+Find how extra syntax definitions can load, write a small Singular syntax,
+switch the mode to it, test.

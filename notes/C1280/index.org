@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1280
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-16
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1e666-82b1-75e5-94ca-42e91b2c4b0d
 :ADDED: [2026-11-16 Mon 15:07]
 :END:
+:CLOCK:
+CLOCK: [2026-11-16 Mon 15:09]--[2026-11-16 Mon 16:18] => 1:09
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-16 Mon 15:09]
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+- Clock-in [2026-11-16 Mon 15:09]
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:afc37ebb90cae3b3b
+- Clock-out [2026-11-16 Mon 16:18]
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:afc37ebb90cae3b3b
+- Card state STARTED → DONE [2026-11-16 Mon 16:18]
+  Note: 900213ade f204b61d8; landed on the supervisor's diff check
   Agent: opus-5.5-medium
   Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
 :END:
@@ -58,16 +71,36 @@ file types, if it lists them), =docs/context/source-view.org=.
 Out of scope: the =.lib= extension (shared with other languages), an outline
 of =proc= definitions, a dedicated grammar.
 Done when:
-- [ ] A =.sing= file opens in =singular-mode= with C-syntax colours; a
+- [X] A =.sing= file opens in =singular-mode= with C-syntax colours; a
   detection test and a highlight test on a small Singular sample.
-- [ ] =M-x= lists =core/singular-mode=; the help and mode dumps are updated.
-- [ ] Terminal check at 100 columns of a sample file, screenshot opened.
+- [X] =M-x= lists =core/singular-mode=; the help and mode dumps are updated.
+- [X] Terminal check at 100 columns of a sample file, screenshot opened.
 
-* TODO Singular mode for .sing files with basic syntax colours
+* DONE Singular mode for .sing files with basic syntax colours
 :PROPERTIES:
 :ID: org:01a1e666-82af-70ff-a08a-a250f6026c97
 :ADDED: [2026-11-16 Mon 15:07]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-16 Mon 16:18] \\
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+:END:
 
 Add the mode row and the extension rule, test detection and colours on a
 Singular sample, check it in a terminal.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1e6a7-d547-7361-972a-cd2a589273da
+:ADDED: [2026-11-16 Mon 16:18]
+:END:
+Implemented on branch =claude/C1280= (mode row, =sing= extension rule,
+detection and highlight tests, README, source-view doc, recorded tables).
+The C syntax colours comments, strings, numbers, operators, =for=, =if=,
+=else=, =return= and =int= well. It colours badly: Singular types and
+keywords that C lacks (=ring=, =ideal=, =poly=, =string=, =proc=, =LIB=)
+stay plain; =proc name(...)= shows the name as a function call and
+parameters as C parameters; implicit products and powers such as =x2=,
+=3x= and =xy= split into a plain name and a coloured number or operator.
+A dedicated syntax or grammar would fix these.

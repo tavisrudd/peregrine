@@ -162,6 +162,7 @@ The uniform rows migration (Tavis approved the C1077 design, 2026-11-09)
 comes first in this group, in slice order.
 
 - [[file:../C1281/index.org][C1281]] — Graph view minor mode for Graphviz and Mermaid files (Tavis, 2026-11-16; plan first).
+- [[file:../C1283/index.org][C1283]] — Singular syntax definition for keywords, types and implicit products.
 - [[file:../C1263/index.org][C1263]] — File line marks keep buffer lines after an include (after C1159).
 - [[file:../C1271/index.org][C1271]] — Control characters in ordinary files hand over their own column (after C1159).
 - [[file:../C1160/index.org][C1160]] — Indicator glyphs as readable text or decoration.
