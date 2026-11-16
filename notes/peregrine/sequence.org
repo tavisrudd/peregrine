@@ -69,7 +69,6 @@ the guard bug first, then the measurement that decides C1235, then the
 modes-outside-core slices in order.
 
 - [[file:../C1254/index.org][C1254]] — Time a release build after a commit with no source change (decides C1235).
-- [[file:../C1255/index.org][C1255]] — One dependency graph for build and test.
 - [[file:../C1249/index.org][C1249]] — pere-core crate with the mode interfaces and command names.
 - [[file:../C1257/index.org][C1257]] — Self-qualifying package list and binary sources in crates/pere-bin.
 - [[file:../C1250/index.org][C1250]] — pere-lang crate (after C1249).
