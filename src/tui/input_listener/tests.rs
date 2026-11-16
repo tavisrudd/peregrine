@@ -214,10 +214,7 @@ fn every_owner_publication_wakes_both_idle_paths_without_a_bit_gate() {
             if active {
                 listener.activity(Instant::now());
             }
-            let sender = std::thread::spawn(move || {
-                std::thread::sleep(Duration::from_millis(5));
-                send.publish(42).unwrap();
-            });
+            let sender = publish_in_ui_wait(&listener, move || send.publish(42).unwrap());
             let mut bytes = [0; 1024];
             // SAFETY: only this isolated child owns this test's watchdog.
             unsafe { libc::alarm(5) };
@@ -330,6 +327,29 @@ fn socket_listener() -> (Listener, UnixStream) {
     listener.begin_collection();
     listener.collection_complete();
     (listener, writer)
+}
+
+/// Runs `publish` on a new thread once the UI has entered a wait, monitored
+/// or kernel, after this call: the test-only `waits_entered` count rises after
+/// a wait is armed and rechecked, so the publication ends that same wait.
+/// Spawn it just before the UI's wait, with no other wait on this listener in
+/// between.
+fn publish_in_ui_wait<T: Send + 'static>(
+    listener: &Listener,
+    publish: impl FnOnce() -> T + Send + 'static,
+) -> std::thread::JoinHandle<T> {
+    let waits = listener.wake.notifier.observe_waits_for_test();
+    let before = waits.load(Ordering::Acquire);
+    std::thread::Builder::new()
+        .name("pere-test-publisher".to_owned())
+        .spawn(move || {
+            crate::test_fixtures::poll_until(
+                || (waits.load(Ordering::Acquire) > before).then_some(()),
+                "the UI wait",
+            );
+            publish()
+        })
+        .unwrap()
 }
 
 #[test]
@@ -727,30 +747,15 @@ fn raw_bytes_resume_monitored_and_kernel_waits_without_a_timer() {
         if monitored {
             listener.activity(Instant::now());
         }
-        let (release, held) = std::sync::mpsc::channel();
-        let waits = listener.wake.notifier.observe_waits_for_test();
-        let writer_waits = std::sync::Arc::clone(&waits);
-        let writer = std::thread::Builder::new()
-            .name("pere-test-raw-byte-writer".to_owned())
-            .spawn(move || {
-                let before: u64 = held.recv().map_err(|error| error.to_string())?;
-                // Publish only once the UI has entered its wait, monitored or
-                // kernel: the byte and listener socket publication then end
-                // that wait, and they are its only wake sources.
-                crate::test_fixtures::poll_until(
-                    || (writer_waits.load(Ordering::Acquire) > before).then_some(()),
-                    "the UI wait",
-                );
-                writer.write_all(b"x").map_err(|error| error.to_string())
-            })
-            .unwrap();
-        let mut release = Some(release);
         let mut bytes = [0; 1024];
         // SAFETY: this watchdog belongs only to the isolated child.
         unsafe { libc::alarm(5) };
         let started = Instant::now();
-        let entered = waits.load(Ordering::Acquire);
-        release.take().unwrap().send(entered).unwrap();
+        // The byte and listener socket publication end the UI's wait, and
+        // they are its only wake sources.
+        let writer = publish_in_ui_wait(&listener, move || {
+            writer.write_all(b"x").map_err(|error| error.to_string())
+        });
         let chunk = listener.chunk(&mut bytes, None, false).unwrap();
         // SAFETY: cancel the same child-local watchdog after admission.
         unsafe { libc::alarm(0) };
@@ -1411,13 +1416,10 @@ fn worker_and_controller_socket_wakes_never_enter_the_monitored_wait() {
     ];
     for (case, bit, publish) in cases {
         // Publish while the UI waits, so the wake ends a real wait.
-        let publisher = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(5));
-            publish()
-        });
         let until = Instant::now() + Duration::from_secs(5);
         let mut bytes = [0; 1024];
         owner.listener.take_waits(None);
+        let publisher = publish_in_ui_wait(&owner.listener, publish);
         while !owner.listener.worker_ready() {
             assert!(Instant::now() < until, "{case}: wake never arrived");
             assert!(

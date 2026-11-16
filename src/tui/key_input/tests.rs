@@ -292,7 +292,12 @@ fn worker_wakes_defer_escape_expiry_for_default_and_custom_windows() {
         (ESC_WINDOW, Duration::from_millis(5)),
         (Duration::from_millis(500), Duration::from_millis(100)),
     ] {
-        let started = Instant::now() - (escape_window - key_delay / 2);
+        // The decoder compares the escape deadline with the real clock, and
+        // the default window is 10 ms: a deadline placed only milliseconds
+        // ahead expired whenever the test thread was descheduled that long.
+        // Starting the Esc in the future keeps the deadline unreached through
+        // any scheduling delay; the folding rule only compares stamps.
+        let started = Instant::now() + Duration::from_secs(60);
         let mut source = EarlyWorker {
             bytes: VecDeque::from([(esc(), started), (ch('x'), started + key_delay)]),
             polls: 0,
