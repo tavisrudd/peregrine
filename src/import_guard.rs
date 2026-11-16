@@ -10,7 +10,7 @@
 //! edge fails the guard, and so does an entry whose edge is gone.
 //!
 //! Exempt by name: `src/tui.rs` and everything under `src/tui/` (the TUI
-//! itself), `src/main.rs`, `src/lib.rs` and `src/cli.rs` (the application
+//! itself), `crates/pere-bin/src/main.rs`, `src/lib.rs` and `src/cli.rs` (the application
 //! layer that starts the TUI), and test-only files (`is_test_only_source`).
 //!
 //! The workspace's lower crates (`crates/*`, such as `pere-runtime`) sit
@@ -74,7 +74,7 @@ const ALLOWED: &[(&str, &str)] = &[
 ];
 
 /// Files of the application layer, which starts the TUI.
-const APPLICATION_LAYER: &[&str] = &["src/main.rs", "src/lib.rs", "src/cli.rs"];
+const APPLICATION_LAYER: &[&str] = &["crates/pere-bin/src/main.rs", "src/lib.rs", "src/cli.rs"];
 
 fn is_scanned(path: &str) -> bool {
     path != "src/tui.rs"
@@ -407,7 +407,7 @@ mod tests {
         let found = actual_edges(&[
             ("src/tui.rs", text),
             ("src/tui/x.rs", text),
-            ("src/main.rs", text),
+            ("crates/pere-bin/src/main.rs", text),
             ("src/lib.rs", text),
             ("src/cli.rs", text),
             ("src/alloc_count.rs", text),

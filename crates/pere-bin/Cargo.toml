@@ -7,7 +7,7 @@ publish = false
 
 [[bin]]
 name = "pere"
-path = "../../src/main.rs"
+path = "src/main.rs"
 test = false
 
 [features]

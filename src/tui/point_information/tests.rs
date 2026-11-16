@@ -268,7 +268,7 @@ fn real_source_facts_and_idle_polling_do_not_allocate() {
         motion::CursorWindow,
         navigation::{Buffer, Leave},
     };
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/main.rs");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/lib.rs");
     let link = crate::tui::FileLink {
         path: path.clone(),
         revision: None,

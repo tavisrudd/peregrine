@@ -8,18 +8,14 @@
 //! instead. Dev and test builds report `dev` whatever those hold
 //! ([`peregrine::BuildIdentity::from_build`]).
 
-use peregrine::mode::{BASE, Catalog, DIRECTORY, LANG, ModePackage, ORG, VIEWER};
+use peregrine::mode::{Catalog, ModePackage, packages};
 
 /// The application's mode packages in load order, like the package list of
-/// an Emacs init file (see `src/application_packages.rs`).
+/// an Emacs init file (see `application_packages.rs`).
 static PACKAGES: &[&ModePackage] = include!("application_packages.rs");
 
-// Every role the catalog's callers ask for is claimed, checked when the binary
-// is built: a list that drops a claim fails the build, not the first launch.
-const _: () = assert!(
-    Catalog::claims_every_role(PACKAGES),
-    "a role no application package claims"
-);
+// Catalog construction checks every role at compile time.
+static CATALOG: Catalog = Catalog::new(PACKAGES);
 
 fn main() {
     peregrine::run(
@@ -28,6 +24,6 @@ fn main() {
             option_env!("PERE_BUILD_REV"),
             option_env!("PERE_BUILD_DIRTY"),
         ),
-        Catalog::new(PACKAGES),
+        CATALOG.clone(),
     );
 }

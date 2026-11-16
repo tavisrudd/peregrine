@@ -31,7 +31,7 @@ fn location(key: &[u8], byte: usize, stamp: crate::resource::FileStamp) -> Arc<C
 fn proof_files() -> crate::test_fixtures::FixtureDir {
     crate::test_fixtures::FixtureDir::new(&[
         crate::test_fixtures::fixture!("Cargo.toml"),
-        crate::test_fixtures::fixture!("src/main.rs"),
+        crate::test_fixtures::fixture!("src/lib.rs"),
     ])
 }
 
@@ -193,7 +193,7 @@ fn files_locations_and_stale_proof_remain_distinct() {
     session.collect(file("files", b"one", "/one")).unwrap();
     session.collect(first.clone()).unwrap();
     session.collect(second).unwrap();
-    let changed = location(b"new-proof", 0, stamp(&files, "src/main.rs"));
+    let changed = location(b"new-proof", 0, stamp(&files, "src/lib.rs"));
     assert_eq!(
         session.collect(changed),
         Err(SelectionError::ConflictingProof)
@@ -299,7 +299,7 @@ fn warmed_single_toggle_reuses_collection_storage() {
 fn hashed_target_membership_retains_exact_proofs_and_raw_spelling() {
     let files = proof_files();
     let first = location(b"first", 0, stamp(&files, "Cargo.toml"));
-    let changed = location(b"changed", 0, stamp(&files, "src/main.rs"));
+    let changed = location(b"changed", 0, stamp(&files, "src/lib.rs"));
     let plain = file("files", b"plain", "/one/name");
     let dotted = file("files", b"dot", "/one/./name");
     let targets: HashSet<&Target> = [&first.target, &plain.target].into_iter().collect();

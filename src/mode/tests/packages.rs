@@ -118,10 +118,8 @@ static RELAUNCHED: &[&ModePackage] = &[&ROLES, &LATER_LAUNCHER];
 static UNCLAIMED: &[&ModePackage] = &[&C_PACKAGE];
 static UNCLAIMED_INSPECTION: &[&ModePackage] = &[&C_PACKAGE, &NO_INSPECTION];
 
-// The validator the build-time assertion beside the `pere` binary's package
-// list runs (`Catalog::claims_every_role`), evaluated at compile time over
-// planted lists: the same constant expression over the application's list
-// fails the build when a claim is dropped.
+// Role claims evaluated at compile time over planted lists. Catalog
+// construction checks the same claims when the binary is built.
 const PLANTED_UNCLAIMED: Option<Role> = Role::unclaimed(UNCLAIMED);
 const PLANTED_UNCLAIMED_INSPECTION: Option<Role> = Role::unclaimed(UNCLAIMED_INSPECTION);
 const APPLICATION_UNCLAIMED: Option<Role> =

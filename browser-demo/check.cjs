@@ -393,9 +393,9 @@ async function reset(page) {
             console.log('SEARCH', JSON.stringify(await page.evaluate(snapshot)));
             await page.keyboard.type('xf');
             await waitText(page, 'Search:');
-            await page.keyboard.type('src/main.rs # mod cli');
+            await page.keyboard.type('src/lib.rs # mod cli');
             await waitText(page, '1 matches');
-            await waitText(page, 'main.rs');
+            await waitText(page, 'lib.rs');
             await page.screenshot({path: `${output}/repository-search.png`});
             console.log('REPOSITORY SEARCH', JSON.stringify(await page.evaluate(snapshot)));
             if (process.argv.includes('--repository-only')) {

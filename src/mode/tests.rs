@@ -764,7 +764,10 @@ const PACKAGE_AND_CATALOG_SOURCES: &[&str] = &[
 
 /// The `pere` binary's sources, outside the library: its entry point and the
 /// package list it builds the application's catalog from.
-const BINARY_SOURCES: &[&str] = &["src/main.rs", "src/application_packages.rs"];
+const BINARY_SOURCES: &[&str] = &[
+    "crates/pere-bin/src/main.rs",
+    "crates/pere-bin/src/application_packages.rs",
+];
 
 /// The one place a package list may be read outside the binary: the test
 /// fixture catalog, which includes the binary's list.
@@ -784,7 +787,7 @@ fn only_the_binary_lists_the_packages() {
     let sources = crate::test_fixtures::sources();
     let (_, main) = sources
         .iter()
-        .find(|(path, _)| *path == "src/main.rs")
+        .find(|(path, _)| *path == "crates/pere-bin/src/main.rs")
         .expect("the binary's entry point");
     assert!(
         main.contains(&format!("include!(\"{PACKAGE_LIST_FILE}\")")),
@@ -798,6 +801,84 @@ fn only_the_binary_lists_the_packages() {
             panic!("{violation}");
         }
     }
+}
+
+/// A package added to the shared expression needs no per-package import in
+/// either includer. Compile their actual declarations with a planted package.
+#[cfg_attr(
+    pere_embed_test_corpus,
+    ignore = "source scans require the build checkout"
+)]
+#[test]
+fn a_planted_package_needs_only_the_shared_list() {
+    let sources = crate::test_fixtures::sources();
+    let source = |path: &str| sources.iter().find(|(name, _)| *name == path).unwrap().1;
+    let list = source(BINARY_SOURCES[1]);
+    let end = list.rfind(']').unwrap();
+    let planted = format!("{}    &packages::PLANTED,\n{}", &list[..end], &list[end..]);
+    let binary = source(BINARY_SOURCES[0]);
+    let import = binary
+        .lines()
+        .find(|line| line.starts_with("use peregrine::mode::"))
+        .unwrap();
+    let declaration = binary
+        .lines()
+        .find(|line| line.starts_with("static PACKAGES:"))
+        .unwrap();
+    let fixture_source = source("src/test_fixtures.rs");
+    let start = fixture_source.find("const BINARY_PACKAGES:").unwrap();
+    let end = start + fixture_source[start..].find("\n};").unwrap() + 3;
+    let fixture_declaration = &fixture_source[start..end];
+    let statics = crate::test_fixtures::package_statics()
+        .into_iter()
+        .map(|name| format!("pub static {name}: u8 = 0;"))
+        .collect::<String>();
+    let modules = format!(
+        "pub mod mode {{ pub type ModePackage = u8; pub struct Catalog; pub mod packages {{ {statics} pub static PLANTED: u8 = 37; }} }}"
+    );
+    let binary_test = format!(
+        "extern crate self as peregrine; {modules} {import} {declaration} const _: () = assert!(*PACKAGES[PACKAGES.len() - 1] == 37);"
+    );
+    let fixture_test = format!(
+        "{modules} {fixture_declaration} const _: () = assert!(*BINARY_PACKAGES[BINARY_PACKAGES.len() - 1] == 37);"
+    );
+    let files = crate::test_fixtures::FixtureDir::new(&[
+        (BINARY_SOURCES[1], planted.as_bytes()),
+        (BINARY_SOURCES[0], binary_test.as_bytes()),
+        ("src/test_fixtures.rs", fixture_test.as_bytes()),
+    ]);
+    let root = files.path().to_owned();
+    let job = crate::worker::WorkerJob::spawn_with_deadline(
+        "Compile planted package",
+        std::time::Duration::from_secs(30),
+        move |permit| {
+            for (index, path) in [BINARY_SOURCES[0], "src/test_fixtures.rs"]
+                .iter()
+                .enumerate()
+            {
+                let mut command = std::process::Command::new("rustc");
+                command
+                    .current_dir(env!("CARGO_MANIFEST_DIR"))
+                    .args(["--edition=2024", "--crate-type=lib", "--emit=metadata"])
+                    .arg(root.join(path))
+                    .arg("-o")
+                    .arg(root.join(format!("{index}.rmeta")));
+                let output = permit
+                    .run(&mut command, std::time::Duration::from_secs(15), 4096)
+                    .map_err(|error| error.to_string())?;
+                if !output.success() {
+                    return Err(String::from_utf8_lossy(&output.stderr).into_owned());
+                }
+            }
+            Ok(())
+        },
+    );
+    crate::test_fixtures::poll_until_within(
+        || job.poll(),
+        "planted package compilation",
+        std::time::Duration::from_secs(35),
+    )
+    .unwrap();
 }
 
 /// The one way the production part of the library file at `path` builds or

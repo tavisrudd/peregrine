@@ -41,8 +41,8 @@ pub(crate) fn deep_open_dir() -> PathBuf {
 
 /// The binary's packages followed by the test-only tally package.
 const BINARY_PACKAGES: &[&crate::mode::ModePackage] = {
-    use crate::mode::{BASE, DIRECTORY, LANG, ORG, VIEWER};
-    include!("application_packages.rs")
+    use crate::mode::packages;
+    include!("../crates/pere-bin/src/application_packages.rs")
 };
 
 pub(crate) static APPLICATION_PACKAGES: &[&crate::mode::ModePackage] = &{

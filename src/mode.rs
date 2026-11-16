@@ -15,7 +15,7 @@
 
 mod detection;
 mod package;
-mod packages;
+pub mod packages;
 pub(crate) mod runtime;
 mod yaml;
 
@@ -23,7 +23,8 @@ pub use package::ModePackage;
 use package::Role;
 #[cfg(test)]
 pub(crate) use packages::TEST_TALLY;
-pub use packages::{BASE, DIRECTORY, LANG, ORG, VIEWER};
+#[cfg(test)]
+use packages::VIEWER;
 #[cfg(test)]
 pub(crate) use packages::{base_faces, directory_faces, lang_faces, org_faces};
 use packages::{base_faces::*, directory_faces::*, lang_faces::*, org_faces::*};
@@ -2450,9 +2451,7 @@ struct Claimed {
 
 impl Catalog {
     /// Whether some package of `packages` claims each role the catalog's
-    /// callers ask for. The `pere` binary asserts it over its package list in
-    /// a constant, so a list that drops a claim fails the build, not the first
-    /// launch.
+    /// callers ask for.
     pub const fn claims_every_role(packages: &[&ModePackage]) -> bool {
         Role::unclaimed(packages).is_none()
     }

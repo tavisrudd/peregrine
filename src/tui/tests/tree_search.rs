@@ -248,7 +248,7 @@ fn tree_labels_publish_only_to_the_displayed_window() {
     started.recv_timeout(Duration::from_secs(5)).unwrap();
     let mut nav = crate::tui::navigation::Navigation::new(app, None, false, path.to_owned());
     let link = crate::tui::FileLink {
-        path: Path::new("src/main.rs").to_owned(),
+        path: Path::new("crates/pere-bin/src/main.rs").to_owned(),
         revision: None,
         line: None,
         search: None,

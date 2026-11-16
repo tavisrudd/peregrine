@@ -93,9 +93,9 @@ pere document.org --jump 'id:org:example' --zoom --print
 pere ./notes/ --jump 'id:org:example'
 pere peek 'heading: ** Review' document.org
 pere peek id:org:example
-pere peek 'line:42' src/main.rs --plain
+pere peek 'line:42' crates/pere-bin/src/main.rs --plain
 pere README.md
-pere src/main.rs --tree
+pere crates/pere-bin/src/main.rs --tree
 ```
 
 `pere fix-org-links [--dry-run] [PATH...]` maintains revision-pinned `file-rev:`

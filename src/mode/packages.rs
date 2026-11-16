@@ -1,5 +1,5 @@
 //! The application's mode packages. The `pere` binary lists them in load
-//! order (`src/application_packages.rs`), like the package list of an Emacs
+//! order (`crates/pere-bin/src/application_packages.rs`), like the package list of an Emacs
 //! init file, and passes the catalog it builds to `peregrine::run`; the
 //! library never lists them itself. The packages move with their mode
 //! families.

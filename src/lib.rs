@@ -1,5 +1,5 @@
 //! Read-only terminal preview and interactive explorer for Org documents.
-//! The application library; the `pere` binary (`src/main.rs`) calls [`run`]
+//! The application library; the `pere` binary (`crates/pere-bin/src/main.rs`) calls [`run`]
 //! with its build identity and the catalog of its mode packages.
 // The unit-test harness is a binary built from this library, in which the
 // public entry point [`run`] has no caller: only the `pere` binary calls it.
@@ -108,7 +108,7 @@ static TREE_SITTER_ALLOCATOR: extern "C" fn() = {
 
 /// The executable that is running: its revision, whether its tree had
 /// uncommitted changes, and its Cargo profile. The `pere` binary supplies it
-/// to [`run`] (see `src/main.rs`), which hands it to every consumer (the
+/// to [`run`] (see `crates/pere-bin/src/main.rs`), which hands it to every consumer (the
 /// `--version` text and the disk log), so this library's code never reads the
 /// revision; only the build script's reruns (see `build.rs`) rebuild it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

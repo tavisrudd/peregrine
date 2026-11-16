@@ -679,9 +679,9 @@ window owners.
   Modes, file type rules and detection tables come from mode packages
   (=src/mode/package.rs=: =ModePackage=, one per mode family; =src/mode/packages.rs=:
   the base, Org, languages, directory and viewer packages). The =pere= binary owns the
-  ordered package list (=src/application_packages.rs=, included by =src/main.rs=),
-  asserts in a constant that its packages claim every role, builds the
-  application's catalog with =Catalog::new= and passes it to =peregrine::run=; the
+  ordered package list (=crates/pere-bin/src/application_packages.rs=), builds a
+  static catalog with =Catalog::new=, which validates its roles at compile time,
+  and passes it to =peregrine::run=; the
   CLI, the session's command registry and key bindings (=Registry::new=,
   =Keymap::document_defaults=), the startup placeholders and the extension
   manifests receive it from there. The library has no default or built-in catalog,
@@ -790,7 +790,7 @@ window owners.
   =Mark::source_column=, independently of a document's saved visual row.
 - =src/import_guard.rs= (test-only): the import-direction guard. Production code
   outside the TUI does not import from =crate::tui=; the test scans the production
-  part of every checkout source except the TUI itself, =src/main.rs=, =src/lib.rs= and
+  part of every checkout source except the TUI itself, =crates/pere-bin/src/main.rs=, =src/lib.rs= and
   =src/cli.rs= (the application layer that starts the TUI) and the test-only files, and compares
   the =crate::tui= items each names (use items, groups, globs, re-exports and fully
   qualified uses) with =ALLOWED=, one entry per file and imported name. Root and

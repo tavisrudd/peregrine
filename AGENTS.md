@@ -97,7 +97,7 @@ file in the state directory; interaction statistics otherwise stay in process me
 ## Code layout
 
 The main crate is a library (`src/lib.rs`, whose `run` calls `cli::run` in `src/cli.rs`) and a
-thin `pere` binary (`src/main.rs`, owned by `crates/pere-bin`) that passes the build identity in; its unit tests run with
+thin `pere` binary (`crates/pere-bin/src/main.rs`) that passes the build identity in; its unit tests run with
 `cargo test --lib`. `src/mode.rs` holds the major modes and the mode loader; `src/tui.rs` and `src/tui/` are the viewer, with
 `src/tui/outline_tree.rs` owning the shared document and source tree controller; `src/render.rs` and
 `src/render/` are the Org and Markdown renderer. Workspace leaf crates
@@ -110,7 +110,7 @@ holds runtime services (workers, wake, platform adapters, event tracing and
 panic capture), which the application names from its root as `crate::worker`
 and so on, as it names `crate::command_name` from `pere-core`. `crates/pere-test-support` holds
 fixtures shared by crates; `crates/pere-bin` owns the binary and integration
-tests. `src/application_packages.rs` lists the application mode packages.
+tests. `crates/pere-bin/src/application_packages.rs` lists the application mode packages.
 Design documents are in `docs/` and cards and reports in `notes/`. Each area's module map,
 implementation notes and recorded debt are in its context doc, routed below.
 

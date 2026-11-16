@@ -61,7 +61,7 @@ index query; preprocessing, archive helper execution, persistent services, and
 process groups are unsupported. Broad searches of the repository sample corpus
 can currently report nonexistent nested paths; this browser filesystem/search
 issue is tracked on [C731](../notes/C731/index.org). Direct file links work. Narrow
-queries such as `src/main.rs # mod cli` usually work, but can also hit the same
+queries such as `src/lib.rs # mod cli` usually work, but can also hit the same
 intermittent missing-path error. Rust panics terminate the Wasm process rather
 than recovering inside a worker. Reset reloads the tab, terminates its runtime
 workers, and starts fresh.
