@@ -164,7 +164,7 @@ fn raw_escape_window_uses_complete_readiness_and_keeps_partial_unicode() {
             ready_at: event.ready_at,
         });
     }
-    let mut empty = Script(VecDeque::new());
+    let mut empty = Script::new(VecDeque::new());
     assert_eq!(
         decoder.read(&mut empty).unwrap(),
         key(KeyCode::Esc, KeyModifiers::NONE)
@@ -187,7 +187,7 @@ fn unrelated_ready_lookahead_ends_escape_wait_at_its_read_time() {
         started: ready,
         ready_at: ready,
     });
-    let mut empty = Script(VecDeque::new());
+    let mut empty = Script::new(VecDeque::new());
     assert_eq!(
         decoder.read_observed(&mut empty).unwrap().escape_wait,
         Some(ready)
@@ -215,7 +215,7 @@ fn timed_alt_fixture(window: Duration, delay: Duration, arrow: bool) -> (Decoder
             ready_at,
         });
     }
-    (decoder, Script(VecDeque::new()))
+    (decoder, Script::new(VecDeque::new()))
 }
 
 proptest::proptest! {
@@ -374,7 +374,9 @@ fn expired_escape_wait_uses_observation_time_not_a_future_deadline() {
             started,
             ready_at: started,
         });
-        let input = decoder.read_observed(&mut Script(VecDeque::new())).unwrap();
+        let input = decoder
+            .read_observed(&mut Script::new(VecDeque::new()))
+            .unwrap();
         assert_eq!(input.event, esc());
         assert!(
             input
@@ -593,12 +595,26 @@ fn hangup_and_stdin_rebind_in_isolated_pty() {
     }
 }
 
-/// Events that are all ready at once, as one terminal read delivers them.
-struct Script(VecDeque<Event>);
+/// Events that are all ready at once, as one terminal read delivers them:
+/// every event carries the time of the first read, so a descheduled test
+/// thread cannot push a later event past the escape window.
+struct Script {
+    events: VecDeque<Event>,
+    read_at: Option<Instant>,
+}
+
+impl Script {
+    fn new(events: impl Into<VecDeque<Event>>) -> Self {
+        Self {
+            events: events.into(),
+            read_at: None,
+        }
+    }
+}
 
 impl Source for Script {
     fn poll(&mut self, _: Duration) -> io::Result<PollResult> {
-        Ok(if self.0.is_empty() {
+        Ok(if self.events.is_empty() {
             PollResult::Timeout
         } else {
             PollResult::Ready
@@ -606,7 +622,13 @@ impl Source for Script {
     }
 
     fn read(&mut self) -> io::Result<Event> {
-        Ok(self.0.pop_front().expect("read with nothing ready"))
+        Ok(self.events.pop_front().expect("read with nothing ready"))
+    }
+
+    fn read_stamped(&mut self) -> io::Result<(Event, Instant, Instant)> {
+        let event = self.read()?;
+        let at = *self.read_at.get_or_insert_with(Instant::now);
+        Ok((event, at, at))
     }
 }
 
@@ -712,7 +734,7 @@ fn ch(c: char) -> Event {
 
 /// Everything the decoder yields for `input`.
 fn decode(input: Vec<Event>) -> Vec<Event> {
-    let mut source = Script(input.into());
+    let mut source = Script::new(input);
     let mut decoder = Decoder::default();
     let mut out = Vec::new();
     while decoder.poll(&mut source, Duration::ZERO).unwrap() {
@@ -724,7 +746,7 @@ fn decode(input: Vec<Event>) -> Vec<Event> {
 #[test]
 fn observed_source_ingress_precedes_return_and_assigns_one_logical_id() {
     let mut decoder = Decoder::default();
-    let mut source = Script(vec![esc(), ch('x'), ch('y')].into());
+    let mut source = Script::new(vec![esc(), ch('x'), ch('y')]);
     let before = Instant::now();
     let alt = decoder.read_observed(&mut source).unwrap();
     let after = Instant::now();
@@ -758,7 +780,9 @@ fn alt_folding_keeps_earliest_ingress_without_restamping_pending_events() {
         started: third,
         ready_at: third,
     });
-    let alt = decoder.read_observed(&mut Script(VecDeque::new())).unwrap();
+    let alt = decoder
+        .read_observed(&mut Script::new(VecDeque::new()))
+        .unwrap();
     assert_eq!(alt.event, key(KeyCode::Right, KeyModifiers::ALT));
     assert_eq!(alt.stamp.unwrap().started, first);
 
@@ -777,7 +801,7 @@ fn alt_folding_keeps_earliest_ingress_without_restamping_pending_events() {
         started: third,
         ready_at: third,
     });
-    let mut empty = Script(VecDeque::new());
+    let mut empty = Script::new(VecDeque::new());
     assert_eq!(
         decoder
             .read_observed(&mut empty)
@@ -798,10 +822,12 @@ fn alt_folding_keeps_earliest_ingress_without_restamping_pending_events() {
 #[test]
 fn actual_lookahead_retains_the_time_it_was_read() {
     let mut decoder = Decoder::default();
-    let mut source = Script(vec![esc(), ch('[')].into());
+    let mut source = Script::new(vec![esc(), ch('[')]);
     assert_eq!(decoder.read_observed(&mut source).unwrap().event, esc());
     let retained = decoder.pending.front().unwrap().started;
-    let read_later = decoder.read_observed(&mut Script(VecDeque::new())).unwrap();
+    let read_later = decoder
+        .read_observed(&mut Script::new(VecDeque::new()))
+        .unwrap();
     assert_eq!(read_later.event, ch('['));
     assert_eq!(read_later.stamp.unwrap().started, retained);
 }
@@ -831,7 +857,7 @@ fn only_external_interaction_classes_receive_stamps() {
         Event::FocusGained,
         Event::FocusLost,
     ];
-    let mut source = Script(observed.into());
+    let mut source = Script::new(observed);
     let mut decoder = Decoder::default();
     let mut previous = 0;
     for kind in [
@@ -857,7 +883,7 @@ fn only_external_interaction_classes_receive_stamps() {
         )),
         key(KeyCode::Null, KeyModifiers::NONE),
     ];
-    let mut source = Script(ignored.into());
+    let mut source = Script::new(ignored);
     for _ in 0..2 {
         assert!(decoder.read_observed(&mut source).unwrap().stamp.is_none())
     }
@@ -874,7 +900,7 @@ fn inline_mouse_rejection_retains_original_observation_kind() {
     });
     let mut decoder = Decoder::default();
     let observed = decoder
-        .read_observed(&mut Script(vec![mouse].into()))
+        .read_observed(&mut Script::new(vec![mouse]))
         .unwrap();
     let started = observed.stamp.as_ref().unwrap().started;
     let id = observed.stamp.as_ref().unwrap().id;
@@ -954,7 +980,7 @@ fn a_lone_esc_stays_esc() {
 #[test]
 fn only_a_lone_esc_reports_its_decoder_wait() {
     let observed = |input: Vec<Event>| {
-        let mut source = Script(input.into());
+        let mut source = Script::new(input);
         let before = Instant::now();
         let event = Decoder::default().read_observed(&mut source).unwrap();
         (event.escape_wait, before)
@@ -989,15 +1015,18 @@ fn a_key_after_a_folded_alt_key_is_left_alone() {
 
 #[test]
 fn poll_sees_events_read_ahead() {
-    let mut source = Script(vec![esc(), ch('[')].into());
+    let mut source = Script::new(vec![esc(), ch('[')]);
     let mut decoder = Decoder::default();
     assert_eq!(decoder.read(&mut source).unwrap(), esc());
     assert!(
         decoder
-            .poll(&mut Script(VecDeque::new()), Duration::ZERO)
+            .poll(&mut Script::new(VecDeque::new()), Duration::ZERO)
             .unwrap()
     );
-    assert_eq!(decoder.read(&mut Script(VecDeque::new())).unwrap(), ch('['));
+    assert_eq!(
+        decoder.read(&mut Script::new(VecDeque::new())).unwrap(),
+        ch('[')
+    );
 }
 
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
