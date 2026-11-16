@@ -476,9 +476,8 @@ impl Origins {
         Ok(found)
     }
     /// Repeated occurrences are ambiguous and do not silently pick another include.
-    // Production rebasing uses checked lookup; this adapter pins the warm
-    // allocation contract without leaving an unused production entry point.
-    #[cfg(test)]
+    /// Unchecked form of the lookup `rebase` runs on workers; a UI-thread
+    /// caller uses it only for a bounded run scan.
     pub(crate) fn locate(&self, origin: &Origin) -> Option<usize> {
         self.locate_with(origin, || Ok(()))
             .expect("unchecked source lookup cannot fail")

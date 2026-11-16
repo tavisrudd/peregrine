@@ -358,8 +358,24 @@ fn included_member_alias_follow_resolves_off_ui() {
     else {
         panic!("link completion")
     };
-    assert!(matches!(
-        link_transaction::admit(&mut nav, &mut MessageLog::default(), *completion),
-        Some(navigation::LinkDestination::PreparedHere { .. })
-    ));
+    let Some(navigation::LinkDestination::PreparedHere { prepared, .. }) =
+        link_transaction::admit(&mut nav, &mut MessageLog::default(), *completion)
+    else {
+        panic!("prepared destination")
+    };
+    // The continuation the terminal runs: the member's text is shown in the
+    // host, so point lands there and no member view opens (window plan,
+    // =decision-included-link-landing=).
+    let screen = ScreenSize {
+        width: 80,
+        height: 24,
+    };
+    assert!(finish_prepared(&mut nav, *prepared, false, screen).is_none());
+    assert_eq!(nav.key().0, path, "the host stays the visited document");
+    let rows = nav.app.plain_rows();
+    assert!(
+        rows[nav.app.cursor].contains("Content"),
+        "point is on the member's heading in the host: {rows:?}"
+    );
+    assert_eq!(rows.iter().filter(|row| row.contains("Content")).count(), 1);
 }

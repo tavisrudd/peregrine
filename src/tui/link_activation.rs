@@ -677,6 +677,35 @@ pub(super) fn activate_prepared_position(
     Ok(())
 }
 
+/// The host row and position showing the member line a link names, when the
+/// host's origin mapping proves exactly one occurrence of it (copied bytes
+/// or a generated row anchored there).
+fn host_occurrence(
+    host: &OutlineDocument,
+    member: &crate::document::origins::Origin,
+    target: &InitialTarget,
+) -> Option<(usize, crate::document::PreparedPosition)> {
+    let InitialTarget::Jump(JumpTarget::Line(line)) = target else {
+        return None;
+    };
+    let offset = *member
+        .source
+        .resource
+        .line_starts
+        .get(line.checked_sub(1)?)?;
+    let byte = host.origins().locate(&crate::document::origins::Origin {
+        source: member.source.clone(),
+        offset,
+    })?;
+    let position = host.position(byte, crate::document::Affinity::After)?;
+    let host_line = host
+        .facts()
+        .source_line_offsets
+        .partition_point(|start| *start <= byte)
+        .max(1);
+    Some((host_line, position))
+}
+
 fn execute_prepared_here(
     nav: &mut Navigation,
     document: DocumentOrigin,
@@ -686,16 +715,31 @@ fn execute_prepared_here(
     other: bool,
     screen: ScreenSize,
 ) -> Option<OpenJob> {
-    let PreparedLanding { target, point } = landing;
+    let PreparedLanding {
+        mut target,
+        mut point,
+    } = landing;
     if document.path != document.key.0 {
-        let member = document.member.expect("member target has source origin");
-        return Some(nav.follow_snapshot_link(
-            member.source,
-            target,
-            link,
-            screen.width,
-            screen.height,
-        ));
+        let member = document
+            .member
+            .as_ref()
+            .expect("member target has source origin");
+        // A member's text the host shows is read in the host; the member's
+        // own view opens only without a proved host occurrence (window plan,
+        // =decision-included-link-landing=).
+        if let Some((host_line, position)) = host_occurrence(&document.full_source, member, &target)
+        {
+            target = InitialTarget::Jump(JumpTarget::Line(host_line));
+            point = Some(position);
+        } else {
+            return Some(nav.follow_snapshot_link(
+                member.source.clone(),
+                target,
+                link,
+                screen.width,
+                screen.height,
+            ));
+        }
     }
     if other
         && !nav
