@@ -1078,6 +1078,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-16 Mon 14:08] [[file:../C1275/index.org][C1275]] — fd97075c9; landed on the supervisor's diff check
 - [2026-11-16 Mon 14:28] [[file:../C1260/index.org][C1260]] — 3c3a87ed7..15a53a32b
 - [2026-11-16 Mon 14:52] [[file:../C1194/index.org][C1194]] — 59ea10594; fast-guard case at +0.003% accepted as noise
+- [2026-11-16 Mon 15:00] [[file:../C1264/index.org][C1264]] — 96e739ebb; landed on the supervisor's diff check
 * meta
 :PROPERTIES:
 :LANE:     peregrine

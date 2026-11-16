@@ -2,17 +2,16 @@
 :PROPERTIES:
 :CARD_ID:  C1264
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1231 report, Tavis 2026-11-16
 :CREATED_BY: sonnet-5.5-medium
 :SESSION_ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a6b6125ba3c4619e9
 :ID: org:01a1e58d-faf2-71e8-b893-bca908b00977
 :ADDED: [2026-11-16 Mon 11:10]
-:CLOCK_SESSION_ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a704455bd21701b2c
 :END:
 :CLOCK:
-CLOCK: [2026-11-16 Mon 14:53]
+CLOCK: [2026-11-16 Mon 14:53]--[2026-11-16 Mon 15:00] => 0:07
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-16 Mon 14:52]
@@ -21,6 +20,13 @@ CLOCK: [2026-11-16 Mon 14:53]
 - Clock-in [2026-11-16 Mon 14:53]
   Agent: sonnet-5.5-medium
   Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a704455bd21701b2c
+- Clock-out [2026-11-16 Mon 15:00]
+  Agent: sonnet-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a704455bd21701b2c
+- Card state STARTED → DONE [2026-11-16 Mon 15:00]
+  Note: 96e739ebb; landed on the supervisor's diff check
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
 :END:
 #+title: C1264 — Test pass ledger keyed on build inputs
 #+date: 2026-11-16
