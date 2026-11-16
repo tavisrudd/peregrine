@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1249
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Architecture review of 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a1e21d-3920-73f6-9002-1b4515079175
 :ADDED: [2026-11-15 Sun 19:08]
 :END:
+:CLOCK:
+CLOCK: [2026-11-15 Sun 21:37]--[2026-11-15 Sun 21:39] => 0:02
+CLOCK: [2026-11-15 Sun 21:51]--[2026-11-15 Sun 21:52] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-15 Sun 20:42]
+  Agent: opus-5.5-medium
+  Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
+- Clock-in [2026-11-15 Sun 21:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1e228-9f87-7ae1-8b1e-3e4c9a75b63f
+- Clock-out [2026-11-15 Sun 21:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1e228-9f87-7ae1-8b1e-3e4c9a75b63f
+- Clock-in [2026-11-15 Sun 21:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1e228-9f87-7ae1-8b1e-3e4c9a75b63f
+- Clock-out [2026-11-15 Sun 21:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1e228-9f87-7ae1-8b1e-3e4c9a75b63f
+- Card state STARTED → DONE [2026-11-15 Sun 21:52]
+  Note: 23c90a0d4..50560f140
   Agent: opus-5.5-medium
   Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
 :END:
@@ -51,13 +71,91 @@ Origin: the architecture review of 2026-11-15 (supervisor session), finding H1, 
 
 Allowed paths: =Cargo.toml=, =crates/pere-core/=, the moved modules and their callers, the import guard, docs and module maps. Gate: =pere-core= names no mode, grammar or package (guard); workspace tests, clippy, fast guard by equivalence; measured viewer-edit rebuild time.
 
-* TODO pere-core crate with the mode interfaces and command names
+* DONE pere-core crate with the mode interfaces and command names
 :PROPERTIES:
 :ID: org:01a1e21d-3920-73f6-9002-1b42ef28b775
 :ADDED: [2026-11-15 Sun 19:08]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-15 Sun 21:52] \\
+  Agent: opus-5.5-medium
+  Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
+:END:
 
 Plan first, then cut the crate.
+
+** Delivered
+:PROPERTIES:
+:ID: org:01a1e2a4-d113-71e7-ba8b-058e292a4ecb
+:ADDED: [2026-11-15 Sun 21:36]
+:END:
+
+Branch =claude/C1249=, rebased on main =f08cd1412=. This is Phase A without
+faces: faces, the active face table and C1241's guard entries moved to
+C1260 (F3 below).
+
+- =23c90a0d4= adds =crates/pere-core= and the guard
+  =pere_core_names_no_mode_grammar_or_package=
+  (=src/mode/tests/core_guard.rs=). It fails on a mode or package static, a
+  =_MODE= name, a package static named by =&= or =packages::=, a
+  =tree_sitter_<lang>= crate or a =...-mode= literal in core's production
+  code, and on a grammar crate or =peregrine= in core's manifest (every
+  dependency table). Planted cases cover each form.
+- =d3402af1c= moves =command_name= from =pere-runtime= into =pere-core=,
+  with =CommandRef= and =KeyBinding= from =src/mode.rs=. =pere-runtime= now
+  depends on =pere-core=, and its event trace keeps recording =Name=. The
+  application names the module from its root (=crate::command_name=), as for
+  the runtime modules. =import_guard::layers= checks every workspace
+  manifest (the root included) against a layer order: leaves, =pere-core=,
+  =pere-runtime=, =pere-ext=, the application, =pere-bin=. It fails on an
+  edge to an equal or higher layer and on a crate missing from the order.
+  =browser-demo/viewer.lock= lists the new crate.
+- =acf17b253= moves =Pattern= with the glob matcher, the backup-suffix retry
+  and the commit virtual path (=pere_core::rules=), and =Element=, =Grammar=,
+  =OutlinePresentation=, =CommentLinks= and =RowProjection=
+  (=pere_core::mode=). Callers' =use= paths were updated, with no
+  re-exports. The loader guard exempts these two core files (=Grammar=
+  compares grammar names; the rules read extensions), and the core guard
+  still holds them to naming no mode.
+- =dd11f1faf= updates =AGENTS.md='s code layout. The context docs
+  (routes, module maps for modes, names and the runtime) changed with each
+  commit.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a1e2a4-d113-71e7-ba8b-058de357801d
+:ADDED: [2026-11-15 Sun 21:36]
+:END:
+
+- =cargo fmt --check=, clippy with =-D warnings= and the full
+  =scripts/guarded-cargo test --workspace= pass on =dd11f1faf=.
+- Fast guard (=bench_fast.py 699846ac3 ddb79d40a --cpu 21=, the same code
+  before the rebase onto a scripts-only change): quick gate pass by
+  equivalence. All six motion cases have instruction ratios from 0.9997 to
+  1.00004, inside their A/A nulls, so no release-tier comparison was needed.
+
+** Rebuild after a one-line edit
+:PROPERTIES:
+:ID: org:01a1e2a4-d112-7302-a879-716213228fc5
+:ADDED: [2026-11-15 Sun 21:36]
+:END:
+
+Incremental dev build and =test --lib --no-run=, Cargo's Finished time after
+appending one comment line, median of three rounds, on this host with the
+worktree's own target directory (load average 4 to 11). "Before" is base
+=c153291af=, "after" is =ddb79d40a=.
+
+| Edited file            | Dev before | Dev after | Test before | Test after |
+|------------------------+------------+-----------+-------------+------------|
+| =src/tui/search_ui.rs= | 5.1 s      | 4.9 s     | 10.9 s      | 10.6 s     |
+| =src/mode/packages.rs= | 4.8 s      | 5.0 s     | 12.3 s      | 10.6 s     |
+| =command_name.rs=      | 5.5 s      | 4.5 s     | 10.9 s      | 11.4 s     |
+
+The first "after" dev round on the viewer file (18.8 s) was the first dev
+build after the commits and is left out. =command_name.rs= is the moved file
+(=pere-runtime= before, =pere-core= after). A viewer edit is unchanged, as
+expected for code this small; the gain comes when C1260 and the mode crates
+move larger code out of the application.
 
 ** Plan
 :PROPERTIES:
@@ -210,19 +308,155 @@ The effect contract stays in place for C1252. =MajorMode=, =ModePackage=,
 the catalog and detection, with the slot-route and permit choices, moved to
 [[file:../C1260/index.org][C1260]], which waits on Tavis.
 
-* COMMENT grooming
+** Question for supervisor: the active face table
 :PROPERTIES:
-:ID: org:01a1e273-2c40-7334-b9f2-9bb0dd0b786f
-:ADDED: [2026-11-15 Sun 20:42]
+:ID: org:01a1e299-9455-767b-bf1f-1736b55a386f
+:ADDED: [2026-11-15 Sun 21:24]
 :END:
 
-** Face declaration edges from C1241
+Commits 1, 2 and 4 are on =claude/C1249=; the faces commit is stopped.
+=FaceId= and =FaceRef= dereference the active theme (=faces::LINK.ansi=,
+=format!("{FACE}")=, about 630 references), and the orphan rule puts those
+=Deref= and =Display= impls in the crate that defines the types, so moving
+them into =pere-core= moves the active table there too. Two facts the plan
+did not cover:
+
+- With no active theme, the viewer builds the default theme lazily
+  (=default_theme=). Core must build that default itself, so the resolution
+  engine moves with it: the core face table, inheritance, package defaults,
+  gradient generation (Oklab), SGR strings and the link-continuation rule,
+  about 1,500 lines. The viewer would keep theme files, stacks, settings and
+  syntax themes, carried in the table as the planned payload.
+- Under test, the default layout includes the fixture catalog's package faces
+  (=FaceLayout::initial=), so package faces style correctly without
+  activation. Core cannot name the catalog. Keeping that needs the library's
+  existing load-time constructor to register the test catalog's face tables
+  with core in test builds, or tests that activate a theme explicitly.
+
+Options:
+- F1: move the resolution engine and the default theme into core, with the
+  viewer's theme data as a payload behind one pointer, and register the test
+  catalog's packages at load time in test builds.
+- F2: keep =FaceId=, =FaceRef= and the theme in the viewer. Mode packages
+  keep importing =tui::faces= until the face table is redesigned, and the
+  C1241 guard entries stay.
+- F3: move faces with the catalog in C1260. =MajorMode='s =icon= slot holds
+  a =FaceRef=, so C1260 needs faces in core anyway, and the catalog, which
+  owns the package face list, can then build the default layout itself.
+
+Recommendation: F3. The default layout belongs with the catalog; F1 here
+would add a test-only load-time registration that C1260 then removes.
+=Icon= and =KeywordFaces= stay in the library with faces until then.
+
+Supervisor's call (2026-11-15): F3. Faces, the active face table and the
+default theme move with the catalog in [[file:../C1260/index.org][C1260]];
+C1241's import-guard entries stay until then.
+
+** Review 2026-11-15
 :PROPERTIES:
-:ID: org:01a1e273-2c3f-765e-91e4-cf532bbabc86
-:ADDED: [2026-11-15 Sun 20:42]
+:ID: org:01a1e2a7-63bb-7612-839d-1535cf5d2638
+:ADDED: [2026-11-15 Sun 21:39]
+:END:
+Verdicts: =23c90a0d4= fix first; =d3402af1c= fix first;
+=acf17b253= fix first; =dd11f1faf= land. Three defects.
+
+1. P2 — inherited workspace aliases bypass the layer guard in
+   [[file-rev:dd11f1faf:src/import_guard/layers.rs][layer_problems]], lines 55–60.
+   Put =core_api = { package = "pere-core", path = "crates/pere-core" }=
+   in the root workspace dependencies and =core_api.workspace = true= in
+   pere-text's dependencies. The real edge is leaf to core, but the guard
+   looks up =core_api=, finds no layer and accepts it. The new core manifest
+   guard has the same unresolved-alias gap for an inherited grammar alias.
+   Resolve inherited dependency specifications against the root manifest
+   before checking package identity, and plant both cases. Existing planted
+   direct, renamed and target-specific upward edges are correctly rejected.
+2. P2 — duplicated guard plumbing. In
+   [[file-rev:dd11f1faf:src/mode/tests/core_guard.rs][the core guard]], lines 11–16
+   repeat the package-static discovery in =mode/tests.rs= lines 820–826;
+   lines 22–26 repeat production/comment filtering already used by the
+   import and loader guards. In
+   [[file-rev:dd11f1faf:src/import_guard/layers.rs][the layer guard]], lines 79–99
+   repeat the manifest inventory in =import_guard.rs= lines 494–515.
+   Dependency-table traversal is also repeated across the new guards and
+   the existing manifest guard. Extend the shared test-fixture owner with
+   source filtering, package discovery and manifest/dependency readers;
+   have all guards consume those helpers. Keep their distinct assertions
+   and planted cases. This avoids another reader and scanner policy fork.
+3. P2 — the new =pere-core= entry in
+   [[file-rev:dd11f1faf:browser-demo/viewer.lock][the browser lock]], lines 1151–1156,
+   lists serde alone, while the final crate manifest also requires
+   tree-sitter. The lock is stale after the mode-types commit; a resumed
+   locked build would require an update. Add the already-pinned tree-sitter
+   edge to this entry without changing any pinned version. Parsed comparison
+   confirms the current edit otherwise adds only pere-core and changes no
+   existing package/version/source tuple. No browser build was attempted;
+   the Rust-floor freeze remains in force.
+
+The extraction itself preserves implementations and updates callers without
+new re-exports or compatibility shims. The two loader exemptions are exact
+core source paths; the separate core guard scans both. Faces and catalog
+remain in the library under the approved F3 deferral.
+
+Worker-reported workspace tests and clippy were not rerun. The existing core-21
+fast receipt matches the named pre-rebase arms and passes equivalence; the
+recorded rebuild medians support unchanged viewer-edit cost, not a claimed
+speedup. Neither measurement was rerun. Diff check passes. No separate
+pre-existing defect recorded.
+
+** Fix round 1
+:PROPERTIES:
+:ID: org:01a1e2b1-8f47-72f9-a69a-365b801c1ca0
+:ADDED: [2026-11-15 Sun 21:50]
 :END:
 
-C1241 allowed the mode packages to import =FaceRef=, =PackageFaces=,
-=NO_FACES=, =package_faces= and =LINK= from =tui::faces= in
-=src/import_guard.rs=. When the face definitions move into =pere-core=,
-remove those allowed entries and their comments.
+Branch tip =50560f140=, rebased on main =47517b7f3=; one commit per defect.
+
+- =ff8be0f66= (defect 2): =src/test_fixtures.rs= now owns the guard
+  plumbing: =production_code= (production part without comment lines),
+  =package_statics= (the =ModePackage= statics in =src/mode/packages.rs=),
+  =workspace_manifests= (the root manifest and =crates/*/Cargo.toml=),
+  =manifest_package= and =manifest_dependencies= (every dependency of every
+  table, target tables included, with its package identity and a
+  root-relative normalized path). The core guard, the layer guard, the
+  binary-list package guard and the import guard's application-dependency
+  check and manifest inventory consume them; their private copies
+  (=production_code=, =resolves_to_root=, the per-guard table walks and
+  package-static regexes) are gone. Every assertion and planted case stays.
+- =d0561ddb2= (defect 1): =manifest_dependencies= resolves inherited
+  dependencies (=x.workspace = true=) against the root's
+  =[workspace.dependencies]= (=workspace_dependencies=): the package
+  rename and the path, relative to
+  the root, come from the workspace entry. New planted cases fail on the
+  old reader: a leaf inheriting an alias of =pere-core= (layer guard), core
+  inheriting a renamed grammar alias (core guard), and a lower crate
+  inheriting an alias whose path is the workspace root (application guard).
+- =50560f140= (defect 3): the browser lock's =pere-core= entry lists the
+  already-pinned =tree-sitter= edge, matching =Cargo.lock=; no version
+  changed.
+
+Validation: =cargo fmt --check=, clippy with =-D warnings= and the full
+=scripts/guarded-cargo test --workspace= pass on =50560f140=. The fast guard
+and rebuild measurements stand (test-only and lock changes).
+
+** Re-review 2026-11-15
+:PROPERTIES:
+:ID: org:01a1e2b2-a51c-7747-a4c6-e70fc4ee266d
+:ADDED: [2026-11-15 Sun 21:52]
+:END:
+Verdicts: =ff8be0f66= land; =d0561ddb2= land; =50560f140= land.
+All three findings resolved; zero remaining defects in the requested scope.
+
+The shared manifest reader resolves inherited workspace aliases before guards
+check package identity and normalizes inherited paths from the workspace root.
+Planted cases cover the upward core alias, renamed grammar alias and root-path
+application alias; each defeats the old unresolved reader, as the worker also
+records. Existing direct, renamed, target-specific and clean cases remain.
+
+Private production filtering, package discovery, manifest inventories and
+dependency-table walks are deleted from the guards. They consume the shared
+helpers in =src/test_fixtures.rs=; all prior assertions and planted cases remain.
+Parsed lock comparison confirms exactly one change: pere-core's tree-sitter
+dependency edge, with no other lock content or pinned version changed.
+
+Diff check passes. Tests, builds and measurements were not rerun in this narrow
+re-review; tip validation is worker-reported.
