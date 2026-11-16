@@ -1,0 +1,59 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1274
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1270 review, 2026-11-16
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+:ID: org:01a1e610-1723-7120-a16e-1188e6d7eed2
+:ADDED: [2026-11-16 Mon 13:32]
+:END:
+#+title: C1274 — Listener error exits flush the ring and keep the error record
+#+date: 2026-11-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e610-1723-7120-a16e-11873c43d986
+:ADDED: [2026-11-16 Mon 13:32]
+:END:
+
+Global: the terminal input listener thread (=run= in
+=src/tui/input_listener.rs=, ring in =src/tui/input_ring.rs=). Three early
+=?= returns in =run= (byte-position overflow, a poll error, a drain error)
+leave without the final ring flush, so bytes already written to the ring but
+not yet published are never seen by the UI. And when the ring is full, the
+=ERROR= status record is dropped, so the UI learns of the failure only as a
+plain end of input.
+Why it matters: on a terminal or read error the last keys before it can be
+lost, and the cause of the end of input is not reported in =*log*=.
+Target: every exit path of =run= publishes what it wrote (one exit path
+through the existing flush, for example a drop guard beside =Finished=), and
+an error status is never lost to a full ring (reserve its slot, or carry it
+in the stop state the UI already reads after =stopped=).
+Reuse: =Finished= (the drop guard that stores =stopped=), the ring's =flush=,
+and C1270's test hook between the empty read and the stop check.
+Origin: the C1270 review, 2026-11-16 (pre-existing, low severity).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e610-1723-7120-a16e-1186aca88009
+:ADDED: [2026-11-16 Mon 13:32]
+:END:
+
+Allowed paths: =src/tui/input_listener.rs=, =src/tui/input_ring.rs=, their
+tests, =docs/context/drawing-and-input.org=. Gate: regressions for an error
+exit with unflushed bytes and for an error with a full ring fail on main and
+pass; focused tests, clippy, fmt; fast-build guard on input cases.
+Stop and record if: the fix needs a lock or a new wake on the input path.
+
+* TODO Listener error exits flush the ring and keep the error record
+:PROPERTIES:
+:ID: org:01a1e610-1723-7120-a16e-118536968cc2
+:ADDED: [2026-11-16 Mon 13:32]
+:END:
+
+Reproduce both cases with test hooks, then route every exit through one
+flush and keep the error status.
