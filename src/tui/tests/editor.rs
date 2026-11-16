@@ -84,3 +84,137 @@ fn selected_source_editor_location_is_the_point_line_and_column() {
     assert_eq!(location.path, fixture.path("arrows.rs"));
     assert_eq!((location.line, location.column), (2, view.editor_column()));
 }
+
+/// The editor location of `app`'s point: path, line and column.
+fn handoff(app: &App) -> (std::path::PathBuf, usize, usize) {
+    use crate::tui::buffer::StorePoint;
+    let location = app.editor_location().expect("point has a file location");
+    (location.path, location.line, location.column)
+}
+
+/// Search `needle` and install the match as point.
+fn search_to(app: &mut App, needle: &str) {
+    app.start_search(1);
+    app.search_mut().unwrap().query = needle.into();
+    app.select_search_match(false);
+    super::support::settle_document_search(app);
+    app.take_search();
+}
+
+/// Put point exactly on prepared `byte`, and the cursor on its row.
+fn point_at(app: &mut App, byte: usize) -> crate::document::PreparedPosition {
+    let document = app.buffer.prepared_document().clone();
+    let position = document
+        .position(byte, crate::document::Affinity::Before)
+        .unwrap();
+    app.cursor = app
+        .view
+        .row_for_position(&document, app.source_byte_base, &position)
+        .unwrap();
+    app.point = Some(position.clone());
+    position
+}
+
+/// The buffer line of prepared `byte`.
+fn buffer_line(app: &App, byte: usize) -> usize {
+    app.buffer
+        .prepared_document()
+        .facts()
+        .source_line_offsets
+        .partition_point(|start| *start <= byte)
+}
+
+/// Point without an exact position on the row showing `needle`, then a
+/// viewport preview of that row's buffer line: both hand the file line at
+/// column 1.
+fn line_handoffs(app: &mut App, needle: &str) -> [(std::path::PathBuf, usize, usize); 2] {
+    let byte = app.buffer.prepared_document().find(needle).unwrap();
+    point_at(app, byte);
+    app.point = None;
+    let without_point = handoff(app);
+    let line = buffer_line(app, byte);
+    app.viewport_preview = app.prepare_viewport_preview(app.show_drawers, &app.folded, Some(line));
+    let previewed = handoff(app);
+    app.viewport_preview = None;
+    [without_point, previewed]
+}
+
+/// Markdown's projection rewrites heading markers and links, so prepared
+/// columns differ from the file's: the editor gets the file's, and the
+/// rewritten heading marker (an anchored byte) its line at column 1.
+#[test]
+fn markdown_editor_handoff_names_the_file_line_and_column() {
+    let markdown = "# Top\n\nSee [a](b.md) then target here\n\n## Sub λ\n\nbody\n";
+    let path = Path::new("handoff.md");
+    let mut app = App::new(markdown, path, 100, 30);
+    let prepared = app.buffer.prepared_document().prepared_text().to_owned();
+    let target = prepared.find("target").unwrap();
+    let line_start = prepared[..target].rfind('\n').unwrap() + 1;
+    assert_ne!(
+        prepared[line_start..target].chars().count(),
+        "See [a](b.md) then ".chars().count(),
+        "the fixture needs a rewritten column"
+    );
+    search_to(&mut app, "target");
+    // Search leaves point after the match, as isearch does.
+    assert_eq!(handoff(&app), (path.to_owned(), 3, 26));
+    let marker = prepared.find("Sub λ").unwrap() - 3;
+    let position = point_at(&mut app, marker);
+    assert!(position.copied_origin().is_none(), "the marker is anchored");
+    assert_eq!(handoff(&app), (path.to_owned(), 5, 1));
+    for location in line_handoffs(&mut app, "target") {
+        assert_eq!(location, (path.to_owned(), 3, 1));
+    }
+}
+
+/// An included member's text hands the member's line and column; the
+/// host's text after the include hands the host's own line, not the
+/// buffer's; the member heading's re-levelled stars (anchored) hand the
+/// member heading's line at column 1; a control character the include
+/// sanitizes is anchored to its own byte and hands its real column.
+#[cfg(unix)]
+#[test]
+fn included_editor_handoff_names_each_files_line_and_column() {
+    let host = "* Start\nreturn body\n* Results\n#+BEGIN: pere-query :scope \".\" :entries files :query \"(contains GROUPS \\\"C14\\\")\" :format include\n#+END:\n* Peer\npeer omega body\n";
+    let member =
+        "* COMMENT meta\n:PROPERTIES:\n:GROUPS: C14\n:END:\n* Member\nmember λ alpha te\u{1}xt\n";
+    let fixture = crate::test_fixtures::FixtureDir::new(&[
+        ("host.org", host.as_bytes()),
+        ("member.org", member.as_bytes()),
+    ]);
+    let root = std::fs::canonicalize(fixture.path()).unwrap();
+    let path = root.join("host.org");
+    let resource = crate::resource::ResourceData::from_file(host.as_bytes().to_vec(), None, &path);
+    let document =
+        crate::document::OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource, &path)
+            .unwrap();
+    assert!(document.contains("alpha"), "the member is included");
+    let mut app = App::from_document(&document, &path, 100, 30);
+    let member_path = root.join("member.org");
+    search_to(&mut app, "alpha");
+    assert_eq!(handoff(&app), (member_path.clone(), 6, 15));
+    search_to(&mut app, "omega");
+    assert_ne!(
+        buffer_line(&app, app.source_point().unwrap().byte()),
+        7,
+        "the fixture needs host lines that differ from buffer lines"
+    );
+    assert_eq!(handoff(&app), (path.clone(), 7, 11));
+    for location in line_handoffs(&mut app, "omega") {
+        assert_eq!(location, (path.clone(), 7, 1));
+    }
+    let stars = document.find("* Member").unwrap() - 1;
+    let position = point_at(&mut app, stars);
+    assert!(
+        position.copied_origin().is_none(),
+        "re-levelled stars are anchored"
+    );
+    assert_eq!(handoff(&app), (member_path.clone(), 5, 1));
+    let control = document.find("alpha te").unwrap() + "alpha te".len();
+    let position = point_at(&mut app, control);
+    assert!(
+        position.copied_origin().is_none(),
+        "the control is replaced"
+    );
+    assert_eq!(handoff(&app), (member_path, 6, 18));
+}
