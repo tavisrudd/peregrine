@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1257
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Architecture review of 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,59 @@
 :ADDED: [2026-11-15 Sun 19:08]
 :DEPENDS_ON: C1249
 :END:
+:CLOCK:
+CLOCK: [2026-11-15 Sun 21:54]--[2026-11-15 Sun 21:55] => 0:01
+CLOCK: [2026-11-15 Sun 21:55]--[2026-11-15 Sun 21:55] => 0:00
+CLOCK: [2026-11-15 Sun 21:56]--[2026-11-15 Sun 21:58] => 0:02
+CLOCK: [2026-11-15 Sun 21:58]--[2026-11-15 Sun 22:14] => 0:16
+CLOCK: [2026-11-15 Sun 22:14]--[2026-11-15 Sun 22:17] => 0:03
+CLOCK: [2026-11-15 Sun 22:17]--[2026-11-15 Sun 22:29] => 0:12
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1249 [2026-11-15 Sun 19:09]
   Agent: opus-5.5-medium
   Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 - Card state TODO → STARTED [2026-11-15 Sun 21:53]
+  Agent: opus-5.5-medium
+  Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
+- Clock-in [2026-11-15 Sun 21:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e2b4-86a4-7371-8d7c-c7d6b10d0138
+- Clock-out [2026-11-15 Sun 21:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e2b4-86a4-7371-8d7c-c7d6b10d0138
+- Clock-in [2026-11-15 Sun 21:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e2b4-86a4-7371-8d7c-c7d6b10d0138
+- Clock-out [2026-11-15 Sun 21:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e2b4-86a4-7371-8d7c-c7d6b10d0138
+- Clock-in [2026-11-15 Sun 21:56]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e2b4-86a4-7371-8d7c-c7d6b10d0138
+- Clock-out [2026-11-15 Sun 21:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e2b4-86a4-7371-8d7c-c7d6b10d0138
+- Clock-in [2026-11-15 Sun 21:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e2b4-86a4-7371-8d7c-c7d6b10d0138
+- Clock-out [2026-11-15 Sun 22:14]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e2b4-86a4-7371-8d7c-c7d6b10d0138
+- Clock-in [2026-11-15 Sun 22:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1e228-9f87-7ae1-8b1e-3e4c9a75b63f
+- Clock-out [2026-11-15 Sun 22:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1e228-9f87-7ae1-8b1e-3e4c9a75b63f
+- Clock-in [2026-11-15 Sun 22:17]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e2b4-86a4-7371-8d7c-c7d6b10d0138
+- Clock-out [2026-11-15 Sun 22:29]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e2b4-86a4-7371-8d7c-c7d6b10d0138
+- Card state STARTED → DONE [2026-11-15 Sun 22:29]
+  Note: 32486deae 25be0d4e2
   Agent: opus-5.5-medium
   Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
 :END:
@@ -52,10 +100,191 @@ Origin: the architecture review of 2026-11-15 (supervisor session), findings M5,
 
 Allowed paths: =src/main.rs=, =src/application_packages.rs=, =crates/pere-bin/=, =src/test_fixtures.rs=, docs and routes. Gate: adding a package edits only the list file (shown by a planted package in a test); workspace tests, clippy.
 
-* TODO Self-qualifying package list and binary sources in crates/pere-bin
+* DONE Self-qualifying package list and binary sources in crates/pere-bin
 :PROPERTIES:
 :ID: org:01a1e21d-3b85-75ac-b543-e78fddea4264
 :ADDED: [2026-11-15 Sun 19:08]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-15 Sun 22:14] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1e2b4-86a4-7371-8d7c-c7d6b10d0138
+:END:
 
 Move and simplify; one commit per step.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1e2b5-6274-746d-9571-4739ea73e62f
+:ADDED: [2026-11-15 Sun 21:55]
+:END:
+Move the entry point and its package-list expression into
+=crates/pere-bin/src/= and update the binary manifest. Both includers import
+=mode= as =packages=; the fixture includes the same list through a relative
+path. Each list entry qualifies its package through that module.
+
+The existing [[file-rev:427ddda4a605:src/mode.rs][Catalog::new]] owns role
+validation through the role claimants; use a static catalog in the binary and
+remove its separate assertion. The existing fixture appends its tally package
+and keeps its static catalog. A planted package in a test will exercise the
+shared expression in both inclusion contexts with no new per-package imports.
+
+Update the binary source route in
+[[file-rev:427ddda4a605:docs/context/file-info-and-external.org][file information context]],
+the catalog description in
+[[file-rev:427ddda4a605:docs/context/navigation-and-pickers.org][navigation context]],
+and other stale source and routing references. Run formatting, clippy and
+focused tests per commit, then workspace tests on the rebased tip.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1e2b5-6274-746d-9571-47380facef2c
+:ADDED: [2026-11-15 Sun 21:55]
+:END:
+The move requires paths outside the card. The existing package-list guard in
+[[file-rev:427ddda4a605:src/mode/tests.rs][mode tests]] finds the old entry
+point by exact path and would fail after the move. The embedded fixture in
+[[file-rev:427ddda4a605:src/tui/selection/tests.rs][selection tests]] reads the
+old file at compile time, and
+[[file-rev:427ddda4a605:src/tui/point_information/tests.rs][point information tests]]
+opens it at runtime. Source comments in
+[[file-rev:427ddda4a605:src/lib.rs][the library]],
+[[file-rev:427ddda4a605:src/mode/packages.rs][the package owner]], and
+[[file-rev:427ddda4a605:src/mode.rs][the catalog]] also name the old location
+or assertion. May these paths be added to scope, including updating the
+existing guard and its planted-package coverage? The move is paused.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1e2b6-0aec-7140-bdc5-09fe59dc89e7
+:ADDED: [2026-11-15 Sun 21:55]
+:END:
+The approved scope permits only comment changes in
+[[file-rev:427ddda4a605:src/mode.rs][the mode module]]. Its package module is
+private and it individually re-exports each package. Qualifying entries through
+=mode= would still require changing that re-export list when adding a package,
+so it would miss the card gate. May the scope include exposing the existing
+package module in =src/mode.rs=, and adjusting its existing re-exports if
+needed? This would give both includers one shared module path without copying
+the package list. No source changes have been made.
+
+The supervisor approved exposing the existing package module and removing
+unused individual re-exports so the binary and fixture share one module path.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1e2b8-16df-74b2-9af9-c55d0e430510
+:ADDED: [2026-11-15 Sun 21:57]
+:END:
+The move also breaks the frozen browser demo's repository source example:
+[[file-rev:427ddda4a605:browser-demo/prepare.py][the snapshot builder]] copies
+=src/=, and [[file-rev:427ddda4a605:browser-demo/check.cjs][the browser check]]
+searches and opens the removed =src/main.rs= expecting =mod cli;=. That code
+now lives in =src/lib.rs=. May the browser check be updated to use =src/lib.rs=,
+along with the already approved example and README corrections? The demo
+build remains frozen; no browser build is proposed.
+
+The import guard's application-layer exemption also names the old path in
+[[file-rev:427ddda4a605:src/import_guard.rs][the guard]]. May that path be
+updated to the new binary entry point, keeping its classification accurate?
+
+The worktree contains uncommitted partial changes. The focused test waited on
+the host build lock and was cancelled when this scope issue was found; no
+checks have completed.
+
+The supervisor approved repointing the browser check and import guard, and
+all other files whose only change repoints a reference to the moved sources.
+
+** Repointed references
+:PROPERTIES:
+:ID: org:01a1e2b9-4c43-7005-9690-0be4b1ca7da3
+:ADDED: [2026-11-15 Sun 21:59]
+:END:
+The supervisor's standing approval covers the repointed references in
+[[file-rev:427ddda4a605:AGENTS.md][the agent guide]],
+[[file-rev:427ddda4a605:README.md][the README]],
+[[file-rev:427ddda4a605:browser-demo/README.md][the browser README]],
+[[file-rev:427ddda4a605:browser-demo/check.cjs][the browser check]],
+[[file-rev:427ddda4a605:browser-demo/examples/welcome.org][the browser example]],
+[[file-rev:427ddda4a605:src/import_guard.rs][the import guard]],
+[[file-rev:427ddda4a605:src/lib.rs][the library comments]],
+[[file-rev:427ddda4a605:src/mode/packages.rs][the package comments]],
+[[file-rev:427ddda4a605:src/mode/tests.rs][the mode guard]],
+[[file-rev:427ddda4a605:src/mode/tests/packages.rs][the role test comments]],
+[[file-rev:427ddda4a605:src/tui/selection/tests.rs][the selection fixture]],
+[[file-rev:427ddda4a605:src/tui/point_information/tests.rs][the source fixture]],
+[[file-rev:427ddda4a605:docs/context/file-info-and-external.org][the file context]],
+and [[file-rev:427ddda4a605:docs/context/navigation-and-pickers.org][the navigation context]].
+
+The workspace run found one more direct file open in
+[[file-rev:427ddda4a605:src/tui/tests/tree_search.rs][the tree search test]];
+its source reference is repointed under the standing approval.
+
+The pinned toolchain reports Cargo 1.100.0. Cargo Deny and the browser check's
+JavaScript syntax check pass with the existing Nix-store tools. The browser
+build stays frozen as instructed.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1e2c7-2b5e-7572-8c8c-5b9ffc4aabd7
+:ADDED: [2026-11-15 Sun 22:14]
+:END:
+Commit =32486deae= moves the binary entry and the single package list into
+=pere-bin=. Both includers name the same package module, and a static catalog
+validates roles when the binary builds. A topology check verifies the real
+module exports and the two includers, with planted restricted exports rejected.
+
+The rebased tip passes workspace tests, focused mode, guard, route and fixture
+tests, formatting, clippy, Cargo Deny and the browser check's syntax check.
+The browser build and deployment remain with the supervisor.
+
+** Review 2026-11-15
+:PROPERTIES:
+:ID: org:01a1e2c9-a95c-720e-b2ae-4ee9411a2e96
+:ADDED: [2026-11-15 Sun 22:17]
+:END:
+Verdict: =32486deae= — fix first; one defect in acceptance coverage.
+
+1. P2 — the planted-package test assumes the export property it must prove.
+   In [[file-rev:32486deae:src/mode/tests.rs][the planted test]], lines 832–837,
+   package-static names are flattened into a fabricated public module, and
+   PLANTED is unconditionally public there. The test never examines the real
+   =src/mode.rs= export topology. A real =mode::packages= facade could export
+   only today's names from a private inner module containing those statics:
+   the application would still compile, adding a package would require an
+   extra re-export edit, and this test would still synthesize a public
+   PLANTED and pass. Keep the actual includer/import checks, but preserve or
+   explicitly validate the real package export topology. Add a negative case
+   for a restrictive per-package re-export/import surface and ensure it fails.
+
+The production change meets the intended shape: one moved list included by
+relative path, qualified package entries, no individual production package
+re-exports, and one static =Catalog::new= role check. Public visibility of
+=mode::packages= is necessary across the binary/library crate boundary;
+crate-private would not suffice. Package internals retain their existing
+private visibility.
+
+The C1248 guard still uses its shared matcher and planted list spellings,
+including qualified package paths; its only binary exemptions now name the
+moved files. Reference search found no remaining live file open or include
+using either removed path. Remaining old-main matches are synthetic examples,
+fixture inputs or historical corpus text. Browser changes only repoint the
+existing source example and check; no browser build was run.
+
+Yes, the planted test can be smaller: use one small compilation driver for
+both inclusion contexts, and use the existing source reader/parser to validate
+actual exports rather than rebuilding a permissive package API. Separate
+rustc invocations and their duplicated harness setup add bulk without covering
+the missing real export dependency.
+
+Diff check passes. Workspace tests, clippy and formatting are worker-reported;
+not rerun. No separate pre-existing defect identified.
+
+Commit =25be0d4e2= inspects the actual external module declaration and the
+public, top-level package statics discovered by the shared scanner. Planted
+facades, individual re-exports, nested statics and restricted visibility are
+rejected. The tally package is compiled only for tests and is now public in
+that test-only build so every discovered static follows the same rule.
+
+The review fix passes formatting, focused mode tests, clippy and full
+workspace tests on the rebased tip.
