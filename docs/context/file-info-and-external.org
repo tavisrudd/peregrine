@@ -455,10 +455,12 @@ use an expandable =~/= prefix with a shell-quoted suffix; selecting home
 inserts =~/=. Paths outside both cwd and home remain absolute or retain a
 supported quoted variable prefix. Raw array paths stay absolute.
 
-Direct completion clears Readline's old display before and after the picker,
-following the existing fzfx terminal handoff. It does not print a second copy
-of the pending command or reevaluate the prompt; Readline redraws its prompt
-and editable buffer after the callback returns.
+Bash erases the Readline cursor row before it runs a =bind -x= command, so the
+picker would open under a blank row. Direct completion therefore redraws the
+pending command on that row as => LINE= (one row, cut to the terminal width)
+before the picker, as fzfx shows its prompt, and the picker opens on the rows
+below it. After the picker the row is erased again and Readline redraws its
+prompt and editable buffer once. The prompt is not reevaluated.
 
 The wrapper is sourced explicitly and needs Bash 4.4 and Python 3.
 =PERE_PICK_COMMAND= selects the viewer and =PERE_PICK_PYTHON= selects Python.
@@ -477,7 +479,7 @@ after the picker. Cancellation, malformed output and failed directory changes
 leave the shell cwd and editable command line unchanged.
 
 =shell/pick-common.bash= owns the shared picker subprocess, private result files,
-status gating, decoder invocation and display clearing for both Bash wrappers.
+status gating, decoder invocation and the terminal handoff (=_pere_pick_begin=, =_pere_pick_end=) for both Bash wrappers.
 The decoder's =--directory= mode rejects non-directory or multiple results before
 writing any arguments. Completion retains its existing path and location modes.
 Packaging installs both wrappers and the common helper, with the Python default

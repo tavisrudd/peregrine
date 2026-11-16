@@ -103,6 +103,8 @@ class BashCompletion(unittest.TestCase):
         self.stub.write_text("#!/usr/bin/env python3\n"
                              "import json,os,sys\n"
                              "open(os.environ['PERE_TEST_ARGS'],'w').write(json.dumps(sys.argv[1:]))\n"
+                             "fd=os.environ.get('PERE_TEST_MARK_FD')\n"
+                             "fd and os.write(int(fd),b'<PICKER>')\n"
                              "sys.stdout.buffer.write(open(os.environ['PERE_TEST_RESULTS'],'rb').read())\n"
                              "sys.exit(int(os.environ.get('PERE_TEST_STATUS','0')))\n")
         self.stub.chmod(0o700)
@@ -232,28 +234,23 @@ printf '%s\\0' "${PERE_PICK_FILES[@]}"
             state = self.run_completion("echo old", status=status, paths=paths)
             self.assertEqual(state[:3], [b"echo old", b"8", b"0"])
 
-    def test_tty_handoff_does_not_print_a_copy_of_the_pending_command(self):
+    def test_tty_handoff_keeps_the_command_line_while_the_picker_runs(self):
         self.result_file.write_bytes(records([record(b"/tmp/chosen")]))
+        master, slave = pty.openpty()
+        self.addCleanup(os.close, master)
         env = dict(os.environ, PERE_PICK_COMMAND=str(self.stub), PERE_TEST_RESULTS=str(self.result_file),
-                   PERE_TEST_ARGS=str(self.args_file), PERE_TEST_STATUS="0", TERM="xterm")
+                   PERE_TEST_ARGS=str(self.args_file), PERE_TEST_STATUS="0", TERM="xterm",
+                   PERE_TEST_MARK_FD=str(slave))
         script = '''source "$1"
 READLINE_LINE='echo old'
 READLINE_POINT=8
 _pere_smart_completion
-printf '%s\\0' "$READLINE_LINE" >&2
 '''
-        master, slave = pty.openpty()
-        self.addCleanup(os.close, master)
-        process = subprocess.Popen(["bash", "--noprofile", "--norc", "-c", script,
-                                    "test", str(ROOT / "shell/bash-completion.bash")],
-                                   env=env, cwd=ROOT, stdout=slave, stderr=subprocess.PIPE)
+        process = subprocess.run(["bash", "--noprofile", "--norc", "-c", script, "test",
+                                  str(ROOT / "shell/bash-completion.bash")], env=env, cwd=ROOT,
+                                 stdout=slave, stderr=subprocess.PIPE, pass_fds=[slave], timeout=10)
         os.close(slave)
-        try:
-            stderr = process.communicate(timeout=10)[1]
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.communicate()
-            raise
+        self.assertEqual(process.returncode, 0, process.stderr)
         output = bytearray()
         while True:
             try:
@@ -263,10 +260,13 @@ printf '%s\\0' "$READLINE_LINE" >&2
             if not chunk:
                 break
             output.extend(chunk)
-        self.assertEqual(process.returncode, 0, stderr)
-        self.assertEqual(stderr, b"echo /tmp/chosen\0")
-        visible = re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]", b"", output)
-        self.assertEqual(visible.strip(), b"")
+        before, marker, after = bytes(output).partition(b"<PICKER>")
+        self.assertEqual(marker, b"<PICKER>")
+        # The pending command line is redrawn before the picker opens below it;
+        # one erase afterwards lets Readline redraw the line once.
+        self.assertNotIn(b"\x1b[K", before)
+        self.assertEqual(before, b"\r> echo old")
+        self.assertEqual(after, b"\r\x1b[K")
 
     def test_command_flags_quoted_context_and_directory_commands_delegate(self):
         for line in ["", "ech", "echo --flag", "cd partial", "pushd partial",

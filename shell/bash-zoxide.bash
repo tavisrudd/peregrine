@@ -11,11 +11,11 @@ zi() {
 
 _pere_zoxide_jump() {
     local saved_line=${READLINE_LINE-} saved_point=${READLINE_POINT-0} status
-    _pere_pick_clear_display
+    _pere_pick_begin
     if zi ""; then status=0; else status=$?; fi
     READLINE_LINE=$saved_line
     READLINE_POINT=$saved_point
-    _pere_pick_clear_display
+    _pere_pick_end
     return "$status"
 }
 

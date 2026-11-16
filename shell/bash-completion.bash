@@ -252,7 +252,7 @@ _pere_smart_completion() {
     # The separate array action retains pere pick's ordinary project-root default.
     # Match fzfx's terminal handoff around the picker. Readline redraws its
     # prompt and editable line when the callback returns.
-    _pere_pick_clear_display
+    _pere_pick_begin
     # The array is populated by the nameref in _pere_pick_results.
     # shellcheck disable=SC2034
     local -a tokens=()
@@ -264,7 +264,7 @@ _pere_smart_completion() {
             _pere_completion_splice "$_pere_before" "$_pere_after" "$_pere_cur" "$prefix" "$path_root" '' "$invocation_cwd" tokens
         fi
     fi
-    _pere_pick_clear_display
+    _pere_pick_end
 }
 
 if [[ $- == *i* ]]; then

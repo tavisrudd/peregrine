@@ -46,7 +46,20 @@ _pere_pick_results() {
     return "$status"
 }
 
-_pere_pick_clear_display() {
+# Terminal handoff around an inline picker, as fzfx does it with its prompt.
+# Bash has already erased the Readline cursor row before it runs a bind -x
+# command, and the picker opens on the rows below the cursor. Begin redraws
+# the pending command line on that row as "> LINE" (one row, cut to the
+# terminal width) so it stays visible above the list; End erases it again and
+# Readline redraws the real prompt and line once with the accepted words.
+_pere_pick_begin() {
+    [[ -t 1 ]] || return 0
+    local line=${READLINE_LINE-} width=${COLUMNS:-80}
+    line=${line//[[:cntrl:]]/ }
+    printf '\r> %s' "${line:0:width > 3 ? width - 3 : 0}"
+}
+
+_pere_pick_end() {
     [[ -t 1 ]] || return 0
     printf '\r'
     command tput el 2>/dev/null || printf '\033[K'

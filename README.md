@@ -413,9 +413,10 @@ fi
 
 `PERE_PICK_FILES` contains raw absolute paths as separate Bash array elements;
 this explicit array action converts locations to their containing files.
-Direct Alt-/ completion requests `--height auto` and clears Readline's old
-display around the picker; Readline redraws its prompt and editable line after
-picking. The explicit array action keeps full-screen presentation unless you pass `--height`.
+Direct Alt-/ completion requests `--height auto`. Bash erases the editing row
+before it runs the binding, so the wrapper redraws the pending command as
+`> COMMAND` on that row and the list opens below it, as fzfx does; after
+picking, Readline redraws its prompt and editable line once. The explicit array action keeps full-screen presentation unless you pass `--height`.
 The array action uses the regular `pere pick` project-root default when no directory
 is supplied. The wrapper needs Bash 4.4 or newer and Python 3; `PERE_PICK_COMMAND`
 selects the executable (default `pere`), and `PERE_PICK_PYTHON` selects Python.
