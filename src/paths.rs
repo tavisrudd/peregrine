@@ -17,7 +17,7 @@ pub(crate) struct StartupPaths {
     pub(crate) home: Option<PathBuf>,
     pub(crate) git_config: [Option<PathBuf>; 4],
     /// Only directory scan workers acquire this lock; never the UI thread.
-    pub(crate) git_excludes_cache: std::sync::Mutex<Option<GitExcludesCache>>,
+    pub(crate) git_excludes_cache: std::sync::Mutex<Option<std::sync::Arc<GitExcludesCache>>>,
     /// The process working directory at startup. The viewer never changes
     /// it, so relative paths resolve against this spelling for the whole
     /// session, even if the directory is renamed meanwhile.

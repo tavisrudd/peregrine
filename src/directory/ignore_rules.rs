@@ -333,23 +333,35 @@ impl crate::paths::StartupPaths {
             if let Some(cached) = cache.as_ref().filter(|cached| cached.stamps == stamps) {
                 return Ok(cached.path.clone());
             }
-            cache.as_ref().map(|cached| cached.stamps.clone())
+            cache.clone()
         };
         // The dependency reads the environment live; the viewer never changes it
         // after startup. Diverging variables or replacement/growth after admission
         // can still bypass this gate. This is not a bounded snapshot transaction.
         let path = lookup();
+        let after = admit_git_config(
+            self.git_config.iter().flatten().map(PathBuf::as_path),
+            permit,
+            |path| std::fs::metadata(path),
+        );
         permit.check().map_err(std::io::Error::other)?;
+        if !matches!(after, Ok(ref after) if *after == stamps) {
+            return Ok(path);
+        }
         let mut cache = self
             .git_excludes_cache
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         // A concurrent lookup may have published newer observations.
-        if cache.as_ref().map(|cached| &cached.stamps) == previous.as_ref() {
-            *cache = Some(crate::paths::GitExcludesCache {
+        if match (&*cache, previous.as_ref()) {
+            (None, None) => true,
+            (Some(current), Some(previous)) => std::sync::Arc::ptr_eq(current, previous),
+            _ => false,
+        } {
+            *cache = Some(std::sync::Arc::new(crate::paths::GitExcludesCache {
                 stamps,
                 path: path.clone(),
-            });
+            }));
         }
         Ok(path)
     }

@@ -1,16 +1,112 @@
 use super::*;
 
+fn config_paths(root: &Path, global: Option<&Path>) -> crate::paths::StartupPaths {
+    crate::paths::StartupPaths::new(None, None, Ok(root.to_owned()), |name| match name {
+        "GIT_CONFIG_GLOBAL" => global.map(|path| path.as_os_str().to_owned()),
+        "GIT_CONFIG_SYSTEM" => Some(root.join("system").into_os_string()),
+        _ => None,
+    })
+}
+
+#[cfg(unix)]
+#[test]
+fn stale_excludes_lookup_is_not_cached_after_symlink_replacement() {
+    use std::os::unix::fs::symlink;
+
+    let tree = super::super::tests::Tree::new();
+    let a = tree.0.join("a");
+    let b = tree.0.join("b");
+    let config = tree.0.join("config");
+    std::fs::write(&a, "a").unwrap();
+    std::fs::write(&b, "b").unwrap();
+    symlink(&a, &config).unwrap();
+    let paths = config_paths(&tree.0, Some(&config));
+    let permit = WorkerPermit::for_test();
+    assert_eq!(
+        paths
+            .global_excludes_path(&permit, || {
+                std::fs::remove_file(&config).unwrap();
+                symlink(&b, &config).unwrap();
+                Some(b.clone())
+            })
+            .unwrap(),
+        Some(b.clone())
+    );
+    std::fs::remove_file(&config).unwrap();
+    symlink(&a, &config).unwrap();
+    assert_eq!(
+        paths
+            .global_excludes_path(&permit, || Some(a.clone()))
+            .unwrap(),
+        Some(a)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn stale_excludes_lookup_cannot_overwrite_newer_publications_after_aba() {
+    use std::os::unix::fs::symlink;
+
+    let tree = super::super::tests::Tree::new();
+    let a = tree.0.join("a");
+    let b = tree.0.join("b");
+    let c = tree.0.join("c");
+    let config = tree.0.join("config");
+    for path in [&a, &b, &c] {
+        std::fs::write(path, "config").unwrap();
+    }
+    symlink(&a, &config).unwrap();
+    let paths = config_paths(&tree.0, Some(&config));
+    let permit = WorkerPermit::for_test();
+    paths
+        .global_excludes_path(&permit, || Some(a.clone()))
+        .unwrap();
+    std::fs::remove_file(&config).unwrap();
+    symlink(&b, &config).unwrap();
+    let (started_tx, started_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    std::thread::scope(|scope| {
+        let paths = &paths;
+        let b = &b;
+        let old = scope.spawn(move || {
+            paths
+                .global_excludes_path(&WorkerPermit::for_test(), || {
+                    started_tx.send(()).unwrap();
+                    release_rx.recv().unwrap();
+                    Some(b.clone())
+                })
+                .unwrap()
+        });
+        started_rx.recv().unwrap();
+        for target in [&c, &a, b] {
+            std::fs::remove_file(&config).unwrap();
+            symlink(target, &config).unwrap();
+            if target != b {
+                assert_eq!(
+                    paths
+                        .global_excludes_path(&permit, || Some(target.clone()))
+                        .unwrap(),
+                    Some(target.clone())
+                );
+            }
+        }
+        release_tx.send(()).unwrap();
+        assert_eq!(old.join().unwrap(), Some(b.clone()));
+    });
+    let fresh = tree.0.join("fresh");
+    assert_eq!(
+        paths
+            .global_excludes_path(&permit, || Some(fresh.clone()))
+            .unwrap(),
+        Some(fresh)
+    );
+}
+
 #[test]
 fn excludes_lookup_reuses_admitted_configs_and_invalidates_changes() {
     let tree = super::super::tests::Tree::new();
     let config = tree.0.join("config");
-    let paths = crate::paths::StartupPaths::new(None, None, Ok(tree.0.clone()), |name| {
-        (name == "GIT_CONFIG_GLOBAL")
-            .then(|| config.as_os_str().to_owned())
-            .or_else(|| {
-                (name == "GIT_CONFIG_SYSTEM").then(|| tree.0.join("system").into_os_string())
-            })
-    });
+    let paths = config_paths(&tree.0, Some(&config));
     let permit = WorkerPermit::for_test();
     let calls = std::cell::Cell::new(0);
     let scan = || {
@@ -38,9 +134,7 @@ fn excludes_lookup_reuses_admitted_configs_and_invalidates_changes() {
 #[test]
 fn concurrent_excludes_lookups_do_not_hold_the_cache_lock_while_parsing() {
     let tree = super::super::tests::Tree::new();
-    let paths = crate::paths::StartupPaths::new(None, None, Ok(tree.0.clone()), |name| {
-        (name == "GIT_CONFIG_SYSTEM").then(|| tree.0.join("system").into_os_string())
-    });
+    let paths = config_paths(&tree.0, None);
     let barrier = std::sync::Barrier::new(2);
     std::thread::scope(|scope| {
         for _ in 0..2 {
