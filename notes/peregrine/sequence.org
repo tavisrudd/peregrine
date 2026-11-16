@@ -68,7 +68,6 @@ The architecture review of 2026-11-15 (Tavis agreed to its recommendations):
 the guard bug first, then the measurement that decides C1235, then the
 modes-outside-core slices in order.
 
-- [[file:../C1256/index.org][C1256]] — Stale dirty flag in release builds from a checkout.
 - [[file:../C1254/index.org][C1254]] — Time a release build after a commit with no source change (decides C1235).
 - [[file:../C1255/index.org][C1255]] — One dependency graph for build and test.
 - [[file:../C1249/index.org][C1249]] — pere-core crate with the mode interfaces and command names.
