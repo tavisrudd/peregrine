@@ -64,7 +64,6 @@ and C1231 reports; they cut every later card's build and test time, so they
 go first. Tavis answered the remaining build cost questions on 2026-11-16
 (window plan =decision-build-cost-answers=); these slices follow in order.
 
-- [[file:../C1264/index.org][C1264]] — Test pass ledger keyed on build inputs.
 - [[file:../C1265/index.org][C1265]] — One shared dependency target directory for all agents.
 - [[file:../C1266/index.org][C1266]] — Fast-tier benchmark arms reuse builds from identical inputs (after C1264).
 - [[file:../C1267/index.org][C1267]] — Automatic cache cleanup past 60 GB.
