@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1270
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1184 loaded runs, 2026-11-16
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-16 Mon 11:51]
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+- Card state STARTED → DONE [2026-11-16 Mon 13:32]
+  Note: 03d1871e4
   Agent: opus-5.5-medium
   Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
 :END:
@@ -56,11 +60,95 @@ without a failure; focused tests, clippy, fmt; the fast-build instruction
 guard shows no regression on input.
 Stop and record if: the fix needs a lock or new wake on the input path.
 
-* TODO Listener reports end of input before draining the last data
+* DONE Listener reports end of input before draining the last data
 :PROPERTIES:
 :ID: org:01a1e5af-dc00-7768-9d66-8a3423341246
 :ADDED: [2026-11-16 Mon 11:47]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-16 Mon 13:32] \\
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+:END:
 
 Reproduce with a forced interleaving that fails on main, then recheck the
 ring after the stop flag.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1f3c0-5d2e-7a41-9b6c-1270a0c0ffee
+:ADDED: [2026-11-16 Mon 14:10]
+:END:
+=Listener::chunk= now reads the ring once more after it observes =stopped=
+and ends the input only when that second read is also empty. No lock, wake
+or sleep was added. The listener thread publishes its last ring bytes and end
+record before its =Release= store of =stopped=, and =chunk= loads it with
+=Acquire=, so that second read sees everything published before the stop;
+the ordering needed no change.
+
+Regression =chunk_drains_data_published_between_the_empty_read_and_the_stop_check=
+uses a test-only hook that runs between the empty read and the stop check;
+the hook writes a byte, closes the peer and waits for =stopped=. Run against
+unchanged production logic (the hook present, the recheck disabled) it failed:
+=the last byte was dropped at end of input (error: true)=
+(=src/tui/input_listener/tests.rs:30=). With the fix it passes, and a later
+=chunk= call returns end of input.
+
+Checks: fmt, clippy and the =tui::key_input= tests pass. The fast-build
+instruction guard (=scripts/bench_fast.py main HEAD --cpu 17=) passed, ratio
+1.0005. Loaded gate: 3,000 runs of the =tui::key_input= filter (32 threads)
+beside a loop of full application test runs finished inside the one-hour cap:
+2,999 passed, 1 failed, and the end-of-input race did not recur. The failure
+was a different test, =raw_bytes_resume_monitored_and_kernel_waits_without_a_timer=:
+#+begin_example
+src/tui/input_listener/tests.rs:795:9:
+expected the published raw byte (monitored true), got no chunk; worker bits 0x4; InputWait { path: Monitored, ended: Store, ... wake_ns: Some(1621407), monitored: 9, store: 1, timeout: 1, spurious: 7, ... }
+#+end_example
+It is the monitored-wait path returning no chunk after a store wake, filed
+as a separate card.
+
+** Review 2026-11-16
+:PROPERTIES:
+:ID: org:01a1e60f-e405-700b-92ec-d8649149e589
+:ADDED: [2026-11-16 Mon 13:32]
+:END:
+Verdict: land (one commit, 68024efcc). No blocking defects.
+
+Checks:
+1. Ordering holds on every exit path. The only store of =stopped= is the
+   =Finished= drop guard (=src/tui/input_listener.rs:201-205=,
+   =self.0.stopped.store(true, Ordering::Release)=), declared inside the
+   service closure, so it runs after =run= returns (normal end, END record,
+   ERROR record, =STOP=/cancellation, =Err(String)=) and on unwind. =run=
+   calls =flush= (the =tail.store(.., Release)= in =input_ring.rs:250=) before
+   each of its returns that carry data or a status record. =chunk= loads
+   with =Acquire= (=input_listener.rs:518=) and the recheck's
+   =Consumer::ready= reloads =tail= with =Acquire= (=input_ring.rs:257=)
+   when =head == tail=. The producer is moved into the closure but its drop
+   publishes nothing.
+2. Second read then end: data returns on the recheck; the next call has
+   =stop_seen= false, reads the END record (or finds the ring empty, sees
+   =stopped=, rechecks once, returns =TerminalLost=). The loop is bounded to
+   one extra pass; no spin.
+3. The hook field, its initialiser and its call are all =#[cfg(test)]=; the
+   production path gains one bool and one branch only on the already-stopped
+   path.
+4. Forced interleaving is real: the hook runs after the empty read, writes,
+   drops the peer, and polls until =stopped= is true, so the listener thread
+   finishes publication completely between the two reads. With the
+   =stop_seen= recheck removed (hook kept) the test fails with "the last byte
+   was dropped at end of input (error: true)"; restored cleanly.
+5. No lock, sleep or wake added.
+
+Findings:
+1. Low, =src/tui/input_listener.rs= =run= (=byte_position= overflow
+   =?=, poll error =?=, =drain= error =?=): these return =Err= without a
+   final =flush=, so records read since the last flush stay unpublished and
+   are lost at stop. Pre-existing, not a race, practically unreachable
+   (overflow needs 2^64 bytes; poll/drain errors are fatal anyway). No fix
+   needed for this card.
+2. Low, same function: the =ERROR= =status= result is discarded
+   (=let _ =) so a full ring drops the error and =chunk= reports plain
+   =TerminalLost=. Pre-existing; the ring is only full if the UI is stalled.
+3. Nit: the card's scope lists =docs/context/drawing-and-input.org=; no doc
+   line mentions the stop check, so no doc edit is needed.
