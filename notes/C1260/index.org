@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1260
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1249 plan, 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -10,6 +10,11 @@
 :ID: org:01a1e27b-d734-7362-98c7-2879018f7c60
 :ADDED: [2026-11-15 Sun 20:52]
 :DEPENDS_ON: C1249
+:END:
+:CLOCK:
+CLOCK: [2026-11-16 Mon 11:52]--[2026-11-16 Mon 11:57] => 0:05
+CLOCK: [2026-11-16 Mon 12:01]--[2026-11-16 Mon 14:20] => 2:19
+CLOCK: [2026-11-16 Mon 14:23]--[2026-11-16 Mon 14:28] => 0:05
 :END:
 :LOGBOOK:
 - Card state TODO → WAITING [2026-11-15 Sun 20:52]
@@ -24,6 +29,28 @@
   Agent: sonnet-5.5-medium
   Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a6b6125ba3c4619e9
 - Card state TODO → STARTED [2026-11-16 Mon 11:51]
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+- Clock-in [2026-11-16 Mon 11:52]
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a0458ff161de1a25a
+- Clock-out [2026-11-16 Mon 11:57]
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a0458ff161de1a25a
+- Clock-in [2026-11-16 Mon 12:01]
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a0458ff161de1a25a
+- Clock-out [2026-11-16 Mon 14:20]
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a0458ff161de1a25a
+- Clock-in [2026-11-16 Mon 14:23]
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a0458ff161de1a25a
+- Clock-out [2026-11-16 Mon 14:28]
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a0458ff161de1a25a
+- Card state STARTED → DONE [2026-11-16 Mon 14:28]
+  Note: 3c3a87ed7..15a53a32b
   Agent: opus-5.5-medium
   Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
 :END:
@@ -89,10 +116,15 @@ signatures, the guards, docs. Gate: =pere-core= names no mode, grammar or
 package and has no dependency cycle; workspace tests, clippy, fast guard
 (release tier for crate-boundary deltas).
 
-* TODO MajorMode, packages and catalog move into pere-core
+* DONE MajorMode, packages and catalog move into pere-core
 :PROPERTIES:
 :ID: org:01a1e27b-d734-7362-98c7-2876dc4ea3a1
 :ADDED: [2026-11-15 Sun 20:52]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-16 Mon 14:28] \\
+  Agent: opus-5.5-medium
+  Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
 :END:
 
 Plan first (route and permit direction are decided below); then move the types
@@ -110,3 +142,304 @@ permit direction is the small permit trait in core (cancelled, run a command)
 that =WorkerPermit= implements, so =pere-core= stays the lowest crate. Next
 step: write the plan first. Recorded as
 [[file-rev:85ae9d62e:docs/window-and-position-plan-2026-09-28.org::decision-capability-slots][decision-capability-slots]].
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1e5b8-6b66-7233-87d7-7db0a52b1537
+:ADDED: [2026-11-16 Mon 11:57]
+:END:
+Base =5a822674c=; opus-5.5 as =claude-C1260=.
+
+*** Today
+:PROPERTIES:
+:ID: org:01a1e5b8-6b66-7233-87d7-7daf3a71eba6
+:ADDED: [2026-11-16 Mon 11:57]
+:END:
+[[file-rev:5a822674c:src/mode.rs][MajorMode]] carries plain
+data core already understands (name, label, doc, parent, keys, commands,
+flags, =symbol_chars=, =xref_family=, =grammar=), =icon= (=FaceRef=, in
+=tui::faces=), three slots whose traits core owns (=outline_presentation=,
+=row_projection=, =comment_links=) and the slots core cannot name: =document=,
+=elements=, =actions=, =symbols=, =highlight=, =keyword_faces=, =special= and
+=survey= (=src/mode.rs=); =preparation= (=src/mode/runtime.rs=);
+=query_blocks=, =query_entries= (=src/query.rs=, take =&WorkerPermit=);
+=entries= (=tui::entry_view=, takes the permit); =xref_backends= (takes the
+permit), =definition_rules=, =locals=, =tags=, =language_server=
+(=src/xref.rs=). Each slot is read through one lineage accessor, a few hundred
+call sites in about 60 files (mostly =document=, =prepare=, =is_special=,
+=highlight=, =entries=). =ModePackage= and detection need only =PackageFaces=;
+the catalog itself reads =is_special= (remaps, rule precedence), =org_source=
+(globs), =icon= and =ResourceData=.
+
+*** Capability record (S1)
+:PROPERTIES:
+:ID: org:01a1e5b8-6b66-7233-87d7-7dae483ecdaf
+:ADDED: [2026-11-16 Mon 11:57]
+:END:
+- =pere_core::capability=: the trait =Capability= (=type Value: ?Sized +
+  Sync=) and =Entry { key: TypeId, value: &'static (dyn Any + Send + Sync) }=
+  holding a =&'static K::Value=. =Entry::new::<K>= is =const= (checked on
+  Rust 1.100, including promotion in a static), plus =Entry::leaked= for
+  runtime descriptors (extension modes, the guest outline test).
+- The owner declares a key beside its trait: =pub(crate) struct DocumentSlot;
+  impl Capability for DocumentSlot { type Value = dyn Document; }=, likewise
+  in =query.rs=, =xref.rs= (=Value = [&'static dyn XrefBackend]=),
+  =tui/entry_view.rs=, =mode/runtime.rs=. A new family is a new key in its
+  owner's file; core is not edited.
+- =MajorMode::get::<K>(&'static self) -> Option<&'static K::Value>= walks the
+  lineage and scans each mode's =capabilities: &'static [Entry]= comparing
+  keys inline; the hit does one =downcast_ref= (the one type check). Packages
+  fill it with a core macro, =capabilities![DocumentSlot => &ORG_DOC]=.
+  A fixture-catalog test rejects a key listed twice in one mode.
+- Callers: one library extension trait (=mode::Capabilities=, implemented
+  once for =MajorMode= over =get=) keeps today's accessor names and defaults
+  (=DefaultHighlight=, =ClippedRows=), so call sites change only their =use=.
+- Cost: a field load per lineage step today; then about a dozen 16-byte
+  compares per step and one virtual call on the hit. Hot paths: preview
+  (=prepare= reads =document= once per preparation), outline
+  (=symbols=/=parses_in_pieces= per parse, =outline_presentation= per tree),
+  motion and layout (=row_projection= in =line_wrap= and =line_layout=, per
+  layout pass), source draw (=highlight= per update). The per-row readers
+  (=icon= in listings, =symbol_chars= in xref) and the core-owned trait slots
+  stay plain fields, so no per-row lookup is added.
+- Special buffers: the catalog must know a mode is session-made without
+  naming =Special=. Core gets a plain =session_buffer= flag (Emacs's
+  =mode-class special=); a fixture test keeps it equal to the presence of
+  the =Special= capability.
+
+*** Permit trait
+:PROPERTIES:
+:ID: org:01a1e5b8-6b66-7233-87d7-7dad16a6b345
+:ADDED: [2026-11-16 Mon 11:57]
+:END:
+=pere_core::Permit= with =cancelled=, a default =check=, and =run(command,
+limit, max_stdout)=; =WorkerPermit= implements it in
+[[file-rev:5a822674c:crates/pere-runtime/src/worker.rs][worker.rs]]
+(with =ProcessOutput=). Under S1 no slot trait moves into
+core, so no slot signature has to change in this card: =XrefBackend=, the
+query traits, =EntrySource= and =Generator= keep =&WorkerPermit= with their
+owners. Recommendation: land the trait with its first consumer, the card
+that moves a permit-taking trait below the application, not here unused.
+
+*** Faces (F3), before the slots
+:PROPERTIES:
+:ID: org:01a1e5b8-6b66-7233-87d7-7dac04c75fdd
+:ADDED: [2026-11-16 Mon 11:57]
+:END:
+=pere_core::faces= takes =FaceId=, =FaceRef=, =FaceSpec=, =FaceStyle=,
+=FaceAttributes=, =FaceDefault=, =Parent=, =FaceDef=, =PackageFaces=,
+=NO_FACES=, =package_faces!=, =FaceLayout=, the core face table and
+=INHERITS=, gradients (Oklab), levels, SGR and link continuation, and the
+active table (=current=, =activate=, interning, default theme). Core
+depends on =pere-render= (a leaf) for =Face=. Syntax themes (=bat=,
+=syntect=) stay in the viewer: =ResolvedTheme= carries them as one payload
+behind the same pointer, so activation stays one store. Theme files,
+stacks, settings parsing and =faces.toml= stay in
+[[file-rev:5a822674c:src/tui/faces.rs][tui/faces.rs]]. The default layout
+is the core faces; tests that need package faces placed activate the
+fixture catalog's theme through one fixture helper. Remove the
+=src/mode.rs=, =src/mode/package.rs= and =src/mode/packages.rs= =faces=
+entries in [[file-rev:5a822674c:src/import_guard.rs][ALLOWED]] and any
+=render= entries the move makes stale; move the colour-guard exemption.
+
+*** Commits (production lines, application / core)
+:PROPERTIES:
+:ID: org:01a1e5b8-6b66-7233-87d7-7dab1da85b90
+:ADDED: [2026-11-16 Mon 11:57]
+:END:
+1. Faces engine and types into core, callers repointed (about -1,500 /
+   +1,520).
+2. =pere_core::capability=, keys declared by their owners, =MajorMode=
+   slots become =capabilities=, the extension trait, =session_buffer= (about
+   -40 / +90, mode statics line-neutral).
+3. =MajorMode=, =Icon=, =ModePackage= with its rule and role types, the
+   catalog and detection into core; =org_source_globs= and
+   =mode_for_resource= become library functions; fields =pub=; loader and
+   binary-list guard exemptions follow (about -1,350 / +1,300).
+4. =AGENTS.md= code layout (module maps and =#+routes:= change with each
+   commit).
+Gate: core guard and layer guard green after each commit; full workspace
+tests on the rebased tip; =bench_fast.py=, then the release tier
+(=retain-bin.sh= and =bench_ab.py=) for commits 1 and 3, which put face
+reads and lookups across a crate boundary.
+
+*** Supervisor's call 2026-11-16
+:PROPERTIES:
+:ID: org:01a1e5bc-bdfb-72e8-9b6e-dc80bc4509c5
+:ADDED: [2026-11-16 Mon 12:01]
+:END:
+Plan approved. The permit trait lands with its first consumer, the card
+that moves a permit-taking slot trait (=XrefBackend=, the query traits,
+=EntrySource= or =Generator=) below the application; Tavis's direction
+stands: =pere-core= defines it and =WorkerPermit= implements it. The
+core-owned trait slots and the per-row readers stay plain fields.
+
+*** Risks and stop conditions
+:PROPERTIES:
+:ID: org:01a1e5b8-6b66-7233-87d7-7daaa42d97d1
+:ADDED: [2026-11-16 Mon 11:57]
+:END:
+- Stop if core would need =bat=, =syntect=, a grammar or a slot trait; if a
+  face read needs a function-pointer hook or a second theme pointer; on a
+  dependency cycle; if more tests need package faces in the default theme
+  than one fixture helper covers; or if the release tier exceeds the
+  RUNBOOK bound and hoisting a lookup or =#[inline]= on =current= and
+  =Deref= does not recover it.
+
+** Delivered
+:PROPERTIES:
+:ID: org:01a1e639-0585-7333-b986-4050e69523a6
+:ADDED: [2026-11-16 Mon 14:17]
+:END:
+Branch =claude/C1260=, tip =12c2b8b32=, rebased on main =e4ec350f0=.
+
+- =3c3a87ed7= moves the face table into =pere_core::faces=: the face
+  types, core faces, =package_faces!=, layouts, gradients and the interned
+  active theme. The viewer keeps faces files, the theme stack and settings
+  parsing in =tui::theme=. =render::code= loads bat syntax theme colours as
+  the payload of the core =SyntaxTheme= handle, so core needs no bat or
+  syntect. Core's =test-support= feature, on in the application's tests,
+  gives per-thread theme swaps. The test build's default theme now has the
+  core faces alone. Tests that need package faces call
+  =test_fixtures::activate_catalog_faces=. Its first call also installs
+  that theme for worker threads. The C1241 import-guard entries are gone.
+- =45af2d4ef= adds =pere_core::capability= (=Capability=, =Entry=,
+  =capabilities!=). Each owner declares its key beside its trait, usually
+  the trait object itself (=dyn Document=, =dyn EntrySource=), with the
+  marker =XrefBackendsSlot= for the backend slice. The core-owned trait
+  slots and the per-row data stay fields. =no_mode_lists_a_capability_twice=
+  guards duplicate keys.
+- =135787b7a= moves =MajorMode=, =Icon=, =ModePackage= with its rule and
+  role types, the catalog and detection into =pere_core::mode=. The library
+  keeps its descriptors, packages and =ModeCapabilities= (the one
+  implementation of the viewer's accessors). It also turns resource-mode
+  selection, Org source globs and =loading::load= into free functions. A
+  =session_buffer= flag (Emacs's =mode-class special=) tells the loader
+  which modes it never remaps;
+  =session_buffers_are_the_modes_with_a_special_capability= keeps it true.
+  =pere-bin= names the catalog types from =pere-core=. The loader and
+  binary-list guards list the moved sources.
+- =9fd086206= fixes a doc reference. =12c2b8b32= makes the scroll harness
+  compose the catalog's faces, as the binary does at start-up. Without it,
+  the harness's settled frames differed from the control in the modeline
+  icon's colour; this affected only the test build.
+
+The permit trait is not added, per the supervisor's call above.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a1e639-0585-7333-b986-404f63b7ea17
+:ADDED: [2026-11-16 Mon 14:17]
+:END:
+- Each commit passed =cargo fmt --check=, clippy with =-D warnings= (also
+  with =ext=) and the core and library unit tests. The full
+  =scripts/guarded-cargo test --workspace= passes on the rebased tip
+  =12c2b8b32=.
+- Release tier (=retain-bin.sh --tests=, =bench_ab.py= on core 17, main
+  =05840c48f= against the same commits before the final rebase, whose code
+  is unchanged): the print instruction ratios fall
+  between 0.9989 and 1.0006, inside their A/A nulls. All scroll cases match
+  in parity. Comparing the faces commit alone with main gives the same
+  print result. =--motion-quick= ratios fall between 0.996 and 1.003,
+  against nulls between 0.998 and 1.004; the gate is inconclusive within
+  the noise.
+- Fast guard (=bench_fast.py=, the same pre-rebase arms, core 17): the gate
+  reports a regression of +0.33% to +0.66% on motion. This is the expected
+  cost of a crate boundary without LTO (RUNBOOK, "Crate-layout changes and
+  the fast guard"), and the release tier above does not show it.
+
+** Review 2026-11-16
+:PROPERTIES:
+:ID: org:01a1e63d-ef0f-76d4-83f5-f353bc0fdf5c
+:ADDED: [2026-11-16 Mon 14:23]
+:END:
+Verdict: land, after finding 1 is fixed or recorded on a card. Every commit
+is land-worthy as a structure move; no commit needs to be reworked.
+Reviewed by claude-sub (Sonnet) at tip =12c2b8b32=; no builds run.
+
+Per commit:
+- Face table into core: land. The old =tui::faces= engine is gone from the
+  application; the new =src/tui/theme.rs= holds only faces-file, theme-stack
+  and settings parsing. No function, table or struct name is defined in both
+  (compared by item name; the one shared name is a test helper =slow_slots=
+  in =crates/pere-core/src/faces/tests.rs= and =src/tui/theme/tests.rs=).
+- Capability records: land. The growth is real structure
+  (=crates/pere-core/src/capability.rs=, keys beside their owners).
+- MajorMode, packages, catalog into core: land. Core names no mode, grammar
+  or package (only the =org-*= face names, which predate this card and live
+  in the core face table). Cargo deps are =pere-render=, serde and
+  =tree-sitter= only. The =test-support= feature is a dev-dependency, so it
+  is off in release builds.
+- Docs commit and harness commit: land. No stale =tui::faces= or
+  =src/mode/package*.rs= path in README.md, AGENTS.md, docs or performance.org
+  (hits remain only in dated cards, which are history). The new core files
+  are routed through the =crates/pere-core/*= wildcard.
+
+Findings:
+1. Medium. [[file-rev:12c2b8b32:src/test_fixtures.rs::74][activate_catalog_faces]]
+   installs the catalog theme process-wide on its first call
+   (=Once= plus =faces::install=). Any test that does not activate but styles
+   rows on a worker thread sees the core-only theme before that call and the
+   package theme after it, so its result depends on which test ran first.
+   Not reproduced (no failing run observed); the design makes it possible.
+   Smallest fix: install the fixture theme as the process default the first
+   time =CATALOG= is touched (a =LazyLock= that also calls =install=), so the
+   global is set once before any test reads it, not by whichever test
+   happens to activate first.
+2. Low. =session_buffer= (=crates/pere-core/src/mode.rs:130=) is a second
+   source of truth beside =dyn Special=. The guard test
+   =session_buffers_are_the_modes_with_a_special_capability=
+   (=src/mode/tests.rs:1650=) is real, but covers only the fixture catalog's
+   modes, not extension modes built at run time with
+   =add_capability=. Acceptable; record that the flag must be set by any
+   future runtime special mode.
+3. Low. =ModeCapabilities= (=src/mode.rs:55=) is not a field mirror, but it
+   is one wrapper method per capability key, listing the same set as the
+   keys declared in the owners' files; and about twenty files carry
+   =use crate::mode::ModeCapabilities as _=. A new capability family still
+   needs a line here, which is half of the "no edit per family" promise
+   (core is untouched, the library trait is not). It is forced by the
+   orphan rule; a card to let call sites use =mode.get::<dyn Document>()=
+   directly for rarely used slots would remove the wrapper growth.
+4. Low. The =#[cfg(test)]= forwarding functions at the end of
+   =src/mode.rs= (about lines 2285 to 2450: =file_globs=, =mode_for_type=,
+   =stdin_path=, =builtin_*=, and three =pub(crate) use= aliases) are thin
+   shims over =test_fixtures::CATALOG= with a doubled naming
+   (=builtin_mode_for= re-exported as =mode_for=). Not duplicates of core,
+   but they are growth kept only to leave test call sites unedited.
+5. Low. =Catalog::load= and =load_after_snapshot= became free functions in
+   =src/loading.rs=, with the orphan rule as reason. The diff is large
+   only from de-indentation; the body is unchanged. =pere-bin= depending on
+   =pere-core= is needed because the binary builds =Catalog= and lists
+   =ModePackage= statics; correct.
+6. Low (measurement). The release-tier motion result is "inconclusive within
+   the noise", and the print result is inside the A/A null. That meets the
+   RUNBOOK rule ("accepted when within the A/A null"). The release profile
+   has thin LTO, so the cross-crate =FaceId::get= to =current()= path can
+   inline. The measurement ran on the pre-rebase tip, with code unchanged
+   per the card. I did not rerun it.
+
+Per-row lookups: none added. =icon= and =symbol_chars= stay fields. The
+capability lookups the diff adds are per update or per command-availability
+check (=source_view.rs:2899=, =keymap.rs:2641=), a lineage scan of 16-byte
+compares each.
+
+** Fix round 1
+:PROPERTIES:
+:ID: org:01a1e642-b153-757a-99a2-1c76ed107120
+:ADDED: [2026-11-16 Mon 14:28]
+:END:
+=15a53a32b= (tip, on main =98d4e0c2e=): the fixture =CATALOG= is a
+=LazyLock= whose initializer installs the catalog-composed default theme
+for every thread once, so no test's default depends on test order. Full
+workspace tests pass on the tip.
+
+** Known limits
+:PROPERTIES:
+:ID: org:01a1e63e-e745-70a5-8b33-100503617caa
+:ADDED: [2026-11-16 Mon 14:24]
+:END:
+- =session_buffer= is checked against =dyn Special= only for the fixture
+  catalog's modes; a special mode built at run time must set the flag too.
+- =ModeCapabilities= repeats the capability keys as one wrapper each, so a
+  new family still adds a line there (forced by the orphan rule).
