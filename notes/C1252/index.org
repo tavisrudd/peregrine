@@ -56,3 +56,141 @@ Allowed paths: the command registry, keymap, survey mode, the effect contract, d
 :END:
 
 Measure, then convert survey mode; plan first.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1e2bf-0eb1-70f9-a569-cf0b3aa52b22
+:ADDED: [2026-11-15 Sun 22:05]
+:END:
+
+*** Dispatch today and the target
+:PROPERTIES:
+:ID: org:01a1e2bf-0eb1-70f9-a569-cf0a1adbeaf0
+:ADDED: [2026-11-15 Sun 22:05]
+:END:
+- Native mode command: a variant of the viewer's =Command= enum (identity,
+  =doc=, =available= arms in =src/tui/keymap.rs=), a name seed in
+  =MAJOR_MODE_COMMANDS= so the mode descriptor's =commands= resolve, and a
+  body in the executor's shared match or a =route=. Survey keys reach
+  =MODE_ROUTES= → =commands::survey= → =survey::dispatch= with =&mut
+  Navigation=.
+  [[file-rev:7934d8020:src/tui/keymap/registry.rs][The registry]]
+- Extension command: a manifest =Capability::Command= becomes a =CommandSpec=
+  with =CommandBody::GuestExport=; =register_commands= leaks a
+  =Command::Registered= descriptor; =commands::registered= checks owner and
+  interactive spec, then =guest::enqueue= snapshots text, point and outline,
+  runs the guest on a worker and decodes =Effects= (=Message=, =MovePoint=,
+  =SetFolds=); collection validates witnesses and publishes through
+  =GuestCommands::publish= and =Buffer::command_apply=. All of it is behind
+  the =ext= feature.
+- Target: a mode package declares static native command records (namespace,
+  name, doc, interactive spec, help group, body). The body is a plain
+  function from a borrowed command input (text, point, outline nodes,
+  prefix) to the same =Effects=, run synchronously on the UI thread.
+  =ModePackage= gains a =commands= slice; =Registry::new= admits each
+  package's records through =register_commands= under a built-in =core=
+  namespace authority. A new mode's command then edits only its package.
+- Owners extended, not copied: =CommandBody= (new =Effects= body beside
+  =Native= and =GuestExport=), =Registry::register_commands=,
+  =commands::registered=, and one effect applier made from
+  =GuestCommands::publish= and =Buffer::command_apply=, used by guest
+  collection and native bodies alike.
+
+*** Where the contract lives
+:PROPERTIES:
+:ID: org:01a1e2bf-0eb1-70f9-a569-cf09211dd8e0
+:ADDED: [2026-11-15 Sun 22:05]
+:END:
+- The plain vocabulary must leave =ext= (a default build has no
+  =command_apply= and no =Effects=). Smallest step: =Effect=, =Effects=,
+  =FoldAssignment=, =Node= and a borrowed =CommandInput= move to a
+  =command_effect= module in =pere-core= (serde only, no Wasmtime). The
+  Wasmtime =Lift=/=Lower= adapter and the packed decoder stay in
+  =src/ext/command.rs= and produce the core types. The applier moves to an
+  always-built =src/tui/commands/effects.rs=.
+- This names no =MajorMode=, slot type, catalog or permit, so it does not
+  pre-empt C1260's slot route or permit direction. Fallback if the
+  supervisor prefers: a library module, moved with C1260.
+
+*** Measurement
+:PROPERTIES:
+:ID: org:01a1e2bf-0eb1-70f9-a569-cf084aeb911f
+:ADDED: [2026-11-15 Sun 22:05]
+:END:
+- Timed: one dispatch of =core/survey-next-unanswered= and
+  =core/survey-previous-unanswered= (no file write) from =commands::execute=
+  to applied point, direct route versus contract (input borrow, body,
+  effect buffer, applier). Survey facts are scanned per command on both
+  paths today, so the difference is the contract's own cost.
+- How: an ignored in-process test with a UI-thread =instructions:u= counter
+  (the =perf_event_open= helper in =src/directory/profile_harness.rs=),
+  pinned with =taskset= to the assigned core; arms interleaved per round
+  with an A/A null, mean paired log ratio, as the quick gate states it.
+  Fixtures: an Org survey of 200 questions (point mid-file) and of 5
+  questions (fixed cost dominates). Plus =count_allocations= after warm-up.
+- Proposed "cost allows": contract at most 5% over direct on the large
+  fixture and at most 2,000 extra instructions per dispatch on the small
+  one, and zero warm allocations (the effect buffer is session-owned and
+  cleared, not rebuilt). Then the fast guard by equivalence on the tip.
+
+*** Conversion order
+:PROPERTIES:
+:ID: org:01a1e2bf-0eb1-70f9-a569-cf0783165af3
+:ADDED: [2026-11-15 Sun 22:05]
+:END:
+1. Survey next/previous unanswered: =MovePoint= plus =Message= suffice, if
+   document =MovePoint= reveals folded targets as survey's =land= does
+   (=reveal_link_target=); check first.
+2. Survey yes, no, clear: a new generic =EditFile= effect (range,
+   replacement, landing byte). Its applier is the existing survey writer
+   pipeline (guarded write, reload, landing, 32-command queue, quit wait),
+   which becomes the one guarded file-edit owner; =edit= and facts move
+   with the Org package's body.
+3. Survey other: needs a string argument and a prompt effect that
+   re-invokes the command. Contract extension; question below.
+4. =core/survey-mode= toggle, the survey minor map and =Mode::Survey= rows:
+   registered commands cannot sit in the static =minor_modes!= rows or the
+   default survey keymap without minor-mode records. That is C1201, which
+   the design orders before slice 7.
+5. The other =MAJOR_MODE_COMMANDS= entries (fold cycling, fill column,
+   heading display, link preview, the entry window and pick commands,
+   statistics refresh) are generic viewer commands that modes bind by name;
+   per the design their bodies stay in the viewer. Remove the list by
+   deriving the built-in name index from the =Command= enum itself (a macro
+   over the declaration, so the compiler keeps it complete), not by moving
+   them into the contract.
+6. =minor_modes!= and the =CommandStack::new= flag list: out of scope, they
+   are C1201's target.
+
+*** Commits, parity and stops
+:PROPERTIES:
+:ID: org:01a1e2bf-0eb1-70f9-a569-cf06995c36be
+:ADDED: [2026-11-15 Sun 22:05]
+:END:
+- Commits: vocabulary out of =ext= with one applier (no behaviour change,
+  =make test-ext= too); =Effects= body and package registration with a
+  fixture command; the measurement test and its result on the card; survey
+  navigation; =EditFile= and the answers; name index derived and
+  =MAJOR_MODE_COMMANDS= removed; docs (=extensions.org=,
+  =drawing-and-input.org=, =navigation-and-pickers.org=).
+- Parity: =major_bindings.rs= table test unchanged, plus a byte comparison
+  of =*help*= for every built-in mode and the =M-x= listing before and after,
+  as C1236 did. Registered records need the survey help area placement and
+  group text of today; real-terminal survey check at desktop and phone
+  width.
+- Stop and report if: the measurement misses the threshold; the dumps
+  differ; =MovePoint= cannot land like =land= without mode dispatch; the
+  answer path needs C1201's minor-mode records; the prompt effect needs a
+  contract decision.
+
+Supervisor's call (2026-11-15): this card converts the survey navigation
+commands and every remaining mode-specific entry that needs no minor-mode
+record and no new effect, and removes =MAJOR_MODE_COMMANDS= (generic viewer
+commands keep their =Command= variants with the name index generated from
+the enum; that meets the gate). The plain effect types move to =pere-core=.
+The proposed threshold is accepted: at most 5% more instructions and at most
+2,000 extra per command on the UI thread, pinned, and no allocation once warm.
+No stopgap for minor-mode records: survey answers, the survey toggle,
+=minor_modes!= and the =CommandStack::new= flags, with the file-edit and
+prompt effects, moved to [[file:../C1262/index.org][C1262]], which follows
+C1201 and waits on Tavis for the two effects.

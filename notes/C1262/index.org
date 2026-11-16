@@ -1,0 +1,87 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1262
+:LANE:     peregrine
+:TODO_STATE: WAITING
+:MODE:     CONTRACT
+:ORIGIN:   C1252 plan, 2026-11-15
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
+:ID: org:01a1e2bf-c062-758a-a970-14eb18714e09
+:ADDED: [2026-11-15 Sun 22:06]
+:DEPENDS_ON: C1201 C1252
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1252 [2026-11-15 Sun 22:06]
+  Agent: opus-5.5-medium
+  Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
+- DEPENDS_ON C1252 → C1201 C1252 [2026-11-15 Sun 22:06]
+  Agent: opus-5.5-medium
+  Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
+- Card state TODO → WAITING [2026-11-15 Sun 22:06]
+  Note: Tavis: file-edit and prompt effects in the contract
+  Agent: opus-5.5-medium
+  Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
+:END:
+#+title: C1262 — Survey answer commands and minor-mode command tables through the effect contract
+#+date: 2026-11-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e2bf-c062-758a-a970-14ea978bdfb1
+:ADDED: [2026-11-15 Sun 22:06]
+:END:
+
+Survey mode (the =survey-mode= minor mode on Org files with survey questions)
+and the global command tables. C1252 moved native mode command bodies onto
+the effect contract that extension commands use, but only for commands that
+need no minor-mode record and no new effect: survey navigation and the
+remaining mode-specific entries. Still central today: the survey answer
+commands (yes, no, clear, other) and the survey-mode toggle, the
+=minor_modes!= table and the =CommandStack::new= flag list. A new minor mode
+with commands therefore still edits the viewer.
+
+Two pieces are missing. Registered minor-mode records with a per-window
+active set are C1201's target, and these commands need them. And the answers
+write to the surveyed file (window plan =decision-survey-writes=), so they
+need effects the contract lacks:
+- a file-edit effect, applied by today's survey writer as the one guarded
+  file-edit owner;
+- a string argument and a prompt effect for "other answer".
+Both widen what the extension contract offers, since extension commands could
+then edit files and prompt the user. That is a product and security choice for
+Tavis.
+
+Target: survey answers and the toggle register as native command records,
+=minor_modes!= and the =CommandStack::new= flags are generated from
+registered minor-mode records, and no central command table names a mode.
+
+Reuse: the effect applier and native command records from C1252, the survey
+writer, C1201's minor-mode records.
+
+Origin: the C1252 plan of 2026-11-15, questions 1 to 3.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e2bf-c062-758a-a970-14e95a5ca075
+:ADDED: [2026-11-15 Sun 22:06]
+:END:
+
+Waiting on Tavis: may the effect contract gain a file-edit effect and a
+prompt effect with a string argument, offered to extensions too (supervisor's
+recommendation: native-only first, exposed to extensions only behind the
+extension permission model when one exists)? Starts after C1201 and C1252.
+Allowed paths after the decision: the effect contract, survey mode, the
+command registry and keymap, the minor-mode table, docs. Gate: =*help*= and
+=M-x= dumps unchanged; survey answers write the same bytes as today;
+workspace tests, clippy, fast guard.
+
+* TODO Survey answer commands and minor-mode command tables through the effect contract
+:PROPERTIES:
+:ID: org:01a1e2bf-c061-75e4-9edd-fc0636b139cb
+:ADDED: [2026-11-15 Sun 22:06]
+:END:
+
+Plan first after Tavis's decision on the two effects; then convert the
+answers and toggle, then generate the minor-mode tables.
