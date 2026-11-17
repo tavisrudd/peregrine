@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1265
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1231 report, Tavis 2026-11-16
 :CREATED_BY: sonnet-5.5-medium
@@ -23,6 +23,10 @@ CLOCK: [2026-11-16 Mon 17:11]--[2026-11-16 Mon 17:37] => 0:26
 - Clock-out [2026-11-16 Mon 17:37]
   Agent: sonnet-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a3fc37580d7d1d3f3
+- Card state STARTED → DONE [2026-11-16 Mon 17:50]
+  Note: 95b5cdb93 942fc0236
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
 #+title: C1265 — One shared dependency target directory for all agents
 #+date: 2026-11-16
@@ -70,10 +74,15 @@ target and the second does not rebuild dependencies; the guard refuses a bare
 =cargo clean= in that target; documented in the protocol. Retained benchmark
 trees are out of scope (they follow the arm reuse card).
 
-* TODO One shared dependency target directory for all agents
+* DONE One shared dependency target directory for all agents
 :PROPERTIES:
 :ID: org:01a1e58d-fb2a-758d-8a36-15caeb6b5d6b
 :ADDED: [2026-11-16 Mon 11:10]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-16 Mon 17:50] \\
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
 
 Point every agent build at the shared target, add the clean guard, update the
