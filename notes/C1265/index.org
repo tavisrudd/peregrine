@@ -10,10 +10,19 @@
 :ID: org:01a1e58d-fb2a-758d-8a36-15cd1ad3932d
 :ADDED: [2026-11-16 Mon 11:10]
 :END:
+:CLOCK:
+CLOCK: [2026-11-16 Mon 17:11]--[2026-11-16 Mon 17:37] => 0:26
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-16 Mon 17:11]
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-16 Mon 17:11]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a3fc37580d7d1d3f3
+- Clock-out [2026-11-16 Mon 17:37]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a3fc37580d7d1d3f3
 :END:
 #+title: C1265 — One shared dependency target directory for all agents
 #+date: 2026-11-16
@@ -69,3 +78,32 @@ trees are out of scope (they follow the arm reuse card).
 
 Point every agent build at the shared target, add the clean guard, update the
 protocol, and show the second-worktree reuse. Stop at the gate.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1e6ef-9d63-77b6-ac8b-344d29f7f293
+:ADDED: [2026-11-16 Mon 17:37]
+:END:
+Commit a1d623190 on claude/C1265. =scripts/guarded-cargo= defaults
+=CARGO_TARGET_DIR= to =~/.cache/peregrine/target/shared= (an explicit value
+wins) and refuses any =cargo clean=, =clean -p= included, when the effective
+target (environment or =--target-dir=) is that directory; =clean -p= is
+refused too because it still discards a package's artifacts for every
+checkout. =scripts/test_guarded_cargo.py= covers both. Gate: clippy in
+worktree one built the dependencies into the shared target; clippy in a second
+detached worktree then compiled only the workspace and vendored path crates
+(pere-*, crossterm, tree-sitter-lean4, tree-sitter-nu, peregrine) and no
+registry crate, finishing in 29 s. The refusal printed for both =clean= and
+=clean -p serde= (exit 2). The viewer binary at =debug/pere= is shared and
+replaced by any build, so the protocol tells workers to copy it out first.
+
+Fix round: the shared =debug/pere= is replaced by any agent's build, so the
+guard now keeps the build lock, preserves cargo's exit status, and after a
+successful run on the default shared target hard-links =debug/pere= and
+=debug/peregrine= into the checkout's =target/debug/= when the shared file is
+newer than the run's start. Test-only, clippy, failed and explicit-target runs
+publish nothing (covered by =scripts/test_guarded_cargo.py=). A real
+=build -p pere-bin= left both paths on one inode. The ui-testing recipes, the
+=scripts/*check.py= defaults and the extensions fixture fallback keep saying
+=target/debug/pere= and =target/outline-fixture=, and both are true again; the
+outline fixture script runs outside the guard with the variable unset.
