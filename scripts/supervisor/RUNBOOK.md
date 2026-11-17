@@ -740,3 +740,14 @@ commit card notes only when no worker's fast-forward is pending.
   on to commit, remove the worktree and delete the branch with the card still
   open (C1265, C1251). Run `c set` without a pipe, or under `set -o pipefail`,
   and mark the task heading DONE with `c todo` first when the sub did not.
+- `c deps ID add REF` (2026-11-17) takes the reference as `C<ID>`; a bare
+  number is refused with only a "blocked by" line, so check `c deps ID` after
+  adding. Dependencies live in `notes/.c-scheduling/`, which git does not
+  track.
+- Plan-first cards whose plan collides with a card in flight (C1310 over
+  C1262's registry): approve the plan, record the approval on the card, set
+  the card back to TODO with the in-flight card as a prerequisite, and release
+  its worktree; the next session resumes from the recorded plan.
+- Narrow cards whose clean fix needs a wide change (C1313: the directory scan
+  has no owner that can carry the catalog) are parked with the options on the
+  card, not widened (the C1178 rule).
