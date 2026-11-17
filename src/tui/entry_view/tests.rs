@@ -3121,7 +3121,7 @@ fn entry_root_tasks_cover_prefetch_fallback_and_project_opening() {
                 .unwrap();
                 let unrelated = Context::root(trace::new_event_id());
                 let _ambient = trace::context_guard(unrelated);
-                poll_opening(&mut nav, opening);
+                poll_opening(&mut nav, &opening);
                 assert_eq!(trace::current(), Some(unrelated));
             }
             _ => {
@@ -3258,7 +3258,7 @@ fn prefetched_launcher_opening_matches_the_unprefetched_one() {
         launch.admit_seed(&mut nav, size).unwrap();
         let opening =
             Opening::start_launcher(&nav, launch.clone(), policy, size, prefetch).unwrap();
-        poll_opening(&mut nav, opening);
+        poll_opening(&mut nav, &opening);
         let entries = nav.app.entries.as_ref().unwrap();
         let rows: Vec<String> = entries
             .projection
@@ -3357,7 +3357,7 @@ fn launcher_admission_replaces_seed_and_resolves_each_start_root() {
             .unwrap()
             .buffer;
         assert!(nav.app.entries.as_ref().unwrap().opening_pending());
-        poll_opening(&mut nav, opening);
+        poll_opening(&mut nav, &opening);
         assert_eq!(nav.app.entries.as_ref().unwrap().root(), expected_root);
         let policy = nav.app.entries.as_ref().unwrap().root_policy().unwrap();
         assert_eq!(policy.invocation_directory, invocation);
@@ -3399,7 +3399,7 @@ fn launcher_admission_replaces_seed_and_resolves_each_start_root() {
         .runtime()
         .unwrap()
         .buffer;
-    poll_opening(&mut nav, opening);
+    poll_opening(&mut nav, &opening);
     assert_eq!(nav.key(), seed_key);
     assert!(nav.store.resource_snapshot(seed_runtime).is_none());
     assert_eq!(nav.app.entries.as_ref().unwrap().root(), outside.0);
@@ -3442,7 +3442,7 @@ fn failed_launcher_refresh_retries_root_resolution_from_the_saved_request() {
         pick_startup: None,
     };
     let first_opening = request.admit(&mut nav, size).unwrap().unwrap();
-    poll_opening(&mut nav, first_opening);
+    poll_opening(&mut nav, &first_opening);
     {
         let failed_seed = nav.app.entries.as_ref().unwrap();
         assert!(failed_seed.unprepared);
@@ -3462,7 +3462,7 @@ fn failed_launcher_refresh_retries_root_resolution_from_the_saved_request() {
     };
     let opening = retry.retry(&mut nav, policy, size).unwrap();
     assert!(nav.app.entries.as_ref().unwrap().opening_pending());
-    poll_opening(&mut nav, opening);
+    poll_opening(&mut nav, &opening);
 
     let entries = nav.app.entries.as_ref().unwrap();
     assert_eq!(entries.root(), broken_root);
@@ -3569,7 +3569,7 @@ fn failed_ordinary_reroot_keeps_the_complete_entry_view() {
     };
     let first =
         Opening::start(&nav, &crate::mode::DIRECTORY_MODE, fixture.0.clone(), size).unwrap();
-    poll_opening(&mut nav, first);
+    poll_opening(&mut nav, &first);
     let entries = nav.app.entries.as_mut().unwrap();
     entries.query = "chosen".to_owned();
     entries.schedule();
@@ -3580,7 +3580,7 @@ fn failed_ordinary_reroot_keeps_the_complete_entry_view() {
 
     let missing = fixture.join("missing-root");
     let opening = Opening::start(&nav, &crate::mode::DIRECTORY_MODE, missing, size).unwrap();
-    poll_opening(&mut nav, opening);
+    poll_opening(&mut nav, &opening);
     let entries = nav.app.entries.as_ref().unwrap();
     assert_eq!(entries.query, "chosen");
     assert_eq!(entries.selected_target().unwrap().0, target);
@@ -3613,7 +3613,7 @@ fn launcher_accept_records_root_only_after_the_shared_accept_succeeds() {
     .unwrap()
     .unwrap();
     assert!(!nav.permits_split());
-    poll_opening(&mut nav, opening);
+    poll_opening(&mut nav, &opening);
     let path = fixture.join("chosen.org");
     let document = OutlineDocument::from_projection(
         &crate::mode::ORG_MODE,
@@ -3629,7 +3629,7 @@ fn launcher_accept_records_root_only_after_the_shared_accept_succeeds() {
     assert!(nav.app.entries.is_none());
 }
 
-fn poll_opening(nav: &mut Navigation, opening: Opening) {
+fn poll_opening(nav: &mut Navigation, opening: &Opening) {
     let due = Instant::now() + Duration::from_secs(3);
     while opening.poll(nav).is_none() {
         assert!(Instant::now() < due);
@@ -3831,11 +3831,7 @@ fn rerooting_preserves_the_file_return_target() {
                 ScreenSize { width, height: 30 },
             )
             .unwrap();
-            let due = Instant::now() + Duration::from_secs(3);
-            while opening.poll(&mut nav).is_none() {
-                assert!(Instant::now() < due);
-                std::thread::sleep(Duration::from_millis(1));
-            }
+            poll_opening(&mut nav, &opening);
             if let Some(previous) = departed.take() {
                 assert!(nav.store.resource_snapshot(previous).is_none());
             }
@@ -3912,11 +3908,7 @@ fn directory_reroot_consumes_idle_parent_and_child_preparations() {
         )
         .unwrap();
         assert!(!nav.entry_prefetch.has_ticket_for_test());
-        let due = Instant::now() + Duration::from_secs(3);
-        while opening.poll(&mut nav).is_none() {
-            assert!(Instant::now() < due);
-            std::thread::sleep(Duration::from_millis(1));
-        }
+        poll_opening(&mut nav, &opening);
         let entries = nav.app.entries.as_ref().unwrap();
         assert_eq!(entries.root(), target);
         assert!(entries.query.is_empty());
@@ -4000,11 +3992,7 @@ fn project_opening_retains_root_endpoints_across_pending_toggle_and_enter_reroot
     );
 
     let opening = Opening::start_project(&mut nav, &crate::mode::DIRECTORY_MODE, size).unwrap();
-    let due = Instant::now() + Duration::from_secs(3);
-    while opening.poll(&mut nav).is_none() {
-        assert!(Instant::now() < due);
-        std::thread::sleep(Duration::from_millis(1));
-    }
+    poll_opening(&mut nav, &opening);
     let entries = nav.app.entries.as_ref().unwrap();
     let policy = entries.root_policy().unwrap().clone();
     assert_eq!(entries.root(), fixture.0);
@@ -4046,11 +4034,7 @@ fn project_opening_retains_root_endpoints_across_pending_toggle_and_enter_reroot
     )
     .unwrap();
     drop(first);
-    let due = Instant::now() + Duration::from_secs(3);
-    while second.poll(&mut nav).is_none() {
-        assert!(Instant::now() < due);
-        std::thread::sleep(Duration::from_millis(1));
-    }
+    poll_opening(&mut nav, &second);
     assert_eq!(nav.app.entries.as_ref().unwrap().root(), fixture.0);
 
     let entries = nav.app.entries.as_mut().unwrap();
@@ -4078,11 +4062,7 @@ fn project_opening_retains_root_endpoints_across_pending_toggle_and_enter_reroot
         size,
     )
     .unwrap();
-    let due = Instant::now() + Duration::from_secs(3);
-    while opening.poll(&mut nav).is_none() {
-        assert!(Instant::now() < due);
-        std::thread::sleep(Duration::from_millis(1));
-    }
+    poll_opening(&mut nav, &opening);
     let entries = nav.app.entries.as_ref().unwrap();
     assert_eq!(entries.root_policy(), Some(&policy));
     assert_eq!(
@@ -4098,11 +4078,7 @@ fn project_opening_retains_root_endpoints_across_pending_toggle_and_enter_reroot
         size,
     )
     .unwrap();
-    let due = Instant::now() + Duration::from_secs(3);
-    while opening.poll(&mut nav).is_none() {
-        assert!(Instant::now() < due);
-        std::thread::sleep(Duration::from_millis(1));
-    }
+    poll_opening(&mut nav, &opening);
     let entries = nav.app.entries.as_ref().unwrap();
     assert_eq!(policy.toggle_target(entries.root()), Ok(fixture.as_path()));
 }
@@ -4123,11 +4099,7 @@ fn directory_navigation(root: &Path, size: ScreenSize) -> Navigation {
     );
     let opening =
         Opening::start(&nav, &crate::mode::DIRECTORY_MODE, root.to_owned(), size).unwrap();
-    let due = Instant::now() + Duration::from_secs(3);
-    while opening.poll(&mut nav).is_none() {
-        assert!(Instant::now() < due);
-        std::thread::sleep(Duration::from_millis(1));
-    }
+    poll_opening(&mut nav, &opening);
     nav
 }
 
@@ -4315,7 +4287,7 @@ fn collection_belongs_to_window_and_survives_entry_reroot() {
         },
     )
     .unwrap();
-    poll_opening(&mut nav, opening);
+    poll_opening(&mut nav, &opening);
     assert_eq!(
         nav.primary
             .selection_session
@@ -4364,11 +4336,7 @@ fn attached_directory_keeps_its_provider_until_last_window_closes() {
         },
     )
     .unwrap();
-    let due = Instant::now() + Duration::from_secs(3);
-    while opening.poll(&mut nav).is_none() {
-        assert!(Instant::now() < due);
-        std::thread::sleep(Duration::from_millis(1));
-    }
+    poll_opening(&mut nav, &opening);
     assert_eq!(nav.key(), directory);
     let reopened = nav.displayed_identity.as_ref().unwrap().runtime().unwrap();
     assert_ne!(reopened.buffer, runtime.buffer);
