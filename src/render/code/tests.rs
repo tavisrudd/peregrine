@@ -879,3 +879,31 @@ fn declared_bounds_cover_actual_source_and_row_capacities() {
         assert!(cache.rows.len() <= span.end_row - span.start_row);
     }
 }
+
+#[test]
+fn singular_blocks_colour_keywords_types_and_terms_as_the_source_view_does() {
+    let row = CodeBlock::new("src", "singular", Some("singular"), 60, true)
+        .content("proc f(ring r) { poly p = 3x2y; } // c", true, None, None)
+        .remove(0);
+    // The foreground and text of each styled run.
+    let runs: Vec<(&str, &str)> = row
+        .split("\x1b[")
+        .skip(1)
+        .filter_map(|run| run.split_once('m'))
+        .filter(|(sgr, _)| sgr.starts_with("38;2;"))
+        .collect();
+    let colour_of = |text: &str| {
+        runs.iter()
+            .find(|(_, shown)| shown.trim() == text)
+            .unwrap_or_else(|| panic!("no run {text:?} in {runs:?}"))
+            .0
+    };
+    // Keyword, type and polynomial term each differ from a plain identifier
+    // and from the comment, as in the source view.
+    let plain = colour_of("r");
+    for token in ["proc", "poly", "3x2y"] {
+        assert_ne!(colour_of(token), plain, "{token}: {runs:?}");
+    }
+    assert_eq!(colour_of("ring"), colour_of("poly"), "{runs:?}");
+    assert_ne!(colour_of("// c"), plain, "{runs:?}");
+}

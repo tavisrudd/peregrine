@@ -1112,8 +1112,11 @@ type names, =proc= names, comments, strings, and polynomial terms (=3x2y=,
 =x(1)=) as single tokens. It sits in a small syntax set of its own, built from
 syntect's public definition types (no YAML loader dependency; context
 references go through their serde form because syntect marks them
-non-exhaustive), and =Assets::highlighter_with_fallback= uses it when bat's
-set has no syntax for the mode's token, so no other mode's syntax changes.
+non-exhaustive). The set is built lazily by =find_extra_syntax= in that
+module, the one lookup both highlighters call after a miss in their own set:
+=Assets::highlighter_with_fallback= for the mode's token, and the Org and
+Markdown source blocks in =src/render/code.rs= for the block's language, so a
+=singular= block colours like a source view and no other syntax changes.
 
 * Configuration highlighting
 :PROPERTIES:

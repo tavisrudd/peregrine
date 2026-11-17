@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 use syntect::parsing::{
-    Scope, SyntaxDefinition, SyntaxSet, SyntaxSetBuilder,
+    Scope, SyntaxDefinition, SyntaxReference, SyntaxSet, SyntaxSetBuilder,
     syntax_definition::{Context, ContextReference, MatchOperation, MatchPattern, Pattern},
 };
 
@@ -186,6 +186,25 @@ pub(crate) fn singular_syntax_set() -> SyntaxSet {
     });
     builder.add(singular_definition());
     builder.build()
+}
+
+/// The lazily built set of syntaxes bat lacks, shared by the source view and
+/// the document code blocks.
+fn extra_syntax_set() -> &'static SyntaxSet {
+    static EXTRA: std::sync::OnceLock<SyntaxSet> = std::sync::OnceLock::new();
+    EXTRA.get_or_init(singular_syntax_set)
+}
+
+/// The extra syntax for `token` with the set that owns it, for a caller whose
+/// own set had no syntax for the token. The set is built on the first call.
+pub(crate) fn find_extra_syntax(
+    token: &str,
+) -> Option<(&'static SyntaxSet, &'static SyntaxReference)> {
+    let extra = extra_syntax_set();
+    extra
+        .find_syntax_by_token(token)
+        .filter(|found| !std::ptr::eq(*found, extra.find_syntax_plain_text()))
+        .map(|found| (extra, found))
 }
 
 #[cfg(test)]

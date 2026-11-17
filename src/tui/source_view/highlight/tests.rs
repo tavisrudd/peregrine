@@ -12,7 +12,10 @@ fn named_mode_syntax_tokens_exist_in_the_shipped_assets() {
                     .shared
                     .syntax_set
                     .find_syntax_by_token(token)
-                    .or_else(|| super::extra_syntax_set().find_syntax_by_token(token))
+                    .or_else(|| {
+                        crate::render::singular_syntax::find_extra_syntax(token)
+                            .map(|(_, found)| found)
+                    })
                     .is_some(),
                 "{} requests unavailable syntax {token}",
                 mode.name

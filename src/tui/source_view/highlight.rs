@@ -268,13 +268,6 @@ pub(super) struct Assets {
     shared: &'static SharedAssets,
 }
 
-/// Syntaxes bat lacks (Singular), in a set of their own, built on the first
-/// lookup that misses bat's set.
-fn extra_syntax_set() -> &'static SyntaxSet {
-    static EXTRA: OnceLock<SyntaxSet> = OnceLock::new();
-    EXTRA.get_or_init(crate::render::singular_syntax::singular_syntax_set)
-}
-
 static ASSETS: OnceLock<SharedAssets> = OnceLock::new();
 
 impl Assets {
@@ -369,13 +362,7 @@ impl Assets {
             Some(found) => (syntax_set, found),
             None => language
                 .or(fallback)
-                .and_then(|token| {
-                    let extra = extra_syntax_set();
-                    extra
-                        .find_syntax_by_token(token)
-                        .filter(|found| !std::ptr::eq(*found, extra.find_syntax_plain_text()))
-                        .map(|found| (extra, found))
-                })
+                .and_then(crate::render::singular_syntax::find_extra_syntax)
                 .unwrap_or_else(|| (syntax_set, syntax_set.find_syntax_plain_text())),
         };
         Ok(ChunkHighlighter::new(

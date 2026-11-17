@@ -116,10 +116,10 @@ pub(super) struct CodeBlock {
     label: String,
     end_marker: String,
     width: usize,
-    highlighter: Option<HighlightLines<'static>>,
+    highlighter: Option<BlockHighlighter>,
     markdown: bool,
     fence: Option<(char, usize)>,
-    fenced_highlighter: Option<HighlightLines<'static>>,
+    fenced_highlighter: Option<BlockHighlighter>,
     /// The colours of this block and of the blocks fenced inside it.
     theme: &'static Theme,
     resolved: &'static faces::ResolvedTheme,
@@ -128,13 +128,20 @@ pub(super) struct CodeBlock {
     content_runs: Vec<super::provenance::Run>,
 }
 
-fn block_highlighter(language: &str, theme: &'static Theme) -> HighlightLines<'static> {
+/// A block's highlighter with the syntax set its syntax came from.
+type BlockHighlighter = (HighlightLines<'static>, &'static SyntaxSet);
+
+/// The default set's syntax for `language`; only a miss there consults the
+/// syntaxes bat lacks, through the same lookup as the source view.
+fn block_highlighter(language: &str, theme: &'static Theme) -> BlockHighlighter {
     let syntaxes = syntax_set();
-    let syntax = syntaxes
+    let (set, syntax) = syntaxes
         .find_syntax_by_extension(syntax_extension(language))
         .or_else(|| syntaxes.find_syntax_by_token(language))
-        .unwrap_or_else(|| syntaxes.find_syntax_plain_text());
-    HighlightLines::new(syntax, theme)
+        .map(|found| (syntaxes, found))
+        .or_else(|| super::singular_syntax::find_extra_syntax(language))
+        .unwrap_or_else(|| (syntaxes, syntaxes.find_syntax_plain_text()));
+    (HighlightLines::new(syntax, theme), set)
 }
 
 /// `source` with each bracket link shown as its label, and per link the
@@ -689,7 +696,7 @@ impl CodeBlock {
         } else {
             self.highlighter.as_mut()
         }
-        .and_then(|highlighter| highlighter.highlight_line(source, syntax_set()).ok());
+        .and_then(|(highlighter, set)| highlighter.highlight_line(source, set).ok());
         if closes_fence {
             self.fence = None;
             self.fenced_highlighter = None;
