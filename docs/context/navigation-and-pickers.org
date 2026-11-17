@@ -325,7 +325,7 @@ window owners.
   (=Capability=, =Entry=, =capabilities!=): a mode lists what it can do as
   entries keyed by a type its owner declares beside the trait (=dyn Document=
   in =src/mode.rs=, =dyn EntrySource= in =src/tui/entry_view.rs=,
-  =XrefBackendsSlot= in =src/xref.rs=), and =MajorMode::get= scans each mode
+  =TagsGrammar= in =src/xref/tags.rs=), and =MajorMode::get= scans each mode
   of the lineage comparing keys and makes one type check on the hit. The
   core-owned trait slots (=outline_presentation=, =row_projection=,
   =comment_links=) and plain data read per row (=icon=, =symbol_chars=) stay
@@ -1679,9 +1679,10 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   prepared document. Ctrl-click retains ordinary other-window link activation.
 - =M-.= is split as in Emacs xref. The picker in =src/tui/xref.rs= is the
   one xref UI; it builds an =XrefQuery= and runs =xref::find= on a
-  worker. =src/xref.rs= asks the buffer's major mode for its ordered
-  =XrefBackend= list (=MajorMode::xref_backends=, inherited through the
-  lineage, filtered by each backend's =applies=). Every backend starts at once
+  worker. =src/xref.rs= keeps one ordered =XrefBackend= list
+  (=BACKENDS=, like Emacs's global =xref-backend-functions=): locals, the
+  language server, dumb-jump, ctags, each filtered by its =applies= on the
+  buffer's major mode, which reads the capabilities the mode supplies. Every backend starts at once
   in its own =WorkerJob= with its own deadline. For definitions, a definite
   answer waits at most 250 ms for still-running earlier backends; an earlier
   definite answer within that grace wins. References have no grace and wait in

@@ -1,7 +1,9 @@
 //! Xref backends: where an identifier at point is defined.
 //!
-//! As in Emacs's `xref-backend-functions`, a buffer's major mode names an
-//! ordered list of backends, and generic code asks them in turn. Each
+//! As in Emacs's global `xref-backend-functions`, one ordered list of
+//! backends ([`BACKENDS`]) is asked in turn; each backend's `applies` says
+//! whether it can answer for a major mode, from the capabilities the mode
+//! supplies (a locals query, a language server, a tags query, or none). Each
 //! backend answers with locations it is sure of, candidates for the user to
 //! choose from, or a pass to the next backend. The xref UI (the definition
 //! picker in `tui::xref`) is written once over this interface and knows no
@@ -14,7 +16,6 @@ pub(crate) mod lsp;
 pub(crate) mod project_tags;
 pub(crate) mod tags;
 
-use crate::mode::ModeCapabilities as _;
 use crate::resource::ResourceBytes;
 use pere_core::mode::MajorMode;
 
@@ -224,13 +225,13 @@ impl Search {
     }
 }
 
-/// The capability key of the xref backends `M-.` asks for a mode, in
-/// order ([`pere_core::mode::MajorMode::get`]): a marker, since a slice cannot
-/// carry the impl.
-pub(crate) struct XrefBackendsSlot;
-impl pere_core::capability::Capability for XrefBackendsSlot {
-    type Value = [&'static dyn XrefBackend];
-}
+/// Every xref backend, in the order `M-.` asks them.
+static BACKENDS: &[&dyn XrefBackend] = &[
+    &locals::Locals,
+    &lsp::Lsp,
+    &dumb_jump::DumbJump,
+    &ctags::Ctags,
+];
 
 /// One way of finding definitions and references. Implementations are
 /// stateless; a
@@ -278,7 +279,7 @@ pub(crate) trait XrefBackend: Sync {
 
 /// The backends that answer for `mode`, in the order they are asked.
 pub(crate) fn backends(mode: &'static MajorMode) -> impl Iterator<Item = &'static dyn XrefBackend> {
-    mode.xref_backends()
+    BACKENDS
         .iter()
         .copied()
         .filter(move |backend| backend.applies(mode))

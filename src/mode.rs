@@ -28,11 +28,9 @@ use crate::source_outline::{self, Symbol, TagsOutline, TreeOutline};
 use crate::ts_highlight::TreeSitterColour;
 use crate::tui::entry_view::EntrySource;
 use crate::xref::{
-    XrefBackend, XrefBackendsSlot,
-    ctags::Ctags,
-    dumb_jump::{DumbJump, rules as definition_rules, rules::DefinitionRules},
-    locals::{Locals, LocalsGrammar},
-    lsp::{LanguageServer, Lsp, RaMultiplex},
+    dumb_jump::{rules as definition_rules, rules::DefinitionRules},
+    locals::LocalsGrammar,
+    lsp::{LanguageServer, RaMultiplex},
     tags::TagsGrammar,
 };
 use pere_core::mode::{
@@ -103,8 +101,6 @@ pub(crate) trait ModeCapabilities {
     fn definition_rules(&'static self) -> Option<&'static DefinitionRules>;
 
     fn tags(&'static self) -> Option<(&'static TagsGrammar, tree_sitter::Language)>;
-
-    fn xref_backends(&'static self) -> &'static [&'static dyn XrefBackend];
 
     fn locals(&'static self) -> Option<(&'static LocalsGrammar, tree_sitter::Language)>;
 
@@ -233,10 +229,6 @@ impl ModeCapabilities for MajorMode {
     fn tags(&'static self) -> Option<(&'static TagsGrammar, tree_sitter::Language)> {
         let tags = self.get::<TagsGrammar>()?;
         Some((tags, self.grammar()?.language()))
-    }
-
-    fn xref_backends(&'static self) -> &'static [&'static dyn XrefBackend] {
-        self.get::<XrefBackendsSlot>().unwrap_or(&[])
     }
 
     fn locals(&'static self) -> Option<(&'static LocalsGrammar, tree_sitter::Language)> {
@@ -1397,9 +1389,6 @@ pub(crate) static FUNDAMENTAL_MODE: MajorMode = MajorMode {
 
         listing: DIRECTORY_ENTRY_OTHER,
     }),
-    capabilities: pere_core::capabilities![
-        XrefBackendsSlot => &[&Ctags],
-    ],
     ..MajorMode::BASE
 };
 
@@ -1633,9 +1622,6 @@ pub(crate) static PROG_MODE: MajorMode = MajorMode {
     row_projection: Some(&WrappedRows),
     parent: Some(&FUNDAMENTAL_MODE),
     comment_links: Some(&CommonCommentLinks),
-    capabilities: pere_core::capabilities![
-        XrefBackendsSlot => &[&Locals, &Lsp, &DumbJump, &Ctags],
-    ],
     ..MajorMode::BASE
 };
 
