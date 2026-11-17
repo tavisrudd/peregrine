@@ -56,6 +56,10 @@ lands. The supervisor assigns, reviews, lands, deploys and cleans up.
   "Out of scope", a "Done when" checklist with tests and the one measurement
   it needs, "Stop and record if" conditions, and small ordered TODO tasks
   (the C779 group cards are the model). Refine it on `main` first if not.
+- A card that moves commands or behaviour from a special-cased path onto a
+  generic one names, in "Done when", the per-dispatch cost of the moved
+  behaviour against the old path (as C1252 did for survey navigation), so the
+  plan estimates it and the gate compares it (Tavis, 2026-11-17).
 
 ## Assigning
 
@@ -512,6 +516,13 @@ commit card notes only when no worker's fast-forward is pending.
 - Plan reviews (2026-10-31): the supervisor approves plans for small,
   well-specified cards itself; foundation, refactor-series and cleanup cards
   get a review-worker plan review before code.
+- Hot-path facts in plan reviews (Tavis, 2026-11-17, C1262): for every value a
+  per-key, per-dispatch or per-frame path reads, the plan names when the value
+  changes and who writes it. A value that changes only on a rare event is
+  stored by that writer and read on the hot path; a plan that rebuilds it per
+  call, looks it up in a side table per call, or adds a separately invalidated
+  cache is sent back (`performance.org`, window plan
+  `decision-hot-path-facts`).
 - Measurement acceptance (2026-10-31): a small instruction cost is accepted
   for a user-reported correctness fix (C1008, C1024), and a regression smaller
   than the A/A null's own maximum deviation is accepted with the limit

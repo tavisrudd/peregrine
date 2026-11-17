@@ -46,7 +46,11 @@ and the card's "Done when" items. Load the card with
    predate it: report the merge it should have made. New test setup that
    repeats an existing fixture is a defect: extend the fixture.
 4. Performance (`performance.org`): no allocation, formatting or
-   run-constant branching in hot loops; no blocking on the UI thread;
+   run-constant branching in hot loops; for every value a per-key,
+   per-dispatch or per-frame path reads, ask when it changes and who writes
+   it: a rarely changing value rebuilt per call, looked up in a side table
+   per call, or held in a separately invalidated cache is a defect (store it
+   at its writer); no blocking on the UI thread;
    background work bounded and cancellable through `WorkerJob`.
 5. Rules: edition 2024 (let chains, not nested `if let`), no unexplained
    `#[allow]`, one fix per commit, docs updated for every added, renamed or

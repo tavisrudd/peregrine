@@ -218,6 +218,15 @@ Zoom is per window, including when two windows display the same buffer.
   move up; and navigation continues inside the target of a zoxide result.
   Accepting a directory takes a double Enter, as in =x d=.
   [[file:../notes/C1297/index.org][The zoxide command card]] implements it.
+- <<decision-hot-path-facts>> User direction, 2026-11-17, after C1262's
+  survey commands paid a full command-context build per dispatch and a
+  per-key lookup of buffer-local minor modes: hot paths read facts stored by
+  their writer at the rare event that changes them, never rebuild a whole
+  context or consult a side table per call, and never rely on a cache with
+  separate invalidation. A move onto a generic path matches the old path's
+  cost first. The rule is in [[file:../performance.org][performance.org]];
+  [[file:../notes/C1311/index.org][the command availability card]] applies it
+  to command dispatch.
 - <<decision-time-zone-jiff>> User direction, 2026-11-16: the =jiff= crate is
   added with default features off and =std= plus =tz-system=. The system zone
   is captured once at startup. Updated 2026-11-17: =jiff= also does the

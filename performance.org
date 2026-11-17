@@ -124,6 +124,19 @@ Diagnostic capture must not perform filesystem I/O or publish a second frame.
   Workers return immutable results; the UI installs only results whose
   generation still matches. A cached frame is read by offsets, not by walking
   nested objects on every redraw.
+- Hot paths read stored facts (Tavis, 2026-11-17, window plan
+  =decision-hot-path-facts=). Work on a per-key, per-dispatch or per-frame
+  path is proportional to what that call needs. A fact that changes only on a
+  rare event (a buffer load, a mode toggle, a registration, a window change)
+  is computed by its writer at that event and stored where readers find it;
+  the hot path reads it. A hot path never builds a whole context to use part
+  of it, and never looks a rarely changing fact up in a side table on every
+  call. A cache with separate invalidation is not the remedy for such a
+  fact: every writer would have to remember to clear it. Builders that compute every fact belong
+  to listings (=M-x=, =*help*=, which-key), not to dispatch.
+- When behaviour moves from a special-cased path onto a generic one, the
+  generic path matches the old path's measured cost before the move lands;
+  if it cannot, the generic path is fixed first.
 - No raw pointer is used merely for speed. An unavoidable unsafe optimization
   needs a local safety argument and a measured benefit.
 
