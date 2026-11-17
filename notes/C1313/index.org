@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1313
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C1258 (2026-11-17): hidden extensions installed once in a process-wide OnceLock
 :CREATED_BY: opus-5.5-medium
@@ -10,12 +10,26 @@
 :ID: org:01a1e952-7215-7498-ac9a-659224441d06
 :ADDED: [2026-11-17 Tue 04:44]
 :END:
+:CLOCK:
+CLOCK: [2026-11-17 Tue 06:18]--[2026-11-17 Tue 06:19] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-17 Tue 06:18]
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-17 Tue 06:18]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a03f1b75a671e0f0e
+- Clock-out [2026-11-17 Tue 06:19]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a03f1b75a671e0f0e
+- Card state STARTED → TODO [2026-11-17 Tue 06:19]
+  Note: Parked: the directory scan has no owner that can carry the catalog (EntrySource/EntryPolicy); options recorded
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
 #+title: C1313 — Listings receive the catalog's hidden extensions instead of a process-wide list
+#+filetags: :parked:
 #+date: 2026-11-17
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -61,3 +75,25 @@ Done when:
 
 Trace where each listing owner is built, thread the hidden set from the
 catalog, then remove the OnceLock.
+
+** Plan and stop (claude-C1313)
+:PROPERTIES:
+:ID: org:01a1e9a9-a852-7169-ae40-298c24e98e0a
+:ADDED: [2026-11-17 Tue 06:19]
+:END:
+Readers of the hidden set and their owners:
+- =paths::file_listing_command= (rg globs): four callers. The project picker scan
+  ([[file-rev:src/tui/file_picker.rs]]) already holds the session catalog; the directory
+  content listing ([[file-rev:src/directory/content.rs]]), the dependency scan
+  ([[file-rev:src/query/dependencies.rs]]) and the entry view listing each need a catalog or
+  a hidden set passed down from =query.rs= and the entry view.
+- Picker =known_junk= and =is_binary=: the picker scan has the catalog; easy.
+- Directory scan =classify= -> =mode::excluded_listing_path=: the per-entry reader. Its
+  owner is =DirectorySource=, a unit struct stored in the =static= directory-mode
+  capability record ([[file-rev:src/mode.rs]]), whose =EntrySource= methods take only an
+  =EntryPolicy= (=Default=, built without a catalog in many places). Neither can carry the
+  set today.
+Stopped without code: carrying the set to the scan means a new parameter on every
+=EntrySource= method and implementor (directory, zoxide, test sources) or a field on
+=EntryPolicy=/=Policy= whose =Default= would silently hide nothing; more than 30 sites,
+including ~40 test uses of =DirectorySource= and many =EntryPolicy::default()= calls.
