@@ -124,6 +124,21 @@ impl Drop for Files {
     }
 }
 
+impl DocumentBuffer {
+    /// A buffer around `app` with no stage, zoom, fold return or theme
+    /// request pending.
+    fn bare(app: App, source: Option<OutlineDocument>) -> Self {
+        Self {
+            app,
+            source,
+            stage_rx: None,
+            partial_zoom: false,
+            fold_return: None,
+            theme_stage_generation: None,
+        }
+    }
+}
+
 fn open_document(path: &Path) -> DocumentBuffer {
     let raw = fs::read_to_string(path).unwrap();
     let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, path);
@@ -2952,14 +2967,7 @@ fn a_special_buffer_keeps_its_mode() {
     let app = App::new("* INFO one\n", &log_path, WIDTH, HEIGHT);
     nav.switch_buffer(
         (log_path.clone(), None),
-        Buffer::Document(Box::new(DocumentBuffer {
-            app,
-            source: None,
-            stage_rx: None,
-            partial_zoom: false,
-            fold_return: None,
-            theme_stage_generation: None,
-        })),
+        Buffer::Document(Box::new(DocumentBuffer::bare(app, None))),
         Leave::FORWARD,
     );
     let visit = nav.set_major_mode(&pere_syntax::prog::TEXT_MODE, WIDTH, HEIGHT);
@@ -3897,14 +3905,7 @@ fn q_from_a_file_opened_from_the_log_returns_to_the_log() {
     assert!(link.starts_with("file:/"), "{link}");
     nav.switch_buffer(
         (log_path.clone(), None),
-        Buffer::Document(Box::new(DocumentBuffer {
-            app,
-            source: None,
-            stage_rx: None,
-            partial_zoom: false,
-            fold_return: None,
-            theme_stage_generation: None,
-        })),
+        Buffer::Document(Box::new(DocumentBuffer::bare(app, None))),
         Leave::FORWARD,
     );
     nav.follow_now(&link_to(&files.b, None)).unwrap();
@@ -5030,14 +5031,7 @@ fn g_m_previews_the_marks_of_a_generated_buffer_from_its_text() {
     app.set_point_row(0);
     nav.switch_buffer(
         (log_path.clone(), None),
-        Buffer::Document(Box::new(DocumentBuffer {
-            app,
-            source: Some(document),
-            stage_rx: None,
-            partial_zoom: false,
-            fold_return: None,
-            theme_stage_generation: None,
-        })),
+        Buffer::Document(Box::new(DocumentBuffer::bare(app, Some(document)))),
         Leave::FORWARD,
     );
     let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &files.a);
@@ -5812,14 +5806,7 @@ fn a_second_generated_buffer_is_refreshed_and_stepped_to_through_its_mode() {
     let app = App::new("", &tally, WIDTH, HEIGHT);
     nav.switch_buffer(
         (tally.clone(), None),
-        Buffer::Document(Box::new(DocumentBuffer {
-            app,
-            source: None,
-            stage_rx: None,
-            partial_zoom: false,
-            fold_return: None,
-            theme_stage_generation: None,
-        })),
+        Buffer::Document(Box::new(DocumentBuffer::bare(app, None))),
         Leave::FORWARD,
     );
     assert!(nav.shows_generated());
@@ -5861,14 +5848,7 @@ fn a_generated_buffer_refresh_keeps_its_echo_message() {
     let app = App::new("", &log_path, WIDTH, HEIGHT);
     nav.switch_buffer(
         (log_path, None),
-        Buffer::Document(Box::new(DocumentBuffer {
-            app,
-            source: None,
-            stage_rx: None,
-            partial_zoom: false,
-            fold_return: None,
-            theme_stage_generation: None,
-        })),
+        Buffer::Document(Box::new(DocumentBuffer::bare(app, None))),
         Leave::FORWARD,
     );
     assert!(nav.refresh_generated(&SessionData::with_log(&log)));
@@ -6308,14 +6288,7 @@ fn identity_retention_eviction_releases_runtime_not_surviving_alternate_buffer()
         let app = App::new("* Retained\n", &key.0, WIDTH, HEIGHT);
         nav.switch_buffer(
             key,
-            Buffer::Document(Box::new(DocumentBuffer {
-                app,
-                source: None,
-                stage_rx: None,
-                partial_zoom: false,
-                fold_return: None,
-                theme_stage_generation: None,
-            })),
+            Buffer::Document(Box::new(DocumentBuffer::bare(app, None))),
             Leave::FORWARD,
         );
     }
