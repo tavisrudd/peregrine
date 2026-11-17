@@ -722,3 +722,9 @@ commit card notes only when no worker's fast-forward is pending.
   release-tier comparisons or long benchmarks while a fast-lane card waits on
   the build lock. Subs run long jobs in the foreground of a tool call, never
   "end turn and wait".
+- One target directory per checkout (2026-11-16, C1265 reverted): cargo
+  identifies a workspace crate by its path relative to the workspace root, so
+  checkouts that share a target share the workspace crates' artifacts, and a
+  test run can execute another checkout's binary (main ran C1267's `pere-ext`
+  test with that worktree's baked `CARGO_MANIFEST_DIR`). Every sub sets its
+  own `CARGO_TARGET_DIR`, including for `scripts/test-ledger`.
