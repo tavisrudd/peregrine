@@ -1,0 +1,67 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1322
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis 2026-11-17, while designing C1321: annotate session selections with comments and emit them as Org links in prose for pasting into an agent session; design later
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: ba15fdb4-d36d-4ce2-9cb0-f3c706a91fd0
+:ID: org:01a1eaf1-0e17-777a-9b88-c42b41d3f83e
+:ADDED: [2026-11-17 Tue 12:17]
+:END:
+#+title: C1322 — Selection annotations and Org-link prose output for agent sessions
+#+date: 2026-11-17
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1eaf1-0e17-777a-9b88-c42a165c3aa3
+:ADDED: [2026-11-17 Tue 12:17]
+:END:
+
+Where: the session selections and the =*selections*= buffer from C1321.
+
+Today (once C1321 lands): a session's selections leave pere only as paths and
+positions, in the result file's NUL or JSONL records.
+
+Why it matters: Tavis wants to select places while reading, write a comment on
+each, and paste the lot into an agent session (Claude Code, Codex) as prose
+whose references are Org links the agent and pere can both follow.
+
+Target, to be designed: an annotation per selection, edited from
+=*selections*=, and an output serializer that writes the selections as Org
+links (=file:=, =file-rev:= or =id:= forms, choosing the most stable target
+the metadata allows) embedded in the annotations' prose. Optional, chosen by
+the caller or the exit command.
+
+Pieces to reuse: C1321 keeps rich metadata on each selection for the whole
+session (target, buffer and mode, Org outline or symbol path, enclosing Org
+ID, line text, selection order) and an empty annotation slot, and serializes
+only at exit; the Org link forms and their checks are in
+=docs/context/org-links.org=.
+
+Origin: Tavis, 2026-11-17, while designing C1321. Design later; not
+sequenced.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1eaf1-0e17-777a-9b88-c42908f0f903
+:ADDED: [2026-11-17 Tue 12:17]
+:END:
+
+Design first, after C1321's session selections exist. No code until Tavis
+settles the annotation editing model and the output shape.
+
+* TODO Selection annotations and Org-link prose output for agent sessions
+:PROPERTIES:
+:ID: org:01a1eaf1-0e17-777a-9b88-c42853e5ec5e
+:ADDED: [2026-11-17 Tue 12:17]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.

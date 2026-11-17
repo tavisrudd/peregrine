@@ -1,0 +1,73 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1324
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis 2026-11-17, follow-up to C1321 session results
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: ba15fdb4-d36d-4ce2-9cb0-f3c706a91fd0
+:ID: org:01a1eb15-4663-72fe-801a-f5c51630d830
+:ADDED: [2026-11-17 Tue 12:56]
+:END:
+#+title: C1324 — Copy session selections to the clipboard (OSC 52) on exit
+#+date: 2026-11-17
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1eb15-4663-72fe-801a-f5c4271131ca
+:ADDED: [2026-11-17 Tue 12:56]
+:END:
+
+Where: global, the session's exit commands (=x q=, =M--=, =q= on the last
+buffer, =Q=, =M-q=) and the session selections from C1321.
+
+Today (once C1321 lands): without =--result-file=, a session's selections
+are discarded at exit; they reach nothing outside pere.
+
+Why it matters: Tavis browses a bare =p= session, selects files and
+positions, and wants them on the clipboard when he leaves, to paste into a
+shell, an editor or an agent session, including over SSH.
+
+Target (Tavis, 2026-11-17): every non-cancel exit with a non-empty
+selection copies the selections to the system clipboard through OSC 52.
+=Esc=/=C-g= in the listing and =C-M-g= (=core/exit-quietly=, C1323) copy
+nothing. The copy goes through the existing =kill_new= path, so it is
+written by the presenter before terminal cleanup and the echo area's
+notice appears in the exit message where one exists.
+
+Pieces to reuse: [[file-rev:8aea3515:src/tui/kill.rs][kill.rs]] (=kill_new=:
+every copy goes through the presenter's OSC 52 write, with a =CopyKind=
+naming what was copied); C1321's rich selection records, serialized at exit.
+
+Open: the clipboard text format (one =path= or =path:line:column= per line,
+relative to the invocation directory where possible, matching =pere pick='s
+text format, is the obvious default; C1322's Org-link prose is another);
+whether the copy also happens when =--result-file= is given; OSC 52 size
+limits for large selections (terminals and tmux cap the payload).
+
+Origin: Tavis, 2026-11-17, while designing C1321.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1eb15-4663-72fe-801a-f5c3b3f155da
+:ADDED: [2026-11-17 Tue 12:56]
+:END:
+
+After C1321 and C1323. Gate: in a bare session, select a file and a
+position, exit with =x q=; the clipboard holds both in the agreed format;
+=C-M-g= leaves the clipboard unchanged.
+
+* TODO Copy session selections to the clipboard (OSC 52) on exit
+:PROPERTIES:
+:ID: org:01a1eb15-4663-72fe-801a-f5c2bfc9803d
+:ADDED: [2026-11-17 Tue 12:56]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.

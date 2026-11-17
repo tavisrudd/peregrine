@@ -1,0 +1,72 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1323
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   Tavis 2026-11-17, while designing C1321 session results
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: ba15fdb4-d36d-4ce2-9cb0-f3c706a91fd0
+:ID: org:01a1eb01-bfd5-76ed-a275-9e04042bea85
+:ADDED: [2026-11-17 Tue 12:35]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-17 Tue 13:02]
+  Agent: opus-5.5-medium
+  Session-ID: 4f3a9c04-0363-4110-9968-c39a474dae3d
+:END:
+#+title: C1323 — Rename core/save-buffers-kill-terminal to core/exit; add core/exit-quietly on C-M-g
+#+date: 2026-11-17
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1eb01-bfd5-76ed-a275-9e03a6fee6f9
+:ADDED: [2026-11-17 Tue 12:35]
+:END:
+
+Where: global, the viewer's exit commands.
+
+Today: the command bound to =x q= and =M--= is named
+=core/save-buffers-kill-terminal= ([[file-rev:8aea3515:src/tui/keymap.rs::1975][keymap.rs]]),
+an Emacs name that makes no sense in a read-only viewer; the README refers to
+it by that name. There is no way to exit that tells a caller to ignore the
+session's result.
+
+Why it matters: C1321 makes every quit with =--result-file= emit the
+session's selections. Tavis wants one exit that leaves without them, and a
+plain name for the ordinary exit.
+
+Target (Tavis, 2026-11-17):
+- Rename the command to =core/exit=; =x q= and =M--= stay bound to it.
+- Add =core/exit-quietly= on =C-M-g= (unbound in every keymap at 8aea3515):
+  exit the session without emitting a result. Under C1321 it writes the
+  result file's header and =intent cancel= only, the same signal =Esc= and
+  =C-g= in the directory launcher give; without =--result-file= it exits
+  exactly as =core/exit= does.
+
+Origin: Tavis, 2026-11-17, while designing C1321.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1eb01-bfd5-76ed-a275-9e02e1a7d74d
+:ADDED: [2026-11-17 Tue 12:35]
+:END:
+
+Gate: =M-x exit= and =M-x exit-quietly= appear with doc strings in =M-x=
+and =*help*=; =x q=, =M--= and =C-M-g= dispatch them; the keymap snapshot,
+README and =*help*= text name the new commands. The =intent cancel= write
+lands with C1321 if this card goes first.
+
+* TODO Rename core/save-buffers-kill-terminal to core/exit; add core/exit-quietly on C-M-g
+:PROPERTIES:
+:ID: org:01a1eb01-bfd5-76ed-a275-9e014da66ce6
+:ADDED: [2026-11-17 Tue 12:35]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.

@@ -1,0 +1,487 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1321
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   Tavis 2026-11-17: replace the yazi/broot shell wrappers (y, yy, yyy, br) in tavis-nix 40-nav.bash
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: ba15fdb4-d36d-4ce2-9cb0-f3c706a91fd0
+:ID: org:01a1eaea-67df-73a8-bab1-d1e98b5174c6
+:ADDED: [2026-11-17 Tue 12:09]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-17 Tue 13:02]
+  Agent: opus-5.5-medium
+  Session-ID: 4f3a9c04-0363-4110-9968-c39a474dae3d
+:END:
+#+title: C1321 — Session results: make selections while browsing, exit with cd or selections through a result file
+#+date: 2026-11-17
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1eaea-67df-73a8-bab1-d1e88dc576cc
+:ADDED: [2026-11-17 Tue 12:09]
+:END:
+
+Where: global. The whole viewer session (=pere=, =p=, =p FILE...=, =p DIR=):
+every buffer, the =x d= directory listing, the tree and split windows, plus a
+new =*selections*= buffer and the shell wrappers that launch the viewer.
+
+Today: Tavis's shell reaches files and directories through yazi and broot
+wrappers in tavis-nix =dot_config/bash/interactive/40-nav.bash=: =y= (browse,
+cd on quit through yazi =--cwd-file=), =yy= (print the final directory),
+=yyy= (print yazi's chosen files, else the final directory, through
+=--chooser-file= and =--cwd-file=), =br= (broot =--outcmd=, whose file is
+=eval=-ed) and =yb= (select in yazi, open in broot). peregrine returns
+results only from the standalone =pere pick= and =pere zoxide= commands: the
+caller decides up front that it is picking and captures stdout. Inside an
+ordinary session, =M-x picker-mode= can collect entries in the =x d=
+listing, but the collection belongs to that window, is dropped when the
+window leaves the listing, and never leaves the process. A viewing session
+cannot hand anything back to its shell.
+
+Why it matters: Tavis wants to start a session to read and browse, and only
+then decide what the session was for: nothing, a directory to cd into, or a
+set of files and positions to print or insert into the command line. With
+yazi/broot that decision is split across two tools, and positions inside
+files (line and column) are lost entirely.
+
+Target (Tavis, 2026-11-17):
+- While browsing normally, add things to the selections at any time, from any
+  buffer or listing: files, directories, and positions inside files (line
+  and column; ranges later). Selecting is not a separate picker mode.
+- A =*selections*= buffer shows the selections and lets you review, visit and
+  remove them.
+- On exit, choose the outcome: quit and ignore, quit with a directory change,
+  or quit with the selections. The caller (a shell function or a Readline
+  =bind -x= widget) decides whether to cd, print, or insert into
+  =READLINE_LINE=.
+
+Existing pieces to reuse:
+- [[file-rev:8aea3515:src/selection.rs][selection.rs]]: the immutable
+  candidate and exact target types (=File=, =Directory=, =Location= with a
+  validated source hint) and deduplication by target.
+- [[file-rev:8aea3515:src/tui/selection.rs][tui/selection.rs]]: the
+  window-owned collection (toggle order, limits of 4,096 targets and 8 MiB,
+  refresh validation with the =!= marker) and =Candidate::from_literal=,
+  which turns an exact mark-ring position (a =LiteralPosition= with a file
+  stamp) into a location. Preview clicks in =pere pick= use it today, taking
+  the position from the mark's exact source mark. It refuses revision
+  buffers and positions without a physical origin.
+- [[file-rev:8aea3515:src/pick.rs][pick.rs]] and
+  [[file-rev:8aea3515:src/pick/protocol.rs][pick/protocol.rs]]: result
+  validation at acceptance (missing or changed files keep the UI open) and
+  the version-1 JSONL record encoder and decoder.
+- The =M-RET= editor handoff
+  ([[file-rev:8aea3515:src/tui/external/editor.rs][tui/external/editor.rs]]),
+  which resolves point to a physical file, line and character column. It
+  carries no byte or file stamp, so it is not the source for selected positions;
+  it shows the
+  column unit the rest of peregrine uses.
+- The shell transport in [[file-rev:8aea3515:shell/pick-common.bash][pick-common.bash]]
+  (inline redraw around a =bind -x= picker) and the three-step Readline macro
+  in [[file-rev:8aea3515:shell/bash-zoxide.bash][bash-zoxide.bash]], which
+  performs a cd from a key binding and still redraws the prompt.
+
+Prior art (survey, 2026-11-17): yazi uses two files (=--cwd-file=,
+=--chooser-file=); the caller infers intent from which file is non-empty and
+compares the cwd with =$PWD=. broot and nnn write shell code for the caller
+to =eval= or source. lf, ranger and vifm use one file or flag per outcome.
+joshuto encodes intent as exit codes 101 and 102, and 101 is also Rust's
+panic code. fzf =--expect=, atuin's =__atuin_accept__:= prefix and mcfly's
+=mode= line put intent in a header line of the output. None of them carry
+positions inside files. Tools that draw on =/dev/tty= (fzf, yazi, xplr) keep
+stdout free; =$(...)= strips trailing newlines and cannot carry NUL bytes.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1eaea-67df-73a8-bab1-d1e7ba4baabe
+:ADDED: [2026-11-17 Tue 12:09]
+:END:
+
+The design is settled; C1323 (rename the exit command to =core/exit=, add
+=core/exit-quietly=) can land before or with it. Work the implementation tasks in order; each may become
+its own card if it grows.
+
+Gate, automated as a tmux-driven UI test (=docs/context/ui-testing.org=)
+and then checked by Tavis: a bash function and a =bind -x= key run one
+viewer session that browses, selects a file, a directory and a position in a
+source file with =S= and =Tab=, reviews them in =*selections*=, and exits
+(1) with =x q=: the selections are printed, or inserted quoted into the
+command line with positions as =path:line:column=, and the shell's directory
+is unchanged; (2) with =Q= in a buffer and with =M-q= in the listing: the
+shell's prompt shows the new directory and the selections are handled as in
+(1); (3) with =Esc= in the listing, or =C-g=: the shell is unchanged even
+with selections. =y=, =yy=, =yyy= and =br= in 40-nav.bash are then replaced or
+removed.
+
+Out of scope: an editable region in viewer buffers (needs the mark work
+parked on C357); =pere pick=, which stays a separate single-purpose command
+and keeps its stdout protocol; nushell wrappers (the JSONL format must stay
+usable from nushell); annotations and Org-link prose output, which are
+C1322 (this card only keeps the metadata they need).
+
+* Design
+:PROPERTIES:
+:ID: org:01a1eaeb-7a07-716d-9356-94fed54629cc
+:ADDED: [2026-11-17 Tue 12:11]
+:END:
+
+** External interface
+:PROPERTIES:
+:ID: org:01a1eaeb-7a07-716d-9356-94fd6f50aaac
+:ADDED: [2026-11-17 Tue 12:11]
+:END:
+
+The caller creates a file with =mktemp= and passes it:
+=pere --result-file PATH [--result-format nul|jsonl] [FILE|DIR...]=.
+
+The card adds two flags and no others; everything else about a session is
+chosen by keys inside it.
+
+| Flag                            | Meaning                                                                  |
+|---------------------------------+--------------------------------------------------------------------------|
+| =--result-file PATH=            | Enables result output: truncate PATH at startup, write the result there on exit |
+| =--result-format nul\vert{}jsonl= | Encoding of the result (default =nul=); a usage error without =--result-file= |
+
+With existing flags:
+- =--tui=: implied by =--result-file= (below).
+- =--print=, =--plain=, =--pretty=, =--tree=, =--bench=: usage errors with
+  =--result-file=, since they print and exit without a session.
+- =--frontend-fd= and the browser build: usage errors with =--result-file=.
+- =FILE=, =DIR=, =FILE:LINE:COLUMN=, =--jump=, =--search= and the layout
+  flags work as usual and only choose where the session starts.
+
+Details:
+- =--result-file= implies =--tui=: the session opens the viewer on the
+  controlling terminal whatever stdout is, so a wrapper works inside
+  =$(...)= and =<(...)=. The directory launcher's terminal check
+  ([[file-rev:8aea3515:src/cli.rs::620][cli.rs]], which today tests stdout
+  and ignores =--tui=) must honour this.
+- At startup pere truncates PATH, so a reused path never returns an older
+  session's result. PATH must be a regular file or absent; anything else
+  (FIFO, =/dev/fd/N=, directory, symlink) is a usage error before the UI
+  opens.
+- On a result exit pere writes a sibling temporary file created with a
+  random name, =O_EXCL= and mode 0600, fsyncs it, and renames it over PATH.
+  The write happens before terminal cleanup; if it fails, the session stays
+  open and reports the error in the echo area, so no selections are lost to a
+  failed write.
+- Exit status keeps its viewer meaning; the caller trusts the file only
+  after status 0. Anything else (1 and 2 on the viewer's existing error
+  paths, 101 on a panic, death by SIGHUP or SIGTERM) means "ignore the
+  file", so a crash never looks like a cd. Selections die with a killed session;
+  the README says so.
+- pere writes no shell code; the caller never =eval=-s anything.
+
+Rejected: yazi's two files (intent is inferred, and an "open" and a cd can
+mix); stdout plus exit codes as =pere pick= does (needs capture in the
+caller, and exit codes cannot carry intent safely); a result file
+descriptor (=--result-fd 3=), which =bind -x= handles fine but tmux popups
+and other launchers do not pass through. A =--cwd-file= and
+=--chooser-file= compatibility alias could be added later for tools such as
+xdg-desktop-portal-termfilechooser.
+
+** Result format
+:PROPERTIES:
+:ID: org:01a1eaeb-7a07-716d-9356-94fc19a34e65
+:ADDED: [2026-11-17 Tue 12:11]
+:END:
+
+Default =nul=: each record is ended by NUL; fields are separated by tab;
+the path, when present, is the last field and runs to the end of the
+record, so it may itself contain tabs and newlines.
+
+| Record                                        | Meaning                                         |
+|-----------------------------------------------+-------------------------------------------------|
+| =peregrine-result\t1=                          | Header, always first; the caller checks it first |
+| =intent\tquit=, =intent\tcd= or =intent\tcancel= | Hint: how the session ended (see Exiting)        |
+| =cwd\t/abs/dir=                                | The session's directory; absent only with =intent cancel= |
+| =directory\t/abs/dir=                          | A selected directory                            |
+| =file\t/abs/file=                              | A selected file                                 |
+| =location\tLINE\tCOLUMN\tBYTE\t/abs/file=       | A selected position inside a file               |
+| =location-stale\tLINE\tCOLUMN\tBYTE\t/abs/file= | A selected position whose file changed since it was selected |
+| =meta.*=                                       | Reserved; a caller may ignore any =meta.= kind   |
+
+Selections follow in selection order, as they stand in =*selections*=. Paths are
+absolute raw bytes. Versioning: a caller ignores only =meta.= kinds; a new
+selection kind (such as =range= once regions exist) raises the header
+version, and a caller rejects a version it does not know rather than
+silently dropping selections. C1322's annotations arrive as =meta.= records
+or under a new version.
+
+Parsing in pure Bash (no Python or jq): read whole records with
+=IFS= read -r -d '' rec=, then split by kind with parameter expansion
+(=kind=${rec%%$'\t'*}=, =rest=${rec#*$'\t'}=, and for a location peel LINE,
+COLUMN and BYTE off the front the same way, leaving the path). Never read
+fields with =IFS=$'\t'=: tab is IFS whitespace, so empty fields collapse,
+extra fields spill and a trailing tab in a path is stripped. The encoder
+tests and the shell test both cover a path that contains and ends in a tab,
+a newline and non-UTF-8 bytes.
+
+Positions: lines are one-based and BYTE is the zero-based byte offset of
+the position; BYTE is the authority. COLUMN is the one-based column in Unicode
+scalar values (Tavis, 2026-11-17), the unit peregrine uses everywhere
+(=pere FILE:L:C=, =--resume=, =Alt-/=, =M-RET=, the pick JSONL's
+=column_unit: "unicode-scalar"=). Emacs reads =+LINE:COLUMN= as a display
+column, so it lands on the same character on every line without tabs or
+wide characters; BYTE stays exact for any consumer.
+
+=jsonl=: one JSON object per line with the same records and the same
+versioning, under its own encoder and decoder; the pick protocol's decoder
+([[file-rev:8aea3515:src/pick/protocol.rs][pick/protocol.rs]]) and
+=pick-files.py= reject unknown kinds and are not reused. Selection records
+keep the pick field names (=path_bytes_base64=, optional =path=, =line=,
+=column=, =byte=, =column_unit=, plus =stale=). Both formats are serialized
+at exit from the session's rich selection records (see Selecting).
+
+** Selecting inside the session
+:PROPERTIES:
+:ID: org:01a1eaeb-7a07-716d-9356-94fb546f7e95
+:ADDED: [2026-11-17 Tue 12:11]
+:END:
+
+- Terminology (Tavis, 2026-11-17): these are /selections/, never "marks".
+  They are a session collection of their own, separate from the mark ring
+  (the file marks shown by =g m= and the marked buffers of =x b=); no selection command pushes, pops or
+  reads the mark ring as such, and command names, docs and UI text say
+  "select" and "selection". (=Candidate::from_literal= only borrows the
+  exact-position type the mark ring also uses.)
+- The collection moves from the directory window to the session. It
+  survives buffer switches, splits, following links, =q= back, rerooting
+  the listing and leaving directory mode. Limits and deduplication stay as
+  they are. Today "a collection exists" also means "the picker-mode keymap
+  is active" (=selection_session.is_some()= in
+  [[file-rev:8aea3515:src/tui/input_orchestration.rs::788][input_orchestration.rs]]),
+  and the collection is stored per window
+  ([[file-rev:8aea3515:src/tui/frame_state.rs::2336][frame_state.rs]]) and
+  dropped when a window leaves the listing
+  ([[file-rev:8aea3515:src/tui/navigation.rs::2524][navigation.rs]]).
+  Those two facts are separated: the collection always exists in a session,
+  and =picker-mode= becomes only the listing's =Tab= selection keys, on by
+  default in a session.
+- Selecting is one generic command that asks the focused window what is
+  selectable through a capability trait; modes only answer that question:
+  - directory listing: the focused row's own target, as today's =Tab=
+    collection builds it
+    ([[file-rev:8aea3515:src/directory/query.rs::43][query.rs]]): a file
+    row selects that file (=file=), never its directory; a directory row
+    selects that directory (=directory=); a content-search hit selects that
+    position (=location=). =Tab= toggles (a selected row is removed) and
+    moves to the next result. A file and positions inside it are separate
+    selections. Neither row selection changes the =cwd= that =Q= and
+    =M-q= emit, which is always the listing's root;
+  - a source, Org or Markdown buffer: point, as a location built by
+    =Candidate::from_literal= from the window's exact position (the same
+    =LiteralPosition= the mark ring stores), including in Org and Markdown
+    rendered views where the row maps to source;
+  - the tree: the heading's or symbol's source line.
+  Where there is no physical, unrevised origin (a =file-rev:= buffer, a
+  commit view, =*log*=, =*help*=, =*selections*=, standard input read under
+  =--as PATH=, a generated row), selecting refuses with an echo-area message.
+  It never falls back to selecting a file whose content may differ from what
+  is shown.
+- Selected rows use the existing =picker-collected= face; the modeline shows
+  the count whenever the collection is non-empty.
+- Selecting works in every session, with or without =--result-file=. Without
+  one, the selections live in =*selections*= for that session and are never
+  emitted; exiting behaves exactly as now.
+- Keep rich metadata on each selection for the whole session and serialize
+  only at exit (Tavis, 2026-11-17). Each record holds at least: the exact
+  target (path, byte, line, column, file stamp), the buffer and its major
+  mode, the Org outline path or the tree-sitter symbol path at the
+  position, the Org ID of the enclosing entry when it has one, the source
+  line or heading text, the time and order of selection, and an empty
+  annotation slot for C1322. This metadata counts toward the collection's
+  8 MiB retained-data limit, is captured only when a selection is made (never per
+  frame), and gets the review against =performance.org= that AGENTS.md
+  requires. The output formats here use only the target fields.
+
+Keys (Tavis, 2026-11-17). =S=, =Q=, =M-q= and =C-M-g= are unbound in every
+keymap at 8aea3515.
+
+| Key            | Command                         | Action                                                    |
+|----------------+---------------------------------+-----------------------------------------------------------|
+| =S= (file buffers) | =core/selection-dwim=           | Select or unselect what is selectable at point            |
+| =Tab= (listing) | =core/selection-dwim=           | The same in the =x d= listing, as today                   |
+| =Q=            | =core/session-exit-cd=          | Exit with the directory and the selections (see Exiting)  |
+| =M-q= (listing) | =core/session-exit-cd=          | The same in the =x d= listing                             |
+
+The listing is a search prompt: every printable key, including =S=, =Q= and
+=x=, types into its query ([[file-rev:8aea3515:src/tui/keymap.rs::1917][keymap.rs]],
+=edits_in_minibuffer=). In the listing, =Tab= selects and =M-q= exits with
+the directory.
+
+No other selection keys for now (Tavis, 2026-11-17): =*selections*= is
+reached through =x b= and =M-x=, and removing or clearing selections happens
+there. Commands to select the current file or its directory, and a key
+prefix for them, are a possible follow-up if =S= proves not enough.
+
+** The =*selections*= buffer
+:PROPERTIES:
+:ID: org:01a1eaeb-7a07-716d-9356-94fa540429fb
+:ADDED: [2026-11-17 Tue 12:11]
+:END:
+
+A generated buffer, like =*log*= and =*help*=, with its own major mode. It
+lists one row per selection in selection order: kind, path relative to the session
+root, =:line:column= for locations, and a short context (the source line or
+heading text). It follows the collection live; stale selections show =!=. Named
+commands: =RET= visits the target, remove, clear, move up and move down
+(order is emission order).
+
+One review implementation: the rows, the stale indicator and the remove command
+are written once and render either as this buffer (sessions) or as the
+existing review overlay (=picker-review-selection= in =pere pick=, which
+cannot switch buffers).
+
+** Exiting
+:PROPERTIES:
+:ID: org:01a1eaeb-7a07-716d-9356-94f9778043a0
+:ADDED: [2026-11-17 Tue 12:11]
+:END:
+
+With =--result-file= (Tavis, 2026-11-17):
+
+| How the session ends                                        | Result file                                   |
+|-------------------------------------------------------------+-----------------------------------------------|
+| =x q=, =M--= (=core/exit= after C1323), =q= on the last buffer | Header, =intent quit=, =cwd=, every selection (none if nothing is selected) |
+| =Q= in a buffer, =M-q= in the listing (=core/session-exit-cd=) | Header, =intent cd=, =cwd=, every selection    |
+| =Esc=/=C-g= in the listing, =C-M-g= (=core/exit-quietly=, C1323) | Header and =intent cancel= only: the caller uses nothing |
+| Crash, signal, terminal closed                              | Untrusted (non-zero status)                   |
+
+The quit rule lives in the one place every quit passes through
+(=request_user_quit= and =request_exit= in
+[[file-rev:8aea3515:src/tui/frame_state.rs::1150][frame_state.rs]]), not on
+individual keys, with =core/exit-quietly= and the launcher's cancel passing
+=cancel=. =q= keeps closing the current buffer while others remain.
+
+The =cwd= target: the listing's root in a listing (not the focused child, so
+a query that moves focus never changes where =Q= goes; the focused child is
+reached by entering it first), else the current buffer file's directory,
+else the directory pere was started in (for =*log*=, =*selections*=,
+standard input and other buffers without a file).
+
+Every exit except a cancel writes =cwd= (Tavis, 2026-11-17); the =intent=
+hint alone tells the caller whether the session asked for a cd, and the
+caller decides what to do with it.
+
+Validation at exit: =Q= checks only that =cwd= is still a directory and
+stays open with an echo-area error when it is not; a quit omits a =cwd=
+that is no longer a directory rather than block the exit.
+Selections never block an exit: a location whose file changed since it was
+selected is written as =location-stale= (with its selected coordinates), and a
+selection whose file is gone is dropped and counted in a =meta.dropped=
+record. The 4 MiB per-file read that =pere pick= performs at acceptance
+([[file-rev:8aea3515:src/pick.rs::161][pick.rs]]) does not apply; selections in
+large files are emitted from their stored coordinates.
+
+Without =--result-file=, exiting behaves exactly as now: no exit writes
+anything, and =Q= and =M-q= exit exactly as =x q= does (Tavis, 2026-11-17).
+C1324 adds copying the selections to the clipboard on exit. The session itself still changes, because selecting is part of
+browsing:
+- =S= is bound in file buffers and =*selections*= exists; selections are kept for the session and then discarded.
+- In the =x d= listing, =Tab= selects without first running
+  =M-x picker-mode= (=TAB= has no binding there today unless picker-mode is
+  on), and the collection survives leaving the listing instead of being
+  dropped.
+- Selected rows show the =picker-collected= face and the modeline shows the
+  count while selections exist.
+- C1323's rename shows =core/exit= instead of
+  =core/save-buffers-kill-terminal= in =M-x= and =*help*=, and =C-M-g=
+  exits like =x q=.
+
+How the hint is used, after atuin: atuin's search UI writes the chosen
+command to its output, prefixed with =__atuin_accept__:= when you pressed
+Enter (run it) and unprefixed when you pressed Tab (edit it). Its Bash
+widget strips the prefix and, because =bind -x= cannot call =accept-line=,
+chains a second hidden key bound to =accept-line= only in the run case. The
+=intent= record is the same idea, kept as a hint: the reference wrapper
+follows it, and a caller may ignore it.
+
+* DONE Settle the open design decisions with Tavis
+:PROPERTIES:
+:ID: org:01a1eaeb-7a07-716d-9356-94f8e597086d
+:ADDED: [2026-11-17 Tue 12:11]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 12:17] \\
+  Agent: opus-5.5-medium
+  Session-ID: ba15fdb4-d36d-4ce2-9cb0-f3c706a91fd0
+:END:
+
+Answers (Tavis, 2026-11-17), recorded in the Design section:
+1. Keys: =S= (=core/selection-dwim=) selects what is at point in file
+   buffers, =Tab= in the listing; no other selection keys for now.
+2. With =--result-file=, every exit except a cancel writes the session's
+   directory and the selections; =x q= and =M--= hint =quit=, =Q= (=M-q= in
+   the listing) hints =cd=, and the caller decides; =Esc=/=C-g= in the
+   listing and =C-M-g= cancel. =q= stays "close this buffer". The exit
+   command rename and =core/exit-quietly= are C1323.
+3. A bare session without =--result-file= exits as now.
+4. One exit may carry both the directory and the selections; the caller
+   decides.
+5. The caller is in control; pere writes an =intent= hint (after atuin).
+6. Columns: Unicode scalar values, as the rest of peregrine (revised after
+   review from "match Emacs").
+7. =pere pick= stays separate and single purpose for now.
+
+* TODO Session-owned collection and selection commands
+:PROPERTIES:
+:ID: org:01a1eaeb-7a07-716d-9356-94f79a995b9c
+:ADDED: [2026-11-17 Tue 12:11]
+:END:
+
+Separate "the collection exists" from "the picker-mode keymap is active";
+move the collection from the window to the session; add the selectable
+capability trait with its listing, buffer and tree implementations, the
+refusal for buffers without a physical origin, and =core/selection-dwim= on =S=.
+=pere pick= keeps its behaviour. Tests: selections survive buffer switches and
+leaving the listing; Org rendered views produce exact locations; revision,
+commit, =*log*= and standard-input buffers refuse. Update the keymap
+snapshot (=major_bindings.txt=), =*help*= docs, the README Directory and
+picker-mode sections, and =docs/context/navigation-and-pickers.org=.
+
+* TODO The =*selections*= buffer
+:PROPERTIES:
+:ID: org:01a1eaeb-7a07-716d-9356-94f6a48f470c
+:ADDED: [2026-11-17 Tue 12:11]
+:END:
+
+Generated buffer and major mode as in the Design section, sharing one review
+implementation with the =pere pick= overlay.
+
+* TODO Result file, exit commands and format
+:PROPERTIES:
+:ID: org:01a1eaeb-7a07-716d-9356-94f53e297c65
+:ADDED: [2026-11-17 Tue 12:11]
+:END:
+
+=--result-file= (implies =--tui=, truncate at start, regular-file check,
+rejected with =--frontend-fd=) and =--result-format=; the quit rule in
+=request_user_quit=/=request_exit=; =Q=; the 0600 =O_EXCL= sibling write
+before terminal cleanup; the =nul= and =jsonl= encoders and a Rust decoder
+for tests. Tests for paths that contain and end in a tab, newlines,
+non-UTF-8 bytes, stale and dropped selections, and an empty collection.
+README section, CLI help and =docs/context/file-info-and-external.org=.
+
+* TODO Bash wrapper and tavis-nix replacements
+:PROPERTIES:
+:ID: org:01a1eaeb-7a07-716d-9356-94f4fec22dd1
+:ADDED: [2026-11-17 Tue 12:11]
+:END:
+
+=shell/bash-session.bash=, installed by the Nix package beside the other
+shell files: a function that runs a session with a result file and decodes
+it in pure Bash (whole-record reads, as in Result format) into an intent, a
+cwd and an array; and a =bind -x= key. The key cds through the three-step
+macro used by =M-z= (so the prompt redraws) and inserts quoted selections,
+with locations as =path:line:column=, into =READLINE_LINE= through the
+completion splice helper. When it both cds and inserts, it computes relative
+paths against the new directory. The viewer is full screen, so the inline
+=> LINE= redraw in =pick-common.bash= does not apply. Covered by
+=scripts/test_pick_shell.py=-style tests. Then in tavis-nix replace =y=,
+=yy=, =yyy=, =br= and =yb= in =dot_config/bash/interactive/40-nav.bash= and
+decide the =C-x C-f= binding in =50-emacs.bash=.
