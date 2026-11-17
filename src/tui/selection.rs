@@ -264,7 +264,7 @@ impl SelectionSession {
     pub(crate) fn len(&self) -> usize {
         self.members.len()
     }
-    #[cfg(test)]
+    /// Each member's facts, at the member's index.
     pub(crate) fn details(&self) -> &[SelectionDetails] {
         &self.details
     }

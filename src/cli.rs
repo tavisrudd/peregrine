@@ -185,6 +185,17 @@ struct Cli {
     /// Time N plain renders (default: 1000)
     #[arg(long, value_name = "N", num_args = 0..=1, default_missing_value = "1000", conflicts_with = "tui", help_heading = "Internal / developer")]
     bench: Option<usize>,
+    /// Write the session's result (how it ended, its directory and the selections) to PATH at exit; implies --tui
+    #[arg(long, value_name = "PATH", help_heading = "Session result", conflicts_with_all = ["print", "plain", "pretty", "tree", "bench", "frontend_fd"])]
+    result_file: Option<PathBuf>,
+    /// Encoding of the result file: nul (NUL-terminated, tab-separated records; the default) or jsonl
+    #[arg(
+        long,
+        value_name = "nul|jsonl",
+        requires = "result_file",
+        help_heading = "Session result"
+    )]
+    result_format: Option<crate::session_result::Format>,
     /// Inherited duplex JSONL controller socket; terminal input remains separate
     #[arg(long, value_name = "FD", conflicts_with_all = ["tree", "bench", "stdin", "jump", "search", "zoom", "cwd", "mime", "name", "as_path", "source_context", "width", "fill_column", "org_fill_column", "markdown_fill_column"], help_heading = "Internal / developer")]
     frontend_fd: Option<i32>,
@@ -833,6 +844,16 @@ fn run_arguments(
         diagnostic!("pere: {error}");
         process::exit(2);
     }
+    // A result file implies the viewer, on the controlling terminal; the
+    // path is checked and truncated before the UI opens.
+    let mut result_file = args.result_file.take().map(|path| {
+        args.tui = true;
+        crate::session_result::ResultFile::open(path, args.result_format.unwrap_or_default())
+            .unwrap_or_else(|error| {
+                diagnostic!("pere: {error}");
+                process::exit(2);
+            })
+    });
     let mut print_frontend = None;
     if let Some(fd) = args.frontend_fd {
         if args.frontend_error(peek).is_some() {
@@ -934,6 +955,7 @@ fn run_arguments(
             },
             args.fps,
             args.escape_time,
+            result_file.take(),
             catalog.clone(),
             build,
         ) {
@@ -959,7 +981,9 @@ fn run_arguments(
             process::exit(2);
         }
         if directory.is_dir() && !id_lookup {
-            if let Err(message) = args.directory_picker_error(io::stdout().is_terminal()) {
+            // A result file opens the launcher on the controlling terminal.
+            let terminal = io::stdout().is_terminal() || result_file.is_some();
+            if let Err(message) = args.directory_picker_error(terminal) {
                 diagnostic!("pere: {message}");
                 process::exit(2);
             }
@@ -977,6 +1001,7 @@ fn run_arguments(
                 },
                 args.fps,
                 args.escape_time,
+                result_file.take(),
                 catalog.clone(),
                 build,
             ) {
@@ -1000,7 +1025,8 @@ fn run_arguments(
         print: args.print,
         plain: args.plain,
         pretty: args.pretty,
-        terminal: io::stdout().is_terminal(),
+        // A result file's session draws on the controlling terminal.
+        terminal: io::stdout().is_terminal() || result_file.is_some(),
         color_forced: color_forced(),
     });
     let initial_target = initial_target(&args, first_location.as_ref(), style.to_stdout)
@@ -1141,6 +1167,7 @@ fn run_arguments(
                     full_usage: startup_full_usage,
                     catalog: &initial_catalog,
                     build,
+                    result_file: result_file.take(),
                 },
             ) {
                 diagnostic!("pere: {error}");
@@ -1365,6 +1392,7 @@ fn run_arguments(
                 full_usage: startup_full_usage,
                 catalog: &initial_catalog,
                 build,
+                result_file: result_file.take(),
             },
         ) {
             // The viewer never showed the warning, so it goes to stderr.

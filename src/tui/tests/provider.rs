@@ -69,6 +69,7 @@ fn mode_provider_idle_harness() {
         None,
         false,
         crate::tui::FileStartup {
+            result_file: None,
             duplicate: None,
             extra_files: &[],
             fps: None,

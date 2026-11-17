@@ -61,6 +61,8 @@ pub(crate) struct ContentMatch {
     pub(crate) file_level: bool,
     pub(crate) byte: usize,
     pub(crate) line: usize,
+    /// The one-based column of `byte` on its line, in Unicode scalar values.
+    pub(crate) column: usize,
     pub(crate) extract: String,
     pub(crate) extract_highlights: Vec<(usize, usize)>,
 }
@@ -565,7 +567,7 @@ fn retain_match(
         result.partial = true;
         return Ok(false);
     }
-    let Some((line, _)) = context.resource.line_column(byte) else {
+    let Some((line, column)) = context.resource.line_column(byte) else {
         return Err("Content search: match byte is outside its snapshot".to_owned());
     };
     let excerpt = extract(context.text, byte);
@@ -633,6 +635,7 @@ fn retain_match(
             .expect("disk snapshot has a stamp"),
         byte,
         line,
+        column,
         extract,
         extract_highlights,
     });

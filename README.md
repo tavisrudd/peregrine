@@ -163,6 +163,8 @@ An Org file opens interactively. These flags change what `pere` does:
 | `--fill-column N`                                   | Sets the reflow width of Org and Markdown (see Reflow below)    |
 | `--org-fill-column N`, `--markdown-fill-column N`   | Sets it for one mode only                                       |
 | `--stdin`, `--cwd`, `--mime`, `--name`, `--as`      | Read standard input as a buffer (see Standard input)            |
+| `--result-file PATH`                                | Writes the session's result to PATH at exit (Session results)   |
+| `--result-format nul\|jsonl`                        | Encoding of the result file (default: `nul`)                    |
 
 For printed output, `--width N` selects the available columns. Without it,
 `FZF_PREVIEW_COLUMNS` supplies that width minus four columns; otherwise the
@@ -235,7 +237,9 @@ face; the project root itself keeps normal styling. Long paths clip to the avail
 After Enter zooms into a directory, it returns to the project root, restores root
 focus and keeps the current query and editing cursor. Choosing
 a file opens it as the window's first buffer, as if `pere FILE` had been run, so `q` from
-it quits. `Esc` or `C-g` in the launcher quits the viewer. A directory needs a
+it quits. `Esc` or `C-g` in the launcher quits the viewer, as a cancel (see
+[Session results](#session-results)); `M-q` (`session-exit-cd`) exits asking the
+caller to change to the listing's root. A directory needs a
 terminal and cannot be combined with `--print`, `--plain`, `--pretty`, `--tree`,
 `--zoom`, `--search`, `--bench` or a `--jump` that is not an Org ID: each is an error.
 With `--jump id:ORG-ID` a directory is searched for the file holding that ID instead
@@ -1739,6 +1743,7 @@ has no such keywords.
 | `x q` (`exit`)                                 | Exit from any file                                            |
 | `M--` (`exit`)                                 | Exit from anywhere (Alt and minus)                            |
 | `C-M-g` (`exit-quietly`)                       | Exit from anywhere without emitting the session's result      |
+| `Q` (`session-exit-cd`)                        | Exit asking the caller to change directory (Session results)  |
 | `b`                                            | Return to the last mark                                       |
 | `[` (`previous-buffer`)                        | Step back through the buffers the window has shown            |
 | `]` (`next-buffer`)                            | Step forward through them                                     |
@@ -1791,7 +1796,68 @@ unchanged file on disk refuses with a message: a pinned revision (`file-rev:`), 
 commit view, `*log*`, `*help*` and standard input, even under `--as PATH`. Each
 selection keeps what was around it when it was made (its buffer and major mode, the
 Org outline path or symbol path, the enclosing Org ID and the line's text). The
-selections last for the session and are not written anywhere yet.
+selections last for the session; a session started with `--result-file` writes
+them at exit (see [Session results](#session-results)).
+
+#### Session results
+
+`pere --result-file PATH [--result-format nul|jsonl] [FILE|DIR...]` hands the session's
+outcome back to the program that started it: how it ended, its directory and the
+selections. The caller creates PATH (for example with `mktemp`); `pere` truncates it at
+startup, so a reused path never returns an older session's result. PATH must be a regular
+file or absent; a symbolic link, FIFO, `/dev/fd/N` or directory is a usage error, as is
+`--result-file` with `--print`, `--plain`, `--pretty`, `--tree`, `--bench` or
+`--frontend-fd`, and `--result-format` without `--result-file`. `--result-file` implies
+`--tui`: the viewer opens on the controlling terminal whatever stdout is, so a wrapper
+works inside `$(...)`. Everything else about the session is chosen by keys inside it.
+
+| How the session ends                                       | Result file                                       |
+|------------------------------------------------------------|---------------------------------------------------|
+| `x q`, `M--` (`exit`), `q` on the last buffer              | Header, `intent quit`, `cwd`, every selection     |
+| `Q` in a buffer, `M-q` in the listing (`session-exit-cd`)  | Header, `intent cd`, `cwd`, every selection       |
+| `Esc` or `C-g` in the launcher, `C-M-g` (`exit-quietly`)   | Header and `intent cancel` only                   |
+| A crash, a signal or a closed terminal                     | Untrusted: a non-zero status or no header         |
+
+The `cwd` is the listing's root in a listing (not its focused row), else the directory of
+the current buffer's file, else the directory `pere` started in. The intent is a hint:
+the caller decides whether to change directory, print the selections or insert them.
+`Q` stays open with an error in the echo area when its directory is gone; an ordinary
+exit then leaves `cwd` out. Selections never block an exit: a position whose file changed
+since it was selected is written as `location-stale` with its selected coordinates, and a
+selection whose file or directory is gone is dropped and counted in a `meta.dropped`
+record. The result is written to a sibling temporary file (mode 0600), synced and renamed
+over PATH before the terminal is restored; if that fails the session stays open with the
+error in the echo area. Trust the file only after exit status 0 and a valid header; a
+killed session's selections are lost. Without `--result-file` nothing is written and `Q`
+and `M-q` exit as `x q` does.
+
+The default `nul` format ends each record with NUL and separates fields with tab. The
+path, when present, is the last field and runs to the end of its record, so it may
+itself hold tabs and newlines; paths are absolute raw bytes.
+
+| Record                                                      | Meaning                                         |
+|-------------------------------------------------------------|-------------------------------------------------|
+| `peregrine-result<TAB>1`                                    | Header, always first                            |
+| `intent<TAB>quit`, `cd` or `cancel`                         | How the session ended                           |
+| `cwd<TAB>/abs/dir`                                          | The session's directory                         |
+| `directory<TAB>/abs/dir`                                    | A selected directory                            |
+| `file<TAB>/abs/file`                                        | A selected file                                 |
+| `location<TAB>LINE<TAB>COLUMN<TAB>BYTE<TAB>/abs/file`       | A selected position inside a file               |
+| `location-stale<TAB>LINE<TAB>COLUMN<TAB>BYTE<TAB>/abs/file` | A position whose file changed since             |
+| `meta.dropped<TAB>N`                                        | Selections dropped because their target is gone |
+
+Selections follow in selection order. Lines are one-based, `COLUMN` is one-based in
+Unicode scalar values and `BYTE` is the zero-based byte offset, which is authoritative.
+A caller ignores any `meta.` kind it does not know and rejects a header version it does
+not know. In Bash, read whole records with `IFS= read -r -d '' record` and split them
+with parameter expansion (`${record%%$'\t'*}`, `${record#*$'\t'}`), never with
+`IFS=$'\t'`, which collapses empty fields and strips a trailing tab from a path.
+
+`jsonl` writes one JSON object per line with the same records: `{"kind":
+"peregrine-result", "version": 1}`, `{"kind": "intent", "intent": "cd"}`, then `cwd`,
+`file`, `directory` and `location` objects with `path_bytes_base64` and, for UTF-8
+paths, `path`; a location adds `line`, `column`, `byte`, `column_unit:
+"unicode-scalar"` and `stale`, and `meta.dropped` carries `count`.
 
 #### Reloading files
 

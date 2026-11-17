@@ -292,6 +292,7 @@ const AREAS: &[Area] = &[
             Command::ToggleFundamentalMode,
             Command::Quit,
             Command::QuitQuietly,
+            Command::SessionExitCd,
             Command::PreviousBuffer,
             Command::NextBuffer,
             Command::OpenProjectFile,

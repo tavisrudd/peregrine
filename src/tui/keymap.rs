@@ -182,6 +182,9 @@ pub(crate) enum Command {
     Quit,
     /// End the session without emitting a result (`core/exit-quietly`).
     QuitQuietly,
+    /// End the session asking its caller to change to the session's
+    /// directory (`core/session-exit-cd`).
+    SessionExitCd,
     Start,
     End,
     EditInEditor,
@@ -870,6 +873,7 @@ impl Keymap {
         map.bind_kbd_in(Scope::Override, "C-M-g", Command::QuitQuietly)
             .unwrap();
         map.bind_kbd("S", Command::SelectionDwim).unwrap();
+        map.bind_kbd("Q", Command::SessionExitCd).unwrap();
         map.bind_kbd("C-f", Command::ForwardChar).unwrap();
         map.bind_kbd("C-b", Command::BackwardChar).unwrap();
         map.bind_kbd("<left>", Command::BackwardChar).unwrap();
@@ -1214,6 +1218,7 @@ impl Keymap {
             ("M-.", Command::EntryToggleRoot),
             ("C-s", Command::EntryNextMatch),
             ("M-x", Command::Execute),
+            ("M-q", Command::SessionExitCd),
             ("C-h", Command::Help),
             ("C-x C-f", Command::EntryToggleRoot),
             ("C-x b", Command::OpenMarkedBuffer),
@@ -1980,6 +1985,7 @@ builtin_identities! {
     OrgLinkPreviewMode => Id::global("org-link-preview-mode"),
     Quit => Id::global("exit"),
     QuitQuietly => Id::global("exit-quietly"),
+    SessionExitCd => Id::global("session-exit-cd"),
     Start => Id::global("beginning-of-buffer"),
     End => Id::global("end-of-buffer"),
     EditInEditor => Id::global("open-in-editor"),
@@ -2182,6 +2188,9 @@ impl Command {
             Self::Quit => "Exit peregrine from any buffer.",
             Self::QuitQuietly => {
                 "Exit peregrine from any buffer without emitting the session's result; without a result file it exits as exit does."
+            }
+            Self::SessionExitCd => {
+                "Exit peregrine asking the caller to change to the session's directory: the listing's root, else the current buffer file's directory, else the starting directory; the selections go too. Without a result file it exits as exit does."
             }
             Self::Start => "Move point to the start of the buffer, leaving a mark.",
             Self::End => "Move point to the end of the buffer, leaving a mark.",
@@ -2978,7 +2987,8 @@ impl Command {
             | Self::DisableTheme
             | Self::SetFrameRate
             | Self::Quit
-            | Self::QuitQuietly => true,
+            | Self::QuitQuietly
+            | Self::SessionExitCd => true,
             Self::RefreshInteractionStats => mode
                 .generator()
                 .and_then(|generator| generator.refresh_command())

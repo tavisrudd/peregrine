@@ -376,8 +376,9 @@ pub(super) fn normalise_input(
             runtime.admit_command(command);
             #[cfg(test)]
             effect("launcher-bury");
+            // Leaving the launcher while its target opens cancels.
             return Ok(End(
-                runtime.request_user_quit(ExitIntent::Quit, Instant::now())
+                runtime.request_user_quit(ExitIntent::Cancel, Instant::now())
             ));
         }
         #[cfg(test)]

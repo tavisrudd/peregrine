@@ -72,6 +72,9 @@ pub(super) fn execute(
         QuitQuietly => Ok(Some(
             runtime.request_user_quit(ExitIntent::Cancel, Instant::now()),
         )),
+        SessionExitCd => Ok(Some(
+            runtime.request_user_quit(ExitIntent::Cd, Instant::now()),
+        )),
         SelectionDwim => Ok(Some(selectable::run(runtime))),
         ZoxideJump => {
             let choice = runtime.navigation.primary.pick_invocation.as_ref().map_or(
@@ -287,7 +290,13 @@ pub(super) fn entry_window(
     if entries.is_some_and(entry_view::EntryWindow::launcher_invocation)
         && matches!(command, BuryBuffer | KillBuffer | Quit)
     {
-        return Some(runtime.request_user_quit(ExitIntent::Quit, Instant::now()));
+        // Leaving the launcher (Esc, C-g) cancels; `core/exit` quits.
+        let intent = if command == Quit {
+            ExitIntent::Quit
+        } else {
+            ExitIntent::Cancel
+        };
+        return Some(runtime.request_user_quit(intent, Instant::now()));
     }
     if matches!(command, MenuCancel | BuryBuffer | KillBuffer) {
         *pending_entries = None;

@@ -1069,3 +1069,39 @@ fn debug_builds_ignore_an_inherited_revision() {
     assert_eq!((unknown.rev, unknown.dirty), ("unknown", false));
     assert_eq!(unknown.version_text(), format!("{version} (unknown)"));
 }
+
+/// `--result-file` conflicts with every flag that prints instead of opening
+/// a session, and `--result-format` needs it.
+#[test]
+fn result_file_flags_are_usage_errors_with_output_flags() {
+    for flag in ["--print", "--plain", "--pretty", "--tree", "--bench"] {
+        let error =
+            Cli::try_parse_from(["pere", "x.org", "--result-file", "/tmp/r", flag]).unwrap_err();
+        assert_eq!(
+            error.kind(),
+            clap::error::ErrorKind::ArgumentConflict,
+            "{flag}"
+        );
+    }
+    let error = Cli::try_parse_from(["pere", "x", "--result-file", "/tmp/r", "--frontend-fd", "3"])
+        .unwrap_err();
+    assert_eq!(error.kind(), clap::error::ErrorKind::ArgumentConflict);
+    let error = Cli::try_parse_from(["pere", "--result-format", "jsonl"]).unwrap_err();
+    assert_eq!(
+        error.kind(),
+        clap::error::ErrorKind::MissingRequiredArgument
+    );
+    let args = Cli::try_parse_from([
+        "pere",
+        "--result-file",
+        "/tmp/r",
+        "--result-format",
+        "jsonl",
+        "--tui",
+    ])
+    .unwrap();
+    assert_eq!(
+        args.result_format,
+        Some(crate::session_result::Format::Jsonl)
+    );
+}

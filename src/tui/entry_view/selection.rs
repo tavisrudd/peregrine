@@ -36,8 +36,8 @@ fn row_candidate(row: &EntryRow) -> Option<Arc<Candidate>> {
         RowSelects::File => crate::directory::candidate_for(path.clone(), None, label),
         RowSelects::Location => {
             let hint = row.location.clone()?;
-            let label = match row.hit_line {
-                Some(line) => format!("{label}:{line} (byte {})", hint.byte),
+            let label = match row.hit_line_column {
+                Some((line, column)) => format!("{label}:{line}:{column}"),
                 None => format!("{label} (byte {})", hint.byte),
             };
             crate::directory::candidate_for(path.clone(), Some(hint), label)
@@ -244,14 +244,26 @@ impl crate::tui::selectable::Selectable for EntryWindow {
 }
 impl EntryWindow {
     /// What the focused row selects, with the facts kept with it.
-    fn focused_selection(
+    pub(super) fn focused_selection(
         &self,
     ) -> Result<(Arc<Candidate>, crate::tui::selection::Captured), &'static str> {
         let candidate = self
             .focused_candidate()
             .ok_or("This entry cannot be selected")?;
-        let captured = self.captured(&candidate, None);
+        let captured = self.captured(&candidate, self.focused_line_column());
         Ok((candidate, captured))
+    }
+    /// The line and column of the position the focused row selects: the
+    /// startup location's, else its content-search hit's.
+    fn focused_line_column(&self) -> Option<(usize, usize)> {
+        if let Some(location) = self.active_startup_location() {
+            return Some(location.line_column);
+        }
+        self.selectable
+            .get(self.selected)
+            .and_then(|row| self.projection.rows.get(*row))
+            .filter(|row| row.selects == RowSelects::Location)
+            .and_then(|row| row.hit_line_column)
     }
     /// The facts a selection from this listing keeps: the listing's
     /// modeline name and mode, and the row's label.
@@ -653,7 +665,7 @@ impl EntryQuery for ReviewQuery {
                 candidate: Some(candidate.clone()),
                 entry: None,
                 selects: RowSelects::Nothing,
-                hit_line: None,
+                hit_line_column: None,
                 text: candidate.label.clone(),
                 highlights: Vec::new(),
                 level: 0,

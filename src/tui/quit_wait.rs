@@ -37,16 +37,21 @@ pub(super) trait PendingSave {
     fn quit_requested(&mut self) {}
 }
 
-/// How a session exit was asked for: an ordinary exit, or one that tells a
-/// caller to ignore the session's result (`core/exit-quietly`). Every exit
-/// request names one, so the session's result reads it in one place.
+/// How a session exit was asked for: an ordinary exit, one that asks the
+/// caller to change to the session's directory (`core/session-exit-cd`), or
+/// one that tells a caller to ignore the session's result
+/// (`core/exit-quietly`). Every exit request names one, so the session's
+/// result reads it in one place.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) enum ExitIntent {
     /// `core/exit`, `q` on the last buffer, and exits no user chose (a
     /// finished pick, a controller shutdown).
     #[default]
     Quit,
-    /// `core/exit-quietly`: leave without emitting a result.
+    /// `core/session-exit-cd`: exit and ask the caller to change directory.
+    Cd,
+    /// `core/exit-quietly` and the launcher's cancel: leave without
+    /// emitting a result.
     Cancel,
 }
 
@@ -176,10 +181,6 @@ impl QuitWait {
     }
 
     /// The intent of the exit this wait granted, once it has granted one.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the session result file (C1321) reads it")
-    )]
     pub(super) fn exit_intent(&self) -> Option<ExitIntent> {
         self.exited
     }

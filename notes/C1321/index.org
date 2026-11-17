@@ -510,6 +510,14 @@ for tests. Tests for paths that contain and end in a tab, newlines,
 non-UTF-8 bytes, stale and dropped selections, and an empty collection.
 README section, CLI help and =docs/context/file-info-and-external.org=.
 
+Delivered as designed. The result is written in the quit step that grants the
+exit (=SessionRuntime::quit_step=), so every exit path shares it; a cancel exits
+even when its write fails, since its caller uses nothing. Listing content hits
+now carry their column from the search, so their selections keep exact line and
+column; a location without captured coordinates (none known) falls back to
+counting them in the file at exit. The launcher's =Esc=/=C-g= and a cancelled pick
+pass the cancel intent.
+
 * TODO Bash wrapper and tavis-nix replacements
 :PROPERTIES:
 :ID: org:01a1eaeb-7a07-716d-9356-94f4fec22dd1

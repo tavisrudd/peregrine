@@ -60,7 +60,7 @@ impl EntrySnapshot for Snapshot {
         let mut rows = vec![EntryRow {
             entry: None,
             selects: RowSelects::Nothing,
-            hit_line: None,
+            hit_line_column: None,
             candidate: None,
             matched: false,
             text: "root/".to_owned(),
@@ -77,7 +77,7 @@ impl EntrySnapshot for Snapshot {
                 rows.push(EntryRow {
                     entry: None,
                     selects: RowSelects::Nothing,
-                    hit_line: None,
+                    hit_line_column: None,
                     candidate: None,
                     matched: true,
                     text: format!("  {name}/"),
@@ -95,7 +95,7 @@ impl EntrySnapshot for Snapshot {
                 rows.push(EntryRow {
                     entry: None,
                     selects: RowSelects::Nothing,
-                    hit_line: None,
+                    hit_line_column: None,
                     candidate: None,
                     matched: false,
                     text: "    10 unlisted".to_owned(),
@@ -180,7 +180,7 @@ fn prepared_entry_labels_preserve_paths_without_input_filesystem_probes() {
                 projection.rows.push(EntryRow {
                     entry: None,
                     selects: RowSelects::Nothing,
-                    hit_line: None,
+                    hit_line_column: None,
                     candidate: None,
                     text: name.to_owned(),
                     highlights: Vec::new(),
@@ -2682,7 +2682,7 @@ fn pending_resume_survives_two_partial_projections_without_accepting_another_row
         rows: vec![EntryRow {
             entry: None,
             selects: RowSelects::Nothing,
-            hit_line: None,
+            hit_line_column: None,
             candidate: Some(crate::directory::candidate_for(
                 other.clone(),
                 None,
@@ -4183,7 +4183,7 @@ fn initial_focus_lookup_has_no_per_row_allocations() {
             .map(|index| EntryRow {
                 entry: None,
                 selects: RowSelects::Nothing,
-                hit_line: None,
+                hit_line_column: None,
                 candidate: None,
                 text: String::new(),
                 highlights: Vec::new(),
@@ -5144,7 +5144,7 @@ fn pointer_selection_ignores_omissions_and_cancels_acceptance_for_real_rows() {
     entries.projection.rows.push(EntryRow {
         entry: None,
         selects: RowSelects::Nothing,
-        hit_line: None,
+        hit_line_column: None,
         candidate: None,
         matched: false,
         text: "… unlisted".to_owned(),
@@ -6360,7 +6360,7 @@ fn changed_domain_movement_precedes_deferred_acceptance() {
                 .map(|name| EntryRow {
                     entry: None,
                     selects: RowSelects::Nothing,
-                    hit_line: None,
+                    hit_line_column: None,
                     candidate: None,
                     text: (*name).to_owned(),
                     highlights: Vec::new(),
@@ -7129,7 +7129,7 @@ fn tab_selects_file_and_directory_rows_from_their_targets() {
     window.projection.rows.push(EntryRow {
         entry: window.snapshot.entry_at(&path),
         selects: RowSelects::Location,
-        hit_line: Some(1),
+        hit_line_column: Some((1, 3)),
         candidate: None,
         text: String::new(),
         highlights: Vec::new(),
@@ -7142,7 +7142,10 @@ fn tab_selects_file_and_directory_rows_from_their_targets() {
     window.selected = window.projection.rows.len() - 1;
     let hit = window.focused_candidate().unwrap();
     assert_eq!(hit.target.byte(), Some(2));
-    assert!(hit.label.ends_with(":1 (byte 2)"), "{}", hit.label);
+    assert!(hit.label.ends_with(":1:3"), "{}", hit.label);
+    // The selection keeps the hit's line and column for the session result.
+    let (_, captured) = window.focused_selection().unwrap();
+    assert_eq!(captured.line_column, Some((1, 3)));
     session
         .toggle(hit, crate::tui::selection::Captured::bare())
         .unwrap();

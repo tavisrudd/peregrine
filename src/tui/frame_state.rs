@@ -52,6 +52,8 @@ pub(super) struct SessionRuntime {
     pub frame: FrameRuntime,
     /// The session's quit wait for pending saves.
     pub quit_wait: QuitWait,
+    /// Where the session writes its result at exit (`--result-file`).
+    pub result_file: Option<crate::session_result::ResultFile>,
 }
 pub(super) struct FrameRuntime {
     /// Optional owners are admitted in one ordered update, never rediscovered
@@ -1187,7 +1189,35 @@ impl SessionRuntime {
             self.frame.display.redraw.request();
             self.frame.echo.clear_notice();
         }
-        exit
+        let outcome = exit?;
+        if let Err(error) = self.write_result() {
+            self.navigation.echo(error);
+            self.frame.display.redraw.request();
+            self.frame.echo.clear_notice();
+            return None;
+        }
+        Some(outcome)
+    }
+    /// Write the session's result for the exit the quit wait just granted,
+    /// before the terminal is restored. An error keeps the session open, so
+    /// no selection is lost to a failed write; a cancel exits regardless,
+    /// since its caller uses nothing.
+    fn write_result(&self) -> Result<(), String> {
+        let Some(file) = &self.result_file else {
+            return Ok(());
+        };
+        let intent = self.quit_wait.exit_intent().unwrap_or_default();
+        let result = super::session_result::gather(
+            &self.navigation,
+            &self.navigation_defaults.directory,
+            intent,
+        )?;
+        match file.write(&result) {
+            Err(_) if intent == ExitIntent::Cancel => Ok(()),
+            written => {
+                written.map_err(|error| format!("Could not write the session result: {error}"))
+            }
+        }
     }
     /// Collect survey write and replay progress at the early owner phase,
     /// then ask again for a written answer's cancelled reload. Inlined like

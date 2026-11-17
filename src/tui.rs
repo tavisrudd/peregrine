@@ -166,6 +166,7 @@ mod search_ui;
 mod search_worker;
 mod selectable;
 pub(crate) mod selection;
+mod session_result;
 mod source_view;
 pub(crate) use source_view::{highlight_excerpt, visit_tree_rows};
 mod state_transfer;
@@ -4966,7 +4967,7 @@ fn finish_overlay_work(
     match completion {
         overlay::Completion::Cancel => {
             runtime.frame.input.overlay = previous.map_or(Overlay::None, Overlay::FilePicker);
-            cancel_pick.then(|| runtime.request_user_quit(ExitIntent::Quit, Instant::now()))
+            cancel_pick.then(|| runtime.request_user_quit(ExitIntent::Cancel, Instant::now()))
         }
         overlay::Completion::Accept { root, policy }
         | overlay::Completion::Finish { root, policy } => {

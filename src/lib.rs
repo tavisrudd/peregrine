@@ -45,6 +45,7 @@ mod resource;
 mod runtime_tests;
 mod search_pattern;
 mod selection;
+mod session_result;
 mod source_outline;
 mod target_selection;
 #[cfg(test)]

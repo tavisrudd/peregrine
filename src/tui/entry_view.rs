@@ -315,6 +315,8 @@ pub(crate) struct PickStartup {
 struct StartupLocation {
     path: PathBuf,
     hint: SourceHint,
+    /// The one-based line and column (Unicode scalar values) at `hint`.
+    line_column: (usize, usize),
     candidate: Arc<Candidate>,
 }
 
@@ -585,8 +587,9 @@ pub(crate) struct EntryRow {
     /// listing's selection marks are keyed by.
     pub entry: Option<usize>,
     pub selects: RowSelects,
-    /// The line of the row's content-search hit.
-    pub hit_line: Option<usize>,
+    /// The one-based line and column (Unicode scalar values) of the row's
+    /// content-search hit.
+    pub hit_line_column: Option<(usize, usize)>,
     pub text: String,
     pub highlights: Vec<(usize, usize)>,
     pub level: usize,
@@ -973,7 +976,7 @@ fn project_occurrences(
             candidate: None,
             entry: Some(entry),
             selects: RowSelects::File,
-            hit_line: None,
+            hit_line_column: None,
             text: format!(
                 "{}{} {}\x1b[0m",
                 icon.face,
@@ -1014,7 +1017,7 @@ fn project_occurrences(
                 candidate: None,
                 entry: Some(entry),
                 selects: RowSelects::Location,
-                hit_line: Some(hit.line),
+                hit_line_column: Some((hit.line, hit.column)),
                 text,
                 highlights,
                 level: 1,
@@ -1094,7 +1097,7 @@ fn project_directory(
             candidate: None,
             entry: row.entry,
             selects,
-            hit_line: hit.map(|hit| hit.line),
+            hit_line_column: hit.map(|hit| (hit.line, hit.column)),
             matched: matches!(row.kind, crate::directory::RowKind::Match),
             target,
             text: row.text,
@@ -5704,6 +5707,7 @@ fn resolve_startup_location(
     Ok(StartupLocation {
         path: location.path.clone(),
         hint,
+        line_column: (line, column),
         candidate,
     })
 }

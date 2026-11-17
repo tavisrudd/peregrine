@@ -2347,6 +2347,7 @@ pub(in crate::tui) fn session_around(
         messages: MessageLog::default(),
         file_monitor: file_monitor::FileMonitor::default(),
         quit_wait: Default::default(),
+        result_file: None,
         frame,
     };
     session.lay_out_windows(ScreenSize { width, height: 30 });

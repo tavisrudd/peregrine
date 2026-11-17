@@ -130,6 +130,7 @@
   core/scroll-up-command [SPC]
   core/scroll-up-half-command [<next>]
   core/selection-dwim [S]
+  core/session-exit-cd [Q]
   core/set-frame-rate []
   core/shrink-window []
   core/shrink-window-horizontally [C-x {]

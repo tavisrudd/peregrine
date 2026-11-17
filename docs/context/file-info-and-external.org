@@ -1,5 +1,5 @@
 #+title: File information and external tools
-#+routes: src/headless.rs crates/pere-bin/src/* src/lib.rs src/cli.rs src/file_link.rs src/fix_org_links.rs src/pick.rs src/pick/* src/tmux_pick.rs src/tmux_pick/* src/tui/external.rs src/tui/external/* src/tui/file_info.rs src/tui/file_info/* src/producer.rs shell/* scripts/test_pick_shell.py scripts/test_tmux_pick.py
+#+routes: src/headless.rs crates/pere-bin/src/* src/lib.rs src/cli.rs src/file_link.rs src/fix_org_links.rs src/pick.rs src/pick/* src/tmux_pick.rs src/tmux_pick/* src/tui/external.rs src/tui/external/* src/tui/file_info.rs src/tui/file_info/* src/producer.rs src/session_result.rs src/session_result/* src/tui/session_result.rs src/tui/session_result/* shell/* scripts/test_pick_shell.py scripts/test_tmux_pick.py
 
 This document covers the command line, =x i= file information, and the handoffs to other
 programs (the editor, suspend and the URL opener). Read it before any change to =x i=,
@@ -399,6 +399,44 @@ keep ordinary CLI startup preloading. Provider =name= is
 captured for printed titles and modelines; raw source/editor identity stays
 with resource authority and optional physical origin.
 
+* Session results
+:PROPERTIES:
+:ID: org:01a1eba3-d388-75d1-bf4d-990b21011233
+:ADDED: [2026-11-17 Tue 15:32]
+:END:
+=--result-file PATH= and =--result-format nul|jsonl= (README "Session results") hand
+a viewing session's outcome back to its caller.
+=src/session_result.rs= owns the format: the
+=SessionResult= record (intent, optional =cwd=, selections, dropped count), the =nul=
+and =jsonl= encoders, a test-only decoder that behaves as a caller should (header and
+version first, =meta.= kinds skipped, other unknown kinds rejected), and =ResultFile=.
+=ResultFile::open= runs in the CLI before the UI: PATH must be a regular file (checked
+with =symlink_metadata=, truncated with =O_NOFOLLOW=) or absent in an existing
+directory. =ResultFile::write= uses a =tempfile= sibling (random name, =O_EXCL=, mode
+0600), syncs it, renames it over PATH and syncs the directory.
+
+The CLI sets =--tui= when a result file is given, treats stdout as a terminal for
+output-style and directory-launcher checks, and passes the file through =FileStartup=
+or =run_directory_launcher= into =Startup=; =run_session= then draws on the
+controlling terminal as =pere pick= does, so =$(...)= callers work. The session keeps
+the file on =SessionRuntime::result_file=.
+
+Every exit goes through the quit wait (=request_user_quit=, =request_exit=,
+=poll_quit_wait=), each step of which runs =SessionRuntime::quit_step=. When the
+wait grants an exit, =quit_step= writes the result before the loop ends and the
+terminal is restored; an error echoes and keeps the session open, except for a
+cancel, whose caller uses nothing. The intent comes from the exit request
+(=ExitIntent=: =core/exit= and =q= on the last buffer quit, =core/session-exit-cd=
+on =Q= and the listing's =M-q= asks for a cd, =core/exit-quietly=, the launcher's
+=Esc=/=C-g= and a cancelled pick cancel).
+=src/tui/session_result.rs= gathers the
+result once at exit: the session directory (a listing's root, else the buffer
+file's directory, else the start directory from the navigation defaults), each
+selection checked with one =metadata= call (a changed file stamp makes a location
+stale, a missing target is dropped), and locations' line and column from the facts
+captured when they were selected. Content-search hits carry their column from the
+search (=ContentMatch::column=), so a listing hit keeps exact coordinates too.
+
 * Selection metadata
 :PROPERTIES:
 :ID: org:01a119a6-d9a0-7744-b4d7-c04fc0e5a41e
@@ -470,6 +508,10 @@ files removed on normal outcomes; abrupt shell termination can retain them.
 No user configuration or tmux pane is modified by installation.
 
 * Bash directory jumps
+:PROPERTIES:
+:ID: org:01a1eba3-d387-76dd-9b48-4aedcb087746
+:ADDED: [2026-11-17 Tue 15:32]
+:END:
 =shell/bash-zoxide.bash= defines =zi= and binds =M-z= in the Emacs Readline map.
 It runs =pere zoxide --format jsonl -- QUERY= and changes the calling
 shell directory only after one directory result passes the existing JSONL byte

@@ -302,6 +302,8 @@ pub(crate) struct FileStartup<'a> {
     pub catalog: &'a std::sync::Arc<pere_core::mode::Catalog>,
     /// The running executable, which the disk log records.
     pub build: crate::BuildIdentity,
+    /// Where the session writes its result at exit (`--result-file`).
+    pub result_file: Option<crate::session_result::ResultFile>,
 }
 
 pub(crate) fn run(
@@ -330,6 +332,7 @@ pub(crate) fn run(
             extra_files: options.extra_files,
             fps: options.fps,
             escape_time: options.escape_time,
+            result_file: options.result_file,
             ..Startup::new(options.catalog.clone(), options.build)
         },
     )
@@ -373,6 +376,7 @@ pub(crate) fn run_directory_launcher(
     launch: entry_view::EntryLaunch,
     fps: Option<super::FpsPolicy>,
     escape_time: Option<u64>,
+    result_file: Option<crate::session_result::ResultFile>,
     catalog: std::sync::Arc<pere_core::mode::Catalog>,
     build: crate::BuildIdentity,
 ) -> io::Result<()> {
@@ -402,6 +406,7 @@ pub(crate) fn run_directory_launcher(
             entry_prefetch,
             fps,
             escape_time,
+            result_file,
             ..Startup::new(catalog, build)
         },
     )
@@ -429,6 +434,9 @@ pub(super) struct Startup<'a> {
     escape_window: Option<std::time::Duration>,
     initial_zoxide_query: Option<String>,
     zoxide_choice: super::ZoxideChoice,
+    /// Where the session writes its result at exit (`--result-file`); the
+    /// session then opens on the controlling terminal whatever stdout is.
+    result_file: Option<crate::session_result::ResultFile>,
     /// The running executable, for the disk log when [`Telemetry`] starts
     /// here rather than in the launch.
     build: crate::BuildIdentity,
@@ -460,6 +468,7 @@ impl Startup<'_> {
             escape_window: None,
             initial_zoxide_query: None,
             zoxide_choice: super::ZoxideChoice::Continue,
+            result_file: None,
             build,
             catalog,
         }
@@ -565,7 +574,9 @@ fn run_session(
     zoom: bool,
     mut startup: Startup<'_>,
 ) -> io::Result<crate::pick::Outcome> {
-    let mut output = if startup.pick.is_some() {
+    // A pick, and a session that writes a result file, draw on the
+    // controlling terminal whatever stdout is (`$(...)` captures it).
+    let mut output = if startup.pick.is_some() || startup.result_file.is_some() {
         UiOutput::controlling_terminal()?
     } else {
         if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
@@ -638,7 +649,8 @@ pub(crate) fn run_source(
     zoom: bool,
     options: FileStartup<'_>,
 ) -> io::Result<()> {
-    if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
+    if options.result_file.is_none() && (!io::stdin().is_terminal() || !io::stdout().is_terminal())
+    {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "source viewer needs a terminal",
@@ -728,6 +740,7 @@ pub(crate) fn run_source(
             extra_files: options.extra_files,
             fps: options.fps,
             escape_time: options.escape_time,
+            result_file: options.result_file,
             ..Startup::new(options.catalog.clone(), options.build)
         },
     )
@@ -884,6 +897,7 @@ pub(super) fn initialize<'a>(
         escape_window: resolved_escape_window,
         initial_zoxide_query,
         zoxide_choice,
+        result_file,
         build: _,
         catalog,
     } = startup;
@@ -1175,6 +1189,7 @@ pub(super) fn initialize<'a>(
         messages,
         file_monitor,
         quit_wait: Default::default(),
+        result_file,
         frame: frame_state::FrameRuntime {
             optional_dirty: frame_state::BACKGROUND_NOTICES_DIRTY | frame_state::DISK_FAILURE_DIRTY,
             optional_deadline: None,
