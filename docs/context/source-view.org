@@ -344,6 +344,12 @@ document facade. Resize continues to retain source caches and native owners.
   =ProjectionCache= is the shared width-keyed =RetainedCache=
   (=src/tui/preparation/retained.rs=) that document renders also use, holding
   three geometry keys: a split's two adjacent widths and the width before it.
+  Each retained line holds its row list, row position runs, text-to-screen
+  spans and source ends at exact length: the projector builds them in reused
+  scratch vectors and copies them out, applies the line terminator before the
+  copy, and keeps the slicing backing boxed (only the document slicing path
+  fills it). The line arrays reserve the known line count, so a large file
+  holds no spare vector capacity per line.
   Cache identity is scoped to one immutable resource and mode interpretation;
   replacing either creates another cache. UI lookups use =try_lock= and never
   wait for preparation. Worker preparation serializes equal-width misses,
