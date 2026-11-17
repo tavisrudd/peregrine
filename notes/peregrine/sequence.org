@@ -78,7 +78,6 @@ the guard bug first, then the release profile (Tavis decided C1235 on
 The user promoted the extension host slices (2026-11-09), in this order after
 C1105.
 
-- [[file:../C1262/index.org][C1262]] — Survey answer commands and minor-mode command tables through the effect contract (after C1201, C1252).
 - [[file:../C1310/index.org][C1310]] — Point contexts: link and heading contexts (after C1201).
 - [[file:../C1311/index.org][C1311]] — Built-in command availability from declared requirements (after C1201).
 - [[file:../C1115/index.org][C1115]] — Extension commands and derived modes in the registry (activation plan first).
@@ -135,7 +134,6 @@ lowest risk to highest.
 
 
 
-- [[file:../C1313/index.org][C1313]] — Listings receive the catalog's hidden extensions (after C1258).
 - [[file:../C1061/index.org][C1061]] — Confirmation overlay copies the key-mode activation (after C1022, C424).
 - [[file:../C334/index.org][C334]] — Investigate phone file-picker preview latency.
 - [[file:../C572/index.org][C572]] — Trace SSH movement latency and cursor visibility.

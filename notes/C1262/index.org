@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1262
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1252 plan, 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -26,6 +26,9 @@
   Note: Tavis 2026-11-16: file-edit and prompt effects, native commands only
   Agent: sonnet-5.5-medium
   Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a6b6125ba3c4619e9
+- Card state TODO → STARTED [2026-11-17 Tue 06:18]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
 #+title: C1262 — Survey answer commands and minor-mode command tables through the effect contract
 #+date: 2026-11-15
