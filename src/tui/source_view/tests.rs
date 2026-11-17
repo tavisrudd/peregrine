@@ -107,16 +107,7 @@ fn pending_source_query_edits_keep_the_last_accepted_occurrence_anchor() {
         let text = (0..40)
             .map(|line| format!("// needle occurrence {line:02}\n"))
             .collect::<String>();
-        let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
-        let mut view = SourceView::from_resource(
-            &link,
-            &crate::mode::FUNDAMENTAL_MODE,
-            width,
-            30,
-            None,
-            resource,
-        )
-        .unwrap();
+        let mut view = view_from_text(&link, &crate::mode::FUNDAMENTAL_MODE, &text, width, 30);
         view.start_search(false);
         view.search_mut().unwrap().query = "need".into();
         view.refresh_search();
@@ -149,16 +140,7 @@ fn reopened_forward_source_search_uses_accepted_point_instead_of_cached_selectio
         let text = (0..40)
             .map(|line| format!("// needle occurrence {line:02}\n"))
             .collect::<String>();
-        let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
-        let mut view = SourceView::from_resource(
-            &link,
-            &crate::mode::FUNDAMENTAL_MODE,
-            width,
-            30,
-            None,
-            resource,
-        )
-        .unwrap();
+        let mut view = view_from_text(&link, &crate::mode::FUNDAMENTAL_MODE, &text, width, 30);
         view.start_search(false);
         view.search_mut().unwrap().query = "needle".into();
         view.refresh_search();
@@ -193,17 +175,13 @@ fn reopened_forward_source_search_uses_accepted_point_instead_of_cached_selectio
 #[test]
 fn source_style_admission_cannot_consume_a_semantic_search_publication() {
     let link = file_link("search-admission.rs");
-    let resource =
-        crate::resource::ResourceData::new(b"// needle one\n// needle two\n".to_vec(), None);
-    let mut view = SourceView::from_resource(
+    let mut view = view_from_text(
         &link,
         &crate::mode::FUNDAMENTAL_MODE,
+        b"// needle one\n// needle two\n",
         100,
         30,
-        None,
-        resource,
-    )
-    .unwrap();
+    );
     view.wait_until("idle source", |view| !view.waiting());
     view.start_search(false);
     view.search_mut().unwrap().query = "needle".into();
@@ -226,22 +204,15 @@ fn source_style_admission_cannot_consume_a_semantic_search_publication() {
 fn idle_source_search_reopen_remains_waiting_until_its_result_is_adopted() {
     for width in [100, 54] {
         let link = file_link("idle-search.rs");
-        let resource = crate::resource::ResourceData::new(
-            (0..40)
-                .map(|line| format!("// needle occurrence {line:02}\n"))
-                .collect::<String>()
-                .into_bytes(),
-            None,
-        );
-        let mut view = SourceView::from_resource(
+        let mut view = view_from_text(
             &link,
             &crate::mode::FUNDAMENTAL_MODE,
+            (0..40)
+                .map(|line| format!("// needle occurrence {line:02}\n"))
+                .collect::<String>(),
             width,
             30,
-            None,
-            resource,
-        )
-        .unwrap();
+        );
         view.wait_until("idle syntax", |view| !view.waiting());
         for cycle in 0..4 {
             view.start_search(false);
@@ -278,16 +249,7 @@ fn source_search_query_edit_preserves_the_authoritative_warm_selection() {
     for width in [100, 54] {
         let link = file_link("query-anchor.rs");
         let text = "needle first\nneedle second\n";
-        let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
-        let mut view = SourceView::from_resource(
-            &link,
-            &crate::mode::FUNDAMENTAL_MODE,
-            width,
-            30,
-            None,
-            resource,
-        )
-        .unwrap();
+        let mut view = view_from_text(&link, &crate::mode::FUNDAMENTAL_MODE, text, width, 30);
         view.start_search(false);
         view.search_mut().unwrap().query = "need".into();
         view.refresh_search();
@@ -329,19 +291,13 @@ fn source_search_query_edit_preserves_the_authoritative_warm_selection() {
 fn source_isearch_worker_rejects_stale_queries_and_geometry_without_stale_counts() {
     for width in [100, 54] {
         let link = file_link("search-worker.rs");
-        let resource = crate::resource::ResourceData::new(
-            b"alpha needle\nbeta needle\ngamma target\n".to_vec(),
-            None,
-        );
-        let mut view = SourceView::from_resource(
+        let mut view = view_from_text(
             &link,
             &crate::mode::FUNDAMENTAL_MODE,
+            b"alpha needle\nbeta needle\ngamma target\n",
             width,
             30,
-            None,
-            resource,
-        )
-        .unwrap();
+        );
         view.start_search(false);
         view.search_mut().unwrap().query = "needle".into();
         view.refresh_search();
@@ -383,16 +339,7 @@ fn cursor_install_uses_prepared_column_at_a_long_lines_wrapped_tail() {
     let text = format!("{}Z\nnext\n", "λ".repeat(16_384));
     let byte = text.find('Z').unwrap();
     let link = file_link("cursor-column.txt");
-    let resource = crate::resource::ResourceData::new(text.into_bytes(), None);
-    let mut view = SourceView::from_resource(
-        &link,
-        &crate::mode::FUNDAMENTAL_MODE,
-        54,
-        30,
-        None,
-        resource,
-    )
-    .unwrap();
+    let mut view = view_from_text(&link, &crate::mode::FUNDAMENTAL_MODE, text, 54, 30);
     view.show_line(2);
     let hit = super::super::cell_map::Hit {
         byte,
@@ -429,16 +376,7 @@ fn cursor_install_defers_unindexed_sanitized_scalar_columns() {
     let text = format!("{}\u{80}Z\nnext\n", "λ".repeat(5_000));
     let byte = text.find('Z').unwrap();
     let link = file_link("cursor-sanitized.txt");
-    let resource = crate::resource::ResourceData::new(text.into_bytes(), None);
-    let mut view = SourceView::from_resource(
-        &link,
-        &crate::mode::FUNDAMENTAL_MODE,
-        54,
-        30,
-        None,
-        resource,
-    )
-    .unwrap();
+    let mut view = view_from_text(&link, &crate::mode::FUNDAMENTAL_MODE, text, 54, 30);
     view.show_line(2);
     let affinity = crate::document::Affinity::Before;
     assert!(!Arc::ptr_eq(
@@ -463,10 +401,8 @@ fn resource_source_views_share_bytes_and_line_facts_but_not_workers_or_windows()
     };
     let resource =
         crate::resource::ResourceData::new(source.as_bytes().to_vec(), link.revision.clone());
-    let mut first =
-        SourceView::from_resource(&link, mode_for(&path), 100, 30, None, resource.clone()).unwrap();
-    let mut second =
-        SourceView::from_resource(&link, mode_for(&path), 54, 12, None, resource.clone()).unwrap();
+    let mut first = view_from_resource(&link, mode_for(&path), 100, 30, &resource);
+    let mut second = view_from_resource(&link, mode_for(&path), 54, 12, &resource);
     first.wait_for_outline();
     second.wait_for_outline();
     assert!(Arc::ptr_eq(&first.buffer.resource, &second.buffer.resource));
@@ -3308,15 +3244,13 @@ fn managed_source_peer_preserves_facade_after_provider_eviction() {
     let (first, path) = open_ready("managed-peer-eviction", "rs", source, None);
     let link = file_link(path.clone());
     // Equal resource/mode does not identify the buffer's service, folds or marks.
-    let independent = SourceView::from_resource(
+    let independent = view_from_resource(
         &link,
         &crate::mode::RUST_MODE,
         100,
         30,
-        None,
-        first.buffer.resource.clone(),
-    )
-    .unwrap();
+        &first.buffer.resource,
+    );
     assert!(!first.buffer.shares_authorities(&independent.buffer));
     drop(independent);
     let mut nav = Navigation::new(
@@ -5701,6 +5635,29 @@ pub(super) fn file_link(path: impl Into<PathBuf>) -> FileLink {
     }
 }
 
+/// A view of shared `resource` in `mode`, in a `width` by `height` window.
+pub(super) fn view_from_resource(
+    link: &FileLink,
+    mode: &'static MajorMode,
+    width: usize,
+    height: usize,
+    resource: &Arc<crate::resource::ResourceData>,
+) -> SourceView {
+    SourceView::from_resource(link, mode, width, height, None, resource.clone()).unwrap()
+}
+
+/// A view of in-memory `text` (a resource without a revision).
+pub(super) fn view_from_text(
+    link: &FileLink,
+    mode: &'static MajorMode,
+    text: impl AsRef<[u8]>,
+    width: usize,
+    height: usize,
+) -> SourceView {
+    let resource = crate::resource::ResourceData::new(text.as_ref().to_vec(), None);
+    view_from_resource(link, mode, width, height, &resource)
+}
+
 fn open_ready(
     name: &str,
     extension: &str,
@@ -6503,16 +6460,7 @@ fn source_isearch_line_faces_keep_origin_through_repeat_wrap_resize_and_directio
                 line: Some(4),
                 ..file_link("origin.rs")
             };
-            let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
-            let mut view = SourceView::from_resource(
-                &link,
-                &crate::mode::FUNDAMENTAL_MODE,
-                width,
-                30,
-                None,
-                resource,
-            )
-            .unwrap();
+            let mut view = view_from_text(&link, &crate::mode::FUNDAMENTAL_MODE, text, width, 30);
             let mut mark = view.current_mark();
             mark.exact = crate::position::LiteralPosition::new(
                 &view.resource,
@@ -6950,15 +6898,7 @@ fn c307_sanitized_literal_point_uses_raw_wrap_map_after_resize() {
     );
     let link = file_link("raw.txt");
     let resource = crate::resource::ResourceData::new(raw.as_bytes().to_vec(), None);
-    let mut view = SourceView::from_resource(
-        &link,
-        &crate::mode::FUNDAMENTAL_MODE,
-        100,
-        30,
-        None,
-        resource.clone(),
-    )
-    .unwrap();
+    let mut view = view_from_resource(&link, &crate::mode::FUNDAMENTAL_MODE, 100, 30, &resource);
     let byte = raw.find("selected").unwrap();
     view.put_character_point(byte);
     let saved = view.current_mark();
@@ -6997,9 +6937,7 @@ fn c307_source_terminator_commands_present_exact_points() {
             ] {
                 let link = file_link("terminators.rs");
                 let resource = crate::resource::ResourceData::new(raw.as_bytes().to_vec(), None);
-                let mut view =
-                    SourceView::from_resource(&link, mode, width, 30, None, resource.clone())
-                        .unwrap();
+                let mut view = view_from_resource(&link, mode, width, 30, &resource);
                 view.wait_for_first_viewport(&WorkerPermit::for_test())
                     .unwrap();
                 let mut store = BufferStore::default();
@@ -7103,8 +7041,7 @@ fn c307_source_terminators_follow_final_wrap_and_reject_clipping() {
             let raw = format!("\t界{}end\r\n", "x".repeat(width * 2));
             let link = file_link("wrapped-terminators.rs");
             let resource = crate::resource::ResourceData::new(raw.as_bytes().to_vec(), None);
-            let mut view =
-                SourceView::from_resource(&link, mode, width, 30, None, resource.clone()).unwrap();
+            let mut view = view_from_resource(&link, mode, width, 30, &resource);
             view.wait_for_first_viewport(&WorkerPermit::for_test())
                 .unwrap();
             let mut store = BufferStore::default();
@@ -7158,9 +7095,7 @@ fn c307_source_terminators_follow_final_wrap_and_reject_clipping() {
             // A bare CR is a sanitized source character. It cannot be
             // treated as omitted CRLF syntax at the body boundary.
             let raw = "x\r";
-            let resource = crate::resource::ResourceData::new(raw.as_bytes().to_vec(), None);
-            let mut bare =
-                SourceView::from_resource(&link, mode, width, 30, None, resource).unwrap();
+            let mut bare = view_from_text(&link, mode, raw, width, 30);
             bare.wait_for_first_viewport(&WorkerPermit::for_test())
                 .unwrap();
             bare.move_line_boundary(true);
@@ -7191,8 +7126,7 @@ fn c307_source_newline_motion_keeps_blank_cursor_proved() {
             let link = file_link("boundaries.rs");
             let raw = "λ\r\n\r\n\t界\nlast";
             let resource = crate::resource::ResourceData::new(raw.as_bytes().to_vec(), None);
-            let mut view =
-                SourceView::from_resource(&link, mode, width, 30, None, resource.clone()).unwrap();
+            let mut view = view_from_resource(&link, mode, width, 30, &resource);
             view.wait_for_first_viewport(&WorkerPermit::for_test())
                 .unwrap();
             let mut store = BufferStore::default();
@@ -7256,15 +7190,7 @@ fn c307_literal_point_crosses_newlines_and_retains_mark_affinity() {
     use super::super::motion::CursorWindow;
     let link = file_link("literal.rs");
     let resource = crate::resource::ResourceData::new("λ\n\n界\n".as_bytes().to_vec(), None);
-    let mut view = SourceView::from_resource(
-        &link,
-        &crate::mode::RUST_MODE,
-        54,
-        30,
-        None,
-        resource.clone(),
-    )
-    .unwrap();
+    let mut view = view_from_resource(&link, &crate::mode::RUST_MODE, 54, 30, &resource);
     view.move_character(true);
     assert_eq!(
         (
@@ -7348,9 +7274,7 @@ fn numbered_source_view(name: &str, lines: usize) -> (PathBuf, SourceView) {
 #[test]
 fn named_shared_insertion_edits_source_search_with_unicode_and_shift() {
     let link = file_link("query.rs");
-    let resource = crate::resource::ResourceData::new("// é界A!\n".as_bytes().to_vec(), None);
-    let mut view =
-        SourceView::from_resource(&link, &crate::mode::RUST_MODE, 80, 24, None, resource).unwrap();
+    let mut view = view_from_text(&link, &crate::mode::RUST_MODE, "// é界A!\n", 80, 24);
     view.start_search(false);
     let mut map = super::super::tests::support::named_search_insertion(
         &crate::mode::RUST_MODE,
@@ -7362,9 +7286,13 @@ fn named_shared_insertion_edits_source_search_with_unicode_and_shift() {
     assert!(view.search_input_command(Some(Command::InputSelfInsert), None, None));
     assert_eq!(view.search().unwrap().query, "é界A!");
 
-    let resource = crate::resource::ResourceData::new(b"// alpha\n// alphaz\n".to_vec(), None);
-    let mut pasted =
-        SourceView::from_resource(&link, &crate::mode::RUST_MODE, 80, 24, None, resource).unwrap();
+    let mut pasted = view_from_text(
+        &link,
+        &crate::mode::RUST_MODE,
+        b"// alpha\n// alphaz\n",
+        80,
+        24,
+    );
     pasted.start_search(false);
     let Resolution::Command(command) = map.feed_paste() else {
         panic!("isearch paste must use the named insertion command");
@@ -8192,15 +8120,7 @@ fn linked_header_keeps_accepted_cells_after_projection_and_styling() {
     let link = file_link("cards:org-view/list.org");
     for width in [100, 54, 16] {
         let resource = crate::resource::ResourceData::new(raw.as_bytes().to_vec(), None);
-        let mut view = SourceView::from_resource(
-            &link,
-            &crate::mode::PROG_MODE,
-            width,
-            30,
-            None,
-            resource.clone(),
-        )
-        .unwrap();
+        let mut view = view_from_resource(&link, &crate::mode::PROG_MODE, width, 30, &resource);
         view.wait_for_first_viewport(&WorkerPermit::for_test())
             .unwrap();
         let mut store = BufferStore::default();
@@ -8349,15 +8269,8 @@ fn fundamental_preserves_org_syntax_and_offers_no_source_links() {
     let link = file_link("cards:org-view/list.org");
     for width in [100, 54, 16] {
         let resource = crate::resource::ResourceData::new(raw.as_bytes().to_vec(), None);
-        let mut view = SourceView::from_resource(
-            &link,
-            &crate::mode::FUNDAMENTAL_MODE,
-            width,
-            30,
-            None,
-            resource.clone(),
-        )
-        .unwrap();
+        let mut view =
+            view_from_resource(&link, &crate::mode::FUNDAMENTAL_MODE, width, 30, &resource);
         view.wait_for_first_viewport(&WorkerPermit::for_test())
             .unwrap();
         assert_eq!(
@@ -9580,16 +9493,7 @@ pub(super) fn hold_reflow(
 
 fn projection_fixture(source: &str) -> SourceView {
     let link = file_link("projection-fixture.txt");
-    let resource = crate::resource::ResourceData::new(source.as_bytes().to_vec(), None);
-    let mut view = SourceView::from_resource(
-        &link,
-        &crate::mode::FUNDAMENTAL_MODE,
-        80,
-        30,
-        None,
-        resource,
-    )
-    .unwrap();
+    let mut view = view_from_text(&link, &crate::mode::FUNDAMENTAL_MODE, source, 80, 30);
     view.wait_until("initial projection", |view| view.projection_job.is_none());
     view
 }
@@ -10604,9 +10508,7 @@ fn native_source_mark_fallback_keeps_native_selection_and_wheel_policy() {
 fn selected_source_capabilities_follow_prompt_and_commands() {
     use buffer::SelectedView;
     let link = file_link("selected.rs");
-    let resource = crate::resource::ResourceData::new(b"fn banana() {}\n".to_vec(), None);
-    let mut view =
-        SourceView::from_resource(&link, &crate::mode::RUST_MODE, 80, 24, None, resource).unwrap();
+    let mut view = view_from_text(&link, &crate::mode::RUST_MODE, b"fn banana() {}\n", 80, 24);
     assert!(view.scroll_body_enabled());
     assert!(view.embedded_code_work().is_none());
     assert!(view.outline_unavailable().is_some());

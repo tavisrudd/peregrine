@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod tests {
     use super::super::*;
-    use crate::tui::source_view::tests::file_link;
+    use crate::tui::source_view::tests::{file_link, view_from_resource};
     use crate::tui::{
         buffer_store::{BufferId, BufferStore, Provisional},
         cursor_motion::{self, CursorCommand, CursorState, Outcome},
@@ -23,9 +23,7 @@ mod tests {
                 .collect::<String>();
         let resource = crate::resource::ResourceData::new(text.into_bytes(), None);
         let link = file_link(path.to_owned());
-        let mut view =
-            SourceView::from_resource(&link, &crate::mode::RUST_MODE, width, 30, None, resource)
-                .unwrap();
+        let mut view = view_from_resource(&link, &crate::mode::RUST_MODE, width, 30, &resource);
         view.wait_for_frame_fixture();
         let mut store = BufferStore::default();
         let registered = store
@@ -304,15 +302,7 @@ mod tests {
             None,
         );
         let link = file_link(Path::new("literal").to_owned());
-        let view = SourceView::from_resource(
-            &link,
-            &crate::mode::FUNDAMENTAL_MODE,
-            100,
-            30,
-            None,
-            resource,
-        )
-        .unwrap();
+        let view = view_from_resource(&link, &crate::mode::FUNDAMENTAL_MODE, 100, 30, &resource);
         assert!(view.buffer.comment_link_syntax.is_none());
         assert!(view.buffer.link_candidates.is_empty());
         assert!(!view.buffer.may_hold_link(1));

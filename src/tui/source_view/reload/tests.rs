@@ -1,6 +1,6 @@
 use super::*;
 use crate::tui::async_open::WorkerJob;
-use crate::tui::source_view::tests::file_link;
+use crate::tui::source_view::tests::{file_link, view_from_resource, view_from_text};
 
 #[test]
 fn restored_source_isearch_line_faces_follow_mapped_interior_origin() {
@@ -16,15 +16,8 @@ fn restored_source_isearch_line_faces_follow_mapped_interior_origin() {
     let inserted = format!("// intro\n// more\n{old}");
     for width in [100, 54] {
         let resource = crate::resource::ResourceData::new(old.as_bytes().to_vec(), None);
-        let mut previous = SourceView::from_resource(
-            &link,
-            &crate::mode::FUNDAMENTAL_MODE,
-            width,
-            30,
-            None,
-            resource.clone(),
-        )
-        .unwrap();
+        let mut previous =
+            view_from_resource(&link, &crate::mode::FUNDAMENTAL_MODE, width, 30, &resource);
         let mut mark = previous.current_mark();
         mark.exact = crate::position::LiteralPosition::new(
             &resource,
@@ -48,16 +41,8 @@ fn restored_source_isearch_line_faces_follow_mapped_interior_origin() {
             (&old, 4, vec![(2, true), (4, false), (4, false), (6, false)]),
         ] {
             let state = State::capture(&mut previous);
-            let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
-            let mut restored = SourceView::from_resource(
-                &link,
-                &crate::mode::FUNDAMENTAL_MODE,
-                width,
-                30,
-                None,
-                resource,
-            )
-            .unwrap();
+            let mut restored =
+                view_from_text(&link, &crate::mode::FUNDAMENTAL_MODE, text, width, 30);
             state.restore(&mut restored, &permit).unwrap();
             assert_eq!(restored.search().unwrap().origin.line, origin);
             assert!(restored.search().unwrap().origin.column > 1);
@@ -79,15 +64,7 @@ fn c307_literal_reload_rebases_only_unique_raw_snapshot_positions() {
     let old = "λ first\nunique 界 target\n";
     let new = "added\nλ first\nunique 界 target\n";
     let resource = crate::resource::ResourceData::new(old.as_bytes().to_vec(), None);
-    let mut previous = SourceView::from_resource(
-        &link,
-        &crate::mode::RUST_MODE,
-        54,
-        30,
-        None,
-        resource.clone(),
-    )
-    .unwrap();
+    let mut previous = view_from_resource(&link, &crate::mode::RUST_MODE, 54, 30, &resource);
     let byte = old.find("target").unwrap();
     let saved = SourceMark {
         exact: crate::position::LiteralPosition::new(
@@ -102,9 +79,7 @@ fn c307_literal_reload_rebases_only_unique_raw_snapshot_positions() {
     previous.restore_mark(saved.clone());
     let state = State::capture(&mut previous);
     let target = crate::resource::ResourceData::new(new.as_bytes().to_vec(), None);
-    let view =
-        SourceView::from_resource(&link, &crate::mode::RUST_MODE, 54, 30, None, target.clone())
-            .unwrap();
+    let view = view_from_resource(&link, &crate::mode::RUST_MODE, 54, 30, &target);
     let permit = WorkerPermit::for_test();
     let map = Map::new(&state, &view, old, new, &permit).unwrap();
     let mapped = map.mark(saved.clone(), &permit).unwrap();
@@ -119,8 +94,7 @@ fn c307_literal_reload_rebases_only_unique_raw_snapshot_positions() {
     );
     let ambiguous = "unique 界 target\nunique 界 target\n";
     let target = crate::resource::ResourceData::new(ambiguous.as_bytes().to_vec(), None);
-    let view =
-        SourceView::from_resource(&link, &crate::mode::RUST_MODE, 54, 30, None, target).unwrap();
+    let view = view_from_resource(&link, &crate::mode::RUST_MODE, 54, 30, &target);
     let map = Map::new(&state, &view, old, ambiguous, &permit).unwrap();
     assert!(map.mark(saved, &permit).unwrap().exact.is_none());
     assert!(
@@ -188,9 +162,7 @@ fn compact_source_and_symbol_captures_skip_result_vectors_and_share_undo() {
 fn compact_source_search_capture_omits_populated_occurrence_arenas() {
     let text = format!("fn repeated() {{\n // {}\n}}\n", "needle ".repeat(100_000));
     let link = file_link("source-capture.rs");
-    let resource = crate::resource::ResourceData::new(text.into_bytes(), None);
-    let mut view =
-        SourceView::from_resource(&link, &crate::mode::RUST_MODE, 54, 24, None, resource).unwrap();
+    let mut view = view_from_text(&link, &crate::mode::RUST_MODE, text, 54, 24);
     view.start_search(false);
     view.search_mut().unwrap().query = "needle".to_owned();
     view.refresh_search();
@@ -332,16 +304,7 @@ fn reload_source_keeps_surviving_line_zoom_and_independent_tree_selection() {
                 .collect::<String>();
             let path = PathBuf::from("reload-source.rs");
             let link = file_link(path.clone());
-            let resource = crate::resource::ResourceData::new(original.as_bytes().to_vec(), None);
-            let mut old = SourceView::from_resource(
-                &link,
-                &crate::mode::RUST_MODE,
-                width,
-                30,
-                None,
-                resource,
-            )
-            .unwrap();
+            let mut old = view_from_text(&link, &crate::mode::RUST_MODE, &original, width, 30);
             old.start_outline();
             while !old.outline_ready {
                 permit.check()?;
@@ -369,16 +332,7 @@ fn reload_source_keeps_surviving_line_zoom_and_independent_tree_selection() {
             let tree_screen = old.tree.cursor - old.tree.top;
             let state = State::capture(&mut old);
             let new_text = format!("// inserted\n{original}");
-            let resource = crate::resource::ResourceData::new(new_text.into_bytes(), None);
-            let mut new = SourceView::from_resource(
-                &link,
-                &crate::mode::RUST_MODE,
-                width,
-                30,
-                None,
-                resource,
-            )
-            .unwrap();
+            let mut new = view_from_text(&link, &crate::mode::RUST_MODE, new_text, width, 30);
             state.restore(&mut new, permit)?;
             assert_eq!(new.mark().line, point.line + 1);
             assert_eq!(new.mark().column, point.column);
@@ -399,19 +353,13 @@ fn reload_source_keeps_surviving_line_zoom_and_independent_tree_selection() {
             let state = State::capture(&mut new);
             // Delete the focused body and shorten the preceding text, so a
             // raw line-number fallback would fall outside the surviving scope.
-            let resource = crate::resource::ResourceData::new(
-                b"fn symbol_1() {}\nfn other() {}\n".to_vec(),
-                None,
-            );
-            let mut shortened = SourceView::from_resource(
+            let mut shortened = view_from_text(
                 &link,
                 &crate::mode::RUST_MODE,
+                b"fn symbol_1() {}\nfn other() {}\n",
                 width,
                 30,
-                None,
-                resource,
-            )
-            .unwrap();
+            );
             state.restore(&mut shortened, permit)?;
             let scope = shortened.zoom.expect("surviving zoom scope");
             assert!(shortened.outline[scope].name == "symbol_1");

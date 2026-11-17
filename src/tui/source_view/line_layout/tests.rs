@@ -1,5 +1,5 @@
 use super::*;
-use crate::tui::source_view::tests::file_link;
+use crate::tui::source_view::tests::{file_link, view_from_text};
 use crate::tui::{
     line_wrap::{Defaults, LineWrapOwner, Style},
     motion::CursorWindow,
@@ -17,10 +17,7 @@ fn source(width: usize) -> SourceView {
 
 fn source_text(width: usize, text: String) -> SourceView {
     let link = file_link("line-layout.rs");
-    let resource = crate::resource::ResourceData::new(text.into_bytes(), None);
-    let mut view =
-        SourceView::from_resource(&link, &crate::mode::RUST_MODE, width, 30, None, resource)
-            .unwrap();
+    let mut view = view_from_text(&link, &crate::mode::RUST_MODE, text, width, 30);
     view.wait_for_first_viewport(&WorkerPermit::for_test())
         .unwrap();
     view
@@ -457,9 +454,7 @@ fn large_line_styling_holds_the_frame_until_prepared_rows_are_ready() {
     );
     assert!(text.len() > 64 * 1024);
     let link = file_link("large-style-readiness.rs");
-    let resource = crate::resource::ResourceData::new(text.into_bytes(), None);
-    let mut view =
-        SourceView::from_resource(&link, &crate::mode::RUST_MODE, 54, 20, None, resource).unwrap();
+    let mut view = view_from_text(&link, &crate::mode::RUST_MODE, text, 54, 20);
     view.wait_for_first_viewport(&WorkerPermit::for_test())
         .unwrap();
     assert!(view.first_viewport_ready());
