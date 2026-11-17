@@ -476,10 +476,13 @@ shell directory only after one directory result passes the existing JSONL byte
 validation. =zi= joins its arguments into that one query word. =pere zoxide=
 ([[file-rev:f0e30fd91:src/cli.rs][src/cli.rs]]) parses into the same =PickCli= as
 =pere pick --zoxide --single --types directory=, with its initial listing rooted
-at the invocation directory rather than the project. The Readline
-callback preserves the line and byte cursor, clearing the display before and
-after the picker. Cancellation, malformed output and failed directory changes
-leave the shell cwd and editable command line unchanged.
+at the invocation directory rather than the project. =M-z= is a Readline macro
+(=_pere_zoxide_bind=): a =bind -x= pick step stages the directory and the
+pending line, =accept-line= runs the generated =_pere_zoxide_cd= command only
+when one was staged (so Bash redraws PS1 and runs PROMPT_COMMAND), and a
+restore step puts the line and cursor back. The command deletes its own history
+entry. Cancellation, malformed output and failed directory changes leave the
+shell cwd and editable command line unchanged.
 
 =shell/pick-common.bash= owns the shared picker subprocess, private result files,
 status gating, decoder invocation and the terminal handoff (=_pere_pick_begin=, =_pere_pick_end=) for both Bash wrappers.

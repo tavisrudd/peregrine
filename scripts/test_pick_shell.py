@@ -8,7 +8,9 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import select
 import tempfile
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -133,7 +135,7 @@ printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback"
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout[:-1].split(b"\0")
 
-    def run_jump(self, results, *, status=0, callback=False):
+    def run_jump(self, results, *, status=0):
         self.result_file.write_bytes(records(results))
         env = dict(os.environ, PERE_PICK_COMMAND=str(self.stub),
                    PERE_TEST_RESULTS=str(self.result_file), PERE_TEST_ARGS=str(self.args_file),
@@ -141,7 +143,7 @@ printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback"
         script = '''source "$1"
 READLINE_LINE='printf untouched suffix'
 READLINE_POINT=7
-''' + ("_pere_zoxide_jump" if callback else "zi space target") + '''
+zi space target
 status=$?
 printf '%s\\0' "$status" "$PWD" "$READLINE_LINE" "$READLINE_POINT"
 '''
@@ -161,34 +163,82 @@ printf '%s\\0' "$status" "$PWD" "$READLINE_LINE" "$READLINE_POINT"
         self.assertEqual(json.loads(self.args_file.read_text()),
                          ["zoxide", "--format", "jsonl", "--", "space target"])
 
-    def test_directory_jump_passes_dash_words_and_the_empty_callback_query(self):
+    def test_directory_jump_passes_dash_words_as_one_query(self):
         target = self.base / "target"
         target.mkdir()
-        for callback, query in ((True, ""), (False, "-x ~/y")):
-            with self.subTest(callback=callback):
-                self.result_file.write_bytes(records([record(os.fsencode(target), "directory")]))
-                env = dict(os.environ, PERE_PICK_COMMAND=str(self.stub),
-                           PERE_TEST_RESULTS=str(self.result_file), PERE_TEST_ARGS=str(self.args_file))
-                call = "_pere_zoxide_jump" if callback else "zi -x '~/y'"
-                result = subprocess.run(["bash", "--noprofile", "--norc", "-c",
-                                         'source "$1"\n' + call + '\nprintf %s "$PWD"', "test",
-                                         str(ROOT / "shell/bash-zoxide.bash")],
-                                        env=env, cwd=self.base, capture_output=True)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(result.stdout, os.fsencode(target))
-                self.assertEqual(json.loads(self.args_file.read_text()),
-                                 ["zoxide", "--format", "jsonl", "--", query])
+        self.result_file.write_bytes(records([record(os.fsencode(target), "directory")]))
+        env = dict(os.environ, PERE_PICK_COMMAND=str(self.stub),
+                   PERE_TEST_RESULTS=str(self.result_file), PERE_TEST_ARGS=str(self.args_file))
+        result = subprocess.run(["bash", "--noprofile", "--norc", "-c",
+                                 'source "$1"\nzi -x \'~/y\'\nprintf %s "$PWD"', "test",
+                                 str(ROOT / "shell/bash-zoxide.bash")],
+                                env=env, cwd=self.base, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, os.fsencode(target))
+        self.assertEqual(json.loads(self.args_file.read_text()),
+                         ["zoxide", "--format", "jsonl", "--", "-x ~/y"])
 
-    def test_directory_jump_callback_preserves_readline_on_accept_and_cancel(self):
-        target = self.base / "target"
+    def interactive_jump(self, results, status=0):
+        """Press M-z in an interactive Bash on a pty after typing a pending line.
+
+        Returns the screen text after M-z, the text after Enter, and the shell
+        history, all ANSI-stripped."""
+        self.result_file.write_bytes(records(results))
+        env = dict(os.environ, TERM="xterm", PS1=r"[\w]$ ", PROMPT_COMMAND="echo PCMARK",
+                   HISTFILE="/dev/null", HOME="/pere-test-home", PERE_PICK_COMMAND=str(self.stub),
+                   PERE_TEST_RESULTS=str(self.result_file), PERE_TEST_ARGS=str(self.args_file),
+                   PERE_TEST_STATUS=str(status))
+        pid, fd = pty.fork()
+        if pid == 0:
+            os.chdir(self.base)
+            os.execvpe("bash", ["bash", "--norc", "--noprofile", "-i"], env)
+        self.addCleanup(os.close, fd)
+        self.addCleanup(os.waitpid, pid, 0)
+        self.addCleanup(os.kill, pid, 9)
+
+        def read(seconds):
+            out = b""
+            end = time.time() + seconds
+            while time.time() < end:
+                if select.select([fd], [], [], 0.1)[0]:
+                    try:
+                        out += os.read(fd, 4096)
+                    except OSError:
+                        break
+            return re.sub(rb"\x1b\[[0-9;?]*[A-Za-z]", b"", out).decode(errors="replace")
+
+        read(1)
+        os.write(fd, b"source " + os.fsencode(ROOT / "shell/bash-zoxide.bash") + b"\n")
+        read(1)
+        os.write(fd, b"echo pending")
+        read(0.3)
+        os.write(fd, b"\x1bz")
+        after_key = read(1.5)
+        os.write(fd, b" X\n")
+        after_enter = read(1)
+        os.write(fd, b"history\n")
+        return after_key, after_enter, read(1)
+
+    def test_readline_jump_redraws_the_prompt_and_restores_the_pending_line(self):
+        target = self.base / "target dir"
         target.mkdir()
-        for status in (0, 1, 2):
-            with self.subTest(status=status):
-                state = self.run_jump([record(os.fsencode(target), "directory")],
-                                      status=status, callback=True)
-                self.assertEqual(state, [str(status).encode(),
-                                        os.fsencode(target if status == 0 else self.base),
-                                        b"printf untouched suffix", b"7"])
+        after_key, after_enter, history = self.interactive_jump(
+            [record(os.fsencode(target), "directory")])
+        # The fresh prompt shows the new directory (PS1 and PROMPT_COMMAND ran)
+        # and the pending line is back there with the cursor at its end.
+        self.assertIn(f"[{target}]$ echo pending", after_key.rpartition("PCMARK")[2])
+        self.assertIn("pending X", after_enter)
+        # The generated command is not left in history.
+        self.assertNotIn("_pere_zoxide_cd", history.split("history\r\n", 1)[-1])
+        self.assertIn("echo pending X", history)
+
+    def test_readline_jump_cancel_runs_nothing_and_keeps_the_line(self):
+        after_key, after_enter, history = self.interactive_jump([], status=1)
+        self.assertNotIn("PCMARK", after_key)
+        self.assertNotIn("_pere_zoxide_cd", after_key)
+        self.assertTrue(after_key.rstrip().endswith("echo pending"), after_key)
+        self.assertIn("pending X", after_enter)
+        self.assertIn(f"[{self.base}]$ ", after_enter)
 
     def test_directory_jump_rejects_wrong_types_batches_and_missing_targets(self):
         target = self.base / "target"
@@ -198,7 +248,7 @@ printf '%s\\0' "$status" "$PWD" "$READLINE_LINE" "$READLINE_POINT"
                    [record(os.fsencode(self.base / "missing"), "directory")], []]
         for results in invalid:
             with self.subTest(results=results):
-                state = self.run_jump(results, callback=True)
+                state = self.run_jump(results)
                 self.assertNotEqual(state[0], b"0")
                 self.assertEqual(state[1:], [os.fsencode(self.base),
                                             b"printf untouched suffix", b"7"])

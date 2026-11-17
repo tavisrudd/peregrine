@@ -457,12 +457,18 @@ source "$HOME/src/peregrine/shell/bash-zoxide.bash"
 
 `zi [QUERY ...]` starts `pere zoxide`; query words filter the zoxide choices,
 and a query starting `/`, `~/`, `./` or `../` lists that directory instead.
-Enter on a leaf opens its listing immediately;
-Enter on its focused root accepts it and changes the calling shell's directory.
-A shared stem first narrows the menu; a second consecutive Enter chooses it.
-`M-z` opens the same picker while preserving the current command line and cursor.
-Cancellation leaves the command line and shell directory unchanged. Missing or
-unavailable destinations report an error without changing directory.
+Enter on a focused entry opens its listing; Enter on the listing's focused root
+accepts it and changes the calling shell's directory, so a typed query takes
+two Enters. A shared stem first narrows the menu; a second consecutive Enter chooses it.
+`M-z` opens the same picker. Bash cannot redraw its prompt from a `bind -x`
+function, so the key is a Readline macro: after an accepted jump Bash runs a
+generated ` _pere_zoxide_cd` line (shown once, removed from history with
+`history -d` whatever `HISTCONTROL` is), draws a fresh prompt in the new
+directory (`PS1`, `PROMPT_COMMAND` and zoxide's hook run) and restores your
+pending command line and cursor. Cancellation runs nothing and leaves the line,
+prompt and directory unchanged. To bind another key, call
+`_pere_zoxide_bind '\e`'` after sourcing; do not bind a function with `bind -x`.
+Missing or unavailable destinations report an error without changing directory.
 
 The wrapper shares the completion integration's typed result decoder and
 `PERE_PICK_COMMAND` / `PERE_PICK_PYTHON` settings. It accepts exactly one directory
