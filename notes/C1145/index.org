@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1145
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1144 runtime host check audit (2026-11-09)
 :CREATED_BY: opus-5.5-medium
@@ -22,6 +22,9 @@
   Note: Tavis 2026-11-16: jiff approved (std, tz-system)
   Agent: sonnet-5.5-medium
   Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a6b6125ba3c4619e9
+- Card state TODO → STARTED [2026-11-17 Tue 09:16]
+  Agent: opus-5.5-medium
+  Session-ID: c8a3f23e-c8d8-4bad-80e2-14593536b95d
 :END:
 #+title: C1145 — Capture the local time zone once at startup
 #+date: 2026-11-09
@@ -86,7 +89,10 @@ Origin: [[file:../C1144/index.org][C1144]] runtime host check audit,
 Allowed paths: =src/tui/bootstrap.rs=, =src/tui/message_log.rs=,
 =src/tui/modeline.rs=, =src/tui.rs= (=format_modified_label=),
 =src/tui/document_view.rs=, =src/tui/source_view.rs=, =src/tui/disk_log.rs=,
-=src/tui/file_info/=, their tests, =Cargo.toml= and =Cargo.lock= for =jiff=, and the context docs those files route to.
+=src/tui/file_info/=, every other file that names =chrono= (production and
+tests), their tests, =Cargo.toml= and =Cargo.lock= (add =jiff=, remove
+=chrono=, and remove the =num-traits= feature-alignment line if nothing else
+needs it), and the context docs those files route to.
 
 The =jiff= dependency (default features off; =std= and =tz-system=) is
 approved (see the decision heading); add no other time-zone crate without
@@ -96,7 +102,11 @@ Gate: the source scan guard rejects =chrono::Local= outside the startup
 capture; a test shows local-time formatting after startup performs no
 environment read (a fixture with =TZ= changed after capture still formats in
 the captured zone); daylight-saving boundaries format correctly; the
-fast-build instruction guard shows no regression on the message-log push.
+fast-build instruction guard shows no regression on the message-log push;
+=chrono= is gone from =Cargo.lock= and =cargo deny check advisories bans
+sources= passes (RUSTSEC-2026-0543, chrono unmaintained); every formatted
+time (modified labels, message log, disk log RFC 3339 stamps, file
+information) is byte-identical to main's output for the same instant and zone.
 
 * TODO Startup time zone capture
 :PROPERTIES:
@@ -105,8 +115,10 @@ fast-build instruction guard shows no regression on the message-log push.
 :END:
 
 Resolve the zone in the startup capture, route every local-time conversion
-through it, extend the guard to =chrono::Local=, test, and record the accepted
-limit (no live time-zone change) in the drawing-and-input context doc.
+through it, replace chrono's formatting with =jiff='s, remove the =chrono=
+dependency, make the source scan guard reject =chrono= and any system-zone
+lookup outside the startup capture, test, and record the accepted limit (no
+live time-zone change) in the drawing-and-input context doc.
 
 ** Time-zone options
 :PROPERTIES:
@@ -150,3 +162,16 @@ Tavis decided (2026-11-16): add the =jiff= crate with default features off and
 =std= plus =tz-system=; capture the system zone once at startup; keep chrono
 for formatting. Recorded as
 [[file-rev:85ae9d62e:docs/window-and-position-plan-2026-09-28.org::decision-time-zone-jiff][decision-time-zone-jiff]].
+
+** Decision 2026-11-17
+:PROPERTIES:
+:ID: org:01a1ea4c-0849-745f-b6b9-4c1b0d9bca6d
+:ADDED: [2026-11-17 Tue 09:16]
+:END:
+
+Tavis asked (2026-11-17) to deal with RUSTSEC-2026-0543: chrono is
+unmaintained and =cargo deny check advisories= fails on main. This replaces
+the 2026-11-16 "keep chrono for formatting": =jiff= (the approved
+dependency, default features off, =std= plus =tz-system=) does the formatting
+too, and =chrono= leaves the dependency graph. Recorded in
+[[file-rev:71728f621:docs/window-and-position-plan-2026-09-28.org::decision-time-zone-jiff][decision-time-zone-jiff]].

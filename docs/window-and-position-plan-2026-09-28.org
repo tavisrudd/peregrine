@@ -220,7 +220,9 @@ Zoom is per window, including when two windows display the same buffer.
   [[file:../notes/C1297/index.org][The zoxide command card]] implements it.
 - <<decision-time-zone-jiff>> User direction, 2026-11-16: the =jiff= crate is
   added with default features off and =std= plus =tz-system=. The system zone
-  is captured once at startup; chrono stays for formatting.
+  is captured once at startup. Updated 2026-11-17: =jiff= also does the
+  formatting and =chrono= leaves the dependency graph, because chrono is
+  unmaintained (RUSTSEC-2026-0543).
   [[file:../notes/C1145/index.org][The time zone card]] implements it.
 - <<decision-d-toggle-view>> User direction, 2026-11-16: after the =d= metadata
   toggle in an Org document, the beginning stays in view when it and point both
