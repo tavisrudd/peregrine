@@ -1205,9 +1205,7 @@ fn a_header_arriving_with_the_outline_keeps_point_on_screen() {
             )
         })
         .collect();
-    let path = std::env::temp_dir().join(format!("pere-header-point-{}.rs", std::process::id()));
-    std::fs::write(&path, &text).unwrap();
-    let link = file_link(path.clone());
+    let (path, link) = temp_source("header-point", "rs", &text);
     let mut view = SourceView::open(&link, 80, 24).unwrap();
     assert!(!view.outline_ready);
     let pending = view.frame_layout();
@@ -1252,10 +1250,7 @@ fn a_header_arriving_with_the_outline_keeps_point_on_screen() {
 fn initial_source_frame_does_not_wait_for_the_outline() {
     use super::super::buffer::StyledRows;
     for text in ["// initial text\nfn first() {}\n", "fn first() {}\n"] {
-        let path =
-            std::env::temp_dir().join(format!("pere-preamble-ready-{}.rs", std::process::id()));
-        std::fs::write(&path, text).unwrap();
-        let link = file_link(path.clone());
+        let (path, link) = temp_source("preamble-ready", "rs", text);
         let mut view = SourceView::open(&link, 80, 24).unwrap();
         assert!(!view.outline_ready);
         assert!(!view.geometry_pending());
@@ -2536,9 +2531,7 @@ fn preview_partial_cache_expands_and_acceptance_restores_full_highlighting() {
     let source: String = (0..400)
         .map(|i| format!("(defun item{i} () nil)\n"))
         .collect();
-    let path = std::env::temp_dir().join(format!("pere-preview-demand-{}.el", std::process::id()));
-    fs::write(&path, &source).unwrap();
-    let link = file_link(path.clone());
+    let (path, link) = temp_source("preview-demand", "el", &source);
     let mut view = SourceView::open_in_window(
         &link,
         crate::mode::mode_for(&path),
@@ -2640,9 +2633,7 @@ fn preview_partial_cache_expands_and_acceptance_restores_full_highlighting() {
 fn a_tree_sitter_preview_parses_whole_only_once_accepted() {
     use buffer::PickerPanel;
     let source: String = (0..400).map(|i| format!("fn item{i}() {{}}\n")).collect();
-    let path = std::env::temp_dir().join(format!("pere-preview-whole-{}.rs", std::process::id()));
-    fs::write(&path, &source).unwrap();
-    let link = file_link(path.clone());
+    let (path, link) = temp_source("preview-whole", "rs", &source);
     let mut view = SourceView::open_in_window(
         &link,
         crate::mode::mode_for(&path),
@@ -2793,12 +2784,7 @@ fn a_preview_projects_only_its_viewport_until_accepted() {
         let source: String = (0..lines)
             .map(|i| format!("// line {i:04} {}\n", "word ".repeat(20)))
             .collect();
-        let path = std::env::temp_dir().join(format!(
-            "pere-preview-window-{name}-{}.rs",
-            std::process::id()
-        ));
-        fs::write(&path, &source).unwrap();
-        let link = file_link(path.clone());
+        let (path, link) = temp_source(&format!("preview-window-{name}"), "rs", &source);
         for width in [100, 54] {
             let mut view = SourceView::open_in_window(
                 &link,
@@ -3128,11 +3114,7 @@ fn a_failed_full_pass_reports_once_and_goes_quiet() {
 
 #[test]
 fn leaving_the_symbol_tree_drops_its_search() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-source-mode-{}", std::process::id()))
-        .with_extension("rs");
-    std::fs::write(&path, "fn first() {}\nfn second() {}\n").unwrap();
-    let link = file_link(path.clone());
+    let (path, link) = temp_source("source-mode", "rs", "fn first() {}\nfn second() {}\n");
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     assert!(matches!(view.mode, SourceMode::Source));
     view.set_tree_only(true);
@@ -3151,9 +3133,7 @@ fn partial_peer_demand_keeps_typed_rows_for_both_source_windows() {
     let source = (0..128)
         .map(|i| format!("fn symbol_{i}() {{ let value = {i}; }}\n"))
         .collect::<String>();
-    let path = std::env::temp_dir().join(format!("pere-partial-peer-{}.rs", std::process::id()));
-    fs::write(&path, source).unwrap();
-    let link = file_link(path.clone());
+    let (path, link) = temp_source("partial-peer", "rs", source);
     let picker = Some(buffer::PickerRows {
         current_line: true,
         rows: 0,
@@ -3605,12 +3585,8 @@ fn attached_source_search_cancel_preserves_other_window_edits() {
 
 #[test]
 fn one_poll_installs_a_bounded_number_of_results() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-bounded-poll-{}", std::process::id()))
-        .with_extension("py");
     let source: String = (0..40_000).map(|i| format!("x{i} = {i}\n")).collect();
-    std::fs::write(&path, &source).unwrap();
-    let link = file_link(path.clone());
+    let (path, link) = temp_source("bounded-poll", "py", &source);
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     let (tx, rx) = crate::worker::ui_channel(crate::wake::SOURCE_RESULTS);
     view.result = rx;
@@ -3723,12 +3699,8 @@ fn wait_until_styled(view: &mut SourceView) {
 
 #[test]
 fn a_change_of_syntax_theme_highlights_the_source_again() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-source-syntax-theme-{}", std::process::id()))
-        .with_extension("rs");
     let source = "fn main() { let answer = \"λ forty-two\"; }\n";
-    std::fs::write(&path, source).unwrap();
-    let link = file_link(path.clone());
+    let (path, link) = temp_source("source-syntax-theme", "rs", source);
     let themes = syntax_themes();
     faces::activate(&[]);
     let mut view = SourceView::open(&link, 80, 12).unwrap();
@@ -3797,11 +3769,7 @@ fn a_change_of_syntax_theme_highlights_the_source_again() {
 
 #[test]
 fn syntax_faces_leave_syntect_sources_alone() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-source-syntax-faces-{}", std::process::id()))
-        .with_extension("el");
-    std::fs::write(&path, "(defun main () 'forty-two)\n").unwrap();
-    let link = file_link(path.clone());
+    let (path, link) = temp_source("source-syntax-faces", "el", "(defun main () 'forty-two)\n");
     faces::activate(&[]);
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     wait_until_styled(&mut view);
@@ -3815,12 +3783,8 @@ fn syntax_faces_leave_syntect_sources_alone() {
 
 #[test]
 fn results_in_colours_the_view_has_left_are_dropped() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-source-stale-theme-{}", std::process::id()))
-        .with_extension("rs");
     let source: String = (0..1000).map(|i| format!("fn f{i}() {{}}\n")).collect();
-    std::fs::write(&path, &source).unwrap();
-    let link = file_link(path.clone());
+    let (path, link) = temp_source("source-stale-theme", "rs", &source);
     let themes = syntax_themes();
     faces::activate(&[]);
     let mut view = SourceView::open(&link, 80, 12).unwrap();
@@ -3860,12 +3824,8 @@ fn results_in_colours_the_view_has_left_are_dropped() {
 
 #[test]
 fn chunk_results_from_superseded_requests_are_kept() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-source-stale-chunk-{}", std::process::id()))
-        .with_extension("py");
     let source: String = (0..1000).map(|i| format!("x{i} = {i}\n")).collect();
-    std::fs::write(&path, &source).unwrap();
-    let link = file_link(path.clone());
+    let (path, link) = temp_source("source-stale-chunk", "py", &source);
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     let (tx, rx) = crate::worker::ui_channel(crate::wake::SOURCE_RESULTS);
     view.result = rx;
@@ -3889,11 +3849,7 @@ fn chunk_results_from_superseded_requests_are_kept() {
 
 #[test]
 fn highlighting_failure_keeps_plain_source_visible() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-source-fallback-{}", std::process::id()))
-        .with_extension("mjs");
-    std::fs::write(&path, "export const answer = 42;\n").unwrap();
-    let link = file_link(path.clone());
+    let (path, link) = temp_source("source-fallback", "mjs", "export const answer = 42;\n");
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     let (tx, rx) = crate::worker::ui_channel(crate::wake::SOURCE_RESULTS);
     view.result = rx;
@@ -3916,11 +3872,11 @@ fn highlighting_failure_keeps_plain_source_visible() {
 
 #[test]
 fn source_current_line_highlight_waits_for_navigation() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-source-line-highlight-{}", std::process::id()))
-        .with_extension("rs");
-    std::fs::write(&path, "fn first() {}\nfn second() {}\n").unwrap();
-    let link = file_link(path.clone());
+    let (path, link) = temp_source(
+        "source-line-highlight",
+        "rs",
+        "fn first() {}\nfn second() {}\n",
+    );
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     let mut frame = Canvas::new(200, 60);
     view.draw(&mut frame).unwrap();
@@ -3949,11 +3905,7 @@ fn source_current_line_highlight_waits_for_navigation() {
 
 #[test]
 fn visible_pending_source_row_uses_cells_then_cached_syntax_stays_colored() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-source-cell-row-{}", std::process::id()))
-        .with_extension("rs");
-    std::fs::write(&path, "let sample = 42;\n").unwrap();
-    let link = file_link(path.clone());
+    let (path, link) = temp_source("source-cell-row", "rs", "let sample = 42;\n");
     let mut view = SourceView::open(&link, 40, 12).unwrap();
     view.cache.clear();
     let mut frame = Canvas::new(200, 60);
@@ -4154,11 +4106,7 @@ fn typed_style_replacement_overrides_retained_ansi_without_reflow() {
 
 #[test]
 fn typed_syntax_chunk_reaches_visible_cell_row() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-source-typed-row-{}", std::process::id()))
-        .with_extension("rs");
-    std::fs::write(&path, "let answer = 42;\n").unwrap();
-    let link = file_link(path.clone());
+    let (path, link) = temp_source("source-typed-row", "rs", "let answer = 42;\n");
     let mut view = SourceView::open(&link, 40, 12).unwrap();
     view.wait_until("typed syntax chunk", |view| {
         view.typed_cache.contains_key(&0)
@@ -4181,11 +4129,7 @@ fn typed_syntax_chunk_reaches_visible_cell_row() {
 
 #[test]
 fn landing_pulse_composes_in_visible_source_row() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-source-pulse-row-{}", std::process::id()))
-        .with_extension("rs");
-    std::fs::write(&path, "let answer = 42;\n").unwrap();
-    let link = file_link(path.clone());
+    let (path, link) = temp_source("source-pulse-row", "rs", "let answer = 42;\n");
     let mut view = SourceView::open(&link, 40, 12).unwrap();
     view.cache.clear();
     let pulse = super::super::LinkPulse::new(1, "answer".to_owned());
@@ -4217,14 +4161,10 @@ fn landing_pulse_composes_in_visible_source_row() {
 
 #[test]
 fn elisp_shows_plain_rows_then_installs_one_background_full_cache() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-elisp-full-cache-{}", std::process::id()))
-        .with_extension("el");
     let source = (0..300)
         .map(|index| format!("(defun sample-{index} () {index})\n"))
         .collect::<String>();
-    std::fs::write(&path, source).unwrap();
-    let link = file_link(path.clone());
+    let (path, link) = temp_source("elisp-full-cache", "el", source);
     let mut view = SourceView::open(&link, 80, 20).unwrap();
     view.cache.clear();
     let mut frame = Canvas::new(200, 60);
@@ -4243,17 +4183,14 @@ fn elisp_shows_plain_rows_then_installs_one_background_full_cache() {
 fn a_deep_open_requests_syntax_only_for_its_target() {
     // Over 64 KiB, so the first layout is a partial window laid out
     // before the jump is placed.
-    let path = std::env::temp_dir()
-        .join(format!("pere-deep-open-demand-{}", std::process::id()))
-        .with_extension("rs");
     let source = (0..4000)
         .map(|index| format!("fn sample_{index}() -> usize {{ {index} }}\n"))
         .collect::<String>();
     assert!(source.len() > 64 * 1024);
-    std::fs::write(&path, source).unwrap();
+    let (path, link) = temp_source("deep-open-demand", "rs", source);
     let link = FileLink {
         line: Some(3900),
-        ..file_link(path.clone())
+        ..link
     };
     let mut view = SourceView::open(&link, 80, 20).unwrap();
     assert_ne!(view.optional_work() & SOURCE_DEMAND_DIRTY, 0);
@@ -4353,16 +4290,13 @@ fn whole_file_demand_proof_rejects_changed_demand_and_incomplete_or_retired_rows
 
 #[test]
 fn rust_installs_full_syntax_cache_after_cold_jump() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-rust-full-cache-{}", std::process::id()))
-        .with_extension("rs");
     let source = (0..300)
         .map(|index| format!("fn sample_{index}() -> usize {{ {index} }}\n"))
         .collect::<String>();
-    std::fs::write(&path, source).unwrap();
+    let (path, link) = temp_source("rust-full-cache", "rs", source);
     let link = FileLink {
         line: Some(290),
-        ..file_link(path.clone())
+        ..link
     };
     let mut view = SourceView::open(&link, 80, 20).unwrap();
     let mut frame = Canvas::new(200, 60);
@@ -4406,16 +4340,13 @@ fn a_height_only_shrink_scrolls_just_enough_to_show_point() {
 
 #[test]
 fn resize_keeps_the_syntax_cache_and_leaving_the_tree_requests_syntax() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-resize-cache-{}", std::process::id()))
-        .with_extension("rs");
     let source = (0..300)
         .map(|index| format!("fn sample_{index}() -> usize {{ {index} }}\n"))
         .collect::<String>();
-    std::fs::write(&path, source).unwrap();
+    let (path, link) = temp_source("resize-cache", "rs", source);
     let link = FileLink {
         line: Some(150),
-        ..file_link(path.clone())
+        ..link
     };
     let mut view = SourceView::open(&link, 80, 20).unwrap();
     view.wait_until("full syntax cache and outline", |view| {
@@ -4461,9 +4392,6 @@ fn resize_keeps_the_syntax_cache_and_leaving_the_tree_requests_syntax() {
 
 #[test]
 fn source_header_holds_a_shrinking_breadcrumb_only_while_scrolling_fast() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-header-hold-{}", std::process::id()))
-        .with_extension("rs");
     let mut source = String::from("fn alpha() {\n");
     for index in 0..80 {
         source.push_str(&format!("    let _alpha_{index} = {index};\n"));
@@ -4473,10 +4401,10 @@ fn source_header_holds_a_shrinking_breadcrumb_only_while_scrolling_fast() {
         source.push_str(&format!("    let _beta_{index} = {index};\n"));
     }
     source.push_str("}\n");
-    std::fs::write(&path, source).unwrap();
+    let (path, link) = temp_source("header-hold", "rs", source);
     let link = FileLink {
         line: Some(50),
-        ..file_link(path.clone())
+        ..link
     };
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     view.wait_for_outline();
@@ -4516,9 +4444,6 @@ fn source_header_holds_a_shrinking_breadcrumb_only_while_scrolling_fast() {
 
 #[test]
 fn source_header_follows_point_while_scrolling_fast() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-header-anchor-{}", std::process::id()))
-        .with_extension("rs");
     let mut source = String::from("fn alpha() {\n");
     for index in 0..80 {
         source.push_str(&format!("    let _alpha_{index} = {index};\n"));
@@ -4528,10 +4453,10 @@ fn source_header_follows_point_while_scrolling_fast() {
         source.push_str(&format!("    let _beta_{index} = {index};\n"));
     }
     source.push_str("}\n");
-    std::fs::write(&path, source).unwrap();
+    let (path, link) = temp_source("header-anchor", "rs", source);
     let link = FileLink {
         line: Some(120),
-        ..file_link(path.clone())
+        ..link
     };
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     view.wait_for_outline();
@@ -4553,15 +4478,11 @@ fn source_header_follows_point_while_scrolling_fast() {
 
 #[test]
 fn wide_tsv_rows_never_emit_terminal_tabs_or_carriage_returns() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-wide-tsv-{}", std::process::id()))
-        .with_extension("tsv");
     let source = format!(
         "first\tsecond\tthird\r\n1\t{}\t3\r\n4\t5\t6\r\n",
         "long".repeat(60)
     );
-    std::fs::write(&path, source).unwrap();
-    let link = file_link(path.clone());
+    let (path, link) = temp_source("wide-tsv", "tsv", source);
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     view.wait_until("first chunk", |view| view.cache.contains_key(&0));
     assert_eq!(view.cache.get(&0).map(|rows| rows.len()), Some(3));
@@ -4625,18 +4546,15 @@ fn source_header_keeps_visible_impl_and_method_without_warm_allocations() {
 
 #[test]
 fn imenu_header_keeps_visible_symbols() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-source-header-{}", std::process::id()))
-        .with_extension("rs");
     let mut contents = String::from("fn long_function() {\n");
     for index in 0..40 {
         contents.push_str(&format!("    let value_{index} = {index};\n"));
     }
     contents.push_str("}\n");
-    std::fs::write(&path, contents).unwrap();
+    let (path, link) = temp_source("source-header", "rs", contents);
     let link = FileLink {
         line: Some(1),
-        ..file_link(path.clone())
+        ..link
     };
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     view.wait_for_outline();
@@ -4660,18 +4578,15 @@ fn imenu_header_keeps_visible_symbols() {
 
 #[test]
 fn cancelled_search_returns_the_header_to_the_start_line() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-header-cancel-{}", std::process::id()))
-        .with_extension("rs");
     let mut contents = String::from("fn long_function() {\n");
     for index in 0..40 {
         contents.push_str(&format!("    let value_{index} = {index};\n"));
     }
     contents.push_str("}\n");
-    std::fs::write(&path, contents).unwrap();
+    let (path, link) = temp_source("header-cancel", "rs", contents);
     let link = FileLink {
         line: Some(1),
-        ..file_link(path.clone())
+        ..link
     };
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     view.wait_for_outline();
@@ -4696,13 +4611,10 @@ fn cancelled_search_returns_the_header_to_the_start_line() {
 
 #[test]
 fn imenu_on_a_file_without_an_outline_echoes_instead_of_opening() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-no-outline-imenu-{}", std::process::id()))
-        .with_extension("txt");
-    std::fs::write(&path, "a: 1\nb: 2\n").unwrap();
+    let (path, link) = temp_source("no-outline-imenu", "txt", "a: 1\nb: 2\n");
     let link = FileLink {
         line: Some(1),
-        ..file_link(path.clone())
+        ..link
     };
     let mut view = SourceView::open(&link, 80, 24).unwrap();
     view.wait_for_outline();
@@ -4716,14 +4628,13 @@ fn imenu_on_a_file_without_an_outline_echoes_instead_of_opening() {
 #[test]
 fn r_is_left_to_the_loop_and_the_view_lists_its_own_marks() {
     use super::buffer::BufferMarks;
-    let path = std::env::temp_dir().join(format!("pere-file-marks-{}.rs", std::process::id()));
     let contents = (1..=60)
         .map(|line| format!("// line {line}\n"))
         .collect::<String>();
-    std::fs::write(&path, contents).unwrap();
+    let (path, link) = temp_source("file-marks", "rs", contents);
     let link = FileLink {
         line: Some(5),
-        ..file_link(path.clone())
+        ..link
     };
     let mut view = SourceView::open(&link, 80, 16).unwrap();
     assert!(view.own_marks().is_empty());
@@ -4925,16 +4836,15 @@ fn source_folds_and_zooms_use_symbol_ranges_in_supported_languages() {
 
 #[test]
 fn source_enter_does_not_fold_and_zoom_still_widens_without_hidden_chunks() {
-    let path = std::env::temp_dir().join(format!("pere-source-fold-{}.rs", std::process::id()));
     let mut contents = String::from("fn first() {\n");
     for line in 0..300 {
         contents.push_str(&format!("    let item_{line} = {line};\n"));
     }
     contents.push_str("}\nfn second() {}\n");
-    std::fs::write(&path, contents).unwrap();
+    let (path, link) = temp_source("source-fold", "rs", contents);
     let link = FileLink {
         line: Some(1),
-        ..file_link(path.clone())
+        ..link
     };
     let mut view = SourceView::open(&link, 80, 10).unwrap();
     view.wait_for_outline();
@@ -5111,13 +5021,14 @@ fn source_links_resolve_nested_rust_symbols_to_declarations() {
 
 #[test]
 fn structural_link_skips_earlier_text_mentions() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-source-symbol-{}", std::process::id()))
-        .with_extension("rs");
-    std::fs::write(&path, "// run is mentioned here\nmod api { fn run() {} }\n").unwrap();
+    let (path, link) = temp_source(
+        "source-symbol",
+        "rs",
+        "// run is mentioned here\nmod api { fn run() {} }\n",
+    );
     let link = FileLink {
         search: Some("symbol:api/run".to_owned()),
-        ..file_link(path.clone())
+        ..link
     };
     assert_eq!(SourceView::open(&link, 80, 24).unwrap().point, 2);
     std::fs::remove_file(path).unwrap();
@@ -5131,11 +5042,7 @@ fn open_zoomed(
     source: &str,
     target: crate::navigation_target::JumpTarget,
 ) -> Result<SourceView, String> {
-    let path = std::env::temp_dir()
-        .join(format!("pere-zoom-{name}-{}", std::process::id()))
-        .with_extension(extension);
-    std::fs::write(&path, source).unwrap();
-    let link = file_link(path.clone());
+    let (path, link) = temp_source(&format!("zoom-{name}"), extension, source);
     let opened = super::super::async_open::prepare_initial_source(link, Some(target), None, 80, 24)
         .wait_result();
     std::fs::remove_file(path).unwrap();
@@ -5145,11 +5052,7 @@ fn open_zoomed(
 #[test]
 fn startup_source_location_keeps_exact_unicode_byte_on_wrapped_line() {
     let source = "fn first() {}\r\nlet text = \"café and more words after the wrap\";\r\n";
-    let path = std::env::temp_dir()
-        .join(format!("pere-source-location-{}", std::process::id()))
-        .with_extension("rs");
-    std::fs::write(&path, source).unwrap();
-    let link = file_link(path.clone());
+    let (path, link) = temp_source("source-location", "rs", source);
     let view = super::super::async_open::prepare_initial_source(link, None, Some((2, 20)), 16, 12)
         .wait_result()
         .unwrap();
@@ -5658,23 +5561,29 @@ pub(super) fn view_from_text(
     view_from_resource(link, mode, width, height, &resource)
 }
 
+/// Writes `text` to a per-process temporary file named after `name` and
+/// `extension`, and returns it with a plain link to it.
+pub(super) fn temp_source(
+    name: &str,
+    extension: &str,
+    text: impl AsRef<[u8]>,
+) -> (PathBuf, FileLink) {
+    let path = std::env::temp_dir()
+        .join(format!("pere-{name}-{}", std::process::id()))
+        .with_extension(extension);
+    std::fs::write(&path, text).unwrap();
+    let link = file_link(path.clone());
+    (path, link)
+}
+
 fn open_ready(
     name: &str,
     extension: &str,
     source: &str,
     line: Option<usize>,
 ) -> (SourceView, PathBuf) {
-    let path = std::env::temp_dir()
-        .join(format!("pere-{name}-{}", std::process::id()))
-        .with_extension(extension);
-    std::fs::write(&path, source).unwrap();
-    let link = FileLink {
-        path: path.clone(),
-        revision: None,
-        line,
-        search: None,
-        column: None,
-    };
+    let (path, link) = temp_source(name, extension, source);
+    let link = FileLink { line, ..link };
     let mut view = SourceView::open(&link, 80, 24).unwrap();
     view.wait_for_outline();
     assert!(view.outline_ready);
@@ -6094,13 +6003,14 @@ fn symbol_links_fall_back_to_text_and_still_open() {
         ("rs", "symbol:missing/needle", 2, "not found"),
         ("rs", "symbol:absent", 1, "not found"),
     ] {
-        let path = std::env::temp_dir()
-            .join(format!("pere-symbol-fallback-{}", std::process::id()))
-            .with_extension(extension);
-        std::fs::write(&path, "fn start() {}\n// needle here\n").unwrap();
+        let (path, link) = temp_source(
+            "symbol-fallback",
+            extension,
+            "fn start() {}\n// needle here\n",
+        );
         let link = FileLink {
             search: Some(search.to_owned()),
-            ..file_link(path.clone())
+            ..link
         };
         let view = SourceView::open(&link, 80, 24).unwrap();
         assert_eq!(view.point, line, "{search}");
@@ -6111,17 +6021,14 @@ fn symbol_links_fall_back_to_text_and_still_open() {
 
 #[test]
 fn imenu_picker_filters_nested_symbols_and_restores_on_cancel() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-imenu-{}", std::process::id()))
-        .with_extension("rs");
-    std::fs::write(
-        &path,
+    let (path, link) = temp_source(
+        "imenu",
+        "rs",
         "mod api {\n struct Item;\n impl Item { fn run(&self) {} }\n}\n",
-    )
-    .unwrap();
+    );
     let link = FileLink {
         line: Some(4),
-        ..file_link(path.clone())
+        ..link
     };
     let mut view = SourceView::open(&link, 80, 24).unwrap();
     view.wait_for_outline();
@@ -6155,16 +6062,13 @@ fn imenu_picker_filters_nested_symbols_and_restores_on_cancel() {
 
 #[test]
 fn source_marks_support_back() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-source-marks-{}", std::process::id()))
-        .with_extension("rs");
     let source = (1..=40)
         .map(|line| format!("let item_{line} = {line};\n"))
         .collect::<String>();
-    std::fs::write(&path, source).unwrap();
+    let (path, link) = temp_source("source-marks", "rs", source);
     let link = FileLink {
         line: Some(10),
-        ..file_link(path.clone())
+        ..link
     };
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     let key = |code| Event::Key(crossterm::event::KeyEvent::new(code, KeyModifiers::NONE));
@@ -6190,14 +6094,15 @@ fn source_marks_support_back() {
 
 #[test]
 fn source_link_marks_skip_landing_only_while_still_there() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-source-link-marks-{}", std::process::id()))
-        .with_extension("rs");
-    std::fs::write(&path, "fn a() {}\nfn b() {}\nfn c() {}\n").unwrap();
+    let (path, link) = temp_source(
+        "source-link-marks",
+        "rs",
+        "fn a() {}\nfn b() {}\nfn c() {}\n",
+    );
     let link = FileLink {
         line: Some(1),
         search: Some("fn b()".into()),
-        ..file_link(path.clone())
+        ..link
     };
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     let key = || {
@@ -6231,13 +6136,14 @@ fn source_link_marks_skip_landing_only_while_still_there() {
 
 #[test]
 fn imenu_accept_and_mouse_selection_push_source_marks() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-source-mark-input-{}", std::process::id()))
-        .with_extension("rs");
-    std::fs::write(&path, "// start\nfn target() {}\nfn later() {}\n").unwrap();
+    let (path, link) = temp_source(
+        "source-mark-input",
+        "rs",
+        "// start\nfn target() {}\nfn later() {}\n",
+    );
     let link = FileLink {
         line: Some(1),
-        ..file_link(path.clone())
+        ..link
     };
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     view.wait_for_outline();
@@ -6270,13 +6176,14 @@ fn imenu_accept_and_mouse_selection_push_source_marks() {
 
 #[test]
 fn imenu_mouse_wheel_and_click_select_visible_results() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-imenu-mouse-{}", std::process::id()))
-        .with_extension("rs");
-    std::fs::write(&path, "fn first() {}\nfn second() {}\nfn third() {}\n").unwrap();
+    let (path, link) = temp_source(
+        "imenu-mouse",
+        "rs",
+        "fn first() {}\nfn second() {}\nfn third() {}\n",
+    );
     let link = FileLink {
         line: Some(1),
-        ..file_link(path.clone())
+        ..link
     };
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     view.wait_for_outline();
@@ -6308,17 +6215,14 @@ fn imenu_mouse_wheel_and_click_select_visible_results() {
 
 #[test]
 fn source_tree_shows_symbols_and_enter_jumps_with_a_mark() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-source-tree-{}", std::process::id()))
-        .with_extension("rs");
-    std::fs::write(
-        &path,
+    let (path, link) = temp_source(
+        "source-tree",
+        "rs",
         "mod inner {\n    pub fn first() {}\n    pub fn second() {}\n}\n",
-    )
-    .unwrap();
+    );
     let link = FileLink {
         line: Some(2),
-        ..file_link(path.clone())
+        ..link
     };
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     view.wait_for_outline();
@@ -6388,16 +6292,13 @@ fn source_tree_shows_symbols_and_enter_jumps_with_a_mark() {
 
 #[test]
 fn source_isearch_accepts_and_cancels_with_marks() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-source-search-{}", std::process::id()))
-        .with_extension("rs");
     let source = (1..=40)
         .map(|line| format!("let item_{line} = {line};\n"))
         .collect::<String>();
-    std::fs::write(&path, source).unwrap();
+    let (path, link) = temp_source("source-search", "rs", source);
     let link = FileLink {
         line: Some(10),
-        ..file_link(path.clone())
+        ..link
     };
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     let key = |code, modifiers| Event::Key(crossterm::event::KeyEvent::new(code, modifiers));
@@ -6546,17 +6447,14 @@ fn source_isearch_line_faces_keep_origin_through_repeat_wrap_resize_and_directio
 
 #[test]
 fn source_search_reaches_wrapped_results_and_preserves_selection_on_reverse() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-source-search-order-{}", std::process::id()))
-        .with_extension("rs");
-    std::fs::write(
-        &path,
+    let (path, link) = temp_source(
+        "source-search-order",
+        "rs",
         "// root\n// needle one\n// needle two\n// needle three\n// needle four\n",
-    )
-    .unwrap();
+    );
     let link = FileLink {
         line: Some(3),
-        ..file_link(path.clone())
+        ..link
     };
     let mut view = SourceView::open(&link, 80, 24).unwrap();
     view.start_search(false);
@@ -6582,20 +6480,14 @@ fn source_search_reaches_wrapped_results_and_preserves_selection_on_reverse() {
 
 #[test]
 fn source_search_lists_lines_matching_every_component_in_any_order() {
-    let path = std::env::temp_dir()
-        .join(format!(
-            "pere-source-search-orderless-{}",
-            std::process::id()
-        ))
-        .with_extension("rs");
-    std::fs::write(
-        &path,
+    let (path, link) = temp_source(
+        "source-search-orderless",
+        "rs",
         "// root\n// needle one\n// needle two\n// two needles\n",
-    )
-    .unwrap();
+    );
     let link = FileLink {
         line: Some(1),
-        ..file_link(path.clone())
+        ..link
     };
     let mut view = SourceView::open(&link, 80, 24).unwrap();
     view.start_search(false);
@@ -6670,17 +6562,11 @@ fn same_line_search_selection_requests_newly_exposed_candidate_chunks() {
 
 #[test]
 fn source_isearch_steps_between_same_line_occurrences_in_both_directions() {
-    let path = std::env::temp_dir()
-        .join(format!(
-            "pere-source-search-occurrences-{}",
-            std::process::id()
-        ))
-        .with_extension("rs");
     let text = "// needle needle needle\n";
-    std::fs::write(&path, text).unwrap();
+    let (path, link) = temp_source("source-search-occurrences", "rs", text);
     let link = FileLink {
         line: Some(1),
-        ..file_link(path.clone())
+        ..link
     };
     let mut view = SourceView::open(&link, 80, 24).unwrap();
     view.start_search(false);
@@ -6725,14 +6611,11 @@ fn source_isearch_steps_between_same_line_occurrences_in_both_directions() {
 
 #[test]
 fn clipped_source_search_keeps_tab_display_offsets_stable_after_anchor_proof() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-source-search-tab-{}", std::process::id()))
-        .with_extension("rs");
     let text = "// \tneedle needle\n";
-    std::fs::write(&path, text).unwrap();
+    let (path, link) = temp_source("source-search-tab", "rs", text);
     let link = FileLink {
         line: Some(1),
-        ..file_link(path.clone())
+        ..link
     };
     let mut view = SourceView::open(&link, 30, 24).unwrap();
     view.start_search(false);
@@ -7224,11 +7107,11 @@ fn c307_literal_point_crosses_newlines_and_retains_mark_affinity() {
 
 #[test]
 fn arrow_keys_move_point_after_isearch_when_file_fits_viewport() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-source-short-search-{}", std::process::id()))
-        .with_extension("rs");
-    std::fs::write(&path, "fn first() {}\nfn target() {}\nfn last() {}\n").unwrap();
-    let link = file_link(path.clone());
+    let (path, link) = temp_source(
+        "source-short-search",
+        "rs",
+        "fn first() {}\nfn target() {}\nfn last() {}\n",
+    );
     let mut view = SourceView::open(&link, 80, 24).unwrap();
     let key = |code| Event::Key(KeyEvent::new(code, KeyModifiers::NONE));
     view.handle(key(KeyCode::Down));
@@ -7260,12 +7143,8 @@ fn arrow_keys_move_point_after_isearch_when_file_fits_viewport() {
 }
 
 fn numbered_source_view(name: &str, lines: usize) -> (PathBuf, SourceView) {
-    let path = std::env::temp_dir()
-        .join(format!("pere-source-{name}-{}", std::process::id()))
-        .with_extension("rs");
     let contents: String = (1..=lines).map(|i| format!("// line {i}\n")).collect();
-    std::fs::write(&path, contents).unwrap();
-    let link = file_link(path.clone());
+    let (path, link) = temp_source(&format!("source-{name}"), "rs", contents);
     let mut view = SourceView::open(&link, 80, 24).unwrap();
     view.wait_for_outline();
     (path, view)
@@ -7538,17 +7417,14 @@ fn source_edges_and_recentre_follow_the_document_rules() {
 
 #[test]
 fn symbol_tree_moves_by_its_rows_siblings_and_parents() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-source-tree-motion-{}", std::process::id()))
-        .with_extension("rs");
     let mut source = String::from("mod a {\n    fn one() {}\n    fn two() {}\n}\n");
     for index in 0..40 {
         source.push_str(&format!("fn f{index}() {{}}\n"));
     }
-    std::fs::write(&path, source).unwrap();
+    let (path, link) = temp_source("source-tree-motion", "rs", source);
     let link = FileLink {
         line: Some(1),
-        ..file_link(path.clone())
+        ..link
     };
     let mut view = SourceView::open(&link, 80, 16).unwrap();
     view.wait_for_outline();
@@ -7583,11 +7459,7 @@ fn symbol_tree_moves_by_its_rows_siblings_and_parents() {
 
 #[test]
 fn source_isearch_keeps_point_visible_when_prompt_appears() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-source-search-start-{}", std::process::id()))
-        .with_extension("rs");
-    std::fs::write(&path, "fn line() {}\n".repeat(30)).unwrap();
-    let link = file_link(path.clone());
+    let (path, link) = temp_source("source-search-start", "rs", "fn line() {}\n".repeat(30));
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     view.point = view.top + view.viewport();
     let point = view.point;
@@ -7922,17 +7794,14 @@ fn source_enter_uses_link_under_point_then_first_link_on_displayed_row() {
 
 #[test]
 fn a_source_view_finds_bare_urls_in_comment_lines_only() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-source-bare-url-{}", std::process::id()))
-        .with_extension("rs");
-    std::fs::write(
-        &path,
+    let (path, link) = temp_source(
+        "source-bare-url",
+        "rs",
         "// see https://example.com/rs.\nlet u = \"https://x.org\";\nfn main() {}\n",
-    )
-    .unwrap();
+    );
     let link = FileLink {
         line: Some(1),
-        ..file_link(path.clone())
+        ..link
     };
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     let hits = view.comment_link_line(1).unwrap().links.clone();
@@ -7944,11 +7813,9 @@ fn a_source_view_finds_bare_urls_in_comment_lines_only() {
 
 #[test]
 fn org_link_in_source_comment_shows_its_label_and_is_clickable() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-source-comment-link-{}", std::process::id()))
-        .with_extension("rs");
-    std::fs::write(
-        &path,
+    let (path, link) = temp_source(
+        "source-comment-link",
+        "rs",
         concat!(
             "// See [[file:other.org::*Target][the target]].\n",
             "\tx(); // tab\t[[file:x.org][x]] tail\n",
@@ -7956,11 +7823,10 @@ fn org_link_in_source_comment_shows_its_label_and_is_clickable() {
             " * heading-like [[file:y.org][y]] in a docstring\n",
             "fn main() {}\n",
         ),
-    )
-    .unwrap();
+    );
     let link = FileLink {
         line: Some(1),
-        ..file_link(path.clone())
+        ..link
     };
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     view.wait_for_outline();
@@ -8974,13 +8840,14 @@ fn source_tree_rejects_held_labels_for_a_replaced_outline() {
 
 #[test]
 fn source_tree_search_stays_in_tree_and_cancel_restores_selection() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-source-tree-search-{}", std::process::id()))
-        .with_extension("rs");
-    std::fs::write(&path, "mod inner {\n fn first() {}\n fn second() {}\n}\n").unwrap();
+    let (path, link) = temp_source(
+        "source-tree-search",
+        "rs",
+        "mod inner {\n fn first() {}\n fn second() {}\n}\n",
+    );
     let link = FileLink {
         line: Some(2),
-        ..file_link(path.clone())
+        ..link
     };
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     view.wait_for_outline();
@@ -9116,13 +8983,10 @@ fn source_query_word_edits_match_org_controls() {
 
 #[test]
 fn unsupported_source_tree_keeps_contents_visible() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-no-outline-{}", std::process::id()))
-        .with_extension("txt");
-    std::fs::write(&path, "ordinary text\n").unwrap();
+    let (path, link) = temp_source("no-outline", "txt", "ordinary text\n");
     let link = FileLink {
         line: Some(1),
-        ..file_link(path.clone())
+        ..link
     };
     let mut view = SourceView::open(&link, 80, 24).unwrap();
     view.wait_for_outline();
@@ -9138,11 +9002,11 @@ fn unsupported_source_tree_keeps_contents_visible() {
 
 #[test]
 fn click_below_the_end_of_file_keeps_point_and_marks() {
-    let path = std::env::temp_dir()
-        .join(format!("pere-source-click-eof-{}", std::process::id()))
-        .with_extension("rs");
-    std::fs::write(&path, "fn a() {}\nfn b() {}\nfn c() {}\n").unwrap();
-    let link = file_link(path.clone());
+    let (path, link) = temp_source(
+        "source-click-eof",
+        "rs",
+        "fn a() {}\nfn b() {}\nfn c() {}\n",
+    );
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     view.wait_for_outline();
     let click = |row| {
