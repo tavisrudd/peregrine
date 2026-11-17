@@ -137,7 +137,6 @@ lowest risk to highest.
 
 
 
-- [[file:../C1301/index.org][C1301]] — Test-script watchdog reports the timed-out step without an armed start counter.
 - [[file:../C1303/index.org][C1303]] — Clicks land while a listing's rows are still preparing.
 - [[file:../C1305/index.org][C1305]] — Zoxide path listing says when a directory is partial or unreadable (after C1297).
 - [[file:../C1061/index.org][C1061]] — Confirmation overlay copies the key-mode activation (after C1022, C424).
