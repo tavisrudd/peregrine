@@ -201,6 +201,16 @@ Zoom is per window, including when two windows display the same buffer.
   package builds with the Rust 1.100 toolchain pinned by =rust-toolchain.toml=
   (through rust-overlay or fenix) instead of the nixpkgs compiler, so deploys
   match what is tested. This unblocks the std APIs that need 1.99 and 1.100.
+- <<decision-ext-default-on>> User direction, 2026-11-17: the deployed build
+  carries the extension host (the =ext= feature on in the Nix package), after
+  C1114 measured the cost (3% to 13% more startup instructions, a 30% larger
+  binary, no extension work before the first frame) and C1315 removed the
+  per-key cost. [[file:../notes/C1114/index.org][The startup card]] flips the
+  default.
+- <<decision-pere-org-go>> User direction, 2026-11-17: go ahead with the
+  =pere-org= crate (the renderer and the Org package leave the library),
+  starting next session. [[file:../notes/C1308/index.org][The pere-org card]]
+  plans it first.
 - <<decision-zoxide-unindexed-directories>> User direction, 2026-11-16: the
   zoxide jump (=M-z=, =zi=, =pere zoxide=) reaches directories zoxide has not
   indexed in three ways: a query that starts like a path (=/=, =~/=, =./=,
