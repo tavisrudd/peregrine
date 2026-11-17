@@ -1,6 +1,20 @@
 use super::*;
 use std::path::PathBuf;
 
+impl Captured {
+    /// Facts with nothing captured, for tests that exercise the collection.
+    pub(crate) fn bare() -> Self {
+        Self {
+            line_column: None,
+            buffer: String::new(),
+            mode: &crate::mode::DIRECTORY_MODE,
+            outline_path: Vec::new(),
+            entry_id: None,
+            context: String::new(),
+        }
+    }
+}
+
 fn file(producer: &'static str, key: &[u8], path: &str) -> Arc<Candidate> {
     Arc::new(Candidate {
         id: CandidateId {

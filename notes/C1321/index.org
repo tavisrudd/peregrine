@@ -444,6 +444,30 @@ commit, =*log*= and standard-input buffers refuse. Update the keymap
 snapshot (=major_bindings.txt=), =*help*= docs, the README Directory and
 picker-mode sections, and =docs/context/navigation-and-pickers.org=.
 
+Delivered: =Navigation= owns the one =SelectionSession=; each member keeps
+the facts captured when it was selected (=SelectionDetails=). Views answer
+the =Selectable= trait and =core/selection-dwim= is written once; =TAB= in
+the listing runs it without =picker-mode=, which now only switches the
+listing's =TAB= and =M-RET=. The exit intent from C1323 sits in the quit
+wait (=QuitWait::exit_intent=) for the result-file task to read.
+
+Notes for the next tasks:
+- Selections from listing content hits carry no line or column (the row's
+  candidate has only the byte); the result file needs them from the hit or
+  the file.
+- A listing refresh still marks every member unresolved, including
+  positions selected in file buffers; the =*selections*= buffer should
+  judge staleness per target from the file stamp.
+- The commit view refusal rests on =Candidate::from_literal= rejecting a
+  resource without a physical origin or file stamp; it has no dedicated
+  test, and standard input is tested as an unstamped resource, since the
+  stdin buffer is process-global.
+- Fast instruction gate against main: motion keys cost about 0.05 to
+  0.08 percent more instructions (60 to 110 per key) in two of six cases,
+  the rest pass; C1323 alone passes. The source was not isolated (narrowing
+  the layout count to a =u16= did not change it); suspects are the added
+  global binding and the per-frame modeline comparison.
+
 * TODO The =*selections*= buffer
 :PROPERTIES:
 :ID: org:01a1eaeb-7a07-716d-9356-94f6a48f470c

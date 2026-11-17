@@ -134,19 +134,6 @@ impl Captured {
         }
     }
 
-    /// Facts with nothing captured, for tests that exercise the collection.
-    #[cfg(test)]
-    pub(crate) fn bare() -> Self {
-        Self {
-            line_column: None,
-            buffer: String::new(),
-            mode: &crate::mode::DIRECTORY_MODE,
-            outline_path: Vec::new(),
-            entry_id: None,
-            context: String::new(),
-        }
-    }
-
     fn retained_bytes(&self) -> usize {
         std::mem::size_of::<Self>()
             .saturating_add(self.buffer.len())
