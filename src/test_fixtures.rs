@@ -668,6 +668,36 @@ pub(crate) fn key(
     crossterm::event::Event::Key(crossterm::event::KeyEvent::new(code, modifiers))
 }
 
+/// A writer that accepts every write and counts the writes and flushes.
+#[derive(Default)]
+pub(crate) struct CountingWriter {
+    pub(crate) writes: usize,
+    pub(crate) flushes: usize,
+}
+
+impl std::io::Write for CountingWriter {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.writes += 1;
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.flushes += 1;
+        Ok(())
+    }
+}
+
+/// A writer that accepts every write and fails every flush.
+pub(crate) struct FailedFlush;
+
+impl std::io::Write for FailedFlush {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Err(std::io::Error::other("disconnected"))
+    }
+}
+
 /// Build a host projection containing a copied range from a member resource.
 pub(crate) fn included_document(
     text: &str,

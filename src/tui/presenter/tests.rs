@@ -1157,15 +1157,7 @@ fn failed_paint_after_hiding_cursor_retries_a_complete_frame() {
 
 #[test]
 fn cursor_motion_commits_with_the_frame_and_retries_after_failed_flush() {
-    struct FailedFlush;
-    impl Write for FailedFlush {
-        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-            Ok(bytes.len())
-        }
-        fn flush(&mut self) -> io::Result<()> {
-            Err(io::Error::other("disconnected"))
-        }
-    }
+    use crate::test_fixtures::FailedFlush;
     let frame_at = |column| {
         let mut canvas = frame(&["header", "a界é body"], 20, 4);
         canvas.set_cursor(Some((column, 1)));

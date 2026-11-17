@@ -1,21 +1,14 @@
 use super::*;
-use crate::tui::{App, Navigation, canvas::Canvas, presenter::ScreenPresenter};
-use std::{
-    io::{self, Write},
-    path::Path,
+use crate::tui::{
+    Navigation,
+    canvas::Canvas,
+    cursor_tests::{buffer, document},
+    presenter::ScreenPresenter,
 };
+use std::io;
 
 fn navigation(text: &str) -> Navigation {
-    let path = Path::new("cell-map.org");
-    Navigation::new(App::new(text, path, 54, 30), None, false, path.to_owned())
-}
-fn buffer(nav: &Navigation) -> BufferId {
-    nav.displayed_identity
-        .as_ref()
-        .unwrap()
-        .runtime()
-        .unwrap()
-        .buffer
+    document(text, "cell-map.org", 54)
 }
 fn draw(nav: &mut Navigation, canvas: &mut Canvas) -> Witness {
     canvas.begin_frame(54, 30);
@@ -25,7 +18,6 @@ fn draw(nav: &mut Navigation, canvas: &mut Canvas) -> Witness {
     nav.app.draw_in(canvas, layout).unwrap();
     nav.app.position_witness(id, layout)
 }
-struct Failing;
 #[test]
 fn body_overlap_requires_the_same_projection_and_maps_both_directions() {
     let nav = navigation("* H\nbody\n");
@@ -920,14 +912,6 @@ fn keyboard_cell_authority_commits_masks_and_rejects_failed_or_stale_images() {
     assert!(cells.cell_for_hit(&witness, hit).is_none());
     assert!(cells.row_edge(&witness, y, false).is_none());
 }
-impl Write for Failing {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        Ok(bytes.len())
-    }
-    fn flush(&mut self) -> io::Result<()> {
-        Err(io::Error::other("disconnected"))
-    }
-}
 #[test]
 fn hidden_source_boundaries_use_painted_geometry_without_mouse_authority() {
     use crate::{
@@ -1209,7 +1193,11 @@ fn c307_presented_cells_commit_mask_fail_and_reject_stale_layout() {
     presenter.present(&mut io::sink(), &mut canvas).unwrap();
     assert!(canvas.positions.hit(&witness, screen_y, screen_x).is_none());
     let witness = draw(&mut nav, &mut canvas);
-    assert!(presenter.present(&mut Failing, &mut canvas).is_err());
+    assert!(
+        presenter
+            .present(&mut crate::test_fixtures::FailedFlush, &mut canvas)
+            .is_err()
+    );
     assert!(!canvas.positions.current(&witness));
     let witness = draw(&mut nav, &mut canvas);
     presenter.present(&mut io::sink(), &mut canvas).unwrap();
@@ -1228,49 +1216,24 @@ fn c307_presented_cells_commit_mask_fail_and_reject_stale_layout() {
 }
 #[test]
 fn c307_source_presented_raw_boundaries_and_warm_draw() {
-    use crate::tui::{
-        SourceView,
-        buffer_store::{BufferStore, Provisional},
-    };
-    let path = Path::new("cell-map.rs");
+    use crate::tui::{SourceView, cursor_tests::open_source};
     let text = format!(
         "// unsafe \u{202e} control\n// α界 {}\n",
         "x".repeat(100_000)
     );
     let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
-    let link = crate::tui::FileLink {
-        path: path.to_owned(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
-    let mut view = SourceView::from_resource(
-        &link,
+    let (mut view, runtime) = open_source(
+        "cell-map.rs",
         &crate::mode::RUST_MODE,
+        &resource,
         54,
-        30,
-        None,
-        resource.clone(),
-    )
-    .unwrap();
-    view.wait_until(
-        "source provenance projection",
-        SourceView::first_viewport_ready,
+        |view| {
+            view.wait_until(
+                "source provenance projection",
+                SourceView::first_viewport_ready,
+            )
+        },
     );
-    let mut store = BufferStore::default();
-    let registered = store
-        .register(
-            Provisional {
-                key: (path.to_owned(), None).into(),
-                payload: (),
-            },
-            &crate::mode::RUST_MODE,
-        )
-        .unwrap();
-    let runtime = registered.lease.runtime();
-    store.admit_resource(runtime, resource.clone()).unwrap();
-    store.activate(runtime).unwrap();
     let mut canvas = Canvas::new(54, 30);
     let mut presenter = ScreenPresenter::default();
     let mut draw = |view: &mut SourceView, canvas: &mut Canvas| {

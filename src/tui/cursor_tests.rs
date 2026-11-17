@@ -26,15 +26,19 @@ pub(super) fn document(text: &str, path: &str, width: usize) -> Navigation {
     )
 }
 
-pub(super) fn present(nav: &mut Navigation, width: usize) -> (Canvas, Witness) {
-    let mut canvas = Canvas::new(width, 30);
-    let buffer = nav
-        .displayed_identity
+/// The buffer `nav` displays.
+pub(super) fn buffer(nav: &Navigation) -> BufferId {
+    nav.displayed_identity
         .as_ref()
         .unwrap()
         .runtime()
         .unwrap()
-        .buffer;
+        .buffer
+}
+
+pub(super) fn present(nav: &mut Navigation, width: usize) -> (Canvas, Witness) {
+    let mut canvas = Canvas::new(width, 30);
+    let buffer = buffer(nav);
     canvas.positions.buffer = Some(buffer);
     let layout = nav.app.frame_layout();
     nav.app.reconcile_cursor(layout, Some(buffer));

@@ -5302,22 +5302,8 @@ fn cancelling_pending_cursor_keeps_proved_point_and_discards_queued_motion() {
 
 #[test]
 fn viewport_edge_cursor_continuation_is_composed_before_one_terminal_update() {
+    use crate::test_fixtures::CountingWriter as Output;
     use crate::tui::motion::CursorWindow;
-    #[derive(Default)]
-    struct Output {
-        writes: usize,
-        flushes: usize,
-    }
-    impl io::Write for Output {
-        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-            self.writes += 1;
-            Ok(bytes.len())
-        }
-        fn flush(&mut self) -> io::Result<()> {
-            self.flushes += 1;
-            Ok(())
-        }
-    }
     let fixture = Fixture::new("private-cursor-continuation");
     for width in [100, 54] {
         for (mode, wrapped) in [

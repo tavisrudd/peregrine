@@ -1,3 +1,19 @@
+use super::super::presenter::FrameOutput;
+use crate::test_fixtures::CountingWriter;
+
+impl FrameOutput for CountingWriter {
+    fn origin(&self) -> usize {
+        0
+    }
+    fn inline(&self) -> bool {
+        false
+    }
+    fn region_changed(&self) -> bool {
+        false
+    }
+    fn mark_presented(&mut self, _: Option<(usize, usize)>) {}
+}
+
 #[test]
 fn consumed_cursor_authority_does_not_block_an_independent_async_result() {
     use super::super::frame_present;
@@ -166,35 +182,8 @@ fn cursor_command_recovers_point_below_viewport_with_one_publication() {
     use super::super::{
         frame_present,
         motion::{Moved, PointMotion},
-        presenter::FrameOutput,
     };
-    #[derive(Default)]
-    struct Output {
-        writes: usize,
-        flushes: usize,
-    }
-    impl io::Write for Output {
-        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-            self.writes += 1;
-            Ok(bytes.len())
-        }
-        fn flush(&mut self) -> io::Result<()> {
-            self.flushes += 1;
-            Ok(())
-        }
-    }
-    impl FrameOutput for Output {
-        fn origin(&self) -> usize {
-            0
-        }
-        fn inline(&self) -> bool {
-            false
-        }
-        fn region_changed(&self) -> bool {
-            false
-        }
-        fn mark_presented(&mut self, _: Option<(usize, usize)>) {}
-    }
+    use crate::test_fixtures::CountingWriter as Output;
     let fixture = Fixture::new("offscreen-cursor-start");
     for mode in [
         &crate::mode::RUST_MODE,
