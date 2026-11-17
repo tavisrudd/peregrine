@@ -133,3 +133,89 @@ fn an_unchanged_selections_buffer_costs_no_allocation_per_pass() {
     });
     assert_eq!(allocations, 0);
 }
+
+/// Every binding that ends the session goes through the one shared exit
+/// (`SessionRuntime::request_user_quit`): with the same selections, `x q`
+/// and `M--` (`core/exit`), `q` on the final buffer (`core/kill-buffer`),
+/// `Q` and the listing's `M-q` (`core/session-exit-cd`) write the same
+/// records, differing only by intent, and `C-M-g` (`core/exit-quietly`)
+/// writes its cancel. `q` with buffers left writes nothing.
+#[test]
+fn every_exit_binding_writes_the_same_result() {
+    use crate::session_result::{Format, Intent, ResultFile, Selection, SessionResult, decode};
+    let run_exit = |command: Command, buffers: usize| -> Option<SessionResult> {
+        let fixture = Fixture::new("executor-selections-exit");
+        let mut runtime = session(&fixture, 100);
+        let mut locals = Locals::new(&runtime);
+        runtime
+            .navigation
+            .selections
+            .collect(
+                crate::directory::candidate_for(fixture.path("b.org"), None, String::new()),
+                Captured::bare(),
+            )
+            .unwrap();
+        locals
+            .run(&mut runtime, Command::SelectionDwim, named())
+            .unwrap();
+        for _ in 1..buffers {
+            show(&mut runtime, &fixture, "b.org");
+        }
+        let result = fixture.path("result");
+        std::fs::write(&result, b"older").unwrap();
+        runtime.result_file = Some(ResultFile::open(result.clone(), Format::Nul).unwrap());
+        let turn = locals.run(&mut runtime, command, named()).unwrap();
+        if buffers > 1 {
+            // `q` with buffers left only closes this one: no exit, no result.
+            assert!(!matches!(
+                turn,
+                Some(crate::tui::frame_state::Turn::Exit(_))
+            ));
+            assert_eq!(std::fs::read(&result).unwrap(), b"", "{command:?}");
+            return None;
+        }
+        assert!(
+            matches!(turn, Some(crate::tui::frame_state::Turn::Exit(_))),
+            "{command:?} ends the session"
+        );
+        let mut written = decode(&std::fs::read(&result).unwrap(), Format::Nul).unwrap();
+        // The selections are absolute paths in the fixture; compare by name.
+        for selection in &mut written.selections {
+            if let Selection::File(path) | Selection::Location { path, .. } = selection {
+                *path = path.file_name().unwrap().into();
+            }
+        }
+        written.cwd = written.cwd.map(|_| "cwd".into());
+        Some(written)
+    };
+    let quit = run_exit(Command::Quit, 1).unwrap();
+    assert_eq!(quit.intent, Intent::Quit);
+    assert_eq!(quit.cwd.as_deref(), Some(std::path::Path::new("cwd")));
+    assert!(
+        matches!(
+            quit.selections.as_slice(),
+            [Selection::File(file), Selection::Location { path, .. }]
+                if file.as_os_str() == "b.org" && path.as_os_str() == "a.org"
+        ),
+        "{:?}",
+        quit.selections
+    );
+    for (command, intent) in [
+        (Command::KillBuffer, Intent::Quit),
+        (Command::SessionExitCd, Intent::Cd),
+    ] {
+        assert_eq!(
+            run_exit(command, 1),
+            Some(SessionResult {
+                intent,
+                ..quit.clone()
+            }),
+            "{command:?}"
+        );
+    }
+    assert_eq!(run_exit(Command::KillBuffer, 2), None);
+    assert_eq!(
+        run_exit(Command::QuitQuietly, 1),
+        Some(SessionResult::cancel())
+    );
+}

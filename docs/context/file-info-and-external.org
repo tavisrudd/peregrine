@@ -422,7 +422,10 @@ controlling terminal as =pere pick= does, so =$(...)= callers work. The session 
 the file on =SessionRuntime::result_file=.
 
 Every exit goes through the quit wait (=request_user_quit=, =request_exit=,
-=poll_quit_wait=), each step of which runs =SessionRuntime::quit_step=. When the
+=poll_quit_wait=), each step of which runs =SessionRuntime::quit_step=. A
+binding only chooses the intent: =q= on the final buffer leaves the session
+intact (=Navigation::kill_buffer= returns =None= without tearing anything down)
+and calls =request_user_quit= like =x q=, so its result lists the selections too. When the
 wait grants an exit, =quit_step= writes the result before the loop ends and the
 terminal is restored; an error echoes and keeps the session open, except for a
 cancel, whose caller uses nothing. The intent comes from the exit request

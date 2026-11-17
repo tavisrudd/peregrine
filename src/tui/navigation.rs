@@ -3897,7 +3897,8 @@ impl Navigation {
     }
 
     /// Kill the current buffer after a previous buffer is ready to replace
-    /// it. With no replacement, release it and let the viewer exit.
+    /// it. With no replacement it keeps the buffer and returns `None`: the
+    /// caller ends the session through the shared exit.
     pub(super) fn kill_buffer(
         &mut self,
         session: &SessionData,
@@ -3905,20 +3906,8 @@ impl Navigation {
         height: usize,
     ) -> Option<Visit> {
         if !self.has_kill_replacement() {
-            // The caller restores the terminal and exits. Keep all payloads
-            // unreachable without running their destructors on the exit path.
-            let placeholder =
-                App::placeholder(&self.current_path, width, height, &self.registry.modes);
-            let mut empty = Self::new_initial(
-                self.registry.clone(),
-                placeholder,
-                None,
-                false,
-                self.current_path.clone(),
-                false,
-            );
-            empty.window_buffers = Default::default();
-            std::mem::forget(std::mem::replace(self, empty));
+            // The last buffer: the caller ends the session through the
+            // shared exit, which writes the session's result.
             return None;
         }
         if self
