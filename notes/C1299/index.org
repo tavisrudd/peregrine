@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1299
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Supervisor 2026-11-16: tests under git rebase --exec set core.bare=true on the main checkout
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :ID: org:01a1e7e9-9416-728f-8ab6-90e5039bbe42
 :ADDED: [2026-11-16 Mon 22:10]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-16 Mon 22:29]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
 #+title: C1299 — Git commands ignore an inherited GIT_DIR
 #+date: 2026-11-16

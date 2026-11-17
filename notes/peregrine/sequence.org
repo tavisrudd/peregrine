@@ -137,7 +137,6 @@ lowest risk to highest.
 
 
 
-- [[file:../C1299/index.org][C1299]] — Git commands ignore an inherited GIT_DIR (tests under rebase --exec corrupted the main checkout).
 - [[file:../C1061/index.org][C1061]] — Confirmation overlay copies the key-mode activation (after C1022, C424).
 - [[file:../C1091/index.org][C1091]] — Source views hold about 1.3 KiB per line (research).
 - [[file:../C1293/index.org][C1293]] — Merge picker, navigation and directory fixture helpers.
