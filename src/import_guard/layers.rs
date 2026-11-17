@@ -3,7 +3,8 @@
 //! never rebuilds a lower one. `pere-core` is the lowest crate above the
 //! leaves; `pere-runtime` depends on it for command names, and `pere-syntax`
 //! (the language engines) on the runtime for worker permits. `pere-lang`
-//! (the language modes) and `pere-modes` (the base modes) sit on
+//! (the language modes), `pere-modes` (the base modes) and the test-only
+//! `pere-sample-mode` sit on
 //! `pere-syntax`; the application reaches them only as development
 //! dependencies, and the binary lists their packages.
 
@@ -24,7 +25,7 @@ const LAYERS: &[&[&str]] = &[
     &["pere-core"],
     &["pere-runtime"],
     &["pere-ext", "pere-syntax"],
-    &["pere-lang", "pere-modes"],
+    &["pere-lang", "pere-modes", "pere-sample-mode"],
     &["peregrine"],
     &["pere-bin"],
 ];

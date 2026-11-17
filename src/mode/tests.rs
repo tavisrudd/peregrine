@@ -685,7 +685,11 @@ const PACKAGE_AND_CATALOG_SOURCES: &[&str] = &[
 
 /// The source trees of the crates that hold a mode package and nothing
 /// else, such as the language modes' crate.
-const PACKAGE_CRATES: &[&str] = &["crates/pere-lang/src/", "crates/pere-modes/src/"];
+const PACKAGE_CRATES: &[&str] = &[
+    "crates/pere-lang/src/",
+    "crates/pere-modes/src/",
+    "crates/pere-sample-mode/src/",
+];
 
 /// The catalog's source, whose `Self::new` would build a catalog.
 const CATALOG_SOURCE: &str = "crates/pere-core/src/mode/catalog.rs";
