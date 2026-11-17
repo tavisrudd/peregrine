@@ -795,7 +795,11 @@ inputs count toward the query byte budget.
   row) reads the bound preparation's text (=RenderOutput::drawn_target_str=).
 - =src/document/origins.rs=: prepared source ranges retain a shared immutable
   resource snapshot and source path. Copied runs map matching bytes; generated
-  runs anchor to an explicit source position. Lookup checks range membership,
+  runs anchor to an explicit source position. A file's own prepared text
+  (=Origins::identity=) keeps equal text at both ends of a rewritten line
+  copied; a same-length middle anchors each changed span, a sanitized control
+  character included, at its own source byte, and a length-changing middle
+  anchors at its start. Lookup checks range membership,
   and reverse lookup rejects repeated ambiguous occurrences. Generated runs
   (=Origins::with_generated=) come after the file's runs; reverse lookups,
   =copies_whole= and the end-of-text rule ignore them, so a file position

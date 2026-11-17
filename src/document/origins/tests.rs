@@ -253,3 +253,21 @@ fn copied_and_generated_origins_reject_gaps_repeats_and_old_snapshots() {
     assert!(anchor.validate("short").is_err());
 }
 use std::path::Path;
+
+#[test]
+fn sanitized_control_in_an_ordinary_line_names_its_own_column() {
+    let path = Path::new("controls.org");
+    for (raw, shown, control) in [
+        ("ab\u{1}cd\nnext\n", "ab?cd\nnext\n", 2),
+        ("# α\u{85}β\n", "* α??β\n", 4),
+        ("x\u{202e}y\n", "x\u{FFFD}y\n", 1),
+    ] {
+        let resource = ResourceData::new(raw.as_bytes().to_vec(), None);
+        let origins = Origins::identity(shown, path, resource);
+        let origin = origins.resolve(control).expect("control has an origin");
+        assert_eq!(origin.offset, control, "{raw:?}");
+        assert_eq!(origin.line_column().0, 1);
+        let column = raw[..control].chars().count() + 1;
+        assert_eq!(origin.line_column().1, column, "{raw:?}");
+    }
+}

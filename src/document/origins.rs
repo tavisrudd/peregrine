@@ -555,14 +555,26 @@ impl Origins {
                     mapping: Mapping::Copied { start: raw_offset },
                 });
             } else {
-                // A rewritten prefix (such as a Markdown heading marker)
-                // anchors to its source line; the unchanged suffix retains
+                // Equal text at either end of a rewritten line keeps its
                 // precise byte/column identity, including Unicode characters.
-                let mut common = line
-                    .as_bytes()
+                // A same-length middle (a sanitized control, a heading
+                // marker swap) anchors each changed span at its own source
+                // byte; a length-changing middle anchors at its start.
+                let (line_bytes, raw_bytes) = (line.as_bytes(), raw_line.as_bytes());
+                let boundary =
+                    |at: usize| line.is_char_boundary(at) && raw_line.is_char_boundary(at);
+                let mut head = line_bytes
+                    .iter()
+                    .zip(raw_bytes)
+                    .take_while(|(a, b)| a == b)
+                    .count();
+                while !boundary(head) {
+                    head -= 1;
+                }
+                let mut common = line_bytes[head..]
                     .iter()
                     .rev()
-                    .zip(raw_line.as_bytes().iter().rev())
+                    .zip(raw_bytes[head..].iter().rev())
                     .take_while(|(a, b)| a == b)
                     .count();
                 // Equal continuation bytes can belong to different characters.
@@ -571,23 +583,53 @@ impl Origins {
                 {
                     common -= 1;
                 }
-                let prefix = line.len() - common;
-                if prefix > 0 {
-                    runs.push(Run {
-                        prepared: prepared_offset..prepared_offset + prefix,
-                        source: source.clone(),
-                        mapping: Mapping::Anchor { offset: raw_offset },
-                    });
+                let middle_end = line.len() - common;
+                let mut push = |range: Range<usize>, anchor: bool, raw_start: usize| {
+                    if !range.is_empty() {
+                        runs.push(Run {
+                            prepared: prepared_offset + range.start..prepared_offset + range.end,
+                            source: source.clone(),
+                            mapping: if anchor {
+                                Mapping::Anchor {
+                                    offset: raw_offset + raw_start,
+                                }
+                            } else {
+                                Mapping::Copied {
+                                    start: raw_offset + raw_start,
+                                }
+                            },
+                        });
+                    }
+                };
+                push(0..head, false, 0);
+                if line.len() == raw_line.len() {
+                    let mut at = head;
+                    while at < middle_end {
+                        let mut changed = at;
+                        while changed < middle_end && line_bytes[changed] == raw_bytes[changed] {
+                            changed += 1;
+                        }
+                        while !boundary(changed) {
+                            changed -= 1;
+                        }
+                        push(at..changed, false, at);
+                        if changed == middle_end {
+                            break;
+                        }
+                        let mut end = changed + 1;
+                        while end < middle_end && line_bytes[end] != raw_bytes[end] {
+                            end += 1;
+                        }
+                        while !boundary(end) {
+                            end += 1;
+                        }
+                        push(changed..end, true, changed);
+                        at = end;
+                    }
+                } else {
+                    push(head..middle_end, true, head);
                 }
-                if common > 0 {
-                    runs.push(Run {
-                        prepared: prepared_offset + prefix..prepared_offset + line.len(),
-                        source: source.clone(),
-                        mapping: Mapping::Copied {
-                            start: raw_offset + raw_line.len() - common,
-                        },
-                    });
-                }
+                push(middle_end..line.len(), false, raw_line.len() - common);
             }
             raw_offset += raw_line.len();
             prepared_offset += line.len();
