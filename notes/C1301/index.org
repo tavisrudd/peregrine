@@ -1,0 +1,57 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1301
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1297 (2026-11-17): watchdog panics at hop_access.rs:23 when the worker start counter is not armed
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+:ID: org:01a1e892-35a6-70da-a584-ae675d39627a
+:ADDED: [2026-11-17 Tue 01:14]
+:END:
+#+title: C1301 — Test-script watchdog reports the timed-out step without an armed start counter
+#+date: 2026-11-17
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e892-35a6-70da-a584-ae668488d7d2
+:ADDED: [2026-11-17 Tue 01:14]
+:END:
+
+Global: the scripted event-loop tests (the terminal scenario harness under
+=src/tui/tests/=). When a scripted step times out, the harness's watchdog
+writes a report of which step was waiting. In any test that has not armed the
+worker pool's start counter, writing that report panics in
+[[file-rev:dde13e95d:crates/pere-runtime/src/worker/pool/hop_access.rs::23][hop_access.rs]],
+so the failure shows the watchdog's panic instead of the step that timed out.
+C1297's new tests arm the counter; most older tests do not.
+Why it matters: a flaky or broken scripted test fails without saying which
+step stalled, which costs every investigation a rerun with extra logging.
+Target: the watchdog report works whether or not the start counter is armed
+(it reports the counter as unarmed), in one place, so no test has to arm it.
+Reuse: the watchdog in the scenario harness and the pool's start counter.
+Origin: C1297, 2026-11-17.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e892-35a6-70da-a584-ae65fd1e8b3c
+:ADDED: [2026-11-17 Tue 01:14]
+:END:
+
+Allowed paths: =crates/pere-runtime/src/worker/pool/hop_access.rs=, the
+scenario harness under =src/tui/tests/=, their tests.
+Done when:
+- [ ] A scripted test without an armed counter that times out reports its
+  waiting step (regression fails on main).
+- [ ] No test needs to arm the counter only to get a readable timeout.
+
+* TODO Test-script watchdog reports the timed-out step without an armed start counter
+:PROPERTIES:
+:ID: org:01a1e892-35a6-70da-a584-ae643daf3f61
+:ADDED: [2026-11-17 Tue 01:14]
+:END:
+
+Reproduce with a deliberately stalled step in a test that does not arm the
+counter, then make the report tolerate an unarmed counter.
