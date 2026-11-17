@@ -304,14 +304,14 @@ fn store_link_refuses_a_file_name_with_control_characters() {
     };
     assert_eq!(
         store_link(
-            &crate::mode::TEXT_MODE,
+            &pere_syntax::prog::TEXT_MODE,
             Some(place("/tmp/f\x1b[7mname.txt"))
         )
         .err(),
         Some("The file name has control characters: no link stored")
     );
     assert_eq!(
-        store_link(&crate::mode::TEXT_MODE, Some(place("/tmp/plain.txt")))
+        store_link(&pere_syntax::prog::TEXT_MODE, Some(place("/tmp/plain.txt")))
             .unwrap()
             .0,
         "[[file:/tmp/plain.txt::text]]"

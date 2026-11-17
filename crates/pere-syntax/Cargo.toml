@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version.workspace = true
 publish = false
-description = "Peregrine's shared source-language engines that language modes fill, and the ancestor modes fundamental-mode and prog-mode; names no language"
+description = "Peregrine's shared source-language engines that language modes fill, and the ancestor modes fundamental-mode, text-mode and prog-mode; names no language"
 
 [features]
 default = []

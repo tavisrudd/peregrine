@@ -12,7 +12,8 @@
 //! - [`line_index`]: line numbers of byte offsets in one snapshot.
 //! - [`locals`]: what the `xref-locals` resolver needs from a language.
 //! - [`outline`]: the symbol outline capability and its stock outlines.
-//! - [`prog`]: `fundamental-mode`, `prog-mode` and their package.
+//! - [`prog`]: `fundamental-mode`, `text-mode`, `prog-mode` and their
+//!   package.
 //! - [`tags`]: declarations from a mode's tags query.
 //! - [`ts_highlight`]: the runtime of generated highlight matchers.
 

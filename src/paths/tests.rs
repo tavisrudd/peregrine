@@ -596,7 +596,7 @@ fn org_ids_count_only_where_the_session_catalog_selects_org_source() {
     );
     let (replaced, _) = registered_catalog(DerivedMode {
         rules: &[Pattern::Extension("org")],
-        ..DerivedMode::of(&crate::mode::TEXT_MODE)
+        ..DerivedMode::of(&pere_syntax::prog::TEXT_MODE)
     });
     assert!(find("replaced-id", &replaced).is_err());
 }

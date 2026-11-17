@@ -1,11 +1,13 @@
-//! The two ancestors of every file mode, as in Emacs: `fundamental-mode`
-//! (raw text with the window keys) and `prog-mode` (raw text as a program),
-//! with the faces of the icon they share and the `core/prog` package that
-//! lists them and claims the fallback role.
+//! The ancestors of every file mode, as in Emacs: `fundamental-mode` (raw
+//! text with the window keys), `text-mode` (raw text as prose) and
+//! `prog-mode` (raw text as a program), with the faces of the icon they
+//! share and the `core/prog` package that lists them and claims the
+//! fallback role.
 
 use pere_core::command_name::{CommandRef, KeyBinding, Name};
-use pere_core::mode::package::{ModePackage, Roles};
+use pere_core::mode::package::{ModePackage, Roles, Rules};
 use pere_core::mode::{CommentLinks, Icon, MajorMode, RowProjection};
+use pere_core::rules::Pattern;
 
 pere_core::package_faces! {
     /// The prog package's faces: the icon, in the mode line and in a
@@ -107,6 +109,17 @@ pub static FUNDAMENTAL_MODE: MajorMode = MajorMode {
     ..MajorMode::BASE
 };
 
+/// Raw text as prose: the parent of the outline and prose modes.
+pub static TEXT_MODE: MajorMode = MajorMode {
+    name: Name::core("text-mode"),
+    label: "Text",
+    doc: Some("Raw text, as prose"),
+    weak_content_detection: true,
+    parent: Some(&FUNDAMENTAL_MODE),
+    comment_links: Some(&CommonCommentLinks),
+    ..MajorMode::BASE
+};
+
 /// Raw text as a program: the parent of every programming language mode.
 pub static PROG_MODE: MajorMode = MajorMode {
     name: Name::core("prog-mode"),
@@ -118,10 +131,20 @@ pub static PROG_MODE: MajorMode = MajorMode {
     ..MajorMode::BASE
 };
 
-/// The prog package: `fundamental-mode`, the fallback, and `prog-mode`.
+/// The prog package: `fundamental-mode`, the fallback, `text-mode` with
+/// its file types, and `prog-mode`.
 pub static PROG: ModePackage = ModePackage {
     name: "core/prog",
-    modes: &[&FUNDAMENTAL_MODE, &PROG_MODE],
+    modes: &[&FUNDAMENTAL_MODE, &TEXT_MODE, &PROG_MODE],
+    rules: Rules {
+        extensions: &[
+            (Pattern::Extension("txt"), &TEXT_MODE),
+            (Pattern::Extension("article"), &TEXT_MODE),
+            (Pattern::Extension("letter"), &TEXT_MODE),
+        ],
+        ..Rules::NONE
+    },
+    mime_types: &[("text/plain", &TEXT_MODE)],
     roles: Roles {
         fallback: Some(&FUNDAMENTAL_MODE),
         ..Roles::NONE

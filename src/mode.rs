@@ -33,7 +33,7 @@ use pere_syntax::highlight::{DefaultHighlight, Highlight, SyntaxHighlight};
 use pere_syntax::language_server::LanguageServer;
 use pere_syntax::locals::LocalsGrammar;
 use pere_syntax::outline::Symbols;
-use pere_syntax::prog::{CommonCommentLinks, FUNDAMENTAL_MODE, PROG_MODE};
+use pere_syntax::prog::{CommonCommentLinks, FUNDAMENTAL_MODE, PROG_MODE, TEXT_MODE};
 use pere_syntax::tags::TagsGrammar;
 use runtime::Preparation;
 use std::{borrow::Cow, io, path::Path};
@@ -1081,16 +1081,6 @@ syntax_modes! {
     STARLARK_MODE, "starlark-mode", "Starlark", "Python", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
     ODIN_MODE, "odin-mode", "Odin", "Odin", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
 }
-
-pub(crate) static TEXT_MODE: MajorMode = MajorMode {
-    name: Name::core("text-mode"),
-    label: "Text",
-    doc: Some("Raw text, as prose"),
-    weak_content_detection: true,
-    parent: Some(&FUNDAMENTAL_MODE),
-    comment_links: Some(&CommonCommentLinks),
-    ..MajorMode::BASE
-};
 
 pub(crate) static YAML_MODE: MajorMode = MajorMode {
     name: Name::core("yaml-mode"),

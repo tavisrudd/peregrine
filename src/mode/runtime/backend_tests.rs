@@ -44,7 +44,7 @@ impl SnapshotAuthority for Authority {
     }
 }
 fn fixture() -> (Runtime, Arc<Authority>) {
-    fixture_with_mode(&crate::mode::TEXT_MODE, "Fresh immutable host\n")
+    fixture_with_mode(&pere_syntax::prog::TEXT_MODE, "Fresh immutable host\n")
 }
 fn fixture_with_mode(mode: &'static MajorMode, fresh: &'static str) -> (Runtime, Arc<Authority>) {
     let authority = Arc::new_cyclic(|own| Authority {

@@ -194,8 +194,10 @@ fn syntax_source_violations(path: &str, text: &str) -> Vec<String> {
                     !matches!(
                         found.as_str(),
                         "FUNDAMENTAL_MODE"
+                            | "TEXT_MODE"
                             | "PROG_MODE"
                             | "\"fundamental-mode\""
+                            | "\"text-mode\""
                             | "\"prog-mode\""
                             | "MODELINE_ICON_OTHER"
                             | "DIRECTORY_ENTRY_OTHER"

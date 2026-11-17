@@ -2765,10 +2765,10 @@ fn mode_commands_show_the_buffer_again_in_place_keeping_point() {
     assert!(line > 1);
     let order = window_order(&nav);
     // Org to text-mode: the raw text in the source view.
-    let visit = nav.set_major_mode(&crate::mode::TEXT_MODE, WIDTH, HEIGHT);
+    let visit = nav.set_major_mode(&pere_syntax::prog::TEXT_MODE, WIDTH, HEIGHT);
     finish_pending_visit(&mut nav, visit);
     assert!(nav.source_view.is_some(), "text-mode shows the raw text");
-    assert_eq!(nav.major_mode(), &crate::mode::TEXT_MODE);
+    assert_eq!(nav.major_mode(), &pere_syntax::prog::TEXT_MODE);
     assert_eq!(nav.current_path, files.b);
     assert_eq!(nav.location().mark.source_line, line);
     assert_eq!(window_order(&nav), order);
@@ -2967,7 +2967,7 @@ fn a_special_buffer_keeps_its_mode() {
         })),
         Leave::FORWARD,
     );
-    let visit = nav.set_major_mode(&crate::mode::TEXT_MODE, WIDTH, HEIGHT);
+    let visit = nav.set_major_mode(&pere_syntax::prog::TEXT_MODE, WIDTH, HEIGHT);
     assert!(matches!(visit, Visit::Failed(..)));
     assert_eq!(nav.major_mode(), &crate::mode::LOG_MODE);
 }
@@ -6363,7 +6363,7 @@ fn identity_mode_replacement_keeps_buffer_and_admits_nonce_before_old_disposal()
         nav.app.buffer.resource(),
         &raw_resource
     ));
-    let visit = nav.set_major_mode(&crate::mode::TEXT_MODE, WIDTH, HEIGHT);
+    let visit = nav.set_major_mode(&pere_syntax::prog::TEXT_MODE, WIDTH, HEIGHT);
     finish_pending_visit(&mut nav, visit);
     let replaced = shown_runtime(&nav);
     assert_eq!(replaced.buffer, initial.buffer);

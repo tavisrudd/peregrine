@@ -146,8 +146,8 @@ const fn image(prefix: &'static [u8]) -> FallbackSignature {
     }
 }
 
-/// The base package: the text, special, configuration and YAML modes, the icon-only modes, the languages a bundled
-/// syntax highlights, diff and the commit buffer.
+/// The base package: the configuration and YAML modes, the icon-only modes,
+/// the languages a bundled syntax highlights, and diff.
 pub static BASE: ModePackage = ModePackage {
     name: "core/base",
     modes: &[
@@ -162,11 +162,8 @@ pub static BASE: ModePackage = ModePackage {
         &CSS_MODE,
         &HTML_MODE,
         &CPP_MODE,
-        &TEXT_MODE,
         &YAML_MODE,
         &CONF_MODE,
-        &SPECIAL_MODE,
-        &GIT_SHOW_MODE,
         &XML_MODE,
         &PERL_MODE,
         &RUBY_MODE,
@@ -229,7 +226,6 @@ pub static BASE: ModePackage = ModePackage {
         &STARLARK_MODE,
     ],
     rules: Rules {
-        virtual_paths: &[(Pattern::Commit, &GIT_SHOW_MODE)],
         names: &[
             (Pattern::Name("LICENSE"), &LICENSE_MODE),
             (Pattern::Name("Dockerfile"), &DOCKERFILE_MODE),
@@ -317,9 +313,6 @@ pub static BASE: ModePackage = ModePackage {
             (Pattern::PathGlob("/etc/sysconfig/*"), &CONF_MODE),
         ],
         extensions: &[
-            (Pattern::Extension("txt"), &TEXT_MODE),
-            (Pattern::Extension("article"), &TEXT_MODE),
-            (Pattern::Extension("letter"), &TEXT_MODE),
             (Pattern::Extension("yaml"), &YAML_MODE),
             (Pattern::Extension("yml"), &YAML_MODE),
             (Pattern::Extension("conf"), &CONF_MODE),
@@ -585,9 +578,9 @@ pub static BASE: ModePackage = ModePackage {
             (Pattern::NameGlob("*.8"), &NROFF_MODE),
             (Pattern::NameGlob("*.9"), &NROFF_MODE),
         ],
+        ..Rules::NONE
     },
     mime_types: &[
-        ("text/plain", &TEXT_MODE),
         ("application/yaml", &YAML_MODE),
         ("application/x-yaml", &YAML_MODE),
         ("text/yaml", &YAML_MODE),
@@ -761,10 +754,13 @@ pub static DIRECTORY: ModePackage = ModePackage {
     ..ModePackage::EMPTY
 };
 
-/// The viewer's package: the buffers the viewer's session data generates.
+/// The viewer's package: `special-mode`, the commit buffer and the buffers
+/// the viewer's session data generates.
 pub static VIEWER: ModePackage = ModePackage {
     name: "core/viewer",
     modes: &[
+        &SPECIAL_MODE,
+        &GIT_SHOW_MODE,
         &LOG_MODE,
         &HELP_MODE,
         &INTERACTION_STATS_MODE,
@@ -772,6 +768,7 @@ pub static VIEWER: ModePackage = ModePackage {
     ],
     rules: Rules {
         virtual_paths: &[
+            (Pattern::Commit, &GIT_SHOW_MODE),
             (Pattern::Path(LOG_PATH), &LOG_MODE),
             (Pattern::Path(HELP_PATH), &HELP_MODE),
             (

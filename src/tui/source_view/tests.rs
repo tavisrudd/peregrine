@@ -7761,7 +7761,7 @@ fn source_enter_uses_link_under_point_then_first_link_on_displayed_row() {
     view.go_to(2);
     assert!(view.enter_link().is_none(), "an unlinked line stays idle");
     let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
-    keymap.set_modes(&crate::mode::TEXT_MODE, &[], &[]);
+    keymap.set_modes(&pere_syntax::prog::TEXT_MODE, &[], &[]);
     assert_eq!(
         keymap.feed(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
         Resolution::Command(Command::OrgEnter)

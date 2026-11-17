@@ -684,7 +684,7 @@ fn truncated_source_motion_replays_horizontal_slices_before_changing_lines() {
         let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
         let (mut view, runtime) = open_source(
             "horizontal-cursor.txt",
-            &crate::mode::TEXT_MODE,
+            &pere_syntax::prog::TEXT_MODE,
             &resource,
             width,
             |view| {
@@ -790,7 +790,7 @@ fn truncated_source_motion_replays_horizontal_slices_before_changing_lines() {
             let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
             let (mut view, runtime) = open_source(
                 "line-edge.txt",
-                &crate::mode::TEXT_MODE,
+                &pere_syntax::prog::TEXT_MODE,
                 &resource,
                 width,
                 |view| {
@@ -1741,7 +1741,7 @@ fn unproved_body_clicks_preserve_point_viewport_marks_and_hidden_restoration() {
 
         let mut view = view_from_text(
             &file_link("unproved-click.txt"),
-            &crate::mode::TEXT_MODE,
+            &pere_syntax::prog::TEXT_MODE,
             "first row\nsecond row\n",
             width,
             30,
