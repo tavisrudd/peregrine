@@ -161,8 +161,12 @@ impl Fixture {
     }
     fn request_quit(&mut self, now: Instant) -> bool {
         quit_step(&mut self.runtime.navigation, |nav| {
-            self.quit
-                .request(&mut [&mut nav.survey], now, crate::pick::Outcome::Cancelled)
+            self.quit.request(
+                &mut [&mut nav.survey],
+                now,
+                crate::pick::Outcome::Cancelled,
+                crate::tui::quit_wait::ExitIntent::Quit,
+            )
         })
     }
     fn external_quit(&mut self, now: Instant) -> bool {
@@ -973,7 +977,10 @@ fn answers_write_the_bytes_recorded_before_the_effect_contract() {
 pub(in crate::tui) fn expire_pending_quit(runtime: &mut crate::tui::frame_state::SessionRuntime) {
     use crate::tui::frame_state::{QuitDecision, Turn};
     let now = Instant::now();
-    assert!(matches!(runtime.request_user_quit(now), Turn::Redraw));
+    assert!(matches!(
+        runtime.request_user_quit(ExitIntent::Quit, now),
+        Turn::Redraw
+    ));
     let deadline = runtime.quit_wait.deadline();
     for _ in 0..2 {
         assert!(matches!(

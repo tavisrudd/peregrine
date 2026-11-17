@@ -1145,15 +1145,22 @@ impl SessionRuntime {
         )
     }
 
-    /// End the session on the user's request, or redraw while a pending
-    /// save holds the quit.
-    pub(super) fn request_user_quit(&mut self, now: Instant) -> Turn {
-        self.request_exit(crate::pick::Outcome::Cancelled, now)
+    /// End the session on the user's request with `intent`, or redraw while
+    /// a pending save holds the quit.
+    pub(super) fn request_user_quit(&mut self, intent: ExitIntent, now: Instant) -> Turn {
+        self.request_exit(crate::pick::Outcome::Cancelled, intent, now)
     }
     /// End the session with `outcome` (a standalone pick's result, or a
-    /// cancelled quit) once no save is pending; redraw while one holds it.
-    pub(super) fn request_exit(&mut self, outcome: crate::pick::Outcome, now: Instant) -> Turn {
-        let step = self.quit_step(|wait, savers| wait.request(savers, now, outcome));
+    /// cancelled quit) and `intent` once no save is pending; redraw while one
+    /// holds it. Every exit request passes here, so the quit wait keeps the
+    /// intent of the exit it grants ([`QuitWait::exit_intent`]).
+    pub(super) fn request_exit(
+        &mut self,
+        outcome: crate::pick::Outcome,
+        intent: ExitIntent,
+        now: Instant,
+    ) -> Turn {
+        let step = self.quit_step(|wait, savers| wait.request(savers, now, outcome, intent));
         step.map_or(Turn::Redraw, Turn::Exit)
     }
     pub(super) fn request_external_quit(&mut self, now: Instant) -> QuitDecision {
@@ -1269,7 +1276,7 @@ impl SessionRuntime {
                     "cancel-initial-load",
                     self.navigation.telemetry_path(),
                 );
-                self.request_user_quit(Instant::now())
+                self.request_user_quit(ExitIntent::Quit, Instant::now())
             }
         }
     }

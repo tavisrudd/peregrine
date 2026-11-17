@@ -1106,6 +1106,34 @@ fn inner_minor_map_overrides_outer_and_text_input_hides_global_keys() {
     );
 }
 
+/// `x q` and `M--` run `core/exit`; `C-M-g` runs `core/exit-quietly`.
+#[test]
+fn exit_keys_name_exit_and_exit_quietly() {
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
+    map.set_modes(&ORG_MODE, &[]);
+    assert_eq!(
+        Command::Quit.identity().render(NameDisplay::Qualified),
+        "core/exit"
+    );
+    assert_eq!(
+        Command::QuitQuietly
+            .identity()
+            .render(NameDisplay::Qualified),
+        "core/exit-quietly"
+    );
+    assert_eq!(
+        map.feed(KeyEvent::new(
+            KeyCode::Char('g'),
+            KeyModifiers::CONTROL | KeyModifiers::ALT
+        )),
+        Resolution::Command(Command::QuitQuietly)
+    );
+    assert_eq!(
+        map.where_is(Scope::Global, Command::Quit),
+        vec!["x q".to_owned()]
+    );
+}
+
 #[test]
 fn override_scope_wins_over_text_input_and_pending_prefixes() {
     let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());

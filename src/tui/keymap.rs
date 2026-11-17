@@ -178,7 +178,10 @@ pub(crate) enum Command {
     ToggleFundamentalMode,
     /// Toggle the companion preview of the current link.
     OrgLinkPreviewMode,
+    /// End the session (`core/exit`).
     Quit,
+    /// End the session without emitting a result (`core/exit-quietly`).
+    QuitQuietly,
     Start,
     End,
     EditInEditor,
@@ -864,6 +867,7 @@ impl Keymap {
         map.bind_kbd("x q", Command::Quit).unwrap();
         map.bind_kbd_in(Scope::Override, "M--", Command::Quit)
             .unwrap();
+        map.bind_kbd("C-M-g", Command::QuitQuietly).unwrap();
         map.bind_kbd("C-f", Command::ForwardChar).unwrap();
         map.bind_kbd("C-b", Command::BackwardChar).unwrap();
         map.bind_kbd("<left>", Command::BackwardChar).unwrap();
@@ -1972,7 +1976,8 @@ builtin_identities! {
     BuryBuffer => Id::global("bury-buffer"),
     ToggleFundamentalMode => Id::global("toggle-fundamental-mode"),
     OrgLinkPreviewMode => Id::global("org-link-preview-mode"),
-    Quit => Id::global("save-buffers-kill-terminal"),
+    Quit => Id::global("exit"),
+    QuitQuietly => Id::global("exit-quietly"),
     Start => Id::global("beginning-of-buffer"),
     End => Id::global("end-of-buffer"),
     EditInEditor => Id::global("open-in-editor"),
@@ -2172,7 +2177,10 @@ impl Command {
             Self::BuryBuffer => {
                 "Hide the current buffer and retain its state; show a previous buffer when one exists."
             }
-            Self::Quit => "Quit peregrine from any buffer.",
+            Self::Quit => "Exit peregrine from any buffer.",
+            Self::QuitQuietly => {
+                "Exit peregrine from any buffer without emitting the session's result; without a result file it exits as exit does."
+            }
             Self::Start => "Move point to the start of the buffer, leaving a mark.",
             Self::End => "Move point to the end of the buffer, leaving a mark.",
             Self::EditInEditor => {
@@ -2561,7 +2569,6 @@ impl Command {
     /// no registrar.
     #[cfg(test)]
     pub(in crate::tui) const KEYED: &'static [Command] = &[
-        Self::Quit,
         Self::ShowFileMarks,
         Self::Execute,
         Self::NextItem,
@@ -2807,6 +2814,7 @@ impl Command {
         matches!(
             self,
             Self::Quit
+                | Self::QuitQuietly
                 | Self::Suspend
                 | Self::Execute
                 | Self::ZoxideJump
@@ -2967,7 +2975,8 @@ impl Command {
             | Self::EnableTheme
             | Self::DisableTheme
             | Self::SetFrameRate
-            | Self::Quit => true,
+            | Self::Quit
+            | Self::QuitQuietly => true,
             Self::RefreshInteractionStats => mode
                 .generator()
                 .and_then(|generator| generator.refresh_command())

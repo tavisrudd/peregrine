@@ -271,6 +271,27 @@ fn kill_and_bury_wait_for_a_pending_return_and_quit_on_the_last_buffer() {
     );
 }
 
+/// `core/exit` and `core/exit-quietly` both end the session; the quit wait
+/// records which one, for the session's result.
+#[test]
+fn exit_and_exit_quietly_record_their_intent() {
+    use crate::tui::quit_wait::ExitIntent;
+    let fixture = Fixture::new("executor-exit");
+    for (command, intent) in [
+        (Command::Quit, ExitIntent::Quit),
+        (Command::QuitQuietly, ExitIntent::Cancel),
+    ] {
+        let mut runtime = session(&fixture, 100);
+        let mut locals = Locals::new(&runtime);
+        assert_eq!(runtime.quit_wait.exit_intent(), None);
+        assert_eq!(
+            turn(locals.run(&mut runtime, command, named())),
+            Some("quit")
+        );
+        assert_eq!(runtime.quit_wait.exit_intent(), Some(intent));
+    }
+}
+
 #[test]
 fn diagnostics_and_overlays_report_through_their_owners() {
     let fixture = Fixture::new("executor-overlays");

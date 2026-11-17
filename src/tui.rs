@@ -47,6 +47,7 @@ pub(crate) use bootstrap::{
     take_terminal_input,
 };
 pub(crate) use interaction_timing::full_usage_requested;
+use quit_wait::ExitIntent;
 pub(crate) use startup_timing::document_preparation_stage;
 mod buffer;
 mod buffer_store;
@@ -4964,7 +4965,7 @@ fn finish_overlay_work(
     match completion {
         overlay::Completion::Cancel => {
             runtime.frame.input.overlay = previous.map_or(Overlay::None, Overlay::FilePicker);
-            cancel_pick.then(|| runtime.request_user_quit(Instant::now()))
+            cancel_pick.then(|| runtime.request_user_quit(ExitIntent::Quit, Instant::now()))
         }
         overlay::Completion::Accept { root, policy }
         | overlay::Completion::Finish { root, policy } => {
@@ -6068,7 +6069,7 @@ fn run_core_loop(
             if runtime.navigation.primary.pick_invocation.is_some() {
                 pick_invocation::configure(&mut runtime.navigation);
                 let Some(entries) = runtime.navigation.app.entries.as_ref() else {
-                    break 'turn Ok(runtime.request_user_quit(Instant::now()));
+                    break 'turn Ok(runtime.request_user_quit(ExitIntent::Quit, Instant::now()));
                 };
                 if let Some(error) = entries.pick_initial_error() {
                     break 'turn Err(io::Error::other(error));
@@ -6092,7 +6093,11 @@ fn run_core_loop(
                     && runtime.frame.input.typeahead.is_empty()
                     && !try_io!('turn, key_input::poll(Duration::ZERO));
                 if let Some(outcome) = pick_invocation::poll(&mut runtime.navigation, may_finish) {
-                    break 'turn Ok(runtime.request_exit(outcome, Instant::now()));
+                    break 'turn Ok(runtime.request_exit(
+                        outcome,
+                        ExitIntent::Quit,
+                        Instant::now(),
+                    ));
                 }
                 if runtime
                     .navigation
@@ -6934,7 +6939,7 @@ fn run_core_loop(
                                     let change = runtime.quit_window();
                                     runtime.replay_window_change(change);
                                 } else if let Exit(outcome) =
-                                    runtime.request_user_quit(Instant::now())
+                                    runtime.request_user_quit(ExitIntent::Quit, Instant::now())
                                 {
                                     break 'turn Ok(Exit(outcome));
                                 }
@@ -8543,7 +8548,9 @@ fn run_core_loop(
                     }
                     FilePickerAction::Closed => {}
                     FilePickerAction::Quit => {
-                        if let Exit(outcome) = runtime.request_user_quit(Instant::now()) {
+                        if let Exit(outcome) =
+                            runtime.request_user_quit(ExitIntent::Quit, Instant::now())
+                        {
                             break 'turn Ok(Exit(outcome));
                         }
                     }

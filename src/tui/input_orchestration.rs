@@ -253,7 +253,9 @@ pub(super) fn normalise_input(
         runtime.admit_command(ViewCommand::Quit);
         #[cfg(test)]
         effect("override-quit");
-        return Ok(End(runtime.request_user_quit(Instant::now())));
+        return Ok(End(
+            runtime.request_user_quit(ExitIntent::Quit, Instant::now())
+        ));
     }
     if let Some(root) = runtime.navigation.take_launcher_accepted_root() {
         *root_path = root;
@@ -376,7 +378,9 @@ pub(super) fn normalise_input(
             runtime.admit_command(command);
             #[cfg(test)]
             effect("launcher-bury");
-            return Ok(End(runtime.request_user_quit(Instant::now())));
+            return Ok(End(
+                runtime.request_user_quit(ExitIntent::Quit, Instant::now())
+            ));
         }
         #[cfg(test)]
         effect("launcher-hold");

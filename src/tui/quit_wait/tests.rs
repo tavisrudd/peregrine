@@ -53,7 +53,12 @@ fn exit_bytes(step: &Step) -> Option<&[u8]> {
 fn nothing_pending_exits_at_once_without_a_notice() {
     let mut wait = QuitWait::default();
     let mut survey = Fake::new("Saving survey answers…", true);
-    let step = wait.request(&mut [&mut survey], Instant::now(), accepted());
+    let step = wait.request(
+        &mut [&mut survey],
+        Instant::now(),
+        accepted(),
+        ExitIntent::Quit,
+    );
     assert_eq!(exit_bytes(&step), Some(&b"picked\0"[..]));
     assert!(step.notice.is_none());
     assert!(wait.deadline().is_none());
@@ -70,7 +75,12 @@ fn the_notice_follows_the_pending_savers() {
     survey.saving = true;
     history.saving = true;
     let now = Instant::now();
-    let step = wait.request(&mut [&mut survey, &mut history], now, Outcome::Cancelled);
+    let step = wait.request(
+        &mut [&mut survey, &mut history],
+        now,
+        Outcome::Cancelled,
+        ExitIntent::Quit,
+    );
     assert!(step.exit.is_none());
     assert_eq!(step.notice.as_deref(), Some("Saving survey answers…"));
     assert_eq!(wait.deadline(), Some(now + BOUND));
@@ -95,7 +105,7 @@ fn the_deadline_abandons_or_fails_by_saver() {
     history.saving = true;
     let mut wait = QuitWait::default();
     assert!(
-        wait.request(&mut [&mut history], now, accepted())
+        wait.request(&mut [&mut history], now, accepted(), ExitIntent::Quit)
             .exit
             .is_none()
     );
@@ -108,7 +118,12 @@ fn the_deadline_abandons_or_fails_by_saver() {
     let mut survey = Fake::new("Saving survey answers…", true);
     survey.saving = true;
     let mut wait = QuitWait::default();
-    wait.request(&mut [&mut survey], now, Outcome::Cancelled);
+    wait.request(
+        &mut [&mut survey],
+        now,
+        Outcome::Cancelled,
+        ExitIntent::Quit,
+    );
     let step = wait.poll(&mut [&mut survey], now + BOUND);
     assert!(step.exit.is_none());
     assert_eq!(step.notice.as_deref(), Some("late"));
@@ -118,9 +133,14 @@ fn the_deadline_abandons_or_fails_by_saver() {
     // Quitting again is a new request.
     survey.saving = false;
     assert!(
-        wait.request(&mut [&mut survey], now + BOUND, Outcome::Cancelled)
-            .exit
-            .is_some()
+        wait.request(
+            &mut [&mut survey],
+            now + BOUND,
+            Outcome::Cancelled,
+            ExitIntent::Quit
+        )
+        .exit
+        .is_some()
     );
 }
 
@@ -133,7 +153,12 @@ fn a_failure_during_the_wait_fails_it() {
     survey.saving = true;
     survey.failure = true;
     let mut wait = QuitWait::default();
-    wait.request(&mut [&mut survey], now, Outcome::Cancelled);
+    wait.request(
+        &mut [&mut survey],
+        now,
+        Outcome::Cancelled,
+        ExitIntent::Quit,
+    );
     assert!(wait.poll(&mut [&mut survey], now).exit.is_none());
     assert!(!wait.failed());
     survey.saving = false;
@@ -152,7 +177,12 @@ fn a_failure_collected_after_the_poll_reaches_the_next_request() {
     let mut survey = Fake::new("Saving survey answers…", true);
     survey.saving = true;
     let mut wait = QuitWait::default();
-    wait.request(&mut [&mut survey], now, Outcome::Cancelled);
+    wait.request(
+        &mut [&mut survey],
+        now,
+        Outcome::Cancelled,
+        ExitIntent::Quit,
+    );
     survey.saving = false;
     survey.failure = true;
     let step = wait.external(&mut [&mut survey], now);
@@ -161,10 +191,20 @@ fn a_failure_collected_after_the_poll_reaches_the_next_request() {
 
     survey.saving = true;
     let mut wait = QuitWait::default();
-    wait.request(&mut [&mut survey], now, Outcome::Cancelled);
+    wait.request(
+        &mut [&mut survey],
+        now,
+        Outcome::Cancelled,
+        ExitIntent::Quit,
+    );
     survey.failure = true;
     let later = now + Duration::from_secs(1);
-    let step = wait.request(&mut [&mut survey], later, Outcome::Cancelled);
+    let step = wait.request(
+        &mut [&mut survey],
+        later,
+        Outcome::Cancelled,
+        ExitIntent::Quit,
+    );
     assert!(step.exit.is_none());
     assert_eq!(wait.deadline(), Some(later + BOUND), "a fresh wait");
     assert!(!wait.failed());

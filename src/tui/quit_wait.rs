@@ -7,7 +7,9 @@
 //! save is still running at the deadline and must keep the viewer open, ends
 //! the wait as failed; a later save that need not keep the viewer open is
 //! abandoned at the deadline. Quitting again after a failure is a new
-//! request.
+//! request. Each request carries the user's [`ExitIntent`], which the wait
+//! keeps with its outcome; the exit it grants records it for the session's
+//! result.
 
 use crate::pick::Outcome;
 use std::time::{Duration, Instant};
@@ -35,6 +37,19 @@ pub(super) trait PendingSave {
     fn quit_requested(&mut self) {}
 }
 
+/// How a session exit was asked for: an ordinary exit, or one that tells a
+/// caller to ignore the session's result (`core/exit-quietly`). Every exit
+/// request names one, so the session's result reads it in one place.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) enum ExitIntent {
+    /// `core/exit`, `q` on the last buffer, and exits no user chose (a
+    /// finished pick, a controller shutdown).
+    #[default]
+    Quit,
+    /// `core/exit-quietly`: leave without emitting a result.
+    Cancel,
+}
+
 /// What a quit step leaves for the caller to do.
 #[derive(Debug, Default)]
 pub(super) struct Step {
@@ -48,20 +63,23 @@ pub(super) struct Step {
 pub(super) struct QuitWait {
     due: Option<Instant>,
     failed: bool,
-    /// The outcome the waiting quit exits with.
-    outcome: Option<Outcome>,
+    /// The outcome and intent the waiting quit exits with.
+    outcome: Option<(Outcome, ExitIntent)>,
+    /// The intent of the exit this wait last granted.
+    exited: Option<ExitIntent>,
     /// The notice last echoed for this wait.
     shown: Option<&'static str>,
 }
 
 impl QuitWait {
     /// A quit requested by the user or a finished pick, exiting with
-    /// `outcome`; it replaces the outcome of a quit already waiting.
+    /// `outcome` and `intent`; it replaces those of a quit already waiting.
     pub(super) fn request(
         &mut self,
         savers: &mut [&mut dyn PendingSave],
         now: Instant,
         outcome: Outcome,
+        intent: ExitIntent,
     ) -> Step {
         // A failure since the last poll ended the waiting quit; this request
         // starts a fresh one.
@@ -73,7 +91,7 @@ impl QuitWait {
             saver.quit_requested();
         }
         self.failed = false;
-        self.proceed(savers, now, Some(outcome))
+        self.proceed(savers, now, Some((outcome, intent)))
     }
 
     /// A controller shutdown. A failure collected since the last poll fails
@@ -103,7 +121,7 @@ impl QuitWait {
         &mut self,
         savers: &mut [&mut dyn PendingSave],
         now: Instant,
-        outcome: Option<Outcome>,
+        outcome: Option<(Outcome, ExitIntent)>,
     ) -> Step {
         if let Some(outcome) = outcome {
             self.outcome = Some(outcome);
@@ -157,6 +175,15 @@ impl QuitWait {
         }
     }
 
+    /// The intent of the exit this wait granted, once it has granted one.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the session result file (C1321) reads it")
+    )]
+    pub(super) fn exit_intent(&self) -> Option<ExitIntent> {
+        self.exited
+    }
+
     /// When a waiting quit gives up.
     pub(super) fn deadline(&self) -> Option<Instant> {
         self.due
@@ -188,8 +215,13 @@ impl QuitWait {
     fn exit(&mut self) -> Step {
         self.due = None;
         self.shown = None;
+        let (outcome, intent) = self
+            .outcome
+            .take()
+            .unwrap_or((Outcome::Cancelled, ExitIntent::Quit));
+        self.exited = Some(intent);
         Step {
-            exit: Some(self.outcome.take().unwrap_or(Outcome::Cancelled)),
+            exit: Some(outcome),
             notice: None,
         }
     }

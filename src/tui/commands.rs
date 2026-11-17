@@ -66,7 +66,12 @@ pub(super) fn execute(
     }
     let runtime = &mut *ex.runtime;
     match command {
-        Quit => Ok(Some(runtime.request_user_quit(Instant::now()))),
+        Quit => Ok(Some(
+            runtime.request_user_quit(ExitIntent::Quit, Instant::now()),
+        )),
+        QuitQuietly => Ok(Some(
+            runtime.request_user_quit(ExitIntent::Cancel, Instant::now()),
+        )),
         ZoxideJump => {
             let choice = runtime.navigation.primary.pick_invocation.as_ref().map_or(
                 ZoxideChoice::Accept,
@@ -281,7 +286,7 @@ pub(super) fn entry_window(
     if entries.is_some_and(entry_view::EntryWindow::launcher_invocation)
         && matches!(command, BuryBuffer | KillBuffer | Quit)
     {
-        return Some(runtime.request_user_quit(Instant::now()));
+        return Some(runtime.request_user_quit(ExitIntent::Quit, Instant::now()));
     }
     if matches!(command, MenuCancel | BuryBuffer | KillBuffer) {
         *pending_entries = None;
@@ -292,7 +297,7 @@ pub(super) fn entry_window(
     if let Some(turn) = pick_invocation::command(&mut runtime.navigation, command) {
         // A finished pick exits through the quit wait, keeping its outcome.
         return Some(match turn {
-            Turn::Exit(outcome) => runtime.request_exit(outcome, Instant::now()),
+            Turn::Exit(outcome) => runtime.request_exit(outcome, ExitIntent::Quit, Instant::now()),
             turn => turn,
         });
     }
@@ -579,7 +584,9 @@ mod buffers {
         };
         let Some((visit, route)) = visit else {
             if command == ViewCommand::KillBuffer {
-                return Ok(Some(runtime.request_user_quit(Instant::now())));
+                return Ok(Some(
+                    runtime.request_user_quit(ExitIntent::Quit, Instant::now()),
+                ));
             }
             return Ok(Some(Redraw));
         };

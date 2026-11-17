@@ -912,7 +912,7 @@ macro_rules! commands {
 /// The commands every buffer has: session, buffers, windows and the shared
 /// capabilities (movement, search, outline, links, marks).
 pub(in crate::tui) static GLOBAL: &[Command] = commands! {
-    KillBuffer, BuryBuffer, ToggleFundamentalMode, FindDefinition,
+    KillBuffer, BuryBuffer, Quit, QuitQuietly, ToggleFundamentalMode, FindDefinition,
     OrgAnchorBacklinks, FindReferences, ZoxideJump, OpenProjectFile,
     OpenMarkedBuffer, SplitWindowBelow, SplitWindowRight, OtherWindow, DeleteWindow,
     DeleteOtherWindows, BalanceWindows, EnlargeWindow, ShrinkWindow,

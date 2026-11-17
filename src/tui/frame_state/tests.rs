@@ -8687,7 +8687,7 @@ fn pick_exit_waits_for_the_history_write_and_keeps_its_outcome() {
         bytes: b"picked\0".to_vec(),
     });
     assert!(matches!(
-        runtime.request_exit(outcome, Instant::now()),
+        runtime.request_exit(outcome, ExitIntent::Quit, Instant::now()),
         Turn::Redraw
     ));
     assert_eq!(
@@ -8737,7 +8737,10 @@ fn a_survey_failure_after_the_quit_poll_keeps_a_shutdown_open() {
     );
     let release = block_first(&mut runtime.navigation, false);
     let now = Instant::now();
-    assert!(matches!(runtime.request_user_quit(now), Turn::Redraw));
+    assert!(matches!(
+        runtime.request_user_quit(ExitIntent::Quit, now),
+        Turn::Redraw
+    ));
     release.send(()).unwrap();
     // Turns run until the written answer's reload is in flight.
     let mut pending = None;
@@ -8762,7 +8765,10 @@ fn a_survey_failure_after_the_quit_poll_keeps_a_shutdown_open() {
         runtime.request_external_quit(now),
         QuitDecision::FallThrough
     ));
-    assert!(matches!(runtime.request_user_quit(now), Turn::Exit(_)));
+    assert!(matches!(
+        runtime.request_user_quit(ExitIntent::Quit, now),
+        Turn::Exit(_)
+    ));
 }
 
 #[test]
@@ -8795,7 +8801,10 @@ fn survey_quit_deadline_outranks_a_shutdown_waiting_for_the_survey() {
     assert_eq!(deadline(&mut runtime), None);
     let release = block_first(&mut runtime.navigation, false);
     let now = Instant::now();
-    assert!(matches!(runtime.request_user_quit(now), Turn::Redraw));
+    assert!(matches!(
+        runtime.request_user_quit(ExitIntent::Quit, now),
+        Turn::Redraw
+    ));
     let quit = runtime.quit_wait.deadline().unwrap();
     assert_eq!(deadline(&mut runtime), Some((quit, "quit-save-wait")));
     // A drained controller shutdown would otherwise wake at once.

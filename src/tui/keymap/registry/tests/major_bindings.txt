@@ -42,6 +42,8 @@
   core/enlarge-window [C-x ^]
   core/enlarge-window-horizontally [C-x }]
   core/erlang-mode []
+  core/exit [M--]
+  core/exit-quietly [C-M-g]
   core/f90-mode []
   core/file-info [x i]
   core/find-project-file []

@@ -291,6 +291,7 @@ const AREAS: &[Area] = &[
             Command::BuryBuffer,
             Command::ToggleFundamentalMode,
             Command::Quit,
+            Command::QuitQuietly,
             Command::PreviousBuffer,
             Command::NextBuffer,
             Command::OpenProjectFile,

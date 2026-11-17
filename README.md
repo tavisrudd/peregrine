@@ -1734,8 +1734,9 @@ has no such keywords.
 |------------------------------------------------|---------------------------------------------------------------|
 | `q` (`kill-buffer`)                            | Kill this buffer; show the previous buffer, or quit           |
 | `M-/`                                          | Goes back as `q` does (Org and Markdown)                      |
-| `x q`                                          | Quit from any file                                            |
-| `M--`                                          | Quit from anywhere (Alt and minus)                            |
+| `x q` (`exit`)                                 | Exit from any file                                            |
+| `M--` (`exit`)                                 | Exit from anywhere (Alt and minus)                            |
+| `C-M-g` (`exit-quietly`)                       | Exit without emitting the session's result                    |
 | `b`                                            | Return to the last mark                                       |
 | `[` (`previous-buffer`)                        | Step back through the buffers the window has shown            |
 | `]` (`next-buffer`)                            | Step forward through them                                     |
@@ -1755,7 +1756,9 @@ filename.
 buffer when one exists; with only one buffer it stays visible.
 
 `M--` quits from anywhere, even inside `M-x`, a picker, a search,
-the file info panel or a prompt. `[` (`previous-buffer`) and `]` (`next-buffer`)
+the file info panel or a prompt. `C-M-g` (`exit-quietly`) exits as `exit`
+does; it differs only for a caller that reads the session's result, which it
+tells to ignore the session. `[` (`previous-buffer`) and `]` (`next-buffer`)
 step through the buffers the window has shown, most recent first.
 
 `M-r` toggles between `fundamental-mode` and the standard mode chosen for
@@ -2716,8 +2719,8 @@ text search, the tree, marks, drawers, recentering, moving and paging
 `M-x describe-bindings`, the theme commands (see
 [Choosing themes](#choosing-themes)) and the heading display commands (see
 [Headings](#headings)). Every command has a name, Emacs's where one exists
-(`org-cycle` for `TAB`, `next-line`, `kill-buffer` for `q`,
-`save-buffers-kill-terminal` for `x q`); `*help*` shows the name of each
+(`org-cycle` for `TAB`, `next-line`, `kill-buffer` for `q`), else a plain
+one (`exit` for `x q`); `*help*` shows the name of each
 command in its row. Every name is qualified by a namespace, and the built-in
 ones are in `core`: `*help*` and the frame reports write `core/next-line` and
 `core/org-mode`, while `M-x` leaves the `core/` prefix out of what it shows
