@@ -1615,6 +1615,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "pere-sample-mode"
+version = "0.1.0"
+dependencies = [
+ "pere-core",
+ "pere-syntax",
+]
+
+[[package]]
 name = "pere-syntax"
 version = "0.1.0"
 dependencies = [
@@ -1661,6 +1669,7 @@ dependencies = [
  "pere-modes",
  "pere-render",
  "pere-runtime",
+ "pere-sample-mode",
  "pere-syntax",
  "pere-test-support",
  "pere-text",

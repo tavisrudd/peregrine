@@ -11,6 +11,8 @@ use crate::tui::tests::support::TestOutput;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::{cell::RefCell, path::PathBuf, rc::Rc};
 
+mod sample_mode;
+
 /// The loop locals an `Executor` borrows, owned for one test.
 struct Locals {
     source: crate::document::OutlineDocument,

@@ -1,0 +1,15 @@
+[package]
+name = "pere-sample-mode"
+version = "0.1.0"
+edition = "2024"
+rust-version.workspace = true
+publish = false
+description = "A test-only mode family built from the public package interfaces alone, which proves a mode needs no edit to the core, the viewer or another package"
+
+[dependencies]
+pere-core = { path = "../pere-core" }
+# The text mode the sample mode derives from.
+pere-syntax = { path = "../pere-syntax" }
+
+[lints.rust]
+raw_borrows_via_references = "warn"
