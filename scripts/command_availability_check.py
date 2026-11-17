@@ -7,6 +7,14 @@ import tempfile
 from core_event_check import Viewer
 
 
+def prompt_text(text: str, label: str) -> str:
+    """The echo area from its LABEL row down, rows joined: a narrow terminal
+    wraps a long prompt onto the next row, splitting the typed query."""
+    rows = text.splitlines()
+    start = next((i for i, row in enumerate(rows) if label in row), None)
+    return "" if start is None else "".join(row.strip() for row in rows[start:])
+
+
 def check(view: Viewer, command: str, available: bool) -> None:
     view.send(b"\x1bx")
     view.wait_text("M-x:")
@@ -41,7 +49,7 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path) -> None:
         view.send(b"example.rs")
         view.wait_text("fn sample")
         view.send(b"\x1bxx")
-        view.wait_for(lambda text: "Find file" in text and "rsx" in text
+        view.wait_for(lambda text: "rsx" in prompt_text(text, "Find file")
                       and "M-x:" not in text, "M-x preserves the picker input owner")
         view.send(b"\x7f")
         view.wait_for(lambda text: "Find file" in text and "fn sample" in text
