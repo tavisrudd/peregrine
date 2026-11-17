@@ -1,4 +1,5 @@
 use super::*;
+use crate::tui::tests::support::text_frame as frame;
 
 fn terminal_pair(width: u16, height: u16) -> (File, UiOutput) {
     let (master, slave) = crate::test_fixtures::open_test_pty(Some(libc::winsize {
@@ -128,14 +129,6 @@ fn clipboard_text_past_the_limit_is_not_sent() {
             .unwrap()
     );
     assert!(output.is_empty());
-}
-
-fn frame(rows: &[&str], width: usize, height: usize) -> Canvas {
-    let mut canvas = Canvas::new(width, height);
-    for (row, text) in rows.iter().enumerate() {
-        canvas.text(row, 0, text, width);
-    }
-    canvas
 }
 
 fn present(presenter: &mut ScreenPresenter, mut canvas: Canvas) -> Vec<u8> {

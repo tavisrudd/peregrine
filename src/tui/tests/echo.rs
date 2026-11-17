@@ -1,17 +1,10 @@
 //! Footer ownership, message fitting, notice faces and clearing.
 
+use super::support::text_frame as frame_of;
 use super::support::{ModelineFixture, app};
 use crate::tui::{App, Canvas, canvas};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::time::{Duration, Instant};
-
-fn frame_of(rows: &[&str], width: usize, height: usize) -> Canvas {
-    let mut canvas = Canvas::new(width, height);
-    for (row, text) in rows.iter().enumerate() {
-        canvas.text(row, 0, text, width);
-    }
-    canvas
-}
 
 #[test]
 fn which_key_uses_minibuffer_below_modeline() {

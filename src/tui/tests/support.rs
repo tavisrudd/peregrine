@@ -79,6 +79,15 @@ impl crate::tui::ModelineData for ModelineFixture<'_> {
     }
 }
 
+/// A frame of `width` by `height` cells with `rows` as its leading lines.
+pub(in crate::tui) fn text_frame(rows: &[&str], width: usize, height: usize) -> Canvas {
+    let mut canvas = Canvas::new(width, height);
+    for (row, text) in rows.iter().enumerate() {
+        canvas.text(row, 0, text, width);
+    }
+    canvas
+}
+
 /// A plain link to `path`: no revision, line, search or column.
 pub(in crate::tui) fn file_link(path: impl Into<PathBuf>) -> FileLink {
     FileLink {
