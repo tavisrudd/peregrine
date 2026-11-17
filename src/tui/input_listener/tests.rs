@@ -752,74 +752,79 @@ fn late_transport_resize_after_collection_never_emits_geometry() {
 #[test]
 fn raw_bytes_resume_monitored_and_kernel_waits_without_a_timer() {
     const CASE: &str = "PERE_TEST_RAW_WAIT_ADMISSION";
-    if !crate::test_fixtures::run_isolated(
-        "tui::key_input::listener::tests::raw_bytes_resume_monitored_and_kernel_waits_without_a_timer",
-        |command| {
-            command.env(CASE, "1");
-        },
-    ) {
+    const TEST: &str = "tui::key_input::listener::tests::raw_bytes_resume_monitored_and_kernel_waits_without_a_timer";
+    // Each case runs alone in its own child, so its listener's wake owner is
+    // the only one the process has had. A worker publishes its result before
+    // it rings, and a ring from an earlier wake session reaches the newest
+    // owner: the kernel case's listener, still finishing after its drop,
+    // could set the worker bit inside the monitored case's wait, which then
+    // ends with no chunk before the byte arrives.
+    if !["kernel", "monitored"].into_iter().any(|case| {
+        crate::test_fixtures::run_isolated(TEST, |command| {
+            command.env(CASE, case);
+        })
+    }) {
         return;
     }
+    let monitored = std::env::var(CASE).as_deref() == Ok("monitored");
     use std::io::Write;
-    for monitored in [false, true] {
-        let (reader, mut writer) = socket_pair().unwrap();
-        let file = File::from(std::os::fd::OwnedFd::from(reader));
-        let listener = Listener::start_file(file, Some(0), || Ok((100, 30))).unwrap();
-        // The listener stores its startup acknowledgement before it rings the
-        // UI socket, and startup returns on the store. Unless startup already
-        // consumed that ring, wait for it, so the collection below takes it
-        // and the waits measured next see only the byte.
-        if listener.notification_generation.get() == 0 {
-            assert!(
-                listener.wake.poll(Duration::from_secs(5)).unwrap(),
-                "the startup ring never arrived"
-            );
-        }
-        listener.begin_collection();
-        listener.collection_complete();
-        if monitored {
-            listener.activity(Instant::now());
-        }
-        let mut bytes = [0; 1024];
-        // SAFETY: this watchdog belongs only to the isolated child.
-        unsafe { libc::alarm(5) };
-        let started = Instant::now();
-        // The byte and listener socket publication end the UI's wait, and
-        // they are its only wake sources.
-        let writer = publish_in_ui_wait(&listener, move || {
-            writer.write_all(b"x").map_err(|error| error.to_string())
-        });
-        let chunk = listener.chunk(&mut bytes, None, false).unwrap();
-        // SAFETY: cancel the same child-local watchdog after admission.
-        unsafe { libc::alarm(0) };
+    let (reader, mut writer) = socket_pair().unwrap();
+    let file = File::from(std::os::fd::OwnedFd::from(reader));
+    let listener = Listener::start_file(file, Some(0), || Ok((100, 30))).unwrap();
+    // The listener stores its startup acknowledgement before it rings the
+    // UI socket, and startup returns on the store. Unless startup already
+    // consumed that ring, wait for it, so the collection below takes it
+    // and the waits measured next see only the byte.
+    if listener.notification_generation.get() == 0 {
         assert!(
-            matches!(chunk, Some(Chunk::Data { len: 1, .. })),
-            "expected the published raw byte (monitored {monitored}), got {}; worker bits {:#x}; {:?}",
-            match chunk {
-                None => "no chunk".to_owned(),
-                Some(Chunk::Data { len, .. }) => format!("{len} bytes"),
-                Some(Chunk::Resize { width, height, .. }) => format!("resize {width}x{height}"),
-            },
-            listener.pending_bits(),
-            listener.take_waits(None)
+            listener.wake.poll(Duration::from_secs(5)).unwrap(),
+            "the startup ring never arrived"
         );
-        assert_eq!(bytes[0], b'x');
-        assert!(
-            started.elapsed() < Duration::from_millis(250),
-            "byte admission stalled"
-        );
-        let wait = listener.take_waits(None);
-        if monitored && listener.hardware.is_some() {
-            assert!(wait.monitored > 0, "{wait:?}");
-        } else {
-            assert!(
-                wait.kernel_expired + wait.kernel_unavailable > 0,
-                "{wait:?}"
-            );
-            assert_eq!(wait.ended, crate::event_trace::WaitEnd::KernelWake);
-        }
-        writer.join().unwrap().unwrap();
     }
+    listener.begin_collection();
+    listener.collection_complete();
+    if monitored {
+        listener.activity(Instant::now());
+    }
+    let mut bytes = [0; 1024];
+    // SAFETY: this watchdog belongs only to the isolated child.
+    unsafe { libc::alarm(5) };
+    let started = Instant::now();
+    // The byte and listener socket publication end the UI's wait, and
+    // they are its only wake sources.
+    let writer = publish_in_ui_wait(&listener, move || {
+        writer.write_all(b"x").map_err(|error| error.to_string())
+    });
+    let chunk = listener.chunk(&mut bytes, None, false).unwrap();
+    // SAFETY: cancel the same child-local watchdog after admission.
+    unsafe { libc::alarm(0) };
+    assert!(
+        matches!(chunk, Some(Chunk::Data { len: 1, .. })),
+        "expected the published raw byte (monitored {monitored}), got {}; worker bits {:#x}; {:?}",
+        match chunk {
+            None => "no chunk".to_owned(),
+            Some(Chunk::Data { len, .. }) => format!("{len} bytes"),
+            Some(Chunk::Resize { width, height, .. }) => format!("resize {width}x{height}"),
+        },
+        listener.pending_bits(),
+        listener.take_waits(None)
+    );
+    assert_eq!(bytes[0], b'x');
+    assert!(
+        started.elapsed() < Duration::from_millis(250),
+        "byte admission stalled"
+    );
+    let wait = listener.take_waits(None);
+    if monitored && listener.hardware.is_some() {
+        assert!(wait.monitored > 0, "{wait:?}");
+    } else {
+        assert!(
+            wait.kernel_expired + wait.kernel_unavailable > 0,
+            "{wait:?}"
+        );
+        assert_eq!(wait.ended, crate::event_trace::WaitEnd::KernelWake);
+    }
+    writer.join().unwrap().unwrap();
 }
 
 #[test]
