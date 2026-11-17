@@ -1,0 +1,76 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1297
+:LANE:     peregrine
+:TODO_STATE: WAITING
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-16: replace zi with M-z and p zoxide; allow non-zoxide dirs
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+:ID: org:01a1e7b5-3f70-7189-8ad4-ce6e61ecea33
+:ADDED: [2026-11-16 Mon 21:12]
+:END:
+:LOGBOOK:
+- Card state TODO → WAITING [2026-11-16 Mon 21:13]
+  Note: Tavis to choose: path queries (recommended) or a switch key
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+:END:
+#+title: C1297 — pere zoxide command and M-z jump that also reaches unindexed directories
+#+date: 2026-11-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e7b5-3f70-7189-8ad4-ce6dfe9b08f6
+:ADDED: [2026-11-16 Mon 21:12]
+:END:
+
+Where: the Bash shell integration
+([[file-rev:7a4c866f6:shell/bash-zoxide.bash][bash-zoxide.bash]]) and the
+zoxide directory menu of =pere pick= (README "Zoxide directories").
+Today =bash-zoxide.bash= already defines =zi= (it runs =pere pick --zoxide
+--single --types directory= and changes directory to the result) and binds
+=M-z= without losing the command line. Tavis's own shell still binds =M-z= to
+zoxide's fzf =zi= (=~/.config/bash/interactive/30-zoxide.bash=). There is no
+=pere zoxide= command (=p= is pere on Tavis's =PATH=), and the zoxide menu
+lists only directories zoxide has indexed: another directory is reachable
+only by entering an indexed one and moving through its listing (=C-l= goes
+to the parent).
+Why it matters: Tavis wants one jump command for every directory, replacing
+zoxide's fzf =zi=.
+Target: a =pere zoxide [QUERY]= subcommand that opens the zoxide menu for one
+directory and prints it (=zi= and =M-z= call it and =cd=), and a way in the
+menu to reach directories zoxide has not indexed. Options put to Tavis:
+path queries (a query starting =/=, =~/=, =./= or =../= lists that real
+directory's subdirectories, as find-file does; supervisor's recommendation)
+or a key that switches to the ordinary directory picker at the focused entry.
+Reuse: the existing =--zoxide= menu and its directory preview, the
+find-file directory listing and =find-file-parent-directory=, the shared
+result decoder in =shell/pick-common.bash=.
+Origin: Tavis, 2026-11-16.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e7b5-3f70-7189-8ad4-ce6c3fc85230
+:ADDED: [2026-11-16 Mon 21:12]
+:END:
+
+Waiting on Tavis's choice between path queries and a switch key (or both).
+Allowed paths once decided: the CLI argument parsing for the new subcommand,
+the zoxide menu owner, =shell/bash-zoxide.bash= and its test in
+=scripts/test_pick_shell.py=, README, the navigation context doc.
+Done when:
+- [ ] =pere zoxide QUERY= prints the chosen directory; =zi= and =M-z= use it.
+- [ ] The decided route reaches a directory zoxide has not indexed (test and
+  terminal check at 100 and 54 columns).
+- [ ] README documents the command, the key and the route.
+
+* TODO pere zoxide command and M-z jump that also reaches unindexed directories
+:PROPERTIES:
+:ID: org:01a1e7b5-3f70-7189-8ad4-ce6bbef73adf
+:ADDED: [2026-11-16 Mon 21:12]
+:END:
+
+Add the subcommand, then the decided route to unindexed directories, then
+switch the shell wrapper to the subcommand.
