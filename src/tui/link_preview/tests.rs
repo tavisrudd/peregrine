@@ -1166,7 +1166,7 @@ fn replaced_origin_cancels_prepared_target_while_host_projection_is_pending() {
     app.toggle_link_preview();
     app.poll_link_preview(false, Duration::ZERO);
     app.reflow(100, 30);
-    hover_first_link(&mut app);
+    hover_first_link(&mut app, 0);
     assert!(app.link_preview.as_ref().unwrap().retained_hover.is_some());
     let layout = app.frame_layout();
     let rect = layout.link_preview.unwrap();
@@ -1407,12 +1407,22 @@ fn hover_retains_selection_until_same_row_point_movement() {
     assert!(app.link_preview.as_ref().unwrap().retained_hover.is_none());
 }
 
-fn hover_first_link(app: &mut App) {
-    let hit = app.view.links_on(app.link_hits()[0].row).first().unwrap();
+fn hover_nth(app: &mut App, row: usize, nth: usize) {
+    let hit = app.view.links_on(row)[nth];
     app.hovered_link = Some((hit.row, hit.start, hit.end));
     app.poll_link_preview(false, Duration::ZERO);
+}
+
+fn leave_link(app: &mut App) {
     app.hovered_link = None;
     app.poll_link_preview(false, Duration::ZERO);
+}
+
+/// Hover link `nth` on the first link row, then leave it.
+fn hover_first_link(app: &mut App, nth: usize) {
+    let row = app.link_hits()[0].row;
+    hover_nth(app, row, nth);
+    leave_link(app);
 }
 #[test]
 fn successive_hovered_links_replace_retention_with_and_without_departure() {
@@ -1422,26 +1432,20 @@ fn successive_hovered_links_replace_retention_with_and_without_departure() {
     app.toggle_link_preview();
     app.poll_link_preview(false, Duration::ZERO);
     app.reflow(100, 30);
-    hover_first_link(&mut app);
+    hover_first_link(&mut app, 0);
     let alpha = app.link_preview.as_ref().unwrap().offset.clone();
-    let hit = app.view.links_on(app.link_hits()[0].row).get(1).unwrap();
-    app.hovered_link = Some((hit.row, hit.start, hit.end));
-    app.poll_link_preview(false, Duration::ZERO);
+    let row = app.link_hits()[0].row;
+    hover_nth(&mut app, row, 1);
     let beta = app.link_preview.as_ref().unwrap().offset.clone();
     assert_ne!(alpha, beta);
     app.hovered_link = None;
     app.poll_link_preview(false, Duration::ZERO);
     assert_eq!(app.link_preview.as_ref().unwrap().offset, beta);
-    hover_first_link(&mut app);
+    hover_first_link(&mut app, 0);
     assert_eq!(app.link_preview.as_ref().unwrap().offset, alpha);
-    let hit = app.view.links_on(app.link_hits()[0].row).get(1).unwrap();
-    app.hovered_link = Some((hit.row, hit.start, hit.end));
-    app.poll_link_preview(false, Duration::ZERO);
-    let hit = app.view.links_on(app.link_hits()[0].row).first().unwrap();
-    app.hovered_link = Some((hit.row, hit.start, hit.end));
-    app.poll_link_preview(false, Duration::ZERO);
-    app.hovered_link = None;
-    app.poll_link_preview(false, Duration::ZERO);
+    let row = app.link_hits()[0].row;
+    hover_nth(&mut app, row, 1);
+    hover_first_link(&mut app, 0);
     assert_eq!(app.link_preview.as_ref().unwrap().offset, alpha);
 }
 
@@ -1461,7 +1465,7 @@ fn retained_hover_survives_unlinked_row_reflow_and_releases_on_linked_row() {
             .prepared_document()
             .position(beta, crate::document::Affinity::Before);
         app.poll_link_preview(false, Duration::ZERO);
-        hover_first_link(&mut app);
+        hover_first_link(&mut app, 0);
         let alpha = app.link_preview.as_ref().unwrap().offset.clone();
         let plain = app
             .view
@@ -1495,11 +1499,7 @@ fn wrapped_unlinked_row_retains_hover_until_movement_within_that_row() {
         app.toggle_link_preview();
         app.poll_link_preview(false, Duration::ZERO);
         app.reflow(width, 30);
-        let hit = app.view.links_on(app.link_hits()[0].row).get(1).unwrap();
-        app.hovered_link = Some((hit.row, hit.start, hit.end));
-        app.poll_link_preview(false, Duration::ZERO);
-        app.hovered_link = None;
-        app.poll_link_preview(false, Duration::ZERO);
+        hover_first_link(&mut app, 1);
         let selected = app.link_preview.as_ref().unwrap().offset.clone();
         let continuation = app.link_hits()[0].row + 1;
         assert!(app.view.links_on(continuation).is_empty());
@@ -1547,11 +1547,9 @@ fn paging_retains_hover_on_unlinked_rows_and_releases_on_linked_rows() {
         app.reflow(width, 30);
         app.poll_link_preview(false, Duration::ZERO);
         assert_eq!(crate::tui::motion::half_page(app.viewport_height()), half);
-        let hit = app.view.links_on(app.cursor).get(1).unwrap();
-        app.hovered_link = Some((hit.row, hit.start, hit.end));
-        app.poll_link_preview(false, Duration::ZERO);
-        app.hovered_link = None;
-        app.poll_link_preview(false, Duration::ZERO);
+        let row = app.cursor;
+        hover_nth(&mut app, row, 1);
+        leave_link(&mut app);
         let beta = app.link_preview.as_ref().unwrap().offset.clone();
         app.apply_move(crate::tui::motion::Move::HalfPages(1));
         assert!(app.preview_link(false).is_none());
@@ -1639,7 +1637,7 @@ fn projection_point_changes_and_noop_intent_do_not_release_hover() {
     app.toggle_link_preview();
     app.poll_link_preview(false, Duration::ZERO);
     app.reflow(100, 30);
-    hover_first_link(&mut app);
+    hover_first_link(&mut app, 0);
     let plain = app
         .view
         .plain_rows()
@@ -1660,11 +1658,11 @@ fn cold_hover_does_not_arm_retention_and_disable_discards_it() {
     app.toggle_link_preview();
     app.poll_link_preview(false, Duration::ZERO);
     app.reflow(100, 30);
-    hover_first_link(&mut app);
+    hover_first_link(&mut app, 0);
     assert!(app.link_preview.as_ref().unwrap().retained_hover.is_none());
     app.set_point_row(app.link_hits()[0].row);
     app.poll_link_preview(false, Duration::ZERO);
-    hover_first_link(&mut app);
+    hover_first_link(&mut app, 0);
     assert!(app.link_preview.as_ref().unwrap().retained_hover.is_some());
     app.toggle_link_preview();
     app.toggle_link_preview();
@@ -1693,7 +1691,7 @@ fn unchanged_selection_and_companion_paint_allocate_nothing() {
     app.poll_link_preview(false, Duration::ZERO);
     app.reflow(100, 30);
     app.poll_link_preview(false, Duration::ZERO);
-    hover_first_link(app);
+    hover_first_link(app, 0);
     app.link_preview.as_mut().unwrap().preview.settle_for_test();
     app.poll_link_preview(false, Duration::ZERO);
     let companion = app.link_preview.as_mut().unwrap();
@@ -1968,16 +1966,11 @@ fn hovered_card_ids_replace_each_other_and_survive_reflow() {
     app.poll_link_preview(false, Duration::ZERO);
     app.reflow(100, 30);
     let key = |app: &App| app.link_preview.as_ref().unwrap().offset.clone();
-    let hover = |app: &mut App, nth: usize| {
-        let hit = app.view.links_on(row)[nth];
-        app.hovered_link = Some((hit.row, hit.start, hit.end));
-        app.poll_link_preview(false, Duration::ZERO);
-    };
-    hover(&mut app, 0);
+    hover_nth(&mut app, row, 0);
     let second = key(&app);
     let fact = app.preview_link(true).unwrap();
     assert_eq!((fact.target, fact.card, fact.owned), ("C2", true, false));
-    hover(&mut app, 1);
+    hover_nth(&mut app, row, 1);
     let third = key(&app);
     assert_ne!(second, third);
     assert_eq!(app.preview_link(true).unwrap().target, "C3");
@@ -2014,19 +2007,15 @@ fn armed_card_id_hover_retention_polls_without_allocating() {
     app.poll_link_preview(false, Duration::ZERO);
     app.reflow(100, 30);
     for nth in [0, 1] {
-        let hit = app.view.links_on(row)[nth];
-        app.hovered_link = Some((hit.row, hit.start, hit.end));
-        app.poll_link_preview(false, Duration::ZERO);
+        hover_nth(&mut app, row, nth);
     }
     app.hovered_link = None;
     app.poll_link_preview(false, Duration::ZERO);
     let companion = app.link_preview.as_ref().unwrap();
     assert!(companion.retained_hover.as_ref().unwrap().card);
     let hit = app.view.links_on(row)[1];
-    app.hovered_link = Some((hit.row, hit.start, hit.end));
-    app.poll_link_preview(false, Duration::ZERO);
-    app.hovered_link = None;
-    app.poll_link_preview(false, Duration::ZERO);
+    hover_nth(&mut app, row, 1);
+    leave_link(&mut app);
     // Finish the gated cold load before measuring retention polls. Installing
     // its provider may allocate and is a separate transition from retention.
     load_gate
