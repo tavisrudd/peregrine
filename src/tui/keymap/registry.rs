@@ -169,32 +169,45 @@ impl Registry {
 }
 
 impl Registry {
-    /// Register the packages' native commands under the built-in `core`
-    /// authority, through the same admission as an extension's commands, so
-    /// the modes' command lists and keys can name them.
+    /// Register the packages' native commands, each under the root of its own
+    /// namespace (`core` for the built-in packages), through the same
+    /// admission as an extension's commands, so the modes' command lists and
+    /// keys can name them. A package root other than `core` is claimed, so no
+    /// extension can take it afterwards.
     fn register_native_commands(&mut self, modes: &pere_core::mode::Catalog) {
-        let owner = ExtensionNamespace {
-            identity: self.identity.clone(),
-            root: "core",
-            builtin: true,
-        };
-        let specs: Vec<_> = modes
-            .native_commands()
-            .map(|command| CommandSpec {
-                namespace: command.namespace,
-                local: command.local,
-                minor_mode: command.owner,
-                doc: command.doc,
-                interactive: InteractiveSpec {
-                    requires: command.requires.to_vec(),
-                    standalone_pick: false,
-                },
-                help_group: None,
-                body: CommandBody::Effects(command.body),
-                binding: None,
-            })
-            .collect();
-        if !specs.is_empty() {
+        let mut roots: Vec<&'static str> = Vec::new();
+        for command in modes.native_commands() {
+            if !roots.contains(&command.namespace[0]) {
+                roots.push(command.namespace[0]);
+            }
+        }
+        for root in roots {
+            let root = self.names.text(root);
+            if root != "core" {
+                self.roots.insert(root);
+            }
+            let owner = ExtensionNamespace {
+                identity: self.identity.clone(),
+                root,
+                builtin: true,
+            };
+            let specs: Vec<_> = modes
+                .native_commands()
+                .filter(|command| command.namespace[0] == root)
+                .map(|command| CommandSpec {
+                    namespace: command.namespace,
+                    local: command.local,
+                    minor_mode: command.owner,
+                    doc: command.doc,
+                    interactive: InteractiveSpec {
+                        requires: command.requires.to_vec(),
+                        standalone_pick: false,
+                    },
+                    help_group: None,
+                    body: CommandBody::Effects(command.body),
+                    binding: None,
+                })
+                .collect();
             // A package defining an invalid command is a programming error
             // that every test constructing a registry reports.
             self.register_commands(&owner, &specs)
@@ -208,8 +221,9 @@ impl Registry {
 pub(in crate::tui) struct ExtensionNamespace {
     identity: Arc<()>,
     root: &'static str,
-    /// The built-in packages' authority over `core`: their commands belong
-    /// to the modes that name them, not to every window.
+    /// A package's authority over its own root (`core` for the built-in
+    /// packages): its commands belong to the modes that name them, not to
+    /// every window.
     builtin: bool,
 }
 

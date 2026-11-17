@@ -717,7 +717,8 @@ window owners.
   =src/tui/commands/tests/sample_mode.rs= appends it to the application's list and shows that its
   file opens in its mode, its command runs through =execute= and its minor mode toggles in one
   window and runs its key there, so a mode family needs no edit to the core, the library or another
-  package. Packages register their commands under the =core= root namespace. Every reader of
+  package. A package's commands live in the namespace each =NativeCommand= declares (=core= for the
+  built-in packages, =sample= for the sample package). Every reader of
   the modes goes through a catalog: the keymap, the command registry and =M-x=
   read =Catalog::modes=, =Catalog::mode_commands=, =Catalog::minor_modes= and
   =Catalog::global_bindings=,

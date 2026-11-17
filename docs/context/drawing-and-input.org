@@ -1226,8 +1226,10 @@ Tree-only views and viewport previews answer with their selected position.
   packages own those definitions.
   A package may define commands with native bodies (=ModePackage::commands=,
   =pere_core::command_effect::NativeCommand=). =Registry::new= admits them
-  through =register_commands= under the built-in =core= authority, so a mode
-  names and binds them like any other command; they are not global. Their
+  through =register_commands= under the root of each command's own namespace
+  (=core= for the built-in packages; another root is claimed, so no extension
+  can take it), so a mode names and binds them like any other command; they
+  are not global, and =M-x= shows a non-core name qualified. Their
   body (=CommandBody::Effects=) reads the window's borrowed source and point
   and answers with the effect contract, applied by =commands::effects=.
   A window's registrars (=CommandStack=) are its

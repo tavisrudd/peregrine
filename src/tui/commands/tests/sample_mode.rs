@@ -9,6 +9,7 @@ use crate::tui::frame_state::{Fixture, SessionRuntime, session};
 use crate::tui::keymap::{Command, Keymap, Resolution};
 use crate::tui::navigation::{DocumentBuffer, Navigation};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use pere_core::command_name::NameDisplay;
 use pere_core::mode::Catalog;
 use pere_sample_mode::{EXTENSION, GREETING, SAMPLE, SAMPLE_MODE, STAMP};
 use std::sync::Arc;
@@ -67,8 +68,13 @@ fn the_sample_family_opens_runs_and_toggles_without_a_core_edit() {
     assert_eq!(runtime.navigation.major_mode(), &SAMPLE_MODE);
 
     // The major mode's command runs through the executor.
-    let greet = runtime.registry.lookup("core/sample-greet").unwrap();
+    let greet = runtime.registry.lookup("sample/sample-greet").unwrap();
     assert!(matches!(greet, Command::Registered(_)));
+    // `M-x` drops only the `core` root, so the sample name shows qualified.
+    assert_eq!(
+        greet.identity().render(NameDisplay::DropCore),
+        "sample/sample-greet"
+    );
     assert!(greet.available(&crate::tui::command_context(&runtime)));
     let mut locals = Locals::new(&runtime);
     locals.run(&mut runtime, greet, named()).unwrap();
@@ -76,8 +82,11 @@ fn the_sample_family_opens_runs_and_toggles_without_a_core_edit() {
 
     // The minor mode has its own toggle command, and its key's command
     // belongs to the window that switched it on.
-    let toggle = runtime.registry.lookup("core/sample-marks-mode").unwrap();
-    let stamp = runtime.registry.lookup("core/sample-marks-stamp").unwrap();
+    let toggle = runtime.registry.lookup("sample/sample-marks-mode").unwrap();
+    let stamp = runtime
+        .registry
+        .lookup("sample/sample-marks-stamp")
+        .unwrap();
     locals
         .run(&mut runtime, Command::SplitWindowRight, named())
         .unwrap();
@@ -92,7 +101,7 @@ fn the_sample_family_opens_runs_and_toggles_without_a_core_edit() {
     locals.run(&mut runtime, toggle, named()).unwrap();
     assert_eq!(
         echo(&runtime).as_deref(),
-        Some("core/sample-marks-mode enabled in this window")
+        Some("sample/sample-marks-mode enabled in this window")
     );
     assert_eq!(press(&mut runtime), Resolution::Command(stamp));
     locals

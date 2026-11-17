@@ -1,7 +1,7 @@
 //! The sample mode family, [`SAMPLE`]: a major mode with a file rule and a
 //! command, and a minor mode that owns a command bound to a key. It uses
 //! only the public package interfaces of `pere-core` and the text mode of
-//! `pere-syntax`, in the `core` namespace every package registers under. The application's tests
+//! `pere-syntax`, in its own `sample` namespace. The application's tests
 //! append it to the application's catalog to show that a mode family needs
 //! no edit to the core, the viewer library or another package; no production
 //! crate depends on it.
@@ -13,8 +13,8 @@ use pere_core::mode::{MajorMode, MinorMode};
 use pere_core::rules::Pattern;
 use pere_syntax::prog::TEXT_MODE;
 
-/// The family's namespace; commands and modes are named `core/sample-...`.
-pub const NAMESPACE: Namespace = Namespace::new(&["core"]);
+/// The family's namespace; commands and modes are named `sample/sample-...`.
+pub const NAMESPACE: Namespace = Namespace::new(&["sample"]);
 
 /// The extension the major mode's file rule claims.
 pub const EXTENSION: &str = "sample";
@@ -57,7 +57,7 @@ fn stamp(_: &CommandInput<'_>, effects: &mut Effects) {
 
 static COMMANDS: [NativeCommand; 2] = [
     NativeCommand {
-        namespace: &["core"],
+        namespace: &["sample"],
         local: "sample-greet",
         owner: None,
         doc: "Greet from the sample mode.",
@@ -65,7 +65,7 @@ static COMMANDS: [NativeCommand; 2] = [
         body: greet,
     },
     NativeCommand {
-        namespace: &["core"],
+        namespace: &["sample"],
         local: "stamp",
         owner: Some(&SAMPLE_MARKS_MODE),
         doc: "Stamp from the sample minor mode.",
