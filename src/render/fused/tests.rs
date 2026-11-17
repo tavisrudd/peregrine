@@ -251,6 +251,25 @@ fn hidden_only_blank_recipes_do_not_create_visible_anchors() {
     assert!(replay.iter().all(|run| run.kind == Kind::Hidden));
 }
 
+/// Renders `source` in colour at several widths until the renderer is warm,
+/// then rerenders it at others and asserts the covered render took the fused
+/// path and allocated nothing.
+fn assert_warm_rerender_allocates_nothing(source: &str, folds: &Folds) {
+    let mut renderer = Renderer::default();
+    let mut output = RenderOutput::default();
+    for width in [30, 54, 100, 30, 54, 100] {
+        renderer.render(&input(source, width, true, folds), &mut output);
+        assert!(output.fallback.is_none(), "{:?}", output.fallback);
+    }
+    let ((), allocations) = crate::alloc_count::count_allocations(|| {
+        for width in [100, 54, 30, 100] {
+            renderer.render(&input(source, width, true, folds), &mut output);
+        }
+    });
+    assert!(output.fallback.is_none(), "{:?}", output.fallback);
+    assert_eq!(allocations, 0);
+}
+
 /// The `--plain` render of `source`: no colour, plain decorations, and
 /// source blocks rendered as they are printed.
 fn plain_input<'a>(source: &'a str, width: usize, folded: &'a Folds) -> RenderInput<'a> {
@@ -1181,19 +1200,7 @@ fn center_boundaries_and_fill_columns_match_reference() {
 fn center_rerenders_allocate_nothing() {
     let source = "* H\n#+begin_center\n*Bold* 漢字 x^{12} [[https://example.org][linked text]].\n| Key | Link |\n| x_{2} | [[https://example.org][Link]] |\nAfter *table*.\n#+end_center\n".repeat(30);
     let folds = Folds::new();
-    let mut renderer = Renderer::default();
-    let mut output = RenderOutput::default();
-    for width in [30, 54, 100, 30, 54, 100] {
-        renderer.render(&input(&source, width, true, &folds), &mut output);
-        assert!(output.fallback.is_none());
-    }
-    let ((), allocations) = crate::alloc_count::count_allocations(|| {
-        for width in [100, 54, 30, 100] {
-            renderer.render(&input(&source, width, true, &folds), &mut output);
-        }
-    });
-    assert!(output.fallback.is_none());
-    assert_eq!(allocations, 0);
+    assert_warm_rerender_allocates_nothing(&source, &folds);
 }
 
 #[test]
@@ -1325,19 +1332,7 @@ fn metadata_literal_and_hard_break_boundaries_match_reference() {
 fn metadata_and_literal_rerenders_allocate_nothing() {
     let source = "* H\n#+RESULTS: [[https://example.org][typed label]] `typed`\n: fixed *typed*\n  : indented `typed`\n\nParagraph with *bold*\\\\\nSecond line.\n".repeat(40);
     let folds = Folds::new();
-    let mut renderer = Renderer::default();
-    let mut output = RenderOutput::default();
-    for width in [30, 54, 100, 30, 54, 100] {
-        renderer.render(&input(&source, width, true, &folds), &mut output);
-        assert!(output.fallback.is_none());
-    }
-    let ((), allocations) = crate::alloc_count::count_allocations(|| {
-        for width in [100, 54, 30, 100] {
-            renderer.render(&input(&source, width, true, &folds), &mut output);
-        }
-    });
-    assert!(output.fallback.is_none());
-    assert_eq!(allocations, 0);
+    assert_warm_rerender_allocates_nothing(&source, &folds);
 }
 
 #[test]
@@ -1406,19 +1401,7 @@ fn item_and_block_fold_rerenders_allocate_nothing() {
     assert_full_parity(input(&source, 100, true, &folds));
     assert_full_parity(input(&source, 54, false, &folds));
     assert_full_parity(plain_input(&source, 30, &folds));
-    let mut renderer = Renderer::default();
-    let mut output = RenderOutput::default();
-    for width in [30, 54, 100, 30, 54, 100] {
-        renderer.render(&input(&source, width, true, &folds), &mut output);
-        assert!(output.fallback.is_none());
-    }
-    let ((), allocations) = crate::alloc_count::count_allocations(|| {
-        for width in [100, 54, 30, 100] {
-            renderer.render(&input(&source, width, true, &folds), &mut output);
-        }
-    });
-    assert!(output.fallback.is_none());
-    assert_eq!(allocations, 0);
+    assert_warm_rerender_allocates_nothing(&source, &folds);
 }
 
 #[test]
@@ -1480,19 +1463,7 @@ fn raw_object_boundaries_follow_pinned_orgize_grammar() {
 fn raw_object_rerenders_allocate_nothing() {
     let source = "* {{{title}}}\n{{{name(*bold* x^{2} \\alpha `typed`)}}} @@html:漢字 *typed*@@ [[https://example.org][link]].\n| {{{name(x)}}} | @@html:*typed*@@ |\n".repeat(40);
     let folds = Folds::new();
-    let mut renderer = Renderer::default();
-    let mut output = RenderOutput::default();
-    for width in [30, 54, 100, 30, 54, 100] {
-        renderer.render(&input(&source, width, true, &folds), &mut output);
-        assert!(output.fallback.is_none());
-    }
-    let ((), allocations) = crate::alloc_count::count_allocations(|| {
-        for width in [100, 54, 30, 100] {
-            renderer.render(&input(&source, width, true, &folds), &mut output);
-        }
-    });
-    assert!(output.fallback.is_none());
-    assert_eq!(allocations, 0);
+    assert_warm_rerender_allocates_nothing(&source, &folds);
 }
 
 #[test]
@@ -1533,19 +1504,7 @@ fn inline_babel_objects_keep_reference_semantics() {
 fn inline_babel_rerenders_allocate_nothing() {
     let source = "* H src_C{*typed*}\ncall_square[:results output](漢字)[:results html] src_C{`raw` \\alpha x^{2}}.\n| src_C{body} | call_name([[https://example.org][Link]]) |\n".repeat(40);
     let folds = Folds::new();
-    let mut renderer = Renderer::default();
-    let mut output = RenderOutput::default();
-    for width in [30, 54, 100, 30, 54, 100] {
-        renderer.render(&input(&source, width, true, &folds), &mut output);
-        assert!(output.fallback.is_none(), "{:?}", output.fallback);
-    }
-    let ((), allocations) = crate::alloc_count::count_allocations(|| {
-        for width in [100, 54, 30, 100] {
-            renderer.render(&input(&source, width, true, &folds), &mut output);
-        }
-    });
-    assert!(output.fallback.is_none(), "{:?}", output.fallback);
-    assert_eq!(allocations, 0);
+    assert_warm_rerender_allocates_nothing(&source, &folds);
 }
 
 #[test]
@@ -2255,19 +2214,7 @@ fn calendar_timestamp_rerenders_allocate_nothing() {
             [[https://example.org][<2026-10-04> date]] wrapped words.\n"
         .repeat(40);
     let folds = Folds::new();
-    let mut renderer = Renderer::default();
-    let mut out = RenderOutput::default();
-    for width in [30, 54, 100, 30, 54, 100] {
-        renderer.render(&input(&source, width, true, &folds), &mut out);
-        assert!(out.fallback.is_none());
-    }
-    let ((), allocations) = crate::alloc_count::count_allocations(|| {
-        for width in [100, 54, 30, 100] {
-            renderer.render(&input(&source, width, true, &folds), &mut out);
-        }
-    });
-    assert!(out.fallback.is_none());
-    assert_eq!(allocations, 0);
+    assert_warm_rerender_allocates_nothing(&source, &folds);
 }
 
 #[test]
@@ -2373,19 +2320,7 @@ fn unproved_script_boundaries_keep_reference_fallback() {
 fn braced_script_rerenders_allocate_nothing() {
     let source = "* H_{2}O with x^{Q}\nA *bold x^{2}* and x_{[[https://example.org][linked words]]} and x^{y_{2}}.\n\n| x_{12} | y^{漢} |\n".repeat(40);
     let folds = Folds::new();
-    let mut renderer = Renderer::default();
-    let mut output = RenderOutput::default();
-    for width in [30, 54, 100, 30, 54, 100] {
-        renderer.render(&input(&source, width, true, &folds), &mut output);
-        assert!(output.fallback.is_none());
-    }
-    let ((), allocations) = crate::alloc_count::count_allocations(|| {
-        for width in [100, 54, 30, 100] {
-            renderer.render(&input(&source, width, true, &folds), &mut output);
-        }
-    });
-    assert!(output.fallback.is_none());
-    assert_eq!(allocations, 0);
+    assert_warm_rerender_allocates_nothing(&source, &folds);
 }
 
 #[test]
