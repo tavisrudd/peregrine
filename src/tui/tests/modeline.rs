@@ -2,7 +2,6 @@
 
 use super::support::ModelineFixture;
 
-use chrono::{Datelike, Local, TimeZone};
 use std::path::Path;
 
 fn test_modeline(path: &str, columns: usize) -> String {
@@ -74,7 +73,7 @@ fn kept_modeline_follows_path_mode_and_width_without_allocating() {
 
 #[test]
 fn modeline_compacts_current_year_filename_only_when_needed() {
-    let year = Local::now().year();
+    let year = crate::tui::local_time::now().year();
     let path = format!("notes/{year}-09-25-architecture.org");
     let compact = "..09-25-architecture.org";
     assert_eq!(
@@ -91,7 +90,7 @@ fn modeline_compacts_current_year_filename_only_when_needed() {
 
 #[test]
 fn modeline_uses_available_width_for_filename_without_mtime() {
-    let year = Local::now().year();
+    let year = crate::tui::local_time::now().year();
     let path = format!("notes/{year}-09-25-architecture-review.org");
     let line = pere_text::strip_ansi(&test_modeline(&path, 50));
     assert_eq!(crate::tui::visible_width(&line), 49);
@@ -143,30 +142,30 @@ fn modeline_glyphs_follow_file_type_and_yield_to_narrow_paths() {
 #[test]
 fn modified_label_omits_current_year_and_old_time() {
     let at = |year, month, day, hour, minute| {
-        Local
-            .with_ymd_and_hms(year, month, day, hour, minute, 0)
-            .single()
+        jiff::civil::date(year, month, day)
+            .at(hour, minute, 0, 0)
+            .to_zoned(jiff::tz::TimeZone::UTC)
             .unwrap()
     };
     let now = at(2026, 9, 26, 12, 0);
     assert_eq!(
-        crate::tui::format_modified_label(at(2026, 9, 26, 9, 5), now),
+        crate::tui::format_modified_label(&at(2026, 9, 26, 9, 5), &now),
         "09-26 09:05"
     );
     assert_eq!(
-        crate::tui::format_modified_label(at(2026, 9, 24, 9, 5), now),
+        crate::tui::format_modified_label(&at(2026, 9, 24, 9, 5), &now),
         "09-24 09:05"
     );
     assert_eq!(
-        crate::tui::format_modified_label(at(2026, 9, 23, 9, 5), now),
+        crate::tui::format_modified_label(&at(2026, 9, 23, 9, 5), &now),
         "09-23"
     );
     assert_eq!(
-        crate::tui::format_modified_label(at(2025, 9, 23, 9, 5), now),
+        crate::tui::format_modified_label(&at(2025, 9, 23, 9, 5), &now),
         "2025-09-23"
     );
     assert_eq!(
-        crate::tui::format_modified_label(at(2025, 12, 31, 9, 5), at(2026, 1, 1, 12, 0)),
+        crate::tui::format_modified_label(&at(2025, 12, 31, 9, 5), &at(2026, 1, 1, 12, 0)),
         "2025-12-31 09:05"
     );
 }

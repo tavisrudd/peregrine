@@ -19,10 +19,10 @@ use crate::target_selection::internal_link;
 use crate::target_selection::{
     InternalLink, anchor_source_line, search_line_in_bytes, zoom_source_section,
 };
-use chrono::{DateTime, Datelike, Local};
 use crossterm::event::{
     Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
+use jiff::Zoned;
 use pere_core::mode::Element;
 use pere_core::mode::MajorMode;
 use regex::Regex;
@@ -129,6 +129,7 @@ mod interaction_readiness;
 pub(crate) mod interaction_statistics;
 mod interaction_timing;
 mod interaction_wait;
+mod local_time;
 mod mark_picker;
 pub(crate) mod message_log;
 mod modeline;
@@ -887,19 +888,19 @@ fn source_line_offsets(source: &str) -> Vec<usize> {
     crate::document::source_line_offsets(source)
 }
 
-fn format_modified_label(modified: DateTime<Local>, now: DateTime<Local>) -> String {
+fn format_modified_label(modified: &Zoned, now: &Zoned) -> String {
+    // Whole calendar days between the two local dates, as the label shows them.
     let recent = now
-        .date_naive()
-        .signed_duration_since(modified.date_naive())
-        .num_days()
-        <= 2;
+        .date()
+        .since(modified.date())
+        .is_ok_and(|span| span.get_days() <= 2);
     let format = match (modified.year() == now.year(), recent) {
         (true, true) => "%m-%d %H:%M",
         (true, false) => "%m-%d",
         (false, true) => "%Y-%m-%d %H:%M",
         (false, false) => "%Y-%m-%d",
     };
-    modified.format(format).to_string()
+    modified.strftime(format).to_string()
 }
 
 impl App {

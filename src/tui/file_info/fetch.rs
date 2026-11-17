@@ -7,7 +7,7 @@ use super::{
 use crate::mode::ModeCapabilities as _;
 use crate::paths::display_home_path;
 use crate::tui::async_open::WorkerPermit;
-use chrono::{DateTime, Local};
+use jiff::Zoned;
 use pere_text::sanitize_label_owned;
 use std::{
     fs::{self, File},
@@ -29,11 +29,8 @@ pub(super) fn load(
     Ok(FileFacts {
         path: display_home_path(path),
         permissions: metadata.permissions,
-        // chrono has no zone names for local time, so the offset is shown.
-        modified: metadata
-            .modified
-            .format("%Y-%m-%d %H:%M:%S %:z")
-            .to_string(),
+        // The captured zone has no short name to show, so the offset is shown.
+        modified: crate::tui::local_time::date_second_offset(&metadata.modified),
         id,
         git: git_log(permit, path)?,
     })
@@ -41,7 +38,7 @@ pub(super) fn load(
 
 struct MetadataFacts {
     permissions: String,
-    modified: DateTime<Local>,
+    modified: Zoned,
 }
 
 impl MetadataFacts {
@@ -56,10 +53,9 @@ impl MetadataFacts {
         permit.check()?;
         Ok(Self {
             permissions: permissions_label(&metadata),
-            modified: metadata
-                .modified()
-                .map_err(|error| error.to_string())?
-                .into(),
+            modified: crate::tui::local_time::at(
+                metadata.modified().map_err(|error| error.to_string())?,
+            ),
         })
     }
 }
@@ -82,7 +78,7 @@ pub(super) fn selection_info(path: &Path, permit: &WorkerPermit) -> Result<Selec
         details: format!(
             "{} {}",
             metadata.permissions,
-            metadata.modified.format("%Y-%m-%d %H:%M")
+            crate::tui::local_time::date_minute(&metadata.modified)
         ),
     })
 }

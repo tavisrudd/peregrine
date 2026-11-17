@@ -6,7 +6,6 @@ use super::window::{IconLabelRequest, ResponsivePolicy};
 use crate::faces;
 use crate::mode::ModeCapabilities as _;
 use crate::paths::display_path;
-use chrono::{Datelike, Local};
 use pere_core::mode::MajorMode;
 use std::path::Path;
 
@@ -130,7 +129,7 @@ pub(super) fn compact_current_year_prefix(basename: &str) -> Option<String> {
         || !prefix[..4].iter().all(u8::is_ascii_digit)
         || !prefix[5..7].iter().all(u8::is_ascii_digit)
         || !prefix[8..10].iter().all(u8::is_ascii_digit)
-        || basename[..4].parse::<i32>().ok()? != Local::now().year()
+        || basename[..4].parse::<i32>().ok()? != i32::from(super::local_time::now().year())
     {
         return None;
     }

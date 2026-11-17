@@ -282,7 +282,7 @@ fn record(entry: &LogEntry, context: &Context, identity: crate::BuildIdentity) -
         | EntryKind::DuplicateId { .. } => return None,
     };
     Some(json!({
-        "time": entry.at.to_rfc3339_opts(chrono::SecondsFormat::Millis, false),
+        "time": super::local_time::rfc3339_millis(&entry.at),
         "pid": std::process::id(),
         "kind": kind,
         "level": entry.level.keyword(),
@@ -319,7 +319,7 @@ fn write_all(
         let missed = dropped.swap(0, Ordering::Relaxed);
         let notice = (missed > 0).then(|| {
             json!({
-                "time": chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, false),
+                "time": super::local_time::rfc3339_millis(&super::local_time::now()),
                 "pid": std::process::id(), "kind": "dropped", "build": build(identity),
                 "figures": { "count": missed },
                 "message": format!("{missed} records dropped: the writer queue was full"),

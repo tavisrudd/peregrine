@@ -605,8 +605,7 @@ impl App {
                 path: path.to_owned(),
                 path_label: modeline::resource_label(major_mode, path, None, document.resource()),
                 modified_label: modified.map(|modified| {
-                    let local: DateTime<Local> = modified.into();
-                    format_modified_label(local, Local::now())
+                    format_modified_label(&local_time::at(modified), &local_time::now())
                 }),
                 title: document_title(&source),
                 survey_on_open,

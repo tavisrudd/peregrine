@@ -339,10 +339,6 @@ outside the warm compositing claim.
   compilation for dev and test builds and repeats their line-table debug
   setting; the bench-fast tier keeps its own incremental profile. Release and
   profiling settings are independent. Changing profiles pays a one-time cache warm-up.
-  The already locked =num-traits= dependency enables =std= in the normal
-  graph, matching proptest's feature unification through chrono. Workspace
-  tests reuse the normal application binary instead of compiling a second
-  chrono-dependent variant.
 - =scripts/supervisor/=: the contract for supervised Codex workers (=PROTOCOL.md=),
   the supervisor's runbook (=RUNBOOK.md=), and =send.sh= and =status.sh= for
   messaging worker panes and checking them; runtime files live in

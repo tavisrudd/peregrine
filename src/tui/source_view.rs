@@ -2872,8 +2872,12 @@ impl SourceView {
         let path_label =
             super::modeline::resource_label(major_mode, &path, link.revision.as_deref(), &resource);
         let modified = resource.modified;
-        let modified_label = modified
-            .map(|modified| super::format_modified_label(modified.into(), chrono::Local::now()));
+        let modified_label = modified.map(|modified| {
+            super::format_modified_label(
+                &super::local_time::at(modified),
+                &super::local_time::now(),
+            )
+        });
         let (outline_tx, outline_rx) = crate::worker::ui_channel(crate::wake::SOURCE_RESULTS);
         let outline_start = if let Some(symbols) = initial_outline {
             let _ = outline_tx.publish(prepare_outline(symbols, total, major_mode));

@@ -118,10 +118,18 @@ pub(super) fn startup_paths() -> &'static StartupPaths {
     &Environment::capture().paths
 }
 
+/// The system time zone with its rules, resolved once at startup.
+pub(super) fn time_zone() -> &'static jiff::tz::TimeZone {
+    &Environment::capture().time_zone
+}
+
 /// One viewer startup snapshot. Owners receive only the policy fields they need;
 /// this never replaces or filters the environment inherited by child commands.
 struct Environment {
     paths: StartupPaths,
+    /// Honours the captured `TZ`; a later change of `TZ` or `/etc/localtime`
+    /// is not followed until restart.
+    time_zone: jiff::tz::TimeZone,
     terminal: super::presenter::TerminalCapabilities,
     tmux_pane: Option<std::ffi::OsString>,
     directory_prefetch: bool,
@@ -165,6 +173,7 @@ impl Environment {
             let paths = paths.without_user_directories();
             let mut environment = Self::from_environment(paths, |name| std::env::var_os(name));
             crate::paths::capture_startup_paths(std::sync::Arc::clone(&environment.paths.shared));
+            environment.time_zone = jiff::tz::TimeZone::system();
             environment.pool_affinity_error =
                 crate::worker::capture_pool_affinity(environment.pool_affinity)
                     .err()
@@ -221,6 +230,8 @@ impl Environment {
             var("PERE_WORKER_AFFINITY").as_deref() == Some(std::ffi::OsStr::new("pool"));
         Self {
             paths,
+            // `capture` resolves the system zone; other builders keep UTC.
+            time_zone: jiff::tz::TimeZone::UTC,
             terminal,
             tmux_pane,
             directory_prefetch,

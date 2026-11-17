@@ -654,7 +654,10 @@ fn startup_capture_keeps_working_directory_and_installed_readme() {
 /// directory, the executable's path and the home and temporary directories.
 /// `path::absolute` reads the working directory for a relative path; use
 /// `crate::paths::absolute_path`, its one exempt caller, instead.
-const RUNTIME_ENVIRONMENT_CALLS: [&str; 9] = [
+/// The system time zone is one too: it rereads `TZ` and `/etc/localtime`.
+/// Local time goes through `tui::local_time`, which uses the zone that the
+/// startup capture resolved; `chrono` is gone from the dependencies.
+const RUNTIME_ENVIRONMENT_CALLS: [&str; 12] = [
     "env::var",
     "env::var_os",
     "env::vars",
@@ -664,6 +667,9 @@ const RUNTIME_ENVIRONMENT_CALLS: [&str; 9] = [
     "env::home_dir",
     "env::temp_dir",
     "path::absolute",
+    "TimeZone::system",
+    "TimeZone::try_system",
+    "Zoned::now",
 ];
 
 /// Receivers that make `canonicalize` resolve the current directory, which
@@ -733,6 +739,9 @@ fn runtime_environment_calls(path: &str, source: &str) -> Vec<String> {
                     ));
                 }
             }
+        }
+        if node.kind() == "identifier" && node.utf8_text(source.as_bytes()) == Ok("chrono") {
+            calls.push(format!("{path}:{}: chrono", node.start_position().row + 1));
         }
         if node.kind() == "scoped_identifier" {
             let text: String = node
@@ -888,6 +897,26 @@ fn environment_guard_finds_process_path_queries() {
         "{calls:#?}"
     );
     assert!(calls[1].ends_with("env::current_exe"));
+}
+
+#[test]
+fn environment_guard_finds_system_time_zone_lookups() {
+    let code = r#"
+        fn capture() { jiff::tz::TimeZone::system(); }
+        fn stamp() { jiff::tz::TimeZone::system(); }
+        fn tried() { TimeZone::try_system(); }
+        fn clock() { jiff::Zoned::now(); }
+        fn old() { let _ = chrono::Local::now(); }
+        use chrono::{DateTime, Local};
+        fn text() { let _ = "chrono::Local"; }
+        fn owner() { jiff::Timestamp::now().to_zoned(zone); }
+    "#;
+    let calls = runtime_environment_calls("src/tui/bootstrap.rs", code);
+    let lines: Vec<_> = calls
+        .iter()
+        .map(|call| call.split(':').nth(1).unwrap())
+        .collect();
+    assert_eq!(lines, ["3", "4", "5", "6", "7"], "{calls:#?}");
 }
 
 #[test]

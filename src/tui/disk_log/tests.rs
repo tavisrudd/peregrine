@@ -30,7 +30,7 @@ fn rejected_interaction_uses_captured_context_even_when_disk_context_is_stale() 
     };
     let expected = serde_json::to_value(&report).unwrap();
     let entry = LogEntry {
-        at: chrono::Local::now(),
+        at: crate::tui::local_time::now(),
         level: Level::Error,
         kind: EntryKind::InteractionRejected(Box::new(report)),
     };
@@ -317,7 +317,7 @@ fn a_write_failure_is_reported_once_in_the_log() {
         crate::BuildIdentity::DEV,
     );
     let entry = LogEntry {
-        at: chrono::Local::now(),
+        at: crate::tui::local_time::now(),
         level: Level::Error,
         kind: EntryKind::Notice {
             text: "unreported failure".to_owned(),
@@ -402,7 +402,7 @@ fn exclusive_peer_delays_append_until_release() {
         crate::BuildIdentity::DEV,
     );
     let entry = LogEntry {
-        at: chrono::Local::now(),
+        at: crate::tui::local_time::now(),
         level: Level::Error,
         kind: EntryKind::Notice {
             text: "queued while locked".to_owned(),
@@ -480,7 +480,7 @@ fn hard_bound_uses_the_existing_queue_drop_accounting() {
     let guard = LogLock::try_acquire(&lock, false).unwrap().unwrap();
     let disk = DiskLog::start_with(dir.path().to_owned(), 2000, 1, crate::BuildIdentity::DEV);
     let entry = LogEntry {
-        at: chrono::Local::now(),
+        at: crate::tui::local_time::now(),
         level: Level::Error,
         kind: EntryKind::Notice {
             text: "queued".to_owned(),

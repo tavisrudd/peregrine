@@ -1,6 +1,5 @@
 use super::{MetadataFacts, file_org_id, selection_info};
 use crate::{test_fixtures::FixtureDir, tui::async_open::WorkerPermit};
-use chrono::{DateTime, Local};
 use std::{
     fs::{self, File},
     os::unix::fs::{PermissionsExt, symlink},
@@ -58,13 +57,13 @@ fn selection_and_full_info_share_permissions_and_modified_time() {
     fs::set_permissions(&path, fs::Permissions::from_mode(0o640)).unwrap();
     let modified = UNIX_EPOCH + Duration::from_secs(1_791_367_845);
     file.set_modified(modified).unwrap();
-    let modified: DateTime<Local> = modified.into();
+    let modified = crate::tui::local_time::at(modified);
     let permit = WorkerPermit::for_test();
     let concise = selection_info(&path, &permit).unwrap();
     let full = MetadataFacts::read(&path, &permit).unwrap();
     assert_eq!(
         concise.details,
-        format!("0640 {}", modified.format("%Y-%m-%d %H:%M"))
+        format!("0640 {}", crate::tui::local_time::date_minute(&modified))
     );
     assert_eq!(full.permissions, "0640");
     assert_eq!(full.modified, modified);
