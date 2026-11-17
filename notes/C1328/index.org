@@ -1,0 +1,77 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1328
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-17
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 4f3a9c04-0363-4110-9968-c39a474dae3d
+:ID: org:01a1ebcc-693d-77fe-8282-935a265fcb19
+:ADDED: [2026-11-17 Tue 16:16]
+:END:
+#+title: C1328 — tmux popup runs a session through the result file
+#+date: 2026-11-17
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1ebcc-693d-77fe-8282-935985fb3b7b
+:ADDED: [2026-11-17 Tue 16:16]
+:END:
+
+Where: the tmux file insertion popup, =pere tmux-pick= (installed as
+=pere-tmux-pick=, bound to a tmux key), which inserts paths into the pane's
+command line or AI prompt.
+
+Today: [[file-rev:c98c200e:src/tmux_pick.rs][tmux_pick.rs]] opens =pere pick= in
+a popup, decodes its typed JSONL stdout and inserts the accepted paths into the
+captured pane. The pick is a single-purpose picker: it cannot browse, open
+files, or collect positions from inside files.
+
+Why it matters: Tavis wants the popup to work like the shell's session key
+(C1321): browse and read, select files, directories and positions with =S= and
+=Tab=, and have the selections inserted when the session ends.
+
+Target (Tavis, 2026-11-17):
+- The popup runs a viewer session with =--result-file= (C1321) instead of
+  =pere pick=, starting in the pane's directory (the =--cwd= the launcher
+  passes).
+- =pere tmux-pick= still decodes the selections itself, now from the result
+  file rather than the child's stdout, with the result-file decoder in [[file-rev:c98c200e:src/session_result.rs][session_result.rs]],
+  and feeds them through its existing insertion path (=deliver=): quoting,
+  =path:line:column= for positions, the =@= prefix for AI prompts, the pane
+  snapshot check, the payload limit and copy-mode handling stay as they are.
+- A cancel (=Esc=/=C-g= in the listing, =C-M-g=), a non-zero status, an
+  invalid result or an empty selection inserts nothing.
+
+Open questions for Tavis:
+- Replace the pick popup, or add the session as an option beside it.
+- A =cd= exit (=Q=, =M-q=): the popup cannot change the pane shell's
+  directory; insert paths relative to the new directory with no =cd=, or
+  insert =cd DIR= as text.
+- Seeding: today the partial path before the cursor seeds the pick query;
+  the session could open the listing on that word's directory with the rest
+  as the listing query.
+
+Reuse: C1321's =--result-file=, its decoder, and the popup's delivery code.
+
+Origin: Tavis, 2026-11-17, after C1321's shell wrapper landed.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1ebcc-693d-77fe-8282-9358f3b940ab
+:ADDED: [2026-11-17 Tue 16:16]
+:END:
+
+Gate: after the open questions are answered, a tmux check in a private
+server: the popup opens a session, selections made with =S= and =Tab= are
+inserted quoted into a shell prompt and with =@= into an AI prompt stub; a
+cancel inserts nothing. Tests for the decoding and delivery of each record kind.
+
+* TODO Session popup through the result file
+:PROPERTIES:
+:ID: org:01a1ebcc-693c-776e-8080-a4e1d893c005
+:ADDED: [2026-11-17 Tue 16:16]
+:END:
+

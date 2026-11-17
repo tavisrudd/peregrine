@@ -148,6 +148,7 @@ lowest risk to highest.
 The uniform rows migration (Tavis approved the C1077 design, 2026-11-09)
 comes first in this group, in slice order.
 
+- [[file:../C1328/index.org][C1328]] — tmux popup runs a session through the result file (Tavis, 2026-11-17; questions open).
 - [[file:../C1326/index.org][C1326]] — Zoxide view layout tweaks: home-relative roots, end elision (Tavis, 2026-11-17).
 - [[file:../C1324/index.org][C1324]] — Copy session selections to the clipboard (OSC 52) on exit (after C1321, C1323).
 - [[file:../C1281/index.org][C1281]] — Graph view minor mode for Graphviz and Mermaid files (Tavis, 2026-11-16; plan first).
