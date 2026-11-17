@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1265
 :LANE:     peregrine
-:TODO_STATE: DONE
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C1231 report, Tavis 2026-11-16
 :CREATED_BY: sonnet-5.5-medium
@@ -25,6 +25,14 @@ CLOCK: [2026-11-16 Mon 17:11]--[2026-11-16 Mon 17:37] => 0:26
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a3fc37580d7d1d3f3
 - Card state STARTED → DONE [2026-11-16 Mon 17:50]
   Note: 95b5cdb93 942fc0236
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Card state DONE → STARTED [2026-11-16 Mon 19:40]
+  Note: Shared target reverted (eae0f18ca, b51db3388): workspace-crate artifacts shared across checkouts
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Card state STARTED → WAITING [2026-11-16 Mon 19:40]
+  Note: Needs Tavis: share only registry dependencies by another mechanism (sccache?) or drop the goal
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -116,3 +124,23 @@ publish nothing (covered by =scripts/test_guarded_cargo.py=). A real
 =scripts/*check.py= defaults and the extensions fixture fallback keep saying
 =target/debug/pere= and =target/outline-fixture=, and both are true again; the
 outline fixture script runs outside the guard with the variable unset.
+
+* Shared target reverted
+:PROPERTIES:
+:ID: org:01a1e760-c3d9-74ca-99ff-4b881e907cfa
+:ADDED: [2026-11-16 Mon 19:40]
+:END:
+
+The shared target landed and was reverted the same evening. Cargo hashes a
+workspace member's identity by its path relative to the workspace root, so
+every checkout that builds in one target directory shares the workspace
+crates' artifacts, not only the registry dependencies. A full test run on the
+main checkout executed the =pere-ext= test binary built in the C1267
+worktree: its =env!("CARGO_MANIFEST_DIR")= pointed at that deleted worktree
+and =pinned_wasmtime_version_matches_the_lockfile= failed. Freshness is judged
+by source modification times, so a checkout whose changed file is older than
+another checkout's build can also run that other checkout's code.
+The card's premise (workspace artifacts stay separate per worktree) is wrong.
+Sharing only registry dependencies needs another mechanism (for example a
+compiler cache such as sccache, or a vendored dependency build) and is a
+decision for Tavis.
