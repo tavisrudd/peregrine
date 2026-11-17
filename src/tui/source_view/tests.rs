@@ -1966,8 +1966,6 @@ fn source_draw_clips_syntax_tree_chrome_and_search_at_shifted_origin() {
     std::fs::remove_file(path).unwrap();
 }
 
-/// Hovering a link in a source buffer echoes its target as a transient
-/// echo that the echo logger skips.
 #[test]
 fn warm_source_tree_redraw_does_not_allocate() {
     use super::super::ScreenPresenter;
@@ -2212,6 +2210,8 @@ fn source_tree_rows_follow_folds_theme_and_outline() {
     fs::remove_file(path).unwrap();
 }
 
+/// Hovering a link in a source buffer echoes its target as a transient
+/// echo that the echo logger skips.
 #[test]
 fn a_hover_echo_in_a_rust_buffer_is_transient_and_stays_out_of_the_log() {
     let (mut view, _path) = open_ready(

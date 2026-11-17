@@ -706,10 +706,6 @@ fn deep_json_reload_keys_cost_a_bounded_multiple_of_the_text() {
         let keys = PositionKeys::new([(symbols, parents), (symbols, parents)], permit)?;
         let bytes = keys.heap_bytes();
         let per_byte = bytes / DEEP_KEYS_JSON.len();
-        eprintln!(
-            "TEMPMEASURE spelled={spelled_out} interned={bytes} text={}",
-            DEEP_KEYS_JSON.len()
-        );
         // Each three-byte `[],` is one entry: one interning slot of about
         // forty bytes (with the table's spare capacity) and a sixteen-digit
         // key in each outline, about twenty a byte, where the spelled-out

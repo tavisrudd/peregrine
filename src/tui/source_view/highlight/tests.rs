@@ -921,10 +921,11 @@ fn sparse_checkpoints_stay_bounded_and_keep_rows_exact() {
 #[test]
 fn mjs_uses_the_typescript_grammar() {
     let source = b"export const x = 1;\nfunction hello(name) { return `Hi ${name}`; }\n";
+    let path = Path::new("x.mjs");
+    let syntax = mode_for(path).highlight().syntax();
+    assert_eq!(syntax, Some("TypeScript"));
     let assets = Assets::load();
-    let mut highlighter = assets
-        .highlighter(source, Path::new("x.mjs"), Some("TypeScript"), None)
-        .unwrap();
+    let mut highlighter = assets.highlighter(source, path, syntax, None).unwrap();
     let rows = highlighter.highlight(0, true, false).unwrap().unwrap().rows;
     assert!(rows[0].contains("\x1b["));
     assert!(pere_text::strip_ansi(&rows[1]).contains("hello"));
