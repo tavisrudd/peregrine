@@ -640,7 +640,7 @@ run every fast-tier command through it from the repository root.
 # Compare committed card base and candidate on the assigned counter core.
 nix develop .#bench --command choom -n 1000 -- python3 scripts/bench_fast.py BASE HEAD --cpu 17 --label card
 # Validate two independent same-source builds when the fast profile changes.
-nix develop .#bench --command choom -n 1000 -- python3 scripts/bench_fast.py HEAD HEAD --cpu 17 --label fast-aa
+nix develop .#bench --command choom -n 1000 -- python3 scripts/bench_fast.py HEAD HEAD --aa --cpu 17 --label fast-aa
 #+end_src
 
 The same shell runs the other pyte-based scripts (=scripts/pick_cli_check.py=,
@@ -653,7 +653,9 @@ Their persistent worktrees and private target directories are keyed to the
 calling checkout and arm; advancing a revision keeps both directories and
 performs no clean. The host build lock covers checkout, compilation and copying.
 A changed worktree is rejected rather than overwritten. Each target therefore
-keeps its own generated-fixture provenance instead of sharing workspace output.
+keeps its own generated-fixture provenance instead of sharing workspace output;
+no two checkouts or arms build into one target directory, because cargo would
+share workspace-crate artifacts between them.
 
 =.cargo/bench-fast.toml= defines opt-level 2 for workspace code, incremental
 compilation, 256 codegen units and no LTO. Non-workspace dependencies use
@@ -672,11 +674,18 @@ hardware-wait performance remains a full-tier measurement. Key completion,
 frame evidence, A/A limits, equivalence bounds and power checks are unchanged.
 
 Each completed build is copied to an immutable, hashed executable under the
-usual retained bin directory, with the ordinary manifest row. Its name includes
-the fast profile/compiler/target/checkout-root key and the arm. Independent
-same-source arms remain distinct. A profile change or another caller checkout
-cannot silently reuse an older arm, even when the checkouts share a cache.
-The comparison checks that both keys agree. Benchmarks read these frozen copies;
+usual retained bin directory, with the ordinary manifest row. Its name is the
+input tree key (the full key of =scripts/test-ledger=: every tracked and
+untracked file outside =notes/= and =docs/=, plus the compiler) and the fast
+profile/compiler/target-CPU key, never the commit, checkout or arm. Before
+building, =retain-bin.sh= computes the tree key in the arm's worktree and
+reuses a retained executable of that name, so a control whose inputs match an
+earlier candidate or control (common when main moved only by notes) builds
+nothing, and changed inputs build only the changed arm. A profile or compiler
+change cannot reuse an older arm. =bench_fast.py --aa= (=retain-bin.sh
+--independent=) forces a fresh build per arm, named by arm, for the A/A
+calibration; build nondeterminism therefore shows only there. The comparison
+checks that both profile keys agree. Benchmarks read these frozen copies;
 they never execute a build output that another build can replace. Small deltas
 are investigated by rerunning the same copies.
 

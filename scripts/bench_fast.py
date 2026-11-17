@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Build persistent incremental arms and run the existing quick instruction gate."""
+"""Build persistent incremental arms and run the existing quick instruction gate.
+
+An arm whose build inputs match a retained build is reused; --aa forces two
+independent builds for calibrating build nondeterminism."""
 
 from __future__ import annotations
 
@@ -10,9 +13,15 @@ import subprocess
 import sys
 
 
-def retain(repo: Path, revision: str, arm: str) -> tuple[Path, str]:
+def retain(repo: Path, revision: str, arm: str, independent: bool = False) -> tuple[Path, str]:
     result = subprocess.run(
-        [str(repo / "scripts/retain-bin.sh"), revision, "--fast-arm", arm],
+        [
+            str(repo / "scripts/retain-bin.sh"),
+            revision,
+            "--fast-arm",
+            arm,
+            *(["--independent"] if independent else []),
+        ],
         cwd=repo,
         text=True,
         stdout=subprocess.PIPE,
@@ -27,7 +36,7 @@ def retain(repo: Path, revision: str, arm: str) -> tuple[Path, str]:
     if len(paths) != 1:
         raise ValueError(f"expected one {arm} artifact, got {paths}")
     identity = re.fullmatch(
-        rf"peregrine-[0-9a-f]+-bench-fast-([0-9a-f]{{12}})-{arm}-native", paths[0].name
+        rf"peregrine-tree[0-9a-f]+-bench-fast-([0-9a-f]{{12}})(?:-{arm})?-native", paths[0].name
     )
     if identity is None:
         raise ValueError(f"unexpected fast artifact identity: {paths[0]}")
@@ -40,11 +49,17 @@ def main() -> int:
     parser.add_argument("candidate", nargs="?", default="HEAD")
     parser.add_argument("--cpu", type=int, default=18)
     parser.add_argument("--label", default="fast")
+    parser.add_argument(
+        "--aa",
+        action="store_true",
+        help="A/A calibration: build both arms independently instead of reusing "
+        "a retained build with identical inputs",
+    )
     args = parser.parse_args()
     repo = Path(__file__).resolve().parent.parent
     try:
-        control, control_key = retain(repo, args.control, "control")
-        candidate, candidate_key = retain(repo, args.candidate, "candidate")
+        control, control_key = retain(repo, args.control, "control", args.aa)
+        candidate, candidate_key = retain(repo, args.candidate, "candidate", args.aa)
         if control_key != candidate_key:
             raise ValueError("fast arms have different compilers, profiles or target CPUs")
     except subprocess.CalledProcessError as error:

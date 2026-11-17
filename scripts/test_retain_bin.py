@@ -63,9 +63,11 @@ class RetainBinTests(unittest.TestCase):
             capture_output=True,
         ).stdout.strip()
 
-    def run_fast(self, revision: str, arm: str, repository: Path, test_id: str):
+    def run_fast(
+        self, revision: str, arm: str, repository: Path, test_id: str, *extra: str
+    ):
         return subprocess.run(
-            [str(repository / "scripts/retain-bin.sh"), revision, "--fast-arm", arm],
+            [str(repository / "scripts/retain-bin.sh"), revision, "--fast-arm", arm, *extra],
             cwd=repository, env=self._environment(test_id), text=True,
             capture_output=True, timeout=30,
         )
@@ -87,6 +89,11 @@ class RetainBinTests(unittest.TestCase):
         self._write(
             self.repo / "scripts/retain-bin.sh",
             SOURCE_SCRIPT.read_text(),
+            executable=True,
+        )
+        self._write(
+            self.repo / "scripts/test-ledger",
+            Path(__file__).with_name("test-ledger").read_text(),
             executable=True,
         )
         self._write(
@@ -386,14 +393,75 @@ exec "{REAL_FLOCK}" "$@"
                 self.assertEqual(paths[0], builds[arm])
             builds[arm] = paths[0]
             self.assertEqual(self._run_git("-C", str(paths[0]), "rev-parse", "HEAD"), revision)
-            artifacts = list((self.cache / "bin").glob(f"peregrine-{revision[:12]}-bench-fast-*-{arm}-native"))
+            artifacts = [
+                path for path in (self.cache / "bin").glob("peregrine-tree*-bench-fast-*-native")
+                if path.read_text() == revision + "\n"
+            ]
             self.assertEqual(len(artifacts), 1)
-            self.assertEqual(artifacts[0].read_text(), revision + "\n")
         self.assertNotEqual(builds["control"], builds["candidate"])
         self.assertEqual(len(list((self.cache / "fast-target").glob("*/*"))), 2)
         self.assertFalse(any("\tclean\t" in line for line in self.log.read_text().splitlines()))
 
-    def test_fast_frozen_artifacts_keep_checkout_roots_separate(self) -> None:
+    def _retained_path(self, result: subprocess.CompletedProcess[str]) -> Path:
+        return next(
+            Path(line.split(": ", 1)[1])
+            for line in result.stdout.splitlines()
+            if line.startswith(("retained: ", "already retained: "))
+        )
+
+    def _builds(self) -> int:
+        return sum("\tbuild\t" in line for line in self.log.read_text().splitlines())
+
+    def test_fast_arms_with_identical_inputs_reuse_one_build(self) -> None:
+        control = self.run_fast(self.current, "control", self.repo, "first")
+        self.assertEqual(control.returncode, 0, control.stdout + control.stderr)
+        self.assertEqual(self._builds(), 1)
+        # A notes-only commit leaves the build inputs unchanged.
+        self._write(self.repo / "notes/C1/index.org", "* note\n")
+        self._run_git("add", "notes")
+        self._run_git("commit", "-m", "notes only")
+        notes_only = self._run_git("rev-parse", "HEAD")
+        candidate = self.run_fast(notes_only, "candidate", self.repo, "second")
+        self.assertEqual(candidate.returncode, 0, candidate.stdout + candidate.stderr)
+        self.assertIn("already retained:", candidate.stdout)
+        self.assertEqual(self._retained_path(candidate), self._retained_path(control))
+        self.assertEqual(self._builds(), 1)
+        # Changed inputs build only the changed arm.
+        changed = self.run_fast(self.legacy, "candidate", self.repo, "third")
+        self.assertEqual(changed.returncode, 0, changed.stdout + changed.stderr)
+        self.assertNotEqual(self._retained_path(changed), self._retained_path(control))
+        self.assertEqual(self._builds(), 2)
+        again = self.run_fast(notes_only, "control", self.repo, "fourth")
+        self.assertIn("already retained:", again.stdout)
+        self.assertEqual(self._builds(), 2)
+
+    def test_fast_independent_arms_build_separately_and_keep_targets_apart(self) -> None:
+        paths = []
+        for arm in ["control", "candidate"]:
+            result = self.run_fast(self.current, arm, self.repo, arm, "--independent")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertNotIn("already retained:", result.stdout)
+            paths.append(self._retained_path(result))
+            self.assertTrue(paths[-1].name.endswith(f"-{arm}-native"))
+        self.assertNotEqual(paths[0], paths[1])
+        self.assertEqual(self._builds(), 2)
+        # A repeated calibration builds again instead of reusing the frozen arm.
+        self.run_fast(self.current, "control", self.repo, "again", "--independent")
+        self.assertEqual(self._builds(), 3)
+        # A plain arm of the same tree is a separate artifact from the A/A ones.
+        plain = self.run_fast(self.current, "control", self.repo, "plain")
+        self.assertNotIn(self._retained_path(plain), paths)
+        self.assertEqual(len(list((self.cache / "fast-target").glob("*/*"))), 2)
+
+    def test_independent_requires_a_fast_arm(self) -> None:
+        result = subprocess.run(
+            [str(self.repo / "scripts/retain-bin.sh"), self.current, "--independent"],
+            cwd=self.repo, env=self._environment("x"), text=True, capture_output=True,
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("requires --fast-arm", result.stderr)
+
+    def test_fast_checkouts_share_the_artifact_but_not_targets(self) -> None:
         other = self.root / "other-repo"
         subprocess.run(
             ["git", "clone", "--quiet", str(self.repo), str(other)],
@@ -401,31 +469,16 @@ exec "{REAL_FLOCK}" "$@"
             capture_output=True,
             text=True,
         )
-        artifacts = {}
+        artifacts = []
         for repository, test_id in [(self.repo, "root-A"), (other, "root-B")]:
             result = self.run_fast(self.current, "control", repository, test_id)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertNotIn("already retained:", result.stdout)
-            artifacts[repository] = next(
-                Path(line.removeprefix("retained: "))
-                for line in result.stdout.splitlines() if line.startswith("retained: ")
-            )
+            artifacts.append(self._retained_path(result))
             root_key = hashlib.sha256(str(repository).encode()).hexdigest()[:12]
-            private = self.cache / "worktrees" / f"fast-{root_key}-control"
-            self.assertTrue(private.is_dir())
+            self.assertTrue((self.cache / "worktrees" / f"fast-{root_key}-control").is_dir())
             self.assertTrue((self.cache / "fast-target" / root_key / "control").is_dir())
-        self.assertNotEqual(artifacts[self.repo], artifacts[other])
-        self.assertEqual(
-            sum("\tbuild\t" in line for line in self.log.read_text().splitlines()), 2
-        )
-        # Each checkout may reuse its own frozen arm after both have built.
-        for repository, test_id in [(self.repo, "reuse-A"), (other, "reuse-B")]:
-            result = self.run_fast(self.current, "control", repository, test_id)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn(f"already retained: {artifacts[repository]}", result.stdout)
-        self.assertEqual(
-            sum("\tbuild\t" in line for line in self.log.read_text().splitlines()), 2
-        )
+        self.assertEqual(artifacts[0], artifacts[1])
+        self.assertEqual(self._builds(), 1)
 
     def test_fast_profile_change_does_not_reuse_an_old_snapshot(self) -> None:
         for change in [False, True]:
@@ -434,7 +487,7 @@ exec "{REAL_FLOCK}" "$@"
                 profile.write_text(profile.read_text().replace("opt-level = 2", "opt-level = 1"))
             result = self.run_fast(self.current, "control", self.repo, "profile")
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        artifacts = list((self.cache / "bin").glob("peregrine-*-bench-fast-*-control-native"))
+        artifacts = list((self.cache / "bin").glob("peregrine-tree*-bench-fast-*-native"))
         self.assertEqual(len(artifacts), 2)
         self.assertEqual(sum("\tbuild\t" in line for line in self.log.read_text().splitlines()), 2)
 

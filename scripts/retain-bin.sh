@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Retain an peregrine executable as a performance control.
 #
-# Usage: scripts/retain-bin.sh [REV] [--tree] [--tests] [--profile P] [--fast-arm control|candidate] [--baseline | --target-cpu CPU] [--force]
+# Usage: scripts/retain-bin.sh [REV] [--tree] [--tests] [--profile P] [--fast-arm control|candidate [--independent]] [--baseline | --target-cpu CPU] [--force]
 #
 #   REV        revision to build (default HEAD). Built in a detached worktree,
 #              so the executable is reproducible from REV.
@@ -13,6 +13,11 @@
 #   --profile  cargo profile (default release).
 #   --fast-arm ARM  use the no-clean bench-fast profile and a persistent private
 #              worktree/target for control or candidate. Takes a committed REV.
+#   --independent  with --fast-arm: build this arm fresh and name it by arm, so
+#              an A/A calibration measures two independent builds. Without it
+#              a fast arm is named by the input tree key (scripts/test-ledger)
+#              and the fast profile key, and any retained executable with the
+#              same name is reused whichever checkout, arm or commit built it.
 #   --baseline build for baseline x86-64 instead of this host's CPU. Builds
 #              use -C target-cpu=native by default, like the deployed
 #              package, and native executables carry a -native suffix; the
@@ -47,6 +52,7 @@ force=0
 target_cpu=native
 target_set=0
 fast_arm=""
+independent=0
 while (($#)); do
   case "$1" in
     --tree) tree=1 ;;
@@ -61,6 +67,7 @@ while (($#)); do
       esac
       ;;
     --force) force=1 ;;
+    --independent) independent=1 ;;
     --baseline|--target-cpu)
       if ((target_set)); then
         echo "choose only one of --baseline or --target-cpu" >&2
@@ -85,6 +92,11 @@ while (($#)); do
   shift
 done
 
+if ((independent)) && [[ -z "$fast_arm" ]]; then
+  echo "--independent requires --fast-arm" >&2
+  exit 2
+fi
+((independent)) && force=1
 if [[ -n "$fast_arm" ]]; then
   if ((tree)) || [[ "$profile" != release ]]; then
     echo "--fast-arm selects bench-fast and requires a committed revision" >&2
@@ -105,9 +117,10 @@ fast_config="$(dirname "$guarded_cargo")/../.cargo/bench-fast.toml"
 if [[ -n "$fast_arm" ]]; then
   caller_rustc="$(rustc -V)"
   root_key="$(printf '%s' "$repo" | sha256sum | cut -c1-12)"
-  # Frozen artifacts retain the same compiler/profile/CPU and checkout-root
-  # provenance as their private targets, even when roots share PERE_PERF_CACHE.
-  fast_key="$( { rustc -Vv; cat "$fast_config"; printf '%s\n' "$target_cpu" "$root_key"; } | sha256sum | cut -c1-12)"
+  # The profile key covers the compiler, the fast profile and the target CPU.
+  # The checkout root keys only the private worktree and target directories:
+  # each arm keeps its own target, never one shared by two checkouts.
+  fast_key="$( { rustc -Vv; cat "$fast_config"; printf '%s\n' "$target_cpu"; } | sha256sum | cut -c1-12)"
   export CARGO_TARGET_DIR="$cache/fast-target/$root_key/$fast_arm"
 fi
 recipe="scripts/retain-bin.sh"
@@ -115,6 +128,7 @@ recipe="scripts/retain-bin.sh"
 ((tests)) && recipe+=" --tests"
 [[ "$profile" != release ]] && recipe+=" --profile $profile"
 [[ -n "$fast_arm" ]] && recipe="${recipe% --profile bench-fast} --fast-arm $fast_arm"
+((independent)) && recipe+=" --independent"
 if [[ "$target_cpu" == x86-64 ]]; then
   recipe+=" --baseline"
 elif ((target_set)); then
@@ -186,10 +200,39 @@ if ! flock -n 7; then
 fi
 export PERE_BUILD_LOCK_FD=7
 
+if [[ -n "$fast_arm" ]]; then
+  if [[ -d "$build_dir" ]]; then
+    if [[ -n "$(git -C "$build_dir" status --porcelain --untracked-files=all)" ]]; then
+      echo "fast benchmark worktree has changes: $build_dir" >&2
+      exit 1
+    fi
+    git -C "$build_dir" switch --quiet --detach "$sha"
+  else
+    git -C "$repo" worktree add --quiet --detach "$build_dir" "$sha"
+  fi
+  # Name the arm by its input tree, computed with the ledger's own key function
+  # in the arm's clean worktree, so identical inputs reuse one retained build.
+  tree_key="$(python3 - "$(dirname "$guarded_cargo")/test-ledger" "$build_dir" <<'PY'
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("test_ledger", sys.argv[1])
+spec = importlib.util.spec_from_loader("test_ledger", loader)
+module = importlib.util.module_from_spec(spec)
+loader.exec_module(module)
+from pathlib import Path
+print(module.compute_keys(Path(sys.argv[2]))[0][:12])
+PY
+)"
+  [[ -n "$tree_key" ]] || { echo "could not compute the input tree key" >&2; exit 1; }
+  suffix="tree$tree_key"
+fi
+
 # Non-release profiles get their own names, so a debug build is never reused
 # as a release control.
 [[ "$profile" != release ]] && suffix="$suffix-$profile"
-[[ -n "$fast_arm" ]] && suffix="$suffix-$fast_key-$fast_arm"
+if [[ -n "$fast_arm" ]]; then
+  suffix="$suffix-$fast_key"
+  ((independent)) && suffix="$suffix-$fast_arm"
+fi
 # Target levels of one revision are different executables.
 [[ "$target_cpu" == x86-64 ]] || suffix="$suffix-$target_cpu"
 name="peregrine-$suffix"
@@ -209,17 +252,7 @@ cleanup() {
     git -C "$repo" worktree remove --force "$build_dir"
   fi
 }
-if [[ -n "$fast_arm" ]]; then
-  if [[ -d "$build_dir" ]]; then
-    if [[ -n "$(git -C "$build_dir" status --porcelain --untracked-files=all)" ]]; then
-      echo "fast benchmark worktree has changes: $build_dir" >&2
-      exit 1
-    fi
-    git -C "$build_dir" switch --quiet --detach "$sha"
-  else
-    git -C "$repo" worktree add --quiet --detach "$build_dir" "$sha"
-  fi
-elif ((tree == 0)); then
+if [[ -z "$fast_arm" ]] && ((tree == 0)); then
   [[ -d "$build_dir" ]] && git -C "$repo" worktree remove --force "$build_dir"
   git -C "$repo" worktree add --quiet --detach "$build_dir" "$sha"
   trap cleanup EXIT
