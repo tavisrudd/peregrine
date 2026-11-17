@@ -459,15 +459,10 @@ fn narrowing_restores_queries_focus_and_rejects_stale_double_enter() {
         ("src/a/file.org", b"* Other"),
     ]);
     let root = fixture.path();
-    let output = format!(
-        "{}/src/b/one/first\n{}/src/a\n{}/src/b/two\n{}/src/b/one/second\n",
-        root.display(),
-        root.display(),
-        root.display(),
-        root.display()
+    let snapshot = snapshot_for(
+        root,
+        &["src/b/one/first", "src/a", "src/b/two", "src/b/one/second"],
     );
-    let snapshot =
-        Snapshot::from_output(root, output.as_bytes(), &WorkerPermit::for_test()).unwrap();
     let mut menu = menu(snapshot, &SOURCE);
     let layout = menu.layout(ScreenSize {
         width: 100,
@@ -532,19 +527,17 @@ fn leaf_projects_accept_once_even_with_preview_children() {
         ("src/ergodis-public/.git/config", b""),
     ]);
     let root = fixture.path();
-    let output: String = [
-        "ergodis-private",
-        "ergodis",
-        "ergodis-dev",
-        "ergodis-public",
-    ]
-    .iter()
-    .map(|name| format!("{}/src/{name}\n", root.display()))
-    .collect();
     for width in [100, 54] {
         for projects_only in [false, true] {
-            let snapshot =
-                Snapshot::from_output(root, output.as_bytes(), &WorkerPermit::for_test()).unwrap();
+            let snapshot = snapshot_for(
+                root,
+                &[
+                    "src/ergodis-private",
+                    "src/ergodis",
+                    "src/ergodis-dev",
+                    "src/ergodis-public",
+                ],
+            );
             let mut menu = menu(snapshot, &SOURCE);
             let layout = menu.layout(ScreenSize { width, height: 30 });
             menu.entries.fit(layout);
@@ -579,9 +572,7 @@ fn deferred_enter_accepts_a_new_leaf_after_narrowing_a_shared_stem() {
         ("src/two/file.org", b"* Two"),
     ]);
     let root = fixture.path();
-    let output = format!("{}/src/one\n{}/src/two\n", root.display(), root.display());
-    let snapshot =
-        Snapshot::from_output(root, output.as_bytes(), &WorkerPermit::for_test()).unwrap();
+    let snapshot = snapshot_for(root, &["src/one", "src/two"]);
     let mut menu = menu(snapshot, &SOURCE);
     let layout = menu.layout(ScreenSize {
         width: 100,
@@ -665,16 +656,13 @@ fn tree_publishes_before_its_asynchronous_preview_and_keeps_the_layout() {
         ("two/second-child.org", b"* Second"),
     ]);
     let root = fixture.path();
-    let output = format!("{}/one\n{}/two\n", root.display(), root.display());
     for width in [100, 54] {
-        let snapshot =
-            Snapshot::from_output(root, output.as_bytes(), &WorkerPermit::for_test()).unwrap();
+        let snapshot = snapshot_for(root, &["one", "two"]);
         let mut synchronous = menu(snapshot, &GATED);
         synchronous
             .entries
             .set_preview_readiness_for_test(super::super::preview::PreviewReadiness::Synchronous);
-        let snapshot =
-            Snapshot::from_output(root, output.as_bytes(), &WorkerPermit::for_test()).unwrap();
+        let snapshot = snapshot_for(root, &["one", "two"]);
         let mut asynchronous = menu(snapshot, &GATED);
         asynchronous.entries.load_preview_asynchronously();
         let layout = asynchronous.layout(ScreenSize { width, height: 30 });
@@ -728,12 +716,7 @@ fn tree_publishes_before_its_asynchronous_preview_and_keeps_the_layout() {
         let empty_frame = frame_of(&preview);
         GATED.open.store(true, std::sync::atomic::Ordering::SeqCst);
         for menu in [&mut synchronous, &mut asynchronous] {
-            let deadline = std::time::Instant::now() + Duration::from_secs(10);
-            while menu.wait_interval().is_some() {
-                menu.poll();
-                assert!(std::time::Instant::now() < deadline, "preview did not load");
-                std::thread::sleep(Duration::from_millis(1));
-            }
+            settle_preview(menu);
         }
         let after = asynchronous.entries.allocations(layout);
         assert_eq!(
@@ -772,10 +755,7 @@ fn tree_publishes_before_its_asynchronous_preview_and_keeps_the_layout() {
         let (_, retained) = preview_text(&mut asynchronous, layout);
         assert_eq!(retained, preview);
         GATED.open.store(true, std::sync::atomic::Ordering::SeqCst);
-        while asynchronous.wait_interval().is_some() {
-            asynchronous.poll();
-            std::thread::sleep(Duration::from_millis(1));
-        }
+        settle_preview(&mut asynchronous);
         let (_, preview) = preview_text(&mut asynchronous, layout);
         assert!(preview.contains("first-child"), "{preview}");
         GATED.open.store(false, std::sync::atomic::Ordering::SeqCst);
@@ -788,18 +768,20 @@ fn asynchronous_menu(snapshot: Snapshot, source: &'static dyn EntrySource) -> Me
     menu.entries.load_preview_asynchronously();
     menu
 }
-fn gated_fixture(
+/// The zoxide snapshot listing `choices`, relative to `root`, in order.
+fn snapshot_for(root: &Path, choices: &[&str]) -> Snapshot {
+    let output: String = choices
+        .iter()
+        .map(|choice| format!("{}/{choice}\n", root.display()))
+        .collect();
+    Snapshot::from_output(root, output.as_bytes(), &WorkerPermit::for_test()).unwrap()
+}
+fn zoxide_fixture(
     files: &[(&str, &[u8])],
     choices: &[&str],
 ) -> (crate::test_fixtures::FixtureDir, Snapshot) {
     let fixture = crate::test_fixtures::FixtureDir::new(files);
-    let output: String = choices
-        .iter()
-        .map(|choice| format!("{}/{choice}\n", fixture.path().display()))
-        .collect();
-    let snapshot =
-        Snapshot::from_output(fixture.path(), output.as_bytes(), &WorkerPermit::for_test())
-            .unwrap();
+    let snapshot = snapshot_for(fixture.path(), choices);
     (fixture, snapshot)
 }
 struct GateGuard(&'static GatedPreviewSource);
@@ -820,7 +802,7 @@ fn fitted_gated_fixture(
     width: usize,
 ) -> FittedGatedFixture {
     let guard = GateGuard(gate);
-    let (files, snapshot) = gated_fixture(files, choices);
+    let (files, snapshot) = zoxide_fixture(files, choices);
     let mut menu = asynchronous_menu(snapshot, gate);
     let layout = menu.layout(ScreenSize { width, height: 30 });
     menu.entries.fit(layout);
@@ -989,7 +971,7 @@ fn late_selected_preview_publication_keeps_its_cause_and_exact_target() {
     static GATED: GatedPreviewSource = GatedPreviewSource {
         open: std::sync::atomic::AtomicBool::new(false),
     };
-    let (_fixture, snapshot) = gated_fixture(
+    let (_fixture, snapshot) = zoxide_fixture(
         &[("one/first.org", b"* One"), ("two/second.org", b"* Two")],
         &["one", "two"],
     );
@@ -1300,7 +1282,7 @@ fn refresh_tree_limit_retains_installed_choices_and_recovers() {
         }
     }
     static REFRESH_SOURCE: RefreshSource = RefreshSource(AtomicBool::new(false));
-    let (fixture, _) = gated_fixture(&[], &["one", "two"]);
+    let (fixture, _) = zoxide_fixture(&[], &["one", "two"]);
     for width in [100, 54] {
         let mut paths = vec![fixture.path().join("one"), fixture.path().join("two")];
         paths.extend((0..CHOICE_LIMIT - 1).map(|i| fixture.path().join(format!("extra-{i}"))));
@@ -1477,10 +1459,7 @@ fn path_queries_list_real_subdirectories_outside_zoxide_history() {
     ]);
     let root = fixture.path();
     std::os::unix::fs::symlink(root.join("indexed"), root.join("other/linked")).unwrap();
-    let output = format!("{}/indexed\n", root.display());
-    let snapshot = Arc::new(
-        Snapshot::from_output(root, output.as_bytes(), &WorkerPermit::for_test()).unwrap(),
-    );
+    let snapshot = Arc::new(snapshot_for(root, &["indexed"]));
     let other = root.join("other");
     // The directory itself first, then its subdirectories; files and hidden
     // names stay out, and every row is a flat leaf.
@@ -1573,10 +1552,8 @@ fn enter_on_a_path_query_row_chooses_that_unindexed_directory() {
         ("other/plain/file.org", b"* Plain"),
     ]);
     let root = fixture.path();
-    let output = format!("{}/indexed\n", root.display());
     for width in [100, 54] {
-        let snapshot =
-            Snapshot::from_output(root, output.as_bytes(), &WorkerPermit::for_test()).unwrap();
+        let snapshot = snapshot_for(root, &["indexed"]);
         let mut menu = menu(snapshot, &SOURCE);
         menu.entries
             .fit(menu.layout(ScreenSize { width, height: 30 }));
@@ -1616,10 +1593,8 @@ fn path_listing_over_the_scan_limit_shows_the_partial_notice() {
         ("many/d/f", b"x"),
     ]);
     let root = fixture.path();
-    let output = format!("{}/indexed\n", root.display());
     for width in [100, 54] {
-        let mut snapshot =
-            Snapshot::from_output(root, output.as_bytes(), &WorkerPermit::for_test()).unwrap();
+        let mut snapshot = snapshot_for(root, &["indexed"]);
         snapshot.listing_limits.nodes = 3;
         let mut menu = menu(snapshot, &SOURCE);
         menu.entries
@@ -1644,9 +1619,7 @@ fn path_listing_within_the_scan_limit_has_no_partial_notice() {
         ("few/a/f", b"x"),
     ]);
     let root = fixture.path();
-    let output = format!("{}/indexed\n", root.display());
-    let snapshot =
-        Snapshot::from_output(root, output.as_bytes(), &WorkerPermit::for_test()).unwrap();
+    let snapshot = snapshot_for(root, &["indexed"]);
     let mut menu = menu(snapshot, &SOURCE);
     menu.entries.fit(menu.layout(ScreenSize {
         width: 100,
@@ -1670,9 +1643,7 @@ fn path_listing_of_an_unreadable_directory_reports_the_error() {
     let locked = root.join("locked");
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
     let readable = std::fs::read_dir(&locked).is_ok();
-    let output = format!("{}/indexed\n", root.display());
-    let snapshot =
-        Snapshot::from_output(root, output.as_bytes(), &WorkerPermit::for_test()).unwrap();
+    let snapshot = snapshot_for(root, &["indexed"]);
     let mut menu = menu(snapshot, &SOURCE);
     menu.entries.fit(menu.layout(ScreenSize {
         width: 100,
@@ -1697,7 +1668,7 @@ fn path_listing_of_an_unreadable_directory_reports_the_error() {
 /// repeat it (C1307).
 #[test]
 fn match_count_is_not_painted_in_the_header_row() {
-    let (fixture, _) = gated_fixture(&[], &["one", "two"]);
+    let (fixture, _) = zoxide_fixture(&[], &["one", "two"]);
     for width in [100, 54] {
         let mut menu = asynchronous_menu(
             Snapshot::from_paths(
