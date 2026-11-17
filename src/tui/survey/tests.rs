@@ -994,19 +994,18 @@ pub(in crate::tui) fn expire_pending_quit(runtime: &mut crate::tui::frame_state:
     assert!(runtime.quit_wait.deadline().is_none());
 }
 
-/// C1252's measurement: survey navigation's landing through the effect
-/// contract (a `MovePoint` in the reused effect buffer, validated and
-/// applied by the shared applier) against the line jump with reveal the
-/// survey landed through before, on the UI thread. The question scan both paths share is left out, so the
-/// ratio overstates the contract's share of a whole command. Run pinned:
+/// Survey navigation's whole dispatch through the effect contract (the
+/// registered command path: availability, the writer's admission, the
+/// native body with its question scan, and the applier's checked
+/// `MovePoint`) against the direct dispatch it replaced (the whole-file
+/// check, the same scan and [`land`]), on the UI thread. Run pinned:
 /// `taskset -c CORE target/.../peregrine-* --ignored --exact
 /// tui::survey::tests::navigation_contract_cost --nocapture`.
 #[test]
 #[ignore = "instruction measurement; run pinned by hand"]
 fn navigation_contract_cost() {
     use crate::directory::profile_harness::sample;
-    use crate::tui::buffer::CommandEffects;
-    use pere_core::command_effect::{Effect, Effects};
+    use crate::mode::survey::unanswered_from;
     const DISPATCHES: usize = 200;
     const ROUNDS: usize = 9;
     for questions in [5, 200] {
@@ -1014,57 +1013,71 @@ fn navigation_contract_cost() {
         for index in 0..questions {
             source.push_str(&format!("- [ ] question {index}\n"));
         }
-        let path = std::env::temp_dir().join(format!("pere-c1252-{questions}.org"));
+        let path = std::env::temp_dir().join(format!("pere-c1262-{questions}.org"));
         let resource = ResourceData::from_file(source.clone().into_bytes(), None, &path);
         let document =
             OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource, &path).unwrap();
-        let mut app = App::from_document(&document, &path, 100, 30);
+        let app = App::from_document(&document, &path, 100, 30);
+        let nav = Navigation::new(app, None, false, path.clone());
+        let mut runtime = session_around(nav, std::env::temp_dir(), 100, 40);
         let facts = survey_facts(&source);
-        let middle = questions / 2;
-        let targets = [
-            facts.questions[middle - 1].start,
-            facts.questions[middle].start,
-        ];
-        let line_start = |offset: usize| source[..offset].rfind('\n').map_or(0, |at| at + 1);
-        let mut effects = Effects::default();
-        let direct = |app: &mut App| {
-            for step in 0..DISPATCHES {
-                let line = source[..targets[step % 2]].matches('\n').count() + 1;
-                let target = crate::navigation_target::InitialTarget::Jump(
-                    crate::navigation_target::JumpTarget::Line(line),
-                );
-                app.reveal_link_target(&target);
-                let _ = app.apply_initial_target(&target);
-            }
+        let middle = facts.questions[questions / 2 - 1].start;
+        land(&mut runtime.navigation, middle);
+        let next = survey_command(&runtime.registry, "next-unanswered");
+        let previous = survey_command(&runtime.registry, "previous-unanswered");
+        // The dispatch survey navigation had before the contract.
+        let direct = |nav: &mut Navigation, forward: bool| {
+            let resource = whole_file(&nav.app).unwrap();
+            let source = text_of(&resource);
+            let facts = survey_facts(source);
+            let offset = point(&nav.app).unwrap();
+            let from = question_at(source, &facts, offset)
+                .map_or(offset, |index| facts.questions[index].start);
+            let start = unanswered_from(&facts, from, forward).unwrap();
+            // The line jump with reveal the survey landed through then.
+            let line = source[..start].matches('\n').count() + 1;
+            let target = crate::navigation_target::InitialTarget::Jump(
+                crate::navigation_target::JumpTarget::Line(line),
+            );
+            nav.app.reveal_link_target(&target);
+            let _ = nav.app.apply_initial_target(&target);
         };
-        let mut contract = |app: &mut App| {
-            for step in 0..DISPATCHES {
-                effects.clear();
-                effects.move_point(line_start(targets[step % 2]), false, false);
-                let valid = effects.effects.iter().all(|effect| match *effect {
-                    Effect::MovePoint { byte, .. } => app.command_accepts_byte(byte as usize),
-                    _ => false,
-                });
-                assert!(valid);
-                crate::tui::commands::effects::apply_to_view(app, &effects);
-            }
+        let contract = |runtime: &mut SessionRuntime, forward: bool| {
+            let command = if forward { next } else { previous };
+            crate::tui::commands::registered(runtime, command).unwrap();
         };
         // Warm both paths, and check they land on the same row.
-        direct(&mut app);
-        let direct_row = app.cursor;
-        contract(&mut app);
-        assert_eq!(app.cursor, direct_row, "both arms land on the same row");
+        for arm in [0, 1] {
+            for step in 0..DISPATCHES {
+                if arm == 0 {
+                    direct(&mut runtime.navigation, step % 2 == 0);
+                } else {
+                    contract(&mut runtime, step % 2 == 0);
+                }
+                if step == 0 {
+                    assert_eq!(
+                        point(&runtime.navigation.app),
+                        Some(facts.questions[questions / 2].start),
+                        "arm {arm} lands on the next question"
+                    );
+                }
+            }
+        }
         let mut ratios = Vec::new();
         let mut nulls = Vec::new();
         let mut per = [0f64; 3];
         let mut allocations = [0u64; 3];
         for round in 0..ROUNDS {
-            let mut run = |arm: usize, app: &mut App| {
-                let (_, phase) = if arm == 1 {
-                    sample(|| contract(app))
-                } else {
-                    sample(|| direct(app))
-                };
+            let mut run = |arm: usize, runtime: &mut SessionRuntime| {
+                let (_, phase) = sample(|| {
+                    for step in 0..DISPATCHES {
+                        if arm == 1 {
+                            contract(runtime, step % 2 == 0);
+                        } else {
+                            direct(&mut runtime.navigation, step % 2 == 0);
+                        }
+                    }
+                });
                 allocations[arm] += phase.allocations;
                 phase.instructions.expect("instruction counter") as f64 / DISPATCHES as f64
             };
@@ -1072,7 +1085,7 @@ fn navigation_contract_cost() {
             let mut values = [0f64; 3];
             for offset in 0..3 {
                 let arm = (round + offset) % 3;
-                values[arm] = run(arm, &mut app);
+                values[arm] = run(arm, &mut runtime);
             }
             for arm in 0..3 {
                 per[arm] += values[arm] / ROUNDS as f64;
