@@ -1,0 +1,56 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1305
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1297 review (2026-11-17)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+:ID: org:01a1e898-8e43-7596-8663-75fc8684e4d3
+:ADDED: [2026-11-17 Tue 01:21]
+:END:
+#+title: C1305 — Zoxide path listing says when a directory is partial or unreadable
+#+date: 2026-11-17
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e898-8e43-7596-8663-75fbaf0c34ff
+:ADDED: [2026-11-17 Tue 01:21]
+:END:
+
+Where: the zoxide menu's path-query listing (C1297): a query starting with
+=/=, =~/=, =./= or =../= lists that real directory through the =x d= scan.
+A directory with more entries than the scan limit (for example =/nix/store/=)
+lists a partial set without saying so, and an unreadable directory looks the
+same as an empty one.
+Why it matters: the user cannot tell a missing directory from a truncated or
+forbidden listing.
+Target: the listing shows the same partial-scan notice =x d= uses when its
+scan stops at the limit, and a permission or read error is reported in the
+echo area; both through the scan's existing result, not a new probe. Only
+work past its deadline may say so (no-loading-states rule).
+Reuse: the =x d= scan's limit and error results and its notice.
+Origin: C1297 review, 2026-11-17.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e898-8e43-7596-8663-75fa0718db49
+:ADDED: [2026-11-17 Tue 01:21]
+:END:
+
+Allowed paths: the zoxide path listing and the shared scan notice it reuses,
+their tests, README zoxide section.
+Done when:
+- [ ] Tests: a listing over the limit shows the notice; an unreadable
+  directory reports its error.
+
+* TODO Zoxide path listing says when a directory is partial or unreadable
+:PROPERTIES:
+:ID: org:01a1e898-8e43-7596-8663-75f9e077e7a3
+:ADDED: [2026-11-17 Tue 01:21]
+:END:
+
+Pass the scan's limit and error results through to the path listing and show
+them with the existing notice.

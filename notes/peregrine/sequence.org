@@ -137,7 +137,9 @@ lowest risk to highest.
 
 
 - [[file:../C1301/index.org][C1301]] — Test-script watchdog reports the timed-out step without an armed start counter.
-- [[file:../C1302/index.org][C1302]] — Clipped selected row in the zoxide path listing keeps its leading ellipsis (after C1297).
+- [[file:../C1303/index.org][C1303]] — Clicks land while a listing's rows are still preparing.
+- [[file:../C1304/index.org][C1304]] — zoxide check scripts fail on main.
+- [[file:../C1305/index.org][C1305]] — Zoxide path listing says when a directory is partial or unreadable (after C1297).
 - [[file:../C1061/index.org][C1061]] — Confirmation overlay copies the key-mode activation (after C1022, C424).
 - [[file:../C1293/index.org][C1293]] — Merge picker, navigation and directory fixture helpers.
 - [[file:../C334/index.org][C334]] — Investigate phone file-picker preview latency.

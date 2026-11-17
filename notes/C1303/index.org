@@ -1,0 +1,61 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1303
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1297 review (2026-11-17): a click before rows are ready is dropped
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+:ID: org:01a1e898-8d7a-7050-8439-9bde95248a45
+:ADDED: [2026-11-17 Tue 01:21]
+:END:
+#+title: C1303 — Scripted clicks and user clicks land while a listing's rows are still preparing
+#+date: 2026-11-17
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e898-8d7a-7050-8439-9bdddd45502a
+:ADDED: [2026-11-17 Tue 01:21]
+:END:
+
+Where: directory listings in pickers (=x d=, =x f=, the zoxide menu after
+C1297) when a new listing is being prepared. A mouse click that arrives
+before the listing's rows are ready is dropped: nothing happens, and the user
+must click again. C1297's scripted tests had to add a step that waits for the
+rows before clicking (=Step::Quiet=), which hides the same delay a user hits.
+Why it matters: a click that does nothing reads as a broken target; the
+no-loading-states rule keeps the previous complete content on screen, so
+the user sees something clickable that is not yet live.
+Target: a click on content that is still on screen lands on that content (the
+previous listing's target), or is held and applied when the new rows are
+ready, through the shared pointer-target owner (=src/tui/segment_targets.rs=
+and the painted extent), not per picker.
+Reuse: the painted-extent pointer targets, the input queue, C1297's
+=Step::Quiet= signal for the regression.
+Origin: C1297 review, 2026-11-17.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e898-8d7a-7050-8439-9bdceb96e31d
+:ADDED: [2026-11-17 Tue 01:21]
+:END:
+
+Allowed paths: the pointer target owner and the picker listing preparation
+it serves, their tests, =docs/context/navigation-and-pickers.org=.
+Done when:
+- [ ] A scripted click sent before the rows are ready lands (regression fails
+  on main, without =Step::Quiet=).
+- [ ] One rule in the shared owner; no per-picker handling.
+Stop and record if: holding the click needs a new wake or lock on the input
+path.
+
+* TODO Scripted clicks and user clicks land while a listing's rows are still preparing
+:PROPERTIES:
+:ID: org:01a1e898-8d7a-7050-8439-9bdb7a60e8a2
+:ADDED: [2026-11-17 Tue 01:21]
+:END:
+
+Reproduce with a click before readiness, decide hold versus previous target
+from the shared owner's state, implement once.

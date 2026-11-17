@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C1302
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C1297 (2026-11-17): a long selected row shows ›egrine/… without the leading …
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :ID: org:01a1e892-35e4-76ba-a6df-5b738d729d85
 :ADDED: [2026-11-17 Tue 01:14]
+:END:
+:LOGBOOK:
+- Card state TODO → CANCELLED [2026-11-17 Tue 01:21]
+  Note: Same defect as the C1297 review's marker-column finding; fixed in C1297's fix round
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
 #+title: C1302 — Clipped selected row in the zoxide path listing keeps its leading ellipsis
 #+date: 2026-11-17
