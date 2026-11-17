@@ -5,6 +5,8 @@ use pere_core::mode::Grammar;
 use pere_core::mode::{OutlinePresentation, PROBE_BYTES, STDIN_NAME, package};
 use pere_core::rules::{PathMatch, without_version_suffix};
 use pere_lang::modes::*;
+use pere_modes::modes::*;
+use pere_syntax::prog::PROG_MODE;
 use std::path::PathBuf;
 mod core_guard;
 mod detection;
@@ -683,7 +685,7 @@ const PACKAGE_AND_CATALOG_SOURCES: &[&str] = &[
 
 /// The source trees of the crates that hold a mode package and nothing
 /// else, such as the language modes' crate.
-const PACKAGE_CRATES: &[&str] = &["crates/pere-lang/src/"];
+const PACKAGE_CRATES: &[&str] = &["crates/pere-lang/src/", "crates/pere-modes/src/"];
 
 /// The catalog's source, whose `Self::new` would build a catalog.
 const CATALOG_SOURCE: &str = "crates/pere-core/src/mode/catalog.rs";
@@ -748,7 +750,8 @@ fn package_list_uses_the_public_package_module() {
     assert!(fixture.contains("use crate::mode::packages;"));
     assert!(fixture.contains("include!(\"../crates/pere-bin/src/application_packages.rs\")"));
     let entry =
-        regex::Regex::new(r"&(?:packages|pere_syntax::prog|pere_lang)::[A-Z][A-Z0-9_]*").unwrap();
+        regex::Regex::new(r"&(?:packages|pere_syntax::prog|pere_modes|pere_lang)::[A-Z][A-Z0-9_]*")
+            .unwrap();
     assert!(entry.is_match(&list));
     assert!(
         entry

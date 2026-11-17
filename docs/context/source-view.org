@@ -1,5 +1,5 @@
 #+title: Source view
-#+routes: crates/pere-core/src/mode/detection.rs crates/pere-syntax/* crates/pere-lang/* src/tui/source_view* src/source_outline* src/resource.rs src/mode/yaml.rs src/ts_highlight* scripts/generate-highlight-matchers.sh
+#+routes: crates/pere-core/src/mode/detection.rs crates/pere-syntax/* crates/pere-lang/* src/tui/source_view* src/source_outline* src/resource.rs crates/pere-modes/* src/ts_highlight* scripts/generate-highlight-matchers.sh
 
 This document covers source views, their tree-sitter outlines and the buffer
 interpretation's shared highlight service. Read it before any change under
@@ -236,7 +236,7 @@ document facade. Resize continues to retain source caches and native owners.
   matchers' runtime; =tags.rs=, =locals.rs=, =definition_rules.rs= and
   =language_server.rs= what each xref backend needs from a language;
   =line_index.rs= the =SourceIndex= line index; =prog.rs= =fundamental-mode=,
-  =prog-mode= and the =core/prog= package that claims the fallback role, with
+  =text-mode=, =prog-mode= and the =core/prog= package that claims the fallback role, with
   the icon faces that modes of more than one package share. It sits above
   =pere-runtime= (worker permits) and below the application.
 - =crates/pere-lang=: the tree-sitter language modes as the =core/lang=
@@ -249,13 +249,22 @@ document facade. Resize continues to retain source caches and native owners.
   rules; =language_server.rs= =RaMultiplex=; =ts_highlight/= the generated
   matchers. The =pere= binary lists the package; the library names the crate
   only as a development dependency (its tests and fixture catalog), a rule
-  =the_viewer_library_names_no_language= enforces, so a language edit
+  =the_viewer_library_names_no_mode_crate= enforces, so a language edit
   rebuilds this crate and relinks the binary but not the library. The rarely
   used grammars are behind features (=lang-haskell=, =lang-latex=,
   =lang-lean=, =lang-nushell=, =lang-sql=), each gating its mode, grammar,
   queries, rules and file type rules; all are on by default, so the shipped
   binary keeps every language, and =cargo clippy -p pere-lang
   --no-default-features= checks the gating.
+- =crates/pere-modes=: the base package, =BASE= (=core/base=): =modes.rs=
+  holds the icon-only modes, the =syntax_modes!= languages a bundled bat
+  syntax highlights (diff among them), =yaml-mode= and =conf-mode=;
+  =yaml.rs= YAML's literal-block regions; =lib.rs= the package with its file
+  type rules, interpreters, content signatures and faces. It depends only on
+  =pere-core= and =pere-syntax=, links no grammar
+  (=pere_modes_links_no_grammar=), and, like =pere-lang=, the library names
+  it only as a development dependency, so a base mode edit rebuilds this
+  crate and relinks the binary.
 - =src/tui/source_view.rs=, =src/source_outline.rs=: source view, and the
   outline as the viewer reads it (=parse=, structural targets). =TagsOutline= builds the generic symbol hierarchy from
   the shared declarations of =pere_syntax::tags=. C, Bash, SQL, Haskell, Lean,
@@ -1094,7 +1103,7 @@ Rust filename grammar. The generic config descriptor retains its specialized
 filename lookup and conservative fallback grammar. An unavailable grammar,
 including Nushell in the shipped bat assets, falls back to plain text rather
 than a conflicting filename grammar. The =syntax_modes!= descriptors in
-=src/mode.rs= are languages with a bat syntax and no tree-sitter outline
+=crates/pere-modes/src/modes.rs= are languages with a bat syntax and no tree-sitter outline
 (XML, Ruby, Zig and others): each names its bat syntax explicitly, derives
 from =prog-mode= or =text-mode=, and has only the ctags cross-reference
 backend. Singular (=.sing=) has its own syntect syntax in

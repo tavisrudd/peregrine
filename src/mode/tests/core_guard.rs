@@ -290,25 +290,30 @@ fn the_syntax_guard_catches_a_language() {
     }
 }
 
-/// Each way the production code of the viewer library file `path` names the
-/// language modes: their crate or a grammar crate.
+/// The mode crates the binary lists and the viewer library reaches only in
+/// its tests.
+const MODE_CRATES: &[&str] = &["pere-lang", "pere-modes"];
+
+/// Each way the production code of the viewer library file `path` names a
+/// mode crate or a grammar crate.
 fn viewer_source_violations(path: &str, text: &str) -> Vec<String> {
     let code = production_code(text);
-    regex::Regex::new(r"\bpere_lang\b|\btree_sitter_[a-z0-9_]+\b")
+    regex::Regex::new(r"\bpere_lang\b|\bpere_modes\b|\btree_sitter_[a-z0-9_]+\b")
         .unwrap()
         .find_iter(&code)
-        .map(|found| format!("{path} names a language: {}", found.as_str()))
+        .map(|found| format!("{path} names a mode crate or grammar: {}", found.as_str()))
         .collect()
 }
 
-/// Each dependency of the application manifest outside its tests on the
-/// language modes' crate or a grammar crate.
+/// Each dependency of the application manifest outside its tests on a mode
+/// crate or a grammar crate.
 fn viewer_manifest_violations(text: &str, workspace: &toml::Table) -> Vec<String> {
     manifest_dependencies("Cargo.toml", text, workspace)
         .into_iter()
         .filter(|dependency| !dependency.table.ends_with("dev-dependencies"))
         .filter(|dependency| {
-            dependency.package == "pere-lang" || dependency.package.starts_with("tree-sitter-")
+            MODE_CRATES.contains(&dependency.package.as_str())
+                || dependency.package.starts_with("tree-sitter-")
         })
         .map(|dependency| {
             format!(
@@ -319,16 +324,17 @@ fn viewer_manifest_violations(text: &str, workspace: &toml::Table) -> Vec<String
         .collect()
 }
 
-/// The viewer library reaches the language modes only in its tests, so a
-/// language edit rebuilds `pere-lang` and relinks the binary, never the
-/// library: its production code names neither `pere_lang` nor a grammar
-/// crate, and its manifest has them only as development dependencies.
+/// The viewer library reaches the mode crates only in its tests, so a
+/// language or base mode edit rebuilds that crate and relinks the binary,
+/// never the library: its production code names no mode crate
+/// (`pere_lang`, `pere_modes`) and no grammar crate, and its manifest has
+/// them only as development dependencies.
 #[cfg_attr(
     pere_embed_test_corpus,
     ignore = "source scans require the build checkout"
 )]
 #[test]
-fn the_viewer_library_names_no_language() {
+fn the_viewer_library_names_no_mode_crate() {
     let sources = crate::test_fixtures::sources();
     let mut violations: Vec<String> = sources
         .iter()
@@ -343,10 +349,11 @@ fn the_viewer_library_names_no_language() {
 }
 
 #[test]
-fn the_viewer_guard_catches_a_language() {
+fn the_viewer_guard_catches_a_mode_crate() {
     let path = "src/tui.rs";
     for planted in [
         "use pere_lang::modes::RUST_MODE;",
+        "use pere_modes::modes::CONF_MODE;",
         "let language = tree_sitter_rust::LANGUAGE;",
     ] {
         assert!(
@@ -359,6 +366,7 @@ fn the_viewer_guard_catches_a_language() {
     let none = toml::Table::new();
     for planted in [
         "[dependencies]\npere-lang = { path = \"crates/pere-lang\" }\n",
+        "[dependencies]\npere-modes = { path = \"crates/pere-modes\" }\n",
         "[dependencies]\ntree-sitter-rust = \"0.24\"\n",
     ] {
         assert_eq!(
@@ -369,4 +377,38 @@ fn the_viewer_guard_catches_a_language() {
     }
     let dev = "[dev-dependencies]\npere-lang = { path = \"crates/pere-lang\" }\n";
     assert!(viewer_manifest_violations(dev, &none).is_empty());
+}
+
+const MODES_MANIFEST: &str = "crates/pere-modes/Cargo.toml";
+
+/// `pere-modes` holds modes that a bundled bat syntax highlights, so it
+/// links no grammar crate, and as a sibling of the language crate it
+/// depends on neither that crate nor the application.
+#[test]
+fn pere_modes_links_no_grammar() {
+    let manifests = workspace_manifests();
+    let (_, manifest) = manifests
+        .iter()
+        .find(|(path, _)| path == MODES_MANIFEST)
+        .expect("the pere-modes manifest");
+    let workspace = workspace_dependencies(&manifests[0].1);
+    let violations = manifest_violations(
+        MODES_MANIFEST,
+        manifest,
+        &workspace,
+        &["peregrine", "pere-lang"],
+    );
+    assert!(violations.is_empty(), "\n{}", violations.join("\n"));
+    let none = toml::Table::new();
+    for planted in [
+        "[dependencies]\ntree-sitter-rust = \"0.24\"\n",
+        "[dependencies]\npere-lang = { path = \"../pere-lang\" }\n",
+        "[dev-dependencies]\nviewer = { package = \"peregrine\", path = \"../..\" }\n",
+    ] {
+        assert_eq!(
+            manifest_violations(MODES_MANIFEST, planted, &none, &["peregrine", "pere-lang"]).len(),
+            1,
+            "{planted}"
+        );
+    }
 }

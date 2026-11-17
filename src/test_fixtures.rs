@@ -272,6 +272,10 @@ pub(crate) const PACKAGE_SOURCES: &[(&str, &str)] = &[
         "crates/pere-lang/src/lib.rs",
         include_str!("../crates/pere-lang/src/lib.rs"),
     ),
+    (
+        "crates/pere-modes/src/lib.rs",
+        include_str!("../crates/pere-modes/src/lib.rs"),
+    ),
 ];
 
 /// The names of the package statics the mode packages declare

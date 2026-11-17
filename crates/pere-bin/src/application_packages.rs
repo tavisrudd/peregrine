@@ -9,7 +9,7 @@
 &[
     &packages::ORG,
     &pere_syntax::prog::PROG,
-    &packages::BASE,
+    &pere_modes::BASE,
     &pere_lang::LANG,
     &packages::DIRECTORY,
     &packages::VIEWER,

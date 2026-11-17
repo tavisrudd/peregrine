@@ -161,9 +161,10 @@ fn palette_lists_capabilities_instead_of_command_names_or_bindings() {
 
 #[test]
 fn boundary_commands_follow_owner_eligibility_with_rebound_keys() {
-    use crate::mode::{DIRECTORY_MODE, LOG_MODE, YAML_MODE};
+    use crate::mode::{DIRECTORY_MODE, LOG_MODE};
     use crate::tui::keymap::{CommandOwner, Mode};
     use crate::tui::window::{FrameId, WindowId, WindowRef};
+    use pere_modes::modes::YAML_MODE;
     use pere_syntax::prog::TEXT_MODE;
 
     let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());

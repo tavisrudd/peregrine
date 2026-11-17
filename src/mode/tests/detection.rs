@@ -80,8 +80,12 @@ fn precedence_and_registered_declarations_are_deterministic() {
             "# -*- mode: rust; mode: python -*-\n",
             &super::super::FUNDAMENTAL_MODE,
         ),
-        ("script", "---\nanswer: 42\n", &super::super::YAML_MODE),
-        ("config.lock", "---\nkey: value\n", &super::super::YAML_MODE),
+        ("script", "---\nanswer: 42\n", &pere_modes::modes::YAML_MODE),
+        (
+            "config.lock",
+            "---\nkey: value\n",
+            &pere_modes::modes::YAML_MODE,
+        ),
         (
             "page.md",
             "---\ntitle: Page\n---\n",
@@ -207,7 +211,7 @@ fn emacs_interpreters_select_their_modes() {
         ("#!/bin/csh -f\n", &pere_lang::modes::BASH_MODE),
         ("#!/usr/bin/env tcsh\n", &pere_lang::modes::BASH_MODE),
         ("#!/bin/mksh\n", &pere_lang::modes::BASH_MODE),
-        ("#!/usr/bin/make -f\n", &super::super::MAKEFILE_MODE),
+        ("#!/usr/bin/make -f\n", &pere_modes::modes::MAKEFILE_MODE),
         (
             "#!/usr/bin/env -S emacs --script\n",
             &pere_lang::modes::EMACS_LISP_MODE,
@@ -229,17 +233,25 @@ fn signatures_pick_a_mode_only_when_no_name_rule_matched() {
         (
             "photo",
             b"\x89PNG\r\n\x1a\n\0\0".as_slice(),
-            &super::super::IMAGE_MODE,
+            &pere_modes::modes::IMAGE_MODE,
         ),
-        ("photo", b"\xff\xd8\xff\xe0", &super::super::IMAGE_MODE),
-        ("anim", b"GIF89a", &super::super::IMAGE_MODE),
-        ("pic", b"RIFF\0\0\0\0WEBPVP8 ", &super::super::IMAGE_MODE),
-        ("bundle", b"PK\x03\x04", &super::super::ARCHIVE_MODE),
-        ("page", b"<!DOCTYPE html>\n<p>", &super::super::HTML_MODE),
+        ("photo", b"\xff\xd8\xff\xe0", &pere_modes::modes::IMAGE_MODE),
+        ("anim", b"GIF89a", &pere_modes::modes::IMAGE_MODE),
+        (
+            "pic",
+            b"RIFF\0\0\0\0WEBPVP8 ",
+            &pere_modes::modes::IMAGE_MODE,
+        ),
+        ("bundle", b"PK\x03\x04", &pere_modes::modes::ARCHIVE_MODE),
+        (
+            "page",
+            b"<!DOCTYPE html>\n<p>",
+            &pere_modes::modes::HTML_MODE,
+        ),
         (
             "page",
             b"<?xml version=\"1.0\"?>\n<!-- c -->\n<HTML>",
-            &super::super::HTML_MODE,
+            &pere_modes::modes::HTML_MODE,
         ),
         // A name rule wins over a signature.
         ("notes.txt", b"<html>", &super::super::TEXT_MODE),
@@ -263,19 +275,19 @@ fn signatures_pick_a_mode_only_when_no_name_rule_matched() {
 #[test]
 fn language_interpreters_and_xml_declarations_select_their_modes() {
     for (text, expected) in [
-        ("#!/usr/bin/env ruby\n", &super::super::RUBY_MODE),
-        ("#!/usr/bin/ruby3.2 -w\n", &super::super::RUBY_MODE),
-        ("#!/usr/bin/perl -w\n", &super::super::PERL_MODE),
-        ("#!/usr/bin/env php\n", &super::super::PHP_MODE),
-        ("#!/usr/bin/env lua5.4\n", &super::super::LUA_MODE),
-        ("#!/usr/bin/awk -f\n", &super::super::AWK_MODE),
-        ("#!/usr/bin/env tclsh\n", &super::super::TCL_MODE),
-        ("#!/usr/bin/env fish\n", &super::super::FISH_MODE),
-        ("#!/usr/bin/env Rscript\n", &super::super::R_MODE),
+        ("#!/usr/bin/env ruby\n", &pere_modes::modes::RUBY_MODE),
+        ("#!/usr/bin/ruby3.2 -w\n", &pere_modes::modes::RUBY_MODE),
+        ("#!/usr/bin/perl -w\n", &pere_modes::modes::PERL_MODE),
+        ("#!/usr/bin/env php\n", &pere_modes::modes::PHP_MODE),
+        ("#!/usr/bin/env lua5.4\n", &pere_modes::modes::LUA_MODE),
+        ("#!/usr/bin/awk -f\n", &pere_modes::modes::AWK_MODE),
+        ("#!/usr/bin/env tclsh\n", &pere_modes::modes::TCL_MODE),
+        ("#!/usr/bin/env fish\n", &pere_modes::modes::FISH_MODE),
+        ("#!/usr/bin/env Rscript\n", &pere_modes::modes::R_MODE),
         ("#!/usr/bin/env rubyx\n", &super::super::FUNDAMENTAL_MODE),
         (
             "<?xml version=\"1.0\"?>\n<root/>\n",
-            &super::super::XML_MODE,
+            &pere_modes::modes::XML_MODE,
         ),
     ] {
         assert_eq!(
@@ -287,10 +299,10 @@ fn language_interpreters_and_xml_declarations_select_their_modes() {
     // A configuration name with XML content, as Emacs's conf-mode-maybe.
     assert_eq!(
         mode_for_content(Path::new("web.config"), "<?xml version=\"1.0\"?>\n<c/>\n"),
-        &super::super::XML_MODE
+        &pere_modes::modes::XML_MODE
     );
     assert_eq!(
         mode_for_content(Path::new("web.config"), "key = value\n"),
-        &super::super::CONF_MODE
+        &pere_modes::modes::CONF_MODE
     );
 }

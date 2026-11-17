@@ -3,8 +3,9 @@
 //! never rebuilds a lower one. `pere-core` is the lowest crate above the
 //! leaves; `pere-runtime` depends on it for command names, and `pere-syntax`
 //! (the language engines) on the runtime for worker permits. `pere-lang`
-//! (the language modes) sits on `pere-syntax`; the application reaches it
-//! only as a development dependency, and the binary lists its package.
+//! (the language modes) and `pere-modes` (the base modes) sit on
+//! `pere-syntax`; the application reaches them only as development
+//! dependencies, and the binary lists their packages.
 
 use crate::test_fixtures::{
     manifest_dependencies, manifest_package, workspace_dependencies, workspace_manifests,
@@ -23,7 +24,7 @@ const LAYERS: &[&[&str]] = &[
     &["pere-core"],
     &["pere-runtime"],
     &["pere-ext", "pere-syntax"],
-    &["pere-lang"],
+    &["pere-lang", "pere-modes"],
     &["peregrine"],
     &["pere-bin"],
 ];

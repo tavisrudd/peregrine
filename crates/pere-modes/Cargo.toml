@@ -1,0 +1,15 @@
+[package]
+name = "pere-modes"
+version = "0.1.0"
+edition = "2024"
+rust-version.workspace = true
+publish = false
+description = "Peregrine's base mode package: icon-only modes, bat-syntax languages, diff, YAML and configuration modes"
+
+[dependencies]
+pere-core = { path = "../pere-core" }
+# The ancestor modes, the comment links and the stock highlight values.
+pere-syntax = { path = "../pere-syntax" }
+
+[lints.rust]
+raw_borrows_via_references = "warn"

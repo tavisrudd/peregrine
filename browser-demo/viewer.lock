@@ -1188,6 +1188,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "pere-modes"
+version = "0.1.0"
+dependencies = [
+ "pere-core",
+ "pere-syntax",
+]
+
+[[package]]
 name = "pere-render"
 version = "0.1.0"
 
@@ -1249,6 +1257,7 @@ dependencies = [
  "pere-core",
  "pere-input",
  "pere-lang",
+ "pere-modes",
  "pere-render",
  "pere-runtime",
  "pere-syntax",

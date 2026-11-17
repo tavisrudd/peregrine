@@ -2,7 +2,7 @@
 
 use pere_syntax::highlight::{EmbeddedRegion, Highlight};
 
-pub(super) struct YamlHighlight;
+pub(crate) struct YamlHighlight;
 
 impl Highlight for YamlHighlight {
     fn syntax(&self) -> Option<&'static str> {

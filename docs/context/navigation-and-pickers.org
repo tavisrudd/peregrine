@@ -699,9 +699,10 @@ window owners.
   equal to the presence of the =dyn Special= capability.
   Modes, file type rules and detection tables come from mode packages
   (=crates/pere-core/src/mode/package.rs=: =ModePackage=, one per mode family; =src/mode/packages.rs=:
-  the base, Org, directory and viewer packages; =crates/pere-syntax/src/prog.rs=: the
+  the Org, directory and viewer packages (the viewer's also holds =special-mode= and
+  =git-show-mode=); =crates/pere-modes=: the base package, =BASE=; =crates/pere-syntax/src/prog.rs=: the
   =core/prog= package of =fundamental-mode=, =text-mode= and =prog-mode=; =crates/pere-lang=: the
-  languages package, =LANG=, which the library names only in its tests). The =pere= binary owns the
+  languages package, =LANG=; the library names both mode crates only in its tests). The =pere= binary owns the
   ordered package list (=crates/pere-bin/src/application_packages.rs=), builds a
   static catalog with =Catalog::new=, which validates its roles at compile time,
   and passes it to =peregrine::run=; the

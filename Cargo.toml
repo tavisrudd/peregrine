@@ -22,10 +22,10 @@ raw_borrows_via_references = "warn"
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_vendor, values("wasmer"))'] }
 
 [workspace]
-members = ["crates/pere-bin", "crates/pere-render", "crates/pere-text", "crates/pere-input", "crates/pere-ext", "crates/pere-core", "crates/pere-runtime", "crates/pere-syntax", "crates/pere-lang", "crates/pere-test-support"]
+members = ["crates/pere-bin", "crates/pere-render", "crates/pere-text", "crates/pere-input", "crates/pere-ext", "crates/pere-core", "crates/pere-runtime", "crates/pere-syntax", "crates/pere-lang", "crates/pere-modes", "crates/pere-test-support"]
 exclude = ["vendor/crossterm", "vendor/tree-sitter-lean4", "vendor/tree-sitter-nu"]
 # Plain `cargo test`, `cargo clippy` and the Nix check phase cover every crate.
-default-members = [".", "crates/pere-bin", "crates/pere-render", "crates/pere-text", "crates/pere-input", "crates/pere-ext", "crates/pere-core", "crates/pere-runtime", "crates/pere-syntax", "crates/pere-lang", "crates/pere-test-support"]
+default-members = [".", "crates/pere-bin", "crates/pere-render", "crates/pere-text", "crates/pere-input", "crates/pere-ext", "crates/pere-core", "crates/pere-runtime", "crates/pere-syntax", "crates/pere-lang", "crates/pere-modes", "crates/pere-test-support"]
 resolver = "2"
 
 [workspace.dependencies]
@@ -134,6 +134,8 @@ url = "2.5"
 pere-core = { path = "crates/pere-core", features = ["test-support"] }
 # The language modes, which the viewer's tests and fixture catalog use.
 pere-lang = { path = "crates/pere-lang", features = ["test-support"] }
+# The base modes, which the viewer's tests and fixture catalog use.
+pere-modes = { path = "crates/pere-modes" }
 pere-syntax = { path = "crates/pere-syntax", features = ["test-support"] }
 pere-test-support = { path = "crates/pere-test-support" }
 proptest = "1"

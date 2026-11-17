@@ -1746,7 +1746,7 @@ fn a_shared_outline_failure_is_propagated_without_empty_publication() {
 #[test]
 fn singular_files_colour_comments_and_strings() {
     let path = Path::new("example.sing");
-    assert_eq!(mode_for(path), &crate::mode::SINGULAR_MODE);
+    assert_eq!(mode_for(path), &pere_modes::modes::SINGULAR_MODE);
     let permit = crate::worker::WorkerPermit::for_test();
     let styled = |line: &str| {
         let out = highlight_excerpt(line, path, None, mode_for(path), None, &permit).unwrap();
