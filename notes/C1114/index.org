@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1114
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1108 extension host slice plan (2026-11-07)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120/agent:a2c6a04f6d5f5bfeb
 :ID: org:01a1b855-ddef-7432-9396-14e34a939529
 :ADDED: [2026-11-07 Sat 16:26]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-17 Tue 05:00]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
 #+title: C1114 — Extension startup guard and default-on decision
 #+date: 2026-11-07
