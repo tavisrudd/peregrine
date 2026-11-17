@@ -68,7 +68,6 @@ go first. Tavis answered the remaining build cost questions on 2026-11-16
 (window plan =decision-build-cost-answers=); these slices follow in order.
 
 - [[file:../C1266/index.org][C1266]] — Fast-tier benchmark arms reuse builds from identical inputs (after C1264).
-- [[file:../C1267/index.org][C1267]] — Automatic cache cleanup past 60 GB.
 
 The architecture review of 2026-11-15 (Tavis agreed to its recommendations):
 the guard bug first, then the release profile (Tavis decided C1235 on
