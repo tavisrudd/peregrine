@@ -137,7 +137,6 @@ lowest risk to highest.
 
 
 
-- [[file:../C1303/index.org][C1303]] — Clicks land while a listing's rows are still preparing.
 - [[file:../C1061/index.org][C1061]] — Confirmation overlay copies the key-mode activation (after C1022, C424).
 - [[file:../C1293/index.org][C1293]] — Merge picker, navigation and directory fixture helpers.
 - [[file:../C334/index.org][C334]] — Investigate phone file-picker preview latency.
@@ -153,7 +152,6 @@ The uniform rows migration (Tavis approved the C1077 design, 2026-11-09)
 comes first in this group, in slice order.
 
 - [[file:../C1281/index.org][C1281]] — Graph view minor mode for Graphviz and Mermaid files (Tavis, 2026-11-16; plan first).
-- [[file:../C1298/index.org][C1298]] — Org source blocks use the Singular syntax (after C1283).
 - [[file:../C1263/index.org][C1263]] — File line marks keep buffer lines after an include (after C1159).
 - [[file:../C1271/index.org][C1271]] — Control characters in ordinary files hand over their own column (after C1159).
 - [[file:../C1160/index.org][C1160]] — Indicator glyphs as readable text or decoration.
