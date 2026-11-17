@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1263
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1159 plan, 2026-11-16
 :CREATED_BY: opus-5.5-medium
@@ -15,6 +15,9 @@
 - DEPENDS_ON (none) → C1159 [2026-11-16 Mon 11:02]
   Agent: opus-5.5-medium
   Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
+- Card state TODO → STARTED [2026-11-17 Tue 07:59]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
 #+title: C1263 — File line marks keep buffer lines after an include
 #+date: 2026-11-16
