@@ -1944,6 +1944,11 @@ When a previewed document's prepared snapshot resolves to another physical
 resource, =file_location= converts an unchanged copied byte into a validated
 literal position on that resource. Generated anchors retain only line and
 column and cannot satisfy exact click acceptance.
+A line mark has no exact position, so =file_location= records the start of its
+buffer line as an exact prepared position. The mark keeps buffer coordinates
+for landing in its own buffer, and a file handoff (=FileMark::source_mark=)
+converts it through the position's origin, so a line after an include names
+the file's own line rather than the buffer's.
 Target replacement drops the optional scratch projection. The allocation
 regression covers warm stage, commit and idle polling; release comparisons on
 [[file:../../notes/C420/index.org][the experiment card]] record measured limits.

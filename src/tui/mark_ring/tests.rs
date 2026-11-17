@@ -178,3 +178,49 @@ fn global_mark_ring_retains_order_and_file_identity() {
     assert_eq!(first.current_mark(), first_point);
     assert!(ring.take().is_none());
 }
+
+/// A line mark (no exact position) on the buffer's own file after an
+/// `#+INCLUDE:`-style query include keeps the buffer line today; the file
+/// handoff must name the file's own line.
+#[cfg(unix)]
+#[test]
+fn line_mark_after_an_include_hands_the_file_line() {
+    let host = "* Start\nreturn body\n* Results\n#+BEGIN: pere-query :scope \".\" :entries files :query \"(contains GROUPS \\\"C14\\\")\" :format include\n#+END:\n* Peer\npeer omega body\n";
+    let member =
+        "* COMMENT meta\n:PROPERTIES:\n:GROUPS: C14\n:END:\n* Member\nmember λ alpha text\n";
+    let fixture = crate::test_fixtures::FixtureDir::new(&[
+        ("host.org", host.as_bytes()),
+        ("member.org", member.as_bytes()),
+    ]);
+    let root = std::fs::canonicalize(fixture.path()).unwrap();
+    let path = root.join("host.org");
+    let resource = crate::resource::ResourceData::from_file(host.as_bytes().to_vec(), None, &path);
+    let document =
+        crate::document::OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource, &path)
+            .unwrap();
+    let mut app = App::from_document(&document, &path, 100, 30);
+    let byte = app.buffer.prepared_document().find("omega").unwrap();
+    let position = app
+        .buffer
+        .prepared_document()
+        .position(byte, crate::document::Affinity::Before)
+        .unwrap();
+    app.cursor = app
+        .view
+        .row_for_position(
+            &app.buffer.prepared_document().clone(),
+            app.source_byte_base,
+            &position,
+        )
+        .unwrap();
+    app.point = None;
+    let buffer_line = app.current_mark().unwrap().source_line;
+    assert_ne!(buffer_line, 7, "the fixture needs a shifted buffer line");
+    let saved = file_location(&app, None, &path, None);
+    assert_eq!(saved.path, path);
+    assert_eq!(
+        saved.source_mark().line,
+        7,
+        "the handoff names the file line"
+    );
+}

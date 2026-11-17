@@ -222,6 +222,18 @@ pub(super) fn remember_file(
     recent.push(active.to_owned());
 }
 
+/// The start of buffer `line` as an exact prepared position.
+fn line_start(app: &App, line: usize) -> Option<crate::position::SnapshotPosition> {
+    let document = app.buffer.prepared_document();
+    let start = *document
+        .facts()
+        .source_line_offsets
+        .get(line.checked_sub(1)?)?;
+    document
+        .position(start, crate::document::Affinity::Before)
+        .map(crate::position::SnapshotPosition::Prepared)
+}
+
 pub(super) fn file_location(
     app: &App,
     source_view: Option<&SourceView>,
@@ -241,6 +253,11 @@ pub(super) fn file_location(
         visual_row: 0,
         screen_offset: 0,
     });
+    if mark.exact.is_none() {
+        // A line mark keeps buffer coordinates; its line start as an exact
+        // prepared position lets the file handoff convert through origins.
+        mark.exact = line_start(app, mark.source_line);
+    }
     if let Some(origin) = app.source_origin(app.cursor) {
         // The displayed file's own text keeps the spelling its window visits.
         let visited = origin
