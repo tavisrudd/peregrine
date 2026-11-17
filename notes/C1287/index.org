@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1287
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1282 test audit (2026-11-16)
 :CREATED_BY: sonnet-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1e6c6-ed14-7156-b966-db114ebe193e
 :ADDED: [2026-11-16 Mon 16:52]
 :END:
+:CLOCK:
+CLOCK: [2026-11-16 Mon 17:43]--[2026-11-16 Mon 18:08] => 0:25
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-16 Mon 17:43]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-16 Mon 17:43]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a313c16aa6c369a85
+- Clock-out [2026-11-16 Mon 18:08]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a313c16aa6c369a85
+- Card state STARTED → DONE [2026-11-16 Mon 18:12]
+  Note: 9fc3d434a
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -76,24 +89,39 @@ Out of scope: the C631, C635, C636 and C641 measurements and every helper they
 use, the ignored measurement parts beyond C633, and production code.
 
 Done when:
-- [ ] The C633 test, helpers used by nothing else, and the C633 ignored
+- [x] The C633 test, helpers used by nothing else, and the C633 ignored
   measurements are gone; the helper-use check is recorded in the task note.
-- [ ] The remaining ignored measurements still compile (=scripts/guarded-cargo
+- [x] The remaining ignored measurements still compile (=scripts/guarded-cargo
   test --no-run=) and the documented rerun commands in
   =docs/context/source-view.org= are still true.
-- [ ] Tests pass and clippy is clean.
-- [ ] Net test lines removed are recorded in the card's task note.
+- [x] Tests pass and clippy is clean.
+- [x] Net test lines removed are recorded in the card's task note.
 
 Stop and record if: a C633 helper turns out to be used by a kept measurement and
 cannot be separated without editing that measurement, or removal needs a
 production change.
 
-* TODO Delete the colour spike C633 test and helpers
+* DONE Delete the colour spike C633 test and helpers
 :PROPERTIES:
 :ID: org:01a1e6c9-1748-72dc-9753-a86e42bb3b20
 :ADDED: [2026-11-16 Mon 16:55]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-16 Mon 18:08] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a313c16aa6c369a85
 :END:
 
 List every function in the file with its callers. Mark the C633-only ones,
 delete them from the leaves up, and confirm compilation after each step. Update
 the source view context doc only where it names a removed C633 item.
+
+Helper-use check: =split_patterns=, =classify_pattern=, =strip_predicates=,
+=rust_full_query=, =join_patterns=, =QueryPattern= and =PatternClass= were
+used only inside the C633 block; no kept measurement referenced them. The
+=QueryToken= and =query_tokens= imports were used only there and went too.
+Net -328 lines in =ts_colour_spike.rs= and =source-view.org=. The eleven
+C631, C635, C636 and C641 ignored measurements still compile and list. The
+rerun commands in =source-view.org= do not name C633. The comment on the
+oracle test in =ts_colour/oracle.rs= still says "C631 and C633 files"
+(outside the allowed paths).
