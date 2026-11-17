@@ -354,12 +354,121 @@ fn startup_preserves_inherited_masks_without_a_placement_requirement() {
 }
 
 fn socket_listener() -> (Listener, UnixStream) {
+    counted_listener(0)
+}
+
+/// A socket listener whose input byte count starts at `counted`.
+fn counted_listener(counted: u64) -> (Listener, UnixStream) {
     let (reader, writer) = socket_pair().unwrap();
+    let file = File::from(std::os::fd::OwnedFd::from(reader));
+    let listener = Listener::start_counted(file, None, || Ok((100, 30)), counted).unwrap();
+    listener.begin_collection();
+    listener.collection_complete();
+    (listener, writer)
+}
+
+/// Read every data record until the input ends; return the bytes and the
+/// error that ended it.
+fn read_to_end(listener: &Listener) -> (Vec<u8>, io::Error) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut bytes = [0; 1024];
+    let mut received = Vec::new();
+    loop {
+        assert!(Instant::now() < deadline, "the input never ended");
+        match listener.chunk(&mut bytes, Some(Duration::from_millis(100)), false) {
+            Ok(Some(Chunk::Data { len, .. })) => received.extend_from_slice(&bytes[..len]),
+            Ok(Some(_)) => panic!("unexpected status"),
+            Ok(None) => {
+                listener.begin_collection();
+                listener.collection_complete();
+            }
+            Err(error) => return (received, error),
+        }
+    }
+}
+
+#[test]
+fn an_error_exit_publishes_the_bytes_already_in_the_ring() {
+    use std::io::Write;
+    if !crate::test_fixtures::run_isolated(
+        "tui::key_input::listener::tests::an_error_exit_publishes_the_bytes_already_in_the_ring",
+        |_| {},
+    ) {
+        return;
+    }
+    // Counting the first byte overflows the byte position, so the listener
+    // leaves with an error right after writing that read to the ring, before
+    // its batch is published.
+    let (listener, mut writer) = counted_listener(u64::MAX);
+    writer.write_all(b"x").unwrap();
+    let (received, error) = read_to_end(&listener);
+    assert_eq!(
+        received, b"x",
+        "the byte read before the error was dropped ({error})"
+    );
+    assert_eq!(error.raw_os_error(), Some(libc::EOVERFLOW), "{error}");
+}
+
+#[test]
+fn an_error_with_a_full_ring_still_reaches_the_ui() {
+    use std::io::Write;
+    if !crate::test_fixtures::run_isolated(
+        "tui::key_input::listener::tests::an_error_with_a_full_ring_still_reaches_the_ui",
+        |_| {},
+    ) {
+        return;
+    }
+    // Full reads the ring holds from an empty start; the last one fills it.
+    let stride = std::mem::size_of::<ring::Record>() + ring::READ_SIZE;
+    let reads = (ring::CAPACITY - stride) / stride + 1;
+    let total = reads * ring::READ_SIZE;
+    // Counting the read that fills the ring overflows the byte position.
+    let (listener, mut writer) = counted_listener(u64::MAX - total as u64 + 1);
+    // Queue every byte while paused, so each read is a full one.
+    listener.active(false);
+    let input = vec![b'x'; total];
+    let mut sent = 0;
+    while sent < total {
+        match writer.write(&input[sent..]) {
+            Ok(len) => sent += len,
+            Err(error) => panic!("the socket holds less than the ring: {error}"),
+        }
+    }
+    listener.active(true);
+    let (received, error) = read_to_end(&listener);
+    assert_eq!(
+        error.raw_os_error(),
+        Some(libc::EOVERFLOW),
+        "the error was lost: {error}"
+    );
+    assert_eq!(received.len(), total, "bytes were dropped at the error");
+    let free = ring::CAPACITY as u64 - listener.wake.notifier.tail();
+    assert!(free < stride as u64, "the ring was not full at the error");
+}
+
+#[test]
+fn a_read_error_follows_the_bytes_read_before_it() {
+    use std::io::Write;
+    if !crate::test_fixtures::run_isolated(
+        "tui::key_input::listener::tests::a_read_error_follows_the_bytes_read_before_it",
+        |_| {},
+    ) {
+        return;
+    }
+    let (reader, writer) = socket_pair().unwrap();
+    let mut listener_side = reader.try_clone().unwrap();
     let file = File::from(std::os::fd::OwnedFd::from(reader));
     let listener = Listener::start_file(file, None, || Ok((100, 30))).unwrap();
     listener.begin_collection();
     listener.collection_complete();
-    (listener, writer)
+    (&writer).write_all(b"x").unwrap();
+    // Closing a stream socket with unread data in its own queue resets its
+    // peer: the listener reads its byte, then ECONNRESET.
+    listener_side.write_all(b"unread").unwrap();
+    drop(writer);
+    let (received, error) = read_to_end(&listener);
+    assert_eq!(received, b"x");
+    assert_eq!(error.raw_os_error(), Some(libc::ECONNRESET), "{error}");
 }
 
 /// Runs `publish` on a new thread once the UI has entered a wait, monitored

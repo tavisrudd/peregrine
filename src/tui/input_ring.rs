@@ -17,7 +17,6 @@ const DATA: u8 = 0;
 const WRAP: u8 = 1;
 pub(super) const RESIZE: u8 = 2;
 pub(super) const END: u8 = 3;
-pub(super) const ERROR: u8 = 4;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

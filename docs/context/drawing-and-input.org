@@ -1678,6 +1678,11 @@ Tree-only views and viewport previews answer with their selected position.
   tail Release. UI copies before head Release, using cached opposite
   cursors on separate 128-byte-aligned lines. A full ring stops tty reads
   and excludes its descriptor from poll; capacity recovery needs no UI wake.
+  Every listener exit, error or not, leaves through one drop guard that
+  publishes what it wrote before it stores the stop flag. An error that ends
+  the listener travels as an OS error code beside that flag, not as a ring
+  record, so the UI reports it after the last bytes and a full ring cannot
+  drop it.
   The shared bounded =pere-input= decoder runs only on UI, including cursor
   replies.
   [[file-rev:a12df8df:src/tui/input_ingress.rs][UI ingress]] owns lazy delivery

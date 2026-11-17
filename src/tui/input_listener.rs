@@ -18,7 +18,7 @@ use std::{
     rc::Rc,
     sync::{
         Arc,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -37,6 +37,10 @@ struct Control {
     notifier: Arc<UiNotifier>,
     writer: UnixStream,
     stopped: AtomicBool,
+    /// The OS error code that ended the listener, 0 when it ended without
+    /// one. Stored before `stopped` (Release), so the UI reads it after the
+    /// last ring records, and no full ring can drop it.
+    error: AtomicI32,
     observe: bool,
     fence_target: AtomicU64,
     fence_request: AtomicU64,
@@ -156,6 +160,15 @@ impl Listener {
         hint: Option<u32>,
         size: fn() -> io::Result<(u16, u16)>,
     ) -> io::Result<Self> {
+        Self::start_counted(file, hint, size, 0)
+    }
+    /// `counted` is the terminal byte position the listener counts from.
+    fn start_counted(
+        file: File,
+        hint: Option<u32>,
+        size: fn() -> io::Result<(u16, u16)>,
+        counted: u64,
+    ) -> io::Result<Self> {
         #[cfg(all(test, target_os = "linux"))]
         crate::startup_audit::check("input listener");
         let hardware = MonitoredWait::detect(hint);
@@ -173,13 +186,14 @@ impl Listener {
             .get()
             .copied()
             .unwrap_or_else(Instant::now);
-        let (mut producer, consumer) = ring::split(Arc::clone(&wake.notifier.lines));
+        let (producer, consumer) = ring::split(Arc::clone(&wake.notifier.lines));
         let (control_reader, control_writer) = socket_pair()?;
         let signals = SignalPipe::new()?;
         let control = Arc::new(Control {
             notifier: Arc::clone(&wake.notifier),
             writer: control_writer,
             stopped: AtomicBool::new(false),
+            error: AtomicI32::new(0),
             observe: cfg!(test) || crate::frontend::active().is_some(),
             fence_target: AtomicU64::new(0),
             fence_request: AtomicU64::new(0),
@@ -197,37 +211,55 @@ impl Listener {
             .acknowledgement
             .store(u64::MAX, Ordering::Relaxed);
         let job = WorkerJob::spawn_service("Input listener", move |permit| {
-            struct Finished(Arc<Control>);
+            /// The listener's one exit, on every return of `run` and on
+            /// unwind: publish what `run` wrote to the ring, then store
+            /// `stopped` (Release) after the ring tail and the error code.
+            struct Finished {
+                control: Arc<Control>,
+                producer: ring::Producer,
+                clock: Instant,
+            }
             impl Drop for Finished {
                 fn drop(&mut self) {
-                    self.0.stopped.store(true, Ordering::Release);
-                    self.0.notifier.notify_input();
+                    self.producer.publish(|| elapsed_ns(self.clock));
+                    self.control.stopped.store(true, Ordering::Release);
+                    self.control.notifier.notify_input();
                 }
             }
-            let _finished = Finished(Arc::clone(&service));
+            let mut finished = Finished {
+                control: Arc::clone(&service),
+                producer,
+                clock,
+            };
             let work = || {
                 run(
                     &service,
-                    &mut producer,
+                    &mut finished.producer,
                     TerminalReads {
                         file,
                         control_reader,
                         signals: &signals,
+                        counted,
                     },
                     clock,
                     permit,
                 )
             };
             #[cfg(not(test))]
-            {
-                work()
-            }
+            let result = work();
             #[cfg(test)]
-            {
+            let result = {
                 let (result, allocations) = crate::alloc_count::count_allocations(work);
                 service.allocations.store(allocations, Ordering::Release);
                 result
-            }
+            };
+            result.map_err(|error| {
+                let code = error.raw_os_error().filter(|&code| code != 0);
+                service
+                    .error
+                    .store(code.unwrap_or(libc::EIO), Ordering::Relaxed);
+                error.to_string()
+            })
         });
         let listener = Self {
             wake,
@@ -500,7 +532,6 @@ impl Listener {
                         }));
                     }
                     ring::END => return Err(InputEnded::TerminalLost.into()),
-                    ring::ERROR => return Err(io::Error::from_raw_os_error(record.detail)),
                     _ => {
                         self.delivery.set(Some((record.at, record.published)));
                         return Ok(Some(Chunk::Data {
@@ -516,12 +547,16 @@ impl Listener {
                 hook();
             }
             if self.control.stopped.load(Ordering::Acquire) {
-                // The listener published its last bytes and end record before
-                // it stored `stopped` (Release), so they are visible now. The
-                // empty read above may predate them: read once more and end
-                // the input only when the ring is still empty.
+                // The listener published its last bytes, end record and error
+                // code before it stored `stopped` (Release), so they are
+                // visible now. The empty read above may predate them: read
+                // once more and end the input only when the ring is still
+                // empty, with the listener's error when it had one.
                 if stop_seen {
-                    return Err(InputEnded::TerminalLost.into());
+                    return Err(match self.control.error.load(Ordering::Relaxed) {
+                        0 => InputEnded::TerminalLost.into(),
+                        code => io::Error::from_raw_os_error(code),
+                    });
                 }
                 stop_seen = true;
                 continue;
@@ -660,8 +695,11 @@ impl RawSource for Input {
         self.0.chunk(bytes, timeout, query)
     }
 }
+fn elapsed_ns(clock: Instant) -> u64 {
+    clock.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64
+}
 fn flush(producer: &mut ring::Producer, notifier: &UiNotifier, clock: Instant) {
-    if producer.publish(|| clock.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64) {
+    if producer.publish(|| elapsed_ns(clock)) {
         notifier.notify_input();
     }
 }
@@ -669,23 +707,28 @@ struct TerminalReads<'a> {
     file: File,
     control_reader: UnixStream,
     signals: &'a SignalPipe,
+    /// The byte position the input count starts from.
+    counted: u64,
 }
+/// Every return, error or not, leaves through the `Finished` guard in the
+/// service closure, which publishes what was written to the ring.
 fn run(
     control: &Control,
     producer: &mut ring::Producer,
     input: TerminalReads<'_>,
     clock: Instant,
     permit: &WorkerPermit,
-) -> Result<(), String> {
+) -> io::Result<()> {
     let TerminalReads {
         mut file,
         control_reader,
         signals,
+        counted,
     } = input;
     let lines = &control.notifier.lines;
     let mut acknowledged = u64::MAX;
     let mut resize = None;
-    let mut byte_position = 0u64;
+    let mut byte_position = counted;
     loop {
         let command = lines.control.command.load(Ordering::Acquire);
         if command != acknowledged {
@@ -709,19 +752,13 @@ fn run(
                 resize = None;
             }
             for _ in 0..4 {
-                match producer.read(
-                    |bytes| file.read(bytes),
-                    || clock.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64,
-                ) {
-                    Ok(Some(0)) => {
-                        flush(producer, &control.notifier, clock);
-                        return Ok(());
-                    }
+                match producer.read(|bytes| file.read(bytes), || elapsed_ns(clock)) {
+                    Ok(Some(0)) => return Ok(()),
                     Ok(Some(len)) => {
                         if control.observe {
                             byte_position = byte_position
                                 .checked_add(len as u64)
-                                .ok_or("terminal input byte position overflow")?;
+                                .ok_or_else(|| io::Error::from_raw_os_error(libc::EOVERFLOW))?;
                         }
                         if len < ring::READ_SIZE {
                             break;
@@ -730,16 +767,7 @@ fn run(
                     Ok(None) => break,
                     Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
                     Err(error) if error.kind() == io::ErrorKind::Interrupted => break,
-                    Err(error) => {
-                        let _ = producer.status(
-                            ring::ERROR,
-                            0,
-                            error.raw_os_error().unwrap_or(libc::EIO),
-                            clock.elapsed().as_nanos() as u64,
-                        );
-                        flush(producer, &control.notifier, clock);
-                        return Ok(());
-                    }
+                    Err(error) => return Err(error),
                 }
             }
         }
@@ -786,19 +814,16 @@ fn run(
             if error.kind() == io::ErrorKind::Interrupted {
                 continue;
             }
-            return Err(error.to_string());
+            return Err(error);
         }
         if descriptors[0].revents != 0 {
-            drain(&mut &control_reader).map_err(|e| e.to_string())?;
+            drain(&mut &control_reader)?;
         }
         if descriptors[1].revents != 0 {
-            drain(&mut &signals.reader).map_err(|e| e.to_string())?;
+            drain(&mut &signals.reader)?;
             let transport = crate::wake::take_terminal_transport();
             let flags = u8::from(transport);
-            resize = Some((
-                flags,
-                clock.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64,
-            ));
+            resize = Some((flags, elapsed_ns(clock)));
         }
     }
 }
