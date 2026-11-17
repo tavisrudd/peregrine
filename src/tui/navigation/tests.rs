@@ -78,6 +78,15 @@ impl Files {
         }
     }
 
+    /// Switch `nav` to the Rust fixture as a new source buffer.
+    fn show_rust(&self, nav: &mut Navigation) {
+        nav.switch_buffer(
+            (self.rust.clone(), None),
+            Buffer::Source(Box::new(open_source(&self.rust))),
+            Leave::FORWARD,
+        );
+    }
+
     fn folded_beta_navigation(&self) -> (Navigation, usize) {
         let mut nav = navigation_at(&self.a);
         let beta = nav.app.source.find("* Beta").unwrap();
@@ -3976,11 +3985,7 @@ fn xref_and_source_links_keep_source_folds() {
     use crate::tui::window::{self, CompanionView};
     let files = Files::new("xref");
     let mut nav = navigation_at(&files.a);
-    nav.switch_buffer(
-        (files.rust.clone(), None),
-        Buffer::Source(Box::new(open_source(&files.rust))),
-        Leave::FORWARD,
-    );
+    files.show_rust(&mut nav);
     let view = nav.source_view.as_mut().unwrap();
     window::focus_companion(view, true, false);
     window::focus_companion(view, false, true);
@@ -4089,11 +4094,7 @@ fn summoned_companions_survive_history_links_pickers_marks_and_xref() {
 fn a_new_link_never_shows_an_earlier_links_message() {
     let files = Files::new("stale-echo");
     let mut nav = navigation_at(&files.a);
-    nav.switch_buffer(
-        (files.rust.clone(), None),
-        Buffer::Source(Box::new(open_source(&files.rust))),
-        Leave::FORWARD,
-    );
+    files.show_rust(&mut nav);
     nav.echo("source symbol \"no/such\" not found".to_owned());
     // Back to the Org file (`q`): the source buffer is buried.
     let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
@@ -4126,11 +4127,7 @@ fn a_source_line_past_the_end_is_outside_the_file() {
     let error = SourceView::open(&link, WIDTH, HEIGHT).err().unwrap();
     assert_eq!(error.to_string(), "line 99999 is outside the file");
     // So do the shown view and a buried one; both stay where they were.
-    nav.switch_buffer(
-        (files.rust.clone(), None),
-        Buffer::Source(Box::new(open_source(&files.rust))),
-        Leave::FORWARD,
-    );
+    files.show_rust(&mut nav);
     let link = file_link_target(&files.rust, &past).unwrap();
     let error = nav.follow_source_link(link, WIDTH, HEIGHT).err().unwrap();
     assert_eq!(error.to_string(), "line 99999 is outside the file");
@@ -4157,11 +4154,7 @@ fn a_source_line_past_the_end_is_outside_the_file() {
 fn xref_results_follow_without_a_synthetic_terminal_event() {
     let files = Files::new("xref-follow");
     let mut nav = navigation_at(&files.a);
-    nav.switch_buffer(
-        (files.rust.clone(), None),
-        Buffer::Source(Box::new(open_source(&files.rust))),
-        Leave::FORWARD,
-    );
+    files.show_rust(&mut nav);
     let screen = crate::tui::ScreenSize {
         width: WIDTH,
         height: HEIGHT,
@@ -4247,11 +4240,7 @@ fn shifted_arrows_are_not_plain_arrows_in_the_source_view() {
 fn history_and_marks_return_to_a_buried_source_view_as_left() {
     let files = Files::new("source-return");
     let mut nav = navigation_at(&files.a);
-    nav.switch_buffer(
-        (files.rust.clone(), None),
-        Buffer::Source(Box::new(open_source(&files.rust))),
-        Leave::FORWARD,
-    );
+    files.show_rust(&mut nav);
     let view = nav.source_view.as_mut().unwrap();
     view.set_fold_for_test(0, true);
     view.go_to(83);
@@ -4299,11 +4288,7 @@ fn first_frame_is_highlighted(view: &mut SourceView) -> bool {
 fn a_buried_source_view_is_shown_only_once_its_rows_are_highlighted() {
     let files = Files::new("resume-first-frame");
     let mut nav = navigation_at(&files.a);
-    nav.switch_buffer(
-        (files.rust.clone(), None),
-        Buffer::Source(Box::new(open_source(&files.rust))),
-        Leave::FORWARD,
-    );
+    files.show_rust(&mut nav);
     nav.follow_now(&link_to(&files.b, None)).unwrap();
 
     // A link into the buried file keeps b.org on screen while the
@@ -4389,11 +4374,7 @@ fn the_picker_panel_stays_put_over_a_source_view_left_at_another_size() {
     // document preview keeps it where it is.
     let files = Files::new("panel-rows");
     let mut nav = navigation_at(&files.a);
-    nav.switch_buffer(
-        (files.rust.clone(), None),
-        Buffer::Source(Box::new(open_source(&files.rust))),
-        Leave::FORWARD,
-    );
+    files.show_rust(&mut nav);
     nav.app = App::new("", &files.rust, WIDTH, 40);
     let messages = MessageLog::default();
     let mut picker = FilePicker::new(&files.rust, std::slice::from_ref(&files.b), nav.key());
@@ -4834,11 +4815,7 @@ fn same_buffer_mark_preview_retains_companion_and_cancel_restores_position() {
         for width in [100, 54] {
             let mut nav = navigation_at(&files.a);
             if source {
-                nav.switch_buffer(
-                    (files.rust.clone(), None),
-                    Buffer::Source(Box::new(open_source(&files.rust))),
-                    Leave::FORWARD,
-                );
+                files.show_rust(&mut nav);
             }
             nav.window_mut().fit(width, 30);
             window::focus_companion(nav.selected_view_mut(), true, false);
@@ -4894,11 +4871,7 @@ fn xref_previews_highlight_the_listed_locations_with_the_isearch_faces() {
     let other = files.root.join("other.rs");
     fs::write(&other, "fn other() {\n    let a = 1;\n    let b = 2;\n}\n").unwrap();
     let mut nav = navigation_at(&files.a);
-    nav.switch_buffer(
-        (files.rust.clone(), None),
-        Buffer::Source(Box::new(open_source(&files.rust))),
-        Leave::FORWARD,
-    );
+    files.show_rust(&mut nav);
     nav.window_mut().fit(100, 30);
     let origin = nav.key();
     let target = |key: &BufferKey, line, at: Vec<(usize, usize)>| Target {
@@ -4983,11 +4956,7 @@ fn g_m_in_a_source_view_previews_restores_and_accepts_its_marks() {
     use crate::tui::{buffer::BufferMarks, mark_picker::Ring};
     let files = Files::new("buffer-ring-source");
     let mut nav = navigation_at(&files.a);
-    nav.switch_buffer(
-        (files.rust.clone(), None),
-        Buffer::Source(Box::new(open_source(&files.rust))),
-        Leave::FORWARD,
-    );
+    files.show_rust(&mut nav);
     // `G` leaves a mark at line 1, `g` one at the last line.
     let view = nav.source_view.as_mut().unwrap();
     view.handle(press(KeyCode::Char('G'), KeyModifiers::NONE));
@@ -5266,11 +5235,7 @@ fn a_source_mark_in_the_document_mark_picker_previews_and_opens_as_source() {
 fn an_edit_saved_while_the_file_is_on_screen_is_read_again() {
     let files = Files::new("edited-on-screen");
     let mut nav = navigation_at(&files.a);
-    nav.switch_buffer(
-        (files.rust.clone(), None),
-        Buffer::Source(Box::new(open_source(&files.rust))),
-        Leave::FORWARD,
-    );
+    files.show_rust(&mut nav);
     let original = nav.resource_snapshot().unwrap().0;
     // M-RET, edit and save in the editor while the files are on screen.
     for path in [&files.rust, &files.b] {
@@ -5410,11 +5375,7 @@ fn brackets_walk_the_window_buffers_without_reordering_them() {
     nav.follow_now(&link_to(&files.b, None)).unwrap();
     nav.app.set_fold(Some(true));
     let left_b = document_state(&nav.app);
-    nav.switch_buffer(
-        (files.rust.clone(), None),
-        Buffer::Source(Box::new(open_source(&files.rust))),
-        Leave::FORWARD,
-    );
+    files.show_rust(&mut nav);
     let view = nav.source_view.as_mut().unwrap();
     view.set_fold_for_test(0, true);
     view.go_to(40);
@@ -5453,11 +5414,7 @@ fn another_switch_after_stepping_puts_its_buffer_first() {
     let files = Files::new("step-switch");
     let mut nav = navigation_at(&files.a);
     nav.follow_now(&link_to(&files.b, None)).unwrap();
-    nav.switch_buffer(
-        (files.rust.clone(), None),
-        Buffer::Source(Box::new(open_source(&files.rust))),
-        Leave::FORWARD,
-    );
+    files.show_rust(&mut nav);
     step(&mut nav, true);
     step(&mut nav, true);
     assert_eq!(nav.current_path, files.a);
@@ -5955,11 +5912,7 @@ fn a_step_continues_from_a_cancelled_one_and_one_buffer_has_no_other() {
     );
     assert_eq!(nav.app.echo_message.as_deref(), Some("No other buffer"));
     nav.follow_now(&link_to(&files.b, None)).unwrap();
-    nav.switch_buffer(
-        (files.rust.clone(), None),
-        Buffer::Source(Box::new(open_source(&files.rust))),
-        Leave::FORWARD,
-    );
+    files.show_rust(&mut nav);
     // A `[` whose target (b.org) never showed: the next `[` goes on.
     let visit = nav
         .step_buffer(
@@ -6008,11 +5961,7 @@ fn checked_out_source_resize_publishes_fold_edits_only_after_ui_return() {
             "resize-fold-cancel"
         });
         let mut nav = navigation_at(&files.a);
-        nav.switch_buffer(
-            (files.rust.clone(), None),
-            Buffer::Source(Box::new(open_source(&files.rust))),
-            Leave::FORWARD,
-        );
+        files.show_rust(&mut nav);
         let runtime = shown_runtime(&nav);
         let source = nav.source_view.as_mut().unwrap();
         source.handle(press(KeyCode::Left, KeyModifiers::NONE));
@@ -6079,11 +6028,7 @@ fn identity_borrowed_source_open_returns_same_runtime_only_after_install() {
     use super::super::buffer_store::Availability;
     let files = Files::new("identity-source-return");
     let mut nav = navigation_at(&files.a);
-    nav.switch_buffer(
-        (files.rust.clone(), None),
-        Buffer::Source(Box::new(open_source(&files.rust))),
-        Leave::FORWARD,
-    );
+    files.show_rust(&mut nav);
     let runtime = shown_runtime(&nav);
     nav.switch_buffer(
         (files.b.clone(), None),
@@ -6116,11 +6061,7 @@ fn pending_source_return_keeps_owner_until_ready_geometry_is_adopted() {
     use super::readiness::VisitUpdate;
     let files = Files::new("pending-source-return-geometry");
     let mut nav = navigation_at(&files.a);
-    nav.switch_buffer(
-        (files.rust.clone(), None),
-        Buffer::Source(Box::new(open_source(&files.rust))),
-        Leave::FORWARD,
-    );
+    files.show_rust(&mut nav);
     let runtime = shown_runtime(&nav);
     let saved = nav.location();
     nav.switch_buffer(
@@ -6167,11 +6108,7 @@ fn pending_source_return_keeps_owner_until_ready_geometry_is_adopted() {
 fn identity_revoked_source_return_preserves_current_owner_and_launch_slots() {
     let files = Files::new("identity-source-revoked");
     let mut nav = navigation_at(&files.a);
-    nav.switch_buffer(
-        (files.rust.clone(), None),
-        Buffer::Source(Box::new(open_source(&files.rust))),
-        Leave::FORWARD,
-    );
+    files.show_rust(&mut nav);
     let old = shown_runtime(&nav);
     nav.switch_buffer(
         (files.b.clone(), None),
@@ -6438,11 +6375,7 @@ fn identity_initial_source_placeholder_is_not_a_registered_buffer() {
 fn identity_actual_borrowed_open_cancel_without_poll_retains_association() {
     let files = Files::new("identity-open-disposal");
     let mut nav = navigation_at(&files.a);
-    nav.switch_buffer(
-        (files.rust.clone(), None),
-        Buffer::Source(Box::new(open_source(&files.rust))),
-        Leave::FORWARD,
-    );
+    files.show_rust(&mut nav);
     let borrowed = shown_runtime(&nav);
     nav.switch_buffer(
         (files.b.clone(), None),
