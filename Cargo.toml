@@ -49,9 +49,9 @@ tree-sitter-toml-ng = "0.7.0"
 tree-sitter-typescript = "0.23.2"
 
 [workspace.package]
-# The oldest compiler the code needs: `map_or_default` stabilized in 1.98.
+# The oldest compiler the code needs: `str::trim_prefix` stabilized in 1.100.
 # Locked dependencies need 1.90 (tree-sitter-language).
-rust-version = "1.98"
+rust-version = "1.100"
 
 # Tests inherit this profile. Keep file/line backtraces without emitting full
 # variable/type debug information for every edit; release/profiling are separate.
