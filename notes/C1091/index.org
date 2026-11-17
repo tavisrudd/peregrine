@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1091
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1075 research, 2026-11-04
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 82f0c428-583d-424f-8c95-565f6eada67b
 :ID: org:01a1a8e7-568e-75c4-b71c-8946370f6468
 :ADDED: [2026-11-04 Wed 16:31]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-16 Mon 22:39]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
 #+title: C1091 — Source views hold about 1.3 KiB per line
 #+date: 2026-11-04

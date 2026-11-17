@@ -1107,6 +1107,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-16 Mon 22:10] [[file:../C1265/index.org][C1265]] — CANCELLED: Tavis left it to the supervisor: dropped; one target per checkout (cargo shares workspace crates in a shared target)
 - [2026-11-16 Mon 22:27] [[file:../C1292/index.org][C1292]] — 6 commits ending 16769551a; review: land
 - [2026-11-16 Mon 22:37] [[file:../C1299/index.org][C1299]] — 9149237f0; supervisor diff check
+- [2026-11-16 Mon 22:39] [[file:../C1254/index.org][C1254]] — CANCELLED: Superseded: Tavis chose the C1235 profile without it; C1235 recorded a 46 s release rebuild
 * meta
 :PROPERTIES:
 :LANE:     peregrine
