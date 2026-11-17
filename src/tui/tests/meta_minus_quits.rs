@@ -6,6 +6,7 @@ use super::super::{
     input_orchestration::override_quits, typeahead_input,
 };
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use pere_core::mode::MajorMode;
 
 fn meta_minus(modifiers: KeyModifiers, kind: KeyEventKind) -> Event {
     Event::Key(KeyEvent::new_with_kind(KeyCode::Char('-'), modifiers, kind))
@@ -14,7 +15,7 @@ fn meta_minus(modifiers: KeyModifiers, kind: KeyEventKind) -> Event {
 /// `M--` quits with the keymap in the modes `run_core` sets for a
 /// state: legacy `ESC -` and kitty CSI-u presses and repeats, with
 /// Alt or Meta, also after a pending prefix; a release never quits.
-fn assert_quits(major: &'static pere_core::mode::MajorMode, minors: &[KeyMode]) {
+fn assert_quits(major: &'static MajorMode, minors: &[KeyMode]) {
     for modifiers in [KeyModifiers::ALT, KeyModifiers::META] {
         for kind in [KeyEventKind::Press, KeyEventKind::Repeat] {
             let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
@@ -43,81 +44,15 @@ fn assert_quits(major: &'static pere_core::mode::MajorMode, minors: &[KeyMode]) 
     ));
 }
 
-#[test]
-fn in_the_document_view() {
-    assert_quits(&crate::mode::ORG_MODE, &[]);
-    assert_quits(&crate::mode::MARKDOWN_MODE, &[]);
-    assert_quits(&crate::mode::RUST_MODE, &[]);
-    assert_quits(&crate::mode::LOG_MODE, &[]);
-}
+/// A view state: the major modes and the minor modes `run_core` sets for it.
+type State = (&'static MajorMode, &'static [KeyMode]);
 
-#[test]
-fn in_the_command_palette() {
-    assert_quits(
-        &crate::mode::ORG_MODE,
-        &[KeyMode::Minibuffer, KeyMode::CommandPalette],
-    );
-}
+/// Checks before a case's states that are not a keymap state.
+type Extra = fn();
 
-#[test]
-fn in_the_file_picker() {
-    assert_quits(
-        &crate::mode::ORG_MODE,
-        &[KeyMode::Minibuffer, KeyMode::FindFile],
-    );
-    assert_quits(
-        &crate::mode::RUST_MODE,
-        &[KeyMode::Minibuffer, KeyMode::BufferSearch],
-    );
-}
+fn nothing() {}
 
-#[test]
-fn in_the_mark_pickers() {
-    assert_quits(
-        &crate::mode::ORG_MODE,
-        &[KeyMode::Minibuffer, KeyMode::MarkSearch],
-    );
-}
-
-#[test]
-fn in_isearch() {
-    assert_quits(
-        &crate::mode::ORG_MODE,
-        &[KeyMode::Minibuffer, KeyMode::Isearch],
-    );
-    assert_quits(
-        &crate::mode::RUST_MODE,
-        &[KeyMode::Minibuffer, KeyMode::Isearch],
-    );
-}
-
-#[test]
-fn in_heading_and_tree_search() {
-    assert_quits(
-        &crate::mode::ORG_MODE,
-        &[KeyMode::Minibuffer, KeyMode::HeadingSearch],
-    );
-    assert_quits(
-        &crate::mode::RUST_MODE,
-        &[KeyMode::Minibuffer, KeyMode::HeadingSearch],
-    );
-    assert_quits(
-        &crate::mode::ORG_MODE,
-        &[KeyMode::Minibuffer, KeyMode::TreeSearch],
-    );
-    assert_quits(&crate::mode::ORG_MODE, &[KeyMode::Tree]);
-}
-
-#[test]
-fn in_xref() {
-    assert_quits(
-        &crate::mode::RUST_MODE,
-        &[KeyMode::Minibuffer, KeyMode::Xref],
-    );
-}
-
-#[test]
-fn in_the_file_info_panel() {
+fn file_info_panel_keeps_keys() {
     // The panel keeps every key it gets, so the override must run first.
     let mut info = FileInfo::open(
         std::env::temp_dir(),
@@ -126,20 +61,90 @@ fn in_the_file_info_panel() {
     );
     let key = meta_minus(KeyModifiers::ALT, KeyEventKind::Press);
     assert_eq!(info.handle(&key), FileInfoAction::Keep);
-    assert_quits(&crate::mode::ORG_MODE, &[]);
 }
 
-#[test]
-fn in_the_confirmation_window() {
-    // The window keeps every key it does not bind, so the override
-    // must run first.
-    assert_quits(&crate::mode::ORG_MODE, &[KeyMode::Confirm]);
-}
-
-#[test]
-fn while_the_first_source_view_loads() {
-    // Startup queues every other key for later.
+fn startup_queues_other_keys() {
     let key = meta_minus(KeyModifiers::ALT, KeyEventKind::Press);
     std::assert_matches!(typeahead_input(&key), TypeaheadInput::Queue);
-    assert_quits(&crate::mode::RUST_MODE, &[]);
+}
+
+#[test]
+fn meta_minus_quits_from_every_view_state() {
+    use KeyMode::*;
+    let (org, markdown, rust, log) = (
+        &crate::mode::ORG_MODE,
+        &crate::mode::MARKDOWN_MODE,
+        &crate::mode::RUST_MODE,
+        &crate::mode::LOG_MODE,
+    );
+    let cases: &[(&str, (Extra, &[State]))] = &[
+        (
+            "in the document view",
+            (
+                nothing,
+                &[(org, &[]), (markdown, &[]), (rust, &[]), (log, &[])],
+            ),
+        ),
+        (
+            "in the command palette",
+            (nothing, &[(org, &[Minibuffer, CommandPalette])]),
+        ),
+        (
+            "in the file picker",
+            (
+                nothing,
+                &[
+                    (org, &[Minibuffer, FindFile]),
+                    (rust, &[Minibuffer, BufferSearch]),
+                ],
+            ),
+        ),
+        (
+            "in the mark pickers",
+            (nothing, &[(org, &[Minibuffer, MarkSearch])]),
+        ),
+        (
+            "in isearch",
+            (
+                nothing,
+                &[
+                    (org, &[Minibuffer, Isearch]),
+                    (rust, &[Minibuffer, Isearch]),
+                ],
+            ),
+        ),
+        (
+            "in heading and tree search",
+            (
+                nothing,
+                &[
+                    (org, &[Minibuffer, HeadingSearch]),
+                    (rust, &[Minibuffer, HeadingSearch]),
+                    (org, &[Minibuffer, TreeSearch]),
+                    (org, &[Tree]),
+                ],
+            ),
+        ),
+        ("in xref", (nothing, &[(rust, &[Minibuffer, Xref])])),
+        (
+            "in the file info panel",
+            (file_info_panel_keeps_keys, &[(org, &[])]),
+        ),
+        // The window keeps every key it does not bind, so the override
+        // must run first.
+        (
+            "in the confirmation window",
+            (nothing, &[(org, &[Confirm])]),
+        ),
+        (
+            "while the first source view loads",
+            (startup_queues_other_keys, &[(rust, &[])]),
+        ),
+    ];
+    super::support::each_case(cases, |_, (extra, states)| {
+        extra();
+        for &(major, minors) in states {
+            assert_quits(major, minors);
+        }
+    });
 }
