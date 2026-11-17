@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1221
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Rust 1.100 follow-up review 2026-11-13 (user approved)
 :CREATED_BY: opus-5.5-medium
@@ -10,6 +10,9 @@
 :ID: org:01a1d89e-1af7-7526-a9c1-a052cba9e1d9
 :ADDED: [2026-11-13 Fri 22:53]
 :DEPENDS_ON: C1269
+:END:
+:CLOCK:
+CLOCK: [2026-11-17 Tue 06:20]--[2026-11-17 Tue 06:49] => 0:29
 :END:
 :LOGBOOK:
 - Card state TODO → WAITING [2026-11-13 Fri 22:55]
@@ -24,6 +27,16 @@
   Agent: sonnet-5.5-medium
   Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a6b6125ba3c4619e9
 - Card state TODO → STARTED [2026-11-17 Tue 06:20]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-17 Tue 06:20]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a989e6e29a30c7180
+- Clock-out [2026-11-17 Tue 06:49]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a989e6e29a30c7180
+- Card state STARTED → DONE [2026-11-17 Tue 06:49]
+  Note: 54bbbc42d..d66d4071e; supervisor diff check; Nix build verified
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -68,10 +81,22 @@ Allowed paths: any source file holding one of the idioms.
 Gate: fmt, clippy, the full workspace tests; starts only after C1215's
 compiler decision lands on main.
 
-* TODO Small std API adoptions
+* DONE Small std API adoptions
 :PROPERTIES:
 :ID: org:01a1d89e-1af7-7526-a9c1-a04f5b03145d
 :ADDED: [2026-11-13 Fri 22:53]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 06:49] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a989e6e29a30c7180
+:END:
 
 Convert each idiom listed in Context. One commit per API family.
+
+Delivered on =claude/C1221=: workspace =rust-version= 1.100, =LocalKey::update=
+for thread-local counters, =str::trim_prefix= and =trim_suffix= (also on byte
+slices and paths) for strip-or-keep, =bool::toggle= for =x = !x;=, and =!= in
+place of =Infallible=. =Box::map=, =Rc::map=, =Arc::map= and =Vec::from_fn=
+had no site that shortens. Skipped: the =x = !x;= sites in =src/tui.rs= (C1315). Workspace tests and
+=nix build .#default= pass on the rebased tip.
