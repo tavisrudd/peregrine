@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1312
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1201 (2026-11-17): fails on base too; its wait for rsx never matches when the query wraps
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1e951-2521-764a-b27c-87d0b8d28c0a
 :ADDED: [2026-11-17 Tue 04:42]
 :END:
+:CLOCK:
+CLOCK: [2026-11-17 Tue 04:53]--[2026-11-17 Tue 04:58] => 0:05
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-17 Tue 04:52]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-17 Tue 04:53]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a41f18826fe5fc0c0
+- Clock-out [2026-11-17 Tue 04:58]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a41f18826fe5fc0c0
+- Card state STARTED → DONE [2026-11-17 Tue 04:59]
+  Note: 1c89e60bb; script only
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -45,12 +58,30 @@ Origin: C1201, 2026-11-17.
 
 Allowed paths: =scripts/command_availability_check.py=.
 Done when:
-- [ ] The script passes twice at 100 and 54 columns on main.
+- [X] The script passes twice at 100 and 54 columns on main.
 
-* TODO command_availability_check fails at 54 columns: picker query wraps
+* DONE command_availability_check fails at 54 columns: picker query wraps
 :PROPERTIES:
 :ID: org:01a1e951-2520-7711-9436-23663de02c9c
 :ADDED: [2026-11-17 Tue 04:42]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 04:58] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a41f18826fe5fc0c0
+:END:
 
 Reproduce at 54 columns and make the wait read the wrapped query.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1e95f-e559-77d8-b3a7-2661543c57c5
+:ADDED: [2026-11-17 Tue 04:58]
+:END:
+At 54 columns the fixture path ("fixture") makes the Find file prompt wrap
+onto a second row ("...example.r" / "sx"), so the wait for "rsx" never
+matched. Not a viewer defect: the echo area grows by a row. The script now
+joins the echo rows from the prompt label down before matching. It passes
+twice at 100 and 54 columns. A 54-column screenshot with a shorter fixture
+name showed the prompt unwrapped: "0/0 Find file (fx) hidden off:
+example.rsx" with "No match" below.
