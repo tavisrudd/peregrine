@@ -785,7 +785,7 @@ fn key_mode_activation_allocates_nothing_when_warm() {
     // real per-key mode setup between, reuses the same retained list.
     let mut registered = Keymap::document_defaults(crate::test_fixtures::catalog());
     let namespace = registered.claim_namespace("ext").unwrap();
-    let (mode, _) = registered
+    let (mode, commands) = registered
         .register_minor_mode(
             &namespace,
             keymap::registry::MinorModeSpec {
@@ -798,9 +798,16 @@ fn key_mode_activation_allocates_nothing_when_warm() {
         )
         .unwrap();
     session.frame.input.keymap = registered;
+    let run = keymap::Resolution::Command(commands[0]);
+    let control_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
+    let d = KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE);
     let cycle = |session: &mut SessionRuntime| {
         assert_eq!(session.frame.input.keymap.toggle_minor_mode(mode), Ok(true));
         session.activate_key_modes();
+        // The real mode setup activated the mode's map.
+        let keymap = &mut session.frame.input.keymap;
+        assert_eq!(keymap.feed(control_c), keymap::Resolution::Prefix);
+        assert_eq!(keymap.feed(d), run);
         assert!(
             session
                 .frame
