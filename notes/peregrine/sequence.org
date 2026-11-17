@@ -72,7 +72,6 @@ The architecture review of 2026-11-15 (Tavis agreed to its recommendations):
 the guard bug first, then the release profile (Tavis decided C1235 on
 2026-11-16), then the modes-outside-core slices in order.
 
-- [[file:../C1306/index.org][C1306]] — pere-syntax names no language; test-only helpers leave the public API (after C1250).
 - [[file:../C1251/index.org][C1251]] — pere-modes, Org and directory packages leave the library (after C1249).
 - [[file:../C1253/index.org][C1253]] — Sample mode crate proves no core edit (after C1251, C1252).
 - [[file:../C1258/index.org][C1258]] — Listing visibility owned by mode packages.
@@ -139,7 +138,6 @@ lowest risk to highest.
 
 - [[file:../C1301/index.org][C1301]] — Test-script watchdog reports the timed-out step without an armed start counter.
 - [[file:../C1303/index.org][C1303]] — Clicks land while a listing's rows are still preparing.
-- [[file:../C1304/index.org][C1304]] — zoxide check scripts fail on main.
 - [[file:../C1305/index.org][C1305]] — Zoxide path listing says when a directory is partial or unreadable (after C1297).
 - [[file:../C1061/index.org][C1061]] — Confirmation overlay copies the key-mode activation (after C1022, C424).
 - [[file:../C1293/index.org][C1293]] — Merge picker, navigation and directory fixture helpers.
