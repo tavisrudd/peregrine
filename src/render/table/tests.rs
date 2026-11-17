@@ -2,7 +2,7 @@ use super::*;
 use crate::document::{Escapes, OutlineDocument};
 use crate::folds::Folds;
 use crate::mode::MARKDOWN_MODE;
-use crate::render::tests::{joined_at, joined_with};
+use crate::render::tests::{assert_budget_prefix, joined_at, joined_with};
 use crate::render::{LITERAL_CODE, LITERAL_ESCAPED, ParagraphLayout};
 use std::path::Path;
 
@@ -117,18 +117,7 @@ fn reference_table_recipes_replay_cells_rules_and_empty_anchors() {
                             None,
                             Some(limit),
                         );
-                        assert_eq!(bounded.len(), limit);
-                        assert_eq!(
-                            bounded
-                                .iter()
-                                .map(|row| pere_text::strip_ansi(row))
-                                .collect::<Vec<_>>(),
-                            expected_rows
-                                .iter()
-                                .take(limit)
-                                .map(|row| pere_text::strip_ansi(row))
-                                .collect::<Vec<_>>(),
-                        );
+                        assert_budget_prefix(&bounded, &expected_rows, limit);
                     }
                     let mut layout = Layout::default();
                     let mut scratch = Vec::new();

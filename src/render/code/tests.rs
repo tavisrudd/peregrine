@@ -1,6 +1,6 @@
 use super::*;
 use crate::faces;
-use crate::render::tests::{joined_at, joined_with};
+use crate::render::tests::{assert_budget_prefix, joined_at, joined_with};
 use std::sync::Arc;
 
 const BLOCK: &str = "#+begin_src rust\nfn main() { let answer = \"forty-two\"; }\n#+end_src\n";
@@ -823,18 +823,7 @@ fn bounded_block_content_matches_full_row_prefix() {
                 None,
                 Some(limit),
             );
-            assert_eq!(actual.len(), limit);
-            assert_eq!(
-                actual
-                    .iter()
-                    .map(|row| pere_text::strip_ansi(row))
-                    .collect::<Vec<_>>(),
-                expected
-                    .iter()
-                    .take(limit)
-                    .map(|row| pere_text::strip_ansi(row))
-                    .collect::<Vec<_>>(),
-            );
+            assert_budget_prefix(&actual, &expected, limit);
             let text = actual.concat();
             assert!(
                 runs.iter()

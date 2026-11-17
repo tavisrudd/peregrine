@@ -26,6 +26,22 @@ pub(super) fn document_input<'a>(
     }
 }
 
+/// Asserts that a render bounded to `limit` rows produced exactly `limit`
+/// rows, each the same text as the corresponding row of the full render.
+pub(super) fn assert_budget_prefix(bounded: &[String], full: &[String], limit: usize) {
+    assert_eq!(bounded.len(), limit);
+    assert_eq!(
+        bounded
+            .iter()
+            .map(|row| pere_text::strip_ansi(row))
+            .collect::<Vec<_>>(),
+        full.iter()
+            .take(limit)
+            .map(|row| pere_text::strip_ansi(row))
+            .collect::<Vec<_>>(),
+    );
+}
+
 /// A conversion buffer at `base` with empty facts and the plain terminal
 /// policy (theme 0, no colour, no markers).
 pub(super) fn joined_at(base: usize) -> Joined {
@@ -1185,31 +1201,35 @@ fn plain_corpus_lines(source: &str) -> impl Iterator<Item = &str> {
     })
 }
 
+/// The corpus lines outside blocks and drawers, each with its lowercase
+/// trimmed text: the lines plain prints as prose.
+fn plain_corpus_prose_lines(source: &str) -> impl Iterator<Item = (&str, String)> {
+    let mut in_block = false;
+    let mut in_drawer = false;
+    plain_corpus_lines(source).filter_map(move |line| {
+        let trimmed = line.trim_start().to_ascii_lowercase();
+        if trimmed.starts_with("#+begin_") {
+            in_block = true;
+        } else if trimmed.starts_with("#+end_") {
+            in_block = false;
+        } else if trimmed == ":end:" {
+            in_drawer = false;
+        } else if trimmed.starts_with(':') && trimmed.ends_with(':') && !trimmed.contains(' ') {
+            in_drawer = true;
+        }
+        (!in_block && !in_drawer).then_some((line, trimmed))
+    })
+}
+
 #[test]
 fn plain_keeps_every_link_target_and_anchor_of_the_repository_files() {
     let mut links = 0;
     for_plain_org_corpus(|path, source| {
         let shown = plain_org_rows(source).text;
-        let mut in_block = false;
-        let mut in_drawer = false;
-        for line in plain_corpus_lines(source) {
-            let trimmed = line.trim_start().to_ascii_lowercase();
-            if trimmed.starts_with("#+begin_") {
-                in_block = true;
-            } else if trimmed.starts_with("#+end_") {
-                in_block = false;
-            } else if trimmed == ":end:" {
-                in_drawer = false;
-            } else if trimmed.starts_with(':') && trimmed.ends_with(':') && !trimmed.contains(' ') {
-                in_drawer = true;
-            }
+        for (line, trimmed) in plain_corpus_prose_lines(source) {
             // Text in a drawer, a block, a hidden subtree or in code markup
             // is not shown as an object.
-            if in_block
-                || in_drawer
-                || line.contains(['=', '~', '`', '\\'])
-                || trimmed.starts_with('#')
-            {
+            if line.contains(['=', '~', '`', '\\']) || trimmed.starts_with('#') {
                 continue;
             }
             for piece in line.split("[[").skip(1) {
@@ -1350,22 +1370,8 @@ fn plain_keeps_the_markers_of_every_span_in_the_repository_files() {
     let mut checked = 0;
     for_plain_org_corpus(|path, source| {
         let shown = plain_org_rows(source).text;
-        let mut in_block = false;
-        let mut in_drawer = false;
-        for line in plain_corpus_lines(source) {
-            let trimmed = line.trim_start().to_ascii_lowercase();
-            if trimmed.starts_with("#+begin_") {
-                in_block = true;
-            } else if trimmed.starts_with("#+end_") {
-                in_block = false;
-            } else if trimmed == ":end:" {
-                in_drawer = false;
-            } else if trimmed.starts_with(':') && trimmed.ends_with(':') && !trimmed.contains(' ') {
-                in_drawer = true;
-            }
-            if in_block
-                || in_drawer
-                || trimmed.starts_with(['#', '|', '*', ':'])
+        for (line, trimmed) in plain_corpus_prose_lines(source) {
+            if trimmed.starts_with(['#', '|', '*', ':'])
                 || ["[[", "<<", "|", "\\", "$", "^", "_{"]
                     .iter()
                     .any(|bad| line.contains(bad))
