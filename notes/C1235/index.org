@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1235
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1153 and C1231 answers, Tavis, 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -31,6 +31,9 @@ CLOCK: [2026-11-15 Sun 12:40]--[2026-11-15 Sun 13:21] => 0:41
   Note: Tavis 2026-11-16: adopt 16 codegen units despite 1-3.3% cost
   Agent: sonnet-5.5-medium
   Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a6b6125ba3c4619e9
+- Card state TODO → STARTED [2026-11-16 Mon 21:55]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
 #+title: C1235 — Release profile with 16 codegen units for deploys and baselines
 #+date: 2026-11-15
