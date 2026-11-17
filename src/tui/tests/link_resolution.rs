@@ -2,6 +2,7 @@
 
 use super::support::{drawn_link_targets, finish_classified_link_job};
 use crate::navigation_target::InitialTarget;
+use crate::test_fixtures::{git, git_commit};
 use crate::tui::App;
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::path::Path;
@@ -399,34 +400,10 @@ fn source_local_search_keeps_the_historical_resource_when_a_current_file_exists(
     std::fs::create_dir_all(&root).unwrap();
     let path = root.join("source.rs");
     std::fs::write(&path, "fn historical_marker() {}\n").unwrap();
-    let git = |args: &[&str]| {
-        let output = std::process::Command::new("git")
-            .arg("-C")
-            .arg(&root)
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        String::from_utf8(output.stdout).unwrap()
-    };
+    let git = |args: &[&str]| git(&root, args);
     git(&["init", "-q"]);
     git(&["add", "source.rs"]);
-    git(&[
-        "-c",
-        "commit.gpgsign=false",
-        "-c",
-        "user.name=Ov Test",
-        "-c",
-        "user.email=pere@example.test",
-        "commit",
-        "-q",
-        "-m",
-        "historical source",
-    ]);
+    git_commit(&root, "historical source");
     let revision = git(&["rev-parse", "--short", "HEAD"]);
     let revision = revision.trim().to_owned();
     std::fs::write(&path, "fn working_tree_only() {}\n").unwrap();
@@ -539,34 +516,10 @@ fn file_rev_missing_paths_classify_historical_trees_but_not_blobs() {
     std::fs::create_dir_all(root.join("archive.org")).unwrap();
     std::fs::write(root.join("archive.org/index.org"), "* Archived\n").unwrap();
     std::fs::write(root.join("gone.org"), "* Historical blob\n").unwrap();
-    let git = |args: &[&str]| {
-        let output = std::process::Command::new("git")
-            .arg("-C")
-            .arg(&root)
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        String::from_utf8(output.stdout).unwrap()
-    };
+    let git = |args: &[&str]| git(&root, args);
     git(&["init", "-q"]);
     git(&["add", "archive.org", "gone.org"]);
-    git(&[
-        "-c",
-        "commit.gpgsign=false",
-        "-c",
-        "user.name=Ov Test",
-        "-c",
-        "user.email=pere@example.test",
-        "commit",
-        "-q",
-        "-m",
-        "fixture",
-    ]);
+    git_commit(&root, "fixture");
     let revision = git(&["rev-parse", "--short", "HEAD"]);
     let revision = revision.trim();
     std::fs::remove_dir_all(root.join("archive.org")).unwrap();
@@ -800,36 +753,12 @@ fn missing_file_rev_org_link_opens_historical_content() {
     let directory =
         std::env::temp_dir().join(format!("pere-file-rev-{}-{nonce}", std::process::id()));
     std::fs::create_dir(&directory).unwrap();
-    let git = |args: &[&str]| {
-        let output = std::process::Command::new("git")
-            .arg("-C")
-            .arg(&directory)
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        String::from_utf8(output.stdout).unwrap()
-    };
+    let git = |args: &[&str]| git(&directory, args);
     git(&["init", "-q"]);
     let old = directory.join("old.org");
     std::fs::write(&old, "* Historical\n<<target>>\n").unwrap();
     git(&["add", "old.org"]);
-    git(&[
-        "-c",
-        "commit.gpgsign=false",
-        "-c",
-        "user.name=Ov Test",
-        "-c",
-        "user.email=pere@example.test",
-        "commit",
-        "-q",
-        "-m",
-        "fixture",
-    ]);
+    git_commit(&directory, "fixture");
     let sha = git(&["rev-parse", "--short", "HEAD"]);
     std::fs::remove_file(&old).unwrap();
     let link = crate::tui::file_link_target(
@@ -863,39 +792,11 @@ fn file_rev_link_finds_enclosing_current_file_before_reading_the_revision() {
             .as_nanos()
     ));
     std::fs::create_dir_all(root.join("src")).unwrap();
-    let git = |directory: &Path, args: &[&str]| {
-        let output = std::process::Command::new("git")
-            .arg("-C")
-            .arg(directory)
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        String::from_utf8(output.stdout).unwrap()
-    };
     git(&root, &["init", "-q"]);
     let target = root.join("src/target.org");
     std::fs::write(&target, "* Old revision\n").unwrap();
     git(&root, &["add", "src/target.org"]);
-    git(
-        &root,
-        &[
-            "-c",
-            "commit.gpgsign=false",
-            "-c",
-            "user.name=Ov Test",
-            "-c",
-            "user.email=pere@example.test",
-            "commit",
-            "-q",
-            "-m",
-            "fixture",
-        ],
-    );
+    git_commit(&root, "fixture");
     let revision = git(&root, &["rev-parse", "--short", "HEAD"]);
     std::fs::write(&target, "* Current revision\n").unwrap();
     let notes = root.join(".claude/notes");
@@ -955,40 +856,12 @@ fn related_map_near_current_file_resolves_repo_and_host_paths() {
     let other = root.join("other");
     std::fs::create_dir_all(notes.join("review")).unwrap();
     std::fs::create_dir_all(other.join("src")).unwrap();
-    let git = |directory: &Path, args: &[&str]| {
-        let output = std::process::Command::new("git")
-            .arg("-C")
-            .arg(directory)
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        String::from_utf8(output.stdout).unwrap()
-    };
     git(&notes, &["init", "-q"]);
     git(&other, &["init", "-q"]);
     let target = other.join("src/target.org");
     std::fs::write(&target, "* Related revision\n").unwrap();
     git(&other, &["add", "src/target.org"]);
-    git(
-        &other,
-        &[
-            "-c",
-            "commit.gpgsign=false",
-            "-c",
-            "user.name=Ov Test",
-            "-c",
-            "user.email=pere@example.test",
-            "commit",
-            "-q",
-            "-m",
-            "fixture",
-        ],
-    );
+    git_commit(&other, "fixture");
     let revision = git(&other, &["rev-parse", "--short", "HEAD"]);
     std::fs::write(
         notes.join("review/.pere-related-map"),

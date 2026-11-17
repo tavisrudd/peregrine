@@ -1241,80 +1241,23 @@ fn markdown_backticks_link_only_existing_files() {
 
 #[test]
 fn markdown_backtick_commit_resolves_once_to_embedded_target() {
-    use std::process::Command;
+    use crate::test_fixtures::{git, git_commit};
     let root = std::env::temp_dir().join(format!("pere-md-commit-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
-    assert!(
-        Command::new("git")
-            .arg("-C")
-            .arg(&root)
-            .args(["init", "-q"])
-            .status()
-            .unwrap()
-            .success()
-    );
+    git(&root, &["init", "-q"]);
     std::fs::write(root.join("note.md"), "test\n").unwrap();
-    assert!(
-        Command::new("git")
-            .arg("-C")
-            .arg(&root)
-            .args(["add", "note.md"])
-            .status()
-            .unwrap()
-            .success()
-    );
-    assert!(
-        Command::new("git")
-            .arg("-C")
-            .arg(&root)
-            .args([
-                "-c",
-                "commit.gpgsign=false",
-                "-c",
-                "user.name=Test",
-                "-c",
-                "user.email=test@example.invalid",
-                "commit",
-                "-qm",
-                "sample"
-            ])
-            .status()
-            .unwrap()
-            .success()
-    );
+    git(&root, &["add", "note.md"]);
+    git_commit(&root, "sample");
     let head = || {
-        let output = Command::new("git")
-            .arg("-C")
-            .arg(&root)
-            .args(["rev-parse", "--short", "HEAD"])
-            .output()
-            .unwrap();
-        String::from_utf8(output.stdout).unwrap().trim().to_owned()
+        git(&root, &["rev-parse", "--short", "HEAD"])
+            .trim()
+            .to_owned()
     };
     let mut sha = head();
     // A hash with no digit or no letter is not linked; commit again until
     // this repository has one that is.
     while !super::looks_like_commit(&sha) {
-        assert!(
-            Command::new("git")
-                .arg("-C")
-                .arg(&root)
-                .args([
-                    "-c",
-                    "commit.gpgsign=false",
-                    "-c",
-                    "user.name=Test",
-                    "-c",
-                    "user.email=test@example.invalid",
-                    "commit",
-                    "--allow-empty",
-                    "-qm",
-                    "again"
-                ])
-                .status()
-                .unwrap()
-                .success()
-        );
+        git_commit(&root, "again");
         sha = head();
     }
     let source = format!("`{sha}` and `{sha}` and `not-a-sha` and `20260928`\n");

@@ -725,3 +725,39 @@ impl Drop for TestChild {
 
 #[cfg(test)]
 mod tests;
+
+/// Runs `git -C directory args`, asserts it succeeded and returns its stdout.
+pub(crate) fn git(directory: &Path, args: &[&str]) -> String {
+    let output = std::process::Command::new("git")
+        .arg("-C")
+        .arg(directory)
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).unwrap()
+}
+
+/// Commits the index in `directory` as a fixed test author, unsigned, even
+/// when it is empty.
+pub(crate) fn git_commit(directory: &Path, message: &str) {
+    git(
+        directory,
+        &[
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "--allow-empty",
+            "-qm",
+            message,
+        ],
+    );
+}
