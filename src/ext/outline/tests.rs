@@ -151,9 +151,7 @@ fn guest_outline_preserves_definition_backends() {
     let (mode, _) = guest_mode(parent);
     assert!(mode.grammar() == parent.grammar());
     let selection = |mode: &'static MajorMode| {
-        mode.xref_backends()
-            .iter()
-            .filter(|backend| backend.applies(mode))
+        crate::xref::backends(mode)
             .map(|backend| backend.name())
             .collect::<Vec<_>>()
     };

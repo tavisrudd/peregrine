@@ -1299,10 +1299,7 @@ fn xref_selection() -> String {
     builtin_modes()
         .iter()
         .map(|mode| {
-            let backends: Vec<&str> = mode
-                .xref_backends()
-                .iter()
-                .filter(|backend| backend.applies(mode))
+            let backends: Vec<&str> = crate::xref::backends(mode)
                 .map(|backend| backend.name().local)
                 .collect();
             format!("{}: {}", mode.name.local, backends.join(" "))
@@ -1460,9 +1457,7 @@ fn grammar_is_reachable_without_symbols() {
     assert!(GRAMMAR_ONLY.symbols().is_none());
     assert!(GRAMMAR_ONLY.tags().is_some() && GRAMMAR_ONLY.locals().is_some());
     let applies = |mode: &'static MajorMode, name: &str| {
-        mode.xref_backends()
-            .iter()
-            .any(|backend| backend.name().local == name && backend.applies(mode))
+        crate::xref::backends(mode).any(|backend| backend.name().local == name)
     };
     assert!(!applies(&GRAMMAR_ONLY, "xref-ctags"));
     assert!(applies(&GRAMMAR_ONLY, "xref-locals"));
