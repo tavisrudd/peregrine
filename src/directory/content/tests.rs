@@ -1,21 +1,15 @@
 use super::*;
+use pere_test_support::FixtureDir;
 use proptest::prelude::*;
-use std::{
-    fs,
-    sync::atomic::{AtomicUsize, Ordering},
-};
+use std::fs;
 
-static NEXT: AtomicUsize = AtomicUsize::new(0);
-struct Tree(PathBuf);
+#[allow(dead_code)] // the guard is never read, only dropped
+struct Tree(PathBuf, FixtureDir);
 impl Tree {
     fn new() -> Self {
-        let path = std::env::temp_dir().join(format!(
-            "pere-content-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(path.join(".git")).unwrap();
-        Self(path)
+        let dir = FixtureDir::existing();
+        fs::create_dir_all(dir.path().join(".git")).unwrap();
+        Self(dir.path().to_owned(), dir)
     }
     fn file(&self, path: impl AsRef<Path>, text: impl AsRef<[u8]>) {
         let path = self.0.join(path);
@@ -47,11 +41,6 @@ impl Tree {
             &WorkerPermit::for_test(),
         )
         .unwrap()
-    }
-}
-impl Drop for Tree {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 
@@ -802,7 +791,7 @@ fn bounded_batches_preserve_option_like_and_newline_filenames() {
             .output()
             .unwrap();
         assert!(real_rg.status.success());
-        let fixture = crate::test_fixtures::FixtureDir::new(&[]);
+        let fixture = crate::test_fixtures::FixtureDir::existing();
         let groups = fixture.path().join("groups");
         // SAFETY: this runs in the run_isolated child, which runs only this
         // test, before it starts any thread that reads the environment.

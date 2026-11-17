@@ -1,12 +1,10 @@
 use super::*;
 use crate::tui::entry_view::EntrySnapshot;
+use pere_test_support::FixtureDir;
 use std::{
     fs,
     os::unix::{ffi::OsStringExt, fs::symlink},
-    sync::atomic::{AtomicUsize, Ordering},
 };
-
-static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 #[test]
 fn fresh_discovery_equality_uses_raw_facts_instead_of_arena_offsets() {
@@ -47,16 +45,14 @@ fn fresh_discovery_equality_uses_raw_facts_instead_of_arena_offsets() {
     assert!(original.retained_bytes() >= original.names.len() + original.labels.len());
 }
 
-pub(super) struct Tree(pub(super) PathBuf);
+/// A scanned directory; `.1` removes a temporary one on drop (also when the
+/// test panics) and is `None` for a directory the caller owns.
+#[allow(dead_code)] // the guard is never read, only dropped
+pub(super) struct Tree(pub(super) PathBuf, Option<FixtureDir>);
 impl Tree {
     pub(super) fn new() -> Self {
-        let path = std::env::temp_dir().join(format!(
-            "pere-directory-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir_all(&path).unwrap();
-        Self(path)
+        let dir = FixtureDir::existing();
+        Self(dir.path().to_owned(), Some(dir))
     }
     pub(super) fn file(&self, path: &str) {
         let path = self.0.join(path);
@@ -68,11 +64,6 @@ impl Tree {
     }
     pub(super) fn facts_with(&self, permit: &WorkerPermit) -> Facts {
         Facts::scan(&self.0, Policy::default(), Limits::default(), permit).unwrap()
-    }
-}
-impl Drop for Tree {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 
@@ -2287,7 +2278,7 @@ fn with_global_config_case(test: &str, case: &str, body: impl FnOnce(&Tree, &[Pa
         .flatten()
         .cloned()
         .collect();
-    body(&Tree(root.join("scan")), &candidates);
+    body(&Tree(root.join("scan"), None), &candidates);
 }
 
 #[cfg(not(target_os = "wasi"))]
