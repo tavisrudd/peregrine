@@ -276,3 +276,31 @@ fn terminal_operations_retry_interruptions_and_return_other_errors() {
     let error = retry_interrupted(|| Err(io::ErrorKind::PermissionDenied.into())).unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
 }
+
+#[test]
+fn sigttou_mask_is_restored_on_return_and_on_unwind() {
+    // A fresh thread starts from a known mask and leaves the test thread's alone.
+    thread::spawn(|| {
+        assert!(!sigttou_blocked());
+        let value = with_sigttou_blocked(|| {
+            assert!(sigttou_blocked());
+            Ok(7)
+        })
+        .unwrap();
+        assert_eq!(value, 7);
+        assert!(!sigttou_blocked(), "normal return restores the mask");
+        let error = with_sigttou_blocked::<()>(|| Err(io::ErrorKind::Other.into())).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::Other);
+        assert!(!sigttou_blocked(), "an operation error restores the mask");
+        let unwound = std::panic::catch_unwind(|| {
+            with_sigttou_blocked::<()>(|| {
+                assert!(sigttou_blocked());
+                panic!("operation unwinds");
+            })
+        });
+        assert!(unwound.is_err());
+        assert!(!sigttou_blocked(), "unwinding restores the mask");
+    })
+    .join()
+    .unwrap();
+}

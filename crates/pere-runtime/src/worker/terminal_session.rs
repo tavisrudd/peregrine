@@ -345,60 +345,43 @@ fn execute(
     Err(super::wasix_command::unsupported("terminal editor handoff"))
 }
 
-/// POSIX permits background terminal operations when the calling thread
-/// blocks SIGTTOU. Keep the old mask even across panic; no global SIG_IGN.
+/// Blocks SIGTTOU on this thread and returns the thread's previous mask.
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
-struct SignalMask {
-    previous: libc::sigset_t,
-    active: bool,
-}
-#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
-impl SignalMask {
-    fn block() -> io::Result<Self> {
-        // SAFETY: initialized thread-local sigsets; no process-wide disposition.
-        unsafe {
-            let mut blocked: libc::sigset_t = std::mem::zeroed();
-            libc::sigemptyset(&mut blocked);
-            libc::sigaddset(&mut blocked, libc::SIGTTOU);
-            let mut previous: libc::sigset_t = std::mem::zeroed();
-            let code = libc::pthread_sigmask(libc::SIG_BLOCK, &blocked, &mut previous);
-            if code != 0 {
-                return Err(io::Error::from_raw_os_error(code));
-            }
-            Ok(Self {
-                previous,
-                active: true,
-            })
-        }
-    }
-    fn restore(mut self) -> io::Result<()> {
-        // SAFETY: restore only this thread's exact saved mask.
-        let code = unsafe {
-            libc::pthread_sigmask(libc::SIG_SETMASK, &self.previous, std::ptr::null_mut())
-        };
+fn block_sigttou() -> io::Result<libc::sigset_t> {
+    // SAFETY: initialized thread-local sigsets; no process-wide disposition.
+    unsafe {
+        let mut blocked: libc::sigset_t = std::mem::zeroed();
+        libc::sigemptyset(&mut blocked);
+        libc::sigaddset(&mut blocked, libc::SIGTTOU);
+        let mut previous: libc::sigset_t = std::mem::zeroed();
+        let code = libc::pthread_sigmask(libc::SIG_BLOCK, &blocked, &mut previous);
         if code != 0 {
             return Err(io::Error::from_raw_os_error(code));
         }
-        self.active = false;
-        Ok(())
+        Ok(previous)
     }
 }
+/// Restores this thread's signal mask to one saved by [`block_sigttou`].
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
-impl Drop for SignalMask {
-    fn drop(&mut self) {
-        if self.active {
-            // SAFETY: best-effort restoration during unwind, without panicking.
-            unsafe {
-                libc::pthread_sigmask(libc::SIG_SETMASK, &self.previous, std::ptr::null_mut());
-            }
-        }
+fn restore_mask(previous: &libc::sigset_t) -> io::Result<()> {
+    // SAFETY: restore only this thread's exact saved mask.
+    let code = unsafe { libc::pthread_sigmask(libc::SIG_SETMASK, previous, std::ptr::null_mut()) };
+    if code != 0 {
+        return Err(io::Error::from_raw_os_error(code));
     }
+    Ok(())
 }
+/// POSIX permits background terminal operations when the calling thread
+/// blocks SIGTTOU. Keep the old mask even across panic; no global SIG_IGN.
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 fn with_sigttou_blocked<T>(operation: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
-    let mask = SignalMask::block()?;
+    // On unwind, restore best-effort without panicking; the normal path
+    // dismisses the guard and reports the restore error instead.
+    let mask = std::mem::DropGuard::new(block_sigttou()?, |previous| {
+        let _ = restore_mask(&previous);
+    });
     let result = operation();
-    mask.restore()?;
+    restore_mask(&std::mem::DropGuard::dismiss(mask))?;
     result
 }
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
