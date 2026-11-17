@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1272
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1270 loaded runs, 2026-11-16
 :CREATED_BY: sonnet-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1e5f2-9e02-758d-a8ae-9e47ad9fa78c
 :ADDED: [2026-11-16 Mon 13:00]
 :END:
+:CLOCK:
+CLOCK: [2026-11-16 Mon 18:51]--[2026-11-16 Mon 19:27] => 0:36
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-16 Mon 18:50]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-16 Mon 18:51]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a1e319a22ae18a2bc
+- Clock-out [2026-11-16 Mon 19:27]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a1e319a22ae18a2bc
+- Card state STARTED → DONE [2026-11-16 Mon 19:31]
+  Note: 5c8d41a29; test cross-session wake, cases isolated
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -45,11 +58,71 @@ and fix it with a regression. Reuse =publish_in_ui_wait= and
 
 Allowed paths: =src/tui/input_listener.rs=, its tests, =crates/pere-runtime/src/wake.rs=. Gate: cause identified, regression, 3,000 loaded runs of the =tui::key_input= tests without a failure.
 
-* TODO Monitored raw-byte wait returns no chunk after a store wake
+* DONE Monitored raw-byte wait returns no chunk after a store wake
 :PROPERTIES:
 :ID: org:01a1e5f2-9e01-775d-8d59-6014fec9f1b2
 :ADDED: [2026-11-16 Mon 13:00]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-16 Mon 19:27] \\
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a1e319a22ae18a2bc
+:END:
 
 Reproduce under load, decide whether the cause is in production or in the
 test's publication order, then fix with a regression that fails on main.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1e741-1610-7001-92f6-645beb6f6941
+:ADDED: [2026-11-16 Mon 19:06]
+:END:
+The cause is in the test, not in production. =Listener::chunk= returned no
+chunk because a worker result bit (=WORKER_RESULTS=, 0x4) was set, which
+correctly ends the input wait so the UI can collect; the byte stays in the
+ring for the next =chunk= call, so a real key press is not delayed past one
+collection pass. The bit came from the test's own earlier case.
+
+The test ran both cases (kernel wait, then monitored wait) in one child
+process, each with its own listener and wake owner. Dropping the kernel
+case's listener waits for its service job's result, but the job sends the
+result before it rings (=publish_with= in
+=crates/pere-runtime/src/worker/ui_channel.rs=), and a ring from a context
+whose wake session is no longer current goes to the newest wake owner
+(=NotificationContext::publish= in =crates/pere-runtime/src/wake.rs=). The
+interleaving:
+
+#+begin_example
+UI thread                                kernel case's listener job thread
+---------                                ---------------------------------
+drop listener 1: STOP, wait_result  <--  send(result)       [value visible]
+  returns                                (descheduled before the ring)
+listener 2: UiWake::new
+  (session generation 2, active = owner 2)
+startup ring, begin_collection (bits 0)
+chunk: ring empty, monitored wait   <--  ring: generation 1 is stale,
+  ends on the worker-bit store            notify active owner 2 (0x4)
+  worker_ready() -> return None
+publisher writes the byte (too late)
+#+end_example
+
+In production one process has one listener and one wake owner, so this
+routing never crosses sessions there; the fallback to the active owner is
+intended for contexts captured before any owner existed.
+
+Forced interleaving: capturing the first case's notification context and
+publishing =WORKER_RESULTS= through it after the second case's collection
+(what the late job thread does) failed the old test 20 of 20 runs with the
+recorded message, "expected the published raw byte (monitored true), got no
+chunk; worker bits 0x4". That injection was not committed: after the fix
+each case is the only wake session in its process, so the hook would have
+no earlier context to publish through.
+
+Fix: each case now runs in its own isolated child process (the
+=PERE_TEST_RAW_WAIT_ADMISSION= variable names the case), so no earlier
+session's worker can ring the measured wait. No production change.
+
+Gate: fmt, clippy with =-D warnings= and the =tui::key_input= tests pass;
+3,000 loaded runs of the =tui::key_input= filter (32 test threads, test
+binary looped directly under =choom -n 1000=) passed with no failure; the
+full workspace tests pass on the branch tip.
