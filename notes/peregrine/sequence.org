@@ -73,7 +73,6 @@ the guard bug first, then the release profile (Tavis decided C1235 on
 2026-11-16), then the modes-outside-core slices in order.
 
 - [[file:../C1254/index.org][C1254]] — Time a release build after a commit with no source change (build-identity measurement).
-- [[file:../C1250/index.org][C1250]] — pere-lang crate (after C1249).
 - [[file:../C1251/index.org][C1251]] — pere-modes, Org and directory packages leave the library (after C1249).
 - [[file:../C1253/index.org][C1253]] — Sample mode crate proves no core edit (after C1251, C1252).
 - [[file:../C1258/index.org][C1258]] — Listing visibility owned by mode packages.
