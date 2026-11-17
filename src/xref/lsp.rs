@@ -756,7 +756,7 @@ fn raw_line(text: &[u8], line: usize) -> String {
         .split(|byte| *byte == b'\n')
         .nth(line.saturating_sub(1))
         .unwrap_or_default();
-    let content = content.strip_suffix(b"\r").unwrap_or(content);
+    let content = content.trim_suffix(b"\r");
     String::from_utf8_lossy(content).into_owned()
 }
 

@@ -630,7 +630,7 @@ fn decode(bytes: Vec<u8>, format: Format, permit: &WorkerPermit) -> Result<Decod
             let mut offset = 0;
             for raw_line in text.split('\n') {
                 permit.check()?;
-                let line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
+                let line = raw_line.trim_suffix('\r');
                 if !line.trim().is_empty() {
                     let (epoch, rest) = line
                         .trim_start()

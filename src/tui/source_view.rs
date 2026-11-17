@@ -3409,7 +3409,7 @@ impl SourceView {
                 let text = self.buffer.resource.text().ok()?.get(start..end)?;
                 let text = text
                     .strip_suffix("\n")
-                    .map_or(text, |text| text.strip_suffix("\r").unwrap_or(text));
+                    .map_or(text, |text| text.trim_suffix("\r"));
                 Some(
                     start
                         + text
@@ -7908,7 +7908,7 @@ impl SourceView {
                     let painted = canvas.plain().len().min(raw.len());
                     let body_end = raw
                         .strip_suffix('\n')
-                        .map_or(raw, |body| body.strip_suffix('\r').unwrap_or(body))
+                        .map_or(raw, |body| body.trim_suffix('\r'))
                         .len();
                     // The raw line ending is omitted by the producer. Its
                     // boundaries belong to the end of a fully proved body,
@@ -8244,7 +8244,7 @@ impl SourceView {
             .and_then(|text| text.get(start..end))
             .unwrap_or_else(|| std::str::from_utf8(&self.buffer.source[start..end]).unwrap_or(""));
         text.strip_suffix('\n')
-            .map_or(text, |text| text.strip_suffix('\r').unwrap_or(text))
+            .map_or(text, |text| text.trim_suffix('\r'))
     }
 }
 

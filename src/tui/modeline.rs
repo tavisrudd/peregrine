@@ -263,7 +263,7 @@ fn modeline_parts_for(
             let visible = if displayed.starts_with(name.as_ref()) {
                 name.len()
             } else {
-                let prefix = displayed.strip_suffix('…').unwrap_or(displayed);
+                let prefix = displayed.trim_suffix('…');
                 name.starts_with(prefix).then_some(prefix.len())?
             };
             (visible > 0).then_some(&label[..start + visible])

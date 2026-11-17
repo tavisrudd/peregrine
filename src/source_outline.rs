@@ -153,7 +153,7 @@ fn matching_symbols(symbols: &[Symbol], parts: &[&str]) -> Vec<usize> {
 /// The name a structural target ends with, for a text search when the
 /// outline cannot resolve it: `symbol:a/b/run` → `run`.
 pub(crate) fn structural_name(search: &str) -> &str {
-    let target = search.strip_prefix('#').unwrap_or(search);
+    let target = search.trim_prefix('#');
     let query = target
         .strip_prefix("symbol:")
         .or_else(|| target.strip_prefix("heading:"))

@@ -39,7 +39,7 @@ impl MinorMode {
     /// local name without `-mode` (`find-file` in `core/find-file-toggle-root`).
     pub fn stem(&self) -> &'static str {
         let local = self.name.local;
-        local.strip_suffix("-mode").unwrap_or(local)
+        local.trim_suffix("-mode")
     }
 }
 

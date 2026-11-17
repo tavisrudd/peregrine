@@ -651,7 +651,7 @@ fn line_occurrence_bytes(
     for raw in text.split_inclusive('\n') {
         permit.check()?;
         let line = if let Some(line) = raw.strip_suffix('\n') {
-            line.strip_suffix('\r').unwrap_or(line)
+            line.trim_suffix('\r')
         } else {
             raw
         };
@@ -791,7 +791,7 @@ fn first_match(
     for raw in text.split_inclusive('\n') {
         permit.check()?;
         let line = if let Some(line) = raw.strip_suffix('\n') {
-            line.strip_suffix('\r').unwrap_or(line)
+            line.trim_suffix('\r')
         } else {
             raw
         };
@@ -908,7 +908,7 @@ fn extract(text: &str, byte: usize) -> Extract {
     let end = text[byte..].find('\n').map_or(text.len(), |at| byte + at);
     let line = &text[start..end];
     let line = if end < text.len() {
-        line.strip_suffix('\r').unwrap_or(line)
+        line.trim_suffix('\r')
     } else {
         line
     };

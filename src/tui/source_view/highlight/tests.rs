@@ -1210,7 +1210,7 @@ fn tree_row_visitor_preserves_framing_and_matches_viewer() {
             })
             .collect::<Vec<_>>()
             .concat();
-        let without_bom = source.strip_prefix(b"\xef\xbb\xbf").unwrap_or(source);
+        let without_bom = source.trim_prefix(b"\xef\xbb\xbf");
         assert_eq!(
             String::from_utf8_lossy(&plain),
             String::from_utf8_lossy(without_bom)

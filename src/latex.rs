@@ -286,7 +286,7 @@ pub fn environment_line(source: &str, plain: bool) -> String {
     if trimmed.starts_with("\\end{") && trimmed.ends_with('}') {
         return "╰─".into();
     }
-    let body = trimmed.strip_suffix("\\\\").unwrap_or(trimmed).trim();
+    let body = trimmed.trim_suffix("\\\\").trim();
     let body = body.replace('&', "");
     if plain {
         render(&body)

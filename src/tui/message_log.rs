@@ -603,7 +603,7 @@ impl From<&LogEntry> for OrgNode {
                 others,
             } => {
                 let link = |file: &Path| {
-                    let label = display_home_path(file.strip_prefix(root).unwrap_or(file));
+                    let label = display_home_path(file.trim_prefix(root));
                     file_link(file, Some(FileSpot::Id(id)), Some(&label))
                 };
                 node.title = format!(

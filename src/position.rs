@@ -140,7 +140,7 @@ fn line_slices<'a>(
         let line = &text[start..end];
         let line = line
             .strip_suffix('\n')
-            .map_or(line, |line| line.strip_suffix('\r').unwrap_or(line));
+            .map_or(line, |line| line.trim_suffix('\r'));
         lines.push(line);
     }
     Ok((lines, offsets))

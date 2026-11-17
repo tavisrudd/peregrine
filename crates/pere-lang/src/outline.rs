@@ -26,7 +26,7 @@ struct Names {
 /// `List[T]` → `List`.
 fn bare_type(text: &str) -> String {
     let text = text.trim().trim_start_matches(['*', '&']).trim();
-    let text = text.strip_prefix("mut ").unwrap_or(text).trim();
+    let text = text.trim_prefix("mut ").trim();
     let base = text.split(['<', '[']).next().unwrap_or(text).trim();
     base.rsplit("::").next().unwrap_or(base).to_owned()
 }

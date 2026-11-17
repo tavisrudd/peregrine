@@ -2001,7 +2001,7 @@ pub(super) fn colored_outline_path(item: &OutlineItem, max_width: usize) -> Stri
         .collect::<Vec<_>>()
         .join(" / ");
     let clipped = clip_outline_path(&path, max_width);
-    let suffix = clipped.strip_prefix("… ").unwrap_or(&clipped);
+    let suffix = clipped.trim_prefix("… ");
     if !path.ends_with(suffix) {
         return format!("{}{clipped}\x1b[0m", faces::OUTLINE_PATH);
     }

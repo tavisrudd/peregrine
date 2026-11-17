@@ -348,9 +348,7 @@ impl Assets {
                         .next()
                         .unwrap_or_default();
                     std::str::from_utf8(first).ok().and_then(|line| {
-                        syntax_set.find_syntax_by_first_line(
-                            line.strip_prefix('\u{feff}').unwrap_or(line),
-                        )
+                        syntax_set.find_syntax_by_first_line(line.trim_prefix('\u{feff}'))
                     })
                 }
                 Err(error) => return Err(error.to_string()),

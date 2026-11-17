@@ -297,8 +297,8 @@ struct Clues {
 
 impl Clues {
     fn observe(&mut self, bytes: &[u8]) {
-        let text = bytes.strip_prefix(b" ").unwrap_or(bytes);
-        let text = text.strip_prefix(b"\t").unwrap_or(text);
+        let text = bytes.trim_prefix(b" ");
+        let text = text.trim_prefix(b"\t");
         self.shell |= text.starts_with(b"#!/bin/sh")
             || text.starts_with(b"#!/bin/bash")
             || text.starts_with(b"#!/usr/bin/env bash")
@@ -386,7 +386,7 @@ pub(super) fn embedded_regions(
     source: &[u8],
     cancelled: &mut dyn FnMut() -> bool,
 ) -> Option<Vec<EmbeddedRegion>> {
-    let source = source.strip_prefix(b"\xef\xbb\xbf").unwrap_or(source);
+    let source = source.trim_prefix(b"\xef\xbb\xbf");
     let mut regions = Vec::new();
     let (mut byte, mut number) = (0, 0);
     let mut quoted = None;

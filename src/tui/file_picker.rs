@@ -81,7 +81,7 @@ fn candidate_rank(relative: &Path) -> CandidateRank {
 /// Prepare a candidate's display label and order facts from one root-relative
 /// path calculation. Filtering itself only uses the cached label and rank.
 fn candidate_facts(catalog: &Catalog, root: &Path, path: &Path) -> (CandidateLabel, CandidateRank) {
-    let relative = path.strip_prefix(root).unwrap_or(path);
+    let relative = path.trim_prefix(root);
     candidate_facts_for_relative(catalog, path, relative)
 }
 
@@ -1379,7 +1379,7 @@ struct CandidateLabel {
 }
 
 fn candidate_label(catalog: &Catalog, root: &Path, path: &Path) -> CandidateLabel {
-    let relative = path.strip_prefix(root).unwrap_or(path);
+    let relative = path.trim_prefix(root);
     candidate_label_for_relative(catalog, path, relative)
 }
 
@@ -1542,7 +1542,7 @@ fn scan_project(
             Err(error) => notice = Some(format!("Include scan failed: {error}")),
         }
     }
-    files.retain(|path| !known_junk(path.strip_prefix(root).unwrap_or(path)));
+    files.retain(|path| !known_junk(path.trim_prefix(root)));
     files.retain(|path| !crate::mode::is_binary(path));
     files.sort();
     files.dedup();

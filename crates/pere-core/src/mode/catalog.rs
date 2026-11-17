@@ -393,7 +393,7 @@ impl Catalog {
             })
             .flat_map(|(extension, mode)| {
                 let local = mode.name.local;
-                let stem = local.strip_suffix("-mode").unwrap_or(local);
+                let stem = local.trim_suffix("-mode");
                 [(stem, mode), (extension, mode)]
             })
     }

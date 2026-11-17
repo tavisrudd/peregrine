@@ -480,7 +480,7 @@ impl Registry {
         if spec.doc.is_some_and(|doc| doc.trim().is_empty()) {
             return Err("a minor mode's documentation cannot be empty".into());
         }
-        let stem = spec.local.strip_suffix("-mode").unwrap_or(spec.local);
+        let stem = spec.local.trim_suffix("-mode");
         if spec
             .commands
             .iter()

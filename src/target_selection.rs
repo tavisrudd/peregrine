@@ -537,7 +537,7 @@ pub(crate) fn search_line_in_bytes(content: &[u8], search: &str) -> io::Result<u
     {
         return Ok(line);
     }
-    let search = search.strip_prefix("line:").unwrap_or(search);
+    let search = search.trim_prefix("line:");
     if let Ok(line) = search.parse::<usize>()
         && line > 0
     {
@@ -547,7 +547,7 @@ pub(crate) fn search_line_in_bytes(content: &[u8], search: &str) -> io::Result<u
         .strip_prefix("<<")
         .and_then(|value| value.strip_suffix(">>"))
         .unwrap_or(search);
-    let search = search.strip_prefix('#').unwrap_or(search);
+    let search = search.trim_prefix('#');
     let search = search.trim_start_matches('*').trim();
     let expression = search
         .strip_prefix('/')

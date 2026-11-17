@@ -309,8 +309,8 @@ fn locate(
         if at % 64 == 0 {
             permit.check()?;
         }
-        let line = raw.strip_suffix('\n').unwrap_or(raw);
-        let line = line.strip_suffix('\r').unwrap_or(line);
+        let line = raw.trim_suffix('\n');
+        let line = line.trim_suffix('\r');
         let number = at + 1;
         if matches!(address, Address::Line(expected) if *expected != number) {
             base += raw.len();

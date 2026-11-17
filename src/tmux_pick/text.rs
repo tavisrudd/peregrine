@@ -62,8 +62,8 @@ fn user_home(user: &str) -> Option<String> {
 }
 
 pub(super) fn expanded_seed(token: &str) -> String {
-    let token = token.strip_prefix('@').unwrap_or(token);
-    let token = token.strip_prefix("file://").unwrap_or(token);
+    let token = token.trim_prefix('@');
+    let token = token.trim_prefix("file://");
     let mut seed = token.to_owned();
     if let Some(tail) = token.strip_prefix('~') {
         let (user, suffix) = tail
@@ -141,7 +141,7 @@ pub(super) fn paste_words(results: &[PickResult], cwd: &str, at: bool) -> Result
                 "pane insertion requires absolute paths without control characters".to_owned(),
             );
         }
-        let path = raw.strip_prefix(&prefix).unwrap_or(raw);
+        let path = raw.trim_prefix(&prefix);
         let mut word = if path.starts_with('-') {
             format!("./{path}")
         } else {

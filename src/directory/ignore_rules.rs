@@ -648,7 +648,7 @@ fn relative_start(base: &[u8], directory: &[u8]) -> u32 {
     if base.starts_with(b"./") {
         start = 2;
     }
-    let root = directory.strip_prefix(b"./").unwrap_or(directory);
+    let root = directory.trim_prefix(b"./");
     if Path::new(OsStr::from_bytes(root)) != Path::new(".") && base[start..].starts_with(root) {
         start += root.len();
         start += usize::from(base.get(start) == Some(&b'/'));

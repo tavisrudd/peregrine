@@ -1301,8 +1301,8 @@ fn org_table_row(line: &str, literal_end: bool) -> String {
 /// Rewrite a GitHub delimiter row such as `| --- | :-: |` as an Org rule.
 fn org_table_rule(line: &str) -> String {
     let trimmed = line.trim();
-    let inner = trimmed.strip_prefix('|').unwrap_or(trimmed);
-    let inner = inner.strip_suffix('|').unwrap_or(inner);
+    let inner = trimmed.trim_prefix('|');
+    let inner = inner.trim_suffix('|');
     let cells: Vec<_> = inner
         .split('|')
         .map(|cell| "-".repeat(cell.trim().len().max(3)))
@@ -2493,7 +2493,7 @@ fn markdown_has_absolute_uri_scheme(destination: &str) -> bool {
 }
 
 fn markdown_anchor_line(source: &str, anchor: &str) -> Option<usize> {
-    let wanted = anchor.strip_prefix('#').unwrap_or(anchor);
+    let wanted = anchor.trim_prefix('#');
     let mut title = String::new();
     let mut start_line = None;
     let mut explicit_id = None;

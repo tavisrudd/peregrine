@@ -859,7 +859,7 @@ fn prove_terminator(
     let Some(body) = raw.strip_suffix('\n') else {
         return;
     };
-    let body = body.strip_suffix('\r').unwrap_or(body);
+    let body = body.trim_suffix('\r');
     let Some(last) = positions
         .last()
         .filter(|last| last.source.end == body.len())
@@ -1462,7 +1462,7 @@ impl<'a> LiteralEvidence<'a> {
         } = source;
         let trim = |text: &'a str| {
             text.strip_suffix('\n')
-                .map_or(text, |text| text.strip_suffix('\r').unwrap_or(text))
+                .map_or(text, |text| text.trim_suffix('\r'))
         };
         let raw = trim(raw);
         let display = trim(display);

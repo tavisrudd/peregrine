@@ -278,7 +278,7 @@ fn table() -> String {
     for mode in modes() {
         let local = mode.name.local;
         named.push(local.to_owned());
-        named.push(local.strip_suffix("-mode").unwrap_or(local).to_owned());
+        named.push(local.trim_suffix("-mode").to_owned());
         named.push(mode.name.render(NameDisplay::Qualified));
     }
     for written in &named {
@@ -301,7 +301,7 @@ fn table() -> String {
     let mut types: Vec<String> = mime_types().iter().map(|mime| (*mime).to_owned()).collect();
     for mode in modes() {
         let local = mode.name.local;
-        types.push(local.strip_suffix("-mode").unwrap_or(local).to_owned());
+        types.push(local.trim_suffix("-mode").to_owned());
     }
     for (pattern, _) in &rules {
         if let Pattern::Extension(extension) = pattern {

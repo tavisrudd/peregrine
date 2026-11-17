@@ -689,7 +689,7 @@ fn git_tracked(root: &Path, files: &[PathBuf]) -> io::Result<Vec<PathBuf>> {
 /// `root`, then the fewest directories below `root`, then path order.
 fn sort_preferred(root: &Path, files: &mut [PathBuf]) {
     files.sort_by_cached_key(|file| {
-        let relative = file.strip_prefix(root).unwrap_or(file);
+        let relative = file.trim_prefix(root);
         let directories: Vec<_> = relative
             .parent()
             .map_or_default(|parent| parent.components().collect());

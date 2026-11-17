@@ -391,7 +391,7 @@ impl ResourceProtocol for Vfs {
         "vfs"
     }
     fn encode(&self, resource: &str) -> io::Result<PathBuf> {
-        let resource = resource.strip_suffix('/').unwrap_or(resource);
+        let resource = resource.trim_suffix('/');
         if !resource.is_empty()
             && (resource.starts_with('/')
                 || resource.contains(['\\', '?', '#'])

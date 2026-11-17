@@ -78,8 +78,8 @@ fn unique_line<'a>(
             .unwrap_or(text.len());
         let mut line = &text[start..end];
         if !repeated_endings {
-            line = line.strip_suffix('\n').unwrap_or(line);
-            line = line.strip_suffix('\r').unwrap_or(line);
+            line = line.trim_suffix('\n');
+            line = line.trim_suffix('\r');
         }
         while repeated_endings && line.ends_with(['\r', '\n']) {
             if (end - start - line.len()) % 65536 == 0 {
@@ -406,7 +406,7 @@ impl Origins {
         let old_value = old_text[old_start..old_end]
             .strip_suffix('\n')
             .unwrap_or(&old_text[old_start..old_end]);
-        let old_value = old_value.strip_suffix('\r').unwrap_or(old_value);
+        let old_value = old_value.trim_suffix('\r');
         let mut changed_anchor = None;
         let mut sources = std::collections::HashSet::new();
         let mut found = None;

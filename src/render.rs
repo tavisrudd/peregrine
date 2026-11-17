@@ -4682,7 +4682,7 @@ fn inline_text_mapped<const RECORD: bool>(
                 } else {
                     // The anchor's name as link following looks it up: the
                     // text after the first `<<`, up to the first `>>`.
-                    let rest = text.strip_prefix("<<").unwrap_or(text);
+                    let rest = text.trim_prefix("<<");
                     let name = span_start + (text.len() - rest.len());
                     let close = rest.find(">>").map_or(*span_end, |at| name + at);
                     if color {
