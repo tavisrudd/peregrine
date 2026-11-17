@@ -3,6 +3,7 @@
 #[cfg(test)]
 mod tests {
     use super::super::*;
+    use crate::tui::source_view::tests::file_link;
     use crate::tui::{
         buffer_store::{BufferId, BufferStore, Provisional},
         cursor_motion::{self, CursorCommand, CursorState, Outcome},
@@ -21,13 +22,7 @@ mod tests {
                 .map(|line| format!("// [[https://example.test/{line}][label {line}]]\n"))
                 .collect::<String>();
         let resource = crate::resource::ResourceData::new(text.into_bytes(), None);
-        let link = FileLink {
-            path: path.to_owned(),
-            revision: None,
-            line: None,
-            search: None,
-            column: None,
-        };
+        let link = file_link(path.to_owned());
         let mut view =
             SourceView::from_resource(&link, &crate::mode::RUST_MODE, width, 30, None, resource)
                 .unwrap();
@@ -308,13 +303,7 @@ mod tests {
             b"[[https://example.test][literal]]\n".repeat(64),
             None,
         );
-        let link = FileLink {
-            path: Path::new("literal").to_owned(),
-            revision: None,
-            line: None,
-            search: None,
-            column: None,
-        };
+        let link = file_link(Path::new("literal").to_owned());
         let view = SourceView::from_resource(
             &link,
             &crate::mode::FUNDAMENTAL_MODE,

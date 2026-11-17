@@ -103,13 +103,7 @@ fn linked_line_projection_matches_drawing_links_then_projecting() {
 #[test]
 fn pending_source_query_edits_keep_the_last_accepted_occurrence_anchor() {
     for width in [100, 54] {
-        let link = FileLink {
-            path: "pending-anchor.rs".into(),
-            revision: None,
-            line: None,
-            search: None,
-            column: None,
-        };
+        let link = file_link("pending-anchor.rs");
         let text = (0..40)
             .map(|line| format!("// needle occurrence {line:02}\n"))
             .collect::<String>();
@@ -151,13 +145,7 @@ fn pending_source_query_edits_keep_the_last_accepted_occurrence_anchor() {
 #[test]
 fn reopened_forward_source_search_uses_accepted_point_instead_of_cached_selection() {
     for width in [100, 54] {
-        let link = FileLink {
-            path: "reopen-point.rs".into(),
-            revision: None,
-            line: None,
-            search: None,
-            column: None,
-        };
+        let link = file_link("reopen-point.rs");
         let text = (0..40)
             .map(|line| format!("// needle occurrence {line:02}\n"))
             .collect::<String>();
@@ -204,13 +192,7 @@ fn reopened_forward_source_search_uses_accepted_point_instead_of_cached_selectio
 
 #[test]
 fn source_style_admission_cannot_consume_a_semantic_search_publication() {
-    let link = FileLink {
-        path: "search-admission.rs".into(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link("search-admission.rs");
     let resource =
         crate::resource::ResourceData::new(b"// needle one\n// needle two\n".to_vec(), None);
     let mut view = SourceView::from_resource(
@@ -243,13 +225,7 @@ fn source_style_admission_cannot_consume_a_semantic_search_publication() {
 #[test]
 fn idle_source_search_reopen_remains_waiting_until_its_result_is_adopted() {
     for width in [100, 54] {
-        let link = FileLink {
-            path: "idle-search.rs".into(),
-            revision: None,
-            line: None,
-            search: None,
-            column: None,
-        };
+        let link = file_link("idle-search.rs");
         let resource = crate::resource::ResourceData::new(
             (0..40)
                 .map(|line| format!("// needle occurrence {line:02}\n"))
@@ -300,13 +276,7 @@ fn idle_source_search_reopen_remains_waiting_until_its_result_is_adopted() {
 #[test]
 fn source_search_query_edit_preserves_the_authoritative_warm_selection() {
     for width in [100, 54] {
-        let link = FileLink {
-            path: "query-anchor.rs".into(),
-            revision: None,
-            line: None,
-            search: None,
-            column: None,
-        };
+        let link = file_link("query-anchor.rs");
         let text = "needle first\nneedle second\n";
         let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
         let mut view = SourceView::from_resource(
@@ -358,13 +328,7 @@ fn source_search_query_edit_preserves_the_authoritative_warm_selection() {
 #[test]
 fn source_isearch_worker_rejects_stale_queries_and_geometry_without_stale_counts() {
     for width in [100, 54] {
-        let link = FileLink {
-            path: "search-worker.rs".into(),
-            revision: None,
-            line: None,
-            search: None,
-            column: None,
-        };
+        let link = file_link("search-worker.rs");
         let resource = crate::resource::ResourceData::new(
             b"alpha needle\nbeta needle\ngamma target\n".to_vec(),
             None,
@@ -418,13 +382,7 @@ fn source_isearch_worker_rejects_stale_queries_and_geometry_without_stale_counts
 fn cursor_install_uses_prepared_column_at_a_long_lines_wrapped_tail() {
     let text = format!("{}Z\nnext\n", "λ".repeat(16_384));
     let byte = text.find('Z').unwrap();
-    let link = FileLink {
-        path: PathBuf::from("cursor-column.txt"),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link("cursor-column.txt");
     let resource = crate::resource::ResourceData::new(text.into_bytes(), None);
     let mut view = SourceView::from_resource(
         &link,
@@ -470,13 +428,7 @@ fn cursor_install_uses_prepared_column_at_a_long_lines_wrapped_tail() {
 fn cursor_install_defers_unindexed_sanitized_scalar_columns() {
     let text = format!("{}\u{80}Z\nnext\n", "λ".repeat(5_000));
     let byte = text.find('Z').unwrap();
-    let link = FileLink {
-        path: PathBuf::from("cursor-sanitized.txt"),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link("cursor-sanitized.txt");
     let resource = crate::resource::ResourceData::new(text.into_bytes(), None);
     let mut view = SourceView::from_resource(
         &link,
@@ -506,11 +458,8 @@ fn resource_source_views_share_bytes_and_line_facts_but_not_workers_or_windows()
     let source = "fn first() {\n    let one = 1;\n}\nfn second() {}\n";
     let path = std::env::temp_dir().join(format!("pere-shared-source-{}.rs", std::process::id()));
     let link = FileLink {
-        path: path.clone(),
         revision: Some("immutable-fixture".to_owned()),
-        line: None,
-        search: None,
-        column: None,
+        ..file_link(path.clone())
     };
     let resource =
         crate::resource::ResourceData::new(source.as_bytes().to_vec(), link.revision.clone());
@@ -1322,13 +1271,7 @@ fn a_header_arriving_with_the_outline_keeps_point_on_screen() {
         .collect();
     let path = std::env::temp_dir().join(format!("pere-header-point-{}.rs", std::process::id()));
     std::fs::write(&path, &text).unwrap();
-    let link = FileLink {
-        path: path.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link(path.clone());
     let mut view = SourceView::open(&link, 80, 24).unwrap();
     assert!(!view.outline_ready);
     let pending = view.frame_layout();
@@ -1376,13 +1319,7 @@ fn initial_source_frame_does_not_wait_for_the_outline() {
         let path =
             std::env::temp_dir().join(format!("pere-preamble-ready-{}.rs", std::process::id()));
         std::fs::write(&path, text).unwrap();
-        let link = FileLink {
-            path: path.clone(),
-            revision: None,
-            line: None,
-            search: None,
-            column: None,
-        };
+        let link = file_link(path.clone());
         let mut view = SourceView::open(&link, 80, 24).unwrap();
         assert!(!view.outline_ready);
         assert!(!view.geometry_pending());
@@ -2665,13 +2602,7 @@ fn preview_partial_cache_expands_and_acceptance_restores_full_highlighting() {
         .collect();
     let path = std::env::temp_dir().join(format!("pere-preview-demand-{}.el", std::process::id()));
     fs::write(&path, &source).unwrap();
-    let link = FileLink {
-        path: path.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link(path.clone());
     let mut view = SourceView::open_in_window(
         &link,
         crate::mode::mode_for(&path),
@@ -2775,13 +2706,7 @@ fn a_tree_sitter_preview_parses_whole_only_once_accepted() {
     let source: String = (0..400).map(|i| format!("fn item{i}() {{}}\n")).collect();
     let path = std::env::temp_dir().join(format!("pere-preview-whole-{}.rs", std::process::id()));
     fs::write(&path, &source).unwrap();
-    let link = FileLink {
-        path: path.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link(path.clone());
     let mut view = SourceView::open_in_window(
         &link,
         crate::mode::mode_for(&path),
@@ -2830,13 +2755,7 @@ fn a_tree_sitter_preview_parses_whole_only_once_accepted() {
 #[test]
 fn source_motion_is_stable_across_outline_publication() {
     let run = |path: &Path, release_step: usize, width| {
-        let link = FileLink {
-            path: path.to_path_buf(),
-            revision: None,
-            line: None,
-            search: None,
-            column: None,
-        };
+        let link = file_link(path.to_path_buf());
         let mut view = SourceView::open_in_window(
             &link,
             crate::mode::mode_for(path),
@@ -2943,13 +2862,7 @@ fn a_preview_projects_only_its_viewport_until_accepted() {
             std::process::id()
         ));
         fs::write(&path, &source).unwrap();
-        let link = FileLink {
-            path: path.clone(),
-            revision: None,
-            line: None,
-            search: None,
-            column: None,
-        };
+        let link = file_link(path.clone());
         for width in [100, 54] {
             let mut view = SourceView::open_in_window(
                 &link,
@@ -3283,13 +3196,7 @@ fn leaving_the_symbol_tree_drops_its_search() {
         .join(format!("pere-source-mode-{}", std::process::id()))
         .with_extension("rs");
     std::fs::write(&path, "fn first() {}\nfn second() {}\n").unwrap();
-    let link = FileLink {
-        path: path.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link(path.clone());
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     assert!(matches!(view.mode, SourceMode::Source));
     view.set_tree_only(true);
@@ -3310,13 +3217,7 @@ fn partial_peer_demand_keeps_typed_rows_for_both_source_windows() {
         .collect::<String>();
     let path = std::env::temp_dir().join(format!("pere-partial-peer-{}.rs", std::process::id()));
     fs::write(&path, source).unwrap();
-    let link = FileLink {
-        path: path.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link(path.clone());
     let picker = Some(buffer::PickerRows {
         current_line: true,
         rows: 0,
@@ -3405,13 +3306,7 @@ fn managed_source_peer_preserves_facade_after_provider_eviction() {
     use crate::tui::window::{FrameId, WindowId, WindowRef};
     let source = "fn alpha() {\n    let first = 1;\n}\nfn beta() {\n    let needle = 2;\n}\nfn gamma() {\n    let last = 3;\n}\n";
     let (first, path) = open_ready("managed-peer-eviction", "rs", source, None);
-    let link = FileLink {
-        path: path.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link(path.clone());
     // Equal resource/mode does not identify the buffer's service, folds or marks.
     let independent = SourceView::from_resource(
         &link,
@@ -3781,13 +3676,7 @@ fn one_poll_installs_a_bounded_number_of_results() {
         .with_extension("py");
     let source: String = (0..40_000).map(|i| format!("x{i} = {i}\n")).collect();
     std::fs::write(&path, &source).unwrap();
-    let link = FileLink {
-        path: path.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link(path.clone());
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     let (tx, rx) = crate::worker::ui_channel(crate::wake::SOURCE_RESULTS);
     view.result = rx;
@@ -3905,13 +3794,7 @@ fn a_change_of_syntax_theme_highlights_the_source_again() {
         .with_extension("rs");
     let source = "fn main() { let answer = \"λ forty-two\"; }\n";
     std::fs::write(&path, source).unwrap();
-    let link = FileLink {
-        path: path.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link(path.clone());
     let themes = syntax_themes();
     faces::activate(&[]);
     let mut view = SourceView::open(&link, 80, 12).unwrap();
@@ -3984,13 +3867,7 @@ fn syntax_faces_leave_syntect_sources_alone() {
         .join(format!("pere-source-syntax-faces-{}", std::process::id()))
         .with_extension("el");
     std::fs::write(&path, "(defun main () 'forty-two)\n").unwrap();
-    let link = FileLink {
-        path: path.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link(path.clone());
     faces::activate(&[]);
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     wait_until_styled(&mut view);
@@ -4009,13 +3886,7 @@ fn results_in_colours_the_view_has_left_are_dropped() {
         .with_extension("rs");
     let source: String = (0..1000).map(|i| format!("fn f{i}() {{}}\n")).collect();
     std::fs::write(&path, &source).unwrap();
-    let link = FileLink {
-        path: path.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link(path.clone());
     let themes = syntax_themes();
     faces::activate(&[]);
     let mut view = SourceView::open(&link, 80, 12).unwrap();
@@ -4060,13 +3931,7 @@ fn chunk_results_from_superseded_requests_are_kept() {
         .with_extension("py");
     let source: String = (0..1000).map(|i| format!("x{i} = {i}\n")).collect();
     std::fs::write(&path, &source).unwrap();
-    let link = FileLink {
-        path: path.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link(path.clone());
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     let (tx, rx) = crate::worker::ui_channel(crate::wake::SOURCE_RESULTS);
     view.result = rx;
@@ -4094,13 +3959,7 @@ fn highlighting_failure_keeps_plain_source_visible() {
         .join(format!("pere-source-fallback-{}", std::process::id()))
         .with_extension("mjs");
     std::fs::write(&path, "export const answer = 42;\n").unwrap();
-    let link = FileLink {
-        path: path.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link(path.clone());
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     let (tx, rx) = crate::worker::ui_channel(crate::wake::SOURCE_RESULTS);
     view.result = rx;
@@ -4127,13 +3986,7 @@ fn source_current_line_highlight_waits_for_navigation() {
         .join(format!("pere-source-line-highlight-{}", std::process::id()))
         .with_extension("rs");
     std::fs::write(&path, "fn first() {}\nfn second() {}\n").unwrap();
-    let link = FileLink {
-        path: path.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link(path.clone());
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     let mut frame = Canvas::new(200, 60);
     view.draw(&mut frame).unwrap();
@@ -4166,13 +4019,7 @@ fn visible_pending_source_row_uses_cells_then_cached_syntax_stays_colored() {
         .join(format!("pere-source-cell-row-{}", std::process::id()))
         .with_extension("rs");
     std::fs::write(&path, "let sample = 42;\n").unwrap();
-    let link = FileLink {
-        path: path.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link(path.clone());
     let mut view = SourceView::open(&link, 40, 12).unwrap();
     view.cache.clear();
     let mut frame = Canvas::new(200, 60);
@@ -4377,13 +4224,7 @@ fn typed_syntax_chunk_reaches_visible_cell_row() {
         .join(format!("pere-source-typed-row-{}", std::process::id()))
         .with_extension("rs");
     std::fs::write(&path, "let answer = 42;\n").unwrap();
-    let link = FileLink {
-        path: path.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link(path.clone());
     let mut view = SourceView::open(&link, 40, 12).unwrap();
     view.wait_until("typed syntax chunk", |view| {
         view.typed_cache.contains_key(&0)
@@ -4410,13 +4251,7 @@ fn landing_pulse_composes_in_visible_source_row() {
         .join(format!("pere-source-pulse-row-{}", std::process::id()))
         .with_extension("rs");
     std::fs::write(&path, "let answer = 42;\n").unwrap();
-    let link = FileLink {
-        path: path.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link(path.clone());
     let mut view = SourceView::open(&link, 40, 12).unwrap();
     view.cache.clear();
     let pulse = super::super::LinkPulse::new(1, "answer".to_owned());
@@ -4455,13 +4290,7 @@ fn elisp_shows_plain_rows_then_installs_one_background_full_cache() {
         .map(|index| format!("(defun sample-{index} () {index})\n"))
         .collect::<String>();
     std::fs::write(&path, source).unwrap();
-    let link = FileLink {
-        path: path.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link(path.clone());
     let mut view = SourceView::open(&link, 80, 20).unwrap();
     view.cache.clear();
     let mut frame = Canvas::new(200, 60);
@@ -4489,11 +4318,8 @@ fn a_deep_open_requests_syntax_only_for_its_target() {
     assert!(source.len() > 64 * 1024);
     std::fs::write(&path, source).unwrap();
     let link = FileLink {
-        path: path.clone(),
-        revision: None,
         line: Some(3900),
-        search: None,
-        column: None,
+        ..file_link(path.clone())
     };
     let mut view = SourceView::open(&link, 80, 20).unwrap();
     assert_ne!(view.optional_work() & SOURCE_DEMAND_DIRTY, 0);
@@ -4601,11 +4427,8 @@ fn rust_installs_full_syntax_cache_after_cold_jump() {
         .collect::<String>();
     std::fs::write(&path, source).unwrap();
     let link = FileLink {
-        path: path.clone(),
-        revision: None,
         line: Some(290),
-        search: None,
-        column: None,
+        ..file_link(path.clone())
     };
     let mut view = SourceView::open(&link, 80, 20).unwrap();
     let mut frame = Canvas::new(200, 60);
@@ -4657,11 +4480,8 @@ fn resize_keeps_the_syntax_cache_and_leaving_the_tree_requests_syntax() {
         .collect::<String>();
     std::fs::write(&path, source).unwrap();
     let link = FileLink {
-        path: path.clone(),
-        revision: None,
         line: Some(150),
-        search: None,
-        column: None,
+        ..file_link(path.clone())
     };
     let mut view = SourceView::open(&link, 80, 20).unwrap();
     view.wait_until("full syntax cache and outline", |view| {
@@ -4721,11 +4541,8 @@ fn source_header_holds_a_shrinking_breadcrumb_only_while_scrolling_fast() {
     source.push_str("}\n");
     std::fs::write(&path, source).unwrap();
     let link = FileLink {
-        path: path.clone(),
-        revision: None,
         line: Some(50),
-        search: None,
-        column: None,
+        ..file_link(path.clone())
     };
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     view.wait_for_outline();
@@ -4779,11 +4596,8 @@ fn source_header_follows_point_while_scrolling_fast() {
     source.push_str("}\n");
     std::fs::write(&path, source).unwrap();
     let link = FileLink {
-        path: path.clone(),
-        revision: None,
         line: Some(120),
-        search: None,
-        column: None,
+        ..file_link(path.clone())
     };
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     view.wait_for_outline();
@@ -4813,13 +4627,7 @@ fn wide_tsv_rows_never_emit_terminal_tabs_or_carriage_returns() {
         "long".repeat(60)
     );
     std::fs::write(&path, source).unwrap();
-    let link = FileLink {
-        path: path.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link(path.clone());
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     view.wait_until("first chunk", |view| view.cache.contains_key(&0));
     assert_eq!(view.cache.get(&0).map(|rows| rows.len()), Some(3));
@@ -4893,11 +4701,8 @@ fn imenu_header_keeps_visible_symbols() {
     contents.push_str("}\n");
     std::fs::write(&path, contents).unwrap();
     let link = FileLink {
-        path: path.clone(),
-        revision: None,
         line: Some(1),
-        search: None,
-        column: None,
+        ..file_link(path.clone())
     };
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     view.wait_for_outline();
@@ -4931,11 +4736,8 @@ fn cancelled_search_returns_the_header_to_the_start_line() {
     contents.push_str("}\n");
     std::fs::write(&path, contents).unwrap();
     let link = FileLink {
-        path: path.clone(),
-        revision: None,
         line: Some(1),
-        search: None,
-        column: None,
+        ..file_link(path.clone())
     };
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     view.wait_for_outline();
@@ -4965,11 +4767,8 @@ fn imenu_on_a_file_without_an_outline_echoes_instead_of_opening() {
         .with_extension("txt");
     std::fs::write(&path, "a: 1\nb: 2\n").unwrap();
     let link = FileLink {
-        path: path.clone(),
-        revision: None,
         line: Some(1),
-        search: None,
-        column: None,
+        ..file_link(path.clone())
     };
     let mut view = SourceView::open(&link, 80, 24).unwrap();
     view.wait_for_outline();
@@ -4989,11 +4788,8 @@ fn r_is_left_to_the_loop_and_the_view_lists_its_own_marks() {
         .collect::<String>();
     std::fs::write(&path, contents).unwrap();
     let link = FileLink {
-        path: path.clone(),
-        revision: None,
         line: Some(5),
-        search: None,
-        column: None,
+        ..file_link(path.clone())
     };
     let mut view = SourceView::open(&link, 80, 16).unwrap();
     assert!(view.own_marks().is_empty());
@@ -5160,11 +4956,8 @@ fn source_folds_and_zooms_use_symbol_ranges_in_supported_languages() {
         ));
         std::fs::write(&path, contents).unwrap();
         let link = FileLink {
-            path: path.clone(),
-            revision: None,
             line: Some(1),
-            search: None,
-            column: None,
+            ..file_link(path.clone())
         };
         let mut view = SourceView::open(&link, 80, 10).unwrap();
         view.wait_for_outline();
@@ -5206,11 +4999,8 @@ fn source_enter_does_not_fold_and_zoom_still_widens_without_hidden_chunks() {
     contents.push_str("}\nfn second() {}\n");
     std::fs::write(&path, contents).unwrap();
     let link = FileLink {
-        path: path.clone(),
-        revision: None,
         line: Some(1),
-        search: None,
-        column: None,
+        ..file_link(path.clone())
     };
     let mut view = SourceView::open(&link, 80, 10).unwrap();
     view.wait_for_outline();
@@ -5322,11 +5112,8 @@ fn source_link_opens_at_target_and_loads_visible_chunk() {
         .collect::<String>();
     std::fs::write(&path, source).unwrap();
     let link = FileLink {
-        path: path.clone(),
-        revision: None,
         line: Some(200),
-        search: None,
-        column: None,
+        ..file_link(path.clone())
     };
     let mut view = SourceView::open(&link, 80, 24).unwrap();
     assert_eq!(view.point, 200);
@@ -5395,11 +5182,8 @@ fn structural_link_skips_earlier_text_mentions() {
         .with_extension("rs");
     std::fs::write(&path, "// run is mentioned here\nmod api { fn run() {} }\n").unwrap();
     let link = FileLink {
-        path: path.clone(),
-        revision: None,
-        line: None,
         search: Some("symbol:api/run".to_owned()),
-        column: None,
+        ..file_link(path.clone())
     };
     assert_eq!(SourceView::open(&link, 80, 24).unwrap().point, 2);
     std::fs::remove_file(path).unwrap();
@@ -5417,13 +5201,7 @@ fn open_zoomed(
         .join(format!("pere-zoom-{name}-{}", std::process::id()))
         .with_extension(extension);
     std::fs::write(&path, source).unwrap();
-    let link = FileLink {
-        path: path.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link(path.clone());
     let opened = super::super::async_open::prepare_initial_source(link, Some(target), None, 80, 24)
         .wait_result();
     std::fs::remove_file(path).unwrap();
@@ -5437,13 +5215,7 @@ fn startup_source_location_keeps_exact_unicode_byte_on_wrapped_line() {
         .join(format!("pere-source-location-{}", std::process::id()))
         .with_extension("rs");
     std::fs::write(&path, source).unwrap();
-    let link = FileLink {
-        path: path.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link(path.clone());
     let view = super::super::async_open::prepare_initial_source(link, None, Some((2, 20)), 16, 12)
         .wait_result()
         .unwrap();
@@ -5866,13 +5638,7 @@ fn outline_terminal_failures_preserve_source_and_resolve_colours() {
         let source = "fn preserved() { let number = 42; }\n".repeat(100);
         let fixture = crate::test_fixtures::FixtureDir::new(&[("failure.rs", source.as_bytes())]);
         let path = fixture.path().join("failure.rs");
-        let link = FileLink {
-            path: path.clone(),
-            revision: None,
-            line: None,
-            search: None,
-            column: None,
-        };
+        let link = file_link(path.clone());
         let mut view = SourceView::open_in_window(
             &link,
             &crate::mode::RUST_MODE,
@@ -5921,6 +5687,17 @@ fn outline_terminal_failures_preserve_source_and_resolve_colours() {
         let mut peer = view.attached_view(54, 30);
         peer.poll();
         assert_eq!(peer.tree_unavailable_message(), Some(error.as_str()));
+    }
+}
+
+/// A plain link to `path`: no revision, line, search or column.
+pub(super) fn file_link(path: impl Into<PathBuf>) -> FileLink {
+    FileLink {
+        path: path.into(),
+        revision: None,
+        line: None,
+        search: None,
+        column: None,
     }
 }
 
@@ -6365,11 +6142,8 @@ fn symbol_links_fall_back_to_text_and_still_open() {
             .with_extension(extension);
         std::fs::write(&path, "fn start() {}\n// needle here\n").unwrap();
         let link = FileLink {
-            path: path.clone(),
-            revision: None,
-            line: None,
             search: Some(search.to_owned()),
-            column: None,
+            ..file_link(path.clone())
         };
         let view = SourceView::open(&link, 80, 24).unwrap();
         assert_eq!(view.point, line, "{search}");
@@ -6389,11 +6163,8 @@ fn imenu_picker_filters_nested_symbols_and_restores_on_cancel() {
     )
     .unwrap();
     let link = FileLink {
-        path: path.clone(),
-        revision: None,
         line: Some(4),
-        search: None,
-        column: None,
+        ..file_link(path.clone())
     };
     let mut view = SourceView::open(&link, 80, 24).unwrap();
     view.wait_for_outline();
@@ -6435,11 +6206,8 @@ fn source_marks_support_back() {
         .collect::<String>();
     std::fs::write(&path, source).unwrap();
     let link = FileLink {
-        path: path.clone(),
-        revision: None,
         line: Some(10),
-        search: None,
-        column: None,
+        ..file_link(path.clone())
     };
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     let key = |code| Event::Key(crossterm::event::KeyEvent::new(code, KeyModifiers::NONE));
@@ -6470,11 +6238,9 @@ fn source_link_marks_skip_landing_only_while_still_there() {
         .with_extension("rs");
     std::fs::write(&path, "fn a() {}\nfn b() {}\nfn c() {}\n").unwrap();
     let link = FileLink {
-        path: path.clone(),
-        revision: None,
         line: Some(1),
         search: Some("fn b()".into()),
-        column: None,
+        ..file_link(path.clone())
     };
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     let key = || {
@@ -6513,11 +6279,8 @@ fn imenu_accept_and_mouse_selection_push_source_marks() {
         .with_extension("rs");
     std::fs::write(&path, "// start\nfn target() {}\nfn later() {}\n").unwrap();
     let link = FileLink {
-        path: path.clone(),
-        revision: None,
         line: Some(1),
-        search: None,
-        column: None,
+        ..file_link(path.clone())
     };
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     view.wait_for_outline();
@@ -6555,11 +6318,8 @@ fn imenu_mouse_wheel_and_click_select_visible_results() {
         .with_extension("rs");
     std::fs::write(&path, "fn first() {}\nfn second() {}\nfn third() {}\n").unwrap();
     let link = FileLink {
-        path: path.clone(),
-        revision: None,
         line: Some(1),
-        search: None,
-        column: None,
+        ..file_link(path.clone())
     };
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     view.wait_for_outline();
@@ -6600,11 +6360,8 @@ fn source_tree_shows_symbols_and_enter_jumps_with_a_mark() {
     )
     .unwrap();
     let link = FileLink {
-        path: path.clone(),
-        revision: None,
         line: Some(2),
-        search: None,
-        column: None,
+        ..file_link(path.clone())
     };
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     view.wait_for_outline();
@@ -6682,11 +6439,8 @@ fn source_isearch_accepts_and_cancels_with_marks() {
         .collect::<String>();
     std::fs::write(&path, source).unwrap();
     let link = FileLink {
-        path: path.clone(),
-        revision: None,
         line: Some(10),
-        search: None,
-        column: None,
+        ..file_link(path.clone())
     };
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     let key = |code, modifiers| Event::Key(crossterm::event::KeyEvent::new(code, modifiers));
@@ -6746,11 +6500,8 @@ fn source_isearch_line_faces_keep_origin_through_repeat_wrap_resize_and_directio
     for width in [100, 54] {
         for reverse in [false, true] {
             let link = FileLink {
-                path: "origin.rs".into(),
-                revision: None,
                 line: Some(4),
-                search: None,
-                column: None,
+                ..file_link("origin.rs")
             };
             let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
             let mut view = SourceView::from_resource(
@@ -6856,11 +6607,8 @@ fn source_search_reaches_wrapped_results_and_preserves_selection_on_reverse() {
     )
     .unwrap();
     let link = FileLink {
-        path: path.clone(),
-        revision: None,
         line: Some(3),
-        search: None,
-        column: None,
+        ..file_link(path.clone())
     };
     let mut view = SourceView::open(&link, 80, 24).unwrap();
     view.start_search(false);
@@ -6898,11 +6646,8 @@ fn source_search_lists_lines_matching_every_component_in_any_order() {
     )
     .unwrap();
     let link = FileLink {
-        path: path.clone(),
-        revision: None,
         line: Some(1),
-        search: None,
-        column: None,
+        ..file_link(path.clone())
     };
     let mut view = SourceView::open(&link, 80, 24).unwrap();
     view.start_search(false);
@@ -6986,11 +6731,8 @@ fn source_isearch_steps_between_same_line_occurrences_in_both_directions() {
     let text = "// needle needle needle\n";
     std::fs::write(&path, text).unwrap();
     let link = FileLink {
-        path: path.clone(),
-        revision: None,
         line: Some(1),
-        search: None,
-        column: None,
+        ..file_link(path.clone())
     };
     let mut view = SourceView::open(&link, 80, 24).unwrap();
     view.start_search(false);
@@ -7041,11 +6783,8 @@ fn clipped_source_search_keeps_tab_display_offsets_stable_after_anchor_proof() {
     let text = "// \tneedle needle\n";
     std::fs::write(&path, text).unwrap();
     let link = FileLink {
-        path: path.clone(),
-        revision: None,
         line: Some(1),
-        search: None,
-        column: None,
+        ..file_link(path.clone())
     };
     let mut view = SourceView::open(&link, 30, 24).unwrap();
     view.start_search(false);
@@ -7209,13 +6948,7 @@ fn c307_sanitized_literal_point_uses_raw_wrap_map_after_resize() {
         "a".repeat(48),
         "tail ".repeat(30)
     );
-    let link = FileLink {
-        path: PathBuf::from("raw.txt"),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link("raw.txt");
     let resource = crate::resource::ResourceData::new(raw.as_bytes().to_vec(), None);
     let mut view = SourceView::from_resource(
         &link,
@@ -7262,13 +6995,7 @@ fn c307_source_terminator_commands_present_exact_points() {
                 ("λ界", 3),
                 ("\t界\n", 6),
             ] {
-                let link = FileLink {
-                    path: PathBuf::from("terminators.rs"),
-                    revision: None,
-                    line: None,
-                    search: None,
-                    column: None,
-                };
+                let link = file_link("terminators.rs");
                 let resource = crate::resource::ResourceData::new(raw.as_bytes().to_vec(), None);
                 let mut view =
                     SourceView::from_resource(&link, mode, width, 30, None, resource.clone())
@@ -7374,13 +7101,7 @@ fn c307_source_terminators_follow_final_wrap_and_reject_clipping() {
     for mode in [&crate::mode::RUST_MODE, &crate::mode::FUNDAMENTAL_MODE] {
         for width in [100, 54, 12] {
             let raw = format!("\t界{}end\r\n", "x".repeat(width * 2));
-            let link = FileLink {
-                path: PathBuf::from("wrapped-terminators.rs"),
-                revision: None,
-                line: None,
-                search: None,
-                column: None,
-            };
+            let link = file_link("wrapped-terminators.rs");
             let resource = crate::resource::ResourceData::new(raw.as_bytes().to_vec(), None);
             let mut view =
                 SourceView::from_resource(&link, mode, width, 30, None, resource.clone()).unwrap();
@@ -7467,13 +7188,7 @@ fn c307_source_newline_motion_keeps_blank_cursor_proved() {
     };
     for mode in [&crate::mode::RUST_MODE, &crate::mode::FUNDAMENTAL_MODE] {
         for width in [100, 54, 12] {
-            let link = FileLink {
-                path: PathBuf::from("boundaries.rs"),
-                revision: None,
-                line: None,
-                search: None,
-                column: None,
-            };
+            let link = file_link("boundaries.rs");
             let raw = "λ\r\n\r\n\t界\nlast";
             let resource = crate::resource::ResourceData::new(raw.as_bytes().to_vec(), None);
             let mut view =
@@ -7539,13 +7254,7 @@ fn c307_source_newline_motion_keeps_blank_cursor_proved() {
 #[test]
 fn c307_literal_point_crosses_newlines_and_retains_mark_affinity() {
     use super::super::motion::CursorWindow;
-    let link = FileLink {
-        path: PathBuf::from("literal.rs"),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link("literal.rs");
     let resource = crate::resource::ResourceData::new("λ\n\n界\n".as_bytes().to_vec(), None);
     let mut view = SourceView::from_resource(
         &link,
@@ -7593,13 +7302,7 @@ fn arrow_keys_move_point_after_isearch_when_file_fits_viewport() {
         .join(format!("pere-source-short-search-{}", std::process::id()))
         .with_extension("rs");
     std::fs::write(&path, "fn first() {}\nfn target() {}\nfn last() {}\n").unwrap();
-    let link = FileLink {
-        path: path.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link(path.clone());
     let mut view = SourceView::open(&link, 80, 24).unwrap();
     let key = |code| Event::Key(KeyEvent::new(code, KeyModifiers::NONE));
     view.handle(key(KeyCode::Down));
@@ -7636,13 +7339,7 @@ fn numbered_source_view(name: &str, lines: usize) -> (PathBuf, SourceView) {
         .with_extension("rs");
     let contents: String = (1..=lines).map(|i| format!("// line {i}\n")).collect();
     std::fs::write(&path, contents).unwrap();
-    let link = FileLink {
-        path: path.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link(path.clone());
     let mut view = SourceView::open(&link, 80, 24).unwrap();
     view.wait_for_outline();
     (path, view)
@@ -7650,13 +7347,7 @@ fn numbered_source_view(name: &str, lines: usize) -> (PathBuf, SourceView) {
 
 #[test]
 fn named_shared_insertion_edits_source_search_with_unicode_and_shift() {
-    let link = FileLink {
-        path: "query.rs".into(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link("query.rs");
     let resource = crate::resource::ResourceData::new("// é界A!\n".as_bytes().to_vec(), None);
     let mut view =
         SourceView::from_resource(&link, &crate::mode::RUST_MODE, 80, 24, None, resource).unwrap();
@@ -7928,11 +7619,8 @@ fn symbol_tree_moves_by_its_rows_siblings_and_parents() {
     }
     std::fs::write(&path, source).unwrap();
     let link = FileLink {
-        path: path.clone(),
-        revision: None,
         line: Some(1),
-        search: None,
-        column: None,
+        ..file_link(path.clone())
     };
     let mut view = SourceView::open(&link, 80, 16).unwrap();
     view.wait_for_outline();
@@ -7971,13 +7659,7 @@ fn source_isearch_keeps_point_visible_when_prompt_appears() {
         .join(format!("pere-source-search-start-{}", std::process::id()))
         .with_extension("rs");
     std::fs::write(&path, "fn line() {}\n".repeat(30)).unwrap();
-    let link = FileLink {
-        path: path.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link(path.clone());
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     view.point = view.top + view.viewport();
     let point = view.point;
@@ -8321,11 +8003,8 @@ fn a_source_view_finds_bare_urls_in_comment_lines_only() {
     )
     .unwrap();
     let link = FileLink {
-        path: path.clone(),
-        revision: None,
         line: Some(1),
-        search: None,
-        column: None,
+        ..file_link(path.clone())
     };
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     let hits = view.comment_link_line(1).unwrap().links.clone();
@@ -8352,11 +8031,8 @@ fn org_link_in_source_comment_shows_its_label_and_is_clickable() {
     )
     .unwrap();
     let link = FileLink {
-        path: path.clone(),
-        revision: None,
         line: Some(1),
-        search: None,
-        column: None,
+        ..file_link(path.clone())
     };
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     view.wait_for_outline();
@@ -8513,13 +8189,7 @@ fn linked_header_keeps_accepted_cells_after_projection_and_styling() {
         presenter::ScreenPresenter,
     };
     let raw = "* peregrine :: [[id:active][active:2]] tail\nbody\n";
-    let link = FileLink {
-        path: PathBuf::from("cards:org-view/list.org"),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link("cards:org-view/list.org");
     for width in [100, 54, 16] {
         let resource = crate::resource::ResourceData::new(raw.as_bytes().to_vec(), None);
         let mut view = SourceView::from_resource(
@@ -8676,13 +8346,7 @@ fn fundamental_preserves_org_syntax_and_offers_no_source_links() {
         presenter::ScreenPresenter,
     };
     let raw = "* [[file:target.org][label]] /italic/ =code=\nbody\n";
-    let link = FileLink {
-        path: PathBuf::from("cards:org-view/list.org"),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link("cards:org-view/list.org");
     for width in [100, 54, 16] {
         let resource = crate::resource::ResourceData::new(raw.as_bytes().to_vec(), None);
         let mut view = SourceView::from_resource(
@@ -9402,11 +9066,8 @@ fn source_tree_search_stays_in_tree_and_cancel_restores_selection() {
         .with_extension("rs");
     std::fs::write(&path, "mod inner {\n fn first() {}\n fn second() {}\n}\n").unwrap();
     let link = FileLink {
-        path: path.clone(),
-        revision: None,
         line: Some(2),
-        search: None,
-        column: None,
+        ..file_link(path.clone())
     };
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     view.wait_for_outline();
@@ -9547,11 +9208,8 @@ fn unsupported_source_tree_keeps_contents_visible() {
         .with_extension("txt");
     std::fs::write(&path, "ordinary text\n").unwrap();
     let link = FileLink {
-        path: path.clone(),
-        revision: None,
         line: Some(1),
-        search: None,
-        column: None,
+        ..file_link(path.clone())
     };
     let mut view = SourceView::open(&link, 80, 24).unwrap();
     view.wait_for_outline();
@@ -9571,13 +9229,7 @@ fn click_below_the_end_of_file_keeps_point_and_marks() {
         .join(format!("pere-source-click-eof-{}", std::process::id()))
         .with_extension("rs");
     std::fs::write(&path, "fn a() {}\nfn b() {}\nfn c() {}\n").unwrap();
-    let link = FileLink {
-        path: path.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link(path.clone());
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     view.wait_for_outline();
     let click = |row| {
@@ -9927,13 +9579,7 @@ pub(super) fn hold_reflow(
 }
 
 fn projection_fixture(source: &str) -> SourceView {
-    let link = FileLink {
-        path: "projection-fixture.txt".into(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link("projection-fixture.txt");
     let resource = crate::resource::ResourceData::new(source.as_bytes().to_vec(), None);
     let mut view = SourceView::from_resource(
         &link,
@@ -10957,13 +10603,7 @@ fn native_source_mark_fallback_keeps_native_selection_and_wheel_policy() {
 #[test]
 fn selected_source_capabilities_follow_prompt_and_commands() {
     use buffer::SelectedView;
-    let link = FileLink {
-        path: "selected.rs".into(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link("selected.rs");
     let resource = crate::resource::ResourceData::new(b"fn banana() {}\n".to_vec(), None);
     let mut view =
         SourceView::from_resource(&link, &crate::mode::RUST_MODE, 80, 24, None, resource).unwrap();
@@ -11026,13 +10666,7 @@ fn warm_guest_outline_tree_redraw_neither_allocates_nor_calls_the_guest() {
     let fixture = crate::test_fixtures::FixtureDir::new(&[("guest.json", source.as_bytes())]);
     let path = fixture.path().join("guest.json");
     let calls = || guest.calls.load(std::sync::atomic::Ordering::SeqCst);
-    let link = FileLink {
-        path: path.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link(path.clone());
     let mut outlines = Vec::new();
     for mode in [&crate::mode::JSON_MODE, guest_mode] {
         for width in [100, 54] {

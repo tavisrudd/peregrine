@@ -1,4 +1,5 @@
 use super::*;
+use crate::tui::source_view::tests::file_link;
 use crate::tui::{
     line_wrap::{Defaults, LineWrapOwner, Style},
     motion::CursorWindow,
@@ -15,13 +16,7 @@ fn source(width: usize) -> SourceView {
 }
 
 fn source_text(width: usize, text: String) -> SourceView {
-    let link = FileLink {
-        path: PathBuf::from("line-layout.rs"),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link("line-layout.rs");
     let resource = crate::resource::ResourceData::new(text.into_bytes(), None);
     let mut view =
         SourceView::from_resource(&link, &crate::mode::RUST_MODE, width, 30, None, resource)
@@ -461,13 +456,7 @@ fn large_line_styling_holds_the_frame_until_prepared_rows_are_ready() {
         "word ".repeat(20_000)
     );
     assert!(text.len() > 64 * 1024);
-    let link = FileLink {
-        path: PathBuf::from("large-style-readiness.rs"),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link("large-style-readiness.rs");
     let resource = crate::resource::ResourceData::new(text.into_bytes(), None);
     let mut view =
         SourceView::from_resource(&link, &crate::mode::RUST_MODE, 54, 20, None, resource).unwrap();

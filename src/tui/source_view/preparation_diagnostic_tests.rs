@@ -1,13 +1,12 @@
+use super::tests::file_link;
 use super::*;
+
 #[test]
 fn literal_preparation_diagnostics_belong_to_shared_source_interpretation() {
     let path = PathBuf::from("/immutable/source-diagnostics.rs");
     let link = FileLink {
-        path: path.clone(),
         revision: Some("snapshot".into()),
-        line: None,
-        search: None,
-        column: None,
+        ..file_link(path.clone())
     };
     let resource =
         crate::resource::ResourceData::new(b"fn example() {}\n".to_vec(), link.revision.clone());

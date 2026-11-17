@@ -1,15 +1,13 @@
 use super::*;
 use crate::tui::async_open::WorkerJob;
+use crate::tui::source_view::tests::file_link;
 
 #[test]
 fn restored_source_isearch_line_faces_follow_mapped_interior_origin() {
     let permit = WorkerPermit::for_test();
     let link = FileLink {
-        path: "origin-reload.txt".into(),
-        revision: None,
         line: Some(4),
-        search: None,
-        column: None,
+        ..file_link("origin-reload.txt")
     };
     let old = format!(
         "// Heading\n// needle BEFORE\n// gap\n// needle ORIGIN {} needle\n// gap\n// needle AFTER\n",
@@ -77,13 +75,7 @@ fn restored_source_isearch_line_faces_follow_mapped_interior_origin() {
 
 #[test]
 fn c307_literal_reload_rebases_only_unique_raw_snapshot_positions() {
-    let link = FileLink {
-        path: PathBuf::from("exact.rs"),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link("exact.rs");
     let old = "λ first\nunique 界 target\n";
     let new = "added\nλ first\nunique 界 target\n";
     let resource = crate::resource::ResourceData::new(old.as_bytes().to_vec(), None);
@@ -195,13 +187,7 @@ fn compact_source_and_symbol_captures_skip_result_vectors_and_share_undo() {
 #[test]
 fn compact_source_search_capture_omits_populated_occurrence_arenas() {
     let text = format!("fn repeated() {{\n // {}\n}}\n", "needle ".repeat(100_000));
-    let link = FileLink {
-        path: PathBuf::from("source-capture.rs"),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link("source-capture.rs");
     let resource = crate::resource::ResourceData::new(text.into_bytes(), None);
     let mut view =
         SourceView::from_resource(&link, &crate::mode::RUST_MODE, 54, 24, None, resource).unwrap();
@@ -227,13 +213,7 @@ fn content_search_transfer_preserves_source_text_symbol_and_tree_returns() {
             .map(|index| format!("fn symbol_{index}() {{\n // focused {index}\n}}\n"))
             .collect::<String>();
         let path = PathBuf::from("source-transfer.rs");
-        let link = FileLink {
-            path: path.clone(),
-            revision: None,
-            line: None,
-            search: None,
-            column: None,
-        };
+        let link = file_link(path.clone());
         let build = |text: &str| {
             SourceView::from_resource(
                 &link,
@@ -351,13 +331,7 @@ fn reload_source_keeps_surviving_line_zoom_and_independent_tree_selection() {
                 .map(|n| format!("fn symbol_{n}() {{\n    // focused {n}\n}}\n"))
                 .collect::<String>();
             let path = PathBuf::from("reload-source.rs");
-            let link = FileLink {
-                path: path.clone(),
-                revision: None,
-                line: None,
-                search: None,
-                column: None,
-            };
+            let link = file_link(path.clone());
             let resource = crate::resource::ResourceData::new(original.as_bytes().to_vec(), None);
             let mut old = SourceView::from_resource(
                 &link,
@@ -467,13 +441,7 @@ fn outlined_rust(marker: &str, count: usize) -> String {
 }
 
 fn rust_view(path: &str, text: &str) -> SourceView {
-    let link = FileLink {
-        path: PathBuf::from(path),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link(PathBuf::from(path));
     SourceView::from_resource(
         &link,
         &crate::mode::RUST_MODE,
@@ -618,13 +586,7 @@ fn reload_with_duplicate_symbol_names_maps_as_the_parse_path() {
 const DEEP_KEYS_JSON: &str = include_str!("../../../../tests/fixtures/outline/json-deep-keys.json");
 
 fn json_view(text: &str) -> SourceView {
-    let link = FileLink {
-        path: PathBuf::from("deep-keys.json"),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link("deep-keys.json");
     SourceView::from_resource(
         &link,
         &crate::mode::JSON_MODE,
