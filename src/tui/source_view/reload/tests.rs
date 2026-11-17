@@ -1,6 +1,6 @@
 use super::*;
 use crate::tui::async_open::WorkerJob;
-use crate::tui::source_view::tests::{file_link, view_from_resource, view_from_text};
+use crate::tui::source_view::tests::{file_link, search_for, view_from_resource, view_from_text};
 
 #[test]
 fn restored_source_isearch_line_faces_follow_mapped_interior_origin() {
@@ -26,9 +26,7 @@ fn restored_source_isearch_line_faces_follow_mapped_interior_origin() {
         );
         mark.column = 11;
         previous.restore_mark(mark);
-        previous.start_search(false);
-        previous.search_mut().unwrap().query = "needle".into();
-        previous.refresh_search();
+        search_for(&mut previous, "needle");
         previous.wait_for_search_work();
         previous.step_search(1, true);
         previous.wait_for_search_work();

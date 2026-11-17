@@ -108,9 +108,7 @@ fn pending_source_query_edits_keep_the_last_accepted_occurrence_anchor() {
             .map(|line| format!("// needle occurrence {line:02}\n"))
             .collect::<String>();
         let mut view = view_from_text(&link, &crate::mode::FUNDAMENTAL_MODE, &text, width, 30);
-        view.start_search(false);
-        view.search_mut().unwrap().query = "need".into();
-        view.refresh_search();
+        search_for(&mut view, "need");
         view.wait_for_search_work();
         for _ in 0..3 {
             view.step_search(1, true);
@@ -141,9 +139,7 @@ fn reopened_forward_source_search_uses_accepted_point_instead_of_cached_selectio
             .map(|line| format!("// needle occurrence {line:02}\n"))
             .collect::<String>();
         let mut view = view_from_text(&link, &crate::mode::FUNDAMENTAL_MODE, &text, width, 30);
-        view.start_search(false);
-        view.search_mut().unwrap().query = "needle".into();
-        view.refresh_search();
+        search_for(&mut view, "needle");
         view.wait_for_search_work();
         for _ in 0..3 {
             view.step_search(1, true);
@@ -157,9 +153,7 @@ fn reopened_forward_source_search_uses_accepted_point_instead_of_cached_selectio
         );
         let accepted = view.source_point().unwrap().byte();
         assert_eq!(accepted, text.match_indices("needle").nth(3).unwrap().0 + 6);
-        view.start_search(false);
-        view.search_mut().unwrap().query = "needle".into();
-        view.refresh_search();
+        search_for(&mut view, "needle");
         view.wait_for_search_work();
         assert_eq!(
             view.point, 5,
@@ -183,9 +177,7 @@ fn source_style_admission_cannot_consume_a_semantic_search_publication() {
         30,
     );
     view.wait_until("idle source", |view| !view.waiting());
-    view.start_search(false);
-    view.search_mut().unwrap().query = "needle".into();
-    view.refresh_search();
+    search_for(&mut view, "needle");
     view.search_work.as_ref().unwrap().wait_finished();
     assert!(buffer::StyledRows::visible_rows_styled(&mut view));
     assert!(
@@ -215,9 +207,7 @@ fn idle_source_search_reopen_remains_waiting_until_its_result_is_adopted() {
         );
         view.wait_until("idle syntax", |view| !view.waiting());
         for cycle in 0..4 {
-            view.start_search(false);
-            view.search_mut().unwrap().query = "needle".into();
-            view.refresh_search();
+            search_for(&mut view, "needle");
             assert!(
                 view.waiting(),
                 "the idle owner must poll a newly pending search"
@@ -250,9 +240,7 @@ fn source_search_query_edit_preserves_the_authoritative_warm_selection() {
         let link = file_link("query-anchor.rs");
         let text = "needle first\nneedle second\n";
         let mut view = view_from_text(&link, &crate::mode::FUNDAMENTAL_MODE, text, width, 30);
-        view.start_search(false);
-        view.search_mut().unwrap().query = "need".into();
-        view.refresh_search();
+        search_for(&mut view, "need");
         view.wait_for_search_work();
         view.step_search(1, true);
         assert!(
@@ -298,9 +286,7 @@ fn source_isearch_worker_rejects_stale_queries_and_geometry_without_stale_counts
             width,
             30,
         );
-        view.start_search(false);
-        view.search_mut().unwrap().query = "needle".into();
-        view.refresh_search();
+        search_for(&mut view, "needle");
         assert!(view.search_work_pending());
         assert!(view.search().unwrap().occurrences.occurrences.is_empty());
         view.search_mut().unwrap().query = "target".into();
@@ -804,10 +790,7 @@ fn source_companion_previews_cancel_and_accept_without_extra_marks() {
         view.resize(width, 30);
         view.point_to_row(3);
         let origin = view.current_mark();
-        key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-        if !view.tree_only() {
-            key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-        }
+        focus_tree(&mut view);
         assert!(view.tree_only());
         assert_eq!(view.frame_layout().companion.is_some(), width == 100);
         view.tree.cursor = 60;
@@ -861,10 +844,7 @@ fn inactive_source_companion_clicks_jump_or_focus() {
     );
     view.wait_for_outline();
     view.resize(100, 30);
-    key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-    if !view.tree_only() {
-        key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-    }
+    focus_tree(&mut view);
     key(&mut view, KeyCode::Enter, KeyModifiers::NONE);
     let mut canvas = Canvas::new(100, 30);
     view.draw(&mut canvas).unwrap();
@@ -923,10 +903,7 @@ fn source_companion_ctrl_click_accepts_symbol_and_hides() {
     );
     view.wait_for_outline();
     view.resize(100, 30);
-    key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-    if !view.tree_only() {
-        key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-    }
+    focus_tree(&mut view);
     key(&mut view, KeyCode::Enter, KeyModifiers::NONE);
     view.tree.top = 2;
     let layout = view.frame_layout();
@@ -959,10 +936,7 @@ fn source_routed_clicks_select_front_matter_and_ignore_the_header() {
         );
         view.wait_for_outline();
         view.resize(width, 30);
-        key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-        if !view.tree_only() {
-            key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-        }
+        focus_tree(&mut view);
         key(&mut view, KeyCode::Down, KeyModifiers::NONE);
         let layout = view.frame_layout();
         let tree = layout.companion.unwrap_or(layout.rects);
@@ -1574,10 +1548,7 @@ fn source_companion_focus_round_trips_preserve_contents_until_movement() {
                 view.wait_for_outline();
                 view.resize(width, 30);
                 if shown {
-                    key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-                    if !view.tree_only() {
-                        key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-                    }
+                    focus_tree(&mut view);
                     key(&mut view, KeyCode::Enter, KeyModifiers::NONE);
                 }
                 view.point = 15;
@@ -1626,10 +1597,7 @@ fn source_companion_header_marks_focus_without_dimming_selected_lines() {
         );
         view.wait_for_outline();
         view.resize(width, 30);
-        key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-        if !view.tree_only() {
-            key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-        }
+        focus_tree(&mut view);
         let mut frame = Canvas::new(width, 30);
         for focused in [true, false, true] {
             window::focus_companion(&mut view, focused, false);
@@ -1680,10 +1648,7 @@ fn source_picker_previews_preserve_companion_state_without_drawing_it() {
         );
         view.resize(width, 30);
         view.wait_for_outline();
-        key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-        if !view.tree_only() {
-            key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-        }
+        focus_tree(&mut view);
         view.tree.cursor = 1;
         window::synchronize_companion(&mut view);
         let saved = (view.tree.cursor, view.tree.top, view.tree_lines.builds);
@@ -1750,10 +1715,7 @@ fn source_companion_focus_keys_open_accept_and_hide() {
             );
             assert_eq!((view.point, view.top), before);
         }
-        key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-        if !view.tree_only() {
-            key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-        }
+        focus_tree(&mut view);
         key(&mut view, KeyCode::Down, KeyModifiers::NONE);
         let selected = view.point;
         assert_ne!(selected, before.0);
@@ -1836,7 +1798,6 @@ fn source_draw_clips_syntax_tree_chrome_and_search_at_shifted_origin() {
 
 #[test]
 fn warm_source_tree_redraw_does_not_allocate() {
-    use super::super::ScreenPresenter;
     let rust: String = (0..60).map(|i| format!("fn case_{i}() {{}}\n")).collect();
     // Deep JSON keys whose qualified names the outline shortens.
     let json = include_str!("../../../tests/fixtures/outline/json-deep-keys.json");
@@ -1849,19 +1810,7 @@ fn warm_source_tree_redraw_does_not_allocate() {
         let (mut view, path) = open_ready("tree-alloc", extension, source, None);
         view.resize(width, 30);
         view.set_tree_only(true);
-        let mut frame = Canvas::default();
-        let mut presenter = ScreenPresenter::default();
-        let mut output = Vec::with_capacity(65536);
-        let mut sweep = |view: &mut SourceView| {
-            for step in 0..40 {
-                view.symbol_tree()
-                    .move_point(if step < 20 { 1 } else { -1 });
-                frame.begin_frame(width, 30);
-                view.draw(&mut frame).unwrap();
-                output.clear();
-                presenter.present(&mut output, &mut frame).unwrap();
-            }
-        };
+        let mut sweep = tree_redraw_sweep(width);
         sweep(&mut view);
         let (_, count) = crate::alloc_count::count_allocations(|| sweep(&mut view));
         assert_eq!(
@@ -5576,6 +5525,13 @@ pub(super) fn temp_source(
     (path, link)
 }
 
+/// Opens a forward search on `view` for `query` and starts its work.
+pub(super) fn search_for(view: &mut SourceView, query: &str) {
+    view.start_search(false);
+    view.search_mut().unwrap().query = query.into();
+    view.refresh_search();
+}
+
 fn open_ready(
     name: &str,
     extension: &str,
@@ -5594,6 +5550,33 @@ fn key(view: &mut SourceView, code: KeyCode, modifiers: KeyModifiers) {
     view.handle(Event::Key(KeyEvent::new(code, modifiers)));
     view.wait_for_search_work();
     view.wait_tree_labels();
+}
+
+/// A closure that sweeps the symbol tree point down and back up, drawing and
+/// presenting a `width` by 30 frame each step, reusing its buffers.
+fn tree_redraw_sweep(width: usize) -> impl FnMut(&mut SourceView) {
+    let mut frame = Canvas::default();
+    let mut presenter = super::super::ScreenPresenter::default();
+    let mut output = Vec::with_capacity(65536);
+    move |view| {
+        for step in 0..40 {
+            view.symbol_tree()
+                .move_point(if step < 20 { 1 } else { -1 });
+            frame.begin_frame(width, 30);
+            view.draw(&mut frame).unwrap();
+            output.clear();
+            presenter.present(&mut output, &mut frame).unwrap();
+        }
+    }
+}
+
+/// Presses `t` until the symbol tree is the whole window: the first press
+/// can only leave a companion focus that is already open.
+fn focus_tree(view: &mut SourceView) {
+    key(view, KeyCode::Char('t'), KeyModifiers::NONE);
+    if !view.tree_only() {
+        key(view, KeyCode::Char('t'), KeyModifiers::NONE);
+    }
 }
 
 /// Rust with a short function (`short`, two lines) and a long one
@@ -5739,10 +5722,7 @@ fn symbol_tree_search_places_its_match_by_the_jump_rule() {
     let source = jump_source();
     for (query, label, fits) in [("leaf", "fn leaf", true), ("many", "mod many", false)] {
         let (mut view, path) = open_ready("jump-tree", "rs", &source, Some(1));
-        key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-        if !view.tree_only() {
-            key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-        }
+        focus_tree(&mut view);
         key(&mut view, KeyCode::Char('s'), KeyModifiers::CONTROL);
         for ch in query.chars() {
             key(&mut view, KeyCode::Char(ch), KeyModifiers::NONE);
@@ -5921,10 +5901,7 @@ fn click_columns_count_characters_through_tabs() {
 fn tree_click_on_the_modeline_row_selects_nothing() {
     let source: String = (0..60).map(|i| format!("fn f{i}() {{}}\n")).collect();
     let (mut view, path) = open_ready("tree-modeline-click", "rs", &source, None);
-    key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-    if !view.tree_only() {
-        key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-    }
+    focus_tree(&mut view);
     assert!(view.tree_only());
     let selected = view.tree.cursor;
     let modeline = view.tree_rows() + 1;
@@ -5955,10 +5932,7 @@ fn tree_selects_the_symbol_the_header_shows() {
         view.outline[view.current_symbol_index().unwrap()].label,
         "fn outer"
     );
-    key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-    if !view.tree_only() {
-        key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-    }
+    focus_tree(&mut view);
     assert_eq!(view.outline[view.tree.cursor].label, "fn outer");
     std::fs::remove_file(path).unwrap();
 }
@@ -6430,9 +6404,7 @@ fn source_isearch_line_faces_keep_origin_through_repeat_wrap_resize_and_directio
             assert!(view.search().is_none());
             assert_eq!(view.point, 4);
             view.land_on_link(6, None, None);
-            view.start_search(false);
-            view.search_mut().unwrap().query = "needle".into();
-            view.refresh_search();
+            search_for(&mut view, "needle");
             view.wait_for_search_work();
             let mut canvas = Canvas::new(view.width, view.height);
             view.draw(&mut canvas).unwrap();
@@ -8552,10 +8524,7 @@ fn tree_isearch_matches_its_rows_without_contents_or_hidden_qualified_names() {
         let (mut view, path) = open_ready("tree-local-search", "rs", &source, None);
         view.wait_for_outline();
         view.resize(width, 30);
-        key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-        if !view.tree_only() {
-            key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-        }
+        focus_tree(&mut view);
         let origin = view.tree.cursor;
         for (query, count) in [("body_only", 0), ("outer", 1), ("item_59", 1)] {
             key(&mut view, KeyCode::Char('s'), KeyModifiers::CONTROL);
@@ -8590,10 +8559,7 @@ fn source_tree_labels_match_cached_and_undrawn_rows_across_folds() {
         );
         let (mut view, path) = open_ready("tree-label-parity", "rs", &source, None);
         view.resize(width, 30);
-        key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-        if !view.tree_only() {
-            key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-        }
+        focus_tree(&mut view);
         let mut frame = Canvas::new(width, 30);
         view.draw(&mut frame).unwrap();
         key(&mut view, KeyCode::Char('s'), KeyModifiers::CONTROL);
@@ -8674,10 +8640,7 @@ fn later_source_tree_search_edits_do_not_allocate_per_symbol() {
             let (mut view, path) = open_ready("tree-label-alloc", "rs", &source, None);
             view.wait_for_outline();
             view.resize(width, 30);
-            key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-            if !view.tree_only() {
-                key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-            }
+            focus_tree(&mut view);
             key(&mut view, KeyCode::Char('s'), KeyModifiers::CONTROL);
             key(&mut view, KeyCode::Char('i'), KeyModifiers::NONE);
             let builds = view.tree_labels.builds;
@@ -8705,10 +8668,7 @@ fn source_tree_labels_reject_equal_size_outline_replacement() {
         "fn needle() {}\nfn other() {}\n",
         None,
     );
-    key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-    if !view.tree_only() {
-        key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-    }
+    focus_tree(&mut view);
     key(&mut view, KeyCode::Char('s'), KeyModifiers::CONTROL);
     for ch in "needle".chars() {
         key(&mut view, KeyCode::Char(ch), KeyModifiers::NONE);
@@ -8740,10 +8700,7 @@ fn source_tree_search_keeps_rows_and_input_while_labels_are_held() {
         "fn alpha() {}\nfn target() {}\n",
         None,
     );
-    key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-    if !view.tree_only() {
-        key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-    }
+    focus_tree(&mut view);
     let mut frame = Canvas::new(100, 30);
     view.draw(&mut frame).unwrap();
     let previous = view.tree_lines.lines.clone();
@@ -8802,10 +8759,7 @@ fn source_tree_rejects_held_labels_for_a_replaced_outline() {
         "fn needle() {}\nfn other() {}\n",
         None,
     );
-    key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-    if !view.tree_only() {
-        key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-    }
+    focus_tree(&mut view);
     key(&mut view, KeyCode::Char('s'), KeyModifiers::CONTROL);
     let (gate, started, release) = super::super::outline_tree::tests::held_labels();
     view.tree_label_gate = Some(gate);
@@ -9894,9 +9848,7 @@ fn native_source_panel_uses_presented_rows_and_targets() {
             if imenu {
                 key(&mut view, KeyCode::Char('t'), KeyModifiers::ALT);
             } else {
-                view.start_search(false);
-                view.search_mut().unwrap().query = "needle".into();
-                view.refresh_search();
+                search_for(&mut view, "needle");
                 view.wait_for_search_work();
             }
             let set_selected = |view: &mut SourceView, index| {
@@ -10012,9 +9964,7 @@ fn native_source_zero_rows_and_imenu_prompt_thresholds() {
         if imenu {
             key(&mut view, KeyCode::Char('t'), KeyModifiers::ALT);
         } else {
-            view.start_search(false);
-            view.search_mut().unwrap().query = "needle".into();
-            view.refresh_search();
+            search_for(&mut view, "needle");
             view.wait_for_search_work();
         }
         for height in 4..=6 {
@@ -10071,9 +10021,7 @@ fn native_source_shifted_candidate_links_and_draw_budget() {
         .collect::<String>();
     let (mut view, path) = open_ready("native-source-links", "rs", &source, None);
     view.resize(100, 30);
-    view.start_search(false);
-    view.search_mut().unwrap().query = "needle".into();
-    view.refresh_search();
+    search_for(&mut view, "needle");
     view.wait_for_search_work();
     view.search_mut().unwrap().selected = 20;
     let mut request = LayoutRequest::for_screen(
@@ -10217,9 +10165,7 @@ fn native_input_without_a_presented_frame_does_not_guess_geometry() {
         view.handle_in(wheel.clone(), None);
     });
     assert_eq!(allocations, 0);
-    view.start_search(false);
-    view.search_mut().unwrap().query = "needle".into();
-    view.refresh_search();
+    search_for(&mut view, "needle");
     view.wait_for_search_work();
     let before = (view.point, view.top, view.search().unwrap().selected);
     for kind in [
@@ -10256,9 +10202,7 @@ fn native_source_mark_fallback_keeps_native_selection_and_wheel_policy() {
         .collect::<String>();
     let (mut view, path) = open_ready("native-mark-fallback", "rs", &source, None);
     view.resize(100, 30);
-    view.start_search(false);
-    view.search_mut().unwrap().query = "needle".into();
-    view.refresh_search();
+    search_for(&mut view, "needle");
     view.wait_for_search_work();
     view.search_mut().unwrap().selected = 20;
     let app = App::new("* Placeholder\n", &path, 100, 30);
@@ -10425,7 +10369,6 @@ fn cut_symbol_rows_end_with_an_ellipsis_and_fitting_rows_do_not() {
 #[test]
 #[ignore = "requires the source-built outline component"]
 fn warm_guest_outline_tree_redraw_neither_allocates_nor_calls_the_guest() {
-    use super::super::ScreenPresenter;
     // Its own guest, so other tests' calls do not reach its counter.
     let (guest_mode, guest) = crate::ext::outline::tests::guest_mode(&crate::mode::JSON_MODE);
     let source = crate::ext::outline::tests::synthetic(80_000);
@@ -10447,19 +10390,7 @@ fn warm_guest_outline_tree_redraw_neither_allocates_nor_calls_the_guest() {
             outlines.push(Arc::clone(&view.buffer.outline));
             view.resize(width, 30);
             view.set_tree_only(true);
-            let mut frame = Canvas::default();
-            let mut presenter = ScreenPresenter::default();
-            let mut output = Vec::with_capacity(65536);
-            let mut sweep = |view: &mut SourceView| {
-                for step in 0..40 {
-                    view.symbol_tree()
-                        .move_point(if step < 20 { 1 } else { -1 });
-                    frame.begin_frame(width, 30);
-                    view.draw(&mut frame).unwrap();
-                    output.clear();
-                    presenter.present(&mut output, &mut frame).unwrap();
-                }
-            };
+            let mut sweep = tree_redraw_sweep(width);
             sweep(&mut view);
             let before_draw = calls();
             let (_, count) = crate::alloc_count::count_allocations(|| sweep(&mut view));
