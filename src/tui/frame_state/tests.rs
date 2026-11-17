@@ -1138,6 +1138,34 @@ pub(in crate::tui) fn session(fixture: &Fixture, width: usize) -> SessionRuntime
     session_on(fixture, "a.org", width, TEST_MINIMUM)
 }
 
+/// The owner of a held search command on the displayed buffer's selected window.
+fn search_owner(session: &SessionRuntime, generation: u64) -> SearchCommandOwner {
+    SearchCommandOwner {
+        runtime: session
+            .navigation
+            .displayed_identity
+            .as_ref()
+            .unwrap()
+            .runtime()
+            .unwrap(),
+        window: session.navigation.selected_window_ref(),
+        generation,
+    }
+}
+
+/// An observed key press admitted to `input` and entered into interaction
+/// timing now, with the id its stamp carried.
+fn admit_observed_key(input: &mut FrameInput, code: KeyCode) -> (Event, u64) {
+    let mut event = InputEvent::observed(
+        Event::Key(KeyEvent::new(code, KeyModifiers::NONE)),
+        interaction_statistics::Kind::Key,
+        Instant::now(),
+    );
+    let id = event.stamp.as_ref().unwrap().id;
+    input.admit_input(&mut event);
+    (input.interaction_timing.enter(event, Instant::now()), id)
+}
+
 fn entry_session(fixture: &Fixture, width: usize) -> SessionRuntime {
     let mut runtime = session(fixture, width);
     let opening = entry_view::Opening::start(
@@ -1507,26 +1535,9 @@ fn entry_idle_pass_profile() {
 fn held_search_command_waits_without_deferred_spin_and_keeps_ingress_authority() {
     let fixture = Fixture::new("held-search-command");
     let mut session = session(&fixture, 100);
-    let owner = SearchCommandOwner {
-        runtime: session
-            .navigation
-            .displayed_identity
-            .as_ref()
-            .unwrap()
-            .runtime()
-            .unwrap(),
-        window: session.navigation.selected_window_ref(),
-        generation: 7,
-    };
+    let owner = search_owner(&session, 7);
     let input = &mut session.frame.input;
-    let mut event = InputEvent::observed(
-        Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
-        interaction_statistics::Kind::Key,
-        Instant::now(),
-    );
-    let id = event.stamp.as_ref().unwrap().id;
-    input.admit_input(&mut event);
-    let event = input.interaction_timing.enter(event, Instant::now());
+    let (event, id) = admit_observed_key(input, KeyCode::Enter);
     input.hold_search_command(owner, ViewCommand::MenuAccept, event, false);
     assert!(!input.has_deferred_input());
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
@@ -1562,17 +1573,7 @@ fn held_search_command_waits_without_deferred_spin_and_keeps_ingress_authority()
 fn held_search_command_is_cancelled_when_edit_cancel_or_owner_changes() {
     let fixture = Fixture::new("held-search-invalidation");
     let mut session = session(&fixture, 100);
-    let owner = SearchCommandOwner {
-        runtime: session
-            .navigation
-            .displayed_identity
-            .as_ref()
-            .unwrap()
-            .runtime()
-            .unwrap(),
-        window: session.navigation.selected_window_ref(),
-        generation: 7,
-    };
+    let owner = search_owner(&session, 7);
     for replacement in [
         None,
         Some(SearchCommandOwner {
@@ -1608,26 +1609,9 @@ fn held_search_command_is_cancelled_when_edit_cancel_or_owner_changes() {
 fn held_named_search_command_restores_cause_without_becoming_a_key_command() {
     let fixture = Fixture::new("held-named-search");
     let mut session = session(&fixture, 100);
-    let owner = SearchCommandOwner {
-        runtime: session
-            .navigation
-            .displayed_identity
-            .as_ref()
-            .unwrap()
-            .runtime()
-            .unwrap(),
-        window: session.navigation.selected_window_ref(),
-        generation: 1,
-    };
+    let owner = search_owner(&session, 1);
     let input = &mut session.frame.input;
-    let mut event = InputEvent::observed(
-        Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
-        interaction_statistics::Kind::Key,
-        Instant::now(),
-    );
-    let id = event.stamp.as_ref().unwrap().id;
-    input.admit_input(&mut event);
-    let event = input.interaction_timing.enter(event, Instant::now());
+    let (event, id) = admit_observed_key(input, KeyCode::Enter);
     input.hold_search_command(owner, ViewCommand::MenuAccept, event, true);
     assert!(input.release_search_command(Some(owner), true));
     assert!(input.deferred_event.is_none());
@@ -1661,28 +1645,12 @@ fn held_search_steps_preserve_order_across_each_selection_work_generation() {
         ],
     ] {
         let mut session = session(&fixture, 100);
-        let mut owner = SearchCommandOwner {
-            runtime: session
-                .navigation
-                .displayed_identity
-                .as_ref()
-                .unwrap()
-                .runtime()
-                .unwrap(),
-            window: session.navigation.selected_window_ref(),
-            generation: 1,
-        };
+        let mut owner = search_owner(&session, 1);
         let input = &mut session.frame.input;
         let mut ids = Vec::new();
         for command in &commands {
-            let mut event = InputEvent::observed(
-                Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)),
-                interaction_statistics::Kind::Key,
-                Instant::now(),
-            );
-            ids.push(event.stamp.as_ref().unwrap().id);
-            input.admit_input(&mut event);
-            let event = input.interaction_timing.enter(event, Instant::now());
+            let (event, id) = admit_observed_key(input, KeyCode::Null);
+            ids.push(id);
             input.hold_search_command(owner, *command, event, false);
         }
         assert_eq!(input.pending_search_commands.len(), commands.len() - 1);
@@ -1739,17 +1707,7 @@ fn held_search_queue_is_bounded_and_real_query_edits_cancel_every_intent() {
     assert!(super::super::interaction_readiness::frame_complete(
         &session, false
     ));
-    let owner = SearchCommandOwner {
-        runtime: session
-            .navigation
-            .displayed_identity
-            .as_ref()
-            .unwrap()
-            .runtime()
-            .unwrap(),
-        window: session.navigation.selected_window_ref(),
-        generation: 1,
-    };
+    let owner = search_owner(&session, 1);
     let input = &mut session.frame.input;
     let capacity = input.pending_search_commands.capacity();
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
@@ -5226,17 +5184,7 @@ fn queued_observed_keys_keep_individual_permits_while_cursor_waits() {
         .fresh_input(super::super::interaction_input::CursorPublication::controller());
     runtime.frame.input.cursor_publication.activate();
     for _ in 0..2 {
-        let mut event = InputEvent::observed(
-            Event::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)),
-            interaction_statistics::Kind::Key,
-            Instant::now(),
-        );
-        runtime.frame.input.admit_input(&mut event);
-        let raw = runtime
-            .frame
-            .input
-            .interaction_timing
-            .enter(event, Instant::now());
+        let (raw, _) = admit_observed_key(&mut runtime.frame.input, KeyCode::Down);
         let queued = runtime.frame.input.retain_input(raw);
         assert!(runtime.frame.input.current_cursor_publication.is_none());
         runtime.frame.input.typeahead.push_back(queued);
