@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1258
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Architecture review of 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a1e21d-3be4-70ae-8b10-d2d77239bfcd
 :ADDED: [2026-11-15 Sun 19:08]
 :END:
+:CLOCK:
+CLOCK: [2026-11-17 Tue 04:30]--[2026-11-17 Tue 04:43] => 0:13
+CLOCK: [2026-11-17 Tue 04:44]--[2026-11-17 Tue 04:51] => 0:07
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-17 Tue 04:29]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-17 Tue 04:30]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a477f2fd690bbc9e5
+- Clock-out [2026-11-17 Tue 04:43]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a477f2fd690bbc9e5
+- Clock-in [2026-11-17 Tue 04:44]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a477f2fd690bbc9e5
+- Clock-out [2026-11-17 Tue 04:51]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a477f2fd690bbc9e5
+- Card state STARTED → DONE [2026-11-17 Tue 04:51]
+  Note: be51f0ae5 14a442a04; supervisor diff check; follow-up C1313
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -44,10 +64,15 @@ Origin: the architecture review of 2026-11-15 (supervisor session), finding M6.
 
 Allowed paths: =src/mode.rs=, the packages, the directory listing, the package guard allowlist. Gate: listings hide the same files as before (a test over the current list); workspace tests, clippy.
 
-* TODO Listing visibility owned by mode packages, not HIDDEN_EXTENSIONS
+* DONE Listing visibility owned by mode packages, not HIDDEN_EXTENSIONS
 :PROPERTIES:
 :ID: org:01a1e21d-3be4-70ae-8b10-d2d4c9b7d828
 :ADDED: [2026-11-15 Sun 19:08]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 04:43] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a477f2fd690bbc9e5
 :END:
 
 Move visibility into packages; one commit.
