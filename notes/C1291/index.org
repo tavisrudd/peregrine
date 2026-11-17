@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1291
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1282 test audit (2026-11-16)
 :CREATED_BY: sonnet-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1e6c6-ee4a-73b7-b0e9-e01f419e17d5
 :ADDED: [2026-11-16 Mon 16:52]
 :END:
+:CLOCK:
+CLOCK: [2026-11-16 Mon 18:19]--[2026-11-16 Mon 19:24] => 1:05
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-16 Mon 18:18]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-16 Mon 18:19]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a6dfc0bb974b2c488
+- Clock-out [2026-11-16 Mon 19:24]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a6dfc0bb974b2c488
+- Card state STARTED → DONE [2026-11-16 Mon 19:35]
+  Note: 9 commits ending 3ec8c7a33; review: land; ext test compiled
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -88,23 +101,184 @@ Out of scope: deleting any test, changing an assertion, the frame, cursor and
 input helpers (C1292), and the picker, navigation and directory helpers (C1293).
 
 Done when:
-- [ ] Every test case still exists and fails when its assertion is broken; the
+- [X] Every test case still exists and fails when its assertion is broken; the
   test name listing is unchanged except for merged fixtures, recorded in the
   task note.
-- [ ] The cleanup shrinks test code over the branch and keeps every case.
-- [ ] Tests pass and clippy is clean.
-- [ ] Net test lines removed are recorded in the card's task note.
+- [X] The cleanup shrinks test code over the branch and keeps every case.
+- [X] Tests pass and clippy is clean.
+- [X] Net test lines removed are recorded in the card's task note.
 
 Stop and record if: a helper needs a production change to expose state, or the
 merged fixtures slow a test enough to show in the suite time.
 
-* TODO Merge source view and render fixture helpers
+* DONE Merge source view and render fixture helpers
 :PROPERTIES:
 :ID: org:01a1e6c9-1785-72eb-9883-277ded7208b4
 :ADDED: [2026-11-16 Mon 16:55]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-16 Mon 19:24] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a6dfc0bb974b2c488
 :END:
 
 Take the rows by size: the source view open sites first, converted a file region
 at a time and verified with =make focused TEST=tui::source_view=, then the
 renderer rows. One commit per row. Record lines saved per row; if the first row
 saves much less than the estimate, report that before continuing.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1e751-aa6e-7087-9d3e-d743f701c526
+:ADDED: [2026-11-16 Mon 19:24]
+:END:
+
+Branch =claude/C1291=, nine commits, test code net -1275 lines
+(666 added, 1941 removed). No test was deleted, renamed or had an
+assertion changed; the test function names in every touched file match
+main. fmt, clippy with =-D warnings=, the focused tests and
+=scripts/test-ledger= on the tip rebased onto main all pass.
+
+| Helper family                                     | Net lines | Owner extended or new                          |
+|---------------------------------------------------+-----------+------------------------------------------------|
+| =file_link= for plain FileLink literals           |      -427 | new in source_view/tests.rs (no prior helper)  |
+| =view_from_text=, =view_from_resource=            |      -165 | new in source_view/tests.rs                    |
+| =temp_source= (=open_ready= now calls it)         |      -136 | extracted from the existing =open_ready=       |
+| =search_for=, =focus_tree=, =tree_redraw_sweep=   |       -71 | new in source_view/tests.rs                    |
+| =joined_at=, =joined_with=                        |      -163 | new in render/tests.rs                         |
+| =document_input=                                  |       -88 | new in render/tests.rs                         |
+| =assert_warm_rerender_allocates_nothing=          |       -65 | new in render/fused/tests.rs, beside =input=   |
+| =git=, =git_commit=                               |      -128 | new in test_fixtures.rs                        |
+| =assert_budget_prefix=, =plain_corpus_prose_lines= |       -16 | new in render/tests.rs                         |
+
+The source view estimate held: the first row saved far more than the
+report's eight to ten lines per site because the FileLink literal alone
+was seven lines.
+
+Existing helpers extended: =open_ready= (now built on =temp_source=) and
+the fused =input= (the warm helper calls it). The fused tests already had
+=input= and =plain_input=, so no new input helper was added there; the
+meta_rows tests keep their own =input= because it builds card rows.
+
+*** Proof the merged setups still test the same thing
+:PROPERTIES:
+:ID: org:01a1e751-aa6e-7087-9d3e-d7429c83bea5
+:ADDED: [2026-11-16 Mon 19:24]
+:END:
+
+Each family had one assertion broken and failed as expected, then was
+restored: =pending_source_query_edits_keep_the_last_accepted_occurrence_anchor=
+(file_link, view_from_text, search_for),
+=a_header_arriving_with_the_outline_keeps_point_on_screen= (temp_source),
+=source_companion_previews_cancel_and_accept_without_extra_marks=
+(focus_tree), =warm_source_tree_redraw_does_not_allocate= (sweep),
+=hidden_edges_select_occurrences_without_changing_visible_operations=
+(joined_at), =reference_math_tail_and_prepared_markdown_keep_exact_content_proof=
+(document_input), the seven fused =*_rerenders_allocate_nothing= tests
+(warm helper), =markdown_backtick_commit_resolves_once_to_embedded_target=
+(git), =bounded_block_content_matches_full_row_prefix= and the table
+reference test (budget prefix), and
+=plain_keeps_every_link_target_and_anchor_of_the_repository_files=
+(corpus iterator).
+
+*** Not done
+:PROPERTIES:
+:ID: org:01a1e751-aa6d-7001-9fd7-719034a576d1
+:ADDED: [2026-11-16 Mon 19:24]
+:END:
+
+- The =SourceView::open= call after =temp_source= is not merged into one
+  open helper: most sites do work between the two.
+- The mark picker test keeps its own =git= closure: it isolates the git
+  config through environment variables the shared helper does not set.
+  =paths/tests.rs= and =ext/outline/tests.rs= spell out git runs outside
+  this card's paths.
+- The inline test modules in =render/recipe_queries.rs= and
+  =render/conversion/positions.rs= still spell =Joined::default= and
+  configure; they sit in production files outside the allowed paths.
+- The =warm tree redraw= helper is used by two tests; further warm
+  rerender tests with other shapes (about three of the ten) keep their own
+  bodies. The small copies (markdown render closure, cache wait, outline
+  wait) are untouched.
+- The guest outline test in =source_view/tests.rs= is behind the =ext=
+  feature and was edited to use =tree_redraw_sweep= but not compiled here.
+
+** Review 2026-11-16
+:PROPERTIES:
+:ID: org:01a1e756-1c4d-7049-87a7-fe0d31ef44a5
+:ADDED: [2026-11-16 Mon 19:29]
+:END:
+Reviewed `claude/C1291` against base c8b521278, test-only, 14 files, 666 added and 1941
+removed (net shrink confirmed).
+
+*** Verdict
+:PROPERTIES:
+:ID: org:01a1e756-1c4d-7049-87a7-fe0cfa04f91b
+:ADDED: [2026-11-16 Mon 19:29]
+:END:
+Land. Duplication, coverage and the allocation helper check out. The one
+open check is the =ext=-feature test, which could not be compiled (below).
+
+*** Helpers
+:PROPERTIES:
+:ID: org:01a1e756-1c4d-7049-87a7-fe0beacd8861
+:ADDED: [2026-11-16 Mon 19:29]
+:END:
+- =file_link=, =view_from_text=, =view_from_resource=, =temp_source=, =search_for=,
+  =focus_tree=, =tree_redraw_sweep= (source_view/tests.rs): no earlier copy anywhere
+  under =src= or =crates=; =org_node::file_link= is an unrelated Org inline
+  builder. Call sites checked against base: the FileLink literal was always the
+  all-None form; =from_resource= argument lists, the =40= step sweep at 30-row
+  height, and the search start/query/refresh triple are identical.
+- =joined_at=, =joined_with=, =document_input=, =assert_budget_prefix=
+  (render/tests.rs): no earlier copy. =joined_at= matches every replaced pair
+  (empty =Facts=, theme 0, no colour, no markers, base preserved); =document_input=
+  matches the replaced literal field for field.
+- =git=, =git_commit= (test_fixtures.rs): no earlier shared helper. One
+  behaviour difference: the link-resolution commits previously used author
+  "Ov Test <pere@example.test>" and now use "Test <test@example.invalid>"; the
+  document test's first commit now passes =--allow-empty=. Neither is
+  asserted on. =git= now asserts success where the document tests' =status()=
+  checks did, and where =rev-parse= previously ignored failure.
+- =assert_warm_rerender_allocates_nothing=: widths 30/54/100/30/54/100 warm-up
+  outside =count_allocations=, rerender at 100/54/30/100 inside, fallback
+  asserted before and after: identical to every replaced body. The fallback
+  assert now carries a message, which is harmless.
+- =plain_corpus_prose_lines=: wraps the existing =plain_corpus_lines= state
+  machine, not a second one.
+
+*** Coverage
+:PROPERTIES:
+:ID: org:01a1e756-1c4d-7049-87a7-fe0ad556ed35
+:ADDED: [2026-11-16 Mon 19:29]
+:END:
+Every =fn= name (test and nested) in all 14 touched files matches base
+exactly, apart from the 15 new helpers (compared per file by sorted =fn=
+list). The full =--list= comparison was not run; module paths are
+unchanged, so the static comparison is equivalent.
+
+*** Defects
+:PROPERTIES:
+:ID: org:01a1e756-1c4d-7049-87a7-fe0982b99e66
+:ADDED: [2026-11-16 Mon 19:29]
+:END:
+None blocking. Residual duplication outside the card's allowed paths, to
+record as a follow-up card: git runs remain spelled out in
+=src/paths/tests.rs=, =src/ext/outline/tests.rs=, =src/cli/tests.rs= and
+=crates/pere-bin/tests/fix_org_links.rs=; plain =FileLink= literals remain in
+=tui/async_open/tests.rs=, =tui/mark_picker/tests.rs=, =tui/line_wrap/tests.rs=
+and =tui/preview_point/tests.rs=, where the source-view =file_link= is not
+visible. The helper should move to =test_fixtures.rs= when those are merged.
+
+*** Ext-feature test
+:PROPERTIES:
+:ID: org:01a1e756-1c4c-77f6-8a97-338580e85768
+:ADDED: [2026-11-16 Mon 19:29]
+:END:
+=warm_guest_outline_tree_redraw_neither_allocates_nor_calls_the_guest= is
+gated by feature =ext=. =scripts/guarded-cargo test --lib --features ext --
+warm_guest_outline= queued behind another worktree's workspace build on the
+host build lock and had not finished when this was written. By reading, the
+edit there is the same =tree_redraw_sweep(width)= substitution, with the
+helper in scope in the same file. Not compiled: the supervisor should run
+that command, and clippy with =--features ext=, before landing.

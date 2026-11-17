@@ -1098,6 +1098,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-16 Mon 18:50] [[file:../C1278/index.org][C1278]] — 3907425ad; stale build not reproduced on the default path, clean list now complete
 - [2026-11-16 Mon 19:16] [[file:../C1296/index.org][C1296]] — 9689cbcc2 a3f1fc363
 - [2026-11-16 Mon 19:31] [[file:../C1272/index.org][C1272]] — 5c8d41a29; test cross-session wake, cases isolated
+- [2026-11-16 Mon 19:35] [[file:../C1291/index.org][C1291]] — 9 commits ending 3ec8c7a33; review: land; ext test compiled
 * meta
 :PROPERTIES:
 :LANE:     peregrine
