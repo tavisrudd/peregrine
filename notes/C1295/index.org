@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1295
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1284 (2026-11-16): assert_echo_and_log could not read a real log
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1e6de-fea5-715f-9f3e-17a04b0f8ee2
 :ADDED: [2026-11-16 Mon 17:18]
 :END:
+:CLOCK:
+CLOCK: [2026-11-16 Mon 17:34]--[2026-11-16 Mon 17:43] => 0:09
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-16 Mon 17:34]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-16 Mon 17:34]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a488b326d650bddb9
+- Clock-out [2026-11-16 Mon 17:43]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a488b326d650bddb9
+- Card state STARTED → DONE [2026-11-16 Mon 17:43]
+  Note: adebfa3df; supervisor diff check
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -48,20 +61,43 @@ Origin: C1284, 2026-11-16 (test audit follow-up).
 Allowed paths: =src/tui.rs= (the echo-to-log call site only), the message log
 owner's module and its tests, =src/tui/navigation/reload/tests.rs=.
 Done when:
-- [ ] =run_core= calls one function for the echo-to-log step; no copy remains.
-- [ ] A test reads the real log: an ordinary echo is logged and a transient
+- [X] =run_core= calls one function for the echo-to-log step; no copy remains.
+- [X] A test reads the real log: an ordinary echo is logged and a transient
   hover echo is not; it fails when the function logs every echo.
-- [ ] No hot-path change beyond moving the call (fast-tier guard only if the
+- [X] No hot-path change beyond moving the call (fast-tier guard only if the
   per-frame path changes).
 Stop and record if: the step depends on loop state that cannot pass through a
 small argument list.
 
-* TODO Echo-to-log step leaves run_core so tests read the real log
+* DONE Echo-to-log step leaves run_core so tests read the real log
 :PROPERTIES:
 :ID: org:01a1e6de-fea5-715f-9f3e-179d678abced
 :ADDED: [2026-11-16 Mon 17:18]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-16 Mon 17:43] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a488b326d650bddb9
 :END:
 
 Extract the echo-to-log step from =run_core= into the message log owner,
 call it from the loop, and add the real-log test; reproduce the missing
 coverage first with a mutation that logs every echo.
+
+Delivered on branch =claude/C1295= (one commit). The selection of the
+current echo (frame notice, file picker echo, source view echo, navigation
+echo message) and the =note_echo= call are now
+=MessageLog::note_current_echo(notice, picker_echo, navigation)=, which
+=run_core= calls once per turn. The call takes the same borrowed values the
+inline code used, so the generated per-turn work is the same chain of
+options and one call; the fast-tier benchmark is waived.
+
+Mutation results. Making =note_echo= log every kind already failed two
+existing tests (the Org and Rust hover tests that call =note_echo=
+directly), so the kind filter itself was covered. What no test covered was
+the selection in =run_core=: marking the navigation echo as always logged
+there failed nothing on main. With the step extracted, that same mutation
+fails the new test
+=the_loop_echo_step_logs_an_ordinary_echo_and_not_a_hover_echo=, and the
+log-everything mutation fails it too. The reload tests' =assert_echo= now
+also feeds the navigation through the step and expects one real log entry.
