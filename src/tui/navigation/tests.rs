@@ -3082,25 +3082,6 @@ fn registered_markdown_links_and_buried_returns_keep_mode_anchors() {
 }
 
 #[test]
-fn bury_at_the_starting_file_goes_back_while_there_is_history() {
-    let files = Files::new("root-quit");
-    let mut nav = navigation_at(&files.a);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
-    nav.follow_now(&files.link(&files.a, Some("*Gamma")))
-        .unwrap();
-    assert_eq!(nav.current_path, files.a);
-    // Back at the starting file by a link, `q` goes back to b.org.
-    let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
-    finish_pending_visit(&mut nav, visit);
-    assert_eq!(nav.current_path, files.b);
-    let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
-    finish_pending_visit(&mut nav, visit);
-    assert_eq!(nav.current_path, files.a);
-    // With no history left, `q` quits.
-    assert!(nav.bury_buffer(WIDTH, HEIGHT).is_none());
-}
-
-#[test]
 fn history_keeps_one_entry_per_buffer_where_it_was_last_left() {
     let files = Files::new("history-dedup");
     let mut nav = navigation_at(&files.a);

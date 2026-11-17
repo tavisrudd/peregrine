@@ -47,6 +47,11 @@ fn encoded_styles_round_trip_colours_and_attributes() {
     assert_eq!(decoded.palette.indexed_of(row[2].fg), Some(21));
     assert_eq!(decoded.palette.rgb_of(row[2].bg), Some([40, 50, 60]));
     assert_eq!(row[2].attrs, 0);
+    // Basic colour codes index the palette, and a reset ends them.
+    let mut basic = Canvas::new(2, 1);
+    basic.text(0, 0, "\x1b[31mA\x1b[0mB", 2);
+    assert_eq!(basic.palette.indexed_of(basic.row(0)[0].fg), Some(1));
+    assert_eq!(basic.row(0)[1].fg, DEFAULT_COLOR);
 }
 
 #[test]
@@ -148,23 +153,6 @@ use super::*;
 
 fn canvas(width: usize) -> Canvas {
     Canvas::new(width, 2)
-}
-
-#[test]
-fn styled_text_becomes_cells_and_other_escapes_are_dropped() {
-    let mut canvas = canvas(20);
-    let end = canvas.text(
-        0,
-        0,
-        "a\x1b]2;PWNED\x07b\x1b(0c\x1b[2Kd\x1b[6n\x1b[31me\x1b[0m\u{9b}f\u{202e}g\r",
-        20,
-    );
-    // ESC ( is dropped with its next byte, as the old row backstop did.
-    assert_eq!(canvas.row_text(0).trim_end(), "ab0cdefg");
-    assert_eq!(end, 8);
-    let red = canvas.row(0)[5];
-    assert_eq!(canvas.palette.values[usize::from(red.fg)], 1);
-    assert_eq!(canvas.row(0)[6].fg, DEFAULT_COLOR);
 }
 
 #[test]

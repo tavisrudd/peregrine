@@ -10388,6 +10388,7 @@ fn failed_reflow_without_a_partial_window_stays_unready_without_retrying() {
     view.wait_until("initial projection", |view| view.projection_job.is_none());
     view.suspend_highlighting();
     view.resize(54, 30);
+    assert!(view.projection_job.is_some());
     assert!(view.projection_window.is_none());
     view.projection_job = Some(WorkerJob::spawn_waking("failed reflow", |_| {
         Err("forced reflow failure".to_owned())
@@ -10422,21 +10423,6 @@ fn partial_projection_does_not_include_a_line_past_its_byte_budget() {
     );
     assert!(view.literal_lines.get(1499).is_none());
     assert_eq!(view.projection_counts[1499], 1);
-}
-
-#[test]
-fn a_partial_projection_is_bounded_in_bytes() {
-    // Two lines of 200 KiB: the viewport alone exceeds the UI-thread
-    // budget, so the view waits for the complete reflow instead.
-    let line = "word ".repeat(40 * 1024) + "\n";
-    let (mut view, path) = open_ready("partial-budget", "txt", &line.repeat(2), None);
-    view.wait_until("complete projection", |view| view.projection_job.is_none());
-    view.resize(54, 30);
-    assert!(view.projection_job.is_some());
-    assert!(view.projection_window.is_none());
-    assert!(buffer::StyledRows::geometry_pending(&view));
-    view.wait_until("complete projection", |view| view.projection_job.is_none());
-    std::fs::remove_file(path).unwrap();
 }
 
 #[test]

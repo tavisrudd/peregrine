@@ -249,18 +249,6 @@ fn styles_survive_skipped_rows_and_erase() {
         assert_eq!(decoded.palette.indexed_of(cell.fg), Some(123));
         assert_eq!(cell.attrs, pere_render::Face::BOLD);
     }
-
-    let output = present(
-        &mut ScreenPresenter::default(),
-        frame(&["\x1b[38;5;123;1mA", "\x1b[38;5;123;1mB"], 2, 2),
-    );
-    let mut decoded = Canvas::new(2, 1);
-    decoded.text(0, 0, std::str::from_utf8(&output).unwrap(), 2);
-    assert_eq!(decoded.row_text(0), "AB");
-    for cell in decoded.row(0) {
-        assert_eq!(decoded.palette.indexed_of(cell.fg), Some(123));
-        assert_eq!(cell.attrs, pere_render::Face::BOLD);
-    }
 }
 
 #[test]

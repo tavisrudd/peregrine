@@ -973,22 +973,18 @@ fn esc_then_a_plain_key_is_that_key_with_alt() {
 }
 
 #[test]
-fn a_lone_esc_stays_esc() {
-    assert_eq!(decode(vec![esc()]), vec![esc()]);
-}
-
-#[test]
 fn only_a_lone_esc_reports_its_decoder_wait() {
     let observed = |input: Vec<Event>| {
         let mut source = Script::new(input);
         let before = Instant::now();
         let event = Decoder::default().read_observed(&mut source).unwrap();
-        (event.escape_wait, before)
+        (event.event, event.escape_wait, before)
     };
-    let (wait, before) = observed(vec![esc()]);
+    let (event, wait, before) = observed(vec![esc()]);
+    assert_eq!(event, esc());
     assert!(wait.is_some_and(|until| until >= before));
-    assert_eq!(observed(vec![esc(), ch('x')]).0, None);
-    assert_eq!(observed(vec![ch('x')]).0, None);
+    assert_eq!(observed(vec![esc(), ch('x')]).1, None);
+    assert_eq!(observed(vec![ch('x')]).1, None);
 }
 
 #[test]

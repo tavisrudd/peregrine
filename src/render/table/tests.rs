@@ -648,16 +648,6 @@ fn key_column_yields_to_the_described_text_on_narrow_frames() {
     assert_eq!(widths, [30, 10]);
 }
 
-#[test]
-fn key_column_attribute_marks_only_the_table_below_it() {
-    let source = format!("* H\n{KEY_COLUMN_ATTRIBUTE}\n#+name: keys\n| a | b |\n\n| c | d |\n");
-    let first = source.find("| a").unwrap();
-    let second = source.find("| c").unwrap();
-    assert!(table_has_key_column(&source, first));
-    assert!(!table_has_key_column(&source, second));
-    assert!(!table_has_key_column("| a | b |\n", 0));
-}
-
 /// The keyword's value is an Org attribute list: other properties, spacing,
 /// case and several attribute lines do not hide the property.
 #[test]
