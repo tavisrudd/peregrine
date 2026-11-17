@@ -1333,27 +1333,10 @@ fn same_selection_refresh_replaces_metadata_and_cancels_previous_worker() {
     let fixture = FileFixture::new();
     let path = fixture.join("chosen.org");
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o640)).unwrap();
-    let mut entries = fixture.entries();
-    entries.previewing = false;
-    entries.fit(FrameLayout::single(
-        ScreenSize {
-            width: 54,
-            height: 30,
-        },
-        PanelRequest::default(),
-        1,
-    ));
-    settle(&mut entries);
+    let mut entries = fixture.settled_entries(54);
     assert!(entries.metadata_details.starts_with("0640 "));
     let displayed = entries.metadata_details.clone();
-    let (job, sender) = WorkerJob::expired_for_test();
-    sender
-        .send(Ok(super::super::file_info::SelectionInfo {
-            details: "STALE".to_owned(),
-        }))
-        .unwrap();
-    entries.metadata_job = Some(job);
-    entries.dirty |= ENTRY_METADATA;
+    queue_metadata(&mut entries, "STALE");
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
     entries.refresh(EntryPolicy::default());
     assert!(entries.metadata_job.is_none());
@@ -1379,14 +1362,7 @@ fn selection_metadata_stays_visible_until_replaced() {
         settle(&mut entries);
         let displayed = entries.metadata_details.clone();
         assert!(!displayed.is_empty());
-        let (stale, sender) = WorkerJob::expired_for_test();
-        sender
-            .send(Ok(super::super::file_info::SelectionInfo {
-                details: "STALE".to_owned(),
-            }))
-            .unwrap();
-        entries.metadata_job = Some(stale);
-        entries.dirty |= ENTRY_METADATA;
+        queue_metadata(&mut entries, "STALE");
         let second = entries
             .selectable
             .iter()
@@ -1411,14 +1387,7 @@ fn selection_metadata_stays_visible_until_replaced() {
 
         entries.select_index(0);
         assert_eq!(entries.metadata_details, "metadata unavailable");
-        let (replacement, sender) = WorkerJob::expired_for_test();
-        sender
-            .send(Ok(super::super::file_info::SelectionInfo {
-                details: "0600 2026-10-10 10:43".to_owned(),
-            }))
-            .unwrap();
-        entries.metadata_job = Some(replacement);
-        entries.dirty |= ENTRY_METADATA;
+        queue_metadata(&mut entries, "0600 2026-10-10 10:43");
         entries.poll();
         assert_eq!(entries.metadata_details, "0600 2026-10-10 10:43");
 
@@ -1434,24 +1403,12 @@ fn selection_metadata_stays_visible_until_replaced() {
 #[test]
 fn failed_refresh_clears_retained_selection_metadata() {
     let fixture = FileFixture::new();
-    let mut entries = fixture.entries();
-    entries.previewing = false;
-    entries.fit(FrameLayout::single(
-        ScreenSize {
-            width: 54,
-            height: 30,
-        },
-        PanelRequest::default(),
-        1,
-    ));
-    settle(&mut entries);
+    let mut entries = fixture.settled_entries(54);
     let displayed = entries.metadata_details.clone();
     assert!(!displayed.is_empty());
     entries.refresh(EntryPolicy::default());
     assert_eq!(entries.metadata_details, displayed);
-    let (refresh, sender) = WorkerJob::expired_for_test();
-    sender.send(Err("missing directory".to_owned())).unwrap();
-    entries.refresh = Some(refresh);
+    fail_refresh(&mut entries, "missing directory");
     entries.poll();
     assert!(entries.metadata_details.is_empty());
     assert!(entries.metadata_job.is_none());
@@ -1540,9 +1497,7 @@ fn opted_in_failed_refresh_keeps_selection_metadata() {
     let metadata = entries.metadata_details.clone();
     assert!(!metadata.is_empty());
     entries.refresh(EntryPolicy::default());
-    let (refresh, sender) = WorkerJob::expired_for_test();
-    entries.refresh = Some(refresh);
-    sender.send(Err("missing directory".to_owned())).unwrap();
+    fail_refresh(&mut entries, "missing directory");
     settle(&mut entries);
     assert_eq!(entries.selected_target(), selected.as_ref());
     assert_eq!(entries.metadata_details, metadata);
@@ -1582,9 +1537,7 @@ fn opted_in_initial_seed_failure_has_no_retained_choices() {
     entries.set_refresh_failure_policy(RefreshFailurePolicy::RetainInstalled);
     entries.mark_initial_snapshot_as_seed();
     entries.refresh(EntryPolicy::default());
-    let (refresh, sender) = WorkerJob::expired_for_test();
-    entries.refresh = Some(refresh);
-    sender.send(Err("initial failure".to_owned())).unwrap();
+    fail_refresh(&mut entries, "initial failure");
     settle(&mut entries);
     assert!(entries.selected_target().is_none());
     assert_eq!(entries.notice_error(), Some("initial failure"));
@@ -1599,9 +1552,7 @@ fn source_feedback_reaches_attached_windows_and_clears_on_recovery() {
     peer.schedule();
     settle(&mut peer);
     first.refresh(EntryPolicy::default());
-    let (refresh, sender) = WorkerJob::expired_for_test();
-    first.refresh = Some(refresh);
-    sender.send(Err("source failed".to_owned())).unwrap();
+    fail_refresh(&mut first, "source failed");
     settle(&mut first);
     peer.dirty |= ENTRY_DELIVERY;
     peer.poll();
@@ -1622,26 +1573,9 @@ fn source_feedback_reaches_attached_windows_and_clears_on_recovery() {
 #[test]
 fn selected_metadata_clears_without_selection_and_rejects_stale_revision() {
     let fixture = FileFixture::new();
-    let mut entries = fixture.entries();
-    entries.previewing = false;
-    entries.fit(FrameLayout::single(
-        ScreenSize {
-            width: 54,
-            height: 30,
-        },
-        PanelRequest::default(),
-        1,
-    ));
-    settle(&mut entries);
+    let mut entries = fixture.settled_entries(54);
     assert!(!entries.metadata_details.is_empty());
-    let (job, sender) = WorkerJob::expired_for_test();
-    sender
-        .send(Ok(super::super::file_info::SelectionInfo {
-            details: "STALE".to_owned(),
-        }))
-        .unwrap();
-    entries.metadata_job = Some(job);
-    entries.dirty |= ENTRY_METADATA;
+    queue_metadata(&mut entries, "STALE");
     entries.buffer.current.lock().unwrap().revision += 1;
     entries
         .buffer
@@ -2231,6 +2165,25 @@ fn speculative_preparation_declines_unproved_symlink_targets() {
     assert!(job.poll().unwrap().unwrap());
 }
 
+/// Install a finished metadata worker holding `details` as the pending job.
+fn queue_metadata(entries: &mut EntryWindow, details: &str) {
+    let (job, sender) = WorkerJob::expired_for_test();
+    sender
+        .send(Ok(super::super::file_info::SelectionInfo {
+            details: details.to_owned(),
+        }))
+        .unwrap();
+    entries.metadata_job = Some(job);
+    entries.dirty |= ENTRY_METADATA;
+}
+
+/// Make the pending refresh of `entries` fail with `message`.
+fn fail_refresh(entries: &mut EntryWindow, message: &str) {
+    let (refresh, sender) = WorkerJob::expired_for_test();
+    sender.send(Err(message.to_owned())).unwrap();
+    entries.refresh = Some(refresh);
+}
+
 const CHOSEN: &[u8] = b"* Chosen\nPreview body\n";
 
 /// A directory holding `chosen.org`, removed on drop also when the test
@@ -2247,6 +2200,19 @@ impl FileFixture {
     fn named(name: &str) -> Self {
         let dir = FixtureDir::new(&[(&format!("{name}/chosen.org"), CHOSEN)]);
         Self(dir.path().join(name), dir)
+    }
+    /// The directory's entries, fitted `width` wide, not previewing, with
+    /// first projection and metadata settled.
+    fn settled_entries(&self, width: usize) -> EntryWindow {
+        let mut entries = self.entries();
+        entries.previewing = false;
+        entries.fit(FrameLayout::single(
+            ScreenSize { width, height: 30 },
+            PanelRequest::default(),
+            1,
+        ));
+        settle(&mut entries);
+        entries
     }
     fn entries(&self) -> EntryWindow {
         let facts = crate::directory::Facts::scan(
