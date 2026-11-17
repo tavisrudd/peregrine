@@ -119,6 +119,8 @@ Cross-checkout fixture contamination follows the viewer-facing defects.
 
 
 
+- [[file:../C1319/index.org][C1319]] — Survey N after S-TAB overview leaves point off the revealed question (after C1262).
+
 ** 2. Small fixes
 :PROPERTIES:
 :ID: org:01a10f11-a84b-725d-a015-f98055193332

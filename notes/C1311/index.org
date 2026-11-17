@@ -95,4 +95,8 @@ run of a flagged fast-guard case against the commit before C1262) and record
 where it goes. Then pin today's availability per command and context in a
 test, move each group of cases to declared requirements, store the
 per-buffer facts and active minor-mode flags on the buffer, and narrow the
-full builder to the listings.
+full builder to the listings. The survey's modeline lighter
+(=refresh_lighter= in the survey writer) runs every loop turn with a lookup
+and a separately invalidated cache keyed on modes and resource; the toggle
+and the reload write the lighter instead, and the per-turn refresh goes
+(C1262 review, 2026-11-17).

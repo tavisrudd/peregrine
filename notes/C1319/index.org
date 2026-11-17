@@ -1,0 +1,62 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1319
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1262 review 2026-11-17 (pre-existing on main)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: c8a3f23e-c8d8-4bad-80e2-14593536b95d
+:ID: org:01a1eaaf-3788-715d-9035-7ed1e618ea8f
+:ADDED: [2026-11-17 Tue 11:05]
+:DEPENDS_ON: C1262
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1262 [2026-11-17 Tue 11:05]
+  Agent: opus-5.5-medium
+  Session-ID: c8a3f23e-c8d8-4bad-80e2-14593536b95d
+:END:
+#+title: C1319 — Survey N after S-TAB overview leaves point off the revealed question
+#+date: 2026-11-17
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1eaaf-3788-715d-9035-7ed03630031b
+:ADDED: [2026-11-17 Tue 11:05]
+:END:
+
+Where: an Org survey document (survey mode on), in a document window. Today:
+after =S-TAB= folds the file to its overview with point at the top, =N= (next
+unanswered question) opens the folded heading and shows the question, but
+point is not on it: no current-line marker is drawn, and =y= or =o= then says
+"No survey question at point". Why it matters: the user sees the question
+and cannot answer it without moving point by hand. Target: =N= and =P= from
+a folded overview leave point on the revealed question, so an answer key
+works at once. Reuse: the shared point move that survey navigation lands
+through after C1262 (=MovePoint= through =command_move=), and the fold reveal
+it already performs. Origin: C1262 review, 2026-11-17; the same on main
+before C1262.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1eaaf-3788-715d-9035-7ecfa54bfc14
+:ADDED: [2026-11-17 Tue 11:05]
+:END:
+
+Allowed paths: the survey commands in =src/mode/survey.rs= and
+=src/tui/survey.rs=, the shared point move and fold reveal they call, their
+tests. Done when: a regression test (failing on main first) runs =S-TAB=,
+=N=, =y= on a survey and sees the answer written; the same for =P=; a
+terminal check at one width.
+
+* TODO Survey N after S-TAB overview leaves point off the revealed question
+:PROPERTIES:
+:ID: org:01a1eaaf-3788-715d-9035-7ece1122dc0d
+:ADDED: [2026-11-17 Tue 11:05]
+:END:
+
+Reproduce with a survey file: =S-TAB=, =N=, =y=. Record the failing
+regression, then find why point stays on the overview row after the reveal
+and land it on the question through the shared point move. Runs after C1262
+lands, since C1262 rewrites survey navigation.
