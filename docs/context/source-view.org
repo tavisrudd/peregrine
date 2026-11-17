@@ -431,7 +431,7 @@ document facade. Resize continues to retain source caches and native owners.
   installation/retirement, paint changes and visibility rebuilds invalidate it;
   repeated unchanged probes do not walk the rows again.
 
-=mode::yaml= supplies literal-scalar line ranges, indentation and optional syntax
+=pere_modes::yaml= (=crates/pere-modes/src/yaml.rs=) supplies literal-scalar line ranges, indentation and optional syntax
 tokens through =Highlight::embedded_regions=. The loader selects =yaml-mode=
 for YAML paths and MIME types; the descriptor inherits fundamental wrapping and
 names the outer YAML grammar. The mode scans text only and owns no parser,
