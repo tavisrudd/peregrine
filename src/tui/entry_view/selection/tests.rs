@@ -142,6 +142,39 @@ fn pending_toggle_replays_once_and_cancellation_removes_it() {
     settle(&mut window, &mut session);
     assert_eq!(session.members().len(), 1);
 }
+/// Two listings share the session's selections: a selection made through
+/// one listing (or anywhere else) reaches the other on its next poll, with
+/// no dirty bit raised in it.
+#[test]
+fn a_peer_listing_shows_selections_made_elsewhere() {
+    let mut first = window();
+    let mut second = window();
+    let mut session = SelectionSession::new();
+    settle(&mut first, &mut session);
+    settle(&mut second, &mut session);
+    assert!(second.collection_status.is_empty());
+    first.selection_command(Command::SelectionDwim, Some(&mut session));
+    settle(&mut first, &mut session);
+    assert_eq!(session.members().len(), 1);
+    assert_eq!(second.dirty & ENTRY_COLLECTION, 0);
+    assert!(second.poll_selection(Some(&mut session)));
+    assert_eq!(
+        second.collection.as_ref().map(|shown| shown.members.len()),
+        Some(1)
+    );
+    // A selection made outside any listing reaches both.
+    session
+        .collect(candidates()[2].clone(), Captured::bare())
+        .unwrap();
+    assert!(first.poll_selection(Some(&mut session)));
+    assert!(second.poll_selection(Some(&mut session)));
+    // Nothing changed since: the warm poll does nothing.
+    assert!(!second.poll_selection(Some(&mut session)));
+    assert_eq!(
+        second.collection.as_ref().map(|shown| shown.members.len()),
+        Some(2)
+    );
+}
 #[test]
 fn independent_provider_reviews_hidden_stale_members() {
     let mut window = window();

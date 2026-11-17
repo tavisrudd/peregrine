@@ -213,9 +213,17 @@ impl EntryWindow {
         &mut self,
         session: Option<&mut SelectionSession>,
     ) -> bool {
-        // A listing that has not shown the session's selections yet syncs
-        // without a dirty bit, so a window no poll reaches stays idle.
-        if self.dirty & ENTRY_COLLECTION == 0 && (self.collection.is_some() || session.is_none()) {
+        // Without a dirty bit, a listing syncs only when the session's
+        // selections changed since its snapshot (another window selected,
+        // or it has none yet): two scalar comparisons on a warm poll.
+        let shown = match (&self.collection, session.as_deref()) {
+            (Some(shown), Some(session)) => {
+                shown.session_id == session.id() && shown.revision == session.revision()
+            }
+            (None, None) => true,
+            _ => false,
+        };
+        if self.dirty & ENTRY_COLLECTION == 0 && shown {
             return false;
         }
         self.dirty &= !ENTRY_COLLECTION;
