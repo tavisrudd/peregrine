@@ -2,6 +2,7 @@ use super::*;
 use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::position::LineMap;
 use crate::tui::outline_tree::TreeEntries;
+use crate::tui::tests::support::file_link;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::borrow::Cow;
 use std::time::Duration;
@@ -19,13 +20,7 @@ impl File {
         Self { root, path }
     }
     fn nav(&self) -> Navigation {
-        let link = FileLink {
-            path: self.path.clone(),
-            revision: None,
-            line: None,
-            search: None,
-            column: None,
-        };
+        let link = file_link(self.path.clone());
         let (document, _) = load_document_goal(&link, None).unwrap();
         Navigation::new(
             App::from_prepared(&document, &self.path, 100, 30),
@@ -244,13 +239,7 @@ fn reload_rejects_later_peer_navigation_folds_and_marks() {
 fn source_reload_resize_keeps_peer_bundle_and_admits_latest_geometry() {
     use crate::tui::window::{FrameId, WindowId, WindowRef};
     let file = File::new("resize-source.txt", "old first\nfocused line\nlast line\n");
-    let link = FileLink {
-        path: file.path.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link(file.path.clone());
     let view =
         SourceView::open_in_mode(&link, &pere_syntax::prog::FUNDAMENTAL_MODE, 100, 30).unwrap();
     let mut nav = Navigation::new(
@@ -602,13 +591,7 @@ fn reload_keeps_the_selected_wrapped_row() {
 fn reload_retains_a_real_files_explicit_fundamental_mode() {
     let file = File::new("explicit.org", "old source\n");
     let mut nav = file.nav();
-    let link = FileLink {
-        path: file.path.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link(file.path.clone());
     let view =
         SourceView::open_in_mode(&link, &pere_syntax::prog::FUNDAMENTAL_MODE, 100, 30).unwrap();
     let next = nav.mode_provider(Buffer::Source(Box::new(view)).into_owned(&nav.key()));
@@ -775,13 +758,7 @@ fn mode_switch_rejects_prepared_reload_without_admitting_its_bytes() {
     fs::write(&file.path, "* New\n").unwrap();
     let reload = pending(&mut nav);
     let opened = result(&reload).unwrap();
-    let link = FileLink {
-        path: file.path.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link(file.path.clone());
     let view = SourceView::from_resource(
         &link,
         &pere_syntax::prog::FUNDAMENTAL_MODE,

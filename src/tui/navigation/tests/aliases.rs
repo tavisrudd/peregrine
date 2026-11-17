@@ -31,12 +31,12 @@ fn two_spellings(name: &str) -> TwoSpellings {
     let files = Files::new(name);
     let (alias, _) = aliases(&files);
     let mut nav = navigation_at(&files.a);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     let id = nav.selected_id.unwrap();
     let mut session = session_for(nav, &files);
     let (primary, peer) = crate::tui::frame_state::tests::split_and_select(&mut session);
     let nav = &mut session.navigation;
-    nav.follow_now(&files.link(&alias, Some("more"))).unwrap();
+    nav.follow_now(&link_to(&alias, Some("more"))).unwrap();
     assert_eq!(nav.selected_id, Some(id));
     TwoSpellings {
         files,
@@ -66,7 +66,7 @@ fn window_lookup_finds_an_aliased_visit() {
     assert!(session.select_window(primary.window));
     session
         .navigation
-        .follow_now(&files.link(&files.a, None))
+        .follow_now(&link_to(&files.a, None))
         .unwrap();
     let nav = &session.navigation;
     assert_eq!(nav.window_showing_resource(&alias, None), Some(peer));
@@ -194,13 +194,13 @@ fn spellings_share_one_buffer_and_folds_but_keep_their_visit() {
     let files = Files::new("alias-share");
     let (alias, _) = aliases(&files);
     let mut nav = navigation_at(&files.a);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     let canonical = nav.selected_id.expect("b is registered");
     fold_first_heading(&mut nav);
 
     // Displayed: the alias names the buffer on screen, so only the visit
     // changes, and `q` history keeps the canonical spelling it left.
-    nav.follow_now(&files.link(&alias, Some("more"))).unwrap();
+    nav.follow_now(&link_to(&alias, Some("more"))).unwrap();
     assert_eq!(nav.selected_id, Some(canonical));
     assert_eq!(nav.key(), (alias.clone(), None));
     assert!(nav.shows(&(alias.clone(), None)) && nav.shows(&(files.b.clone(), None)));
@@ -214,9 +214,9 @@ fn spellings_share_one_buffer_and_folds_but_keep_their_visit() {
     // Buried: leaving for a.org buries the buffer under its alias visit; the
     // canonical spelling opens fresh, proves the same identity and shows the
     // buried buffer with its folds instead of a second buffer.
-    nav.follow_now(&files.link(&files.a, None)).unwrap();
+    nav.follow_now(&link_to(&files.a, None)).unwrap();
     assert!(nav.buffers.contains(&(alias.clone(), None)));
-    nav.follow_now(&files.link(&files.b, Some("more"))).unwrap();
+    nav.follow_now(&link_to(&files.b, Some("more"))).unwrap();
     assert_eq!(nav.selected_id, Some(canonical));
     assert_eq!(nav.key(), (files.b.clone(), None));
     assert!(nav.app.folded.contains(&0));
@@ -234,17 +234,17 @@ fn an_alias_with_another_extension_reuses_the_open_mode() {
     let files = Files::new("alias-mode");
     let (_, text) = aliases(&files);
     let mut nav = navigation_at(&files.a);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     let canonical = nav.selected_id.unwrap();
     fold_first_heading(&mut nav);
-    nav.follow_now(&files.link(&files.a, None)).unwrap();
+    nav.follow_now(&link_to(&files.a, None)).unwrap();
     // The `.txt` spelling opens a source view on its own; the live Org
     // buffer's interpretation wins.
     let Follow::Open(job) = nav
         .follow_source_link(
             FileLink {
                 line: Some(5),
-                ..files.link(&text, None)
+                ..link_to(&text, None)
             },
             WIDTH,
             HEIGHT,
@@ -267,15 +267,15 @@ fn killing_an_alias_visit_kills_the_shared_buffer() {
     let files = Files::new("alias-kill");
     let (alias, _) = aliases(&files);
     let mut nav = navigation_at(&files.a);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     let canonical = nav.selected_id.unwrap();
-    nav.follow_now(&files.link(&alias, None)).unwrap();
-    nav.follow_now(&files.link(&files.a, None)).unwrap();
+    nav.follow_now(&link_to(&alias, None)).unwrap();
+    nav.follow_now(&link_to(&files.a, None)).unwrap();
     nav.forget_killed_buffer(&(alias.clone(), None));
     assert!(!nav.store.is_canonical(canonical));
     assert!(!nav.buffers.contains(&(alias.clone(), None)));
     // A later open admits a new buffer rather than resurrecting the old one.
-    nav.follow_now(&files.link(&alias, None)).unwrap();
+    nav.follow_now(&link_to(&alias, None)).unwrap();
     assert_ne!(nav.selected_id, Some(canonical));
     assert_eq!(nav.key(), (alias, None));
 }
@@ -326,13 +326,13 @@ fn a_saved_mark_follows_a_retargeted_symlink_to_its_saved_line() {
         .collect();
     fs::write(&other, text).unwrap();
     let mut nav = navigation_at(&files.b);
-    nav.follow_now(&files.link(&link, None)).unwrap();
+    nav.follow_now(&link_to(&link, None)).unwrap();
     let row = nav.app.view.row_for_line(69).unwrap();
     nav.app.set_point_row(row);
     let saved = nav.location();
     assert_eq!(saved.path, link);
     assert_eq!(saved.mark.source_line, 69);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     nav.forget_killed_buffer(&(link.clone(), None));
     nav.release_unloaded_marks();
     fs::remove_file(&link).unwrap();
@@ -349,10 +349,10 @@ fn the_buffer_list_names_an_aliased_buffer_once() {
     let files = Files::new("alias-buffer-list");
     let (alias, _) = aliases(&files);
     let mut nav = navigation_at(&files.a);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     let canonical = nav.selected_id.unwrap();
-    nav.follow_now(&files.link(&alias, Some("more"))).unwrap();
-    nav.follow_now(&files.link(&files.a, None)).unwrap();
+    nav.follow_now(&link_to(&alias, Some("more"))).unwrap();
+    nav.follow_now(&link_to(&files.a, None)).unwrap();
     let list = nav.buffer_list(std::iter::empty());
     let shared: Vec<_> = list
         .entries
@@ -373,8 +373,8 @@ fn warm_visit_lookups_allocate_nothing() {
     let files = Files::new("alias-alloc");
     let (alias, _) = aliases(&files);
     let mut nav = navigation_at(&files.a);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
-    nav.follow_now(&files.link(&alias, Some("more"))).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&alias, Some("more"))).unwrap();
     let key = (files.b.clone(), None);
     let (shown, allocations) = crate::alloc_count::count_allocations(|| {
         nav.shows_resource(&key) && nav.visit_owner(&alias, None) == nav.selected_id
@@ -448,7 +448,7 @@ fn two_windows_keep_their_spelling_through_reload_return_and_marks() {
     let nav = &mut session.navigation;
     let mark = nav.location();
     assert!(nav.app.link_preview.is_some(), "preview on before follow");
-    nav.follow_now(&files.link(&alias_a, None)).unwrap();
+    nav.follow_now(&link_to(&alias_a, None)).unwrap();
     assert!(nav.app.source.contains("alias sentinel"));
     let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
     finish_pending_visit(nav, visit);
@@ -462,7 +462,7 @@ fn two_windows_keep_their_spelling_through_reload_return_and_marks() {
     assert_eq!(followed_from_b(&mut session.navigation), alias_a);
     assert_eq!(preview_link(&mut session).as_deref(), Some(alias.as_path()));
     let nav = &mut session.navigation;
-    nav.follow_now(&files.link(&alias_a, None)).unwrap();
+    nav.follow_now(&link_to(&alias_a, None)).unwrap();
     let visit = nav.visit(mark, Return::MarkRing, WIDTH, HEIGHT);
     finish_pending_visit(nav, visit);
     assert_eq!(nav.key(), (alias.clone(), None));
@@ -494,7 +494,7 @@ fn every_view_shows_its_windows_spelling_through_navigation() {
     // A source view of another file, then back with `q`.
     let nav = &mut session.navigation;
     let Follow::Open(job) = nav
-        .follow_source_link(files.link(&files.rust, None), WIDTH, HEIGHT)
+        .follow_source_link(link_to(&files.rust, None), WIDTH, HEIGHT)
         .unwrap()
     else {
         panic!("the source file opens off the UI thread");
@@ -547,10 +547,10 @@ fn every_view_shows_its_windows_spelling_through_navigation() {
     // one again; the other windows keep theirs.
     assert!(session.select_window(primary.window));
     let nav = &mut session.navigation;
-    nav.follow_now(&files.link(&alias, Some("B2"))).unwrap();
+    nav.follow_now(&link_to(&alias, Some("B2"))).unwrap();
     step(&mut session);
     let nav = &mut session.navigation;
-    nav.follow_now(&files.link(&files.b, Some("B1"))).unwrap();
+    nav.follow_now(&link_to(&files.b, Some("B1"))).unwrap();
     step(&mut session);
     assert_eq!(
         session.navigation.attached_windows[&peer]
@@ -613,7 +613,7 @@ fn a_link_to_another_spelling_of_the_shown_file_moves_the_visit() {
     let nav = &mut session.navigation;
     // The alias window follows a canonical link to a heading in place, and
     // `q` restores the alias spelling, visit and modeline.
-    nav.follow_now(&files.link(&files.b, Some("B2"))).unwrap();
+    nav.follow_now(&link_to(&files.b, Some("B2"))).unwrap();
     assert_eq!(nav.selected_id, Some(id));
     assert_eq!(nav.key(), (files.b.clone(), None));
     assert_eq!(nav.app.buffer.path(), files.b);
@@ -629,8 +629,8 @@ fn a_link_to_another_spelling_of_the_shown_file_moves_the_visit() {
     assert!(modeline(nav).contains("alias/b.org"));
     // And back: the canonical spelling follows the alias link, and `q`
     // restores the canonical spelling.
-    nav.follow_now(&files.link(&files.b, Some("B2"))).unwrap();
-    nav.follow_now(&files.link(&alias, Some("B1"))).unwrap();
+    nav.follow_now(&link_to(&files.b, Some("B2"))).unwrap();
+    nav.follow_now(&link_to(&alias, Some("B1"))).unwrap();
     assert_eq!(nav.selected_id, Some(id));
     assert_eq!(nav.key(), (alias.clone(), None));
     assert_eq!(nav.app.buffer.path(), alias);
@@ -641,7 +641,7 @@ fn a_link_to_another_spelling_of_the_shown_file_moves_the_visit() {
     assert_eq!(nav.key(), (files.b.clone(), None));
     nav.bind_window_visits();
     assert!(!modeline(nav).contains("alias/b.org"));
-    nav.follow_now(&files.link(&alias, Some("B1"))).unwrap();
+    nav.follow_now(&link_to(&alias, Some("B1"))).unwrap();
     assert_eq!(nav.key(), (alias.clone(), None));
     // A source view shown in place follows the same rule, and its landing
     // mark records the followed spelling.
@@ -650,7 +650,7 @@ fn a_link_to_another_spelling_of_the_shown_file_moves_the_visit() {
     let open = |nav: &mut Navigation, path: &Path| {
         let link = FileLink {
             line: Some(3),
-            ..files.link(path, None)
+            ..link_to(path, None)
         };
         match nav.follow_source_link(link, WIDTH, HEIGHT).unwrap() {
             Follow::Open(job) => nav.finish_source_open(wait_for_open(&job)),
@@ -682,9 +682,8 @@ fn a_kill_during_a_pending_alias_open_never_resurrects_the_buffer() {
     } = two_spellings("alias-pending-kill");
     assert!(session.select_window(primary.window));
     let nav = &mut session.navigation;
-    nav.follow_now(&files.link(&files.a, None)).unwrap();
-    let Follow::Open(job) =
-        nav.follow_document_link(&files.link(&alias, Some("more")), WIDTH, HEIGHT)
+    nav.follow_now(&link_to(&files.a, None)).unwrap();
+    let Follow::Open(job) = nav.follow_document_link(&link_to(&alias, Some("more")), WIDTH, HEIGHT)
     else {
         panic!("the alias opens off the UI thread");
     };
@@ -768,9 +767,8 @@ fn rejected_document_open_uses_the_same_disposal_owner() {
     } = two_spellings("alias-rejected-document");
     assert!(session.select_window(primary.window));
     let nav = &mut session.navigation;
-    nav.follow_now(&files.link(&files.a, None)).unwrap();
-    let Follow::Open(job) = nav.follow_document_link(&files.link(&alias, None), WIDTH, HEIGHT)
-    else {
+    nav.follow_now(&link_to(&files.a, None)).unwrap();
+    let Follow::Open(job) = nav.follow_document_link(&link_to(&alias, None), WIDTH, HEIGHT) else {
         panic!("the alias opens off the UI thread");
     };
     let Opened::RetainedDocumentOpen(mut retained) = wait_for_opened(&job) else {
@@ -812,13 +810,13 @@ fn an_explicit_mode_stays_the_buffers_interpretation_across_spellings() {
     let files = Files::new("alias-explicit");
     let (alias, _) = aliases(&files);
     let mut nav = navigation_at(&files.a);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     let id = nav.selected_id.unwrap();
     let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
     finish_pending_visit(&mut nav, visit);
     let explicit = nav.major_mode();
     assert!(!std::ptr::eq(explicit, &crate::mode::ORG_MODE));
-    nav.follow_now(&files.link(&files.a, None)).unwrap();
+    nav.follow_now(&link_to(&files.a, None)).unwrap();
     let explicit_runtime = nav
         .buffers
         .buried
@@ -830,7 +828,7 @@ fn an_explicit_mode_stays_the_buffers_interpretation_across_spellings() {
                 .filter(|runtime| runtime.buffer == id)
         })
         .expect("the explicit interpretation is buried");
-    nav.follow_now(&files.link(&alias, None)).unwrap();
+    nav.follow_now(&link_to(&alias, None)).unwrap();
     assert_eq!(nav.selected_id, Some(id));
     let shown = nav
         .displayed_identity

@@ -2,6 +2,7 @@ use super::*;
 use crate::tui::MessageLog;
 use crate::tui::buffer::Fit;
 use crate::tui::buffer_store::Provisional;
+use crate::tui::tests::support::file_link;
 use crate::tui::window::{FrameId, WindowId};
 
 const WIDTH: usize = 80;
@@ -319,13 +320,7 @@ fn shared_kill_source_history_uses_the_same_visit_publication() {
     files.show(&mut nav, "b.org");
     assert!(nav.split_window(RIGHT, WIDTH, HEIGHT));
     assert!(nav.select_parked(RIGHT));
-    let link = FileLink {
-        path: path.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link(path.clone());
     let mut source = SourceView::open(&link, WIDTH, HEIGHT).unwrap();
     source.go_to(14);
     let expected = source.mark();

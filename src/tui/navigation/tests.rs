@@ -2,6 +2,7 @@ use super::super::mark_picker::spawn_full_mark_view;
 use crate::test_fixtures::{key as press, poll_until, replace_preserving_mtime};
 use crate::tui::buffer::SelectedView;
 use crate::tui::tests::support as appearance;
+use crate::tui::tests::support::file_link;
 fn test_panel_layout(screen: crate::tui::ScreenSize) -> crate::tui::window::FrameLayout {
     use crate::tui::window::{CandidateCapacity, FrameLayout, PanelRequest, ResponsivePolicy};
 
@@ -98,15 +99,13 @@ impl Files {
         assert!(nav.split_window(peer, width, height));
         peer
     }
+}
 
-    fn link(&self, path: &Path, search: Option<&str>) -> FileLink {
-        FileLink {
-            path: path.to_owned(),
-            revision: None,
-            line: None,
-            search: search.map(str::to_owned),
-            column: None,
-        }
+/// A link to `path`, optionally with a search spot.
+fn link_to(path: &Path, search: Option<&str>) -> FileLink {
+    FileLink {
+        search: search.map(str::to_owned),
+        ..file_link(path)
     }
 }
 
@@ -361,7 +360,7 @@ fn window_restore_keeps_peer_fold_edits_and_independent_positions() {
         origin_mark.source_line
     );
     assert_eq!(nav.app.top, origin_top);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
     finish_pending_visit(&mut nav, visit);
     assert_eq!(nav.current_path, files.a);
@@ -634,13 +633,7 @@ fn managed_view_survives_provider_eviction_and_returns_under_same_buffer() {
     let id = nav.selected_id.unwrap();
     let old_runtime = nav.primary.runtime.unwrap();
     nav.app.push_mark(nav.app.current_mark().unwrap());
-    let link = FileLink {
-        path: files.b.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link(files.b.clone());
     nav.follow_now(&link).unwrap();
     let key = (files.a.clone(), None);
     drop(nav.buffers.take(&key));
@@ -655,14 +648,7 @@ fn managed_view_survives_provider_eviction_and_returns_under_same_buffer() {
         "leaving one window retains local marks"
     );
 
-    nav.follow_now(&FileLink {
-        path: files.a.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    })
-    .unwrap();
+    nav.follow_now(&file_link(files.a.clone())).unwrap();
     assert_eq!(nav.selected_id, Some(id));
     assert_ne!(
         nav.primary.runtime.unwrap(),
@@ -1426,7 +1412,7 @@ fn startup_reserved_order_survives_out_of_order_results_and_kills() {
     nav.reserve_background(&files.b);
     nav.reserve_background(&files.rust);
     let origin = nav.location();
-    let source = SourceView::open(&files.link(&files.rust, None), WIDTH, HEIGHT).unwrap();
+    let source = SourceView::open(&link_to(&files.rust, None), WIDTH, HEIGHT).unwrap();
     nav.keep_background(&files.rust, Buffer::Source(Box::new(source)));
     nav.keep_background(
         &files.b,
@@ -1800,7 +1786,7 @@ fn deleted_complete_org_and_markdown_buffers_return_from_memory() {
         let path = if open_first { &markdown } else { &files.a };
         let mut nav = navigation_at(&files.a);
         if open_first {
-            nav.follow_now(&files.link(&markdown, None)).unwrap();
+            nav.follow_now(&link_to(&markdown, None)).unwrap();
             nav.app
                 .set_point_row(nav.app.content_range().1.saturating_sub(2));
             nav.app.keep_point_visible();
@@ -1809,7 +1795,7 @@ fn deleted_complete_org_and_markdown_buffers_return_from_memory() {
             arrange_a(&mut nav.app);
         }
         let state = document_state(&nav.app);
-        nav.follow_now(&files.link(&files.b, None)).unwrap();
+        nav.follow_now(&link_to(&files.b, None)).unwrap();
         fs::remove_file(path).unwrap();
 
         let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
@@ -1847,7 +1833,7 @@ fn source_recovery_fixture(tag: &str, width: usize) -> (Files, Navigation) {
         Buffer::Source(Box::new(view)),
         Leave::FORWARD,
     );
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     (files, nav)
 }
 
@@ -2103,7 +2089,7 @@ fn fresh_source_resize_retains_origin_and_target_publication_guards() {
         let selected = if superseded {
             let path = files.root.join("selected.org");
             fs::write(&path, "* Selected\n").unwrap();
-            nav.follow_now(&files.link(&path, None)).unwrap();
+            nav.follow_now(&link_to(&path, None)).unwrap();
             path
         } else {
             nav.store.kill(runtime.buffer).unwrap();
@@ -2213,7 +2199,7 @@ fn cancelled_source_resume_keeps_managed_peer_folds_unpublished() {
         window: WindowId::at(2),
     };
     nav.attach_window(peer_ref, 54, 12).unwrap();
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     let key = (files.rust.clone(), None);
     let receipt = checked_out_receipt(&mut nav, &key);
     let runtime = receipt.runtime.unwrap();
@@ -2465,7 +2451,7 @@ fn a_deleted_source_buffer_restarts_its_worker_from_retained_bytes() {
         Buffer::Source(Box::new(source)),
         Leave::FORWARD,
     );
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     fs::remove_file(&files.rust).unwrap();
 
     let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
@@ -2497,7 +2483,7 @@ fn incomplete_deleted_buffer_fails_without_replacing_the_current_view() {
     let files = Files::new("deleted-incomplete");
     let mut nav = navigation_at(&files.a);
     nav.partial_zoom = true;
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     fs::remove_file(&files.a).unwrap();
 
     let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
@@ -2519,9 +2505,9 @@ fn an_evicted_deleted_buffer_fails_then_older_history_still_opens() {
     )
     .unwrap();
     let mut nav = navigation_at(&files.a);
-    nav.follow_now(&files.link(&markdown, None)).unwrap();
-    nav.follow_now(&files.link(&files.a, None)).unwrap();
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&markdown, None)).unwrap();
+    nav.follow_now(&link_to(&files.a, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
 
     for index in 0..MAX_BURIED {
         let path = files.root.join(format!("filler-{index}.org"));
@@ -2566,7 +2552,7 @@ fn cached_mode_return_rejects_equal_mtime_replacement() {
 fn retained_document_return_rejects_a_superseded_origin() {
     let files = Files::new("retained-origin");
     let mut nav = navigation_at(&files.a);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
     let Visit::Pending(mut pending) = visit else {
         panic!("disk freshness runs on the worker")
@@ -2574,7 +2560,7 @@ fn retained_document_return_rejects_a_superseded_origin() {
     pending.job.wait_ready();
     let replacement = files.root.join("selected.org");
     fs::write(&replacement, "* Selected\n").unwrap();
-    nav.follow_now(&files.link(&replacement, None)).unwrap();
+    nav.follow_now(&link_to(&replacement, None)).unwrap();
     let before = nav.resource_snapshot().unwrap().0;
     let mut slot = Some(pending);
     let update = nav.poll_visit(
@@ -2599,10 +2585,10 @@ fn retained_returns_reject_equal_mtime_replacement_in_every_mode() {
             fs::write(&path, "# Before\nbody\n").unwrap();
         }
         let mut nav = navigation_at(&files.b);
-        nav.follow_now(&files.link(&path, None)).unwrap();
+        nav.follow_now(&link_to(&path, None)).unwrap();
         let resource = nav.resource_snapshot().unwrap().0;
         let text = resource.text().unwrap().to_owned();
-        nav.follow_now(&files.link(&files.b, None)).unwrap();
+        nav.follow_now(&link_to(&files.b, None)).unwrap();
         let changed = text
             .replace("Alpha", "Other")
             .replace("Before", "After!")
@@ -2654,7 +2640,7 @@ fn non_missing_metadata_errors_do_not_reuse_buried_memory() {
 fn a_document_link_leaves_the_window_alone_until_its_job_lands() {
     let files = Files::new("follow-off-thread");
     let mut nav = navigation_at(&files.a);
-    let Follow::Open(job) = nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+    let Follow::Open(job) = nav.follow_document_link(&link_to(&files.b, None), WIDTH, HEIGHT)
     else {
         panic!("a file that is not on screen opens in a job");
     };
@@ -2668,7 +2654,7 @@ fn a_document_link_leaves_the_window_alone_until_its_job_lands() {
     assert_eq!(nav.current_path, files.a);
     assert!(nav.file_history.is_empty());
     // Finishing the job switches exactly as the synchronous follow did.
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     assert_eq!(nav.current_path, files.b);
     assert_eq!(nav.file_history.len(), 1);
     assert!(nav.buffers.contains(&(files.a.clone(), None)));
@@ -2679,7 +2665,7 @@ fn changed_permissions_do_not_publish_an_unvalidated_retained_document() {
     use std::os::unix::fs::PermissionsExt;
     let files = Files::new("follow-buried-no-read");
     let mut nav = navigation_at(&files.a);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     nav.app.move_point(3);
     let point = nav.app.cursor;
     // a.org is buried; make it unreadable without changing its mtime.
@@ -2689,16 +2675,16 @@ fn changed_permissions_do_not_publish_an_unvalidated_retained_document() {
         return;
     }
     let accepted = nav.resource_snapshot().unwrap().0;
-    let error = nav.follow_now(&files.link(&files.a, None)).unwrap_err();
+    let error = nav.follow_now(&link_to(&files.a, None)).unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
     assert_eq!(nav.current_path, files.b);
     assert!(Arc::ptr_eq(&accepted, &nav.resource_snapshot().unwrap().0));
     fs::set_permissions(&files.a, fs::Permissions::from_mode(0o644)).unwrap();
-    nav.follow_now(&files.link(&files.a, None)).unwrap();
+    nav.follow_now(&link_to(&files.a, None)).unwrap();
     assert_eq!(nav.current_path, files.a);
     // b.org left its own buffer behind, point and all.
     assert!(nav.buffers.contains(&(files.b.clone(), None)));
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     assert_eq!(nav.app.cursor, point);
 }
 
@@ -2706,9 +2692,9 @@ fn changed_permissions_do_not_publish_an_unvalidated_retained_document() {
 fn a_failed_link_gives_the_buried_buffer_back() {
     let files = Files::new("follow-failed-buried");
     let mut nav = navigation_at(&files.a);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     let error = nav
-        .follow_now(&files.link(&files.a, Some("*No such heading")))
+        .follow_now(&link_to(&files.a, Some("*No such heading")))
         .unwrap_err();
     assert!(!error.to_string().is_empty());
     assert_eq!(nav.current_path, files.b);
@@ -2759,7 +2745,7 @@ fn an_org_id_lookup_searches_the_session_catalogs_org_modes() {
 fn mode_commands_show_the_buffer_again_in_place_keeping_point() {
     let files = Files::new("mode-switch");
     let mut nav = navigation_at(&files.a);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     nav.app.move_point(12);
     let line = nav.location().mark.source_line;
     assert!(line > 1);
@@ -2850,7 +2836,7 @@ fn fundamental_toggle_retains_document_state_and_buffer_identity() {
         "a prepared position converts through its copied origin"
     );
     assert_eq!(window_order(&nav), order);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
     finish_pending_visit(&mut nav, visit);
     assert_eq!(nav.current_path, files.a);
@@ -2983,7 +2969,7 @@ fn history_returns_to_a_buried_document_exactly_as_left() {
     nav.app.refresh_search();
     nav.app.wait_for_search_work();
     let left = document_state(&nav.app);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     assert_eq!(nav.current_path, files.b);
     assert!(nav.buffers.contains(&(files.a.clone(), None)));
 
@@ -2998,13 +2984,7 @@ fn history_returns_to_a_buried_document_exactly_as_left() {
 fn a_directory_link_leaves_the_view_and_names_the_directory() {
     let files = Files::new("directory-link");
     let mut nav = navigation_at(&files.a);
-    let link = FileLink {
-        path: files.root.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link(files.root.clone());
     let Follow::Open(job) = nav.follow_source_link(link, WIDTH, HEIGHT).unwrap() else {
         panic!("a directory opened without worker validation");
     };
@@ -3017,14 +2997,7 @@ fn a_directory_link_leaves_the_view_and_names_the_directory() {
     assert!(error.contains("target is a directory: "), "{error}");
     assert_eq!(nav.current_path, files.a);
     assert!(nav.source_view.is_none());
-    let read = super::file_link_bytes(&FileLink {
-        path: files.root.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    })
-    .unwrap_err();
+    let read = super::file_link_bytes(&file_link(files.root.clone())).unwrap_err();
     assert!(error.ends_with(&read.to_string()));
 }
 
@@ -3034,9 +3007,8 @@ fn following_a_link_back_keeps_the_buried_folds_and_drawers() {
     let mut nav = navigation_at(&files.a);
     arrange_a(&mut nav.app);
     let (folded, _, _, drawers, _, _) = document_state(&nav.app);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
-    nav.follow_now(&files.link(&files.a, Some("*Gamma")))
-        .unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.a, Some("*Gamma"))).unwrap();
     assert_eq!(nav.current_path, files.a);
     let (now_folded, cursor, _, now_drawers, narrowed, _) = document_state(&nav.app);
     assert_eq!(now_folded, folded);
@@ -3060,7 +3032,7 @@ fn registered_markdown_links_and_buried_returns_keep_mode_anchors() {
     let mut nav = navigation_at(&files.a);
     nav.registry = registry.clone();
     nav.app.configure_registry(registry.clone());
-    let link = files.link(&path, Some("#remote-heading"));
+    let link = link_to(&path, Some("#remote-heading"));
     let (prepared, goal) = registry.load_document_goal(&link, None).unwrap();
     assert!(std::ptr::eq(prepared.document.mode(), mode));
     assert!(matches!(
@@ -3081,7 +3053,7 @@ fn registered_markdown_links_and_buried_returns_keep_mode_anchors() {
         false,
     );
     assert!(nav.switched_source.is_none());
-    nav.follow_now(&files.link(&files.a, None)).unwrap();
+    nav.follow_now(&link_to(&files.a, None)).unwrap();
     nav.follow_now(&link).unwrap();
     assert!(std::ptr::eq(nav.major_mode(), mode));
     assert_eq!(nav.app.cursor, heading_row(&nav.app, "Remote Heading"));
@@ -3091,11 +3063,10 @@ fn registered_markdown_links_and_buried_returns_keep_mode_anchors() {
 fn history_keeps_one_entry_per_buffer_where_it_was_last_left() {
     let files = Files::new("history-dedup");
     let mut nav = navigation_at(&files.a);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
-    nav.follow_now(&files.link(&files.a, Some("*Gamma")))
-        .unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.a, Some("*Gamma"))).unwrap();
     let gamma = nav.location();
-    nav.follow_now(&files.link(&files.rust, None)).unwrap();
+    nav.follow_now(&link_to(&files.rust, None)).unwrap();
     // a was left twice; only the later departure, at Gamma, is kept.
     let history: Vec<_> = nav.file_history.iter().map(|e| e.path.clone()).collect();
     assert_eq!(history, [files.b.clone(), files.a.clone()]);
@@ -3132,14 +3103,13 @@ fn history_drops_its_oldest_entries_past_the_cap() {
 fn history_of_an_evicted_buffer_keeps_its_line_but_not_its_snapshot() {
     let files = Files::new("history-evicted");
     let mut nav = navigation_at(&files.a);
-    nav.follow_now(&files.link(&files.a, Some("*Gamma")))
-        .unwrap();
+    nav.follow_now(&link_to(&files.a, Some("*Gamma"))).unwrap();
     let gamma = nav.location();
     assert!(
         gamma.mark.exact.is_some(),
         "a loaded buffer keeps its exact point"
     );
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     let filler: Vec<_> = (0..MAX_BURIED)
         .map(|index| {
             let path = files.root.join(format!("filler-{index}.org"));
@@ -3148,7 +3118,7 @@ fn history_of_an_evicted_buffer_keeps_its_line_but_not_its_snapshot() {
         })
         .collect();
     for path in &filler[..MAX_BURIED - 2] {
-        nav.follow_now(&files.link(path, None)).unwrap();
+        nav.follow_now(&link_to(path, None)).unwrap();
     }
     // Still buried: the entry keeps its exact position.
     let saved = |nav: &Navigation| {
@@ -3162,7 +3132,7 @@ fn history_of_an_evicted_buffer_keeps_its_line_but_not_its_snapshot() {
     assert!(nav.buffers.contains(&(files.a.clone(), None)));
     assert!(saved(&nav).iter().all(|mark| mark.exact.is_some()));
     for path in &filler[MAX_BURIED - 2..] {
-        nav.follow_now(&files.link(path, None)).unwrap();
+        nav.follow_now(&link_to(path, None)).unwrap();
     }
     // Evicted: every saved location of a holds coordinates alone.
     assert!(!nav.buffers.contains(&(files.a.clone(), None)));
@@ -3187,9 +3157,8 @@ fn history_of_an_evicted_buffer_keeps_its_line_but_not_its_snapshot() {
 fn bury_restores_a_deleted_history_file_from_its_retained_copy() {
     let files = Files::new("history-gone");
     let mut nav = navigation_at(&files.a);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
-    nav.follow_now(&files.link(&files.a, Some("*Gamma")))
-        .unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.a, Some("*Gamma"))).unwrap();
     fs::remove_file(&files.b).unwrap();
 
     // `q` returns to b.org from its retained document, even after deletion.
@@ -3263,15 +3232,8 @@ fn kill_uses_previous_buffer_order_instead_of_file_history() {
     let session = SessionData::with_log(&messages);
     let setup = || {
         let mut nav = navigation_at(&files.a);
-        nav.follow_now(&files.link(&files.b, None)).unwrap();
-        nav.follow_now(&FileLink {
-            path: third.clone(),
-            revision: None,
-            line: None,
-            search: None,
-            column: None,
-        })
-        .unwrap();
+        nav.follow_now(&link_to(&files.b, None)).unwrap();
+        nav.follow_now(&file_link(third.clone())).unwrap();
         let visit = nav
             .step_buffer(false, None, &session, WIDTH, HEIGHT)
             .unwrap();
@@ -3296,7 +3258,7 @@ fn kill_uses_previous_buffer_order_instead_of_file_history() {
 fn kill_cancels_document_jobs_before_the_replacement_frame() {
     let files = Files::new("kill-cancel-document-jobs");
     let mut nav = navigation_at(&files.a);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     nav.app.start_search(1);
     nav.app.search_mut().unwrap().query = "body".to_owned();
     nav.app.refresh_search();
@@ -3349,7 +3311,7 @@ fn kill_cancels_document_jobs_before_the_replacement_frame() {
 fn kill_presents_previous_before_worker_disposal_finishes() {
     let files = Files::new("kill-frame-before-drop");
     let mut nav = navigation_at(&files.a);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     let killed = nav.selected_id.unwrap();
     let resource = Arc::downgrade(nav.app.buffer.resource());
     let (entered, entry) = mpsc::channel();
@@ -3418,8 +3380,8 @@ fn kill_presents_previous_before_worker_disposal_finishes() {
 fn killing_does_not_reopen_a_killed_buffer_from_older_history() {
     let files = Files::new("kill-history");
     let mut nav = navigation_at(&files.a);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
-    nav.follow_now(&files.link(&files.a, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.a, None)).unwrap();
     let visit = nav
         .kill_buffer(
             &SessionData::with_log(&MessageLog::default()),
@@ -3449,8 +3411,8 @@ fn marks_of_a_killed_buffer_release_its_document_and_still_reopen_it() {
     let row = nav.app.view.row_for_line(69).unwrap();
     nav.app.set_point_row(row);
     let document = Arc::downgrade(nav.app.buffer.prepared_document().resource());
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
-    nav.follow_now(&files.link(&files.a, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.a, None)).unwrap();
     let on_a = |nav: &Navigation| {
         nav.global_marks
             .earlier_files
@@ -3500,7 +3462,7 @@ fn mark_ring_return_keeps_folds_and_lands_on_the_mark() {
     let mut nav = navigation_at(&files.a);
     arrange_a(&mut nav.app);
     let (folded, cursor, top, drawers, narrowed, _) = document_state(&nav.app);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     let saved = nav.global_marks.take().unwrap();
     assert_eq!(saved.path, files.a);
     let visit = nav.visit(saved, Return::MarkRing, WIDTH, HEIGHT);
@@ -3516,7 +3478,7 @@ fn mark_ring_return_keeps_folds_and_lands_on_the_mark() {
 fn named_mark_pop_returns_across_files_then_uses_local_marks() {
     let files = Files::new("named-mark-pop");
     let mut nav = navigation_at(&files.a);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     assert_eq!(nav.current_path, files.b);
     let mut pending_visit = None;
     let screen = crate::tui::ScreenSize {
@@ -3548,7 +3510,7 @@ fn mark_picker_accept_reuses_the_buried_buffer() {
     let mut nav = navigation_at(&files.a);
     arrange_a(&mut nav.app);
     let (folded, cursor, _, drawers, _, _) = document_state(&nav.app);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     let mut ring = nav.global_marks.earlier_files.clone();
     let selected = ring.pop().unwrap();
     assert_eq!(selected.path, files.a);
@@ -3582,7 +3544,7 @@ fn mark_picker_accept_reuses_the_buried_buffer() {
 fn q_returns_from_a_file_reached_by_the_mark_picker_or_b() {
     let files = Files::new("picker-quit");
     let mut nav = navigation_at(&files.a);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
     finish_pending_visit(&mut nav, visit);
     assert!(nav.file_history.is_empty());
@@ -3628,10 +3590,9 @@ fn q_returns_from_a_file_reached_by_the_mark_picker_or_b() {
 fn the_mark_picker_lists_a_line_recorded_twice_once() {
     let files = Files::new("picker-repeat");
     let mut nav = navigation_at(&files.a);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
-    nav.follow_now(&files.link(&files.a, Some("*Gamma")))
-        .unwrap();
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.a, Some("*Gamma"))).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     // b.org:1 is both in the ring and the buffer's own landing mark.
     let line_of = |saved: &FileMark| (saved.path.clone(), saved.mark.source_line);
     let mut recorded: Vec<_> = nav.global_marks.earlier_files.iter().map(line_of).collect();
@@ -3730,7 +3691,7 @@ fn q_restores_a_frozen_inspection_without_reopening_its_label() {
         super::super::mark_ring::ReturnTarget::Retained(_)
     );
     assert!(nav.is_virtual());
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     assert!(nav.return_target_live(&saved));
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..100 {
@@ -3761,7 +3722,7 @@ fn evicted_inspection_history_never_starts_a_file_open() {
     for index in 0..=MAX_BURIED {
         show_inspection(&mut nav, &format!("*inspection-{index}*"), "* New\n");
     }
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     assert!(!nav.return_target_live(&expired));
     let visit = nav.visit(expired.clone(), Return::History, WIDTH, HEIGHT);
     finish_pending_visit(&mut nav, visit);
@@ -3778,9 +3739,9 @@ fn replaced_inspection_labels_do_not_alias_saved_destinations() {
     let mut nav = navigation_at(&files.a);
     show_inspection(&mut nav, "*interaction-contributors*", "* Old\n");
     let old = nav.location();
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     show_inspection(&mut nav, "*interaction-contributors*", "* Replacement\n");
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     assert!(!nav.return_target_live(&old));
     let visit = nav.visit(old, Return::History, WIDTH, HEIGHT);
     finish_pending_visit(&mut nav, visit);
@@ -3803,7 +3764,7 @@ fn inspection_returns_reuse_a_live_peer_after_provider_eviction() {
         window: WindowId::at(99),
     };
     assert!(nav.split_window(peer, WIDTH, HEIGHT));
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     nav.buffers.buried.clear();
     assert!(nav.return_target_live(&saved));
     let visit = nav.visit(saved.clone(), Return::History, WIDTH, HEIGHT);
@@ -3820,7 +3781,7 @@ fn retained_return_does_not_land_in_an_older_same_label_window() {
     let mut nav = navigation_at(&files.a);
     show_inspection(&mut nav, "*interaction-contributors*", "* Old\n");
     let key = nav.key();
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     let old = nav.buffers.take(&key).unwrap();
     show_inspection(&mut nav, "*interaction-contributors*", "* New\n");
     let saved = nav.location();
@@ -3906,7 +3867,7 @@ fn killed_inspection_returns_are_inert() {
     show_inspection(&mut nav, "*interaction-contributors*", "* Old\n");
     let old = nav.location();
     let key = nav.key();
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     nav.forget_killed_buffer(&key);
     assert!(!nav.return_target_live(&old));
     let visit = nav.visit(old, Return::MarkRing, WIDTH, HEIGHT);
@@ -3937,7 +3898,7 @@ fn q_from_a_file_opened_from_the_log_returns_to_the_log() {
         })),
         Leave::FORWARD,
     );
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     assert_eq!(nav.current_path, files.b);
     let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
     finish_pending_visit(&mut nav, visit);
@@ -3953,7 +3914,7 @@ fn file_picker_previews_and_accepts_the_buried_buffer_as_left() {
     let mut nav = navigation_at(&files.a);
     arrange_a(&mut nav.app);
     let left = document_state(&nav.app);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     let history_before_preview = nav.file_history.clone();
     let marks_before_preview = nav.global_marks.earlier_files.clone();
     let mut picker = FilePicker::new(&files.b, std::slice::from_ref(&files.a), nav.key());
@@ -4040,7 +4001,7 @@ fn xref_and_source_links_keep_source_folds() {
     assert!(nav.source_view.as_ref().unwrap().companion().unwrap().shown);
 
     // Leave for an Org file, then follow an xref result back.
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     assert!(nav.source_view.is_none());
     let link = file_link_target(&files.b, &result).unwrap();
     let Follow::Open(job) = nav.follow_source_link(link, WIDTH, HEIGHT).unwrap() else {
@@ -4075,14 +4036,14 @@ fn summoned_companions_survive_history_links_pickers_marks_and_xref() {
                 width == 100 && nav.app.picker_rows.is_none()
             );
         };
-        nav.follow_now(&files.link(&files.b, None)).unwrap();
+        nav.follow_now(&link_to(&files.b, None)).unwrap();
         let visit = nav.bury_buffer(width, HEIGHT).unwrap();
         finish_pending_visit(&mut nav, visit);
         check(&mut nav);
-        nav.follow_now(&files.link(&files.b, None)).unwrap();
-        nav.follow_now(&files.link(&files.a, None)).unwrap();
+        nav.follow_now(&link_to(&files.b, None)).unwrap();
+        nav.follow_now(&link_to(&files.a, None)).unwrap();
         check(&mut nav);
-        nav.follow_now(&files.link(&files.b, None)).unwrap();
+        nav.follow_now(&link_to(&files.b, None)).unwrap();
         let mut picker = FilePicker::new(&files.b, std::slice::from_ref(&files.a), nav.key());
         picker.query = "a.org".to_owned();
         picker.refresh();
@@ -4104,8 +4065,8 @@ fn summoned_companions_survive_history_links_pickers_marks_and_xref() {
             Buffer::Source(Box::new(view)),
             Leave::FORWARD,
         );
-        nav.follow_now(&files.link(&files.b, None)).unwrap();
-        let link = files.link(&files.rust, None);
+        nav.follow_now(&link_to(&files.b, None)).unwrap();
+        let link = link_to(&files.rust, None);
         let Follow::Open(job) = nav.follow_source_link(link, width, HEIGHT).unwrap() else {
             panic!("buried source resumes highlighting");
         };
@@ -4295,7 +4256,7 @@ fn history_and_marks_return_to_a_buried_source_view_as_left() {
     view.set_fold_for_test(0, true);
     view.go_to(83);
     let left = view.view_state();
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
 
     let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
     finish_pending_visit(&mut nav, visit);
@@ -4304,7 +4265,7 @@ fn history_and_marks_return_to_a_buried_source_view_as_left() {
     assert!(nav.app.source.is_empty());
 
     // `b` from b.org lands on the source mark in the same buried view.
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     let saved = loop {
         let saved = nav.global_marks.take().unwrap();
         if saved.path == files.rust {
@@ -4343,11 +4304,11 @@ fn a_buried_source_view_is_shown_only_once_its_rows_are_highlighted() {
         Buffer::Source(Box::new(open_source(&files.rust))),
         Leave::FORWARD,
     );
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
 
     // A link into the buried file keeps b.org on screen while the
     // worker highlights the landing rows, then shows them coloured.
-    let link = files.link(&files.rust, Some("fn second"));
+    let link = link_to(&files.rust, Some("fn second"));
     let Follow::Open(job) = nav.follow_source_link(link, WIDTH, HEIGHT).unwrap() else {
         panic!("a buried source view must be highlighted off the UI thread");
     };
@@ -4362,7 +4323,7 @@ fn a_buried_source_view_is_shown_only_once_its_rows_are_highlighted() {
 
     // `q` back to the buried file is the same: b.org stays until the
     // rows are coloured.
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     let Visit::Pending(pending) = nav.bury_buffer(WIDTH, HEIGHT).unwrap() else {
         panic!("a buried source view must be highlighted off the UI thread");
     };
@@ -4389,7 +4350,7 @@ fn the_buffer_list_shows_a_buried_source_view_once_its_rows_are_highlighted() {
     });
     let rust = (files.rust.clone(), None);
     nav.switch_buffer(rust.clone(), Buffer::Source(Box::new(view)), Leave::FORWARD);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     assert!(nav.buffers.contains(&rust));
     let mut picker =
         FilePicker::marked_buffers(&files.b, std::slice::from_ref(&files.rust), nav.key());
@@ -4665,7 +4626,7 @@ fn returns_keep_the_revision_of_a_historical_file() {
         false,
     );
     nav.switched_source = document.source;
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     assert!(
         nav.buffers
             .contains(&(files.a.clone(), Some("0123abcd".to_owned())))
@@ -5317,12 +5278,12 @@ fn an_edit_saved_while_the_file_is_on_screen_is_read_again() {
         file.set_modified(SystemTime::now() + Duration::from_secs(60))
             .unwrap();
     }
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
     finish_pending_visit(&mut nav, visit);
     assert!(!Arc::ptr_eq(&original, &nav.resource_snapshot().unwrap().0));
     // A document read after the save comes back as buried.
-    nav.follow_now(&files.link(&files.a, None)).unwrap();
+    nav.follow_now(&link_to(&files.a, None)).unwrap();
     assert!(nav.reuse(&(files.b.clone(), None)).is_some());
 }
 
@@ -5401,7 +5362,7 @@ fn a_file_changed_on_disk_is_read_again() {
     let files = Files::new("changed");
     let mut nav = navigation_at(&files.a);
     arrange_a(&mut nav.app);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     let file = fs::File::options().append(true).open(&files.a).unwrap();
     file.set_modified(SystemTime::now() + Duration::from_secs(60))
         .unwrap();
@@ -5446,7 +5407,7 @@ fn brackets_walk_the_window_buffers_without_reordering_them() {
     let mut nav = navigation_at(&files.a);
     arrange_a(&mut nav.app);
     let left_a = document_state(&nav.app);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     nav.app.set_fold(Some(true));
     let left_b = document_state(&nav.app);
     nav.switch_buffer(
@@ -5491,7 +5452,7 @@ fn brackets_walk_the_window_buffers_without_reordering_them() {
 fn another_switch_after_stepping_puts_its_buffer_first() {
     let files = Files::new("step-switch");
     let mut nav = navigation_at(&files.a);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     nav.switch_buffer(
         (files.rust.clone(), None),
         Buffer::Source(Box::new(open_source(&files.rust))),
@@ -5502,7 +5463,7 @@ fn another_switch_after_stepping_puts_its_buffer_first() {
     assert_eq!(nav.current_path, files.a);
     // A link from the stepped-to buffer: the link's buffer first, then
     // the one it left, then the rest in their old order.
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     assert_eq!(
         window_order(&nav),
         vec![files.b.clone(), files.a.clone(), files.rust.clone()]
@@ -5724,7 +5685,7 @@ fn the_log_takes_part_and_is_rebuilt_only_when_it_changed() {
     );
     assert!(nav.refresh_generated(&SessionData::with_log(&log)));
     nav.finish_generated_for_test(WIDTH, HEIGHT);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     assert_eq!(
         window_order(&nav),
         vec![files.b.clone(), log_path.clone(), files.a.clone()]
@@ -5813,7 +5774,7 @@ fn refreshed_generated_snapshot_returns_without_reopening_a_file() {
         refreshed.resource()
     ));
     let state = document_state(&nav.app);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
     finish_pending_visit(&mut nav, visit);
     assert_eq!(nav.current_path, path);
@@ -5909,7 +5870,7 @@ fn a_second_generated_buffer_is_refreshed_and_stepped_to_through_its_mode() {
     nav.finish_generated_for_test(WIDTH, HEIGHT);
     assert!(nav.app.source.contains("1 messages"), "{}", nav.app.source);
     assert!(!nav.refresh_generated(&SessionData::with_log(&log)));
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     assert_eq!(
         window_order(&nav),
         vec![files.b.clone(), tally.clone(), files.a.clone()]
@@ -5993,7 +5954,7 @@ fn a_step_continues_from_a_cancelled_one_and_one_buffer_has_no_other() {
             .is_none()
     );
     assert_eq!(nav.app.echo_message.as_deref(), Some("No other buffer"));
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     nav.switch_buffer(
         (files.rust.clone(), None),
         Buffer::Source(Box::new(open_source(&files.rust))),
@@ -6017,7 +5978,7 @@ fn a_step_continues_from_a_cancelled_one_and_one_buffer_has_no_other() {
 fn a_deleted_buffer_can_be_stepped_to_from_its_retained_copy() {
     let files = Files::new("step-gone");
     let mut nav = navigation_at(&files.a);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     step(&mut nav, true);
     fs::remove_file(&files.b).unwrap();
     let visit = nav
@@ -6130,7 +6091,7 @@ fn identity_borrowed_source_open_returns_same_runtime_only_after_install() {
         Leave::FORWARD,
     );
     let Follow::Open(job) = nav
-        .follow_source_link(files.link(&files.rust, None), WIDTH, HEIGHT)
+        .follow_source_link(link_to(&files.rust, None), WIDTH, HEIGHT)
         .unwrap()
     else {
         panic!("buried source must prepare on worker")
@@ -6219,7 +6180,7 @@ fn identity_revoked_source_return_preserves_current_owner_and_launch_slots() {
     );
     let current = shown_runtime(&nav);
     let Follow::Open(job) = nav
-        .follow_source_link(files.link(&files.rust, None), WIDTH, HEIGHT)
+        .follow_source_link(link_to(&files.rust, None), WIDTH, HEIGHT)
         .unwrap()
     else {
         panic!("worker expected")
@@ -6259,7 +6220,7 @@ fn identity_partial_document_worker_rebuild_retains_nonce() {
         (files.b.clone(), None),
         Buffer::Document(Box::new(open_document(&files.b))),
     );
-    let job = nav.document_job(files.link(&files.a, Some("*Gamma")), None, WIDTH, HEIGHT);
+    let job = nav.document_job(link_to(&files.a, Some("*Gamma")), None, WIDTH, HEIGHT);
     assert_eq!(nav.store.validate(runtime), Ok(Availability::CheckedOut));
     let result = wait_for_opened(&job);
     let Opened::RetainedDocumentOpen(retained) = &result else {
@@ -6378,7 +6339,7 @@ fn identity_same_resource_source_mode_change_admits_new_interpretation() {
     let files = Files::new("identity-source-mode-change");
     let mut nav = navigation_at(&files.a);
     let source = SourceView::open_in_mode(
-        &files.link(&files.rust, None),
+        &link_to(&files.rust, None),
         &pere_syntax::prog::FUNDAMENTAL_MODE,
         WIDTH,
         HEIGHT,
@@ -6490,7 +6451,7 @@ fn identity_actual_borrowed_open_cancel_without_poll_retains_association() {
     );
     let origin = shown_runtime(&nav);
     let Follow::Open(job) = nav
-        .follow_source_link(files.link(&files.rust, None), WIDTH, HEIGHT)
+        .follow_source_link(link_to(&files.rust, None), WIDTH, HEIGHT)
         .unwrap()
     else {
         panic!("actual borrowed OpenJob expected")
@@ -6526,7 +6487,7 @@ fn identity_shown_link_derivative_rejects_same_resource_changed_runtime() {
     let files = Files::new("identity-shown-derivative");
     let mut nav = navigation_at(&files.a);
     let original = shown_runtime(&nav);
-    let job = nav.document_job(files.link(&files.a, Some("*Gamma")), None, WIDTH, HEIGHT);
+    let job = nav.document_job(link_to(&files.a, Some("*Gamma")), None, WIDTH, HEIGHT);
     let result = wait_for_opened(&job);
     assert!(matches!(result, Opened::Text(_)));
     let visit = nav.set_major_mode(&crate::mode::MARKDOWN_MODE, WIDTH, HEIGHT);
@@ -6603,7 +6564,7 @@ fn provider_history_returns_to_resource_authority_instead_of_physical_origin() {
         nav.app.source_origin(nav.app.cursor).unwrap().source.path,
         files.a
     );
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     assert!(nav.filesystem_navigation_context().is_none());
     assert_eq!(nav.file_history.last().unwrap().path, address);
     let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
@@ -6635,13 +6596,7 @@ fn selected_provider_access_tracks_the_live_view_without_refresh_or_allocation()
     );
     assert!(nav.selected_view().selected_input_mode().is_some());
 
-    let link = super::super::FileLink {
-        path: files.rust.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
+    let link = file_link(files.rust.clone());
     nav.source_view = Some(SourceView::open(&link, WIDTH, HEIGHT).unwrap());
     assert_eq!(nav.selected_view().selected_input_mode(), None);
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
@@ -6845,7 +6800,7 @@ fn untargeted_open_does_not_pulse_but_link_landing_does() {
     assert!(linked.link_flash.is_some(), "link landing must pulse");
 
     let mut nav = navigation_at(&files.a);
-    let link = files.link(&files.b, None);
+    let link = link_to(&files.b, None);
     let envelope = nav
         .registry
         .load_resource_envelope(&link, None, WIDTH)
@@ -6860,7 +6815,7 @@ fn untargeted_open_does_not_pulse_but_link_landing_does() {
     );
 
     let mut nav = navigation_at(&files.a);
-    nav.follow_now(&files.link(&files.b, None)).unwrap();
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
     assert!(nav.app.link_flash.is_some(), "a link to a file also pulses");
 }
 
@@ -6879,7 +6834,7 @@ fn resolved_document_open_lands_and_pulses_on_provider_line() {
     ] {
         let mut nav = navigation_at(&files.a);
         for _ in 0..2 {
-            let mut link = files.link(&files.b, search);
+            let mut link = link_to(&files.b, search);
             link.line = line;
             let envelope = nav
                 .registry
@@ -6900,7 +6855,7 @@ fn resolved_document_open_lands_and_pulses_on_provider_line() {
             if let Some(flash) = &nav.app.link_flash {
                 assert_eq!(Some(flash.line), nav.app.view.source_lines[nav.app.cursor]);
             }
-            nav.follow_now(&files.link(&files.a, None)).unwrap();
+            nav.follow_now(&link_to(&files.a, None)).unwrap();
         }
     }
 }
@@ -6910,7 +6865,7 @@ fn resolved_source_open_keeps_landing_mark_and_only_pulses_for_a_landing() {
     let files = Files::new("source-resource-pulse");
     for pulse in [false, true] {
         let mut nav = navigation_at(&files.a);
-        let link = files.link(&files.rust, pulse.then_some("fn second"));
+        let link = link_to(&files.rust, pulse.then_some("fn second"));
         let envelope = nav
             .registry
             .load_resource_envelope(&link, None, WIDTH)
