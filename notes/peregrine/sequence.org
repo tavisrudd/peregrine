@@ -136,7 +136,6 @@ lowest risk to highest.
 
 
 - [[file:../C1313/index.org][C1313]] — Listings receive the catalog's hidden extensions (after C1258).
-- [[file:../C1314/index.org][C1314]] — Flaky test: registration retirement tests share one fixture directory.
 - [[file:../C1315/index.org][C1315]] — ext build costs about 2,000 instructions per key with no extension in use.
 - [[file:../C1061/index.org][C1061]] — Confirmation overlay copies the key-mode activation (after C1022, C424).
 - [[file:../C334/index.org][C334]] — Investigate phone file-picker preview latency.
