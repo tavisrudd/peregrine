@@ -1,0 +1,10 @@
+#+title: C1251 scratch
+
+* Cache artifacts
+:PROPERTIES:
+:ID: org:01a1e90c-620f-71ca-b14e-80754d592609
+:ADDED: [2026-11-17 Tue 03:27]
+:END:
+- Retained release arms (with test executables) under
+  =~/.cache/peregrine/bin/=: =peregrine-abb3e15b15de-p69303c0f-native= and
+  =peregrine-751230268c0f-p69303c0f-native=.

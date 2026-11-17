@@ -11,6 +11,10 @@
 :ADDED: [2026-11-15 Sun 19:08]
 :DEPENDS_ON: C1249 C1260
 :END:
+:CLOCK:
+CLOCK: [2026-11-17 Tue 02:35]--[2026-11-17 Tue 02:41] => 0:06
+CLOCK: [2026-11-17 Tue 02:41]--[2026-11-17 Tue 03:27] => 0:46
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1249 [2026-11-15 Sun 19:09]
   Agent: opus-5.5-medium
@@ -21,8 +25,20 @@
 - Card state TODO → STARTED [2026-11-17 Tue 02:35]
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-17 Tue 02:35]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:aab58ef6cba257e9d
+- Clock-out [2026-11-17 Tue 02:41]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:aab58ef6cba257e9d
+- Clock-in [2026-11-17 Tue 02:41]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:aab58ef6cba257e9d
+- Clock-out [2026-11-17 Tue 03:27]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:aab58ef6cba257e9d
 :END:
-#+title: C1251 — pere-modes crate and the Org and directory packages leave the library
+#+title: C1251 — pere-modes: the base mode package leaves the library
 #+date: 2026-11-15
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -59,3 +75,324 @@ Allowed paths: the new crates, the moved modules, =src/application_packages.rs=,
 :END:
 
 Move the packages one per commit; plan first.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1e8e1-eca8-74f6-950e-0fafaa4631c9
+:ADDED: [2026-11-17 Tue 02:41]
+:END:
+Base =410e1c500=; opus-5.5 as =claude-C1251=. Nothing is moved yet.
+
+*** What blocks the Org and directory packages
+:PROPERTIES:
+:ID: org:01a1e8e1-eca8-74f6-950e-0faebb2250d7
+:ADDED: [2026-11-17 Tue 02:41]
+:END:
+A mode static names its capability values, and capability keys are
+compared by =TypeId=, so a package crate must see the trait and the value.
+=pere-modes= cannot depend on the library: the library's tests use these
+modes through a development dependency, and a second copy of the library
+would give every key a second =TypeId= (the C1250 finding).
+
+- The Org package (=outline-mode=, =org-mode=, =markdown-mode= in
+  [[file-rev:410e1c500:src/mode.rs][src/mode.rs]]) names =OrgDocument=,
+  =MarkdownDocument=, =query::Preparation=, =OrgQueries=, =OrgSurvey= and
+  the library-owned keys =Document=, =Elements=, =Survey=, =Preparation=,
+  =QueryBlocks= and =QueryEntries=. Their owners are the renderer
+  cluster: =render=, =document=, =org_scan=, =query=, =latex=, =folds=,
+  =org_node=, and, through them, =resource=, =paths=, =loading=,
+  =frontend=, =position=, =navigation_target=, =target_selection=,
+  =search_pattern= and =file_link=: about 40,000 production lines. That
+  cluster also reaches up into =mode::runtime= (=Runtime=, =Diagnostics=)
+  and =ModeCapabilities=, and =paths= into =frontend::label=.
+- The directory package: =directory-mode= lists =dyn Document =>
+  OrgDocument= and =dyn EntrySource => DirectorySource=; =EntrySource= and
+  its load, policy and snapshot types live in the viewer's
+  =tui::entry_view=, and =DirectorySource= reads =tui::root_policy=. Its
+  parent is =special-mode=, and =files-mode='s parent is =org-mode=, so the
+  directory package needs the Org package below it first.
+
+This is C1153's =pere-org= and =pere-directory= slices, which that card
+left to be decided after =pere-runtime= was measured. It is a large owner
+move outside this card; options at the end.
+
+*** Recommended scope for this card
+:PROPERTIES:
+:ID: org:01a1e8e1-eca8-74f6-950e-0fadc99b3668
+:ADDED: [2026-11-17 Tue 02:41]
+:END:
+The base package leaves the library for a new =crates/pere-modes=. Org
+and directory stay until a renderer card cuts =pere-org=.
+
+Two modes cannot go to =pere-modes=, because packages that stay in the
+library name them as parents, and the library must not name a mode crate:
+- =text-mode= is the parent of =outline-mode= (Org) and of the XML, reST,
+  BibTeX, Nroff and Typst modes (base). It joins =fundamental-mode= and
+  =prog-mode= in =pere-syntax='s ancestor package =core/prog=
+  ([[file-rev:410e1c500:crates/pere-syntax/src/prog.rs][prog.rs]]), as in
+  Emacs's own ancestor modes. It is plain data (=CommonCommentLinks= is
+  already there).
+- =special-mode= is the parent of =directory-mode= and =git-show-mode=, and
+  its =Special= capability names the viewer's =Generator=. With
+  =git-show-mode= (its =CommitBuffer= calls =git_resource::show_commit=),
+  it moves from the base package to the library's viewer package, with the
+  commit virtual-path rule (option G1 below).
+
+*** What moves
+:PROPERTIES:
+:ID: org:01a1e8e1-eca8-74f6-950e-0fac2bec20e5
+:ADDED: [2026-11-17 Tue 02:41]
+:END:
+To =crates/pere-modes/= (package =core/base=, static =BASE=):
+- From =src/mode.rs=: the =raw_icon_modes!= and =syntax_modes!= macros and
+  their modes (=diff-mode= among them), =yaml-mode=, =conf-mode= with
+  =ConfigHighlight=.
+- =src/mode/yaml.rs= and its tests (self-contained: =pere_syntax::highlight=
+  only).
+- From =src/mode/packages.rs=: =base_faces= (made =pub=: library tests read
+  them), the =image= signature helper and =BASE= with its rules, MIME
+  types, interpreters, magic and signatures.
+
+Within the library: =SPECIAL_MODE=, =GIT_SHOW_MODE= and
+=(Pattern::Commit, &GIT_SHOW_MODE)= move from =BASE= to =VIEWER=. Selection
+does not change: no other package claims a virtual path that overlaps.
+
+Stays in the library: the Org, directory and viewer packages, every
+library-owned capability trait, =ModeCapabilities=, the generated-buffer
+machinery and the listing helpers (=HIDDEN_EXTENSIONS=, =is_binary=).
+
+*** Dependency direction
+:PROPERTIES:
+:ID: org:01a1e8e1-eca8-74f6-950e-0fab6a365439
+:ADDED: [2026-11-17 Tue 02:41]
+:END:
+#+begin_example
+pere-core <- pere-runtime <- pere-syntax <- pere-modes  <- pere-bin
+                                  ^     \<- pere-lang   <-   |
+                                  +---- peregrine (lib) <----+
+peregrine dev-depends on pere-modes and pere-lang (tests, fixture catalog)
+#+end_example
+=pere-modes= depends on =pere-core= and =pere-syntax= only (no runtime, no
+grammar). =pere-modes= and =pere-lang= are siblings; neither names the
+other. =application_packages.rs= names =&pere_modes::BASE= in today's
+position, so package order and rule precedence stay as they are.
+
+*** Guards
+:PROPERTIES:
+:ID: org:01a1e8e1-eca8-74f6-950e-0faa75c8223a
+:ADDED: [2026-11-17 Tue 02:41]
+:END:
+- Layer order (=src/import_guard/layers.rs=): =pere-modes= beside
+  =pere-lang=.
+- =the_viewer_library_names_no_language= widens to every mode crate: the
+  library's production code and normal dependencies name neither
+  =pere_lang= nor =pere_modes=. A planted =pere_modes= case is added.
+- A =pere-modes= manifest check through the shared manifest reader: no
+  grammar crate and no =pere-runtime= (it adds a planted case).
+- The loader guard treats =crates/pere-modes/src/= as a package crate
+  (=PACKAGE_CRATES=), and =test_fixtures::PACKAGE_SOURCES= lists its
+  =lib.rs=, so the binary-list guard finds =BASE=.
+
+*** Commits and expected line change
+:PROPERTIES:
+:ID: org:01a1e8e1-eca8-74f6-950e-0fa9f3d11efd
+:ADDED: [2026-11-17 Tue 02:41]
+:END:
+1. =text-mode= joins =core/prog= in =pere-syntax=; =special-mode=,
+   =git-show-mode= and the commit rule move to the viewer package (about
+   +10 net).
+2. =crates/pere-modes= with the base package; the binary lists it; the
+   library takes it as a development dependency; about 150 test references
+   in about 14 files repoint (=crate::mode::CONF_MODE= becomes
+   =pere_modes::CONF_MODE=); guards; =Cargo.lock= and
+   =browser-demo/viewer.lock= entries (about +120 net).
+3. Docs: =AGENTS.md= code layout; the mode map in
+   =navigation-and-pickers.org=; =source-view.org='s route for =yaml.rs=;
+   =pere-syntax='s description.
+About 1,500 lines change crate; net about +130.
+
+*** Risks
+:PROPERTIES:
+:ID: org:01a1e8e1-eca8-74f6-950e-0fa8b2a4b21b
+:ADDED: [2026-11-17 Tue 02:41]
+:END:
+- Type identity: every key the base modes use (=dyn Highlight=,
+  =ParagraphLines=) is declared in =pere-syntax= or =pere-core=, which the
+  library and =pere-modes= share as one copy. =pere-modes= never depends
+  on the library, so its development use creates no second copy.
+- Development-dependency cycles: none; =pere-modes='s own tests (YAML)
+  need nothing above =pere-syntax=.
+- Paths: =PACKAGE_SOURCES= gains an =include_str!= of the new crate;
+  =build.rs= already embeds =crates/*/src= for the source guards. No
+  fixtures move.
+- Features: =pere-modes= has none; nothing changes in unification.
+- Order: the catalog's mode order changes for =text-mode=,
+  =special-mode= and =git-show-mode=. The loader golden table, the
+  bindings table and =M-x= are sorted. The pinned xref selection test
+  prints rows in catalog order, so rows may move as =prog-mode='s did in
+  C1250, with the same contents.
+- Stop on a changed loader golden or bindings row, a second =TypeId=, a
+  dependency cycle, or a library production reference to =pere_modes=.
+
+*** Gate evidence
+:PROPERTIES:
+:ID: org:01a1e8e1-eca8-74f6-950e-0fa7976e003e
+:ADDED: [2026-11-17 Tue 02:41]
+:END:
+- =loader_selections_match_the_recorded_table= and the major bindings
+  table unchanged, and the xref selection per mode unchanged.
+- =cargo build -v -p pere-bin= after a one-line edit to
+  =crates/pere-modes/src/lib.rs=: only =pere-modes= and =pere-bin= compile;
+  =peregrine= is =Fresh=.
+- =cargo fmt --check=, clippy =-D warnings= on the workspace and on
+  =peregrine= with =ext=, and =scripts/test-ledger= on the rebased tip.
+- Fast guard (=bench_fast.py BASE TIP=) and the release tier:
+  =retain-bin.sh --tests= for both arms, =bench_ab.py= pinned to one core
+  with its A/A null and output parity. Only the base modes' highlight
+  lookups cross the new boundary, so the release tier should sit within
+  the A/A null.
+
+*** Allowed paths this needs
+:PROPERTIES:
+:ID: org:01a1e8e1-eca8-74f6-950e-0fa6f07ae288
+:ADDED: [2026-11-17 Tue 02:41]
+:END:
+Beyond the new crate and =src/mode/=: =crates/pere-syntax/src/prog.rs=
+(=text-mode=), the root =Cargo.toml= (member and development dependency),
+=crates/pere-bin/Cargo.toml=, =Cargo.lock=, =browser-demo/viewer.lock=,
+and the tests that name the moved modes.
+
+*** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1e8e1-eca7-7665-ac55-8a2a50f1f9b8
+:ADDED: [2026-11-17 Tue 02:41]
+:END:
+- Org and directory packages:
+  - O1 (recommended): this card delivers =pere-modes= only and is
+    retitled. Two new cards: =pere-org= (the renderer cluster and the Org
+    package leave the library; the upward edges from =document= and
+    =render= into the mode runtime and =ModeCapabilities=, and from
+    =paths= into =frontend=, are cut first), then =pere-directory=
+    (=EntrySource= and its types below the viewer, the =Special= and
+    =Generator= split, =special-mode= into =core/prog=). An Org edit keeps
+    rebuilding the library either way, as the design says.
+  - O2: do the renderer split here. About 40,000 lines in about twenty
+    modules change crate, several upward edges need redesign, and the
+    draw path crosses the new boundary. Several sessions; Tavis's call
+    under C1153.
+  - O3: Org and directory package crates that depend on the library.
+    Rejected: the library's tests need =org-mode= and would link a second
+    copy of the library.
+- =special-mode= and =git-show-mode=:
+  - G1 (recommended): they join the viewer package now (above).
+  - G2: split =Generator= into its own key, move =Special= and
+    =LoadedText= to =pere-core=, =special-mode= to =core/prog=,
+    =git_resource= to =pere-runtime= and =CommitOutline= to =pere-modes=,
+    so =git-show-mode= is a base mode as the design lists it. About +150
+    lines and two more crates touched; =pere-directory= needs the split
+    anyway, so it fits that card.
+
+*** Supervisor's call 2026-11-17
+:PROPERTIES:
+:ID: org:01a1e8e2-540e-760c-85bb-54a28cf879c2
+:ADDED: [2026-11-17 Tue 02:41]
+:END:
+O1 and G1 approved, with no behaviour change. This card moves the base
+package to =crates/pere-modes=; =text-mode= joins =core/prog= in
+=pere-syntax=; =special-mode= and =git-show-mode= move to the viewer
+package. The Org and directory packages go to two new cards the
+supervisor files; the renderer split stays Tavis's call under C1153. The
+extra paths listed above are approved. Suggested heading for the
+supervisor's retitle: "pere-modes crate for the base package".
+
+** Delivered
+:PROPERTIES:
+:ID: org:01a1e8fa-eca2-72a5-a681-111382d81840
+:ADDED: [2026-11-17 Tue 03:08]
+:END:
+Branch =claude/C1251=, rebased on main =abb3e15b1=.
+
+- =cf3fe1261= moves =text-mode= into =pere-syntax='s =core/prog= package
+  beside =fundamental-mode= and =prog-mode=, with its rules (=.txt=,
+  =.article=, =.letter=, =text/plain=), since the overlap test requires a
+  package to claim only its own modes' rules. The MIME listing order is
+  unchanged (=text/plain= was the base package's first entry and
+  =core/prog= sits just before it). =special-mode=, =git-show-mode= and
+  the commit virtual-path rule move to the viewer package. The syntax guard
+  admits =text-mode= as an ancestor.
+- =751230268= cuts =crates/pere-modes= (=core/base=, =BASE=): =modes.rs=
+  holds the icon-only and bat-syntax modes, =yaml-mode= and =conf-mode=;
+  =yaml.rs= and its tests moved as a rename; =lib.rs= holds =base_faces=
+  and the package. It depends on =pere-core= and =pere-syntax= only. The
+  binary lists =&pere_modes::BASE= in the same position; the library takes
+  it as a development dependency and its tests name =pere_modes::modes=.
+  Guards: =pere-modes= in the layer order beside =pere-lang=;
+  =the_viewer_library_names_no_mode_crate= (renamed from
+  =..._no_language=) rejects =pere_modes= as well, with planted source and
+  manifest cases; =pere_modes_links_no_grammar= checks the manifest (no
+  grammar, no =pere-lang=, no application) with planted cases; the loader
+  guard treats the crate as a package crate and the package-static
+  discovery reads its =lib.rs=. =Cargo.lock= and =browser-demo/viewer.lock=
+  list the crate. Docs (=AGENTS.md=, the source-view module map and route,
+  the mode map in navigation-and-pickers) changed with the move.
+
+The planned manifest check against =pere-runtime= was left out: the shared
+checker reports a listed package as "above it", which is wrong for the
+runtime, and the layer guard already bounds the crate.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a1e8fa-eca1-7664-a619-4b9f195c9c75
+:ADDED: [2026-11-17 Tue 03:08]
+:END:
+- Loader golden table and major bindings table unchanged (their tests pass
+  untouched). Per-mode xref selection unchanged in content; the pinned
+  test's rows for =text-mode=, =special-mode= and =git-show-mode= moved
+  with the package order.
+- After a one-line edit to =crates/pere-modes/src/lib.rs=,
+  =cargo build -v -p pere-bin= compiles only =pere-modes= and =pere-bin=;
+  =peregrine=, =pere-lang=, =pere-syntax= and =pere-core= are =Fresh=.
+- =cargo fmt --check=, clippy =-D warnings= on the workspace and on
+  =peregrine= with =ext=, and =scripts/test-ledger= on =751230268= pass.
+- Fast guard (=bench_fast.py abb3e15b1 751230268 --cpu 21=): quick gate
+  pass; every motion case passes equivalence, geometric ratios 0.9999 to
+  1.0005.
+- Release tier (=retain-bin.sh --tests= for both arms, =bench_ab.py=
+  pinned to core 21 with its A/A null): output parity and scroll parity
+  hold on every case. Print user instructions per copy are within -0.03%
+  to +0.05% of the control; the largest increases (README, the large
+  Org reports, +0.03% to +0.05%) sit just above their A/A spread and well
+  inside the RUNBOOK's +0.1 to 0.2% code-layout allowance. Scroll-harness
+  frame medians match the control's.
+
+** Review 2026-11-17
+:PROPERTIES:
+:ID: org:01a1e910-bec6-7105-9127-91f51cbf4079
+:ADDED: [2026-11-17 Tue 03:32]
+:END:
+Verdict: land (both commits), with one minor doc defect.
+
+- Behaviour: no loader golden or bindings fixture file changed; the pinned
+  xref test differs only by moving the =text-mode=, =special-mode= and
+  =git-show-mode= rows (same contents). =mode::tests= passes (58 tests).
+- Moves, not copies: the macros, modes, =base_faces=, =BASE= and the YAML
+  module are removed from =src/mode.rs= and =src/mode/packages.rs= and
+  exist only in =crates/pere-modes=; =yaml.rs= is a rename.
+- Layering: =pere-modes= depends on =pere-core= and =pere-syntax= only; it
+  uses no =pere-runtime=, so dropping the runtime manifest check is sound
+  (the layer guard already bounds it, and the manifest guard rejects
+  grammar, =pere-lang= and the application). The library has it only under
+  =[dev-dependencies]=, guarded by the widened viewer guard with planted
+  cases. The binary lists =&pere_modes::BASE= at the same position.
+  =text-mode= rules now sit in =core/prog= (before =BASE=); the overlap
+  test requires unique claims, so =.txt= selection is unchanged.
+- Visibility: the mode statics became =pub= (needed by dev-dependency
+  tests); =YamlHighlight= stays crate-private. No feature gating needed
+  since nothing test-only was widened.
+- Release numbers (-0.03% to +0.05%, parity held) are plausible for a
+  crate move with a code-layout effect.
+- Docs: crate named in AGENTS.md, source-view and navigation docs.
+
+Defects:
+1. Minor: [[file-rev:751230268:docs/context/source-view.org][source-view.org]] line 428 still says =mode::yaml=; the module is now
+   =pere_modes::yaml= (=crates/pere-modes/src/yaml.rs=).
