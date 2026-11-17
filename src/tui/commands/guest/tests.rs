@@ -73,3 +73,15 @@ fn supersession_cancels_loader_before_deferred_retirement() {
     assert!(cancelled.recv_timeout(Duration::from_secs(10)).unwrap());
     commands.retire_cancelled();
 }
+
+#[test]
+fn owner_with_no_guest_work_is_idle_until_something_is_pending() {
+    let mut commands = GuestCommands::default();
+    assert!(commands.idle());
+    commands.notice = true;
+    assert!(!commands.idle());
+    commands.notice = false;
+    assert!(commands.idle());
+    commands.report_ready.store(true, Ordering::Release);
+    assert!(!commands.idle());
+}

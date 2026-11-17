@@ -244,14 +244,17 @@ impl GuestCommands {
             self.adoptions += 1;
         }
     }
-    fn collect(&mut self, runtime: &mut SessionRuntime) {
-        if !self.pending()
+    /// Nothing to adopt, retire or report: a turn may skip `collect`.
+    fn idle(&self) -> bool {
+        !self.pending()
             && !self.notice
             && !self.report_ready.load(Ordering::Acquire)
             && self.retired_active.is_none()
             && self.retired_loading.is_none()
             && self.retired_requests.is_empty()
-        {
+    }
+    fn collect(&mut self, runtime: &mut SessionRuntime) {
+        if self.idle() {
             return;
         }
         self.retire_cancelled();
@@ -696,6 +699,11 @@ pub(in crate::tui) fn enqueue_native(
 pub(in crate::tui) mod tests;
 
 pub(in crate::tui) fn collect(runtime: &mut SessionRuntime) {
+    // Taking the owner out moves the whole struct twice, which costs more than
+    // a turn with nothing to collect; test idleness in place first (C1315).
+    if runtime.extensions.as_ref().is_some_and(GuestCommands::idle) {
+        return;
+    }
     let mut commands = runtime.extensions.take().expect("session extension owner");
     commands.collect(runtime);
     runtime.extensions = Some(commands);
