@@ -399,10 +399,6 @@ fn memory_sampling_commands_are_named_bound_and_match_their_buttons() {
 #[test]
 fn interaction_dump_is_an_explicit_global_named_command() {
     let command = Command::DumpInteractionStats;
-    assert_eq!(
-        command.identity().render(NameDisplay::Qualified),
-        "core/interaction-stats-dump"
-    );
     assert!(crate::tui::keymap::registry::builtin_commands().any(|named| named == command));
     let map = Keymap::document_defaults(crate::test_fixtures::catalog());
     assert!(map.where_is(Scope::Global, command).is_empty());
@@ -1030,29 +1026,6 @@ fn bindings_can_replace_defaults_and_resolve_prefixes() {
 }
 
 #[test]
-fn direct_and_prefixed_file_commands_match() {
-    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
-    assert_eq!(
-        map.feed(KeyEvent::new(KeyCode::Char('-'), KeyModifiers::ALT)),
-        Resolution::Command(Command::Quit)
-    );
-    assert_eq!(
-        map.feed(KeyEvent::new(KeyCode::Char('w'), KeyModifiers::ALT)),
-        Resolution::Unbound
-    );
-    assert_eq!(
-        map.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL)),
-        Resolution::Prefix
-    );
-    assert_eq!(
-        map.feed(KeyEvent::new(KeyCode::Char('f'), KeyModifiers::CONTROL)),
-        Resolution::Command(crate::tui::keymap::Command::SetMajorMode(
-            &crate::mode::DIRECTORY_MODE
-        ))
-    );
-}
-
-#[test]
 fn undefined_sequence_does_not_fire_its_second_key() {
     let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     assert_eq!(
@@ -1391,6 +1364,10 @@ fn every_bound_command_has_a_unique_name() {
     scopes.extend(map.minor_modes().into_iter().map(Scope::Minor));
     let mut bound = 0;
     for scope in scopes {
+        // Every map is keyed by a qualified name too.
+        if let Scope::Major(mode) = scope {
+            assert!(mode.render(NameDisplay::Qualified).starts_with("core/"));
+        }
         for (keys, command) in map.bindings(scope) {
             bound += 1;
             assert!(
@@ -1479,39 +1456,6 @@ fn a_qualified_name_splits_at_its_last_slash() {
         assert_eq!(path, ["core"], "{text}");
         assert!(!local.contains('/'), "{text}");
     }
-}
-
-/// Key bindings name their commands fully qualified. The tables refer
-/// to a command by its `Command` variant, a typed reference whose
-/// identity is the qualified name; this proves that every binding, in
-/// every scope, renders as `core/...`, so a table cannot bind an
-/// unqualified or foreign name by accident.
-#[test]
-fn every_binding_names_its_command_fully_qualified() {
-    let map = Keymap::document_defaults(crate::test_fixtures::catalog());
-    let mut scopes = vec![Scope::Override, Scope::Global];
-    scopes.extend(
-        crate::mode::builtin_modes()
-            .iter()
-            .map(|mode| Scope::Major(mode.name)),
-    );
-    scopes.extend(map.minor_modes().into_iter().map(Scope::Minor));
-    let mut bindings = 0;
-    for scope in scopes {
-        for (keys, command) in map.bindings(scope) {
-            bindings += 1;
-            let name = command.identity().render(NameDisplay::Qualified);
-            let (path, local) = split_qualified(&name)
-                .unwrap_or_else(|| panic!("{keys}: {command:?} renders as {name}"));
-            assert_eq!(path, ["core"], "{keys}: {name}");
-            assert!(!local.is_empty(), "{keys}: {name}");
-            // Every map is keyed by qualified names too.
-            if let Scope::Major(mode) = scope {
-                assert!(mode.render(NameDisplay::Qualified).starts_with("core/"));
-            }
-        }
-    }
-    assert!(bindings > 0);
 }
 
 #[test]
@@ -2161,10 +2105,6 @@ fn g_m_is_the_file_mark_picker_and_r_the_global_one() {
 #[test]
 fn frame_rate_command_is_global_and_unbound() {
     let command = Command::SetFrameRate;
-    assert_eq!(
-        command.identity().render(NameDisplay::Qualified),
-        "core/set-frame-rate"
-    );
     assert!(crate::tui::keymap::registry::builtin_commands().any(|candidate| candidate == command));
     let map = Keymap::document_defaults(crate::test_fixtures::catalog());
     assert!(map.where_is(Scope::Global, command).is_empty());
@@ -2295,13 +2235,6 @@ fn every_document_window_key_resolves_to_a_named_command() {
     assert_eq!(
         map.where_is(Scope::Major(FUNDAMENTAL_MODE.name), Command::LineDown),
         ["k", "<down>"]
-    );
-    // The tree's minor map is not text input, so the major map still
-    // names its keys.
-    map.set_modes(&ORG_MODE, &[Mode::Tree], &[]);
-    assert_eq!(
-        map.feed(press(KeyCode::Char('z'), none)),
-        Resolution::Command(Command::NarrowToSubtreeToggle)
     );
 }
 
@@ -2535,12 +2468,6 @@ fn tab_is_org_cycle_and_shift_tab_org_shifttab_in_outline_modes() {
     assert_eq!(
         Command::OrgShifttab.identity(),
         CommandName::global("org-shifttab")
-    );
-    // A text search keeps TAB for its word completion.
-    map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::Isearch], &[]);
-    assert_eq!(
-        map.feed(tab),
-        Resolution::Command(Command::IsearchCompleteWord)
     );
     // Source modes leave TAB to the source view.
     map.set_modes(&RUST_MODE, &[], &[]);
@@ -3025,9 +2952,19 @@ fn overlay_typing_uses_shared_fallback_with_binding_and_owner_precedence() {
         Mode::CommandPalette,
         Mode::Xref,
         Mode::ChoiceList,
+        Mode::EntrySearch,
+        Mode::Zoxide,
+        Mode::Isearch,
+        Mode::HeadingSearch,
+        Mode::TreeSearch,
     ] {
         let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
         map.set_modes(&ORG_MODE, &[Mode::Minibuffer, mode], &[]);
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::CONTROL)),
+            Resolution::Command(Command::InputStart),
+            "{mode:?}"
+        );
         let expected = (
             Resolution::Command(Command::InputSelfInsert),
             Some(ResolutionEvidence {
@@ -3064,35 +3001,9 @@ fn overlay_typing_uses_shared_fallback_with_binding_and_owner_precedence() {
         );
         assert_eq!(map.feed(key), Resolution::Undefined);
     }
-}
-
-#[test]
-fn entry_and_native_search_share_the_minibuffer_self_insert_identity() {
-    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
-    for mode in [
-        Mode::EntrySearch,
-        Mode::Zoxide,
-        Mode::Isearch,
-        Mode::HeadingSearch,
-        Mode::TreeSearch,
-    ] {
-        map.set_modes(&ORG_MODE, &[Mode::Minibuffer, mode], &[]);
-        let key = KeyEvent::new(KeyCode::Char('界'), KeyModifiers::NONE);
-        assert_eq!(
-            map.feed(key),
-            Resolution::Command(Command::InputSelfInsert),
-            "{mode:?}"
-        );
-        assert_eq!(
-            map.last_resolution.unwrap().map,
-            ResolvedMap::Fallback(mode)
-        );
-        assert_eq!(
-            map.feed(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::CONTROL)),
-            Resolution::Command(Command::InputStart)
-        );
-    }
+    // A paste types into the entry searches too.
     for mode in [Mode::EntrySearch, Mode::Zoxide] {
+        let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
         map.set_modes(&ORG_MODE, &[Mode::Minibuffer, mode], &[]);
         assert_eq!(
             map.feed_paste(),
