@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1328
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-17
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-17 Tue 16:18]
+  Agent: opus-5.5-medium
+  Session-ID: 4f3a9c04-0363-4110-9968-c39a474dae3d
+- Card state STARTED → DONE [2026-11-17 Tue 16:35]
+  Note: 16ecb2861
   Agent: opus-5.5-medium
   Session-ID: 4f3a9c04-0363-4110-9968-c39a474dae3d
 :END:
@@ -74,10 +78,15 @@ server: the popup opens a session, selections made with =S= and =Tab= are
 inserted quoted into a shell prompt and with =@= into an AI prompt stub; a
 cancel inserts nothing. Tests for the decoding and delivery of each record kind.
 
-* TODO Session popup through the result file
+* DONE Session popup through the result file
 :PROPERTIES:
 :ID: org:01a1ebcc-693c-776e-8080-a4e1d893c005
 :ADDED: [2026-11-17 Tue 16:16]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 16:35] \\
+  Agent: opus-5.5-medium
+  Session-ID: 4f3a9c04-0363-4110-9968-c39a474dae3d
 :END:
 
 Delivered: the popup runs =pere --result-file F [--search=QUERY] -- ROOT= in a
