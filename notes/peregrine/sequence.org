@@ -120,7 +120,6 @@ Cross-checkout fixture contamination follows the viewer-facing defects.
 
 
 - [[file:../C1319/index.org][C1319]] — Survey N after S-TAB overview leaves point off the revealed question (after C1262).
-- [[file:../C1325/index.org][C1325]] — Scroll position lost after the x d listing and q (reproduce on main first; found reviewing C1321).
 
 ** 2. Small fixes
 :PROPERTIES:
