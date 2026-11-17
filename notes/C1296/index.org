@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1296
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1289 (2026-11-16): registration_hides_no_command_m_x_can_run is blind to commands dropped from GLOBAL
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :ID: org:01a1e728-977f-729c-8174-152a4b86600f
 :ADDED: [2026-11-16 Mon 18:39]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-16 Mon 18:44]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
 #+title: C1296 — Command registration test reads a list independent of GLOBAL
 #+date: 2026-11-16
