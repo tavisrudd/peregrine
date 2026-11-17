@@ -20,7 +20,13 @@ to the supervisor, not to you.
   WIP commit), and never delete worktrees, branches or cache.
 - Build only through `scripts/guarded-cargo` (from your worktree). It holds
   the host-wide build lock and runs under `choom`; never call bare `cargo`
-  except `cargo fmt`. Build output stays in your worktree's `target/`.
+  except `cargo fmt`. Every agent builds in the one shared dependency target,
+  `~/.cache/peregrine/target/shared`, which `scripts/guarded-cargo` selects when
+  `CARGO_TARGET_DIR` is unset; do not set a per-worker `CARGO_TARGET_DIR`.
+  Dependencies compile once for all agents; the peregrine crates stay separate
+  per worktree. Never run `cargo clean` there (the guard refuses it, `clean -p`
+  included): it clears every agent's dependencies. Keep profile settings
+  uniform, because different settings build separate artifacts.
 - Your measurement core is given in your first instruction (for example
   core 17). Pin counter runs (`taskset -c`, `bench_ab.py --cpu`) to it.
 
@@ -121,7 +127,9 @@ Every UI-visible change is checked in a real terminal, per
   tmux command you run must name a private server:
   `tmux -L pere-<worker> -f /dev/null ...`. Never run a bare `tmux` command and
   never `kill-server` without `-L`.
-- Run the viewer from your worktree's `target/debug/pere` (a binary not
+- Copy the viewer from the shared target's `debug/pere` to your scratch
+  directory right after your build and run the copy, because any agent's
+  build replaces the shared binary (a binary not
   named `peregrine` or `pere` runs in print mode) with scratch
   `XDG_CONFIG_HOME` and `XDG_STATE_HOME`, so it never writes Tavis's files.
 - Check at 100 and 54 columns. Take screenshots with

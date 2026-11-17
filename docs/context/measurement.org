@@ -684,6 +684,10 @@ maximum null deviation. The [[file:../../notes/C910/index.org][dev-loop card]] r
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 
+Ordinary agent builds, checks and tests use a different target: the shared
+agent target =~/.cache/peregrine/target/shared= that =scripts/guarded-cargo=
+selects, which no benchmark arm uses. The retain target below is its own.
+
 =scripts/retain-bin.sh [REV] [--tree] [--tests] [--profile P] [--baseline | --target-cpu CPU]=
 builds =peregrine= at =REV= (default =HEAD=) in a detached worktree with the
 shared target directory =~/.cache/peregrine/target=, copies it to
