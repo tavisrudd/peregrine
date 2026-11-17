@@ -1,0 +1,82 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1326
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-17
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 4f3a9c04-0363-4110-9968-c39a474dae3d
+:ID: org:01a1eb87-14e8-744f-9712-797d6b4b2fcc
+:ADDED: [2026-11-17 Tue 15:01]
+:END:
+#+title: C1326 — Zoxide view layout tweaks
+#+date: 2026-11-17
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1eb87-14e8-744f-9712-797c30f0d7e7
+:ADDED: [2026-11-17 Tue 15:01]
+:END:
+
+Where: the zoxide jump view, opened with =p zoxide= or =M-z= in Bash
+([[file-rev:db287178:src/tui/zoxide.rs][zoxide.rs]]): the directory tree of
+zoxide's ranked entries on the left and the directory preview on the right.
+
+Today:
+1. With the cursor on the root entry =/=, the preview's heading shows the
+   path as =//=: the preview appends a =/= to a path that already ends in one.
+2. The tree starts at =/= and nests every entry under its ancestors
+   (=/ > home/ > tavis/ > src/ > tavis-nix/=), so entries under the home
+   directory sit four or more levels deep. Indentation eats much of the
+   tree's width.
+3. Because of that depth, long directory names no longer fit before the
+   preview and are elided at their start (=…tabilization-irrationality/=,
+   =…-conference-reconstruction/=), which hides the part of the name that
+   identifies it.
+
+Why it matters: the view is for jumping to a directory by name; deep
+indentation and front-elided names make entries hard to read, especially
+on a phone.
+
+Target (Tavis, 2026-11-17):
+- Entries under the home directory are listed relative to it, as
+  =~/src/=, =~/src/tavis-nix/= and so on, with =~/...= roots aligned in
+  the leftmost column instead of nested under =/ > home/ > tavis/=.
+- Entries outside the home directory are listed with their full path as
+  their own root (=/cache/=), never as =/ > cache/=.
+- =/= itself is not offered as an entry; Tavis never jumps to it.
+- The preview heading never doubles the slash.
+- A name too long for its column is elided at its end, not its start.
+  Better: when the tree needs more room, move the tree/preview divider
+  right so names fit without elision, within limits that keep the
+  preview usable; elide (at the end) only when that is not enough.
+
+Reuse: the shared directory listing and preview in
+[[file-rev:db287178:src/tui/entry_view.rs][entry_view.rs]], which draws the
+tree and the preview for =x d= as well; the fix belongs in shared options,
+not a zoxide-only copy (AGENTS.md architecture rules). Screenshots of 1 and 3
+were taken by Tavis on 2026-11-17 (not committed).
+
+Origin: Tavis, 2026-11-17.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1eb87-14e8-744f-9712-797b7837c3ce
+:ADDED: [2026-11-17 Tue 15:01]
+:END:
+
+Gate: in a =p zoxide= session with entries under =~= and under =/cache=, at
+desktop and phone width (tmux, screenshots opened): =~/...= roots start in
+the leftmost column; =/cache/...= is its own root; =/= is absent; the
+preview heading of a root has a single slash; a long name either fits after
+the divider moves or is elided at its end. Check =x d= for regressions in the
+shared tree and preview code.
+
+* TODO Home-relative roots, single-slash heading, end elision or wider tree
+:PROPERTIES:
+:ID: org:01a1eb87-14e7-7715-879a-5d0dcabcb457
+:ADDED: [2026-11-17 Tue 15:01]
+:END:
+
