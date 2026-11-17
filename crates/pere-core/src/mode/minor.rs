@@ -3,12 +3,13 @@
 
 use crate::command_name::{KeyBinding, Name, NameDisplay};
 
-/// One minor mode: a name, the keys its map binds and the commands it
-/// registers, as plain data. A package lists its records
-/// ([`super::ModePackage::minor_modes`]); the viewer resolves the command
-/// names through the same index as a major mode's and binds the keys into
-/// the mode's own map. Records compare by identity. A minor mode does not
-/// derive from another.
+/// One minor mode: a name and the keys its map binds, as plain data. A
+/// package lists its records ([`super::ModePackage::minor_modes`]); the
+/// viewer binds the keys into the mode's own map. The commands a mode owns
+/// are not listed here: each names its owner
+/// ([`crate::command_effect::NativeCommand::owner`]), the one declaration
+/// of ownership, and the viewer derives a mode's commands from those names.
+/// Records compare by identity. A minor mode does not derive from another.
 pub struct MinorMode {
     /// The mode's name, qualified by its namespace (`core/survey-mode`).
     /// A command it owns is named `<ns>/<mode>-<cmd>`, the mode's name
@@ -20,11 +21,6 @@ pub struct MinorMode {
     pub doc: Option<&'static str>,
     /// The keys the mode's map binds.
     pub keys: &'static [KeyBinding],
-    /// The qualified names of commands the mode registers besides the ones
-    /// it owns: a command whose owner is this mode
-    /// ([`crate::command_effect::NativeCommand::owner`]) is registered by it
-    /// without being listed.
-    pub commands: &'static [Name],
     /// The mode's map shadows every map after it: a key it does not bind
     /// reaches no later map, as a minibuffer's does not.
     pub exclusive: bool,
@@ -36,7 +32,6 @@ impl MinorMode {
         name: Name::core(""),
         doc: None,
         keys: &[],
-        commands: &[],
         exclusive: false,
     };
 

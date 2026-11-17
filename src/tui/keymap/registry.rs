@@ -126,6 +126,18 @@ impl Registry {
             retirement_probe: Default::default(),
         };
         let modes = registry.modes.clone();
+        // A package command's owner is installed, whether or not a package
+        // also lists the record, before the commands that name it register.
+        let owners = modes
+            .minor_modes()
+            .chain(modes.native_commands().filter_map(|command| command.owner));
+        for record in owners {
+            if !registry.minor_records.contains(&record) {
+                registry
+                    .install_minor_mode(record)
+                    .unwrap_or_else(|err| panic!("{err}"));
+            }
+        }
         registry.register_native_commands(&modes);
         for mode in modes.modes().filter(|mode| !mode.commands.is_empty()) {
             // A built-in mode naming an unknown command is a programming
@@ -135,30 +147,22 @@ impl Registry {
                 .unwrap_or_else(|err| panic!("{err}"));
             registry.install_rows(mode.name, rows);
         }
-        // A built-in or package minor mode naming an unknown command, or
-        // taking a registered name, is a programming error that every test
-        // constructing a registry reports.
-        // A package command's owner is installed with the mode it names,
-        // whether or not a package also lists the record.
-        let mut packaged: Vec<&'static MinorMode> = Vec::new();
-        for record in registry.modes.minor_modes().chain(
-            registry
-                .modes
-                .native_commands()
-                .filter_map(|command| command.owner),
-        ) {
-            if !packaged.contains(&record) {
-                packaged.push(record);
-            }
-        }
-        for record in super::BUILTIN_MINOR_MODES
-            .iter()
-            .map(|mode| mode.record())
-            .chain(packaged)
-        {
-            registry
-                .install_minor_mode(record)
+        // A built-in minor mode naming an unknown or a registered command is
+        // a programming error that every test constructing a registry reports.
+        for &mode in super::BUILTIN_MINOR_MODES {
+            let rows = registry
+                .mode_rows(
+                    &mode.name().render(NameDisplay::Qualified),
+                    mode.builtin_commands(),
+                )
                 .unwrap_or_else(|err| panic!("{err}"));
+            assert!(
+                !rows.iter().any(|row| matches!(row, Command::Registered(_))),
+                "{mode:?} lists a registered command; its owner registers it"
+            );
+            if !rows.is_empty() {
+                registry.minor.insert(mode, rows);
+            }
         }
         registry
     }
@@ -418,24 +422,17 @@ impl Registry {
             .filter_map(|name| self.major.get(&name).map(Vec::as_slice))
     }
 
-    /// Resolve `record`'s commands into its rows and, for a mode with a doc,
-    /// register the command that switches it, named as the mode.
-    /// A package's or an extension's mode registers the commands its
-    /// record lists, then every registered command whose name says it owns
-    /// it, so an owned command is always registered by its owner. A built-in
-    /// mode's record is its whole list: some commands named after a built-in
-    /// mode belong to a major mode (`core/picker-accept`).
+    /// Install a package's or an extension's minor mode: for a mode with a
+    /// doc, the command that switches it, named as the mode. Its commands
+    /// join its rows as they register, from the owner each one names
+    /// ([`Self::register_commands`]); nothing else lists them.
     fn install_minor_mode(&mut self, record: &'static MinorMode) -> Result<(), String> {
         let qualified = record.name.render(NameDisplay::Qualified);
-        let mode = Mode::of(record);
-        let mut rows = self.mode_rows(&qualified, record.commands)?;
-        for &command in &self.commands {
-            if matches!(mode, Mode::Record(_))
-                && command.identity().mode == Some(mode)
-                && !rows.iter().any(|row| row.is_same_command(command))
-            {
-                rows.push(command);
-            }
+        if !matches!(Mode::of(record), Mode::Record(_)) {
+            return Err(format!("{qualified} is a built-in minor mode"));
+        }
+        if self.minor_records.contains(&record) {
+            return Err(format!("{qualified} is already registered"));
         }
         if record.doc.is_some() {
             if self.by_name.contains_key(&qualified) {
@@ -446,14 +443,7 @@ impl Registry {
             self.commands.push(command);
             self.globals.push(command);
         }
-        if !rows.is_empty() {
-            self.minor.insert(mode, rows);
-        }
-        if let Mode::Record(record) = mode
-            && !self.minor_records.contains(&record)
-        {
-            self.minor_records.push(record);
-        }
+        self.minor_records.push(record);
         Ok(())
     }
 
@@ -520,8 +510,10 @@ impl Registry {
                 binding: None,
             })
             .collect();
+        // The mode's name was admitted and none of its commands takes it, so
+        // installing it after the commands publish cannot fail.
         let commands: Vec<Command> = self
-            .register_commands(owner, &specs)?
+            .register_owned_commands(owner, &specs, Some(record))?
             .into_iter()
             .map(|(command, _)| command)
             .collect();
@@ -673,6 +665,20 @@ impl Registry {
         owner: &ExtensionNamespace,
         specs: &[CommandSpec<'_>],
     ) -> Result<Vec<(Command, Vec<KeyChord>)>, String> {
+        self.register_owned_commands(owner, specs, None)
+    }
+
+    /// [`Self::register_commands`], where `pending` is a minor mode its
+    /// registration installs once the commands it owns have published. A
+    /// command's owner is its one declaration of ownership: an owned command
+    /// joins its mode's rows here, and only an installed (or pending)
+    /// package or extension mode can own one.
+    fn register_owned_commands(
+        &mut self,
+        owner: &ExtensionNamespace,
+        specs: &[CommandSpec<'_>],
+        pending: Option<&'static MinorMode>,
+    ) -> Result<Vec<(Command, Vec<KeyChord>)>, String> {
         self.admit_owner(owner)?;
         let mut names = HashSet::new();
         let mut bindings = HashSet::new();
@@ -683,6 +689,12 @@ impl Registry {
                 Some(mode) if mode.name.namespace.segments() != spec.namespace => {
                     return Err(format!(
                         "{} belongs to a minor mode in another namespace",
+                        spec.local
+                    ));
+                }
+                Some(mode) if pending != Some(mode) && !self.minor_records.contains(&mode) => {
+                    return Err(format!(
+                        "{} belongs to a minor mode that is not registered",
                         spec.local
                     ));
                 }
@@ -747,6 +759,9 @@ impl Registry {
             })));
             self.by_name.insert(qualified, command);
             self.commands.push(command);
+            if let Some(mode) = spec.minor_mode {
+                self.minor.entry(Mode::of(mode)).or_default().push(command);
+            }
             if !owner.builtin {
                 self.globals.push(command);
             }
@@ -962,13 +977,12 @@ pub(in crate::tui) fn owner(command: Command, registry: &Registry) -> Option<Str
             .collect();
         return Some(names.join(" or "));
     }
-    let registered = registry
-        .minor
-        .keys()
-        .filter(|mode| matches!(mode, Mode::Record(_)));
+    // A package's or an extension's command names its minor mode.
+    if let Some(mode @ Mode::Record(_)) = command.identity().mode {
+        return Some(mode.name().render(NameDisplay::Qualified));
+    }
     super::BUILTIN_MINOR_MODES
         .iter()
-        .chain(registered)
         .find(|mode| owns(registry.minor_rows(**mode)))
         .map(|mode| mode.name().render(NameDisplay::Qualified))
 }

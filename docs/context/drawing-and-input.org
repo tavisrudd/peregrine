@@ -1210,11 +1210,14 @@ Tree-only views and viewport previews answer with their selected position.
   =src/mode.rs=, beside =keys=: qualified names that the registry resolves
   once into per-mode rows, read through =Registry::major_rows=) and each
   minor mode own a slice of commands. A minor mode is a =MinorMode= record
-  (name, doc, keys, command names, exclusivity); the viewer's built-in ones
-  are records in =src/tui/keymap/minor.rs=, each named by a =Mode= handle
-  (=Mode::record=), and =Mode::Record= holds a record without a handle. The
-  registry resolves each record's command names once into rows
-  (=Registry::minor_rows=). The built-in minor modes' keys are still bound in
+  (name, doc, keys, exclusivity); the viewer's built-in ones are records
+  in =src/tui/keymap/minor.rs=, each named by a =Mode= handle
+  (=Mode::record=), and =Mode::Record= holds a record without a handle. A
+  built-in mode's commands are a list beside its handle
+  (=Mode::builtin_commands=, built-in commands only), which the registry
+  resolves once into rows (=Registry::minor_rows=); some commands named after
+  a built-in mode belong to a major mode, so the list, not the name, says
+  what it registers until C1262. The built-in minor modes' keys are still bound in
   =Keymap::document_defaults=, beside the typing fallbacks and pointer
   areas a record cannot state. The commands only major or built-in minor
   modes register have their built-in inventories in the registry
@@ -1248,9 +1251,11 @@ Tree-only views and viewport previews answer with their selected position.
   =Keymap::document_defaults= binds their keys in their own map. A package
   command may name its owning minor mode (=NativeCommand::owner=), and an
   extension registers a minor mode with the commands it owns through
-  =Keymap::register_minor_mode=. Such a mode's rows are the commands its record
-  lists plus every registered command it owns, and a package command's owner
-  is installed even when no package lists it, so ownership has one source.
+  =Keymap::register_minor_mode=. For these modes a command's owner is the
+  one declaration of ownership: a command joins its owner's rows when it
+  registers, only an installed mode can own one (a package command's owner
+  is installed even when no package lists it), and the "works only in"
+  message reads the owner from the command's name.
   Either way the owner is data in the
   command's name (=CommandName::mode=, rendered =<ns>/<mode>-<cmd>=), and a
   registered command whose owner is a minor mode is available only while that

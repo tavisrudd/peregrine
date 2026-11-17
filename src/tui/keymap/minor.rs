@@ -1,7 +1,10 @@
 //! The viewer's built-in minor modes as records: the pickers, searches,
 //! the tree, the minibuffer and the buffer-local modes. Each [`Mode`] handle
-//! names one record; the registry resolves the records' command names
-//! through the session's name index, as it resolves a package's. Their
+//! names one record, and [`Mode::builtin_commands`] the built-in commands
+//! the mode registers, which the registry resolves through the session's
+//! name index. Some commands named after a built-in mode belong to a major
+//! mode (`core/picker-accept`), so these lists, not the names, say what a
+//! built-in mode registers, until the modes become packages (C1262). Their
 //! keys stay bound by [`super::Keymap::document_defaults`], which also sets
 //! the typing fallbacks, pointer areas and page bursts records cannot say.
 
@@ -13,7 +16,6 @@ macro_rules! records {
     ($($handle:ident $record:ident $name:literal $(exclusive $exclusive:literal)? [$($command:literal),* $(,)?])*) => {
         $(static $record: MinorMode = MinorMode {
             name: Name::core($name),
-            commands: &[$(Name::core($command)),*],
             $(exclusive: $exclusive,)?
             ..MinorMode::BASE
         };)*
@@ -24,6 +26,18 @@ macro_rules! records {
                 match self {
                     $(Self::$handle => &$record,)*
                     Self::Record(record) => record,
+                }
+            }
+
+            /// The built-in commands a built-in mode registers; none for a
+            /// package's or an extension's mode, whose commands name it.
+            pub(in crate::tui) fn builtin_commands(self) -> &'static [Name] {
+                match self {
+                    $(Self::$handle => {
+                        const NAMES: &[Name] = &[$(Name::core($command)),*];
+                        NAMES
+                    })*
+                    Self::Record(_) => &[],
                 }
             }
         }

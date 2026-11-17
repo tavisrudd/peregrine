@@ -876,8 +876,6 @@ static PACKAGE_MINOR: MinorMode = MinorMode {
     name: Name::core("demo-mode"),
     doc: Some("A package's minor mode."),
     keys: &[("C-c d", CommandRef::new(Name::core("demo-run")))],
-    // Its command's owner field registers it with the mode.
-    commands: &[],
     exclusive: false,
 };
 
@@ -1000,6 +998,28 @@ fn extension_minor_modes_validate_before_publishing() {
     let mut foreign = spec("run");
     foreign.minor_mode = Some(&PACKAGE_MINOR);
     assert!(keymap.register_commands(&namespace, &[foreign]).is_err());
-    keymap.register_minor_mode(&namespace, base).unwrap();
+    // A mode nobody registered cannot own a command.
+    static UNREGISTERED: MinorMode = MinorMode {
+        name: Name::new(crate::command_name::Namespace::new(&["ext"]), "loose-mode"),
+        ..MinorMode::BASE
+    };
+    let mut loose = spec("run");
+    loose.minor_mode = Some(&UNREGISTERED);
+    assert!(keymap.register_commands(&namespace, &[loose]).is_err());
+    assert_eq!(keymap.registry().commands().count(), initial);
+    let (mode, _) = keymap.register_minor_mode(&namespace, base).unwrap();
     assert!(keymap.register_minor_mode(&namespace, base).is_err());
+    // A command registered after its mode joins the mode's rows and names it.
+    let mut later = spec("later");
+    later.minor_mode = Some(mode.record());
+    let later = keymap.register_commands(&namespace, &[later]).unwrap()[0];
+    assert_eq!(
+        later.identity().render(NameDisplay::Qualified),
+        "ext/demo-later"
+    );
+    assert_eq!(keymap.registry().minor_rows(mode), [later]);
+    assert_eq!(
+        owner(later, keymap.registry()).as_deref(),
+        Some("ext/demo-mode")
+    );
 }

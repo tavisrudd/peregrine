@@ -718,9 +718,10 @@ window owners.
   the extension manifest resolves a parent with the session catalog's =Catalog::mode_named=, and
   =*help*= lists the commands of the packages' global keys from the session's
   catalog. A minor mode is a =MinorMode= record
-  (=crates/pere-core/src/mode/minor.rs=): its name, an optional doc, its keys,
-  the names of its commands and whether its map shadows later maps; records
-  compare by identity. The guard =only_packages_and_the_catalog_name_modes_or_file_types=
+  (=crates/pere-core/src/mode/minor.rs=): its name, an optional doc, its keys
+  and whether its map shadows later maps; records compare by identity. A
+  command names its owning minor mode (=NativeCommand::owner=); the record
+  lists no commands. The guard =only_packages_and_the_catalog_name_modes_or_file_types=
   (=src/mode/tests.rs=) fails on production code outside these files that names
   a mode, a mode-layer constant standing for one, a package or the package list. Like Emacs's =auto-mode-alist=, rules are tried in fixed tiers by
   kind: virtual paths and the commit path, exact names, name globs, =/etc= path globs,
