@@ -117,7 +117,7 @@ thread_local! {
 }
 #[cfg(test)]
 fn examined_cell() {
-    EXAMINED.with(|count| count.set(count.get() + 1));
+    EXAMINED.update(|n| n + 1);
 }
 #[cfg(not(test))]
 #[inline(always)]

@@ -506,7 +506,7 @@ impl Facts {
             let mut best: Option<usize> = None;
             for child in children(entry) {
                 #[cfg(test)]
-                PATH_LOOKUP_VISITS.with(|visits| visits.set(visits.get() + 1));
+                PATH_LOOKUP_VISITS.update(|n| n + 1);
                 permit.check()?;
                 if facts.names[facts.nodes[child].name()] != *name {
                     // The scanner sorts equal raw names together.
@@ -627,7 +627,7 @@ impl Facts {
         let mut node = entry;
         while let Some(parent) = self.nodes[node].parent() {
             #[cfg(test)]
-            LABEL_ANCESTRY_VISITS.with(|visits| visits.set(visits.get() + 1));
+            LABEL_ANCESTRY_VISITS.update(|n| n + 1);
             chain.push(node);
             node = parent;
         }

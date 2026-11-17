@@ -5,7 +5,7 @@ thread_local! {
 }
 
 pub(crate) fn record_canonicalization() {
-    CANONICALIZATIONS.with(|count| count.set(count.get() + 1));
+    CANONICALIZATIONS.update(|n| n + 1);
 }
 
 pub(crate) fn canonicalizations() -> usize {

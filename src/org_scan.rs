@@ -714,7 +714,7 @@ impl<'a> OrgLines<'a> {
         };
         let raw = &rest[..len];
         #[cfg(test)]
-        tests::SOURCE_BYTES.with(|count| count.set(count.get() + len));
+        tests::SOURCE_BYTES.update(|n| n + len);
         let offset = self.offset;
         self.offset += raw.len();
         self.number += 1;

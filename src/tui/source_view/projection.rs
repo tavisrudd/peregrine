@@ -10,7 +10,7 @@ thread_local! {
 }
 #[cfg(test)]
 pub(super) fn record_metadata_lines(lines: usize) {
-    METADATA_LINES.with(|count| count.set(count.get() + lines));
+    METADATA_LINES.update(|n| n + lines);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
