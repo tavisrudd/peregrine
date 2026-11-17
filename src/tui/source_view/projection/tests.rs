@@ -105,3 +105,33 @@ fn partial_projection_proves_the_opening_outside_its_window_within_the_cap() {
     assert_eq!(over_cap.opening, Some((0, false)));
     assert_eq!(over_cap.counts[0], 1);
 }
+
+#[test]
+fn prepared_lines_hold_no_spare_capacity() {
+    let text =
+        "short\n\tindented line with some words that wrap at this narrow width\n\n".repeat(50);
+    let resource = crate::resource::ResourceData::new(text.into_bytes(), None);
+    let options = super::super::super::line_layout::WrapOptions::default();
+    for (width, wrapped) in [(20, true), (100, false)] {
+        let projection = LiteralProjection::prepare(
+            &resource.bytes,
+            &resource.bytes,
+            width,
+            wrapped,
+            options,
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(projection.lines.capacity(), projection.lines.len());
+        assert_eq!(projection.columns.capacity(), projection.columns.len());
+        for line in projection.lines.iter() {
+            assert_eq!(line.rows.capacity(), line.rows.len());
+            assert_eq!(line.source_ends.capacity(), line.source_ends.len());
+            for row in &line.rows {
+                assert_eq!(row.positions.capacity(), row.positions.len());
+                assert_eq!(row.plain_canvas.capacity(), row.plain_canvas.len());
+            }
+        }
+    }
+}

@@ -147,9 +147,12 @@ fn projection_workspace_reuses_preparation_allocations_across_lines() {
                 );
             }
         });
-        // Eight initial scratch allocations are independent of N; the
-        // remaining nine per line are retained-output debt, removed next.
-        assert!(cold <= 9 * count + 8, "{cold} cold calls for {count} lines");
+        // Twelve initial scratch allocations (four are the row builders)
+        // are independent of N; the remaining nine per line are retained-output debt, removed next.
+        assert!(
+            cold <= 9 * count + 12,
+            "{cold} cold calls for {count} lines"
+        );
     }
     assert_eq!(
         storage,

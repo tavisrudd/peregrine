@@ -326,8 +326,21 @@ impl LiteralProjection {
         window: Option<(std::ops::Range<usize>, &[usize])>,
         opening: Option<usize>,
     ) -> Result<Self, String> {
-        let mut lines = Vec::new();
-        let mut line_columns = Vec::new();
+        let text = source.text().unwrap_or("");
+        let raw_text = raw_source.text().unwrap_or("");
+        // Reserve the line arrays once: a window knows its length, and a
+        // whole-file projection counts newlines (a memchr scan, far cheaper
+        // than projecting) instead of doubling its way up.
+        let line_count = match &window {
+            Some((range, _)) => range.len(),
+            None => {
+                let bytes = text.as_bytes();
+                memchr::memchr_iter(b'\n', bytes).count()
+                    + usize::from(bytes.last().is_some_and(|last| *last != b'\n'))
+            }
+        };
+        let mut lines = Vec::with_capacity(line_count);
+        let mut line_columns = Vec::with_capacity(line_count);
         let mut links_by_line = IndexMap::default();
         let mut projector = buffer::LiteralProjector::new(width, options, wrapped);
         let (first, take, offset) = match &window {
@@ -338,8 +351,6 @@ impl LiteralProjection {
             ),
             None => (0, usize::MAX, 0),
         };
-        let text = source.text().unwrap_or("");
-        let raw_text = raw_source.text().unwrap_or("");
         let mut raw_lines = raw_text.get(offset..).unwrap_or("").split_inclusive('\n');
         let window_lines = text.get(offset..).unwrap_or("").lines().take(take);
         for (index, raw) in (first..).zip(window_lines) {

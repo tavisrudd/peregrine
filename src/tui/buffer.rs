@@ -815,7 +815,16 @@ impl PlainCanvasSpan {
 fn plain_canvas_spans(
     glyphs: impl Iterator<Item = (std::ops::Range<usize>, std::ops::Range<usize>)>,
 ) -> Vec<PlainCanvasSpan> {
-    let mut spans: Vec<PlainCanvasSpan> = Vec::new();
+    let mut spans = Vec::new();
+    plain_canvas_spans_into(&mut spans, glyphs);
+    spans
+}
+
+/// Append the merged spans to `spans`, which the caller owns and may reuse.
+fn plain_canvas_spans_into(
+    spans: &mut Vec<PlainCanvasSpan>,
+    glyphs: impl Iterator<Item = (std::ops::Range<usize>, std::ops::Range<usize>)>,
+) {
     for (plain, canvas) in glyphs {
         if let Some(last) = spans.last_mut() {
             // Expanded tab cells share one byte in the clipped canvas input.
@@ -835,7 +844,35 @@ fn plain_canvas_spans(
         }
         spans.push(PlainCanvasSpan { plain, canvas });
     }
-    spans
+}
+
+/// Associate an omitted LF or CRLF with the final proved literal boundary.
+/// The raw physical line supplies endings separately from display glyphs.
+/// It runs on the last row's runs before they are copied out, so that copy
+/// is exact and never grows afterwards.
+fn prove_terminator(
+    raw: &str,
+    positions: &mut Vec<crate::render::provenance::Run>,
+    source_end: &mut usize,
+) {
+    use crate::render::provenance::{Kind, Run};
+    let Some(body) = raw.strip_suffix('\n') else {
+        return;
+    };
+    let body = body.strip_suffix('\r').unwrap_or(body);
+    let Some(last) = positions
+        .last()
+        .filter(|last| last.source.end == body.len())
+    else {
+        return;
+    };
+    let rendered = last.rendered.end;
+    positions.push(Run {
+        kind: Kind::Hidden,
+        rendered: rendered..rendered,
+        source: body.len()..raw.len(),
+    });
+    *source_end = raw.len();
 }
 
 /// Temporary geometry for one horizontal viewport and its adjacent chunks.
@@ -859,8 +896,9 @@ struct LiteralGlyph {
 pub(super) struct LiteralLine {
     pub rows: Vec<LiteralRow>,
     pub plain: String,
-    source_ends: Vec<usize>,
-    slice_backing: Option<SliceBacking>,
+    pub(super) source_ends: Vec<usize>,
+    /// Boxed so the common line, which never slices, carries one pointer.
+    slice_backing: Option<Box<SliceBacking>>,
 }
 
 #[derive(Default)]
@@ -946,6 +984,12 @@ impl LiteralMeasureScratch {
 struct LiteralProjectScratch {
     measure: LiteralMeasureScratch,
     positions: Vec<crate::render::provenance::Run>,
+    /// Per-line builders, copied out at exact length so a retained line holds
+    /// no spare capacity; they keep their storage from line to line.
+    rows: Vec<LiteralRow>,
+    row_positions: Vec<crate::render::provenance::Run>,
+    canvas: Vec<PlainCanvasSpan>,
+    source_ends: Vec<usize>,
 }
 
 #[derive(Clone, Copy)]
@@ -1771,7 +1815,16 @@ impl LiteralLine {
             &mut scratch.positions,
             check,
         )?;
-        let LiteralProjectScratch { measure, positions } = scratch;
+        let LiteralProjectScratch {
+            measure,
+            positions,
+            rows,
+            row_positions,
+            canvas,
+            source_ends,
+        } = scratch;
+        rows.clear();
+        source_ends.clear();
         let LiteralMeasureScratch {
             text,
             plain,
@@ -1825,7 +1878,7 @@ impl LiteralLine {
                     .map(|glyph| glyph.characters)
                     .sum::<usize>();
             let window = glyphs[first].plain.start..glyphs[end - 1].plain.end;
-            let mut row_positions = Vec::new();
+            row_positions.clear();
             if oversized {
                 if let Some(evidence) = &evidence
                     && evidence.complete()
@@ -1846,7 +1899,7 @@ impl LiteralLine {
                     }
                     if let Some(source) = span {
                         crate::render::provenance::push(
-                            &mut row_positions,
+                            row_positions,
                             crate::render::provenance::Run {
                                 kind: crate::render::provenance::Kind::Replacement,
                                 rendered: 0.."�".len(),
@@ -1857,7 +1910,7 @@ impl LiteralLine {
                 }
             } else if MAPPED {
                 crate::render::provenance::compose(
-                    &mut row_positions,
+                    row_positions,
                     &[crate::render::provenance::Run {
                         kind: crate::render::provenance::Kind::Copied,
                         rendered: 0..window.len(),
@@ -1867,27 +1920,37 @@ impl LiteralLine {
                 );
             }
             if MAPPED && evidence.as_ref().is_some_and(LiteralEvidence::complete) {
-                result
-                    .source_ends
-                    .push(row_positions.last().map_or_default(|run| run.source.end));
+                source_ends.push(row_positions.last().map_or_default(|run| run.source.end));
             }
-            result.rows.push(LiteralRow {
+            let last_row = end >= glyphs.len();
+            if last_row
+                && MAPPED
+                && let Some(source) = source
+                && source_ends.len() == rows.len() + 1
+                && let Some(end) = source_ends.last_mut()
+            {
+                prove_terminator(source.raw, row_positions, end);
+            }
+            canvas.clear();
+            plain_canvas_spans_into(
+                canvas,
+                glyphs[first..end]
+                    .iter()
+                    .map(|glyph| (glyph.plain.clone(), glyph.canvas.clone())),
+            );
+            rows.push(LiteralRow {
                 text: row,
-                positions: row_positions,
+                positions: row_positions.clone(),
                 columns: start_column..glyphs[end - 1].column + glyphs[end - 1].width,
                 continued: end < glyphs.len(),
                 indent,
                 plain_bytes: glyphs[first].plain.start..glyphs[end - 1].plain.end,
                 characters: character..character_end,
-                plain_canvas: plain_canvas_spans(
-                    glyphs[first..end]
-                        .iter()
-                        .map(|glyph| (glyph.plain.clone(), glyph.canvas.clone())),
-                ),
+                plain_canvas: canvas.clone(),
             });
             character = character_end;
         }
-        if result.rows.is_empty() {
+        if rows.is_empty() {
             if evidence
                 .as_ref()
                 .is_some_and(|evidence| evidence.complete() && evidence.raw.is_empty())
@@ -1899,13 +1962,20 @@ impl LiteralLine {
                 });
             }
             if MAPPED && evidence.as_ref().is_some_and(LiteralEvidence::complete) {
-                result
-                    .source_ends
-                    .push(positions.last().map_or_default(|run| run.source.end));
+                source_ends.push(positions.last().map_or_default(|run| run.source.end));
             }
-            result.rows.push(LiteralRow {
+            row_positions.clear();
+            row_positions.extend_from_slice(positions);
+            if MAPPED
+                && let Some(source) = source
+                && source_ends.len() == 1
+                && let Some(end) = source_ends.last_mut()
+            {
+                prove_terminator(source.raw, row_positions, end);
+            }
+            rows.push(LiteralRow {
                 text: text.clone(),
-                positions: positions.clone(),
+                positions: row_positions.clone(),
                 columns: 0..0,
                 continued: false,
                 indent: 0,
@@ -1914,19 +1984,21 @@ impl LiteralLine {
                 plain_canvas: Vec::new(),
             });
         }
+        result.rows.reserve_exact(rows.len());
+        for row in rows.drain(..) {
+            result.rows.push(row);
+        }
+        result.source_ends = source_ends.clone();
         if CHECKED {
             check()?;
         }
-        if let Some(source) = source.filter(|_| MAPPED) {
-            result.prove_terminator(source.raw);
-        }
         if retain_slicing {
-            result.slice_backing = Some(SliceBacking {
+            result.slice_backing = Some(Box::new(SliceBacking {
                 text: std::mem::take(text),
                 glyphs: std::mem::take(glyphs),
                 positions: std::mem::take(positions),
                 states: slice_states,
-            });
+            }));
         }
         Ok(result)
     }
@@ -2164,38 +2236,6 @@ impl LiteralLine {
             .cloned()
             .collect();
         row
-    }
-
-    /// Associate an omitted LF or CRLF with the final proved literal boundary.
-    /// The raw physical line supplies endings separately from display glyphs.
-    fn prove_terminator(&mut self, raw: &str) {
-        use crate::render::provenance::{Kind, Run};
-        if self.source_ends.len() != self.rows.len() {
-            return;
-        }
-        let Some(body) = raw.strip_suffix('\n') else {
-            return;
-        };
-        let body = body.strip_suffix('\r').unwrap_or(body);
-        let Some(row) = self.rows.last_mut().filter(|row| !row.continued) else {
-            return;
-        };
-        let Some(last) = row
-            .positions
-            .last()
-            .filter(|last| last.source.end == body.len())
-        else {
-            return;
-        };
-        let rendered = last.rendered.end;
-        row.positions.push(Run {
-            kind: Kind::Hidden,
-            rendered: rendered..rendered,
-            source: body.len()..raw.len(),
-        });
-        if let Some(end) = self.source_ends.last_mut() {
-            *end = raw.len();
-        }
     }
 
     /// Resolve against producer records, without scanning literal source text.
