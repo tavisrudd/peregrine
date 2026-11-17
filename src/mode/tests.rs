@@ -127,7 +127,7 @@ fn directory_mode_has_entries_without_org_action_capabilities() {
     assert!(DIRECTORY_MODE.special().is_some());
     assert!(DIRECTORY_MODE.query_blocks().is_none());
     assert!(DIRECTORY_MODE.query_entries().is_none());
-    assert!(DIRECTORY_MODE.survey().is_none());
+    assert!(DIRECTORY_MODE.offered_minor_modes().next().is_none());
     assert!(
         !DIRECTORY_MODE
             .lineage_names()
@@ -680,6 +680,7 @@ const PACKAGE_AND_CATALOG_SOURCES: &[&str] = &[
     "crates/pere-core/src/rules.rs",
     "src/mode.rs",
     "src/mode/packages.rs",
+    "src/mode/survey.rs",
     "crates/pere-syntax/src/prog.rs",
 ];
 

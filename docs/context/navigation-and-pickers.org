@@ -343,12 +343,14 @@ window owners.
   WebAssembly decoding of a guest's packed answer stays in =src/ext/command.rs=.
   A native body answers with a =NativeAnswer=: those =Effects= plus a
   =FileEdit= (replacements of the input text, a landing byte and a saved
-  message) and a =Prompt= (a minibuffer read that runs the command again
+  message; =valid= checks the replacements without building the edited
+  text, =apply_valid= builds it) and a =Prompt= (a minibuffer read that runs the command again
   with the text as =CommandInput::argument=). Only native bodies get one
   (window plan, =decision-effect-file-edit-prompt=): a guest's answer decodes
   to =Effects= alone, and the registry refuses a native body from any
   namespace authority but a package's. =NativeCommand::waits_for_edits=
-  says a command reads the text a pending file edit replaces.
+  says a command reads the text a pending file edit replaces. The applier
+  hands a file edit to the survey writer and opens a prompt through it.
 - =crates/pere-core/src/command_name.rs=: immutable namespace and qualified name
   values, and =CommandRef= and =KeyBinding=, the command references mode keys
   bind; with the explicit qualified or leading-core-dropping display policy.
@@ -1213,16 +1215,33 @@ without completing the request. A retry must stage the exact target again.
   result through =SearchSelection=; empty and already-selected endpoints leave
   preview and pending acceptance untouched. =C-a= and =C-e= continue to move
   the query cursor.
-- =src/tui/survey.rs=: =core/survey-mode=, the shared survey answer writer
-  (window plan, =decision-survey-writes=). The mode's =Survey= capability in
-  =src/mode.rs= only reports questions, answer markers and heading cookies
-  (Org: =org_scan::survey_facts=); the edit (=edit=, pure), the guarded write
+- =src/mode/survey.rs=: =core/survey-mode= (window plan,
+  =decision-survey-writes=), a buffer-local minor-mode record of the Org
+  package that =ORG_MODE= offers. =#+pere_survey: t= starts it
+  (=org_scan::survey_keyword=), its toggle is an Org command, and its six
+  commands are native bodies it owns: the answers (=edit=, pure, builds the
+  replacements and works out the landing and the saved message from the
+  unedited text's facts, so only the writer builds the edited text) answer
+  with a =FileEdit=,
+  other first with a =Prompt=, and N and P with =MovePoint=. They read the
+  questions with =org_scan::survey_facts= and declare =waits_for_edits=. Its
+  lighter (=Survey 3/10=) and =*help*= area come from the record.
+- =src/tui/survey.rs=: the survey writer, the one guarded owner of file
+  edits (window plan, =decision-effect-file-edit-prompt=). The effect
+  applier checks a native body's =FileEdit= (=FileEdit::valid=) and hands it
+  over (=save=), which builds the edited text once; the guarded write
   (=write_guarded=: compare on-disk bytes with the buffer's resource, temporary
-  file in the same directory, permissions kept, rename) and the landing are
-  written once here. The mode is buffer-local: =Navigation.survey= keeps manual
-  toggles by =BufferId=, so they survive reload and link round trips and are
-  dropped when the buffer is killed (=forget_killed_buffer=); otherwise
-  the interpretation's =survey_on_open= (=#+pere_survey: t=) decides.
+  file in the same directory, permissions kept, rename) is written once here.
+  After the reload, point lands through the window's =command_move=, the
+  point move =MovePoint= takes, and the replaced resource and written text
+  are released on a worker (=Retired=). It also opens a native body's =Prompt= (=open_prompt=)
+  and checks its origin when the text is accepted (=take_prompt_origin=);
+  =commands::effects::prompt_accepted= then runs the command again with the
+  text. A command that =waits_for_edits= passes =admit= first, which queues it
+  behind a pending write, reload or prompt of its window. Buffer-local modes
+  keep their hand toggles by buffer in =Navigation.buffer_modes=, so they
+  survive reload and link round trips and are dropped when the buffer is
+  killed (=forget_killed_buffer=); otherwise the record's =starts_on= decides.
   The one minor-mode rule (=input_orchestration::active_minor_modes=) gives
   its map keys only when no overlay, search, picker or tree owns input, and
   lists its commands in =M-x= whenever it is on. SurveyState owns one admitted
@@ -1248,7 +1267,8 @@ without completing the request. A retry must stage the exact target again.
   redraw and asks again for a cancelled reload. =SessionRuntime::poll_quit_wait=
   follows it and checks the session's quit wait (=src/tui/quit_wait.rs=, where
   the survey is a =PendingSave=), returning the outcome of a quit that may now
-  exit. Visit completion still calls =after_reload= and =reload_failed=
+  exit; a queued command it returns is replayed through the registered
+  command path. Visit completion still calls =after_reload= and =reload_failed=
   directly after fitting the reloaded document.
   Quit waits asynchronously for the pipeline through that quit wait, with its
   two-second deadline; failure or timeout abandons the quit intent and keeps
@@ -1262,8 +1282,9 @@ without completing the request. A retry must stage the exact target again.
   rename are separate filesystem operations, not an external atomic CAS.
 - =src/tui/text_prompt.rs=: =TextPrompt=, a one-line minibuffer read (Emacs
   =read-string=) shown as =Overlay::TextPrompt= with the shared minibuffer map
-  and =edit_query=; its =Purpose= says what the text is for (the survey's
-  other answer, and the column of =core/set-fill-column= in =fill_column.rs=).
+  and =edit_query=; its =Purpose= says what the text is for (a native
+  command's argument, such as the survey's other answer, and the column of
+  =core/set-fill-column= in =fill_column.rs=).
 - =src/tui/confirm.rs=: =Confirmation=, the confirmation window of
   =core/confirm-mode=: every yes-or-no question (today opening a web link),
   drawn over the window as an =Overlay=, with clickable buttons and a

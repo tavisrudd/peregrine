@@ -1193,12 +1193,19 @@ impl SessionRuntime {
             if let Some(detail) = survey::take_diagnostic(&mut self.navigation) {
                 self.messages.push_error(detail);
             }
-            let redraw = survey::poll(
+            let (mut redraw, replay) = survey::poll(
                 &mut self.navigation,
-                &mut self.frame.input.overlay,
+                &self.frame.input.overlay,
                 size,
                 pending_visit,
             );
+            if let Some(command) = replay {
+                survey::replaying(&mut self.navigation, true);
+                let _ = commands::registered(self, command);
+                survey::replaying(&mut self.navigation, false);
+                redraw = true;
+            }
+            let redraw = survey::settle(&mut self.navigation, redraw);
             if let Some(detail) = survey::take_diagnostic(&mut self.navigation) {
                 self.messages.push_error(detail);
             }

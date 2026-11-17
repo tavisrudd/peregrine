@@ -248,7 +248,7 @@ fn explicit_companion_close_map_yields_to_search_and_keeps_hot_modes_static() {
         for _ in 0..100 {
             std::hint::black_box(active_minor_modes(
                 std::hint::black_box(&MinorModeFacts {
-                    survey: true,
+                    buffer: crate::tui::survey::tests::survey_on(),
                     card: true,
                     ..companion
                 }),
@@ -1352,8 +1352,13 @@ fn every_bound_command_has_a_unique_name() {
         }
         for (keys, command) in map.bindings(scope) {
             bound += 1;
+            // A package's command is in the session's registry instead.
             assert!(
-                Command::all().any(|listed| listed.is_same_command(command)),
+                Command::all().any(|listed| listed.is_same_command(command))
+                    || map
+                        .registry()
+                        .lookup(&command.identity().render(NameDisplay::Qualified))
+                        == Some(command),
                 "{keys} runs {command:?}, which the list of all commands lacks"
             );
         }

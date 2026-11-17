@@ -95,10 +95,6 @@ records! {
         "minibuffer-select-last-result",
     ]
     Confirm CONFIRM "confirm-mode" exclusive true ["confirm-yes", "confirm-no"]
-    Survey SURVEY "survey-mode" [
-        "survey-yes", "survey-no", "survey-other", "survey-clear", "survey-next-unanswered",
-        "survey-previous-unanswered",
-    ]
     Card CARD "card-mode" []
     CompanionPreview COMPANION_PREVIEW "companion-preview-mode" []
 }
@@ -170,5 +166,10 @@ impl BufferModeToggles {
     /// Drop a killed buffer's toggles.
     pub(in crate::tui) fn forget_buffer(&mut self, id: super::super::buffer_store::BufferId) {
         self.0.retain(|(buffer, _), _| *buffer != id);
+    }
+
+    #[cfg(test)]
+    pub(in crate::tui) fn buffers_for_test(&self) -> Vec<super::super::buffer_store::BufferId> {
+        self.0.keys().map(|(buffer, _)| *buffer).collect()
     }
 }

@@ -82,13 +82,52 @@ impl Area {
             }
         }
         if let Some(mode) = self.mode {
+            let record = mode.record();
+            if record.help.is_some() && record.doc.is_some() {
+                listed.push(Command::ToggleMinorMode(record));
+            }
             listed.extend_from_slice(registry.minor_rows(mode));
         }
         listed
     }
+
+    /// The place in [`AREAS`] of the registered minor modes' own areas
+    /// ([`pere_core::mode::MinorMode::help`]), which [`areas`] fills.
+    const MINOR_MODES: Self = Self {
+        title: "",
+        intro: "",
+        commands: &[],
+        mode: None,
+        package_keys_after: None,
+    };
 }
 
-/// Every area's listed commands in [`AREAS`] order, read once per `*help*`
+/// [`AREAS`] with each registered minor mode that states its help as its
+/// own area, keyed on the mode, at [`Area::MINOR_MODES`]: the area lists
+/// the mode's toggle and commands under its introduction, so no such mode
+/// is left out of `*help*`.
+fn areas(registry: &Registry) -> Vec<Area> {
+    let mut areas = Vec::with_capacity(AREAS.len() + registry.minor_records().len());
+    for area in AREAS {
+        if !area.title.is_empty() {
+            areas.push(*area);
+            continue;
+        }
+        areas.extend(registry.minor_records().iter().filter_map(|&record| {
+            let (title, intro) = record.help?;
+            Some(Area {
+                title,
+                intro,
+                commands: &[],
+                mode: Some(Mode::of(record)),
+                package_keys_after: None,
+            })
+        }));
+    }
+    areas
+}
+
+/// Every area's listed commands in [`areas`] order, read once per `*help*`
 /// text from the session's keymap.
 struct Listing(Vec<Vec<Command>>);
 
@@ -107,7 +146,7 @@ impl Listing {
             }
         }
         Self(
-            AREAS
+            areas(registry)
                 .iter()
                 .map(|area| area.listed(&package_keys, registry))
                 .collect(),
@@ -396,13 +435,7 @@ const AREAS: &[Area] = &[
         mode: Some(Mode::Confirm),
         package_keys_after: None,
     },
-    Area {
-        title: "Survey mode",
-        intro: "core/survey-mode answers the checkbox list items of an Org buffer and writes each answer to the file at once: the checkbox is ticked, → yes, → no or → other: TEXT ends the item's text and the heading's [n/m] or [n%] cookie is updated. A file with #+pere_survey: t starts in it; M-x core/survey-mode toggles it. The modeline shows Survey with the answered and total questions. Links work as usual.",
-        commands: &[Command::SurveyMode],
-        mode: Some(Mode::Survey),
-        package_keys_after: None,
-    },
+    Area::MINOR_MODES,
     Area {
         title: "Choice lists",
         intro: "The keys of core/choice-list-mode, the minibuffer menu that M-x load-theme, enable-theme, disable-theme and set-frame-rate open. Typing filters the entries with Orderless terms; a term starting with & matches an entry's note. Enter chooses the selected entry; Escape or C-g closes the menu and changes nothing. The theme commands preview each theme as the selection moves.",
@@ -676,7 +709,12 @@ pub(super) fn help_source_for(
     if hosted.is_some() {
         rows.retain(|row| row.command.available_binding(&context));
     }
-    let mut areas: Vec<(Area, Vec<Row>)> = AREAS.iter().map(|area| (*area, Vec::new())).collect();
+    let listed_areas = areas(keymap.registry());
+    let catch_all = listed_areas.len() - 1;
+    let mut areas: Vec<(Area, Vec<Row>)> = listed_areas
+        .into_iter()
+        .map(|area| (area, Vec::new()))
+        .collect();
     let mut registered_sections = Vec::new();
     for row in rows {
         let group = row.command.help_group();
@@ -699,7 +737,7 @@ pub(super) fn help_source_for(
                     areas.len() - 1
                 })
         } else {
-            listing.area_of(row.command).unwrap_or(AREAS.len() - 1)
+            listing.area_of(row.command).unwrap_or(catch_all)
         };
         areas[slot].1.push(row);
     }
@@ -781,7 +819,11 @@ fn about(
     if let Some(hosted_sections) = hosted_sections {
         sections.extend(hosted_sections.iter().map(|title| section_link(title)));
     } else {
-        sections.extend(AREAS.iter().map(|area| section_link(area.title)));
+        sections.extend(
+            areas(keymap.registry())
+                .iter()
+                .map(|area| section_link(area.title)),
+        );
         sections.extend(registered_sections.iter().map(|title| section_link(title)));
     }
     sections.push(section_link("Mouse input"));

@@ -622,7 +622,7 @@ pub(super) fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem
         drawers,
         ..
     } = visible_source(source, &Folds::new(), show_drawers);
-    let mut ids = HashMap::new();
+    let mut ids = std::collections::HashMap::new();
     for drawer in drawers.into_iter().filter(|drawer| drawer.properties) {
         for line in source[drawer.start..drawer.end].lines() {
             let trimmed = line.trim_start();

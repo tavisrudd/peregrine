@@ -899,7 +899,8 @@ Tree-only views and viewport previews answer with their selected position.
   Runtime carry-over during stage adoption stays on the interpretation owner.
   The shared =ModeRuntimeOwner= capability lends its runtime for suspend, resume
   and retire operations. Display path, path label, modification label, title and
-  survey-on-open status are stored interpretation facts exposed as borrowed
+  the buffer-local minor modes the buffer offers and starts with
+  (=BufferModeDefaults=) are stored interpretation facts exposed as borrowed
   queries. Revision relabeling, generated and zoomed titles, and stage label
   transfer use narrow owner setters; ordinary reads do not recompute them.
   =document_view/shared.rs= owns canonical document folds
@@ -1286,11 +1287,8 @@ Tree-only views and viewport previews answer with their selected position.
   =Command::available=; =*help*= lists the lineage's and the global ones;
   scripting and prepared buttons look a name up among every registrar's
   commands. A few commands have a body of their own, selected by the
-  registry's =route= match, or through =MODE_ROUTES= for every command a minor
-  mode that runs one body owns (the survey answers; the owner is part of the
-  command's name, =CommandName::mode=), independent of
-  registration and of the window: =commands::execute= runs it in place of
-  its match. The executor's "works
+  registry's =route= match independent of registration and of the window:
+  =commands::execute= runs it in place of its match. The executor's "works
   only in" message names the registering owner, a doc-less base by its
   documented children.
   =core/outline-mode=, the doc-less base of Org and Markdown under
@@ -1329,7 +1327,9 @@ Tree-only views and viewport previews answer with their selected position.
   Commands without bindings that the buffer's mode, the modes it derives
   from or the global registry own appear with their M-x invocation,
   including core/bury-buffer; every minor mode's commands are listed too,
-  but a foreign major mode's are not.
+  but a foreign major mode's are not. A registered minor mode that states
+  its help (=MinorMode::help=) gets its own area, keyed on the mode, at the
+  place =Area::MINOR_MODES= holds in the area list, so none is left out.
   Its README link target (the copy installed beside the executable, else the
   build checkout's) is resolved once by the startup environment capture.
   The extension registration core prepares new registry and binding data

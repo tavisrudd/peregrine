@@ -55,6 +55,8 @@ pub static ORG: ModePackage = ModePackage {
         ("text/x-markdown", &MARKDOWN_MODE),
     ],
     faces: &org_faces::FACES,
+    minor_modes: &[&super::survey::SURVEY_MODE],
+    commands: &super::survey::COMMANDS,
     ..ModePackage::EMPTY
 };
 

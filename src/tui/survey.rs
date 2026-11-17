@@ -1,184 +1,23 @@
-//! `core/survey-mode`: answering the checkbox list items of a buffer with
-//! yes, no or other, written to the file at once (window plan,
-//! `decision-survey-writes`). The major mode only says where its questions
-//! and heading cookies are ([`crate::mode::Survey`]); the edit, the guarded
-//! write and the landing after reload are written once here.
+//! The survey writer: the one guarded owner of file edits (window plan,
+//! `decision-survey-writes` and `decision-effect-file-edit-prompt`). A
+//! native command answers with a [`FileEdit`] (survey mode's answers,
+//! [`crate::mode::survey`]); the writer saves it through a guarded write on
+//! its worker, reloads the buffer and lands on the edit's landing, while
+//! commands that read the edited text wait in its queue. It also opens a
+//! native command's prompt and checks, when the prompt is accepted, that
+//! the window still shows what the command saw.
 //!
-//! Filesystem operations run on the survey worker. The event loop collects
+//! Filesystem operations run on the writer's worker. The event loop collects
 //! only a pending pipeline; an idle frame checks optional state fields.
 
 use super::buffer_store::BufferId;
-use super::keymap::Command;
+use super::entry_view::Retired;
+use super::keymap::{Command, Mode};
 use super::quit_wait::PendingSave;
 use super::text_prompt::{Purpose, TextPrompt};
 use super::*;
-use crate::navigation_target::{InitialTarget, JumpTarget};
-use crate::org_scan::{SURVEY_ARROW, SurveyFacts};
 use crate::resource::ResourceData;
-
-/// An answer to one question.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum Answer {
-    Yes,
-    No,
-    Other(String),
-}
-
-impl Answer {
-    /// The marker that ends the item's text, arrow included.
-    fn marker(&self) -> String {
-        match self {
-            Self::Yes => format!("{SURVEY_ARROW}yes"),
-            Self::No => format!("{SURVEY_ARROW}no"),
-            Self::Other(text) => format!("{SURVEY_ARROW}other: {text}"),
-        }
-    }
-}
-
-/// The question at `offset`: the innermost one whose own text holds it,
-/// else the first that starts later on the same line.
-pub(super) fn question_at(source: &str, facts: &SurveyFacts, offset: usize) -> Option<usize> {
-    let containing = facts
-        .questions
-        .iter()
-        .enumerate()
-        .rev()
-        .find(|(_, question)| question.start <= offset && offset <= question.own_end)
-        .map(|(index, _)| index);
-    containing.or_else(|| {
-        let line_end = source
-            .get(offset..)?
-            .find('\n')
-            .map_or(source.len(), |newline| offset + newline);
-        facts
-            .questions
-            .iter()
-            .position(|question| question.start >= offset && question.start <= line_end)
-    })
-}
-
-/// The next (or previous) question without an answer, after (or before)
-/// the one that starts at `from`, without wrapping.
-pub(super) fn unanswered_from(facts: &SurveyFacts, from: usize, forward: bool) -> Option<usize> {
-    let open = |question: &&crate::org_scan::SurveyQuestion| !question.checked;
-    if forward {
-        facts
-            .questions
-            .iter()
-            .filter(open)
-            .find(|question| question.start > from)
-            .map(|question| question.start)
-    } else {
-        facts
-            .questions
-            .iter()
-            .filter(open)
-            .rev()
-            .find(|question| question.start < from)
-            .map(|question| question.start)
-    }
-}
-
-/// Where point goes after an answer: the next question without one, else
-/// the first, else the answered question itself.
-pub(super) fn landing_after(facts: &SurveyFacts, answered: usize) -> usize {
-    unanswered_from(facts, answered, true)
-        .or_else(|| {
-            facts
-                .questions
-                .iter()
-                .find(|question| !question.checked)
-                .map(|question| question.start)
-        })
-        .unwrap_or(answered)
-}
-
-/// Answered and total questions.
-pub(super) fn tally(facts: &SurveyFacts) -> (usize, usize) {
-    (
-        facts.questions.iter().filter(|q| q.checked).count(),
-        facts.questions.len(),
-    )
-}
-
-/// `source` with question `index` answered (or its answer cleared when
-/// `answer` is `None`) and its heading's cookie updated. Pure: the one
-/// edit every mode's questions get.
-pub(super) fn edit(
-    source: &str,
-    facts: &SurveyFacts,
-    index: usize,
-    answer: Option<&Answer>,
-) -> String {
-    let question = &facts.questions[index];
-    let mut replacements: Vec<(std::ops::Range<usize>, String)> = Vec::new();
-    replacements.push((
-        question.checkbox.clone(),
-        if answer.is_some() { "[X]" } else { "[ ]" }.to_owned(),
-    ));
-    let marker = answer.map_or_default(Answer::marker);
-    replacements.push((
-        question
-            .answer
-            .clone()
-            .unwrap_or(question.own_end..question.own_end),
-        marker,
-    ));
-    if let Some(cookie) = facts
-        .cookies
-        .iter()
-        .find(|cookie| Some(cookie.heading) == question.heading)
-    {
-        let mut done = 0;
-        let mut total = 0;
-        for (other_index, other) in facts.questions.iter().enumerate() {
-            if other.heading == question.heading {
-                total += 1;
-                let checked = if other_index == index {
-                    answer.is_some()
-                } else {
-                    other.checked
-                };
-                done += usize::from(checked);
-            }
-        }
-        let text = if cookie.percent {
-            format!("[{}%]", (done * 100).checked_div(total).unwrap_or(0))
-        } else {
-            format!("[{done}/{total}]")
-        };
-        replacements.push((cookie.range.clone(), text));
-    }
-    replacements.sort_by_key(|(range, _)| std::cmp::Reverse(range.start));
-    let mut text = source.to_owned();
-    for (range, replacement) in replacements {
-        text.replace_range(range, &replacement);
-    }
-    text
-}
-
-/// The text of an earlier other answer, to prefill the minibuffer.
-pub(super) fn other_text(source: &str, facts: &SurveyFacts, index: usize) -> String {
-    facts.questions[index]
-        .answer
-        .clone()
-        .and_then(|range| {
-            source[range]
-                .strip_prefix(SURVEY_ARROW)?
-                .strip_prefix("other:")
-                .map(|text| text.trim().to_owned())
-        })
-        .unwrap_or_default()
-}
-
-/// One line of answer text: line breaks and other controls become spaces.
-pub(super) fn one_line(text: &str) -> String {
-    text.chars()
-        .map(|ch| if ch.is_control() { ' ' } else { ch })
-        .collect::<String>()
-        .trim()
-        .to_owned()
-}
+use pere_core::command_effect::{FileEdit, Prompt};
 
 /// Replace the file at `path` with `text`, provided its bytes on disk are
 /// still `expected` (the buffer's source). The new text goes to a temporary
@@ -259,9 +98,12 @@ struct Origin {
     resource: Arc<ResourceData>,
     mode: &'static pere_core::mode::MajorMode,
     identity: Option<super::buffer_store::IdentityWitness>,
+    /// The minor mode of the command that started the pipeline, which must
+    /// still be on in the buffer.
+    owner: Option<Mode>,
 }
 impl Origin {
-    fn capture(nav: &Navigation) -> Self {
+    fn capture(nav: &Navigation, owner: Option<Mode>) -> Self {
         Self {
             buffer: nav.selected_id,
             window: nav.selected_window_ref(),
@@ -271,13 +113,14 @@ impl Origin {
                 .displayed_identity
                 .as_ref()
                 .map(|identity| identity.witness()),
+            owner,
         }
     }
     fn matches(&self, nav: &Navigation) -> bool {
         self.buffer == nav.selected_id
             && self.window == nav.selected_window_ref()
             && nav.source_view.is_none()
-            && active(nav)
+            && self.owner_on(nav)
             && std::ptr::eq(self.mode, nav.app.buffer.major_mode())
             && Arc::ptr_eq(&self.resource, nav.app.buffer.resource())
             && match (&self.identity, &nav.displayed_identity) {
@@ -285,6 +128,10 @@ impl Origin {
                 (None, None) => true,
                 _ => false,
             }
+    }
+    fn owner_on(&self, nav: &Navigation) -> bool {
+        self.owner
+            .is_none_or(|owner| nav.buffer_minor_modes().contains(owner))
     }
 }
 
@@ -316,11 +163,10 @@ impl WritePending {
     }
 }
 
-/// The session's survey state: the buffers where `core/survey-mode` was
-/// toggled by hand, the single write/reload pipeline and its ordered commands.
+/// The session's file writer state: the single write/reload pipeline, the
+/// prompt it waits for and its ordered commands.
 #[derive(Default)]
 pub(in crate::tui) struct SurveyState {
-    toggled: HashMap<BufferId, bool>,
     landing: Option<Landing>,
     writing: Option<WritePending>,
     origin: Option<Origin>,
@@ -331,27 +177,10 @@ pub(in crate::tui) struct SurveyState {
     retained_notice: Option<String>,
     diagnostic: Option<String>,
     discarded: Discarded,
-    /// Survey commands typed while a write or reload was in flight, run in
-    /// order once it lands, so quick answers are not lost.
+    /// Commands that read the edited text, typed while a write, its reload
+    /// or a prompt was in flight, run in order once it lands, so quick
+    /// answers are not lost.
     queued: std::collections::VecDeque<Command>,
-}
-
-impl SurveyState {
-    /// Drops the hand toggle of a killed buffer, so the table holds only
-    /// buffers that still exist.
-    pub(in crate::tui) fn forget_buffer(&mut self, id: BufferId) {
-        self.toggled.remove(&id);
-    }
-
-    #[cfg(test)]
-    pub(in crate::tui) fn toggle_for_test(&mut self, id: BufferId, on: bool) {
-        self.toggled.insert(id, on);
-    }
-
-    #[cfg(test)]
-    pub(in crate::tui) fn toggled_for_test(&self) -> Vec<BufferId> {
-        self.toggled.keys().copied().collect()
-    }
 }
 
 #[derive(Default)]
@@ -360,27 +189,30 @@ struct Discarded {
     commands: usize,
 }
 
-/// Maximum survey commands kept while a write or reload is in flight.
+/// Maximum commands kept while a write or reload is in flight.
 const MAX_QUEUED: usize = 32;
 
-/// Where point goes once the buffer shows the text a survey write saved.
+/// Where point goes once the buffer shows the text a write saved.
 struct Landing {
     origin: Origin,
     /// The resource the write replaced: still displayed means the reload
-    /// has not landed (or was cancelled by input).
-    before: Arc<crate::resource::ResourceData>,
-    text: Arc<str>,
+    /// has not landed (or was cancelled by input). It and the written text
+    /// are released on a worker, as the replaced bulk text they are.
+    before: Retired<Arc<crate::resource::ResourceData>>,
+    text: Retired<Arc<str>>,
+    /// The edit's landing, a byte of the written text.
     target: usize,
     retries: u8,
     /// What the echo area says once the new text is shown.
     message: String,
 }
 
-/// Pure survey support facts, independent of question scans or write attempts.
+/// Whether the buffer on screen shows a whole file as written, and whether
+/// the writer may replace that file.
 #[derive(Default)]
 pub(super) struct Support {
-    pub readable: bool,
-    pub writable: bool,
+    pub whole_file: bool,
+    pub file_edit: bool,
 }
 impl Support {
     fn for_document(
@@ -388,12 +220,10 @@ impl Support {
         document: &OutlineDocument,
         resource: &Arc<ResourceData>,
     ) -> Self {
-        let readable = mode.survey().is_some()
-            && !mode.is_special()
-            && document.copies_whole_resource(resource);
+        let whole_file = !mode.is_special() && document.copies_whole_resource(resource);
         Self {
-            readable,
-            writable: readable
+            whole_file,
+            file_edit: whole_file
                 && resource.revision.is_none()
                 && resource.authority.is_none()
                 && resource.backing_path.is_some(),
@@ -411,256 +241,135 @@ pub(super) fn support(nav: &Navigation) -> Support {
     )
 }
 
-/// Whether `core/survey-mode` is on in the buffer on screen: toggled by
-/// hand, else asked for by the file. Cheap: it runs for every input.
-pub(super) fn active(nav: &Navigation) -> bool {
-    nav.source_view.is_none()
-        && nav.app.buffer.major_mode().survey().is_some()
-        && nav
-            .selected_id
-            .and_then(|id| nav.survey.toggled.get(&id).copied())
-            .unwrap_or(nav.app.buffer.survey_on_open())
-}
-
-/// The resource and facts of the buffer on screen, from its file as
-/// written, when the prepared text is that file (no includes or
-/// projection), so source bytes and prepared positions agree.
-fn buffer_facts(app: &App) -> Result<(Arc<ResourceData>, SurveyFacts), String> {
-    let survey = app
-        .buffer
-        .major_mode()
-        .survey()
-        .ok_or_else(|| "core/survey-mode needs an Org buffer".to_owned())?;
+/// The resource of the buffer on screen and its text, when the prepared
+/// text is that file (no includes or projection), so source bytes and
+/// prepared positions agree.
+fn whole_file(app: &App) -> Result<Arc<ResourceData>, String> {
     let resource = app.buffer.resource().clone();
     let source = resource
         .text()
-        .map_err(|_| "core/survey-mode needs UTF-8 text".to_owned())?;
+        .map_err(|_| "Saving needs UTF-8 text".to_owned())?;
     if &**app.buffer.prepared_document() != source {
-        return Err("core/survey-mode needs a file without includes".to_owned());
+        return Err("Saving needs a file without includes".to_owned());
     }
-    let facts = survey.facts(source);
-    Ok((resource, facts))
+    Ok(resource)
 }
 
-/// The resource's text; [`buffer_facts`] has checked it is UTF-8.
+/// The resource's text; [`whole_file`] has checked it is UTF-8.
 fn text_of(resource: &ResourceData) -> &str {
     resource.text().unwrap_or_default()
 }
 
-/// The modeline lighter of the buffer on screen: `Survey 3/10`.
-pub(super) fn lighter(nav: &Navigation) -> Option<String> {
-    if !active(nav) {
-        return None;
-    }
-    let (answered, total) = buffer_facts(&nav.app).map_or((0, 0), |(_, facts)| tally(&facts));
-    Some(format!("Survey {answered}/{total}"))
-}
-
-/// A window's survey lighter and what it was computed for: the mode's
-/// state and the buffer's resource.
+/// A window's buffer-local minor-mode lighter and what it was computed
+/// for: the modes on and the buffer's resource.
 #[derive(Default)]
 pub(in crate::tui) struct Lighter {
-    key: Option<(bool, usize)>,
+    key: Option<(keymap::EnabledModes, usize)>,
     pub(in crate::tui) text: Option<String>,
 }
 
-/// Keep the modeline lighter of the window in step with the mode and the
-/// buffer's text: recomputed only when the buffer, its text or the mode
-/// changes, so an unchanged frame pays two comparisons.
+/// Keep the modeline lighter of the window in step with its buffer-local
+/// modes and the buffer's text: the lighter of the first mode on that has
+/// one ([`pere_core::mode::MinorMode::lighter`]), from the file's text.
+/// Recomputed only when the buffer, its text or its modes change, so an
+/// unchanged frame pays two comparisons.
 pub(super) fn refresh_lighter(nav: &mut Navigation) {
-    let key = (active(nav), Arc::as_ptr(nav.app.buffer.resource()) as usize);
-    if nav.app.survey_lighter.key != Some(key) {
-        let text = lighter(nav);
-        nav.app.survey_lighter = Lighter {
+    let modes = nav.buffer_minor_modes();
+    let key = (modes, Arc::as_ptr(nav.app.buffer.resource()) as usize);
+    if nav.app.buffer_lighter.key != Some(key) {
+        let text = modes.iter().find_map(|mode| {
+            let lighter = mode.record().lighter?;
+            Some(lighter(
+                whole_file(&nav.app).ok().as_deref().map_or("", text_of),
+            ))
+        });
+        nav.app.buffer_lighter = Lighter {
             key: Some(key),
             text,
         };
     }
 }
 
-/// Point's byte in the buffer's source, for the question at point.
-fn point_offset(app: &App) -> Option<usize> {
-    let origin = app.editor_origin()?;
-    Arc::ptr_eq(&origin.source.resource, app.buffer.resource()).then_some(origin.offset)
-}
-
-/// Move point to the line holding `offset`, revealing it.
-fn land(app: &mut App, source: &str, offset: usize) {
-    let line = source[..offset.min(source.len())].matches('\n').count() + 1;
-    let target = InitialTarget::Jump(JumpTarget::Line(line));
-    app.reveal_link_target(&target);
-    let _ = app.apply_initial_target(&target);
-}
-
-/// What a survey command leaves for the event loop to do.
-pub(super) enum Outcome {
-    Done,
-    /// Read the other answer in the minibuffer.
-    Prompt(TextPrompt),
-}
-
-/// Run a `core/survey-mode` command, or the toggle, on the buffer on screen.
-pub(super) fn run(nav: &mut Navigation, command: Command) -> Outcome {
+/// Before a command that reads the edited text runs
+/// ([`pere_core::command_effect::NativeCommand::waits_for_edits`]): whether
+/// it runs now. While a write, its reload, a prompt or earlier queued
+/// commands are pending for the window, it joins the queue instead, or is
+/// refused when the queue is full or the pending work is another window's.
+pub(super) fn admit(nav: &mut Navigation, command: Command) -> bool {
     if !nav.survey.replaying {
         nav.survey.retained_notice = None;
         if !pending(nav) {
             nav.survey.discarded = Discarded::default();
         }
     }
-    if command == Command::SurveyMode {
-        toggle(nav);
-        return Outcome::Done;
-    }
-    if !active(nav) {
-        nav.echo(format!(
-            "{} works only in core/survey-mode",
-            command.identity().render(NameDisplay::Qualified)
-        ));
-        return Outcome::Done;
-    }
-    if busy(nav)
+    if !(busy(nav)
         || nav.survey.prompt_origin.is_some()
-        || (!nav.survey.queued.is_empty() && !nav.survey.replaying)
+        || (!nav.survey.queued.is_empty() && !nav.survey.replaying))
     {
-        if nav
-            .survey
-            .origin
-            .as_ref()
-            .is_some_and(|origin| origin.matches(nav))
-        {
-            if nav.survey.queued.len() < MAX_QUEUED {
-                nav.survey.queued.push_back(command);
-            } else {
-                let notice = "Survey queue full; command refused (32 already queued)".to_owned();
-                nav.survey.retained_notice = Some(notice.clone());
-                nav.survey.diagnostic = Some(notice.clone());
-                nav.echo(notice);
-            }
+        return true;
+    }
+    if nav
+        .survey
+        .origin
+        .as_ref()
+        .is_some_and(|origin| origin.matches(nav))
+    {
+        if nav.survey.queued.len() < MAX_QUEUED {
+            nav.survey.queued.push_back(command);
         } else {
-            nav.echo(
-                "A survey save for another origin is still pending; command refused".to_owned(),
-            );
+            let notice = "Survey queue full; command refused (32 already queued)".to_owned();
+            nav.survey.retained_notice = Some(notice.clone());
+            nav.survey.diagnostic = Some(notice.clone());
+            nav.echo(notice);
         }
-        return Outcome::Done;
+    } else {
+        nav.echo("A survey save for another origin is still pending; command refused".to_owned());
     }
-    let (resource, facts) = match buffer_facts(&nav.app) {
-        Ok(found) => found,
-        Err(message) => {
-            nav.echo(message);
-            return Outcome::Done;
-        }
-    };
-    let source = text_of(&resource);
-    let Some(offset) = point_offset(&nav.app) else {
-        nav.echo("Point has no source position".to_owned());
-        return Outcome::Done;
-    };
-    match command {
-        Command::SurveyNextUnanswered | Command::SurveyPreviousUnanswered => {
-            let forward = command == Command::SurveyNextUnanswered;
-            let from = question_at(source, &facts, offset)
-                .map_or(offset, |index| facts.questions[index].start);
-            match unanswered_from(&facts, from, forward) {
-                Some(start) => land(&mut nav.app, source, start),
-                None => nav.echo(
-                    if forward {
-                        "No unanswered question after point"
-                    } else {
-                        "No unanswered question before point"
-                    }
-                    .to_owned(),
-                ),
-            }
-            Outcome::Done
-        }
-        _ => {
-            let Some(index) = question_at(source, &facts, offset) else {
-                nav.echo("No survey question at point".to_owned());
-                return Outcome::Done;
-            };
-            if command == Command::SurveyOther {
-                let origin = Origin::capture(nav);
-                nav.survey.origin = Some(origin.clone());
-                nav.survey.prompt_origin = Some(origin);
-                let initial = other_text(source, &facts, index);
-                return Outcome::Prompt(TextPrompt::new(
-                    "Other answer:",
-                    initial,
-                    Purpose::SurveyOther {
-                        question: facts.questions[index].start,
-                    },
-                ));
-            }
-            let answer = match command {
-                Command::SurveyYes => Some(Answer::Yes),
-                Command::SurveyNo => Some(Answer::No),
-                _ => None,
-            };
-            save(nav, facts.questions[index].start, answer)
-        }
-    }
+    false
 }
 
-/// Write `answer` (or clear) to the question that starts at `question`.
-pub(super) fn save(nav: &mut Navigation, question: usize, answer: Option<Answer>) -> Outcome {
-    save_with(nav, question, answer, write_guarded)
+/// Save `edit` of the buffer on screen, for a command `owner` owns. The
+/// applier has checked the edit is [`FileEdit::valid`] for the buffer's
+/// command source, a prefix of the whole file this checks it shows, so the
+/// edited text is built here once.
+pub(super) fn save(nav: &mut Navigation, owner: Option<Mode>, edit: FileEdit) {
+    save_with(nav, owner, edit, write_guarded);
 }
 
-fn save_with(
+pub(super) fn save_with(
     nav: &mut Navigation,
-    question: usize,
-    answer: Option<Answer>,
+    owner: Option<Mode>,
+    edit: FileEdit,
     writer: impl FnOnce(&WorkerPermit, &Path, &[u8], &str) -> Result<(), String> + Send + 'static,
-) -> Outcome {
+) {
     if busy(nav) {
         nav.echo("Survey save already pending; answer refused".to_owned());
-        return Outcome::Done;
+        return;
     }
-    let (resource, facts) = match buffer_facts(&nav.app) {
+    let resource = match whole_file(&nav.app) {
         Ok(found) => found,
         Err(message) => {
             nav.echo(message);
-            return Outcome::Done;
+            return;
         }
-    };
-    let source = text_of(&resource);
-    let Some(index) = facts.questions.iter().position(|q| q.start == question) else {
-        nav.echo("No survey question at point".to_owned());
-        return Outcome::Done;
     };
     if resource.revision.is_some() || resource.authority.is_some() {
         nav.echo("Survey answers are written only to local files".to_owned());
-        return Outcome::Done;
+        return;
     }
     let Some(path) = resource.backing_path.clone() else {
         nav.echo("This buffer has no file to save".to_owned());
-        return Outcome::Done;
+        return;
     };
-    let text = edit(source, &facts, index, answer.as_ref());
-    let after = match nav.app.buffer.major_mode().survey() {
-        Some(survey) => survey.facts(&text),
-        None => return Outcome::Done,
-    };
-    let start = facts.questions[index].start;
-    let target = match answer {
-        Some(_) => landing_after(&after, start),
-        None => start,
-    };
-    let (answered, total) = tally(&after);
-    let message = if answered == total {
-        format!("Saved; all {total} questions answered")
-    } else {
-        format!("Saved; {answered} of {total} answered")
-    };
-    let origin = Origin::capture(nav);
-    let text: Arc<str> = text.into();
+    let origin = Origin::capture(nav, owner);
+    let text: Arc<str> = edit.apply_valid(text_of(&resource)).into();
     let landing = Landing {
         origin: origin.clone(),
-        before: resource.clone(),
-        text: text.clone(),
-        target,
+        before: Retired::new(resource.clone()),
+        text: Retired::new(text.clone()),
+        target: edit.landing,
         retries: 0,
-        message,
+        message: edit.saved,
     };
     nav.survey.discarded = Discarded::default();
     nav.survey.origin = Some(origin);
@@ -672,32 +381,35 @@ fn save_with(
         (result, stamp)
     }));
     nav.echo("Saving survey answer…".to_owned());
-    Outcome::Done
 }
 
-/// Run a survey command from a key or `M-x` and carry out what it leaves:
-/// open the minibuffer or admit the asynchronous save.
-pub(super) fn dispatch(nav: &mut Navigation, overlay: &mut Overlay, command: Command) {
-    match run(nav, command) {
-        Outcome::Done => {}
-        Outcome::Prompt(prompt) => {
-            TextPrompt::open(&mut nav.app, &mut nav.source_view);
-            *overlay = Overlay::TextPrompt(prompt);
-        }
-    }
-}
-
-/// The minibuffer's text for `purpose` was accepted.
-pub(super) fn prompt_accepted(
+/// Open a native command's prompt in the minibuffer: accepting it runs
+/// `command` again at the prompt's byte with the text, while the window
+/// still shows what the command saw ([`take_prompt_origin`]).
+pub(super) fn open_prompt(
     nav: &mut Navigation,
-    purpose: Purpose,
-    text: &str,
-    _size: ScreenSize,
-    _pending: &mut Option<PendingVisit>,
+    overlay: &mut Overlay,
+    command: Command,
+    prompt: Prompt,
 ) {
-    let Purpose::SurveyOther { question } = purpose else {
-        return;
-    };
+    let origin = Origin::capture(nav, command.identity().mode);
+    nav.survey.origin = Some(origin.clone());
+    nav.survey.prompt_origin = Some(origin);
+    TextPrompt::open(&mut nav.app, &mut nav.source_view);
+    *overlay = Overlay::TextPrompt(TextPrompt::new(
+        prompt.label,
+        prompt.initial,
+        Purpose::Argument {
+            command,
+            byte: prompt.byte,
+        },
+    ));
+}
+
+/// The minibuffer's text for a command's prompt was accepted: whether the
+/// window still shows what the command saw, so it may run with the text.
+/// When it does not, queued commands are discarded with a notice.
+pub(super) fn take_prompt_origin(nav: &mut Navigation) -> bool {
     let valid = nav
         .survey
         .prompt_origin
@@ -710,14 +422,8 @@ pub(super) fn prompt_accepted(
             Some("Answer not written"),
             false,
         );
-        return;
     }
-    let text = one_line(text);
-    if text.is_empty() {
-        nav.echo("No answer given; the question is unchanged".to_owned());
-        return;
-    }
-    save(nav, question, Some(Answer::Other(text)));
+    valid
 }
 
 /// Reload the buffer through the existing reload path after a write.
@@ -730,28 +436,9 @@ pub(super) fn reload(nav: &mut Navigation, size: ScreenSize, pending: &mut Optio
     }
 }
 
-fn toggle(nav: &mut Navigation) {
-    if nav.source_view.is_some() || nav.app.buffer.major_mode().survey().is_none() {
-        nav.echo("core/survey-mode needs an Org buffer".to_owned());
-        return;
-    }
-    let on = !active(nav);
-    if let Some(id) = nav.selected_id {
-        nav.survey.toggled.insert(id, on);
-    }
-    nav.echo(
-        if on {
-            "core/survey-mode on: y yes, n no, o other, u clear, N/P unanswered"
-        } else {
-            "core/survey-mode off"
-        }
-        .to_owned(),
-    );
-}
-
-/// After a reload landed: put point on the survey's landing when the
-/// buffer now shows the text the survey wrote. Collection can then replay
-/// the next queued command against that accepted text and landing.
+/// After a reload landed: put point on the write's landing when the buffer
+/// now shows the text the writer saved. Collection can then replay the
+/// next queued command against that accepted text and landing.
 pub(super) fn after_reload(nav: &mut Navigation) {
     let Some(landing) = nav.survey.landing.take() else {
         return;
@@ -759,7 +446,7 @@ pub(super) fn after_reload(nav: &mut Navigation) {
     if landing.origin.buffer != nav.selected_id
         || landing.origin.window != nav.selected_window_ref()
         || nav.source_view.is_some()
-        || !active(nav)
+        || !landing.origin.owner_on(nav)
         || !std::ptr::eq(landing.origin.mode, nav.app.buffer.major_mode())
         || nav.app.buffer.resource().text().ok() != Some(landing.text.as_ref())
     {
@@ -771,21 +458,20 @@ pub(super) fn after_reload(nav: &mut Navigation) {
         );
         return;
     }
-    land(&mut nav.app, &landing.text, landing.target);
+    nav.selected_view_mut().command_move(landing.target, false);
     nav.echo(
         nav.survey
             .retained_notice
             .clone()
             .unwrap_or(landing.message),
     );
-    nav.survey.origin = Some(Origin::capture(nav));
+    nav.survey.origin = Some(Origin::capture(nav, landing.origin.owner));
 }
 
+/// Whether a queued command would have edited the file: an answer.
 fn answer_command(command: &Command) -> bool {
-    matches!(
-        command,
-        Command::SurveyYes | Command::SurveyNo | Command::SurveyOther | Command::SurveyClear
-    )
+    matches!(command, Command::Registered(descriptor)
+        if descriptor.interactive.requires.contains(&keymap::registry::Requirement::FileEdit))
 }
 fn abort_queue(nav: &mut Navigation, summary: &str, detail: Option<&str>, fail_quit: bool) {
     let answers = nav
@@ -824,7 +510,7 @@ pub(super) fn reload_failed(nav: &mut Navigation, message: &str) {
     }
 }
 pub(super) fn prompt_cancelled(nav: &mut Navigation, purpose: Purpose) {
-    if matches!(purpose, Purpose::SurveyOther { .. }) {
+    if matches!(purpose, Purpose::Argument { .. }) {
         nav.survey.prompt_origin = None;
         crate::wake::result_ready();
     }
@@ -832,9 +518,9 @@ pub(super) fn prompt_cancelled(nav: &mut Navigation, purpose: Purpose) {
 fn busy(nav: &Navigation) -> bool {
     nav.survey.writing.is_some() || nav.survey.landing.is_some()
 }
-/// The survey's answer writes are saves a quit waits for: a write, its
-/// reload or queued commands. A late one keeps the viewer open, and a failed
-/// one fails the waiting quit.
+/// The writer's saves are saves a quit waits for: a write, its reload or
+/// queued commands. A late one keeps the viewer open, and a failed one
+/// fails the waiting quit.
 impl PendingSave for SurveyState {
     fn saving(&self) -> bool {
         self.writing.is_some() || self.landing.is_some() || !self.queued.is_empty()
@@ -864,13 +550,15 @@ pub(super) fn input_started(nav: &mut Navigation) {
     nav.survey.retained_notice = None;
 }
 
-/// One nonblocking collection at the existing owner readiness phase.
+/// One nonblocking collection at the existing owner readiness phase:
+/// whether to redraw, and the queued command to replay now, if any. The
+/// caller replays it (with [`replaying`] set) and then calls [`settle`].
 pub(super) fn poll(
     nav: &mut Navigation,
-    overlay: &mut Overlay,
+    overlay: &Overlay,
     size: ScreenSize,
     pending: &mut Option<PendingVisit>,
-) -> bool {
+) -> (bool, Option<Command>) {
     let mut redraw = false;
     if nav
         .survey
@@ -932,20 +620,30 @@ pub(super) fn poll(
         }
         redraw = true;
     }
-    if !busy(nav)
+    let replay = if !busy(nav)
         && nav.survey.prompt_origin.is_none()
         && overlay.is_none()
         && pending.is_none()
-        && let Some(command) = nav.survey.queued.pop_front()
     {
-        nav.survey.replaying = true;
-        dispatch(nav, overlay, command);
-        nav.survey.replaying = false;
-        if !nav.survey.queued.is_empty() {
-            crate::wake::result_ready();
-        }
-        redraw = true;
+        nav.survey.queued.pop_front()
+    } else {
+        None
+    };
+    (redraw || replay.is_some(), replay)
+}
+
+/// Mark the replay of a queued command around running it, so it is not
+/// queued again behind the commands after it.
+pub(super) fn replaying(nav: &mut Navigation, replaying: bool) {
+    nav.survey.replaying = replaying;
+    if !replaying && !nav.survey.queued.is_empty() {
+        crate::wake::result_ready();
     }
+}
+
+/// End a collection: forget the origin once nothing is pending, and keep a
+/// retained notice in the echo area after a redraw. Whether to redraw.
+pub(super) fn settle(nav: &mut Navigation, redraw: bool) -> bool {
     if !busy(nav) && nav.survey.queued.is_empty() && nav.survey.prompt_origin.is_none() {
         nav.survey.origin = None;
     }
@@ -967,7 +665,7 @@ pub(super) fn reload_again(nav: &mut Navigation) -> bool {
         return false;
     };
     let waiting = landing.origin.buffer == selected
-        && shown.is_some_and(|resource| Arc::ptr_eq(&landing.before, &resource));
+        && shown.is_some_and(|resource| Arc::ptr_eq(&*landing.before, &resource));
     if !waiting {
         nav.survey.landing = None;
         abort_queue(
@@ -992,8 +690,8 @@ pub(super) fn reload_again(nav: &mut Navigation) -> bool {
     true
 }
 
-/// A file change is news unless it is a survey answer's own write, whose
-/// reload follows, or a retained survey notice still owns the echo area.
+/// A file change is news unless it is the writer's own write, whose reload
+/// follows, or a retained notice still owns the echo area.
 pub(super) fn file_change_is_news(nav: &Navigation) -> bool {
     !busy(nav) && nav.survey.retained_notice.is_none()
 }

@@ -384,14 +384,6 @@ pub(crate) enum Command {
     LineWrapReset,
     ConfirmYes,
     ConfirmNo,
-    /// Toggle `core/survey-mode` in the buffer on screen.
-    SurveyMode,
-    SurveyYes,
-    SurveyNo,
-    SurveyOther,
-    SurveyClear,
-    SurveyNextUnanswered,
-    SurveyPreviousUnanswered,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -469,8 +461,6 @@ pub(crate) enum Mode {
     Minibuffer,
     /// The confirmation window's yes-or-no question.
     Confirm,
-    /// Answering the survey questions of an Org buffer (`core/survey-mode`).
-    Survey,
     /// Prepared card metadata activates this buffer-local mode.
     Card,
     CompanionPreview,
@@ -1248,17 +1238,6 @@ impl Keymap {
         map.bind_kbd_in(confirm, "y", Command::ConfirmYes).unwrap();
         for key in ["n", "q", "ESC", "C-g"] {
             map.bind_kbd_in(confirm, key, Command::ConfirmNo).unwrap();
-        }
-        let survey = Scope::Minor(Mode::Survey);
-        for (key, command) in [
-            ("y", Command::SurveyYes),
-            ("n", Command::SurveyNo),
-            ("o", Command::SurveyOther),
-            ("u", Command::SurveyClear),
-            ("N", Command::SurveyNextUnanswered),
-            ("P", Command::SurveyPreviousUnanswered),
-        ] {
-            map.bind_kbd_in(survey, key, command).unwrap();
         }
         // Each major mode's own map, from its descriptor; a buffer's mode
         // and its parents are active, innermost first. Resolved commands enter
@@ -2357,25 +2336,6 @@ impl Command {
             Self::ConfirmNo => {
                 "Answer no and close the confirmation window; with no answer it says no by itself after 5 seconds."
             }
-            Self::SurveyMode => {
-                "Toggle core/survey-mode in this Org buffer: answer the checkbox list items with y, n or o, written to the file at once. A file with #+pere_survey: t turns it on when it opens."
-            }
-            Self::SurveyYes => {
-                "Answer yes to the question at point: tick its checkbox, end its text with → yes, update the heading's cookie, save the file and move to the next unanswered question."
-            }
-            Self::SurveyNo => {
-                "Answer no to the question at point, written as → no; otherwise as core/survey-yes."
-            }
-            Self::SurveyOther => {
-                "Answer the question at point with your own text, read in the minibuffer (prefilled with an earlier other answer) and written as → other: TEXT."
-            }
-            Self::SurveyClear => {
-                "Clear the answer of the question at point: untick its checkbox, remove its marker and save the file."
-            }
-            Self::SurveyNextUnanswered => "Move point to the next question without an answer.",
-            Self::SurveyPreviousUnanswered => {
-                "Move point to the previous question without an answer."
-            }
         }
     }
 
@@ -2599,13 +2559,6 @@ impl Command {
             Self::FindFileNextRoot => Id::in_mode(Mode::FindFile, "next-root"),
             Self::ConfirmYes => Id::in_mode(Mode::Confirm, "yes"),
             Self::ConfirmNo => Id::in_mode(Mode::Confirm, "no"),
-            Self::SurveyMode => Id::global("survey-mode"),
-            Self::SurveyYes => Id::in_mode(Mode::Survey, "yes"),
-            Self::SurveyNo => Id::in_mode(Mode::Survey, "no"),
-            Self::SurveyOther => Id::in_mode(Mode::Survey, "other"),
-            Self::SurveyClear => Id::in_mode(Mode::Survey, "clear"),
-            Self::SurveyNextUnanswered => Id::in_mode(Mode::Survey, "next-unanswered"),
-            Self::SurveyPreviousUnanswered => Id::in_mode(Mode::Survey, "previous-unanswered"),
         }
     }
 
@@ -2724,8 +2677,10 @@ pub(super) struct CommandContext {
     pub pick_invocation: bool,
     pub tree_visible: bool,
     pub narrowed: bool,
-    pub survey_readable: bool,
-    pub survey_writable: bool,
+    /// The buffer shows a whole file as written ([`registry::Requirement::WholeFile`]).
+    pub whole_file: bool,
+    /// The file writer may replace that file ([`registry::Requirement::FileEdit`]).
+    pub file_edit: bool,
     pub update_supported: bool,
     pub reload_supported: bool,
     pub link_supported: bool,
@@ -2746,7 +2701,8 @@ impl CommandContext {
             Document => self.mode.document().is_some(),
             Outline => self.mode.document().is_some() || self.mode.symbols().is_some(),
             Links => self.link_supported,
-            SurveyWrite => self.survey_writable,
+            WholeFile => self.whole_file,
+            FileEdit => self.file_edit,
             Reload => self.reload_supported,
             ModeUpdate => self.update_supported,
             Editor => self.editor_supported,
@@ -2767,8 +2723,8 @@ impl CommandContext {
             pick_invocation: false,
             tree_visible: false,
             narrowed: false,
-            survey_readable: mode.survey().is_some() && !mode.is_special(),
-            survey_writable: mode.survey().is_some() && !mode.is_special(),
+            whole_file: !mode.is_special(),
+            file_edit: !mode.is_special(),
             update_supported: false,
             reload_supported: !mode.is_special(),
             link_supported: !mode.is_special(),
@@ -3056,15 +3012,6 @@ impl Command {
                 ordinary && mode.document().is_none() && mode.row_projection().configurable_wrap()
             }
             Self::Widen => ordinary && context.narrowed,
-            Self::SurveyMode => {
-                document && (context.survey_readable || context.active(Mode::Survey))
-            }
-            Self::SurveyYes | Self::SurveyNo | Self::SurveyOther | Self::SurveyClear => {
-                document && context.active(Mode::Survey) && context.survey_writable
-            }
-            Self::SurveyNextUnanswered | Self::SurveyPreviousUnanswered => {
-                document && context.active(Mode::Survey) && context.survey_readable
-            }
             Self::UpdateModeContent => ordinary && context.update_supported,
             Self::ToggleFundamentalMode => ordinary && !mode.is_special(),
             Self::ClosePreview => ordinary && context.active(Mode::CompanionPreview),

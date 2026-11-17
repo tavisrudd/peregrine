@@ -9,6 +9,7 @@
 
 pub mod packages;
 pub(crate) mod runtime;
+pub(crate) mod survey;
 
 #[cfg(test)]
 pub(crate) use packages::TEST_TALLY;
@@ -78,8 +79,6 @@ pub(crate) trait ModeCapabilities {
     ) -> crate::document::Projection<'a>;
 
     fn elements(&'static self) -> Option<&'static dyn Elements>;
-
-    fn survey(&'static self) -> Option<&'static dyn Survey>;
 
     fn symbols(&'static self) -> Option<&'static dyn Symbols>;
 
@@ -189,10 +188,6 @@ impl ModeCapabilities for MajorMode {
 
     fn elements(&'static self) -> Option<&'static dyn Elements> {
         self.get::<dyn Elements>()
-    }
-
-    fn survey(&'static self) -> Option<&'static dyn Survey> {
-        self.get::<dyn Survey>()
     }
 
     fn symbols(&'static self) -> Option<&'static dyn Symbols> {
@@ -463,37 +458,6 @@ impl pere_core::mode::ParagraphLines for OrgParagraphs {
 struct OrgElements;
 
 impl Elements for OrgElements {}
-
-/// `dyn Survey` is the capability key of a mode's survey questions
-/// ([`crate::mode::MajorMode::get`]).
-impl pere_core::capability::Capability for dyn Survey {
-    type Value = Self;
-}
-
-/// A mode whose text holds survey questions: list items with a checkbox,
-/// grouped under headings with statistics cookies. The mode only says where
-/// they are; `core/survey-mode` answers them and writes the file. Markdown
-/// task lists use the same item syntax and can implement this later.
-pub(crate) trait Survey: Sync {
-    /// Whether the file asks for `core/survey-mode` when it opens.
-    fn enabled_on_open(&self, source: &str) -> bool;
-    /// The questions and heading cookies of `source`, the file as written.
-    fn facts(&self, source: &str) -> crate::org_scan::SurveyFacts;
-}
-
-/// Org's survey questions: plain list items with a checkbox, and the
-/// `#+pere_survey: t` keyword.
-struct OrgSurvey;
-
-impl Survey for OrgSurvey {
-    fn enabled_on_open(&self, source: &str) -> bool {
-        crate::org_scan::survey_keyword(source)
-    }
-
-    fn facts(&self, source: &str) -> crate::org_scan::SurveyFacts {
-        crate::org_scan::survey_facts(source)
-    }
-}
 
 /// `dyn PreparedActionFacts` is the capability key of a mode's prepared action facts
 /// ([`crate::mode::MajorMode::get`]).
@@ -978,7 +942,6 @@ static ORG_COMMANDS: &[Name] = &[
     Name::core("toggle-drawers"),
     Name::core("org-cycle-keyword-markers"),
     Name::core("outline-toggle-ids"),
-    Name::core("survey-mode"),
 ];
 
 /// The base of the outline document modes, Org and Markdown, as Emacs's
@@ -1005,6 +968,7 @@ pub(crate) static ORG_MODE: MajorMode = MajorMode {
     parent: Some(&OUTLINE_MODE),
     keys: &ORG_KEYS,
     commands: ORG_COMMANDS,
+    minor_modes: &[&survey::SURVEY_MODE],
     capabilities: pere_core::capabilities![
         dyn Document => &crate::document::OrgDocument,
         dyn Elements => &OrgElements,
@@ -1012,7 +976,6 @@ pub(crate) static ORG_MODE: MajorMode = MajorMode {
         dyn Preparation => &crate::query::Preparation,
         dyn QueryBlocks => &crate::query::OrgQueries,
         dyn QueryEntries => &crate::query::OrgQueries,
-        dyn Survey => &OrgSurvey,
     ],
     ..MajorMode::BASE
 };

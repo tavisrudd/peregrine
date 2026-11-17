@@ -3,7 +3,7 @@ use crate::test_fixtures::key;
 
 #[test]
 fn edits_the_prefilled_text_and_accepts_or_cancels() {
-    let purpose = Purpose::SurveyOther { question: 3 };
+    let purpose = Purpose::FillColumn;
     let mut prompt = TextPrompt::new("Other answer:", "keep".into(), purpose);
     for ch in " it".chars() {
         assert_eq!(

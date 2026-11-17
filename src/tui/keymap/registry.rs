@@ -901,11 +901,6 @@ impl Registration {
 /// A body that runs a command in place of the executor's shared match.
 pub(in crate::tui) type Route = fn(&mut SessionRuntime, Command) -> Executed;
 
-/// Minor modes whose every command runs one body: a command the mode owns
-/// (its name's owner, [`CommandName::mode`]) is routed there, so the list of
-/// its commands is not repeated.
-static MODE_ROUTES: &[(Mode, Route)] = &[(Mode::Survey, routes::survey)];
-
 /// A static slice of `Command` variants. Its brace body keeps the variants
 /// packed on few lines.
 macro_rules! commands {
@@ -953,8 +948,7 @@ static MINOR_MODE_COMMANDS: &[Command] = commands! {
     InputCapitalizeWord, InputLowercaseWord, InputUppercaseWord, InputKillLine, InputKillAll,
     InputKillBackwardWord, InputDeleteBackward, InputDeleteForward, PreviewScrollUp,
     PreviewScrollDown, PreviewOpenPoint, PreviewHover, SelectionStart, SelectionEnd, ConfirmYes,
-    ConfirmNo, SurveyYes, SurveyNo, SurveyOther, SurveyClear, SurveyNextUnanswered,
-    SurveyPreviousUnanswered,
+    ConfirmNo,
 };
 
 /// The built-in commands that only major modes register. A mode's
@@ -962,7 +956,7 @@ static MINOR_MODE_COMMANDS: &[Command] = commands! {
 /// name its command in the session's qualified-name index.
 static MAJOR_MODE_COMMANDS: &[Command] = commands! {
     OrgCycle, OrgShifttab, OrgLinkPreviewMode, OrgToggleLevelNumbers, SetFillColumn,
-    FillColumnReset, ToggleDrawers, OrgCycleKeywordMarkers, OutlineToggleIds, SurveyMode,
+    FillColumnReset, ToggleDrawers, OrgCycleKeywordMarkers, OutlineToggleIds,
     RefreshInteractionStats, EntrySearch, EntryNextMatch, EntryPreviousMatch, EntryParent,
     EntryRefresh, EntryHidden, EntryIgnore, EntrySelectOrAcceptRow, PickerMode, PickerAccept,
     PickerCancel,
@@ -988,14 +982,7 @@ pub(in crate::tui) fn route(command: Command) -> Option<Route> {
         Command::InspectAction => Some(routes::inspect_action),
         Command::ClosePreview => Some(routes::close_preview),
         Command::OrgLinkPreviewMode => Some(routes::link_preview_mode),
-        Command::SurveyMode => Some(routes::survey),
-        _ => {
-            let owner = command.identity().mode?;
-            MODE_ROUTES
-                .iter()
-                .find(|(mode, _)| *mode == owner)
-                .map(|(_, run)| *run)
-        }
+        _ => None,
     }
 }
 

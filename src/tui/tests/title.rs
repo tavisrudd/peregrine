@@ -133,7 +133,7 @@ fn card_metadata_capability_is_shared_by_native_and_generated_org() {
         ..Default::default()
     };
     let survey = MinorModeFacts {
-        survey: true,
+        buffer: crate::tui::survey::tests::survey_on(),
         ..card
     };
     let searching = MinorModeFacts {
@@ -163,7 +163,10 @@ fn card_metadata_capability_is_shared_by_native_and_generated_org() {
     );
     assert_eq!(
         active_minor_modes(&survey, ActiveFor::Keys).as_ref(),
-        [crate::tui::KeyMode::Card, crate::tui::KeyMode::Survey]
+        [
+            crate::tui::KeyMode::Card,
+            crate::tui::survey::tests::survey_mode()
+        ]
     );
     assert_eq!(
         active_minor_modes(&searching, ActiveFor::Keys).as_ref(),

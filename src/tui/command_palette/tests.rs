@@ -285,7 +285,7 @@ fn state_commands_require_the_invoking_state_and_revalidate_before_effects() {
         ViewCommand::AcceptTree,
         ViewCommand::HideTree,
         ViewCommand::Widen,
-        ViewCommand::SurveyYes,
+        crate::tui::survey::tests::survey_command(keymap.registry(), "yes"),
         ViewCommand::OtherWindow,
         ViewCommand::UpdateModeContent,
     ] {
@@ -294,7 +294,7 @@ fn state_commands_require_the_invoking_state_and_revalidate_before_effects() {
     context.minor.tree_focused = true;
     context.tree_visible = true;
     context.narrowed = true;
-    context.minor.survey = true;
+    context.minor.buffer = crate::tui::survey::tests::survey_on();
     context.multiple_windows = true;
     context.update_supported = true;
     palette = CommandPalette::for_context(&keymap, &context, &[]);
@@ -302,7 +302,7 @@ fn state_commands_require_the_invoking_state_and_revalidate_before_effects() {
         ViewCommand::AcceptTree,
         ViewCommand::HideTree,
         ViewCommand::Widen,
-        ViewCommand::SurveyYes,
+        crate::tui::survey::tests::survey_command(keymap.registry(), "yes"),
         ViewCommand::OtherWindow,
         ViewCommand::UpdateModeContent,
     ] {
@@ -337,20 +337,20 @@ fn state_commands_require_the_invoking_state_and_revalidate_before_effects() {
 #[test]
 fn read_only_survey_keeps_navigation_and_hides_answer_mutations() {
     let mut context = super::CommandContext::for_mode(&ORG_MODE);
-    context.minor.survey = true;
-    context.survey_writable = false;
-    let palette = CommandPalette::for_context(
-        &Keymap::document_defaults(crate::test_fixtures::catalog()),
-        &context,
-        &[],
-    );
+    context.minor.buffer = crate::tui::survey::tests::survey_on();
+    context.file_edit = false;
+    let keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
+    let palette = CommandPalette::for_context(&keymap, &context, &[]);
     let has = |command| palette.entries.iter().any(|entry| entry.command == command);
-    assert!(has(ViewCommand::SurveyMode));
-    assert!(has(ViewCommand::SurveyNextUnanswered));
-    assert!(has(ViewCommand::SurveyPreviousUnanswered));
-    assert!(!has(ViewCommand::SurveyYes));
-    assert!(!has(ViewCommand::SurveyOther));
-    assert!(!has(ViewCommand::SurveyClear));
+    let survey = |local| crate::tui::survey::tests::survey_command(keymap.registry(), local);
+    assert!(has(ViewCommand::ToggleMinorMode(
+        &crate::mode::survey::SURVEY_MODE
+    )));
+    assert!(has(survey("next-unanswered")));
+    assert!(has(survey("previous-unanswered")));
+    assert!(!has(survey("yes")));
+    assert!(!has(survey("other")));
+    assert!(!has(survey("clear")));
 }
 
 #[test]
@@ -1235,7 +1235,12 @@ fn dump_builtin_help_and_palette() {
         let variants: [(&str, Adjust); 5] = [
             ("plain", |_| {}),
             ("tree", |context| context.minor.tree_focused = true),
-            ("survey", |context| context.minor.survey = true),
+            // Survey mode on where the buffer offers it, as its toggle or the
+            // file would switch it on.
+            ("survey", |context| {
+                context.minor.buffer =
+                    crate::tui::keymap::BufferModeDefaults::of(context.mode, None).offered;
+            }),
             ("picker", |context| context.minor.picker = true),
             ("windows", |context| {
                 context.multiple_windows = true;

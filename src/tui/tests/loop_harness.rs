@@ -2699,11 +2699,9 @@ super::support::case_tests! { survey_quit_case;
     scripted_loop_survives_failed_survey_write(true);
 }
 fn survey_quit_case(failure: bool, name: &str) {
+    use crate::mode::survey::Answer;
     use crate::resource::ResourceData;
-    use crate::tui::survey::{
-        Answer,
-        tests::{THREE, answered, block_first},
-    };
+    use crate::tui::survey::tests::{THREE, answered, block_first};
     use crate::tui::{OutlineDocument, frame_state::SessionRuntime};
     use crossterm::event::{KeyCode, KeyModifiers};
     use std::{cell::RefCell, rc::Rc};
@@ -2825,11 +2823,9 @@ fn quit_waits_for_the_m_x_history_write() {
 
 #[test]
 fn typed_survey_answer_writes_reloads_and_lands_before_quit() {
+    use crate::mode::survey::Answer;
     use crate::resource::ResourceData;
-    use crate::tui::survey::{
-        Answer,
-        tests::{THREE, answered},
-    };
+    use crate::tui::survey::tests::{THREE, answered};
     if !super::support::isolated(
         module_path!(),
         "typed_survey_answer_writes_reloads_and_lands_before_quit",

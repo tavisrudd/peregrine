@@ -223,7 +223,12 @@ pub(in crate::tui) fn registered(runtime: &mut SessionRuntime, command: ViewComm
     }
     match descriptor.body {
         keymap::registry::CommandBody::Native(run) => run(runtime, command),
-        keymap::registry::CommandBody::Effects(native) => effects::run_native(runtime, native),
+        keymap::registry::CommandBody::Effects(native) => {
+            if native.waits_for_edits && !survey::admit(&mut runtime.navigation, command) {
+                return Ok(Some(Redraw));
+            }
+            effects::run_native(runtime, command, native)
+        }
         keymap::registry::CommandBody::GuestExport(export) => {
             #[cfg(feature = "ext")]
             if export.component == 0 && export.function == 0 {
@@ -339,16 +344,6 @@ pub(super) fn entry_window(
 /// Routes ([`keymap::registry::Route`]) whose bodies live in other modules.
 pub(super) use overlays::anchor_backlinks;
 pub(super) use view::inspect_action;
-
-/// Route: a survey command or the toggle of `core/survey-mode`.
-pub(super) fn survey(runtime: &mut SessionRuntime, command: ViewCommand) -> Executed {
-    survey::dispatch(
-        &mut runtime.navigation,
-        &mut runtime.frame.input.overlay,
-        command,
-    );
-    Ok(Some(Redraw))
-}
 
 /// Route: close the explicit companion preview.
 pub(super) fn close_preview(runtime: &mut SessionRuntime, _: ViewCommand) -> Executed {

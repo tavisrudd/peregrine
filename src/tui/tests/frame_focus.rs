@@ -62,7 +62,7 @@ fn focus_change_cancels_prefix_and_both_which_key_states() {
 fn one_rule_orders_input_owners_tree_and_buffer_local_modes() {
     let tree = MinorModeFacts {
         tree_focused: true,
-        survey: true,
+        buffer: crate::tui::survey::tests::survey_on(),
         ..Default::default()
     };
     assert_eq!(
@@ -71,7 +71,7 @@ fn one_rule_orders_input_owners_tree_and_buffer_local_modes() {
     );
     assert_eq!(
         active_minor_modes(&tree, ActiveFor::Commands).as_ref(),
-        [KeyMode::Tree, KeyMode::Survey]
+        [KeyMode::Tree, crate::tui::survey::tests::survey_mode()]
     );
     let search = MinorModeFacts {
         window: Some(KeyMode::Isearch),
@@ -96,7 +96,7 @@ fn one_rule_orders_input_owners_tree_and_buffer_local_modes() {
             KeyMode::Minibuffer,
             KeyMode::Isearch,
             KeyMode::Tree,
-            KeyMode::Survey
+            crate::tui::survey::tests::survey_mode()
         ]
     );
     let picking = MinorModeFacts {

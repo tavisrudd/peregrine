@@ -186,8 +186,9 @@ pub(super) struct App {
     pub(super) layout_cache: window::LayoutCache<window::LayoutKey>,
     /// The window's modeline, kept between frames.
     pub(super) modeline: ModelineCache,
-    /// The `core/survey-mode` lighter the modeline shows after the mode name.
-    pub(super) survey_lighter: super::survey::Lighter,
+    /// The buffer-local minor modes' lighter the modeline shows after the
+    /// mode name (`Survey 3/51`).
+    pub(super) buffer_lighter: super::survey::Lighter,
     pub(super) cursor: usize,
     pub(super) current_line_highlight: CurrentLineHighlight,
     /// Persistent canonical source point; cursor is only its projection hint.
@@ -583,11 +584,6 @@ impl App {
         let major_mode = document.mode();
         let modified = resource.modified;
         let buffer_modes = super::keymap::BufferModeDefaults::of(major_mode, resource.text().ok());
-        let survey_on_open = major_mode.survey().is_some_and(|survey| {
-            resource
-                .text()
-                .is_ok_and(|text| survey.enabled_on_open(text))
-        });
         Self {
             load_context: None,
             source_layout: super::line_wrap::Defaults::default(),
@@ -609,7 +605,6 @@ impl App {
                     format_modified_label(&local_time::at(modified), &local_time::now())
                 }),
                 title: document_title(&source),
-                survey_on_open,
                 buffer_modes,
                 shared: shared::SharedDocumentState::new(folded.clone(), show_drawers),
                 marks: super::mark_ring::MarkRing::default(),
@@ -692,7 +687,7 @@ impl App {
             prefetch_top: usize::MAX,
             prefetch_direction: 1,
             prefetch_cursor: 0,
-            survey_lighter: Default::default(),
+            buffer_lighter: Default::default(),
         }
     }
 

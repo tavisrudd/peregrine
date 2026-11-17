@@ -15,8 +15,6 @@ pub(in crate::tui) struct DocumentInterpretation {
     pub(super) path_label: String,
     pub(super) modified_label: Option<String>,
     pub(super) title: Option<String>,
-    /// Whether the file asks for `core/survey-mode` when it opens.
-    pub(super) survey_on_open: bool,
     /// The buffer-local minor modes the buffer offers and starts with.
     pub(super) buffer_modes: crate::tui::keymap::BufferModeDefaults,
     pub(super) shared: Arc<super::shared::SharedDocumentState>,
@@ -86,10 +84,6 @@ impl DocumentInterpretation {
 
     pub(in crate::tui) fn buffer_mode_defaults(&self) -> &crate::tui::keymap::BufferModeDefaults {
         &self.buffer_modes
-    }
-
-    pub(in crate::tui) fn survey_on_open(&self) -> bool {
-        self.survey_on_open
     }
 
     pub(in crate::tui) fn set_title(&mut self, title: Option<String>) {

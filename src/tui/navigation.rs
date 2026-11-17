@@ -1091,7 +1091,8 @@ pub(super) struct Navigation {
     /// The data version each generated buffer (shown or buried) was last
     /// generated at, by path (see [`Generator::version`]).
     generated_at: HashMap<PathBuf, GeneratedState>,
-    /// `core/survey-mode` toggles by buffer and a write's pending landing.
+    /// The guarded file writer's state: the write in flight, its pending
+    /// landing, a prompt's origin and the commands queued behind them.
     pub(super) survey: super::survey::SurveyState,
     /// The buffer-local minor modes switched by hand, by buffer.
     pub(super) buffer_modes: super::keymap::BufferModeToggles,
@@ -3835,7 +3836,6 @@ impl Navigation {
             }
             // Windows that showed it stay; the next buffer shown adopts them.
             let _ = self.store.kill(id);
-            self.survey.forget_buffer(id);
             self.buffer_modes.forget_buffer(id);
         }
         for list in [&mut self.buffers, &mut self.mode_views] {

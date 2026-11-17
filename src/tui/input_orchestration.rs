@@ -764,7 +764,6 @@ pub(super) struct MinorModeFacts {
     pub tree_focused: bool,
     /// A selection session collects the directory entries.
     pub picker: bool,
-    pub survey: bool,
     pub card: bool,
     /// The buffer-local minor modes on in the window's buffer.
     pub buffer: super::keymap::EnabledModes,
@@ -787,7 +786,6 @@ impl MinorModeFacts {
                 window::CompanionView::tree_focused,
             ),
             picker: nav.primary.selection_session.is_some(),
-            survey: survey::active(nav),
             card: nav.card_metadata().is_some(),
             buffer: nav.buffer_minor_modes(),
             companion: nav.source_view.is_none() && nav.app.explicit_preview(),
@@ -836,10 +834,8 @@ pub(super) fn active_minor_modes(facts: &MinorModeFacts, purpose: ActiveFor) -> 
         modes.push(KeyMode::Tree);
     }
     if !(keys && !modes.is_empty()) {
-        for (on, mode) in [(facts.card, KeyMode::Card), (facts.survey, KeyMode::Survey)] {
-            if on {
-                modes.push(mode);
-            }
+        if facts.card {
+            modes.push(KeyMode::Card);
         }
         for mode in facts.buffer.iter() {
             modes.push(mode);

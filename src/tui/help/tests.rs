@@ -250,7 +250,8 @@ fn minor_mode_keys_say_where_they_work() {
     assert!(org.contains(
         "| C-a | core/minibuffer-start-of-input — Move to the start of the input. (In core/minibuffer-mode.) |"
     ));
-    for area in AREAS {
+    let keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
+    for area in areas(keymap.registry()) {
         assert!(
             org.contains(&format!("* {}\n", area.title)),
             "{}",
@@ -684,4 +685,57 @@ fn worker_help_preserves_plain_and_hosted_frozen_inputs() {
             }
         }
     }
+}
+
+/// A package's buffer-local minor mode that states its help.
+static HELPED: pere_core::mode::MinorMode = pere_core::mode::MinorMode {
+    name: crate::command_name::Name::core("helped-test-mode"),
+    doc: Some("Toggle the helped test mode."),
+    buffer_local: true,
+    help: Some((
+        "Helped test mode",
+        "An area no built-in list names, keyed on the mode.",
+    )),
+    ..pere_core::mode::MinorMode::BASE
+};
+
+static HELPED_ORG: MajorMode = MajorMode {
+    name: crate::command_name::Name::core("helped-org-mode"),
+    label: "Helped Org",
+    parent: Some(&crate::mode::ORG_MODE),
+    minor_modes: &[&HELPED],
+    ..MajorMode::BASE
+};
+
+static HELPED_PACKAGE: pere_core::mode::ModePackage = pere_core::mode::ModePackage {
+    name: "test/helped",
+    modes: &[&HELPED_ORG],
+    ..pere_core::mode::ModePackage::EMPTY
+};
+
+/// Every registered minor mode that states its help gets its own area,
+/// whatever its title: its heading, introduction, toggle and contents
+/// link, beside the Org package's survey mode.
+#[test]
+fn every_minor_mode_with_help_has_its_area() {
+    let mut packages = crate::test_fixtures::APPLICATION_PACKAGES.to_vec();
+    packages.push(&HELPED_PACKAGE);
+    let catalog = pere_core::mode::Catalog::new(Box::leak(packages.into_boxed_slice()));
+    let keymap = Keymap::document_defaults(std::sync::Arc::new(catalog));
+    let org = help_source(&keymap, &HELPED_ORG).text.into_owned();
+    for (title, intro) in [
+        HELPED.help.unwrap(),
+        crate::mode::survey::SURVEY_MODE.help.unwrap(),
+    ] {
+        let area = org
+            .split(&format!("\n* {title}\n"))
+            .nth(1)
+            .unwrap_or_else(|| panic!("no {title} area"));
+        let area = area.split("\n* ").next().unwrap();
+        assert!(area.contains(intro), "{title}: {area}");
+        assert!(org.contains(&format!("[[*{title}][{title}]]")), "{title}");
+    }
+    let area = org.split("\n* Helped test mode\n").nth(1).unwrap();
+    let area = area.split("\n* ").next().unwrap();
+    assert!(area.contains("core/helped-test-mode — "), "{area}");
 }

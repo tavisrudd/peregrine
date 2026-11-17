@@ -27,7 +27,7 @@ use pere_core::mode::Element;
 use pere_core::mode::MajorMode;
 use regex::Regex;
 use std::{
-    collections::{HashMap, VecDeque},
+    collections::VecDeque,
     io,
     path::{Path, PathBuf},
     sync::{Arc, mpsc},
@@ -4754,9 +4754,9 @@ fn command_context(runtime: &frame_state::SessionRuntime) -> keymap::CommandCont
         || nav.partial_zoom || nav.app.narrowed_to.is_some(),
         SourceView::narrowed,
     );
-    let survey = survey::support(nav);
-    context.survey_readable = survey.readable;
-    context.survey_writable = survey.writable;
+    let support = survey::support(nav);
+    context.whole_file = support.whole_file;
+    context.file_edit = support.file_edit;
     let resource = nav
         .source_view
         .as_ref()
@@ -8451,13 +8451,7 @@ fn run_core_loop(
                             if prompt.purpose == text_prompt::Purpose::FillColumn {
                                 fill_column::prompt_accepted(&mut runtime.navigation, &text);
                             } else {
-                                survey::prompt_accepted(
-                                    &mut runtime.navigation,
-                                    prompt.purpose,
-                                    &text,
-                                    runtime.frame.display.requested,
-                                    &mut pending_visit,
-                                );
+                                commands::effects::prompt_accepted(runtime, prompt.purpose, &text);
                             }
                         }
                     }

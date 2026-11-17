@@ -138,9 +138,9 @@ fn contexts(mode: &'static MajorMode) -> Vec<(&'static str, CommandContext)> {
     let mut tree = open_context(mode);
     tree.minor.tree_focused = true;
     out.push(("tree", tree));
-    if mode.survey().is_some() {
+    if mode.offered_minor_modes().next().is_some() {
         let mut survey = open_context(mode);
-        survey.minor.survey = true;
+        survey.minor.buffer = crate::tui::survey::tests::survey_on();
         survey.minor.tree_focused = true;
         out.push(("survey under tree", survey));
     }
@@ -235,12 +235,14 @@ fn registration_hides_no_command_m_x_can_run() {
 #[test]
 fn foreign_major_mode_commands_are_not_registered() {
     let registry = Registry::default();
+    let toggle = Command::ToggleMinorMode(&crate::mode::survey::SURVEY_MODE);
+    let yes = crate::tui::survey::tests::survey_command(&registry, "yes");
     let stack = |mode| CommandStack::new(&CommandContext::for_mode(mode), &registry);
     let (rust, org) = (stack(&RUST_MODE), stack(&ORG_MODE));
     let (markdown, directory) = (stack(&MARKDOWN_MODE), stack(&DIRECTORY_MODE));
     for command in [
         Command::OrgCycle,
-        Command::SurveyMode,
+        toggle,
         Command::ToggleDrawers,
         Command::OrgLinkPreviewMode,
         Command::EntrySearch,
@@ -252,27 +254,27 @@ fn foreign_major_mode_commands_are_not_registered() {
     for command in [Command::OrgCycle, Command::OrgLinkPreviewMode] {
         assert!(org.registers(command) && markdown.registers(command));
     }
-    assert!(org.registers(Command::SurveyMode));
-    assert!(!markdown.registers(Command::SurveyMode));
+    assert!(org.registers(toggle));
+    assert!(!markdown.registers(toggle));
     assert!(directory.registers(Command::PickerAccept));
     assert!(!directory.registers(Command::OrgCycle));
     // Global commands stay registered everywhere.
     assert!(rust.registers(Command::ForwardChar) && directory.registers(Command::Help));
     // A buffer-local minor mode's commands are registered while it is on,
     // even when the focused tree's keymap wins.
-    assert!(!org.registers(Command::SurveyYes));
+    assert!(!org.registers(yes));
     let mut survey = CommandContext::for_mode(&ORG_MODE);
-    survey.minor.survey = true;
+    survey.minor.buffer = crate::tui::survey::tests::survey_on();
     survey.minor.tree_focused = true;
     let survey = CommandStack::new(&survey, &registry);
-    assert!(survey.registers(Command::SurveyYes) && survey.registers(Command::CancelTree));
+    assert!(survey.registers(yes) && survey.registers(Command::CancelTree));
 }
 
 #[test]
 fn route_lookup_finds_each_body_without_allocating() {
     let (found, allocations) = count_allocations(|| {
         [
-            route(Command::SurveyMode).is_some(),
+            route(Command::InspectAction).is_some(),
             route(Command::OrgLinkPreviewMode).is_some(),
             route(Command::ClosePreview).is_some(),
             route(Command::ForwardChar).is_none(),
@@ -290,7 +292,10 @@ fn owner_names_where_a_mode_command_works() {
         name(Command::IsearchCompleteWord).as_deref(),
         Some("core/isearch-mode")
     );
-    assert_eq!(name(Command::SurveyMode).as_deref(), Some("core/org-mode"));
+    assert_eq!(
+        name(Command::ToggleMinorMode(&crate::mode::survey::SURVEY_MODE)).as_deref(),
+        Some("core/org-mode")
+    );
     // A base that is no command is named by the modes derived from it.
     assert_eq!(
         name(Command::OrgCycle).as_deref(),
@@ -310,29 +315,6 @@ fn owner_names_where_a_mode_command_works() {
         Some("core/interaction-stats-mode")
     );
     assert_eq!(name(Command::ForwardChar), None);
-}
-
-/// A minor mode with one routed command routes them all: its commands run
-/// one body, so none falls through to the executor's shared match.
-#[test]
-fn every_row_of_a_routed_minor_mode_has_a_route() {
-    let registry = Registry::default();
-    let mut routed_modes = 0;
-    for &mode in BUILTIN_MINOR_MODES {
-        let rows = registry.minor_rows(mode);
-        if rows.iter().any(|&command| route(command).is_some()) {
-            routed_modes += 1;
-            let missing: Vec<_> = rows
-                .iter()
-                .filter(|&&command| route(command).is_none())
-                .collect();
-            assert!(missing.is_empty(), "{mode:?}: {missing:?}");
-        }
-    }
-    assert!(routed_modes > 0);
-    for command in [Command::SurveyYes, Command::SurveyPreviousUnanswered] {
-        assert!(route(command).is_some(), "{command:?}");
-    }
 }
 
 pub(in crate::tui) fn native_runs(runtime: &SessionRuntime) -> usize {
@@ -524,7 +506,8 @@ fn interactive_specs_evaluate_existing_capability_facts() {
         Requirement::Document,
         Requirement::Outline,
         Requirement::Links,
-        Requirement::SurveyWrite,
+        Requirement::WholeFile,
+        Requirement::FileEdit,
         Requirement::Reload,
         Requirement::Editor,
         Requirement::FileInfo,
@@ -679,7 +662,10 @@ fn registered_modes_use_the_real_loader_and_inherit_capabilities() {
         mode.document().unwrap(),
         ORG_MODE.document().unwrap()
     ));
-    assert!(mode.survey().is_some());
+    assert!(
+        mode.offered_minor_modes()
+            .any(|offered| offered == &crate::mode::survey::SURVEY_MODE)
+    );
     assert_eq!(
         context.lookup("derived/org-mode"),
         Some(Command::SetMajorMode(mode))

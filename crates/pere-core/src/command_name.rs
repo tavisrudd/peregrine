@@ -143,7 +143,12 @@ pub enum Requirement {
     Document,
     Outline,
     Links,
-    SurveyWrite,
+    /// The buffer shows a whole file as written (no includes or
+    /// projection), so its source bytes are the file's.
+    WholeFile,
+    /// A whole local file of the current revision that the file writer may
+    /// replace.
+    FileEdit,
     Reload,
     ModeUpdate,
     Editor,

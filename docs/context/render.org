@@ -844,8 +844,8 @@ inputs count toward the query byte budget.
   Org and Markdown answer through =Elements= for =TAB= (=org-cycle=).
   =ListItemArena= supplies renderer/survey extent queries.
   =survey_facts= and =survey_keyword= find the checkbox items, their answer
-  markers and heading cookies, and =#+pere_survey: t=, for the =Survey= capability
-  of =core/survey-mode= (see the navigation and pickers doc). =normalize_heading=
+  markers and heading cookies, and =#+pere_survey: t=, for =core/survey-mode=
+  in =src/mode/survey.rs= (see the navigation and pickers doc). =normalize_heading=
   is a heading's text as links name it (statistics cookies and extra spaces
   removed), shared by =core/store-link= and =*Heading= link following.
 - =src/folds.rs=: =Folds=, a buffer's fold state, keyed by the offset of an element's

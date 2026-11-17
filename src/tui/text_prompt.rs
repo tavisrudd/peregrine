@@ -15,8 +15,12 @@ use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 /// What the text read is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Purpose {
-    /// The other answer to the survey question that starts at this byte.
-    SurveyOther { question: usize },
+    /// The argument of a native command's prompt: accepting runs `command`
+    /// again at `byte` with the text.
+    Argument {
+        command: super::keymap::Command,
+        byte: usize,
+    },
     /// The fill column of the buffer on screen (`core/set-fill-column`).
     FillColumn,
 }

@@ -1,34 +1,65 @@
 use super::*;
+use crate::mode::survey::tests::SURVEY;
+pub(in crate::tui) use crate::mode::survey::tests::answered;
+use crate::mode::survey::{Answer, question_at, tally};
 use crate::org_scan::survey_facts;
+use crate::tui::frame_state::{SessionRuntime, session_around};
 use crate::tui::quit_wait::{self, QuitWait};
-
-const SURVEY: &str = "#+pere_survey: t\n\
-* Closes [0/2]\n\
-- [ ] C123: close as delivered? [[file:../C123/index.org][card]]\n\
-- [ ] C108: close?\n  second line of C108 [[file:x.org][x]]\n  - [ ] nested sub-question\n\
-* Parks [50%]\n\
-- [X] C59: park? → other: keep only code-block styles\n\
-- [ ] C60: park?\n";
-
-pub(in crate::tui) fn answered(source: &str, index: usize, answer: Option<Answer>) -> String {
-    edit(source, &survey_facts(source), index, answer.as_ref())
-}
 
 pub(in crate::tui) const THREE: &str =
     "#+pere_survey: t\n* Questions [0/3]\n- [ ] one\n- [ ] two\n- [ ] three\n";
 
+/// Survey mode's handle.
+pub(in crate::tui) fn survey_mode() -> Mode {
+    Mode::of(&crate::mode::survey::SURVEY_MODE)
+}
+
+/// A buffer's modes with survey mode on.
+pub(in crate::tui) fn survey_on() -> keymap::EnabledModes {
+    let mut modes = keymap::EnabledModes::default();
+    modes.insert(survey_mode());
+    modes
+}
+
+/// The survey command `local` (`yes`, `next-unanswered`) of `registry`.
+pub(in crate::tui) fn survey_command(
+    registry: &keymap::registry::Registry,
+    local: &str,
+) -> Command {
+    registry
+        .lookup(&format!("core/survey-{local}"))
+        .unwrap_or_else(|| panic!("core/survey-{local} is registered"))
+}
+
+/// Point's byte in the buffer's source.
+fn point(app: &App) -> Option<usize> {
+    app.editor_origin().map(|origin| origin.offset)
+}
+
+/// Move point to `byte` as an answer's landing does.
+fn land(nav: &mut Navigation, byte: usize) {
+    nav.selected_view_mut().command_move(byte, false);
+}
+
+/// The window's survey lighter, brought up to date.
+fn lighter(nav: &mut Navigation) -> Option<String> {
+    refresh_lighter(nav);
+    nav.app.buffer_lighter.text.clone()
+}
+
 struct Fixture {
-    nav: Navigation,
+    runtime: SessionRuntime,
     path: PathBuf,
     directory: PathBuf,
     size: ScreenSize,
-    overlay: Overlay,
     pending: Option<PendingVisit>,
-    /// The session's quit wait, over the survey alone.
+    /// The session's quit wait, over the writer alone.
     quit: QuitWait,
 }
 impl Fixture {
-    fn new(name: &str, width: usize) -> Self {
+    /// A session `width` columns wide showing an Org file of `source`,
+    /// point on its first question.
+    fn new(name: &str, width: usize, source: &str) -> Self {
         let directory = std::env::temp_dir().join(format!(
             "pere-survey-async-{name}-{}-{:?}",
             std::process::id(),
@@ -36,25 +67,41 @@ impl Fixture {
         ));
         std::fs::create_dir(&directory).unwrap();
         let path = directory.join("survey.org");
-        std::fs::write(&path, THREE).unwrap();
-        let resource = ResourceData::from_file(THREE.as_bytes().to_vec(), None, &path);
+        std::fs::write(&path, source).unwrap();
+        let resource = ResourceData::from_file(source.as_bytes().to_vec(), None, &path);
         let document =
             OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource, &path).unwrap();
         let app = App::from_document(&document, &path, width, 30);
         let mut nav = Navigation::new(app, None, false, path.clone());
-        land(&mut nav.app, THREE, survey_facts(THREE).questions[0].start);
+        land(&mut nav, survey_facts(source).questions[0].start);
+        let mut runtime = session_around(nav, directory.clone(), width, 40);
+        let size = ScreenSize { width, height: 30 };
+        runtime.frame.display.requested = size;
         Self {
-            nav,
+            runtime,
             path,
             directory,
-            size: ScreenSize { width, height: 30 },
-            overlay: Overlay::None,
+            size,
             pending: None,
             quit: QuitWait::default(),
         }
     }
     fn block_first(&mut self, failure: bool) -> std::sync::mpsc::Sender<()> {
-        block_first(&mut self.nav, failure)
+        block_first(&mut self.runtime.navigation, failure)
+    }
+    /// Run survey command `local` (`yes`, `next-unanswered`) as a key does.
+    fn run(&mut self, local: &str) {
+        let command = survey_command(&self.runtime.registry, local);
+        crate::tui::commands::registered(&mut self.runtime, command).unwrap();
+    }
+    /// Accept the open prompt with `text`, as the minibuffer does.
+    fn accept(&mut self, text: &str) {
+        let prompt = self.runtime.frame.input.overlay.take_text_prompt().unwrap();
+        TextPrompt::close(
+            &mut self.runtime.navigation.app,
+            &mut self.runtime.navigation.source_view,
+        );
+        crate::tui::commands::effects::prompt_accepted(&mut self.runtime, prompt.purpose, text);
     }
     /// Settle the survey pipeline; true when a waiting quit exits.
     fn drive(&mut self) -> bool {
@@ -62,19 +109,22 @@ impl Fixture {
         let mut quit = false;
         loop {
             quit |= self.poll(Instant::now()).1;
-            if let Some(update) = self.nav.poll_visit(&mut self.pending, self.size) {
+            if let Some(update) = self
+                .runtime
+                .navigation
+                .poll_visit(&mut self.pending, self.size)
+            {
                 match update {
                     super::super::navigation::VisitUpdate::Reloaded { installed } => {
                         assert!(installed);
-                        after_reload(&mut self.nav);
+                        after_reload(&mut self.runtime.navigation);
                     }
                     super::super::navigation::VisitUpdate::Retrying { .. } => {}
                     _ => panic!("unexpected survey reload outcome"),
                 }
             }
-            if (!busy(&self.nav) && self.nav.survey.queued.is_empty())
-                || self.nav.survey.prompt_origin.is_some()
-            {
+            let nav = &self.runtime.navigation;
+            if (!busy(nav) && nav.survey.queued.is_empty()) || nav.survey.prompt_origin.is_some() {
                 quit |= self.poll(Instant::now()).1;
                 return quit;
             }
@@ -82,29 +132,41 @@ impl Fixture {
             std::thread::yield_now();
         }
     }
-    /// The survey's collection, then the quit wait's, as one session turn
-    /// runs them: whether it redraws and whether a waiting quit exits.
+    /// The writer's collection with its replay, then the quit wait's, as
+    /// one session turn runs them: whether it redraws and whether a waiting
+    /// quit exits.
     fn poll(&mut self, now: Instant) -> (bool, bool) {
-        let redraw = poll(
-            &mut self.nav,
-            &mut self.overlay,
-            self.size,
-            &mut self.pending,
-        );
+        let redraw = self.collect();
         let quit = self.quit.deadline().is_some()
-            && quit_step(&mut self.nav, |nav| {
+            && quit_step(&mut self.runtime.navigation, |nav| {
                 self.quit.poll(&mut [&mut nav.survey], now)
             });
         (redraw, quit)
     }
+    /// The writer's collection with its replay: whether it redraws.
+    fn collect(&mut self) -> bool {
+        let (mut redraw, replay) = poll(
+            &mut self.runtime.navigation,
+            &self.runtime.frame.input.overlay,
+            self.size,
+            &mut self.pending,
+        );
+        if let Some(command) = replay {
+            replaying(&mut self.runtime.navigation, true);
+            crate::tui::commands::registered(&mut self.runtime, command).unwrap();
+            replaying(&mut self.runtime.navigation, false);
+            redraw = true;
+        }
+        settle(&mut self.runtime.navigation, redraw)
+    }
     fn request_quit(&mut self, now: Instant) -> bool {
-        quit_step(&mut self.nav, |nav| {
+        quit_step(&mut self.runtime.navigation, |nav| {
             self.quit
                 .request(&mut [&mut nav.survey], now, crate::pick::Outcome::Cancelled)
         })
     }
     fn external_quit(&mut self, now: Instant) -> bool {
-        quit_step(&mut self.nav, |nav| {
+        quit_step(&mut self.runtime.navigation, |nav| {
             self.quit.external(&mut [&mut nav.survey], now)
         })
     }
@@ -117,17 +179,19 @@ impl Drop for Fixture {
         std::fs::remove_dir_all(&self.directory).unwrap();
     }
 }
+/// Answer the first question of [`THREE`] yes through a writer that waits
+/// for the returned sender (and fails when `failure`).
 pub(in crate::tui) fn block_first(
     nav: &mut Navigation,
     failure: bool,
 ) -> std::sync::mpsc::Sender<()> {
     let (release, wait) = std::sync::mpsc::channel();
     let (entered, entering) = std::sync::mpsc::channel();
-    let question = survey_facts(THREE).questions[0].start;
+    let edit = crate::mode::survey::edit(&survey_facts(THREE), 0, Some(&Answer::Yes));
     save_with(
         nav,
-        question,
-        Some(Answer::Yes),
+        Some(survey_mode()),
+        edit,
         move |permit, path, expected, text| {
             entered.send(std::thread::current().id()).unwrap();
             wait.recv()
@@ -157,23 +221,34 @@ fn quit_step(nav: &mut Navigation, step: impl FnOnce(&mut Navigation) -> quit_wa
 #[test]
 fn delayed_save_fifo_and_quit_drain_publish_each_answer_before_replay() {
     for width in [100, 54] {
-        let mut fixture = Fixture::new("fifo", width);
+        let mut fixture = Fixture::new("fifo", width, THREE);
         let release = fixture.block_first(false);
-        run(&mut fixture.nav, Command::SurveyNo);
-        run(&mut fixture.nav, Command::SurveyYes);
+        fixture.run("no");
+        fixture.run("yes");
         assert_eq!(fixture.text(), THREE, "the worker is still held");
-        assert_eq!(fixture.nav.app.buffer.resource().text().unwrap(), THREE);
+        assert_eq!(
+            fixture
+                .runtime
+                .navigation
+                .app
+                .buffer
+                .resource()
+                .text()
+                .unwrap(),
+            THREE
+        );
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..32 {
                 assert_eq!(fixture.poll(Instant::now()), (false, false));
             }
         });
         assert_eq!(allocations, 0);
-        fixture.nav.app.reflow(width, 28);
+        fixture.runtime.navigation.app.reflow(width, 28);
         assert!(!fixture.request_quit(Instant::now()));
         assert!(
             fixture
-                .nav
+                .runtime
+                .navigation
                 .app
                 .echo_message
                 .as_deref()
@@ -186,20 +261,37 @@ fn delayed_save_fifo_and_quit_drain_publish_each_answer_before_replay() {
         let expected = answered(&expected, 1, Some(Answer::No));
         let expected = answered(&expected, 2, Some(Answer::Yes));
         assert_eq!(fixture.text(), expected);
-        assert_eq!(fixture.nav.app.buffer.resource().text().unwrap(), expected);
+        assert_eq!(
+            fixture
+                .runtime
+                .navigation
+                .app
+                .buffer
+                .resource()
+                .text()
+                .unwrap(),
+            expected
+        );
         let facts = survey_facts(&expected);
         assert_eq!(tally(&facts), (3, 3));
         assert!(expected.contains("[3/3]"));
         assert_eq!(
-            question_at(&expected, &facts, point_offset(&fixture.nav.app).unwrap()),
+            question_at(
+                &expected,
+                &facts,
+                point(&fixture.runtime.navigation.app).unwrap()
+            ),
             Some(2)
         );
-        assert!(fixture.nav.survey.writing.is_none());
-        assert_eq!(lighter(&fixture.nav).as_deref(), Some("Survey 3/3"));
+        assert!(fixture.runtime.navigation.survey.writing.is_none());
+        assert_eq!(
+            lighter(&mut fixture.runtime.navigation).as_deref(),
+            Some("Survey 3/3")
+        );
         fixture.poll(Instant::now());
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..32 {
-                assert!(!super::pending(&fixture.nav));
+                assert!(!super::pending(&fixture.runtime.navigation));
                 assert_eq!(fixture.poll(Instant::now()), (false, false));
             }
         });
@@ -209,15 +301,16 @@ fn delayed_save_fifo_and_quit_drain_publish_each_answer_before_replay() {
 
 #[test]
 fn quit_timeout_keeps_the_write_and_viewer_alive_then_collects_the_commit() {
-    let mut fixture = Fixture::new("timeout", 100);
+    let mut fixture = Fixture::new("timeout", 100, THREE);
     let release = fixture.block_first(false);
     let now = Instant::now();
     assert!(!fixture.request_quit(now));
     assert!(!fixture.poll(now + Duration::from_secs(2)).1);
-    assert!(fixture.nav.survey.writing.is_some());
+    assert!(fixture.runtime.navigation.survey.writing.is_some());
     assert!(
         fixture
-            .nav
+            .runtime
+            .navigation
             .app
             .echo_message
             .as_deref()
@@ -230,7 +323,8 @@ fn quit_timeout_keeps_the_write_and_viewer_alive_then_collects_the_commit() {
     assert_eq!(fixture.text(), answered(THREE, 0, Some(Answer::Yes)));
     assert!(
         fixture
-            .nav
+            .runtime
+            .navigation
             .app
             .echo_message
             .as_deref()
@@ -245,7 +339,7 @@ fn quit_timeout_keeps_the_write_and_viewer_alive_then_collects_the_commit() {
 /// quit polled at exactly the deadline exit, without failing the wait.
 #[test]
 fn a_save_collected_by_the_deadline_exits_at_the_deadline() {
-    let mut fixture = Fixture::new("deadline-edge", 100);
+    let mut fixture = Fixture::new("deadline-edge", 100, THREE);
     let release = fixture.block_first(false);
     let now = Instant::now();
     assert!(!fixture.request_quit(now));
@@ -255,18 +349,15 @@ fn a_save_collected_by_the_deadline_exits_at_the_deadline() {
     // Collect the write and its reload with the quit's clock held before
     // the deadline.
     let until = Instant::now() + Duration::from_secs(10);
-    while busy(&fixture.nav) {
-        poll(
-            &mut fixture.nav,
-            &mut fixture.overlay,
-            fixture.size,
-            &mut fixture.pending,
-        );
-        if let Some(super::super::navigation::VisitUpdate::Reloaded { installed }) =
-            fixture.nav.poll_visit(&mut fixture.pending, fixture.size)
+    while busy(&fixture.runtime.navigation) {
+        fixture.collect();
+        if let Some(super::super::navigation::VisitUpdate::Reloaded { installed }) = fixture
+            .runtime
+            .navigation
+            .poll_visit(&mut fixture.pending, fixture.size)
         {
             assert!(installed);
-            after_reload(&mut fixture.nav);
+            after_reload(&mut fixture.runtime.navigation);
         }
         assert!(Instant::now() < until, "survey pipeline did not settle");
         std::thread::yield_now();
@@ -279,54 +370,57 @@ fn a_save_collected_by_the_deadline_exits_at_the_deadline() {
 
 #[test]
 fn failed_write_counts_discarded_answers_and_does_not_move_point_or_exit() {
-    let mut fixture = Fixture::new("failure", 100);
+    let mut fixture = Fixture::new("failure", 100, THREE);
     let release = fixture.block_first(true);
-    for command in [
-        Command::SurveyNo,
-        Command::SurveyNextUnanswered,
-        Command::SurveyOther,
-    ] {
-        run(&mut fixture.nav, command);
+    for command in ["no", "next-unanswered", "other"] {
+        fixture.run(command);
     }
     let next = survey_facts(THREE).questions[1].start;
-    land(&mut fixture.nav.app, THREE, next);
-    let before = point_offset(&fixture.nav.app);
+    land(&mut fixture.runtime.navigation, next);
+    let before = point(&fixture.runtime.navigation.app);
     assert!(!fixture.request_quit(Instant::now()));
     assert!(
-        !file_change_is_news(&fixture.nav),
+        !file_change_is_news(&fixture.runtime.navigation),
         "the write in flight is ours"
     );
     release.send(()).unwrap();
     assert!(!fixture.drive());
     assert!(
-        !file_change_is_news(&fixture.nav),
+        !file_change_is_news(&fixture.runtime.navigation),
         "the failure notice stays"
     );
-    input_started(&mut fixture.nav);
-    assert!(file_change_is_news(&fixture.nav));
+    input_started(&mut fixture.runtime.navigation);
+    assert!(file_change_is_news(&fixture.runtime.navigation));
     assert_eq!(fixture.text(), THREE);
-    assert_eq!(point_offset(&fixture.nav.app), before);
-    let message = fixture.nav.app.echo_message.as_deref().unwrap();
+    assert_eq!(point(&fixture.runtime.navigation.app), before);
+    let message = fixture
+        .runtime
+        .navigation
+        .app
+        .echo_message
+        .as_deref()
+        .unwrap();
     assert!(message.contains("write failed"), "{message}");
     assert!(message.contains("2 answers discarded"), "{message}");
-    assert!(fixture.nav.survey.queued.is_empty());
+    assert!(fixture.runtime.navigation.survey.queued.is_empty());
     assert!(fixture.quit.deadline().is_none());
-    let detail = take_diagnostic(&mut fixture.nav).unwrap();
+    let detail = take_diagnostic(&mut fixture.runtime.navigation).unwrap();
     assert!(detail.contains("2 answers discarded (3 commands)"));
     assert!(detail.contains("injected write failure"));
 }
 
 #[test]
 fn full_queue_refuses_overflow_and_reports_every_discarded_answer() {
-    let mut fixture = Fixture::new("overflow", 100);
+    let mut fixture = Fixture::new("overflow", 100, THREE);
     let release = fixture.block_first(true);
     for _ in 0..MAX_QUEUED + 1 {
-        run(&mut fixture.nav, Command::SurveyYes);
+        fixture.run("yes");
     }
-    assert_eq!(fixture.nav.survey.queued.len(), MAX_QUEUED);
+    assert_eq!(fixture.runtime.navigation.survey.queued.len(), MAX_QUEUED);
     assert!(
         fixture
-            .nav
+            .runtime
+            .navigation
             .app
             .echo_message
             .as_deref()
@@ -337,7 +431,8 @@ fn full_queue_refuses_overflow_and_reports_every_discarded_answer() {
     fixture.drive();
     assert!(
         fixture
-            .nav
+            .runtime
+            .navigation
             .app
             .echo_message
             .as_deref()
@@ -350,79 +445,91 @@ fn full_queue_refuses_overflow_and_reports_every_discarded_answer() {
 #[test]
 fn navigation_and_mode_changes_never_retarget_an_admitted_write() {
     for change in [0, 1, 2] {
-        let mut fixture = Fixture::new("origin", 100);
+        let mut fixture = Fixture::new("origin", 100, THREE);
         let release = fixture.block_first(false);
-        run(&mut fixture.nav, Command::SurveyNo);
+        fixture.run("no");
         if change == 1 {
-            run(&mut fixture.nav, Command::SurveyMode);
-        } else if change == 2 {
-            fixture.nav.displayed_identity = Some(
-                super::super::buffer_store::ProviderIdentity::provisional(fixture.nav.key().into()),
+            assert_eq!(
+                fixture.runtime.navigation.toggle_buffer_mode(survey_mode()),
+                Some(false)
             );
+        } else if change == 2 {
+            fixture.runtime.navigation.displayed_identity =
+                Some(super::super::buffer_store::ProviderIdentity::provisional(
+                    fixture.runtime.navigation.key().into(),
+                ));
         } else {
-            fixture.nav.app = App::new("* Another buffer\n", Path::new("another.org"), 100, 30);
+            fixture.runtime.navigation.app =
+                App::new("* Another buffer\n", Path::new("another.org"), 100, 30);
         }
-        let resource = fixture.nav.app.buffer.resource().clone();
+        let resource = fixture.runtime.navigation.app.buffer.resource().clone();
         release.send(()).unwrap();
         fixture.drive();
         assert_eq!(fixture.text(), answered(THREE, 0, Some(Answer::Yes)));
-        assert!(Arc::ptr_eq(&resource, fixture.nav.app.buffer.resource()));
-        assert!(fixture.nav.survey.queued.is_empty());
+        assert!(Arc::ptr_eq(
+            &resource,
+            fixture.runtime.navigation.app.buffer.resource()
+        ));
+        assert!(fixture.runtime.navigation.survey.queued.is_empty());
     }
 }
 
 #[test]
 fn queued_navigation_and_other_prompt_preserve_fifo_and_prompt_identity() {
-    let mut fixture = Fixture::new("other", 100);
+    let mut fixture = Fixture::new("other", 100, THREE);
     let release = fixture.block_first(false);
-    for command in [
-        Command::SurveyNextUnanswered,
-        Command::SurveyPreviousUnanswered,
-        Command::SurveyNo,
-        Command::SurveyOther,
-    ] {
-        run(&mut fixture.nav, command);
+    for command in ["next-unanswered", "previous-unanswered", "no", "other"] {
+        fixture.run(command);
     }
     release.send(()).unwrap();
     fixture.drive();
-    let prompt = fixture.overlay.take_text_prompt().unwrap();
+    assert!(matches!(
+        fixture.runtime.frame.input.overlay,
+        Overlay::TextPrompt(_)
+    ));
     assert_eq!(tally(&survey_facts(&fixture.text())), (2, 3));
-    TextPrompt::close(&mut fixture.nav.app, &mut fixture.nav.source_view);
-    prompt_accepted(
-        &mut fixture.nav,
-        prompt.purpose,
-        "maybe",
-        fixture.size,
-        &mut fixture.pending,
-    );
+    fixture.accept("maybe");
     fixture.drive();
     assert!(fixture.text().contains("three → other: maybe"));
-    let Outcome::Prompt(prompt) = run(&mut fixture.nav, Command::SurveyOther) else {
-        panic!("other prompt");
-    };
-    fixture.nav.app = App::new("* Replacement\n", Path::new("replacement.org"), 100, 30);
-    prompt_accepted(
-        &mut fixture.nav,
-        prompt.purpose,
-        "wrong",
-        fixture.size,
-        &mut fixture.pending,
-    );
-    assert!(fixture.nav.survey.writing.is_none());
+    fixture.run("other");
+    assert!(matches!(
+        fixture.runtime.frame.input.overlay,
+        Overlay::TextPrompt(_)
+    ));
+    fixture.runtime.navigation.app =
+        App::new("* Replacement\n", Path::new("replacement.org"), 100, 30);
+    fixture.accept("wrong");
+    assert!(fixture.runtime.navigation.survey.writing.is_none());
     assert!(!fixture.text().contains("wrong"));
 }
 
 #[test]
 fn changed_disk_refuses_the_write_marks_stale_and_reports_zero_discards() {
-    let mut fixture = Fixture::new("conflict", 100);
+    let mut fixture = Fixture::new("conflict", 100, THREE);
     let release = fixture.block_first(false);
     std::fs::write(&fixture.path, "external edit").unwrap();
     release.send(()).unwrap();
     fixture.drive();
     assert_eq!(fixture.text(), "external edit");
-    assert_eq!(fixture.nav.app.buffer.resource().text().unwrap(), THREE);
-    assert!(fixture.nav.app.buffer.resource().stale());
-    let message = fixture.nav.app.echo_message.as_deref().unwrap();
+    assert_eq!(
+        fixture
+            .runtime
+            .navigation
+            .app
+            .buffer
+            .resource()
+            .text()
+            .unwrap(),
+        THREE
+    );
+    assert!(fixture.runtime.navigation.app.buffer.resource().stale());
+    let message = fixture
+        .runtime
+        .navigation
+        .app
+        .echo_message
+        .as_deref()
+        .unwrap();
     assert!(
         message.starts_with("Survey write failed; 0 answers discarded"),
         "{message}"
@@ -431,25 +538,41 @@ fn changed_disk_refuses_the_write_marks_stale_and_reports_zero_discards() {
 
 #[test]
 fn committed_save_reload_failure_is_not_a_failed_or_repeated_write() {
-    let mut fixture = Fixture::new("reload-failure", 100);
+    let mut fixture = Fixture::new("reload-failure", 100, THREE);
     let release = fixture.block_first(false);
-    run(&mut fixture.nav, Command::SurveyNo);
+    fixture.run("no");
     assert!(!fixture.request_quit(Instant::now()));
     release.send(()).unwrap();
     let until = Instant::now() + Duration::from_secs(5);
-    while fixture.nav.survey.landing.is_none() {
+    while fixture.runtime.navigation.survey.landing.is_none() {
         assert!(!fixture.poll(Instant::now()).1);
         assert!(Instant::now() < until);
         std::thread::yield_now();
     }
-    reload_failed(&mut fixture.nav, "injected reload failure");
+    reload_failed(&mut fixture.runtime.navigation, "injected reload failure");
     fixture.pending = None;
     assert!(!fixture.poll(Instant::now()).1);
     assert_eq!(fixture.text(), answered(THREE, 0, Some(Answer::Yes)));
-    assert_eq!(fixture.nav.app.buffer.resource().text().unwrap(), THREE);
-    assert!(fixture.nav.survey.queued.is_empty());
+    assert_eq!(
+        fixture
+            .runtime
+            .navigation
+            .app
+            .buffer
+            .resource()
+            .text()
+            .unwrap(),
+        THREE
+    );
+    assert!(fixture.runtime.navigation.survey.queued.is_empty());
     assert!(fixture.quit.deadline().is_none());
-    let message = fixture.nav.app.echo_message.as_deref().unwrap();
+    let message = fixture
+        .runtime
+        .navigation
+        .app
+        .echo_message
+        .as_deref()
+        .unwrap();
     assert!(
         message.starts_with("Saved; reload failed; 1 answer discarded"),
         "{message}"
@@ -459,30 +582,39 @@ fn committed_save_reload_failure_is_not_a_failed_or_repeated_write() {
 
 #[test]
 fn cancelling_other_resumes_queued_answers_and_clear_uses_the_same_worker() {
-    let mut fixture = Fixture::new("cancel-other", 100);
+    let mut fixture = Fixture::new("cancel-other", 100, THREE);
     let release = fixture.block_first(false);
-    for command in [Command::SurveyOther, Command::SurveyYes] {
-        run(&mut fixture.nav, command);
+    for command in ["other", "yes"] {
+        fixture.run(command);
     }
     release.send(()).unwrap();
     fixture.drive();
-    let prompt = fixture.overlay.take_text_prompt().unwrap();
-    prompt_cancelled(&mut fixture.nav, prompt.purpose);
-    TextPrompt::close(&mut fixture.nav.app, &mut fixture.nav.source_view);
+    let prompt = fixture
+        .runtime
+        .frame
+        .input
+        .overlay
+        .take_text_prompt()
+        .unwrap();
+    prompt_cancelled(&mut fixture.runtime.navigation, prompt.purpose);
+    TextPrompt::close(
+        &mut fixture.runtime.navigation.app,
+        &mut fixture.runtime.navigation.source_view,
+    );
     fixture.drive();
     let expected = answered(THREE, 0, Some(Answer::Yes));
     let expected = answered(&expected, 1, Some(Answer::Yes));
     assert_eq!(fixture.text(), expected);
     let first = survey_facts(&expected).questions[0].start;
-    land(&mut fixture.nav.app, &expected, first);
-    run(&mut fixture.nav, Command::SurveyClear);
+    land(&mut fixture.runtime.navigation, first);
+    fixture.run("clear");
     fixture.drive();
     assert_eq!(fixture.text(), answered(&expected, 0, None));
 }
 
 #[test]
 fn guarded_worker_failures_preserve_bytes_and_only_remove_owned_temporaries() {
-    let fixture = Fixture::new("faults", 100);
+    let fixture = Fixture::new("faults", 100, THREE);
     let permit = WorkerPermit::for_test();
     let text = answered(THREE, 0, Some(Answer::Yes));
     for failed in [
@@ -580,8 +712,8 @@ fn command_support_uses_whole_host_proof_and_preserves_read_only_navigation() {
         let (support, allocations) = crate::alloc_count::count_allocations(|| {
             Support::for_document(&ORG_MODE, &document, &resource)
         });
-        assert!(support.readable);
-        assert_eq!(support.writable, writable);
+        assert!(support.whole_file);
+        assert_eq!(support.file_edit, writable);
         assert_eq!(allocations, 0);
         let navigation = Navigation::new(
             App::from_document(&document, path, 100, 30),
@@ -590,8 +722,8 @@ fn command_support_uses_whole_host_proof_and_preserves_read_only_navigation() {
             path.to_owned(),
         );
         let live = super::support(&navigation);
-        assert!(live.readable);
-        assert_eq!(live.writable, writable);
+        assert!(live.whole_file);
+        assert_eq!(live.file_edit, writable);
         assert_eq!(resource.can_reload(), !revision || controller);
         assert_eq!(
             super::super::file_info::FileInfo::supported(&resource),
@@ -603,14 +735,14 @@ fn command_support_uses_whole_host_proof_and_preserves_read_only_navigation() {
         assert!(super::super::buffer::StorePoint::editor_supported(
             &navigation.app
         ));
-        assert!(!Support::for_document(&LOG_MODE, &document, &resource).readable);
+        assert!(!Support::for_document(&LOG_MODE, &document, &resource).whole_file);
         let expanded = OutlineDocument::from_prepared(
             &ORG_MODE,
             resource.clone(),
             "* Included question\n- [ ] Answer\n".to_owned().into(),
             Default::default(),
         );
-        assert!(!Support::for_document(&ORG_MODE, &expanded, &resource).readable);
+        assert!(!Support::for_document(&ORG_MODE, &expanded, &resource).whole_file);
         let unmapped = Navigation::new(
             App::from_document(&expanded, path, 100, 30),
             None,
@@ -623,111 +755,8 @@ fn command_support_uses_whole_host_proof_and_preserves_read_only_navigation() {
         assert!(!super::super::buffer::StorePoint::editor_supported(
             &unmapped.app
         ));
-        assert!(!Support::for_document(&ORG_MODE, &document.section(0..4), &resource).readable);
+        assert!(!Support::for_document(&ORG_MODE, &document.section(0..4), &resource).whole_file);
     }
-}
-
-#[test]
-fn questions_are_checkbox_items_with_their_own_text_end() {
-    let facts = survey_facts(SURVEY);
-    let starts: Vec<_> = facts
-        .questions
-        .iter()
-        .map(|q| SURVEY[q.start..].lines().next().unwrap())
-        .collect();
-    assert_eq!(
-        starts,
-        [
-            "- [ ] C123: close as delivered? [[file:../C123/index.org][card]]",
-            "- [ ] C108: close?",
-            "  - [ ] nested sub-question",
-            "- [X] C59: park? → other: keep only code-block styles",
-            "- [ ] C60: park?",
-        ]
-    );
-    let ends: Vec<_> = facts
-        .questions
-        .iter()
-        .map(|q| SURVEY[..q.own_end].lines().last().unwrap())
-        .collect();
-    assert_eq!(ends[1], "  second line of C108 [[file:x.org][x]]");
-    assert_eq!(ends[2], "  - [ ] nested sub-question");
-    assert_eq!(facts.cookies.len(), 2);
-    assert!(crate::org_scan::survey_keyword(SURVEY));
-    assert!(!crate::org_scan::survey_keyword("* H\n#+pere_survey: t\n"));
-}
-
-#[test]
-fn item_at_point_is_the_innermost_else_the_next_on_the_line() {
-    let facts = survey_facts(SURVEY);
-    let at = |text: &str| question_at(SURVEY, &facts, SURVEY.find(text).unwrap());
-    assert_eq!(at("C123"), Some(0));
-    assert_eq!(at("second line"), Some(1));
-    assert_eq!(at("nested"), Some(2));
-    assert_eq!(at("C60"), Some(4));
-    // A heading line holds no question and none starts on it.
-    assert_eq!(at("Closes"), None);
-    // Point at the start of an item's line, before its bullet.
-    let line = SURVEY.find("  - [ ] nested").unwrap();
-    assert_eq!(question_at(SURVEY, &facts, line), Some(2));
-}
-
-#[test]
-fn answering_ticks_marks_and_updates_the_cookie() {
-    let text = answered(SURVEY, 0, Some(Answer::Yes));
-    assert!(text.contains(
-        "* Closes [1/3]\n- [X] C123: close as delivered? [[file:../C123/index.org][card]] → yes\n"
-    ));
-    let text = answered(&text, 0, Some(Answer::No));
-    assert!(text.contains("[[file:../C123/index.org][card]] → no\n"));
-    assert!(!text.contains("→ yes"));
-    assert!(text.contains("* Closes [1/3]\n"));
-}
-
-#[test]
-fn multi_line_and_nested_items_mark_their_own_last_line() {
-    let text = answered(SURVEY, 1, Some(Answer::Other("later".into())));
-    assert!(text.contains(
-        "- [X] C108: close?\n  second line of C108 [[file:x.org][x]] → other: later\n  - [ ] nested sub-question\n"
-    ));
-    let text = answered(&text, 2, Some(Answer::Yes));
-    assert!(text.contains("  - [X] nested sub-question → yes\n* Parks"));
-    assert!(text.contains("* Closes [2/3]\n"));
-}
-
-#[test]
-fn clearing_restores_the_box_and_removes_the_marker() {
-    let text = answered(SURVEY, 3, None);
-    assert!(text.contains("* Parks [0%]\n- [ ] C59: park?\n- [ ] C60: park?\n"));
-    let index = 3;
-    assert_eq!(
-        other_text(SURVEY, &survey_facts(SURVEY), index),
-        "keep only code-block styles"
-    );
-    let again = answered(&text, 3, Some(Answer::Yes));
-    assert!(again.contains("* Parks [50%]\n- [X] C59: park? → yes\n"));
-}
-
-#[test]
-fn landing_goes_to_the_next_unanswered_question() {
-    let text = answered(SURVEY, 0, Some(Answer::Yes));
-    let facts = survey_facts(&text);
-    let start = facts.questions[0].start;
-    assert_eq!(landing_after(&facts, start), facts.questions[1].start);
-    assert_eq!(
-        unanswered_from(&facts, facts.questions[2].start, true),
-        Some(facts.questions[4].start)
-    );
-    assert_eq!(
-        unanswered_from(&facts, facts.questions[1].start, false),
-        None
-    );
-    assert_eq!(tally(&facts), (2, 5));
-}
-
-#[test]
-fn other_text_is_one_line() {
-    assert_eq!(one_line("  keep\nthis\tone "), "keep this one");
 }
 
 #[test]
@@ -904,87 +933,34 @@ const RECORDED: &[(&str, usize)] = &[
 /// line after each answer and each move to an unanswered question.
 #[test]
 fn answers_write_the_bytes_recorded_before_the_effect_contract() {
-    use crate::tui::frame_state::session_around;
-    let directory = std::env::temp_dir().join(format!(
-        "pere-survey-bytes-{}-{:?}",
-        std::process::id(),
-        std::thread::current().id()
-    ));
-    std::fs::create_dir(&directory).unwrap();
-    let path = directory.join("survey.org");
-    std::fs::write(&path, SURVEY).unwrap();
-    let resource = ResourceData::from_file(SURVEY.as_bytes().to_vec(), None, &path);
-    let document = OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource, &path).unwrap();
-    let app = App::from_document(&document, &path, 100, 30);
-    let nav = Navigation::new(app, None, false, path.clone());
-    let mut runtime = session_around(nav, directory.clone(), 100, 40);
-    let size = runtime.frame.display.requested;
-    let mut pending = None;
-    let settle = |runtime: &mut crate::tui::frame_state::SessionRuntime,
-                  pending: &mut Option<PendingVisit>| {
-        let until = Instant::now() + Duration::from_secs(10);
-        loop {
-            runtime.poll_survey(pending);
-            if let Some(update) = runtime.navigation.poll_visit(pending, size) {
-                match update {
-                    super::super::navigation::VisitUpdate::Reloaded { installed } => {
-                        assert!(installed);
-                        after_reload(&mut runtime.navigation);
-                    }
-                    super::super::navigation::VisitUpdate::Retrying { .. } => {}
-                    _ => panic!("unexpected survey reload outcome"),
-                }
-            }
-            if !busy(&runtime.navigation) && runtime.navigation.survey.queued.is_empty() {
-                runtime.poll_survey(pending);
-                return;
-            }
-            assert!(Instant::now() < until, "survey pipeline did not settle");
-            std::thread::yield_now();
-        }
-    };
+    let mut fixture = Fixture::new("bytes", 100, SURVEY);
     let mut written = Vec::new();
-    for (question, name, other) in [
-        (0, "core/survey-yes", None),
-        (2, "core/survey-no", None),
-        (0, "core/survey-next-unanswered", None),
-        (3, "core/survey-other", Some("keep all\n  styles ")),
-        (0, "core/survey-clear", None),
-        (4, "core/survey-yes", None),
-        (1, "core/survey-other", Some("later")),
-        (0, "core/survey-next-unanswered", None),
-        (4, "core/survey-previous-unanswered", None),
+    for (question, local, other) in [
+        (0, "yes", None),
+        (2, "no", None),
+        (0, "next-unanswered", None),
+        (3, "other", Some("keep all\n  styles ")),
+        (0, "clear", None),
+        (4, "yes", None),
+        (1, "other", Some("later")),
+        (0, "next-unanswered", None),
+        (4, "previous-unanswered", None),
     ] {
-        let text = std::fs::read_to_string(&path).unwrap();
+        let text = fixture.text();
         land(
-            &mut runtime.navigation.app,
-            &text,
+            &mut fixture.runtime.navigation,
             survey_facts(&text).questions[question].start,
         );
-        let command = runtime.registry.lookup(name).unwrap();
-        let route = crate::tui::keymap::registry::route(command).unwrap();
-        route(&mut runtime, command).unwrap();
+        fixture.run(local);
         if let Some(answer) = other {
-            let prompt = runtime.frame.input.overlay.take_text_prompt().unwrap();
-            TextPrompt::close(
-                &mut runtime.navigation.app,
-                &mut runtime.navigation.source_view,
-            );
-            prompt_accepted(
-                &mut runtime.navigation,
-                prompt.purpose,
-                answer,
-                size,
-                &mut pending,
-            );
+            fixture.accept(answer);
         }
-        settle(&mut runtime, &mut pending);
-        let text = std::fs::read_to_string(&path).unwrap();
-        let point = runtime.navigation.app.editor_origin().unwrap().offset;
+        fixture.drive();
+        let text = fixture.text();
+        let point = point(&fixture.runtime.navigation.app).unwrap();
         let line = text[..point].matches('\n').count() + 1;
         written.push((text, line));
     }
-    std::fs::remove_dir_all(&directory).unwrap();
     let recorded: Vec<_> = RECORDED
         .iter()
         .map(|(text, line)| (text.to_string(), *line))
@@ -1020,8 +996,8 @@ pub(in crate::tui) fn expire_pending_quit(runtime: &mut crate::tui::frame_state:
 
 /// C1252's measurement: survey navigation's landing through the effect
 /// contract (a `MovePoint` in the reused effect buffer, validated and
-/// applied by the shared applier) against the direct call to [`land`], on
-/// the UI thread. The question scan both paths share is left out, so the
+/// applied by the shared applier) against the line jump with reveal the
+/// survey landed through before, on the UI thread. The question scan both paths share is left out, so the
 /// ratio overstates the contract's share of a whole command. Run pinned:
 /// `taskset -c CORE target/.../peregrine-* --ignored --exact
 /// tui::survey::tests::navigation_contract_cost --nocapture`.
@@ -1053,7 +1029,12 @@ fn navigation_contract_cost() {
         let mut effects = Effects::default();
         let direct = |app: &mut App| {
             for step in 0..DISPATCHES {
-                land(app, &source, targets[step % 2]);
+                let line = source[..targets[step % 2]].matches('\n').count() + 1;
+                let target = crate::navigation_target::InitialTarget::Jump(
+                    crate::navigation_target::JumpTarget::Line(line),
+                );
+                app.reveal_link_target(&target);
+                let _ = app.apply_initial_target(&target);
             }
         };
         let mut contract = |app: &mut App| {

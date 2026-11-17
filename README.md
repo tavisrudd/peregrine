@@ -3513,7 +3513,7 @@ built-in `parent`, `label`, `doc` and optional literal `rules`. Each rule has
 `kind` (`extension`, `name` or `path`) and `text`. Commands may declare a
 `binding` and an `interactive` table with `requires` and `standalone-pick`.
 The default requirement is `window-input`. Accepted requirements are
-`window-input`, `document`, `outline`, `links`, `survey-write`, `reload`,
+`window-input`, `document`, `outline`, `links`, `whole-file`, `file-edit`, `reload`,
 `mode-update`, `editor`, `file-info`, `multiple-windows`, `can-split`, `narrowed`
 and `tree-visible`; `standalone-pick` defaults to false.
 These records prepare an atomic successor catalog; live activation is pending.

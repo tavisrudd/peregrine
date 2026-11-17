@@ -14,7 +14,7 @@ impl App {
                 resource: Some(self.buffer.resource()),
                 resource_path: modeline::spelling(self.buffer.path(), self.buffer.resource()),
                 stale: self.buffer.prepared_document().resource().stale(),
-                minor: self.survey_lighter.text.as_deref().unwrap_or(""),
+                minor: self.buffer_lighter.text.as_deref().unwrap_or(""),
                 ..modeline::ModelineOptions::default()
             },
         )

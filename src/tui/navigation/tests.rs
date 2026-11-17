@@ -6306,14 +6306,15 @@ fn identity_retention_eviction_releases_runtime_not_surviving_alternate_buffer()
 }
 
 #[test]
-fn killing_a_buffer_drops_its_survey_toggle() {
+fn killing_a_buffer_drops_its_buffer_local_mode_toggles() {
     let files = Files::new("survey-toggle-kill");
     let mut nav = navigation_at(&files.a);
     let id = nav.selected_id.unwrap();
-    nav.survey.toggle_for_test(id, true);
-    assert_eq!(nav.survey.toggled_for_test(), [id]);
+    let survey = crate::tui::survey::tests::survey_mode();
+    assert!(nav.toggle_buffer_mode(survey).is_some());
+    assert_eq!(nav.buffer_modes.buffers_for_test(), [id]);
     nav.forget_killed_buffer(&(files.a.clone(), None));
-    assert!(nav.survey.toggled_for_test().is_empty());
+    assert!(nav.buffer_modes.buffers_for_test().is_empty());
 }
 
 #[test]
