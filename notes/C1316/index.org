@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1316
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1253 (2026-11-17): the sample crate had to name its commands core/sample-...
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1e994-cdad-76b3-aa2e-1238668bdc69
 :ADDED: [2026-11-17 Tue 05:56]
 :END:
+:CLOCK:
+CLOCK: [2026-11-17 Tue 06:00]--[2026-11-17 Tue 06:13] => 0:13
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-17 Tue 06:00]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-17 Tue 06:00]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a89ce047995073e38
+- Clock-out [2026-11-17 Tue 06:13]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a89ce047995073e38
+- Card state STARTED → DONE [2026-11-17 Tue 06:15]
+  Note: 3b11f268d; supervisor diff check
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -49,15 +62,27 @@ Origin: C1253, 2026-11-17.
 Allowed paths: =crates/pere-core= command and package records, the registry,
 =crates/pere-sample-mode=, the sample test, docs.
 Done when:
-- [ ] The sample crate's commands are named in its own namespace and run,
+- [X] The sample crate's commands are named in its own namespace and run,
   toggle and bind as before.
-- [ ] Built-in help and =M-x= listings unchanged.
+- [X] Built-in help and =M-x= listings unchanged.
 
-* TODO Mode packages register commands under their own namespace, not only core
+* DONE Mode packages register commands under their own namespace, not only core
 :PROPERTIES:
 :ID: org:01a1e994-cdac-7039-ad7b-8fef9d6ab6ad
 :ADDED: [2026-11-17 Tue 05:56]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 06:13] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a89ce047995073e38
+:END:
 
 Find where package commands are forced into =core=, add the package's
 namespace, move the sample crate onto it.
+
+Delivered on =claude/C1316=: =Registry::register_native_commands= groups
+package commands by the root of their declared namespace and admits each group
+under that root (=core= as before; any other root is claimed so an extension
+cannot take it). The sample crate is in =sample/=; its test also checks that
+=M-x= shows =sample/sample-greet= qualified. Built-in names are untouched, and
+the existing help and =M-x= listing tests pass unchanged.
