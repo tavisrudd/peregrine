@@ -7,15 +7,14 @@ import re
 from pathlib import Path
 import tempfile
 from core_event_check import Viewer
-from directory_root_toggle_check import prompt_query
 from pick_cli_check import Picker
-from zoxide_check import (fixture, menu_open, menu_query, wait_menu, choose_focused,
+from zoxide_check import (menu_prompt_query, fixture, menu_open, menu_query, wait_menu, choose_focused,
                           standalone_launch, standalone_root_acceptance, directory_menu, settle, choose_stem)
 
 
 def query(view: Viewer) -> str:
     for label in ("Zoxide:", "Zoxide projects:"):
-        result = prompt_query(view, label)
+        result = menu_prompt_query(view, label)
         if result is not None:
             return result
     return ""
@@ -115,7 +114,7 @@ def grouped(binary: Path, start: Path, target: Path, width: int, scratch: Path, 
         # Select a synthetic project ancestor, absent from the database.
         select_ancestor(view, "project-b")
         choose_stem(view)
-        view.wait_for(lambda text: not menu_open(text) and "Search:" in text, "ancestor chosen")
+        view.wait_for(lambda text: not menu_open(text) and "Directories:" in text, "ancestor chosen")
         settle(view)
         view.send(b"\r")
         record = json.loads(view.finish())
@@ -140,7 +139,7 @@ def leaf_targets(binary: Path, start: Path, width: int, scratch: Path, env: dict
             # Its physical preview has children, but the ranked tree has no
             # descendants of this target. One Enter must choose it.
             choose_focused(view)
-            view.wait_for(lambda text: not menu_open(text) and "Search:" in text and "B_ROOT_ONLY.org" in text,
+            view.wait_for(lambda text: not menu_open(text) and "Directories:" in text and "B_ROOT_ONLY.org" in text,
                           "one Enter chooses leaf among siblings")
             settle(view)
             view.send(b"\r")

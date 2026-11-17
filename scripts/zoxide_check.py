@@ -47,9 +47,24 @@ def wait_menu(view: Viewer) -> None:
     view.wait_for(menu_open, "native zoxide menu")
 
 
+def menu_prompt_query(view: Viewer, label: str = "Zoxide:") -> str | None:
+    """Read the query of a zoxide menu row.
+
+    The menu is an overlay, so its match count is ordinary echo text in the
+    default face after a two-column gap, unlike the dimmed count of a directory
+    window that prompt_query separates by colour.
+    """
+    for row in view.rows():
+        start = row.find(label)
+        if start >= 0:
+            query = row[start + len(label) + 1:]
+            return re.sub(r"\s{2,}\d+ matches(?: .*)?$", "", query).strip()
+    return None
+
+
 def menu_query(view: Viewer, query: str) -> None:
     view.send(query.encode())
-    view.wait_for(lambda text: menu_open(text) and prompt_query(view, "Zoxide:") == query,
+    view.wait_for(lambda text: menu_open(text) and menu_prompt_query(view) == query,
                   f"zoxide query {query!r}")
 
 
@@ -75,9 +90,9 @@ def file_prompt(view: Viewer) -> str | None:
     return next((row for row in view.rows() if "Find file" in row), None)
 
 
-def wait_listing(view: Viewer, *, file_picker: bool = False) -> None:
+def wait_listing(view: Viewer, *, file_picker: bool = False, prompt: str = "Search:") -> None:
     view.wait_for(lambda text: not menu_open(text)
-                  and (file_prompt(view) is not None if file_picker else "Search:" in text)
+                  and (file_prompt(view) is not None if file_picker else prompt in text)
                   and "TARGET_ONE.org" in text and "TARGET_TWO.org" in text
                   and "B_ROOT_ONLY.org" not in text,
                   "chosen directory's exact listing, excluding its project parent")
@@ -405,7 +420,7 @@ def standalone_menu(binary: Path, start: Path, target: Path, width: int,
             view.send(JUMP)
             wait_menu(view)
             choose_target(view)
-            wait_listing(view)
+            wait_listing(view, prompt="Files:")
             settle(view)
             view.send(b"TARGET_ONE")
             view.wait_text("TARGET_ONE_BODY")
@@ -456,11 +471,11 @@ def standalone_root_acceptance(binary: Path, start: Path, target: Path, width: i
                              "--format", output_format], width,
                     scratch / ("root-" + output_format), start.parent,
                     extra_env=environment) as view:
-            view.wait_text("start.org")
+            view.wait_text("Directories:")
             view.send(JUMP)
             wait_menu(view)
             choose_target(view)
-            wait_listing(view)
+            wait_listing(view, prompt="Directories:")
             settle(view)
             view.send(b"\r")
             output = view.finish()
@@ -482,7 +497,7 @@ def standalone_launch(binary: Path, start: Path, target: Path, width: int,
             view.wait_text("space target")
             settle(view)
             choose_focused(view)
-            wait_listing(view)
+            wait_listing(view, prompt="Directories:")
             view.send(b"\r")
             output = view.finish()
             if output_format == "jsonl":
