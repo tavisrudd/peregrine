@@ -3417,7 +3417,9 @@ fn killing_does_not_reopen_a_killed_buffer_from_older_history() {
         )
         .is_none()
     );
-    assert!(nav.buffer_paths().is_empty());
+    // The last buffer stays: the caller ends the session through the
+    // shared exit, which still reads the session.
+    assert_eq!(nav.buffer_paths(), vec![files.b.clone()]);
     assert!(nav.buffers.buried.is_empty());
 }
 
