@@ -285,7 +285,7 @@ pub(crate) enum Command {
     MouseFollowLink,
     OpenLinkOtherWindow,
     PickerMode,
-    PickerToggleSelection,
+    SelectionDwim,
     PickerCollectFile,
     PickerClearSelection,
     PickerReviewSelection,
@@ -868,6 +868,7 @@ impl Keymap {
         map.bind_kbd_in(Scope::Override, "M--", Command::Quit)
             .unwrap();
         map.bind_kbd("C-M-g", Command::QuitQuietly).unwrap();
+        map.bind_kbd("S", Command::SelectionDwim).unwrap();
         map.bind_kbd("C-f", Command::ForwardChar).unwrap();
         map.bind_kbd("C-b", Command::BackwardChar).unwrap();
         map.bind_kbd("<left>", Command::BackwardChar).unwrap();
@@ -1150,7 +1151,7 @@ impl Keymap {
             map.bind_kbd_in(input, key, command).unwrap();
         }
         let picker = Scope::Minor(Mode::Picker);
-        map.bind_kbd_in(picker, "TAB", Command::PickerToggleSelection)
+        map.bind_kbd_in(picker, "TAB", Command::SelectionDwim)
             .unwrap();
         map.bind_kbd_in(picker, "M-RET", Command::PickerCollectFile)
             .unwrap();
@@ -2114,7 +2115,7 @@ builtin_identities! {
     PreviewOpenPoint => Id::in_mode(Mode::Minibuffer, "preview-open-point"),
     InputDeleteForward => Id::in_mode(Mode::Minibuffer, "delete-forward-char"),
     PickerMode => Id::global("picker-mode"),
-    PickerToggleSelection => Id::in_mode(Mode::Picker, "toggle-selection"),
+    SelectionDwim => Id::global("selection-dwim"),
     PickerCollectFile => Id::in_mode(Mode::Picker, "collect-file"),
     PickerClearSelection => Id::in_mode(Mode::Picker, "clear-selection"),
     PickerReviewSelection => Id::in_mode(Mode::Picker, "review-selection"),
@@ -2386,10 +2387,10 @@ impl Command {
             }
             Self::InputDeleteForward => "Delete the character after the cursor.",
             Self::PickerMode => {
-                "Toggle multi-selection in the current entry window; leaving the entry view discards it."
+                "Toggle the listing's selection keys (TAB, M-RET) in the current entry window; on by default. The session's selections stay either way."
             }
-            Self::PickerToggleSelection => {
-                "Toggle the focused collectable target and move to the next result."
+            Self::SelectionDwim => {
+                "Select or unselect what is selectable at point: the focused row of a listing (then move to the next result), point's exact position in a file, or the tree's heading or symbol line."
             }
             Self::PickerCollectFile => {
                 "Add the focused target’s containing file without removing collected locations."
@@ -2858,7 +2859,7 @@ impl Command {
                 | Self::InputDeleteForward
                 | Self::PreviewScrollUp
                 | Self::PreviewScrollDown
-                | Self::PickerToggleSelection
+                | Self::SelectionDwim
                 | Self::PickerCollectFile
                 | Self::PickerClearSelection
                 | Self::PickerReviewSelection
@@ -2986,10 +2987,10 @@ impl Command {
             Self::ZoxideProjects | Self::ZoxideOpenListing => false,
             Self::PickerMode => context.window_input && context.entries_live(),
             Self::PickerAccept | Self::PickerCancel => context.pick_invocation,
-            Self::PickerToggleSelection
-            | Self::PickerCollectFile
-            | Self::PickerClearSelection
-            | Self::PickerReviewSelection => context.window_input && context.active(Mode::Picker),
+            Self::SelectionDwim => context.window_input,
+            Self::PickerCollectFile | Self::PickerClearSelection | Self::PickerReviewSelection => {
+                context.window_input && context.active(Mode::Picker)
+            }
             Self::EntryRootClick
             | Self::EntryRootHover
             | Self::EntryPreviewClick

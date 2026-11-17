@@ -7576,7 +7576,7 @@ impl SourceView {
                     search.input_cursor,
                 );
             }
-            self.draw_footer(canvas, layout.rects.modeline);
+            self.draw_footer(canvas, &layout);
             return Ok(());
         }
         let position_witness = canvas
@@ -8195,7 +8195,7 @@ impl SourceView {
                 draw_result(canvas, row, "", content_width, false, &[]);
             }
         }
-        self.draw_footer(canvas, layout.rects.modeline);
+        self.draw_footer(canvas, &layout);
         Ok(())
     }
 
@@ -8213,7 +8213,7 @@ impl SourceView {
         self.buffer.path = visit.to_owned();
     }
 
-    fn modeline_text(&mut self, width: usize) -> &str {
+    fn modeline_text(&mut self, width: usize, selections: usize) -> &str {
         self.modeline.text_with_options(
             &self.buffer.path_label,
             self.buffer.major_mode,
@@ -8222,13 +8222,15 @@ impl SourceView {
                 resource_path: super::modeline::spelling(&self.buffer.path, &self.buffer.resource),
                 resource: Some(&self.buffer.resource),
                 stale: self.buffer.resource.stale(),
+                selections,
                 ..super::modeline::ModelineOptions::default()
             },
         )
     }
 
-    fn draw_footer(&mut self, canvas: &mut Canvas, rect: canvas::Rect) {
-        let footer = self.modeline_text(rect.width);
+    fn draw_footer(&mut self, canvas: &mut Canvas, layout: &FrameLayout) {
+        let rect = layout.rects.modeline;
+        let footer = self.modeline_text(rect.width, layout.selections);
         canvas.region(rect).text(0, 0, footer, rect.width);
     }
 
@@ -8685,6 +8687,54 @@ impl buffer::StorePoint for SourceView {
     }
 }
 
+impl super::selectable::Selectable for SourceView {
+    /// Point's exact position, or with the tree focused the start of the
+    /// selected symbol's line, with the symbol path around it.
+    fn selectable(
+        &self,
+        _path: &Path,
+        _revision: Option<&str>,
+    ) -> Result<super::selectable::AtPoint, &'static str> {
+        if self.buffer.resource.revision.is_some() {
+            return Err("A file revision cannot be selected");
+        }
+        let (line, position) = if self.tree_only() {
+            let line = match self.tree_projection.node(self.tree.cursor) {
+                Some(node) => {
+                    self.buffer
+                        .outline
+                        .get(node)
+                        .ok_or(super::selectable::NOTHING_HERE)?
+                        .line
+                }
+                None => 1,
+            };
+            let start = line
+                .checked_sub(1)
+                .and_then(|index| self.buffer.line_starts.get(index))
+                .copied()
+                .ok_or(super::selectable::NOTHING_HERE)?;
+            let position = crate::position::LiteralPosition::new(
+                &self.buffer.resource,
+                start,
+                crate::document::Affinity::Before,
+            );
+            (line, position)
+        } else {
+            (self.point, self.source_point())
+        };
+        let position = position.ok_or("Point has no exact position in an unchanged file")?;
+        Ok(super::selectable::AtPoint::Position(
+            super::selectable::Position {
+                path: self.mark_key().0,
+                position,
+                outline_path: super::selectable::symbol_path(&self.buffer.outline, line),
+                entry_id: None,
+            },
+        ))
+    }
+}
+
 impl super::point_information::PointInformation for SourceView {
     fn point_information(&self) -> Option<super::point_information::Source<'_>> {
         self.major_mode.language_server()?;
@@ -9105,7 +9155,7 @@ impl super::window::WindowPaint for SourceView {
         &mut self,
         layout: &FrameLayout,
     ) -> Option<(super::cell_map::PaintOwner, u64)> {
-        self.modeline_text(layout.rects.modeline.width);
+        self.modeline_text(layout.rects.modeline.width, layout.selections);
         Some(self.modeline.paint_identity())
     }
     fn body_paint(

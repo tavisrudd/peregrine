@@ -1,5 +1,6 @@
 use super::*;
 use crate::alloc_count::count_allocations;
+use crate::tui::selection::Captured;
 use std::time::{Duration, Instant};
 
 struct Source;
@@ -129,14 +130,14 @@ fn settle(window: &mut EntryWindow, session: &mut SelectionSession) {
 #[test]
 fn pending_toggle_replays_once_and_cancellation_removes_it() {
     let mut window = window();
-    let mut session = SelectionSession::new(WindowRef::PRIMARY);
-    window.selection_command(Command::PickerToggleSelection, Some(&mut session));
+    let mut session = SelectionSession::new();
+    window.selection_command(Command::SelectionDwim, Some(&mut session));
     assert!(window.selection_pending());
     settle(&mut window, &mut session);
     assert_eq!(session.members().len(), 1);
     window.query = "beta".to_owned();
     window.schedule();
-    window.selection_command(Command::PickerToggleSelection, Some(&mut session));
+    window.selection_command(Command::SelectionDwim, Some(&mut session));
     window.cancel_selection_input();
     settle(&mut window, &mut session);
     assert_eq!(session.members().len(), 1);
@@ -144,11 +145,11 @@ fn pending_toggle_replays_once_and_cancellation_removes_it() {
 #[test]
 fn independent_provider_reviews_hidden_stale_members() {
     let mut window = window();
-    let mut session = SelectionSession::new(WindowRef::PRIMARY);
+    let mut session = SelectionSession::new();
     settle(&mut window, &mut session);
     assert_eq!(window.projection.rows.len(), 1);
     for candidate in candidates() {
-        session.collect(candidate).unwrap();
+        session.collect(candidate, Captured::bare()).unwrap();
     }
     settle(&mut window, &mut session);
     assert_eq!(session.members().len(), 3);
@@ -171,7 +172,7 @@ fn independent_provider_reviews_hidden_stale_members() {
             .iter()
             .all(|row| row.gutter.marker == Some('!'))
     );
-    window.selection_command(Command::PickerToggleSelection, Some(&mut session));
+    window.selection_command(Command::SelectionDwim, Some(&mut session));
     settle(&mut window, &mut session);
     assert_eq!(session.members().len(), 2);
     window.selection_command(Command::PickerReviewSelection, Some(&mut session));
@@ -200,8 +201,10 @@ fn review_can_collect_a_locations_containing_file_without_replacing_it() {
         },
         label: "location".to_owned(),
     });
-    let mut session = SelectionSession::new(WindowRef::PRIMARY);
-    session.collect(candidate.clone()).unwrap();
+    let mut session = SelectionSession::new();
+    session
+        .collect(candidate.clone(), Captured::bare())
+        .unwrap();
     let query =
         ReviewQuery::prepare_from(session.snapshot(), "", &[], &WorkerPermit::for_test()).unwrap();
     let file = query.containing_file(&candidate).unwrap();
@@ -209,7 +212,7 @@ fn review_can_collect_a_locations_containing_file_without_replacing_it() {
         file.target,
         SelectionTarget::File(PathBuf::from("/one/link/../file"))
     );
-    session.collect(file).unwrap();
+    session.collect(file, Captured::bare()).unwrap();
     assert_eq!(session.members().len(), 2);
     assert_eq!(session.members()[0].target, candidate.target);
 }
@@ -228,9 +231,11 @@ fn indicator_preparation_allocations_follow_visible_rows() {
                 })
             })
             .collect();
-        let mut session = SelectionSession::new(WindowRef::PRIMARY);
+        let mut session = SelectionSession::new();
         for candidate in &candidates {
-            session.collect(candidate.clone()).unwrap();
+            session
+                .collect(candidate.clone(), Captured::bare())
+                .unwrap();
         }
         let snapshot = session.snapshot();
         let projection = ReviewQuery {
@@ -276,10 +281,10 @@ fn indicator_preparation_allocations_follow_visible_rows() {
 #[test]
 fn warm_selection_poll_and_indicator_draw_allocate_nothing() {
     let mut window = window();
-    let mut session = SelectionSession::new(WindowRef::PRIMARY);
+    let mut session = SelectionSession::new();
     settle(&mut window, &mut session);
     for candidate in candidates() {
-        session.collect(candidate).unwrap();
+        session.collect(candidate, Captured::bare()).unwrap();
     }
     settle(&mut window, &mut session);
     window.previewing = false;
@@ -341,18 +346,23 @@ fn warm_selection_poll_and_indicator_draw_allocate_nothing() {
 
 #[test]
 fn review_narrows_completed_survivors_and_falls_back_for_widening() {
-    let mut session = SelectionSession::new(WindowRef::PRIMARY);
+    let mut session = SelectionSession::new();
     for index in 0..500 {
         let label = format!("entry-{index:04}");
         session
-            .collect(Arc::new(Candidate {
-                id: CandidateId {
-                    producer: "test/independent",
-                    key: Arc::from(label.as_bytes()),
-                },
-                target: SelectionTarget::File(PathBuf::from(format!("/candidate-fixture/{label}"))),
-                label,
-            }))
+            .collect(
+                Arc::new(Candidate {
+                    id: CandidateId {
+                        producer: "test/independent",
+                        key: Arc::from(label.as_bytes()),
+                    },
+                    target: SelectionTarget::File(PathBuf::from(format!(
+                        "/candidate-fixture/{label}"
+                    ))),
+                    label,
+                }),
+                Captured::bare(),
+            )
             .unwrap();
     }
     let permit = WorkerPermit::for_test();
@@ -387,9 +397,9 @@ fn review_narrows_completed_survivors_and_falls_back_for_widening() {
 #[test]
 fn review_history_invalidates_on_same_size_collection_replacement() {
     let mut window = window();
-    let mut session = SelectionSession::new(WindowRef::PRIMARY);
+    let mut session = SelectionSession::new();
     for candidate in candidates() {
-        session.collect(candidate).unwrap();
+        session.collect(candidate, Captured::bare()).unwrap();
     }
     settle(&mut window, &mut session);
     window.selection_command(Command::PickerReviewSelection, Some(&mut session));
@@ -402,14 +412,19 @@ fn review_history_invalidates_on_same_size_collection_replacement() {
     session.clear();
     for name in ["delta", "eta", "zeta"] {
         session
-            .collect(Arc::new(Candidate {
-                id: CandidateId {
-                    producer: "test/independent",
-                    key: Arc::from(name.as_bytes()),
-                },
-                target: SelectionTarget::File(PathBuf::from(format!("/candidate-fixture/{name}"))),
-                label: name.to_owned(),
-            }))
+            .collect(
+                Arc::new(Candidate {
+                    id: CandidateId {
+                        producer: "test/independent",
+                        key: Arc::from(name.as_bytes()),
+                    },
+                    target: SelectionTarget::File(PathBuf::from(format!(
+                        "/candidate-fixture/{name}"
+                    ))),
+                    label: name.to_owned(),
+                }),
+                Captured::bare(),
+            )
             .unwrap();
     }
     settle(&mut window, &mut session);

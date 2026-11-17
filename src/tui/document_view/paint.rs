@@ -5,7 +5,7 @@ use super::*;
 use crate::faces;
 
 impl App {
-    pub(in crate::tui) fn modeline_text(&mut self, width: usize) -> &str {
+    pub(in crate::tui) fn modeline_text(&mut self, width: usize, selections: usize) -> &str {
         self.modeline.text_with_options(
             self.buffer.path_label(),
             self.buffer.major_mode(),
@@ -15,6 +15,7 @@ impl App {
                 resource_path: modeline::spelling(self.buffer.path(), self.buffer.resource()),
                 stale: self.buffer.prepared_document().resource().stale(),
                 minor: self.buffer_lighter.text.as_deref().unwrap_or(""),
+                selections,
                 ..modeline::ModelineOptions::default()
             },
         )
@@ -457,7 +458,7 @@ impl App {
             }
         }
         let rect = layout.rects.modeline;
-        let status = self.modeline_text(rect.width);
+        let status = self.modeline_text(rect.width, layout.selections);
         canvas.region(rect).text(0, 0, status, rect.width);
         Ok(())
     }

@@ -955,7 +955,7 @@ fn managed_window_rebinds_active_mode_and_keeps_independent_history() {
     nav.attached_window_mut(reference)
         .unwrap()
         .state
-        .selection_session = Some(super::super::selection::SelectionSession::new(reference));
+        .picker_mode_off = true;
     let independent_mark = nav.location();
     nav.attached_window_mut(reference)
         .unwrap()
@@ -978,7 +978,7 @@ fn managed_window_rebinds_active_mode_and_keeps_independent_history() {
     assert_eq!(active.buffer, original.buffer);
     let window = nav.attached_window_mut(reference).unwrap();
     assert_eq!(window.state.selected_id, buffer);
-    assert!(window.state.selection_session.is_none());
+    assert!(window.state.picker_mode_off);
     assert_eq!(window.state.runtime, Some(active));
     assert_eq!(window.state.file_history.len(), 1);
     let Buffer::Source(view) = &window.view else {

@@ -2337,10 +2337,12 @@ impl SessionRuntime {
                 continue;
             }
             let reference = self.reference(id);
-            if let Ok(peer) = self.navigation.attached_window_mut(reference) {
+            if let Ok((peer, selections)) =
+                self.navigation.attached_window_with_selections(reference)
+            {
                 changed |= peer.view.poll_background(interval);
                 if let Some(entries) = peer.view.entry_window() {
-                    changed |= entries.poll_selection(peer.state.selection_session.as_mut());
+                    changed |= entries.poll_selection(selections);
                 }
             }
         }

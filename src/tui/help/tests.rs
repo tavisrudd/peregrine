@@ -323,10 +323,10 @@ fn help_lists_bound_and_unbound_collector_commands() {
     let text = help_source(&map, &crate::mode::DIRECTORY_MODE)
         .text
         .into_owned();
-    assert!(text.contains("Selection collector"));
+    assert!(text.contains("Selections"));
     for name in [
         "core/picker-mode",
-        "core/picker-toggle-selection",
+        "core/selection-dwim",
         "core/picker-collect-file",
         "core/picker-clear-selection",
         "core/picker-review-selection",

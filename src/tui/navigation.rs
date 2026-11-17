@@ -1084,6 +1084,9 @@ pub(super) struct Navigation {
     pub(super) partial_zoom: bool,
     pub(super) fold_return: Option<FoldReturn>,
     pub(super) global_marks: GlobalMarkRing,
+    /// The session's selections (`core/selection-dwim`), which every window
+    /// and listing shares.
+    pub(super) selections: super::selection::SelectionSession,
     pub(super) buffers: BufferList,
     disposal: DeferredDisposal,
     /// Alternate major-mode providers, with the same bounded worker lifecycle.
@@ -1450,18 +1453,13 @@ impl Navigation {
         Some(on)
     }
 
-    pub(super) fn toggle_selection(&mut self) {
+    /// `picker-mode`: switch the listing's selection keys (`TAB`, `M-RET`)
+    /// in the selected window. The session's selections stay either way.
+    pub(super) fn toggle_picker_mode(&mut self) {
         if self.app.entries.is_none() || self.source_view.is_some() {
             return;
         }
-        self.primary.selection_session = if self.primary.selection_session.is_some() {
-            None
-        } else {
-            Some(super::selection::SelectionSession::new(self.selected))
-        };
-        if let Some(entries) = self.app.entries.as_mut() {
-            entries.poll_selection(self.primary.selection_session.as_mut());
-        }
+        self.primary.picker_mode_off = !self.primary.picker_mode_off;
     }
     pub(super) fn input_mode(&self) -> Option<super::keymap::Mode> {
         self.selected_view().selected_input_mode()
@@ -1581,6 +1579,7 @@ impl Navigation {
             partial_zoom,
             fold_return: None,
             global_marks: GlobalMarkRing::default(),
+            selections: super::selection::SelectionSession::new(),
             buffers: BufferList::default(),
             disposal: DeferredDisposal::default(),
             mode_views: BufferList::default(),
@@ -2521,9 +2520,6 @@ impl Navigation {
             other => self.admit_provider(other),
         };
         let (identity, payload) = buffer.split();
-        if payload.major_mode().entries().is_none() {
-            self.primary.selection_session = None;
-        }
         let id = identity.runtime().map(|runtime| runtime.buffer);
         if let Some(id) = id {
             let registered = self

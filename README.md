@@ -241,27 +241,29 @@ terminal and cannot be combined with `--print`, `--plain`, `--pretty`, `--tree`,
 With `--jump id:ORG-ID` a directory is searched for the file holding that ID instead
 (see [Org ID lookup](#org-id-lookup)).
 
-`M-x picker-mode` enables collection in the current directory window. `Tab` toggles
-its focused file, directory or content-search location and moves to the next match;
-`M-RET` collects the containing file of a file or location. Omission rows cannot be collected.
-The collection survives query changes and rerooting, and belongs to that window.
+`Tab` (`selection-dwim`) selects or unselects the focused row's own target and moves
+to the next match: a file row selects that file, a directory row that directory, and a
+content-search hit that position. `M-RET` collects the containing file of a file or
+location. Omission rows cannot be selected. The listing adds to the session's
+selections (see [Selections](#selections)), which survive query changes, rerooting
+and leaving the listing. `M-x picker-mode` switches the listing's `Tab` and `M-RET`
+keys off and on in that window; they are on by default.
 
 | Command (`M-x`)           | Action                                                 |
 |---------------------------|--------------------------------------------------------|
-| `picker-clear-selection`  | Remove every collected target                          |
-| `picker-review-selection` | Toggle a searchable view of the collection             |
+| `picker-clear-selection`  | Remove every selection                                 |
+| `picker-review-selection` | Toggle a searchable view of the selections             |
 
-Collected rows show a green background in the existing first tree column beneath
+Selected rows show a green background in the existing first tree column beneath
 the focused `›` marker; labels stay aligned with ordinary directory rows.
 Targets requiring validation show `!` in that column when they are not focused.
-The modeline shows
-the total selected and how many are absent from the current listing, in place of
-file metadata while collection is enabled. Review lets
+While selections exist, the modeline shows the total selected and how many are
+absent from the current listing, in place of file metadata. Review lets
 you remove hidden or stale targets with `Tab`. Each addition respects collection
-limits of 4,096 targets and 8 MiB of retained candidate data, leaving the collection
-unchanged when a limit is reached. Refresh keeps collected targets and marks them for
-validation. Leaving directory mode or toggling `picker-mode` off discards the
-collection. Enter continues to open the focused entry; standalone picking is below.
+limits of 4,096 targets and 8 MiB of retained data, counting the facts kept with each
+selection, and leaves the selections unchanged when a limit is reached. Refresh keeps
+selected targets and marks them for validation. Enter continues to open the focused
+entry; standalone picking is below.
 
 #### Picker results
 
@@ -1743,6 +1745,7 @@ has no such keywords.
 | `M-r` (`toggle-fundamental-mode`)              | Toggle raw source and the buffer’s standard major mode        |
 | `M-RET`                                        | Open the current location in an editor                        |
 | `M-x suspend-frame` (unbound)                  | Suspend `pere` to the shell                                   |
+| `S` (`selection-dwim`)                         | Select or unselect point's position (see below)               |
 
 `q` (`M-x kill-buffer`) switches to the same buffer as `previous-buffer`,
 then releases the killed buffer's retained state in the background after the
@@ -1772,6 +1775,22 @@ literal links are not clickable. The modeline identifies the active mode.
 `suspend-frame` has no key, so `C-z` stays free for a tmux prefix. It
 restores the terminal first; `fg` resumes a suspended `pere` with a full
 redraw.
+
+#### Selections
+
+The session keeps one list of selections: files, directories and positions inside
+files, in the order they were selected. `S` (`selection-dwim`) in a file buffer
+selects point's exact position in its file, or unselects it when it is already
+selected; in a rendered Org or Markdown view the position is the source text point
+shows, and with the tree focused it is the selected heading's or symbol's line. In
+the directory listing `Tab` selects rows (see [Directory](#directory)). Selections
+survive buffer switches, splits, following links, `q` and leaving the listing. The
+selected window's modeline shows `N selected` while any exist. A buffer with no
+unchanged file on disk refuses with a message: a pinned revision (`file-rev:`), a
+commit view, `*log*`, `*help*` and standard input, even under `--as PATH`. Each
+selection keeps what was around it when it was made (its buffer and major mode, the
+Org outline path or symbol path, the enclosing Org ID and the line's text). The
+selections last for the session and are not written anywhere yet.
 
 #### Reloading files
 

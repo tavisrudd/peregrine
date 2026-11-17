@@ -164,6 +164,7 @@ mod quit_wait;
 mod resize_events;
 mod search_ui;
 mod search_worker;
+mod selectable;
 pub(crate) mod selection;
 mod source_view;
 pub(crate) use source_view::{highlight_excerpt, visit_tree_rows};
@@ -811,7 +812,7 @@ impl window::WindowPaint for App {
         &mut self,
         layout: &window::FrameLayout,
     ) -> Option<(cell_map::PaintOwner, u64)> {
-        self.modeline_text(layout.rects.modeline.width);
+        self.modeline_text(layout.rects.modeline.width, layout.selections);
         Some(self.modeline.paint_identity())
     }
     fn body_paint(
@@ -5514,7 +5515,7 @@ fn poll_parked_entry_work(runtime: &mut frame_state::SessionRuntime) -> bool {
             frame: selected.frame,
             window,
         };
-        if let Ok(peer) = runtime.navigation.attached_window_mut(owner) {
+        if let Ok((peer, selections)) = runtime.navigation.attached_window_with_selections(owner) {
             let has_entries = if let Some(entries) = peer.view.entry_window() {
                 entries.dirty |= entry_view::ENTRY_DELIVERY;
                 true
@@ -5525,7 +5526,7 @@ fn poll_parked_entry_work(runtime: &mut frame_state::SessionRuntime) -> bool {
                 let layout = peer.view.frame_layout();
                 let entries = peer.view.entry_window().expect("entry owner");
                 changed |= entries.poll_fitted(layout, interval);
-                changed |= entries.poll_selection(peer.state.selection_session.as_mut());
+                changed |= entries.poll_selection(selections);
                 runtime.frame.optional_dirty |= entries.frame_work();
             }
         }
@@ -5617,8 +5618,12 @@ fn poll_entry_early(
             entry_layout.expect("entry owner or overlay admission scheduled layout"),
             entry_frame_interval,
         );
-        runtime.frame.display.redraw |=
-            entries.poll_selection(runtime.navigation.primary.selection_session.as_mut());
+        runtime.frame.display.redraw |= entries.poll_selection(
+            runtime
+                .navigation
+                .primary
+                .selections(&mut runtime.navigation.selections),
+        );
         if runtime.frame.input.overlay.is_none()
             && !runtime.frame.input.has_deferred_input()
             && entries.take_pending_accept()

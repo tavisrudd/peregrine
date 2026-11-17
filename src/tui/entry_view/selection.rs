@@ -5,7 +5,12 @@ use crate::faces;
 use crate::selection::{CandidateId, Target as SelectionTarget};
 use std::collections::{HashMap, HashSet};
 
+/// The listing's modeline details while the session has selections; empty
+/// without any, so the file metadata shows.
 pub(super) fn collection_status(total: usize, listed: usize) -> String {
+    if total == 0 {
+        return String::new();
+    }
     format!(
         "{total} selected · {} not listed",
         total.saturating_sub(listed)
@@ -61,14 +66,51 @@ impl Prepared {
             collection_status(snapshot.members.len(), snapshot.members.len() - hidden);
     }
 }
+impl crate::tui::selectable::Selectable for EntryWindow {
+    /// The focused row's own target: a file row its file, a directory row
+    /// its directory, a content-search hit its position.
+    fn selectable(
+        &self,
+        _path: &Path,
+        _revision: Option<&str>,
+    ) -> Result<crate::tui::selectable::AtPoint, &'static str> {
+        let (candidate, captured) = self.focused_selection()?;
+        Ok(crate::tui::selectable::AtPoint::Row(candidate, captured))
+    }
+}
 impl EntryWindow {
+    /// What the focused row selects, with the facts kept with it.
+    fn focused_selection(
+        &self,
+    ) -> Result<(Arc<Candidate>, crate::tui::selection::Captured), &'static str> {
+        let candidate = self
+            .focused_candidate()
+            .ok_or("This entry cannot be selected")?;
+        let captured = self.captured(&candidate, None);
+        Ok((candidate, captured))
+    }
+    /// The facts a selection from this listing keeps: the listing's
+    /// modeline name and mode, and the row's label.
+    fn captured(
+        &self,
+        candidate: &Candidate,
+        line_column: Option<(usize, usize)>,
+    ) -> crate::tui::selection::Captured {
+        let buffer = crate::tui::modeline::buffer_label(self.buffer.mode, self.root(), None);
+        crate::tui::selection::Captured {
+            line_column,
+            ..crate::tui::selection::Captured::row(candidate, buffer, self.buffer.mode)
+        }
+    }
     pub(super) fn collect_preview_candidate(
         &mut self,
         candidate: Arc<Candidate>,
+        line_column: Option<(usize, usize)>,
         session: &mut SelectionSession,
     ) {
         self.cancel_accept();
-        self.record_collection_result(session.collect(candidate));
+        let captured = self.captured(&candidate, line_column);
+        self.record_collection_result(session.collect(candidate, captured));
         self.dirty |= ENTRY_COLLECTION;
         self.poll_selection(Some(session));
     }
@@ -171,7 +213,9 @@ impl EntryWindow {
         &mut self,
         session: Option<&mut SelectionSession>,
     ) -> bool {
-        if self.dirty & ENTRY_COLLECTION == 0 {
+        // A listing that has not shown the session's selections yet syncs
+        // without a dirty bit, so a window no poll reaches stays idle.
+        if self.dirty & ENTRY_COLLECTION == 0 && (self.collection.is_some() || session.is_none()) {
             return false;
         }
         self.dirty &= !ENTRY_COLLECTION;
@@ -213,9 +257,7 @@ impl EntryWindow {
             changed |= session.invalidate_validation();
         }
         let current = self.collection.as_ref().is_some_and(|value| {
-            value.session_id == session.id()
-                && value.owner == session.owner()
-                && value.revision == session.revision()
+            value.session_id == session.id() && value.revision == session.revision()
         });
         if !current {
             self.collection = Some(session.snapshot());
@@ -253,7 +295,7 @@ impl EntryWindow {
     ) -> bool {
         if !matches!(
             command,
-            Command::PickerToggleSelection
+            Command::SelectionDwim
                 | Command::PickerCollectFile
                 | Command::PickerClearSelection
                 | Command::PickerReviewSelection
@@ -286,14 +328,17 @@ impl EntryWindow {
                 self.query_key = None;
                 self.schedule();
             }
-            Command::PickerToggleSelection | Command::PickerCollectFile => {
+            Command::SelectionDwim | Command::PickerCollectFile => {
                 if !self.selection_ready() {
                     self.pending_selection = Some(command);
                     return true;
                 }
-                let Some(candidate) = self.focused_candidate() else {
-                    self.collection_error = Some("This entry cannot be collected".to_owned());
-                    return true;
+                let (candidate, captured) = match self.focused_selection() {
+                    Ok(selection) => selection,
+                    Err(error) => {
+                        self.collection_error = Some(error.to_owned());
+                        return true;
+                    }
                 };
                 let result = if command == Command::PickerCollectFile {
                     if self
@@ -309,7 +354,8 @@ impl EntryWindow {
                         .as_ref()
                         .and_then(|facts| facts.containing_file(&candidate))
                     {
-                        session.collect(file)
+                        let captured = self.captured(&file, None);
+                        session.collect(file, captured)
                     } else {
                         self.collection_error =
                             Some("This candidate has no collectible file".to_owned());
@@ -324,11 +370,9 @@ impl EntryWindow {
                             Some("This result type is excluded by --types".to_owned());
                         return true;
                     }
-                    session.toggle(candidate)
+                    session.toggle(candidate, captured)
                 };
-                if self.record_collection_result(result)
-                    && command == Command::PickerToggleSelection
-                {
+                if self.record_collection_result(result) && command == Command::SelectionDwim {
                     self.step_match(true);
                 }
             }

@@ -2650,7 +2650,7 @@ fn picker_commands_require_live_selection_owner_capabilities() {
         .copied()
         .filter(|command| !matches!(command, Command::PickerAccept | Command::PickerCancel))
         .collect();
-    assert_eq!(commands.len(), 4);
+    assert_eq!(commands.len(), 3);
     for mode in [&ORG_MODE, &crate::mode::DIRECTORY_MODE] {
         let mut context = CommandContext::for_mode(mode);
         for command in &commands {
@@ -2670,10 +2670,7 @@ fn picker_commands_require_live_selection_owner_capabilities() {
         }
     }
     for (command, name) in [
-        (
-            Command::PickerToggleSelection,
-            "core/picker-toggle-selection",
-        ),
+        (Command::SelectionDwim, "core/selection-dwim"),
         (Command::PickerCollectFile, "core/picker-collect-file"),
         (Command::PickerClearSelection, "core/picker-clear-selection"),
         (
@@ -2720,7 +2717,7 @@ fn standalone_picker_admission_keeps_the_entry_owner_and_named_outcomes() {
     for command in [
         Command::PickerAccept,
         Command::PickerCancel,
-        Command::PickerToggleSelection,
+        Command::SelectionDwim,
         Command::PickerCollectFile,
         Command::PickerReviewSelection,
         Command::MenuAccept,
@@ -2762,18 +2759,12 @@ fn picker_map_layers_collection_over_directory_query_editing() {
         &crate::mode::DIRECTORY_MODE,
         &[Mode::Minibuffer, Mode::EntrySearch],
     );
-    assert_ne!(
-        map.feed(tab),
-        Resolution::Command(Command::PickerToggleSelection)
-    );
+    assert_ne!(map.feed(tab), Resolution::Command(Command::SelectionDwim));
     map.set_modes(
         &crate::mode::DIRECTORY_MODE,
         &[Mode::Minibuffer, Mode::EntrySearch, Mode::Picker],
     );
-    assert_eq!(
-        map.feed(tab),
-        Resolution::Command(Command::PickerToggleSelection)
-    );
+    assert_eq!(map.feed(tab), Resolution::Command(Command::SelectionDwim));
     assert_eq!(
         map.feed(KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT)),
         Resolution::Command(Command::PickerCollectFile)
@@ -2790,6 +2781,19 @@ fn picker_map_layers_collection_over_directory_query_editing() {
         map.feed(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)),
         Resolution::Command(Command::MenuNext)
     );
+    // `S` types into the listing's query; in a file buffer it selects.
+    let capital_s = KeyEvent::new(KeyCode::Char('S'), KeyModifiers::SHIFT);
+    assert_eq!(
+        map.feed(capital_s),
+        Resolution::Command(Command::InputSelfInsert)
+    );
+    for mode in [&ORG_MODE, &pere_lang::modes::RUST_MODE] {
+        map.set_modes(mode, &[]);
+        assert_eq!(
+            map.feed(capital_s),
+            Resolution::Command(Command::SelectionDwim)
+        );
+    }
 }
 #[test]
 fn picker_mode_activation_uses_entry_window_capability() {

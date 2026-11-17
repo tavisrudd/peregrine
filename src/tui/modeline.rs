@@ -174,6 +174,9 @@ pub(super) struct ModelineOptions<'a> {
     pub(super) minor: &'a str,
     pub(super) details: &'a str,
     pub(super) show_major_mode_name: bool,
+    /// The session's selection count, written in place of empty `details`
+    /// when not zero.
+    pub(super) selections: usize,
     pub(super) resource_path: Option<&'a Path>,
     pub(super) resource: Option<&'a std::sync::Arc<crate::resource::ResourceData>>,
 }
@@ -186,6 +189,7 @@ impl Default for ModelineOptions<'_> {
             minor: "",
             details: "",
             show_major_mode_name: true,
+            selections: 0,
             resource_path: None,
             resource: None,
         }
@@ -397,7 +401,14 @@ fn write_modeline(
     hover: Option<usize>,
     targets: &mut Vec<super::segment_targets::PathTarget>,
 ) {
-    let (details, columns) = modeline_detail_allocation(columns, options.details);
+    let selected;
+    let details = if options.details.is_empty() && options.selections > 0 {
+        selected = format!("{} selected", options.selections);
+        selected.as_str()
+    } else {
+        options.details
+    };
+    let (details, columns) = modeline_detail_allocation(columns, details);
     let detail_space = if details.is_empty() { "" } else { " " };
     let (path, padding) = modeline_parts_for(
         path,
@@ -467,6 +478,8 @@ pub(super) struct ModelineCache {
     /// The path label, major mode, width and theme generation `text` was
     /// written for.
     path: String,
+    /// The selection count `text` was written with.
+    selections: usize,
     /// The minor-mode lighters `text` was written with.
     minor: String,
     details: String,
@@ -566,6 +579,7 @@ impl ModelineCache {
             && self.path == path
             && self.minor == options.minor
             && self.details == options.details
+            && self.selections == options.selections
             && same_resource
             && self.laid_out_hover == self.segments.hover;
         if !current {
@@ -621,6 +635,7 @@ impl ModelineCache {
             self.minor.push_str(options.minor);
             self.details.clear();
             self.details.push_str(options.details);
+            self.selections = options.selections;
             self.icon = icon;
             self.key = Some((
                 mode,

@@ -180,7 +180,7 @@ fn followed_from_b(nav: &mut Navigation) -> PathBuf {
 }
 
 fn modeline(nav: &mut Navigation) -> String {
-    pere_text::strip_ansi(nav.app.modeline_text(WIDTH))
+    pere_text::strip_ansi(nav.app.modeline_text(WIDTH, 0))
 }
 
 fn fold_first_heading(nav: &mut Navigation) {

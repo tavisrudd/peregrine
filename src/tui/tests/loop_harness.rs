@@ -3877,18 +3877,20 @@ fn directory_entry_commands_run_before_the_executor() {
             press(KeyCode::Char('l'), KeyModifiers::CONTROL),
             Step::Frame("b.org"),
         ]);
-        // Selection mode, then the selection command on the focused file.
+        // TAB selects the focused file without picker-mode; picker-mode
+        // then switches the listing's selection keys off and on again,
+        // keeping the selection.
         steps.extend(typed("b.org"));
-        steps.push(Step::Frame("1 matches"));
-        steps.extend(named("picker-mode"));
         steps.extend([
-            Step::Frame("0 selected"),
+            Step::Frame("1 matches"),
             press(KeyCode::Tab, KeyModifiers::NONE),
             Step::Frame("1 selected"),
         ]);
         steps.extend(named("picker-mode"));
+        steps.push(Step::Frame("picker-mode off"));
+        steps.extend(named("picker-mode"));
         steps.extend([
-            Step::FrameWithout(" selected ·"),
+            Step::Frame("picker-mode on"),
             // The root toggle has no project root above the fixture.
             press(KeyCode::Char('.'), KeyModifiers::ALT),
             Step::Frame("No project root above this directory"),
@@ -3946,12 +3948,17 @@ fn directory_entry_commands_run_before_the_executor() {
             fixture.path("b.org"),
             "accepted file at width {width}"
         );
+        assert_eq!(
+            initialized.runtime.navigation.selections.len(),
+            1,
+            "the selection outlives picker-mode and the listing at width {width}"
+        );
         assert_admissions(
             &trace_capture,
             &[
                 (tui::ViewCommand::EntryParent, 1),
                 (tui::ViewCommand::PickerMode, 2),
-                (tui::ViewCommand::PickerToggleSelection, 1),
+                (tui::ViewCommand::SelectionDwim, 1),
                 (tui::ViewCommand::EntryToggleRoot, 1),
                 (tui::ViewCommand::BuryBuffer, 1),
             ],

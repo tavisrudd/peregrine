@@ -789,7 +789,12 @@ impl MinorModeFacts {
                 || window::CompanionView::tree_focused(&nav.app),
                 window::CompanionView::tree_focused,
             ),
-            picker: nav.primary.selection_session.is_some(),
+            picker: nav
+                .primary
+                .pick_invocation
+                .as_ref()
+                .is_none_or(|invocation| !invocation.single())
+                && !nav.primary.picker_mode_off,
             card: nav.card_metadata().is_some(),
             buffer: nav.buffer_minor_modes(),
             companion: nav.source_view.is_none() && nav.app.explicit_preview(),

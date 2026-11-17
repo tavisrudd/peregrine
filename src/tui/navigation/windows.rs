@@ -7,7 +7,9 @@ use crate::tui::window::WindowRef;
 #[derive(Default)]
 pub(in crate::tui) struct WindowState {
     pub(in crate::tui) pick_invocation: Option<super::super::pick_invocation::Invocation>,
-    pub(in crate::tui) selection_session: Option<super::super::selection::SelectionSession>,
+    /// `picker-mode` was switched off in this window: its listing's
+    /// selection keys are off. On by default.
+    pub(in crate::tui) picker_mode_off: bool,
     pub(in crate::tui) selected_id: Option<BufferId>,
     /// The raw spelling this window visits its buffer by: the file on
     /// screen, and the source file when a source view is shown. Spellings of
@@ -21,6 +23,20 @@ pub(in crate::tui) struct WindowState {
     /// The buffers this window showed, for `[` and `]`.
     pub(in crate::tui) window_buffers: WindowBuffers,
     pub(in crate::tui) pace: super::super::input_pace::InputPace,
+}
+impl WindowState {
+    /// The session's selections as this window's listing shows and changes
+    /// them: none in a pick that returns a single result.
+    pub(in crate::tui) fn selections<'a>(
+        &self,
+        session: &'a mut super::super::selection::SelectionSession,
+    ) -> Option<&'a mut super::super::selection::SelectionSession> {
+        (!self
+            .pick_invocation
+            .as_ref()
+            .is_some_and(super::super::pick_invocation::Invocation::single))
+        .then_some(session)
+    }
 }
 pub(in crate::tui) struct AttachedWindow {
     pub(in crate::tui) state: WindowState,
@@ -335,9 +351,6 @@ impl Navigation {
                 None
             };
             old.state.runtime = Some(runtime);
-            if view.major_mode().entries().is_none() {
-                old.state.selection_session = None;
-            }
             let mut next = AttachedWindow {
                 state: old.state,
                 attachment,
@@ -361,6 +374,22 @@ impl Navigation {
         &mut self,
         reference: WindowRef,
     ) -> Result<&mut AttachedWindow, IdentityError> {
+        self.attached_window_with_selections(reference)
+            .map(|(window, _)| window)
+    }
+
+    /// The attached window `reference` and the session's selections as its
+    /// listing shows them ([`WindowState::selections`]).
+    pub(in crate::tui) fn attached_window_with_selections(
+        &mut self,
+        reference: WindowRef,
+    ) -> Result<
+        (
+            &mut AttachedWindow,
+            Option<&mut super::super::selection::SelectionSession>,
+        ),
+        IdentityError,
+    > {
         let window = self
             .attached_windows
             .get_mut(&reference)
@@ -372,7 +401,8 @@ impl Navigation {
             Buffer::Document(doc) => doc.app.refresh_buffer_state(),
             Buffer::Source(view) => view.refresh_buffer_state(),
         }
-        Ok(window)
+        let selections = window.state.selections(&mut self.selections);
+        Ok((window, selections))
     }
 }
 
@@ -421,9 +451,6 @@ impl Navigation {
             let mut view = prepared.view;
             let mut previous_view = previous.view;
             view.keep_link_preview_from(&mut previous_view);
-            if view.major_mode().entries().is_none() {
-                state.selection_session = None;
-            }
             if let Buffer::Source(source) = &mut view {
                 source.commit_worker_view();
             }

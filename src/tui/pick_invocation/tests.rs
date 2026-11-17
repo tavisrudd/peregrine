@@ -48,7 +48,7 @@ fn navigation(root: &Path) -> Navigation {
     loop {
         let entries = nav.app.entries.as_mut().unwrap();
         entries.poll();
-        entries.poll_selection(nav.primary.selection_session.as_mut());
+        entries.poll_selection(Some(&mut nav.selections));
         if entries.pick_ready() {
             break;
         }
@@ -68,7 +68,7 @@ fn ready_validation_is_rejected_after_query_collection_or_runtime_changes() {
             owner,
             nav.primary.runtime,
             nav.app.entries.as_ref().unwrap(),
-            nav.primary.selection_session.as_ref(),
+            &nav.selections,
         );
         let candidate = nav
             .app
@@ -108,11 +108,8 @@ fn ready_validation_is_rejected_after_query_collection_or_runtime_changes() {
                     .unwrap()
                     .focused_candidate()
                     .unwrap();
-                nav.primary
-                    .selection_session
-                    .as_mut()
-                    .unwrap()
-                    .collect(candidate)
+                nav.selections
+                    .collect(candidate, crate::tui::selection::Captured::bare())
                     .unwrap();
             }
             _ => nav.primary.runtime = None,

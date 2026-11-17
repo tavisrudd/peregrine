@@ -2034,7 +2034,7 @@ that does not query incomplete facts. The mode exposes an inherited =EntrySource
 selection and opening. The controller uses the shared =OutlineTree= row painter,
 =Orderless=, search editor and =SearchSelection= primitives.
 
-Immutable selection records live in [[file-rev:bdc93022:src/selection.rs][src/selection.rs]]; the window-owned
+Immutable selection records live in [[file-rev:bdc93022:src/selection.rs][src/selection.rs]]; the session-owned
 collection model lives in [[file-rev:9f913187:src/tui/selection.rs][src/tui/selection.rs]]. =CandidateId= carries
 an explicit producer namespace and opaque bytes; =Target= distinguishes a file,
 directory or stamped source byte. Display labels never supply identity.
@@ -2048,12 +2048,43 @@ and review queries use that same conversion; exact target deduplication joins
 its file target to any already-collected file alias.
 
 
-=WindowState= optionally owns =SelectionSession=; enabling =core/picker-mode=
-creates it for that =WindowRef=. Entry rerooting retains it; attachment creates an
-independent window without collection enabled. Parked windows synchronize their
-collection snapshots during the normal background poll, including shared refresh
-invalidation. Departure to a mode without entry
-capability clears it, including parked-window mode admission and reload.
+=Navigation= owns the session's one =SelectionSession=; it always exists and
+survives buffer switches, splits, links, =q=, rerooting and leaving a listing.
+Each member keeps =SelectionDetails= at the same index: the =Captured= facts its
+window recorded when it was selected (line and column, buffer name, major mode,
+outline or symbol path, enclosing Org ID, line or row text), the time, a running
+order and an empty annotation slot. They are captured only when a selection is
+made and count toward the 8 MiB retained-data limit with the candidate. Every
+listing's =EntryWindow= starts with =collect= on and syncs its snapshot by
+session id and revision, so peer windows and parked windows show the same
+selections during the normal background poll. A single-result pick passes no
+collection to its listing (=WindowState::selections=). =core/picker-mode= only
+switches the listing's =TAB= and =M-RET= keys (=WindowState::picker_mode_off=);
+they are on by default.
+
+=core/selection-dwim= (=S= globally, =TAB= in the listing) is written once in
+=src/tui/selectable.rs=. The selected view answers the =Selectable= trait, a
+supertrait of =SelectedView=: the listing (=EntryWindow=) its focused row's
+candidate, a document view (=App=) point's position through the mark-ring
+conversion (=mark_ring::file_location=), or with the tree focused the start of
+the heading row's origin line, with the Org outline path and nearest =ID=, a
+source view point or the
+tree's symbol line with the enclosing symbol path. The command refuses special
+modes (=*log*=, =*help*=, generated rows), the standard-input buffer and any
+position =Candidate::from_literal= rejects (a revision, no physical origin or
+no file stamp), then toggles and echoes the result. In the listing the entry
+window runs it through =selection_command=, which keeps its readiness deferral,
+=--types= checks and the step to the next match. The selected window's modeline
+shows =N selected= through =FrameLayout::selections= and
+=ModelineOptions::selections=, formatted only when the modeline is laid out
+again.
+
+Debt: a listing refresh invalidates every member's proof, including positions
+selected in file buffers, because validation is per session rather than per
+target. Selections from listing content hits keep no line or column
+(=Captured::line_column= is =None=): the row's candidate carries only the
+byte, so the result file needs them from the hit or the file.
+
 The focused =entry_view/selection= adapter takes immutable snapshots, supplies
 row flags and total/not-listed modeline text through the existing projection and
 chrome, and uses the same controller for a searchable collection-review query.

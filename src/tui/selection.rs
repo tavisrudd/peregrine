@@ -1,13 +1,17 @@
-//! Window-owned collection, independent of provider rows and projections.
+//! The session's selections, independent of provider rows and projections.
+//! Every window shares one collection: it outlives buffer switches, splits
+//! and leaving a listing. Each member keeps the facts captured when it was
+//! selected ([`SelectionDetails`]); nothing is recomputed per frame.
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::SystemTime;
 
-use super::window::WindowRef;
 use crate::position::SourceHint;
 use crate::selection::{Candidate, CandidateId, Target};
+use pere_core::mode::MajorMode;
 
 impl Candidate {
     /// A picker-owned location from producer-proved literal source bytes.
@@ -88,6 +92,101 @@ impl Hash for TargetIdentity {
     }
 }
 
+/// The facts a window captures with a selection, at the moment it is made:
+/// where it was selected and what surrounded it. A later serializer (the
+/// `*selections*` buffer, the session result) reads them; nothing derives
+/// them again.
+#[derive(Clone, Debug)]
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the *selections* buffer and the session result (C1321) read these"
+    )
+)]
+pub(crate) struct Captured {
+    /// A location's one-based line and column in Unicode scalar values,
+    /// when the selecting window knew them.
+    pub(crate) line_column: Option<(usize, usize)>,
+    /// The name of the buffer it was selected in, as its modeline shows it.
+    pub(crate) buffer: String,
+    /// That buffer's major mode.
+    pub(crate) mode: &'static MajorMode,
+    /// The Org outline path or the source symbol path at the position,
+    /// outermost first; empty where there is none.
+    pub(crate) outline_path: Vec<String>,
+    /// The `ID` of the nearest Org entry around the position that has one.
+    pub(crate) entry_id: Option<String>,
+    /// The source line or the listing row it was selected from.
+    pub(crate) context: String,
+}
+
+impl Captured {
+    /// A selection from a listing row: its label is its context.
+    pub(crate) fn row(candidate: &Candidate, buffer: String, mode: &'static MajorMode) -> Self {
+        Self {
+            line_column: None,
+            buffer,
+            mode,
+            outline_path: Vec::new(),
+            entry_id: None,
+            context: candidate.label.clone(),
+        }
+    }
+
+    /// Facts with nothing captured, for tests that exercise the collection.
+    #[cfg(test)]
+    pub(crate) fn bare() -> Self {
+        Self {
+            line_column: None,
+            buffer: String::new(),
+            mode: &crate::mode::DIRECTORY_MODE,
+            outline_path: Vec::new(),
+            entry_id: None,
+            context: String::new(),
+        }
+    }
+
+    fn retained_bytes(&self) -> usize {
+        std::mem::size_of::<Self>()
+            .saturating_add(self.buffer.len())
+            .saturating_add(
+                self.outline_path
+                    .iter()
+                    .map(|segment| std::mem::size_of::<String>() + segment.len())
+                    .sum::<usize>(),
+            )
+            .saturating_add(self.entry_id.as_ref().map_or(0, String::len))
+            .saturating_add(self.context.len())
+    }
+}
+
+/// One selection's facts: what its window captured, when, in which order,
+/// and the annotation slot a later card fills.
+#[derive(Clone, Debug)]
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the *selections* buffer and the session result (C1321) read these"
+    )
+)]
+pub(crate) struct SelectionDetails {
+    pub(crate) captured: Captured,
+    pub(crate) selected_at: SystemTime,
+    /// The session's running count when it was selected.
+    pub(crate) order: u64,
+    pub(crate) annotation: Option<String>,
+}
+
+impl SelectionDetails {
+    fn retained_bytes(&self) -> usize {
+        (std::mem::size_of::<Self>() - std::mem::size_of::<Captured>())
+            .saturating_add(self.captured.retained_bytes())
+            .saturating_add(self.annotation.as_ref().map_or(0, String::len))
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct SelectionLimits {
     pub(crate) entries: usize,
@@ -123,7 +222,6 @@ impl std::fmt::Display for SelectionError {
 #[derive(Clone, Debug)]
 pub(crate) struct SelectionSnapshot {
     pub(crate) session_id: u64,
-    pub(in crate::tui) owner: WindowRef,
     pub(crate) revision: u64,
     pub(crate) members: Vec<Arc<Candidate>>,
     pub(crate) unresolved: HashSet<CandidateId>,
@@ -140,12 +238,16 @@ impl SelectionSnapshot {
     }
 }
 
+/// The session's selections, in selection order, with each member's
+/// [`SelectionDetails`] at the same index.
 #[derive(Debug)]
 pub(crate) struct SelectionSession {
     id: u64,
-    owner: WindowRef,
     revision: u64,
     members: Vec<Arc<Candidate>>,
+    details: Vec<SelectionDetails>,
+    /// The order the next selection gets.
+    next_order: u64,
     ids: HashMap<CandidateId, usize>,
     targets: HashMap<TargetIdentity, usize>,
     unresolved: HashSet<CandidateId>,
@@ -153,13 +255,14 @@ pub(crate) struct SelectionSession {
     limits: SelectionLimits,
 }
 impl SelectionSession {
-    pub(in crate::tui) fn new(owner: WindowRef) -> Self {
+    pub(in crate::tui) fn new() -> Self {
         static NEXT_SESSION: AtomicU64 = AtomicU64::new(1);
         Self {
             id: NEXT_SESSION.fetch_add(1, Ordering::Relaxed),
-            owner,
             revision: 0,
             members: Vec::new(),
+            details: Vec::new(),
+            next_order: 0,
             ids: HashMap::new(),
             targets: HashMap::new(),
             unresolved: HashSet::new(),
@@ -171,8 +274,12 @@ impl SelectionSession {
     pub(crate) fn id(&self) -> u64 {
         self.id
     }
-    pub(in crate::tui) fn owner(&self) -> WindowRef {
-        self.owner
+    pub(crate) fn len(&self) -> usize {
+        self.members.len()
+    }
+    #[cfg(test)]
+    pub(crate) fn details(&self) -> &[SelectionDetails] {
+        &self.details
     }
     pub(crate) fn revision(&self) -> u64 {
         self.revision
@@ -195,7 +302,6 @@ impl SelectionSession {
     pub(crate) fn snapshot(&self) -> SelectionSnapshot {
         SelectionSnapshot {
             session_id: self.id,
-            owner: self.owner,
             revision: self.revision,
             members: self.members.clone(),
             unresolved: self.unresolved.clone(),
@@ -212,7 +318,13 @@ impl SelectionSession {
         changed
     }
 
-    pub(crate) fn toggle(&mut self, candidate: Arc<Candidate>) -> Result<bool, SelectionError> {
+    /// Remove the member with `candidate`'s key or target, else select it
+    /// with the facts `captured` with it.
+    pub(crate) fn toggle(
+        &mut self,
+        candidate: Arc<Candidate>,
+        captured: Captured,
+    ) -> Result<bool, SelectionError> {
         if let Some(index) = self.ids.get(&candidate.id).copied() {
             // Removal by stable key deliberately does not refresh the proof.
             self.remove(index);
@@ -229,10 +341,16 @@ impl SelectionSession {
             self.remove(index);
             return Ok(true);
         }
-        self.collect(candidate)
+        self.collect(candidate, captured)
     }
 
-    pub(crate) fn collect(&mut self, candidate: Arc<Candidate>) -> Result<bool, SelectionError> {
+    /// Select `candidate` with the facts `captured` with it, unless its
+    /// target is already selected.
+    pub(crate) fn collect(
+        &mut self,
+        candidate: Arc<Candidate>,
+        captured: Captured,
+    ) -> Result<bool, SelectionError> {
         let key = TargetIdentity(candidate.clone());
         let existing = if self.contains(&candidate.id) {
             Some(self.ids[&candidate.id])
@@ -249,16 +367,31 @@ impl SelectionSession {
         if self.members.len() >= self.limits.entries {
             return Err(SelectionError::EntryLimit);
         }
+        let details = SelectionDetails {
+            captured,
+            selected_at: SystemTime::now(),
+            order: self.next_order,
+            annotation: None,
+        };
         let bytes = self
             .retained_bytes
-            .saturating_add(candidate.retained_bytes());
+            .saturating_add(Self::member_bytes(&candidate, &details));
         if bytes > self.limits.bytes {
             return Err(SelectionError::ByteLimit);
         }
-        self.append(candidate);
+        self.next_order += 1;
+        self.append(candidate, details);
         self.retained_bytes = bytes;
         self.revision += 1;
         Ok(true)
+    }
+
+    /// A member's share of the retained-data limit: its candidate and the
+    /// facts captured with it.
+    fn member_bytes(candidate: &Candidate, details: &SelectionDetails) -> usize {
+        candidate
+            .retained_bytes()
+            .saturating_add(details.retained_bytes())
     }
 
     pub(crate) fn clear(&mut self) -> bool {
@@ -266,6 +399,7 @@ impl SelectionSession {
             return false;
         }
         self.members.clear();
+        self.details.clear();
         self.ids.clear();
         self.targets.clear();
         self.unresolved.clear();
@@ -276,10 +410,11 @@ impl SelectionSession {
 
     fn remove(&mut self, index: usize) {
         let removed = self.members.remove(index);
+        let details = self.details.remove(index);
         self.ids.remove(&removed.id);
         self.targets.remove(&TargetIdentity(removed.clone()));
         self.unresolved.remove(&removed.id);
-        self.retained_bytes -= removed.retained_bytes();
+        self.retained_bytes -= Self::member_bytes(&removed, &details);
         for (offset, member) in self.members[index..].iter().enumerate() {
             *self.ids.get_mut(&member.id).expect("retained member key") = index + offset;
             *self
@@ -290,11 +425,12 @@ impl SelectionSession {
         self.revision += 1;
     }
 
-    fn append(&mut self, candidate: Arc<Candidate>) {
+    fn append(&mut self, candidate: Arc<Candidate>, details: SelectionDetails) {
         self.ids.insert(candidate.id.clone(), self.members.len());
         self.targets
             .insert(TargetIdentity(candidate.clone()), self.members.len());
         self.members.push(candidate);
+        self.details.push(details);
     }
 }
 

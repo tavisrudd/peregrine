@@ -605,6 +605,7 @@ pub(super) trait SelectedView:
     + super::window::CompanionView
     + PresentedLinks
     + StorePoint
+    + super::selectable::Selectable
     + super::PositionData
     + CommandEffects
 {

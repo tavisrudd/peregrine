@@ -4299,48 +4299,36 @@ fn zoom_return_preserves_live_query_cursor_and_initial_focus() {
     }
 }
 
+/// The selections belong to the session: a peer window's listing shows the
+/// same collection, rerooting keeps it, and leaving the listing keeps it.
 #[test]
-fn collection_belongs_to_window_and_survives_entry_reroot() {
+fn selections_belong_to_the_session_and_survive_reroot_and_leaving() {
     use super::super::window::{FrameId, WindowId};
     let fixture = FileFixture::new();
     let mut nav = directory_navigation(&fixture, DIRECTORY_TEST_SIZE);
-    nav.app.entries.as_mut().unwrap().dirty |= ENTRY_COLLECTION;
-    nav.toggle_selection();
     let candidate =
         crate::directory::candidate_for(fixture.join("chosen.org"), None, "chosen".to_owned());
-    nav.primary
-        .selection_session
-        .as_mut()
-        .unwrap()
-        .collect(candidate)
+    nav.selections
+        .collect(candidate, crate::tui::selection::Captured::bare())
         .unwrap();
-    let session = nav.primary.selection_session.as_ref().unwrap().id();
+    let session = nav.selections.id();
     let peer = WindowRef {
         frame: FrameId(0),
         window: WindowId::at(2),
     };
     nav.attach_window(peer, 54, 20).unwrap();
     assert!(nav.select_parked(peer));
-    assert!(nav.primary.selection_session.is_none());
-    nav.app.entries.as_mut().unwrap().dirty |= ENTRY_COLLECTION;
-    nav.toggle_selection();
-    assert_ne!(
-        nav.primary.selection_session.as_ref().unwrap().id(),
-        session
-    );
-    assert!(
-        nav.primary
-            .selection_session
-            .as_ref()
-            .unwrap()
-            .members()
-            .is_empty()
+    assert_eq!(nav.selections.id(), session);
+    assert_eq!(nav.selections.len(), 1);
+    let entries = nav.app.entries.as_mut().unwrap();
+    entries.dirty |= ENTRY_COLLECTION;
+    entries.poll_selection(Some(&mut nav.selections));
+    assert_eq!(
+        entries.collection.as_ref().map(|value| value.members.len()),
+        Some(1),
+        "the peer listing shows the session's selections"
     );
     assert!(nav.select_parked(WindowRef::PRIMARY));
-    assert_eq!(
-        nav.primary.selection_session.as_ref().unwrap().id(),
-        session
-    );
     std::fs::create_dir_all(fixture.join("child")).unwrap();
     let opening = Opening::reroot(
         &mut nav,
@@ -4354,22 +4342,12 @@ fn collection_belongs_to_window_and_survives_entry_reroot() {
     )
     .unwrap();
     poll_opening(&mut nav, &opening);
-    assert_eq!(
-        nav.primary
-            .selection_session
-            .as_ref()
-            .unwrap()
-            .members()
-            .len(),
-        1
-    );
-    assert_eq!(
-        nav.primary.selection_session.as_ref().unwrap().id(),
-        session
-    );
+    assert_eq!(nav.selections.len(), 1);
+    assert_eq!(nav.selections.id(), session);
     let visit = nav.bury_buffer(120, 30).unwrap();
     nav.finish_visit_for_test(visit, 120, 30);
-    assert!(nav.primary.selection_session.is_none());
+    assert_eq!(nav.selections.len(), 1);
+    assert_eq!(nav.selections.id(), session);
 }
 
 #[test]
@@ -5379,7 +5357,7 @@ fn definition_generation_rejects_stale_replay_for_every_query_component() {
                 window.search_options.scope = crate::search_pattern::syntax::MatchScope::File
             }
             "occurrences" => window.search_options.occurrences = true,
-            "collect" => window.search_options.collect = true,
+            "collect" => window.search_options.collect = !window.search_options.collect,
             "directory" => window.directory_scope = Some(snapshot.root.join("nested")),
             _ => unreachable!(),
         }

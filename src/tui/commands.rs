@@ -72,6 +72,7 @@ pub(super) fn execute(
         QuitQuietly => Ok(Some(
             runtime.request_user_quit(ExitIntent::Cancel, Instant::now()),
         )),
+        SelectionDwim => Ok(Some(selectable::run(runtime))),
         ZoxideJump => {
             let choice = runtime.navigation.primary.pick_invocation.as_ref().map_or(
                 ZoxideChoice::Accept,
@@ -306,7 +307,16 @@ pub(super) fn entry_window(
             entries.dirty |= entry_view::ENTRY_COLLECTION;
             runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
         }
-        runtime.navigation.toggle_selection();
+        runtime.navigation.toggle_picker_mode();
+        let off = runtime.navigation.primary.picker_mode_off;
+        runtime.navigation.echo(
+            if off {
+                "picker-mode off: TAB no longer selects in this listing"
+            } else {
+                "picker-mode on: TAB selects in this listing"
+            }
+            .to_owned(),
+        );
         return Some(Redraw);
     }
     let nav = &mut runtime.navigation;
@@ -315,7 +325,7 @@ pub(super) fn entry_window(
         command,
         inv.key,
         inv.pointer_column,
-        nav.primary.selection_session.as_mut(),
+        nav.primary.selections(&mut nav.selections),
     );
     runtime.frame.optional_dirty |= entries.frame_work();
     let enter_directory = matches!(action, entry_view::Action::EnterDirectory(_));

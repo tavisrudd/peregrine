@@ -483,6 +483,7 @@ fn compose_once(
     } else {
         let mut layout = layout;
         layout.input_active = frame.input.overlay.is_none();
+        layout.selections = navigation.selections.len();
         let fast_until = navigation.pace.fast_until(header_line::FAST_SCROLL_GAP);
         navigation.header_mut().note_pace(fast_until);
         // A picker's preview highlights its search in the window.

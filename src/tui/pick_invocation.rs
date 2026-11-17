@@ -13,7 +13,7 @@ use crossterm::event::{Event, KeyCode, KeyEventKind, MouseEventKind};
 struct Authority {
     owner: WindowRef,
     runtime: Option<super::buffer_store::RuntimeId>,
-    session: Option<(u64, u64)>,
+    session: (u64, u64),
     entries: PickAuthority,
 }
 struct Acceptance {
@@ -118,12 +118,12 @@ impl Invocation {
         owner: WindowRef,
         runtime: Option<super::buffer_store::RuntimeId>,
         entries: &EntryWindow,
-        session: Option<&SelectionSession>,
+        session: &SelectionSession,
     ) -> Authority {
         Authority {
             owner,
             runtime,
-            session: session.map(|value| (value.id(), value.revision())),
+            session: (session.id(), session.revision()),
             entries: entries.pick_authority(),
         }
     }
@@ -133,7 +133,7 @@ impl Invocation {
         owner: WindowRef,
         runtime: Option<super::buffer_store::RuntimeId>,
         entries: &mut EntryWindow,
-        session: Option<&SelectionSession>,
+        session: &SelectionSession,
         explicit: bool,
     ) -> Option<Outcome> {
         self.cancel_request();
@@ -143,9 +143,11 @@ impl Invocation {
             return None;
         }
         let focused_root = !explicit && Self::focused_root(entries);
-        let mut members = session
-            .filter(|_| !self.options.single)
-            .map_or_default(|value| value.members().to_vec());
+        let mut members = if self.options.single {
+            Vec::new()
+        } else {
+            session.members().to_vec()
+        };
         if focused_root {
             if !self.options.types.contains(pick::Types::DIRECTORY) {
                 entries.pick_notice("Directory results are excluded by --types".to_owned());
@@ -178,7 +180,7 @@ impl Invocation {
         owner: WindowRef,
         runtime: Option<super::buffer_store::RuntimeId>,
         entries: &mut EntryWindow,
-        session: Option<&SelectionSession>,
+        session: &SelectionSession,
         members: Vec<std::sync::Arc<crate::selection::Candidate>>,
     ) {
         let authority = Self::authority(owner, runtime, entries, session);
@@ -199,7 +201,7 @@ impl Invocation {
         owner: WindowRef,
         runtime: Option<super::buffer_store::RuntimeId>,
         entries: &mut EntryWindow,
-        session: Option<&SelectionSession>,
+        session: &SelectionSession,
         directory: std::path::PathBuf,
     ) {
         self.cancel_request();
@@ -207,9 +209,11 @@ impl Invocation {
             entries.pick_notice("Directory results are excluded by --types".to_owned());
             return;
         }
-        let mut members = session
-            .filter(|_| !self.options.single)
-            .map_or_default(|value| value.members().to_vec());
+        let mut members = if self.options.single {
+            Vec::new()
+        } else {
+            session.members().to_vec()
+        };
         let label = directory.display().to_string();
         members.push(crate::directory::directory_candidate_for(directory, label));
         self.start_acceptance(owner, runtime, entries, session, members);
@@ -220,14 +224,10 @@ impl Invocation {
 }
 
 pub(in crate::tui) fn configure(nav: &mut Navigation) {
-    let owner = nav.selected_window_ref();
-    if let Some(invocation) = nav.primary.pick_invocation.as_mut() {
-        if !invocation.single() && nav.primary.selection_session.is_none() {
-            nav.primary.selection_session = Some(SelectionSession::new(owner));
-        }
-        if let Some(entries) = nav.app.entries.as_mut() {
-            invocation.configure(entries);
-        }
+    if let Some(invocation) = nav.primary.pick_invocation.as_mut()
+        && let Some(entries) = nav.app.entries.as_mut()
+    {
+        invocation.configure(entries);
     }
 }
 
@@ -241,13 +241,7 @@ pub(in crate::tui) fn request_directory(nav: &mut Navigation, directory: std::pa
     let Some(entries) = nav.app.entries.as_mut() else {
         return;
     };
-    invocation.request_directory(
-        owner,
-        runtime,
-        entries,
-        nav.primary.selection_session.as_ref(),
-        directory,
-    );
+    invocation.request_directory(owner, runtime, entries, &nav.selections, directory);
 }
 
 pub(in crate::tui) fn request(nav: &mut Navigation, explicit: bool) -> Option<Outcome> {
@@ -255,13 +249,7 @@ pub(in crate::tui) fn request(nav: &mut Navigation, explicit: bool) -> Option<Ou
     let runtime = nav.primary.runtime;
     let invocation = nav.primary.pick_invocation.as_mut()?;
     let entries = nav.app.entries.as_mut()?;
-    invocation.request(
-        owner,
-        runtime,
-        entries,
-        nav.primary.selection_session.as_ref(),
-        explicit,
-    )
+    invocation.request(owner, runtime, entries, &nav.selections, explicit)
 }
 
 /// Acceptance while this invocation owns the window; `None` passes the command
@@ -289,7 +277,7 @@ pub(in crate::tui) fn poll(nav: &mut Navigation, may_finish: bool) -> Option<Out
     let runtime = nav.primary.runtime;
     let invocation = nav.primary.pick_invocation.as_mut()?;
     let entries = nav.app.entries.as_mut()?;
-    let session = nav.primary.selection_session.as_ref();
+    let session = &nav.selections;
     let acceptance = invocation.acceptance.as_ref()?;
     if acceptance.authority != Invocation::authority(owner, runtime, entries, session) {
         invocation.cancel_input(Some(entries));

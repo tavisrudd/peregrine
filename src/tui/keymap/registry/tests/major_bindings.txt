@@ -129,6 +129,7 @@
   core/scroll-down-half-command [<prior>]
   core/scroll-up-command [SPC]
   core/scroll-up-half-command [<next>]
+  core/selection-dwim [S]
   core/set-frame-rate []
   core/shrink-window []
   core/shrink-window-horizontally [C-x {]

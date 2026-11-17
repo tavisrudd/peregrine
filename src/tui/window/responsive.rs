@@ -350,6 +350,7 @@ impl ResponsivePolicy {
             window,
             active: true,
             input_active: true,
+            selections: 0,
             companion: None,
             link_preview: None,
             link_preview_space: LinkPreviewSpace::Disabled,

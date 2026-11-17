@@ -732,6 +732,9 @@ pub(super) struct FrameLayout {
     pub active: bool,
     /// Whether frame input remains with this window rather than an overlay.
     pub input_active: bool,
+    /// How many selections the session holds, which the selected window's
+    /// modeline shows; zero for every other window.
+    pub selections: usize,
     pub rects: WindowRects,
     pub panel: PanelRects,
     panel_space: PanelSpace,

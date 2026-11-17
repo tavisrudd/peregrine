@@ -809,7 +809,7 @@ struct DirectoryQueryProjection {
 }
 impl EntryQuery for DirectoryQueryProjection {
     fn cache_retained_bytes(&self) -> Option<usize> {
-        if self.collect || self.search.is_some() || self.occurrences {
+        if self.search.is_some() || self.occurrences {
             return None;
         }
         self.facts
@@ -820,7 +820,7 @@ impl EntryQuery for DirectoryQueryProjection {
         self.facts.candidate_indices()?;
         // Content results are kept, in either occurrence mode, as refinement
         // bases only; path results keep the speculative cache's exclusions.
-        if self.collect || (self.occurrences && self.search.is_none()) {
+        if self.occurrences && self.search.is_none() {
             return None;
         }
         self.facts
@@ -2277,7 +2277,12 @@ impl EntryWindow {
             startup_query_error: None,
             query_generation: 0,
             projection_generation: 0,
-            search_options: EntrySearchOptions::default(),
+            // The session's selections always exist, so rows carry the
+            // targets a selection takes.
+            search_options: EntrySearchOptions {
+                collect: true,
+                ..EntrySearchOptions::default()
+            },
             refresh: None,
             refresh_revision: 0,
             refresh_generation: 0,
@@ -2423,7 +2428,6 @@ impl EntryWindow {
         next.scope_history = self.scope_history.clone();
         next.narrows_shared_stems = self.narrows_shared_stems;
         next.direct_accept = None;
-        next.search_options.collect = false;
         next.query_key = self.query_facts.as_ref().and(self.query_key.clone());
         next.query_facts = self.query_facts.clone();
         next.startup_query_error = self.startup_query_error.clone();
@@ -4673,24 +4677,23 @@ impl EntryWindow {
             self.pick_notice(notice.to_owned());
             return Ok(true);
         }
-        let Some(session) = nav.primary.selection_session.as_mut() else {
+        let Some(session) = nav.primary.selections(&mut nav.selections) else {
             self.pick_notice(
                 "Preview collection is unavailable with --single; use RET to accept the focused result".to_owned(),
             );
             return Ok(true);
         };
         let source = mark.source_mark();
-        let Some(candidate) = source
-            .exact
-            .as_ref()
-            .and_then(|position| Candidate::from_literal(&mark.path, position))
-        else {
+        let Some((candidate, line_column)) = source.exact.as_ref().and_then(|position| {
+            let line_column = position.resource().line_column(position.byte());
+            Candidate::from_literal(&mark.path, position).map(|candidate| (candidate, line_column))
+        }) else {
             self.pick_notice(
                 "This preview position has no exact physical source location".to_owned(),
             );
             return Ok(true);
         };
-        self.collect_preview_candidate(candidate, session);
+        self.collect_preview_candidate(candidate, line_column, session);
         Ok(true)
     }
     pub(super) fn set_preview_frame_interval(&mut self, interval: Duration) {

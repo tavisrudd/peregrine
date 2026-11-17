@@ -1,4 +1,3 @@
-use super::super::window::{FrameId, WindowId};
 use super::*;
 use std::path::PathBuf;
 
@@ -60,19 +59,26 @@ fn preview_locations_keep_literal_proof_and_raw_lookup_spelling() {
     assert_eq!(Some(&hint.stamp), resource.file_stamp.as_ref());
     assert!(candidate.label.ends_with(":1:4"));
 
-    let mut session = SelectionSession::new(WindowRef::PRIMARY);
-    assert!(session.collect(candidate.clone()).unwrap());
+    let mut session = SelectionSession::new();
+    assert!(
+        session
+            .collect(candidate.clone(), Captured::bare())
+            .unwrap()
+    );
     let mut alias = (*candidate).clone();
     alias.id.producer = "test/search";
     alias.id.key = Arc::from(b"opaque-search-key".as_slice());
-    assert!(!session.collect(Arc::new(alias)).unwrap());
-    assert!(!session.collect(candidate).unwrap());
+    assert!(!session.collect(Arc::new(alias), Captured::bare()).unwrap());
+    assert!(!session.collect(candidate, Captured::bare()).unwrap());
     let second =
         crate::position::LiteralPosition::new(&resource, 6, crate::document::Affinity::Before)
             .unwrap();
     assert!(
         session
-            .collect(Candidate::from_literal(&lookup, &second).unwrap())
+            .collect(
+                Candidate::from_literal(&lookup, &second).unwrap(),
+                Captured::bare()
+            )
             .unwrap()
     );
     assert_eq!(session.members().len(), 2);
@@ -95,51 +101,60 @@ fn preview_locations_refuse_unstamped_and_pinned_snapshots() {
 
 #[test]
 fn ordering_target_dedup_and_producer_keys() {
-    let mut session = SelectionSession::new(WindowRef::PRIMARY);
+    let mut session = SelectionSession::new();
     let one = file("one", b"key", "/one");
     let two = file("two", b"key", "/two");
-    session.collect(one.clone()).unwrap();
-    session.collect(two.clone()).unwrap();
+    session.collect(one.clone(), Captured::bare()).unwrap();
+    session.collect(two.clone(), Captured::bare()).unwrap();
     assert_eq!(session.members().len(), 2);
-    assert!(!session.collect(file("bookmark", b"alias", "/one")).unwrap());
-    session.toggle(file("bookmark", b"alias", "/one")).unwrap();
+    assert!(
+        !session
+            .collect(file("bookmark", b"alias", "/one"), Captured::bare())
+            .unwrap()
+    );
+    session
+        .toggle(file("bookmark", b"alias", "/one"), Captured::bare())
+        .unwrap();
     assert_eq!(session.members().len(), 1);
-    session.toggle(one.clone()).unwrap();
-    session.toggle(one.clone()).unwrap();
-    session.toggle(one.clone()).unwrap();
+    session.toggle(one.clone(), Captured::bare()).unwrap();
+    session.toggle(one.clone(), Captured::bare()).unwrap();
+    session.toggle(one.clone(), Captured::bare()).unwrap();
     assert_eq!(session.members()[0].target, two.target);
     assert_eq!(session.members()[1].target, one.target);
     assert_eq!(session.revision(), 6);
     assert_eq!(
-        session.collect(file("one", b"key", "/other")),
+        session.collect(file("one", b"key", "/other"), Captured::bare()),
         Err(SelectionError::ConflictingProof)
     );
 }
 
 #[test]
 fn raw_path_spellings_are_not_normalized() {
-    let mut session = SelectionSession::new(WindowRef::PRIMARY);
+    let mut session = SelectionSession::new();
     session
-        .collect(file("files", b"plain", "/one/name"))
+        .collect(file("files", b"plain", "/one/name"), Captured::bare())
         .unwrap();
     session
-        .collect(file("files", b"dot", "/one/./name"))
+        .collect(file("files", b"dot", "/one/./name"), Captured::bare())
         .unwrap();
     session
-        .collect(file("files", b"separator", "/one//name"))
+        .collect(file("files", b"separator", "/one//name"), Captured::bare())
         .unwrap();
     session
-        .collect(file("files", b"parent", "/one/link/../name"))
+        .collect(
+            file("files", b"parent", "/one/link/../name"),
+            Captured::bare(),
+        )
         .unwrap();
     assert_eq!(session.members().len(), 4);
 }
 
 #[test]
 fn directory_identity_survives_query_labels_and_root_changes() {
-    let mut session = SelectionSession::new(WindowRef::PRIMARY);
+    let mut session = SelectionSession::new();
     let path = PathBuf::from("/project/nested");
     let initial = crate::directory::directory_candidate_for(path.clone(), "nested".to_owned());
-    session.toggle(initial.clone()).unwrap();
+    session.toggle(initial.clone(), Captured::bare()).unwrap();
     let filtered =
         crate::directory::directory_candidate_for(path.clone(), "project/nested".to_owned());
     assert_eq!(initial.id, filtered.id);
@@ -148,9 +163,9 @@ fn directory_identity_survives_query_labels_and_root_changes() {
         PathBuf::from("/project/other"),
         "other".to_owned(),
     );
-    session.collect(sibling).unwrap();
+    session.collect(sibling, Captured::bare()).unwrap();
     assert_eq!(session.members().len(), 2);
-    session.toggle(filtered).unwrap();
+    session.toggle(filtered, Captured::bare()).unwrap();
     assert_eq!(session.members().len(), 1);
     assert_eq!(
         session.members()[0].target.path(),
@@ -158,7 +173,10 @@ fn directory_identity_survives_query_labels_and_root_changes() {
     );
     assert!(!session.contains_target(&Target::Directory(path.clone())));
     session
-        .collect(file("files", b"same-path", "/project/other"))
+        .collect(
+            file("files", b"same-path", "/project/other"),
+            Captured::bare(),
+        )
         .unwrap();
     assert_eq!(session.members().len(), 2);
 }
@@ -166,19 +184,22 @@ fn directory_identity_survives_query_labels_and_root_changes() {
 #[test]
 fn invalid_utf8_lookup_paths_remain_distinct() {
     use std::os::unix::ffi::OsStringExt;
-    let mut session = SelectionSession::new(WindowRef::PRIMARY);
+    let mut session = SelectionSession::new();
     for byte in [0xfe, 0xff] {
         session
-            .collect(Arc::new(Candidate {
-                id: CandidateId {
-                    producer: "test/raw",
-                    key: Arc::from([byte]),
-                },
-                target: Target::File(PathBuf::from(std::ffi::OsString::from_vec(vec![
-                    b'/', byte,
-                ]))),
-                label: "same replacement label".to_owned(),
-            }))
+            .collect(
+                Arc::new(Candidate {
+                    id: CandidateId {
+                        producer: "test/raw",
+                        key: Arc::from([byte]),
+                    },
+                    target: Target::File(PathBuf::from(std::ffi::OsString::from_vec(vec![
+                        b'/', byte,
+                    ]))),
+                    label: "same replacement label".to_owned(),
+                }),
+                Captured::bare(),
+            )
             .unwrap();
     }
     assert_eq!(session.members().len(), 2);
@@ -186,16 +207,18 @@ fn invalid_utf8_lookup_paths_remain_distinct() {
 
 #[test]
 fn files_locations_and_stale_proof_remain_distinct() {
-    let mut session = SelectionSession::new(WindowRef::PRIMARY);
+    let mut session = SelectionSession::new();
     let files = proof_files();
     let first = location(b"first", 0, stamp(&files, "Cargo.toml"));
     let second = location(b"second", 10, stamp(&files, "Cargo.toml"));
-    session.collect(file("files", b"one", "/one")).unwrap();
-    session.collect(first.clone()).unwrap();
-    session.collect(second).unwrap();
+    session
+        .collect(file("files", b"one", "/one"), Captured::bare())
+        .unwrap();
+    session.collect(first.clone(), Captured::bare()).unwrap();
+    session.collect(second, Captured::bare()).unwrap();
     let changed = location(b"new-proof", 0, stamp(&files, "src/lib.rs"));
     assert_eq!(
-        session.collect(changed),
+        session.collect(changed, Captured::bare()),
         Err(SelectionError::ConflictingProof)
     );
     assert_eq!(session.members().len(), 3);
@@ -205,47 +228,49 @@ fn files_locations_and_stale_proof_remain_distinct() {
 
 #[test]
 fn rejected_single_additions_leave_collection_unchanged() {
-    let mut session = SelectionSession::new(WindowRef::PRIMARY);
+    let mut session = SelectionSession::new();
     session.limits.entries = 2;
     let one = file("files", b"one", "/one");
-    session.collect(one.clone()).unwrap();
+    session.collect(one.clone(), Captured::bare()).unwrap();
     session.limits.bytes = one.retained_bytes() + 1;
     assert_eq!(
-        session.collect(file("files", b"two", "/two")),
+        session.collect(file("files", b"two", "/two"), Captured::bare()),
         Err(SelectionError::ByteLimit)
     );
     assert_eq!(session.members().len(), 1);
     assert_eq!(session.revision(), 1);
     session.limits.bytes = usize::MAX;
-    session.collect(file("files", b"two", "/two")).unwrap();
+    session
+        .collect(file("files", b"two", "/two"), Captured::bare())
+        .unwrap();
     assert_eq!(
-        session.collect(file("files", b"three", "/three")),
+        session.collect(file("files", b"three", "/three"), Captured::bare()),
         Err(SelectionError::EntryLimit)
     );
     assert_eq!(session.members().len(), 2);
     assert_eq!(session.revision(), 2);
-    assert!(!session.collect(one.clone()).unwrap());
-    session.toggle(one).unwrap();
-    assert!(session.collect(file("files", b"three", "/three")).unwrap());
+    assert!(!session.collect(one.clone(), Captured::bare()).unwrap());
+    session.toggle(one, Captured::bare()).unwrap();
+    assert!(
+        session
+            .collect(file("files", b"three", "/three"), Captured::bare())
+            .unwrap()
+    );
     assert_eq!(session.members().len(), 2);
 }
 
 #[test]
-fn immutable_snapshots_and_owner_survive_validation_invalidation() {
-    let owner = WindowRef {
-        frame: FrameId(3),
-        window: WindowId::at(2),
-    };
-    let mut session = SelectionSession::new(owner);
+fn immutable_snapshots_survive_validation_invalidation() {
+    let mut session = SelectionSession::new();
     let candidate = file("files", b"one", "/one");
-    session.collect(candidate.clone()).unwrap();
+    session
+        .collect(candidate.clone(), Captured::bare())
+        .unwrap();
     let before = session.snapshot();
-    assert_eq!(before.owner, owner);
     assert_eq!(before.session_id, session.id());
     assert_eq!(before.revision, 1);
     assert!(before.contains(&candidate.id));
     assert!(before.contains_target(&candidate.target));
-    assert_eq!(session.owner(), owner);
     assert!(session.invalidate_validation());
     assert!(!session.invalidate_validation());
     assert!(session.unresolved(&candidate.id));
@@ -255,16 +280,18 @@ fn immutable_snapshots_and_owner_survive_validation_invalidation() {
     assert!(!session.clear());
     assert_eq!(session.revision(), 3);
     assert_eq!(before.members.len(), 1);
-    let other = SelectionSession::new(WindowRef::PRIMARY);
+    let other = SelectionSession::new();
     assert_ne!(session.id(), other.id());
     assert!(other.members().is_empty());
 }
 
 #[test]
 fn warmed_membership_does_not_allocate() {
-    let mut session = SelectionSession::new(WindowRef::PRIMARY);
+    let mut session = SelectionSession::new();
     let candidate = file("files", b"one", "/one");
-    session.collect(candidate.clone()).unwrap();
+    session
+        .collect(candidate.clone(), Captured::bare())
+        .unwrap();
     let missing = CandidateId {
         producer: "files",
         key: Arc::from(&b"missing"[..]),
@@ -281,14 +308,20 @@ fn warmed_membership_does_not_allocate() {
 
 #[test]
 fn warmed_single_toggle_reuses_collection_storage() {
-    let mut session = SelectionSession::new(WindowRef::PRIMARY);
+    let mut session = SelectionSession::new();
     let candidate = file("files", b"one", "/one");
-    session.collect(candidate.clone()).unwrap();
+    session
+        .collect(candidate.clone(), Captured::bare())
+        .unwrap();
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..100 {
-            assert!(session.toggle(candidate.clone()).unwrap());
-            assert!(session.toggle(candidate.clone()).unwrap());
-            assert!(!session.collect(candidate.clone()).unwrap());
+            assert!(session.toggle(candidate.clone(), Captured::bare()).unwrap());
+            assert!(session.toggle(candidate.clone(), Captured::bare()).unwrap());
+            assert!(
+                !session
+                    .collect(candidate.clone(), Captured::bare())
+                    .unwrap()
+            );
         }
     });
     assert_eq!(allocations, 0);

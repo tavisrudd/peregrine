@@ -2041,7 +2041,7 @@ fn zoxide_cancel_and_jump_keep_standalone_window_policy_and_collection() {
         loop {
             let entries = runtime.navigation.app.entries.as_mut().unwrap();
             entries.poll();
-            entries.poll_selection(runtime.navigation.primary.selection_session.as_mut());
+            entries.poll_selection(Some(&mut runtime.navigation.selections));
             if entries.pick_ready() {
                 break;
             }
@@ -2075,13 +2075,10 @@ fn zoxide_cancel_and_jump_keep_standalone_window_policy_and_collection() {
         .unwrap()
         .focused_candidate()
         .unwrap();
-    let collection = runtime
-        .navigation
-        .primary
-        .selection_session
-        .as_mut()
+    let collection = &mut runtime.navigation.selections;
+    collection
+        .collect(candidate.clone(), crate::tui::selection::Captured::bare())
         .unwrap();
-    collection.collect(candidate.clone()).unwrap();
     let collection_id = collection.id();
     let checkpoint = runtime
         .navigation
@@ -2151,14 +2148,8 @@ fn zoxide_cancel_and_jump_keep_standalone_window_policy_and_collection() {
                 .handles_enter(entries),
             "the focused externally chosen root is an acceptable directory target"
         );
-        let collection = runtime
-            .navigation
-            .primary
-            .selection_session
-            .as_ref()
-            .unwrap();
+        let collection = &runtime.navigation.selections;
         assert_eq!(collection.id(), collection_id);
-        assert_eq!(collection.owner(), owner);
         assert_eq!(collection.members().len(), 1);
         assert_eq!(collection.members()[0].target, candidate.target);
         assert!(
