@@ -606,6 +606,12 @@ impl Clone for KeyBindings {
 #[derive(Default)]
 pub(crate) struct KeyState {
     active: Vec<Scope>,
+    /// How many of `active` a lookup searches: up to and including the
+    /// first exclusive minor map, decided when the stack is rebuilt.
+    searched: usize,
+    /// The modes `active` was last built from, so an unchanged key skips
+    /// comparing the whole stack.
+    requested: Option<(&'static MajorMode, MinorModes)>,
     pending: Vec<KeyChord>,
     /// The minor modes the user switched on in this window.
     enabled: EnabledModes,
@@ -1477,6 +1483,12 @@ impl Keymap {
     pub(super) fn set_modes(&mut self, major: &'static MajorMode, minors: &[Mode]) {
         // Called before every key: compare in place and rebuild the retained
         // list only when the modes changed, so an unchanged key allocates nothing.
+        if let Some((last, requested)) = &self.state.requested
+            && std::ptr::eq(*last, major)
+            && **requested == *minors
+        {
+            return;
+        }
         let active = || {
             minors
                 .iter()
@@ -1490,7 +1502,25 @@ impl Keymap {
             self.cancel();
             self.state.active.clear();
             self.state.active.extend(active());
+            self.state.searched = self
+                .state
+                .active
+                .iter()
+                .position(|scope| matches!(scope, Scope::Minor(mode) if mode.shadows_later_maps()))
+                .map_or(self.state.active.len(), |index| index + 1);
             self.generation = self.generation.wrapping_add(1);
+        }
+        self.state.requested = MinorModes::copied(minors).map(|minors| (major, minors));
+    }
+
+    /// The scopes a lookup searches, in order: the active stack up to and
+    /// including its first exclusive minor map, or the global map alone
+    /// before any mode is set.
+    fn searched_scopes(&self) -> &[Scope] {
+        if self.state.active.is_empty() {
+            &[Scope::Global]
+        } else {
+            &self.state.active[..self.state.searched]
         }
     }
 
@@ -1530,12 +1560,7 @@ impl Keymap {
             .collect::<Vec<_>>()
             .join(" ");
         let mut chords = Vec::new();
-        let scopes = if self.state.active.is_empty() {
-            &[Scope::Global][..]
-        } else {
-            &self.state.active
-        };
-        for scope in scopes {
+        for scope in self.searched_scopes() {
             if let Some(node) = self
                 .bindings
                 .maps
@@ -1547,9 +1572,6 @@ impl Keymap {
                         chords.push(*key);
                     }
                 }
-            }
-            if matches!(scope, Scope::Minor(mode) if mode.shadows_later_maps()) {
-                break;
             }
         }
         let mut sequence = self.state.pending.clone();
@@ -1781,20 +1803,17 @@ impl Keymap {
 
     fn typing_fallback(&self, key: KeyEvent) -> Option<(Command, ResolutionEvidence)> {
         typed_char(key)?;
-        for scope in &self.state.active {
-            if let Scope::Minor(mode) = scope {
-                if let Some(command) = self.typing_command(*mode) {
-                    return Some((
-                        command,
-                        ResolutionEvidence {
-                            map: ResolvedMap::Fallback(*mode),
-                            sequence_len: 1,
-                        },
-                    ));
-                }
-                if mode.shadows_later_maps() {
-                    break;
-                }
+        for scope in self.searched_scopes() {
+            if let Scope::Minor(mode) = scope
+                && let Some(command) = self.typing_command(*mode)
+            {
+                return Some((
+                    command,
+                    ResolutionEvidence {
+                        map: ResolvedMap::Fallback(*mode),
+                        sequence_len: 1,
+                    },
+                ));
             }
         }
         None
@@ -1833,12 +1852,7 @@ impl Keymap {
         &self,
         keys: impl Iterator<Item = KeyChord> + Clone,
     ) -> Option<(Scope, &KeyNode)> {
-        let scopes = if self.state.active.is_empty() {
-            &[Scope::Global][..]
-        } else {
-            &self.state.active
-        };
-        for scope in scopes {
+        for scope in self.searched_scopes() {
             if let Some(node) = self
                 .bindings
                 .maps
@@ -1847,9 +1861,6 @@ impl Keymap {
                 .filter(|node| node.command.is_some() || !node.children.is_empty())
             {
                 return Some((*scope, node));
-            }
-            if matches!(scope, Scope::Minor(mode) if mode.shadows_later_maps()) {
-                break;
             }
         }
         None

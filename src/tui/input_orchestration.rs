@@ -876,6 +876,14 @@ impl MinorModes {
         self.modes[self.len] = mode;
         self.len += 1;
     }
+
+    /// `modes` held inline, if they fit.
+    pub(super) fn copied(modes: &[KeyMode]) -> Option<Self> {
+        let mut copy = Self::default();
+        copy.modes.get_mut(..modes.len())?.copy_from_slice(modes);
+        copy.len = modes.len();
+        Some(copy)
+    }
 }
 
 impl std::ops::Deref for MinorModes {
