@@ -7151,6 +7151,9 @@ fn tab_selects_file_and_directory_rows_from_their_targets() {
     window.refresh_selection_status();
     let last = window.projection.rows.len() - 1;
     assert!(window.row_gutter(last).background.is_some());
+    // Without a content query the position has no row of its own, so it
+    // counts as not listed while its file and the directory do.
+    assert_eq!(window.collection_status, selection::collection_status(3, 2));
     // The file row of the same file is not the position.
     let file_row = row_of(&window, "file-0002.txt");
     assert!(window.row_gutter(file_row).background.is_none());

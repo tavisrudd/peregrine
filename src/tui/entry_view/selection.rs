@@ -205,13 +205,16 @@ impl EntryWindow {
                 })
                 .count()
         } else {
+            // A position shows as its own row only under a content query.
+            let contents = query.is_some_and(|query| query.reads_file_contents());
             self.marks
                 .marks
                 .iter()
-                .filter(|(entry, _, _)| {
-                    query
-                        .and_then(|query| query.lists_entry(*entry))
-                        .unwrap_or(true)
+                .filter(|(entry, byte, _)| {
+                    (byte.is_none() || contents)
+                        && query
+                            .and_then(|query| query.lists_entry(*entry))
+                            .unwrap_or(true)
                 })
                 .count()
         };
