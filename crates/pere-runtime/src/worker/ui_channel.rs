@@ -28,13 +28,6 @@ impl Publication {
         self.context.publish(self.bit);
     }
 }
-/// Publishing a payload obliges notification even if owner metadata unwinds.
-struct RingOnDrop<'a>(&'a Publication);
-impl Drop for RingOnDrop<'_> {
-    fn drop(&mut self) {
-        self.0.notify();
-    }
-}
 pub struct UiSender<T> {
     sender: Option<Sender<T>>,
     publication: Arc<Publication>,
@@ -111,7 +104,9 @@ impl<T> UiSender<T> {
             self.publication.pending.fetch_sub(1, Ordering::Relaxed);
             return Err(error);
         }
-        let _ring = RingOnDrop(&self.publication);
+        // Publishing a payload obliges notification even if owner metadata
+        // unwinds.
+        let _ring = std::mem::DropGuard::new(&self.publication, |publication| publication.notify());
         committed();
         Ok(())
     }

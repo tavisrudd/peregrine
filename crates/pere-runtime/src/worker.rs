@@ -3,6 +3,7 @@
 use std::{
     io::{self, Read, Write},
     marker::PhantomData,
+    mem::DropGuard,
     panic::{AssertUnwindSafe, catch_unwind},
     process::{Command, ExitStatus, Stdio},
     rc::Rc,
@@ -103,24 +104,6 @@ impl JobControl {
 
     fn cancel(&self) {
         self.cancelled.store(true, Ordering::Relaxed);
-    }
-}
-
-/// A disconnected producer must remain observable even if setup or tracing
-/// unwinds before ordinary publication. Successful results already notify.
-struct ResultEnd {
-    control: Arc<JobControl>,
-    notify: Option<fn()>,
-}
-impl Drop for ResultEnd {
-    fn drop(&mut self) {
-        self.control.producer_ended.store(true, Ordering::Release);
-        if !self.control.result_ready.load(Ordering::Acquire)
-            && !self.control.cancelled.load(Ordering::Relaxed)
-            && let Some(notify) = self.notify
-        {
-            notify();
-        }
     }
 }
 
@@ -912,17 +895,6 @@ struct PipeState {
     stop: AtomicBool,
 }
 
-// Stop discard-only readers too. Dropping receivers releases blocked sends;
-// killing the owned child group closes reads from ordinary descendants.
-struct StopReaders([Arc<PipeState>; 2]);
-impl Drop for StopReaders {
-    fn drop(&mut self) {
-        for state in &self.0 {
-            state.stop.store(true, Ordering::Relaxed);
-        }
-    }
-}
-
 /// Reads `pipe` to its end on an I/O-lane pool thread named `name`. The reader ends at
 /// end of file, which the run's process-group kill brings at once, or when
 /// the run stops collecting.
@@ -1105,7 +1077,13 @@ fn run_command_with_policy(
     }
     let stdout = stdout.transpose()?;
     let stderr = stderr.transpose()?;
-    let _stop_readers = StopReaders([Arc::clone(&stdout_state), Arc::clone(&stderr_state)]);
+    // Stop discard-only readers too. Dropping receivers releases blocked sends;
+    // killing the owned child group closes reads from ordinary descendants.
+    let _stop_readers = DropGuard::new([&stdout_state, &stderr_state], |states| {
+        for state in states {
+            state.stop.store(true, Ordering::Relaxed);
+        }
+    });
     let mut output = Vec::new();
     let mut errors = Vec::new();
     let mut collect_stdout = |chunk: &[u8]| {
@@ -1500,10 +1478,18 @@ impl<T: Send + 'static> WorkerJob<T> {
         let trace = TraceCapture::capture();
         let startup_context = trace.notification.startup_audit_context();
         let job = move || {
-            let _ending = ResultEnd {
-                control: Arc::clone(&worker_control),
-                notify,
-            };
+            // A disconnected producer must remain observable even if setup or
+            // tracing unwinds before ordinary publication. Successful results
+            // already notify.
+            let _ending = DropGuard::new(Arc::clone(&worker_control), move |control| {
+                control.producer_ended.store(true, Ordering::Release);
+                if !control.result_ready.load(Ordering::Acquire)
+                    && !control.cancelled.load(Ordering::Relaxed)
+                    && let Some(notify) = notify
+                {
+                    notify();
+                }
+            });
             let _name = lane.map(|_| pool::job_name(pool::JobTag::Label(label)));
             let permit = WorkerPermit::from_control(worker_control);
             let mut scope = trace.install(trace_task, label);
@@ -1721,7 +1707,15 @@ impl Serial {
             Lane::Normal,
             Box::new(move || {
                 let _name = pool::job_name(pool::JobTag::Label(serial.label));
-                let _unwinding = ClearOnPanic(&serial.running);
+                // Clear the flag when a panic outside the guarded work (a
+                // wake-up, the trace scope) unwinds the drain, so the next
+                // request schedules a new one instead of waiting for its
+                // deadline.
+                let _unwinding = DropGuard::new(&serial.running, |running| {
+                    if thread::panicking() {
+                        running.store(false, Ordering::SeqCst);
+                    }
+                });
                 let mut drain = serial.drain.lock().unwrap_or_else(PoisonError::into_inner);
                 drain(&serial.running);
             }),
@@ -1731,19 +1725,6 @@ impl Serial {
             // The request waits for the next one; its owner's poll reports
             // the deadline.
             self.running.store(false, Ordering::SeqCst);
-        }
-    }
-}
-
-/// Clears a drain's `running` flag when a panic outside the guarded work
-/// (a wake-up, the trace scope) unwinds the drain, so the next request
-/// schedules a new one instead of waiting for its deadline.
-struct ClearOnPanic<'a>(&'a AtomicBool);
-
-impl Drop for ClearOnPanic<'_> {
-    fn drop(&mut self) {
-        if thread::panicking() {
-            self.0.store(false, Ordering::SeqCst);
         }
     }
 }
