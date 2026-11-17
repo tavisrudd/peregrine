@@ -168,8 +168,9 @@ fn cli_help_groups_options_and_displays_commands_at_desktop_and_phone_widths() {
                 "pere pick [DIR] [OPTIONS]",
                 "pere fix-org-links [OPTIONS] [PATH...]",
                 "pere tmux-pick [OPTIONS]",
-                "Use pere peek --help, pere pick --help, pere tmux-pick --help or pere fix-org-links --help",
-                "Use ./peek, ./pick, ./tmux-pick or ./fix-org-links",
+                "pere zoxide [OPTIONS] [QUERY...]",
+                "Use pere peek --help, pere pick --help, pere zoxide --help, pere tmux-pick --help or pere fix-org-links --help",
+                "Use ./peek, ./pick, ./zoxide, ./tmux-pick or ./fix-org-links",
             ] {
                 assert!(
                     help.contains(command),
@@ -444,6 +445,37 @@ fn pick_has_its_own_options_and_reserves_only_the_first_literal_argument() {
             .kind(),
         clap::error::ErrorKind::DisplayHelp
     );
+}
+
+#[test]
+fn zoxide_is_the_single_directory_zoxide_pick_rooted_at_the_invocation() {
+    let args = pick_invocation(&["pere", "zoxide"]).unwrap().unwrap();
+    assert!(args.zoxide && args.single && args.root_at_invocation);
+    assert!(args.query.is_empty() && args.directory.is_none());
+    std::assert_matches!(args.format, super::PickFormat::Text);
+    std::assert_matches!(args.types.as_slice(), [super::PickType::Directory]);
+    let args = pick_invocation(&[
+        "pere", "zoxide", "--format", "jsonl", "--height", "12", "--", "src", "-x",
+    ])
+    .unwrap()
+    .unwrap();
+    assert_eq!(args.query, "src -x");
+    std::assert_matches!(args.format, super::PickFormat::Jsonl);
+    let cwd = std::path::Path::new("/invocation");
+    let launch = args.launch(cwd, &crate::test_fixtures::CATALOG).unwrap();
+    std::assert_matches!(
+        launch.root,
+        crate::tui::entry_view::EntryRootStart::Explicit(ref root) if root == cwd
+    );
+    for arguments in [vec!["pere", "./zoxide"], vec!["pere", "--", "zoxide"]] {
+        assert!(pick_invocation(&arguments).unwrap().is_none());
+    }
+    for arguments in [
+        vec!["pere", "zoxide", "--types", "file"],
+        vec!["pere", "zoxide", "--resume", "x"],
+    ] {
+        assert!(pick_invocation(&arguments).is_err(), "{arguments:?}");
+    }
 }
 
 #[test]

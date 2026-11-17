@@ -479,6 +479,20 @@ pub(super) fn scripted_pick_startup(
     }
 }
 
+/// [`scripted_pick_startup`] opening in the zoxide menu, as `run_pick` does
+/// for `--zoxide`: the initial query seeds the menu.
+#[cfg(test)]
+pub(super) fn scripted_zoxide_pick_startup(
+    launch: entry_view::EntryLaunch,
+    mut options: crate::pick::Options,
+) -> Startup<'static> {
+    let query = std::mem::take(&mut options.initial_query);
+    Startup {
+        initial_zoxide_query: Some(query),
+        ..scripted_pick_startup(launch, options)
+    }
+}
+
 #[expect(
     clippy::too_many_arguments,
     reason = "each is a pick option, or the application's catalog and identity every launch takes"

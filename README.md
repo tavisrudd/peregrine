@@ -171,7 +171,7 @@ default is 76. The resulting width has a minimum of 12 columns.
 `pere -h` groups options by output, navigation, layout and standard input.
 Internal options such as `--frontend-fd`, `--source-context` and `--bench` appear
 in a separate final section. The command overview gives examples and directs
-you to `pere peek --help`, `pere pick --help` and `pere fix-org-links --help` for each
+you to `pere peek --help`, `pere pick --help`, `pere zoxide --help` and `pere fix-org-links --help` for each
 command's options. Peek's target supplies `--jump`, and peek always enables
 `--zoom`.
 
@@ -288,6 +288,22 @@ Enter chooses the stem and opens its listing. Enter on the listing's focused roo
 accepts that exact directory.
 `Esc` or `C-g` in the initial menu cancels picking. `--zoxide` cannot combine with
 `--resume`.
+
+`pere zoxide [QUERY ...]` chooses one directory and prints it: it is
+`pere pick --zoxide --single --types directory` with the query words joined by
+spaces, rooted at the current directory, so a `./` query lists the shell's
+directory. It accepts `--format`, `--height`, `--fps` and `--escape-time`. The
+menu reaches directories zoxide has not indexed (see
+[Zoxide directories](#zoxide-directories)): a path query, `C-l` or a root path
+segment click in the chosen directory's listing, or Enter on one of its
+children. Enter on the listing's focused root prints that directory; `Esc` exits
+with status 1. Use `./zoxide` or `-- zoxide` to view a literal file named
+`zoxide`.
+
+```sh
+cd "$(pere zoxide peregrine)"
+pere zoxide ~/src/
+```
 
 Click a result row to focus it. Click a proved position in the preview to add
 that exact line and column to the collection and keep picking; repeated clicks
@@ -439,8 +455,9 @@ bind `M-z` in Bash's Emacs Readline map:
 source "$HOME/src/peregrine/shell/bash-zoxide.bash"
 ```
 
-`zi [QUERY ...]` starts `pere pick --zoxide --single --types directory`; query
-words filter the zoxide choices. Enter on a leaf opens its listing immediately;
+`zi [QUERY ...]` starts `pere zoxide`; query words filter the zoxide choices,
+and a query starting `/`, `~/`, `./` or `../` lists that directory instead.
+Enter on a leaf opens its listing immediately;
 Enter on its focused root accepts it and changes the calling shell's directory.
 A shared stem first narrows the menu; a second consecutive Enter chooses it.
 `M-z` opens the same picker while preserving the current command line and cursor.
@@ -2487,7 +2504,22 @@ appearance in the ranking. Git project roots are amber, directories inside
 projects use normal foreground, and ancestors and connectors are muted. Names
 have no folder icons or gutter numbers.
 
-Type to filter full paths, including hidden ancestor prefixes. An empty query
+Type to filter full paths, including hidden ancestor prefixes.
+
+A query that starts like a path (`/`, `~/`, `./` or `../`) lists a real
+directory instead of zoxide's history, whether or not zoxide has indexed it:
+everything up to the last `/` names the directory (`./` and `../` from the
+menu's directory, spelled lexically as `cd` does), and the text after it filters
+the subdirectory names. The directory itself is the first row while that filter
+is empty. Subdirectories follow the directory listing's ignore rules; hidden
+names appear once the filter starts with `.`. Each row is a leaf, so Enter opens
+its listing. A missing directory lists nothing.
+
+Choosing a directory opens its ordinary directory listing, where the `x d` keys
+keep going: Enter on a child enters it, `C-l` moves to the parent, and a click
+on a root path segment browses that ancestor. In `pere pick` and `pere zoxide`,
+Enter on the listing's focused root accepts it, so choosing and accepting a
+directory takes a double Enter, as in `x d`. An empty query
 focuses the deepest common directory, or the first target when they share only
 the filesystem root. Each query edit focuses the first displayed match; a
 refresh with the same query keeps the selected match. Ancestor rows are

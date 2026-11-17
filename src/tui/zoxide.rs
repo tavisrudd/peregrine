@@ -108,6 +108,31 @@ impl Snapshot {
     }
 }
 impl Snapshot {
+    /// A query that starts like a path (`/`, `~/`, `./`, `../`) lists the real
+    /// directory before its last `/` instead of the ranked choices; the text
+    /// after that `/` filters the subdirectory names. Relative paths resolve
+    /// against the menu's directory. Runs on the query worker.
+    fn path_listing(
+        &self,
+        query: &str,
+        permit: &WorkerPermit,
+    ) -> Result<
+        Option<(
+            entry_view::path_tree::PathTree,
+            entry_view::path_tree::PreparedPathQuery,
+        )>,
+        String,
+    > {
+        let Some((directory, filter)) = path_query(&self.root, query) else {
+            return Ok(None);
+        };
+        let paths = permit.trace_stage("zoxide-path-listing", || {
+            subdirectories(&directory, filter.starts_with('.'), permit)
+        })?;
+        let tree = entry_view::path_tree::PathTree::from_paths(paths, permit)?;
+        let prepared = tree.prepare_listing(&directory, filter, permit)?;
+        Ok(Some((tree, prepared)))
+    }
     fn project(
         &self,
         query: &str,
@@ -146,6 +171,12 @@ impl EntrySnapshot for Snapshot {
         _session: Option<&(dyn std::any::Any + Send + Sync)>,
         permit: &WorkerPermit,
     ) -> Result<Option<Arc<dyn EntryQuery>>, String> {
+        if let Some((tree, prepared)) = self.path_listing(query, permit)? {
+            return Ok(Some(Arc::new(Query {
+                tree: QueryTree::Listing(tree),
+                prepared,
+            })));
+        }
         let candidates = entry_view::refining_candidates(
             query,
             crate::search_pattern::QueryOptions::PATH,
@@ -155,7 +186,7 @@ impl EntrySnapshot for Snapshot {
             self.tree
                 .prepare_query(query, scope, options.projects_only, candidates, permit)?;
         Ok(Some(Arc::new(Query {
-            snapshot: self,
+            tree: QueryTree::Ranked(self),
             prepared,
         })))
     }
@@ -170,6 +201,9 @@ impl EntrySnapshot for Snapshot {
         _catalog: Option<&pere_core::mode::Catalog>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
+        if let Some((tree, prepared)) = self.path_listing(query, permit)? {
+            return tree.project_prepared(&prepared, (budget, usize::MAX), selected, permit);
+        }
         self.project(query, budget, usize::MAX, selected, permit)
     }
     fn prepare_query(
@@ -181,16 +215,37 @@ impl EntrySnapshot for Snapshot {
         self.prepare_scoped_query(query, options, None, permit)
     }
 }
+/// A query matches the ranked zoxide tree, or a path query's own listing of
+/// one real directory, read when the query ran.
+enum QueryTree {
+    Ranked(Arc<Snapshot>),
+    Listing(entry_view::path_tree::PathTree),
+}
 struct Query {
-    snapshot: Arc<Snapshot>,
+    tree: QueryTree,
     prepared: entry_view::path_tree::PreparedPathQuery,
+}
+impl Query {
+    fn tree(&self) -> &entry_view::path_tree::PathTree {
+        match &self.tree {
+            QueryTree::Ranked(snapshot) => &snapshot.tree,
+            QueryTree::Listing(tree) => tree,
+        }
+    }
 }
 impl EntryQuery for Query {
     fn cache_retained_bytes(&self) -> Option<usize> {
-        Some(self.prepared.retained_bytes() + std::mem::size_of::<Self>())
+        matches!(self.tree, QueryTree::Ranked(_))
+            .then(|| self.prepared.retained_bytes() + std::mem::size_of::<Self>())
+    }
+    fn reads_file_contents(&self) -> bool {
+        // A listing reflects the directory when it was read; a later identical
+        // query reads it again.
+        matches!(self.tree, QueryTree::Listing(_))
     }
     fn candidate_indices(&self) -> Option<&[u32]> {
-        Some(self.prepared.candidates())
+        // Listing identities belong to their own tree, never the ranked one.
+        matches!(self.tree, QueryTree::Ranked(_)).then(|| self.prepared.candidates())
     }
     #[cfg(test)]
     fn candidate_visits(&self) -> Option<usize> {
@@ -204,10 +259,74 @@ impl EntryQuery for Query {
         _catalog: Option<&pere_core::mode::Catalog>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
-        self.snapshot
-            .tree
+        self.tree()
             .project_prepared(&self.prepared, (budget, columns), selected, permit)
     }
+}
+
+/// The directory a path query names, spelled lexically (as Bash's `cd` does),
+/// and the name filter after its last `/`.
+fn path_query<'q>(base: &Path, query: &'q str) -> Option<(PathBuf, &'q str)> {
+    if !["/", "~/", "./", "../"]
+        .iter()
+        .any(|prefix| query.starts_with(prefix))
+    {
+        return None;
+    }
+    let (directory, filter) = query.split_at(query.rfind('/')? + 1);
+    let directory = match directory.strip_prefix("~/") {
+        Some(below_home) => crate::paths::home_dir()?.join(below_home),
+        None => base.join(directory),
+    };
+    let mut lexical = PathBuf::new();
+    for component in directory.components() {
+        match component {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                if !lexical.pop() {
+                    lexical.push(component);
+                }
+            }
+            component => lexical.push(component),
+        }
+    }
+    Some((lexical, filter))
+}
+
+/// `directory` followed by its subdirectories, as the directory listing finds
+/// them: one level of the `x d` scan with its ignore rules, hidden names only
+/// when `hidden`. An unreadable directory lists nothing.
+fn subdirectories(
+    directory: &Path,
+    hidden: bool,
+    permit: &WorkerPermit,
+) -> Result<Vec<PathBuf>, String> {
+    let limits = crate::directory::Limits {
+        depth: 1,
+        ..Default::default()
+    };
+    let policy = crate::directory::Policy {
+        hidden,
+        no_ignore: false,
+    };
+    let Ok(facts) = crate::directory::Facts::scan(directory, policy, limits, permit) else {
+        permit.check()?;
+        return Ok(Vec::new());
+    };
+    let mut paths = Vec::with_capacity(facts.len());
+    paths.push(directory.to_owned());
+    // Depth one admits only the directory's own children after its root node.
+    paths.extend(
+        (1..facts.len())
+            .filter(|&entry| match facts.kind(entry) {
+                crate::directory::EntryKind::Directory => true,
+                // A symlink lists when it reaches a directory, as `cd` follows it.
+                crate::directory::EntryKind::Symlink => facts.path(entry).is_dir(),
+                _ => false,
+            })
+            .map(|entry| facts.path(entry)),
+    );
+    Ok(paths)
 }
 
 pub(super) use super::overlay::Completion as Action;

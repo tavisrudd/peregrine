@@ -123,7 +123,7 @@ fn invalid_query_retains_no_false_matches() {
     assert!(
         snapshot
             .prepare(
-                "/[/",
+                "one /[/",
                 30,
                 None,
                 Some(&crate::test_fixtures::CATALOG),
@@ -1450,5 +1450,139 @@ fn completed_path_results_narrow_with_full_projection_parity() {
                     .collect::<Vec<_>>()
             );
         }
+    }
+}
+
+fn listed(snapshot: &Arc<Snapshot>, query: &str) -> (Vec<PathBuf>, Option<PathBuf>, Vec<usize>) {
+    let permit = WorkerPermit::for_test();
+    let prepared = Arc::clone(snapshot)
+        .prepare_scoped_query(query, EntrySearchOptions::default(), None, &permit)
+        .unwrap()
+        .unwrap();
+    let projection = prepared.project(64, 100, None, None, &permit).unwrap();
+    let levels = projection.rows.iter().map(|row| row.level).collect();
+    let targets = projection
+        .rows
+        .iter()
+        .filter_map(|row| row.target.as_ref().map(|(path, _)| path.clone()))
+        .collect();
+    (targets, projection.selected.clone(), levels)
+}
+
+#[test]
+fn path_queries_list_real_subdirectories_outside_zoxide_history() {
+    let fixture = crate::test_fixtures::FixtureDir::new(&[
+        ("indexed/file.org", b"* Indexed"),
+        ("other/deep/file.org", b"* Deep"),
+        ("other/plain/file.org", b"* Plain"),
+        ("other/.hidden/file.org", b"* Hidden"),
+        ("other/notes.org", b"* A file, not a directory"),
+    ]);
+    let root = fixture.path();
+    std::os::unix::fs::symlink(root.join("indexed"), root.join("other/linked")).unwrap();
+    let output = format!("{}/indexed\n", root.display());
+    let snapshot = Arc::new(
+        Snapshot::from_output(root, output.as_bytes(), &WorkerPermit::for_test()).unwrap(),
+    );
+    let other = root.join("other");
+    // The directory itself first, then its subdirectories; files and hidden
+    // names stay out, and every row is a flat leaf.
+    let (targets, selected, levels) = listed(&snapshot, "./other/");
+    assert_eq!(
+        targets,
+        [
+            &other,
+            &other.join("deep"),
+            &other.join("linked"),
+            &other.join("plain")
+        ]
+        .map(|path| path.to_owned())
+    );
+    assert_eq!(selected.as_deref(), Some(other.as_path()));
+    assert!(levels.iter().all(|&level| level == 0));
+    // The text after the last slash filters names only, never the directory.
+    let (targets, selected, _) = listed(&snapshot, "./other/de");
+    assert_eq!(targets, [other.join("deep")]);
+    assert_eq!(selected, Some(other.join("deep")));
+    assert_eq!(listed(&snapshot, "./other/ther").0, Vec::<PathBuf>::new());
+    // A leading dot admits hidden names, as in a shell glob.
+    assert_eq!(listed(&snapshot, "./other/.h").0, [other.join(".hidden")]);
+    // Absolute and parent spellings name the same directory lexically.
+    let absolute = format!("{}/", other.display());
+    assert_eq!(listed(&snapshot, &absolute).0.len(), 4);
+    assert_eq!(
+        listed(&snapshot, "./indexed/../other/pl").0,
+        [other.join("plain")]
+    );
+    // Missing directories list nothing; other queries keep the zoxide choices.
+    assert!(listed(&snapshot, "./missing/").0.is_empty());
+    assert!(
+        listed(&snapshot, "indexed")
+            .0
+            .contains(&root.join("indexed"))
+    );
+}
+
+#[test]
+fn path_query_spelling_is_lexical_and_requires_a_path_prefix() {
+    let base = Path::new("/base/dir");
+    for (query, directory, filter) in [
+        ("/", "/", ""),
+        ("/usr/lo", "/usr", "lo"),
+        ("./", "/base/dir", ""),
+        ("../sib/x y", "/base/sib", "x y"),
+        ("../../../..//etc/", "/etc", ""),
+        ("./a/./b/", "/base/dir/a/b", ""),
+    ] {
+        assert_eq!(
+            path_query(base, query),
+            Some((PathBuf::from(directory), filter)),
+            "{query}"
+        );
+    }
+    if let Some(home) = crate::paths::home_dir() {
+        assert_eq!(path_query(base, "~/src"), Some((home.to_path_buf(), "src")));
+    }
+    for query in ["", "src", "~", ".", "..", ".config", "~user/x", "a/b"] {
+        assert_eq!(path_query(base, query), None, "{query}");
+    }
+}
+
+#[test]
+fn enter_on_a_path_query_row_chooses_that_unindexed_directory() {
+    let fixture = crate::test_fixtures::FixtureDir::new(&[
+        ("indexed/file.org", b"* Indexed"),
+        ("other/deep/file.org", b"* Deep"),
+        ("other/plain/file.org", b"* Plain"),
+    ]);
+    let root = fixture.path();
+    let output = format!("{}/indexed\n", root.display());
+    for width in [100, 54] {
+        let snapshot =
+            Snapshot::from_output(root, output.as_bytes(), &WorkerPermit::for_test()).unwrap();
+        let mut menu = menu(snapshot, &SOURCE);
+        menu.entries
+            .fit(menu.layout(ScreenSize { width, height: 30 }));
+        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+        menu.paste("./other/");
+        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+        assert_eq!(
+            menu.entries.selected_target().unwrap().0,
+            root.join("other")
+        );
+        menu.command(Command::MenuNext, Some(null_key()));
+        assert_eq!(
+            menu.entries.selected_target().unwrap().0,
+            root.join("other/deep")
+        );
+        // A listing row is a leaf: one Enter chooses it.
+        menu.command(Command::MenuAccept, Some(null_key()));
+        wait_for(&mut menu, |menu| {
+            matches!(menu.ready, Some(Action::Accept { .. }))
+        });
+        let Some(Action::Accept { root: accepted, .. }) = menu.take_action() else {
+            unreachable!()
+        };
+        assert_eq!(accepted, root.join("other/deep"));
     }
 }

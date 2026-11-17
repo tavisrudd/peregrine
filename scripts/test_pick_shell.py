@@ -159,8 +159,25 @@ printf '%s\\0' "$status" "$PWD" "$READLINE_LINE" "$READLINE_POINT"
         self.assertEqual(state[2:], [b"printf untouched suffix", b"7"])
         self.assertFalse((self.base / "sentinel").exists())
         self.assertEqual(json.loads(self.args_file.read_text()),
-                         ["pick", "--format", "jsonl", "--types", "directory",
-                          "--single", "--zoxide", "--query", "space target"])
+                         ["zoxide", "--format", "jsonl", "--", "space target"])
+
+    def test_directory_jump_passes_dash_words_and_the_empty_callback_query(self):
+        target = self.base / "target"
+        target.mkdir()
+        for callback, query in ((True, ""), (False, "-x ~/y")):
+            with self.subTest(callback=callback):
+                self.result_file.write_bytes(records([record(os.fsencode(target), "directory")]))
+                env = dict(os.environ, PERE_PICK_COMMAND=str(self.stub),
+                           PERE_TEST_RESULTS=str(self.result_file), PERE_TEST_ARGS=str(self.args_file))
+                call = "_pere_zoxide_jump" if callback else "zi -x '~/y'"
+                result = subprocess.run(["bash", "--noprofile", "--norc", "-c",
+                                         'source "$1"\n' + call + '\nprintf %s "$PWD"', "test",
+                                         str(ROOT / "shell/bash-zoxide.bash")],
+                                        env=env, cwd=self.base, capture_output=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, os.fsencode(target))
+                self.assertEqual(json.loads(self.args_file.read_text()),
+                                 ["zoxide", "--format", "jsonl", "--", query])
 
     def test_directory_jump_callback_preserves_readline_on_accept_and_cancel(self):
         target = self.base / "target"

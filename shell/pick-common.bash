@@ -3,7 +3,8 @@
 _PERE_PICK_SHELL_DIR=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
 # Decode one picker result batch into the caller's named array. In locations
-# mode, typed locations retain their line and column after the raw path.
+# mode, typed locations retain their line and column after the raw path; in
+# zoxide mode the batch is the one directory pere zoxide printed.
 _pere_pick_results() {
     local mode=$1 array_name=$2
     shift 2
@@ -12,12 +13,13 @@ _pere_pick_results() {
     local -n picked=$array_name
     picked=()
     local scratch status
-    local types=file,directory,location
+    local -a command_words=(pick --format jsonl --types file,directory,location)
     local -a decoder_args=()
     case $mode in
         paths) ;;
         locations) decoder_args=(--preserve-locations) ;;
-        directory) types=directory; decoder_args=(--directory) ;;
+        # pere zoxide chooses one directory; its arguments are query words.
+        zoxide) command_words=(zoxide --format jsonl --); decoder_args=(--directory) ;;
         *) return 2 ;;
     esac
     scratch=$(umask 077; mktemp -d "${TMPDIR:-/tmp}/pere-pick.XXXXXXXX") || return 2
@@ -25,7 +27,7 @@ _pere_pick_results() {
         command rm -rf -- "$scratch"
         return 2
     fi
-    if command "${PERE_PICK_COMMAND:-pere}" pick --format jsonl --types "$types" "$@" > "$scratch/results"; then
+    if command "${PERE_PICK_COMMAND:-pere}" "${command_words[@]}" "$@" > "$scratch/results"; then
         if "${PERE_PICK_PYTHON:-python3}" "$_PERE_PICK_SHELL_DIR/pick-files.py" "${decoder_args[@]}" \
             < "$scratch/results" > "$scratch/arguments"; then
             if mapfile -d '' -t picked < "$scratch/arguments"; then

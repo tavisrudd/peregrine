@@ -32,6 +32,9 @@ pub(crate) struct PreparedPathQuery {
     query: String,
     scope: Option<PathBuf>,
     projects_only: bool,
+    /// A one-directory listing: flat rows in target order, highlighting only
+    /// each row's final name.
+    listing: bool,
     targets: Vec<u32>,
     #[cfg(test)]
     visits: usize,
@@ -223,9 +226,50 @@ impl PathTree {
             query: query.to_owned(),
             scope: scope.map(Path::to_owned),
             projects_only,
+            listing: false,
             targets: matched.targets,
             #[cfg(test)]
             visits: matched.visits,
+        })
+    }
+
+    /// Match a one-directory listing built from `base` followed by its
+    /// children: `filter` matches child names only, and `base` itself is a
+    /// target while the filter is empty. Rows are flat, so each is a leaf.
+    pub(crate) fn prepare_listing(
+        &self,
+        base: &Path,
+        filter: &str,
+        permit: &WorkerPermit,
+    ) -> Result<PreparedPathQuery, String> {
+        let matcher = Orderless::with_options(filter, QueryOptions::PATH);
+        if !matcher.errors().is_empty() {
+            return Err(matcher.errors().join("; "));
+        }
+        let mut targets = Vec::new();
+        let mut seen = vec![false; self.nodes.len()];
+        for &id in &self.ranked {
+            permit.check()?;
+            let node = &self.nodes[id];
+            let keep = if node.path.as_os_str() == base.as_os_str() {
+                filter.trim().is_empty()
+            } else {
+                node.path
+                    .file_name()
+                    .is_some_and(|name| matcher.matches(name.to_string_lossy().as_ref()))
+            };
+            if keep && !std::mem::replace(&mut seen[id], true) {
+                targets.push(u32::try_from(id).expect("path-tree node limit fits u32"));
+            }
+        }
+        Ok(PreparedPathQuery {
+            query: filter.to_owned(),
+            scope: None,
+            projects_only: false,
+            listing: true,
+            #[cfg(test)]
+            visits: targets.len(),
+            targets,
         })
     }
 
@@ -296,6 +340,118 @@ impl PathTree {
         })
     }
 
+    /// One styled row for node `id` at `depth` after its connector `prefix`.
+    /// `targeting` is (projects only, the node matched). A listing row
+    /// highlights only its final name, not the directory it lists.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each is one fact of the row the tree and listing layouts share"
+    )]
+    fn row(
+        &self,
+        id: usize,
+        depth: usize,
+        prefix: String,
+        columns: usize,
+        matcher: &Orderless,
+        targeting: (bool, bool),
+        listing: bool,
+    ) -> EntryRow {
+        let (projects_only, matched) = targeting;
+        let node = &self.nodes[id];
+        // Keep a label visible in very narrow windows and deeply nested trees.
+        let prefix = if columns <= 4 {
+            String::new()
+        } else {
+            compact_path_label(&prefix, columns - 4).into_owned()
+        };
+        let label = if depth == 0 {
+            node.label.clone()
+        } else {
+            node.path
+                .components()
+                .next_back()
+                .map(|component| component.as_os_str())
+                .map(|name| pere_text::sanitize_label_owned(name.to_string_lossy().into_owned()))
+                .unwrap_or_else(|| node.label.clone())
+        };
+        let label = format!("{}/", label.trim_end_matches('/'));
+        let label_columns = columns.saturating_sub(crate::render::visible_width(&prefix));
+        let fitted = if label_columns == 0 {
+            String::new()
+        } else {
+            compact_path_label(&label, label_columns).into_owned()
+        };
+        let offset = prefix.chars().count();
+        // A listing's name is the last component before the trailing slash.
+        let name_start = if listing {
+            let name = node
+                .path
+                .file_name()
+                .map_or(0, |name| name.to_string_lossy().chars().count());
+            fitted.chars().count().saturating_sub(name + 1)
+        } else {
+            0
+        };
+        let highlights = matcher
+            .ranges(&fitted)
+            .into_iter()
+            .filter(|&(start, _)| start >= name_start)
+            .map(|(a, b)| (a + offset, b + offset))
+            .collect();
+        let face = if node.project {
+            faces::PATH_TREE_PROJECT
+        } else if node.project_ancestor.is_some() {
+            faces::PATH_TREE_DIRECTORY
+        } else {
+            faces::PATH_TREE_ANCESTOR
+        };
+        let mut styled = format!("{}{prefix}\x1b[0m{}", faces::PATH_TREE_CONNECTOR, face);
+        // A compact root can include its project component. Color only that
+        // component, leaving the path inside the project in normal text.
+        if depth == 0
+            && !node.project
+            && let Some(project) = node.project_ancestor
+        {
+            let project = &self.nodes[project];
+            let basename = project
+                .path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy();
+            let end = project.label.chars().count();
+            let start = end.saturating_sub(basename.chars().count());
+            let skipped = label.chars().count().saturating_sub(fitted.chars().count());
+            let mut active = face;
+            for (column, ch) in fitted.chars().enumerate() {
+                let original = column + skipped;
+                let wanted = if (start..end).contains(&original) {
+                    faces::PATH_TREE_PROJECT
+                } else {
+                    face
+                };
+                if wanted != active {
+                    styled.push_str(wanted.ansi);
+                    active = wanted;
+                }
+                styled.push(ch);
+            }
+        } else {
+            styled.push_str(&fitted);
+        }
+        styled.push_str("\x1b[0m");
+        EntryRow {
+            candidate: None,
+            text: styled,
+            highlights,
+            level: depth,
+            matched,
+            target: (!projects_only || matched).then(|| (node.path.clone(), true)),
+            location: None,
+            gutter: TreeGutter::default(),
+        }
+    }
+
     /// Format one previously matched set using the existing tree layout.
     pub(crate) fn project_prepared(
         &self,
@@ -346,103 +502,34 @@ impl PathTree {
             root = scope_id;
         }
         let mut rows = Vec::new();
+        if prepared.listing {
+            for &id in &targets {
+                permit.check()?;
+                rows.push(self.row(id, 0, String::new(), columns, &matcher, (false, true), true));
+            }
+        }
         let mut stack = Vec::new();
-        if let Some(root) = root {
+        if let Some(root) = root.filter(|_| !prepared.listing) {
             stack.push((root, 0, Vec::<bool>::new()));
         }
         while let Some((id, depth, chain)) = stack.pop() {
             permit.check()?;
-            let node = &self.nodes[id];
             let mut prefix = String::new();
             crate::directory::directory_prefix(
                 &mut prefix,
                 chain.iter().take(chain.len().saturating_sub(1)).copied(),
                 chain.last().copied(),
             );
-            // Keep a label visible in very narrow windows and deeply nested trees.
-            let prefix = if columns <= 4 {
-                String::new()
-            } else {
-                compact_path_label(&prefix, columns - 4).into_owned()
-            };
-            let label = if depth == 0 {
-                node.label.clone()
-            } else {
-                node.path
-                    .components()
-                    .next_back()
-                    .map(|component| component.as_os_str())
-                    .map(|name| {
-                        pere_text::sanitize_label_owned(name.to_string_lossy().into_owned())
-                    })
-                    .unwrap_or_else(|| node.label.clone())
-            };
-            let label = format!("{}/", label.trim_end_matches('/'));
-            let label_columns = columns.saturating_sub(crate::render::visible_width(&prefix));
-            let fitted = if label_columns == 0 {
-                String::new()
-            } else {
-                compact_path_label(&label, label_columns).into_owned()
-            };
-            let offset = prefix.chars().count();
-            let highlights = matcher
-                .ranges(&fitted)
-                .into_iter()
-                .map(|(a, b)| (a + offset, b + offset))
-                .collect();
-            let face = if node.project {
-                faces::PATH_TREE_PROJECT
-            } else if node.project_ancestor.is_some() {
-                faces::PATH_TREE_DIRECTORY
-            } else {
-                faces::PATH_TREE_ANCESTOR
-            };
-            let mut styled = format!("{}{prefix}\x1b[0m{}", faces::PATH_TREE_CONNECTOR, face);
-            // A compact root can include its project component. Color only that
-            // component, leaving the path inside the project in normal text.
-            if depth == 0 && !node.project {
-                if let Some(project) = node.project_ancestor {
-                    let project = &self.nodes[project];
-                    let basename = project
-                        .path
-                        .file_name()
-                        .unwrap_or_default()
-                        .to_string_lossy();
-                    let end = project.label.chars().count();
-                    let start = end.saturating_sub(basename.chars().count());
-                    let skipped = label.chars().count().saturating_sub(fitted.chars().count());
-                    let mut active = face;
-                    for (column, ch) in fitted.chars().enumerate() {
-                        let original = column + skipped;
-                        let wanted = if (start..end).contains(&original) {
-                            faces::PATH_TREE_PROJECT
-                        } else {
-                            face
-                        };
-                        if wanted != active {
-                            styled.push_str(wanted.ansi);
-                            active = wanted;
-                        }
-                        styled.push(ch);
-                    }
-                } else {
-                    styled.push_str(&fitted);
-                }
-            } else {
-                styled.push_str(&fitted);
-            }
-            styled.push_str("\x1b[0m");
-            rows.push(EntryRow {
-                candidate: None,
-                text: styled,
-                highlights,
-                level: depth,
-                matched: matches[id],
-                target: (!projects_only || matches[id]).then(|| (node.path.clone(), true)),
-                location: None,
-                gutter: TreeGutter::default(),
-            });
-            let children: Vec<_> = node
+            rows.push(self.row(
+                id,
+                depth,
+                prefix,
+                columns,
+                &matcher,
+                (projects_only, matches[id]),
+                false,
+            ));
+            let children: Vec<_> = self.nodes[id]
                 .children
                 .iter()
                 .copied()

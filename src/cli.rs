@@ -110,8 +110,8 @@ const HELP_STYLES: Styles = Styles::styled()
     name = "pere",
     styles = HELP_STYLES,
     about = "Read-only terminal viewer for Org, Markdown, and source files",
-    before_help = "Commands:\n  pere FILE... Open files in the interactive viewer\n  pere peek TARGET [FILE] [OPTIONS] Narrow a document to a line, heading, anchor or Org ID\n  pere pick [DIR] [OPTIONS] Pick files, directories or locations\n  pere tmux-pick [OPTIONS] Pick paths in a tmux popup\n  pere fix-org-links [OPTIONS] [PATH...] Repair revision-pinned Org links",
-    after_help = "Examples:\n  pere notes.org\n  pere peek id:org:example notes.org\n  pere pick --types file,directory\n  pere fix-org-links --dry-run\n\nUse pere peek --help, pere pick --help, pere tmux-pick --help or pere fix-org-links --help for command options. Use ./peek, ./pick, ./tmux-pick or ./fix-org-links to open literal files with those names."
+    before_help = "Commands:\n  pere FILE... Open files in the interactive viewer\n  pere peek TARGET [FILE] [OPTIONS] Narrow a document to a line, heading, anchor or Org ID\n  pere pick [DIR] [OPTIONS] Pick files, directories or locations\n  pere zoxide [OPTIONS] [QUERY...] Choose and print one directory\n  pere tmux-pick [OPTIONS] Pick paths in a tmux popup\n  pere fix-org-links [OPTIONS] [PATH...] Repair revision-pinned Org links",
+    after_help = "Examples:\n  pere notes.org\n  pere peek id:org:example notes.org\n  pere pick --types file,directory\n  pere fix-org-links --dry-run\n\nUse pere peek --help, pere pick --help, pere zoxide --help, pere tmux-pick --help or pere fix-org-links --help for command options. Use ./peek, ./pick, ./zoxide, ./tmux-pick or ./fix-org-links to open literal files with those names."
 )]
 struct Cli {
     /// Org, Markdown, or source files to open; FILE:LINE[:COLUMN] starts at a source position in the viewer
@@ -254,6 +254,54 @@ struct PickCli {
     /// Maximum wait for a lone Escape before treating it as Esc (0–1000 ms)
     #[arg(long, value_name = "MS", value_parser = parse_escape_time)]
     escape_time: Option<u64>,
+    /// Root the initial listing at the invocation directory (`pere zoxide`).
+    #[arg(skip)]
+    root_at_invocation: bool,
+}
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "pere zoxide",
+    bin_name = "pere zoxide",
+    styles = HELP_STYLES,
+    about = "Choose one directory from zoxide's history or by path, and print it",
+    after_help = "QUERY words seed the zoxide menu's filter. A query starting /, ~/, ./ or ../ lists that directory's subdirectories instead. Enter on a choice opens its listing; Enter on the listing's focused root prints that directory, and C-l moves to its parent. Escape cancels with status 1. The same picker as pere pick --zoxide --single --types directory, rooted at the current directory. Use ./zoxide or -- zoxide to view a literal file named zoxide."
+)]
+struct ZoxideCli {
+    /// Initial menu query; several words are joined with spaces
+    #[arg(value_name = "QUERY")]
+    query: Vec<String>,
+    /// Output encoding
+    #[arg(long, value_enum, default_value = "text")]
+    format: PickFormat,
+    /// Inline terminal height as rows, a percentage, or auto
+    #[arg(long, value_name = "HEIGHT")]
+    height: Option<crate::tui::terminal_region::Height>,
+    /// Frame-rate limit: none (default, alias no), auto (60 FPS at phone width), 30, 60 or 120
+    #[arg(long, value_name = "none|auto|30|60|120")]
+    fps: Option<tui::FpsPolicy>,
+    /// Maximum wait for a lone Escape before treating it as Esc (0–1000 ms)
+    #[arg(long, value_name = "MS", value_parser = parse_escape_time)]
+    escape_time: Option<u64>,
+}
+
+impl From<ZoxideCli> for PickCli {
+    /// One directory through the standalone zoxide menu.
+    fn from(zoxide: ZoxideCli) -> Self {
+        Self {
+            directory: None,
+            query: zoxide.query.join(" "),
+            zoxide: true,
+            resume: None,
+            single: true,
+            format: zoxide.format,
+            types: vec![PickType::Directory],
+            height: zoxide.height,
+            fps: zoxide.fps,
+            escape_time: zoxide.escape_time,
+            root_at_invocation: true,
+        }
+    }
 }
 
 fn parse_escape_time(value: &str) -> Result<u64, String> {
@@ -264,11 +312,16 @@ fn parse_escape_time(value: &str) -> Result<u64, String> {
         .ok_or_else(|| "expected a whole number from 0 to 1000 milliseconds".to_owned())
 }
 
+/// `pere pick ...`, or `pere zoxide ...` as the pick it stands for.
 fn parse_pick_invocation(arguments: &[OsString]) -> Result<Option<PickCli>, clap::Error> {
-    if !arguments.get(1).is_some_and(|argument| argument == "pick") {
-        return Ok(None);
+    let rest = || arguments[..1].iter().chain(arguments[2..].iter());
+    match arguments.get(1) {
+        Some(argument) if argument == "pick" => PickCli::try_parse_from(rest()).map(Some),
+        Some(argument) if argument == "zoxide" => {
+            ZoxideCli::try_parse_from(rest()).map(|zoxide| Some(zoxide.into()))
+        }
+        _ => Ok(None),
     }
-    PickCli::try_parse_from(arguments[..1].iter().chain(arguments[2..].iter())).map(Some)
 }
 
 impl PickCli {
@@ -278,6 +331,9 @@ impl PickCli {
         catalog: &pere_core::mode::Catalog,
     ) -> io::Result<tui::entry_view::EntryLaunch> {
         let root = match &self.directory {
+            None if self.root_at_invocation => {
+                tui::entry_view::EntryRootStart::Explicit(invocation_directory.to_owned())
+            }
             None => tui::entry_view::EntryRootStart::Project,
             Some(directory) => {
                 if directory == Path::new("-") {

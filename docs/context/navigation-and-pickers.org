@@ -2910,6 +2910,22 @@ a refresh error takes priority. Native decoding still validates the admitted
 database in full; fallback validation stops after its first overflow witness.
 Ranked paths feed the shared =entry_view/path_tree= immutable tree. Children
 retain first-appearance order, so repeated branches coalesce without sorting.
+A path query (window plan, =decision-zoxide-unindexed-directories=) starts
+with =/=, =~/=, =./= or =../=: the snapshot's scoped-query method resolves the
+text before the last =/= lexically against the menu's directory and, on the
+query worker, lists that directory through a depth-one =directory::Facts= scan
+(the =x d= ignore rules; hidden names only when the filter starts with =.=).
+It builds a separate path tree from the directory and its subdirectories, and
+=PathTree::prepare_listing= matches the remaining filter against child names
+only. Listing projections are flat leaf rows, so the shared Enter chooses a row
+without narrowing; a listing query reports =reads_file_contents= and offers no
+candidate identities, so neither exact reuse nor refinement crosses between the
+listing and the ranked tree. Acceptance is the ordinary zoxide validation, so
+the chosen directory opens in the directory listing, whose own =C-l=, root
+segment clicks, child Enter and root Enter supply the remaining routes and the
+double-Enter acceptance. =pere zoxide= parses into the same =PickCli= as
+=pere pick --zoxide --single --types directory=, with its initial listing rooted
+at the invocation directory.
 Tree construction admits at most 65,536 nodes, 4,096 levels and a
 conservative 64 MiB storage charge before copying ancestors. An over-limit
 build reports an entry failure; C892 owns retaining prior choices on failure.

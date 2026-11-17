@@ -4,7 +4,7 @@ source "$(dirname -- "${BASH_SOURCE[0]}")/pick-common.bash"
 
 zi() {
     local -a directories=()
-    _pere_pick_results directory directories --single --zoxide --query "$*" || return $?
+    _pere_pick_results zoxide directories "$*" || return $?
     (( ${#directories[@]} == 1 )) || return 2
     builtin cd -- "${directories[0]}" || return $?
 }

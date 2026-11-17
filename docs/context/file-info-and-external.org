@@ -471,17 +471,21 @@ No user configuration or tmux pane is modified by installation.
 
 * Bash directory jumps
 =shell/bash-zoxide.bash= defines =zi= and binds =M-z= in the Emacs Readline map.
-It uses =pere pick --zoxide --single --types directory= and changes the calling
+It runs =pere zoxide --format jsonl -- QUERY= and changes the calling
 shell directory only after one directory result passes the existing JSONL byte
-validation. =zi= joins its arguments as the initial menu query. The Readline
+validation. =zi= joins its arguments into that one query word. =pere zoxide=
+([[file-rev:f0e30fd91:src/cli.rs][src/cli.rs]]) parses into the same =PickCli= as
+=pere pick --zoxide --single --types directory=, with its initial listing rooted
+at the invocation directory rather than the project. The Readline
 callback preserves the line and byte cursor, clearing the display before and
 after the picker. Cancellation, malformed output and failed directory changes
 leave the shell cwd and editable command line unchanged.
 
 =shell/pick-common.bash= owns the shared picker subprocess, private result files,
 status gating, decoder invocation and the terminal handoff (=_pere_pick_begin=, =_pere_pick_end=) for both Bash wrappers.
-The decoder's =--directory= mode rejects non-directory or multiple results before
-writing any arguments. Completion retains its existing path and location modes.
+Its =zoxide= mode runs =pere zoxide=; the decoder's =--directory= mode rejects
+non-directory or multiple results before writing any arguments. Completion
+retains its existing path and location modes.
 Packaging installs both wrappers and the common helper, with the Python default
 substituted in the common helper. No shell configuration is modified.
 

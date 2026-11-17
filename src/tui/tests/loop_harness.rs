@@ -4183,3 +4183,133 @@ fn guest_key_deadline_reaches_one_log_entry_and_its_original_statistics_root() {
                 if context.event_id == id && *actual == key && *value == expected)));
     }
 }
+
+super::support::case_tests! { zoxide_unindexed_case;
+    /// C1297: a path query lists a directory zoxide has not indexed.
+    zoxide_path_query_reaches_an_unindexed_directory("path", 100);
+    zoxide_path_query_reaches_an_unindexed_directory_on_a_phone("path", 54);
+    /// C1297: Enter on a listing's child continues inside a zoxide result.
+    zoxide_result_listing_descends_to_an_unindexed_child("descend", 100);
+    zoxide_result_listing_descends_to_an_unindexed_child_on_a_phone("descend", 54);
+    /// C1297: `C-l` moves from a zoxide result to its unindexed parent.
+    zoxide_result_listing_moves_to_its_unindexed_parent("parent", 100);
+    zoxide_result_listing_moves_to_its_unindexed_parent_on_a_phone("parent", 54);
+    /// C1297: a root path segment click browses an unindexed ancestor.
+    zoxide_result_segment_click_browses_an_unindexed_ancestor("segment", 100);
+    zoxide_result_segment_click_browses_an_unindexed_ancestor_on_a_phone("segment", 54);
+}
+/// Standalone `pere zoxide`: each route to a directory outside zoxide's
+/// history, ending in the listing's double-Enter acceptance of the focused
+/// root. Each width runs in its own process: tracing installs once.
+fn zoxide_unindexed_case(route: &str, width: u16, name: &str) {
+    if !super::support::isolated(module_path!(), name).0 {
+        return;
+    }
+    let fixture = crate::test_fixtures::FixtureDir::new(&[
+        ("indexed/kid/leaf-mark/file.org", b"* Leaf\n"),
+        ("other/deep/file.org", b"* Deep\n"),
+        ("zoxide/db.txt", b""),
+    ]);
+    let root = fixture.path().to_owned();
+    std::fs::write(
+        root.join("zoxide/db.txt"),
+        format!("0\t1\t{}\n", root.join("indexed").display()),
+    )
+    .unwrap();
+    tui::zoxide::capture_startup_settings(Arc::new(tui::zoxide::Settings::from_environment(
+        |name| (name == "_ZO_DATA_DIR").then(|| root.join("zoxide").into_os_string()),
+        Some(root.clone()),
+    )));
+    let segment: &'static str = Box::leak(
+        root.file_name()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned()
+            .into_boxed_str(),
+    );
+    let press = |code, modifiers| Step::Input(Duration::ZERO, key(code, modifiers));
+    let enter = || press(KeyCode::Enter, KeyModifiers::NONE);
+    let (query, expected) = match route {
+        "path" => ("./other/", root.join("other/deep")),
+        "descend" => ("indexed", root.join("indexed/kid")),
+        _ => ("indexed", root.clone()),
+    };
+    {
+        let source = crate::document::OutlineDocument::from_projection(
+            crate::test_fixtures::CATALOG.fallback(),
+            crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
+        )
+        .unwrap();
+        let launch = tui::entry_view::EntryLaunch {
+            mode: &crate::mode::DIRECTORY_MODE,
+            invocation_directory: root.clone(),
+            root: tui::entry_view::EntryRootStart::Explicit(root.clone()),
+            pick_startup: None,
+        };
+        let options = crate::pick::Options {
+            single: true,
+            format: crate::pick::Format::Text,
+            types: crate::pick::Types::DIRECTORY,
+            invocation_cwd: root.clone(),
+            initial_query: query.to_owned(),
+            resume: None,
+        };
+        let mut steps = vec![Step::Frame("Zoxide:")];
+        match route {
+            "path" => steps.extend([
+                Step::Frame("deep/"),
+                press(KeyCode::Down, KeyModifiers::NONE),
+                enter(),
+                Step::FrameWithout("Zoxide:"),
+            ]),
+            "descend" => steps.extend([
+                enter(),
+                Step::FrameWithout("Zoxide:"),
+                Step::Frame("leaf-mark/"),
+                press(KeyCode::Down, KeyModifiers::NONE),
+                enter(),
+                // The root row spells the entered child after its parent.
+                Step::Frame("indexed/kid/"),
+            ]),
+            "parent" => steps.extend([
+                enter(),
+                Step::FrameWithout("Zoxide:"),
+                press(KeyCode::Char('l'), KeyModifiers::CONTROL),
+                Step::Frame("other/"),
+            ]),
+            _ => steps.extend([
+                enter(),
+                Step::FrameWithout("Zoxide:"),
+                Step::Frame("kid/"),
+                Step::ClickIn(Duration::ZERO, "indexed/", segment),
+                Step::Frame("other/"),
+            ]),
+        }
+        steps.extend([enter(), Step::AwaitExit]);
+        let output = Rc::new(RefCell::new(TestOutput::new()));
+        output.borrow_mut().size = (width, 30);
+        let checkpoints = Rc::new(RefCell::new(Vec::new()));
+        let script = Script::new(Rc::clone(&output), Rc::clone(&checkpoints), steps);
+        let _session = key_input::ScriptSession::start(script).unwrap();
+        let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
+        let (result, report) = tui::run_core_with_setup(
+            &source,
+            &root.join(crate::mode::LAUNCHER_NAME),
+            &mut transport,
+            tui::bootstrap::scripted_zoxide_pick_startup(launch, options),
+            false,
+            |runtime| install_shutdown_probe(runtime, fixture.path()),
+        );
+        assert_shutdown(report, false);
+        match result.unwrap() {
+            crate::pick::Outcome::Accepted(result) => assert_eq!(
+                result.results,
+                vec![crate::pick::PickResult::Directory {
+                    path: expected.clone()
+                }],
+                "{route} at width {width}"
+            ),
+            outcome => panic!("{route} at width {width}: {outcome:?}"),
+        }
+    }
+}
