@@ -149,6 +149,12 @@ impl Script {
             std::thread::yield_now();
         }
     }
+    /// Expire the watchdog after `limit` instead of the default.
+    #[cfg(test)]
+    fn with_watchdog(mut self, limit: Duration) -> Self {
+        self.deadline = Instant::now() + limit;
+        self
+    }
     fn wait(&self, timeout: Duration) -> io::Result<PollResult> {
         if key_input::wait_scripted_wake(timeout.min(Duration::from_millis(20)))? {
             Ok(PollResult::Worker)
@@ -218,7 +224,7 @@ impl Source for Script {
                     self.steps.front(),
                     self.worker_trace.lock().unwrap(),
                     self.waits,
-                    crate::worker::hop_pool::snapshot(),
+                    crate::worker::hop_pool::report_snapshot(),
                     thread_states()
                 )));
             }
@@ -728,6 +734,29 @@ fn mark_labels_wait_case(stalled: bool, late: bool, name: &str) {
         tui::run_initialized_core(&source, None, &mut transport, &mut initialized, false);
     drop(release);
     std::assert_matches!(result.unwrap(), crate::pick::Outcome::Cancelled);
+}
+
+/// A stalled step's watchdog report names the step even when no test armed
+/// the worker pool's start counter (C1301). The child process has a fresh
+/// pool, so the counter is unarmed there.
+#[test]
+fn watchdog_report_names_the_stalled_step_with_an_unarmed_start_counter() {
+    if !crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::watchdog_report_names_the_stalled_step_with_an_unarmed_start_counter",
+        |_| {},
+    ) {
+        return;
+    }
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let checkpoints = Rc::new(RefCell::new(Vec::new()));
+    let mut script = Script::new(output, checkpoints, [Step::Frame("stalled step")])
+        .with_watchdog(Duration::ZERO);
+    let report = script.poll(Duration::ZERO).unwrap_err().to_string();
+    assert!(
+        report.contains("script watchdog expired at Some(Frame(\"stalled step\"))"),
+        "{report}"
+    );
+    assert!(report.contains("(0, None, 0)"), "{report}");
 }
 
 #[test]
@@ -4212,8 +4241,6 @@ fn zoxide_unindexed_case(route: &str, width: u16, name: &str) {
     if !super::support::isolated(module_path!(), name).0 {
         return;
     }
-    // The script watchdog's report reads the pool's start count.
-    crate::worker::hop_pool::observe_starts_for_test();
     let fixture = crate::test_fixtures::FixtureDir::new(&[
         ("indexed/kid/leaf-mark/file.org", b"* Leaf\n"),
         ("other/deep/file.org", b"* Deep\n"),

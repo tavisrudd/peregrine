@@ -11,6 +11,13 @@ pub fn observe_starts_for_test() {
 }
 
 pub fn snapshot() -> (usize, usize, usize) {
+    let (idle, started, resident) = report_snapshot();
+    (idle, started.expect("pool observation armed"), resident)
+}
+
+/// Like `snapshot`, for a diagnostic report: the start count is `None` while
+/// no test has armed it with `observe_starts_for_test`.
+pub fn report_snapshot() -> (usize, Option<usize>, usize) {
     let pool = super::lane(super::Lane::Normal);
     let state = pool
         .state
@@ -20,8 +27,7 @@ pub fn snapshot() -> (usize, usize, usize) {
         state.idle.len(),
         pool.started
             .get()
-            .expect("pool observation armed")
-            .load(std::sync::atomic::Ordering::Relaxed),
+            .map(|started| started.load(std::sync::atomic::Ordering::Relaxed)),
         state.resident,
     )
 }
