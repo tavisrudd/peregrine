@@ -2,13 +2,16 @@
 :PROPERTIES:
 :CARD_ID:  C1145
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1144 runtime host check audit (2026-11-09)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120/agent:a056144c1b4a44612
 :ID: org:01a1c170-8a9b-7073-95ea-651b15bf6807
 :ADDED: [2026-11-09 Mon 10:52]
+:END:
+:CLOCK:
+CLOCK: [2026-11-17 Tue 09:18]--[2026-11-17 Tue 10:09] => 0:51
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-09 Mon 16:10]
@@ -23,6 +26,16 @@
   Agent: sonnet-5.5-medium
   Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a6b6125ba3c4619e9
 - Card state TODO → STARTED [2026-11-17 Tue 09:16]
+  Agent: opus-5.5-medium
+  Session-ID: c8a3f23e-c8d8-4bad-80e2-14593536b95d
+- Clock-in [2026-11-17 Tue 09:18]
+  Agent: sonnet-5.5-medium
+  Session-ID: c8a3f23e-c8d8-4bad-80e2-14593536b95d/agent:a74e106656806e635
+- Clock-out [2026-11-17 Tue 10:09]
+  Agent: sonnet-5.5-medium
+  Session-ID: c8a3f23e-c8d8-4bad-80e2-14593536b95d/agent:a74e106656806e635
+- Card state STARTED → DONE [2026-11-17 Tue 10:11]
+  Note: 5ae44a619: chrono replaced by jiff; RUSTSEC-2026-0543 cleared
   Agent: opus-5.5-medium
   Session-ID: c8a3f23e-c8d8-4bad-80e2-14593536b95d
 :END:
@@ -108,10 +121,15 @@ sources= passes (RUSTSEC-2026-0543, chrono unmaintained); every formatted
 time (modified labels, message log, disk log RFC 3339 stamps, file
 information) is byte-identical to main's output for the same instant and zone.
 
-* TODO Startup time zone capture
+* DONE Startup time zone capture
 :PROPERTIES:
 :ID: org:01a1c170-8a9b-7073-95ea-65180531066b
 :ADDED: [2026-11-09 Mon 10:52]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 10:08] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: c8a3f23e-c8d8-4bad-80e2-14593536b95d/agent:a74e106656806e635
 :END:
 
 Resolve the zone in the startup capture, route every local-time conversion
@@ -119,6 +137,36 @@ through it, replace chrono's formatting with =jiff='s, remove the =chrono=
 dependency, make the source scan guard reject =chrono= and any system-zone
 lookup outside the startup capture, test, and record the accepted limit (no
 live time-zone change) in the drawing-and-input context doc.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1ea7b-c8c9-7211-828b-1bd7aeb034bf
+:ADDED: [2026-11-17 Tue 10:09]
+:END:
+Delivered on branch =claude/C1145-jiff= (one commit). =chrono= is gone from
+the dependencies and the lock file; =jiff= (=std=, =tz-system=,
+=tzdb-zoneinfo=: the host's zone files for a named =TZ=, no bundled
+database) replaces it. =Environment::capture= resolves the system zone once;
+=src/tui/local_time.rs= is the one owner of local-time conversion and
+formatting for the message log, modeline, modified labels, disk log and file
+information. The =num-traits= alignment line is removed: nothing in the
+normal graph needs it now, and the tests still build the normal binary once.
+=cargo deny check advisories bans sources= passes.
+
+Tests pin each format against values recorded from main's chrono code under
+the same POSIX rules (America/Denver, 2026 transitions), including both
+daylight-saving boundaries and the recency rule; a child-process test shows a
+=TZ= changed after capture does not change formatting; the source scan guard
+rejects =chrono= and the system-zone lookups outside the capture. The one
+known format difference: jiff's =%:z= prints a seconds part for offsets with
+seconds (pre-1900 local mean time); chrono printed hours and minutes only.
+
+Fast-build instruction guard against main, two runs on core 17: the verdict
+was =regress= for one 54-column up-down case in each run (interaction stats
+in the first, =src/tui.rs= in the second), with ratios of 1.0007 and 1.0006
+(about 90 and 80 more instructions per key out of 120k to 140k); the largest
+A/A null deviation in those cases was 0.11 to 0.12 percent, and the other
+cases passed. The delta is inside the null and changes cases between runs.
 
 ** Time-zone options
 :PROPERTIES:
@@ -175,3 +223,10 @@ the 2026-11-16 "keep chrono for formatting": =jiff= (the approved
 dependency, default features off, =std= plus =tz-system=) does the formatting
 too, and =chrono= leaves the dependency graph. Recorded in
 [[file-rev:71728f621:docs/window-and-position-plan-2026-09-28.org::decision-time-zone-jiff][decision-time-zone-jiff]].
+
+Supervisor's call (2026-11-17): the two single-case fast-guard "regress"
+verdicts (ratios 1.0006 and 1.0007, a different case each run) are inside
+the A/A null's own deviation and are accepted with that limit recorded. The
+branch landed on the supervisor's diff check: a dependency swap behind one
+owner module, with every format pinned to main's output. The host resolves
+its zone through =TZDIR= or by reading =/etc/localtime= directly.
