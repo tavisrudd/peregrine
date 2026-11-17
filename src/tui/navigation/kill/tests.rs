@@ -99,7 +99,7 @@ fn both_admission_boundaries_reject_stale_origin_witnesses() {
 }
 #[test]
 fn completion_gap_and_deadline_preserve_one_atomic_publication() {
-    for (_case, expired, queued, cancelled, peer_target, notice_count) in [
+    for (case, expired, queued, cancelled, peer_target, notice_count) in [
         ("gap", false, false, false, "c.org", 0),
         ("queued-deadline", true, true, false, "c.org", 0),
         ("empty-deadline", true, false, true, "a.org", 1),
@@ -115,7 +115,7 @@ fn completion_gap_and_deadline_preserve_one_atomic_publication() {
             assert!(job.poll().is_none());
             assert!(pending(job).armed.load(Ordering::Acquire));
         }
-        assert_eq!(nav.selected_id, origin);
+        assert_eq!(nav.selected_id, origin, "{case}");
         if !cancelled {
             barrier.release(cancelled);
         }
@@ -131,17 +131,20 @@ fn completion_gap_and_deadline_preserve_one_atomic_publication() {
         if cancelled {
             assert!(job.poll().is_none());
             let state = pending(job);
-            assert!(group(state, 1).job.is_none());
+            assert!(group(state, 1).job.is_none(), "{case}");
             let notice = state.windows[1].notice.as_ref().unwrap();
-            assert!(notice.contains("timed out"));
+            assert!(notice.contains("timed out"), "{case}");
             barrier.release(cancelled);
         }
         let notices = admit(&mut nav, prepared(&mut work), false).unwrap();
-        assert_eq!(notices.len(), notice_count);
-        assert_ne!(nav.selected_id, origin);
+        assert_eq!(notices.len(), notice_count, "{case}");
+        assert_ne!(nav.selected_id, origin, "{case}");
         let peer = nav.attached_windows.values().next().unwrap();
         let key = nav.parked_key(peer).unwrap();
-        assert_eq!(key.0.file_name().unwrap(), peer_target);
-        assert!(work.poll().is_none(), "a late result cannot publish twice");
+        assert_eq!(key.0.file_name().unwrap(), peer_target, "{case}");
+        assert!(
+            work.poll().is_none(),
+            "{case}: a late result cannot publish twice"
+        );
     }
 }

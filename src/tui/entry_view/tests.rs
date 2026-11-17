@@ -148,7 +148,7 @@ fn prepared_entry_labels_preserve_paths_without_input_filesystem_probes() {
     use std::sync::atomic::{AtomicUsize, Ordering};
     let fixture = FileFixture::new();
     std::fs::write(fixture.join(".git"), "gitdir: elsewhere").unwrap();
-    let root = fixture.0.clone();
+    let root = fixture.path.clone();
     let snapshot: Arc<dyn EntrySnapshot> = Arc::new(Snapshot {
         root: root.clone(),
         hidden: true,
@@ -288,7 +288,7 @@ fn ordinary_entry_host_publishes_while_its_first_preview_is_gated() {
         let mut entries = EntryWindow::new(
             source,
             Arc::new(Snapshot {
-                root: fixture.0.clone(),
+                root: fixture.path.clone(),
                 hidden: false,
             }),
             EntryPolicy::default(),
@@ -390,7 +390,7 @@ fn query_preview_geometry_keeps_its_request_context_through_poll_and_flush() {
         // The low-level fixture constructor otherwise selects its first
         // child and already reserves preview space before this query.
         entries.preferred_target = Some(EntryIdentity {
-            path: fixture.0.clone(),
+            path: fixture.path.clone(),
             location: None,
             matched: false,
         });
@@ -398,7 +398,10 @@ fn query_preview_geometry_keeps_its_request_context_through_poll_and_flush() {
         entries
     };
     settle(&mut entries);
-    assert_eq!(entries.selected_target(), Some(&(fixture.0.clone(), true)));
+    assert_eq!(
+        entries.selected_target(),
+        Some(&(fixture.path.clone(), true))
+    );
     let full_width = entries.size.0;
     assert_eq!(entries.publication.accepted_context(), Some(opening));
     let mut canvas = Canvas::new(100, 30);
@@ -794,13 +797,13 @@ fn directory_root_requires_pointer_selection_and_empty_roots_have_no_selection()
         },
         Instant::now()
     ));
-    assert_eq!(entries.selected_target().unwrap().0, fixture.0);
+    assert_eq!(entries.selected_target().unwrap().0, fixture.path);
     assert!(entries.preview_target().is_none());
     entries.schedule();
     settle(&mut entries);
     assert_eq!(
         entries.selected_target().unwrap().0,
-        fixture.0,
+        fixture.path,
         "explicit root survives refit"
     );
     assert!(entries.step(-1, false));
@@ -832,7 +835,7 @@ fn directory_root_requires_pointer_selection_and_empty_roots_have_no_selection()
         },
         Instant::now()
     ));
-    assert_eq!(empty.selected_target().unwrap().0, fixture.0);
+    assert_eq!(empty.selected_target().unwrap().0, fixture.path);
 }
 
 #[test]
@@ -1143,7 +1146,10 @@ fn query_clear_restores_root_and_newer_input_overrides_pending_restore() {
             settle(&mut entries);
             settle(&mut attached);
             for window in [&entries, &attached] {
-                assert_eq!(window.selected_target(), Some(&(fixture.0.clone(), true)));
+                assert_eq!(
+                    window.selected_target(),
+                    Some(&(fixture.path.clone(), true))
+                );
                 assert_eq!(window.tree.top, 0);
                 assert!(window.preview_target().is_none());
             }
@@ -1637,7 +1643,7 @@ fn prepared_root_path_retains_target_search_spans_and_warm_drawing() {
     let plain = pere_text::strip_ansi(&row.text);
     let label = crate::paths::DirectoryPathLabel::new(&fixture, fixture.parent());
     assert!(plain.contains(&format!("{}/", label.text)));
-    assert_eq!(row.target.as_ref().unwrap().0, fixture.0);
+    assert_eq!(row.target.as_ref().unwrap().0, fixture.path);
     for &(start, end) in &row.highlights {
         let matched: String = plain.chars().skip(start).take(end - start).collect();
         assert_eq!(matched, "项目");
@@ -2088,7 +2094,7 @@ fn speculative_open_reuses_only_after_fresh_facts_and_observes_ignore_edits() {
                     .is_some_and(|(path, _)| path.ends_with("added.org"))
             }));
         }
-        assert_eq!(entries.selected_target().unwrap().0, fixture.0);
+        assert_eq!(entries.selected_target().unwrap().0, fixture.path);
         assert!(entries.preview_target().is_none());
     }
 }
@@ -2187,19 +2193,26 @@ fn fail_refresh(entries: &mut EntryWindow, message: &str) {
 const CHOSEN: &[u8] = b"* Chosen\nPreview body\n";
 
 /// A directory holding `chosen.org`, removed on drop also when the test
-/// panics; it derefs to the fixture path. The second field is held only for
-/// its `Drop`.
-#[allow(dead_code)] // the guard is never read, only dropped
-struct FileFixture(PathBuf, FixtureDir);
+/// panics; it derefs to the fixture path. `_guard` is held only for its `Drop`.
+struct FileFixture {
+    path: PathBuf,
+    _guard: FixtureDir,
+}
 impl FileFixture {
     fn new() -> Self {
         let dir = FixtureDir::new(&[("chosen.org", CHOSEN)]);
-        Self(dir.path().to_owned(), dir)
+        Self {
+            path: dir.path().to_owned(),
+            _guard: dir,
+        }
     }
     /// The fixture lives in a directory called `name` (any Unicode).
     fn named(name: &str) -> Self {
         let dir = FixtureDir::new(&[(&format!("{name}/chosen.org"), CHOSEN)]);
-        Self(dir.path().join(name), dir)
+        Self {
+            path: dir.path().join(name),
+            _guard: dir,
+        }
     }
     /// The directory's entries, fitted `width` wide, not previewing, with
     /// first projection and metadata settled.
@@ -2216,7 +2229,7 @@ impl FileFixture {
     }
     fn entries(&self) -> EntryWindow {
         let facts = crate::directory::Facts::scan(
-            &self.0,
+            &self.path,
             crate::directory::Policy::default(),
             crate::directory::Limits::default(),
             &WorkerPermit::for_test(),
@@ -2230,7 +2243,7 @@ impl FileFixture {
     }
     fn target(&self) -> Target {
         Target {
-            key: (self.0.join("chosen.org"), None),
+            key: (self.path.join("chosen.org"), None),
             landing: Landing::Start,
             text: None,
             preparation: None,
@@ -2241,12 +2254,12 @@ impl FileFixture {
 impl std::ops::Deref for FileFixture {
     type Target = PathBuf;
     fn deref(&self) -> &PathBuf {
-        &self.0
+        &self.path
     }
 }
 impl AsRef<Path> for FileFixture {
     fn as_ref(&self) -> &Path {
-        &self.0
+        &self.path
     }
 }
 
@@ -2601,7 +2614,7 @@ fn incomplete_window(fixture: &FileFixture) -> EntryWindow {
         EntryPolicy::default(),
     );
     entries.preferred_target = Some(EntryIdentity {
-        path: fixture.0.clone(),
+        path: fixture.path.clone(),
         location: None,
         matched: false,
     });
@@ -2697,7 +2710,10 @@ fn initial_directory_provider_selects_root_with_blank_preview_and_idle_poll() {
         let layout = document.app.frame_layout();
         let entries = document.app.entries.as_mut().unwrap();
         settle(entries);
-        assert_eq!(entries.selected_target(), Some(&(fixture.0.clone(), true)));
+        assert_eq!(
+            entries.selected_target(),
+            Some(&(fixture.path.clone(), true))
+        );
         assert!(entries.preview_target().is_none());
         assert!(entries.preview.frame_layout().is_none());
         assert_eq!(entries.allocations(layout).entries, layout.rects.body);
@@ -2909,7 +2925,7 @@ fn discovery_completion_preserves_root_and_peer_query_after_origin_closes() {
     let fixture = FileFixture::new();
     let mut origin = incomplete_window(&fixture);
     assert!(origin.notice.is_empty());
-    assert_eq!(origin.selected_target().unwrap().0, fixture.0);
+    assert_eq!(origin.selected_target().unwrap().0, fixture.path);
     let sender = hold_discovery(&mut origin);
     assert!(
         origin.waiting(),
@@ -2952,7 +2968,7 @@ fn discovery_completion_preserves_root_and_peer_query_after_origin_closes() {
     query_peer.poll();
     settle(&mut query_peer);
     assert!(root_peer.snapshot.discovery_complete());
-    assert_eq!(root_peer.selected_target().unwrap().0, fixture.0);
+    assert_eq!(root_peer.selected_target().unwrap().0, fixture.path);
     assert!(root_peer.preview_target().is_none());
     assert_eq!(query_peer.query, "later");
     assert_eq!(
@@ -3094,8 +3110,8 @@ fn entry_root_tasks_cover_prefetch_fallback_and_project_opening() {
     };
     let launch = EntryLaunch {
         mode: &crate::mode::DIRECTORY_MODE,
-        invocation_directory: fixture.0.clone(),
-        root: EntryRootStart::Explicit(fixture.0.clone()),
+        invocation_directory: fixture.path.clone(),
+        root: EntryRootStart::Explicit(fixture.path.clone()),
         pick_startup: None,
     };
     let contexts = std::array::from_fn::<_, 3, _>(|_| Context::root(trace::new_event_id()));
@@ -3290,8 +3306,8 @@ fn prefetched_launcher_opening_matches_the_unprefetched_one() {
     // A prefetch read under the default policy never serves another one.
     let launch = EntryLaunch {
         mode: &crate::mode::DIRECTORY_MODE,
-        invocation_directory: fixture.0.clone(),
-        root: EntryRootStart::Explicit(fixture.0.clone()),
+        invocation_directory: fixture.path.clone(),
+        root: EntryRootStart::Explicit(fixture.path.clone()),
         pick_startup: None,
     };
     let hidden = EntryPolicy {
@@ -3324,15 +3340,15 @@ fn launcher_admission_replaces_seed_and_resolves_each_start_root() {
             "project",
             nested.clone(),
             EntryRootStart::Project,
-            fixture.0.clone(),
-            Some(fixture.0.clone()),
+            fixture.path.clone(),
+            Some(fixture.path.clone()),
         ),
         (
             "explicit",
-            fixture.0.clone(),
+            fixture.path.clone(),
             EntryRootStart::Explicit(nested.clone()),
             nested.clone(),
-            Some(fixture.0.clone()),
+            Some(fixture.path.clone()),
         ),
     ] {
         let mut nav = Navigation::new(
@@ -3384,7 +3400,7 @@ fn launcher_admission_replaces_seed_and_resolves_each_start_root() {
     );
     let opening = EntryLaunch {
         mode: &crate::mode::DIRECTORY_MODE,
-        invocation_directory: outside.0.clone(),
+        invocation_directory: outside.path.clone(),
         root: EntryRootStart::Project,
         pick_startup: None,
     }
@@ -3402,7 +3418,7 @@ fn launcher_admission_replaces_seed_and_resolves_each_start_root() {
     poll_opening(&mut nav, &opening);
     assert_eq!(nav.key(), seed_key);
     assert!(nav.store.resource_snapshot(seed_runtime).is_none());
-    assert_eq!(nav.app.entries.as_ref().unwrap().root(), outside.0);
+    assert_eq!(nav.app.entries.as_ref().unwrap().root(), outside.path);
     assert_eq!(
         nav.app
             .entries
@@ -3468,7 +3484,7 @@ fn failed_launcher_refresh_retries_root_resolution_from_the_saved_request() {
     assert_eq!(entries.root(), broken_root);
     let policy = entries.root_policy().unwrap();
     assert_eq!(policy.invocation_directory, nested);
-    assert_eq!(policy.project_root, Some(fixture.0.clone()));
+    assert_eq!(policy.project_root, Some(fixture.path.clone()));
     assert_eq!(policy.toggle_target(entries.root()), Ok(nested.as_path()));
 }
 
@@ -3567,8 +3583,13 @@ fn failed_ordinary_reroot_keeps_the_complete_entry_view() {
         width: 54,
         height: 30,
     };
-    let first =
-        Opening::start(&nav, &crate::mode::DIRECTORY_MODE, fixture.0.clone(), size).unwrap();
+    let first = Opening::start(
+        &nav,
+        &crate::mode::DIRECTORY_MODE,
+        fixture.path.clone(),
+        size,
+    )
+    .unwrap();
     poll_opening(&mut nav, &first);
     let entries = nav.app.entries.as_mut().unwrap();
     entries.query = "chosen".to_owned();
@@ -3605,8 +3626,8 @@ fn launcher_accept_records_root_only_after_the_shared_accept_succeeds() {
     );
     let opening = EntryLaunch {
         mode: &crate::mode::DIRECTORY_MODE,
-        invocation_directory: fixture.0.clone(),
-        root: EntryRootStart::Explicit(fixture.0.clone()),
+        invocation_directory: fixture.path.clone(),
+        root: EntryRootStart::Explicit(fixture.path.clone()),
         pick_startup: None,
     }
     .admit(&mut nav, size)
@@ -3655,8 +3676,15 @@ fn opening_owner_poll_is_allocation_free_when_idle_and_consumes_completion_once(
         width: 54,
         height: 30,
     };
-    let mut opening =
-        Some(Opening::start(&nav, &crate::mode::DIRECTORY_MODE, fixture.0.clone(), size).unwrap());
+    let mut opening = Some(
+        Opening::start(
+            &nav,
+            &crate::mode::DIRECTORY_MODE,
+            fixture.path.clone(),
+            size,
+        )
+        .unwrap(),
+    );
     let due = Instant::now() + Duration::from_secs(3);
     loop {
         if Opening::poll_or_cancel(&mut opening, &mut nav, false) {
@@ -3692,7 +3720,7 @@ fn opening_owner_discards_overlay_and_stale_window_results() {
         Opening::start(
             &overlay_nav,
             &crate::mode::DIRECTORY_MODE,
-            fixture.0.clone(),
+            fixture.path.clone(),
             size,
         )
         .unwrap(),
@@ -3711,7 +3739,7 @@ fn opening_owner_discards_overlay_and_stale_window_results() {
         Opening::start(
             &stale_nav,
             &crate::mode::DIRECTORY_MODE,
-            fixture.0.clone(),
+            fixture.path.clone(),
             size,
         )
         .unwrap(),
@@ -3823,7 +3851,7 @@ fn rerooting_preserves_the_file_return_target() {
             start.clone(),
         );
         let mut departed = None;
-        for root in [fixture.0.clone(), child.clone()] {
+        for root in [fixture.path.clone(), child.clone()] {
             let opening = Opening::start(
                 &nav,
                 &crate::mode::DIRECTORY_MODE,
@@ -3896,7 +3924,7 @@ fn directory_reroot_consumes_idle_parent_and_child_preparations() {
         let target = if target_child {
             child
         } else {
-            fixture.0.clone()
+            fixture.path.clone()
         };
         let snapshot = nav.entry_prefetch.snapshot_for_test(&target);
         let opening = Opening::reroot(
@@ -3976,7 +4004,10 @@ fn project_opening_retains_root_endpoints_across_pending_toggle_and_enter_reroot
         .unwrap();
     returned.job.wait_ready();
     assert!(returned.poll(&mut segment_nav).is_some());
-    assert_eq!(segment_nav.app.entries.as_ref().unwrap().root(), fixture.0);
+    assert_eq!(
+        segment_nav.app.entries.as_ref().unwrap().root(),
+        fixture.path
+    );
     let mut toggled = Opening::toggle_root(&mut segment_nav, None, size)
         .unwrap()
         .unwrap();
@@ -3995,7 +4026,7 @@ fn project_opening_retains_root_endpoints_across_pending_toggle_and_enter_reroot
     poll_opening(&mut nav, &opening);
     let entries = nav.app.entries.as_ref().unwrap();
     let policy = entries.root_policy().unwrap().clone();
-    assert_eq!(entries.root(), fixture.0);
+    assert_eq!(entries.root(), fixture.path);
     assert_eq!(policy.invocation_directory, invocation);
     assert_eq!(policy.project_root.as_deref(), Some(fixture.as_path()));
 
@@ -4024,18 +4055,21 @@ fn project_opening_retains_root_endpoints_across_pending_toggle_and_enter_reroot
         size,
     )
     .unwrap();
-    assert_eq!(first.requested_toggle_root(), Some(Ok(fixture.0.clone())));
+    assert_eq!(
+        first.requested_toggle_root(),
+        Some(Ok(fixture.path.clone()))
+    );
     let second = Opening::reroot(
         &mut nav,
         &crate::mode::DIRECTORY_MODE,
-        fixture.0.clone(),
+        fixture.path.clone(),
         Some(policy.clone()),
         size,
     )
     .unwrap();
     drop(first);
     poll_opening(&mut nav, &second);
-    assert_eq!(nav.app.entries.as_ref().unwrap().root(), fixture.0);
+    assert_eq!(nav.app.entries.as_ref().unwrap().root(), fixture.path);
 
     let entries = nav.app.entries.as_mut().unwrap();
     let child_index = entries
@@ -4179,7 +4213,10 @@ fn zoom_return_preserves_live_query_cursor_and_initial_focus() {
             size,
         )
         .unwrap();
-        assert_eq!(entered.requested_toggle_root(), Some(Ok(fixture.0.clone())));
+        assert_eq!(
+            entered.requested_toggle_root(),
+            Some(Ok(fixture.path.clone()))
+        );
         open(entered, &mut nav);
         assert!(nav.app.entries.as_ref().unwrap().root_zoomed);
         assert!(nav.app.entries.as_ref().unwrap().attached().root_zoomed);
@@ -4219,11 +4256,14 @@ fn zoom_return_preserves_live_query_cursor_and_initial_focus() {
             }
             entries.poll();
         }
-        assert_eq!(entries.root(), fixture.0);
+        assert_eq!(entries.root(), fixture.path);
         assert_eq!(entries.query, "missing-new");
         assert_eq!(entries.input_cursor, 5);
         assert!(!entries.root_zoomed);
-        assert_eq!(entries.selected_target(), Some(&(fixture.0.clone(), true)));
+        assert_eq!(
+            entries.selected_target(),
+            Some(&(fixture.path.clone(), true))
+        );
         assert_eq!(entries.tree.top, 0);
         assert!(entries.preview_selection().is_none());
         assert!(entries.attached().keep_initial_focus);
@@ -4329,7 +4369,7 @@ fn attached_directory_keeps_its_provider_until_last_window_closes() {
     let opening = Opening::start(
         &nav,
         &crate::mode::DIRECTORY_MODE,
-        fixture.0.clone(),
+        fixture.path.clone(),
         ScreenSize {
             width: 120,
             height: 30,
@@ -4424,7 +4464,7 @@ fn opening_file_then_quit_returns_directly_to_origin() {
     let opening = Opening::start(
         &nav,
         &crate::mode::DIRECTORY_MODE,
-        fixture.0.clone(),
+        fixture.path.clone(),
         ScreenSize {
             width: 120,
             height: 30,
@@ -4650,7 +4690,7 @@ fn prepared_provider_geometry_matches_its_attached_entry_chrome() {
     let source = Box::leak(Box::new(ProbeSource(bounds.clone())));
     for (width, height, rows) in [(100, 30, 4), (54, 30, 3), (12, 3, 1)] {
         bounds.lock().unwrap().clear();
-        let root = fixture.0.clone();
+        let root = fixture.path.clone();
         let picker = super::super::buffer::PickerRows {
             rows,
             contents_only: true,
@@ -4779,7 +4819,7 @@ fn prepared_provider_geometry_matches_its_attached_entry_chrome() {
             if presentation == EntryPresentation::Navigation {
                 assert_eq!(
                     entries.selected_target().unwrap(),
-                    &(fixture.0.clone(), true)
+                    &(fixture.path.clone(), true)
                 );
                 assert_eq!(
                     pair.entries, layout.rects.body,
@@ -6726,7 +6766,7 @@ fn entry_preview_uses_retained_subtree_and_falls_back_for_other_sources() {
     settle(entries);
     assert_eq!(source.0.load(Ordering::Relaxed), 0);
     preparation.snapshot = OwnedSnapshot::new(Arc::new(Snapshot {
-        root: fixture.0.clone(),
+        root: fixture.path.clone(),
         hidden: false,
     }));
     preparation.prepare(&permit, &request).unwrap();
@@ -6775,16 +6815,16 @@ fn first_directory_search_key_lays_the_listing_out_once() {
         let mut entries = fixture.entries();
         // An `x d` opening focuses the root, which shows no preview.
         entries.preferred_target = Some(EntryIdentity {
-            path: fixture.0.clone(),
+            path: fixture.path.clone(),
             location: None,
             matched: false,
         });
         entries.fit(layout);
         settle(&mut entries);
-        assert_eq!(entries.selected_target().unwrap().0, fixture.0);
+        assert_eq!(entries.selected_target().unwrap().0, fixture.path);
         // The first key selects a file and so adds its preview; clearing the
         // query returns to the root and removes it.
-        for (query, selected) in [("a", fixture.join("alpha.org")), ("", fixture.0.clone())] {
+        for (query, selected) in [("a", fixture.join("alpha.org")), ("", fixture.path.clone())] {
             let before = entries.layouts_started;
             let size = entries.size;
             if query.is_empty() {
