@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1320
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis 2026-11-17
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a1eacb-98f1-7175-ad09-8e44e576b6b9
 :ADDED: [2026-11-17 Tue 11:36]
 :END:
+:CLOCK:
+CLOCK: [2026-11-17 Tue 11:37]--[2026-11-17 Tue 11:51] => 0:14
+CLOCK: [2026-11-17 Tue 11:52]--[2026-11-17 Tue 11:56] => 0:04
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-17 Tue 11:36]
+  Agent: opus-5.5-medium
+  Session-ID: c8a3f23e-c8d8-4bad-80e2-14593536b95d
+- Clock-in [2026-11-17 Tue 11:37]
+  Agent: sonnet-5.5-medium
+  Session-ID: c8a3f23e-c8d8-4bad-80e2-14593536b95d/agent:a84b75bb700c0726a
+- Clock-out [2026-11-17 Tue 11:51]
+  Agent: sonnet-5.5-medium
+  Session-ID: c8a3f23e-c8d8-4bad-80e2-14593536b95d/agent:a84b75bb700c0726a
+- Clock-in [2026-11-17 Tue 11:52]
+  Agent: sonnet-5.5-medium
+  Session-ID: c8a3f23e-c8d8-4bad-80e2-14593536b95d/agent:a84b75bb700c0726a
+- Clock-out [2026-11-17 Tue 11:56]
+  Agent: sonnet-5.5-medium
+  Session-ID: c8a3f23e-c8d8-4bad-80e2-14593536b95d/agent:a84b75bb700c0726a
+- Card state STARTED → DONE [2026-11-17 Tue 11:57]
+  Note: 7c8a1fbe0: one Enter accepts in the zoxide jump; M-RET opens the listing
   Agent: opus-5.5-medium
   Session-ID: c8a3f23e-c8d8-4bad-80e2-14593536b95d
 :END:
@@ -65,29 +85,63 @@ area), =src/cli.rs= only if =pere zoxide= wires the behaviour, their tests,
 sections and key tables, =docs/context/navigation-and-pickers.org=.
 
 Done when:
-- [ ] A regression (failing on main) shows query, one Enter accepts and prints
+- [X] A regression (failing on main) shows query, one Enter accepts and prints
   the directory in =pere zoxide=; the same for a shared stem with an empty
   query and for a path-query row.
-- [ ] =M-RET= opens the focused entry's listing; a test descends into a child
+- [X] =M-RET= opens the focused entry's listing; a test descends into a child
   not in the zoxide database and accepts it with Enter on the root.
-- [ ] =pere pick --zoxide= behaviour unchanged (its existing tests pass
+- [X] =pere pick --zoxide= behaviour unchanged (its existing tests pass
   unmodified).
-- [ ] The new command has a name and doc string; =*help*= and =M-x= list it.
-- [ ] Terminal check at 100 columns: =pere zoxide=, query, Enter prints the
+- [X] The new command has a name and doc string; =*help*= and =M-x= list it.
+- [X] Terminal check at 100 columns: =pere zoxide=, query, Enter prints the
   directory; =M-RET= continues into the listing (screenshot opened).
-- [ ] README describes one Enter and =M-RET=; no stale "double Enter" text.
+- [X] README describes one Enter and =M-RET=; no stale "double Enter" text.
 
 Stop and record if: the accept-at-once behaviour needs a branch on the
 calling command rather than a picker option, or =M-RET= cannot reach the
 viewer (terminal or tmux eats it).
 
-* TODO Zoxide jump: Enter accepts, M-RET continues into the directory listing
+* DONE Zoxide jump: Enter accepts, M-RET continues into the directory listing
 :PROPERTIES:
 :ID: org:01a1eacb-98f0-7370-a2c5-5ff8a8d6e1e5
 :ADDED: [2026-11-17 Tue 11:36]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 11:51] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: c8a3f23e-c8d8-4bad-80e2-14593536b95d/agent:a84b75bb700c0726a
 :END:
 
 Record the failing regression on main, then make Enter accept the focused
 entry in the jump (one option on the zoxide menu, set by the entry points whose
 result is a directory), bind =M-RET= to open the listing, update the README and
 the context doc.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1eada-063e-761c-bd45-de7863b894fc
+:ADDED: [2026-11-17 Tue 11:51]
+:END:
+Delivered on branch claude/C1320 (one commit). The zoxide menu has a =Choice=
+option (=Accept= or =Continue=) set by the entry point: =pere zoxide= and the
+viewer's =M-z= use =Accept=; =pere pick --zoxide= and =M-z= inside a pick keep
+=Continue= (carried on the pick invocation). =Accept= disables shared-stem
+narrowing and completes with a new =Finish= completion, after which a pick
+invocation accepts the opened listing's focused root. =M-RET=
+(=core/zoxide-open-listing=) is bound only in the zoxide minor mode.
+The change also touched =src/tui.rs=, =bootstrap.rs=, =commands.rs=,
+=overlay.rs=, =pick_invocation.rs= and =entry_view.rs= (outside the listed
+paths) because the completion and the pick invocation own the option.
+
+** Scope extension and fix round
+:PROPERTIES:
+:ID: org:01a1eadd-b86f-71e0-a31a-896197e6e1d0
+:ADDED: [2026-11-17 Tue 11:56]
+:END:
+The supervisor approved the touched files outside the listed paths
+(=src/tui.rs=, =bootstrap.rs=, =commands.rs=, =overlay.rs=, =pick_invocation.rs=,
+=entry_view.rs=): they carry the one option through its existing owners.
+Under a pick invocation the menu's =Finish= completion now calls
+=pick_invocation::request_directory=, which shares the focused root's
+validation and encoding, so no listing opens or scans. The viewer's =M-z=
+still opens the listing.
