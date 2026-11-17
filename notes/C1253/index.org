@@ -9,7 +9,7 @@
 :SESSION_ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 :ID: org:01a1e21d-3a3c-70ed-96d8-678ae4337a79
 :ADDED: [2026-11-15 Sun 19:08]
-:DEPENDS_ON: C1251 C1252
+:DEPENDS_ON: C1201 C1251 C1252
 :END:
 :CLOCK:
 CLOCK: [2026-11-17 Tue 03:38]--[2026-11-17 Tue 03:39] => 0:01
@@ -32,6 +32,9 @@ CLOCK: [2026-11-17 Tue 03:38]--[2026-11-17 Tue 03:39] => 0:01
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a8c638d815757b37f
 - Card state STARTED → TODO [2026-11-17 Tue 03:39]
   Note: Needs C1201 (package minor-mode registration); dependency added
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- DEPENDS_ON C1251 C1252 → C1201 C1251 C1252 [2026-11-17 Tue 03:43]
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
