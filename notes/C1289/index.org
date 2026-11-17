@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1289
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1282 test audit (2026-11-16)
 :CREATED_BY: sonnet-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1e6c6-edb7-74b1-8203-098ed5cacd1e
 :ADDED: [2026-11-16 Mon 16:52]
 :END:
+:CLOCK:
+CLOCK: [2026-11-16 Mon 18:07]--[2026-11-16 Mon 18:30] => 0:23
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-16 Mon 18:06]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-16 Mon 18:07]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:aacc7a81853a94cce
+- Clock-out [2026-11-16 Mon 18:30]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:aacc7a81853a94cce
+- Card state STARTED → DONE [2026-11-16 Mon 18:39]
+  Note: 49e4b5846; partial by stop rule, registration-test blind spot filed
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -99,25 +112,59 @@ Out of scope: the reload tests' =assert_echo_and_log= (C1284), single-key
 binding tests, and the proven palette duplicate (C1285).
 
 Done when:
-- [ ] Every deleted test's defect still fails a named covering test, shown by
+- [X] Every deleted test's defect still fails a named covering test, shown by
   rerunning the mutation the report records (or, where the report gives only a
   read, by a new mutation of the production code the deleted test exercised),
   and the covering test is named in the commit.
-- [ ] Mode lists that were extended or shared cover every search mode the
+- [X] Mode lists that were extended or shared cover every search mode the
   deleted candidate covered.
-- [ ] Tests pass and clippy is clean.
-- [ ] Net test lines removed are recorded in the card's task note.
+- [X] Tests pass and clippy is clean.
+- [X] Net test lines removed are recorded in the card's task note.
 
 Stop and record if: a covering test does not fail when the command is renamed,
 unregistered or unbound, or sharing the mode list needs more than a constant in
 production code.
 
-* TODO Remove the keymap and palette restatements
+* DONE Remove the keymap and palette restatements
 :PROPERTIES:
 :ID: org:01a1e6c9-1766-737c-9811-e8e5032262c3
 :ADDED: [2026-11-16 Mon 16:55]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-16 Mon 18:30] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:aacc7a81853a94cce
 :END:
 
 Per candidate: write the mutation (rename a command, unbind it, drop it from
 registration), confirm the named covering test fails, move any unique assertion,
 then delete. Do the trims last, one commit per file.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1e720-6952-72fe-9322-811a8a741ea6
+:ADDED: [2026-11-16 Mon 18:30]
+:END:
+Commit a540cb940 on branch claude/C1289 removes a net 89 test lines, all in
+the keymap tests. The unregistration stop rule fired for part of the card:
+=Command::all()= is built from =builtin_commands()=, so
+=registration_hides_no_command_m_x_can_run= passes with =KillBuffer=,
+=DumpInteractionStats= and =SetFrameRate= removed from the =GLOBAL= list.
+Candidates that depend on that covering test therefore stay.
+
+Removed with proof:
+- =every_binding_names_its_command_fully_qualified= (implied by the split test
+  over all commands plus the bound-within-all check; its major-scope check moved
+  into =every_bound_command_has_a_unique_name=).
+- =direct_and_prefixed_file_commands_match= (mutating =M--= fails the override
+  test, mutating =C-x C-f= fails the default file navigation test).
+- =entry_and_native_search_share_the_minibuffer_self_insert_identity= (its five
+  modes, the =C-a= check and the entry search paste checks moved into the overlay
+  typing test).
+- Name literal asserts in the interaction dump and frame rate tests, the =z= tree
+  check and the isearch TAB check.
+
+Kept without proof of cover: the =builtin_commands().any= lines, the two
+availability tests, the kill and bury palette test, and the remaining
+=core/= name asserts. A follow-up card should make the registration test
+iterate a list independent of =GLOBAL=.

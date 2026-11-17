@@ -145,6 +145,7 @@ lowest risk to highest.
 
 - [[file:../C1061/index.org][C1061]] — Confirmation overlay copies the key-mode activation (after C1022, C424).
 - [[file:../C1091/index.org][C1091]] — Source views hold about 1.3 KiB per line (research).
+- [[file:../C1296/index.org][C1296]] — Command registration test reads a list independent of GLOBAL.
 - [[file:../C1292/index.org][C1292]] — Merge frame, cursor and input fixture helpers.
 - [[file:../C1293/index.org][C1293]] — Merge picker, navigation and directory fixture helpers.
 - [[file:../C334/index.org][C334]] — Investigate phone file-picker preview latency.

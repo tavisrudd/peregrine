@@ -1094,6 +1094,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-16 Mon 18:12] [[file:../C1287/index.org][C1287]] — 9fc3d434a
 - [2026-11-16 Mon 18:18] [[file:../C1288/index.org][C1288]] — e2847c381; warm allocation tests kept (supervisor's call)
 - [2026-11-16 Mon 18:32] [[file:../C1290/index.org][C1290]] — 848e3b093; also warms the borrowed-mode allocation test
+- [2026-11-16 Mon 18:39] [[file:../C1289/index.org][C1289]] — 49e4b5846; partial by stop rule, registration-test blind spot filed
 * meta
 :PROPERTIES:
 :LANE:     peregrine

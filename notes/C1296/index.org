@@ -1,0 +1,67 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1296
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1289 (2026-11-16): registration_hides_no_command_m_x_can_run is blind to commands dropped from GLOBAL
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+:ID: org:01a1e728-977f-729c-8174-152a4b86600f
+:ADDED: [2026-11-16 Mon 18:39]
+:END:
+#+title: C1296 — Command registration test reads a list independent of GLOBAL
+#+date: 2026-11-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e728-977f-729c-8174-15290a59a4b1
+:ADDED: [2026-11-16 Mon 18:39]
+:END:
+
+Global: the command registry behind =M-x= and the keymap. The test
+=registration_hides_no_command_m_x_can_run=
+([[file-rev:a540cb940:src/tui/keymap/registry/tests.rs::192][registry/tests.rs]])
+checks that every command =M-x= can run is registered, but it iterates
+=Command::all()=, which is built from =builtin_commands()=, which reads the
+=GLOBAL= table in
+[[file-rev:a540cb940:src/tui/keymap/registry.rs::673][registry.rs]]. A
+command dropped from =GLOBAL= therefore disappears from both sides and the
+test still passes: C1289 removed =KillBuffer=, =DumpInteractionStats= and
+=SetFrameRate= from =GLOBAL= as a mutation and the test stayed green.
+Why it matters: a command silently vanishing from =M-x= and =*help*= is a
+user-visible regression no test catches; C1289 had to keep several
+restating tests because of this blind spot.
+Target: the test compares the registry against a list that does not come
+from =GLOBAL= (for example every =Command= enum variant through an
+exhaustive match or a derive, or the executor table), so dropping a command
+from =GLOBAL= fails it. Once it does, the kept restating tests listed in
+C1289's result note can go.
+Origin: C1289, 2026-11-16 (test audit follow-up).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e728-977f-729c-8174-15289179e422
+:ADDED: [2026-11-16 Mon 18:39]
+:END:
+
+Allowed paths: =src/tui/keymap/registry.rs= (only if a variant list is
+needed), =src/tui/keymap/registry/tests.rs=, =src/tui/keymap/tests.rs=.
+Done when:
+- [ ] Removing =KillBuffer= from =GLOBAL= fails the registration test
+  (mutation recorded, then restored).
+- [ ] The restating tests C1289 kept for this reason are deleted, with net
+  lines recorded.
+- [ ] Tests pass and clippy is clean.
+Stop and record if: an independent list needs a new derive dependency or a
+production change beyond a test-visible variant list.
+
+* TODO Command registration test reads a list independent of GLOBAL
+:PROPERTIES:
+:ID: org:01a1e728-977f-729c-8174-15279114f91f
+:ADDED: [2026-11-16 Mon 18:39]
+:END:
+
+Reproduce the blind spot with the =GLOBAL= mutation, give the test an
+independent command list, then delete the restating tests C1289 kept.
