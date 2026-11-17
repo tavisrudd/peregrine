@@ -51,7 +51,7 @@ fn tabs_match_org_code_block_with_wide_characters() {
 #[test]
 fn linked_line_projection_matches_drawing_links_then_projecting() {
     // Whole-file projection and both search paths share this one step.
-    let syntax: &dyn pere_core::mode::CommentLinks = &crate::mode::CommonCommentLinks;
+    let syntax: &dyn pere_core::mode::CommentLinks = &pere_syntax::prog::CommonCommentLinks;
     let options = crate::tui::line_layout::WrapOptions::default();
     for display in [
         "let x = 1; // see [[https://a.org/x][docs]] and https://b.org/y",
@@ -108,7 +108,13 @@ fn pending_source_query_edits_keep_the_last_accepted_occurrence_anchor() {
         let text = (0..40)
             .map(|line| format!("// needle occurrence {line:02}\n"))
             .collect::<String>();
-        let mut view = view_from_text(&link, &crate::mode::FUNDAMENTAL_MODE, &text, width, 30);
+        let mut view = view_from_text(
+            &link,
+            &pere_syntax::prog::FUNDAMENTAL_MODE,
+            &text,
+            width,
+            30,
+        );
         search_for(&mut view, "need");
         view.wait_for_search_work();
         for _ in 0..3 {
@@ -139,7 +145,13 @@ fn reopened_forward_source_search_uses_accepted_point_instead_of_cached_selectio
         let text = (0..40)
             .map(|line| format!("// needle occurrence {line:02}\n"))
             .collect::<String>();
-        let mut view = view_from_text(&link, &crate::mode::FUNDAMENTAL_MODE, &text, width, 30);
+        let mut view = view_from_text(
+            &link,
+            &pere_syntax::prog::FUNDAMENTAL_MODE,
+            &text,
+            width,
+            30,
+        );
         search_for(&mut view, "needle");
         view.wait_for_search_work();
         for _ in 0..3 {
@@ -172,7 +184,7 @@ fn source_style_admission_cannot_consume_a_semantic_search_publication() {
     let link = file_link("search-admission.rs");
     let mut view = view_from_text(
         &link,
-        &crate::mode::FUNDAMENTAL_MODE,
+        &pere_syntax::prog::FUNDAMENTAL_MODE,
         b"// needle one\n// needle two\n",
         100,
         30,
@@ -199,7 +211,7 @@ fn idle_source_search_reopen_remains_waiting_until_its_result_is_adopted() {
         let link = file_link("idle-search.rs");
         let mut view = view_from_text(
             &link,
-            &crate::mode::FUNDAMENTAL_MODE,
+            &pere_syntax::prog::FUNDAMENTAL_MODE,
             (0..40)
                 .map(|line| format!("// needle occurrence {line:02}\n"))
                 .collect::<String>(),
@@ -240,7 +252,7 @@ fn source_search_query_edit_preserves_the_authoritative_warm_selection() {
     for width in [100, 54] {
         let link = file_link("query-anchor.rs");
         let text = "needle first\nneedle second\n";
-        let mut view = view_from_text(&link, &crate::mode::FUNDAMENTAL_MODE, text, width, 30);
+        let mut view = view_from_text(&link, &pere_syntax::prog::FUNDAMENTAL_MODE, text, width, 30);
         search_for(&mut view, "need");
         view.wait_for_search_work();
         view.step_search(1, true);
@@ -282,7 +294,7 @@ fn source_isearch_worker_rejects_stale_queries_and_geometry_without_stale_counts
         let link = file_link("search-worker.rs");
         let mut view = view_from_text(
             &link,
-            &crate::mode::FUNDAMENTAL_MODE,
+            &pere_syntax::prog::FUNDAMENTAL_MODE,
             b"alpha needle\nbeta needle\ngamma target\n",
             width,
             30,
@@ -326,7 +338,7 @@ fn cursor_install_uses_prepared_column_at_a_long_lines_wrapped_tail() {
     let text = format!("{}Z\nnext\n", "λ".repeat(16_384));
     let byte = text.find('Z').unwrap();
     let link = file_link("cursor-column.txt");
-    let mut view = view_from_text(&link, &crate::mode::FUNDAMENTAL_MODE, text, 54, 30);
+    let mut view = view_from_text(&link, &pere_syntax::prog::FUNDAMENTAL_MODE, text, 54, 30);
     view.show_line(2);
     let hit = super::super::cell_map::Hit {
         byte,
@@ -363,7 +375,7 @@ fn cursor_install_defers_unindexed_sanitized_scalar_columns() {
     let text = format!("{}\u{80}Z\nnext\n", "λ".repeat(5_000));
     let byte = text.find('Z').unwrap();
     let link = file_link("cursor-sanitized.txt");
-    let mut view = view_from_text(&link, &crate::mode::FUNDAMENTAL_MODE, text, 54, 30);
+    let mut view = view_from_text(&link, &pere_syntax::prog::FUNDAMENTAL_MODE, text, 54, 30);
     view.show_line(2);
     let affinity = crate::document::Affinity::Before;
     assert!(!Arc::ptr_eq(
@@ -550,8 +562,8 @@ fn rust_outline_tree_and_menu_share_keyword_and_name_faces() {
             } {
                 let at = plain[..span.bytes.start].chars().count();
                 let expected = match span.role {
-                    crate::source_outline::LabelRole::Keyword => faces::OUTLINE_KEYWORD,
-                    crate::source_outline::LabelRole::Name => SYMBOL_STYLE,
+                    pere_syntax::outline::LabelRole::Keyword => faces::OUTLINE_KEYWORD,
+                    pere_syntax::outline::LabelRole::Name => SYMBOL_STYLE,
                 };
                 assert_eq!(
                     canvas.palette.rgb_of(canvas.row(0)[at].fg),
@@ -2099,7 +2111,7 @@ fn preview_worker_emits_only_requested_rows_and_no_idle_full_pass() {
         full_eligible: true,
         demand: HighlightDemand::Visible,
         typed_eligible: true,
-        highlight: crate::mode::FUNDAMENTAL_MODE.highlight(),
+        highlight: pere_syntax::prog::FUNDAMENTAL_MODE.highlight(),
         syntax: SyntaxColours::default(),
     };
     let offsets: Vec<_> = (0..12).collect();
@@ -3006,7 +3018,7 @@ fn a_failed_full_pass_reports_once_and_goes_quiet() {
         full_eligible: true,
         demand: HighlightDemand::FullCache,
         typed_eligible: true,
-        highlight: crate::mode::FUNDAMENTAL_MODE.highlight(),
+        highlight: pere_syntax::prog::FUNDAMENTAL_MODE.highlight(),
         syntax: SyntaxColours::default(),
     };
     request_tx
@@ -3582,7 +3594,7 @@ fn worker_serves_requests_then_completes_the_full_pass() {
         full_eligible: true,
         demand: HighlightDemand::FullCache,
         typed_eligible: true,
-        highlight: crate::mode::FUNDAMENTAL_MODE.highlight(),
+        highlight: pere_syntax::prog::FUNDAMENTAL_MODE.highlight(),
         syntax: SyntaxColours::default(),
     };
     request_tx
@@ -6302,7 +6314,8 @@ fn source_isearch_line_faces_keep_origin_through_repeat_wrap_resize_and_directio
                 line: Some(4),
                 ..file_link("origin.rs")
             };
-            let mut view = view_from_text(&link, &crate::mode::FUNDAMENTAL_MODE, text, width, 30);
+            let mut view =
+                view_from_text(&link, &pere_syntax::prog::FUNDAMENTAL_MODE, text, width, 30);
             let mut mark = view.current_mark();
             mark.exact = crate::position::LiteralPosition::new(
                 &view.resource,
@@ -6720,7 +6733,13 @@ fn c307_sanitized_literal_point_uses_raw_wrap_map_after_resize() {
     );
     let link = file_link("raw.txt");
     let resource = crate::resource::ResourceData::new(raw.as_bytes().to_vec(), None);
-    let mut view = view_from_resource(&link, &crate::mode::FUNDAMENTAL_MODE, 100, 30, &resource);
+    let mut view = view_from_resource(
+        &link,
+        &pere_syntax::prog::FUNDAMENTAL_MODE,
+        100,
+        30,
+        &resource,
+    );
     let byte = raw.find("selected").unwrap();
     view.put_character_point(byte);
     let saved = view.current_mark();
@@ -6746,7 +6765,10 @@ fn c307_source_terminator_commands_present_exact_points() {
         motion::CursorWindow,
         presenter::ScreenPresenter,
     };
-    for mode in [&crate::mode::RUST_MODE, &crate::mode::FUNDAMENTAL_MODE] {
+    for mode in [
+        &crate::mode::RUST_MODE,
+        &pere_syntax::prog::FUNDAMENTAL_MODE,
+    ] {
         for width in [100, 54, 12] {
             for (raw, end_column) in [
                 ("λ\r\n", 1),
@@ -6858,7 +6880,10 @@ fn c307_source_terminators_follow_final_wrap_and_reject_clipping() {
         motion::CursorWindow,
         presenter::ScreenPresenter,
     };
-    for mode in [&crate::mode::RUST_MODE, &crate::mode::FUNDAMENTAL_MODE] {
+    for mode in [
+        &crate::mode::RUST_MODE,
+        &pere_syntax::prog::FUNDAMENTAL_MODE,
+    ] {
         for width in [100, 54, 12] {
             let raw = format!("\t界{}end\r\n", "x".repeat(width * 2));
             let link = file_link("wrapped-terminators.rs");
@@ -6943,7 +6968,10 @@ fn c307_source_newline_motion_keeps_blank_cursor_proved() {
         motion::CursorWindow,
         presenter::ScreenPresenter,
     };
-    for mode in [&crate::mode::RUST_MODE, &crate::mode::FUNDAMENTAL_MODE] {
+    for mode in [
+        &crate::mode::RUST_MODE,
+        &pere_syntax::prog::FUNDAMENTAL_MODE,
+    ] {
         for width in [100, 54, 12] {
             let link = file_link("boundaries.rs");
             let raw = "λ\r\n\r\n\t界\nlast";
@@ -7652,7 +7680,7 @@ fn comment_link_bare_search_visits_linearly() {
             let links = CommentLinks::parse_with_work(
                 &raw,
                 0,
-                Some(&crate::mode::CommonCommentLinks),
+                Some(&pere_syntax::prog::CommonCommentLinks),
                 |search, bytes| {
                     if search == super::CommentSearch::BareUrl {
                         visited += bytes;
@@ -7674,7 +7702,7 @@ fn comment_link_absent_bracket_search_visits_linearly() {
         let links = CommentLinks::parse_with_work(
             &raw,
             0,
-            Some(&crate::mode::CommonCommentLinks),
+            Some(&pere_syntax::prog::CommonCommentLinks),
             |search, bytes| {
                 if search == super::CommentSearch::BracketOpener {
                     opener_searches += 1;
@@ -7925,7 +7953,8 @@ fn linked_header_keeps_accepted_cells_after_projection_and_styling() {
     let link = file_link("cards:org-view/list.org");
     for width in [100, 54, 16] {
         let resource = crate::resource::ResourceData::new(raw.as_bytes().to_vec(), None);
-        let mut view = view_from_resource(&link, &crate::mode::PROG_MODE, width, 30, &resource);
+        let mut view =
+            view_from_resource(&link, &pere_syntax::prog::PROG_MODE, width, 30, &resource);
         view.wait_for_first_viewport(&WorkerPermit::for_test())
             .unwrap();
         let mut store = BufferStore::default();
@@ -7935,7 +7964,7 @@ fn linked_header_keeps_accepted_cells_after_projection_and_styling() {
                     key: (link.path.clone(), None).into(),
                     payload: (),
                 },
-                &crate::mode::PROG_MODE,
+                &pere_syntax::prog::PROG_MODE,
             )
             .unwrap();
         let runtime = registered.lease.runtime();
@@ -8074,8 +8103,13 @@ fn fundamental_preserves_org_syntax_and_offers_no_source_links() {
     let link = file_link("cards:org-view/list.org");
     for width in [100, 54, 16] {
         let resource = crate::resource::ResourceData::new(raw.as_bytes().to_vec(), None);
-        let mut view =
-            view_from_resource(&link, &crate::mode::FUNDAMENTAL_MODE, width, 30, &resource);
+        let mut view = view_from_resource(
+            &link,
+            &pere_syntax::prog::FUNDAMENTAL_MODE,
+            width,
+            30,
+            &resource,
+        );
         view.wait_for_first_viewport(&WorkerPermit::for_test())
             .unwrap();
         assert_eq!(
@@ -8097,7 +8131,7 @@ fn fundamental_preserves_org_syntax_and_offers_no_source_links() {
                     key: (link.path.clone(), None).into(),
                     payload: (),
                 },
-                &crate::mode::FUNDAMENTAL_MODE,
+                &pere_syntax::prog::FUNDAMENTAL_MODE,
             )
             .unwrap();
         let runtime = registered.lease.runtime();
@@ -9278,7 +9312,7 @@ pub(super) fn hold_reflow(
 
 fn projection_fixture(source: &str) -> SourceView {
     let link = file_link("projection-fixture.txt");
-    let mut view = view_from_text(&link, &crate::mode::FUNDAMENTAL_MODE, source, 80, 30);
+    let mut view = view_from_text(&link, &pere_syntax::prog::FUNDAMENTAL_MODE, source, 80, 30);
     view.wait_until("initial projection", |view| view.projection_job.is_none());
     view
 }

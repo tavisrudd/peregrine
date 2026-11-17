@@ -40,13 +40,14 @@ use super::{
 use crate::faces::{self, FaceId, SyntaxColours};
 #[cfg(test)]
 use crate::mode::mode_for;
-use crate::source_outline::{self, Symbol};
+use crate::source_outline;
 use crossterm::event::KeyEvent;
 use crossterm::event::{
     Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
 use interpretation::SourceInterpretation;
 use pere_core::mode::MajorMode;
+use pere_syntax::outline::Symbol;
 use projection::{LiteralProjection, ProjectionColumns, ProjectionLines, ProjectionLinks};
 #[cfg(test)]
 use std::fs;
@@ -624,7 +625,7 @@ impl CommentLinks {
     /// stops match the row the line is drawn in.
     #[cfg(test)]
     fn parse(raw: &str, origin: usize) -> Self {
-        Self::parse_with_syntax(raw, origin, Some(&crate::mode::CommonCommentLinks))
+        Self::parse_with_syntax(raw, origin, Some(&pere_syntax::prog::CommonCommentLinks))
     }
 
     fn parse_with_syntax(
@@ -923,7 +924,7 @@ struct WorkerSetup {
     typed_eligible: bool,
     /// The mode supplies text facts; this worker owns their preparation and
     /// the single syntax parser/checkpoint lifetime.
-    highlight: &'static dyn crate::mode::Highlight,
+    highlight: &'static dyn pere_syntax::highlight::Highlight,
     /// The syntax colours the view shows: the active theme's when the view
     /// was made or last restyled.
     syntax: SyntaxColours,
@@ -1384,7 +1385,9 @@ impl Colourer<'_> {
 /// The tree-sitter colouring of a source the view parses whole, once, for
 /// its outline and colours: a mode with a tree-sitter colour capability,
 /// and a source of at most [`highlight::WHOLE_PARSE_BYTES`].
-fn whole_parse(setup: &WorkerSetup) -> Option<&'static crate::ts_highlight::TreeSitterColour> {
+fn whole_parse(
+    setup: &WorkerSetup,
+) -> Option<&'static pere_syntax::ts_highlight::TreeSitterColour> {
     if setup.delta_rows.is_some() || setup.source.len() > highlight::WHOLE_PARSE_BYTES {
         return None;
     }
@@ -1393,7 +1396,7 @@ fn whole_parse(setup: &WorkerSetup) -> Option<&'static crate::ts_highlight::Tree
 
 /// The syntax colours a source in `highlight`'s mode shows: the active
 /// theme's, with its syntax faces only for a mode that colours by capture.
-fn syntax_colours(highlight: &dyn crate::mode::Highlight) -> SyntaxColours {
+fn syntax_colours(highlight: &dyn pere_syntax::highlight::Highlight) -> SyntaxColours {
     let colours = faces::syntax_colours();
     if highlight.tree_sitter().is_some() {
         colours
@@ -9404,7 +9407,7 @@ impl super::outline_tree::OutlineLabel for Symbol {
             &self.label
         }
     }
-    fn label_spans(&self, qualified: bool) -> &[crate::source_outline::LabelSpan] {
+    fn label_spans(&self, qualified: bool) -> &[pere_syntax::outline::LabelSpan] {
         if qualified {
             &self.qualified_spans
         } else {
@@ -9424,7 +9427,7 @@ struct SourceTreeEntries<'a> {
     ready: bool,
     folded: &'a HashSet<usize>,
 }
-impl super::outline_tree::OutlineFoldEntries for Vec<crate::source_outline::Symbol> {
+impl super::outline_tree::OutlineFoldEntries for Vec<pere_syntax::outline::Symbol> {
     fn fold_key(&self, entry: usize) -> usize {
         entry
     }

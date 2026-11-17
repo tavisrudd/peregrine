@@ -5,8 +5,8 @@
 //! exact byte ranges. Queries use one `@name` and one `@definition.<kind>` per
 //! pattern. `method` and `class`/`interface` normalize to existing xref kinds.
 
-use super::dumb_jump::rules::DefinitionKind;
-use crate::worker::WorkerPermit;
+use crate::definition_rules::DefinitionKind;
+use pere_runtime::worker::WorkerPermit;
 use std::{
     ops::{ControlFlow, Range},
     sync::OnceLock,
@@ -15,7 +15,8 @@ use tree_sitter::{
     Language, ParseOptions, Parser, Query, QueryCursor, QueryCursorOptions, StreamingIterator,
 };
 
-const SOURCE_LIMIT: usize = 2 << 20;
+/// A source larger than this is not parsed for its declarations.
+pub const SOURCE_LIMIT: usize = 2 << 20;
 const MATCHES_PER_CHECK: usize = 256;
 
 /// `TagsGrammar` is the capability key of a mode's tags query
@@ -25,20 +26,20 @@ impl pere_core::capability::Capability for TagsGrammar {
 }
 
 /// One mode's declaration query, compiled once for its supplied language.
-pub(crate) struct TagsGrammar {
+pub struct TagsGrammar {
     source: &'static str,
     name_delimiters: &'static [(&'static str, &'static str)],
     compiled: OnceLock<Result<Query, String>>,
 }
 
 impl TagsGrammar {
-    pub(crate) const fn new(source: &'static str) -> Self {
+    pub const fn new(source: &'static str) -> Self {
         Self::with_name_delimiters(source, &[])
     }
 
     /// Strip one pair of literal delimiters from a captured name. The
     /// returned range still points into the original source bytes.
-    pub(crate) const fn with_name_delimiters(
+    pub const fn with_name_delimiters(
         source: &'static str,
         name_delimiters: &'static [(&'static str, &'static str)],
     ) -> Self {
@@ -108,10 +109,10 @@ impl TagsGrammar {
 
 /// One declaration, with its complete syntax node and exact name in source bytes.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct Definition {
-    pub(crate) bytes: Range<usize>,
-    pub(crate) name: Range<usize>,
-    pub(crate) kind: DefinitionKind,
+pub struct Definition {
+    pub bytes: Range<usize>,
+    pub name: Range<usize>,
+    pub kind: DefinitionKind,
 }
 
 fn kind(capture: &str) -> Option<DefinitionKind> {
@@ -178,7 +179,7 @@ fn dotted_terminal_name(
 
 /// Every declaration in a bounded source snapshot, for generic outline facts.
 /// File I/O and mode selection remain with the caller's worker.
-pub(crate) fn all_definitions(
+pub fn all_definitions(
     grammar: &TagsGrammar,
     language: &Language,
     source: &[u8],
@@ -188,8 +189,8 @@ pub(crate) fn all_definitions(
 }
 
 /// Declarations whose captured name is exactly `identifier`.
-#[cfg(test)]
-pub(crate) fn definitions(
+#[cfg(any(test, feature = "test-support"))]
+pub fn definitions(
     grammar: &TagsGrammar,
     language: &Language,
     source: &[u8],
@@ -325,6 +326,3 @@ fn collect(
     found.dedup_by_key(|definition| definition.name.clone());
     Ok(found)
 }
-
-#[cfg(test)]
-mod tests;

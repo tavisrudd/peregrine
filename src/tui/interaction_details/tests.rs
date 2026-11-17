@@ -1428,7 +1428,7 @@ fn resource_labels_use_the_buffer_name_a_mode_gives_its_path() {
     let (registered, _) = crate::tui::keymap::registry::registered_catalog(
         crate::tui::keymap::registry::DerivedMode {
             adjust: named,
-            ..crate::tui::keymap::registry::DerivedMode::of(&crate::mode::FUNDAMENTAL_MODE)
+            ..crate::tui::keymap::registry::DerivedMode::of(&pere_syntax::prog::FUNDAMENTAL_MODE)
         },
     );
     assert_eq!(label_in(&registered, "/x.derived", false), "*registered*");

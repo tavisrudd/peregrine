@@ -1,4 +1,6 @@
 use super::*;
+use pere_core::mode::Grammar;
+use pere_syntax::outline::{ELIDED, QUALIFIED_MAX, TreeOutline, qualification};
 use std::path::Path;
 
 /// The outline of `source` in the mode the loader picks for `path`.

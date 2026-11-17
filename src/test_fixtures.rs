@@ -261,12 +261,29 @@ pub(crate) fn production_code(text: &str) -> String {
         .join("\n")
 }
 
+/// The sources that declare the application's mode packages.
+pub(crate) const PACKAGE_SOURCES: &[(&str, &str)] = &[
+    ("src/mode/packages.rs", include_str!("mode/packages.rs")),
+    (
+        "crates/pere-syntax/src/prog.rs",
+        include_str!("../crates/pere-syntax/src/prog.rs"),
+    ),
+];
+
 /// The names of the package statics the mode packages declare
 /// (`pub static ORG: ModePackage`), which the package guards look for.
 pub(crate) fn package_statics() -> Vec<&'static str> {
+    PACKAGE_SOURCES
+        .iter()
+        .flat_map(|(_, text)| package_statics_in(text))
+        .collect()
+}
+
+/// The names of the package statics `text` declares.
+pub(crate) fn package_statics_in(text: &'static str) -> Vec<&'static str> {
     let declaration = regex::Regex::new(r"\bstatic\s+(\w+)\s*:\s*ModePackage\b").unwrap();
     declaration
-        .captures_iter(include_str!("mode/packages.rs"))
+        .captures_iter(text)
         .map(|capture| capture.get(1).unwrap().as_str())
         .collect()
 }

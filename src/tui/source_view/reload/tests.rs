@@ -17,8 +17,13 @@ fn restored_source_isearch_line_faces_follow_mapped_interior_origin() {
     let inserted = format!("// intro\n// more\n{old}");
     for width in [100, 54] {
         let resource = crate::resource::ResourceData::new(old.as_bytes().to_vec(), None);
-        let mut previous =
-            view_from_resource(&link, &crate::mode::FUNDAMENTAL_MODE, width, 30, &resource);
+        let mut previous = view_from_resource(
+            &link,
+            &pere_syntax::prog::FUNDAMENTAL_MODE,
+            width,
+            30,
+            &resource,
+        );
         let mut mark = previous.current_mark();
         mark.exact = crate::position::LiteralPosition::new(
             &resource,
@@ -41,7 +46,7 @@ fn restored_source_isearch_line_faces_follow_mapped_interior_origin() {
         ] {
             let state = State::capture(&mut previous);
             let mut restored =
-                view_from_text(&link, &crate::mode::FUNDAMENTAL_MODE, text, width, 30);
+                view_from_text(&link, &pere_syntax::prog::FUNDAMENTAL_MODE, text, width, 30);
             state.restore(&mut restored, &permit).unwrap();
             assert_eq!(restored.search().unwrap().origin.line, origin);
             assert!(restored.search().unwrap().origin.column > 1);

@@ -2,7 +2,7 @@
 //! Index addresses are data, never editor commands. Fresh coherent source
 //! snapshots must prove the line and unique name before a location is returned.
 
-use super::{Answer, Search, SourceIndex, XrefBackend, XrefQuery, name_offsets};
+use super::{Answer, Search, XrefBackend, XrefQuery, location_in, name_offsets, resource_index};
 use crate::mode::ModeCapabilities as _;
 use crate::{command_name::Name, loading::read_file_snapshot_bounded, worker::WorkerPermit};
 use pere_core::mode::MajorMode;
@@ -145,7 +145,7 @@ impl XrefBackend for Ctags {
                 })
                 .next_back();
             if let Some(byte) = locate(source, &address, hint, query, permit)? {
-                let location = SourceIndex::from_resource(&snapshot).location(&path, byte);
+                let location = location_in(&resource_index(&snapshot), &path, byte);
                 if !found.contains(&location) {
                     found.push(location);
                 }

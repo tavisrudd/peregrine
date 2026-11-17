@@ -4,8 +4,9 @@ use super::{
     call::Policy,
     host::{Extension, Host},
 };
-use crate::{mode::Symbols, source_outline::Outcome, worker::WorkerPermit};
+use crate::worker::WorkerPermit;
 use pere_ext::wasmtime::component::{ComponentType, Lift, WasmList};
+use pere_syntax::outline::{Outcome, Symbols};
 use std::sync::Arc;
 
 mod decode;
@@ -26,7 +27,7 @@ pub(crate) struct GuestOutline {
     #[cfg(test)]
     pub(crate) calls: std::sync::atomic::AtomicUsize,
     #[cfg(test)]
-    pub(crate) reserve_qualified: crate::source_outline::qualification::Reservation,
+    pub(crate) reserve_qualified: pere_syntax::outline::qualification::Reservation,
 }
 impl GuestOutline {
     pub(crate) fn new(host: Arc<Host>, extension: Arc<Extension>) -> Self {
@@ -36,7 +37,7 @@ impl GuestOutline {
             #[cfg(test)]
             calls: Default::default(),
             #[cfg(test)]
-            reserve_qualified: crate::source_outline::qualification::reserve,
+            reserve_qualified: pere_syntax::outline::qualification::reserve,
         }
     }
 }
@@ -80,7 +81,7 @@ impl Symbols for GuestOutline {
                             }
                             #[cfg(not(test))]
                             {
-                                crate::source_outline::qualification::reserve
+                                pere_syntax::outline::qualification::reserve
                             }
                         },
                     )

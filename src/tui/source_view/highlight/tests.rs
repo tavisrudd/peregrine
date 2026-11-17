@@ -311,7 +311,7 @@ fn chunked_rows(source: &[u8], path: &Path, order: &[usize]) -> Vec<String> {
 fn embedded_chunked_rows(
     source: &[u8],
     path: &Path,
-    regions: Vec<crate::mode::EmbeddedRegion>,
+    regions: Vec<pere_syntax::highlight::EmbeddedRegion>,
     order: &[usize],
 ) -> Vec<String> {
     let assets = Assets::load();
@@ -585,7 +585,7 @@ fn embedded_shell_regions_keep_yaml_and_source_text_intact() {
     let embedded = embedded_chunked_rows(
         source,
         path,
-        vec![crate::mode::EmbeddedRegion {
+        vec![pere_syntax::highlight::EmbeddedRegion {
             lines: 1..4,
             indent: 2,
             syntax: Some("sh"),
@@ -619,7 +619,7 @@ fn embedded_shell_regions_keep_yaml_and_source_text_intact() {
     let assets = Assets::load();
     let mut typed = assets.highlighter(source, path, None, None).unwrap();
     typed
-        .set_embedded_regions(vec![crate::mode::EmbeddedRegion {
+        .set_embedded_regions(vec![pere_syntax::highlight::EmbeddedRegion {
             lines: 1..4,
             indent: 2,
             syntax: Some("sh"),
@@ -644,7 +644,7 @@ fn embedded_state_survives_chunk_boundaries_and_out_of_order_requests() {
     source.push_str("run: |\n  # shell comment\n  cat <<'EOF'\n  body\n  EOF\nafter: true\n");
     let path = Path::new("block.yaml");
     let first = super::super::CHUNK - 1;
-    let regions = vec![crate::mode::EmbeddedRegion {
+    let regions = vec![pere_syntax::highlight::EmbeddedRegion {
         lines: first..first + 4,
         indent: 2,
         syntax: Some("sh"),
@@ -667,7 +667,7 @@ fn embedded_sparse_checkpoints_survive_retheme_and_far_first_access() {
             .collect::<String>()
     );
     let path = Path::new("block.yaml");
-    let region = crate::mode::EmbeddedRegion {
+    let region = pere_syntax::highlight::EmbeddedRegion {
         lines: 1..super::super::CHUNK * 24 + 1,
         indent: 2,
         syntax: Some("sh"),
@@ -717,7 +717,7 @@ fn embedded_unknown_syntax_uses_plain_body_style() {
     let plain = embedded_chunked_rows(
         source,
         path,
-        vec![crate::mode::EmbeddedRegion {
+        vec![pere_syntax::highlight::EmbeddedRegion {
             lines: 1..2,
             indent: 2,
             syntax: None,
@@ -741,7 +741,7 @@ fn embedded_python_preserves_tabs_unicode_and_crlf() {
     let rows = embedded_chunked_rows(
         source.as_bytes(),
         path,
-        vec![crate::mode::EmbeddedRegion {
+        vec![pere_syntax::highlight::EmbeddedRegion {
             lines: 1..3,
             indent: 1,
             syntax: Some("python"),
@@ -774,7 +774,7 @@ fn embedded_chunk_styling_has_a_bounded_allocation_delta() {
         .highlighter(shell_source, Path::new("body.sh"), Some("sh"), None)
         .unwrap();
     embedded
-        .set_embedded_regions(vec![crate::mode::EmbeddedRegion {
+        .set_embedded_regions(vec![pere_syntax::highlight::EmbeddedRegion {
             lines: 1..1 + REGION_ROWS,
             indent: 2,
             syntax: Some("sh"),
@@ -1532,8 +1532,8 @@ fn outlines(
     mode: &'static pere_core::mode::MajorMode,
     source: &[u8],
 ) -> (
-    Vec<crate::source_outline::Symbol>,
-    Vec<crate::source_outline::Symbol>,
+    Vec<pere_syntax::outline::Symbol>,
+    Vec<pere_syntax::outline::Symbol>,
 ) {
     let starts = crate::resource::line_starts(source);
     let mut shared = None;
@@ -1600,7 +1600,7 @@ fn shared_parse_keeps_the_mode_outline() {
 fn mismatched_outline_parses_its_own_grammar() {
     let mut mode =
         pere_core::mode::MajorMode::derived(&crate::mode::RUST_MODE, "Python outline", None);
-    mode.add_capability::<dyn crate::mode::Symbols>(
+    mode.add_capability::<dyn pere_syntax::outline::Symbols>(
         crate::mode::PYTHON_MODE
             .symbols()
             .expect("Python has an outline"),
@@ -1700,8 +1700,8 @@ fn ordered_rows_parse_prefix_once_and_preserve_multiline_context() {
 #[test]
 fn a_shared_outline_failure_is_propagated_without_empty_publication() {
     struct FailedTree;
-    impl crate::mode::Symbols for FailedTree {
-        fn symbols(&self, _: &[u8]) -> crate::source_outline::Outcome {
+    impl pere_syntax::outline::Symbols for FailedTree {
+        fn symbols(&self, _: &[u8]) -> pere_syntax::outline::Outcome {
             // Falling back after a shared-parse failure would hide it.
             Ok(Vec::new())
         }
@@ -1712,14 +1712,14 @@ fn a_shared_outline_failure_is_propagated_without_empty_publication() {
             &self,
             _: tree_sitter::Node<'_>,
             _: &[u8],
-        ) -> Option<crate::source_outline::Outcome> {
+        ) -> Option<pere_syntax::outline::Outcome> {
             Some(Err("shared outline failure".into()))
         }
     }
     static FAILURE: FailedTree = FailedTree;
     let mut mode =
         pere_core::mode::MajorMode::derived(&crate::mode::RUST_MODE, "Failed shared outline", None);
-    mode.add_capability::<dyn crate::mode::Symbols>(&FAILURE);
+    mode.add_capability::<dyn pere_syntax::outline::Symbols>(&FAILURE);
     let mode = Box::leak(Box::new(mode));
     let source = b"fn complete() {}\n";
     let mut published = false;

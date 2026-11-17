@@ -53,7 +53,7 @@ fn recent_files_use_the_source_view_path_instead_of_the_standin() {
     };
     let source = SourceView::from_resource(
         &link,
-        &crate::mode::FUNDAMENTAL_MODE,
+        &pere_syntax::prog::FUNDAMENTAL_MODE,
         100,
         30,
         None,

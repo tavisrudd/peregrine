@@ -30,7 +30,7 @@ use syntect::{
 
 use super::typed_syntax::{SyntaxChunk, TypedChunkBuilder};
 use crate::faces::{SyntaxColours, SyntaxTheme};
-use crate::ts_highlight::TreeSitterColour;
+use pere_syntax::ts_highlight::TreeSitterColour;
 
 /// Colour one bounded excerpt on its worker using the source view's grammars.
 /// A snippet starts a fresh parser: multiline context before it is unavailable.
@@ -508,7 +508,7 @@ impl<'a> ChunkHighlighter<'a> {
     /// parsed. Each region uses zero-based, half-open source line numbers.
     pub(super) fn set_embedded_regions(
         &mut self,
-        regions: Vec<crate::mode::EmbeddedRegion>,
+        regions: Vec<pere_syntax::highlight::EmbeddedRegion>,
     ) -> Result<(), String> {
         if self.parsed_lines != 0 || self.cursor.is_some() || self.checkpoints.len() != 1 {
             return Err("embedded regions must be set before highlighting".to_owned());
@@ -961,7 +961,7 @@ pub(super) fn parse_whole(
     mode: &'static pere_core::mode::MajorMode,
     source: &[u8],
     starts: &[usize],
-    outline: Option<&mut dyn FnMut(Vec<crate::source_outline::Symbol>)>,
+    outline: Option<&mut dyn FnMut(Vec<pere_syntax::outline::Symbol>)>,
     runs: &mut dyn FnMut(Option<ColourRuns>),
     permit: &crate::worker::WorkerPermit,
 ) -> Result<(), String> {

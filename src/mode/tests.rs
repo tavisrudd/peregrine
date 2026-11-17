@@ -675,6 +675,7 @@ const PACKAGE_AND_CATALOG_SOURCES: &[&str] = &[
     "crates/pere-core/src/rules.rs",
     "src/mode.rs",
     "src/mode/packages.rs",
+    "crates/pere-syntax/src/prog.rs",
 ];
 
 /// The catalog's source, whose `Self::new` would build a catalog.
@@ -739,7 +740,7 @@ fn package_list_uses_the_public_package_module() {
     assert!(binary.contains("include!(\"application_packages.rs\")"));
     assert!(fixture.contains("use crate::mode::packages;"));
     assert!(fixture.contains("include!(\"../crates/pere-bin/src/application_packages.rs\")"));
-    let entry = regex::Regex::new(r"&packages::[A-Z][A-Z0-9_]*").unwrap();
+    let entry = regex::Regex::new(r"&(?:packages|pere_syntax::prog)::[A-Z][A-Z0-9_]*").unwrap();
     assert!(entry.is_match(&list));
     assert!(
         entry
@@ -747,7 +748,7 @@ fn package_list_uses_the_public_package_module() {
             .chars()
             .all(|c| c.is_whitespace() || "&[],".contains(c))
     );
-    let names = crate::test_fixtures::package_statics();
+    let names = crate::test_fixtures::package_statics_in(include_str!("packages.rs"));
     assert!(package_export_topology(
         source("src/mode.rs"),
         source("src/mode/packages.rs"),
@@ -1320,6 +1321,7 @@ fn xref_backend_selection_is_pinned_per_mode() {
         "org-mode:\n",
         "markdown-mode:\n",
         "fundamental-mode: xref-ctags\n",
+        "prog-mode: xref-ctags\n",
         "nix-mode: xref-ctags\n",
         "makefile-mode: xref-ctags\n",
         "lock-mode: xref-ctags\n",
@@ -1335,7 +1337,6 @@ fn xref_backend_selection_is_pinned_per_mode() {
         "text-mode: xref-ctags\n",
         "yaml-mode: xref-ctags\n",
         "conf-mode: xref-ctags\n",
-        "prog-mode: xref-ctags\n",
         "special-mode: xref-ctags\n",
         "git-show-mode: xref-ctags\n",
         "xml-mode: xref-ctags\n",
@@ -1439,8 +1440,8 @@ fn grammar_is_reachable_without_symbols() {
         grammar: Some(&RUST_GRAMMAR),
         parent: Some(&PROG_MODE),
         capabilities: pere_core::capabilities![
-            crate::xref::tags::TagsGrammar => &RUST_TAGS,
-            crate::xref::locals::LocalsGrammar => &RUST_LOCALS,
+            pere_syntax::tags::TagsGrammar => &RUST_TAGS,
+            pere_syntax::locals::LocalsGrammar => &RUST_LOCALS,
         ],
         ..MajorMode::BASE
     };
@@ -1448,9 +1449,9 @@ fn grammar_is_reachable_without_symbols() {
         name: Name::core("outline-without-grammar-mode"),
         parent: Some(&PROG_MODE),
         capabilities: pere_core::capabilities![
-            dyn crate::mode::Symbols => &crate::mode::RUST_OUTLINE,
-            crate::xref::tags::TagsGrammar => &RUST_TAGS,
-            crate::xref::locals::LocalsGrammar => &RUST_LOCALS,
+            dyn pere_syntax::outline::Symbols => &crate::mode::RUST_OUTLINE,
+            pere_syntax::tags::TagsGrammar => &RUST_TAGS,
+            pere_syntax::locals::LocalsGrammar => &RUST_LOCALS,
         ],
         ..MajorMode::BASE
     };

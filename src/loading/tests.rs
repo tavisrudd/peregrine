@@ -187,7 +187,7 @@ fn content_detection_uses_loaded_bytes_and_preserves_explicit_mode() {
         b"#!/usr/bin/env -S python3 -u\nprint(42)\n",
     )]);
     let path = fixture.path().join("script");
-    for preferred in [None, Some(&crate::mode::FUNDAMENTAL_MODE)] {
+    for preferred in [None, Some(&pere_syntax::prog::FUNDAMENTAL_MODE)] {
         let path = path.clone();
         let envelope = crate::worker::WorkerJob::spawn("Detected mode fixture", move |permit| {
             super::load(

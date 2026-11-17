@@ -1,7 +1,8 @@
-use super::super::{BoundedTarget, parse, resolve_bounded, resolve_symbol};
-use super::*;
+use super::{BoundedTarget, parse, resolve_bounded, resolve_symbol};
 use crate::mode::RUST_MODE;
 use crate::target_selection::OutlineLevels;
+use pere_syntax::outline::Symbol;
+use pere_syntax::outline::bounded::*;
 
 /// Whether `query` resolves from the bounded parse of `source`, after
 /// checking that it resolves exactly as over the whole outline: the same

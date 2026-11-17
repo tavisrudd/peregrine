@@ -27,7 +27,7 @@ use syntect::{
 use tree_sitter::{Node, Parser, Tree};
 
 use crate::faces::{self, FaceAttributes, FaceId, SyntaxFaces};
-use crate::ts_highlight::TreeSitterColour;
+use pere_syntax::ts_highlight::TreeSitterColour;
 
 #[cfg(test)]
 pub(super) mod oracle;
@@ -534,7 +534,7 @@ fn window_start(
         && let Some(line) = lookback
             .clone()
             .rev()
-            .find(|line| crate::source_outline::starts_item(source, starts[*line]))
+            .find(|line| pere_syntax::outline::starts_item(source, starts[*line]))
     {
         return line;
     }

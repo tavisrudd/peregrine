@@ -22,10 +22,10 @@ raw_borrows_via_references = "warn"
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_vendor, values("wasmer"))'] }
 
 [workspace]
-members = ["crates/pere-bin", "crates/pere-render", "crates/pere-text", "crates/pere-input", "crates/pere-ext", "crates/pere-core", "crates/pere-runtime", "crates/pere-test-support"]
+members = ["crates/pere-bin", "crates/pere-render", "crates/pere-text", "crates/pere-input", "crates/pere-ext", "crates/pere-core", "crates/pere-runtime", "crates/pere-syntax", "crates/pere-test-support"]
 exclude = ["vendor/crossterm", "vendor/tree-sitter-lean4", "vendor/tree-sitter-nu"]
 # Plain `cargo test`, `cargo clippy` and the Nix check phase cover every crate.
-default-members = [".", "crates/pere-bin", "crates/pere-render", "crates/pere-text", "crates/pere-input", "crates/pere-ext", "crates/pere-core", "crates/pere-runtime", "crates/pere-test-support"]
+default-members = [".", "crates/pere-bin", "crates/pere-render", "crates/pere-text", "crates/pere-input", "crates/pere-ext", "crates/pere-core", "crates/pere-runtime", "crates/pere-syntax", "crates/pere-test-support"]
 resolver = "2"
 
 [workspace.dependencies]
@@ -96,6 +96,7 @@ pere-render = { path = "crates/pere-render" }
 pere-text = { path = "crates/pere-text" }
 pere-input = { path = "crates/pere-input" }
 pere-runtime = { path = "crates/pere-runtime" }
+pere-syntax = { path = "crates/pere-syntax" }
 pulldown-cmark = { version = "0.13.0", default-features = false }
 pulldown-latex = "0.8.0"
 regex = "1"
@@ -129,5 +130,6 @@ url = "2.5"
 [dev-dependencies]
 # Per-thread theme swaps and the face table's test inspectors.
 pere-core = { path = "crates/pere-core", features = ["test-support"] }
+pere-syntax = { path = "crates/pere-syntax", features = ["test-support"] }
 pere-test-support = { path = "crates/pere-test-support" }
 proptest = "1"

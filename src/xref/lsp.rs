@@ -1,8 +1,8 @@
 //! `xref-lsp`: definitions from a language server that already serves the
 //! project.
 //!
-//! A mode names its server through a [`LanguageServer`]: the LSP language
-//! ID and a [`Launcher`] that starts a client process and says whether a
+//! A mode names its server through a `LanguageServer`: the LSP language
+//! ID and a `Launcher` that starts a client process and says whether a
 //! server is already warm for a project root. The backend attaches only to
 //! a warm server, so `M-.` never pays for indexing a project from cold; a
 //! missing, cold or empty server passes. Backends run concurrently under the
@@ -26,6 +26,7 @@ use crate::command_name::Name;
 use crate::mode::ModeCapabilities as _;
 use crate::worker::{ServiceChild, WorkerPermit};
 use pere_core::mode::MajorMode;
+use pere_syntax::language_server::{LanguageServer, Launcher};
 use serde_json::{Value, json};
 use std::{
     collections::{HashMap, HashSet},
@@ -58,30 +59,6 @@ const POLL: Duration = Duration::from_millis(20);
 const SNIPPET_FILE_LIMIT: u64 = 4 << 20;
 const HOVER_SOURCE_LIMIT: usize = 16 << 10;
 const HOVER_LABEL_LIMIT: usize = 180;
-
-/// `LanguageServer` is the capability key of the language server a mode's buffers ask
-/// ([`pere_core::mode::MajorMode::get`]).
-impl pere_core::capability::Capability for LanguageServer {
-    type Value = Self;
-}
-
-/// What a mode tells the backend about its language server.
-pub(crate) struct LanguageServer {
-    /// The LSP `languageId` of the mode's buffers.
-    pub(crate) language_id: &'static str,
-    pub(crate) launcher: &'static dyn Launcher,
-}
-
-/// How to reach one kind of language server.
-pub(crate) trait Launcher: Sync {
-    /// The client command, speaking LSP on its standard input and output.
-    fn command(&self) -> Command;
-
-    /// Whether a server is already warm for `root`, so that attaching costs
-    /// no indexing. Capture failures propagate; an unavailable tool or cold
-    /// server returns `Ok(false)`.
-    fn serving(&self, root: &Path, permit: &WorkerPermit) -> Result<bool, String>;
-}
 
 /// `ra-multiplex`, which shares one rust-analyzer per workspace between
 /// clients (an editor's and ours).

@@ -66,7 +66,7 @@ fn trapping_guest_through_shared_dispatch_and_worker_retains_previous_publicatio
 #[test]
 #[ignore = "requires the source-built outline component"]
 fn qualification_reservation_refusal_retains_previous_publication() {
-    use source_outline::qualification::{Reservation, reserve};
+    use pere_syntax::outline::qualification::{Reservation, reserve};
     // Capacity overflow deterministically exercises real try_reserve refusal,
     // without exhausting the process allocator or introducing global fail state.
     let refusals: [Reservation; 2] = [

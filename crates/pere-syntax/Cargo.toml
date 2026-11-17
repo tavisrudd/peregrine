@@ -1,0 +1,26 @@
+[package]
+name = "pere-syntax"
+version = "0.1.0"
+edition = "2024"
+rust-version.workspace = true
+publish = false
+description = "Peregrine's shared source-language engines that language modes fill, and the ancestor modes fundamental-mode and prog-mode; names no language"
+
+[features]
+default = []
+# Test-only helpers the application's tests call (`tags::definitions`,
+# `outline::ELIDED`). Off in every non-test build.
+test-support = []
+
+[dependencies]
+pere-core = { path = "../pere-core" }
+# `WorkerPermit`: cancellation and child processes for the tags engine and
+# language server launchers.
+pere-runtime = { path = "../pere-runtime" }
+# Dumb-jump reference contexts.
+regex = "1"
+# The runtime only; never a grammar crate.
+tree-sitter = "0.26.3"
+
+[lints.rust]
+raw_borrows_via_references = "warn"

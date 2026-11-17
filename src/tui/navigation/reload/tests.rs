@@ -251,7 +251,8 @@ fn source_reload_resize_keeps_peer_bundle_and_admits_latest_geometry() {
         search: None,
         column: None,
     };
-    let view = SourceView::open_in_mode(&link, &crate::mode::FUNDAMENTAL_MODE, 100, 30).unwrap();
+    let view =
+        SourceView::open_in_mode(&link, &pere_syntax::prog::FUNDAMENTAL_MODE, 100, 30).unwrap();
     let mut nav = Navigation::new(
         App::new("", &file.path, 100, 30),
         None,
@@ -608,14 +609,15 @@ fn reload_retains_a_real_files_explicit_fundamental_mode() {
         search: None,
         column: None,
     };
-    let view = SourceView::open_in_mode(&link, &crate::mode::FUNDAMENTAL_MODE, 100, 30).unwrap();
+    let view =
+        SourceView::open_in_mode(&link, &pere_syntax::prog::FUNDAMENTAL_MODE, 100, 30).unwrap();
     let next = nav.mode_provider(Buffer::Source(Box::new(view)).into_owned(&nav.key()));
     nav.show(nav.key(), next);
     let id = nav.selected_id;
     fs::write(&file.path, "new source\n").unwrap();
     let reload = pending(&mut nav);
     assert!(finish(&mut nav, reload));
-    assert_eq!(nav.major_mode(), &crate::mode::FUNDAMENTAL_MODE);
+    assert_eq!(nav.major_mode(), &pere_syntax::prog::FUNDAMENTAL_MODE);
     assert_eq!(nav.selected_id, id);
     assert_eq!(
         nav.source_view.as_ref().unwrap().resource().text().unwrap(),
@@ -782,7 +784,7 @@ fn mode_switch_rejects_prepared_reload_without_admitting_its_bytes() {
     };
     let view = SourceView::from_resource(
         &link,
-        &crate::mode::FUNDAMENTAL_MODE,
+        &pere_syntax::prog::FUNDAMENTAL_MODE,
         100,
         30,
         None,
@@ -793,7 +795,7 @@ fn mode_switch_rejects_prepared_reload_without_admitting_its_bytes() {
     drop(nav.take_shown());
     nav.show(nav.key(), next);
     assert!(!nav.finish_reload(*reload.reload.unwrap(), opened));
-    assert_eq!(nav.major_mode(), &crate::mode::FUNDAMENTAL_MODE);
+    assert_eq!(nav.major_mode(), &pere_syntax::prog::FUNDAMENTAL_MODE);
     assert!(Arc::ptr_eq(
         &resource,
         &nav.store.resource_data(id).unwrap()
@@ -1633,7 +1635,7 @@ fn provider_late_effects_and_changed_peer_state_cannot_replace_current_content()
     nav.attach_window(reference, 54, 12).unwrap();
     let old_activation = fixture.generation();
     let source = OutlineDocument::from_resource(
-        &crate::mode::FUNDAMENTAL_MODE,
+        &pere_syntax::prog::FUNDAMENTAL_MODE,
         nav.app.buffer.resource().clone(),
         &file.path,
     )

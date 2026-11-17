@@ -45,7 +45,7 @@ fn m_x(keymap: &Keymap, mode: &'static MajorMode) -> Vec<String> {
 fn table() -> String {
     let keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
     let registry = keymap.registry();
-    let base = m_x(&keymap, &crate::mode::FUNDAMENTAL_MODE);
+    let base = m_x(&keymap, &pere_syntax::prog::FUNDAMENTAL_MODE);
     let mut out = String::from("* M-x in core/fundamental-mode\n");
     for line in &base {
         out.push_str(&format!("  {line}\n"));

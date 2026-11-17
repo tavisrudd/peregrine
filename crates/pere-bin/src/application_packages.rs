@@ -8,6 +8,7 @@
 // not in the library.
 &[
     &packages::ORG,
+    &pere_syntax::prog::PROG,
     &packages::BASE,
     &packages::LANG,
     &packages::DIRECTORY,

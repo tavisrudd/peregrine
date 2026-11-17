@@ -14,10 +14,10 @@ pub(crate) mod dumb_jump;
 pub(crate) mod locals;
 pub(crate) mod lsp;
 pub(crate) mod project_tags;
-pub(crate) mod tags;
 
 use crate::resource::ResourceBytes;
 use pere_core::mode::MajorMode;
+use pere_syntax::line_index::SourceIndex;
 
 use crate::command_name::{Name, NameDisplay};
 use crate::worker::{WorkerJob, WorkerPermit};
@@ -90,55 +90,22 @@ pub(crate) fn source_location(path: &std::path::Path, source: &[u8], byte: usize
     location_on_line(path, source, byte, start, end, line)
 }
 
-/// One index per parsed snapshot, shared by outlines and definition locations.
-pub(crate) struct SourceIndex<'a> {
-    source: &'a [u8],
-    starts: std::borrow::Cow<'a, [usize]>,
+/// The location of `byte` in the source `index` covers, at `path`.
+pub(crate) fn location_in(
+    index: &SourceIndex<'_>,
+    path: &std::path::Path,
+    byte: usize,
+) -> Location {
+    let source = index.source();
+    let byte = byte.min(source.len());
+    let line = index.line(byte);
+    let (start, end) = index.line_span(line);
+    location_on_line(path, source, byte, start, end, line)
 }
-impl<'a> SourceIndex<'a> {
-    pub(crate) fn new(source: &'a [u8]) -> Self {
-        let mut starts = vec![0];
-        starts.extend(
-            source.iter().enumerate().filter_map(|(at, byte)| {
-                (*byte == b'\n' && at + 1 < source.len()).then_some(at + 1)
-            }),
-        );
-        Self {
-            source,
-            starts: starts.into(),
-        }
-    }
-    pub(crate) fn from_resource(resource: &'a crate::resource::ResourceData) -> Self {
-        Self {
-            source: &resource.bytes,
-            starts: std::borrow::Cow::Borrowed(&resource.line_starts),
-        }
-    }
-    pub(crate) fn line(&self, byte: usize) -> usize {
-        let byte = byte.min(self.source.len());
-        if byte == self.source.len() && self.source.last() == Some(&b'\n') {
-            self.starts.len() + 1
-        } else {
-            self.starts.partition_point(|start| *start <= byte).max(1)
-        }
-    }
-    pub(crate) fn end_line(&self, end: usize) -> usize {
-        self.line(end.saturating_sub(1))
-    }
-    pub(crate) fn location(&self, path: &std::path::Path, byte: usize) -> Location {
-        let byte = byte.min(self.source.len());
-        let line = self.line(byte);
-        let start = self
-            .starts
-            .get(line - 1)
-            .copied()
-            .unwrap_or(self.source.len());
-        let end = self
-            .starts
-            .get(line)
-            .map_or(self.source.len(), |next| next - 1);
-        location_on_line(path, self.source, byte, start, end, line)
-    }
+
+/// A line index over a snapshot's resident bytes and line starts.
+pub(crate) fn resource_index(resource: &crate::resource::ResourceData) -> SourceIndex<'_> {
+    SourceIndex::with_starts(&resource.bytes, &resource.line_starts)
 }
 
 fn location_on_line(
@@ -481,3 +448,8 @@ fn ask_jobs(
 
 #[cfg(test)]
 mod tests;
+// The tags engine lives in `pere_syntax::tags`; its tests need the language
+// modes, which are in the application.
+#[cfg(test)]
+#[path = "xref/tags/tests.rs"]
+mod tags_tests;

@@ -24,7 +24,7 @@ pub(super) struct OutlineWork {
 
 /// What the outline job needs to colour from its parse.
 struct WholeParse {
-    colour: &'static crate::ts_highlight::TreeSitterColour,
+    colour: &'static pere_syntax::ts_highlight::TreeSitterColour,
     line_starts: Option<Arc<Vec<usize>>>,
     worker: mpsc::Sender<WorkerInput>,
 }

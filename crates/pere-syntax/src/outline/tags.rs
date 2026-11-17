@@ -3,36 +3,29 @@
 //! Queries identify declaration and name byte ranges; this module owns their
 //! common hierarchy, labels, and line extents.
 
-use super::{LabelRole, LabelSpan, Symbol};
+use super::{LabelRole, LabelSpan, Symbol, Symbols};
 use crate::{
-    mode::Symbols,
-    worker::WorkerPermit,
-    xref::{
-        SourceIndex,
-        dumb_jump::rules::DefinitionKind,
-        tags::{self, TagsGrammar},
-    },
+    definition_rules::DefinitionKind,
+    line_index::SourceIndex,
+    tags::{self, TagsGrammar},
 };
 use pere_core::mode::Grammar;
+use pere_runtime::worker::WorkerPermit;
 use std::ops::Range;
 
 /// A mode's tags query paired with its tree-sitter grammar.
-pub(crate) struct TagsOutline {
+pub struct TagsOutline {
     grammar: &'static Grammar,
     tags: &'static TagsGrammar,
 }
 
 impl TagsOutline {
-    pub(crate) const fn new(grammar: &'static Grammar, tags: &'static TagsGrammar) -> Self {
+    pub const fn new(grammar: &'static Grammar, tags: &'static TagsGrammar) -> Self {
         Self { grammar, tags }
     }
 
     /// Prepare tags facts while the caller holds the worker capability.
-    pub(crate) fn try_symbols(
-        &self,
-        source: &[u8],
-        permit: &WorkerPermit,
-    ) -> Result<Vec<Symbol>, String> {
+    pub fn try_symbols(&self, source: &[u8], permit: &WorkerPermit) -> Result<Vec<Symbol>, String> {
         let definitions =
             tags::all_definitions(self.tags, &self.grammar.language(), source, permit)?;
         build_symbols(source, definitions, permit)
@@ -74,7 +67,7 @@ fn valid_range(range: &Range<usize>, len: usize) -> bool {
 /// Equal declaration extents are siblings: C and similar grammars can expose
 /// several declarators in one declaration. Crossing facts indicate a broken
 /// tags query and fail the outline rather than hiding malformed hierarchy.
-fn build_symbols(
+pub fn build_symbols(
     source: &[u8],
     mut definitions: Vec<tags::Definition>,
     permit: &WorkerPermit,
@@ -175,6 +168,3 @@ fn build_symbols(
     }
     Ok(symbols)
 }
-
-#[cfg(test)]
-mod tests;

@@ -1,6 +1,7 @@
 //! `pere-core` names no mode, grammar or package: it holds the interfaces
 //! that mode packages fill, so a new mode or package never edits it (window
-//! plan, `decision-modes-outside-core`).
+//! plan, `decision-modes-outside-core`). `pere-syntax`, the engines language
+//! modes fill, names no language.
 
 /// The core crate's sources and manifest, by their checkout paths.
 const CORE_SOURCES: &str = "crates/pere-core/src/";
@@ -43,14 +44,25 @@ fn core_source_violations(path: &str, text: &str, packages: &[&str]) -> Vec<Stri
 /// Each dependency of the core manifest that is a grammar or the
 /// application, in any dependency table.
 fn core_manifest_violations(text: &str, workspace: &toml::Table) -> Vec<String> {
+    manifest_violations(CORE_MANIFEST, text, workspace, &["peregrine"])
+}
+
+/// Each dependency of the manifest at `path` that is a grammar crate or one
+/// of the `above` workspace crates, in any dependency table.
+fn manifest_violations(
+    path: &str,
+    text: &str,
+    workspace: &toml::Table,
+    above: &[&str],
+) -> Vec<String> {
     let mut violations = Vec::new();
-    for dependency in manifest_dependencies(CORE_MANIFEST, text, workspace) {
+    for dependency in manifest_dependencies(path, text, workspace) {
         let package = dependency.package;
         if package.starts_with("tree-sitter-") {
-            violations.push(format!("{CORE_MANIFEST} depends on a grammar: {package}"));
+            violations.push(format!("{path} depends on a grammar: {package}"));
         }
-        if package == "peregrine" {
-            violations.push(format!("{CORE_MANIFEST} depends on the application"));
+        if above.contains(&package.as_str()) {
+            violations.push(format!("{path} depends on {package}, above it"));
         }
     }
     violations
@@ -140,4 +152,116 @@ fn the_core_guard_catches_each_way_of_naming_a_mode_grammar_or_package() {
     );
     let inherited = "[dependencies]\nrust_grammar = { workspace = true }\n";
     assert_eq!(core_manifest_violations(inherited, &workspace).len(), 1);
+}
+
+/// The shared language engines' sources and manifest, by their checkout paths.
+const SYNTAX_SOURCES: &str = "crates/pere-syntax/src/";
+const SYNTAX_MANIFEST: &str = "crates/pere-syntax/Cargo.toml";
+
+/// Each way the production code of the `pere-syntax` file `path` names a
+/// language: a grammar crate, or a mode other than the two ancestors it
+/// declares, by its static or its name.
+fn syntax_source_violations(path: &str, text: &str) -> Vec<String> {
+    let code = production_code(text);
+    let checks = [
+        ("names a grammar", r"\btree_sitter_[a-z0-9_]+\b"),
+        (
+            "names a language mode",
+            r"\b(?:[A-Z][A-Z0-9_]*_)?[A-Z][A-Z0-9]*_MODE\b",
+        ),
+        (
+            "names a language mode by its name",
+            r#""(?:[a-z0-9-]+/)*[a-z0-9-]+-mode""#,
+        ),
+    ];
+    checks
+        .into_iter()
+        .flat_map(|(what, pattern)| {
+            regex::Regex::new(pattern)
+                .unwrap()
+                .find_iter(&code)
+                .map(|found| found.as_str().to_owned())
+                .filter(|found| {
+                    !matches!(
+                        found.as_str(),
+                        "FUNDAMENTAL_MODE" | "PROG_MODE" | "\"fundamental-mode\"" | "\"prog-mode\""
+                    )
+                })
+                .map(move |found| format!("{path} {what}: {found}"))
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// `pere-syntax` holds the engines language modes fill and names no
+/// language: no grammar crate, no language mode, and no dependency on the
+/// language crate or the application.
+#[cfg_attr(
+    pere_embed_test_corpus,
+    ignore = "source scans require the build checkout"
+)]
+#[test]
+fn pere_syntax_names_no_language() {
+    let sources = crate::test_fixtures::sources();
+    assert!(
+        sources
+            .iter()
+            .any(|(path, _)| *path == "crates/pere-syntax/src/lib.rs")
+    );
+    let mut violations: Vec<String> = sources
+        .iter()
+        .filter(|(path, _)| path.starts_with(SYNTAX_SOURCES))
+        .filter(|(path, _)| !crate::test_fixtures::is_test_only_source(path))
+        .flat_map(|(path, text)| syntax_source_violations(path, text))
+        .collect();
+    let manifests = workspace_manifests();
+    let (_, manifest) = manifests
+        .iter()
+        .find(|(path, _)| path == SYNTAX_MANIFEST)
+        .expect("the pere-syntax manifest");
+    let workspace = workspace_dependencies(&manifests[0].1);
+    violations.extend(manifest_violations(
+        SYNTAX_MANIFEST,
+        manifest,
+        &workspace,
+        &["peregrine", "pere-lang"],
+    ));
+    assert!(violations.is_empty(), "\n{}", violations.join("\n"));
+}
+
+#[test]
+fn the_syntax_guard_catches_a_language() {
+    let path = "crates/pere-syntax/src/lib.rs";
+    for planted in [
+        "let language = tree_sitter_rust::LANGUAGE;",
+        "parent: Some(&RUST_MODE),",
+        "let name = Name::core(\"python-mode\");",
+    ] {
+        assert!(
+            !syntax_source_violations(path, planted).is_empty(),
+            "missed: {planted}"
+        );
+    }
+    for clean in [
+        "pub static PROG_MODE: MajorMode = MajorMode { parent: Some(&FUNDAMENTAL_MODE) };",
+        "name: Name::core(\"prog-mode\"),",
+        "pub fn language(&self) -> tree_sitter::Language { (self.language)() }",
+    ] {
+        assert_eq!(
+            syntax_source_violations(path, clean),
+            Vec::<String>::new(),
+            "flagged: {clean}"
+        );
+    }
+    let none = toml::Table::new();
+    for planted in [
+        "[dependencies]\ntree-sitter-rust = \"0.24\"\n",
+        "[dependencies]\npere-lang = { path = \"../pere-lang\" }\n",
+    ] {
+        assert_eq!(
+            manifest_violations(SYNTAX_MANIFEST, planted, &none, &["peregrine", "pere-lang"]).len(),
+            1,
+            "{planted}"
+        );
+    }
 }

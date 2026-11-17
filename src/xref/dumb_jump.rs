@@ -6,10 +6,10 @@
 
 pub(crate) mod rules;
 
-use self::rules::{CharLiteral, LineSyntax};
 use super::{Answer, Location, SEARCH_DEADLINE, XrefBackend, XrefQuery};
 use crate::mode::ModeCapabilities as _;
 use pere_core::mode::MajorMode;
+use pere_syntax::definition_rules::{CharLiteral, LineSyntax};
 
 use crate::command_name::Name;
 use crate::worker::{Ended, WorkerPermit};
@@ -306,12 +306,12 @@ fn search_tags(permit: &WorkerPermit, query: &XrefQuery) -> Result<Vec<Location>
                 };
                 match super::project_tags::read(&path, grammar, &language, permit) {
                     Ok((snapshot, definitions)) => {
-                        let index = super::SourceIndex::from_resource(&snapshot);
+                        let index = super::resource_index(&snapshot);
                         for definition in definitions.iter().filter(|definition| {
                             snapshot.bytes.get(definition.name.clone())
                                 == Some(query.identifier.as_bytes())
                         }) {
-                            let location = index.location(&path, definition.name.start);
+                            let location = super::location_in(&index, &path, definition.name.start);
                             let relevant =
                                 wanted.is_some_and(|kinds| kinds.contains(&definition.kind));
                             found.push((location, relevant));

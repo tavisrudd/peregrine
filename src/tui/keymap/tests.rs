@@ -1,5 +1,6 @@
 use super::*;
-use crate::mode::{FUNDAMENTAL_MODE, LOG_MODE, MARKDOWN_MODE, ORG_MODE, RUST_MODE};
+use crate::mode::{LOG_MODE, MARKDOWN_MODE, ORG_MODE, RUST_MODE};
+use pere_syntax::prog::FUNDAMENTAL_MODE;
 
 #[test]
 fn resolved_keyboard_sequence_preserves_prefix_and_explicit_truncation() {
@@ -1185,7 +1186,7 @@ fn default_file_navigation_and_modeline_use_the_named_directory_command() {
         &crate::mode::ORG_MODE,
         &crate::mode::MARKDOWN_MODE,
         &crate::mode::RUST_MODE,
-        &crate::mode::FUNDAMENTAL_MODE,
+        &pere_syntax::prog::FUNDAMENTAL_MODE,
     ] {
         map.set_modes(mode, &[], &[]);
         for binding in ["x f", "C-x C-f"] {
@@ -1912,7 +1913,7 @@ fn tree_mode_owns_fold_keys_without_a_contents_mode_binding() {
         ("f <down>", Command::FoldFewerLevels),
     ] {
         let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
-        map.set_modes(&crate::mode::FUNDAMENTAL_MODE, &[Mode::Tree], &[]);
+        map.set_modes(&pere_syntax::prog::FUNDAMENTAL_MODE, &[Mode::Tree], &[]);
         let keys = kbd(binding).unwrap();
         for key in &keys[..keys.len() - 1] {
             assert_eq!(map.feed(key.key_event()), Resolution::Prefix);

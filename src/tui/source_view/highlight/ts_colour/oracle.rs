@@ -13,11 +13,11 @@ use tree_sitter::{Parser, Query, QueryCursor, StreamingIterator, Tree};
 
 use super::{ColourRuns, LOOKBACK, Palette, WindowRule, partial};
 use crate::faces::SyntaxFaces;
-use crate::ts_highlight::TreeSitterColour;
 use crate::ts_highlight::generator::{
     GENERATED, Generated, RUST_FIXTURE, capture_diff, generated_captures, query_captures,
     split_patterns,
 };
+use pere_syntax::ts_highlight::TreeSitterColour;
 
 /// Rows in a sampled viewport.
 pub(crate) const VIEW_ROWS: usize = 30;

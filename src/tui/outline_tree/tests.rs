@@ -35,7 +35,7 @@ pub(in crate::tui) fn held_labels() -> (
 #[test]
 fn containing_entry_selects_the_innermost_extent_or_none() {
     // outer 1..=8 { inner 2..=4, deeper 3..=3 } gap 9, last 10..=10.
-    let entry = |line, end_line, depth| crate::source_outline::Symbol {
+    let entry = |line, end_line, depth| pere_syntax::outline::Symbol {
         line,
         end_line,
         depth,
@@ -60,14 +60,14 @@ fn containing_entry_selects_the_innermost_extent_or_none() {
     assert_eq!(at(10), Some(3));
     assert_eq!(at(11), None);
     assert_eq!(
-        containing_entry(&Vec::<crate::source_outline::Symbol>::new(), 1),
+        containing_entry(&Vec::<pere_syntax::outline::Symbol>::new(), 1),
         None
     );
 }
 
 #[test]
 fn child_folds_use_the_supplied_scope_when_point_is_outside_entries() {
-    let entry = |line, end_line, depth| crate::source_outline::Symbol {
+    let entry = |line, end_line, depth| pere_syntax::outline::Symbol {
         line,
         end_line,
         depth,

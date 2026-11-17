@@ -21,12 +21,12 @@ fn artifact() -> &'static [u8] {
 pub(crate) fn guest_mode(
     parent: &'static MajorMode,
 ) -> (&'static MajorMode, &'static GuestOutline) {
-    guest_mode_with_reservation(parent, source_outline::qualification::reserve)
+    guest_mode_with_reservation(parent, pere_syntax::outline::qualification::reserve)
 }
 
 pub(crate) fn guest_mode_with_reservation(
     parent: &'static MajorMode,
-    reserve: source_outline::qualification::Reservation,
+    reserve: pere_syntax::outline::qualification::Reservation,
 ) -> (&'static MajorMode, &'static GuestOutline) {
     let (host, _reports) = Host::new(pere_ext::Pool::DEFAULT);
     let worker_host = Arc::clone(&host);
@@ -47,7 +47,7 @@ pub(crate) fn guest_mode_with_reservation(
     let guest = Box::leak(Box::new(guest));
     let mut mode = MajorMode::derived(parent, "Guest outline fixture", None);
     mode.name = parent.name;
-    mode.add_capability::<dyn crate::mode::Symbols>(guest);
+    mode.add_capability::<dyn pere_syntax::outline::Symbols>(guest);
     (Box::leak(Box::new(mode)), guest)
 }
 pub(crate) fn synthetic(bytes: usize) -> String {

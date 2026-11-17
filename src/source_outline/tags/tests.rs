@@ -1,6 +1,11 @@
-use super::*;
 use crate::mode;
 use crate::mode::ModeCapabilities as _;
+use pere_core::mode::Grammar;
+use pere_runtime::worker::WorkerPermit;
+use pere_syntax::definition_rules::DefinitionKind;
+use pere_syntax::outline::Symbol;
+use pere_syntax::outline::tags::*;
+use pere_syntax::tags::{self, TagsGrammar};
 
 static C: Grammar = Grammar::new("c", || tree_sitter_c::LANGUAGE.into());
 static RUST: Grammar = Grammar::new("rust", || tree_sitter_rust::LANGUAGE.into());

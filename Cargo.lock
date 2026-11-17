@@ -1526,6 +1526,7 @@ dependencies = [
  "libc",
  "pere-core",
  "pere-runtime",
+ "pere-syntax",
  "pere-test-support",
  "pere-text",
  "peregrine",
@@ -1578,6 +1579,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "pere-syntax"
+version = "0.1.0"
+dependencies = [
+ "pere-core",
+ "pere-runtime",
+ "regex",
+ "tree-sitter",
+]
+
+[[package]]
 name = "pere-test-support"
 version = "0.1.0"
 dependencies = [
@@ -1612,6 +1623,7 @@ dependencies = [
  "pere-input",
  "pere-render",
  "pere-runtime",
+ "pere-syntax",
  "pere-test-support",
  "pere-text",
  "proptest",

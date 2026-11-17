@@ -302,7 +302,13 @@ mod tests {
             None,
         );
         let link = file_link(Path::new("literal").to_owned());
-        let view = view_from_resource(&link, &crate::mode::FUNDAMENTAL_MODE, 100, 30, &resource);
+        let view = view_from_resource(
+            &link,
+            &pere_syntax::prog::FUNDAMENTAL_MODE,
+            100,
+            30,
+            &resource,
+        );
         assert!(view.buffer.comment_link_syntax.is_none());
         assert!(view.buffer.link_candidates.is_empty());
         assert!(!view.buffer.may_hold_link(1));

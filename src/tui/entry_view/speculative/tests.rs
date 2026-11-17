@@ -11,7 +11,7 @@ fn key() -> Key {
                 key: ResourceKey("/speculative-origin.rs".into(), None),
                 payload: (),
             },
-            &crate::mode::FUNDAMENTAL_MODE,
+            &pere_syntax::prog::FUNDAMENTAL_MODE,
         )
         .unwrap();
     Key {
@@ -88,7 +88,7 @@ fn ready_product_transfers_once_and_stale_ready_product_retires_on_worker() {
             assert!(
                 cache
                     .take_ready(Key {
-                        provider: &crate::mode::FUNDAMENTAL_MODE,
+                        provider: &pere_syntax::prog::FUNDAMENTAL_MODE,
                         ..key
                     })
                     .is_none()

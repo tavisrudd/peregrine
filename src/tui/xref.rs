@@ -17,9 +17,10 @@ use super::{
 use crate::document::{Affinity, OutlineDocument, PreparedPosition, project_root_with_permit};
 use crate::paths::display_home_path;
 use crate::resource::ResourceBytes;
-use crate::xref::{Location, SEARCH_DEADLINE, Search, SourceIndex, XrefQuery};
+use crate::xref::{Location, SEARCH_DEADLINE, Search, XrefQuery, location_in, resource_index};
 use crossterm::event::{Event, KeyEventKind};
 use pere_core::mode::MajorMode;
+use pere_syntax::line_index::SourceIndex;
 use regex::Regex;
 use std::{
     collections::HashMap,
@@ -88,10 +89,13 @@ fn backlink_choice(
         .position(range.start, Affinity::Before)
         .ok_or_else(|| "Backlink position is outside prepared text".to_owned())?;
     let location = if let Some(origin) = position.origin() {
-        SourceIndex::from_resource(&origin.source.resource)
-            .location(&origin.source.path, origin.offset)
+        location_in(
+            &resource_index(&origin.source.resource),
+            &origin.source.path,
+            origin.offset,
+        )
     } else {
-        prepared_index.location(path, range.start)
+        location_in(prepared_index, path, range.start)
     };
     Ok(Choice {
         location,

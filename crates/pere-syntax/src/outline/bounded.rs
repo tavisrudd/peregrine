@@ -18,7 +18,7 @@ use tree_sitter::{Point, Range};
 
 /// Whether a target word can only name symbols that hold it verbatim: letters,
 /// digits and `_`, optionally `/`-separated (a path, or a name tried whole).
-pub(super) fn plain_word(word: &str) -> bool {
+pub fn plain_word(word: &str) -> bool {
     !word.is_empty()
         && word.split('/').all(|part| {
             !part.is_empty() && part.chars().all(|ch| ch.is_alphanumeric() || ch == '_')
@@ -118,7 +118,7 @@ fn included(source: &[u8], bytes: &[std::ops::Range<usize>]) -> Vec<Range> {
 /// The symbols of the parts of `source` that hold any of `words` (see
 /// [`super::Symbols::bounded_symbols`]); None when no parse of those parts is
 /// free of errors, or they are most of the source.
-pub(super) fn symbols(
+pub fn symbols(
     grammar: &super::TreeOutline,
     nesting: super::NestingScan,
     source: &[u8],
@@ -149,6 +149,3 @@ pub(super) fn symbols(
     }
     None
 }
-
-#[cfg(test)]
-mod tests;

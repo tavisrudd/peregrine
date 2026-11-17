@@ -1,6 +1,9 @@
-use super::*;
 use crate::mode;
 use crate::mode::ModeCapabilities as _;
+use pere_runtime::worker::WorkerPermit;
+use pere_syntax::definition_rules::DefinitionKind;
+use pere_syntax::tags::*;
+use tree_sitter::{Language, Parser};
 
 static RUST_TAGS: TagsGrammar = TagsGrammar::new(include_str!("../tags/rust.scm"));
 static LEAN_TAGS: TagsGrammar =

@@ -31,7 +31,8 @@ use crate::mode::ModeCapabilities as _;
 use regex_syntax::hir::{Class, Hir, HirKind, Look};
 use tree_sitter::{Language, Parser, Query, QueryCursor, StreamingIterator, Tree};
 
-use super::{TreeSitterColour, runtime};
+use super::runtime;
+use pere_syntax::ts_highlight::TreeSitterColour;
 
 /// One generated matcher: the highlight query it is generated from (its
 /// parts joined by newlines, an earlier part winning for the same node), the

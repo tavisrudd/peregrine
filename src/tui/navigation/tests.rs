@@ -953,7 +953,7 @@ fn managed_window_rebinds_active_mode_and_keeps_independent_history() {
         .file_history
         .push(independent_mark);
     assert!(nav.file_history.is_empty());
-    let pending = nav.set_major_mode(&crate::mode::FUNDAMENTAL_MODE, WIDTH, HEIGHT);
+    let pending = nav.set_major_mode(&pere_syntax::prog::FUNDAMENTAL_MODE, WIDTH, HEIGHT);
     assert!(matches!(pending, Visit::Pending(_)));
     // Cancellation has not admitted another interpretation.
     drop(pending);
@@ -961,7 +961,7 @@ fn managed_window_rebinds_active_mode_and_keeps_independent_history() {
         nav.attached_window_mut(reference).unwrap().state.runtime,
         Some(original)
     );
-    let visit = nav.set_major_mode(&crate::mode::FUNDAMENTAL_MODE, WIDTH, HEIGHT);
+    let visit = nav.set_major_mode(&pere_syntax::prog::FUNDAMENTAL_MODE, WIDTH, HEIGHT);
     finish_pending_visit(&mut nav, visit);
     let active = nav.primary.runtime.unwrap();
     assert_ne!(active, original);
@@ -974,7 +974,10 @@ fn managed_window_rebinds_active_mode_and_keeps_independent_history() {
     let Buffer::Source(view) = &window.view else {
         panic!("mode rebind must change the actual view")
     };
-    assert_eq!(view.buffer.major_mode(), &crate::mode::FUNDAMENTAL_MODE);
+    assert_eq!(
+        view.buffer.major_mode(),
+        &pere_syntax::prog::FUNDAMENTAL_MODE
+    );
     assert_eq!(view.frame_layout().window, WindowId::at(2));
     assert_eq!(view.panel_geometry().0, 54);
     let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
@@ -1043,7 +1046,7 @@ fn resource_mode_worker_reloads_changed_bytes_and_keeps_original_stamp() {
         .reuse(&key)
         .expect("current attached interpretation remains reusable");
     assert_eq!(reused.runtime().unwrap().buffer, original_runtime.buffer);
-    assert_eq!(reused.major_mode(), &crate::mode::FUNDAMENTAL_MODE);
+    assert_eq!(reused.major_mode(), &pere_syntax::prog::FUNDAMENTAL_MODE);
     assert!(Arc::ptr_eq(&reused.resource_data(), &canonical));
     drop(reused);
     let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
@@ -2552,7 +2555,7 @@ fn cached_mode_return_rejects_equal_mtime_replacement() {
     replace_preserving_mtime(&files.a, text.as_bytes(), old.modified.unwrap());
     let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
     assert!(matches!(visit, Visit::Pending(_)));
-    assert_eq!(nav.major_mode(), &crate::mode::FUNDAMENTAL_MODE);
+    assert_eq!(nav.major_mode(), &pere_syntax::prog::FUNDAMENTAL_MODE);
     finish_pending_visit(&mut nav, visit);
     assert_eq!(nav.major_mode(), &crate::mode::ORG_MODE);
     assert_eq!(nav.resource_snapshot().unwrap().0.text().unwrap(), text);
@@ -2831,7 +2834,7 @@ fn fundamental_toggle_retains_document_state_and_buffer_identity() {
     let order = window_order(&nav);
     let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
     finish_pending_visit(&mut nav, visit);
-    assert_eq!(nav.major_mode(), &crate::mode::FUNDAMENTAL_MODE);
+    assert_eq!(nav.major_mode(), &pere_syntax::prog::FUNDAMENTAL_MODE);
     let literal = nav.location().source_mark();
     let expected = mark.source_mark();
     assert_eq!(
@@ -2886,7 +2889,7 @@ fn fundamental_toggle_restores_content_selected_source_and_document_modes() {
         };
         nav.switch_buffer((path, None), next, Leave::FORWARD);
         let resource = nav.resource_snapshot().unwrap().0;
-        for mode in [&crate::mode::FUNDAMENTAL_MODE, expected] {
+        for mode in [&pere_syntax::prog::FUNDAMENTAL_MODE, expected] {
             let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
             finish_pending_visit(&mut nav, visit);
             assert_eq!(nav.major_mode(), mode);
@@ -2918,7 +2921,10 @@ fn fundamental_toggle_restores_rust_and_releases_both_providers_on_kill() {
     view.companion_mut().unwrap().shown = true;
     let mark = nav.location();
     let order = window_order(&nav);
-    for mode in [&crate::mode::FUNDAMENTAL_MODE, &crate::mode::RUST_MODE] {
+    for mode in [
+        &pere_syntax::prog::FUNDAMENTAL_MODE,
+        &crate::mode::RUST_MODE,
+    ] {
         let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
         finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.major_mode(), mode);
@@ -6373,7 +6379,7 @@ fn identity_same_resource_source_mode_change_admits_new_interpretation() {
     let mut nav = navigation_at(&files.a);
     let source = SourceView::open_in_mode(
         &files.link(&files.rust, None),
-        &crate::mode::FUNDAMENTAL_MODE,
+        &pere_syntax::prog::FUNDAMENTAL_MODE,
         WIDTH,
         HEIGHT,
     )

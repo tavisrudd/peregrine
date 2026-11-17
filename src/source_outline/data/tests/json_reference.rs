@@ -4,7 +4,7 @@
 //! tests.
 
 use super::super::{Entry, JSON_MAX_DEPTH, push, text};
-use crate::source_outline::Symbol;
+use pere_syntax::outline::Symbol;
 use tree_sitter::Node;
 
 fn compact(value: &str) -> String {

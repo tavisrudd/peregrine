@@ -141,7 +141,7 @@ fn literal_picker_clicks_keep_tab_and_crlf_byte_authority() {
     };
     let mut view = super::super::SourceView::from_resource(
         &link,
-        &crate::mode::FUNDAMENTAL_MODE,
+        &pere_syntax::prog::FUNDAMENTAL_MODE,
         54,
         30,
         Some(super::super::buffer::PickerRows {

@@ -28,7 +28,7 @@ static DETECTOR: ControlledHighlight = ControlledHighlight {
     changed: Condvar::new(),
 };
 
-impl crate::mode::Highlight for ControlledHighlight {
+impl pere_syntax::highlight::Highlight for ControlledHighlight {
     fn syntax(&self) -> Option<&'static str> {
         Some("Plain Text")
     }
@@ -37,7 +37,7 @@ impl crate::mode::Highlight for ControlledHighlight {
         &self,
         _source: &[u8],
         cancelled: &mut dyn FnMut() -> bool,
-    ) -> Option<Vec<crate::mode::EmbeddedRegion>> {
+    ) -> Option<Vec<pere_syntax::highlight::EmbeddedRegion>> {
         let mut control = self.control.lock().unwrap();
         control.calls += 1;
         let call = control.calls;
@@ -59,7 +59,7 @@ impl crate::mode::Highlight for ControlledHighlight {
             self.changed.notify_all();
             None
         } else {
-            Some(vec![crate::mode::EmbeddedRegion {
+            Some(vec![pere_syntax::highlight::EmbeddedRegion {
                 lines: 0..1,
                 indent: 0,
                 syntax: Some("Python"),

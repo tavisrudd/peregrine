@@ -9,8 +9,9 @@ use crate::org_scan::{id_source_section, property_source_section};
 use crate::paths::display_home_path;
 use crate::render::plain_title_text;
 use crate::search_pattern::Orderless;
-use crate::source_outline::{self, Symbol};
+use crate::source_outline;
 use pere_core::mode::MajorMode;
+use pere_syntax::outline::Symbol;
 use regex::Regex;
 use std::{
     io,
@@ -212,7 +213,7 @@ impl OutlineLevels for Vec<crate::render::HeadingRow> {
     }
 }
 
-impl OutlineLevels for Vec<crate::source_outline::Symbol> {
+impl OutlineLevels for Vec<pere_syntax::outline::Symbol> {
     fn entry_count(&self) -> usize {
         self.len()
     }
@@ -226,7 +227,7 @@ pub(crate) trait OutlineExtents: OutlineLevels {
     fn entry_start(&self, entry: usize) -> usize;
     fn entry_end(&self, entry: usize) -> usize;
 }
-impl OutlineExtents for Vec<crate::source_outline::Symbol> {
+impl OutlineExtents for Vec<pere_syntax::outline::Symbol> {
     fn entry_start(&self, entry: usize) -> usize {
         self[entry].line
     }

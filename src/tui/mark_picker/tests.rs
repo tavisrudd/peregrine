@@ -303,7 +303,11 @@ fn title_labels_follow_the_retained_mode_not_the_path_suffix() {
     assert_eq!(org_label.line, "Project overview");
 
     saved.path = PathBuf::from("fundamental.org");
-    let fundamental = MarkSource::new(&crate::mode::FUNDAMENTAL_MODE, source.to_owned(), None);
+    let fundamental = MarkSource::new(
+        &pere_syntax::prog::FUNDAMENTAL_MODE,
+        source.to_owned(),
+        None,
+    );
     let fundamental_label = super::mark_label_with_visibility(
         &saved,
         source,
@@ -529,7 +533,7 @@ fn async_file_labels_filter_hidden_marks_and_keep_the_selected_identity() {
     let (current_doc, nav, mut picker) = external_mark_picker(
         &current_path,
         current_text,
-        &crate::mode::FUNDAMENTAL_MODE,
+        &pere_syntax::prog::FUNDAMENTAL_MODE,
         (100, 30),
         &marks,
         |app| {
@@ -774,8 +778,11 @@ fn fundamental_mode_keeps_org_looking_mark_lines_literal() {
     let path = root.join("literal.org");
     let raw = "* COMMENT literal source\nsecret text\n";
     fs::write(&path, raw).unwrap();
-    let doc =
-        crate::document::OutlineDocument::from_source(&crate::mode::FUNDAMENTAL_MODE, raw, &path);
+    let doc = crate::document::OutlineDocument::from_source(
+        &pere_syntax::prog::FUNDAMENTAL_MODE,
+        raw,
+        &path,
+    );
     let app = App::from_document(&doc, &path, 80, 24);
     app.buffer.marks().push(app.mark_for_line(1, 0, 0).unwrap());
     let nav = Navigation::new(app, None, false, path.clone());
@@ -813,7 +820,8 @@ fn source_view_mark_picker_uses_the_retained_raw_resource() {
         search: None,
         column: None,
     };
-    let mut view = SourceView::open_in_mode(&link, &crate::mode::FUNDAMENTAL_MODE, 80, 24).unwrap();
+    let mut view =
+        SourceView::open_in_mode(&link, &pere_syntax::prog::FUNDAMENTAL_MODE, 80, 24).unwrap();
     view.handle(Event::Key(KeyEvent::new(
         KeyCode::Char('G'),
         KeyModifiers::NONE,
@@ -1308,7 +1316,7 @@ fn shared_history_preserves_mark_order_and_annotation_queries() {
     let (_, _, mut picker) = external_mark_picker(
         &current,
         text,
-        &crate::mode::FUNDAMENTAL_MODE,
+        &pere_syntax::prog::FUNDAMENTAL_MODE,
         (100, 30),
         &marks,
         |_| {},

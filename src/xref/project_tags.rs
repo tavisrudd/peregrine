@@ -4,13 +4,13 @@
 //! range is reused only for that snapshot's path, file generation and exact
 //! static tags grammar; source bytes never live in this cache.
 
-use super::tags::{self, Definition, TagsGrammar};
 use crate::platform::ffi::OsStrExt;
 use crate::{
     loading::read_file_snapshot_bounded,
     resource::{FileStamp, ResourceData},
     worker::WorkerPermit,
 };
+use pere_syntax::tags::{self, Definition, TagsGrammar};
 use std::{
     collections::VecDeque,
     mem::size_of,

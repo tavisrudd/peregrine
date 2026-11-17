@@ -16,14 +16,14 @@
 //!     1254: struct Cli {     one per hunk, as delta labels it
 //! ```
 
-use crate::mode::Symbols;
-use crate::source_outline::Symbol;
+use pere_syntax::outline::Symbol;
+use pere_syntax::outline::Symbols;
 
 /// The commit mode's symbol outline.
 pub(crate) struct CommitOutline;
 
 impl Symbols for CommitOutline {
-    fn symbols(&self, source: &[u8]) -> crate::source_outline::Outcome {
+    fn symbols(&self, source: &[u8]) -> pere_syntax::outline::Outcome {
         Ok(outline(&String::from_utf8_lossy(source)))
     }
 }

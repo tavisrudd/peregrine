@@ -14,20 +14,20 @@ use tree_sitter::{Node, TreeCursor};
 
 /// A node and its field in its parent (zero for none).
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Frame<'t> {
-    pub(super) node: Node<'t>,
-    pub(super) field: u16,
+pub struct Frame<'t> {
+    pub node: Node<'t>,
+    pub field: u16,
 }
 
 /// Where a capture goes: the captured node, its pattern index and its
 /// capture index, numbered as `Query` numbers them.
-pub(crate) type Emit<'e, 't> = dyn FnMut(Node<'t>, u32, u32) + 'e;
+pub type Emit<'e, 't> = dyn FnMut(Node<'t>, u32, u32) + 'e;
 
 /// A generated check of one query step against one child.
-pub(super) type StepFn = for<'t> fn(&mut Walk<'t>, Frame<'t>) -> bool;
+pub type StepFn = for<'t> fn(&mut Walk<'t>, Frame<'t>) -> bool;
 
 /// The walk's state as `visit` sees it.
-pub(crate) struct Walk<'t> {
+pub struct Walk<'t> {
     text: &'t [u8],
     /// The visited node's ancestors, root first; the last is the node itself.
     stack: Vec<Frame<'t>>,
@@ -39,30 +39,30 @@ pub(crate) struct Walk<'t> {
 
 impl<'t> Walk<'t> {
     /// The visited node.
-    pub(super) fn node(&self) -> Node<'t> {
+    pub fn node(&self) -> Node<'t> {
         self.stack[self.stack.len() - 1].node
     }
 
     /// The ancestor `up` levels above the visited node (zero is the node).
-    pub(super) fn up(&self, up: usize) -> Option<Node<'t>> {
+    pub fn up(&self, up: usize) -> Option<Node<'t>> {
         let len = self.stack.len();
         (up < len).then(|| self.stack[len - 1 - up].node)
     }
 
     /// The ancestor `up` levels above the visited node, which exists.
-    pub(super) fn ancestor(&self, up: usize) -> Node<'t> {
+    pub fn ancestor(&self, up: usize) -> Node<'t> {
         self.stack[self.stack.len() - 1 - up].node
     }
 
     /// The kind of the ancestor `up` levels above the visited node, or zero
     /// (no node has kind zero) above the root.
-    pub(super) fn kind(&self, up: usize) -> u16 {
+    pub fn kind(&self, up: usize) -> u16 {
         self.up(up).map_or_default(|node| node.kind_id())
     }
 
     /// The field of the ancestor `up` levels above the visited node in its
     /// own parent, or zero.
-    pub(super) fn field(&self, up: usize) -> u16 {
+    pub fn field(&self, up: usize) -> u16 {
         let len = self.stack.len();
         if up < len {
             self.stack[len - 1 - up].field
@@ -72,7 +72,7 @@ impl<'t> Walk<'t> {
     }
 
     /// The source text of `node`.
-    pub(super) fn text(&self, node: Node<'t>) -> &'t [u8] {
+    pub fn text(&self, node: Node<'t>) -> &'t [u8] {
         &self.text[node.start_byte()..node.end_byte()]
     }
 
@@ -121,7 +121,7 @@ fn subsequence<'t>(
 /// `node`. With `fixed = Some((index, child))`, step `index` is already
 /// matched by `child` (the path to the captured node), so the steps before
 /// it must match children before `child` and the rest children after it.
-pub(super) fn children_match<'t>(
+pub fn children_match<'t>(
     walk: &mut Walk<'t>,
     node: Node<'t>,
     steps: &[StepFn],
@@ -134,7 +134,7 @@ pub(super) fn children_match<'t>(
 
 /// [`children_match`] for `count` steps tested by `test` (step index and
 /// child), as the generator's interpreting oracle calls it.
-pub(super) fn children_match_by<'t>(
+pub fn children_match_by<'t>(
     walk: &mut Walk<'t>,
     node: Node<'t>,
     count: usize,
@@ -158,7 +158,7 @@ pub(super) fn children_match_by<'t>(
 
 /// Calls `visit` for every node of the tree under `root` that intersects
 /// `range` (byte offsets into `text`), parents before children.
-pub(crate) fn run<'t>(
+pub fn run<'t>(
     root: Node<'t>,
     text: &'t [u8],
     range: Range<usize>,
@@ -211,7 +211,7 @@ pub(crate) fn run<'t>(
 
 /// One step of a translated `#match?` regex.
 #[derive(Debug)]
-pub(super) enum Atom {
+pub enum Atom {
     /// `^`: the start of the text.
     Start,
     /// `$`: the end of the text.
@@ -224,18 +224,18 @@ pub(super) enum Atom {
 /// first frame compiles no regex. The steps decide exactly for ASCII text;
 /// when the regex can match non-ASCII characters (`\d`, `\w`, case folding)
 /// and the text is not ASCII, the regex itself is compiled on first use.
-pub(super) struct Re {
-    pub(super) pattern: &'static str,
-    pub(super) atoms: &'static [Atom],
+pub struct Re {
+    pub pattern: &'static str,
+    pub atoms: &'static [Atom],
     /// The steps also decide non-ASCII text: every set is pure ASCII.
-    pub(super) ascii_only: bool,
+    pub ascii_only: bool,
     /// The regex fits the steps at all; if not, it is always compiled.
-    pub(super) translated: bool,
-    pub(super) fallback: OnceLock<regex::bytes::Regex>,
+    pub translated: bool,
+    pub fallback: OnceLock<regex::bytes::Regex>,
 }
 
 impl Re {
-    pub(super) fn is_match(&self, text: &[u8]) -> bool {
+    pub fn is_match(&self, text: &[u8]) -> bool {
         if !self.translated || !self.ascii_only && !text.is_ascii() {
             return self
                 .fallback

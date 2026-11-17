@@ -16,6 +16,8 @@ ext = ["peregrine/ext"]
 [dependencies]
 # The catalog and package types the binary builds its catalog from.
 pere-core = { path = "../pere-core" }
+# The prog package the application list names.
+pere-syntax = { path = "../pere-syntax" }
 peregrine = { path = "../.." }
 
 [dev-dependencies]

@@ -18,27 +18,28 @@ use packages::VIEWER;
 #[cfg(test)]
 pub(crate) use packages::{base_faces, directory_faces, lang_faces, org_faces};
 use packages::{base_faces::*, directory_faces::*, lang_faces::*, org_faces::*};
+use pere_syntax::prog::prog_faces::*;
 
 use crate::command_name::{CommandRef, KeyBinding, Name};
 use crate::commit_outline::CommitOutline;
 use crate::faces::{self, FaceId, FaceRef};
 use crate::org_scan::StartupVisibility;
 use crate::query::{QueryBlocks, QueryEntries};
-use crate::source_outline::{self, Symbol, TagsOutline, TreeOutline};
-use crate::ts_highlight::TreeSitterColour;
+use crate::source_outline;
 use crate::tui::entry_view::EntrySource;
-use crate::xref::{
-    dumb_jump::{rules as definition_rules, rules::DefinitionRules},
-    locals::LocalsGrammar,
-    lsp::{LanguageServer, RaMultiplex},
-    tags::TagsGrammar,
-};
-use pere_core::mode::{
-    Catalog, ClippedRows, CommentLinks, Element, Grammar, Icon, MajorMode, RowProjection,
-};
+use crate::xref::{dumb_jump::rules as definition_rules, lsp::RaMultiplex};
+use pere_core::mode::{Catalog, ClippedRows, Element, Grammar, Icon, MajorMode};
 use pere_core::rules::{Pattern, git_show_location};
+use pere_syntax::definition_rules::DefinitionRules;
+use pere_syntax::highlight::{DefaultHighlight, Highlight, SyntaxHighlight, TreeHighlight};
+use pere_syntax::language_server::LanguageServer;
+use pere_syntax::locals::LocalsGrammar;
+use pere_syntax::outline::{Symbols, TagsOutline, TreeOutline};
+use pere_syntax::prog::{CommonCommentLinks, FUNDAMENTAL_MODE, PROG_MODE};
+use pere_syntax::tags::TagsGrammar;
+use pere_syntax::ts_highlight::TreeSitterColour;
 use runtime::Preparation;
-use std::{borrow::Cow, io, ops::Range, path::Path};
+use std::{borrow::Cow, io, path::Path};
 
 /// A command in the `core` namespace, for the built-in tables.
 const fn core(local: &'static str) -> CommandRef {
@@ -380,43 +381,6 @@ pub(crate) trait Document: Sync {
     }
 }
 
-/// The window keys every buffer has: `fundamental-mode`'s map.
-static WINDOW_KEYS: &[KeyBinding] = &[
-    ("ESC", core("menu-cancel")),
-    ("C-g", core("menu-cancel")),
-    ("RET", core("org-enter")),
-    ("t", core("toggle-tree")),
-    ("T", core("tree-hide")),
-    ("r", core("consult-mark-ring")),
-    ("b", core("pop-to-mark-command")),
-    ("[", core("previous-buffer")),
-    ("]", core("next-buffer")),
-    ("z", core("outline-narrow-to-subtree-toggle")),
-    ("w", core("widen")),
-    ("l", core("outline-forward-same-level")),
-    ("n", core("outline-forward-same-level")),
-    ("h", core("outline-backward-same-level")),
-    ("p", core("outline-backward-same-level")),
-    ("u", core("outline-up-heading")),
-    ("/", core("isearch-forward")),
-    ("C-s", core("isearch-forward")),
-    ("C-r", core("isearch-backward")),
-    ("C-l", core("recenter-or-reload")),
-    ("SPC", core("scroll-up-command")),
-    ("<home>", core("beginning-of-buffer")),
-    ("<end>", core("end-of-buffer")),
-    ("G", core("end-of-buffer")),
-    ("<down>", core("next-line")),
-    ("<up>", core("previous-line")),
-    ("<next>", core("scroll-up-half-command")),
-    ("<prior>", core("scroll-down-half-command")),
-    ("k", core("next-line")),
-    ("j", core("previous-line")),
-    ("M-t", core("consult-outline")),
-    ("M-<right>", core("fold-children")),
-    ("M-<left>", core("unfold-children")),
-];
-
 /// The outline keys of a document mode: headings, items and folds.
 static OUTLINE_KEYS: &[KeyBinding] = &[
     ("M-/", core("kill-buffer")),
@@ -535,183 +499,13 @@ impl Survey for OrgSurvey {
     }
 }
 
-/// `dyn Symbols` is the capability key of a mode's symbol outline
-/// ([`crate::mode::MajorMode::get`]).
-impl pere_core::capability::Capability for dyn Symbols {
-    type Value = Self;
-}
-
-/// A mode whose text has a symbol outline, as imenu's index.
-pub(crate) trait Symbols: Sync {
-    /// The symbols of `source`, in order, with their nesting depth.
-    fn symbols(&self, source: &[u8]) -> crate::source_outline::Outcome;
-
-    /// Whether cold synchronous callers must enter the shared worker envelope.
-    fn requires_worker(&self) -> bool {
-        false
-    }
-
-    /// The grammar whose whole-file parse [`Self::tree_symbols`] walks;
-    /// None when the outline does not walk a tree it is given. The source
-    /// view hands its colour parse to the outline only when the two
-    /// grammars are the same. This says what the outline accepts, not
-    /// what the mode parses with ([`MajorMode::grammar`]).
-    fn tree_grammar(&self) -> Option<&'static Grammar> {
-        None
-    }
-
-    /// Whether a run of whole top-level items parses the same alone as in
-    /// its file (see `TreeOutline::by_piece`).
-    fn pieces(&self) -> bool {
-        false
-    }
-
-    /// The symbols of `source` walked from `root`, a parse of all of it with
-    /// [`Self::tree_grammar`]'s grammar that its owner made anyway (the source
-    /// view parses once for outline and colours); None when the outline
-    /// does not come from such a tree. A returned failure stops the job;
-    /// it must not fall back to a second parse or an empty publication.
-    fn tree_symbols(
-        &self,
-        _root: tree_sitter::Node<'_>,
-        _source: &[u8],
-    ) -> Option<crate::source_outline::Outcome> {
-        None
-    }
-
-    /// The symbols of the parts of `source` that hold any of `words`, with
-    /// the depth, extent, labels and enclosing path each has in the whole
-    /// outline, in outline order. They include every symbol of the whole
-    /// outline whose name, label or alias equals one of the words (ignoring
-    /// ASCII case), with its ancestors and descendants; each word is letters, digits
-    /// and `_`, optionally `/`-separated, and no symbol answers to a word
-    /// with `/`. None when the outline cannot bound them; the caller then
-    /// parses the whole source.
-    fn bounded_symbols(&self, _source: &[u8], _words: &[&str]) -> Option<Vec<Symbol>> {
-        None
-    }
-}
-
-pub(crate) struct CommonCommentLinks;
-impl CommentLinks for CommonCommentLinks {
-    fn comment_start(&self, text: &str) -> Option<usize> {
-        let indent = text.len() - text.trim_start().len();
-        let trimmed = &text[indent..];
-        if trimmed.starts_with('#') || trimmed.starts_with("/*") || trimmed.starts_with('*') {
-            return Some(indent);
-        }
-        let mut from = 0;
-        while let Some(relative) = text[from..].find("//") {
-            let start = from + relative;
-            if !text[..start].ends_with(':') {
-                return Some(start);
-            }
-            from = start + 2;
-        }
-        None
-    }
-}
-
-struct WrappedRows;
-impl RowProjection for WrappedRows {
-    fn configurable_wrap(&self) -> bool {
-        true
-    }
-}
-
-/// `dyn Highlight` is the capability key of how the source view highlights a mode's text
-/// ([`crate::mode::MajorMode::get`]).
-impl pere_core::capability::Capability for dyn Highlight {
-    type Value = Self;
-}
-
-/// How the source view's highlight worker treats a mode's text. bat picks
-/// the syntax from the path unless the mode names one.
-pub(crate) trait Highlight: Sync {
-    /// Immutable source-line facts prepared on the syntax worker. Returning
-    /// None abandons a partial plan when `cancelled()` returns true.
-    fn embedded_regions(
-        &self,
-        _source: &[u8],
-        _cancelled: &mut dyn FnMut() -> bool,
-    ) -> Option<Vec<EmbeddedRegion>> {
-        Some(Vec::new())
-    }
-
-    /// Whether a file of at most 512 KiB gets the whole-file syntax pass.
-    fn full_pass(&self) -> bool {
-        false
-    }
-
-    /// Whether highlighted chunks also carry typed syntax rows.
-    fn typed_rows(&self) -> bool {
-        false
-    }
-
-    /// The bat syntax to use instead of the one bat picks from the path.
-    fn syntax(&self) -> Option<&'static str> {
-        None
-    }
-
-    /// A conservative grammar used only when filename and first-line detection
-    /// find nothing. Specialized configuration mappings keep precedence.
-    fn fallback_syntax(&self) -> Option<&'static str> {
-        None
-    }
-
-    /// The grammar and generated highlight matcher that colour rows far
-    /// below the exact parse from a window parse, instead of the syntax's
-    /// approximate rows. None keeps the syntax's own approximate rows.
-    fn tree_sitter(&self) -> Option<&'static TreeSitterColour> {
-        None
-    }
-}
-
-#[derive(Clone)]
-pub(crate) struct EmbeddedRegion {
-    pub(crate) lines: Range<usize>,
-    pub(crate) indent: usize,
-    pub(crate) syntax: Option<&'static str>,
-}
-
-struct DefaultHighlight;
-struct TreeHighlight {
-    syntax: &'static str,
-    full_pass: bool,
-    typed_rows: bool,
-    colour: &'static TreeSitterColour,
-}
 struct ElispHighlight;
 struct ModuleHighlight;
 struct ConfigHighlight;
-struct SyntaxHighlight(&'static str);
-
-impl Highlight for SyntaxHighlight {
-    fn syntax(&self) -> Option<&'static str> {
-        Some(self.0)
-    }
-}
-
-impl Highlight for DefaultHighlight {}
 
 impl Highlight for ConfigHighlight {
     fn fallback_syntax(&self) -> Option<&'static str> {
         Some("DotENV")
-    }
-}
-
-impl Highlight for TreeHighlight {
-    fn syntax(&self) -> Option<&'static str> {
-        Some(self.syntax)
-    }
-    fn full_pass(&self) -> bool {
-        self.full_pass
-    }
-    fn typed_rows(&self) -> bool {
-        self.typed_rows
-    }
-    fn tree_sitter(&self) -> Option<&'static TreeSitterColour> {
-        Some(self.colour)
     }
 }
 
@@ -1376,22 +1170,6 @@ impl Special for CommitBuffer {
     }
 }
 
-pub(crate) static FUNDAMENTAL_MODE: MajorMode = MajorMode {
-    name: Name::core("fundamental-mode"),
-    label: "Fundamental",
-    doc: Some("Raw text, with optional project tags lookup"),
-    weak_content_detection: true,
-    row_projection: Some(&WrappedRows),
-    keys: WINDOW_KEYS,
-    icon: Some(Icon {
-        glyph: "",
-        face: MODELINE_ICON_OTHER,
-
-        listing: DIRECTORY_ENTRY_OTHER,
-    }),
-    ..MajorMode::BASE
-};
-
 // Icon-only modes share the same raw-text behavior and content-detection policy.
 macro_rules! raw_icon_modes {
     ($( $id:ident, $name:literal, $label:literal, $doc:literal, $glyph:literal, $face:ident, $listing:ident; )*) => {
@@ -1612,16 +1390,6 @@ pub(crate) static MARKDOWN_MODE: MajorMode = MajorMode {
         dyn Elements => &OrgElements,
         dyn pere_core::mode::ParagraphLines => &OrgParagraphs,
     ],
-    ..MajorMode::BASE
-};
-
-pub(crate) static PROG_MODE: MajorMode = MajorMode {
-    name: Name::core("prog-mode"),
-    label: "Prog",
-    doc: Some("Raw text as a program in no particular language"),
-    row_projection: Some(&WrappedRows),
-    parent: Some(&FUNDAMENTAL_MODE),
-    comment_links: Some(&CommonCommentLinks),
     ..MajorMode::BASE
 };
 

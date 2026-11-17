@@ -325,7 +325,7 @@ window owners.
   (=Capability=, =Entry=, =capabilities!=): a mode lists what it can do as
   entries keyed by a type its owner declares beside the trait (=dyn Document=
   in =src/mode.rs=, =dyn EntrySource= in =src/tui/entry_view.rs=,
-  =TagsGrammar= in =src/xref/tags.rs=), and =MajorMode::get= scans each mode
+  =TagsGrammar= in =crates/pere-syntax/src/tags.rs=), and =MajorMode::get= scans each mode
   of the lineage comparing keys and makes one type check on the hit. The
   core-owned trait slots (=outline_presentation=, =row_projection=,
   =comment_links=) and plain data read per row (=icon=, =symbol_chars=) stay
@@ -1730,8 +1730,9 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   several install the ordinary =Overlay::Xref= picker, and none or an error only
   echo. A key press, click or wheel event (not pointer motion) before then drops
   the search, cancelling its jobs, and is handled as usual.
-- =core/xref-locals= (=src/xref/locals.rs=) comes first on =prog-mode=. It
-  applies to modes with a =LocalsGrammar= (static data in =src/mode.rs=: a
+- =core/xref-locals= (=src/xref/locals.rs=) is asked first. It applies to
+  modes with a =LocalsGrammar= (=crates/pere-syntax/src/locals.rs=; each
+  mode's static data in =src/mode.rs=: a
   locals query under =src/xref/locals/=, binding node kinds, the positions a
   pattern walk skips and the positions where a name is not resolved by scope);
   the grammar is the mode's grammar capability (=MajorMode::grammar=). It parses
@@ -1761,7 +1762,8 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   still parses the whole buffer (about 200 ms). Ordinary files take a few
   milliseconds; queries compile once per process (a few milliseconds).
 - =core/xref-lsp= (=src/xref/lsp.rs=) is asked after locals, for modes with a
-  =LanguageServer= (=src/mode.rs=: the LSP language ID and a =Launcher=). Rust
+  =LanguageServer= (=crates/pere-syntax/src/language_server.rs=: the LSP
+  language ID and a =Launcher=; each mode's in =src/mode.rs=). Rust
   uses =RaMultiplex=: it attaches only when =ra-multiplex status= lists an
   instance whose workspace path is the project root, so =M-.= never starts a
   cold rust-analyzer (heavy on this host's memory); a root without one is not
@@ -1797,7 +1799,8 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   asks the mode's document and grammar capabilities, never a file extension.
   It supports definitions only. One fresh coherent bounded index snapshot
   provides metadata and matching records; each eligible target uses the shared
-  bounded source loader and =SourceIndex= physical-coordinate adapter. Literal
+  bounded source loader and =SourceIndex= physical-coordinate adapter
+  (=crates/pere-syntax/src/line_index.rs=). Literal
   anchored addresses and numeric lines must prove a unique whole name; a valid
   line hint can disambiguate an unchanged pattern. Missing, malformed and stale
   entries pass. Index replacement is observed on the next lookup. The worker
@@ -1817,19 +1820,20 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   buffers and get no glob. Rule text is escaped for ripgrep's glob grammar,
   so a file-name rule such as =note[1]= matches only that name.
   Each candidate is read as one coherent bounded snapshot and confirmed by
-  =src/xref/tags.rs=. That shared query traversal also supplies declaration
-  facts to =src/source_outline/tags.rs=; no UI, worker lifecycle or query engine
+  =crates/pere-syntax/src/tags.rs=. That shared query traversal also supplies
+  declaration facts to =crates/pere-syntax/src/outline/tags.rs=; no UI, worker lifecycle or query engine
   is duplicated per language. Queries compile once per static descriptor;
   TypeScript and TSX keep separate compiled queries for their grammar identities.
   Capture extents and normalized name ranges come from the same source bytes.
   SQL quoting, escaped Lean names and LaTeX braces are static delimiter data.
-- =UseContext= entries in =src/xref/dumb_jump/rules.rs= narrow the confirmed
+- =UseContext= entries (the type in =crates/pere-syntax/src/definition_rules.rs=,
+  each language's table in =src/xref/dumb_jump/rules.rs=) narrow the confirmed
   kinds using text around point. Up to 400 syntax-confirmed definitions are
   retained, then narrowed and cut to 80. Calls and text in comments or strings
   cannot consume that definition limit. Non-UTF-8 paths remain byte paths.
   Candidate reads and query work share the initiating =WorkerPermit= and its
   deadline; cancellation cannot turn into an ordinary empty answer.
-  One borrowed =xref::SourceIndex= per candidate supplies physical lines and
+  One borrowed =SourceIndex= per candidate supplies physical lines and
   exact Unicode-scalar columns without rescanning the prefix for every hit.
   Definitions come from files at most 2 MiB; no per-file result cap is added.
 - The project tags service retains immutable declaration ranges in one bounded

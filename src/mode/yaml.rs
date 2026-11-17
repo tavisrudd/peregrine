@@ -1,6 +1,6 @@
 //! Worker-only YAML literal-scalar facts for the generic highlight capability.
 
-use super::{EmbeddedRegion, Highlight};
+use pere_syntax::highlight::{EmbeddedRegion, Highlight};
 
 pub(super) struct YamlHighlight;
 

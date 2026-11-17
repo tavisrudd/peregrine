@@ -12,7 +12,7 @@ use pere_core::mode::package::{
 pere_core::package_faces! {
     /// The Org package's faces: its modes' icons in the mode line and their
     /// entries in a directory-mode listing, which inherit the icons' faces.
-    org_faces;
+    pub(crate) org_faces;
     /// The Org mode icon in the mode line.
     MODELINE_ICON_ORG "mode-line-icon-org" = own(fg(197, 123, 219));
     /// The Markdown mode icon in the mode line.
@@ -26,7 +26,7 @@ pere_core::package_faces! {
 pere_core::package_faces! {
     /// The languages package's faces: its modes' icons in the mode line and their
     /// entries in a directory-mode listing, which inherit the icons' faces.
-    lang_faces;
+    pub(crate) lang_faces;
     /// The Rust mode icon in the mode line.
     MODELINE_ICON_RUST "mode-line-icon-rust" = own(fg(222, 143, 74));
     /// The Python mode icon in the mode line.
@@ -72,7 +72,7 @@ pere_core::package_faces! {
 pere_core::package_faces! {
     /// The base package's faces: its modes' icons in the mode line and their
     /// entries in a directory-mode listing, which inherit the icons' faces.
-    base_faces;
+    pub(crate) base_faces;
     /// Nix file icon colour.
     MODELINE_ICON_NIX "mode-line-icon-nix" = own(fg(126, 186, 228));
     /// Makefile file icon colour.
@@ -121,8 +121,6 @@ pere_core::package_faces! {
     MODELINE_ICON_SCALA "mode-line-icon-scala" = own(fg(235, 90, 85));
     /// Dart file icon colour.
     MODELINE_ICON_DART "mode-line-icon-dart" = own(fg(64, 196, 255));
-    /// Every other mode's icon in the mode line.
-    MODELINE_ICON_OTHER "mode-line-icon-other" = own(fg(164, 164, 164));
     /// Nix file icon colour.
     DIRECTORY_ENTRY_NIX "directory-entry-nix" = inherits(Index::MODELINE_ICON_NIX, SAME);
     /// Makefile file icon colour.
@@ -171,13 +169,11 @@ pere_core::package_faces! {
     DIRECTORY_ENTRY_SCALA "directory-entry-scala" = inherits(Index::MODELINE_ICON_SCALA, SAME);
     /// Dart file icon colour.
     DIRECTORY_ENTRY_DART "directory-entry-dart" = inherits(Index::MODELINE_ICON_DART, SAME);
-    /// Other files in a directory-mode listing.
-    DIRECTORY_ENTRY_OTHER "directory-entry-other" = inherits(Index::MODELINE_ICON_OTHER, SAME);
 }
 
 pere_core::package_faces! {
     /// The directory package's faces.
-    directory_faces;
+    pub(crate) directory_faces;
     /// Directories in a directory-mode listing.
     DIRECTORY_ENTRY_DIRECTORY "directory-entry-directory" = inherits_core(
         crate::faces::LINK,
@@ -205,13 +201,11 @@ const fn image(prefix: &'static [u8]) -> FallbackSignature {
     }
 }
 
-/// The base package: the fundamental, text, programming, special,
-/// configuration and YAML modes, the icon-only modes, the languages a bundled
+/// The base package: the text, special, configuration and YAML modes, the icon-only modes, the languages a bundled
 /// syntax highlights, diff and the commit buffer.
 pub static BASE: ModePackage = ModePackage {
     name: "core/base",
     modes: &[
-        &FUNDAMENTAL_MODE,
         &NIX_MODE,
         &MAKEFILE_MODE,
         &LOCK_MODE,
@@ -227,7 +221,6 @@ pub static BASE: ModePackage = ModePackage {
         &TEXT_MODE,
         &YAML_MODE,
         &CONF_MODE,
-        &PROG_MODE,
         &SPECIAL_MODE,
         &GIT_SHOW_MODE,
         &XML_MODE,
@@ -784,10 +777,6 @@ pub static BASE: ModePackage = ModePackage {
             mode: &XML_MODE,
         },
     ],
-    roles: Roles {
-        fallback: Some(&FUNDAMENTAL_MODE),
-        ..Roles::NONE
-    },
     faces: &base_faces::FACES,
     ..ModePackage::EMPTY
 };

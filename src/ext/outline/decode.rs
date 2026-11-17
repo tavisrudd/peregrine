@@ -1,9 +1,7 @@
 //! Untrusted ranges are validated before materialization. Allocation accounting
 //! includes metadata slots and strings, including empty alias slots.
-use crate::{
-    source_outline::{LabelRole, LabelSpan, Outcome, Symbol, qualification},
-    worker::WorkerPermit,
-};
+use crate::worker::WorkerPermit;
+use pere_syntax::outline::{LabelRole, LabelSpan, Outcome, Symbol, qualification};
 use std::mem::size_of;
 const MALFORMED: &str = "Malformed packed outline";
 const HEADER: usize = 6;

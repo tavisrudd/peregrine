@@ -110,7 +110,9 @@ detection, file type rule patterns, the grammar descriptor and the
 plain-valued capability traits) and names no mode, grammar or package. `crates/pere-runtime`
 holds runtime services (workers, wake, platform adapters, event tracing and
 panic capture), which the application names from its root as `crate::worker`
-and so on, as it names `crate::command_name` from `pere-core`. `crates/pere-test-support` holds
+and so on, as it names `crate::command_name` from `pere-core`. `crates/pere-syntax` holds the
+shared source-language engines that language modes fill (outline, highlight, xref data) and
+the ancestor modes `fundamental-mode` and `prog-mode`; it names no language. `crates/pere-test-support` holds
 fixtures shared by crates; `crates/pere-bin` owns the binary and integration
 tests. `crates/pere-bin/src/application_packages.rs` lists the application mode packages.
 Design documents are in `docs/` and cards and reports in `notes/`. Each area's module map,

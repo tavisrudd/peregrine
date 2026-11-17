@@ -1,11 +1,11 @@
 //! One qualifier compiled by the viewer and the outline guest fixture.
 use super::{LabelSpan, QUALIFIED_MAX};
 
-pub(crate) type Qualified = (String, Vec<LabelSpan>);
-pub(crate) type Reservation = fn(usize, usize) -> Result<Qualified, String>;
+pub type Qualified = (String, Vec<LabelSpan>);
+pub type Reservation = fn(usize, usize) -> Result<Qualified, String>;
 
 /// Reserve both complete outputs before qualification writes either one.
-pub(crate) fn reserve(bytes: usize, slots: usize) -> Result<Qualified, String> {
+pub fn reserve(bytes: usize, slots: usize) -> Result<Qualified, String> {
     let mut text = String::new();
     text.try_reserve_exact(bytes)
         .map_err(|_| "Outline allocation refused")?;
@@ -16,7 +16,7 @@ pub(crate) fn reserve(bytes: usize, slots: usize) -> Result<Qualified, String> {
     Ok((text, spans))
 }
 
-pub(crate) fn qualify(
+pub fn qualify(
     parent: Option<(&str, &[LabelSpan])>,
     label: &str,
     spans: &[LabelSpan],
@@ -30,7 +30,7 @@ pub(crate) fn qualify(
 /// separator has no component boundary, so an oversized parent is elided whole.
 /// The storage callback charges and reserves the complete requested capacities;
 /// it returns empty outputs with at least those capacities, or refuses them.
-pub(crate) fn try_qualify_with_separator(
+pub fn try_qualify_with_separator(
     separator: &str,
     parent: Option<(&str, &[LabelSpan])>,
     label: &str,

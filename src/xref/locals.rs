@@ -1,7 +1,7 @@
 //! `xref-locals`: the binding a name at point refers to within its own
 //! buffer, resolved by scope over a tree-sitter parse.
 //!
-//! A mode supplies a [`LocalsGrammar`] beside its outline grammar: a locals
+//! A mode supplies a `LocalsGrammar` (`pere_syntax::locals`) beside its outline grammar: a locals
 //! query in the tree-sitter convention and a few facts about which nodes
 //! bind names. The resolver here is written once: it walks from point's
 //! innermost scope outward and takes the nearest visible binding, so an
@@ -28,7 +28,8 @@ use crate::command_name::Name;
 use crate::mode::ModeCapabilities as _;
 use crate::worker::WorkerPermit;
 use pere_core::mode::MajorMode;
-use std::{ops::ControlFlow, sync::OnceLock};
+use pere_syntax::locals::LocalsGrammar;
+use std::ops::ControlFlow;
 use tree_sitter::{
     Language, Node, ParseOptions, Parser, Query, QueryCursor, StreamingIterator, Tree, TreeCursor,
 };
@@ -39,93 +40,6 @@ const SOURCE_LIMIT: usize = 2 << 20;
 
 /// How many query matches pass between cancellation checks.
 const MATCHES_PER_CHECK: usize = 256;
-
-/// `(parent kind, field)` positions; the field `*` covers every child.
-pub(crate) type Positions = &'static [(&'static str, &'static str)];
-
-/// `LocalsGrammar` is the capability key of a mode's locals query
-/// ([`pere_core::mode::MajorMode::get`]).
-impl pere_core::capability::Capability for LocalsGrammar {
-    type Value = Self;
-}
-
-/// What a mode tells the locals resolver about its language. The grammar
-/// itself is the mode's outline grammar.
-pub(crate) struct LocalsGrammar {
-    /// The locals query, in the capture convention described above.
-    query: &'static str,
-    /// Node kinds that are a bound name inside a definition pattern, and
-    /// that a reference resolved by scope has, such as `identifier`.
-    binding_kinds: &'static [&'static str],
-    /// Positions inside a definition pattern that bind nothing: a struct
-    /// pattern's type, a default value, a match guard, an attribute's
-    /// object.
-    pattern_skips: Positions,
-    /// Positions where a name is not resolved by scope: a field or
-    /// attribute name, a path segment, a keyword argument's name.
-    unscoped: Positions,
-    compiled: OnceLock<Option<Query>>,
-}
-
-fn covers(positions: Positions, parent: Node<'_>, field: Option<&str>) -> bool {
-    positions.iter().any(|(kind, excluded)| {
-        *kind == parent.kind() && (*excluded == "*" || Some(*excluded) == field)
-    })
-}
-
-impl LocalsGrammar {
-    pub(crate) const fn new(
-        query: &'static str,
-        binding_kinds: &'static [&'static str],
-        pattern_skips: Positions,
-        unscoped: Positions,
-    ) -> Self {
-        Self {
-            query,
-            binding_kinds,
-            pattern_skips,
-            unscoped,
-            compiled: OnceLock::new(),
-        }
-    }
-
-    /// The query compiled for `language`, built once per process; `None`
-    /// when it does not compile, which a test rules out for every mode.
-    fn compiled(&self, language: &Language) -> Option<&Query> {
-        self.compiled
-            .get_or_init(|| Query::new(language, self.query).ok())
-            .as_ref()
-    }
-
-    fn binds(&self, node: Node<'_>) -> bool {
-        self.binding_kinds.contains(&node.kind())
-    }
-
-    /// Whether `node` sits where a name means a binding or a reference
-    /// resolved by scope, rather than a field, a type or a path segment.
-    fn scoped_name(&self, node: Node<'_>) -> bool {
-        if !self.binds(node) {
-            return false;
-        }
-        let Some(parent) = node.parent() else {
-            return true;
-        };
-        let mut cursor = parent.walk();
-        let mut field = None;
-        if cursor.goto_first_child() {
-            loop {
-                if cursor.node().id() == node.id() {
-                    field = cursor.field_name();
-                    break;
-                }
-                if !cursor.goto_next_sibling() {
-                    break;
-                }
-            }
-        }
-        !covers(self.unscoped, parent, field)
-    }
-}
 
 /// The `core/xref-locals` backend.
 pub(crate) struct Locals;
@@ -287,7 +201,7 @@ fn resolve(
                 .filter(|tree| !tree.root_node().has_error()))
         };
     if partial {
-        let around = crate::source_outline::item_around(source, point);
+        let around = pere_syntax::outline::item_around(source, point);
         // An item covering much of the file saves little over the parse
         // that follows when it holds no local binding.
         if around.len() <= source.len() / 4
@@ -326,14 +240,14 @@ fn resolve(
 /// holding `point` and every one whose text contains `name`, in order and
 /// merged; `None` when they cover more than half the buffer.
 fn relevant_items(source: &[u8], point: usize, name: &str) -> Option<Vec<std::ops::Range<usize>>> {
-    let around = crate::source_outline::item_around(source, point);
+    let around = pere_syntax::outline::item_around(source, point);
     let mut items = vec![around.clone()];
     let mut covered = around.len();
     for found in memchr::memmem::find_iter(source, name.as_bytes()) {
         if around.contains(&found) || items.last().is_some_and(|item| item.contains(&found)) {
             continue;
         }
-        let item = crate::source_outline::item_around(source, found);
+        let item = pere_syntax::outline::item_around(source, found);
         covered += item.len();
         if covered > source.len() / 2 {
             return None;
@@ -609,7 +523,7 @@ fn references(
     // holds point, so a large buffer parses only that item.
     let mut tree = None;
     if pieces && source.len() >= PARTIAL_PARSE_MIN {
-        let around = crate::source_outline::item_around(source, point);
+        let around = pere_syntax::outline::item_around(source, point);
         if around.len() <= source.len() / 4 {
             tree = parse(&mut parser, source, &[around], permit)?
                 .filter(|tree| !tree.root_node().has_error());
@@ -694,7 +608,7 @@ fn walk_pattern(
     }
     loop {
         let node = cursor.node();
-        if node.is_named() && !covers(grammar.pattern_skips, parent, cursor.field_name()) {
+        if node.is_named() && !grammar.skips_pattern(parent, cursor.field_name()) {
             if grammar.binds(node) {
                 if node.utf8_text(source).ok() == Some(name) {
                     found(node.start_byte());

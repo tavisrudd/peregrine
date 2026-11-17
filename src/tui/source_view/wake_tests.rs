@@ -15,7 +15,7 @@ fn setup(total: usize) -> WorkerSetup {
         full_eligible: true,
         demand: HighlightDemand::FullCache,
         typed_eligible: true,
-        highlight: crate::mode::FUNDAMENTAL_MODE.highlight(),
+        highlight: pere_syntax::prog::FUNDAMENTAL_MODE.highlight(),
         syntax: SyntaxColours::default(),
     }
 }

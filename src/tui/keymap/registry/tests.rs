@@ -726,7 +726,7 @@ fn registered_modes_use_the_real_loader_and_inherit_capabilities() {
     assert_eq!(allocations, 0);
     assert_eq!(
         crate::test_fixtures::CATALOG.mode_for(&path),
-        &crate::mode::FUNDAMENTAL_MODE
+        &pere_syntax::prog::FUNDAMENTAL_MODE
     );
 }
 

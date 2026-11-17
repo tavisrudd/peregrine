@@ -244,16 +244,18 @@ pub mod package_face_defaults {
 
 /// Declares one mode package's faces as a module: its table `FACES` for
 /// the package's `faces` field, and a [`FaceRef`] constant per face for its
-/// mode descriptors. Inside, a default is `own(style)`,
+/// mode descriptors, all with the visibility written before the module's
+/// name (`pub(crate) org_faces;`, or `pub` for a mode crate whose faces
+/// other crates name). Inside, a default is `own(style)`,
 /// `inherits(Index::EARLIER, attributes)` for an earlier face of the same
 /// package, or `inherits_core(faces::FACE, attributes)`; the documentation
 /// is the face's, which the README's face table repeats.
 #[macro_export]
 macro_rules! package_faces {
-    ($(#[doc = $mdoc:literal])+ $module:ident;
+    ($(#[doc = $mdoc:literal])+ $vis:vis $module:ident;
      $($(#[doc = $doc:literal])+ $id:ident $name:literal = $default:expr;)*) => {
         $(#[doc = $mdoc])+
-        pub(crate) mod $module {
+        $vis mod $module {
             // A package's defaults use some of the helpers, not all.
             #[allow(unused_imports)]
             use $crate::faces::package_face_defaults::*;
@@ -275,7 +277,7 @@ macro_rules! package_faces {
             }
 
             /// Every face of the package, in its order.
-            pub(crate) static FACES: $crate::faces::PackageFaces =
+            $vis static FACES: $crate::faces::PackageFaces =
                 $crate::faces::PackageFaces(&[$(
                     $crate::faces::FaceDef {
                         name: $name,
@@ -286,7 +288,7 @@ macro_rules! package_faces {
 
             $(
                 $(#[doc = $doc])+
-                pub(crate) const $id: $crate::faces::FaceRef =
+                $vis const $id: $crate::faces::FaceRef =
                     $crate::faces::FaceRef::Package(&FACES, Index::$id as u16);
             )*
         }

@@ -1,7 +1,8 @@
 //! The workspace crates' layer order: a crate depends only on crates in
 //! lower layers, so the graph stays acyclic and an edit to an upper crate
 //! never rebuilds a lower one. `pere-core` is the lowest crate above the
-//! leaves; `pere-runtime` depends on it for command names.
+//! leaves; `pere-runtime` depends on it for command names, and `pere-syntax`
+//! (the language engines) on the runtime for worker permits.
 
 use crate::test_fixtures::{
     manifest_dependencies, manifest_package, workspace_dependencies, workspace_manifests,
@@ -19,7 +20,7 @@ const LAYERS: &[&[&str]] = &[
     ],
     &["pere-core"],
     &["pere-runtime"],
-    &["pere-ext"],
+    &["pere-ext", "pere-syntax"],
     &["peregrine"],
     &["pere-bin"],
 ];

@@ -159,7 +159,7 @@ fn every_locals_query_compiles_against_its_grammar() {
         &LEAN_MODE,
     ] {
         let (grammar, language) = mode.locals().unwrap();
-        if let Err(error) = Query::new(&language, grammar.query) {
+        if let Err(error) = Query::new(&language, grammar.query()) {
             panic!("{}: {error}", mode.label);
         }
     }

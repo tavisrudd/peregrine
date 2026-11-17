@@ -3,8 +3,9 @@ use super::*;
 #[test]
 fn commands_are_named_and_follow_the_mode_projection_capability() {
     use crate::command_name::NameDisplay;
-    use crate::mode::{FUNDAMENTAL_MODE, LOG_MODE, MARKDOWN_MODE, ORG_MODE, RUST_MODE, YAML_MODE};
+    use crate::mode::{LOG_MODE, MARKDOWN_MODE, ORG_MODE, RUST_MODE, YAML_MODE};
     use crate::tui::keymap::CommandContext;
+    use pere_syntax::prog::FUNDAMENTAL_MODE;
     for (command, name) in [
         (Command::ToggleLineWrap, "core/toggle-line-wrap"),
         (Command::LineWrapReset, "core/line-wrap-reset"),
@@ -27,8 +28,8 @@ fn commands_are_named_and_follow_the_mode_projection_capability() {
 
 #[test]
 fn commands_share_the_buffer_override_and_preserve_it_through_reload() {
-    use crate::mode::FUNDAMENTAL_MODE;
     use crate::tui::{App, FileLink, SourceView, navigation::Visit};
+    use pere_syntax::prog::FUNDAMENTAL_MODE;
     let scratch = crate::test_fixtures::FixtureDir::new(&[(
         "wide.txt",
         b"alpha beta gamma delta epsilon zeta eta theta iota kappa\n",

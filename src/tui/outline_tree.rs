@@ -336,7 +336,7 @@ impl TreeProjection {
 /// A mode exposes semantic spans; all outline surfaces share the presentation.
 pub(super) trait OutlineLabel {
     fn label(&self, qualified: bool) -> &str;
-    fn label_spans(&self, qualified: bool) -> &[crate::source_outline::LabelSpan];
+    fn label_spans(&self, qualified: bool) -> &[pere_syntax::outline::LabelSpan];
     fn is_preamble(&self) -> bool;
 }
 
@@ -356,8 +356,8 @@ pub(super) fn write_label(entry: &impl OutlineLabel, qualified: bool, text: &mut
             text.push_str(&label[start..span.bytes.start]);
         }
         let face = match span.role {
-            crate::source_outline::LabelRole::Keyword => faces::OUTLINE_KEYWORD,
-            crate::source_outline::LabelRole::Name => faces::OUTLINE_SYMBOL,
+            pere_syntax::outline::LabelRole::Keyword => faces::OUTLINE_KEYWORD,
+            pere_syntax::outline::LabelRole::Name => faces::OUTLINE_SYMBOL,
         };
         text.push_str(face.ansi);
         text.push_str(&label[span.bytes.clone()]);
@@ -1033,7 +1033,7 @@ pub(super) fn named_tree_motion(
     true
 }
 
-impl TreeEntries for Vec<crate::source_outline::Symbol> {
+impl TreeEntries for Vec<pere_syntax::outline::Symbol> {
     fn source_anchor(&self, entry: usize) -> Option<usize> {
         self.get(entry).map(|s| s.line)
     }

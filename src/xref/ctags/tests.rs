@@ -1,6 +1,7 @@
 use super::super::Location;
 use super::*;
-use crate::{mode::FUNDAMENTAL_MODE, test_fixtures::FixtureDir};
+use crate::test_fixtures::FixtureDir;
+use pere_syntax::prog::FUNDAMENTAL_MODE;
 use std::path::Path;
 
 fn query(root: &Path, name: &str) -> XrefQuery {

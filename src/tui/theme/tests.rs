@@ -3,6 +3,7 @@ use crate::faces::*;
 use crate::mode::{base_faces::*, directory_faces::*, lang_faces::*, org_faces::*};
 use crate::test_fixtures::activate_catalog_faces;
 use pere_render::Face;
+use pere_syntax::prog::prog_faces::*;
 
 #[test]
 fn faces_file_overrides_and_reports_each_problem_once() {
