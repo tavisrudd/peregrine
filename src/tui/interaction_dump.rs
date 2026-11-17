@@ -39,13 +39,6 @@ impl RequestCancellation {
     }
 }
 
-struct CancelOnDrop(RequestCancellation);
-impl Drop for CancelOnDrop {
-    fn drop(&mut self) {
-        self.0.cancel();
-    }
-}
-
 /// The collector owns the sink until it reports completion; the controller
 /// worker retains the temporary path so a lost acknowledgement cleans it up.
 pub(super) struct Transaction {
@@ -126,7 +119,9 @@ impl Controller {
                     .tempfile_in(&directory)
                     .map_err(|error| error.to_string())?;
                 let (file, temporary) = file.into_parts();
-                let _cancel = CancelOnDrop(cancelled.clone());
+                // Every exit, including unwind, tells the collector to stop.
+                let _cancel =
+                    std::mem::DropGuard::new(cancelled.clone(), |cancelled| cancelled.cancel());
                 let (completion, receive) = mpsc::channel();
                 let transaction = Transaction {
                     writer: BufWriter::new(file),

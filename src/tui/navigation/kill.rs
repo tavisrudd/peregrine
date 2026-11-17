@@ -33,16 +33,6 @@ struct Group {
     ready: Arc<AtomicBool>,
     due: std::time::Instant,
 }
-struct Completion {
-    ready: Arc<AtomicBool>,
-    armed: Arc<AtomicBool>,
-}
-impl Drop for Completion {
-    fn drop(&mut self) {
-        self.ready.store(true, Ordering::Release);
-        self.armed.store(true, Ordering::Release);
-    }
-}
 impl Group {
     fn restore(
         index: usize,
@@ -70,10 +60,13 @@ impl Group {
         work: impl FnOnce(&WorkerPermit) -> Result<PreparedReturns, String> + Send + 'static,
     ) -> Self {
         let ready = Arc::new(AtomicBool::new(false));
-        let completed = Completion {
-            ready: ready.clone(),
-            armed: armed.clone(),
-        };
+        // The group is ready however the work ends: a result, a panic, or a
+        // rejected submission that drops the closure unrun.
+        let completed =
+            std::mem::DropGuard::new((ready.clone(), armed.clone()), |(ready, armed)| {
+                ready.store(true, Ordering::Release);
+                armed.store(true, Ordering::Release);
+            });
         let due = std::time::Instant::now() + crate::worker::OPEN_DEADLINE;
         let job = WorkerJob::spawn_waking(label, move |permit| {
             let result = work(permit);

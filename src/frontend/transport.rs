@@ -55,20 +55,6 @@ struct Slot {
     pending: u32,
 }
 
-/// Decrements a slot's pending-read count when a read ends, however it ends.
-struct PendingRead {
-    client: Arc<Client>,
-    key: Key,
-}
-
-impl Drop for PendingRead {
-    fn drop(&mut self) {
-        if let Some(slot) = self.client.resources.lock().unwrap().get_mut(&self.key) {
-            slot.pending = slot.pending.saturating_sub(1);
-        }
-    }
-}
-
 /// Evicts the least recently used slot nothing else refers to, so a long
 /// session keeps opening resources under the cap. A slot is kept while a read
 /// is in flight or while a buffer holds its snapshot (the snapshot's
@@ -938,12 +924,14 @@ impl Client {
                     result
                 });
             let generation = slot.generation;
-            // Released on every exit below. It locks `resources` when dropped,
-            // so it must outlive the `resources` guards of later blocks.
-            let pending = PendingRead {
-                client: self.clone(),
-                key: key.clone(),
-            };
+            // Decrements the slot's pending-read count on every exit below,
+            // however the read ends. It locks `resources` when dropped, so it
+            // must outlive the `resources` guards of later blocks.
+            let pending = std::mem::DropGuard::new((self.clone(), key.clone()), |(client, key)| {
+                if let Some(slot) = client.resources.lock().unwrap().get_mut(&key) {
+                    slot.pending = slot.pending.saturating_sub(1);
+                }
+            });
             (generation, initial.filter(|_| !fresh), Some(pending))
         };
         let provider = self.provider(operation, uri, false)?;
