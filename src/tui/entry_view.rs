@@ -1131,11 +1131,6 @@ struct RetirementBatchState {
     values: VecDeque<Box<dyn Send>>,
 }
 
-struct RetirementDrain {
-    batch: Arc<RetirementBatch>,
-    armed: bool,
-}
-
 #[cfg(test)]
 thread_local! {
     static TEST_RETIREMENT_BATCH: std::cell::RefCell<Option<Arc<RetirementBatch>>> = const { std::cell::RefCell::new(None) };
@@ -1165,28 +1160,30 @@ impl RetirementBatch {
         }
         state.running = true;
         drop(state);
-        let drain = RetirementDrain {
-            batch: Arc::clone(self),
-            armed: true,
-        };
+        // A rejected pool submission drops its closure, and with it this
+        // guard, on the submitter, as the original retirement path did; a
+        // panicking drain drops it on the worker. Either way the guard frees
+        // the queued values and leaves later enqueues free to start a new
+        // drain. A drain that reaches idle dismisses it.
+        let drain = std::mem::DropGuard::new(Arc::clone(self), |batch| batch.abandon());
         drop(WorkerJob::spawn("entry-retire", move |_| {
-            drain.run();
+            drain.drain();
+            std::mem::DropGuard::dismiss(drain);
             Ok(())
         }));
     }
-}
 
-impl RetirementDrain {
-    fn run(mut self) {
+    /// Releases queued values in groups until the queue is empty, then
+    /// marks the drain idle under the same lock as enqueue.
+    fn drain(&self) {
         loop {
-            let mut state = self.batch.state.lock().unwrap_or_else(|e| e.into_inner());
+            let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
             if state.values.is_empty() {
                 #[cfg(test)]
-                if let Some(hook) = self.batch.before_idle.lock().unwrap().take() {
+                if let Some(hook) = self.before_idle.lock().unwrap().take() {
                     hook();
                 }
                 state.running = false;
-                self.armed = false;
                 return;
             }
             let count = state.values.len().min(RETIRE_GROUP_LIMIT);
@@ -1195,18 +1192,11 @@ impl RetirementDrain {
             drop(group);
         }
     }
-}
 
-impl Drop for RetirementDrain {
-    fn drop(&mut self) {
-        if !self.armed {
-            return;
-        }
-        // A rejected pool submission drops its closure on the submitter, as
-        // the original retirement path did. Release queued values outside the
-        // lock and leave later enqueues free to start a new drain.
+    /// Marks the drain idle and releases queued values outside the lock.
+    fn abandon(&self) {
         let values = {
-            let mut state = self.batch.state.lock().unwrap_or_else(|e| e.into_inner());
+            let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
             state.running = false;
             std::mem::take(&mut state.values)
         };
@@ -1250,15 +1240,11 @@ pub(crate) fn retirement_submission_burst(check: impl FnOnce()) {
             self.release.recv_timeout(Duration::from_secs(3)).unwrap();
         }
     }
-    struct BatchOverride;
-    impl Drop for BatchOverride {
-        fn drop(&mut self) {
-            TEST_RETIREMENT_BATCH.take();
-        }
-    }
     let batch = Arc::new(RetirementBatch::default());
     TEST_RETIREMENT_BATCH.set(Some(batch));
-    let _override = BatchOverride;
+    let _override = std::mem::DropGuard::new((), |()| {
+        TEST_RETIREMENT_BATCH.take();
+    });
     let (entered, started) = std::sync::mpsc::channel();
     let (release, held) = std::sync::mpsc::channel();
     retire(Held {

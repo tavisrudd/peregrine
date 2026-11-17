@@ -1846,6 +1846,32 @@ fn rejected_retirement_submission_clears_running_and_drops_on_caller() {
 }
 
 #[test]
+fn panicking_retirement_drain_clears_running_and_frees_later_values() {
+    struct Probe(std::sync::mpsc::Sender<bool>);
+    impl Drop for Probe {
+        fn drop(&mut self) {
+            self.0.send(WorkerPermit::current().is_some()).unwrap();
+        }
+    }
+    struct PanicOnDrop(std::sync::mpsc::Sender<()>);
+    impl Drop for PanicOnDrop {
+        fn drop(&mut self) {
+            self.0.send(()).unwrap();
+            panic!("scripted retirement drop failure");
+        }
+    }
+    let batch = Arc::new(RetirementBatch::default());
+    let (dropping, panicked) = std::sync::mpsc::channel();
+    batch.enqueue(PanicOnDrop(dropping));
+    panicked.recv_timeout(Duration::from_secs(3)).unwrap();
+    // Whether this lands before or after the unwinding drain abandons the
+    // queue, it is freed on a worker; a drain stuck `running` never frees it.
+    let (send, received) = std::sync::mpsc::channel();
+    batch.enqueue(Probe(send));
+    assert!(received.recv_timeout(Duration::from_secs(3)).unwrap());
+}
+
+#[test]
 fn presented_retirement_outlives_the_open_deadline_and_frees_its_payload() {
     struct Probe(std::sync::mpsc::Sender<std::thread::ThreadId>);
     impl Drop for Probe {
