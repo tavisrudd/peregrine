@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1307
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1304 (2026-11-17): the M-z screenshot shows 2 matches at the frame's top left and on the prompt row
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1e8de-a484-72d6-b910-044a46bd151a
 :ADDED: [2026-11-17 Tue 02:37]
 :END:
+:CLOCK:
+CLOCK: [2026-11-17 Tue 02:38]--[2026-11-17 Tue 02:48] => 0:10
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-17 Tue 02:38]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-17 Tue 02:38]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a7cbb8b986e4582fc
+- Clock-out [2026-11-17 Tue 02:48]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a7cbb8b986e4582fc
+- Card state STARTED → DONE [2026-11-17 Tue 02:48]
+  Note: e8df5d5ea; supervisor diff check
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -46,14 +59,19 @@ Origin: C1304, 2026-11-17.
 Allowed paths: the zoxide menu overlay and the shared prompt and count owner it
 uses, their tests.
 Done when:
-- [ ] A screen-text test of the zoxide menu shows the count once (fails on
+- [X] A screen-text test of the zoxide menu shows the count once (fails on
   main).
-- [ ] Terminal check at 100 and 54 columns.
+- [X] Terminal check at 100 and 54 columns.
 
-* TODO Zoxide menu shows its match count twice
+* DONE Zoxide menu shows its match count twice
 :PROPERTIES:
 :ID: org:01a1e8de-a484-72d6-b910-0447a9274005
 :ADDED: [2026-11-17 Tue 02:37]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 02:48] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a7cbb8b986e4582fc
 :END:
 
 Reproduce in a screen-text test, find the second painter, remove it.
