@@ -9,11 +9,18 @@
 :SESSION_ID: 4f3a9c04-0363-4110-9968-c39a474dae3d
 :ID: org:01a1ebd4-676c-70c2-b1ee-5fd723007274
 :ADDED: [2026-11-17 Tue 16:25]
+:CLOCK_SESSION_ID: 01a1ebd5-159e-7a12-9a58-3ea374145bc4
+:END:
+:CLOCK:
+CLOCK: [2026-11-17 Tue 16:26]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-17 Tue 16:25]
   Agent: opus-5.5-medium
   Session-ID: 4f3a9c04-0363-4110-9968-c39a474dae3d
+- Clock-in [2026-11-17 Tue 16:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1ebd5-159e-7a12-9a58-3ea374145bc4
 :END:
 #+title: C1329 — Spike: terminal image preview for PNG and JPEG
 #+date: 2026-11-17
@@ -61,6 +68,11 @@ the spike answers:
   the no-loading-state rule and the frame budget hold (=performance.org=).
 - Cost: decode and encode time and memory for typical screenshots, caching,
   and limits for very large images.
+- Preview cache, like yazi's (Tavis, 2026-11-17): a persistent on-disk cache
+  of downscaled, encoded previews keyed by file identity and target size, so
+  revisiting an image or a directory of images shows it at once; where it
+  lives, its key and invalidation, size bound and eviction, and how it is
+  filled on a worker without blocking.
 
 Reuse: the preview pane and its worker path in the directory listing, the
 presenter's terminal output, and the mode loader that picks a buffer's major
