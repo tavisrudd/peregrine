@@ -406,7 +406,7 @@ with resource authority and optional physical origin.
 :END:
 =--result-file PATH= and =--result-format nul|jsonl= (README "Session results") hand
 a viewing session's outcome back to its caller.
-=src/session_result.rs= owns the format: the
+[[file-rev:76b9968bd:src/session_result.rs][src/session_result.rs]] owns the format: the
 =SessionResult= record (intent, optional =cwd=, selections, dropped count), the =nul=
 and =jsonl= encoders, a test-only decoder that behaves as a caller should (header and
 version first, =meta.= kinds skipped, other unknown kinds rejected), and =ResultFile=.
@@ -429,13 +429,28 @@ cancel, whose caller uses nothing. The intent comes from the exit request
 (=ExitIntent=: =core/exit= and =q= on the last buffer quit, =core/session-exit-cd=
 on =Q= and the listing's =M-q= asks for a cd, =core/exit-quietly=, the launcher's
 =Esc=/=C-g= and a cancelled pick cancel).
-=src/tui/session_result.rs= gathers the
+[[file-rev:76b9968bd:src/tui/session_result.rs][src/tui/session_result.rs]] gathers the
 result once at exit: the session directory (a listing's root, else the buffer
 file's directory, else the start directory from the navigation defaults), each
 selection checked with one =metadata= call (a changed file stamp makes a location
 stale, a missing target is dropped), and locations' line and column from the facts
 captured when they were selected. Content-search hits carry their column from the
 search (=ContentMatch::column=), so a listing hit keeps exact coordinates too.
+
+=shell/bash-session.bash= is the Bash side. =pere_session= runs the viewer with a
+=mktemp= result file and decodes it in pure Bash: whole records with
+=IFS= read -r -d ''=, fields peeled with parameter expansion, never
+=IFS=$'\t'= splitting, so a path keeps its tabs, newlines and a trailing tab. It
+trusts the file only after status 0, the version-1 header and an intent; an
+unknown non-=meta.= kind or a record cut off before its NUL fails the whole
+result. It leaves =PERE_SESSION_INTENT=, =PERE_SESSION_CWD=,
+=PERE_SESSION_SELECTIONS= (locations as =path:line:column=), =PERE_SESSION_KINDS= and
+=PERE_SESSION_DROPPED=. =pere_browse= and =pere_session_dir= are the command
+forms. The Readline key (=_pere_session_bind=, default =M-o=, helper keys
+=C-x C-o p= / =a= / =r=) uses the shared directory-change macro and the shared
+splice, relative to the directory the shell will be in. Its tests are the
+=BashSession= class in =scripts/test_pick_shell.py=, with a stub viewer that writes
+a fixed result.
 
 * Selection metadata
 :PROPERTIES:
@@ -519,8 +534,9 @@ validation. =zi= joins its arguments into that one query word. =pere zoxide=
 ([[file-rev:f0e30fd91:src/cli.rs][src/cli.rs]]) parses into the same =PickCli= as
 =pere pick --zoxide --single --types directory=, with its initial listing rooted
 at the invocation directory rather than the project. =M-z= is a Readline macro
-(=_pere_zoxide_bind=): a =bind -x= pick step stages the directory and the
-pending line, =accept-line= runs the generated =_pere_zoxide_cd= command only
+(=_pere_zoxide_bind=, through the shared =_pere_readline_cd_bind= in
+=shell/pick-common.bash=): a =bind -x= pick step stages the directory and the
+pending line, =accept-line= runs the generated =_pere_cd= command only
 when one was staged (so Bash redraws PS1 and runs PROMPT_COMMAND), and a
 restore step puts the line and cursor back. The command deletes its own history
 entry. Cancellation, malformed output and failed directory changes leave the
@@ -528,10 +544,13 @@ shell cwd and editable command line unchanged.
 
 =shell/pick-common.bash= owns the shared picker subprocess, private result files,
 status gating, decoder invocation and the terminal handoff (=_pere_pick_begin=, =_pere_pick_end=) for both Bash wrappers.
+It also owns the word splice that completion and the session key insert
+selections with (=_pere_completion_splice=) and the three-step directory-change
+macro (=_pere_readline_cd_begin=, =_pere_readline_cd_finish=, =_pere_cd=).
 Its =zoxide= mode runs =pere zoxide=; the decoder's =--directory= mode rejects
 non-directory or multiple results before writing any arguments. Completion
 retains its existing path and location modes.
-Packaging installs both wrappers and the common helper, with the Python default
+Packaging installs the wrappers (completion, zoxide and the session wrapper) and the common helper, with the Python default
 substituted in the common helper. No shell configuration is modified.
 
 * Tmux picker insertion

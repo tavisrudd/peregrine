@@ -62,6 +62,7 @@
               install -Dm644 shell/bash-completion.bash "$out/share/peregrine/shell/bash-completion.bash"
               install -Dm644 shell/pick-common.bash "$out/share/peregrine/shell/pick-common.bash"
               install -Dm644 shell/bash-zoxide.bash "$out/share/peregrine/shell/bash-zoxide.bash"
+              install -Dm644 shell/bash-session.bash "$out/share/peregrine/shell/bash-session.bash"
               install -Dm644 shell/pick-files.py "$out/share/peregrine/shell/pick-files.py"
               substituteInPlace "$out/share/peregrine/shell/pick-common.bash" \
                 --replace-fail ':-python3}' ':-${pkgs.python3}/bin/python3}'

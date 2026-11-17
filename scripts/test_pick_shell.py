@@ -229,13 +229,13 @@ printf '%s\\0' "$status" "$PWD" "$READLINE_LINE" "$READLINE_POINT"
         self.assertIn(f"[{target}]$ echo pending", after_key.rpartition("PCMARK")[2])
         self.assertIn("pending X", after_enter)
         # The generated command is not left in history.
-        self.assertNotIn("_pere_zoxide_cd", history.split("history\r\n", 1)[-1])
+        self.assertNotIn("_pere_cd", history.split("history\r\n", 1)[-1])
         self.assertIn("echo pending X", history)
 
     def test_readline_jump_cancel_runs_nothing_and_keeps_the_line(self):
         after_key, after_enter, history = self.interactive_jump([], status=1)
         self.assertNotIn("PCMARK", after_key)
-        self.assertNotIn("_pere_zoxide_cd", after_key)
+        self.assertNotIn("_pere_cd", after_key)
         self.assertTrue(after_key.rstrip().endswith("echo pending"), after_key)
         self.assertIn("pending X", after_enter)
         self.assertIn(f"[{self.base}]$ ", after_enter)
@@ -563,6 +563,212 @@ _pere_smart_completion
         self.assertEqual(json.loads(self.args_file.read_text())[-5:],
                          [str(source.resolve()), "--query", "tu/bu/", "--resume", resume_path(str(source.resolve()), "tu/bu/")])
         self.assertEqual(state[0], b"echo src/tui/buffer.rs")
+
+
+def nul_records(*fields_list):
+    """A session result in the nul format: each record's fields joined by tab."""
+    return b"".join(b"\t".join(fields) + b"\0" for fields in fields_list)
+
+
+HEADER = (b"peregrine-result", b"1")
+
+DECODE_SCRIPT = '''pere_session first second
+status=$?
+printf '%s\\0' "$status" "$PERE_SESSION_INTENT" "$PERE_SESSION_CWD" "$PERE_SESSION_DROPPED" \\
+    "${#PERE_SESSION_SELECTIONS[@]}" "${PERE_SESSION_SELECTIONS[@]}" "${PERE_SESSION_KINDS[@]}"
+'''
+
+BROWSE_SCRIPT = '''lines=$(pere_browse)
+pere_browse >/dev/null
+eval "words=($lines)"
+printf '%s\\0' "$PWD" "${words[@]}"
+'''
+
+# The key's three steps without Readline: the bind -x step, the staged
+# command when one was staged, then the restore step.
+KEY_SCRIPT = '''bind() { :; }
+READLINE_LINE=$PERE_TEST_LINE READLINE_POINT=$PERE_TEST_POINT
+_pere_session_key
+staged=$READLINE_LINE
+[[ $staged == ' _pere_cd' ]] && _pere_cd
+_pere_readline_cd_restore
+printf '%s\\0' "$staged" "$PWD" "$READLINE_LINE" "$READLINE_POINT"
+'''
+
+
+class BashSession(unittest.TestCase):
+    """shell/bash-session.bash against a stub viewer that writes a fixed result."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="pere-session-test-")
+        self.addCleanup(self.temp.cleanup)
+        self.base = Path(os.path.realpath(self.temp.name))
+        self.stub = self.base / "pere"
+        # The stub writes PERE_TEST_RESULTS's bytes to its --result-file and
+        # exits with PERE_TEST_STATUS, as the viewer would.
+        self.stub.write_text("#!/usr/bin/env python3\n"
+                             "import json,os,sys\n"
+                             "args=sys.argv[1:]\n"
+                             "open(os.environ['PERE_TEST_ARGS'],'w').write(json.dumps(args))\n"
+                             "path=args[args.index('--result-file')+1]\n"
+                             "assert os.path.getsize(path)==0\n"
+                             "open(path,'wb').write(open(os.environ['PERE_TEST_RESULTS'],'rb').read())\n"
+                             "sys.exit(int(os.environ.get('PERE_TEST_STATUS','0')))\n")
+        self.stub.chmod(0o700)
+        self.results = self.base / "results"
+        self.args_file = self.base / "args"
+        self.cwd = self.base / "start"
+        self.cwd.mkdir()
+
+    def env(self, status=0, **extra):
+        return dict(os.environ, PERE_SESSION_COMMAND=str(self.stub),
+                    PERE_TEST_RESULTS=str(self.results), PERE_TEST_ARGS=str(self.args_file),
+                    PERE_TEST_STATUS=str(status), TMPDIR=str(self.base),
+                    HOME="/pere-test-home", **extra)
+
+    def run_bash(self, data, script, status=0, **extra):
+        self.results.write_bytes(data)
+        result = subprocess.run(["bash", "--noprofile", "--norc", "-c", 'source "$1"\n' + script,
+                                 "test", str(ROOT / "shell/bash-session.bash")],
+                                env=self.env(status, **extra), cwd=self.cwd, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout[:-1].split(b"\0") if result.stdout else []
+
+    def decoded(self, data, status=0):
+        return self.run_bash(data, DECODE_SCRIPT, status)
+
+    def key(self, data, line, point):
+        return self.run_bash(data, KEY_SCRIPT, PERE_TEST_LINE=line, PERE_TEST_POINT=str(point))
+
+    def test_records_decode_whole_with_awkward_paths(self):
+        awkward = b"/tmp/a\tb\nc\xff d\t"
+        data = nul_records(HEADER, (b"intent", b"cd"), (b"cwd", b"/tmp/dir\twith tab\t"),
+                           (b"file", awkward), (b"directory", b"/tmp/dir"),
+                           (b"location", b"3", b"7", b"42", awkward),
+                           (b"meta.future", b"ignored"),
+                           (b"location-stale", b"1", b"1", b"0", b"/tmp/changed.rs"),
+                           (b"meta.dropped", b"2"))
+        state = self.decoded(data)
+        self.assertEqual(state[:5], [b"0", b"cd", b"/tmp/dir\twith tab\t", b"2", b"4"])
+        self.assertEqual(state[5:9], [awkward, b"/tmp/dir", awkward + b":3:7",
+                                      b"/tmp/changed.rs:1:1"])
+        self.assertEqual(state[9:], [b"file", b"directory", b"location", b"location-stale"])
+        arguments = json.loads(self.args_file.read_text())
+        self.assertEqual(arguments[0], "--result-file")
+        self.assertEqual(arguments[2:], ["first", "second"])
+        # The private result file is removed afterwards.
+        self.assertEqual(sorted(path.name for path in self.base.iterdir()),
+                         ["args", "pere", "results", "start"])
+
+    def test_empty_selections_and_cancel(self):
+        state = self.decoded(nul_records(HEADER, (b"intent", b"quit"), (b"cwd", b"/tmp")))
+        self.assertEqual(state, [b"0", b"quit", b"/tmp", b"0", b"0"])
+        state = self.decoded(nul_records(HEADER, (b"intent", b"cancel")))
+        self.assertEqual(state, [b"0", b"cancel", b"", b"0", b"0"])
+
+    def test_untrusted_results_leave_nothing(self):
+        good = nul_records(HEADER, (b"intent", b"quit"), (b"file", b"/tmp/x"))
+        cases = [(good, 1, b"1"), (good, 101, b"101"), (b"", 0, b"2"),
+                 (nul_records((b"peregrine-result", b"2"), (b"intent", b"quit")), 0, b"2"),
+                 (good + nul_records((b"range", b"1", b"2", b"/tmp/x")), 0, b"2"),
+                 (nul_records(HEADER, (b"intent", b"quit"),
+                              (b"location", b"x", b"1", b"0", b"/a")), 0, b"2"),
+                 (good[:-1], 0, b"2")]
+        for data, status, expected in cases:
+            with self.subTest(data=data, status=status):
+                state = self.decoded(data, status)
+                self.assertEqual(state, [expected, b"", b"", b"0", b"0"])
+
+    def test_browse_changes_directory_only_on_cd_and_prints_quoted_selections(self):
+        target = self.base / "target dir"
+        target.mkdir()
+        selections = ((b"file", b"/tmp/quote' space"),
+                      (b"location", b"2", b"5", b"9", b"/tmp/x\ny"))
+        for intent, pwd in ((b"cd", target), (b"quit", self.cwd)):
+            with self.subTest(intent=intent):
+                data = nul_records(HEADER, (b"intent", intent), (b"cwd", os.fsencode(target)),
+                                   *selections)
+                state = self.run_bash(data, BROWSE_SCRIPT)
+                self.assertEqual(state, [os.fsencode(pwd), b"/tmp/quote' space",
+                                         b"/tmp/x\ny:2:5"])
+        state = self.run_bash(nul_records(HEADER, (b"intent", b"cancel")),
+                              'out=$(pere_browse); printf "%s\\0" "$?" "$out" "$PWD"')
+        self.assertEqual(state, [b"0", b"", os.fsencode(self.cwd)])
+
+    def test_key_inserts_relative_selections_against_the_new_directory(self):
+        target = self.base / "target"
+        (target / "sub").mkdir(parents=True)
+        tab = os.fsencode(target / "sub" / "a\tb\t")
+        data = nul_records(HEADER, (b"intent", b"cd"), (b"cwd", os.fsencode(target)),
+                           (b"location", b"3", b"7", b"42", tab),
+                           (b"file", os.fsencode(self.cwd / "x")))
+        staged, pwd, line, point = self.key(data, "ls  | wc", 3)
+        self.assertEqual(staged, b" _pere_cd")
+        self.assertEqual(pwd, os.fsencode(target))
+        self.assertTrue(line.startswith(b"ls ") and line.endswith(b" | wc"), line)
+        self.assertEqual(int(point), len(line) - len(b" | wc"))
+        words = line[len(b"ls "):-len(b" | wc")]
+        check = subprocess.run([b"bash", b"-c", b"printf '%s\\0' " + words], capture_output=True)
+        self.assertEqual(check.stdout, b"sub/a\tb\t:3:7\0" + os.fsencode(self.cwd / "x") + b"\0")
+
+    def test_key_without_cd_inserts_relative_to_the_current_directory(self):
+        data = nul_records(HEADER, (b"intent", b"quit"), (b"cwd", b"/tmp"),
+                           (b"file", os.fsencode(self.cwd / "-dash file")))
+        staged, pwd, line, point = self.key(data, "echo", 4)
+        self.assertEqual(pwd, os.fsencode(self.cwd))
+        self.assertEqual(staged, line)
+        self.assertEqual(line, b"echo ./-dash\\ file")
+        self.assertEqual(point, b"18")
+
+    def test_key_cancel_and_failure_keep_the_line_and_directory(self):
+        for data in (nul_records(HEADER, (b"intent", b"cancel")), b""):
+            with self.subTest(data=data):
+                state = self.key(data, "echo pending", 5)
+                self.assertEqual(state, [b"echo pending", os.fsencode(self.cwd),
+                                         b"echo pending", b"5"])
+
+    def test_readline_key_redraws_the_prompt_in_the_new_directory(self):
+        target = self.base / "target dir"
+        target.mkdir()
+        self.results.write_bytes(nul_records(
+            HEADER, (b"intent", b"cd"), (b"cwd", os.fsencode(target)),
+            (b"file", os.fsencode(target / "chosen file"))))
+        env = self.env(TERM="xterm", PS1=r"[\w]$ ", PROMPT_COMMAND="echo PCMARK",
+                       HISTFILE="/dev/null")
+        pid, fd = pty.fork()
+        if pid == 0:
+            os.chdir(self.cwd)
+            os.execvpe("bash", ["bash", "--norc", "--noprofile", "-i"], env)
+        self.addCleanup(os.close, fd)
+        self.addCleanup(os.waitpid, pid, 0)
+        self.addCleanup(os.kill, pid, 9)
+
+        def read(seconds):
+            out = b""
+            end = time.time() + seconds
+            while time.time() < end:
+                if select.select([fd], [], [], 0.1)[0]:
+                    try:
+                        out += os.read(fd, 4096)
+                    except OSError:
+                        break
+            return re.sub(rb"\x1b\[[0-9;?]*[A-Za-z]", b"", out).decode(errors="replace")
+
+        read(1)
+        os.write(fd, b"source " + os.fsencode(ROOT / "shell/bash-session.bash") + b"\n")
+        read(1)
+        os.write(fd, b"ls ")
+        read(0.3)
+        os.write(fd, b"\x1bo")
+        after_key = read(1.5)
+        self.assertIn("[" + str(target) + "]$ ls chosen\\ file",
+                      after_key.rpartition("PCMARK")[2])
+        os.write(fd, b"\n")
+        read(0.5)
+        os.write(fd, b"history\n")
+        history = read(1).split("history\r\n", 1)[-1]
+        self.assertNotIn("_pere_cd", history)
+        self.assertIn("ls chosen\\ file", history)
 
 
 if __name__ == "__main__":

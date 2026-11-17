@@ -468,7 +468,7 @@ Enter on a focused entry accepts it and changes the calling shell's directory;
 `M-RET` opens its listing first, to reach a directory zoxide has not indexed.
 `M-z` opens the same picker. Bash cannot redraw its prompt from a `bind -x`
 function, so the key is a Readline macro: after an accepted jump Bash runs a
-generated ` _pere_zoxide_cd` line (shown once, removed from history with
+generated ` _pere_cd` line (shown once, removed from history with
 `history -d` whatever `HISTCONTROL` is), draws a fresh prompt in the new
 directory (`PS1`, `PROMPT_COMMAND` and zoxide's hook run) and restores your
 pending command line and cursor. Cancellation runs nothing and leaves the line,
@@ -1858,6 +1858,32 @@ with parameter expansion (`${record%%$'\t'*}`, `${record#*$'\t'}`), never with
 `file`, `directory` and `location` objects with `path_bytes_base64` and, for UTF-8
 paths, `path`; a location adds `line`, `column`, `byte`, `column_unit:
 "unicode-scalar"` and `stale`, and `meta.dropped` carries `count`.
+
+`shell/bash-session.bash` is the Bash side; source it from your shell setup:
+
+```sh
+source "$HOME/src/peregrine/shell/bash-session.bash"
+```
+
+| Function or key           | Action                                                                         |
+|---------------------------|--------------------------------------------------------------------------------|
+| `pere_session [ARGS...]`  | Run a session and decode its result into the `PERE_SESSION_*` variables        |
+| `pere_browse [ARGS...]`   | Change directory on a cd exit; print the selections, quoted, one per line      |
+| `pere_session_dir [ARGS]` | Print the directory the session ended in (nothing after a cancel)              |
+| `M-o`                     | Run a session from the command line: cd with a fresh prompt, insert selections |
+
+`pere_session` sets `PERE_SESSION_INTENT` (`quit`, `cd` or `cancel`),
+`PERE_SESSION_CWD`, `PERE_SESSION_SELECTIONS` (paths, locations as
+`path:line:column`), `PERE_SESSION_KINDS` (the record kind of each) and
+`PERE_SESSION_DROPPED`. It returns the viewer's status, or 2 when the file is not a
+complete version-1 result, and then leaves the variables empty. `M-o` uses the same
+Readline macro as `M-z`: after `Q` or `M-q` Bash runs a generated ` _pere_cd` line,
+removed from history, and draws a fresh prompt in the new directory; the selections
+are inserted at the cursor, shell-quoted, relative to the directory the shell is then
+in (or `~/` and absolute paths outside it). `x q` inserts them without changing
+directory; a cancel leaves the line and directory alone. Set `PERE_SESSION_KEY` before
+sourcing to bind another key (an empty value binds none), or call
+`_pere_session_bind '\ee'` afterwards. `PERE_SESSION_COMMAND` may name a built `pere`.
 
 #### Reloading files
 

@@ -536,3 +536,10 @@ paths against the new directory. The viewer is full screen, so the inline
 =scripts/test_pick_shell.py=-style tests. Then in tavis-nix replace =y=,
 =yy=, =yyy=, =br= and =yb= in =dot_config/bash/interactive/40-nav.bash= and
 decide the =C-x C-f= binding in =50-emacs.bash=.
+
+Delivered in this repository: =pere_session=, =pere_browse=, =pere_session_dir=
+and the =M-o= key (=PERE_SESSION_KEY= overrides it). The splice helper and the
+three-step directory-change macro moved into =shell/pick-common.bash=, so the
+zoxide key and the session key share one implementation (the generated command
+is now =_pere_cd=). The shell function replacements remain to be done outside
+this repository.
