@@ -364,8 +364,8 @@ checkout and worktree:
   `~/.cache/peregrine/target/shared`, which `scripts/guarded-cargo` sets when
   `CARGO_TARGET_DIR` is unset (benchmark arms and `retain-bin.sh` set their
   own). Do not set a per-agent target. Never run `cargo clean` there; the
-  guard refuses it. After a successful build, the guard hard-links the
-  viewer into the checkout's `target/debug/pere`, which is that checkout's own.
+  guard refuses it. Copy a binary out before running it, since any agent's
+  build replaces `debug/pere`.
 - Never run two heavy builds at once, even in separate worktrees; CPU pinning
   does not isolate memory. Parallel agents share the one lock and queue.
 - Run other heavy processes (benchmarks, large `--print` runs, profilers)
