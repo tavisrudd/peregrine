@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1278
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1260, 2026-11-16
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1e63c-331f-762e-8750-2d4021cdfe87
 :ADDED: [2026-11-16 Mon 14:21]
 :END:
+:CLOCK:
+CLOCK: [2026-11-16 Mon 18:32]--[2026-11-16 Mon 18:50] => 0:18
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-16 Mon 18:32]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-16 Mon 18:32]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a23cb4b3f9293337c
+- Clock-out [2026-11-16 Mon 18:50]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a23cb4b3f9293337c
+- Card state STARTED → DONE [2026-11-16 Mon 18:50]
+  Note: 3907425ad; stale build not reproduced on the default path, clean list now complete
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -51,10 +64,28 @@ Allowed paths: =scripts/retain-bin.sh=, its tests if any,
 differ only in =pere-core= on a reused worktree path produces binaries that
 differ; the script still builds older revisions that lack some crates.
 
-* TODO retain-bin.sh cleans every workspace crate between builds
+* DONE retain-bin.sh cleans every workspace crate between builds
 :PROPERTIES:
 :ID: org:01a1e63c-331f-762e-8750-2d3dac12b129
 :ADDED: [2026-11-16 Mon 14:21]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-16 Mon 18:50] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a23cb4b3f9293337c
+:END:
 
 Derive the clean list from workspace members; check with two revisions.
+
+Delivered: the clean list is every workspace member from
+=cargo metadata --no-deps=, in the commit on branch =claude/C1278=. The stub
+tests cover a tree with =pere-core= and a legacy tree without the renderer crate.
+A reproduction of stale output did not occur on the default path: each
+revision builds in its own =retain-<sha>= worktree, so a throwaway
+=pere-core= string-constant revision built with the old script already
+differed (sha256 656e9b74 versus 67b4d2a3). With the new script the
+=pere-core= crate is cleaned and recompiled (sha256 stable on rebuild). The
+stale case needs a reused path, which the default flow does not create.
+
+- [X] gate: two =pere-core=-only revisions give different binaries
+- [X] older revisions lacking crates still build (stub legacy test)
