@@ -208,7 +208,7 @@ pub(in crate::tui) fn registered(runtime: &mut SessionRuntime, command: ViewComm
     }
     match descriptor.body {
         keymap::registry::CommandBody::Native(run) => run(runtime, command),
-        keymap::registry::CommandBody::Effects(body) => effects::run_native(runtime, body),
+        keymap::registry::CommandBody::Effects(native) => effects::run_native(runtime, native),
         keymap::registry::CommandBody::GuestExport(export) => {
             #[cfg(feature = "ext")]
             if export.component == 0 && export.function == 0 {

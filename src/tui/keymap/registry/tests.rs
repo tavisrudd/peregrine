@@ -373,6 +373,19 @@ pub(in crate::tui) fn registered_keymap(spec: CommandSpec<'_>) -> (Keymap, Comma
     (keymap, command)
 }
 
+/// A native body may answer with a file edit or a prompt, so only a mode
+/// package registers one; an extension's namespace authority cannot.
+#[test]
+fn an_extension_cannot_register_a_native_body() {
+    let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
+    let owner = keymap.claim_namespace("ext").unwrap();
+    let mut native = spec("native");
+    native.body = CommandBody::Effects(&PACKAGE_MINOR_COMMANDS[0]);
+    let refused = keymap.register_commands(&owner, &[native]).unwrap_err();
+    assert!(refused.contains("only a mode package"), "{refused}");
+    assert!(keymap.registry().lookup("ext/native").is_none());
+}
+
 #[test]
 fn whole_registration_is_atomic_for_names_and_bindings() {
     let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
@@ -881,7 +894,7 @@ static PACKAGE_MINOR: MinorMode = MinorMode {
 
 fn package_run(
     _: &pere_core::command_effect::CommandInput<'_>,
-    effects: &mut pere_core::command_effect::Effects,
+    effects: &mut pere_core::command_effect::NativeAnswer,
 ) {
     effects.message("Package minor command", 0);
 }
@@ -893,6 +906,7 @@ static PACKAGE_MINOR_COMMANDS: [pere_core::command_effect::NativeCommand; 1] =
         owner: Some(&PACKAGE_MINOR),
         doc: "Run the package minor mode's command.",
         requires: &[],
+        waits_for_edits: false,
         body: package_run,
     }];
 

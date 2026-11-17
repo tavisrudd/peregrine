@@ -40,8 +40,8 @@ pub(super) struct SessionRuntime {
     #[cfg(feature = "ext")]
     pub extensions: Option<commands::guest::GuestCommands>,
     pub registry: std::sync::Arc<keymap::registry::Registry>,
-    /// The effect buffer native command bodies write, reused across commands.
-    pub command_effects: pere_core::command_effect::Effects,
+    /// The answer buffer native command bodies write, reused across commands.
+    pub command_effects: pere_core::command_effect::NativeAnswer,
     pub editor: super::external::editor::Controller,
     pub openers: super::external::OpenerRequests,
     pub navigation_defaults: std::sync::Arc<crate::resource::NavigationContext>,

@@ -204,7 +204,7 @@ impl Registry {
                         standalone_pick: false,
                     },
                     help_group: None,
-                    body: CommandBody::Effects(command.body),
+                    body: CommandBody::Effects(command),
                     binding: None,
                 })
                 .collect();
@@ -251,8 +251,10 @@ pub(in crate::tui) struct GuestExport {
 pub(in crate::tui) enum CommandBody {
     Native(Route),
     GuestExport(GuestExport),
-    /// A package's native body, answering through the effect contract.
-    Effects(pere_core::command_effect::NativeBody),
+    /// A package's native command, whose body answers through the effect
+    /// contract. Only a package (a built-in namespace authority) registers
+    /// one.
+    Effects(&'static pere_core::command_effect::NativeCommand),
 }
 
 /// Presentation metadata shared by commands in one help area.
@@ -694,6 +696,15 @@ impl Registry {
         pending: Option<&'static MinorMode>,
     ) -> Result<Vec<(Command, Vec<KeyChord>)>, String> {
         self.admit_owner(owner)?;
+        if !owner.builtin
+            && specs
+                .iter()
+                .any(|spec| matches!(spec.body, CommandBody::Effects(_)))
+        {
+            // A native body could answer with a file edit or a prompt
+            // (window plan, `decision-effect-file-edit-prompt`).
+            return Err("only a mode package registers a native command body".into());
+        }
         let mut names = HashSet::new();
         let mut bindings = HashSet::new();
         let mut validated = Vec::with_capacity(specs.len());

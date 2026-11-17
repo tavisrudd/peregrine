@@ -6,7 +6,7 @@
 //! no edit to the core, the viewer library or another package; no production
 //! crate depends on it.
 
-use pere_core::command_effect::{CommandInput, Effects, NativeCommand};
+use pere_core::command_effect::{CommandInput, NativeAnswer, NativeCommand};
 use pere_core::command_name::{CommandRef, Name, Namespace};
 use pere_core::mode::package::{ModePackage, Rules};
 use pere_core::mode::{MajorMode, MinorMode};
@@ -47,11 +47,11 @@ pub static SAMPLE_MARKS_MODE: MinorMode = MinorMode {
     ..MinorMode::BASE
 };
 
-fn greet(_: &CommandInput<'_>, effects: &mut Effects) {
+fn greet(_: &CommandInput<'_>, effects: &mut NativeAnswer) {
     effects.message(GREETING, 0);
 }
 
-fn stamp(_: &CommandInput<'_>, effects: &mut Effects) {
+fn stamp(_: &CommandInput<'_>, effects: &mut NativeAnswer) {
     effects.message(STAMP, 0);
 }
 
@@ -62,6 +62,7 @@ static COMMANDS: [NativeCommand; 2] = [
         owner: None,
         doc: "Greet from the sample mode.",
         requires: &[],
+        waits_for_edits: false,
         body: greet,
     },
     NativeCommand {
@@ -70,6 +71,7 @@ static COMMANDS: [NativeCommand; 2] = [
         owner: Some(&SAMPLE_MARKS_MODE),
         doc: "Stamp from the sample minor mode.",
         requires: &[],
+        waits_for_edits: false,
         body: stamp,
     },
 ];

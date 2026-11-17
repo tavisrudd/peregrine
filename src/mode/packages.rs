@@ -131,8 +131,8 @@ pub static TEST_TALLY: ModePackage = ModePackage {
 /// without changing any mode's listing.
 #[cfg(test)]
 static TALLY_COMMANDS: [pere_core::command_effect::NativeCommand; 3] = {
-    use pere_core::command_effect::{CommandInput, Effects, NativeCommand};
-    fn next_line(input: &CommandInput<'_>, effects: &mut Effects) {
+    use pere_core::command_effect::{CommandInput, NativeAnswer, NativeCommand};
+    fn next_line(input: &CommandInput<'_>, effects: &mut NativeAnswer) {
         match input.text[input.byte..].find('\n') {
             Some(end) if input.byte + end + 1 < input.text.len() => {
                 effects.move_point(input.byte + end + 1, false, false)
@@ -140,10 +140,10 @@ static TALLY_COMMANDS: [pere_core::command_effect::NativeCommand; 3] = {
             _ => effects.message("No next line", 0),
         }
     }
-    fn past_end(input: &CommandInput<'_>, effects: &mut Effects) {
+    fn past_end(input: &CommandInput<'_>, effects: &mut NativeAnswer) {
         effects.move_point(input.text.len() + 1, false, false);
     }
-    fn nothing(_: &CommandInput<'_>, _: &mut Effects) {}
+    fn nothing(_: &CommandInput<'_>, _: &mut NativeAnswer) {}
     const fn command(
         local: &'static str,
         body: pere_core::command_effect::NativeBody,
@@ -154,6 +154,7 @@ static TALLY_COMMANDS: [pere_core::command_effect::NativeCommand; 3] = {
             owner: None,
             doc: "A test package's native command.",
             requires: &[],
+            waits_for_edits: false,
             body,
         }
     }

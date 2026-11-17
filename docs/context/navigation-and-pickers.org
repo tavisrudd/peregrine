@@ -341,6 +341,14 @@ window owners.
   values (=Effect=, =Effects= with its message and fold arenas,
   =FoldAssignment=), outside the =ext= feature; the
   WebAssembly decoding of a guest's packed answer stays in =src/ext/command.rs=.
+  A native body answers with a =NativeAnswer=: those =Effects= plus a
+  =FileEdit= (replacements of the input text, a landing byte and a saved
+  message) and a =Prompt= (a minibuffer read that runs the command again
+  with the text as =CommandInput::argument=). Only native bodies get one
+  (window plan, =decision-effect-file-edit-prompt=): a guest's answer decodes
+  to =Effects= alone, and the registry refuses a native body from any
+  namespace authority but a package's. =NativeCommand::waits_for_edits=
+  says a command reads the text a pending file edit replaces.
 - =crates/pere-core/src/command_name.rs=: immutable namespace and qualified name
   values, and =CommandRef= and =KeyBinding=, the command references mode keys
   bind; with the explicit qualified or leading-core-dropping display policy.

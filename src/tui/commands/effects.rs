@@ -5,50 +5,59 @@
 //! same view application and message publication.
 
 use super::*;
-use pere_core::command_effect::{CommandInput, Effect, Effects, NativeBody};
+use pere_core::command_effect::{CommandInput, Effect, Effects, NativeAnswer, NativeCommand};
 
-/// Run `body` on the selected window's source and apply its answer. The
-/// session's effect buffer is reused, so a body that only moves point
-/// allocates nothing once warm.
-pub(in crate::tui) fn run_native(runtime: &mut SessionRuntime, body: NativeBody) -> Executed {
-    let mut effects = std::mem::take(&mut runtime.command_effects);
-    effects.clear();
+/// Run `native`'s body on the selected window's source and apply its
+/// answer. The session's answer buffer is reused, so a body that only moves
+/// point allocates nothing once warm. The viewer reads no numeric prefix
+/// yet, so the input's prefix is 1, as a guest command's is.
+pub(in crate::tui) fn run_native(
+    runtime: &mut SessionRuntime,
+    native: &'static NativeCommand,
+) -> Executed {
+    let mut answer = std::mem::take(&mut runtime.command_effects);
+    answer.clear();
     let ran = match runtime.navigation.selected_view().command_source() {
         Some((text, byte, after)) => {
-            body(
+            (native.body)(
                 &CommandInput {
                     text,
                     byte,
                     after,
                     prefix: 1,
+                    argument: None,
                 },
-                &mut effects,
+                &mut answer,
             );
             true
         }
         None => false,
     };
     if ran {
-        apply(runtime, &effects);
+        apply(runtime, &mut answer);
     } else {
         runtime
             .navigation
             .echo("This buffer has no command source".to_owned());
     }
-    runtime.command_effects = effects;
+    runtime.command_effects = answer;
     Ok(Some(Redraw))
 }
 
 /// Apply a native body's whole answer to the selected window, or refuse it
 /// whole: every point must be one the window accepts, and a native input
-/// lends no outline nodes for folds to name.
-fn apply(runtime: &mut SessionRuntime, effects: &Effects) {
+/// lends no outline nodes for folds to name, so `SetFolds` is refused.
+/// A file edit or a prompt has no applier yet and is refused too.
+fn apply(runtime: &mut SessionRuntime, answer: &mut NativeAnswer) {
+    let unapplied = answer.take_edit().is_some() | answer.take_prompt().is_some();
+    let effects = &answer.effects;
     let view = runtime.navigation.selected_view();
-    let invalid = effects.effects.iter().any(|effect| match *effect {
-        Effect::MovePoint { byte, .. } => !view.command_accepts_byte(byte as usize),
-        Effect::SetFolds { .. } => true,
-        Effect::Message { .. } => false,
-    });
+    let invalid = unapplied
+        || effects.effects.iter().any(|effect| match *effect {
+            Effect::MovePoint { byte, .. } => !view.command_accepts_byte(byte as usize),
+            Effect::SetFolds { .. } => true,
+            Effect::Message { .. } => false,
+        });
     if invalid {
         let error = "Command returned an invalid effect".to_owned();
         runtime.messages.push_error(error.clone());
