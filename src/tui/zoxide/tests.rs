@@ -236,7 +236,8 @@ fn hosted_input_passes_unsupported_commands_and_completes_once() {
     let mut context = CommandContext::for_mode(&crate::mode::ORG_MODE);
     context.window_input = false;
     context.hosted_entries = Some(menu.capabilities());
-    context.hosted_mode = Some(Mode::Zoxide);
+    context.minor.overlay = Some(Mode::Zoxide);
+    context.minor.overlay_hosts = true;
     assert!(Command::EntryParent.available(&context));
     assert!(Command::EntryRefresh.available(&context));
     assert!(Command::ZoxideProjects.available(&context));
@@ -269,7 +270,7 @@ fn hosted_input_passes_unsupported_commands_and_completes_once() {
         &keymap,
         &crate::mode::ORG_MODE,
         context.hosted_entries,
-        context.hosted_mode,
+        context.hosted_mode(),
         false,
     );
     assert!(
@@ -286,7 +287,7 @@ fn hosted_input_passes_unsupported_commands_and_completes_once() {
         &keymap,
         &crate::mode::ORG_MODE,
         context.hosted_entries,
-        context.hosted_mode,
+        context.hosted_mode(),
         true,
     );
     assert!(!picker_help.text.contains("core/consult-outline"));

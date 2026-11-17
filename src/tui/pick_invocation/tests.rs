@@ -185,7 +185,7 @@ fn pick_gate_refuses_picker_mode_by_key_and_by_name() {
     }
     assert!(Invocation::eligible(Command::PickerMode, false, false));
     let mut context = super::super::keymap::CommandContext::for_mode(&crate::mode::DIRECTORY_MODE);
-    context.entries_live = true;
+    context.minor.window = Some(super::super::keymap::Mode::EntrySearch);
     assert!(Command::PickerMode.available(&context));
     context.pick_invocation = true;
     assert!(!Command::PickerMode.available(&context));

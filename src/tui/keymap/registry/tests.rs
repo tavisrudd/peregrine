@@ -9,24 +9,6 @@ use pere_lang::modes::RUST_MODE;
 mod major_bindings;
 pub(super) mod registration;
 
-/// The minor modes whose map sits above the minibuffer's editing map.
-fn under_minibuffer(mode: Mode) -> bool {
-    matches!(
-        mode,
-        Mode::EntrySearch
-            | Mode::Zoxide
-            | Mode::Isearch
-            | Mode::HeadingSearch
-            | Mode::TreeSearch
-            | Mode::MarkSearch
-            | Mode::FindFile
-            | Mode::BufferSearch
-            | Mode::CommandPalette
-            | Mode::Xref
-            | Mode::ChoiceList
-    )
-}
-
 fn owns(rows: &[Command], command: Command) -> bool {
     rows.iter().any(|owned| owned.is_same_command(command))
 }
@@ -67,7 +49,8 @@ fn every_binding_is_registered_by_its_map_owner_lineage_or_global() {
     for &mode in BUILTIN_MINOR_MODES {
         for (keys, command) in keymap.bindings(Scope::Minor(mode)) {
             let registered = owns(registry.minor_rows(mode), command)
-                || under_minibuffer(mode) && owns(registry.minor_rows(Mode::Minibuffer), command)
+                || mode.edits_in_minibuffer()
+                    && owns(registry.minor_rows(Mode::Minibuffer), command)
                 || mode == Mode::EntrySearch
                     && registry
                         .major_rows(&DIRECTORY_MODE)
@@ -140,8 +123,8 @@ fn open_context(mode: &'static MajorMode) -> CommandContext {
     context.update_supported = true;
     context.anchor_supported = document;
     context.link_preview_supported = document;
-    context.explicit_preview = document;
-    context.entries_live = mode.entries().is_some();
+    context.minor.companion = document;
+    context.minor.window = mode.entries().is_some().then_some(Mode::EntrySearch);
     context.multiple_windows = true;
     context.can_split = true;
     context.narrowed = true;
@@ -153,24 +136,25 @@ fn open_context(mode: &'static MajorMode) -> CommandContext {
 fn contexts(mode: &'static MajorMode) -> Vec<(&'static str, CommandContext)> {
     let mut out = vec![("plain", open_context(mode))];
     let mut tree = open_context(mode);
-    tree.tree_focused = true;
+    tree.minor.tree_focused = true;
     out.push(("tree", tree));
     if mode.survey().is_some() {
         let mut survey = open_context(mode);
-        survey.survey_active = true;
-        survey.tree_focused = true;
+        survey.minor.survey = true;
+        survey.minor.tree_focused = true;
         out.push(("survey under tree", survey));
     }
     for search in [Mode::Isearch, Mode::HeadingSearch, Mode::TreeSearch] {
         let mut context = open_context(mode);
         context.window_input = false;
-        context.native_search = Some(search);
+        context.minor.window = Some(search);
         out.push(("search", context));
     }
     let mut hosted = open_context(mode);
     hosted.window_input = false;
     hosted.hosted_entries = Some(EntryCapabilities::NARROWING);
-    hosted.hosted_mode = Some(Mode::Zoxide);
+    hosted.minor.overlay = Some(Mode::Zoxide);
+    hosted.minor.overlay_hosts = true;
     out.push(("zoxide menu", hosted));
     if mode.entries().is_some() {
         for (name, selection, pick) in [
@@ -179,7 +163,7 @@ fn contexts(mode: &'static MajorMode) -> Vec<(&'static str, CommandContext)> {
             ("pick", true, true),
         ] {
             let mut context = open_context(mode);
-            context.picker_active = selection;
+            context.minor.picker = selection;
             context.pick_invocation = pick;
             out.push((name, context));
         }
@@ -277,8 +261,8 @@ fn foreign_major_mode_commands_are_not_registered() {
     // even when the focused tree's keymap wins.
     assert!(!org.registers(Command::SurveyYes));
     let mut survey = CommandContext::for_mode(&ORG_MODE);
-    survey.survey_active = true;
-    survey.tree_focused = true;
+    survey.minor.survey = true;
+    survey.minor.tree_focused = true;
     let survey = CommandStack::new(&survey, &registry);
     assert!(survey.registers(Command::SurveyYes) && survey.registers(Command::CancelTree));
 }

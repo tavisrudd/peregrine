@@ -8,6 +8,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent,
 use pere_core::mode::{MajorMode, MinorMode};
 use std::{collections::HashMap, sync::Arc};
 
+use super::input_orchestration::{ActiveFor, MinorModeFacts, MinorModes, active_minor_modes};
 use super::window::WindowId;
 
 mod minor;
@@ -1839,6 +1840,25 @@ impl Mode {
     fn shadows_later_maps(self) -> bool {
         self.record().exclusive
     }
+
+    /// Whether the mode's input is edited with the minibuffer's keys, whose
+    /// map is active beneath it: every search and picker.
+    pub(super) fn edits_in_minibuffer(self) -> bool {
+        matches!(
+            self,
+            Self::EntrySearch
+                | Self::Zoxide
+                | Self::Isearch
+                | Self::HeadingSearch
+                | Self::TreeSearch
+                | Self::MarkSearch
+                | Self::FindFile
+                | Self::BufferSearch
+                | Self::CommandPalette
+                | Self::Xref
+                | Self::ChoiceList
+        )
+    }
 }
 
 impl Command {
@@ -2606,15 +2626,12 @@ pub(super) struct CommandOwner {
 pub(super) struct CommandContext {
     pub mode: &'static MajorMode,
     pub owner: Option<CommandOwner>,
-    pub entries_live: bool,
     pub hosted_entries: Option<super::entry_view::EntryCapabilities>,
-    pub hosted_mode: Option<Mode>,
-    pub picker_active: bool,
+    /// What decides the window's active minor modes ([`Self::active`]).
+    pub minor: MinorModeFacts,
     pub pick_invocation: bool,
-    pub tree_focused: bool,
     pub tree_visible: bool,
     pub narrowed: bool,
-    pub survey_active: bool,
     pub survey_readable: bool,
     pub survey_writable: bool,
     pub update_supported: bool,
@@ -2622,13 +2639,11 @@ pub(super) struct CommandContext {
     pub link_supported: bool,
     pub anchor_supported: bool,
     pub link_preview_supported: bool,
-    pub explicit_preview: bool,
     pub editor_supported: bool,
     pub info_supported: bool,
     pub multiple_windows: bool,
     pub can_split: bool,
     pub window_input: bool,
-    pub native_search: Option<Mode>,
 }
 
 impl CommandContext {
@@ -2655,15 +2670,11 @@ impl CommandContext {
         Self {
             mode,
             owner: None,
-            entries_live: false,
             hosted_entries: None,
-            hosted_mode: None,
-            picker_active: false,
+            minor: MinorModeFacts::default(),
             pick_invocation: false,
-            tree_focused: false,
             tree_visible: false,
             narrowed: false,
-            survey_active: false,
             survey_readable: mode.survey().is_some() && !mode.is_special(),
             survey_writable: mode.survey().is_some() && !mode.is_special(),
             update_supported: false,
@@ -2671,14 +2682,40 @@ impl CommandContext {
             link_supported: !mode.is_special(),
             anchor_supported: false,
             link_preview_supported: false,
-            explicit_preview: false,
             editor_supported: !mode.is_special(),
             info_supported: !mode.is_special(),
             multiple_windows: false,
             can_split: false,
             window_input: true,
-            native_search: None,
         }
+    }
+
+    /// The window's active minor modes, as `M-x` and `*help*` list their
+    /// commands: the one rule over [`Self::minor`].
+    pub(super) fn minor_modes(&self) -> MinorModes {
+        active_minor_modes(&self.minor, ActiveFor::Commands)
+    }
+
+    /// Whether minor mode `mode` is active in the window.
+    pub(super) fn active(&self, mode: Mode) -> bool {
+        self.minor_modes().contains(&mode)
+    }
+
+    /// The mode of an overlay that hosts entries over the window.
+    pub(super) fn hosted_mode(&self) -> Option<Mode> {
+        self.minor.overlay.filter(|_| self.minor.overlay_hosts)
+    }
+
+    /// The window shows live directory entries.
+    pub(super) fn entries_live(&self) -> bool {
+        self.minor.window == Some(Mode::EntrySearch)
+    }
+
+    /// The window's own search, whose input `M-x` edits.
+    pub(super) fn native_search(&self) -> Option<Mode> {
+        self.minor
+            .window
+            .filter(|mode| matches!(mode, Mode::Isearch | Mode::HeadingSearch | Mode::TreeSearch))
     }
 }
 
@@ -2784,8 +2821,8 @@ impl Command {
             return false;
         }
         let mode = context.mode;
-        let entries = context.entries_live && mode.entries().is_some();
-        let search = context.native_search.is_some();
+        let entries = context.entries_live() && mode.entries().is_some();
+        let search = context.native_search().is_some();
         let ordinary = context.window_input && !entries;
         let document = ordinary && context.supports(registry::Requirement::Document);
         let outline = ordinary && context.supports(registry::Requirement::Outline);
@@ -2849,14 +2886,12 @@ impl Command {
             Self::Execute => context.window_input || search,
             Self::ZoxideJump => context.window_input,
             Self::ZoxideProjects => false,
-            Self::PickerMode => context.window_input && context.entries_live,
+            Self::PickerMode => context.window_input && context.entries_live(),
             Self::PickerAccept | Self::PickerCancel => context.pick_invocation,
             Self::PickerToggleSelection
             | Self::PickerCollectFile
             | Self::PickerClearSelection
-            | Self::PickerReviewSelection => {
-                context.window_input && context.entries_live && context.picker_active
-            }
+            | Self::PickerReviewSelection => context.window_input && context.active(Mode::Picker),
             Self::EntryRootClick
             | Self::EntryRootHover
             | Self::EntryPreviewClick
@@ -2872,11 +2907,10 @@ impl Command {
             | Self::EntryContentScope
             | Self::EntryContentView
             | Self::EntryCycleKinds => context.window_input && entries,
-            Self::IsearchCompleteWord => context.native_search == Some(Mode::Isearch),
+            Self::IsearchCompleteWord => context.active(Mode::Isearch),
             Self::IsearchForward | Self::IsearchReverse => context.window_input || search,
             Self::SearchHeadings => {
-                context.window_input && (entries || outline)
-                    || context.native_search == Some(Mode::HeadingSearch)
+                context.window_input && (entries || outline) || context.active(Mode::HeadingSearch)
             }
             Self::OrgAnchorBacklinks => ordinary && context.anchor_supported,
             Self::FindDefinition | Self::FindReferences => {
@@ -2905,7 +2939,7 @@ impl Command {
             | Self::UnfoldChildren
             | Self::NarrowToSubtree
             | Self::NarrowToSubtreeToggle => outline,
-            Self::CancelTree | Self::AcceptTree => outline && context.tree_focused,
+            Self::CancelTree | Self::AcceptTree => outline && context.active(Mode::Tree),
             Self::SelectAndHideTree | Self::HideTree => outline && context.tree_visible,
             Self::OrgCycle | Self::OrgShifttab | Self::NextItem | Self::PreviousItem => {
                 document && mode.elements().is_some()
@@ -2919,16 +2953,18 @@ impl Command {
                 ordinary && mode.document().is_none() && mode.row_projection().configurable_wrap()
             }
             Self::Widen => ordinary && context.narrowed,
-            Self::SurveyMode => document && (context.survey_readable || context.survey_active),
+            Self::SurveyMode => {
+                document && (context.survey_readable || context.active(Mode::Survey))
+            }
             Self::SurveyYes | Self::SurveyNo | Self::SurveyOther | Self::SurveyClear => {
-                document && context.survey_active && context.survey_writable
+                document && context.active(Mode::Survey) && context.survey_writable
             }
             Self::SurveyNextUnanswered | Self::SurveyPreviousUnanswered => {
-                document && context.survey_active && context.survey_readable
+                document && context.active(Mode::Survey) && context.survey_readable
             }
             Self::UpdateModeContent => ordinary && context.update_supported,
             Self::ToggleFundamentalMode => ordinary && !mode.is_special(),
-            Self::ClosePreview => ordinary && context.explicit_preview,
+            Self::ClosePreview => ordinary && context.active(Mode::CompanionPreview),
             Self::InspectAction => ordinary && mode.actions().is_some(),
             Self::OrgLinkPreviewMode => ordinary && context.link_preview_supported,
             Self::ReloadBuffer => ordinary && !mode.is_special() && context.reload_supported,

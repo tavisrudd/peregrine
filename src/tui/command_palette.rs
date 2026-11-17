@@ -43,7 +43,7 @@ fn entries(keymap: &Keymap, context: &CommandContext, history: &[String]) -> Vec
     let bindings = CommandBindings::for_hosted(
         keymap,
         context.mode,
-        context.hosted_mode,
+        context.hosted_mode(),
         BindingInputs::Keyboard,
     );
     let stack = super::keymap::registry::CommandStack::new(context, keymap.registry());

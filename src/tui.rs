@@ -201,13 +201,11 @@ use file_picker::FilePicker;
 pub(crate) use frame_timing::LAUNCHED;
 use frame_timing::{FrameTimer, Trigger};
 use header_line::{HeaderAnchor, HeaderLine, HeaderOutline, WithHeader};
-#[cfg(test)]
-use input_orchestration::MinorModes;
 use input_orchestration::{
-    MAX_TYPEAHEAD, PageRamp, ScrollBurst, TypeaheadInput, WheelRamp, active_minor_modes,
-    cancels_pending_open, clears_buffer_echo, clears_echo, collect_scroll_burst, ignored_input,
-    poll_before_scroll_tail, select_input_window, typeahead_input, wheel_pane, window_minor_mode,
-    with_buffer_minor_modes,
+    ActiveFor, MAX_TYPEAHEAD, MinorModeFacts, PageRamp, ScrollBurst, TypeaheadInput, WheelRamp,
+    active_minor_modes, cancels_pending_open, clears_buffer_echo, clears_echo,
+    collect_scroll_burst, ignored_input, poll_before_scroll_tail, select_input_window,
+    typeahead_input, wheel_pane, window_minor_mode,
 };
 use input_pace::{InputPace, Motion};
 use interaction_input::InputEvent;
@@ -4737,29 +4735,12 @@ fn command_context(runtime: &frame_state::SessionRuntime) -> keymap::CommandCont
             .and_then(buffer_store::ProviderIdentity::runtime),
     });
     context.hosted_entries = runtime.frame.input.overlay.entry_capabilities();
-    context.hosted_mode = runtime
-        .frame
-        .input
-        .overlay
-        .key_mode()
-        .filter(|_| context.hosted_entries.is_some());
+    context.minor = MinorModeFacts::of(nav, &runtime.frame.input.overlay);
     context.window_input = runtime.frame.input.overlay.is_none()
         && nav
             .input_mode()
             .is_none_or(|mode| matches!(mode, KeyMode::Tree | KeyMode::EntrySearch));
-    context.native_search = window_minor_mode(nav).filter(|mode| {
-        matches!(
-            mode,
-            KeyMode::Isearch | KeyMode::HeadingSearch | KeyMode::TreeSearch
-        )
-    });
-    context.entries_live = nav.source_view.is_none() && nav.app.entries.is_some();
-    context.picker_active = nav.primary.selection_session.is_some();
     context.pick_invocation = nav.primary.pick_invocation.is_some();
-    context.tree_focused = nav.source_view.as_ref().map_or_else(
-        || window::CompanionView::tree_focused(&nav.app),
-        window::CompanionView::tree_focused,
-    );
     context.tree_visible = nav.source_view.as_ref().map_or_else(
         || window::CompanionView::companion(&nav.app).is_some_and(|tree| tree.shown),
         |view| window::CompanionView::companion(view).is_some_and(|tree| tree.shown),
@@ -4768,7 +4749,6 @@ fn command_context(runtime: &frame_state::SessionRuntime) -> keymap::CommandCont
         || nav.partial_zoom || nav.app.narrowed_to.is_some(),
         SourceView::narrowed,
     );
-    context.survey_active = survey::active(nav);
     let survey = survey::support(nav);
     context.survey_readable = survey.readable;
     context.survey_writable = survey.writable;
@@ -4783,7 +4763,6 @@ fn command_context(runtime: &frame_state::SessionRuntime) -> keymap::CommandCont
     context.reload_supported = resource.can_reload();
     context.link_supported = point.link_supported();
     context.anchor_supported = nav.source_view.is_none() && nav.app.anchor_link_span().is_some();
-    context.explicit_preview = nav.source_view.is_none() && nav.app.explicit_preview();
     context.link_preview_supported =
         nav.source_view.is_none() && buffer::LineLinks::supports_link_preview(&nav.app);
     context.editor_supported = point.editor_supported();
@@ -7875,25 +7854,14 @@ fn run_core_loop(
                         // The confirmation window takes every input before any other
                         // handler, keys through its mode's map; only a resize or a
                         // focus change goes on as usual.
+                        let minors = active_minor_modes(
+                            &MinorModeFacts::of(&runtime.navigation, &runtime.frame.input.overlay),
+                            ActiveFor::Keys,
+                        );
                         let response = confirmation.respond(&input, |key| {
                             runtime.frame.input.keymap.set_modes(
                                 runtime.navigation.major_mode(),
-                                &with_buffer_minor_modes(
-                                    active_minor_modes(
-                                        &runtime.frame.selection,
-                                        &runtime.frame.input.overlay,
-                                        |window| {
-                                            (window == runtime.frame.selection.selected())
-                                                .then(|| window_minor_mode(&runtime.navigation))
-                                                .flatten()
-                                        },
-                                    ),
-                                    survey::active(&runtime.navigation),
-                                    runtime.navigation.primary.selection_session.is_some(),
-                                    runtime.navigation.card_metadata().is_some(),
-                                    runtime.navigation.source_view.is_none()
-                                        && runtime.navigation.app.explicit_preview(),
-                                ),
+                                &minors,
                                 &[],
                             );
                             let resolved = runtime.frame.input.keymap.feed(key);

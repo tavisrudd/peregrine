@@ -229,27 +229,30 @@ fn warmed_resolution_evidence_and_explicit_pointer_queries_allocate_nothing() {
 fn explicit_companion_close_map_yields_to_search_and_keeps_hot_modes_static() {
     let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     let quit = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
-    let modes =
-        super::super::with_buffer_minor_modes(Default::default(), false, false, false, true);
+    use super::super::input_orchestration::{ActiveFor, MinorModeFacts, active_minor_modes};
+    let companion = MinorModeFacts {
+        companion: true,
+        ..Default::default()
+    };
+    let modes = active_minor_modes(&companion, ActiveFor::Keys);
     assert_eq!(modes.as_ref(), &[Mode::CompanionPreview]);
     map.set_modes(&ORG_MODE, modes.as_ref(), &[]);
     assert_eq!(map.feed(quit), Resolution::Command(Command::ClosePreview));
-    let modes = super::super::with_buffer_minor_modes(
-        super::super::MinorModes::from([Mode::Isearch].as_slice()),
-        false,
-        false,
-        false,
-        true,
-    );
-    assert_eq!(modes.as_ref(), &[Mode::Isearch]);
+    let searching = MinorModeFacts {
+        window: Some(Mode::Isearch),
+        ..companion
+    };
+    let modes = active_minor_modes(&searching, ActiveFor::Keys);
+    assert_eq!(modes.as_ref(), &[Mode::Minibuffer, Mode::Isearch]);
     let ((), allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..100 {
-            std::hint::black_box(super::super::with_buffer_minor_modes(
-                Default::default(),
-                true,
-                false,
-                true,
-                true,
+            std::hint::black_box(active_minor_modes(
+                std::hint::black_box(&MinorModeFacts {
+                    survey: true,
+                    card: true,
+                    ..companion
+                }),
+                ActiveFor::Keys,
             ));
         }
     });
@@ -2486,7 +2489,7 @@ fn native_keys_and_search_completion_are_resolved_commands() {
     );
     assert!(!Command::IsearchCompleteWord.available(&CommandContext::for_mode(&ORG_MODE)));
     let mut context = CommandContext::for_mode(&ORG_MODE);
-    context.native_search = Some(Mode::Isearch);
+    context.minor.window = Some(Mode::Isearch);
     assert!(Command::IsearchCompleteWord.available(&context));
 }
 
@@ -2604,11 +2607,11 @@ fn picker_commands_require_live_selection_owner_capabilities() {
         for command in &commands {
             assert!(!command.available(&context));
         }
-        context.picker_active = true;
+        context.minor.picker = true;
         for command in &commands {
             assert!(!command.available(&context));
         }
-        context.entries_live = true;
+        context.minor.window = Some(Mode::EntrySearch);
         for command in &commands {
             assert!(command.available(&context));
         }
@@ -2640,8 +2643,8 @@ fn picker_commands_require_live_selection_owner_capabilities() {
 #[test]
 fn standalone_picker_admission_keeps_the_entry_owner_and_named_outcomes() {
     let mut context = CommandContext::for_mode(&crate::mode::DIRECTORY_MODE);
-    context.entries_live = true;
-    context.picker_active = true;
+    context.minor.window = Some(Mode::EntrySearch);
+    context.minor.picker = true;
     assert!(Command::OpenProjectFile.available(&context));
     assert!(Command::Help.available(&context));
     assert!(!Command::PickerAccept.available(&context));
@@ -2753,9 +2756,9 @@ fn picker_mode_activation_uses_entry_window_capability() {
     for mode in [&ORG_MODE, &crate::mode::DIRECTORY_MODE] {
         let mut context = CommandContext::for_mode(mode);
         assert!(!Command::PickerMode.available(&context));
-        context.entries_live = true;
+        context.minor.window = Some(Mode::EntrySearch);
         assert!(Command::PickerMode.available(&context));
-        context.picker_active = true;
+        context.minor.picker = true;
         assert!(Command::PickerMode.available(&context));
         context.window_input = false;
         assert!(!Command::PickerMode.available(&context));

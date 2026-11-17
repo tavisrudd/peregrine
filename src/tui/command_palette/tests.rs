@@ -127,7 +127,7 @@ fn palette_lists_capabilities_instead_of_command_names_or_bindings() {
         (&DIRECTORY_MODE, false, false, false, true),
     ] {
         let mut context = super::CommandContext::for_mode(mode);
-        context.entries_live = directory;
+        context.minor.window = directory.then_some(Mode::EntrySearch);
         let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
         // Binding an unsupported command must not grant its capability.
         map.bind_kbd("C-x C-z", ViewCommand::EntryNextMatch)
@@ -183,7 +183,7 @@ fn boundary_commands_follow_owner_eligibility_with_rebound_keys() {
     ] {
         for pick in [false, true] {
             let mut context = super::CommandContext::for_mode(mode);
-            context.entries_live = mode.entries().is_some();
+            context.minor.window = mode.entries().is_some().then_some(Mode::EntrySearch);
             context.pick_invocation = pick;
             context.owner = Some(CommandOwner {
                 window: WindowRef {
@@ -203,13 +203,13 @@ fn boundary_commands_follow_owner_eligibility_with_rebound_keys() {
                 context.owner.as_mut().unwrap().window.window = WindowId::at(0);
                 for search in [None, Some(Mode::Isearch), Some(Mode::HeadingSearch)] {
                     context.window_input = false;
-                    context.native_search = search;
+                    context.minor.window = search;
                     let hidden = CommandPalette::for_context(&map, &context, &[]);
                     assert!(!hidden.entries.iter().any(|entry| entry.command == command));
                     assert!(!palette.accepts(command, &context));
                 }
                 context.window_input = true;
-                context.native_search = None;
+                context.minor.window = None;
             }
         }
     }
@@ -291,10 +291,10 @@ fn state_commands_require_the_invoking_state_and_revalidate_before_effects() {
     ] {
         assert!(!palette.entries.iter().any(|entry| entry.command == command));
     }
-    context.tree_focused = true;
+    context.minor.tree_focused = true;
     context.tree_visible = true;
     context.narrowed = true;
-    context.survey_active = true;
+    context.minor.survey = true;
     context.multiple_windows = true;
     context.update_supported = true;
     palette = CommandPalette::for_context(&keymap, &context, &[]);
@@ -309,7 +309,7 @@ fn state_commands_require_the_invoking_state_and_revalidate_before_effects() {
         assert!(palette.entries.iter().any(|entry| entry.command == command));
         assert!(palette.accepts(command, &context));
     }
-    context.tree_focused = false;
+    context.minor.tree_focused = false;
     palette = CommandPalette::for_context(&keymap, &context, &[]);
     assert!(
         palette
@@ -337,7 +337,7 @@ fn state_commands_require_the_invoking_state_and_revalidate_before_effects() {
 #[test]
 fn read_only_survey_keeps_navigation_and_hides_answer_mutations() {
     let mut context = super::CommandContext::for_mode(&ORG_MODE);
-    context.survey_active = true;
+    context.minor.survey = true;
     context.survey_writable = false;
     let palette = CommandPalette::for_context(
         &Keymap::document_defaults(crate::test_fixtures::catalog()),
@@ -403,7 +403,7 @@ fn availability_inventory_checks_allocate_nothing() {
 #[test]
 fn qualified_directory_commands_and_content_scope_keep_safe_named_dispatch() {
     let mut context = super::CommandContext::for_mode(&crate::mode::DIRECTORY_MODE);
-    context.entries_live = true;
+    context.minor.window = Some(Mode::EntrySearch);
     let mut palette = CommandPalette::for_context(
         &Keymap::document_defaults(crate::test_fixtures::catalog()),
         &context,
@@ -1234,9 +1234,9 @@ fn dump_builtin_help_and_palette() {
         type Adjust = fn(&mut crate::tui::keymap::CommandContext);
         let variants: [(&str, Adjust); 5] = [
             ("plain", |_| {}),
-            ("tree", |context| context.tree_focused = true),
-            ("survey", |context| context.survey_active = true),
-            ("picker", |context| context.picker_active = true),
+            ("tree", |context| context.minor.tree_focused = true),
+            ("survey", |context| context.minor.survey = true),
+            ("picker", |context| context.minor.picker = true),
             ("windows", |context| {
                 context.multiple_windows = true;
                 context.can_split = true;

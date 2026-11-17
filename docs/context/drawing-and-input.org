@@ -1,5 +1,5 @@
 #+title: Drawing and input
-#+routes: crates/pere-input/* src/tui/hover_title.rs src/tui/startup_timing.rs src/tui/interaction_event_context.rs src/tui/pointer_context.rs src/tui/segment_targets.rs src/tui/segment_targets/* src/tui/interaction_chart_selection.rs src/tui/interaction_context.rs src/tui/interaction_diagnostics.rs src/tui/frame_rate.rs src/tui/line_layout.rs src/tui/line_wrap.rs src/tui/frame_present.rs src/tui/bootstrap.rs src/tui/frame_echo.rs src/tui/pulse.rs src/tui/terminal_region.rs vendor/crossterm/src/cursor.rs vendor/crossterm/src/cursor/sys/unix.rs src/tui/entry_pointer.rs src/tui.rs src/tui/commands.rs src/tui/commands/* src/tui/tests.rs src/tui/tests/* src/tui/fill_column.rs src/tui/frame_state.rs src/tui/which_key.rs src/tui/config.rs src/tui/document_view.rs src/tui/fold_state.rs src/tui/mark_ring.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/cell_map.rs src/tui/preview_point.rs src/tui/cursor_motion.rs src/tui/cursor_dispatch.rs src/tui/cursor_visibility.rs src/tui/cursor_tests.rs src/tui/presenter.rs src/tui/presenter/row_compare/tests.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/label.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs crates/pere-core/src/faces.rs src/tui/theme.rs src/tui/theme_picker.rs src/tui/choice_list.rs src/tui/keymap.rs src/tui/keymap/registry.rs src/tui/command_history.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/window.rs src/tui/window/* crates/pere-render/* crates/pere-runtime/src/panic_report.rs crates/pere-runtime/src/wake.rs src/tui/state_transfer.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/point_information.rs crates/pere-runtime/src/event_trace.rs src/tui/interaction_input.rs src/tui/interaction_timing.rs src/tui/interaction_readiness.rs src/tui/input_listener.rs src/tui/input_* src/tui/interaction_wait.rs
+#+routes: crates/pere-input/* src/tui/hover_title.rs src/tui/startup_timing.rs src/tui/interaction_event_context.rs src/tui/pointer_context.rs src/tui/segment_targets.rs src/tui/segment_targets/* src/tui/interaction_chart_selection.rs src/tui/interaction_context.rs src/tui/interaction_diagnostics.rs src/tui/frame_rate.rs src/tui/line_layout.rs src/tui/line_wrap.rs src/tui/frame_present.rs src/tui/bootstrap.rs src/tui/frame_echo.rs src/tui/pulse.rs src/tui/terminal_region.rs vendor/crossterm/src/cursor.rs vendor/crossterm/src/cursor/sys/unix.rs src/tui/entry_pointer.rs src/tui.rs src/tui/commands.rs src/tui/commands/* src/tui/tests.rs src/tui/tests/* src/tui/fill_column.rs src/tui/frame_state.rs src/tui/which_key.rs src/tui/config.rs src/tui/document_view.rs src/tui/fold_state.rs src/tui/mark_ring.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/cell_map.rs src/tui/preview_point.rs src/tui/cursor_motion.rs src/tui/cursor_dispatch.rs src/tui/cursor_visibility.rs src/tui/cursor_tests.rs src/tui/presenter.rs src/tui/presenter/row_compare/tests.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/label.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs crates/pere-core/src/faces.rs src/tui/theme.rs src/tui/theme_picker.rs src/tui/choice_list.rs src/tui/keymap.rs src/tui/keymap/registry.rs src/tui/keymap/minor.rs src/tui/command_history.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/window.rs src/tui/window/* crates/pere-render/* crates/pere-runtime/src/panic_report.rs crates/pere-runtime/src/wake.rs src/tui/state_transfer.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/point_information.rs crates/pere-runtime/src/event_trace.rs src/tui/interaction_input.rs src/tui/interaction_timing.rs src/tui/interaction_readiness.rs src/tui/input_listener.rs src/tui/input_* src/tui/interaction_wait.rs
 
 This document covers the canvas, the presenter, the event loop and its frame pacing,
 faces and themes, the header and modeline, movement, narrowing and the keymap, with the
@@ -1229,9 +1229,16 @@ Tree-only views and viewport previews answer with their selected position.
   and answers with the effect contract, applied by =commands::effects=.
   A window's registrars (=CommandStack=) are its
   active minor modes, innermost first, then its major mode's lineage, then
-  the global commands; buffer-local minor modes (tree focus, survey, selection,
-  companion preview) count whenever their state is on, independent of which
-  keymap wins. M-x lists the stack's commands filtered by
+  the global commands. One rule, =input_orchestration::active_minor_modes=,
+  derives a window's active minor modes for both key dispatch and the
+  command listing from one =MinorModeFacts= value (the overlay, the window's
+  search or entries, the selection, tree focus, survey, card and companion
+  preview), which =CommandContext= holds as =minor=; =CommandContext::active=
+  asks it. Its =ActiveFor= option states the two differences: keys go to an
+  overlay alone, while =M-x= lists a hosting overlay's commands with the
+  window's; and the tree and buffer-local maps take keys only when no input
+  owner does, while their commands count whenever they are on, independent
+  of which keymap wins. M-x lists the stack's commands filtered by
   =Command::available=; =*help*= lists the lineage's and the global ones;
   scripting and prepared buttons look a name up among every registrar's
   commands. A few commands have a body of their own, selected by the
@@ -1819,7 +1826,8 @@ Tree-only views and viewport previews answer with their selected position.
   active minor-mode and focus-transition adapters. Pending visits and typeahead
   share =cancels_pending_visit=: command-bearing keys, button presses and wheels
   cancel; passive motion, releases and unowned drags do not. Paste remains
-  queued during startup without cancelling a visit. The minor modes travel as an
+  queued during startup without cancelling a visit. The minor modes come from
+  the one minor-mode rule (=active_minor_modes=) as an
   inline =MinorModes= list, and =Keymap::set_modes= compares the requested
   scopes with its retained list before rebuilding it, so the mode setup before
   each key allocates nothing. FrameInput owns all live

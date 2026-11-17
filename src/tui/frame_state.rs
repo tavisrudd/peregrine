@@ -1369,23 +1369,14 @@ impl SessionRuntime {
     /// Activate the maps of the focused window's major and minor modes, or
     /// of the open overlay, before the keymap reads input.
     pub(super) fn activate_key_modes(&mut self) {
-        let selected = self.frame.selection.selected();
-        let navigation = &self.navigation;
-        self.frame.input.keymap.set_modes(
-            navigation.major_mode(),
-            &with_buffer_minor_modes(
-                active_minor_modes(&self.frame.selection, &self.frame.input.overlay, |window| {
-                    (window == selected)
-                        .then(|| window_minor_mode(navigation))
-                        .flatten()
-                }),
-                survey::active(navigation),
-                navigation.primary.selection_session.is_some(),
-                navigation.card_metadata().is_some(),
-                navigation.source_view.is_none() && navigation.app.explicit_preview(),
-            ),
-            &[],
+        let minors = active_minor_modes(
+            &MinorModeFacts::of(&self.navigation, &self.frame.input.overlay),
+            ActiveFor::Keys,
         );
+        self.frame
+            .input
+            .keymap
+            .set_modes(self.navigation.major_mode(), &minors, &[]);
     }
 
     /// Mouse input on the divider between two windows, or any mouse input

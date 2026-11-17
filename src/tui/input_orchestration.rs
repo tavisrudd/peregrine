@@ -749,55 +749,121 @@ pub(super) fn window_minor_mode(nav: &Navigation) -> Option<KeyMode> {
     }
 }
 
-/// The focused window's maps, innermost last, with frame overlays taking
-/// precedence and minibuffer editing available to every search and picker.
-pub(super) fn active_minor_modes(
-    frame: &window::Frame,
-    overlay: &Overlay,
-    window_modes: impl FnOnce(window::WindowId) -> Option<KeyMode>,
-) -> MinorModes {
-    let minor = overlay.key_mode().or_else(|| frame.focused(window_modes));
-    minor.map_or_else(MinorModes::default, |mode| {
-        if matches!(
-            mode,
-            KeyMode::EntrySearch
-                | KeyMode::Zoxide
-                | KeyMode::Isearch
-                | KeyMode::HeadingSearch
-                | KeyMode::TreeSearch
-                | KeyMode::MarkSearch
-                | KeyMode::FindFile
-                | KeyMode::BufferSearch
-                | KeyMode::CommandPalette
-                | KeyMode::Xref
-                | KeyMode::ChoiceList
-        ) {
-            MinorModes::from([KeyMode::Minibuffer, mode].as_slice())
-        } else {
-            MinorModes::from([mode].as_slice())
-        }
-    })
+/// What decides the selected window's active minor modes: the frame
+/// overlay, the window's own input mode and its buffer-local modes. The
+/// one rule over them is [`active_minor_modes`].
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct MinorModeFacts {
+    /// The frame overlay's mode, and whether it hosts entries over the
+    /// window (a picker whose commands `M-x` may run).
+    pub overlay: Option<KeyMode>,
+    pub overlay_hosts: bool,
+    /// The window's input mode other than the tree: a search or its
+    /// directory entries.
+    pub window: Option<KeyMode>,
+    pub tree_focused: bool,
+    /// A selection session collects the directory entries.
+    pub picker: bool,
+    pub survey: bool,
+    pub card: bool,
+    /// A link preview companion the user opened.
+    pub companion: bool,
 }
 
-/// The focused window's minor modes, innermost last: at most three, held
-/// inline so the per-key mode setup never allocates.
+impl MinorModeFacts {
+    /// The facts of the selected window `nav` under `overlay`.
+    pub(super) fn of(nav: &Navigation, overlay: &Overlay) -> Self {
+        Self {
+            overlay: overlay.key_mode(),
+            overlay_hosts: overlay.entry_capabilities().is_some(),
+            window: window_minor_mode(nav).filter(|mode| *mode != KeyMode::Tree),
+            tree_focused: nav.source_view.as_ref().map_or_else(
+                || window::CompanionView::tree_focused(&nav.app),
+                window::CompanionView::tree_focused,
+            ),
+            picker: nav.primary.selection_session.is_some(),
+            survey: survey::active(nav),
+            card: nav.card_metadata().is_some(),
+            companion: nav.source_view.is_none() && nav.app.explicit_preview(),
+        }
+    }
+}
+
+/// Who asks for a window's active minor modes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum ActiveFor {
+    /// Key dispatch: the maps a key searches.
+    Keys,
+    /// `M-x` and `*help*`: the modes whose commands are listed.
+    Commands,
+}
+
+/// The one rule for a window's active minor modes, innermost last: the
+/// input owners (the overlay, the window's search or entries) with the
+/// minibuffer under any that edits text, the picker over its entries, the
+/// tree, then the buffer-local modes. `purpose` states the two ways key
+/// dispatch differs from the command listing: keys go to an overlay alone,
+/// while `M-x` lists a hosting overlay's commands with the window's; and the
+/// tree and buffer-local maps take keys only when no input owner does,
+/// while their commands are listed whenever they are on (the survey's
+/// answers stay in `M-x` while the tree is focused).
+pub(super) fn active_minor_modes(facts: &MinorModeFacts, purpose: ActiveFor) -> MinorModes {
+    let keys = purpose == ActiveFor::Keys;
+    let overlay = facts.overlay.filter(|_| keys || facts.overlay_hosts);
+    let window = facts.window.filter(|_| !keys || overlay.is_none());
+    let mut modes = MinorModes::default();
+    if overlay
+        .into_iter()
+        .chain(window)
+        .any(KeyMode::edits_in_minibuffer)
+    {
+        modes.push(KeyMode::Minibuffer);
+    }
+    for owner in [overlay, window].into_iter().flatten() {
+        modes.push(owner);
+    }
+    if facts.picker && modes.contains(&KeyMode::EntrySearch) {
+        modes.push(KeyMode::Picker);
+    }
+    if facts.tree_focused && !(keys && !modes.is_empty()) {
+        modes.push(KeyMode::Tree);
+    }
+    if !(keys && !modes.is_empty()) {
+        for (on, mode) in [
+            (facts.card, KeyMode::Card),
+            (facts.survey, KeyMode::Survey),
+            (facts.companion, KeyMode::CompanionPreview),
+        ] {
+            if on {
+                modes.push(mode);
+            }
+        }
+    }
+    modes
+}
+
+/// A window's active minor modes, innermost last, held inline so the
+/// per-key mode setup never allocates.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct MinorModes {
     /// Slots past `len` are unused.
-    modes: [KeyMode; 3],
+    modes: [KeyMode; Self::CAPACITY],
     len: usize,
 }
 
 impl Default for MinorModes {
     fn default() -> Self {
         Self {
-            modes: [KeyMode::Minibuffer; 3],
+            modes: [KeyMode::Minibuffer; Self::CAPACITY],
             len: 0,
         }
     }
 }
 
 impl MinorModes {
+    /// Every mode [`active_minor_modes`] can activate at once.
+    const CAPACITY: usize = 8;
+
     fn push(&mut self, mode: KeyMode) {
         self.modes[self.len] = mode;
         self.len += 1;
@@ -821,42 +887,6 @@ impl PartialEq for MinorModes {
     fn eq(&self, other: &Self) -> bool {
         **self == **other
     }
-}
-
-impl From<&[KeyMode]> for MinorModes {
-    fn from(modes: &[KeyMode]) -> Self {
-        let mut minor = Self::default();
-        for mode in modes {
-            minor.push(*mode);
-        }
-        minor
-    }
-}
-
-/// Layer collection over entry input and survey beneath ordinary buffer input.
-/// Overlays retain their own maps, so buffer actions never consume prompt keys.
-pub(super) fn with_buffer_minor_modes(
-    mut modes: MinorModes,
-    survey: bool,
-    picker: bool,
-    card: bool,
-    companion: bool,
-) -> MinorModes {
-    if picker && modes.last() == Some(&KeyMode::EntrySearch) {
-        modes.push(KeyMode::Picker);
-    }
-    if modes.is_empty() {
-        for (wanted, mode) in [
-            (card, KeyMode::Card),
-            (survey, KeyMode::Survey),
-            (companion, KeyMode::CompanionPreview),
-        ] {
-            if wanted {
-                modes.push(mode);
-            }
-        }
-    }
-    modes
 }
 
 /// A focus transition cancels the old window's prefix even when both

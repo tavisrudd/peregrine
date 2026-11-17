@@ -556,10 +556,6 @@ impl Frame {
         self.selected
     }
 
-    pub(super) fn focused<T>(&self, modes: impl FnOnce(WindowId) -> T) -> T {
-        modes(self.focus.window())
-    }
-
     /// The caller clears transient input state when this returns true.
     /// A handle that names no live window of this frame changes nothing.
     pub(super) fn focus(&mut self, focus: FocusTarget) -> bool {

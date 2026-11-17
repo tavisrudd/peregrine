@@ -293,7 +293,7 @@ fn native_search_command_context_keeps_the_invoking_owner() {
                 Overlay::None
             };
             let context = super::super::command_context(&session);
-            assert_eq!(context.native_search, Some(mode));
+            assert_eq!(context.native_search(), Some(mode));
             assert!(ViewCommand::InputStart.available(&context));
             assert!(ViewCommand::HalfPageDown.available(&context));
             assert_eq!(

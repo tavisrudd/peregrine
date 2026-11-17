@@ -802,34 +802,19 @@ pub(in crate::tui) fn owner(command: Command, registry: &Registry) -> Option<Str
 }
 
 /// The registrars of the window a [`CommandContext`] describes, innermost
-/// first: its active minor modes, its major mode's lineage, then
-/// [`GLOBAL`]. Buffer-local minor modes count whenever they are on, not only
-/// when their keymap wins: the tree's focus does not hide the survey's
-/// commands from `M-x`.
+/// first: its active minor modes ([`CommandContext::minor_modes`]), its
+/// major mode's lineage, then [`GLOBAL`].
 pub(in crate::tui) struct CommandStack<'a> {
     major: &'static MajorMode,
-    minors: Vec<Mode>,
+    minors: super::MinorModes,
     registry: &'a Registry,
 }
 
 impl<'a> CommandStack<'a> {
     pub(in crate::tui) fn new(context: &CommandContext, registry: &'a Registry) -> Self {
-        let minibuffer = context.hosted_mode.is_some()
-            || context.native_search.is_some()
-            || context.entries_live;
-        let minors = [
-            minibuffer.then_some(Mode::Minibuffer),
-            context.hosted_mode,
-            context.native_search,
-            context.entries_live.then_some(Mode::EntrySearch),
-            context.picker_active.then_some(Mode::Picker),
-            context.tree_focused.then_some(Mode::Tree),
-            context.survey_active.then_some(Mode::Survey),
-            context.explicit_preview.then_some(Mode::CompanionPreview),
-        ];
         Self {
             major: context.mode,
-            minors: minors.into_iter().flatten().collect(),
+            minors: context.minor_modes(),
             registry,
         }
     }

@@ -1207,8 +1207,9 @@ without completing the request. A retry must stage the exact target again.
   toggles by =BufferId=, so they survive reload and link round trips and are
   dropped when the buffer is killed (=forget_killed_buffer=); otherwise
   the interpretation's =survey_on_open= (=#+pere_survey: t=) decides.
-  =input_orchestration::with_buffer_minor_modes= adds its map only when no
-  overlay, search, picker or tree owns input. SurveyState owns one admitted
+  The one minor-mode rule (=input_orchestration::active_minor_modes=) gives
+  its map keys only when no overlay, search, picker or tree owns input, and
+  lists its commands in =M-x= whenever it is on. SurveyState owns one admitted
   write and the bounded command FIFO. The worker requires a permit for every
   filesystem operation; it retains the guarded replacement and permission
   policy. A separate existing UI channel acknowledges the actual commit,

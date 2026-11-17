@@ -43,7 +43,6 @@ fn focus_change_cancels_prefix_and_both_which_key_states() {
         });
         assert_eq!(allocations, 0);
         assert_eq!(frame.selected(), next);
-        assert_eq!(frame.focused(|id| id), next);
         // Identical maps in the new window must not revive the prefix.
         keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
         assert!(keymap.which_key_choices().is_none());
@@ -56,32 +55,71 @@ fn focus_change_cancels_prefix_and_both_which_key_states() {
     }
 }
 
+/// The one rule for a window's minor modes: an overlay takes keys alone,
+/// the tree and buffer-local maps take keys only when no input owner does,
+/// and `M-x` lists every active mode's commands.
 #[test]
-fn minor_modes_follow_focused_window_and_overlay_precedes_them() {
-    let mut frame = Frame::new(FrameId(0), WindowId::FIRST);
-    let second = frame.split_selected(window::Axis::Columns).unwrap();
-    let modes = |id: WindowId| [Some(KeyMode::Tree), Some(KeyMode::Isearch)][id.slot()];
+fn one_rule_orders_input_owners_tree_and_buffer_local_modes() {
+    let tree = MinorModeFacts {
+        tree_focused: true,
+        survey: true,
+        ..Default::default()
+    };
     assert_eq!(
-        active_minor_modes(&frame, &Overlay::None, modes).as_ref(),
+        active_minor_modes(&tree, ActiveFor::Keys).as_ref(),
         [KeyMode::Tree]
     );
-    assert!(frame.focus(window::FocusTarget::Window(second)));
-    assert!(!frame.focus(window::FocusTarget::Window(WindowId::at(5))));
     assert_eq!(
-        active_minor_modes(&frame, &Overlay::None, modes).as_ref(),
+        active_minor_modes(&tree, ActiveFor::Commands).as_ref(),
+        [KeyMode::Tree, KeyMode::Survey]
+    );
+    let search = MinorModeFacts {
+        window: Some(KeyMode::Isearch),
+        ..tree
+    };
+    assert_eq!(
+        active_minor_modes(&search, ActiveFor::Keys).as_ref(),
         [KeyMode::Minibuffer, KeyMode::Isearch]
     );
-    let overlay = Overlay::Confirm(Confirmation::new(
-        ConfirmAction::OpenUrl("https://example.com".into()),
-        Instant::now(),
-    ));
+    let confirm = MinorModeFacts {
+        overlay: Some(KeyMode::Confirm),
+        ..search
+    };
     assert_eq!(
-        active_minor_modes(&frame, &overlay, |_| panic!("overlay owns input")).as_ref(),
+        active_minor_modes(&confirm, ActiveFor::Keys).as_ref(),
         [KeyMode::Confirm]
     );
-    assert!(frame.focus(window::FocusTarget::Window(WindowId::FIRST)));
+    // A confirmation hosts no entries, so `M-x` lists the window's modes.
     assert_eq!(
-        active_minor_modes(&frame, &Overlay::None, modes).as_ref(),
-        [KeyMode::Tree]
+        active_minor_modes(&confirm, ActiveFor::Commands).as_ref(),
+        [
+            KeyMode::Minibuffer,
+            KeyMode::Isearch,
+            KeyMode::Tree,
+            KeyMode::Survey
+        ]
+    );
+    let picking = MinorModeFacts {
+        window: Some(KeyMode::EntrySearch),
+        picker: true,
+        ..Default::default()
+    };
+    assert_eq!(
+        active_minor_modes(&picking, ActiveFor::Keys).as_ref(),
+        [KeyMode::Minibuffer, KeyMode::EntrySearch, KeyMode::Picker]
+    );
+    let hosted = MinorModeFacts {
+        overlay: Some(KeyMode::Zoxide),
+        overlay_hosts: true,
+        ..picking
+    };
+    assert_eq!(
+        active_minor_modes(&hosted, ActiveFor::Commands).as_ref(),
+        [
+            KeyMode::Minibuffer,
+            KeyMode::Zoxide,
+            KeyMode::EntrySearch,
+            KeyMode::Picker
+        ]
     );
 }

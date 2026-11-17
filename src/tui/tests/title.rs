@@ -127,29 +127,27 @@ fn card_metadata_capability_is_shared_by_native_and_generated_org() {
     )
     .unwrap();
     assert!(markdown.card_metadata().is_none());
+    use crate::tui::input_orchestration::{ActiveFor, MinorModeFacts, active_minor_modes};
+    let card = MinorModeFacts {
+        card: true,
+        ..Default::default()
+    };
+    let survey = MinorModeFacts {
+        survey: true,
+        ..card
+    };
+    let searching = MinorModeFacts {
+        window: Some(crate::tui::KeyMode::Isearch),
+        ..card
+    };
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..100 {
-            std::hint::black_box(crate::tui::with_buffer_minor_modes(
-                Default::default(),
-                false,
-                false,
-                true,
-                false,
-            ));
-            std::hint::black_box(crate::tui::with_buffer_minor_modes(
-                Default::default(),
-                true,
-                false,
-                true,
-                false,
-            ));
-            std::hint::black_box(crate::tui::with_buffer_minor_modes(
-                Default::default(),
-                false,
-                false,
-                false,
-                false,
-            ));
+            for facts in [&card, &survey, &MinorModeFacts::default()] {
+                std::hint::black_box(active_minor_modes(
+                    std::hint::black_box(facts),
+                    ActiveFor::Keys,
+                ));
+            }
         }
     });
     assert_eq!(allocations, 0, "buffer-mode adapter allocated");
@@ -160,23 +158,19 @@ fn card_metadata_capability_is_shared_by_native_and_generated_org() {
         "core/card-mode"
     );
     assert_eq!(
-        crate::tui::with_buffer_minor_modes(Default::default(), false, false, true, false).as_ref(),
+        active_minor_modes(&card, ActiveFor::Keys).as_ref(),
         [crate::tui::KeyMode::Card]
     );
     assert_eq!(
-        crate::tui::with_buffer_minor_modes(Default::default(), true, false, true, false).as_ref(),
+        active_minor_modes(&survey, ActiveFor::Keys).as_ref(),
         [crate::tui::KeyMode::Card, crate::tui::KeyMode::Survey]
     );
     assert_eq!(
-        crate::tui::with_buffer_minor_modes(
-            crate::tui::MinorModes::from([crate::tui::KeyMode::Isearch].as_slice()),
-            false,
-            false,
-            true,
-            false
-        )
-        .as_ref(),
-        [crate::tui::KeyMode::Isearch]
+        active_minor_modes(&searching, ActiveFor::Keys).as_ref(),
+        [
+            crate::tui::KeyMode::Minibuffer,
+            crate::tui::KeyMode::Isearch
+        ]
     );
 }
 
