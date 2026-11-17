@@ -1,0 +1,59 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1298
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1283 (2026-11-16): src/render/code.rs uses a separate default syntect set
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+:ID: org:01a1e7c8-aa89-730f-8cb0-30ebce757905
+:ADDED: [2026-11-16 Mon 21:34]
+:END:
+#+title: C1298 — Org source blocks use the Singular syntax
+#+date: 2026-11-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e7c8-aa89-730f-8cb0-30ea152ae977
+:ADDED: [2026-11-16 Mon 21:34]
+:END:
+
+Where: Org and Markdown documents with Singular source blocks
+(=#+begin_src singular=). C1283 gave Singular source views a dedicated
+syntax (built in =src/render/singular_syntax.rs= and consulted by the source
+view highlighter when bat's syntax set has no match), but the document
+renderer's code blocks are coloured through a separate syntect default set in
+=src/render/code.rs=, so Singular blocks in documents stay plain.
+Why it matters: the same code colours differently in a source view and in a
+document block.
+Target: document code blocks find the Singular syntax through the same lookup
+as source views: one shared "extra syntaxes" owner that both highlighters
+consult on a miss, not a second copy.
+Reuse: the extra syntax set from C1283 and its lazy construction.
+Origin: C1283, 2026-11-16.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e7c8-aa89-730f-8cb0-30e9d5de79f8
+:ADDED: [2026-11-16 Mon 21:34]
+:END:
+
+Allowed paths: =src/render/code.rs=, =src/render/singular_syntax.rs=,
+=src/tui/source_view/highlight.rs= (only to share the owner), their tests,
+=docs/context/render.org=.
+Done when:
+- [ ] A Singular source block in an Org document colours a keyword, a type
+  and a polynomial term as the source view does (test).
+- [ ] One owner of the extra syntax lookup serves both highlighters.
+- [ ] Other languages' block colours are unchanged (existing tests).
+
+* TODO Org source blocks use the Singular syntax
+:PROPERTIES:
+:ID: org:01a1e7c8-aa89-730f-8cb0-30e811f801cb
+:ADDED: [2026-11-16 Mon 21:34]
+:END:
+
+Move the extra syntax lookup into one shared owner and call it from the
+document code block highlighter on a miss.

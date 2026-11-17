@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1283
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1280, 2026-11-16
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a1e6a8-0fce-712b-957f-ddb15266cc0a
 :ADDED: [2026-11-16 Mon 16:18]
 :END:
+:CLOCK:
+CLOCK: [2026-11-16 Mon 21:14]--[2026-11-16 Mon 21:33] => 0:19
+CLOCK: [2026-11-16 Mon 21:34]--[2026-11-16 Mon 21:36] => 0:02
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-16 Mon 21:13]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-16 Mon 21:14]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a45ade33e3858ce99
+- Clock-out [2026-11-16 Mon 21:33]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a45ade33e3858ce99
+- Clock-in [2026-11-16 Mon 21:34]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a45ade33e3858ce99
+- Clock-out [2026-11-16 Mon 21:36]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a45ade33e3858ce99
+- Card state STARTED → DONE [2026-11-16 Mon 21:36]
+  Note: 0e3bff2b8 a7967099c; supervisor diff check
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -54,11 +74,37 @@ their tests, =docs/context/source-view.org=. Gate: a highlight test shows the
 keywords, types and a polynomial term with their faces; terminal check at 100
 columns. Stop and ask before adding a dependency.
 
-* TODO Singular syntax definition for keywords, types and implicit products
+* DONE Singular syntax definition for keywords, types and implicit products
 :PROPERTIES:
 :ID: org:01a1e6a8-0fce-712b-957f-ddaef2f4dde5
 :ADDED: [2026-11-16 Mon 16:18]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-16 Mon 21:33] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a45ade33e3858ce99
+:END:
 
 Find how extra syntax definitions can load, write a small Singular syntax,
 switch the mode to it, test.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1e7c8-5068-712c-93d1-23f3bf3b7bd4
+:ADDED: [2026-11-16 Mon 21:33]
+:END:
+Implemented on branch =claude/C1283= (one commit). bat's syntax set is
+built without a YAML loader, and enabling one would add the =yaml-rust=
+crate, so the syntax is built from syntect's public definition types in
+=src/render/singular_syntax.rs= (context references go through their serde
+form, since syntect marks them non-exhaustive). It lives in a one-syntax set
+beside bat's; =Assets::highlighter_with_fallback= uses it only when bat's set
+has no syntax for the mode's token, so no other mode changes. The
+=singular-mode= row names it. Coloured: keywords, type names, =proc= names,
+comments, strings, and polynomial terms (=3x2y=, =x(1)=) as one token.
+Plain identifiers such as =x2= stay one uncoloured token. The edit to
+=src/tui/source_view/highlight.rs= falls outside the card's named paths
+(the source view loads its set there, not in =src/render/code.rs=).
+Org source blocks (=src/render/code.rs=) do not know the syntax yet.
+
+Org source blocks (=#+begin_src singular=) still use the default syntax set.
