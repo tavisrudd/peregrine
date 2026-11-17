@@ -31,6 +31,14 @@ impl FixtureDir {
         Self { root }
     }
 
+    /// An empty fixture directory that already exists (`new` leaves the root
+    /// absent until a file is written).
+    pub fn existing() -> Self {
+        let fixture = Self::new(&[]);
+        std::fs::create_dir_all(&fixture.root).unwrap();
+        fixture
+    }
+
     pub fn path(&self) -> &Path {
         &self.root
     }
