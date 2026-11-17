@@ -199,6 +199,13 @@ Zoom is per window, including when two windows display the same buffer.
   package builds with the Rust 1.100 toolchain pinned by =rust-toolchain.toml=
   (through rust-overlay or fenix) instead of the nixpkgs compiler, so deploys
   match what is tested. This unblocks the std APIs that need 1.99 and 1.100.
+- <<decision-zoxide-unindexed-directories>> User direction, 2026-11-16: the
+  zoxide jump (=M-z=, =zi=, =pere zoxide=) reaches directories zoxide has not
+  indexed in three ways: a query that starts like a path (=/=, =~/=, =./=,
+  =../=) lists that real directory; =C-l= and mouse clicks on path segments
+  move up; and navigation continues inside the target of a zoxide result.
+  Accepting a directory takes a double Enter, as in =x d=.
+  [[file:../notes/C1297/index.org][The zoxide command card]] implements it.
 - <<decision-time-zone-jiff>> User direction, 2026-11-16: the =jiff= crate is
   added with default features off and =std= plus =tz-system=. The system zone
   is captured once at startup; chrono stays for formatting.

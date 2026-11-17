@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1297
 :LANE:     peregrine
-:TODO_STATE: WAITING
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-16: replace zi with M-z and p zoxide; allow non-zoxide dirs
 :CREATED_BY: opus-5.5-medium
@@ -13,6 +13,13 @@
 :LOGBOOK:
 - Card state TODO → WAITING [2026-11-16 Mon 21:13]
   Note: Tavis to choose: path queries (recommended) or a switch key
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Card state WAITING → TODO [2026-11-16 Mon 22:04]
+  Note: Tavis decided the route
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Card state TODO → STARTED [2026-11-16 Mon 22:04]
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -56,14 +63,22 @@ Origin: Tavis, 2026-11-16.
 :ADDED: [2026-11-16 Mon 21:12]
 :END:
 
-Waiting on Tavis's choice between path queries and a switch key (or both).
-Allowed paths once decided: the CLI argument parsing for the new subcommand,
+Decision (Tavis, 2026-11-16, window plan
+=decision-zoxide-unindexed-directories=): all of path queries (=/=, =~/=,
+=./=, =../= list that real directory), =C-l= and mouse clicks on path
+segments to move up, and navigation inside the target of a zoxide result;
+accepting a directory takes a double Enter, as in =x d=.
+Allowed paths: the CLI argument parsing for the new subcommand,
 the zoxide menu owner, =shell/bash-zoxide.bash= and its test in
 =scripts/test_pick_shell.py=, README, the navigation context doc.
 Done when:
 - [ ] =pere zoxide QUERY= prints the chosen directory; =zi= and =M-z= use it.
-- [ ] The decided route reaches a directory zoxide has not indexed (test and
-  terminal check at 100 and 54 columns).
+- [ ] A path query, =C-l=, a click on a path segment, and descending into a
+  zoxide result's target each reach a directory zoxide has not indexed
+  (tests and a terminal check at 100 and 54 columns).
+- [ ] Accepting takes a double Enter, through the same owner =x d= uses.
+- [ ] One implementation: the zoxide menu reuses the directory picker's
+  listing, parent move, segment clicks and double-Enter accept, not copies.
 - [ ] README documents the command, the key and the route.
 
 * TODO pere zoxide command and M-z jump that also reaches unindexed directories
