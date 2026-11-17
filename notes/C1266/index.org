@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1266
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1231 report, Tavis 2026-11-16
 :CREATED_BY: sonnet-5.5-medium
@@ -11,11 +11,24 @@
 :ADDED: [2026-11-16 Mon 11:10]
 :DEPENDS_ON: C1264
 :END:
+:CLOCK:
+CLOCK: [2026-11-16 Mon 21:38]--[2026-11-16 Mon 21:55] => 0:17
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1264 [2026-11-16 Mon 11:11]
   Agent: sonnet-5.5-medium
   Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a6b6125ba3c4619e9
 - Card state TODO → STARTED [2026-11-16 Mon 21:37]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-16 Mon 21:38]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:afa101803edb1195d
+- Clock-out [2026-11-16 Mon 21:55]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:afa101803edb1195d
+- Card state STARTED → DONE [2026-11-16 Mon 21:55]
+  Note: aec69ab64; supervisor diff check
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -65,12 +78,29 @@ inputs builds no arm; changed inputs build only the changed arm; the A/A
 calibration still builds two independent arms; the default fast guard runs
 with its A/A null; no two checkouts build into one target directory.
 
-* TODO Fast-tier benchmark arms reuse builds from identical inputs
+* DONE Fast-tier benchmark arms reuse builds from identical inputs
 :PROPERTIES:
 :ID: org:01a1e58d-fb64-734d-9709-ca45acb7af93
 :ADDED: [2026-11-16 Mon 11:10]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-16 Mon 21:55] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:afa101803edb1195d
 :END:
 
 Rename retained arms by input hash and profile key, share the target, keep the
 A/A path independent, update the stub tests and the measurement doc. Stop at
 the gate.
+
+Delivered on branch =claude/C1266=. A fast arm is named by the ledger's
+input tree key and the fast profile key (compiler, profile, target CPU), and
+=retain-bin.sh= reuses any retained executable of that name before building.
+Each arm keeps its own worktree and target directory per checkout root; no
+two checkouts build into one target. =bench_fast.py --aa= passes
+=--independent=, which forces a fresh build named by arm. A real
+=bench_fast.py= run on a differing pair built both arms and passed the quick
+gate; the same command repeated reported both arms already retained and
+built nothing. The stub tests cover identical inputs (notes-only commit),
+changed inputs (one build), independent arms, and two checkouts sharing one
+artifact with separate targets.
