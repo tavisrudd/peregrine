@@ -12,47 +12,6 @@ fn disabled_session_retains_the_original_reader_without_a_listener() {
     LISTENER.with(|slot| assert!(slot.borrow().is_none()));
 }
 
-#[test]
-fn streaming_input_is_lazy_and_allocation_free_for_a_full_read() {
-    use ingress::{self, Chunk, RawSource};
-    struct Bytes {
-        at: Instant,
-        sent: bool,
-    }
-    impl RawSource for Bytes {
-        fn read(
-            &mut self,
-            bytes: &mut [u8; 1024],
-            _: Option<Duration>,
-            _: bool,
-        ) -> io::Result<Option<Chunk>> {
-            if self.sent {
-                return Ok(None);
-            }
-            self.sent = true;
-            bytes.fill(b'x');
-            Ok(Some(Chunk::Data {
-                len: bytes.len(),
-                at: self.at,
-                more: true,
-            }))
-        }
-    }
-    let at = Instant::now() - Duration::from_millis(20);
-    let _reader = ingress::install(Box::new(Bytes { at, sent: false }), ESC_WINDOW, false);
-    let mut decoder = Decoder::default();
-    let (_, allocations) = crate::alloc_count::count_allocations(|| {
-        for _ in 0..1024 {
-            assert!(decoder.poll(&mut Terminal, Duration::ZERO).unwrap());
-            let input = decoder.read_observed(&mut Terminal).unwrap();
-            assert_eq!(input.event, ch('x'));
-            assert_eq!(input.stamp.unwrap().started, at);
-        }
-        assert!(!decoder.poll(&mut Terminal, Duration::ZERO).unwrap());
-    });
-    assert_eq!(allocations, 0);
-}
-
 /// Physical reads handed to the UI decoder in order: each is one read's bytes,
 /// its completing time and whether more is queued behind it.
 struct Chunks(VecDeque<(Vec<u8>, Instant, bool)>);
@@ -73,6 +32,24 @@ impl ingress::RawSource for Chunks {
             }
         }))
     }
+}
+
+#[test]
+fn streaming_input_is_lazy_and_allocation_free_for_a_full_read() {
+    let at = Instant::now() - Duration::from_millis(20);
+    let chunks = VecDeque::from([(vec![b'x'; 1024], at, true)]);
+    let _reader = ingress::install(Box::new(Chunks(chunks)), ESC_WINDOW, false);
+    let mut decoder = Decoder::default();
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..1024 {
+            assert!(decoder.poll(&mut Terminal, Duration::ZERO).unwrap());
+            let input = decoder.read_observed(&mut Terminal).unwrap();
+            assert_eq!(input.event, ch('x'));
+            assert_eq!(input.stamp.unwrap().started, at);
+        }
+        assert!(!decoder.poll(&mut Terminal, Duration::ZERO).unwrap());
+    });
+    assert_eq!(allocations, 0);
 }
 
 #[test]
