@@ -1,0 +1,69 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1318
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   Tavis 2026-11-17: M-z needed three Enters (stem narrowing, open listing, accept)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+:ID: org:01a1ea10-3294-7139-9514-0fcd9150ba6e
+:ADDED: [2026-11-17 Tue 08:11]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-17 Tue 08:11]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+:END:
+#+title: C1318 — Zoxide jump: query, Enter, Enter moves the shell there
+#+date: 2026-11-17
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1ea10-3294-7139-9514-0fcc7094cdb0
+:ADDED: [2026-11-17 Tue 08:11]
+:END:
+
+Where: the zoxide menu (=M-z=, =zi=, =pere zoxide=, C1297). Today, after
+typing a query, the focused entry is often a shared stem (a directory with
+descendants in the tree): the first Enter narrows the menu to that stem, the
+second chooses it and opens its directory listing, and only a third Enter on
+the listing's root accepts it and changes the shell's directory. Tavis pressed
+Enter twice and was left in the listing; the shell did not move (reproduced
+2026-11-17 in a private tmux: three Enters were needed).
+Why it matters: the jump is meant to be "type a query, Enter, Enter".
+Target (Tavis, 2026-11-17): from the zoxide menu, the first Enter on any
+focused entry (stem or leaf) opens that directory's listing, and the second
+Enter accepts it, as in =x d= (window plan
+=decision-zoxide-unindexed-directories=: double Enter to accept). The
+shared-stem narrowing step does not apply in the zoxide jump; navigation
+inside the listing (descending, =C-l=, segment clicks) keeps working.
+Reuse: the zoxide menu's accept path and the directory listing's double-Enter
+accept; C1297's scripted tests and =scripts/zoxide_check.py=.
+Origin: Tavis, 2026-11-17.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1ea10-3294-7139-9514-0fcbc757ad79
+:ADDED: [2026-11-17 Tue 08:11]
+:END:
+
+Allowed paths: =src/tui/zoxide.rs= and the zoxide menu's Enter handling in
+=src/tui/entry_view/= it uses, their tests, =scripts/zoxide_check.py=,
+=scripts/test_pick_shell.py=, README zoxide sections.
+Done when:
+- [ ] A scripted test: type a query matching a stem, Enter, Enter prints that
+  directory (fails on main, where it needs three).
+- [ ] =zi= and =M-z= in a real Bash: query, Enter, Enter changes the shell's
+  directory (terminal check at 100 columns).
+- [ ] README describes the two-Enter jump.
+
+* TODO Zoxide jump: query, Enter, Enter moves the shell there
+:PROPERTIES:
+:ID: org:01a1ea10-3294-7139-9514-0fca0a1975c5
+:ADDED: [2026-11-17 Tue 08:11]
+:END:
+
+Reproduce the three-Enter path in a test, then make Enter on any zoxide
+entry open its listing directly.
