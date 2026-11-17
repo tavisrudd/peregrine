@@ -434,10 +434,15 @@ Answers (Tavis, 2026-11-17), recorded in the Design section:
    review from "match Emacs").
 7. =pere pick= stays separate and single purpose for now.
 
-* TODO Session-owned collection and selection commands
+* DONE Session-owned collection and selection commands
 :PROPERTIES:
 :ID: org:01a1eaeb-7a07-716d-9356-94f79a995b9c
 :ADDED: [2026-11-17 Tue 12:11]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 16:00] \\
+  Agent: opus-5.5-medium
+  Session-ID: 4f3a9c04-0363-4110-9968-c39a474dae3d
 :END:
 
 Separate "the collection exists" from "the picker-mode keymap is active";
@@ -489,10 +494,16 @@ Notes for the next tasks:
   (=cancel_pick= in =finish_overlay_work=, =src/tui.rs=) still pass
   =ExitIntent::Quit=; they must pass =Cancel=.
 
-* TODO The =*selections*= buffer
+* DONE The =*selections*= buffer
 :PROPERTIES:
 :ID: org:01a1eaeb-7a07-716d-9356-94f6a48f470c
 :ADDED: [2026-11-17 Tue 12:11]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 16:00] \\
+  Reduced scope; rest under the reorder/clear task
+  Agent: opus-5.5-medium
+  Session-ID: 4f3a9c04-0363-4110-9968-c39a474dae3d
 :END:
 
 Generated buffer and major mode as in the Design section. Scope cut to the
@@ -523,7 +534,9 @@ Move up and move down (order is emission order) and clear in
 =*selections*=; one review implementation shared with the =pere pick=
 review overlay (=picker-review-selection=), whose rows still show candidate
 labels and the session-wide =unresolved= marker instead of the per-file
-staleness =*selections*= uses (=src/tui/selection/review.rs=).
+staleness =*selections*= uses (=src/tui/selection/review.rs=). Replace the
+=ActionProvider::as_any= downcast that =*selections*= commands use to find
+the row at point with a typed capability (review of 2026-11-17).
 
 * TODO Zoxide menu selection
 :PROPERTIES:
@@ -532,10 +545,15 @@ staleness =*selections*= uses (=src/tui/selection/review.rs=).
 :END:
 The zoxide menu (=M-z=, =p zoxide=) binds =Tab= to =core/selection-dwim= and shows the session's selection marks, kept simple: the same command and overlay as the =x d= listing (Tavis, 2026-11-17).
 
-* TODO Result file, exit commands and format
+* DONE Result file, exit commands and format
 :PROPERTIES:
 :ID: org:01a1eaeb-7a07-716d-9356-94f53e297c65
 :ADDED: [2026-11-17 Tue 12:11]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 16:00] \\
+  Agent: opus-5.5-medium
+  Session-ID: 4f3a9c04-0363-4110-9968-c39a474dae3d
 :END:
 
 =--result-file= (implies =--tui=, truncate at start, regular-file check,

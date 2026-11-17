@@ -1139,6 +1139,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-17 Tue 11:33] [[file:../C1262/index.org][C1262]] — 456109ac4..95d2b236b: survey commands through the effect contract; dispatch cost to C1311
 - [2026-11-17 Tue 11:57] [[file:../C1320/index.org][C1320]] — 7c8a1fbe0: one Enter accepts in the zoxide jump; M-RET opens the listing
 - [2026-11-17 Tue 14:44] [[file:../C1325/index.org][C1325]] — CANCELLED: Not a bug: Escape in the tree restored the pre-tree point; q was pressed in a file buffer, not the listing
+- [2026-11-17 Tue 16:00] [[file:../C1323/index.org][C1323]] — 252b0648f 7d6dffd46; cancel intents in 76b9968bd
 * meta
 :PROPERTIES:
 :LANE:     peregrine

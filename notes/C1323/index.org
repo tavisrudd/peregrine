@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1323
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis 2026-11-17, while designing C1321 session results
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-17 Tue 13:02]
+  Agent: opus-5.5-medium
+  Session-ID: 4f3a9c04-0363-4110-9968-c39a474dae3d
+- Card state STARTED → DONE [2026-11-17 Tue 16:00]
+  Note: 252b0648f 7d6dffd46; cancel intents in 76b9968bd
   Agent: opus-5.5-medium
   Session-ID: 4f3a9c04-0363-4110-9968-c39a474dae3d
 :END:
@@ -58,15 +62,21 @@ and =*help*=; =x q=, =M--= and =C-M-g= dispatch them; the keymap snapshot,
 README and =*help*= text name the new commands. The =intent cancel= write
 lands with C1321 if this card goes first.
 
-* TODO Rename core/save-buffers-kill-terminal to core/exit; add core/exit-quietly on C-M-g
+* DONE Rename core/save-buffers-kill-terminal to core/exit; add core/exit-quietly on C-M-g
 :PROPERTIES:
 :ID: org:01a1eb01-bfd5-76ed-a275-9e014da66ce6
 :ADDED: [2026-11-17 Tue 12:35]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 16:00] \\
+  Agent: opus-5.5-medium
+  Session-ID: 4f3a9c04-0363-4110-9968-c39a474dae3d
+:END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
-
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+Delivered: =core/exit= on =x q= and =M--=; =core/exit-quietly= on =C-M-g= in
+the override scope, so it also works inside the =x d= query and the =M-x=
+prompt. Every exit request carries an exit intent (quit or cancel) through
+the one quit path in
+[[file-rev:0f991574:src/tui/frame_state.rs][frame_state.rs]]; C1321's result
+file reads it, and the =x d= launcher's =Esc=/=C-g= and the pick cancel pass
+the cancel intent.
