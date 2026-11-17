@@ -155,6 +155,10 @@ pub struct MajorMode {
     /// ones it inherits, as `keys` adds keys; the viewer's command registry
     /// resolves them.
     pub commands: &'static [Name],
+    /// The buffer-local minor modes this mode's buffers offer besides the
+    /// ones it inherits ([`MinorMode::buffer_local`]): each can be switched
+    /// on and off in such a buffer, and only there.
+    pub minor_modes: &'static [&'static MinorMode],
     pub icon: Option<Icon>,
     /// Permit weak content signatures to override an ambiguous filename.
     pub weak_content_detection: bool,
@@ -222,6 +226,7 @@ impl MajorMode {
         session_buffer: false,
         keys: &[],
         commands: &[],
+        minor_modes: &[],
         icon: None,
         weak_content_detection: false,
         outline_presentation: None,
@@ -257,6 +262,13 @@ impl MajorMode {
     /// their maps.
     pub fn lineage_names(&'static self) -> impl Iterator<Item = Name> {
         self.lineage().map(|mode| mode.name)
+    }
+
+    /// The buffer-local minor modes this mode's buffers offer: its own,
+    /// then each parent's.
+    pub fn offered_minor_modes(&'static self) -> impl Iterator<Item = &'static MinorMode> {
+        self.lineage()
+            .flat_map(|mode| mode.minor_modes.iter().copied())
     }
 
     /// The modes a user enters that stand for this one: itself, or for a

@@ -15,6 +15,7 @@ mod minor;
 pub(crate) mod registry;
 
 pub(in crate::tui) use minor::BUILTIN as BUILTIN_MINOR_MODES;
+pub(in crate::tui) use minor::{BufferModeDefaults, BufferModeToggles};
 
 /// Text from CSI-u without alternate key codes is reported as an unshifted
 /// character plus Shift. Terminals that provide the shifted key code arrive
@@ -629,6 +630,20 @@ impl EnabledModes {
     /// The switched-on modes, in the order they were switched on.
     pub(crate) fn iter(&self) -> impl Iterator<Item = Mode> + '_ {
         self.0.iter().flatten().copied()
+    }
+
+    /// Whether `mode` is in the set.
+    pub(crate) fn contains(&self, mode: Mode) -> bool {
+        self.0.contains(&Some(mode))
+    }
+
+    /// Add `mode` to a set with a free slot; a full set stays as it is.
+    pub(crate) fn insert(&mut self, mode: Mode) {
+        if !self.contains(mode)
+            && let Some(slot) = self.0.iter_mut().find(|slot| slot.is_none())
+        {
+            *slot = Some(mode);
+        }
     }
 
     /// Switch `mode` off if it is on, else on; whether it is on now. A
@@ -2936,6 +2951,15 @@ impl Command {
             Self::Registered(descriptor) => {
                 registry::interactive_available(&descriptor.interactive, context)
                     && descriptor.name.mode.is_none_or(|mode| context.active(mode))
+            }
+            Self::ToggleMinorMode(record) if record.buffer_local => {
+                ordinary
+                    && mode.offered_minor_modes().any(|offered| offered == record)
+                    && (record
+                        .requires
+                        .iter()
+                        .all(|requirement| context.supports(*requirement))
+                        || context.active(Mode::of(record)))
             }
             Self::ToggleMinorMode(_) => context.window_input,
             Self::SetMajorMode(target) => {

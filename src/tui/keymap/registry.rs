@@ -126,10 +126,16 @@ impl Registry {
             retirement_probe: Default::default(),
         };
         let modes = registry.modes.clone();
-        // A package command's owner is installed, whether or not a package
-        // also lists the record, before the commands that name it register.
+        // A package command's owner and a major mode's buffer-local mode
+        // are installed, whether or not a package also lists the record,
+        // before the commands that name them register.
         let owners = modes
             .minor_modes()
+            .chain(
+                modes
+                    .modes()
+                    .flat_map(|mode| mode.minor_modes.iter().copied()),
+            )
             .chain(modes.native_commands().filter_map(|command| command.owner));
         for record in owners {
             if !registry.minor_records.contains(&record) {
@@ -139,12 +145,20 @@ impl Registry {
             }
         }
         registry.register_native_commands(&modes);
-        for mode in modes.modes().filter(|mode| !mode.commands.is_empty()) {
+        for mode in modes.modes() {
             // A built-in mode naming an unknown command is a programming
             // error that every test constructing a registry reports.
-            let rows = registry
+            let mut rows = registry
                 .mode_rows(&mode.name.render(NameDisplay::Qualified), mode.commands)
                 .unwrap_or_else(|err| panic!("{err}"));
+            // The toggles of the buffer-local modes it offers are its own
+            // commands, after the ones it names.
+            rows.extend(
+                mode.minor_modes
+                    .iter()
+                    .filter(|record| record.doc.is_some())
+                    .map(|record| Command::ToggleMinorMode(record)),
+            );
             registry.install_rows(mode.name, rows);
         }
         // A built-in minor mode naming an unknown or a registered command is
@@ -439,7 +453,9 @@ impl Registry {
     }
 
     /// Install a package's or an extension's minor mode: for a mode with a
-    /// doc, the command that switches it, named as the mode. Its commands
+    /// doc, the command that switches it, named as the mode; a global
+    /// command, except a buffer-local mode's, which belongs to the major
+    /// modes that offer it ([`Registry::new`]). Its commands
     /// join its rows as they register, from the owner each one names
     /// ([`Self::register_commands`]); nothing else lists them.
     fn install_minor_mode(&mut self, record: &'static MinorMode) -> Result<(), String> {
@@ -457,7 +473,9 @@ impl Registry {
             let command = Command::ToggleMinorMode(record);
             self.by_name.insert(qualified, command);
             self.commands.push(command);
-            self.globals.push(command);
+            if !record.buffer_local {
+                self.globals.push(command);
+            }
         }
         self.minor_records.push(record);
         Ok(())

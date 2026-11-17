@@ -1258,7 +1258,15 @@ Tree-only views and viewport previews answer with their selected position.
   carries and window deletion drops; a new split window starts with none);
   the rule adds them after the buffer-local modes. A record with a doc gets
   the command =Command::ToggleMinorMode=, named as the mode, which switches
-  it in the selected window only. Packages declare records
+  it in the selected window only. A buffer-local record
+  (=MinorMode::buffer_local=) belongs to a buffer instead, as an Emacs minor
+  mode does: only the buffers of a major mode that lists it
+  (=MajorMode::minor_modes=, inherited) offer it, its toggle is a command of
+  those modes rather than a global one, it starts on when its =starts_on=
+  predicate accepts the buffer's text (=BufferModeDefaults=, read when the
+  buffer is prepared), and =Navigation= keeps the hand toggles by buffer
+  (=BufferModeToggles=, dropped with the buffer). The rule adds a buffer's
+  modes after the card mode. Packages declare records
   (=ModePackage::minor_modes=): =Registry::new= resolves their commands and
   =Keymap::document_defaults= binds their keys in their own map. A package
   command may name its owning minor mode (=NativeCommand::owner=), and an

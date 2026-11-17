@@ -102,3 +102,73 @@ records! {
     Card CARD "card-mode" []
     CompanionPreview COMPANION_PREVIEW "companion-preview-mode" []
 }
+
+/// The buffer-local minor modes a buffer offers and the ones it starts
+/// with, read once from its major mode and text when it is prepared, so a
+/// key reads them without walking the mode's lineage.
+#[derive(Clone, Copy, Debug, Default)]
+pub(in crate::tui) struct BufferModeDefaults {
+    pub offered: super::EnabledModes,
+    pub starts_on: super::EnabledModes,
+}
+
+impl BufferModeDefaults {
+    /// The modes `mode` offers, and which of them `text` turns on.
+    pub(in crate::tui) fn of(
+        mode: &'static pere_core::mode::MajorMode,
+        text: Option<&str>,
+    ) -> Self {
+        let mut defaults = Self::default();
+        for record in mode.offered_minor_modes() {
+            let handle = Mode::of(record);
+            defaults.offered.insert(handle);
+            if let (Some(starts_on), Some(text)) = (record.starts_on, text)
+                && starts_on(text)
+            {
+                defaults.starts_on.insert(handle);
+            }
+        }
+        defaults
+    }
+}
+
+/// The buffer-local minor modes a user switched on or off, by buffer; a
+/// buffer the user never switched follows its [`BufferModeDefaults`]. A
+/// killed buffer's entries are dropped with it.
+#[derive(Default)]
+pub(in crate::tui) struct BufferModeToggles(
+    std::collections::HashMap<(super::super::buffer_store::BufferId, Mode), bool>,
+);
+
+impl BufferModeToggles {
+    /// The modes on in buffer `id`, among the ones `defaults` offers.
+    pub(in crate::tui) fn active(
+        &self,
+        id: Option<super::super::buffer_store::BufferId>,
+        defaults: &BufferModeDefaults,
+    ) -> super::EnabledModes {
+        let mut on = super::EnabledModes::default();
+        for mode in defaults.offered.iter() {
+            let toggled = id.and_then(|id| self.0.get(&(id, mode)).copied());
+            if toggled.unwrap_or(defaults.starts_on.contains(mode)) {
+                on.insert(mode);
+            }
+        }
+        on
+    }
+
+    /// Record that `mode` is now `on` in buffer `id`.
+    pub(in crate::tui) fn set(
+        &mut self,
+        id: super::super::buffer_store::BufferId,
+        mode: Mode,
+        on: bool,
+    ) {
+        self.0.insert((id, mode), on);
+    }
+
+    /// Drop a killed buffer's toggles.
+    pub(in crate::tui) fn forget_buffer(&mut self, id: super::super::buffer_store::BufferId) {
+        self.0.retain(|(buffer, _), _| *buffer != id);
+    }
+}

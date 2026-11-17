@@ -169,6 +169,21 @@ fn toggle_minor_mode(
     let name = record
         .name
         .render(crate::command_name::NameDisplay::Qualified);
+    if record.buffer_local {
+        let message = match runtime
+            .navigation
+            .toggle_buffer_mode(keymap::Mode::of(record))
+        {
+            Some(true) => match record.hint {
+                Some(hint) => format!("{name} on: {hint}"),
+                None => format!("{name} on"),
+            },
+            Some(false) => format!("{name} off"),
+            None => format!("{name} is not offered in this buffer"),
+        };
+        runtime.navigation.echo(message);
+        return Ok(Some(Redraw));
+    }
     let message = match runtime
         .frame
         .input

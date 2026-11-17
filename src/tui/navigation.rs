@@ -1093,6 +1093,8 @@ pub(super) struct Navigation {
     generated_at: HashMap<PathBuf, GeneratedState>,
     /// `core/survey-mode` toggles by buffer and a write's pending landing.
     pub(super) survey: super::survey::SurveyState,
+    /// The buffer-local minor modes switched by hand, by buffer.
+    pub(super) buffer_modes: super::keymap::BufferModeToggles,
     launcher_accepted_root: Option<PathBuf>,
 }
 
@@ -1411,6 +1413,42 @@ impl WindowState {
 }
 
 impl Navigation {
+    /// The buffer-local minor modes on in the selected window's buffer. A
+    /// source view's buffer offers none. Read for every key: no allocation.
+    pub(super) fn buffer_minor_modes(&self) -> super::keymap::EnabledModes {
+        if self.source_view.is_some() {
+            return Default::default();
+        }
+        self.buffer_modes
+            .active(self.selected_id, self.app.buffer.buffer_mode_defaults())
+    }
+
+    /// Whether the selected window's buffer offers buffer-local minor mode
+    /// `mode`.
+    pub(super) fn offers_buffer_mode(&self, mode: super::keymap::Mode) -> bool {
+        self.source_view.is_none()
+            && self
+                .app
+                .buffer
+                .buffer_mode_defaults()
+                .offered
+                .contains(mode)
+    }
+
+    /// Switch buffer-local minor mode `mode` in the selected window's
+    /// buffer: whether it is on now, or `None` when the buffer does not
+    /// offer it.
+    pub(super) fn toggle_buffer_mode(&mut self, mode: super::keymap::Mode) -> Option<bool> {
+        if !self.offers_buffer_mode(mode) {
+            return None;
+        }
+        let on = !self.buffer_minor_modes().contains(mode);
+        if let Some(id) = self.selected_id {
+            self.buffer_modes.set(id, mode, on);
+        }
+        Some(on)
+    }
+
     pub(super) fn toggle_selection(&mut self) {
         if self.app.entries.is_none() || self.source_view.is_some() {
             return;
@@ -1547,6 +1585,7 @@ impl Navigation {
             mode_views: BufferList::default(),
             generated_at: HashMap::new(),
             survey: Default::default(),
+            buffer_modes: Default::default(),
             launcher_accepted_root: None,
         };
         if nav.selected_id.is_some() {
@@ -3797,6 +3836,7 @@ impl Navigation {
             // Windows that showed it stay; the next buffer shown adopts them.
             let _ = self.store.kill(id);
             self.survey.forget_buffer(id);
+            self.buffer_modes.forget_buffer(id);
         }
         for list in [&mut self.buffers, &mut self.mode_views] {
             if let Some(index) = list.buried.iter().position(|entry| &entry.key == key) {

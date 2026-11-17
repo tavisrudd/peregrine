@@ -582,6 +582,7 @@ impl App {
         let literals = document.literals().clone();
         let major_mode = document.mode();
         let modified = resource.modified;
+        let buffer_modes = super::keymap::BufferModeDefaults::of(major_mode, resource.text().ok());
         let survey_on_open = major_mode.survey().is_some_and(|survey| {
             resource
                 .text()
@@ -609,6 +610,7 @@ impl App {
                 }),
                 title: document_title(&source),
                 survey_on_open,
+                buffer_modes,
                 shared: shared::SharedDocumentState::new(folded.clone(), show_drawers),
                 marks: super::mark_ring::MarkRing::default(),
                 renders: RenderCache::with_capacity(RETAINED_RENDERS),

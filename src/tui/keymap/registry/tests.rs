@@ -889,7 +889,7 @@ static PACKAGE_MINOR: MinorMode = MinorMode {
     name: Name::core("demo-mode"),
     doc: Some("A package's minor mode."),
     keys: &[("C-c d", CommandRef::new(Name::core("demo-run")))],
-    exclusive: false,
+    ..MinorMode::BASE
 };
 
 fn package_run(
@@ -975,6 +975,83 @@ fn package_minor_modes_register_toggle_and_bind_without_warm_allocation() {
 
     assert_eq!(keymap.toggle_minor_mode(mode), Ok(false));
     assert_ne!(press(&mut keymap), super::super::Resolution::Command(run));
+}
+
+/// A buffer-local minor mode: offered by [`LOCAL_ORG`] buffers only, on
+/// when the text asks for it, switched per buffer.
+static LOCAL: MinorMode = MinorMode {
+    name: Name::core("local-test-mode"),
+    doc: Some("A buffer-local test mode."),
+    buffer_local: true,
+    starts_on: Some(|text| text.starts_with("#+local: t")),
+    requires: &[pere_core::command_name::Requirement::Document],
+    hint: Some("C-c l pokes"),
+    ..MinorMode::BASE
+};
+
+static LOCAL_ORG: pere_core::mode::MajorMode = pere_core::mode::MajorMode {
+    name: Name::core("local-org-mode"),
+    label: "Local Org",
+    parent: Some(&ORG_MODE),
+    minor_modes: &[&LOCAL],
+    ..pere_core::mode::MajorMode::BASE
+};
+
+static LOCAL_PACKAGE: pere_core::mode::ModePackage = pere_core::mode::ModePackage {
+    name: "test/local",
+    modes: &[&LOCAL_ORG],
+    ..pere_core::mode::ModePackage::EMPTY
+};
+
+/// A buffer-local mode's toggle is a command of the major modes that offer
+/// it, not a global one; it is offered where its requirements hold or while
+/// the mode is on; and the mode starts from the buffer's text and switches
+/// for that buffer.
+#[test]
+fn buffer_local_minor_modes_follow_their_buffer_and_offering_modes() {
+    use crate::tui::input_orchestration::{ActiveFor, MinorModeFacts, active_minor_modes};
+    let mut packages = crate::test_fixtures::APPLICATION_PACKAGES.to_vec();
+    packages.push(&LOCAL_PACKAGE);
+    let catalog = pere_core::mode::Catalog::new(Box::leak(packages.into_boxed_slice()));
+    let keymap = Keymap::document_defaults(Arc::new(catalog));
+    let toggle = Command::ToggleMinorMode(&LOCAL);
+    let mode = Mode::of(&LOCAL);
+    assert_eq!(
+        keymap.registry().lookup("core/local-test-mode"),
+        Some(toggle)
+    );
+    let org = CommandContext::for_mode(&ORG_MODE);
+    assert!(!CommandStack::new(&org, keymap.registry()).registers(toggle));
+    assert!(!toggle.available(&org));
+    let mut local = CommandContext::for_mode(&LOCAL_ORG);
+    assert!(CommandStack::new(&local, keymap.registry()).registers(toggle));
+    assert!(toggle.available(&local));
+    local.window_input = false;
+    assert!(!toggle.available(&local));
+
+    let path = std::env::temp_dir().join("pere-buffer-local.org");
+    let navigation = |text: &str| {
+        let resource =
+            crate::resource::ResourceData::from_file(text.as_bytes().to_vec(), None, &path);
+        let document =
+            crate::document::OutlineDocument::from_resource(&LOCAL_ORG, resource, &path).unwrap();
+        let app = crate::tui::App::from_document(&document, &path, 100, 30);
+        crate::tui::navigation::Navigation::new(app, None, false, path.clone())
+    };
+    let mut asked = navigation("#+local: t\n* A\n");
+    assert!(asked.buffer_minor_modes().contains(mode));
+    let facts = MinorModeFacts::of(&asked, &crate::tui::Overlay::None, &keymap);
+    assert!(active_minor_modes(&facts, ActiveFor::Keys).contains(&mode));
+    assert_eq!(asked.toggle_buffer_mode(mode), Some(false));
+    assert!(!asked.buffer_minor_modes().contains(mode));
+    assert_eq!(asked.toggle_buffer_mode(mode), Some(true));
+    let plain = navigation("* A\n");
+    assert!(!plain.buffer_minor_modes().contains(mode));
+    assert_eq!(
+        asked.toggle_buffer_mode(Mode::of(&PACKAGE_MINOR)),
+        None,
+        "a buffer offers only its major mode's buffer-local modes"
+    );
 }
 
 /// An extension's minor mode refuses a command or key it does not own, and

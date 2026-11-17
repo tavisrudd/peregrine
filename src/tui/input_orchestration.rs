@@ -766,6 +766,8 @@ pub(super) struct MinorModeFacts {
     pub picker: bool,
     pub survey: bool,
     pub card: bool,
+    /// The buffer-local minor modes on in the window's buffer.
+    pub buffer: super::keymap::EnabledModes,
     /// A link preview companion the user opened.
     pub companion: bool,
     /// The minor modes the user switched on in the window.
@@ -787,6 +789,7 @@ impl MinorModeFacts {
             picker: nav.primary.selection_session.is_some(),
             survey: survey::active(nav),
             card: nav.card_metadata().is_some(),
+            buffer: nav.buffer_minor_modes(),
             companion: nav.source_view.is_none() && nav.app.explicit_preview(),
             enabled: keymap.enabled_minor_modes(),
         }
@@ -833,14 +836,16 @@ pub(super) fn active_minor_modes(facts: &MinorModeFacts, purpose: ActiveFor) -> 
         modes.push(KeyMode::Tree);
     }
     if !(keys && !modes.is_empty()) {
-        for (on, mode) in [
-            (facts.card, KeyMode::Card),
-            (facts.survey, KeyMode::Survey),
-            (facts.companion, KeyMode::CompanionPreview),
-        ] {
+        for (on, mode) in [(facts.card, KeyMode::Card), (facts.survey, KeyMode::Survey)] {
             if on {
                 modes.push(mode);
             }
+        }
+        for mode in facts.buffer.iter() {
+            modes.push(mode);
+        }
+        if facts.companion {
+            modes.push(KeyMode::CompanionPreview);
         }
         for mode in facts.enabled.iter() {
             modes.push(mode);
@@ -869,8 +874,8 @@ impl Default for MinorModes {
 
 impl MinorModes {
     /// Every mode [`active_minor_modes`] can activate at once: the
-    /// built-in ones and every mode a window can switch on.
-    const CAPACITY: usize = 8 + super::keymap::EnabledModes::CAPACITY;
+    /// built-in ones, a buffer's own and every mode a window can switch on.
+    const CAPACITY: usize = 8 + 2 * super::keymap::EnabledModes::CAPACITY;
 
     fn push(&mut self, mode: KeyMode) {
         self.modes[self.len] = mode;
