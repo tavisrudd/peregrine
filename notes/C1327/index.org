@@ -1,0 +1,59 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1327
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1321 result-file agent, 2026-11-17 (pre-existing on the branch's base)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 4f3a9c04-0363-4110-9968-c39a474dae3d
+:ID: org:01a1ebb4-f25a-7195-b8b0-e6d0299a6c78
+:ADDED: [2026-11-17 Tue 15:51]
+:END:
+#+title: C1327 — Markdown heading rows refuse selection
+#+date: 2026-11-17
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1ebb4-f25a-7195-b8b0-e6cfc11ac92a
+:ADDED: [2026-11-17 Tue 15:51]
+:END:
+
+Where: a rendered Markdown document view; the =S= key
+(=core/selection-dwim=, C1321's session selections).
+
+Today: with point on a heading row of a rendered Markdown file, =S= refuses
+with "Point has no exact position in an unchanged file"; on a body line it
+selects the exact position. Org heading rows select normally. The refusal was
+seen on the C1321 branch and comes from the exact-position lookup it reuses,
+not from the new selection code.
+
+Why it matters: headings are the natural places to select in a Markdown
+document; a refusal there looks like a broken key.
+
+Target: =S= on a Markdown heading row selects the heading's source position
+(line and column of the heading text), as it does for Org headings.
+
+Reuse: =Candidate::from_literal= in
+[[file-rev:cb9f93fc:src/tui/selection.rs][selection.rs]] (exact position to
+location) and the rendered row's source mapping that Org headings already
+provide.
+
+Origin: found by the C1321 result-file agent, 2026-11-17.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1ebb4-f25a-7195-b8b0-e6ceb9e77def
+:ADDED: [2026-11-17 Tue 15:51]
+:END:
+
+Gate: a test that =S= on a rendered Markdown heading selects its source line
+and column; tmux check in a Markdown file. Lands after C1321 merges.
+
+* TODO Exact position for Markdown heading rows
+:PROPERTIES:
+:ID: org:01a1ebb4-f25a-7195-b8b0-e6cda4ace235
+:ADDED: [2026-11-17 Tue 15:51]
+:END:
+

@@ -4,7 +4,7 @@
 :LANE:     peregrine
 :TODO_STATE: STARTED
 :MODE:     CONTRACT
-:ORIGIN:   Tavis 2026-11-17: replace the yazi/broot shell wrappers (y, yy, yyy, br) in tavis-nix 40-nav.bash
+:ORIGIN:   Tavis 2026-11-17: replace the yazi/broot shell wrappers (y, yy, yyy, br)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: ba15fdb4-d36d-4ce2-9cb0-f3c706a91fd0
 :ID: org:01a1eaea-67df-73a8-bab1-d1e98b5174c6
@@ -30,7 +30,7 @@ every buffer, the =x d= directory listing, the tree and split windows, plus a
 new =*selections*= buffer and the shell wrappers that launch the viewer.
 
 Today: Tavis's shell reaches files and directories through yazi and broot
-wrappers in tavis-nix =dot_config/bash/interactive/40-nav.bash=: =y= (browse,
+wrapper functions: =y= (browse,
 cd on quit through yazi =--cwd-file=), =yy= (print the final directory),
 =yyy= (print yazi's chosen files, else the final directory, through
 =--chooser-file= and =--cwd-file=), =br= (broot =--outcmd=, whose file is
@@ -114,8 +114,8 @@ command line with positions as =path:line:column=, and the shell's directory
 is unchanged; (2) with =Q= in a buffer and with =M-q= in the listing: the
 shell's prompt shows the new directory and the selections are handled as in
 (1); (3) with =Esc= in the listing, or =C-g=: the shell is unchanged even
-with selections. =y=, =yy=, =yyy= and =br= in 40-nav.bash are then replaced or
-removed.
+with selections. The =y=, =yy=, =yyy= and =br= shell functions are then
+replaced or removed.
 
 Out of scope: an editable region in viewer buffers (needs the mark work
 parked on C357); =pere pick=, which stays a separate single-purpose command
@@ -554,7 +554,7 @@ column; a location without captured coordinates (none known) falls back to
 counting them in the file at exit. The launcher's =Esc=/=C-g= and a cancelled pick
 pass the cancel intent.
 
-* TODO Bash wrapper and tavis-nix replacements
+* TODO Bash wrapper and replacement of the yazi and broot functions
 :PROPERTIES:
 :ID: org:01a1eaeb-7a07-716d-9356-94f4fec22dd1
 :ADDED: [2026-11-17 Tue 12:11]
@@ -569,9 +569,8 @@ with locations as =path:line:column=, into =READLINE_LINE= through the
 completion splice helper. When it both cds and inserts, it computes relative
 paths against the new directory. The viewer is full screen, so the inline
 => LINE= redraw in =pick-common.bash= does not apply. Covered by
-=scripts/test_pick_shell.py=-style tests. Then in tavis-nix replace =y=,
-=yy=, =yyy=, =br= and =yb= in =dot_config/bash/interactive/40-nav.bash= and
-decide the =C-x C-f= binding in =50-emacs.bash=.
+=scripts/test_pick_shell.py=-style tests. Then replace the =y=, =yy=,
+=yyy=, =br= and =yb= shell functions and decide the =C-x C-f= binding.
 
 Delivered in this repository: =pere_session=, =pere_browse=, =pere_session_dir=
 and the =M-o= key (=PERE_SESSION_KEY= overrides it). The splice helper and the
