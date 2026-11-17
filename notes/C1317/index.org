@@ -1,0 +1,59 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1317
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1262 plan (2026-11-17): the viewer's own input-mode records stay hand-listed
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+:ID: org:01a1e9ae-5cc2-711e-bf17-323c0c843646
+:ADDED: [2026-11-17 Tue 06:24]
+:DEPENDS_ON: C1262
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1262 [2026-11-17 Tue 06:24]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+:END:
+#+title: C1317 — Viewer input-mode minor modes become registered records
+#+date: 2026-11-17
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e9ae-5cc2-711e-bf17-323b245406a6
+:ADDED: [2026-11-17 Tue 06:24]
+:END:
+
+Global: the viewer's own minor modes (isearch, pickers, the minibuffer and the
+other input modes). After C1201 and C1262 package minor modes are registered
+records whose commands declare their owner; the viewer's built-in input-mode
+records still carry hand-written command lists beside their =Mode= handles in
+=src/tui/keymap/minor.rs=.
+Why it matters: two ways to say which commands a minor mode owns; a new
+built-in input-mode command must be added to a hand list.
+Target: the built-in input-mode records register like package records, their
+commands declaring the owner, and the hand lists go; help and =M-x= unchanged.
+Reuse: C1201's owner-as-data registration and C1262's command lists built
+from the =Command= declaration.
+Origin: C1262 plan, 2026-11-17.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e9ae-5cc2-711e-bf17-323a04ce9b2e
+:ADDED: [2026-11-17 Tue 06:24]
+:END:
+
+Allowed paths: =src/tui/keymap/=, the command table, their tests.
+Gate: =*help*= and =M-x= dumps byte-identical; zero warm allocation; fast-tier
+guard on input cases.
+
+* TODO Viewer input-mode minor modes become registered records
+:PROPERTIES:
+:ID: org:01a1e9ae-5cc2-711e-bf17-323924c9519c
+:ADDED: [2026-11-17 Tue 06:24]
+:END:
+
+Move one built-in input mode at a time to owner-declared commands, then
+delete the hand lists.
