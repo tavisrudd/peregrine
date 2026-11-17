@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1271
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1159, 2026-11-16
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,24 @@
 :ADDED: [2026-11-16 Mon 11:53]
 :DEPENDS_ON: C1159
 :END:
+:CLOCK:
+CLOCK: [2026-11-17 Tue 08:00]--[2026-11-17 Tue 08:22] => 0:22
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1159 [2026-11-16 Mon 11:53]
   Agent: opus-5.5-medium
   Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
 - Card state TODO → STARTED [2026-11-17 Tue 07:59]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-17 Tue 08:00]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a2f3f4de5101e35de
+- Clock-out [2026-11-17 Tue 08:22]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a2f3f4de5101e35de
+- Card state STARTED → DONE [2026-11-17 Tue 08:24]
+  Note: a1c499c31; supervisor diff check
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -56,11 +69,25 @@ Allowed paths: =src/document/origins.rs= and its tests,
 control character fails on main and passes; focused tests, clippy, fmt; the
 fast-build instruction guard shows no regression on render.
 
-* TODO Control characters in ordinary files hand over their own column
+* DONE Control characters in ordinary files hand over their own column
 :PROPERTIES:
 :ID: org:01a1e5b4-cf48-7546-9b90-5cc6b7d3d034
 :ADDED: [2026-11-16 Mon 11:53]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 08:22] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a2f3f4de5101e35de
+:END:
 
 After C1159 lands: reproduce, then anchor sanitized controls at their own
 byte in identity origins.
+
+Delivered on branch =claude/C1271=: =Origins::identity= keeps equal text at
+both ends of a rewritten line copied and anchors each changed span of a
+same-length middle at its own source byte. A length-changing middle (a
+Markdown marker that changes length) still anchors at its start, so a control
+character on such a line shares that anchor. The regression fails on main.
+The fast-build instruction guard passed (all ratios within the A/A null).
+Terminal check at 100 and 54 columns: M-RET from the control character of a
+plain Org line handed =goto-line 2:5= to the editor stub.
