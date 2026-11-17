@@ -186,8 +186,6 @@ pub(super) struct HighlightedChunk {
 /// uses the shared, thread-safe SyntaxSet without that lock.
 struct SharedAssets {
     syntax_set: SyntaxSet,
-    /// Syntaxes bat lacks (Singular), in a set of their own.
-    extra_syntax_set: SyntaxSet,
     mappings: Mutex<HighlightingAssets>,
 }
 
@@ -270,6 +268,13 @@ pub(super) struct Assets {
     shared: &'static SharedAssets,
 }
 
+/// Syntaxes bat lacks (Singular), in a set of their own, built on the first
+/// lookup that misses bat's set.
+fn extra_syntax_set() -> &'static SyntaxSet {
+    static EXTRA: OnceLock<SyntaxSet> = OnceLock::new();
+    EXTRA.get_or_init(crate::render::singular_syntax::singular_syntax_set)
+}
+
 static ASSETS: OnceLock<SharedAssets> = OnceLock::new();
 
 impl Assets {
@@ -293,7 +298,6 @@ impl Assets {
                 let assets = HighlightingAssets::from_binary();
                 SharedAssets {
                     syntax_set: assets.get_syntax_set().expect("bat syntax assets").clone(),
-                    extra_syntax_set: crate::render::singular_syntax::singular_syntax_set(),
                     mappings: Mutex::new(assets),
                 }
             }),
@@ -332,20 +336,6 @@ impl Assets {
         syntax: Option<SyntaxTheme>,
     ) -> Result<ChunkHighlighter<'a>, String> {
         let syntax_set: &'static SyntaxSet = &self.shared.syntax_set;
-        let extra: &'static SyntaxSet = &self.shared.extra_syntax_set;
-        if let Some(token) = language.or(fallback)
-            && syntax_set.find_syntax_by_token(token).is_none()
-            && let Some(found) = extra.find_syntax_by_token(token)
-            && !std::ptr::eq(found, extra.find_syntax_plain_text())
-        {
-            return Ok(ChunkHighlighter::new(
-                source,
-                line_starts,
-                extra,
-                found,
-                self.theme(syntax),
-            ));
-        }
         let found = if let Some(language) = language {
             syntax_set.find_syntax_by_token(language)
         } else {
@@ -373,8 +363,21 @@ impl Assets {
                 Err(error) => return Err(error.to_string()),
             }
         }
-        .or_else(|| fallback.and_then(|token| syntax_set.find_syntax_by_token(token)))
-        .unwrap_or_else(|| syntax_set.find_syntax_plain_text());
+        .or_else(|| fallback.and_then(|token| syntax_set.find_syntax_by_token(token)));
+        // Only a miss in bat's set consults the syntaxes bat lacks.
+        let (syntax_set, found) = match found {
+            Some(found) => (syntax_set, found),
+            None => language
+                .or(fallback)
+                .and_then(|token| {
+                    let extra = extra_syntax_set();
+                    extra
+                        .find_syntax_by_token(token)
+                        .filter(|found| !std::ptr::eq(*found, extra.find_syntax_plain_text()))
+                        .map(|found| (extra, found))
+                })
+                .unwrap_or_else(|| (syntax_set, syntax_set.find_syntax_plain_text())),
+        };
         Ok(ChunkHighlighter::new(
             source,
             line_starts,
