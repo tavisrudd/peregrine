@@ -1,0 +1,51 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1309
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1251 plan (2026-11-17): directory-mode uses OrgDocument, files-mode derives from org-mode, EntrySource lives in tui::entry_view
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+:ID: org:01a1e8e2-4c2a-7407-b769-3f64a48a8594
+:ADDED: [2026-11-17 Tue 02:41]
+:END:
+#+title: C1309 — pere-directory crate: the directory package leaves the library (after pere-org)
+#+date: 2026-11-17
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e8e2-4c2a-7407-b769-3f638e3eee2e
+:ADDED: [2026-11-17 Tue 02:41]
+:END:
+
+Global: the mode crates (C1237 design). C1251's plan found that the directory
+package depends on the Org package: =directory-mode= uses =OrgDocument=,
+=files-mode= derives from =org-mode=, and its =EntrySource= trait lives in the
+viewer's =tui::entry_view=. It also needs =Generator= split out of =Special=,
+=Special= moved into =pere-core= and =git_resource= into =pere-runtime=.
+Why it matters: directory listing edits rebuild the whole viewer today.
+Target: a =pere-directory= crate holding the directory package, below the
+library, after =pere-org=, with the =Generator=/=Special= split; behaviour
+unchanged.
+Reuse: C1250's layering guards and gate; C1251's plan notes.
+Origin: C1251's plan, 2026-11-17.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e8e2-4c2a-7407-b769-3f623583b427
+:ADDED: [2026-11-17 Tue 02:41]
+:END:
+
+Depends on C1308. Gate when started: golden loader and bindings tables
+unchanged; a directory edit rebuilds only =pere-directory= and the binary;
+workspace tests; release-tier pinned comparison.
+
+* TODO pere-directory crate: the directory package leaves the library (after pere-org)
+:PROPERTIES:
+:ID: org:01a1e8e2-4c2a-7407-b769-3f61fe16c5f9
+:ADDED: [2026-11-17 Tue 02:41]
+:END:
+
+Plan after C1308 lands.

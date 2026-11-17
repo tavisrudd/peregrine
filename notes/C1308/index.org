@@ -1,0 +1,64 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1308
+:LANE:     peregrine
+:TODO_STATE: WAITING
+:MODE:     CONTRACT
+:ORIGIN:   C1251 plan (2026-11-17): Org's modes name renderer traits and values (about 40,000 lines); C1153 renderer split
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+:ID: org:01a1e8e2-4be8-7793-84ae-32013572ae3a
+:ADDED: [2026-11-17 Tue 02:41]
+:END:
+:LOGBOOK:
+- Card state TODO → WAITING [2026-11-17 Tue 02:42]
+  Note: Tavis: go-ahead for the renderer move (C1153) before planning
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+:END:
+#+title: C1308 — pere-org crate: the Org renderer and Org package leave the library
+#+date: 2026-11-17
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e8e2-4be8-7793-84ae-3200f98bb4f1
+:ADDED: [2026-11-17 Tue 02:41]
+:END:
+
+Global: the mode crates (the C1237 mode registration design, slices after
+C1250 and C1251). C1251's plan found that the Org package cannot leave the
+library on its own: Org's modes name capability traits and values that live
+in the renderer and the code around it (about 40,000 lines across roughly
+twenty modules), and that code reaches back into the mode runtime and
+=frontend=. A package crate cannot depend on the library (its tests would link
+a second copy, as C1250 found), so Org needs the renderer split from C1153's
+crate split report first.
+Why it matters: Org is the most-edited mode family; while it lives in the
+library every Org edit rebuilds the viewer.
+Target: a =pere-org= crate holding the renderer and the Org package, below the
+library, with guards like =pere-lang='s; behaviour unchanged. This is a large
+move over several sessions and is Tavis's call under C1153 before it starts.
+Reuse: C1250's layering guards, test-support feature and release-tier gate;
+C1153's report.
+Origin: C1251's plan, 2026-11-17.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e8e2-4be8-7793-84ae-31ff7a3fcc2b
+:ADDED: [2026-11-17 Tue 02:41]
+:END:
+
+Waiting on Tavis's go-ahead (large renderer move, C1153).
+Gate when started: golden loader and bindings tables unchanged; an Org edit
+rebuilds only =pere-org= and the binary (=cargo build -v=); workspace tests;
+release-tier pinned comparison with its A/A null.
+
+* TODO pere-org crate: the Org renderer and Org package leave the library
+:PROPERTIES:
+:ID: org:01a1e8e2-4be8-7793-84ae-31fe43aace22
+:ADDED: [2026-11-17 Tue 02:41]
+:END:
+
+Plan first (modules, dependency direction, capability types that must move
+below, guards, size), then Tavis decides.
