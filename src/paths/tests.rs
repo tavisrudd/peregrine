@@ -210,7 +210,7 @@ fn listing_globs_come_from_the_mode_loaders_extension_list() {
     let glob = &args[at + 1];
     assert_eq!(
         glob,
-        &format!("!**/*.{{{}}}", crate::mode::HIDDEN_EXTENSIONS.join(","))
+        &format!("!**/*.{{{}}}", crate::mode::hidden_extensions().join(","))
     );
     assert_eq!(args.iter().filter(|arg| *arg == "--iglob").count(), 1);
 }

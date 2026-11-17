@@ -116,6 +116,13 @@ impl Catalog {
         self.packages.iter().map(|package| package.faces)
     }
 
+    /// The extensions a directory listing hides, from every package.
+    pub fn hidden_extensions(&self) -> impl Iterator<Item = &'static str> + '_ {
+        self.packages
+            .iter()
+            .flat_map(|package| package.hidden_extensions.iter().copied())
+    }
+
     pub fn listing_icon(&self, path: &Path, directory: bool) -> Icon {
         let icon = if directory {
             self.roles.directory.icon()

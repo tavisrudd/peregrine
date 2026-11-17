@@ -679,7 +679,7 @@ fn flat_picker_paste_filters_query_without_accepting_embedded_newline() {
 
 #[test]
 fn picker_junk_check_and_mode_binary_rule_read_one_extension_list() {
-    for extension in crate::mode::HIDDEN_EXTENSIONS {
+    for extension in crate::mode::hidden_extensions() {
         for name in [
             format!("x.{extension}"),
             format!("x.{}", extension.to_uppercase()),

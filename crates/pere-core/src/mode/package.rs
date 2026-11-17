@@ -287,6 +287,10 @@ pub struct ModePackage {
     /// them in their commands and bind them by name.
     pub commands: &'static [crate::command_effect::NativeCommand],
     pub roles: Roles,
+    /// The extensions, matched ignoring case, of files this package's file
+    /// types cover that a directory listing hides because the viewer cannot
+    /// show them (images, archives, objects). Every other file is listed.
+    pub hidden_extensions: &'static [&'static str],
     /// The faces the package declares, such as its modes' icon and listing
     /// faces. A theme composed with the catalog places them after the core
     /// faces, in package order ([`crate::faces::FaceLayout`]).
@@ -308,6 +312,7 @@ impl ModePackage {
         global_bindings: &[],
         commands: &[],
         roles: Roles::NONE,
+        hidden_extensions: &[],
         faces: &NO_FACES,
     };
 }

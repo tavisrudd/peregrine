@@ -732,7 +732,7 @@ window owners.
   resolved when a catalog is built (a package list that leaves a role unclaimed
   is refused), and callers ask the catalog for them; the global keys that enter a mode
   (=x d=) are package data. Lookup never allocates and tries each rule at most once.
-  The golden table =src/mode/tests/loader_golden.txt= pins every selection. Content detection (=crates/pere-core/src/mode/detection.rs=) runs mode cookies, Local Variables, shebangs and the YAML marker first, and image, zip and HTML signatures only when no name rule matched; also =HIDDEN_EXTENSIONS=, the one extension list (images, media, archives, objects, compiled artefacts; case-insensitive) behind the =rg= globs of =file_listing_command=, the picker's =known_junk= and =is_binary=, the one rule every file listing uses to hide binary files.
+  The golden table =src/mode/tests/loader_golden.txt= pins every selection. Content detection (=crates/pere-core/src/mode/detection.rs=) runs mode cookies, Local Variables, shebangs and the YAML marker first, and image, zip and HTML signatures only when no name rule matched; also each package's =hidden_extensions= (=ModePackage=; images, media, archives, objects, compiled artefacts; case-insensitive), collected by =Catalog::hidden_extensions= and installed at start-up as =mode::hidden_extensions()=, behind the =rg= globs of =file_listing_command=, the picker's =known_junk= and =is_binary=, the one rule every file listing uses to hide binary files.
   The command registry owns one immutable =mode::Catalog= snapshot. Registered
   descriptors inherit the same parent-chain capabilities and may replace slots;
   no view has a mode-specific dispatch path. Registered file rules precede the

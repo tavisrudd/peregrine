@@ -128,6 +128,27 @@ const fn image(prefix: &'static [u8]) -> FallbackSignature {
     }
 }
 
+/// Files the viewer cannot show, which listings hide: images, media,
+/// archives, fonts, office files, objects, and compiled or cache artefacts
+/// (`pyc`, `elc`, `beam`). `svg` is text and stays. The image, archive and PDF
+/// types are this package's modes; the rest have no mode of their own and
+/// belong with them as binary formats.
+const HIDDEN_EXTENSIONS: &[&str] = &[
+    // Images.
+    "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "tif", "tiff", "psd", "heic", "avif",
+    // Audio and video.
+    "mp3", "wav", "flac", "ogg", "m4a", "mp4", "mkv", "mov", "avi", "webm",
+    // Archives and disk images.
+    "gz", "tgz", "bz2", "xz", "zst", "lz4", "zip", "7z", "rar", "tar", "jar", "war", "iso", "dmg",
+    // Fonts.
+    "ttf", "otf", "woff", "woff2", "eot", // Documents.
+    "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt",
+    // Executables, objects and compiled or cache artefacts.
+    "exe", "dll", "so", "dylib", "a", "o", "obj", "class", "pyc", "pyo", "elc", "beam", "wasm",
+    // Opaque data.
+    "bin", "dat", "db", "sqlite", "sqlite3",
+];
+
 /// The base package: the configuration and YAML modes, the icon-only modes,
 /// the languages a bundled syntax highlights, and diff.
 pub static BASE: ModePackage = ModePackage {
@@ -683,6 +704,7 @@ pub static BASE: ModePackage = ModePackage {
             mode: &XML_MODE,
         },
     ],
+    hidden_extensions: HIDDEN_EXTENSIONS,
     faces: &base_faces::FACES,
     ..ModePackage::EMPTY
 };

@@ -1369,35 +1369,47 @@ pub(crate) fn stdin_path(directory: &Path, mode: &'static MajorMode) -> std::pat
     crate::test_fixtures::CATALOG.stdin_path(directory, mode)
 }
 
-/// The one list of extensions a file listing hides, matched
-/// case-insensitively: files the viewer cannot show (images, media,
-/// archives, fonts, office files, objects) and compiled or cache artefacts
-/// (`pyc`, `elc`, `beam`). `svg` is text and stays. The `rg` globs of
-/// [`crate::paths::file_listing_command`], the picker's junk check and
-/// [`is_binary`] all read it.
-pub(crate) const HIDDEN_EXTENSIONS: &[&str] = &[
-    "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "tif", "tiff", "psd", "heic", "avif", "mp3",
-    "wav", "flac", "ogg", "m4a", "mp4", "mkv", "mov", "avi", "webm", "gz", "tgz", "bz2", "xz",
-    "zst", "lz4", "zip", "7z", "rar", "tar", "jar", "war", "ttf", "otf", "woff", "woff2", "eot",
-    "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "exe", "dll", "so", "dylib", "a",
-    "o", "obj", "class", "pyc", "pyo", "elc", "beam", "wasm", "bin", "dat", "db", "sqlite",
-    "sqlite3", "iso", "dmg",
-];
+/// The extensions a file listing hides, matched case-insensitively, as the
+/// mode packages declare them ([`pere_core::mode::ModePackage::hidden_extensions`]).
+/// Installed once from the session catalog; tests read the fixture catalog.
+static LISTING_HIDDEN: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
+
+/// Record the catalog's hidden extensions for every listing.
+pub(crate) fn install_listing_visibility(catalog: &Catalog) {
+    let _ = LISTING_HIDDEN.set(catalog.hidden_extensions().collect());
+}
+
+/// The files a listing hides: files the viewer cannot show (images, media,
+/// archives, fonts, office files, objects) and compiled or cache artefacts.
+/// The `rg` globs of [`crate::paths::file_listing_command`], the picker's
+/// junk check and [`is_binary`] all read it.
+pub(crate) fn hidden_extensions() -> &'static [&'static str] {
+    LISTING_HIDDEN.get_or_init(|| {
+        #[cfg(test)]
+        {
+            crate::test_fixtures::CATALOG.hidden_extensions().collect()
+        }
+        #[cfg(not(test))]
+        {
+            unreachable!("listing visibility is installed before any listing")
+        }
+    })
+}
 
 /// Name-only exclusion for discovery; content sniffing belongs to file loading.
 pub(crate) fn excluded_listing_path(path: &Path) -> bool {
     path.extension().is_some_and(is_hidden_extension)
 }
 
-/// Whether `extension` is in [`HIDDEN_EXTENSIONS`].
+/// Whether a listing hides `extension`.
 pub(crate) fn is_hidden_extension(extension: &std::ffi::OsStr) -> bool {
-    HIDDEN_EXTENSIONS
+    hidden_extensions()
         .iter()
         .any(|hidden| extension.eq_ignore_ascii_case(hidden))
 }
 
 /// The one rule every file listing uses to hide binary files: a hidden
-/// extension ([`HIDDEN_EXTENSIONS`]), or, for a file with no extension, a
+/// extension ([`hidden_extensions`]), or, for a file with no extension, a
 /// leading sample the viewer
 /// itself would refuse ([`pere_text::looks_binary`]). A file with any other
 /// extension counts as text: sniffing those too cost about 1.5 s warm and

@@ -1003,11 +1003,9 @@ const COMMON_EXTENSIONS: &[&str] = &[
 ];
 
 /// The mode-layer constants code outside the packages may name: the virtual
-/// buffer paths and names the viewer opens, and the file types searches
-/// hide. None stands for a mode.
+/// buffer paths and names the viewer opens. None stands for a mode.
 const MODE_LAYER_NAMES: &[&str] = &[
     "HELP_PATH",
-    "HIDDEN_EXTENSIONS",
     "INTERACTION_STATS_PATH",
     "LAUNCHER_NAME",
     "LOG_PATH",
@@ -1556,5 +1554,38 @@ fn no_mode_lists_a_capability_twice() {
 fn session_buffers_are_the_modes_with_a_special_capability() {
     for mode in crate::test_fixtures::CATALOG.modes() {
         assert_eq!(mode.is_session_buffer(), mode.is_special(), "{mode:?}");
+    }
+}
+
+/// The extensions listings hid before the packages owned the list; the
+/// packages' declarations must hide exactly these.
+const PINNED_HIDDEN: &[&str] = &[
+    "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "tif", "tiff", "psd", "heic", "avif", "mp3",
+    "wav", "flac", "ogg", "m4a", "mp4", "mkv", "mov", "avi", "webm", "gz", "tgz", "bz2", "xz",
+    "zst", "lz4", "zip", "7z", "rar", "tar", "jar", "war", "ttf", "otf", "woff", "woff2", "eot",
+    "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "exe", "dll", "so", "dylib", "a",
+    "o", "obj", "class", "pyc", "pyo", "elc", "beam", "wasm", "bin", "dat", "db", "sqlite",
+    "sqlite3", "iso", "dmg",
+];
+
+#[test]
+fn listing_hides_exactly_the_pinned_extensions_in_any_case() {
+    for extension in PINNED_HIDDEN {
+        for name in [
+            format!("x.{extension}"),
+            format!("X.{}", extension.to_uppercase()),
+        ] {
+            assert!(excluded_listing_path(Path::new(&name)), "{name}");
+        }
+    }
+    let mut declared: Vec<_> = hidden_extensions().to_vec();
+    let mut pinned = PINNED_HIDDEN.to_vec();
+    declared.sort_unstable();
+    pinned.sort_unstable();
+    assert_eq!(declared, pinned);
+    for shown in [
+        "a.svg", "a.rs", "a.org", "a.md", "a.txt", "a.toml", "Makefile", "a",
+    ] {
+        assert!(!excluded_listing_path(Path::new(shown)), "{shown}");
     }
 }

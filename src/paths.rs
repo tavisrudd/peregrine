@@ -243,7 +243,7 @@ pub(crate) fn file_listing_command(root: &Path, no_ignore: bool, hidden: bool) -
     // the files `mode::is_binary` would hide without walking them.
     command.arg("--iglob").arg(format!(
         "!**/*.{{{}}}",
-        crate::mode::HIDDEN_EXTENSIONS.join(",")
+        crate::mode::hidden_extensions().join(",")
     ));
     command
 }
