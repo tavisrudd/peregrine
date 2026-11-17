@@ -3521,18 +3521,15 @@ fn named_mark_pop_returns_across_files_then_uses_local_marks() {
     assert_eq!(nav.global_marks.earlier_files.len(), global_count);
 }
 
-#[test]
-fn mark_picker_accept_reuses_the_buried_buffer() {
-    let files = Files::new("picker-mark");
-    let mut nav = navigation_at(&files.a);
-    arrange_a(&mut nav.app);
-    let (folded, cursor, _, drawers, _, _) = document_state(&nav.app);
-    nav.follow_now(&link_to(&files.b, None)).unwrap();
-    let mut ring = nav.global_marks.earlier_files.clone();
-    let selected = ring.pop().unwrap();
-    assert_eq!(selected.path, files.a);
-    // The picker previewed the mark and put the origin back.
-    let preview_document = open_document(&files.a);
+/// Accept `selected` as the mark picker does: with the buffer its preview
+/// built from `path`'s document, handed over as the fresh one.
+fn accept_previewed_mark(
+    nav: &mut Navigation,
+    path: &Path,
+    selected: FileMark,
+    ring: Vec<FileMark>,
+) -> Visit {
+    let preview_document = open_document(path);
     let preview = preview_mark(
         &selected,
         preview_document.source.as_ref().unwrap(),
@@ -3545,7 +3542,21 @@ fn mark_picker_accept_reuses_the_buried_buffer() {
         preview_document.source.unwrap(),
     )));
     let fresh = fresh.into_owned(&(selected.path.clone(), selected.revision.clone()));
-    let visit = nav.accept_mark(selected, ring, Some(fresh), WIDTH, HEIGHT);
+    nav.accept_mark(selected, ring, Some(fresh), WIDTH, HEIGHT)
+}
+
+#[test]
+fn mark_picker_accept_reuses_the_buried_buffer() {
+    let files = Files::new("picker-mark");
+    let mut nav = navigation_at(&files.a);
+    arrange_a(&mut nav.app);
+    let (folded, cursor, _, drawers, _, _) = document_state(&nav.app);
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
+    let mut ring = nav.global_marks.earlier_files.clone();
+    let selected = ring.pop().unwrap();
+    assert_eq!(selected.path, files.a);
+    // The picker previewed the mark and put the origin back.
+    let visit = accept_previewed_mark(&mut nav, &files.a, selected, ring);
     finish_pending_visit(&mut nav, visit);
     assert_eq!(nav.current_path, files.a);
     let (now_folded, now_cursor, _, now_drawers, _, _) = document_state(&nav.app);
@@ -3571,20 +3582,7 @@ fn q_returns_from_a_file_reached_by_the_mark_picker_or_b() {
     let index = ring.iter().rposition(|mark| mark.path == files.b).unwrap();
     let selected = ring.remove(index);
     let to_b = selected.clone();
-    let preview_document = open_document(&files.b);
-    let preview = preview_mark(
-        &selected,
-        preview_document.source.as_ref().unwrap(),
-        WIDTH,
-        HEIGHT,
-        6,
-    );
-    let fresh = Buffer::Document(Box::new(DocumentBuffer::new(
-        preview,
-        preview_document.source.unwrap(),
-    )));
-    let fresh = fresh.into_owned(&(selected.path.clone(), selected.revision.clone()));
-    let visit = nav.accept_mark(selected, ring, Some(fresh), WIDTH, HEIGHT);
+    let visit = accept_previewed_mark(&mut nav, &files.b, selected, ring);
     finish_pending_visit(&mut nav, visit);
     assert_eq!(nav.current_path, files.b);
 
