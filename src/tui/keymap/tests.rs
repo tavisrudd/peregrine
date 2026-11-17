@@ -335,14 +335,6 @@ fn interaction_statistics_uses_global_recenter_and_snapshot_binding() {
             .render(NameDisplay::Qualified),
         "core/interaction-stats"
     );
-    assert!(
-        crate::tui::keymap::registry::builtin_commands()
-            .any(|named| named == Command::InteractionStats)
-    );
-    assert!(
-        crate::tui::keymap::registry::builtin_commands()
-            .any(|named| named == Command::RefreshInteractionStats)
-    );
     assert_eq!(
         Command::RefreshInteractionStats
             .identity()
@@ -384,7 +376,6 @@ fn memory_sampling_commands_are_named_bound_and_match_their_buttons() {
         ),
     ] {
         assert_eq!(command.identity().render(NameDisplay::Qualified), name);
-        assert!(crate::tui::keymap::registry::builtin_commands().any(|named| named == command));
         assert!(command.available(&CommandContext::for_mode(
             &crate::mode::INTERACTION_STATS_MODE
         )));
@@ -399,7 +390,6 @@ fn memory_sampling_commands_are_named_bound_and_match_their_buttons() {
 #[test]
 fn interaction_dump_is_an_explicit_global_named_command() {
     let command = Command::DumpInteractionStats;
-    assert!(crate::tui::keymap::registry::builtin_commands().any(|named| named == command));
     let map = Keymap::document_defaults(crate::test_fixtures::catalog());
     assert!(map.where_is(Scope::Global, command).is_empty());
     for mode in [
@@ -1176,10 +1166,6 @@ fn directory_toggle_root_is_mode_only_named_and_shadows_global_xref() {
         map.feed(KeyEvent::new(KeyCode::Char('f'), KeyModifiers::CONTROL)),
         Resolution::Command(Command::EntryToggleRoot)
     );
-    assert!(
-        crate::tui::keymap::registry::builtin_commands()
-            .any(|command| command == Command::EntryToggleRoot)
-    );
     assert_eq!(
         Command::EntryToggleRoot.identity().mode,
         Some(Mode::EntrySearch)
@@ -1680,7 +1666,6 @@ fn horizontal_source_keys_preserve_minibuffer_precedence() {
                 map.feed(KeyEvent::new(code, modifiers)),
                 Resolution::Command(command)
             );
-            assert!(crate::tui::keymap::registry::builtin_commands().any(|named| named == command));
             assert!(command.changes_visibility());
         }
         for minor in [Mode::Isearch, Mode::FindFile, Mode::CommandPalette] {
@@ -2105,7 +2090,6 @@ fn g_m_is_the_file_mark_picker_and_r_the_global_one() {
 #[test]
 fn frame_rate_command_is_global_and_unbound() {
     let command = Command::SetFrameRate;
-    assert!(crate::tui::keymap::registry::builtin_commands().any(|candidate| candidate == command));
     let map = Keymap::document_defaults(crate::test_fixtures::catalog());
     assert!(map.where_is(Scope::Global, command).is_empty());
     for mode in [&ORG_MODE, &MARKDOWN_MODE, &RUST_MODE, &FUNDAMENTAL_MODE] {
@@ -2120,7 +2104,6 @@ fn link_preview_mode_is_bound_only_in_the_org_major_mode_map() {
         command.identity().render(NameDisplay::Qualified),
         "core/org-link-preview-mode"
     );
-    assert!(crate::tui::keymap::registry::builtin_commands().any(|candidate| candidate == command));
     let map = Keymap::document_defaults(crate::test_fixtures::catalog());
     assert!(map.where_is(Scope::Global, command).is_empty());
     assert_eq!(
@@ -2169,9 +2152,6 @@ fn org_enter_is_named_and_leaves_tree_and_fold_bindings_available() {
     assert_eq!(
         Command::OrgEnter.identity().render(NameDisplay::Qualified),
         "core/org-enter"
-    );
-    assert!(
-        crate::tui::keymap::registry::builtin_commands().any(|named| named == Command::OrgEnter)
     );
     assert!(!Command::OrgEnter.changes_visibility());
 }
@@ -2258,16 +2238,6 @@ fn z_toggles_narrowing_in_every_buffer_and_tree() {
                 "{mode:?} {minors:?}"
             );
         }
-    }
-    for command in [
-        Command::NarrowToSubtreeToggle,
-        Command::NarrowToSubtree,
-        Command::Widen,
-    ] {
-        assert!(
-            crate::tui::keymap::registry::builtin_commands().any(|named| named == command),
-            "{command:?}"
-        );
     }
     assert_eq!(
         Command::NarrowToSubtreeToggle
@@ -2724,7 +2694,6 @@ fn standalone_picker_admission_keeps_the_entry_owner_and_named_outcomes() {
         (Command::PickerCancel, "core/picker-cancel"),
     ] {
         assert_eq!(command.identity().render(NameDisplay::Qualified), name);
-        assert!(crate::tui::keymap::registry::builtin_commands().any(|named| named == command));
     }
 }
 
@@ -2775,10 +2744,6 @@ fn picker_mode_activation_uses_entry_window_capability() {
             .render(NameDisplay::Qualified),
         "core/picker-mode"
     );
-    assert!(
-        crate::tui::keymap::registry::builtin_commands()
-            .any(|command| command == Command::PickerMode)
-    );
 
     for mode in [&ORG_MODE, &crate::mode::DIRECTORY_MODE] {
         let mut context = CommandContext::for_mode(mode);
@@ -2813,10 +2778,6 @@ fn zoxide_jump_is_named_and_bound_in_each_invoking_interface() {
     assert_eq!(
         Mode::Zoxide.name().render(NameDisplay::Qualified),
         "core/zoxide-mode"
-    );
-    assert!(
-        crate::tui::keymap::registry::builtin_commands()
-            .any(|command| command == Command::ZoxideJump)
     );
 
     for mode in [&ORG_MODE, &crate::mode::DIRECTORY_MODE] {

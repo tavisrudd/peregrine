@@ -186,6 +186,42 @@ fn contexts(mode: &'static MajorMode) -> Vec<(&'static str, CommandContext)> {
     out
 }
 
+/// `Command::all()` is built from the seed inventory, so it cannot notice a
+/// variant dropped from `GLOBAL`. The enum's own declaration is the
+/// independent list: every variant it declares is in the inventory or is
+/// keyed, registered at run time, or a loader-made major mode command.
+#[test]
+fn every_declared_command_variant_is_in_the_seed_inventory() {
+    let source = include_str!("../../keymap.rs");
+    let body = source
+        .split("pub(crate) enum Command {\n")
+        .nth(1)
+        .and_then(|rest| rest.split("\n}\n").next())
+        .expect("the Command enum declaration");
+    let declared: Vec<&str> = body
+        .lines()
+        .filter(|line| line.starts_with("    ") && !line.starts_with("     "))
+        .filter(|line| {
+            line.trim_start()
+                .starts_with(|c: char| c.is_ascii_uppercase())
+        })
+        .map(|line| line.trim().split(['(', ',']).next().unwrap())
+        .collect();
+    assert!(declared.len() > 100, "{declared:?}");
+    let name = |command: Command| format!("{command:?}");
+    let seeded: Vec<String> = builtin_commands()
+        .chain(Command::KEYED.iter().copied())
+        .map(name)
+        .map(|debug| debug.split('(').next().unwrap().to_owned())
+        .collect();
+    let missing: Vec<_> = declared
+        .iter()
+        .filter(|variant| !matches!(**variant, "SetMajorMode" | "Registered"))
+        .filter(|variant| !seeded.iter().any(|seeded| seeded == **variant))
+        .collect();
+    assert!(missing.is_empty(), "declared but not seeded: {missing:?}");
+}
+
 /// Registration only filters: in every major mode and window state, each
 /// command `M-x` may run is registered by the window's stack.
 #[test]
