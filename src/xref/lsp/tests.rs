@@ -1,5 +1,8 @@
 use super::*;
+use pere_lang::language_server::{RaMultiplex, multiplex_paths};
+use pere_syntax::language_server::{Launcher, PROBE_BUDGET};
 use std::os::unix::net::UnixStream;
+use std::process::Command;
 
 struct CancelledProbe;
 

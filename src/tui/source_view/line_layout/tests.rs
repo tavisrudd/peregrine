@@ -17,7 +17,7 @@ fn source(width: usize) -> SourceView {
 
 fn source_text(width: usize, text: String) -> SourceView {
     let link = file_link("line-layout.rs");
-    let mut view = view_from_text(&link, &crate::mode::RUST_MODE, text, width, 30);
+    let mut view = view_from_text(&link, &pere_lang::modes::RUST_MODE, text, width, 30);
     view.wait_for_first_viewport(&WorkerPermit::for_test())
         .unwrap();
     view
@@ -129,7 +129,7 @@ fn folded_slice_proves_endpoints_without_proving_markers() {
                     key: (PathBuf::from("line-layout.rs"), None).into(),
                     payload: (),
                 },
-                &crate::mode::RUST_MODE,
+                &pere_lang::modes::RUST_MODE,
             )
             .unwrap();
         let runtime = registered.lease.runtime();
@@ -454,7 +454,7 @@ fn large_line_styling_holds_the_frame_until_prepared_rows_are_ready() {
     );
     assert!(text.len() > 64 * 1024);
     let link = file_link("large-style-readiness.rs");
-    let mut view = view_from_text(&link, &crate::mode::RUST_MODE, text, 54, 20);
+    let mut view = view_from_text(&link, &pere_lang::modes::RUST_MODE, text, 54, 20);
     view.wait_for_first_viewport(&WorkerPermit::for_test())
         .unwrap();
     assert!(view.first_viewport_ready());

@@ -1162,6 +1162,32 @@ name = "pere-input"
 version = "0.1.0"
 
 [[package]]
+name = "pere-lang"
+version = "0.1.0"
+dependencies = [
+ "codebook-tree-sitter-latex",
+ "pere-core",
+ "pere-runtime",
+ "pere-syntax",
+ "serde_json",
+ "tree-sitter",
+ "tree-sitter-bash",
+ "tree-sitter-c",
+ "tree-sitter-elisp",
+ "tree-sitter-go",
+ "tree-sitter-haskell",
+ "tree-sitter-javascript",
+ "tree-sitter-json",
+ "tree-sitter-lean4",
+ "tree-sitter-nu",
+ "tree-sitter-python",
+ "tree-sitter-rust",
+ "tree-sitter-sequel",
+ "tree-sitter-toml-ng",
+ "tree-sitter-typescript",
+]
+
+[[package]]
 name = "pere-render"
 version = "0.1.0"
 
@@ -1222,6 +1248,7 @@ dependencies = [
  "orgize",
  "pere-core",
  "pere-input",
+ "pere-lang",
  "pere-render",
  "pere-runtime",
  "pere-syntax",

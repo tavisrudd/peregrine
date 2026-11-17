@@ -31,14 +31,14 @@ use crate::mode::ModeCapabilities as _;
 use regex_syntax::hir::{Class, Hir, HirKind, Look};
 use tree_sitter::{Language, Parser, Query, QueryCursor, StreamingIterator, Tree};
 
-use super::runtime;
 use pere_syntax::ts_highlight::TreeSitterColour;
+use pere_syntax::ts_highlight::runtime;
 
 /// One generated matcher: the highlight query it is generated from (its
 /// parts joined by newlines, an earlier part winning for the same node), the
 /// checked-in module it is written to, and the capability that uses it.
 pub(crate) struct Generated {
-    /// The module's file name under `src/ts_highlight/`, without `.rs`.
+    /// The module's file name under [`MATCHER_DIR`], without `.rs`.
     pub(crate) module: &'static str,
     pub(crate) query: fn() -> String,
     pub(crate) colour: &'static TreeSitterColour,
@@ -47,30 +47,33 @@ pub(crate) struct Generated {
 
 /// Every generated matcher. A mode whose `Highlight::tree_sitter` names a
 /// capability must have its entry here (`every_tree_sitter_mode_is_generated`).
+/// Where the checked-in matchers live, from the workspace root.
+const MATCHER_DIR: &str = "crates/pere-lang/src/ts_highlight";
+
 pub(crate) const GENERATED: &[Generated] = &[
     Generated {
         module: "rust",
         query: || {
             format!(
                 "{}\n{}",
-                include_str!("rust.scm"),
+                include_str!("../../crates/pere-lang/src/ts_highlight/rust.scm"),
                 tree_sitter_rust::HIGHLIGHTS_QUERY
             )
         },
-        colour: &crate::mode::RUST_COLOUR,
-        pattern_count: super::rust::PATTERN_COUNT,
+        colour: &pere_lang::modes::RUST_COLOUR,
+        pattern_count: pere_lang::ts_highlight::rust::PATTERN_COUNT,
     },
     Generated {
         module: "python",
         query: || tree_sitter_python::HIGHLIGHTS_QUERY.to_owned(),
-        colour: &crate::mode::PYTHON_COLOUR,
-        pattern_count: super::python::PATTERN_COUNT,
+        colour: &pere_lang::modes::PYTHON_COLOUR,
+        pattern_count: pere_lang::ts_highlight::python::PATTERN_COUNT,
     },
     Generated {
         module: "go",
         query: || tree_sitter_go::HIGHLIGHTS_QUERY.to_owned(),
-        colour: &crate::mode::GO_COLOUR,
-        pattern_count: super::go::PATTERN_COUNT,
+        colour: &pere_lang::modes::GO_COLOUR,
+        pattern_count: pere_lang::ts_highlight::go::PATTERN_COUNT,
     },
 ];
 
@@ -89,7 +92,7 @@ impl Generated {
 
     fn path(&self) -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("src/ts_highlight")
+            .join(MATCHER_DIR)
             .join(format!("{}.rs", self.module))
     }
 
@@ -1249,7 +1252,7 @@ fn generate(language: &Language, query: &str, source_note: &str) -> Result<Strin
     let _ = writeln!(out, "/// Capture names, numbered as `Query` numbers them.");
     let _ = writeln!(
         out,
-        "pub(crate) const CAPTURE_NAMES: &[&str] = &[\n{}\n];\n",
+        "pub const CAPTURE_NAMES: &[&str] = &[\n{}\n];\n",
         names
             .iter()
             .map(|name| format!("    {name:?},"))
@@ -1258,13 +1261,13 @@ fn generate(language: &Language, query: &str, source_note: &str) -> Result<Strin
     );
     let _ = writeln!(
         out,
-        "pub(crate) const PATTERN_COUNT: usize = {};\n",
+        "pub const PATTERN_COUNT: usize = {};\n",
         patterns.len()
     );
     let _ = writeln!(
         out,
         "/// Captures every pattern makes of the visited node.\n\
-         pub(crate) fn visit<'t>(w: &mut Walk<'t>, emit: &mut Emit<'_, 't>) {{\n    let node = w.node();"
+         pub fn visit<'t>(w: &mut Walk<'t>, emit: &mut Emit<'_, 't>) {{\n    let node = w.node();"
     );
     if let Some(rules) = by_kind.get(&None) {
         for rule in rules {
@@ -1303,8 +1306,8 @@ fn generate(language: &Language, query: &str, source_note: &str) -> Result<Strin
     let _ = writeln!(
         out,
         "/// Every kind (name, named, ID) and field (name, ID) the matcher tests.\n\
-         pub(crate) const KIND_IDS: &[(&str, bool, u16)] = &[\n{}\n];\n\n\
-         pub(crate) const FIELD_IDS: &[(&str, u16)] = &[\n{}\n];\n",
+         pub const KIND_IDS: &[(&str, bool, u16)] = &[\n{}\n];\n\n\
+         pub const FIELD_IDS: &[(&str, u16)] = &[\n{}\n];\n",
         generator
             .kinds
             .borrow()
@@ -1349,7 +1352,7 @@ fn generate_highlight_matchers() {
 #[test]
 fn generated_matchers_are_fresh() {
     for generated in GENERATED {
-        let file = format!("src/ts_highlight/{}.rs", generated.module);
+        let file = format!("{MATCHER_DIR}/{}.rs", generated.module);
         let current = crate::test_fixtures::sources()
             .iter()
             .find(|(path, _)| *path == file)

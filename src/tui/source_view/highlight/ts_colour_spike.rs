@@ -249,7 +249,7 @@ fn c631_measure() {
     println!("ts.query_whole_file_ms={}", ms(median(full)));
     // Question 2: the outline walked from the same whole tree.
     let walks: Vec<Duration> = (0..reps.min(3))
-        .map(|_| time(|| crate::source_outline::rust_declarations(tree.root_node(), &source)).1)
+        .map(|_| time(|| pere_lang::outline::rust_declarations(tree.root_node(), &source)).1)
         .collect();
     println!("outline.walk_whole_tree_ms={}", ms(median(walks)));
     let (_, drop_time) = time(|| drop(tree));
@@ -683,10 +683,10 @@ fn c631_grammar_queries() {
 /// linked grammar and checks the IDs: the first-use alternative to the
 /// freshness test.
 fn verify_ids(language: &Language) {
-    for (name, named, id) in crate::ts_highlight::rust::KIND_IDS {
+    for (name, named, id) in pere_lang::ts_highlight::rust::KIND_IDS {
         assert_eq!(language.id_for_node_kind(name, *named), *id, "{name}");
     }
-    for (name, id) in crate::ts_highlight::rust::FIELD_IDS {
+    for (name, id) in pere_lang::ts_highlight::rust::FIELD_IDS {
         assert_eq!(
             language.field_id_for_name(name).map(|id| id.get()),
             Some(*id),

@@ -22,14 +22,31 @@ raw_borrows_via_references = "warn"
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_vendor, values("wasmer"))'] }
 
 [workspace]
-members = ["crates/pere-bin", "crates/pere-render", "crates/pere-text", "crates/pere-input", "crates/pere-ext", "crates/pere-core", "crates/pere-runtime", "crates/pere-syntax", "crates/pere-test-support"]
+members = ["crates/pere-bin", "crates/pere-render", "crates/pere-text", "crates/pere-input", "crates/pere-ext", "crates/pere-core", "crates/pere-runtime", "crates/pere-syntax", "crates/pere-lang", "crates/pere-test-support"]
 exclude = ["vendor/crossterm", "vendor/tree-sitter-lean4", "vendor/tree-sitter-nu"]
 # Plain `cargo test`, `cargo clippy` and the Nix check phase cover every crate.
-default-members = [".", "crates/pere-bin", "crates/pere-render", "crates/pere-text", "crates/pere-input", "crates/pere-ext", "crates/pere-core", "crates/pere-runtime", "crates/pere-syntax", "crates/pere-test-support"]
+default-members = [".", "crates/pere-bin", "crates/pere-render", "crates/pere-text", "crates/pere-input", "crates/pere-ext", "crates/pere-core", "crates/pere-runtime", "crates/pere-syntax", "crates/pere-lang", "crates/pere-test-support"]
 resolver = "2"
 
 [workspace.dependencies]
 bat = { version = "=0.26.1", default-features = false, features = ["regex-onig"] }
+# The grammars, pinned once: `pere-lang` links them, and the application's
+# tests read their highlight queries and parse fixtures with them.
+tree-sitter-c = "=0.24.2"
+tree-sitter-bash = "=0.25.1"
+tree-sitter-haskell = "=0.24.1"
+tree-sitter-sequel = "=0.3.11"
+tree-sitter-lean4 = { path = "vendor/tree-sitter-lean4" }
+tree-sitter-nu = { path = "vendor/tree-sitter-nu" }
+tree-sitter-latex = { package = "codebook-tree-sitter-latex", version = "=0.6.1" }
+tree-sitter-elisp = "1.7.2"
+tree-sitter-go = "0.25.0"
+tree-sitter-javascript = "0.25.0"
+tree-sitter-json = "0.24.8"
+tree-sitter-python = "0.25.0"
+tree-sitter-rust = "0.24.2"
+tree-sitter-toml-ng = "0.7.0"
+tree-sitter-typescript = "0.23.2"
 
 [workspace.package]
 # The oldest compiler the code needs: `map_or_default` stabilized in 1.98.
@@ -109,27 +126,29 @@ serde_json = { version = "1", features = ["preserve_order"] }
 syntect = { version = "=5.3.0", default-features = false, features = ["default-syntaxes", "default-themes", "regex-onig"] }
 toml = "0.9"
 tree-sitter = "0.26.3"
-tree-sitter-c = "=0.24.2"
-tree-sitter-bash = "=0.25.1"
-tree-sitter-haskell = "=0.24.1"
-tree-sitter-sequel = "=0.3.11"
-tree-sitter-lean4 = { path = "vendor/tree-sitter-lean4" }
-tree-sitter-nu = { path = "vendor/tree-sitter-nu" }
-tree-sitter-latex = { package = "codebook-tree-sitter-latex", version = "=0.6.1" }
-tree-sitter-elisp = "1.7.2"
-tree-sitter-go = "0.25.0"
-tree-sitter-javascript = "0.25.0"
-tree-sitter-json = "0.24.8"
-tree-sitter-python = "0.25.0"
-tree-sitter-rust = "0.24.2"
-tree-sitter-toml-ng = "0.7.0"
-tree-sitter-typescript = "0.23.2"
 unicode-width = "0.2"
 url = "2.5"
 
 [dev-dependencies]
 # Per-thread theme swaps and the face table's test inspectors.
 pere-core = { path = "crates/pere-core", features = ["test-support"] }
+# The language modes, which the viewer's tests and fixture catalog use.
+pere-lang = { path = "crates/pere-lang" }
 pere-syntax = { path = "crates/pere-syntax", features = ["test-support"] }
 pere-test-support = { path = "crates/pere-test-support" }
 proptest = "1"
+tree-sitter-c.workspace = true
+tree-sitter-bash.workspace = true
+tree-sitter-haskell.workspace = true
+tree-sitter-sequel.workspace = true
+tree-sitter-lean4.workspace = true
+tree-sitter-nu.workspace = true
+tree-sitter-latex.workspace = true
+tree-sitter-elisp.workspace = true
+tree-sitter-go.workspace = true
+tree-sitter-javascript.workspace = true
+tree-sitter-json.workspace = true
+tree-sitter-python.workspace = true
+tree-sitter-rust.workspace = true
+tree-sitter-toml-ng.workspace = true
+tree-sitter-typescript.workspace = true

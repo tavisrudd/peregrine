@@ -10,7 +10,7 @@
     &packages::ORG,
     &pere_syntax::prog::PROG,
     &packages::BASE,
-    &packages::LANG,
+    &pere_lang::LANG,
     &packages::DIRECTORY,
     &packages::VIEWER,
 ]

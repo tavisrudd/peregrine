@@ -1,8 +1,10 @@
 use super::*;
 use crate::test_fixtures::is_tui_test_suite;
 use pere_core::command_name::NameDisplay;
+use pere_core::mode::Grammar;
 use pere_core::mode::{OutlinePresentation, PROBE_BYTES, STDIN_NAME, package};
 use pere_core::rules::{PathMatch, without_version_suffix};
+use pere_lang::modes::*;
 use std::path::PathBuf;
 mod core_guard;
 mod detection;
@@ -666,7 +668,8 @@ fn every_mode_is_registered_once_with_a_unique_name() {
 /// (`mode/catalog.rs`), content detection (`mode/detection.rs`) and the rule
 /// patterns the loader matches paths with (`rules.rs`, which reads
 /// extensions), all held by `pere_core_names_no_mode_grammar_or_package` to
-/// naming no mode at all.
+/// naming no mode at all; and `pere-syntax`'s package of the ancestor modes.
+/// A package crate ([`PACKAGE_CRATES`]) is a package file throughout.
 const PACKAGE_AND_CATALOG_SOURCES: &[&str] = &[
     "crates/pere-core/src/mode.rs",
     "crates/pere-core/src/mode/catalog.rs",
@@ -677,6 +680,10 @@ const PACKAGE_AND_CATALOG_SOURCES: &[&str] = &[
     "src/mode/packages.rs",
     "crates/pere-syntax/src/prog.rs",
 ];
+
+/// The source trees of the crates that hold a mode package and nothing
+/// else, such as the language modes' crate.
+const PACKAGE_CRATES: &[&str] = &["crates/pere-lang/src/"];
 
 /// The catalog's source, whose `Self::new` would build a catalog.
 const CATALOG_SOURCE: &str = "crates/pere-core/src/mode/catalog.rs";
@@ -740,7 +747,8 @@ fn package_list_uses_the_public_package_module() {
     assert!(binary.contains("include!(\"application_packages.rs\")"));
     assert!(fixture.contains("use crate::mode::packages;"));
     assert!(fixture.contains("include!(\"../crates/pere-bin/src/application_packages.rs\")"));
-    let entry = regex::Regex::new(r"&(?:packages|pere_syntax::prog)::[A-Z][A-Z0-9_]*").unwrap();
+    let entry =
+        regex::Regex::new(r"&(?:packages|pere_syntax::prog|pere_lang)::[A-Z][A-Z0-9_]*").unwrap();
     assert!(entry.is_match(&list));
     assert!(
         entry
@@ -937,6 +945,7 @@ fn only_packages_and_the_catalog_name_modes_or_file_types() {
         // Test-only modules have no production code, and the packages and
         // the catalog are the one place that may name modes and file types.
         if PACKAGE_AND_CATALOG_SOURCES.contains(path)
+            || PACKAGE_CRATES.iter().any(|root| path.starts_with(root))
             || BINARY_SOURCES.contains(path)
             || crate::test_fixtures::is_test_only_source(path)
         {
@@ -1129,14 +1138,7 @@ fn check_production_source(path: &str, text: &str) -> Result<(), String> {
         // A LaTeX command name can coincide with a filename extension.
         // This exact mathematical symbol mapping does not select a mode.
         let math_symbol = path == "src/latex.rs" && line == "\"nu\" => \"ν\",";
-        // Generated highlight predicates compare captured source text, not paths.
-        let capture_predicate =
-            path.starts_with("src/ts_highlight/") && line.starts_with("&& matches!(w.text(node),");
-        if (file_type.is_match(line) || suffix.is_match(line))
-            && !block_language
-            && !math_symbol
-            && !capture_predicate
-        {
+        if (file_type.is_match(line) || suffix.is_match(line)) && !block_language && !math_symbol {
             return Err(at("names a file type"));
         }
     }
@@ -1230,10 +1232,6 @@ fn the_loader_guard_catches_each_kind_of_violation() {
     assert!(!check(
         "src/render/code.rs",
         "fn syntax_extension(language: &str) -> &str {\n    match language {\n        \"md\" => \"md\",\n    }\n}"
-    ));
-    assert!(!check(
-        "src/ts_highlight/python.rs",
-        "&& matches!(w.text(node), b\"zip\" | b\"str\")"
     ));
     assert!(check(
         "src/other.rs",
@@ -1449,7 +1447,7 @@ fn grammar_is_reachable_without_symbols() {
         name: Name::core("outline-without-grammar-mode"),
         parent: Some(&PROG_MODE),
         capabilities: pere_core::capabilities![
-            dyn pere_syntax::outline::Symbols => &crate::mode::RUST_OUTLINE,
+            dyn pere_syntax::outline::Symbols => &pere_lang::modes::RUST_OUTLINE,
             pere_syntax::tags::TagsGrammar => &RUST_TAGS,
             pere_syntax::locals::LocalsGrammar => &RUST_LOCALS,
         ],

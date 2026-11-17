@@ -1206,7 +1206,7 @@ fn label_worker_stops_at_cancelled_boundaries() {
                     mode: if kind == "files" {
                         &crate::mode::ORG_MODE
                     } else {
-                        &crate::mode::RUST_MODE
+                        &pere_lang::modes::RUST_MODE
                     },
                     text: "first\nsecond\nthird\n".into(),
                     show_drawers: false,

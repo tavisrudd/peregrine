@@ -35,7 +35,7 @@ fn content_selected_mode_owns_syntax_even_with_a_conflicting_filename() {
         .rows;
     for path in [Path::new("script.rs"), Path::new("script")] {
         let mode = crate::mode::mode_for_content(path, source);
-        assert_eq!(mode, &crate::mode::PYTHON_MODE);
+        assert_eq!(mode, &pere_lang::modes::PYTHON_MODE);
         let actual = assets
             .highlighter(source, path, mode.highlight().syntax(), None)
             .unwrap()
@@ -218,7 +218,7 @@ fn bounded_excerpts_keep_text_and_use_the_requested_syntax_theme() {
 #[test]
 fn tree_excerpts_obey_admission_and_cancellation() {
     let path = Path::new("misleading.txt");
-    let (mode, colours) = (&crate::mode::RUST_MODE, Some(SyntaxColours::default()));
+    let (mode, colours) = (&pere_lang::modes::RUST_MODE, Some(SyntaxColours::default()));
     let permit = crate::worker::WorkerPermit::for_test();
     for text in [
         "",
@@ -527,7 +527,7 @@ fn chunked_rows_match_bat_in_any_request_order() {
     // Embedded, so the test does not read the checkout it was built in.
     let mut cases: Vec<(std::path::PathBuf, Vec<u8>)> = [
         fixture!("src/tui/source_view.rs"),
-        fixture!("src/source_outline/elisp.rs"),
+        fixture!("crates/pere-lang/src/outline/elisp.rs"),
         fixture!("Cargo.toml"),
         fixture!("README.md"),
         fixture!("tests/corpus/agents-guide.md"),
@@ -1500,7 +1500,7 @@ fn a_cancelled_whole_parse_stops_without_colours_or_outline() {
     let (started, wait) = std::sync::mpsc::channel();
     let (done, finished) = std::sync::mpsc::channel();
     let job = crate::worker::WorkerJob::spawn("Whole parse test", move |permit| {
-        let mode = &crate::mode::RUST_MODE;
+        let mode = &pere_lang::modes::RUST_MODE;
         let starts = crate::resource::line_starts(source.as_bytes());
         started.send(()).unwrap();
         let mut outlined = false;
@@ -1570,7 +1570,7 @@ fn the_shared_parse_outline_equals_the_outline_parse() {
             .iter()
             .find(|(path, _)| *path == file)
             .expect("source is in the checkout");
-        let (shared, parsed) = outlines(&crate::mode::RUST_MODE, text.as_bytes());
+        let (shared, parsed) = outlines(&pere_lang::modes::RUST_MODE, text.as_bytes());
         assert!(!shared.is_empty());
         assert_eq!(shared, parsed, "{file}");
     }
@@ -1582,11 +1582,11 @@ fn the_shared_parse_outline_equals_the_outline_parse() {
 fn shared_parse_keeps_the_mode_outline() {
     for (mode, source) in [
         (
-            &crate::mode::PYTHON_MODE,
+            &pere_lang::modes::PYTHON_MODE,
             "@decorator\nclass Café:\n    def method(self):\n        def nested():\n            return len('x')\n        return nested()\n",
         ),
         (
-            &crate::mode::GO_MODE,
+            &pere_lang::modes::GO_MODE,
             "package main\n\ntype Récepteur struct{ n int }\n\nfunc (r *Récepteur) Método() int {\n\treturn len(\"x\")\n}\n\nfunc main() {\n\tfmt.Println(Récepteur{}.Método())\n}\n",
         ),
     ] {
@@ -1599,9 +1599,9 @@ fn shared_parse_keeps_the_mode_outline() {
 #[test]
 fn mismatched_outline_parses_its_own_grammar() {
     let mut mode =
-        pere_core::mode::MajorMode::derived(&crate::mode::RUST_MODE, "Python outline", None);
+        pere_core::mode::MajorMode::derived(&pere_lang::modes::RUST_MODE, "Python outline", None);
     mode.add_capability::<dyn pere_syntax::outline::Symbols>(
-        crate::mode::PYTHON_MODE
+        pere_lang::modes::PYTHON_MODE
             .symbols()
             .expect("Python has an outline"),
     );
@@ -1621,7 +1621,7 @@ fn the_shared_parse_outline_equals_the_outline_parse_on_fixtures() {
     let dir = crate::test_fixtures::deep_open_dir();
     for name in ["mode.rs", "big.rs", "huge.rs"] {
         let source = std::fs::read(dir.join(name)).unwrap();
-        let (shared, parsed) = outlines(&crate::mode::RUST_MODE, &source);
+        let (shared, parsed) = outlines(&pere_lang::modes::RUST_MODE, &source);
         assert_eq!(shared, parsed, "{name}");
         println!("outline file={name} symbols={}", shared.len());
     }
@@ -1706,7 +1706,7 @@ fn a_shared_outline_failure_is_propagated_without_empty_publication() {
             Ok(Vec::new())
         }
         fn tree_grammar(&self) -> Option<&'static pere_core::mode::Grammar> {
-            crate::mode::RUST_MODE.grammar()
+            pere_lang::modes::RUST_MODE.grammar()
         }
         fn tree_symbols(
             &self,
@@ -1717,8 +1717,11 @@ fn a_shared_outline_failure_is_propagated_without_empty_publication() {
         }
     }
     static FAILURE: FailedTree = FailedTree;
-    let mut mode =
-        pere_core::mode::MajorMode::derived(&crate::mode::RUST_MODE, "Failed shared outline", None);
+    let mut mode = pere_core::mode::MajorMode::derived(
+        &pere_lang::modes::RUST_MODE,
+        "Failed shared outline",
+        None,
+    );
     mode.add_capability::<dyn pere_syntax::outline::Symbols>(&FAILURE);
     let mode = Box::leak(Box::new(mode));
     let source = b"fn complete() {}\n";

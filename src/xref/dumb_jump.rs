@@ -4,8 +4,6 @@
 //! asks the shared tags service for declarations. Context data narrows their
 //! kinds; references and fallback mentions retain one lexical search.
 
-pub(crate) mod rules;
-
 use super::{Answer, Location, SEARCH_DEADLINE, XrefBackend, XrefQuery};
 use crate::mode::ModeCapabilities as _;
 use pere_core::mode::MajorMode;

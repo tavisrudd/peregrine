@@ -983,7 +983,7 @@ fn contents_search_printable_events_resolve_shared_insertion() {
     use crossterm::event::Event;
     use std::time::Instant;
 
-    for major in [&crate::mode::ORG_MODE, &crate::mode::RUST_MODE] {
+    for major in [&crate::mode::ORG_MODE, &pere_lang::modes::RUST_MODE] {
         let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
         map.set_modes(major, &[Mode::Minibuffer, Mode::Isearch], &[]);
         let mut ids = std::collections::HashSet::new();

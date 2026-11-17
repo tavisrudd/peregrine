@@ -1,8 +1,9 @@
 use super::*;
 use crate::mode::ModeCapabilities as _;
-use crate::{mode::JSON_MODE, source_outline, worker::WorkerJob};
+use crate::{source_outline, worker::WorkerJob};
 use pere_core::mode::MajorMode;
 use pere_ext::{Compile, InProcess, Kind, load_bytes};
+use pere_lang::modes::JSON_MODE;
 use std::sync::OnceLock;
 
 /// Run build.sh first and pass PERE_OUTLINE_COMPONENT to the explicit ignored
@@ -147,7 +148,7 @@ fn guest_outline_conformance_and_corpus() {
 #[test]
 #[ignore = "requires the source-built outline component"]
 fn guest_outline_preserves_definition_backends() {
-    let parent = &crate::mode::RUST_MODE;
+    let parent = &pere_lang::modes::RUST_MODE;
     let (mode, _) = guest_mode(parent);
     assert!(mode.grammar() == parent.grammar());
     let selection = |mode: &'static MajorMode| {

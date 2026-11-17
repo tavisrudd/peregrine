@@ -12,22 +12,22 @@ fn precedence_and_registered_declarations_are_deterministic() {
         (
             "script.rs",
             "#!/usr/bin/python3 -u\nprint(1)\n",
-            &super::super::PYTHON_MODE,
+            &pere_lang::modes::PYTHON_MODE,
         ),
         (
             "script",
             "#!/usr/bin/env -S python3 -u\n",
-            &super::super::PYTHON_MODE,
+            &pere_lang::modes::PYTHON_MODE,
         ),
         (
             "script",
             "#!/usr/bin/env A=b -u A bash -eu\n",
-            &super::super::BASH_MODE,
+            &pere_lang::modes::BASH_MODE,
         ),
         (
             "script",
             "#!/usr/bin/env --split-string=\"python3 -u\"\n",
-            &super::super::PYTHON_MODE,
+            &pere_lang::modes::PYTHON_MODE,
         ),
         (
             "script",
@@ -37,28 +37,28 @@ fn precedence_and_registered_declarations_are_deterministic() {
         (
             "script",
             "# -*- mode: rust; eval: (danger) -*-\n",
-            &super::super::RUST_MODE,
+            &pere_lang::modes::RUST_MODE,
         ),
         (
             "script",
             "# -*- core/python-mode -*-\n",
-            &super::super::PYTHON_MODE,
+            &pere_lang::modes::PYTHON_MODE,
         ),
-        ("script", "# -*- sh -*-\n", &super::super::BASH_MODE),
+        ("script", "# -*- sh -*-\n", &pere_lang::modes::BASH_MODE),
         (
             "script",
             "#!/bin/sh\n# -*- python -*-\n",
-            &super::super::PYTHON_MODE,
+            &pere_lang::modes::PYTHON_MODE,
         ),
         (
             "script",
             "# -*- python -*-\n# Local Variables:\n# mode: rust\n# End:\n",
-            &super::super::PYTHON_MODE,
+            &pere_lang::modes::PYTHON_MODE,
         ),
         (
             "script",
             "# Local Variables:\n# mode: rust\n# End:\n",
-            &super::super::RUST_MODE,
+            &pere_lang::modes::RUST_MODE,
         ),
         (
             "script",
@@ -90,9 +90,9 @@ fn precedence_and_registered_declarations_are_deterministic() {
         (
             "script",
             "# Local Variables:\r\n# mode: rust\r\n# End:\r\n",
-            &super::super::RUST_MODE,
+            &pere_lang::modes::RUST_MODE,
         ),
-        ("script.rs", "fn main() {}\n", &super::super::RUST_MODE),
+        ("script.rs", "fn main() {}\n", &pere_lang::modes::RUST_MODE),
         (
             super::super::LOG_PATH,
             "# -*- rust -*-\n",
@@ -121,7 +121,7 @@ fn probes_are_bounded_and_allocate_nothing() {
         );
         assert_eq!(
             mode_for_content(Path::new("script"), "#!/usr/bin/env python3\n"),
-            &super::super::PYTHON_MODE
+            &pere_lang::modes::PYTHON_MODE
         );
     });
     assert_eq!(allocations, 0);
@@ -144,7 +144,7 @@ fn fundamental_restore_uses_snapshot_mime_and_never_allocates() {
                 Some(&resource)
             )
             .unwrap(),
-            &super::super::PYTHON_MODE
+            &pere_lang::modes::PYTHON_MODE
         );
     });
     assert_eq!(allocations, 0);
@@ -158,7 +158,7 @@ fn fundamental_restore_uses_snapshot_mime_and_never_allocates() {
                 Some(&resource)
             )
             .unwrap(),
-            &super::super::RUST_MODE
+            &pere_lang::modes::RUST_MODE
         );
     });
     assert_eq!(allocations, 0);
@@ -171,7 +171,7 @@ fn byte_probes_do_not_decode_the_middle_and_keep_utf8_edges() {
     bytes[PROBE_BYTES + 1] = 0xff;
     assert_eq!(
         crate::test_fixtures::CATALOG.mode_for_content(Path::new("script"), &bytes),
-        &super::super::PYTHON_MODE
+        &pere_lang::modes::PYTHON_MODE
     );
     let text = format!(
         "{}\n# Local Variables:\n# mode: rust\n# End:\n",
@@ -179,7 +179,7 @@ fn byte_probes_do_not_decode_the_middle_and_keep_utf8_edges() {
     );
     assert_eq!(
         crate::test_fixtures::CATALOG.mode_for_content(Path::new("script"), text.as_bytes()),
-        &super::super::RUST_MODE
+        &pere_lang::modes::RUST_MODE
     );
 }
 
@@ -204,15 +204,15 @@ fn license_extensions_retain_text_capabilities() {
 #[test]
 fn emacs_interpreters_select_their_modes() {
     for (text, expected) in [
-        ("#!/bin/csh -f\n", &super::super::BASH_MODE),
-        ("#!/usr/bin/env tcsh\n", &super::super::BASH_MODE),
-        ("#!/bin/mksh\n", &super::super::BASH_MODE),
+        ("#!/bin/csh -f\n", &pere_lang::modes::BASH_MODE),
+        ("#!/usr/bin/env tcsh\n", &pere_lang::modes::BASH_MODE),
+        ("#!/bin/mksh\n", &pere_lang::modes::BASH_MODE),
         ("#!/usr/bin/make -f\n", &super::super::MAKEFILE_MODE),
         (
             "#!/usr/bin/env -S emacs --script\n",
-            &super::super::EMACS_LISP_MODE,
+            &pere_lang::modes::EMACS_LISP_MODE,
         ),
-        ("#!/usr/bin/gjs\n", &super::super::JS_MODE),
+        ("#!/usr/bin/gjs\n", &pere_lang::modes::JS_MODE),
     ] {
         assert_eq!(
             mode_for_content(Path::new("script"), text),
@@ -243,7 +243,11 @@ fn signatures_pick_a_mode_only_when_no_name_rule_matched() {
         ),
         // A name rule wins over a signature.
         ("notes.txt", b"<html>", &super::super::TEXT_MODE),
-        ("photo.rs", b"\x89PNG\r\n\x1a\n", &super::super::RUST_MODE),
+        (
+            "photo.rs",
+            b"\x89PNG\r\n\x1a\n",
+            &pere_lang::modes::RUST_MODE,
+        ),
         // Not a signature.
         ("plain", b"PK is a word", &super::super::FUNDAMENTAL_MODE),
         ("plain", b"<!-- unclosed", &super::super::FUNDAMENTAL_MODE),

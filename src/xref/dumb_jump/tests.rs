@@ -1,6 +1,6 @@
 use super::*;
-use crate::mode::{EMACS_LISP_MODE, RUST_MODE};
 use crate::worker::WorkerJob;
+use pere_lang::modes::*;
 use std::{path::PathBuf, sync::Arc};
 
 /// A Rust query for `name` from line 1 of `origin`, with no text at point.
@@ -293,7 +293,7 @@ fn multiline_comments_and_string_contents_are_not_definitions() {
 
 #[test]
 fn comments_and_strings_on_the_line_are_not_code() {
-    let rust = &rules::RUST.syntax;
+    let rust = &pere_lang::definition_rules::RUST.syntax;
     let at = |line: &str| line.find("x").unwrap();
     for line in ["x()", "f(\"a\\\"\", x)", "/* c */ x", "'a' x"] {
         assert!(in_code(rust, line, at(line)), "{line:?}");
@@ -305,11 +305,11 @@ fn comments_and_strings_on_the_line_are_not_code() {
     for line in ["f('\"', x)", "f('\\'', x)", "fn f<'a>(x: &'a str)"] {
         assert!(in_code(rust, line, at(line)), "{line:?}");
     }
-    let lisp = &rules::EMACS_LISP.syntax;
+    let lisp = &pere_lang::definition_rules::EMACS_LISP.syntax;
     assert!(!in_code(lisp, "(f) ; x", 6));
     assert!(in_code(lisp, "(f ?\" x)", 6));
     assert!(in_code(lisp, "(f ?\\\" x)", 7));
-    let python = &rules::PYTHON.syntax;
+    let python = &pere_lang::definition_rules::PYTHON.syntax;
     assert!(!in_code(python, "'x'", 1));
     assert!(!in_code(python, "# x", 2));
 }
@@ -792,7 +792,7 @@ fn candidates_and_hits_take_their_mode_from_the_session_catalog() {
     );
     let (replaced, _) = registered_catalog(DerivedMode {
         rules: &[pere_core::rules::Pattern::Extension("rs")],
-        ..DerivedMode::of(&crate::mode::PYTHON_MODE)
+        ..DerivedMode::of(&pere_lang::modes::PYTHON_MODE)
     });
     query.catalog = replaced;
     assert_ne!(project.answer(&query).0, "found");

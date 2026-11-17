@@ -3,7 +3,7 @@
 //! list per container, every key decoded through serde. Not used outside
 //! tests.
 
-use super::super::{Entry, JSON_MAX_DEPTH, push, text};
+use pere_lang::outline::data::{Entry, JSON_MAX_DEPTH, push, text};
 use pere_syntax::outline::Symbol;
 use tree_sitter::Node;
 

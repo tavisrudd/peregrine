@@ -2,8 +2,10 @@ use super::*;
 use crate::worker::WorkerJob;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-static RUST_TAGS: TagsGrammar = TagsGrammar::new(include_str!("../tags/rust.scm"));
-static OTHER_RUST_TAGS: TagsGrammar = TagsGrammar::new(include_str!("../tags/rust.scm"));
+static RUST_TAGS: TagsGrammar =
+    TagsGrammar::new(include_str!("../../../crates/pere-lang/src/tags/rust.scm"));
+static OTHER_RUST_TAGS: TagsGrammar =
+    TagsGrammar::new(include_str!("../../../crates/pere-lang/src/tags/rust.scm"));
 static NEXT_FIXTURE: AtomicUsize = AtomicUsize::new(0);
 
 fn fixture() -> PathBuf {

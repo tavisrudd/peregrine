@@ -50,6 +50,7 @@ mod target_selection;
 #[cfg(test)]
 mod test_fixtures;
 mod tmux_pick;
+#[cfg(test)]
 mod ts_highlight;
 mod tui;
 mod xref;

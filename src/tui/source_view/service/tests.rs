@@ -1,6 +1,6 @@
 use super::*;
-use crate::mode::JSON_MODE;
 use pere_core::mode::MajorMode;
+use pere_lang::modes::JSON_MODE;
 
 fn submit(work: &mut OutlineWork, mode: &'static MajorMode, source: &[u8]) {
     let source = source.to_vec();

@@ -68,7 +68,7 @@ fn c307_literal_reload_rebases_only_unique_raw_snapshot_positions() {
     let old = "λ first\nunique 界 target\n";
     let new = "added\nλ first\nunique 界 target\n";
     let resource = crate::resource::ResourceData::new(old.as_bytes().to_vec(), None);
-    let mut previous = view_from_resource(&link, &crate::mode::RUST_MODE, 54, 30, &resource);
+    let mut previous = view_from_resource(&link, &pere_lang::modes::RUST_MODE, 54, 30, &resource);
     let byte = old.find("target").unwrap();
     let saved = SourceMark {
         exact: crate::position::LiteralPosition::new(
@@ -83,7 +83,7 @@ fn c307_literal_reload_rebases_only_unique_raw_snapshot_positions() {
     previous.restore_mark(saved.clone());
     let state = State::capture(&mut previous);
     let target = crate::resource::ResourceData::new(new.as_bytes().to_vec(), None);
-    let view = view_from_resource(&link, &crate::mode::RUST_MODE, 54, 30, &target);
+    let view = view_from_resource(&link, &pere_lang::modes::RUST_MODE, 54, 30, &target);
     let permit = WorkerPermit::for_test();
     let map = Map::new(&state, &view, old, new, &permit).unwrap();
     let mapped = map.mark(saved.clone(), &permit).unwrap();
@@ -98,7 +98,7 @@ fn c307_literal_reload_rebases_only_unique_raw_snapshot_positions() {
     );
     let ambiguous = "unique 界 target\nunique 界 target\n";
     let target = crate::resource::ResourceData::new(ambiguous.as_bytes().to_vec(), None);
-    let view = view_from_resource(&link, &crate::mode::RUST_MODE, 54, 30, &target);
+    let view = view_from_resource(&link, &pere_lang::modes::RUST_MODE, 54, 30, &target);
     let map = Map::new(&state, &view, old, ambiguous, &permit).unwrap();
     assert!(map.mark(saved, &permit).unwrap().exact.is_none());
     assert!(
@@ -166,7 +166,7 @@ fn compact_source_and_symbol_captures_skip_result_vectors_and_share_undo() {
 fn compact_source_search_capture_omits_populated_occurrence_arenas() {
     let text = format!("fn repeated() {{\n // {}\n}}\n", "needle ".repeat(100_000));
     let link = file_link("source-capture.rs");
-    let mut view = view_from_text(&link, &crate::mode::RUST_MODE, text, 54, 24);
+    let mut view = view_from_text(&link, &pere_lang::modes::RUST_MODE, text, 54, 24);
     view.start_search(false);
     view.search_mut().unwrap().query = "needle".to_owned();
     view.refresh_search();
@@ -193,7 +193,7 @@ fn content_search_transfer_preserves_source_text_symbol_and_tree_returns() {
         let build = |text: &str| {
             SourceView::from_resource(
                 &link,
-                &crate::mode::RUST_MODE,
+                &pere_lang::modes::RUST_MODE,
                 54,
                 12,
                 None,
@@ -308,7 +308,7 @@ fn reload_source_keeps_surviving_line_zoom_and_independent_tree_selection() {
                 .collect::<String>();
             let path = PathBuf::from("reload-source.rs");
             let link = file_link(path.clone());
-            let mut old = view_from_text(&link, &crate::mode::RUST_MODE, &original, width, 30);
+            let mut old = view_from_text(&link, &pere_lang::modes::RUST_MODE, &original, width, 30);
             old.start_outline();
             while !old.outline_ready {
                 permit.check()?;
@@ -336,7 +336,7 @@ fn reload_source_keeps_surviving_line_zoom_and_independent_tree_selection() {
             let tree_screen = old.tree.cursor - old.tree.top;
             let state = State::capture(&mut old);
             let new_text = format!("// inserted\n{original}");
-            let mut new = view_from_text(&link, &crate::mode::RUST_MODE, new_text, width, 30);
+            let mut new = view_from_text(&link, &pere_lang::modes::RUST_MODE, new_text, width, 30);
             state.restore(&mut new, permit)?;
             assert_eq!(new.mark().line, point.line + 1);
             assert_eq!(new.mark().column, point.column);
@@ -359,7 +359,7 @@ fn reload_source_keeps_surviving_line_zoom_and_independent_tree_selection() {
             // raw line-number fallback would fall outside the surviving scope.
             let mut shortened = view_from_text(
                 &link,
-                &crate::mode::RUST_MODE,
+                &pere_lang::modes::RUST_MODE,
                 b"fn symbol_1() {}\nfn other() {}\n",
                 width,
                 30,
@@ -396,7 +396,7 @@ fn rust_view(path: &str, text: &str) -> SourceView {
     let link = file_link(PathBuf::from(path));
     SourceView::from_resource(
         &link,
-        &crate::mode::RUST_MODE,
+        &pere_lang::modes::RUST_MODE,
         100,
         30,
         None,
@@ -469,7 +469,7 @@ fn capture_shares_only_a_ready_outline_of_the_view_resource() {
                 search: None,
                 column: None,
             },
-            &crate::mode::PYTHON_MODE,
+            &pere_lang::modes::PYTHON_MODE,
             100,
             30,
             None,
@@ -541,7 +541,7 @@ fn json_view(text: &str) -> SourceView {
     let link = file_link("deep-keys.json");
     SourceView::from_resource(
         &link,
-        &crate::mode::JSON_MODE,
+        &pere_lang::modes::JSON_MODE,
         100,
         30,
         None,

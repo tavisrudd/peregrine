@@ -1,7 +1,10 @@
 //! What a mode tells the `xref-lsp` backend about its language server.
 
 use pere_runtime::worker::WorkerPermit;
-use std::{path::Path, process::Command};
+use std::{path::Path, process::Command, time::Duration};
+
+/// How long a launcher's readiness check may take.
+pub const PROBE_BUDGET: Duration = Duration::from_secs(1);
 
 /// `LanguageServer` is the capability key of the language server a mode's buffers ask
 /// ([`pere_core::mode::MajorMode::get`]).

@@ -23,7 +23,8 @@ mod tests {
                 .collect::<String>();
         let resource = crate::resource::ResourceData::new(text.into_bytes(), None);
         let link = file_link(path.to_owned());
-        let mut view = view_from_resource(&link, &crate::mode::RUST_MODE, width, 30, &resource);
+        let mut view =
+            view_from_resource(&link, &pere_lang::modes::RUST_MODE, width, 30, &resource);
         view.wait_for_frame_fixture();
         let mut store = BufferStore::default();
         let registered = store
@@ -32,7 +33,7 @@ mod tests {
                     key: (path.to_owned(), None).into(),
                     payload: (),
                 },
-                &crate::mode::RUST_MODE,
+                &pere_lang::modes::RUST_MODE,
             )
             .unwrap();
         (view, registered.lease.runtime().buffer)

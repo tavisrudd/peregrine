@@ -1,5 +1,6 @@
 use super::*;
-use crate::mode::{LOG_MODE, MARKDOWN_MODE, ORG_MODE, RUST_MODE};
+use crate::mode::{LOG_MODE, MARKDOWN_MODE, ORG_MODE};
+use pere_lang::modes::RUST_MODE;
 use pere_syntax::prog::FUNDAMENTAL_MODE;
 
 #[test]
@@ -1185,7 +1186,7 @@ fn default_file_navigation_and_modeline_use_the_named_directory_command() {
     for mode in [
         &crate::mode::ORG_MODE,
         &crate::mode::MARKDOWN_MODE,
-        &crate::mode::RUST_MODE,
+        &pere_lang::modes::RUST_MODE,
         &pere_syntax::prog::FUNDAMENTAL_MODE,
     ] {
         map.set_modes(mode, &[], &[]);

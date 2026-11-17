@@ -1,13 +1,15 @@
-use crate::mode;
 use crate::mode::ModeCapabilities as _;
 use pere_runtime::worker::WorkerPermit;
 use pere_syntax::definition_rules::DefinitionKind;
 use pere_syntax::tags::*;
 use tree_sitter::{Language, Parser};
 
-static RUST_TAGS: TagsGrammar = TagsGrammar::new(include_str!("../tags/rust.scm"));
-static LEAN_TAGS: TagsGrammar =
-    TagsGrammar::with_name_delimiters(include_str!("../tags/lean.scm"), &[("«", "»")]);
+static RUST_TAGS: TagsGrammar =
+    TagsGrammar::new(include_str!("../../../crates/pere-lang/src/tags/rust.scm"));
+static LEAN_TAGS: TagsGrammar = TagsGrammar::with_name_delimiters(
+    include_str!("../../../crates/pere-lang/src/tags/lean.scm"),
+    &[("«", "»")],
+);
 
 fn names(
     query: &'static str,
@@ -34,49 +36,49 @@ fn mode_queries_capture_declarations_and_reject_uses() {
     use DefinitionKind::*;
     let cases: &[(&str, Language, &str, &str, DefinitionKind)] = &[
         (
-            include_str!("../tags/rust.scm"),
+            include_str!("../../../crates/pere-lang/src/tags/rust.scm"),
             tree_sitter_rust::LANGUAGE.into(),
             "// fn alpha() {}\nfn alpha() {}\nfn use_it() { alpha(); let s = \"alpha\"; }",
             "alpha",
             Function,
         ),
         (
-            include_str!("../tags/python.scm"),
+            include_str!("../../../crates/pere-lang/src/tags/python.scm"),
             tree_sitter_python::LANGUAGE.into(),
             "# def alpha(): pass\ndef alpha(): pass\nalpha()\ns = 'alpha'",
             "alpha",
             Function,
         ),
         (
-            include_str!("../tags/javascript.scm"),
+            include_str!("../../../crates/pere-lang/src/tags/javascript.scm"),
             tree_sitter_javascript::LANGUAGE.into(),
             "// function alpha() {}\nfunction alpha() {}\nalpha(); const s = 'alpha';",
             "alpha",
             Function,
         ),
         (
-            include_str!("../tags/typescript.scm"),
+            include_str!("../../../crates/pere-lang/src/tags/typescript.scm"),
             tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
             "interface Alpha {}\nconst alpha = (x: number) => x;\nalpha(1);",
             "alpha",
             Function,
         ),
         (
-            include_str!("../tags/typescript.scm"),
+            include_str!("../../../crates/pere-lang/src/tags/typescript.scm"),
             tree_sitter_typescript::LANGUAGE_TSX.into(),
             "interface Alpha {}\nconst alpha = (x: number) => <b>{x}</b>;\nalpha(1);",
             "alpha",
             Function,
         ),
         (
-            include_str!("../tags/go.scm"),
+            include_str!("../../../crates/pere-lang/src/tags/go.scm"),
             tree_sitter_go::LANGUAGE.into(),
             "package main\n// func alpha() {}\nfunc alpha() {}\nfunc use() { alpha() }",
             "alpha",
             Function,
         ),
         (
-            include_str!("../tags/elisp.scm"),
+            include_str!("../../../crates/pere-lang/src/tags/elisp.scm"),
             tree_sitter_elisp::LANGUAGE.into(),
             ";; (defun alpha ())\n(defun alpha () (message \"alpha\"))\n(alpha)",
             "alpha",
@@ -95,7 +97,7 @@ fn mode_queries_capture_declarations_and_reject_uses() {
 #[test]
 fn exact_name_and_full_definition_ranges_survive_broken_neighbor() {
     let source = "fn café() {}\nfn broken( {\nfn cafe() {}\n";
-    let grammar = TagsGrammar::new(include_str!("../tags/rust.scm"));
+    let grammar = TagsGrammar::new(include_str!("../../../crates/pere-lang/src/tags/rust.scm"));
     let results = definitions(
         &grammar,
         &tree_sitter_rust::LANGUAGE.into(),
@@ -173,7 +175,9 @@ fn haskell_grammar_loads_on_locked_runtime() {
         "{}",
         tree.root_node().to_sexp()
     );
-    let grammar = TagsGrammar::new(include_str!("../tags/haskell.scm"));
+    let grammar = TagsGrammar::new(include_str!(
+        "../../../crates/pere-lang/src/tags/haskell.scm"
+    ));
     all_definitions(
         &grammar,
         &language,
@@ -195,7 +199,9 @@ fn haskell_declarations_are_scoped_and_named() {
         "{}",
         tree.root_node().to_sexp()
     );
-    let grammar = TagsGrammar::new(include_str!("../tags/haskell.scm"));
+    let grammar = TagsGrammar::new(include_str!(
+        "../../../crates/pere-lang/src/tags/haskell.scm"
+    ));
     let defs = all_definitions(
         &grammar,
         &language,
@@ -291,7 +297,9 @@ fn haskell_gadt_and_unicode_names_keep_exact_ranges() {
         "{}",
         tree.root_node().to_sexp()
     );
-    let grammar = TagsGrammar::new(include_str!("../tags/haskell.scm"));
+    let grammar = TagsGrammar::new(include_str!(
+        "../../../crates/pere-lang/src/tags/haskell.scm"
+    ));
     let defs = all_definitions(
         &grammar,
         &language,
@@ -391,7 +399,7 @@ fn source_limit_rejects_oversized_snapshot_before_parsing() {
         .unwrap_err(),
         "tags source exceeds 2 MiB"
     );
-    let (grammar, language) = mode::HASKELL_MODE.tags().unwrap();
+    let (grammar, language) = pere_lang::modes::HASKELL_MODE.tags().unwrap();
     assert_eq!(
         all_definitions(grammar, &language, &source, &WorkerPermit::for_test()).unwrap_err(),
         "tags source exceeds 2 MiB"
@@ -418,7 +426,7 @@ fn cancelled_and_expired_worker_permits_stop_before_parse() {
     let job = WorkerJob::spawn_service("Cancelled tags fixture", move |permit| {
         ready_tx.send(()).unwrap();
         resume_rx.recv().unwrap();
-        let (grammar, language) = mode::HASKELL_MODE.tags().unwrap();
+        let (grammar, language) = pere_lang::modes::HASKELL_MODE.tags().unwrap();
         assert_eq!(
             all_definitions(grammar, &language, b"actual = 1", permit).unwrap_err(),
             "cancelled"
@@ -464,58 +472,78 @@ fn registered_modes_confirm_exact_declaration_kinds() {
         DefinitionKind,
     )] = &[
         (
-            &mode::RUST_MODE,
+            &pere_lang::modes::RUST_MODE,
             "struct Actual { field: u8 }",
             "Actual",
             Type,
         ),
-        (&mode::PYTHON_MODE, "class Actual: pass", "Actual", Type),
-        (&mode::JS_MODE, "class Actual {}", "Actual", Type),
         (
-            &mode::TYPESCRIPT_MODE,
+            &pere_lang::modes::PYTHON_MODE,
+            "class Actual: pass",
+            "Actual",
+            Type,
+        ),
+        (
+            &pere_lang::modes::JS_MODE,
+            "class Actual {}",
+            "Actual",
+            Type,
+        ),
+        (
+            &pere_lang::modes::TYPESCRIPT_MODE,
             "interface Actual {}",
             "Actual",
             Type,
         ),
-        (&mode::TSX_MODE, "interface Actual {}", "Actual", Type),
         (
-            &mode::GO_MODE,
+            &pere_lang::modes::TSX_MODE,
+            "interface Actual {}",
+            "Actual",
+            Type,
+        ),
+        (
+            &pere_lang::modes::GO_MODE,
             "package main\ntype Actual struct {}",
             "Actual",
             Type,
         ),
         (
-            &mode::EMACS_LISP_MODE,
+            &pere_lang::modes::EMACS_LISP_MODE,
             "(defvar actual nil)",
             "actual",
             Variable,
         ),
-        (&mode::C_MODE, "int actual;", "actual", Variable),
+        (&pere_lang::modes::C_MODE, "int actual;", "actual", Variable),
         (
-            &mode::BASH_MODE,
+            &pere_lang::modes::BASH_MODE,
             "function actual { :; }",
             "actual",
             Function,
         ),
         (
-            &mode::SQL_MODE,
+            &pere_lang::modes::SQL_MODE,
             "CREATE TABLE actual (id INT);",
             "actual",
             Type,
         ),
         (
-            &mode::LEAN_MODE,
+            &pere_lang::modes::LEAN_MODE,
             "def actual : Nat := 1",
             "actual",
             Function,
         ),
         (
-            &mode::NUSHELL_MODE,
+            &pere_lang::modes::NUSHELL_MODE,
             "def actual [] { 1 }",
             "actual",
             Function,
         ),
-        (&mode::LATEX_MODE, "\\section{Actual}", "Actual", Section),
+        (
+            &pere_lang::modes::LATEX_MODE,
+            "\\section{Actual}",
+            "Actual",
+            Section,
+        ),
     ];
     for (major_mode, source, identifier, expected_kind) in cases {
         let (grammar, language) = major_mode.tags().expect("registered tags capability");

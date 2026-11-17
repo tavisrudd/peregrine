@@ -1,9 +1,10 @@
 use super::*;
 use crate::alloc_count::count_allocations;
 use crate::mode::ModeCapabilities as _;
-use crate::mode::{DIRECTORY_MODE, MARKDOWN_MODE, ORG_MODE, RUST_MODE, builtin_modes};
+use crate::mode::{DIRECTORY_MODE, MARKDOWN_MODE, ORG_MODE, builtin_modes};
 use crate::tui::entry_view::EntryCapabilities;
 use crate::tui::keymap::{Keymap, Scope};
+use pere_lang::modes::RUST_MODE;
 
 mod major_bindings;
 pub(super) mod registration;
@@ -687,7 +688,7 @@ fn registered_modes_use_the_real_loader_and_inherit_capabilities() {
         context
             .modes
             .mode_for_content(&path, b"# -*- core/python-mode -*-\n")
-            == &crate::mode::PYTHON_MODE
+            == &pere_lang::modes::PYTHON_MODE
     );
     assert_eq!(
         context.modes.mode_for_content(

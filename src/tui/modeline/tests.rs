@@ -127,7 +127,7 @@ fn directory_modeline_hides_only_its_mode_caption_and_keeps_metadata() {
 #[test]
 fn ordinary_mode_names_and_minor_lighters_keep_default_presentation() {
     let mut cache = ModelineCache::default();
-    for mode in [&crate::mode::ORG_MODE, &crate::mode::RUST_MODE] {
+    for mode in [&crate::mode::ORG_MODE, &pere_lang::modes::RUST_MODE] {
         let plain = pere_text::strip_ansi(cache.text("notes.org", mode, 100, false, ""));
         assert!(plain.contains(mode.label), "{plain}");
     }
@@ -193,7 +193,7 @@ fn stale_marker_fits_shared_widths_and_is_not_a_filename_hit() {
             true
         }
     }
-    for mode in [&crate::mode::ORG_MODE, &crate::mode::RUST_MODE] {
+    for mode in [&crate::mode::ORG_MODE, &pere_lang::modes::RUST_MODE] {
         let buffer = Stale(mode);
         for columns in (0..=16).chain([31, 54, 69, 100]) {
             let output = modeline(&buffer, columns);

@@ -1,5 +1,5 @@
 #+title: Source view
-#+routes: crates/pere-core/src/mode/detection.rs crates/pere-syntax/* src/tui/source_view* src/source_outline* src/resource.rs src/mode/yaml.rs src/ts_highlight* scripts/generate-highlight-matchers.sh
+#+routes: crates/pere-core/src/mode/detection.rs crates/pere-syntax/* crates/pere-lang/* src/tui/source_view* src/source_outline* src/resource.rs src/mode/yaml.rs src/ts_highlight* scripts/generate-highlight-matchers.sh
 
 This document covers source views, their tree-sitter outlines and the buffer
 interpretation's shared highlight service. Read it before any change under
@@ -236,11 +236,23 @@ document facade. Resize continues to retain source caches and native owners.
   matchers' runtime; =tags.rs=, =locals.rs=, =definition_rules.rs= and
   =language_server.rs= what each xref backend needs from a language;
   =line_index.rs= the =SourceIndex= line index; =prog.rs= =fundamental-mode=,
-  =prog-mode= and the =core/prog= package that claims the fallback role. It
-  sits above =pere-runtime= (worker permits) and below the application.
+  =prog-mode= and the =core/prog= package that claims the fallback role, with
+  the icon faces that modes of more than one package share. It sits above
+  =pere-runtime= (worker permits) and below the application.
+- =crates/pere-lang=: the tree-sitter language modes as the =core/lang=
+  package, =LANG=: =modes.rs= holds each language's grammar, tags and locals
+  queries (=tags/*.scm=, =locals/*.scm=), highlight, outline, definition rules
+  and language server; =outline.rs= the declaration outline of Rust, Python,
+  JavaScript, TypeScript and Go, with the JSON and TOML (=outline/data.rs=)
+  and Emacs Lisp (=outline/elisp.rs=) outlines and Rust's nesting scan
+  (=outline/nesting.rs=); =definition_rules.rs= each language's dumb-jump
+  rules; =language_server.rs= =RaMultiplex=; =ts_highlight/= the generated
+  matchers. The =pere= binary lists the package; the library names the crate
+  only as a development dependency (its tests and fixture catalog), a rule
+  =the_viewer_library_names_no_language= enforces, so a language edit
+  rebuilds this crate and relinks the binary but not the library.
 - =src/tui/source_view.rs=, =src/source_outline.rs=: source view, and the
-  outline as the viewer reads it (=parse=, structural targets) with the
-  language walkers. =TagsOutline= builds the generic symbol hierarchy from
+  outline as the viewer reads it (=parse=, structural targets). =TagsOutline= builds the generic symbol hierarchy from
   the shared declarations of =pere_syntax::tags=. C, Bash, SQL, Haskell, Lean,
   Nushell and LaTeX supply static grammar/query data through =TagsOutline=.
   The tree-sitter grammar is its own mode capability (=pere_core::mode::Grammar=, the
@@ -291,7 +303,7 @@ document facade. Resize continues to retain source caches and native owners.
   =src/ts_highlight.rs=: the generated matchers, each the =visit= of a
   =pere_syntax::ts_highlight::TreeSitterColour= (grammar, generated =visit=,
   capture names), run by the grammar-agnostic runtime in
-  =crates/pere-syntax/src/ts_highlight/runtime.rs=; =src/ts_highlight/rust.rs=,
+  =crates/pere-syntax/src/ts_highlight/runtime.rs=; =crates/pere-lang/src/ts_highlight/rust.rs=,
   =python.rs= and =go.rs= are generated
   from their shipped highlight queries, with Rust refinements in =rust.scm=,
   by the test-only =src/ts_highlight/generator.rs=.
@@ -526,7 +538,7 @@ separate allocation cost. Source-worker lifecycle regressions live in
   every symbol a plain name (letters, digits, =_=, optionally a =/= path) can
   match holds that name in its declaration, so a case-insensitive byte search
   finds every candidate. The mode's lexical =Nesting= scan
-  (=TreeOutline::nesting=, Rust's in =source_outline/nesting.rs=) gives the braces
+  (=TreeOutline::nesting=, Rust's in =crates/pere-lang/src/outline/nesting.rs=) gives the braces
   and the line starts where an item may begin: a line whose previous token is
   =;=, =}= or ={=, directly inside a brace or at the top level, outside strings,
   characters and comments. The Rust scan carries the nearest enclosing brace

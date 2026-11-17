@@ -61,7 +61,7 @@ fn generated_help_links_land_in_the_same_snapshot_for_enter_and_pointer() {
         project_root: None,
     });
     let keymap = crate::tui::keymap::Keymap::document_defaults(crate::test_fixtures::catalog());
-    for mode in [&crate::mode::ORG_MODE, &crate::mode::RUST_MODE] {
+    for mode in [&crate::mode::ORG_MODE, &pere_lang::modes::RUST_MODE] {
         for width in [100, 54] {
             let screen = ScreenSize { width, height: 30 };
             let mut messages = MessageLog::default();

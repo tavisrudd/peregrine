@@ -1,6 +1,9 @@
 use super::*;
 use pere_core::mode::Grammar;
-use pere_syntax::outline::{ELIDED, QUALIFIED_MAX, TreeOutline, qualification};
+use pere_lang::outline::declarations;
+use pere_syntax::outline::{
+    ELIDED, LabelRole, LabelSpan, QUALIFIED_MAX, TreeOutline, qualification, qualify,
+};
 use std::path::Path;
 
 /// The outline of `source` in the mode the loader picks for `path`.
@@ -11,7 +14,7 @@ fn parse(path: &Path, source: &[u8]) -> Vec<Symbol> {
 #[test]
 fn rust_declaration_roles_cover_nested_and_unicode_labels() {
     let symbols = super::parse(
-        &crate::mode::RUST_MODE,
+        &pere_lang::modes::RUST_MODE,
         "struct Café;\nimpl<T> Display for Café { fn show(&self) {} }\nconst READY: bool = true;\n"
             .as_bytes(),
     )
@@ -24,7 +27,7 @@ fn rust_declaration_roles_cover_nested_and_unicode_labels() {
         };
         spans
             .iter()
-            .filter(|span| span.role == super::LabelRole::Keyword)
+            .filter(|span| span.role == LabelRole::Keyword)
             .map(|span| label[span.bytes.clone()].to_owned())
             .collect::<Vec<_>>()
     };
@@ -51,7 +54,7 @@ fn rust_declaration_roles_cover_nested_and_unicode_labels() {
             );
         }
     }
-    let other = super::parse(&crate::mode::PYTHON_MODE, b"def run():\n    pass\n").unwrap();
+    let other = super::parse(&pere_lang::modes::PYTHON_MODE, b"def run():\n    pass\n").unwrap();
     assert!(other[0].label_spans.is_empty());
     assert!(other[0].qualified_spans.is_empty());
 }

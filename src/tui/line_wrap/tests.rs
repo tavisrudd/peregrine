@@ -3,8 +3,9 @@ use super::*;
 #[test]
 fn commands_are_named_and_follow_the_mode_projection_capability() {
     use crate::command_name::NameDisplay;
-    use crate::mode::{LOG_MODE, MARKDOWN_MODE, ORG_MODE, RUST_MODE, YAML_MODE};
+    use crate::mode::{LOG_MODE, MARKDOWN_MODE, ORG_MODE, YAML_MODE};
     use crate::tui::keymap::CommandContext;
+    use pere_lang::modes::RUST_MODE;
     use pere_syntax::prog::FUNDAMENTAL_MODE;
     for (command, name) in [
         (Command::ToggleLineWrap, "core/toggle-line-wrap"),

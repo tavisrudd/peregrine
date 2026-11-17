@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 use super::runtime::{children_match, Atom, Emit, Frame, Re, Walk};
 
 /// Capture names, numbered as `Query` numbers them.
-pub(crate) const CAPTURE_NAMES: &[&str] = &[
+pub const CAPTURE_NAMES: &[&str] = &[
     "function",
     "function.builtin",
     "function.method",
@@ -26,10 +26,10 @@ pub(crate) const CAPTURE_NAMES: &[&str] = &[
     "comment",
 ];
 
-pub(crate) const PATTERN_COUNT: usize = 15;
+pub const PATTERN_COUNT: usize = 15;
 
 /// Captures every pattern makes of the visited node.
-pub(crate) fn visit<'t>(w: &mut Walk<'t>, emit: &mut Emit<'_, 't>) {
+pub fn visit<'t>(w: &mut Walk<'t>, emit: &mut Emit<'_, 't>) {
     let node = w.node();
     match node.kind_id() {
         1 => { // identifier
@@ -377,7 +377,7 @@ fn step_never<'t>(_: &mut Walk<'t>, _: Frame<'t>) -> bool {
 }
 
 /// Every kind (name, named, ID) and field (name, ID) the matcher tests.
-pub(crate) const KIND_IDS: &[(&str, bool, u16)] = &[
+pub const KIND_IDS: &[(&str, bool, u16)] = &[
     ("!", false, 64),
     ("!=", false, 73),
     ("%", false, 68),
@@ -460,7 +460,7 @@ pub(crate) const KIND_IDS: &[(&str, bool, u16)] = &[
     ("~", false, 22),
 ];
 
-pub(crate) const FIELD_IDS: &[(&str, u16)] = &[
+pub const FIELD_IDS: &[(&str, u16)] = &[
     ("field", 12),
     ("function", 13),
     ("name", 20),

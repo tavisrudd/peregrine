@@ -1224,7 +1224,7 @@ fn c307_source_presented_raw_boundaries_and_warm_draw() {
     let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
     let (mut view, runtime) = open_source(
         "cell-map.rs",
-        &crate::mode::RUST_MODE,
+        &pere_lang::modes::RUST_MODE,
         &resource,
         54,
         |view| {

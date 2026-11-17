@@ -1,4 +1,5 @@
-use super::*;
+use pere_lang::outline::data::*;
+use pere_syntax::outline::Symbol;
 
 fn tree(source: &str) -> tree_sitter::Tree {
     let mut parser = tree_sitter::Parser::new();
@@ -151,6 +152,7 @@ fn quoted_paths_and_array_elements_preserve_all_symbol_facts() {
     );
 }
 
+#[path = "tests/json_reference.rs"]
 mod json_reference;
 
 fn json_tree(source: &[u8]) -> tree_sitter::Tree {

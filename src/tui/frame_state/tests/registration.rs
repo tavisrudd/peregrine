@@ -158,7 +158,7 @@ fn registration_publication_keeps_current_prefix_and_captured_load_catalog() {
     let keymap = &mut runtime.frame.input.keymap;
     keymap.set_modes(&crate::mode::ORG_MODE, &[keymap::Mode::Tree], &[]);
     keymap.select_window(left, right);
-    keymap.set_modes(&crate::mode::RUST_MODE, &[], &[]);
+    keymap.set_modes(&pere_lang::modes::RUST_MODE, &[], &[]);
     assert_eq!(
         keymap.feed(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE)),
         keymap::Resolution::Prefix
@@ -185,7 +185,7 @@ fn registration_publication_keeps_current_prefix_and_captured_load_catalog() {
     ));
     assert_eq!(
         runtime.frame.input.keymap.active_major_mode(),
-        Some(crate::mode::RUST_MODE.name)
+        Some(pere_lang::modes::RUST_MODE.name)
     );
     runtime.frame.input.keymap.select_window(right, left);
     assert_eq!(

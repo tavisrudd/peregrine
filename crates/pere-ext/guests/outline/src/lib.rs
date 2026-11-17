@@ -45,7 +45,7 @@ use qualification::qualify;
 // The shared file also contains the built-in TOML linkage, unused by this
 // JSON-only fixture; retaining it avoids a second traversal implementation.
 #[allow(dead_code)]
-#[path = "../../../../../src/source_outline/data.rs"]
+#[path = "../../../../pere-lang/src/outline/data.rs"]
 mod data;
 
 fn range(value: &str, source: &[u8], node: tree_sitter::Node<'_>, heap: &mut Vec<u8>) -> [u32; 3] {

@@ -204,7 +204,7 @@ fn ctags_cost() {
 #[test]
 fn only_grammarless_source_modes_offer_index_definitions_and_no_references() {
     assert!(Ctags.applies(&FUNDAMENTAL_MODE));
-    assert!(!Ctags.applies(&crate::mode::RUST_MODE));
+    assert!(!Ctags.applies(&pere_lang::modes::RUST_MODE));
     assert!(!Ctags.applies(&crate::mode::ORG_MODE));
     assert!(super::super::available(
         &FUNDAMENTAL_MODE,

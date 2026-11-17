@@ -2218,7 +2218,7 @@ fn assert_shared_tree_colours(
 fn python_mode_uses_shared_tree_colours_without_changing_its_policy() {
     assert_shared_tree_colours(
         "fixture.py",
-        &crate::mode::PYTHON_MODE,
+        &pere_lang::modes::PYTHON_MODE,
         tree_sitter_python::LANGUAGE.into(),
         "@decorator\nclass Café:\n    def answer(self) -> int:\n        return len('value')\n",
         2,
@@ -2230,7 +2230,7 @@ fn python_mode_uses_shared_tree_colours_without_changing_its_policy() {
 fn go_mode_uses_shared_tree_colours_without_changing_its_policy() {
     assert_shared_tree_colours(
         "fixture.go",
-        &crate::mode::GO_MODE,
+        &pere_lang::modes::GO_MODE,
         tree_sitter_go::LANGUAGE.into(),
         "package main\n\nfunc (r *Récepteur) Método() int {\n\treturn len(`value`)\n}\n",
         3,
@@ -3102,9 +3102,14 @@ fn partial_peer_demand_keeps_typed_rows_for_both_source_windows() {
         contents_only: true,
     });
     for (previous_rows, new_rows) in [(8, 5), (60, 5), (8, 12), (60, 12)] {
-        let mut first =
-            SourceView::open_in_window(&link, &crate::mode::RUST_MODE, 80, previous_rows, picker)
-                .unwrap();
+        let mut first = SourceView::open_in_window(
+            &link,
+            &pere_lang::modes::RUST_MODE,
+            80,
+            previous_rows,
+            picker,
+        )
+        .unwrap();
         first.wait_until("first partial syntax", |view| view.first_viewport_ready());
         assert!(first.typed_cache[&0].row(0).is_some());
         let gate = first
@@ -3188,7 +3193,7 @@ fn managed_source_peer_preserves_facade_after_provider_eviction() {
     // Equal resource/mode does not identify the buffer's service, folds or marks.
     let independent = view_from_resource(
         &link,
-        &crate::mode::RUST_MODE,
+        &pere_lang::modes::RUST_MODE,
         100,
         30,
         &first.buffer.resource,
@@ -3696,7 +3701,7 @@ fn a_change_of_syntax_theme_highlights_the_source_again() {
     let mut expected = highlight::TreeHighlighter::new(
         source.as_bytes(),
         None,
-        &crate::mode::RUST_COLOUR,
+        &pere_lang::modes::RUST_COLOUR,
         SyntaxColours {
             theme: nord,
             faces: faces::SyntaxFaces::default(),
@@ -5386,7 +5391,8 @@ fn source_idle_pass_profile() {
             current_line: false,
         });
         let mut view =
-            SourceView::open_in_window(&link, &crate::mode::RUST_MODE, 170, 48, picker).unwrap();
+            SourceView::open_in_window(&link, &pere_lang::modes::RUST_MODE, 170, 48, picker)
+                .unwrap();
         // Preview construction deliberately defers outline work. This
         // fixture settles it explicitly without changing Visible demand.
         view.start_outline();
@@ -5440,7 +5446,7 @@ fn outline_terminal_failures_preserve_source_and_resolve_colours() {
         let link = file_link(path.clone());
         let mut view = SourceView::open_in_window(
             &link,
-            &crate::mode::RUST_MODE,
+            &pere_lang::modes::RUST_MODE,
             100,
             30,
             Some(buffer::PickerRows {
@@ -6766,7 +6772,7 @@ fn c307_source_terminator_commands_present_exact_points() {
         presenter::ScreenPresenter,
     };
     for mode in [
-        &crate::mode::RUST_MODE,
+        &pere_lang::modes::RUST_MODE,
         &pere_syntax::prog::FUNDAMENTAL_MODE,
     ] {
         for width in [100, 54, 12] {
@@ -6881,7 +6887,7 @@ fn c307_source_terminators_follow_final_wrap_and_reject_clipping() {
         presenter::ScreenPresenter,
     };
     for mode in [
-        &crate::mode::RUST_MODE,
+        &pere_lang::modes::RUST_MODE,
         &pere_syntax::prog::FUNDAMENTAL_MODE,
     ] {
         for width in [100, 54, 12] {
@@ -6969,7 +6975,7 @@ fn c307_source_newline_motion_keeps_blank_cursor_proved() {
         presenter::ScreenPresenter,
     };
     for mode in [
-        &crate::mode::RUST_MODE,
+        &pere_lang::modes::RUST_MODE,
         &pere_syntax::prog::FUNDAMENTAL_MODE,
     ] {
         for width in [100, 54, 12] {
@@ -7040,7 +7046,7 @@ fn c307_literal_point_crosses_newlines_and_retains_mark_affinity() {
     use super::super::motion::CursorWindow;
     let link = file_link("literal.rs");
     let resource = crate::resource::ResourceData::new("λ\n\n界\n".as_bytes().to_vec(), None);
-    let mut view = view_from_resource(&link, &crate::mode::RUST_MODE, 54, 30, &resource);
+    let mut view = view_from_resource(&link, &pere_lang::modes::RUST_MODE, 54, 30, &resource);
     view.move_character(true);
     assert_eq!(
         (
@@ -7120,10 +7126,10 @@ fn numbered_source_view(name: &str, lines: usize) -> (PathBuf, SourceView) {
 #[test]
 fn named_shared_insertion_edits_source_search_with_unicode_and_shift() {
     let link = file_link("query.rs");
-    let mut view = view_from_text(&link, &crate::mode::RUST_MODE, "// é界A!\n", 80, 24);
+    let mut view = view_from_text(&link, &pere_lang::modes::RUST_MODE, "// é界A!\n", 80, 24);
     view.start_search(false);
     let mut map = super::super::tests::support::named_search_insertion(
-        &crate::mode::RUST_MODE,
+        &pere_lang::modes::RUST_MODE,
         |command, key| view.search_input_command(Some(command), Some(key), None),
     );
     view.wait_for_search_work();
@@ -7134,7 +7140,7 @@ fn named_shared_insertion_edits_source_search_with_unicode_and_shift() {
 
     let mut pasted = view_from_text(
         &link,
-        &crate::mode::RUST_MODE,
+        &pere_lang::modes::RUST_MODE,
         b"// alpha\n// alphaz\n",
         80,
         24,
@@ -7443,7 +7449,11 @@ fn source_search_and_symbol_picker_page_half_the_list() {
     let (mut view, path) = open_ready("page-keys", "rs", &source, Some(1));
     let event_for = |minor, key: KeyEvent, command| {
         let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
-        keymap.set_modes(&crate::mode::RUST_MODE, &[Mode::Minibuffer, minor], &[]);
+        keymap.set_modes(
+            &pere_lang::modes::RUST_MODE,
+            &[Mode::Minibuffer, minor],
+            &[],
+        );
         assert_eq!(keymap.feed(key), Resolution::Command(command));
         key
     };
@@ -8837,7 +8847,7 @@ fn source_tree_search_stays_in_tree_and_cancel_restores_selection() {
     assert_eq!(view.tree_search().unwrap().matches.len(), 2);
     let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
     keymap.set_modes(
-        &crate::mode::RUST_MODE,
+        &pere_lang::modes::RUST_MODE,
         &[Mode::Minibuffer, Mode::TreeSearch],
         &[],
     );
@@ -10317,7 +10327,13 @@ fn native_source_mark_fallback_keeps_native_selection_and_wheel_policy() {
 fn selected_source_capabilities_follow_prompt_and_commands() {
     use buffer::SelectedView;
     let link = file_link("selected.rs");
-    let mut view = view_from_text(&link, &crate::mode::RUST_MODE, b"fn banana() {}\n", 80, 24);
+    let mut view = view_from_text(
+        &link,
+        &pere_lang::modes::RUST_MODE,
+        b"fn banana() {}\n",
+        80,
+        24,
+    );
     assert!(view.scroll_body_enabled());
     assert!(view.embedded_code_work().is_none());
     assert!(view.outline_unavailable().is_some());
@@ -10371,14 +10387,14 @@ fn cut_symbol_rows_end_with_an_ellipsis_and_fitting_rows_do_not() {
 #[ignore = "requires the source-built outline component"]
 fn warm_guest_outline_tree_redraw_neither_allocates_nor_calls_the_guest() {
     // Its own guest, so other tests' calls do not reach its counter.
-    let (guest_mode, guest) = crate::ext::outline::tests::guest_mode(&crate::mode::JSON_MODE);
+    let (guest_mode, guest) = crate::ext::outline::tests::guest_mode(&pere_lang::modes::JSON_MODE);
     let source = crate::ext::outline::tests::synthetic(80_000);
     let fixture = crate::test_fixtures::FixtureDir::new(&[("guest.json", source.as_bytes())]);
     let path = fixture.path().join("guest.json");
     let calls = || guest.calls.load(std::sync::atomic::Ordering::SeqCst);
     let link = file_link(path.clone());
     let mut outlines = Vec::new();
-    for mode in [&crate::mode::JSON_MODE, guest_mode] {
+    for mode in [&pere_lang::modes::JSON_MODE, guest_mode] {
         for width in [100, 54] {
             let before = calls();
             let mut view = SourceView::open_in_mode(&link, mode, 80, 24).unwrap();

@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 use super::runtime::{children_match, Atom, Emit, Frame, Re, Walk};
 
 /// Capture names, numbered as `Query` numbers them.
-pub(crate) const CAPTURE_NAMES: &[&str] = &[
+pub const CAPTURE_NAMES: &[&str] = &[
     "variable",
     "constructor",
     "constant",
@@ -30,10 +30,10 @@ pub(crate) const CAPTURE_NAMES: &[&str] = &[
     "keyword",
 ];
 
-pub(crate) const PATTERN_COUNT: usize = 19;
+pub const PATTERN_COUNT: usize = 19;
 
 /// Captures every pattern makes of the visited node.
-pub(crate) fn visit<'t>(w: &mut Walk<'t>, emit: &mut Emit<'_, 't>) {
+pub fn visit<'t>(w: &mut Walk<'t>, emit: &mut Emit<'_, 't>) {
     let node = w.node();
     match node.kind_id() {
         1 => { // identifier
@@ -471,7 +471,7 @@ static RE_1: Re = Re {
 };
 
 /// Every kind (name, named, ID) and field (name, ID) the matcher tests.
-pub(crate) const KIND_IDS: &[(&str, bool, u16)] = &[
+pub const KIND_IDS: &[(&str, bool, u16)] = &[
     ("!=", false, 69),
     ("%", false, 59),
     ("%=", false, 80),
@@ -565,7 +565,7 @@ pub(crate) const KIND_IDS: &[(&str, bool, u16)] = &[
     ("~", false, 64),
 ];
 
-pub(crate) const FIELD_IDS: &[(&str, u16)] = &[
+pub const FIELD_IDS: &[(&str, u16)] = &[
     ("attribute", 5),
     ("function", 14),
     ("name", 19),

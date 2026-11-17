@@ -1,7 +1,8 @@
 use super::*;
-use crate::mode::{EMACS_LISP_MODE, ORG_MODE, RUST_MODE};
+use crate::mode::ORG_MODE;
 use crate::tui::{ScreenSize, window::PanelRequest};
 use crossterm::event::{KeyCode, KeyModifiers};
+use pere_lang::modes::{EMACS_LISP_MODE, RUST_MODE};
 use std::time::{Duration, Instant};
 
 #[test]

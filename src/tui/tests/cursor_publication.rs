@@ -186,11 +186,11 @@ fn cursor_command_recovers_point_below_viewport_with_one_publication() {
     use crate::test_fixtures::CountingWriter as Output;
     let fixture = Fixture::new("offscreen-cursor-start");
     for mode in [
-        &crate::mode::RUST_MODE,
+        &pere_lang::modes::RUST_MODE,
         &crate::mode::ORG_MODE,
         &crate::mode::MARKDOWN_MODE,
     ] {
-        let mut runtime = if mode == &crate::mode::RUST_MODE {
+        let mut runtime = if mode == &pere_lang::modes::RUST_MODE {
             let path = fixture.path("wrapped-resize.rs");
             let source = (0..120)
                 .map(|row| format!("// ROW_{row:03} {}\n", "word ".repeat(15)))

@@ -699,7 +699,9 @@ window owners.
   equal to the presence of the =dyn Special= capability.
   Modes, file type rules and detection tables come from mode packages
   (=crates/pere-core/src/mode/package.rs=: =ModePackage=, one per mode family; =src/mode/packages.rs=:
-  the base, Org, languages, directory and viewer packages). The =pere= binary owns the
+  the base, Org, directory and viewer packages; =crates/pere-syntax/src/prog.rs=: the
+  =core/prog= package of =fundamental-mode= and =prog-mode=; =crates/pere-lang=: the
+  languages package, =LANG=, which the library names only in its tests). The =pere= binary owns the
   ordered package list (=crates/pere-bin/src/application_packages.rs=), builds a
   static catalog with =Catalog::new=, which validates its roles at compile time,
   and passes it to =peregrine::run=; the
@@ -1732,8 +1734,8 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   the search, cancelling its jobs, and is handled as usual.
 - =core/xref-locals= (=src/xref/locals.rs=) is asked first. It applies to
   modes with a =LocalsGrammar= (=crates/pere-syntax/src/locals.rs=; each
-  mode's static data in =src/mode.rs=: a
-  locals query under =src/xref/locals/=, binding node kinds, the positions a
+  mode's static data in =crates/pere-lang/src/modes.rs=: a
+  locals query under =crates/pere-lang/src/locals/=, binding node kinds, the positions a
   pattern walk skips and the positions where a name is not resolved by scope);
   the grammar is the mode's grammar capability (=MajorMode::grammar=). It parses
   the origin buffer on the worker (with permit cancellation during parsing and
@@ -1763,7 +1765,7 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   milliseconds; queries compile once per process (a few milliseconds).
 - =core/xref-lsp= (=src/xref/lsp.rs=) is asked after locals, for modes with a
   =LanguageServer= (=crates/pere-syntax/src/language_server.rs=: the LSP
-  language ID and a =Launcher=; each mode's in =src/mode.rs=). Rust
+  language ID and a =Launcher=; each mode's in =crates/pere-lang/src/modes.rs=). Rust
   uses =RaMultiplex=: it attaches only when =ra-multiplex status= lists an
   instance whose workspace path is the project root, so =M-.= never starts a
   cold rust-analyzer (heavy on this host's memory); a root without one is not
@@ -1827,7 +1829,7 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   Capture extents and normalized name ranges come from the same source bytes.
   SQL quoting, escaped Lean names and LaTeX braces are static delimiter data.
 - =UseContext= entries (the type in =crates/pere-syntax/src/definition_rules.rs=,
-  each language's table in =src/xref/dumb_jump/rules.rs=) narrow the confirmed
+  each language's table in =crates/pere-lang/src/definition_rules.rs=) narrow the confirmed
   kinds using text around point. Up to 400 syntax-confirmed definitions are
   retained, then narrowed and cut to 80. Calls and text in comments or strings
   cannot consume that definition limit. Non-UTF-8 paths remain byte paths.

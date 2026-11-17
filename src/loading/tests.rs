@@ -205,7 +205,7 @@ fn content_detection_uses_loaded_bytes_and_preserves_explicit_mode() {
         .unwrap();
         assert_eq!(
             envelope.mode,
-            preferred.unwrap_or(&crate::mode::PYTHON_MODE)
+            preferred.unwrap_or(&pere_lang::modes::PYTHON_MODE)
         );
         assert!(envelope.resource.text().unwrap().contains("print(42)"));
     }

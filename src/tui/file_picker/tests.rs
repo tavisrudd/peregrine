@@ -2917,13 +2917,13 @@ fn warmed_draw_allocates_only_the_matcher() {
     fn marked(mode: &mut pere_core::mode::MajorMode) {
         mode.icon = Some(pere_core::mode::Icon {
             glyph: "Ж",
-            ..crate::mode::RUST_MODE.icon()
+            ..pere_lang::modes::RUST_MODE.icon()
         });
     }
     let (registered, _) = crate::tui::keymap::registry::registered_catalog(
         crate::tui::keymap::registry::DerivedMode {
             adjust: marked,
-            ..crate::tui::keymap::registry::DerivedMode::of(&crate::mode::RUST_MODE)
+            ..crate::tui::keymap::registry::DerivedMode::of(&pere_lang::modes::RUST_MODE)
         },
     );
     // Registered candidates keep the icon chosen when they were prepared.

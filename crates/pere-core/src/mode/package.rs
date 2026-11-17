@@ -116,6 +116,15 @@ pub struct Interpreter {
 }
 
 impl Interpreter {
+    /// An interpreter named exactly, with no version.
+    pub const fn exact(name: &'static str, mode: &'static MajorMode) -> Self {
+        Self {
+            name,
+            versioned: false,
+            mode,
+        }
+    }
+
     pub fn matches(&self, command: &str) -> bool {
         match command.strip_prefix(self.name) {
             Some(version) if self.versioned => version

@@ -2374,7 +2374,7 @@ fn source_receipt_rejects_a_changed_active_nonce_even_with_the_same_bytes() {
         wait_receipt(&receipt);
         let replacement = nav
             .store
-            .add_interpretation(old.buffer, (), &crate::mode::RUST_MODE)
+            .add_interpretation(old.buffer, (), &pere_lang::modes::RUST_MODE)
             .unwrap();
         let replacement_runtime = replacement.lease.runtime();
         nav.store
@@ -2871,7 +2871,7 @@ fn fundamental_toggle_restores_content_selected_source_and_document_modes() {
         (
             "misleading.rs",
             "# -*- python -*-\ndef answer():\n    return True\n",
-            &crate::mode::PYTHON_MODE,
+            &pere_lang::modes::PYTHON_MODE,
         ),
         (
             "notes",
@@ -2923,7 +2923,7 @@ fn fundamental_toggle_restores_rust_and_releases_both_providers_on_kill() {
     let order = window_order(&nav);
     for mode in [
         &pere_syntax::prog::FUNDAMENTAL_MODE,
-        &crate::mode::RUST_MODE,
+        &pere_lang::modes::RUST_MODE,
     ] {
         let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
         finish_pending_visit(&mut nav, visit);

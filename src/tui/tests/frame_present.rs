@@ -3242,7 +3242,7 @@ fn c1030_staged_search_cursor_replays_with_retained_body() {
     fs::write(&path, &text).unwrap();
     for width in [100, 54] {
         let mut session = rust_session_from_path(&fixture, width, path.clone());
-        session.frame.input.keymap.set_modes(&crate::mode::GO_MODE, &[], &[]);
+        session.frame.input.keymap.set_modes(&pere_lang::modes::GO_MODE, &[], &[]);
         super::super::line_wrap::dispatch(&mut session.navigation, ViewCommand::ToggleLineWrap);
         settle_highlighting(&mut session);
         let mut output = TestOutput::new();

@@ -115,7 +115,8 @@ fn resolved_commands_override_physical_controls() {
 
 #[test]
 fn palette_lists_capabilities_instead_of_command_names_or_bindings() {
-    use crate::mode::{DIRECTORY_MODE, LOG_MODE, RUST_MODE, TEXT_MODE};
+    use crate::mode::{DIRECTORY_MODE, LOG_MODE, TEXT_MODE};
+    use pere_lang::modes::RUST_MODE;
     for (mode, cycle, folds, fill, directory) in [
         (&ORG_MODE, true, true, true, false),
         (&MARKDOWN_MODE, true, true, true, false),
@@ -321,7 +322,7 @@ fn state_commands_require_the_invoking_state_and_revalidate_before_effects() {
     );
     context.narrowed = false;
     assert!(!palette.accepts(ViewCommand::Widen, &context));
-    context.mode = &crate::mode::RUST_MODE;
+    context.mode = &pere_lang::modes::RUST_MODE;
     assert!(!palette.accepts(ViewCommand::OrgCycle, &context));
     assert!(ViewCommand::HideTree.available(&context));
     context.tree_visible = false;
@@ -881,7 +882,7 @@ fn the_help_command_runs_by_name_and_opens_help() {
 fn m_x_runs_the_narrowing_commands_by_name() {
     let mut app = App::new("* Root\n", Path::new("x.org"), 80, 24);
     let mut view = None;
-    for (mode, name) in [(&ORG_MODE, "a.org"), (&crate::mode::RUST_MODE, "a.rs")] {
+    for (mode, name) in [(&ORG_MODE, "a.org"), (&pere_lang::modes::RUST_MODE, "a.rs")] {
         for (query, command) in [
             (
                 "outline-narrow-to-subtree-toggle",

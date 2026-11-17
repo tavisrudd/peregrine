@@ -74,7 +74,7 @@ fn meta_minus_quits_from_every_view_state() {
     let (org, markdown, rust, log) = (
         &crate::mode::ORG_MODE,
         &crate::mode::MARKDOWN_MODE,
-        &crate::mode::RUST_MODE,
+        &pere_lang::modes::RUST_MODE,
         &crate::mode::LOG_MODE,
     );
     let cases: &[(&str, (Extra, &[State]))] = &[

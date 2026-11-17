@@ -26,14 +26,13 @@ use crate::command_name::Name;
 use crate::mode::ModeCapabilities as _;
 use crate::worker::{ServiceChild, WorkerPermit};
 use pere_core::mode::MajorMode;
-use pere_syntax::language_server::{LanguageServer, Launcher};
+use pere_syntax::language_server::LanguageServer;
 use serde_json::{Value, json};
 use std::{
     collections::{HashMap, HashSet},
     hash::{Hash, Hasher},
     io::{self, BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
-    process::Command,
     sync::{
         Arc, Mutex, PoisonError,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -49,8 +48,6 @@ const INITIALIZE_BUDGET: Duration = Duration::from_secs(2);
 const DEFINITION_BUDGET: Duration = Duration::from_secs(3);
 /// A compact echo hint has a shorter budget than an explicit definition jump.
 const HOVER_BUDGET: Duration = Duration::from_secs(2);
-/// How long a launcher's readiness check may take.
-const PROBE_BUDGET: Duration = Duration::from_secs(1);
 /// How long a root with no warm server is not probed again.
 const NOT_SERVING_RETRY: Duration = Duration::from_secs(10);
 /// How often a waiting request checks for cancellation.
@@ -59,41 +56,6 @@ const POLL: Duration = Duration::from_millis(20);
 const SNIPPET_FILE_LIMIT: u64 = 4 << 20;
 const HOVER_SOURCE_LIMIT: usize = 16 << 10;
 const HOVER_LABEL_LIMIT: usize = 180;
-
-/// `ra-multiplex`, which shares one rust-analyzer per workspace between
-/// clients (an editor's and ours).
-pub(crate) struct RaMultiplex;
-
-impl Launcher for RaMultiplex {
-    fn command(&self) -> Command {
-        let mut command = Command::new("ra-multiplex");
-        command.arg("client");
-        command
-    }
-
-    fn serving(&self, root: &Path, permit: &WorkerPermit) -> Result<bool, String> {
-        let mut status = Command::new("ra-multiplex");
-        status.arg("status");
-        let output = crate::worker::ProcessOutput::optional(permit.run(
-            &mut status,
-            PROBE_BUDGET,
-            1024 * 1024,
-        ))
-        .map_err(|error| error.to_string())?;
-        Ok(output.is_some_and(|output| {
-            multiplex_paths(&String::from_utf8_lossy(&output.stdout))
-                .any(|path| Path::new(path) == root)
-        }))
-    }
-}
-
-/// The workspace paths in `ra-multiplex status` output, one `path: "…"`
-/// line per instance.
-fn multiplex_paths(status: &str) -> impl Iterator<Item = &str> {
-    status
-        .lines()
-        .filter_map(|line| line.trim().strip_prefix("path: \"")?.strip_suffix('"'))
-}
 
 /// The `core/xref-lsp` backend.
 pub(crate) struct Lsp;

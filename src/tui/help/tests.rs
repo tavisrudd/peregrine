@@ -640,7 +640,7 @@ fn worker_help_preserves_plain_and_hosted_frozen_inputs() {
         directory: "/captured/startup".into(),
         project_root: None,
     });
-    for mode in [&crate::mode::ORG_MODE, &crate::mode::RUST_MODE] {
+    for mode in [&crate::mode::ORG_MODE, &pere_lang::modes::RUST_MODE] {
         for hosted in [false, true] {
             for picking in [false, true] {
                 let session = SessionData {

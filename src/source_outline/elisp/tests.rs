@@ -1,4 +1,5 @@
-use super::*;
+use pere_lang::outline::elisp::*;
+use pere_syntax::outline::Symbol;
 
 fn parsed(source: &str) -> Vec<Symbol> {
     let mode = crate::mode::mode_for(std::path::Path::new("grouped.el"));

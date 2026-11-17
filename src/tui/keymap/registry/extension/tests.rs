@@ -57,22 +57,22 @@ fn manifest_registration_uses_shared_names_commands_modes_and_literal_rules() {
     );
     assert!(std::ptr::eq(
         mode.grammar().unwrap(),
-        crate::mode::RUST_MODE.grammar().unwrap()
+        pere_lang::modes::RUST_MODE.grammar().unwrap()
     ));
     assert!(std::ptr::eq(
         mode.highlight(),
-        crate::mode::RUST_MODE.highlight()
+        pere_lang::modes::RUST_MODE.highlight()
     ));
     assert!(std::ptr::eq(
         mode.symbols().unwrap(),
-        crate::mode::RUST_MODE.symbols().unwrap()
+        pere_lang::modes::RUST_MODE.symbols().unwrap()
     ));
     let selection = |mode: &'static pere_core::mode::MajorMode| {
         crate::xref::backends(mode)
             .map(|backend| backend.name())
             .collect::<Vec<_>>()
     };
-    assert_eq!(selection(mode), selection(&crate::mode::RUST_MODE));
+    assert_eq!(selection(mode), selection(&pere_lang::modes::RUST_MODE));
     assert!(keymap.registry().lookup("ext/nested/hello").is_none());
 }
 

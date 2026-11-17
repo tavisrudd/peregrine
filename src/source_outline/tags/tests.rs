@@ -1,4 +1,3 @@
-use crate::mode;
 use crate::mode::ModeCapabilities as _;
 use pere_core::mode::Grammar;
 use pere_runtime::worker::WorkerPermit;
@@ -9,9 +8,10 @@ use pere_syntax::tags::{self, TagsGrammar};
 
 static C: Grammar = Grammar::new("c", || tree_sitter_c::LANGUAGE.into());
 static RUST: Grammar = Grammar::new("rust", || tree_sitter_rust::LANGUAGE.into());
-static C_TAGS: TagsGrammar = TagsGrammar::new(include_str!("../../xref/tags/c.scm"));
+static C_TAGS: TagsGrammar =
+    TagsGrammar::new(include_str!("../../../crates/pere-lang/src/tags/c.scm"));
 static SQL_TAGS: TagsGrammar = TagsGrammar::with_name_delimiters(
-    include_str!("../../xref/tags/sql.scm"),
+    include_str!("../../../crates/pere-lang/src/tags/sql.scm"),
     &[("\"", "\""), ("`", "`"), ("[", "]")],
 );
 
@@ -59,7 +59,8 @@ fn crossing_declaration_ranges_fail_instead_of_dropping_outline_entries() {
 
 #[test]
 fn nested_ranges_build_qualified_labels_and_line_extents() {
-    static RUST_TAGS: TagsGrammar = TagsGrammar::new(include_str!("../../xref/tags/rust.scm"));
+    static RUST_TAGS: TagsGrammar =
+        TagsGrammar::new(include_str!("../../../crates/pere-lang/src/tags/rust.scm"));
     let source = b"mod outer {\n    fn inner() {\n        work();\n    }\n}\n";
     let outline = TagsOutline::new(&RUST, &RUST_TAGS)
         .try_symbols(source, &WorkerPermit::for_test())
@@ -78,7 +79,7 @@ fn nested_ranges_build_qualified_labels_and_line_extents() {
 #[test]
 fn haskell_outline_nests_constructors_fields_and_methods() {
     let source = b"module Example where\ndata Thing = Rec { field :: Int }\nclass C a where\n  method :: a -> Int\ndata Pair a = a `MkPair` a\nleft `combine` right = left\nuse x y = x `notDefinition` y\n";
-    let symbols = crate::source_outline::parse(&mode::HASKELL_MODE, source).unwrap();
+    let symbols = crate::source_outline::parse(&pere_lang::modes::HASKELL_MODE, source).unwrap();
     let facts: Vec<_> = symbols
         .iter()
         .map(|s| (s.name.as_str(), s.depth, s.line, s.end_line))
@@ -136,37 +137,37 @@ fn sibling_fact_allocation_growth_is_linear() {
 fn registered_tag_modes_build_outlines_through_the_shared_parse_path() {
     let cases: &[(&'static pere_core::mode::MajorMode, &[u8], &str, &str)] = &[
         (
-            &mode::C_MODE,
+            &pere_lang::modes::C_MODE,
             b"// int phantom;\nint actual;\n",
             "actual",
             "phantom",
         ),
         (
-            &mode::BASH_MODE,
+            &pere_lang::modes::BASH_MODE,
             b"# function phantom() {}\nfunction actual { :; }\n",
             "actual",
             "phantom",
         ),
         (
-            &mode::SQL_MODE,
+            &pere_lang::modes::SQL_MODE,
             b"-- CREATE TABLE phantom (id INT);\nCREATE TABLE actual (id INT);\n",
             "actual",
             "phantom",
         ),
         (
-            &mode::HASKELL_MODE,
+            &pere_lang::modes::HASKELL_MODE,
             b"-- phantom x = x\nactual x = x\n",
             "actual",
             "phantom",
         ),
         (
-            &mode::LEAN_MODE,
+            &pere_lang::modes::LEAN_MODE,
             b"-- def phantom : Nat := 0\ndef actual : Nat := 1\n",
             "actual",
             "phantom",
         ),
         (
-            &mode::NUSHELL_MODE,
+            &pere_lang::modes::NUSHELL_MODE,
             b"# def phantom [] { 0 }\ndef actual [] { 1 }\n",
             "actual",
             "phantom",
@@ -191,7 +192,7 @@ fn registered_tag_modes_build_outlines_through_the_shared_parse_path() {
 #[test]
 fn lean_theorems_keep_their_kind_and_exact_qualified_name() {
     let source = b"def ordinary : Nat := 0\nabbrev alias : Nat := 1\nprivate theorem Foo.proof : True := by trivial\n";
-    let mode = &mode::LEAN_MODE;
+    let mode = &pere_lang::modes::LEAN_MODE;
     let (grammar, language) = mode.tags().unwrap();
     let facts =
         tags::all_definitions(grammar, &language, source, &WorkerPermit::for_test()).unwrap();
@@ -250,7 +251,7 @@ Inner text.
 \end{verbatim}
 \label{sec:inner}
 "#;
-    let symbols = crate::source_outline::parse(&mode::LATEX_MODE, source).unwrap();
+    let symbols = crate::source_outline::parse(&pere_lang::modes::LATEX_MODE, source).unwrap();
     let by_name = |name: &str| {
         symbols
             .iter()

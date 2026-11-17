@@ -14,10 +14,10 @@ fn literal_preparation_diagnostics_belong_to_shared_source_interpretation() {
         vec!["Literal preparation warning".into()].into();
     let view = SourceView::from_prepared_resource(
         &link,
-        &crate::mode::RUST_MODE,
+        &pere_lang::modes::RUST_MODE,
         (100, 30),
         resource,
-        crate::mode::RUST_MODE.create_runtime(&path, &crate::test_fixtures::catalog()),
+        pere_lang::modes::RUST_MODE.create_runtime(&path, &crate::test_fixtures::catalog()),
         diagnostics.clone(),
     )
     .unwrap();

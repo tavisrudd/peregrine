@@ -1,5 +1,5 @@
-//! Per-mode reference contexts and line syntax for `xref-dumb-jump`, as
-//! [`DefinitionRules`] values.
+//! Each language's reference contexts and line syntax for `xref-dumb-jump`,
+//! as [`DefinitionRules`] values.
 
 use pere_syntax::definition_rules::{
     CharLiteral, DefinitionKind, DefinitionRules, LineSyntax, UseContext,
@@ -15,7 +15,7 @@ const C_LIKE: LineSyntax = LineSyntax {
     char_literal: Some(CharLiteral::Quoted('\'')),
 };
 
-pub(crate) static RUST: DefinitionRules = DefinitionRules::new(
+pub static RUST: DefinitionRules = DefinitionRules::new(
     &[
         UseContext::new("", r"^!", &[Macro]),
         UseContext::new(r"\.\s*$", r"^\s*(?:::<[^>]*>\s*)?\(", &[Function]),
@@ -31,7 +31,7 @@ pub(crate) static RUST: DefinitionRules = DefinitionRules::new(
     C_LIKE,
 );
 
-pub(crate) static PYTHON: DefinitionRules = DefinitionRules::new(
+pub static PYTHON: DefinitionRules = DefinitionRules::new(
     &[
         UseContext::new(r"\.\s*$", r"^\s*\(", &[Function]),
         UseContext::new(r"\.\s*$", "", &[Field, Function]),
@@ -46,7 +46,7 @@ pub(crate) static PYTHON: DefinitionRules = DefinitionRules::new(
     },
 );
 
-pub(crate) static GO: DefinitionRules = DefinitionRules::new(
+pub static GO: DefinitionRules = DefinitionRules::new(
     &[
         UseContext::new(r"\.\s*$", r"^\s*\(", &[Function]),
         UseContext::new(r"\.\s*$", "", &[Field, Type, Variable]),
@@ -61,7 +61,7 @@ pub(crate) static GO: DefinitionRules = DefinitionRules::new(
 );
 
 /// JavaScript and TypeScript.
-pub(crate) static SCRIPT: DefinitionRules = DefinitionRules::new(
+pub static SCRIPT: DefinitionRules = DefinitionRules::new(
     &[
         UseContext::new(r"\.\s*$", r"^\s*(?:<[^>]*>)?\(", &[Function]),
         UseContext::new(r"\.\s*$", "", &[Field, Function]),
@@ -81,7 +81,7 @@ pub(crate) static SCRIPT: DefinitionRules = DefinitionRules::new(
     },
 );
 
-pub(crate) static EMACS_LISP: DefinitionRules = DefinitionRules::new(
+pub static EMACS_LISP: DefinitionRules = DefinitionRules::new(
     &[
         UseContext::new(r"#'$", "", &[Function, Macro]),
         UseContext::new(r"\(\s*$", "", &[Function, Macro]),
@@ -98,8 +98,8 @@ pub(crate) static EMACS_LISP: DefinitionRules = DefinitionRules::new(
 
 // These modes need lexical syntax for reference searches but no context-based
 // kind narrowing yet.
-pub(crate) static C: DefinitionRules = DefinitionRules::new(&[], C_LIKE);
-pub(crate) static BASH: DefinitionRules = DefinitionRules::new(
+pub static C: DefinitionRules = DefinitionRules::new(&[], C_LIKE);
+pub static BASH: DefinitionRules = DefinitionRules::new(
     &[],
     LineSyntax {
         line_comments: &["#"],
@@ -108,7 +108,7 @@ pub(crate) static BASH: DefinitionRules = DefinitionRules::new(
         char_literal: None,
     },
 );
-pub(crate) static NUSHELL: DefinitionRules = DefinitionRules::new(
+pub static NUSHELL: DefinitionRules = DefinitionRules::new(
     &[],
     LineSyntax {
         line_comments: &["#"],
@@ -117,7 +117,7 @@ pub(crate) static NUSHELL: DefinitionRules = DefinitionRules::new(
         char_literal: None,
     },
 );
-pub(crate) static SQL: DefinitionRules = DefinitionRules::new(
+pub static SQL: DefinitionRules = DefinitionRules::new(
     &[],
     LineSyntax {
         line_comments: &["--"],
@@ -126,7 +126,7 @@ pub(crate) static SQL: DefinitionRules = DefinitionRules::new(
         char_literal: None,
     },
 );
-pub(crate) static HASKELL: DefinitionRules = DefinitionRules::new(
+pub static HASKELL: DefinitionRules = DefinitionRules::new(
     &[],
     LineSyntax {
         line_comments: &["--"],
@@ -135,7 +135,7 @@ pub(crate) static HASKELL: DefinitionRules = DefinitionRules::new(
         char_literal: Some(CharLiteral::Quoted('\'')),
     },
 );
-pub(crate) static LEAN: DefinitionRules = DefinitionRules::new(
+pub static LEAN: DefinitionRules = DefinitionRules::new(
     &[],
     LineSyntax {
         line_comments: &["--"],
@@ -144,7 +144,7 @@ pub(crate) static LEAN: DefinitionRules = DefinitionRules::new(
         char_literal: None,
     },
 );
-pub(crate) static LATEX: DefinitionRules = DefinitionRules::new(
+pub static LATEX: DefinitionRules = DefinitionRules::new(
     &[],
     LineSyntax {
         line_comments: &["%"],

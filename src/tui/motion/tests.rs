@@ -426,7 +426,8 @@ fn paragraph_scan_reads_only_the_lines_it_walks() {
 
 #[test]
 fn modes_answer_which_lines_separate_paragraphs() {
-    use crate::mode::{MARKDOWN_MODE, ModeCapabilities as _, ORG_MODE, RUST_MODE, TEXT_MODE};
+    use crate::mode::{MARKDOWN_MODE, ModeCapabilities as _, ORG_MODE, TEXT_MODE};
+    use pere_lang::modes::RUST_MODE;
     for mode in [&ORG_MODE, &MARKDOWN_MODE] {
         assert!(mode.paragraph_lines().separates("** Heading"));
         assert!(mode.paragraph_lines().separates("  "));

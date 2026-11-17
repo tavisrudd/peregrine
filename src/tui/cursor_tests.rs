@@ -436,8 +436,12 @@ fn wrapped_source_row_boundaries_stay_on_the_displayed_continuation() {
         .map(move |(indent, body)| (width, indent, body))
     }) {
         let text = format!("{indent}{}\n", body.repeat(80));
-        let (mut view, canvas, witness) =
-            source("wrapped-edge.rs", &crate::mode::RUST_MODE, &text, width);
+        let (mut view, canvas, witness) = source(
+            "wrapped-edge.rs",
+            &pere_lang::modes::RUST_MODE,
+            &text,
+            width,
+        );
         let first = at(&canvas, &witness, indent.len());
         let second = step(&canvas, &witness, first, CursorCommand::NextRow);
         let end = step_in_window(&mut view, &canvas, &witness, second, CursorCommand::RowEnd);
@@ -484,7 +488,8 @@ fn row_end_selects_the_last_link_in_source_and_document() {
 
     for width in [100, 54] {
         let text = "// https://first.example https://second.example\n";
-        let (mut view, canvas, witness) = source("cursor.rs", &crate::mode::RUST_MODE, text, width);
+        let (mut view, canvas, witness) =
+            source("cursor.rs", &pere_lang::modes::RUST_MODE, text, width);
         let start = at(&canvas, &witness, 0);
         let end = step(&canvas, &witness, start, CursorCommand::RowEnd);
         super::cursor_dispatch::install_stop(
@@ -551,7 +556,7 @@ fn resize_and_reflow_keep_the_source_point_and_saved_mark() {
 #[test]
 fn source_cells_use_the_same_row_and_column_commands() {
     let text = "abcdefghij\nx\nabcdefghij\n";
-    let (mut view, canvas, witness) = source("cursor.rs", &crate::mode::RUST_MODE, text, 80);
+    let (mut view, canvas, witness) = source("cursor.rs", &pere_lang::modes::RUST_MODE, text, 80);
     let start = at(&canvas, &witness, 6);
     let short = step(&canvas, &witness, start, CursorCommand::NextRow);
     let long = step(&canvas, &witness, short, CursorCommand::NextRow);
@@ -576,7 +581,7 @@ fn restored_before_affinity_at_source_line_end_keeps_a_proved_cell() {
     for width in [100, 54] {
         let text = "ordinary line\nnext line\n";
         let (mut view, mut canvas, witness) =
-            source("cursor.rs", &crate::mode::RUST_MODE, text, width);
+            source("cursor.rs", &pere_lang::modes::RUST_MODE, text, width);
         let end = text.find('\n').unwrap();
         view.put_character_point(end);
         let mark = view.mark();
@@ -1140,7 +1145,7 @@ fn source_hide_reveal_and_motion_keep_window_local_restoration() {
     let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
     let (mut view, runtime) = open_source(
         "visibility.rs",
-        &crate::mode::RUST_MODE,
+        &pere_lang::modes::RUST_MODE,
         &resource,
         80,
         |view| {
@@ -1574,7 +1579,7 @@ fn focused_document_and_source_trees_move_down_and_back_up_at_both_widths() {
         assert_eq!(nav.app.own_marks().len(), marks);
         let mut view = view_from_text(
             &file_link("tree-motion.rs"),
-            &crate::mode::RUST_MODE,
+            &pere_lang::modes::RUST_MODE,
             "fn first() {}\nfn second() {}\nfn third() {}\n",
             width,
             30,
@@ -1900,7 +1905,7 @@ fn warm_presented_click_admission_allocates_nothing_for_documents_and_sources() 
         let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
         let (mut view, runtime) = open_source(
             "click-alloc.rs",
-            &crate::mode::RUST_MODE,
+            &pere_lang::modes::RUST_MODE,
             &resource,
             width,
             |view| {

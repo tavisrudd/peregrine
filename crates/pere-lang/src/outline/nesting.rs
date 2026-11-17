@@ -13,7 +13,7 @@ fn ident_byte(byte: u8) -> bool {
 /// start of the file), directly inside a brace or at the top level, with no
 /// closing bracket first. None when the scan does not end balanced, outside every
 /// string and comment (the source may not parse, so the whole parse decides).
-pub(crate) fn rust(source: &[u8]) -> Option<Nesting> {
+pub fn rust(source: &[u8]) -> Option<Nesting> {
     rust_scanning(source, || {})
 }
 

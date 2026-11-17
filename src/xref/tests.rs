@@ -1,5 +1,5 @@
 use super::*;
-use crate::mode::{JSON_MODE, RUST_MODE, TSX_MODE};
+use pere_lang::modes::{JSON_MODE, RUST_MODE, TSX_MODE};
 
 #[test]
 fn a_local_answers_before_the_project_search() {
@@ -36,7 +36,7 @@ fn query(mode: &'static MajorMode) -> XrefQuery {
 
 #[test]
 fn name_offsets_skip_longer_symbols() {
-    use crate::mode::EMACS_LISP_MODE;
+    use pere_lang::modes::EMACS_LISP_MODE;
     let first = |line, name, mode| name_offsets(line, name, mode).next();
     assert_eq!(first("let width = widths[w];", "w", &RUST_MODE), Some(19));
     assert_eq!(first("λ fn run() {}", "run", &RUST_MODE), Some(6));

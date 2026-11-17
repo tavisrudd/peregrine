@@ -2417,7 +2417,7 @@ fn rust_session_from_path(fixture: &Fixture, width: usize, path: PathBuf) -> Ses
         .frame
         .input
         .keymap
-        .set_modes(&crate::mode::RUST_MODE, &[], &[]);
+        .set_modes(&pere_lang::modes::RUST_MODE, &[], &[]);
     session
 }
 
@@ -2784,7 +2784,7 @@ fn truncated_named_eol_after_first_frame_and_search() {
                     .frame
                     .input
                     .keymap
-                    .set_modes(&crate::mode::GO_MODE, &[], &[]);
+                    .set_modes(&pere_lang::modes::GO_MODE, &[], &[]);
                 super::super::line_wrap::dispatch(
                     &mut runtime.navigation,
                     ViewCommand::ToggleLineWrap,
@@ -5255,12 +5255,12 @@ fn viewport_edge_cursor_continuation_is_composed_before_one_terminal_update() {
     let fixture = Fixture::new("private-cursor-continuation");
     for width in [100, 54] {
         for (mode, wrapped) in [
-            (&crate::mode::RUST_MODE, true),
-            (&crate::mode::RUST_MODE, false),
+            (&pere_lang::modes::RUST_MODE, true),
+            (&pere_lang::modes::RUST_MODE, false),
             (&crate::mode::ORG_MODE, true),
             (&crate::mode::MARKDOWN_MODE, true),
         ] {
-            let mut runtime = if mode == &crate::mode::RUST_MODE {
+            let mut runtime = if mode == &pere_lang::modes::RUST_MODE {
                 use super::super::line_wrap::{Defaults, LineWrapOwner, Style};
                 let path = fixture.path("long-cursor-lines.rs");
                 let source = (0..120)

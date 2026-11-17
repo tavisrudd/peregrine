@@ -265,3 +265,84 @@ fn the_syntax_guard_catches_a_language() {
         );
     }
 }
+
+/// Each way the production code of the viewer library file `path` names the
+/// language modes: their crate or a grammar crate.
+fn viewer_source_violations(path: &str, text: &str) -> Vec<String> {
+    let code = production_code(text);
+    regex::Regex::new(r"\bpere_lang\b|\btree_sitter_[a-z0-9_]+\b")
+        .unwrap()
+        .find_iter(&code)
+        .map(|found| format!("{path} names a language: {}", found.as_str()))
+        .collect()
+}
+
+/// Each dependency of the application manifest outside its tests on the
+/// language modes' crate or a grammar crate.
+fn viewer_manifest_violations(text: &str, workspace: &toml::Table) -> Vec<String> {
+    manifest_dependencies("Cargo.toml", text, workspace)
+        .into_iter()
+        .filter(|dependency| !dependency.table.ends_with("dev-dependencies"))
+        .filter(|dependency| {
+            dependency.package == "pere-lang" || dependency.package.starts_with("tree-sitter-")
+        })
+        .map(|dependency| {
+            format!(
+                "Cargo.toml [{}] depends on {}",
+                dependency.table, dependency.package
+            )
+        })
+        .collect()
+}
+
+/// The viewer library reaches the language modes only in its tests, so a
+/// language edit rebuilds `pere-lang` and relinks the binary, never the
+/// library: its production code names neither `pere_lang` nor a grammar
+/// crate, and its manifest has them only as development dependencies.
+#[cfg_attr(
+    pere_embed_test_corpus,
+    ignore = "source scans require the build checkout"
+)]
+#[test]
+fn the_viewer_library_names_no_language() {
+    let sources = crate::test_fixtures::sources();
+    let mut violations: Vec<String> = sources
+        .iter()
+        .filter(|(path, _)| path.starts_with("src/"))
+        .filter(|(path, _)| !crate::test_fixtures::is_test_only_source(path))
+        .flat_map(|(path, text)| viewer_source_violations(path, text))
+        .collect();
+    let manifests = workspace_manifests();
+    let workspace = workspace_dependencies(&manifests[0].1);
+    violations.extend(viewer_manifest_violations(&manifests[0].1, &workspace));
+    assert!(violations.is_empty(), "\n{}", violations.join("\n"));
+}
+
+#[test]
+fn the_viewer_guard_catches_a_language() {
+    let path = "src/tui.rs";
+    for planted in [
+        "use pere_lang::modes::RUST_MODE;",
+        "let language = tree_sitter_rust::LANGUAGE;",
+    ] {
+        assert!(
+            !viewer_source_violations(path, planted).is_empty(),
+            "missed: {planted}"
+        );
+    }
+    let test_only = "fn f() {}\n#[cfg(test)]\nmod tests { use pere_lang::LANG; }\n";
+    assert!(viewer_source_violations(path, test_only).is_empty());
+    let none = toml::Table::new();
+    for planted in [
+        "[dependencies]\npere-lang = { path = \"crates/pere-lang\" }\n",
+        "[dependencies]\ntree-sitter-rust = \"0.24\"\n",
+    ] {
+        assert_eq!(
+            viewer_manifest_violations(planted, &none).len(),
+            1,
+            "{planted}"
+        );
+    }
+    let dev = "[dev-dependencies]\npere-lang = { path = \"crates/pere-lang\" }\n";
+    assert!(viewer_manifest_violations(dev, &none).is_empty());
+}

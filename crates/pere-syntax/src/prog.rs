@@ -8,13 +8,24 @@ use pere_core::mode::package::{ModePackage, Roles};
 use pere_core::mode::{CommentLinks, Icon, MajorMode, RowProjection};
 
 pere_core::package_faces! {
-    /// The prog package's faces: the icon of every mode that has none of
-    /// its own, in the mode line and in a directory-mode listing.
+    /// The prog package's faces: the icons, in the mode line and in a
+    /// directory-mode listing, that modes of more than one package share:
+    /// the icon of every mode that has none of its own, and the Python and Go
+    /// icons, which the base package's Python dialects and Go module files
+    /// borrow from the language modes.
     pub prog_faces;
     /// Every other mode's icon in the mode line.
     MODELINE_ICON_OTHER "mode-line-icon-other" = own(fg(164, 164, 164));
+    /// The Python mode icon in the mode line.
+    MODELINE_ICON_PYTHON "mode-line-icon-python" = own(fg(255, 188, 3));
+    /// Go file icon colour.
+    MODELINE_ICON_GO "mode-line-icon-go" = own(fg(0, 173, 216));
     /// Other files in a directory-mode listing.
     DIRECTORY_ENTRY_OTHER "directory-entry-other" = inherits(Index::MODELINE_ICON_OTHER, SAME);
+    /// Python files in a directory-mode listing.
+    DIRECTORY_ENTRY_PYTHON "directory-entry-python" = inherits(Index::MODELINE_ICON_PYTHON, SAME);
+    /// Go file icon colour.
+    DIRECTORY_ENTRY_GO "directory-entry-go" = inherits(Index::MODELINE_ICON_GO, SAME);
 }
 
 use prog_faces::{DIRECTORY_ENTRY_OTHER, MODELINE_ICON_OTHER};

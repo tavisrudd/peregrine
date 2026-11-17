@@ -68,7 +68,8 @@ fn definition(node: Node<'_>, source: &[u8]) -> Option<(String, String)> {
 /// At most this many grouping forms are opened along one path. Further
 /// groups are skipped, with one omission marker for the file. Definitions
 /// remain flat; grouping depth never becomes symbol depth or qualified text.
-const MAX_GROUPING_DEPTH: usize = 256;
+/// How deep grouping forms nest before the outline stops descending.
+pub const MAX_GROUPING_DEPTH: usize = 256;
 
 /// A group's remaining children in source order. The cursor owns only its
 /// local traversal state; the bounded Vec holds all ancestry on the heap.
@@ -112,7 +113,7 @@ fn push(node: Node<'_>, label: String, name: String, result: &mut Vec<Symbol>) {
     });
 }
 
-pub(crate) fn outline(root: Node<'_>, source: &[u8]) -> Vec<Symbol> {
+pub fn outline(root: Node<'_>, source: &[u8]) -> Vec<Symbol> {
     let mut result = Vec::new();
     let mut stack = vec![Children::new(root)];
     let mut omitted = false;
@@ -145,6 +146,3 @@ pub(crate) fn outline(root: Node<'_>, source: &[u8]) -> Vec<Symbol> {
     }
     result
 }
-
-#[cfg(test)]
-mod tests;

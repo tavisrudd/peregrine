@@ -2500,7 +2500,7 @@ fn listing_icons_and_excerpt_syntax_select_through_the_session_catalog() {
     fn marked(mode: &mut pere_core::mode::MajorMode) {
         mode.icon = Some(pere_core::mode::Icon {
             glyph: "Ж",
-            ..crate::mode::RUST_MODE.icon()
+            ..pere_lang::modes::RUST_MODE.icon()
         });
     }
     let (registered, _) = registered_catalog(DerivedMode {
@@ -2509,7 +2509,7 @@ fn listing_icons_and_excerpt_syntax_select_through_the_session_catalog() {
             pere_core::rules::Pattern::Path(named),
         ])),
         adjust: marked,
-        ..DerivedMode::of(&crate::mode::RUST_MODE)
+        ..DerivedMode::of(&pere_lang::modes::RUST_MODE)
     });
     let builtin = crate::test_fixtures::CATALOG.clone();
     let facts = tree.facts();

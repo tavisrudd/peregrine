@@ -11,7 +11,8 @@ fn end_line(node: Node<'_>) -> usize {
     end.row + usize::from(end.column > 0)
 }
 
-fn text<'a>(node: Node<'_>, source: &'a [u8]) -> &'a str {
+/// The source text of `node`, or empty when it is not UTF-8.
+pub fn text<'a>(node: Node<'_>, source: &'a [u8]) -> &'a str {
     std::str::from_utf8(&source[node.byte_range()]).unwrap_or("")
 }
 
@@ -41,14 +42,14 @@ fn json_string<'a>(node: Node<'_>, source: &'a [u8]) -> Cow<'a, str> {
 
 /// The label shown for an entry and the names a `symbol:` path segment
 /// matches for it.
-pub(super) struct Entry {
-    pub(super) label: String,
-    pub(super) name: String,
-    pub(super) aliases: Vec<String>,
+pub struct Entry {
+    pub label: String,
+    pub name: String,
+    pub aliases: Vec<String>,
 }
 
 impl Entry {
-    fn named(name: String) -> Self {
+    pub fn named(name: String) -> Self {
         Self {
             label: name.clone(),
             name,
@@ -57,7 +58,8 @@ impl Entry {
     }
 }
 
-fn push(
+/// Appends the outline entry of `node` under `parent`.
+pub fn push(
     result: &mut Vec<Symbol>,
     node: Node<'_>,
     depth: usize,
@@ -93,7 +95,8 @@ fn push(
 /// Deepest listed JSON nesting. Containers below it are summarised by one
 /// marker entry so neither the walk nor the qualified names grow with the
 /// input.
-const JSON_MAX_DEPTH: usize = 256;
+/// How deep a JSON outline nests before it elides the rest.
+pub const JSON_MAX_DEPTH: usize = 256;
 
 /// What the JSON walk needs to know about a node's kind.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -389,7 +392,7 @@ fn json_walk(
     }
 }
 
-pub(crate) fn json(root: Node<'_>, source: &[u8]) -> Vec<Symbol> {
+pub fn json(root: Node<'_>, source: &[u8]) -> Vec<Symbol> {
     let mut result = Vec::new();
     json_emit(root, source, |node, depth, entry, parent| {
         push(&mut result, node, depth, entry, parent)
@@ -476,13 +479,14 @@ fn table_name(node: Node<'_>, source: &[u8]) -> Option<String> {
     None
 }
 
-pub(crate) fn toml(root: Node<'_>, source: &[u8]) -> Vec<Symbol> {
+pub fn toml(root: Node<'_>, source: &[u8]) -> Vec<Symbol> {
     toml_scanning(root, source, || {})
 }
 
-// Observe parent-key probes and table registration for deterministic scaling tests.
-// The production instantiation has a zero-sized no-op observer.
-fn toml_scanning(root: Node<'_>, source: &[u8], mut parent_step: impl FnMut()) -> Vec<Symbol> {
+/// The TOML outline, calling `parent_step` for each parent-key probe and
+/// table registration: scaling tests count them, and the production walk
+/// passes a zero-sized no-op.
+pub fn toml_scanning(root: Node<'_>, source: &[u8], mut parent_step: impl FnMut()) -> Vec<Symbol> {
     let mut result = Vec::new();
     // Each table's key length, outline index and parent table's position.
     // Historical records retain the ancestor chains of earlier array elements.
@@ -558,6 +562,3 @@ fn toml_scanning(root: Node<'_>, source: &[u8], mut parent_step: impl FnMut()) -
     }
     result
 }
-
-#[cfg(test)]
-mod tests;

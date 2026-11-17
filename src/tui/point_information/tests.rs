@@ -22,7 +22,7 @@ fn at<'a>(navigation: &Navigation, position: &'a LiteralPosition) -> Target<'a> 
             .runtime()
             .unwrap(),
         source: Source {
-            mode: &crate::mode::RUST_MODE,
+            mode: &pere_lang::modes::RUST_MODE,
             path: Path::new("point.rs"),
             position,
         },
@@ -71,7 +71,7 @@ fn cached_signature_uses_the_actual_mode_and_named_syntax_faces() {
     assert_eq!(actual.plain, signature);
     let actual = actual.styled.unwrap().to_owned();
 
-    let mode = &crate::mode::RUST_MODE;
+    let mode = &pere_lang::modes::RUST_MODE;
     let mut expected = String::new();
     super::super::visit_tree_rows(
         signature.as_bytes(),
@@ -238,10 +238,10 @@ fn replacing_the_mode_revokes_a_cached_result() {
     ready(&mut controller, Some("old type"));
     controller.poll(Some(at(&navigation, &position)), now);
     let mut replacement = at(&navigation, &position);
-    replacement.source.mode = &crate::mode::PYTHON_MODE;
+    replacement.source.mode = &pere_lang::modes::PYTHON_MODE;
     assert!(controller.echo(Some(replacement)).is_none());
     let mut replacement = at(&navigation, &position);
-    replacement.source.mode = &crate::mode::PYTHON_MODE;
+    replacement.source.mode = &pere_lang::modes::PYTHON_MODE;
     controller.poll(Some(replacement), now);
     assert!(controller.value.is_none());
     assert_eq!(controller.due(), Some(now + IDLE_DELAY));

@@ -1,5 +1,5 @@
 use super::*;
-use crate::mode::{
+use pere_lang::modes::{
     BASH_MODE, C_MODE, EMACS_LISP_MODE, GO_MODE, JS_MODE, LEAN_MODE, NUSHELL_MODE, PYTHON_MODE,
     RUST_MODE, TSX_MODE, TYPESCRIPT_MODE,
 };

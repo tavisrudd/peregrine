@@ -1,6 +1,6 @@
 use super::{BoundedTarget, parse, resolve_bounded, resolve_symbol};
-use crate::mode::RUST_MODE;
 use crate::target_selection::OutlineLevels;
+use pere_lang::modes::RUST_MODE;
 use pere_syntax::outline::Symbol;
 use pere_syntax::outline::bounded::*;
 
@@ -137,7 +137,7 @@ fn unbalanced_sources_and_spaced_names_fall_back_to_the_whole_parse() {
     assert!(resolve_bounded(&RUST_MODE, b"fn f() {}\n", "heading:Display for X").is_none());
     assert!(
         resolve_bounded(
-            &crate::mode::PYTHON_MODE,
+            &pere_lang::modes::PYTHON_MODE,
             b"def f():\n  pass\n",
             "heading:f"
         )
