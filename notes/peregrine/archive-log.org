@@ -1103,6 +1103,8 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-16 Mon 21:36] [[file:../C1283/index.org][C1283]] — 0e3bff2b8 a7967099c; supervisor diff check
 - [2026-11-16 Mon 21:55] [[file:../C1266/index.org][C1266]] — aec69ab64; supervisor diff check
 - [2026-11-16 Mon 21:59] [[file:../C1274/index.org][C1274]] — afbfae6dc; review: land (full-ring test precision note accepted)
+- [2026-11-16 Mon 22:10] [[file:../C1235/index.org][C1235]] — 35f888ff1; deploy run by supervisor
+- [2026-11-16 Mon 22:10] [[file:../C1265/index.org][C1265]] — CANCELLED: Tavis left it to the supervisor: dropped; one target per checkout (cargo shares workspace crates in a shared target)
 * meta
 :PROPERTIES:
 :LANE:     peregrine

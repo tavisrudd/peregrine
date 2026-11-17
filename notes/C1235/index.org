@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1235
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1153 and C1231 answers, Tavis, 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,7 @@
 :END:
 :CLOCK:
 CLOCK: [2026-11-15 Sun 12:40]--[2026-11-15 Sun 13:21] => 0:41
+CLOCK: [2026-11-16 Mon 21:55]--[2026-11-16 Mon 22:07] => 0:12
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-15 Sun 12:40]
@@ -32,6 +33,16 @@ CLOCK: [2026-11-15 Sun 12:40]--[2026-11-15 Sun 13:21] => 0:41
   Agent: sonnet-5.5-medium
   Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a6b6125ba3c4619e9
 - Card state TODO → STARTED [2026-11-16 Mon 21:55]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-16 Mon 21:55]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:ac958b5dd5d751be2
+- Clock-out [2026-11-16 Mon 22:07]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:ac958b5dd5d751be2
+- Card state STARTED → DONE [2026-11-16 Mon 22:10]
+  Note: 35f888ff1; deploy run by supervisor
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -75,10 +86,15 @@ share the profile, and confirm =make deploy= works. Gate: the existing
 comparison below is the evidence and is not rerun; release rebuild time
 recorded; retained controls rebuilt; =make deploy= works.
 
-* TODO Release profile with 16 codegen units for deploys and baselines
+* DONE Release profile with 16 codegen units for deploys and baselines
 :PROPERTIES:
 :ID: org:01a1e086-73c5-77ff-9574-0107c20e8470
 :ADDED: [2026-11-15 Sun 11:44]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-16 Mon 22:10] \\
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
 
 Release profile change: work the card's target; one commit per step.
@@ -135,6 +151,21 @@ the loss for the faster release rebuild.
 
 Tavis (2026-11-15): measure first. [[file:../C1254/index.org][C1254]] times a release
 build after a no-source commit and a one-file edit; this choice follows it.
+
+** Result 2026-11-16
+:PROPERTIES:
+:ID: org:01a1e7e4-0136-749d-a1e1-eff94380f658
+:ADDED: [2026-11-16 Mon 22:04]
+:END:
+Branch =claude/C1235=: the release profile is thin LTO with 16 codegen
+units, shared by deploys (the Nix package reads the =Cargo.toml= profile; no
+=flake.nix= change) and retained baselines. =scripts/retain-bin.sh= now puts
+a key of the built revision's =[profile.*]= sections in every non-fast
+retained name, so executables built under the old and new profile never share
+a name or pair; old controls stay on disk under their old names and are not
+reused. One-file release rebuild after =touch src/lib.rs=: 46.01 s (load
+average about 6.8 on a busy host). Retained controls are rebuilt on demand
+under the new names. Still open: =make deploy= (supervisor).
 
 ** Decision 2026-11-16
 :PROPERTIES:

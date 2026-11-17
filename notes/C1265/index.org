@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1265
 :LANE:     peregrine
-:TODO_STATE: WAITING
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C1231 report, Tavis 2026-11-16
 :CREATED_BY: sonnet-5.5-medium
@@ -33,6 +33,10 @@ CLOCK: [2026-11-16 Mon 17:11]--[2026-11-16 Mon 17:37] => 0:26
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 - Card state STARTED → WAITING [2026-11-16 Mon 19:40]
   Note: Needs Tavis: share only registry dependencies by another mechanism (sccache?) or drop the goal
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Card state WAITING → CANCELLED [2026-11-16 Mon 22:10]
+  Note: Tavis left it to the supervisor: dropped; one target per checkout (cargo shares workspace crates in a shared target)
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:

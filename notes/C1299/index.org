@@ -1,0 +1,71 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1299
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Supervisor 2026-11-16: tests under git rebase --exec set core.bare=true on the main checkout
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+:ID: org:01a1e7e9-9416-728f-8ab6-90e5039bbe42
+:ADDED: [2026-11-16 Mon 22:10]
+:END:
+#+title: C1299 — Git commands ignore an inherited GIT_DIR
+#+date: 2026-11-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e7e9-9416-728f-8ab6-90e40731fe52
+:ADDED: [2026-11-16 Mon 22:10]
+:END:
+
+Global: every place that starts =git= — the test fixtures (the shared =git=
+helper in =src/test_fixtures.rs=, the mark picker, paths, CLI and outline
+tests, the =fix_org_links= integration test) and the production callers
+(=src/paths.rs=, =src/git_resource.rs=, =src/fix_org_links.rs=,
+=src/tui/file_info/fetch.rs=).
+Today none of them clears git's environment. =git rebase --exec= (and git
+hooks) export =GIT_DIR= to the commands they run; on 2026-11-16 a sub-agent
+ran the workspace tests under =git rebase --exec= in its worktree, and the
+fixtures' =git init= and =git commit= ran against the real repository: they
+set =core.bare = true= in the main checkout's =.git/config= (every git command
+there then failed with "this operation must be run in a work tree") and
+committed four fixture commits onto the rebase head. Reproduced in a scratch
+repository: under =rebase --exec=, =git init= in a temporary directory sets
+=core.bare= in the =GIT_DIR= repository.
+Why it matters: running the tests from any git hook or exec step corrupts
+the developer's repository; in production, =pere= started from a hook would
+query the hook's repository instead of the file's.
+Target: one shared way to build a =git= command that removes the inherited
+repository variables (=GIT_DIR=, =GIT_WORK_TREE=, =GIT_INDEX_FILE=,
+=GIT_OBJECT_DIRECTORY=, =GIT_ALTERNATE_OBJECT_DIRECTORIES=,
+=GIT_COMMON_DIR=, =GIT_PREFIX=) and is used by every caller above; a guard
+test fails if a new =Command::new("git")= appears outside it.
+Reuse: the existing =git= test fixture and the production =git= command
+builders; the source-scanning guard tests.
+Origin: supervisor, 2026-11-16 (the C1292 fix round).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e7e9-9416-728f-8ab6-90e3ccafbd3e
+:ADDED: [2026-11-16 Mon 22:10]
+:END:
+
+Allowed paths: the files listed in Context, their tests, the guard test
+module, =docs/context/resource-providers.org=.
+Done when:
+- [ ] A regression runs a fixture with =GIT_DIR= pointing at a scratch
+  repository and shows the scratch repository unchanged (fails on main).
+- [ ] Every =git= start goes through the one builder; the guard test enforces it.
+- [ ] Tests pass and clippy is clean; production callers behave the same
+  without an inherited =GIT_DIR=.
+
+* TODO Git commands ignore an inherited GIT_DIR
+:PROPERTIES:
+:ID: org:01a1e7e9-9416-728f-8ab6-90e2b2f93ef3
+:ADDED: [2026-11-16 Mon 22:10]
+:END:
+
+Reproduce with a scratch =GIT_DIR=, add the shared builder, move every
+caller onto it, then add the guard test.

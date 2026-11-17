@@ -728,3 +728,10 @@ commit card notes only when no worker's fast-forward is pending.
   test run can execute another checkout's binary (main ran C1267's `pere-ext`
   test with that worktree's baked `CARGO_MANIFEST_DIR`). Every sub sets its
   own `CARGO_TARGET_DIR`, including for `scripts/test-ledger`.
+- Never run tests under `git rebase --exec` or a git hook (2026-11-16): git
+  exports `GIT_DIR` to them, and the test fixtures' `git init` and `git commit`
+  then act on the real repository (C1292's fix round set `core.bare = true` in
+  the main checkout's config and committed fixtures onto the rebase head; fixed
+  by hand, cause filed as C1299). Check each commit by switching to it detached
+  and testing from a plain shell. If git in the main checkout says "must be run
+  in a work tree", check `git config core.bare`.

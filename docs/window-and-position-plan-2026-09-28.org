@@ -183,9 +183,11 @@ Zoom is per window, including when two windows display the same buffer.
   inputs and, for the corpus tests, the same Org files already passed, with a
   forced bypass, and the final branch tip still needs a recorded pass.
   Fast-tier benchmark arms reuse one executable when build inputs are
-  identical; independent builds are kept only for the A/A calibration. All
-  agents share one dependency target directory, and a bare =cargo clean= there
-  is forbidden. Automatic cleanup removes benchmark targets and finished
+  identical; independent builds are kept only for the A/A calibration. A
+  shared dependency target directory for all agents was tried and dropped
+  (Tavis left the call to the supervisor, 2026-11-16): cargo shares the
+  workspace crates' artifacts between checkouts in one target, so each
+  checkout keeps its own. Automatic cleanup removes benchmark targets and finished
   worktrees idle for three days, and the targets of closed cards at once, but
   runs only when the cache passes 60 GB.
 - <<decision-release-codegen-units>> User direction, 2026-11-16: faster builds
