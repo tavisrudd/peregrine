@@ -2,6 +2,7 @@ use super::super::window::PanelRequest;
 use super::*;
 use crate::alloc_count::count_allocations;
 use crossterm::event::{KeyCode, KeyModifiers};
+use pere_test_support::FixtureDir;
 use std::time::{Duration, Instant};
 
 impl EntryWindow {
@@ -145,8 +146,8 @@ fn window() -> EntryWindow {
 #[test]
 fn prepared_entry_labels_preserve_paths_without_input_filesystem_probes() {
     use std::sync::atomic::{AtomicUsize, Ordering};
-    let fixture = FileFixture::new("prepared-labels-界");
-    std::fs::write(fixture.0.join(".git"), "gitdir: elsewhere").unwrap();
+    let fixture = FileFixture::new();
+    std::fs::write(fixture.join(".git"), "gitdir: elsewhere").unwrap();
     let root = fixture.0.clone();
     let snapshot: Arc<dyn EntrySnapshot> = Arc::new(Snapshot {
         root: root.clone(),
@@ -203,7 +204,7 @@ fn prepared_entry_labels_preserve_paths_without_input_filesystem_probes() {
         counter.load(Ordering::Relaxed) > 0,
         "worker probes are injected"
     );
-    let expected_root = crate::paths::display_path(&fixture.0);
+    let expected_root = crate::paths::display_path(&fixture);
     let expected: Vec<_> = prepared
         .selectable
         .iter()
@@ -279,11 +280,11 @@ fn interaction_readiness_tracks_query_but_excludes_discovery_and_metadata() {
 fn ordinary_entry_host_publishes_while_its_first_preview_is_gated() {
     use std::sync::atomic::Ordering;
     let (source, gate) = gated_source_for_test(&SOURCE);
-    let fixture = FileFixture::new("gated-host-readiness");
-    std::fs::create_dir(fixture.0.join("alpha")).unwrap();
-    std::fs::create_dir(fixture.0.join("beta")).unwrap();
+    let fixture = FileFixture::new();
+    std::fs::create_dir(fixture.join("alpha")).unwrap();
+    std::fs::create_dir(fixture.join("beta")).unwrap();
     for width in [100, 54] {
-        let layout = App::new("* Owner\n", &fixture.0.join("owner.org"), width, 30).frame_layout();
+        let layout = App::new("* Owner\n", &fixture.join("owner.org"), width, 30).frame_layout();
         let mut entries = EntryWindow::new(
             source,
             Arc::new(Snapshot {
@@ -345,8 +346,8 @@ fn ordinary_entry_host_publishes_while_its_first_preview_is_gated() {
 #[test]
 fn asynchronous_preview_readiness_is_shared_by_attached_entry_windows() {
     use super::super::preview::PreviewReadiness;
-    let fixture = FileFixture::new("asynchronous-readiness");
-    let layout = App::new("* Owner\n", &fixture.0.join("owner.org"), 100, 30).frame_layout();
+    let fixture = FileFixture::new();
+    let layout = App::new("* Owner\n", &fixture.join("owner.org"), 100, 30).frame_layout();
     let mut entries = fixture.entries();
     assert_eq!(entries.preview_readiness(), PreviewReadiness::Asynchronous);
     entries.load_preview_asynchronously();
@@ -365,8 +366,8 @@ fn asynchronous_preview_readiness_is_shared_by_attached_entry_windows() {
 }
 #[test]
 fn query_preview_geometry_keeps_its_request_context_through_poll_and_flush() {
-    let fixture = FileFixture::new("publication-query-preview");
-    let owner_path = fixture.0.join("owner.org");
+    let fixture = FileFixture::new();
+    let owner_path = fixture.join("owner.org");
     let nav = Navigation::new(
         App::new("* Owner\n", &owner_path, 100, 30),
         None,
@@ -420,7 +421,7 @@ fn query_preview_geometry_keeps_its_request_context_through_poll_and_flush() {
     settle(&mut entries);
     assert_eq!(
         entries.selected_target(),
-        Some(&(fixture.0.join("chosen.org"), false))
+        Some(&(fixture.join("chosen.org"), false))
     );
     assert!(
         entries.size.0 < full_width,
@@ -557,14 +558,14 @@ fn named_entry_selection_and_paging_match_the_owner_operations() {
 #[test]
 fn spread_directory_rows_select_preview_open_and_step_as_their_files() {
     crate::test_fixtures::activate_catalog_faces();
-    let fixture = FileFixture::new("spread-rows");
-    std::fs::create_dir_all(fixture.0.join("pair")).unwrap();
+    let fixture = FileFixture::new();
+    std::fs::create_dir_all(fixture.join("pair")).unwrap();
     for name in ["pair/x.org", "pair/y.org"]
         .into_iter()
         .map(str::to_owned)
         .chain((0..10).map(|file| format!("z{file}.org")))
     {
-        std::fs::write(fixture.0.join(name), "* Heading\n").unwrap();
+        std::fs::write(fixture.join(name), "* Heading\n").unwrap();
     }
     let mut entries = fixture.entries();
     entries.previewing = false;
@@ -586,7 +587,7 @@ fn spread_directory_rows_select_preview_open_and_step_as_their_files() {
             .selectable
             .iter()
             .position(|row| {
-                entries.projection.rows[*row].target.as_ref().unwrap().0 == fixture.0.join(name)
+                entries.projection.rows[*row].target.as_ref().unwrap().0 == fixture.join(name)
             })
             .unwrap_or_else(|| panic!("{name} is not selectable"))
     };
@@ -600,7 +601,7 @@ fn spread_directory_rows_select_preview_open_and_step_as_their_files() {
     assert!(!entries.projection.rows.iter().any(|row| {
         row.target
             .as_ref()
-            .is_some_and(|target| target.0 == fixture.0.join("pair"))
+            .is_some_and(|target| target.0 == fixture.join("pair"))
     }));
     // Match stepping, preview and opening act on each file.
     entries.select_index(x);
@@ -608,11 +609,11 @@ fn spread_directory_rows_select_preview_open_and_step_as_their_files() {
     assert_eq!(entries.selected, y);
     assert_eq!(
         entries.selected_target(),
-        Some(&(fixture.0.join("pair/y.org"), false))
+        Some(&(fixture.join("pair/y.org"), false))
     );
     assert_eq!(
         entries.preview_target().unwrap().key.0,
-        fixture.0.join("pair/y.org")
+        fixture.join("pair/y.org")
     );
     assert!(matches!(
         entries.command(Command::MenuAccept, key(KeyCode::Enter)),
@@ -621,7 +622,7 @@ fn spread_directory_rows_select_preview_open_and_step_as_their_files() {
     assert!(entries.accepting);
     assert_eq!(
         entries.preview_target().unwrap().key.0,
-        fixture.0.join("pair/y.org")
+        fixture.join("pair/y.org")
     );
     // Drawn, the leading directory keeps the directory face, the file
     // its own, and an unselected match only shades the name.
@@ -672,17 +673,17 @@ fn spread_directory_rows_select_preview_open_and_step_as_their_files() {
 
 #[test]
 fn match_movement_skips_context_but_includes_matching_directories() {
-    let fixture = FileFixture::new("match-movement");
-    std::fs::create_dir_all(fixture.0.join("a-context")).unwrap();
-    std::fs::create_dir_all(fixture.0.join("b-needle-dir")).unwrap();
-    std::fs::create_dir_all(fixture.0.join("c-context")).unwrap();
+    let fixture = FileFixture::new();
+    std::fs::create_dir_all(fixture.join("a-context")).unwrap();
+    std::fs::create_dir_all(fixture.join("b-needle-dir")).unwrap();
+    std::fs::create_dir_all(fixture.join("c-context")).unwrap();
     // The results fit the window, so every directory keeps its own row.
     for name in [
         "a-context/needle.org",
         "c-context/needle.org",
         "c-context/other-needle.org",
     ] {
-        std::fs::write(fixture.0.join(name), "* Needle\n").unwrap();
+        std::fs::write(fixture.join(name), "* Needle\n").unwrap();
     }
     let mut entries = fixture.entries();
     entries.size = (100, 30);
@@ -703,7 +704,7 @@ fn match_movement_skips_context_but_includes_matching_directories() {
             .selectable
             .iter()
             .position(|row| {
-                entries.projection.rows[*row].target.as_ref().unwrap().0 == fixture.0.join(name)
+                entries.projection.rows[*row].target.as_ref().unwrap().0 == fixture.join(name)
             })
             .unwrap()
     };
@@ -769,13 +770,13 @@ fn match_movement_skips_context_but_includes_matching_directories() {
 
 #[test]
 fn directory_root_requires_pointer_selection_and_empty_roots_have_no_selection() {
-    let fixture = FileFixture::new("root-selection");
+    let fixture = FileFixture::new();
     let mut entries = fixture.entries();
     entries.size = (54, 20);
     entries.schedule();
     settle(&mut entries);
     let child = entries.selected_target().unwrap().0.clone();
-    assert_eq!(child, fixture.0.join("chosen.org"));
+    assert_eq!(child, fixture.join("chosen.org"));
     for command in [
         Command::MenuPrevious,
         Command::SelectionStart,
@@ -805,7 +806,7 @@ fn directory_root_requires_pointer_selection_and_empty_roots_have_no_selection()
     assert!(entries.step(-1, false));
     assert_eq!(entries.selected_target().unwrap().0, child);
     assert!(!entries.step(-1, true), "wrapping cannot select the root");
-    std::fs::remove_file(fixture.0.join("chosen.org")).unwrap();
+    std::fs::remove_file(fixture.join("chosen.org")).unwrap();
     let mut empty = fixture.entries();
     empty.size = (54, 20);
     empty.schedule();
@@ -901,7 +902,7 @@ fn latest_shared_refresh_wins_and_attached_windows_adopt_facts() {
 
 #[test]
 fn settled_entry_admission_never_enters_work_or_shared_locks() {
-    let fixture = FileFixture::new("entry-dormant-admission");
+    let fixture = FileFixture::new();
     for width in [100, 54] {
         let mut entries = fixture.entries();
         let layout =
@@ -1095,7 +1096,7 @@ fn returning_to_first_child_reveals_root_without_selecting_it() {
 
 #[test]
 fn query_clear_restores_root_and_newer_input_overrides_pending_restore() {
-    let fixture = FileFixture::new("query-clear-root");
+    let fixture = FileFixture::new();
     for width in [100, 54] {
         for clear in [
             Command::InputKillAll,
@@ -1110,7 +1111,7 @@ fn query_clear_restores_root_and_newer_input_overrides_pending_restore() {
             settle(&mut entries);
             assert_eq!(
                 entries.selected_target().unwrap().0,
-                fixture.0.join("chosen.org")
+                fixture.join("chosen.org")
             );
             match clear {
                 Command::InputKillAll => {
@@ -1159,7 +1160,7 @@ fn query_clear_restores_root_and_newer_input_overrides_pending_restore() {
             settle(&mut entries);
             assert_eq!(
                 entries.selected_target().unwrap().0,
-                fixture.0.join("chosen.org")
+                fixture.join("chosen.org")
             );
             entries.command(Command::InputSelfInsert, key(KeyCode::Char('c')));
             entries.command(
@@ -1170,7 +1171,7 @@ fn query_clear_restores_root_and_newer_input_overrides_pending_restore() {
             settle(&mut entries);
             assert_eq!(
                 entries.selected_target().unwrap().0,
-                fixture.0.join("chosen.org")
+                fixture.join("chosen.org")
             );
         }
     }
@@ -1245,7 +1246,7 @@ fn failed_replacement_keeps_preview_and_reports_error() {
 
 #[test]
 fn directory_window_exports_borrowed_input_without_painting_a_local_prompt() {
-    let fixture = FileFixture::new("window-chrome");
+    let fixture = FileFixture::new();
     for width in [54, 100] {
         let mut entries = fixture.entries();
         entries.previewing = false;
@@ -1329,8 +1330,8 @@ fn entry_navigation_uses_whole_body_and_preview_trees_export_no_input() {
 #[test]
 fn same_selection_refresh_replaces_metadata_and_cancels_previous_worker() {
     use std::os::unix::fs::PermissionsExt;
-    let fixture = FileFixture::new("metadata-refresh");
-    let path = fixture.0.join("chosen.org");
+    let fixture = FileFixture::new();
+    let path = fixture.join("chosen.org");
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o640)).unwrap();
     let mut entries = fixture.entries();
     entries.previewing = false;
@@ -1365,8 +1366,8 @@ fn same_selection_refresh_replaces_metadata_and_cancels_previous_worker() {
 
 #[test]
 fn selection_metadata_stays_visible_until_replaced() {
-    let fixture = FileFixture::new("metadata-replacement");
-    std::fs::write(fixture.0.join("second.org"), "* Second\n").unwrap();
+    let fixture = FileFixture::new();
+    std::fs::write(fixture.join("second.org"), "* Second\n").unwrap();
     for width in [100, 54] {
         let mut entries = fixture.entries();
         entries.previewing = false;
@@ -1391,12 +1392,12 @@ fn selection_metadata_stays_visible_until_replaced() {
             .iter()
             .position(|row| {
                 entries.projection.rows[*row].target.as_ref().unwrap().0
-                    == fixture.0.join("second.org")
+                    == fixture.join("second.org")
             })
             .unwrap();
         entries.select_index(second);
         assert_eq!(entries.metadata_details, displayed);
-        assert_eq!(entries.metadata_path, Some(fixture.0.join("second.org")));
+        assert_eq!(entries.metadata_path, Some(fixture.join("second.org")));
         assert!(entries.metadata_job.is_some());
 
         // A failed replacement publishes the ordinary unavailable message
@@ -1432,7 +1433,7 @@ fn selection_metadata_stays_visible_until_replaced() {
 
 #[test]
 fn failed_refresh_clears_retained_selection_metadata() {
-    let fixture = FileFixture::new("metadata-refresh-error");
+    let fixture = FileFixture::new();
     let mut entries = fixture.entries();
     entries.previewing = false;
     entries.fit(FrameLayout::single(
@@ -1522,7 +1523,7 @@ fn superseded_refresh_failure_cannot_replace_newer_feedback_or_choices() {
 
 #[test]
 fn opted_in_failed_refresh_keeps_selection_metadata() {
-    let fixture = FileFixture::new("metadata-refresh-retained");
+    let fixture = FileFixture::new();
     let mut entries = fixture.entries();
     entries.set_refresh_failure_policy(RefreshFailurePolicy::RetainInstalled);
     entries.previewing = false;
@@ -1620,7 +1621,7 @@ fn source_feedback_reaches_attached_windows_and_clears_on_recovery() {
 
 #[test]
 fn selected_metadata_clears_without_selection_and_rejects_stale_revision() {
-    let fixture = FileFixture::new("metadata-owner");
+    let fixture = FileFixture::new();
     let mut entries = fixture.entries();
     entries.previewing = false;
     entries.fit(FrameLayout::single(
@@ -1662,9 +1663,9 @@ fn prepared_root_path_retains_target_search_spans_and_warm_drawing() {
     ) {
         return;
     }
-    let fixture = FileFixture::new("项目-root-path");
+    let fixture = FileFixture::named("项目-root-path");
     let mut entries = fixture.entries();
-    entries.root_path = crate::paths::DirectoryPathLabel::new(&fixture.0, fixture.0.parent());
+    entries.root_path = crate::paths::DirectoryPathLabel::new(&fixture, fixture.parent());
     entries.previewing = false;
     entries.query = "项目".to_owned();
     entries.fit(FrameLayout::single(
@@ -1686,12 +1687,12 @@ fn prepared_root_path_retains_target_search_spans_and_warm_drawing() {
             &WorkerPermit::for_test(),
         )
         .unwrap();
-    let indent = crate::mode::listing_icon(&fixture.0, true)
+    let indent = crate::mode::listing_icon(&fixture, true)
         .glyph
         .chars()
         .count()
         + 1;
-    let basename = fixture.0.file_name().unwrap().to_string_lossy();
+    let basename = fixture.file_name().unwrap().to_string_lossy();
     let start = indent + basename.find("项目").unwrap();
     projection.rows[0].highlights = vec![(start, start + 2)];
     let feedback = Arc::new(SourceFeedback::Notice("Limited choices"));
@@ -1700,7 +1701,7 @@ fn prepared_root_path_retains_target_search_spans_and_warm_drawing() {
     entries.install_projection(Prepared::new(entries.revision, projection));
     let row = &entries.projection.rows[0];
     let plain = pere_text::strip_ansi(&row.text);
-    let label = crate::paths::DirectoryPathLabel::new(&fixture.0, fixture.0.parent());
+    let label = crate::paths::DirectoryPathLabel::new(&fixture, fixture.parent());
     assert!(plain.contains(&format!("{}/", label.text)));
     assert_eq!(row.target.as_ref().unwrap().0, fixture.0);
     for &(start, end) in &row.highlights {
@@ -2051,7 +2052,7 @@ fn warmed_project(
     fixture: &FileFixture,
     size: ScreenSize,
 ) -> (speculative::Prepared, OwnedSnapshot) {
-    let path = fixture.0.join("chosen.org");
+    let path = fixture.join("chosen.org");
     let nav = Navigation::new(
         App::new("* Origin\n", &path, size.width, size.height),
         None,
@@ -2082,39 +2083,37 @@ fn warmed_project(
 #[test]
 fn speculative_open_reuses_only_after_fresh_facts_and_observes_ignore_edits() {
     for change in ["unchanged", "ignore", "exclude", "added", "removed", "kind"] {
-        let fixture = FileFixture::new(&format!("speculative-fresh-{change}"));
-        std::fs::write(fixture.0.join(".ignore"), "").unwrap();
+        let fixture = FileFixture::new();
+        std::fs::write(fixture.join(".ignore"), "").unwrap();
         if change == "exclude" {
-            std::fs::create_dir_all(fixture.0.join(".git/info")).unwrap();
-            std::fs::write(fixture.0.join(".git/info/exclude"), "").unwrap();
+            std::fs::create_dir_all(fixture.join(".git/info")).unwrap();
+            std::fs::write(fixture.join(".git/info/exclude"), "").unwrap();
         }
         let size = ScreenSize {
             width: 100,
             height: 30,
         };
         let (warmed, previous) = warmed_project(&fixture, size);
-        let root_modified = std::fs::metadata(&fixture.0).unwrap().modified().unwrap();
+        let root_modified = std::fs::metadata(&fixture).unwrap().modified().unwrap();
         match change {
             "ignore" => {
-                std::fs::write(fixture.0.join(".ignore"), "chosen.org\n").unwrap();
+                std::fs::write(fixture.join(".ignore"), "chosen.org\n").unwrap();
                 assert_eq!(
-                    std::fs::metadata(&fixture.0).unwrap().modified().unwrap(),
+                    std::fs::metadata(&fixture).unwrap().modified().unwrap(),
                     root_modified,
                     "root timestamps do not witness ignore-file content edits"
                 );
             }
-            "exclude" => {
-                std::fs::write(fixture.0.join(".git/info/exclude"), "chosen.org\n").unwrap()
-            }
-            "added" => std::fs::write(fixture.0.join("added.org"), "* Added\n").unwrap(),
-            "removed" => std::fs::remove_file(fixture.0.join("chosen.org")).unwrap(),
+            "exclude" => std::fs::write(fixture.join(".git/info/exclude"), "chosen.org\n").unwrap(),
+            "added" => std::fs::write(fixture.join("added.org"), "* Added\n").unwrap(),
+            "removed" => std::fs::remove_file(fixture.join("chosen.org")).unwrap(),
             "kind" => {
-                std::fs::remove_file(fixture.0.join("chosen.org")).unwrap();
-                std::fs::create_dir(fixture.0.join("chosen.org")).unwrap();
+                std::fs::remove_file(fixture.join("chosen.org")).unwrap();
+                std::fs::create_dir(fixture.join("chosen.org")).unwrap();
             }
             _ => {}
         }
-        let path = fixture.0.join("chosen.org");
+        let path = fixture.join("chosen.org");
         let mut job = WorkerJob::spawn("speculative-validation", move |permit| {
             prepare_project_provider(
                 Arc::new(super::super::keymap::registry::Registry::default()),
@@ -2162,9 +2161,9 @@ fn speculative_open_reuses_only_after_fresh_facts_and_observes_ignore_edits() {
 
 #[test]
 fn speculative_partial_prefix_adopts_fresh_discovery_owner() {
-    let fixture = FileFixture::new("speculative-partial");
+    let fixture = FileFixture::new();
     for index in 0..40 {
-        let directory = fixture.0.join(format!("child-{index:02}"));
+        let directory = fixture.join(format!("child-{index:02}"));
         std::fs::create_dir(&directory).unwrap();
         std::fs::write(directory.join("member.org"), "* Member\n").unwrap();
     }
@@ -2174,7 +2173,7 @@ fn speculative_partial_prefix_adopts_fresh_discovery_owner() {
     };
     let (warmed, previous) = warmed_project(&fixture, size);
     assert!(!previous.discovery_complete());
-    let path = fixture.0.join("chosen.org");
+    let path = fixture.join("chosen.org");
     let mut job = WorkerJob::spawn("speculative-validation", move |permit| {
         prepare_project_provider(
             Arc::new(super::super::keymap::registry::Registry::default()),
@@ -2212,9 +2211,9 @@ fn speculative_partial_prefix_adopts_fresh_discovery_owner() {
 
 #[test]
 fn speculative_preparation_declines_unproved_symlink_targets() {
-    let fixture = FileFixture::new("speculative-symlink");
-    std::os::unix::fs::symlink("chosen.org", fixture.0.join("alias.org")).unwrap();
-    let path = fixture.0.join("chosen.org");
+    let fixture = FileFixture::new();
+    std::os::unix::fs::symlink("chosen.org", fixture.join("alias.org")).unwrap();
+    let path = fixture.join("chosen.org");
     let mut job = WorkerJob::spawn("speculative-validation", move |permit| {
         Ok(prepare_speculative_project(
             Arc::new(super::super::keymap::registry::Registry::default()),
@@ -2232,14 +2231,22 @@ fn speculative_preparation_declines_unproved_symlink_targets() {
     assert!(job.poll().unwrap().unwrap());
 }
 
-struct FileFixture(PathBuf);
+const CHOSEN: &[u8] = b"* Chosen\nPreview body\n";
+
+/// A directory holding `chosen.org`, removed on drop also when the test
+/// panics; it derefs to the fixture path. The second field is held only for
+/// its `Drop`.
+#[allow(dead_code)] // the guard is never read, only dropped
+struct FileFixture(PathBuf, FixtureDir);
 impl FileFixture {
-    fn new(name: &str) -> Self {
-        let root = crate::test_fixtures::fixture_temp_root()
-            .join(format!("pere-entry-{name}-{}", std::process::id()));
-        std::fs::create_dir_all(&root).unwrap();
-        std::fs::write(root.join("chosen.org"), "* Chosen\nPreview body\n").unwrap();
-        Self(root)
+    fn new() -> Self {
+        let dir = FixtureDir::new(&[("chosen.org", CHOSEN)]);
+        Self(dir.path().to_owned(), dir)
+    }
+    /// The fixture lives in a directory called `name` (any Unicode).
+    fn named(name: &str) -> Self {
+        let dir = FixtureDir::new(&[(&format!("{name}/chosen.org"), CHOSEN)]);
+        Self(dir.path().join(name), dir)
     }
     fn entries(&self) -> EntryWindow {
         let facts = crate::directory::Facts::scan(
@@ -2265,19 +2272,25 @@ impl FileFixture {
         }
     }
 }
-impl Drop for FileFixture {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+impl std::ops::Deref for FileFixture {
+    type Target = PathBuf;
+    fn deref(&self) -> &PathBuf {
+        &self.0
+    }
+}
+impl AsRef<Path> for FileFixture {
+    fn as_ref(&self) -> &Path {
+        &self.0
     }
 }
 
 #[test]
 fn directory_modeline_follows_selected_row_icon() {
-    let fixture = FileFixture::new("modeline-icons");
-    std::fs::write(fixture.0.join("ordinary.rs"), "fn main() {}\n").unwrap();
-    std::fs::create_dir_all(fixture.0.join("chain/nested")).unwrap();
-    std::fs::write(fixture.0.join("chain/nested/final.rs"), "fn main() {}\n").unwrap();
-    std::fs::create_dir_all(fixture.0.join("directory")).unwrap();
+    let fixture = FileFixture::new();
+    std::fs::write(fixture.join("ordinary.rs"), "fn main() {}\n").unwrap();
+    std::fs::create_dir_all(fixture.join("chain/nested")).unwrap();
+    std::fs::write(fixture.join("chain/nested/final.rs"), "fn main() {}\n").unwrap();
+    std::fs::create_dir_all(fixture.join("directory")).unwrap();
     let mut entries = fixture.entries();
     entries.previewing = false;
     for width in [54, 100] {
@@ -2291,7 +2304,7 @@ fn directory_modeline_follows_selected_row_icon() {
             ("chain/nested/final.rs", false),
             ("directory", true),
         ] {
-            let target = fixture.0.join(name);
+            let target = fixture.join(name);
             let index = entries
                 .selectable
                 .iter()
@@ -2312,9 +2325,9 @@ fn directory_modeline_follows_selected_row_icon() {
 
 #[test]
 fn compacted_file_row_supplies_its_icon_to_the_modeline() {
-    let fixture = FileFixture::new("compacted-modeline-icon");
+    let fixture = FileFixture::new();
     for index in 0..30 {
-        let directory = fixture.0.join(format!("chain{index:02}"));
+        let directory = fixture.join(format!("chain{index:02}"));
         std::fs::create_dir_all(&directory).unwrap();
         std::fs::write(directory.join("final.rs"), "fn main() {}\n").unwrap();
     }
@@ -2350,13 +2363,13 @@ fn compacted_file_row_supplies_its_icon_to_the_modeline() {
 
 #[test]
 fn directory_seed_is_unprepared_and_uses_the_complete_buffer_key() {
-    let fixture = FileFixture::new("launcher-seed");
+    let fixture = FileFixture::new();
     let source = &crate::directory::DirectorySource;
     let (seed_key, seed_buffer) = prepare_seed_provider(
         Arc::new(super::super::keymap::registry::Registry::default()),
         source,
         &crate::mode::DIRECTORY_MODE,
-        &fixture.0,
+        &fixture,
         EntryPolicy::default(),
         None,
         ScreenSize {
@@ -2383,7 +2396,7 @@ fn directory_seed_is_unprepared_and_uses_the_complete_buffer_key() {
     let (full_key, _full_buffer) = prepare_entry_provider(
         source,
         &crate::mode::DIRECTORY_MODE,
-        &fixture.0,
+        &fixture,
         EntryPolicy::default(),
         EntryProviderOptions::default(),
         ScreenSize {
@@ -2398,8 +2411,8 @@ fn directory_seed_is_unprepared_and_uses_the_complete_buffer_key() {
 
 #[test]
 fn resumed_source_location_drives_preview_and_acceptance_until_selection_changes() {
-    let fixture = FileFixture::new("resume-location");
-    let path = fixture.0.join("chosen.org");
+    let fixture = FileFixture::new();
+    let path = fixture.join("chosen.org");
     let startup = PickStartup {
         query: "chosen.org".to_owned(),
         types: crate::pick::Types::DEFAULT,
@@ -2413,7 +2426,7 @@ fn resumed_source_location_drives_preview_and_acceptance_until_selection_changes
     let (_, buffer) = prepare_entry_provider(
         &crate::directory::DirectorySource,
         &crate::mode::DIRECTORY_MODE,
-        &fixture.0,
+        &fixture,
         EntryPolicy::default(),
         EntryProviderOptions {
             invocation: EntryInvocation::Launcher,
@@ -2459,7 +2472,7 @@ fn resumed_source_location_drives_preview_and_acceptance_until_selection_changes
 
 #[test]
 fn initial_pick_query_is_admitted_with_stable_preview_geometry() {
-    let fixture = FileFixture::new("launcher-query-startup");
+    let fixture = FileFixture::new();
     let source = &crate::directory::DirectorySource;
     let startup = PickStartup {
         query: "chosen".to_owned(),
@@ -2474,7 +2487,7 @@ fn initial_pick_query_is_admitted_with_stable_preview_geometry() {
             Arc::new(super::super::keymap::registry::Registry::default()),
             source,
             &crate::mode::DIRECTORY_MODE,
-            &fixture.0,
+            &fixture,
             EntryPolicy::default(),
             Some(&startup),
             size,
@@ -2497,7 +2510,7 @@ fn initial_pick_query_is_admitted_with_stable_preview_geometry() {
         let (_, full_buffer) = prepare_entry_provider(
             source,
             &crate::mode::DIRECTORY_MODE,
-            &fixture.0,
+            &fixture,
             EntryPolicy::default(),
             EntryProviderOptions {
                 invocation: EntryInvocation::Launcher,
@@ -2525,7 +2538,7 @@ fn initial_pick_query_is_admitted_with_stable_preview_geometry() {
 
 #[test]
 fn invalid_initial_pick_query_keeps_the_loaded_listing_for_recovery() {
-    let fixture = FileFixture::new("launcher-query-error");
+    let fixture = FileFixture::new();
     let startup = PickStartup {
         query: "/chosen/g".to_owned(),
         types: crate::pick::Types::DEFAULT,
@@ -2535,7 +2548,7 @@ fn invalid_initial_pick_query_keeps_the_loaded_listing_for_recovery() {
     let (_, buffer) = prepare_entry_provider(
         &crate::directory::DirectorySource,
         &crate::mode::DIRECTORY_MODE,
-        &fixture.0,
+        &fixture,
         EntryPolicy::default(),
         EntryProviderOptions {
             invocation: EntryInvocation::Launcher,
@@ -2609,7 +2622,7 @@ fn hold_discovery(
 
 fn incomplete_window(fixture: &FileFixture) -> EntryWindow {
     let mut facts = crate::directory::Facts::scan(
-        &fixture.0,
+        fixture,
         crate::directory::Policy::default(),
         crate::directory::Limits::default(),
         &WorkerPermit::for_test(),
@@ -2634,9 +2647,9 @@ fn incomplete_window(fixture: &FileFixture) -> EntryWindow {
 
 #[test]
 fn pending_resume_survives_two_partial_projections_without_accepting_another_row() {
-    let fixture = FileFixture::new("pending-resume");
-    let path = fixture.0.join("chosen.org");
-    let other = fixture.0.join("other.org");
+    let fixture = FileFixture::new();
+    let path = fixture.join("chosen.org");
+    let other = fixture.join("other.org");
     std::fs::write(&other, "* Other\n").unwrap();
     let mut entries = incomplete_window(&fixture);
     entries.startup_location = Some(
@@ -2699,13 +2712,13 @@ fn pending_resume_survives_two_partial_projections_without_accepting_another_row
 
 #[test]
 fn initial_directory_provider_selects_root_with_blank_preview_and_idle_poll() {
-    let fixture = FileFixture::new("initial-root");
+    let fixture = FileFixture::new();
     for width in [100, 54] {
         let size = ScreenSize { width, height: 30 };
         let (_, mut buffer) = prepare_entry_provider(
             &crate::directory::DirectorySource,
             &crate::mode::DIRECTORY_MODE,
-            &fixture.0,
+            &fixture,
             EntryPolicy::default(),
             EntryProviderOptions::default(),
             size,
@@ -2745,11 +2758,11 @@ fn initial_directory_provider_selects_root_with_blank_preview_and_idle_poll() {
 
 #[test]
 fn directory_auxiliary_inset_fits_all_providers_and_admits_only_body() {
-    let fixture = FileFixture::new("inset-providers");
-    std::fs::write(fixture.0.join("chosen.md"), "# Markdown\nPreview body\n").unwrap();
-    std::fs::write(fixture.0.join("chosen.rs"), "fn preview_body() {}\n").unwrap();
-    std::fs::create_dir(fixture.0.join("child")).unwrap();
-    std::fs::write(fixture.0.join("child/inside.org"), "* Inside\n").unwrap();
+    let fixture = FileFixture::new();
+    std::fs::write(fixture.join("chosen.md"), "# Markdown\nPreview body\n").unwrap();
+    std::fs::write(fixture.join("chosen.rs"), "fn preview_body() {}\n").unwrap();
+    std::fs::create_dir(fixture.join("child")).unwrap();
+    std::fs::write(fixture.join("child/inside.org"), "* Inside\n").unwrap();
     let mut entries = fixture.entries();
     for query in ["chosen.org", "chosen.md", "chosen.rs", "child/$"] {
         entries.query = query.to_owned();
@@ -2821,7 +2834,7 @@ fn directory_auxiliary_inset_fits_all_providers_and_admits_only_body() {
 
 #[test]
 fn directory_status_keeps_whole_flags_at_phone_width() {
-    let fixture = FileFixture::new("query-status-fitting");
+    let fixture = FileFixture::new();
     let mut entries = fixture.entries();
     entries.query = "test".to_owned();
     entries.input_cursor = entries.query.len();
@@ -2867,7 +2880,7 @@ fn directory_status_keeps_whole_flags_at_phone_width() {
 
 #[test]
 fn navigation_counts_require_a_query_and_never_show_scroll() {
-    let fixture = FileFixture::new("query-counts");
+    let fixture = FileFixture::new();
     let mut entries = fixture.entries();
     settle(&mut entries);
     for query in ["", "   ", "chosen", ""] {
@@ -2927,7 +2940,7 @@ fn navigation_counts_require_a_query_and_never_show_scroll() {
 
 #[test]
 fn discovery_completion_preserves_root_and_peer_query_after_origin_closes() {
-    let fixture = FileFixture::new("staged-completion");
+    let fixture = FileFixture::new();
     let mut origin = incomplete_window(&fixture);
     assert!(origin.notice.is_empty());
     assert_eq!(origin.selected_target().unwrap().0, fixture.0);
@@ -2950,13 +2963,9 @@ fn discovery_completion_preserves_root_and_peer_query_after_origin_closes() {
     assert!(query_peer.pending_accept);
     assert!(!query_peer.take_pending_accept());
     drop(origin);
-    std::fs::write(fixture.0.join("later.org"), "* Later\n").unwrap();
+    std::fs::write(fixture.join("later.org"), "* Later\n").unwrap();
     let snapshot = crate::directory::DirectorySource
-        .load(
-            &fixture.0,
-            EntryPolicy::default(),
-            &WorkerPermit::for_test(),
-        )
+        .load(&fixture, EntryPolicy::default(), &WorkerPermit::for_test())
         .unwrap();
     root_peer.query = "chosen".to_owned();
     root_peer.input_cursor = 6;
@@ -2982,7 +2991,7 @@ fn discovery_completion_preserves_root_and_peer_query_after_origin_closes() {
     assert_eq!(query_peer.query, "later");
     assert_eq!(
         query_peer.selected_target().unwrap().0,
-        fixture.0.join("later.org")
+        fixture.join("later.org")
     );
     assert!(root_peer.notice.is_empty());
     assert!(query_peer.notice.contains("1 matches"));
@@ -2992,18 +3001,14 @@ fn discovery_completion_preserves_root_and_peer_query_after_origin_closes() {
 
 #[test]
 fn discovery_rerun_before_first_flush_is_follow_up_work() {
-    let fixture = FileFixture::new("discovery-before-flush");
+    let fixture = FileFixture::new();
     let mut entries = incomplete_window(&fixture);
     assert!(entries.publication.has_rows());
     assert!(!entries.publication.initial_published());
     assert!(!entries.interaction_pending());
     let sender = hold_discovery(&mut entries);
     let snapshot = crate::directory::DirectorySource
-        .load(
-            &fixture.0,
-            EntryPolicy::default(),
-            &WorkerPermit::for_test(),
-        )
+        .load(&fixture, EntryPolicy::default(), &WorkerPermit::for_test())
         .unwrap();
     sender.send(Ok(OwnedSnapshot::new(snapshot))).unwrap();
     // Land discovery and schedule its rerun without polling the rerun job,
@@ -3028,16 +3033,12 @@ fn discovery_rerun_before_first_flush_is_follow_up_work() {
 }
 #[test]
 fn discovery_over_an_unsatisfied_query_keeps_its_interaction_pending() {
-    let fixture = FileFixture::new("discovery-over-query");
+    let fixture = FileFixture::new();
     let mut entries = incomplete_window(&fixture);
     assert!(entries.publication.has_rows());
     let sender = hold_discovery(&mut entries);
     let snapshot = crate::directory::DirectorySource
-        .load(
-            &fixture.0,
-            EntryPolicy::default(),
-            &WorkerPermit::for_test(),
-        )
+        .load(&fixture, EntryPolicy::default(), &WorkerPermit::for_test())
         .unwrap();
     sender.send(Ok(OwnedSnapshot::new(snapshot))).unwrap();
     // A typed query is outstanding when discovery lands. Landing and
@@ -3063,7 +3064,7 @@ fn discovery_over_an_unsatisfied_query_keeps_its_interaction_pending() {
 }
 #[test]
 fn discovery_failure_is_shared_and_survives_query_and_refit() {
-    let fixture = FileFixture::new("staged-failure");
+    let fixture = FileFixture::new();
     let mut entries = incomplete_window(&fixture);
     let mut peer = entries.attached();
     peer.size = (54, 20);
@@ -3119,8 +3120,8 @@ fn entry_root_tasks_cover_prefetch_fallback_and_project_opening() {
         Instant::now(),
     )
     .unwrap();
-    let fixture = FileFixture::new("root-task-trace");
-    let origin = fixture.0.join("chosen.org");
+    let fixture = FileFixture::new();
+    let origin = fixture.join("chosen.org");
     let size = ScreenSize {
         width: 54,
         height: 30,
@@ -3268,14 +3269,14 @@ fn entry_root_tasks_cover_prefetch_fallback_and_project_opening() {
 
 #[test]
 fn prefetched_launcher_opening_matches_the_unprefetched_one() {
-    let fixture = FileFixture::new("launcher-prefetch");
-    let nested = fixture.0.join("nested");
+    let fixture = FileFixture::new();
+    let nested = fixture.join("nested");
     std::fs::create_dir_all(nested.join("deeper")).unwrap();
-    std::fs::create_dir_all(fixture.0.join(".git")).unwrap();
+    std::fs::create_dir_all(fixture.join(".git")).unwrap();
     std::fs::write(nested.join("deeper/leaf.md"), "leaf").unwrap();
     std::fs::write(nested.join("note.org"), "* Note\n").unwrap();
-    std::fs::write(fixture.0.join(".hidden.org"), "* Hidden\n").unwrap();
-    let origin = fixture.0.join("origin.org");
+    std::fs::write(fixture.join(".hidden.org"), "* Hidden\n").unwrap();
+    let origin = fixture.join("origin.org");
     std::fs::write(&origin, "* Origin\n").unwrap();
     let size = ScreenSize {
         width: 54,
@@ -3341,11 +3342,11 @@ fn prefetched_launcher_opening_matches_the_unprefetched_one() {
 
 #[test]
 fn launcher_admission_replaces_seed_and_resolves_each_start_root() {
-    let fixture = FileFixture::new("launcher-roots");
-    let nested = fixture.0.join("nested");
+    let fixture = FileFixture::new();
+    let nested = fixture.join("nested");
     std::fs::create_dir_all(&nested).unwrap();
-    std::fs::create_dir_all(fixture.0.join(".git")).unwrap();
-    let origin = fixture.0.join("origin.org");
+    std::fs::create_dir_all(fixture.join(".git")).unwrap();
+    let origin = fixture.join("origin.org");
     std::fs::write(&origin, "* Origin\n").unwrap();
     let size = ScreenSize {
         width: 54,
@@ -3408,7 +3409,7 @@ fn launcher_admission_replaces_seed_and_resolves_each_start_root() {
         assert!(!nav.buffer_paths().contains(&seed_key.0));
     }
 
-    let outside = FileFixture::new("launcher-no-project");
+    let outside = FileFixture::new();
     let mut nav = Navigation::new(
         App::new("* Origin\n", &origin, size.width, size.height),
         None,
@@ -3450,13 +3451,13 @@ fn launcher_admission_replaces_seed_and_resolves_each_start_root() {
 
 #[test]
 fn failed_launcher_refresh_retries_root_resolution_from_the_saved_request() {
-    let fixture = FileFixture::new("launcher-retry");
-    let nested = fixture.0.join("nested");
+    let fixture = FileFixture::new();
+    let nested = fixture.join("nested");
     std::fs::create_dir_all(&nested).unwrap();
-    std::fs::create_dir_all(fixture.0.join(".git")).unwrap();
-    let broken_root = fixture.0.join("temporary-file-root");
+    std::fs::create_dir_all(fixture.join(".git")).unwrap();
+    let broken_root = fixture.join("temporary-file-root");
     std::fs::write(&broken_root, "not a directory").unwrap();
-    let origin = fixture.0.join("origin.org");
+    let origin = fixture.join("origin.org");
     std::fs::write(&origin, "* Origin\n").unwrap();
     let size = ScreenSize {
         width: 54,
@@ -3507,12 +3508,12 @@ fn failed_launcher_refresh_retries_root_resolution_from_the_saved_request() {
 
 #[test]
 fn cancelled_seed_never_runs_a_query_and_explicit_refresh_retries_discovery() {
-    let fixture = FileFixture::new("launcher-cancel");
+    let fixture = FileFixture::new();
     let (_, seed_buffer) = prepare_seed_provider(
         Arc::new(super::super::keymap::registry::Registry::default()),
         &crate::directory::DirectorySource,
         &crate::mode::DIRECTORY_MODE,
-        &fixture.0,
+        &fixture,
         EntryPolicy::default(),
         None,
         ScreenSize {
@@ -3544,12 +3545,12 @@ fn cancelled_seed_never_runs_a_query_and_explicit_refresh_retries_discovery() {
 
 #[test]
 fn failed_seed_keeps_pasted_query_without_searching_seed_facts() {
-    let fixture = FileFixture::new("launcher-failed-paste");
+    let fixture = FileFixture::new();
     let (_, seed_buffer) = prepare_seed_provider(
         Arc::new(super::super::keymap::registry::Registry::default()),
         &crate::directory::DirectorySource,
         &crate::mode::DIRECTORY_MODE,
-        &fixture.0,
+        &fixture,
         EntryPolicy::default(),
         None,
         ScreenSize {
@@ -3578,7 +3579,7 @@ fn failed_seed_keeps_pasted_query_without_searching_seed_facts() {
 
 #[test]
 fn ordinary_directory_search_accepts_paste_through_shared_query_editor() {
-    let fixture = FileFixture::new("ordinary-paste");
+    let fixture = FileFixture::new();
     let mut entries = fixture.entries();
     assert_eq!(entries.invocation, EntryInvocation::Buffer);
     assert!(matches!(
@@ -3592,8 +3593,8 @@ fn ordinary_directory_search_accepts_paste_through_shared_query_editor() {
 
 #[test]
 fn failed_ordinary_reroot_keeps_the_complete_entry_view() {
-    let fixture = FileFixture::new("reroot-failure-keeps-view");
-    let origin = fixture.0.join("origin.org");
+    let fixture = FileFixture::new();
+    let origin = fixture.join("origin.org");
     std::fs::write(&origin, "* Origin\n").unwrap();
     let mut nav = Navigation::new(App::new("* Origin\n", &origin, 54, 30), None, false, origin);
     let size = ScreenSize {
@@ -3611,7 +3612,7 @@ fn failed_ordinary_reroot_keeps_the_complete_entry_view() {
     let rows = entries.projection.rows.len();
     assert!(rows > 0);
 
-    let missing = fixture.0.join("missing-root");
+    let missing = fixture.join("missing-root");
     let opening = Opening::start(&nav, &crate::mode::DIRECTORY_MODE, missing, size).unwrap();
     poll_opening(&mut nav, opening);
     let entries = nav.app.entries.as_ref().unwrap();
@@ -3623,8 +3624,8 @@ fn failed_ordinary_reroot_keeps_the_complete_entry_view() {
 
 #[test]
 fn launcher_accept_records_root_only_after_the_shared_accept_succeeds() {
-    let fixture = FileFixture::new("launcher-accept");
-    let origin = fixture.0.join("origin.org");
+    let fixture = FileFixture::new();
+    let origin = fixture.join("origin.org");
     std::fs::write(&origin, "* Origin\n").unwrap();
     let size = ScreenSize {
         width: 100,
@@ -3647,7 +3648,7 @@ fn launcher_accept_records_root_only_after_the_shared_accept_succeeds() {
     .unwrap();
     assert!(!nav.permits_split());
     poll_opening(&mut nav, opening);
-    let path = fixture.0.join("chosen.org");
+    let path = fixture.join("chosen.org");
     let document = OutlineDocument::from_projection(
         &crate::mode::ORG_MODE,
         Projection::plain(Cow::Borrowed("* Chosen\n")),
@@ -3672,8 +3673,8 @@ fn poll_opening(nav: &mut Navigation, opening: Opening) {
 
 #[test]
 fn opening_owner_poll_is_allocation_free_when_idle_and_consumes_completion_once() {
-    let fixture = FileFixture::new("opening-owner-poll");
-    let origin = fixture.0.join("origin.org");
+    let fixture = FileFixture::new();
+    let origin = fixture.join("origin.org");
     std::fs::write(&origin, "* Origin\n").unwrap();
     let mut nav = Navigation::new(App::new("* Origin\n", &origin, 54, 30), None, false, origin);
     let mut empty = None;
@@ -3700,15 +3701,15 @@ fn opening_owner_poll_is_allocation_free_when_idle_and_consumes_completion_once(
     }
     assert!(opening.is_none());
     assert!(nav.app.entries.is_some());
-    assert_eq!(nav.telemetry_path(), fixture.0.as_path());
+    assert_eq!(nav.telemetry_path(), fixture.as_path());
     assert_ne!(nav.telemetry_path(), nav.current_path.as_path());
     assert!(!Opening::poll_or_cancel(&mut opening, &mut nav, false));
 }
 
 #[test]
 fn opening_owner_discards_overlay_and_stale_window_results() {
-    let fixture = FileFixture::new("opening-owner-cancel");
-    let origin = fixture.0.join("origin.org");
+    let fixture = FileFixture::new();
+    let origin = fixture.join("origin.org");
     std::fs::write(&origin, "* Origin\n").unwrap();
     let size = ScreenSize {
         width: 54,
@@ -3749,7 +3750,7 @@ fn opening_owner_discards_overlay_and_stale_window_results() {
         )
         .unwrap(),
     );
-    let replacement = fixture.0.join("replacement.org");
+    let replacement = fixture.join("replacement.org");
     let text = "* Replacement\n";
     std::fs::write(&replacement, text).unwrap();
     let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, text, &replacement);
@@ -3770,7 +3771,7 @@ fn opening_owner_discards_overlay_and_stale_window_results() {
 
 #[test]
 fn accepting_file_with_zero_area_preview_completes_at_window_size() {
-    let fixture = FileFixture::new("tiny-accept");
+    let fixture = FileFixture::new();
     let mut entries = fixture.entries();
     entries.size = (54, 1);
     entries.query = "chosen".to_owned();
@@ -3784,15 +3785,15 @@ fn accepting_file_with_zero_area_preview_completes_at_window_size() {
     let (key, _provider) = entries
         .take_accept(54, 30)
         .expect("zero-area preview must remain openable");
-    assert_eq!(key.0, fixture.0.join("chosen.org"));
+    assert_eq!(key.0, fixture.join("chosen.org"));
     assert!(!entries.accepting);
 }
 
 #[test]
 fn prepared_app_resize_retains_entry_query_selection_and_preview() {
-    let fixture = FileFixture::new("stage-resize");
+    let fixture = FileFixture::new();
     let mode = &crate::mode::DIRECTORY_MODE;
-    let path = fixture.0.join("*directory*.org");
+    let path = fixture.join("*directory*.org");
     let document = OutlineDocument::from_projection(
         mode,
         Projection::plain(Cow::Owned("Directory\n".to_owned())),
@@ -3823,7 +3824,7 @@ fn prepared_app_resize_retains_entry_query_selection_and_preview() {
         assert_eq!(entries.query, "chosen");
         assert_eq!(
             entries.selected_target().unwrap().0,
-            fixture.0.join("chosen.org")
+            fixture.join("chosen.org")
         );
         settle(entries);
         assert!(entries.preview.ready_for(&fixture.target()));
@@ -3843,10 +3844,10 @@ fn prepared_app_resize_retains_entry_query_selection_and_preview() {
 
 #[test]
 fn rerooting_preserves_the_file_return_target() {
-    let fixture = FileFixture::new("reroot-exit");
-    let start = fixture.0.join("start.org");
+    let fixture = FileFixture::new();
+    let start = fixture.join("start.org");
     std::fs::write(&start, "* Start\n").unwrap();
-    let child = fixture.0.join("child");
+    let child = fixture.join("child");
     std::fs::create_dir_all(&child).unwrap();
     for width in [120, 54] {
         let mut nav = Navigation::new(
@@ -3894,8 +3895,8 @@ fn rerooting_preserves_the_file_return_target() {
 #[test]
 fn directory_reroot_consumes_idle_parent_and_child_preparations() {
     for target_child in [false, true] {
-        let fixture = FileFixture::new("speculative-reroot");
-        let root = fixture.0.join("nested");
+        let fixture = FileFixture::new();
+        let root = fixture.join("nested");
         let child = root.join("child");
         std::fs::create_dir_all(&child).unwrap();
         std::fs::write(child.join("member.org"), "* Member\n").unwrap();
@@ -3962,9 +3963,9 @@ fn directory_reroot_consumes_idle_parent_and_child_preparations() {
 
 #[test]
 fn project_opening_retains_root_endpoints_across_pending_toggle_and_enter_reroot() {
-    let fixture = FileFixture::new("project-root-policy");
-    std::fs::create_dir(fixture.0.join(".git")).unwrap();
-    let invocation = fixture.0.join("nested");
+    let fixture = FileFixture::new();
+    std::fs::create_dir(fixture.join(".git")).unwrap();
+    let invocation = fixture.join("nested");
     let child = invocation.join("child");
     std::fs::create_dir_all(&child).unwrap();
     let start = invocation.join("start.org");
@@ -3990,7 +3991,7 @@ fn project_opening_retains_root_endpoints_across_pending_toggle_and_enter_reroot
     assert_eq!(entries.root(), child);
     let policy = entries.root_policy().unwrap();
     assert_eq!(policy.invocation_directory, invocation);
-    assert_eq!(policy.project_root.as_deref(), Some(fixture.0.as_path()));
+    assert_eq!(policy.project_root.as_deref(), Some(fixture.as_path()));
     assert!(entries.root_zoomed);
     let mut keymap =
         super::super::keymap::Keymap::document_defaults(crate::test_fixtures::catalog());
@@ -4042,7 +4043,7 @@ fn project_opening_retains_root_endpoints_across_pending_toggle_and_enter_reroot
     let policy = entries.root_policy().unwrap().clone();
     assert_eq!(entries.root(), fixture.0);
     assert_eq!(policy.invocation_directory, invocation);
-    assert_eq!(policy.project_root.as_deref(), Some(fixture.0.as_path()));
+    assert_eq!(policy.project_root.as_deref(), Some(fixture.as_path()));
 
     let entries = nav.app.entries.as_mut().unwrap();
     entries.query = "child".to_owned();
@@ -4137,10 +4138,7 @@ fn project_opening_retains_root_endpoints_across_pending_toggle_and_enter_reroot
         std::thread::sleep(Duration::from_millis(1));
     }
     let entries = nav.app.entries.as_ref().unwrap();
-    assert_eq!(
-        policy.toggle_target(entries.root()),
-        Ok(fixture.0.as_path())
-    );
+    assert_eq!(policy.toggle_target(entries.root()), Ok(fixture.as_path()));
 }
 
 const DIRECTORY_TEST_SIZE: ScreenSize = ScreenSize {
@@ -4211,15 +4209,15 @@ fn zoom_return_preserves_live_query_cursor_and_initial_focus() {
         assert!(opening.poll(nav).is_some());
     }
     for nested_origin in [false, true] {
-        let fixture = FileFixture::new("root-return-query");
-        std::fs::create_dir(fixture.0.join(".git")).unwrap();
-        let child = fixture.0.join("nested/child");
+        let fixture = FileFixture::new();
+        std::fs::create_dir(fixture.join(".git")).unwrap();
+        let child = fixture.join("nested/child");
         std::fs::create_dir_all(&child).unwrap();
         std::fs::write(child.join("inside.rs"), "inside\n").unwrap();
         let start = if nested_origin {
-            fixture.0.join("nested/start.org")
+            fixture.join("nested/start.org")
         } else {
-            fixture.0.join("start.org")
+            fixture.join("start.org")
         };
         std::fs::write(&start, "* Start\n").unwrap();
         let size = ScreenSize {
@@ -4300,12 +4298,12 @@ fn zoom_return_preserves_live_query_cursor_and_initial_focus() {
 #[test]
 fn collection_belongs_to_window_and_survives_entry_reroot() {
     use super::super::window::{FrameId, WindowId};
-    let fixture = FileFixture::new("collection-window-owner");
-    let mut nav = directory_navigation(&fixture.0, DIRECTORY_TEST_SIZE);
+    let fixture = FileFixture::new();
+    let mut nav = directory_navigation(&fixture, DIRECTORY_TEST_SIZE);
     nav.app.entries.as_mut().unwrap().dirty |= ENTRY_COLLECTION;
     nav.toggle_selection();
     let candidate =
-        crate::directory::candidate_for(fixture.0.join("chosen.org"), None, "chosen".to_owned());
+        crate::directory::candidate_for(fixture.join("chosen.org"), None, "chosen".to_owned());
     nav.primary
         .selection_session
         .as_mut()
@@ -4339,11 +4337,11 @@ fn collection_belongs_to_window_and_survives_entry_reroot() {
         nav.primary.selection_session.as_ref().unwrap().id(),
         session
     );
-    std::fs::create_dir_all(fixture.0.join("child")).unwrap();
+    std::fs::create_dir_all(fixture.join("child")).unwrap();
     let opening = Opening::reroot(
         &mut nav,
         &crate::mode::DIRECTORY_MODE,
-        fixture.0.join("child"),
+        fixture.join("child"),
         None,
         ScreenSize {
             width: 120,
@@ -4373,8 +4371,8 @@ fn collection_belongs_to_window_and_survives_entry_reroot() {
 #[test]
 fn attached_directory_keeps_its_provider_until_last_window_closes() {
     use super::super::window::{FrameId, WindowId, WindowRef};
-    let fixture = FileFixture::new("directory-peer-lifetime");
-    let mut nav = directory_navigation(&fixture.0, DIRECTORY_TEST_SIZE);
+    let fixture = FileFixture::new();
+    let mut nav = directory_navigation(&fixture, DIRECTORY_TEST_SIZE);
     let directory = nav.key();
     let runtime = nav.displayed_identity.as_ref().unwrap().runtime().unwrap();
     let peer = WindowRef {
@@ -4413,7 +4411,7 @@ fn attached_directory_keeps_its_provider_until_last_window_closes() {
 
     let visit = nav.bury_buffer(120, 30).unwrap();
     nav.finish_visit_for_test(visit, 120, 30);
-    assert_eq!(nav.current_path, fixture.0.join("start.org"));
+    assert_eq!(nav.current_path, fixture.join("start.org"));
     assert!(!nav.buffer_paths().contains(&directory.0));
     assert!(nav.store.validate(reopened).is_err());
     assert!(nav.store.resource_snapshot(reopened.buffer).is_none());
@@ -4432,14 +4430,14 @@ fn attached_directory_keeps_its_provider_until_last_window_closes() {
     assert!(nav.store.resource_snapshot(runtime.buffer).is_none());
     assert!(nav.store.validate(runtime).is_err());
     assert!(nav.store.canonical(&directory.into()).is_none());
-    assert_eq!(nav.current_path, fixture.0.join("start.org"));
+    assert_eq!(nav.current_path, fixture.join("start.org"));
 }
 
 #[test]
 fn overlay_cancel_preserves_directory_and_failed_replacement_keeps_it_live() {
     use super::super::navigation::{Buffer, DocumentBuffer};
-    let fixture = FileFixture::new("directory-overlay-lifetime");
-    let mut nav = directory_navigation(&fixture.0, DIRECTORY_TEST_SIZE);
+    let fixture = FileFixture::new();
+    let mut nav = directory_navigation(&fixture, DIRECTORY_TEST_SIZE);
     let directory = nav.key();
     let runtime = nav.displayed_identity.as_ref().unwrap().runtime().unwrap();
     nav.app.entries.as_mut().unwrap().query = "kept-query".to_owned();
@@ -4450,7 +4448,7 @@ fn overlay_cancel_preserves_directory_and_failed_replacement_keeps_it_live() {
     assert!(preview.shows(&fixture.target()));
     assert_eq!(
         nav.visible_file_resource().unwrap().backing_path.as_ref(),
-        Some(&fixture.0.join("chosen.org"))
+        Some(&fixture.join("chosen.org"))
     );
     assert!(nav.app.source.contains("Preview body"));
     assert_eq!(nav.current_path, directory.0);
@@ -4463,7 +4461,7 @@ fn overlay_cancel_preserves_directory_and_failed_replacement_keeps_it_live() {
     );
     assert!(nav.store.validate(runtime).is_ok());
 
-    let next_key = (fixture.0.join("dead.org"), None);
+    let next_key = (fixture.join("dead.org"), None);
     let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, "* Dead\n", &next_key.0);
     let app = App::from_document(&document, &next_key.0, 120, 30);
     let prepared = nav.admit_provider(super::super::buffer_store::Provider::provisional(
@@ -4480,8 +4478,8 @@ fn overlay_cancel_preserves_directory_and_failed_replacement_keeps_it_live() {
 
 #[test]
 fn opening_file_then_quit_returns_directly_to_origin() {
-    let fixture = FileFixture::new("return-directory");
-    let start = fixture.0.join("start.org");
+    let fixture = FileFixture::new();
+    let start = fixture.join("start.org");
     std::fs::write(&start, "* Start\n").unwrap();
     let mut nav = Navigation::new(
         App::new("* Start\n", &start, 120, 30),
@@ -4517,7 +4515,7 @@ fn opening_file_then_quit_returns_directly_to_origin() {
     entries.command(Command::MenuAccept, key(KeyCode::Enter));
     let (key, provider) = entries.take_accept(120, 30).unwrap();
     nav.switch_buffer(key, provider, Leave::FORWARD);
-    assert_eq!(nav.current_path, fixture.0.join("chosen.org"));
+    assert_eq!(nav.current_path, fixture.join("chosen.org"));
     assert!(!nav.is_virtual());
     assert!(!nav.buffer_paths().contains(&directory_key.0));
     assert!(nav.store.canonical(&directory_key.clone().into()).is_none());
@@ -4529,8 +4527,8 @@ fn opening_file_then_quit_returns_directly_to_origin() {
 
 #[test]
 fn a_selected_directory_previews_contents_and_enter_reroots() {
-    let fixture = FileFixture::new("directory-preview");
-    let directory = fixture.0.join("folder");
+    let fixture = FileFixture::new();
+    let directory = fixture.join("folder");
     std::fs::create_dir_all(directory.join("deep")).unwrap();
     std::fs::write(directory.join("child.rs"), "fn child() {}\n").unwrap();
     std::fs::write(directory.join("deep/nested.org"), "* Nested\n").unwrap();
@@ -4582,10 +4580,10 @@ fn a_selected_directory_previews_contents_and_enter_reroots() {
 #[test]
 fn directory_preview_motion_uses_shared_tree_rows_and_restores_checkpoint() {
     use super::super::preview_point::PreviewCheckpoint;
-    let fixture = FileFixture::new("directory-preview-motion");
+    let fixture = FileFixture::new();
     for file in 0..80 {
         std::fs::write(
-            fixture.0.join(format!("entry{file:02}.rs")),
+            fixture.join(format!("entry{file:02}.rs")),
             "fn entry() {}\n",
         )
         .unwrap();
@@ -4593,7 +4591,7 @@ fn directory_preview_motion_uses_shared_tree_rows_and_restores_checkpoint() {
     let (key, mut buffer) = prepare_entry_provider(
         &crate::directory::DirectorySource,
         &crate::mode::DIRECTORY_MODE,
-        &fixture.0,
+        &fixture,
         EntryPolicy::default(),
         EntryProviderOptions {
             presentation: EntryPresentation::Preview,
@@ -4627,7 +4625,7 @@ fn directory_preview_motion_uses_shared_tree_rows_and_restores_checkpoint() {
 
 #[test]
 fn prepared_provider_geometry_matches_its_attached_entry_chrome() {
-    let fixture = FileFixture::new("prepared-provider-geometry");
+    let fixture = FileFixture::new();
     struct ProbeSource(Arc<Mutex<Vec<(usize, usize)>>>);
     struct ProbeSnapshot {
         inner: Arc<dyn EntrySnapshot>,
@@ -4777,7 +4775,7 @@ fn prepared_provider_geometry_matches_its_attached_entry_chrome() {
         let (_, mut oracle) = prepare_entry_provider(
             &crate::directory::DirectorySource,
             &crate::mode::DIRECTORY_MODE,
-            &fixture.0,
+            &fixture,
             EntryPolicy::default(),
             EntryProviderOptions {
                 presentation: EntryPresentation::Preview,
@@ -4820,7 +4818,7 @@ fn prepared_provider_geometry_matches_its_attached_entry_chrome() {
             let (_, mut buffer) = prepare_entry_provider(
                 &crate::directory::DirectorySource,
                 &crate::mode::DIRECTORY_MODE,
-                &fixture.0,
+                &fixture,
                 EntryPolicy::default(),
                 EntryProviderOptions {
                     host: Some(host),
@@ -4873,14 +4871,14 @@ fn prepared_provider_geometry_matches_its_attached_entry_chrome() {
 
 #[test]
 fn a_directory_provider_reuses_the_tree_painter_and_holds_resized_projection() {
-    let fixture = FileFixture::new("directory-provider");
+    let fixture = FileFixture::new();
     for file in 0..10 {
-        std::fs::write(fixture.0.join(format!("entry{file}.rs")), "fn entry() {}\n").unwrap();
+        std::fs::write(fixture.join(format!("entry{file}.rs")), "fn entry() {}\n").unwrap();
     }
     let (_, mut buffer) = prepare_entry_provider(
         &crate::directory::DirectorySource,
         &crate::mode::DIRECTORY_MODE,
-        &fixture.0,
+        &fixture,
         EntryPolicy::default(),
         EntryProviderOptions {
             presentation: EntryPresentation::Preview,
@@ -4985,11 +4983,11 @@ fn a_resized_directory_preview_loads_the_rows_it_shows_before_drawing() {
     let source: &'static ReloadSource = Box::leak(Box::new(ReloadSource {
         gate: Mutex::new(None),
     }));
-    let fixture = FileFixture::new("taller-directory-preview");
+    let fixture = FileFixture::new();
     for top in ["alpha", "beta", "gamma"] {
         // More rows than the tall pane shows, so no height covers all.
         for sub in 0..15 {
-            let directory = fixture.0.join(top).join(format!("sub{sub}"));
+            let directory = fixture.join(top).join(format!("sub{sub}"));
             std::fs::create_dir_all(&directory).unwrap();
             std::fs::write(directory.join("leaf.rs"), "fn leaf() {}\n").unwrap();
             std::fs::write(directory.join("other.rs"), "fn other() {}\n").unwrap();
@@ -4999,7 +4997,7 @@ fn a_resized_directory_preview_loads_the_rows_it_shows_before_drawing() {
         prepare_entry_provider(
             source,
             &crate::mode::DIRECTORY_MODE,
-            &fixture.0,
+            &fixture,
             EntryPolicy::default(),
             EntryProviderOptions {
                 presentation: EntryPresentation::Preview,
@@ -5877,8 +5875,8 @@ fn completed_base_reaches_the_next_query_worker() {
 
 #[test]
 fn directory_query_edits_install_the_same_rows_as_a_fresh_query() {
-    let fixture = FileFixture::new("query-refinement-parity");
-    std::fs::create_dir_all(fixture.0.join("sub")).unwrap();
+    let fixture = FileFixture::new();
+    std::fs::create_dir_all(fixture.join("sub")).unwrap();
     // Bodies vary so that each refined content key drops some files.
     let bodies = [
         "text\n",
@@ -5889,17 +5887,17 @@ fn directory_query_edits_install_the_same_rows_as_a_fresh_query() {
     for name in ["alpha", "alpine", "other"] {
         for index in 0..20 {
             std::fs::write(
-                fixture.0.join(format!("{name}-{index:02}.org")),
+                fixture.join(format!("{name}-{index:02}.org")),
                 bodies[index % bodies.len()],
             )
             .unwrap();
         }
-        std::fs::write(fixture.0.join("sub").join(format!("{name}.org")), "text\n").unwrap();
+        std::fs::write(fixture.join("sub").join(format!("{name}.org")), "text\n").unwrap();
     }
     // Content search skips a file past its per-file byte bound, marking each
     // content result partial; refined results must say so too.
     std::fs::write(
-        fixture.0.join("alpha-large.org"),
+        fixture.join("alpha-large.org"),
         "permit\n".repeat(700 * 1024),
     )
     .unwrap();
@@ -5969,11 +5967,7 @@ fn directory_query_edits_install_the_same_rows_as_a_fresh_query() {
     edit(&mut window, "al");
     let sender = hold_discovery(&mut window);
     let snapshot = crate::directory::DirectorySource
-        .load(
-            &fixture.0,
-            EntryPolicy::default(),
-            &WorkerPermit::for_test(),
-        )
+        .load(&fixture, EntryPolicy::default(), &WorkerPermit::for_test())
         .unwrap();
     sender.send(Ok(OwnedSnapshot::new(snapshot))).unwrap();
     let selected = window.selected_identity().map(|identity| identity.path);
@@ -6087,7 +6081,7 @@ fn directory_query_edits_install_the_same_rows_as_a_fresh_query() {
 
     // A content edit that adds a match: a base older than the retained-preview
     // window is not narrowed from, so the refining key reads every file.
-    let newly_matching = fixture.0.join("other-04.org");
+    let newly_matching = fixture.join("other-04.org");
     let lists_newly_matching = |window: &EntryWindow| {
         window.projection.rows.iter().any(|row| {
             row.target
@@ -6106,7 +6100,7 @@ fn directory_query_edits_install_the_same_rows_as_a_fresh_query() {
 
     // Within the window, a base from an ended search session is not narrowed
     // from either: clearing the query mid-burst starts a new listing.
-    let newly_matching = fixture.0.join("other-08.org");
+    let newly_matching = fixture.join("other-08.org");
     std::fs::write(&newly_matching, "permit\n").unwrap();
     let selected = window.selected_identity().map(|identity| identity.path);
     window.query = String::new();
@@ -6118,7 +6112,7 @@ fn directory_query_edits_install_the_same_rows_as_a_fresh_query() {
     assert!(lists_newly_matching(&window));
 
     // A root change searches the new scope and narrows within it.
-    window.directory_scope = Some(fixture.0.join("sub"));
+    window.directory_scope = Some(fixture.join("sub"));
     for query in ["al", "alp", "alph"] {
         edit(&mut window, query);
     }
@@ -6127,11 +6121,7 @@ fn directory_query_edits_install_the_same_rows_as_a_fresh_query() {
 
     // A same-size replacement: renaming one file keeps the entry count, and
     // the refreshed snapshot must not reuse indices from the old one.
-    std::fs::rename(
-        fixture.0.join("other-00.org"),
-        fixture.0.join("alpha-99.org"),
-    )
-    .unwrap();
+    std::fs::rename(fixture.join("other-00.org"), fixture.join("alpha-99.org")).unwrap();
     window.refresh(window.refresh_policy);
     settle(&mut window);
     edit(&mut window, "alph");
@@ -6434,10 +6424,10 @@ fn opened_location(opened: &OwnedBuffer) -> super::super::buffer::PointPlace {
 }
 #[test]
 fn content_query_placement_tracks_prepared_syntax_and_refits_shared_preview() {
-    let fixture = FileFixture::new("content-preview-placement");
-    std::fs::write(fixture.0.join("hash#hit.rs"), "// needle\n").unwrap();
+    let fixture = FileFixture::new();
+    std::fs::write(fixture.join("hash#hit.rs"), "// needle\n").unwrap();
     let mut entries = fixture.entries();
-    let app = App::new("* Origin\n", &fixture.0.join("start.org"), 120, 30);
+    let app = App::new("* Origin\n", &fixture.join("start.org"), 120, 30);
     let layout = app.frame_layout();
     entries.fit(layout);
     settle(&mut entries);
@@ -6485,8 +6475,8 @@ fn content_query_placement_tracks_prepared_syntax_and_refits_shared_preview() {
 
 #[test]
 fn occurrence_view_preserves_locations_through_resize_and_opens_selected_line() {
-    let fixture = FileFixture::new("occurrence-selection");
-    let path = fixture.0.join("hit.rs");
+    let fixture = FileFixture::new();
+    let path = fixture.join("hit.rs");
     std::fs::write(
         &path,
         "// needle needle FIRST\n// other\n// needle SECOND\n",
@@ -6524,9 +6514,9 @@ fn occurrence_view_preserves_locations_through_resize_and_opens_selected_line() 
 
 #[test]
 fn occurrence_view_toggle_keeps_query_scope_and_filename_only_tree() {
-    let fixture = FileFixture::new("occurrence-policy");
+    let fixture = FileFixture::new();
     std::fs::write(
-        fixture.0.join("split.rs"),
+        fixture.join("split.rs"),
         "// alpha\n// beta\n// alpha beta\n",
     )
     .unwrap();
@@ -6596,25 +6586,22 @@ fn occurrence_view_toggle_keeps_query_scope_and_filename_only_tree() {
 
 #[test]
 fn directory_content_scope_and_preview_acceptance_share_the_normal_loader() {
-    let fixture = FileFixture::new("content-landing");
-    std::fs::write(fixture.0.join("hit.rs"), "// intro\nfn alpha_beta() {}\n").unwrap();
-    std::fs::write(fixture.0.join("split.rs"), "// alpha\n// beta\n").unwrap();
+    let fixture = FileFixture::new();
+    std::fs::write(fixture.join("hit.rs"), "// intro\nfn alpha_beta() {}\n").unwrap();
+    std::fs::write(fixture.join("split.rs"), "// alpha\n// beta\n").unwrap();
     let mut entries = fixture.entries();
     entries.size = (100, 30);
     entries.query = "# alpha beta".to_owned();
     entries.schedule();
     settle(&mut entries);
     assert_eq!(entries.projection.matched, 1);
-    assert_eq!(
-        entries.selected_target().unwrap().0,
-        fixture.0.join("hit.rs")
-    );
+    assert_eq!(entries.selected_target().unwrap().0, fixture.join("hit.rs"));
     entries.command(Command::MenuAccept, key(KeyCode::Enter));
     settle(&mut entries);
     let (path, opened) = entries
         .take_accept(100, 30)
         .expect("shared preview accepted");
-    assert_eq!(path.0, fixture.0.join("hit.rs"));
+    assert_eq!(path.0, fixture.join("hit.rs"));
     let location = opened_location(&opened);
     assert_eq!(location.line, 2);
     let mut attached = entries.attached();
@@ -6637,8 +6624,8 @@ fn directory_content_scope_and_preview_acceptance_share_the_normal_loader() {
 #[test]
 fn content_preview_locations_survive_mode_loading_and_phone_resize() {
     for extension in ["rs", "org", "md"] {
-        let fixture = FileFixture::new(&format!("content-mode-{extension}"));
-        let path = fixture.0.join(format!("hit.{extension}"));
+        let fixture = FileFixture::new();
+        let path = fixture.join(format!("hit.{extension}"));
         let heading = match extension {
             "org" => "* Heading\n",
             "md" => "# Heading\n",
@@ -6686,8 +6673,8 @@ fn content_preview_locations_survive_mode_loading_and_phone_resize() {
 
 #[test]
 fn content_query_edits_share_the_search_session_listing() {
-    let fixture = FileFixture::new("content-listing-session");
-    std::fs::write(fixture.0.join("another.org"), "Preview body\n").unwrap();
+    let fixture = FileFixture::new();
+    std::fs::write(fixture.join("another.org"), "Preview body\n").unwrap();
     let mut entries = fixture.entries();
     entries.previewing = false;
     entries.size = (54, 15);
@@ -6712,7 +6699,7 @@ fn content_query_edits_share_the_search_session_listing() {
         &entries.query_session.as_ref().unwrap().data
     ));
     assert_eq!(listing_runs.load(std::sync::atomic::Ordering::Relaxed), 1);
-    entries.directory_scope = Some(fixture.0.join("scope"));
+    entries.directory_scope = Some(fixture.join("scope"));
     entries.schedule();
     let scoped = entries.query_session.as_ref().unwrap().data.clone();
     assert!(!Arc::ptr_eq(&session, &scoped));
@@ -6761,20 +6748,20 @@ fn entry_preview_uses_retained_subtree_and_falls_back_for_other_sources() {
             crate::directory::DirectorySource.load_preview(root, policy, rows, permit)
         }
     }
-    let fixture = FileFixture::new("retained-preview-source");
-    std::fs::create_dir_all(fixture.0.join("child")).unwrap();
-    std::fs::write(fixture.0.join("child/file.org"), "body").unwrap();
+    let fixture = FileFixture::new();
+    std::fs::create_dir_all(fixture.join("child")).unwrap();
+    std::fs::write(fixture.join("child/file.org"), "body").unwrap();
     for index in 0..12 {
-        let nested = fixture.0.join(format!("child/d{index:02}"));
+        let nested = fixture.join(format!("child/d{index:02}"));
         std::fs::create_dir_all(&nested).unwrap();
         std::fs::write(nested.join("file.org"), "body").unwrap();
     }
     let permit = WorkerPermit::for_test();
     let source = Box::leak(Box::new(CountSource(AtomicUsize::new(0))));
     let snapshot = source
-        .load(&fixture.0, EntryPolicy::default(), &permit)
+        .load(&fixture, EntryPolicy::default(), &permit)
         .unwrap();
-    let root = fixture.0.join("child");
+    let root = fixture.join("child");
     let request = Request {
         registry: std::sync::Arc::new(crate::tui::keymap::registry::Registry::default()),
         target: fixture.target(),
@@ -6843,14 +6830,14 @@ fn shared_filter_narrowing_allocations_do_not_grow_per_candidate() {
 
 #[test]
 fn first_directory_search_key_lays_the_listing_out_once() {
-    let fixture = FileFixture::new("first-key-layout");
-    std::fs::create_dir_all(fixture.0.join("sub")).unwrap();
+    let fixture = FileFixture::new();
+    std::fs::create_dir_all(fixture.join("sub")).unwrap();
     for name in ["alpha", "beta"] {
-        std::fs::write(fixture.0.join(format!("{name}.org")), "text\n").unwrap();
-        std::fs::write(fixture.0.join("sub").join(format!("{name}.org")), "text\n").unwrap();
+        std::fs::write(fixture.join(format!("{name}.org")), "text\n").unwrap();
+        std::fs::write(fixture.join("sub").join(format!("{name}.org")), "text\n").unwrap();
     }
     for width in [100, 54] {
-        let layout = App::new("* Owner\n", &fixture.0.join("owner.org"), width, 30).frame_layout();
+        let layout = App::new("* Owner\n", &fixture.join("owner.org"), width, 30).frame_layout();
         let mut entries = fixture.entries();
         // An `x d` opening focuses the root, which shows no preview.
         entries.preferred_target = Some(EntryIdentity {
@@ -6863,7 +6850,7 @@ fn first_directory_search_key_lays_the_listing_out_once() {
         assert_eq!(entries.selected_target().unwrap().0, fixture.0);
         // The first key selects a file and so adds its preview; clearing the
         // query returns to the root and removes it.
-        for (query, selected) in [("a", fixture.0.join("alpha.org")), ("", fixture.0.clone())] {
+        for (query, selected) in [("a", fixture.join("alpha.org")), ("", fixture.0.clone())] {
             let before = entries.layouts_started;
             let size = entries.size;
             if query.is_empty() {
@@ -6917,9 +6904,9 @@ fn pick_options(types: crate::pick::Types) -> crate::pick::Options {
 
 #[test]
 fn pick_types_directory_lists_no_files_and_c_t_cycles_entry_kinds() {
-    let fixture = FileFixture::new("entry-kinds");
-    std::fs::create_dir(fixture.0.join("sub")).unwrap();
-    std::fs::write(fixture.0.join("sub/inner.txt"), "inner\n").unwrap();
+    let fixture = FileFixture::new();
+    std::fs::create_dir(fixture.join("sub")).unwrap();
+    std::fs::write(fixture.join("sub/inner.txt"), "inner\n").unwrap();
     let mut entries = fixture.entries();
     entries.size = (100, 30);
     entries.configure_pick(&pick_options(crate::pick::Types::DIRECTORY), None);
