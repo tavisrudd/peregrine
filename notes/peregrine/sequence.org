@@ -155,7 +155,6 @@ lowest risk to highest.
 - [[file:../C1291/index.org][C1291]] — Merge source view and render fixture helpers.
 - [[file:../C1292/index.org][C1292]] — Merge frame, cursor and input fixture helpers.
 - [[file:../C1293/index.org][C1293]] — Merge picker, navigation and directory fixture helpers.
-- [[file:../C1294/index.org][C1294]] — Delete the window model spike (parked until Tavis confirms the plan no longer needs it).
 - [[file:../C334/index.org][C334]] — Investigate phone file-picker preview latency.
 - [[file:../C572/index.org][C572]] — Trace SSH movement latency and cursor visibility.
 
