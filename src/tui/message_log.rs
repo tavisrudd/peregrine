@@ -7,6 +7,7 @@
 use super::disk_log::{DiskLog, ShutdownReport};
 use super::entry_view::Retired;
 use super::frame_timing::FrameReport;
+use super::source_view::SourceView;
 use crate::document::Projection;
 use crate::mode::ModeCapabilities as _;
 use crate::mode::{Generator, SessionData, Special};
@@ -346,6 +347,29 @@ impl MessageLog {
     pub(super) fn note_echo(&mut self, text: &str, kind: EchoKind) {
         if kind == EchoKind::Logged && text != self.last_notice {
             self.push(text.to_owned());
+        }
+    }
+
+    /// Records the echo the loop shows this turn. The echo area shows the
+    /// first of: the frame notice, the file picker's echo, the source view's
+    /// echo, then the navigation's echo message.
+    pub(super) fn note_current_echo(
+        &mut self,
+        notice: Option<&str>,
+        picker_echo: Option<&str>,
+        navigation: &super::navigation::Navigation,
+    ) {
+        let current = notice
+            .or(picker_echo)
+            .map(|text| (text, EchoKind::Logged))
+            .or_else(|| navigation.source_view.as_ref().and_then(SourceView::echo))
+            .or(navigation
+                .app
+                .echo_message
+                .as_ref()
+                .map(|echo| (&**echo, echo.kind())));
+        if let Some((text, kind)) = current {
+            self.note_echo(text, kind);
         }
     }
 

@@ -281,6 +281,24 @@ fn repeated_notices_are_recorded_once_and_the_log_is_bounded() {
 }
 
 #[test]
+fn the_loop_echo_step_logs_an_ordinary_echo_and_not_a_hover_echo() {
+    let initial = Path::new("initial.org");
+    let app = super::super::App::new("* Initial\n", initial, 80, 24);
+    let mut nav = super::super::Navigation::new(app, None, false, initial.to_owned());
+    let mut log = MessageLog::default();
+
+    nav.app.echo_message = Some(super::Echo::transient("#a".to_owned()));
+    log.note_current_echo(None, None, &nav);
+    assert_eq!(log.entries().count(), 0, "a hover adds nothing to *log*");
+
+    nav.echo("No child headings".to_owned());
+    log.note_current_echo(None, None, &nav);
+    log.note_current_echo(None, None, &nav);
+    assert_eq!(log.entries().count(), 1, "an ordinary echo is logged once");
+    assert!(untimed(&log).contains("No child headings"));
+}
+
+#[test]
 fn the_log_buffer_has_an_entry_per_heading_with_foldable_details() {
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     let mut log = MessageLog::default();

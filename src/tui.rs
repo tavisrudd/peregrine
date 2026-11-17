@@ -6457,34 +6457,19 @@ fn run_core_loop(
                 }
                 runtime.frame.echo.last_path = Some(runtime.navigation.current_path.clone());
             }
-            if let Some((status, kind)) = runtime
-                .frame
-                .echo
-                .notice
-                .as_ref()
-                .map(|(message, _)| (message.as_str(), EchoKind::Logged))
-                .or_else(|| match &runtime.frame.input.overlay {
-                    Overlay::FilePicker(picker) => {
-                        picker.echo().map(|text| (text, EchoKind::Logged))
-                    }
-                    _ => None,
-                })
-                .or_else(|| {
-                    runtime
-                        .navigation
-                        .source_view
-                        .as_ref()
-                        .and_then(SourceView::echo)
-                })
-                .or(runtime
-                    .navigation
-                    .app
-                    .echo_message
+            runtime.messages.note_current_echo(
+                runtime
+                    .frame
+                    .echo
+                    .notice
                     .as_ref()
-                    .map(|echo| (&**echo, echo.kind())))
-            {
-                runtime.messages.note_echo(status, kind);
-            }
+                    .map(|(message, _)| message.as_str()),
+                match &runtime.frame.input.overlay {
+                    Overlay::FilePicker(picker) => picker.echo(),
+                    _ => None,
+                },
+                &runtime.navigation,
+            );
             if runtime.navigation.major_mode().generator().is_some() {
                 let (session, navigation, _, display) = runtime.session_data();
                 if refresh_loop_generated(&session, navigation, &pending_visit) {

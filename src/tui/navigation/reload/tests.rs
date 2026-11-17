@@ -952,6 +952,9 @@ fn assert_echo(nav: &Navigation, expected: &str) {
         .expect("reload completion should leave an echo message");
     let text = echo.to_string();
     assert_eq!(text, expected);
+    let mut log = crate::tui::message_log::MessageLog::default();
+    log.note_current_echo(None, None, nav);
+    assert_eq!(log.entries().count(), 1, "the reload echo reaches *log*");
 }
 
 fn fail_pending(nav: &mut Navigation, pending: PendingVisit) {
