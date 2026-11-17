@@ -9,7 +9,7 @@
 :SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :ID: org:01a1e920-5eb6-7759-96c9-901ec5bdb30d
 :ADDED: [2026-11-17 Tue 03:49]
-:DEPENDS_ON: C1201
+:DEPENDS_ON: C1201 C1262
 :END:
 :CLOCK:
 CLOCK: [2026-11-17 Tue 07:05]--[2026-11-17 Tue 07:12] => 0:07
@@ -29,6 +29,9 @@ CLOCK: [2026-11-17 Tue 07:05]--[2026-11-17 Tue 07:12] => 0:07
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:ae59c1b4b6a70e150
 - Card state STARTED → TODO [2026-11-17 Tue 07:12]
   Note: Plan approved; waits for C1262 (same registry)
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- DEPENDS_ON C1201 → C1201 C1262 [2026-11-17 Tue 07:13]
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
