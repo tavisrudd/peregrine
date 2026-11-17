@@ -753,8 +753,12 @@ commit card notes only when no worker's fast-forward is pending.
   and mark the task heading DONE with `c todo` first when the sub did not.
 - `c deps ID add REF` (2026-11-17) takes the reference as `C<ID>`; a bare
   number is refused with only a "blocked by" line, so check `c deps ID` after
-  adding. Dependencies live in `notes/.c-scheduling/`, which git does not
-  track.
+  adding. Dependencies live in the card's `:DEPENDS_ON:` property (tracked);
+  `c` keeps its locks in `.git/c-lanes` and `.git/c-scheduling`. A
+  `notes/peregrine/.c-locks/` or `notes/.c-scheduling/` directory is a
+  fallback `c` creates when it cannot find the Git repository (it appeared
+  during the 2026-11-16 `core.bare` incident); delete it once `git status`
+  works again.
 - Plan-first cards whose plan collides with a card in flight (C1310 over
   C1262's registry): approve the plan, record the approval on the card, set
   the card back to TODO with the in-flight card as a prerequisite, and release
