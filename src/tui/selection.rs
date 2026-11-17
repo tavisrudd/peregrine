@@ -93,15 +93,15 @@ impl Hash for TargetIdentity {
 }
 
 /// The facts a window captures with a selection, at the moment it is made:
-/// where it was selected and what surrounded it. A later serializer (the
-/// `*selections*` buffer, the session result) reads them; nothing derives
-/// them again.
+/// where it was selected and what surrounded it. The review rows
+/// ([`review`]) and the session result read them; nothing derives them
+/// again.
 #[derive(Clone, Debug)]
 #[cfg_attr(
     not(test),
     expect(
         dead_code,
-        reason = "the *selections* buffer and the session result (C1321) read these"
+        reason = "the session result (C1321) reads the buffer, mode, outline and ID"
     )
 )]
 pub(crate) struct Captured {
@@ -155,7 +155,7 @@ impl Captured {
     not(test),
     expect(
         dead_code,
-        reason = "the *selections* buffer and the session result (C1321) read these"
+        reason = "the session result (C1321) reads the time and the annotation"
     )
 )]
 pub(crate) struct SelectionDetails {
@@ -206,11 +206,17 @@ impl std::fmt::Display for SelectionError {
     }
 }
 
+/// The session's selections at one revision, shared by every view that
+/// shows them: listings mark rows from it, and the review rows
+/// ([`review`]) of the `*selections*` buffer and the review overlay are
+/// built from it on a worker.
 #[derive(Clone, Debug)]
 pub(crate) struct SelectionSnapshot {
     pub(crate) session_id: u64,
     pub(crate) revision: u64,
     pub(crate) members: Vec<Arc<Candidate>>,
+    /// Each member's facts, at the same index.
+    pub(crate) details: Vec<Arc<SelectionDetails>>,
     pub(crate) unresolved: HashSet<CandidateId>,
 }
 impl SelectionSnapshot {
@@ -232,7 +238,9 @@ pub(crate) struct SelectionSession {
     id: u64,
     revision: u64,
     members: Vec<Arc<Candidate>>,
-    details: Vec<SelectionDetails>,
+    details: Vec<Arc<SelectionDetails>>,
+    /// The snapshot of the last revision a view asked for.
+    snapshot: Arc<SelectionSnapshot>,
     /// The order the next selection gets.
     next_order: u64,
     ids: HashMap<CandidateId, usize>,
@@ -244,11 +252,21 @@ pub(crate) struct SelectionSession {
 impl SelectionSession {
     pub(in crate::tui) fn new() -> Self {
         static NEXT_SESSION: AtomicU64 = AtomicU64::new(1);
+        let id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
         Self {
-            id: NEXT_SESSION.fetch_add(1, Ordering::Relaxed),
+            id,
             revision: 0,
             members: Vec::new(),
             details: Vec::new(),
+            // Made now, so asking for the snapshot of an unchanged
+            // collection never allocates.
+            snapshot: Arc::new(SelectionSnapshot {
+                session_id: id,
+                revision: 0,
+                members: Vec::new(),
+                details: Vec::new(),
+                unresolved: HashSet::new(),
+            }),
             next_order: 0,
             ids: HashMap::new(),
             targets: HashMap::new(),
@@ -265,7 +283,7 @@ impl SelectionSession {
         self.members.len()
     }
     #[cfg(test)]
-    pub(crate) fn details(&self) -> &[SelectionDetails] {
+    pub(crate) fn details(&self) -> &[Arc<SelectionDetails>] {
         &self.details
     }
     pub(crate) fn revision(&self) -> u64 {
@@ -286,13 +304,29 @@ impl SelectionSession {
         self.unresolved.contains(id)
     }
 
-    pub(crate) fn snapshot(&self) -> SelectionSnapshot {
-        SelectionSnapshot {
-            session_id: self.id,
-            revision: self.revision,
-            members: self.members.clone(),
-            unresolved: self.unresolved.clone(),
+    /// The selections at the current revision. Made once per revision and
+    /// shared: O(selections) when the collection changed since the last
+    /// call, else one reference count.
+    pub(crate) fn snapshot(&mut self) -> Arc<SelectionSnapshot> {
+        if self.snapshot.revision != self.revision {
+            self.snapshot = Arc::new(SelectionSnapshot {
+                session_id: self.id,
+                revision: self.revision,
+                members: self.members.clone(),
+                details: self.details.clone(),
+                unresolved: self.unresolved.clone(),
+            });
         }
+        self.snapshot.clone()
+    }
+
+    /// Remove the member with key `id`. Returns whether it was selected.
+    pub(crate) fn remove_id(&mut self, id: &CandidateId) -> bool {
+        let Some(index) = self.ids.get(id).copied() else {
+            return false;
+        };
+        self.remove(index);
+        true
     }
 
     pub(crate) fn invalidate_validation(&mut self) -> bool {
@@ -354,12 +388,12 @@ impl SelectionSession {
         if self.members.len() >= self.limits.entries {
             return Err(SelectionError::EntryLimit);
         }
-        let details = SelectionDetails {
+        let details = Arc::new(SelectionDetails {
             captured,
             selected_at: SystemTime::now(),
             order: self.next_order,
             annotation: None,
-        };
+        });
         let bytes = self
             .retained_bytes
             .saturating_add(Self::member_bytes(&candidate, &details));
@@ -412,7 +446,7 @@ impl SelectionSession {
         self.revision += 1;
     }
 
-    fn append(&mut self, candidate: Arc<Candidate>, details: SelectionDetails) {
+    fn append(&mut self, candidate: Arc<Candidate>, details: Arc<SelectionDetails>) {
         self.ids.insert(candidate.id.clone(), self.members.len());
         self.targets
             .insert(TargetIdentity(candidate.clone()), self.members.len());
@@ -420,6 +454,8 @@ impl SelectionSession {
         self.details.push(details);
     }
 }
+
+pub(crate) mod review;
 
 #[cfg(test)]
 mod tests;

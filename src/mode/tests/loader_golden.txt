@@ -513,6 +513,7 @@ cookie "core/rust-mode" -> rust-mode
 cookie "core/sass-mode" -> sass-mode
 cookie "core/scala-mode" -> scala-mode
 cookie "core/scheme-mode" -> scheme-mode
+cookie "core/selections-mode" -> fundamental-mode
 cookie "core/singular-mode" -> singular-mode
 cookie "core/snakemake-mode" -> snakemake-mode
 cookie "core/solidity-mode" -> solidity-mode
@@ -685,6 +686,8 @@ cookie "scala" -> scala-mode
 cookie "scala-mode" -> scala-mode
 cookie "scheme" -> scheme-mode
 cookie "scheme-mode" -> scheme-mode
+cookie "selections" -> fundamental-mode
+cookie "selections-mode" -> fundamental-mode
 cookie "sh" -> bash-mode
 cookie "sh-mode" -> bash-mode
 cookie "shell" -> bash-mode
@@ -844,6 +847,7 @@ cookie-mode "core/rust-mode" -> rust-mode
 cookie-mode "core/sass-mode" -> sass-mode
 cookie-mode "core/scala-mode" -> scala-mode
 cookie-mode "core/scheme-mode" -> scheme-mode
+cookie-mode "core/selections-mode" -> fundamental-mode
 cookie-mode "core/singular-mode" -> singular-mode
 cookie-mode "core/snakemake-mode" -> snakemake-mode
 cookie-mode "core/solidity-mode" -> solidity-mode
@@ -1016,6 +1020,8 @@ cookie-mode "scala" -> scala-mode
 cookie-mode "scala-mode" -> scala-mode
 cookie-mode "scheme" -> scheme-mode
 cookie-mode "scheme-mode" -> scheme-mode
+cookie-mode "selections" -> fundamental-mode
+cookie-mode "selections-mode" -> fundamental-mode
 cookie-mode "sh" -> bash-mode
 cookie-mode "sh-mode" -> bash-mode
 cookie-mode "shell" -> bash-mode
@@ -1175,6 +1181,7 @@ local-variables "core/rust-mode" -> rust-mode
 local-variables "core/sass-mode" -> sass-mode
 local-variables "core/scala-mode" -> scala-mode
 local-variables "core/scheme-mode" -> scheme-mode
+local-variables "core/selections-mode" -> fundamental-mode
 local-variables "core/singular-mode" -> singular-mode
 local-variables "core/snakemake-mode" -> snakemake-mode
 local-variables "core/solidity-mode" -> solidity-mode
@@ -1347,6 +1354,8 @@ local-variables "scala" -> scala-mode
 local-variables "scala-mode" -> scala-mode
 local-variables "scheme" -> scheme-mode
 local-variables "scheme-mode" -> scheme-mode
+local-variables "selections" -> fundamental-mode
+local-variables "selections-mode" -> fundamental-mode
 local-variables "sh" -> bash-mode
 local-variables "sh-mode" -> bash-mode
 local-variables "shell" -> bash-mode
@@ -2350,6 +2359,17 @@ path *log*.org.~2~ -> log-mode
 path *log*.org.~2~.bak -> log-mode
 path *log*.org~ -> log-mode
 path *log*.org~.orig -> log-mode
+path *selections*.org -> selections-mode
+path *selections*.org.1.2 -> selections-mode
+path *selections*.org.1.2.orig~ -> selections-mode
+path *selections*.org.bak -> selections-mode
+path *selections*.org.in -> selections-mode
+path *selections*.org.in~ -> selections-mode
+path *selections*.org.orig -> selections-mode
+path *selections*.org.~2~ -> selections-mode
+path *selections*.org.~2~.bak -> selections-mode
+path *selections*.org~ -> selections-mode
+path *selections*.org~.orig -> selections-mode
 path *tally*.org -> tally-mode
 path *tally*.org.1.2 -> tally-mode
 path *tally*.org.1.2.orig~ -> tally-mode
@@ -7000,6 +7020,7 @@ stdin rust-mode -> dir/*stdin*.rs
 stdin sass-mode -> dir/*stdin*.sass
 stdin scala-mode -> dir/*stdin*.scala
 stdin scheme-mode -> dir/*stdin*.scm
+stdin selections-mode -> dir/*stdin*
 stdin singular-mode -> dir/*stdin*.sing
 stdin snakemake-mode -> dir/*stdin*.smk
 stdin solidity-mode -> dir/*stdin*.sol
@@ -7296,6 +7317,7 @@ type "SCH" -> scheme-mode
 type "SCHEME" -> scheme-mode
 type "SCM" -> scheme-mode
 type "SCSS" -> css-mode
+type "SELECTIONS" -> unknown
 type "SERVICE" -> conf-mode
 type "SH" -> bash-mode
 type "SHAR" -> bash-mode
@@ -7666,6 +7688,7 @@ type "sch" -> scheme-mode
 type "scheme" -> scheme-mode
 type "scm" -> scheme-mode
 type "scss" -> css-mode
+type "selections" -> unknown
 type "service" -> conf-mode
 type "sh" -> bash-mode
 type "shar" -> bash-mode

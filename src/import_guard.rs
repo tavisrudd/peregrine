@@ -47,6 +47,8 @@ const ALLOWED: &[(&str, &str)] = &[
     ("src/mode.rs", "keymap::Keymap::document_defaults"),
     ("src/mode.rs", "message_log::LogBuffer"),
     ("src/mode.rs", "message_log::MessageLog"),
+    ("src/mode.rs", "selection::SelectionSnapshot"),
+    ("src/mode.rs", "selection::review::SelectionsBuffer"),
     ("src/pick.rs", "encode_base64"),
 ];
 

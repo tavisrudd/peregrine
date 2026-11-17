@@ -156,7 +156,11 @@ pub(super) fn execute(
         }
         StartMemorySampling | StopMemorySampling => diagnostics::memory_sampling(command, runtime),
         DumpInteractionStats => diagnostics::dump_interaction_stats(runtime),
-        ShowLog | Help | InteractionStats => buffers::generated(command, inv, runtime),
+        ShowLog | Help | InteractionStats | ShowSelections => {
+            buffers::generated(command, inv, runtime)
+        }
+        SelectionsVisit => selections::visit(ex),
+        SelectionsRemove => selections::remove(runtime),
         KillBuffer | BuryBuffer => buffers::kill_or_bury(command, ex),
         PreviousBuffer | NextBuffer => buffers::step(command, inv, ex),
         Start | End => {
@@ -629,6 +633,108 @@ mod buffers {
 }
 
 /// Links, point handoffs and the external editor.
+/// The `*selections*` buffer's commands, on the row point is on.
+mod selections {
+    use super::*;
+    use crate::selection::Target;
+    use selection::review::{Row, Rows};
+
+    /// The selection on point's line, from the rows the shown text was made
+    /// from.
+    fn row_at_point(nav: &Navigation) -> Option<Row> {
+        if nav.source_view.is_some() {
+            return None;
+        }
+        let document = nav.app.buffer.prepared_document();
+        let text: &str = document;
+        let byte = nav.app.exact_point()?.byte().min(text.len());
+        let bytes = text.as_bytes();
+        let start = bytes[..byte]
+            .iter()
+            .rposition(|byte| *byte == b'\n')
+            .map_or(0, |at| at + 1);
+        let end = bytes[byte..]
+            .iter()
+            .position(|byte| *byte == b'\n')
+            .map_or(text.len(), |at| byte + at);
+        let actions = document.actions();
+        let index = actions.spans.partition_point(|span| span.end <= start);
+        let span = actions.spans.get(index).filter(|span| span.start < end)?;
+        let rows = actions
+            .provider
+            .as_ref()?
+            .as_any()?
+            .downcast_ref::<Rows>()?;
+        rows.get(span.id).cloned()
+    }
+
+    /// `core/selections-visit`: open the selection's file, its directory
+    /// listing, or its file at its line and column.
+    pub(super) fn visit(ex: &mut Executor<'_>) -> Executed {
+        let runtime = &mut *ex.runtime;
+        let Some(row) = row_at_point(&runtime.navigation) else {
+            runtime
+                .navigation
+                .echo("No selection on this line".to_owned());
+            return Ok(Some(Redraw));
+        };
+        let screen = runtime.frame.display.requested;
+        let (path, line_column) = match row.target {
+            Target::Directory(path) => {
+                runtime.cancel_entry_acceptance();
+                let launcher = runtime.navigation.registry.modes.launcher();
+                *ex.pending_entries = entry_view::Opening::reroot(
+                    &mut runtime.navigation,
+                    launcher,
+                    path,
+                    None,
+                    screen,
+                );
+                return Ok(Some(Redraw));
+            }
+            Target::File(path) => (path, None),
+            Target::Location { path, .. } => (path, row.line_column),
+        };
+        let link = FileLink {
+            path,
+            revision: None,
+            line: line_column.map(|(line, _)| line),
+            search: None,
+            column: line_column.map(|(_, column)| column),
+        };
+        let note = row
+            .stale
+            .then(|| "The file changed since this was selected".to_owned());
+        if let Some(job) = open_classified_file_link(
+            &mut runtime.navigation,
+            &mut runtime.messages,
+            link,
+            screen,
+            note,
+        ) {
+            runtime.frame.echo.clear_notice();
+            runtime.navigation.pending_source_open = Some(job);
+        }
+        Ok(Some(Redraw))
+    }
+
+    /// `core/selections-remove`: unselect the selection on point's line.
+    pub(super) fn remove(runtime: &mut SessionRuntime) -> Executed {
+        let nav = &mut runtime.navigation;
+        let message = match row_at_point(nav) {
+            Some(row) if nav.selections.remove_id(&row.id) => format!(
+                "Unselected {} ({} selected)",
+                display_home_path(row.target.path()),
+                nav.selections.len()
+            ),
+            Some(_) => "Already unselected".to_owned(),
+            None => "No selection on this line".to_owned(),
+        };
+        nav.echo(message);
+        Ok(Some(Redraw))
+    }
+}
+
 mod links {
     use super::*;
 

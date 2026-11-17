@@ -94,6 +94,7 @@ pub static VIEWER: ModePackage = ModePackage {
         &GIT_SHOW_MODE,
         &LOG_MODE,
         &HELP_MODE,
+        &SELECTIONS_MODE,
         &INTERACTION_STATS_MODE,
         &INSPECTION_MODE,
     ],
@@ -102,6 +103,7 @@ pub static VIEWER: ModePackage = ModePackage {
             (Pattern::Commit, &GIT_SHOW_MODE),
             (Pattern::Path(LOG_PATH), &LOG_MODE),
             (Pattern::Path(HELP_PATH), &HELP_MODE),
+            (Pattern::Path(SELECTIONS_PATH), &SELECTIONS_MODE),
             (
                 Pattern::Path(INTERACTION_STATS_PATH),
                 &INTERACTION_STATS_MODE,

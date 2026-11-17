@@ -286,6 +286,9 @@ pub(crate) enum Command {
     OpenLinkOtherWindow,
     PickerMode,
     SelectionDwim,
+    ShowSelections,
+    SelectionsVisit,
+    SelectionsRemove,
     PickerCollectFile,
     PickerClearSelection,
     PickerReviewSelection,
@@ -2117,6 +2120,9 @@ builtin_identities! {
     InputDeleteForward => Id::in_mode(Mode::Minibuffer, "delete-forward-char"),
     PickerMode => Id::global("picker-mode"),
     SelectionDwim => Id::global("selection-dwim"),
+    ShowSelections => Id::global("selections"),
+    SelectionsVisit => Id::global("selections-visit"),
+    SelectionsRemove => Id::global("selections-remove"),
     PickerCollectFile => Id::in_mode(Mode::Picker, "collect-file"),
     PickerClearSelection => Id::in_mode(Mode::Picker, "clear-selection"),
     PickerReviewSelection => Id::in_mode(Mode::Picker, "review-selection"),
@@ -2392,6 +2398,15 @@ impl Command {
             }
             Self::SelectionDwim => {
                 "Select or unselect what is selectable at point: the focused row of a listing (then move to the next result), point's exact position in a file, or the tree's heading or symbol line."
+            }
+            Self::ShowSelections => {
+                "Show *selections*: the session's selected files, directories and positions, in selection order."
+            }
+            Self::SelectionsVisit => {
+                "Visit the selection on the current line of *selections*: its file, its directory listing, or its line and column."
+            }
+            Self::SelectionsRemove => {
+                "Remove the selection on the current line of *selections* from the session's selections."
             }
             Self::PickerCollectFile => {
                 "Add the focused target’s containing file without removing collected locations."
@@ -2966,6 +2981,7 @@ impl Command {
             | Self::OpenProjectFile
             | Self::OpenMarkedBuffer
             | Self::ShowLog
+            | Self::ShowSelections
             | Self::InteractionStats
             | Self::DumpInteractionStats
             | Self::StartMemorySampling
@@ -2989,6 +3005,12 @@ impl Command {
             Self::PickerMode => context.window_input && context.entries_live(),
             Self::PickerAccept | Self::PickerCancel => context.pick_invocation,
             Self::SelectionDwim => context.window_input,
+            Self::SelectionsVisit | Self::SelectionsRemove => {
+                ordinary
+                    && mode
+                        .get::<super::selection::review::SelectionsBuffer>()
+                        .is_some()
+            }
             Self::PickerCollectFile | Self::PickerClearSelection | Self::PickerReviewSelection => {
                 context.window_input && context.active(Mode::Picker)
             }

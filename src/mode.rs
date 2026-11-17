@@ -739,6 +739,8 @@ pub(crate) struct SessionData<'a> {
     pub(crate) navigation: Option<&'a std::sync::Arc<crate::resource::NavigationContext>>,
     /// The session's messages, which `*log*` shows.
     pub(crate) log: &'a crate::tui::message_log::MessageLog,
+    /// The session's selections, which `*selections*` shows.
+    pub(crate) selections: Option<&'a std::sync::Arc<crate::tui::selection::SelectionSnapshot>>,
     /// An explicitly captured statistics snapshot; live recording never changes it.
     pub(crate) interaction_statistics: Option<(
         u64,
@@ -765,6 +767,7 @@ impl<'a> SessionData<'a> {
         Self {
             navigation: None,
             log,
+            selections: None,
             interaction_statistics: None,
             statistics_generation: None,
             keymap: KEYMAP.get_or_init(|| {
@@ -1052,6 +1055,36 @@ pub(crate) static HELP_MODE: MajorMode = MajorMode {
     ..MajorMode::BASE
 };
 
+/// `*selections*`: the session's selections, one row each.
+pub(crate) static SELECTIONS_MODE: MajorMode = MajorMode {
+    name: Name::core("selections-mode"),
+    label: "Selections",
+    icon: Some(Icon {
+        glyph: "󰄬",
+        face: MODELINE_ICON_OTHER,
+
+        listing: DIRECTORY_ENTRY_OTHER,
+    }),
+    parent: Some(&ORG_MODE),
+    commands: &[
+        Name::core("selections-visit"),
+        Name::core("selections-remove"),
+    ],
+    keys: &[
+        ("RET", core("selections-visit")),
+        ("C-k", core("selections-remove")),
+        ("ESC", core("kill-buffer")),
+        ("C-g", core("kill-buffer")),
+    ],
+    session_buffer: true,
+    capabilities: pere_core::capabilities![
+        dyn PreparedActionFacts => &GeneratedActionFacts,
+        dyn Special => &crate::tui::selection::review::SelectionsBuffer,
+        crate::tui::selection::review::SelectionsBuffer => &crate::tui::selection::review::SelectionsBuffer,
+    ],
+    ..MajorMode::BASE
+};
+
 /// Explicitly refreshed, frozen interaction statistics rendered as ordinary Org.
 pub(crate) static INTERACTION_STATS_MODE: MajorMode = MajorMode {
     name: Name::core("interaction-stats-mode"),
@@ -1233,6 +1266,9 @@ pub(crate) const LOG_PATH: &str = "*log*.org";
 
 /// The virtual path of the `*help*` buffer.
 pub(crate) const HELP_PATH: &str = "*help*.org";
+
+/// The virtual path of the `*selections*` buffer.
+pub(crate) const SELECTIONS_PATH: &str = "*selections*.org";
 
 /// The virtual path of the frozen interaction statistics buffer.
 pub(crate) const INTERACTION_STATS_PATH: &str = "*interaction-stats*.org";

@@ -338,7 +338,8 @@ fn warmed_single_toggle_reuses_collection_storage() {
             );
         }
     });
-    assert_eq!(allocations, 0);
+    // Each selection made allocates only its one shared record of facts.
+    assert_eq!(allocations, 100);
     assert_eq!(session.members().len(), 1);
 }
 

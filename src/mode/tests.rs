@@ -1014,6 +1014,7 @@ const MODE_LAYER_NAMES: &[&str] = &[
     "INTERACTION_STATS_PATH",
     "LAUNCHER_NAME",
     "LOG_PATH",
+    "SELECTIONS_PATH",
     "STDIN_NAME",
 ];
 
@@ -1427,6 +1428,7 @@ fn xref_backend_selection_is_pinned_per_mode() {
         "git-show-mode: xref-ctags\n",
         "log-mode:\n",
         "help-mode:\n",
+        "selections-mode:\n",
         "interaction-stats-mode:\n",
         "inspection-mode:\n",
         "tally-mode:\n",

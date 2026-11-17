@@ -323,6 +323,8 @@ reached through =x b= and =M-x=, and removing or clearing selections happens
 there. Commands to select the current file or its directory, and a key
 prefix for them, are a possible follow-up if =S= proves not enough.
 
+The zoxide menu (=M-z=, =p zoxide=) binds =Tab= to =core/selection-dwim= and shows the session's selection marks, kept simple: the same command and overlay as the =x d= listing (Tavis, 2026-11-17).
+
 ** The =*selections*= buffer
 :PROPERTIES:
 :ID: org:01a1eaeb-7a07-716d-9356-94fa540429fb
@@ -493,8 +495,41 @@ Notes for the next tasks:
 :ADDED: [2026-11-17 Tue 12:11]
 :END:
 
-Generated buffer and major mode as in the Design section, sharing one review
-implementation with the =pere pick= overlay.
+Generated buffer and major mode as in the Design section. Scope cut to the
+basics so the result file can be tested sooner (Tavis, 2026-11-17); the rest
+is the next task.
+
+Delivered: =M-x selections= (no global key; =x b= lists it once shown) opens
+=*selections*= (=core/selections-mode=) with one row per selection in
+selection order: kind, path relative to the launch directory,
+=:line:column= and context for a position, =!= when that file changed or the
+target is gone, judged per file. Keys in its mode map: =RET=
+(=core/selections-visit=: the file, the directory listing, or the exact line
+and column) and =C-k= (=core/selections-remove=, Emacs's kill-line for the
+row); =ESC= and =C-g= kill the buffer as in =*log*=. Point's row is found
+through the row's action span, so the commands act on the shown row even
+while a newer text is being made.
+
+Open: a position selected from a listing content hit has no line or column
+(it shows its byte and visits the file's start).
+
+* TODO Selections buffer: reorder, clear, shared review with pere pick
+:PROPERTIES:
+:ID: org:01a1eba4-16e2-754e-8b8a-da8958bc1226
+:ADDED: [2026-11-17 Tue 15:32]
+:END:
+Move up and move down (order is emission order) and clear in
+=*selections*=; one review implementation shared with the =pere pick=
+review overlay (=picker-review-selection=), whose rows still show candidate
+labels and the session-wide =unresolved= marker instead of the per-file
+staleness =*selections*= uses (=src/tui/selection/review.rs=).
+
+* TODO Zoxide menu selection
+:PROPERTIES:
+:ID: org:01a1eba4-16e2-754e-8b8a-da8898d89455
+:ADDED: [2026-11-17 Tue 15:32]
+:END:
+The zoxide menu (=M-z=, =p zoxide=) binds =Tab= to =core/selection-dwim= and shows the session's selection marks, kept simple: the same command and overlay as the =x d= listing (Tavis, 2026-11-17).
 
 * TODO Result file, exit commands and format
 :PROPERTIES:

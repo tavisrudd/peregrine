@@ -176,7 +176,7 @@ impl EntryWindow {
     #[cfg(test)]
     pub(super) fn row_gutter(&self, row: usize) -> TreeGutter {
         self.marks
-            .gutter(&self.projection.rows[row], self.collection.as_ref())
+            .gutter(&self.projection.rows[row], self.collection.as_deref())
     }
 
     /// Bring the marks up to date and write the modeline's counts: the
@@ -573,7 +573,7 @@ pub(super) struct ReviewQuery {
 }
 impl ReviewQuery {
     pub(super) fn prepare_from(
-        snapshot: SelectionSnapshot,
+        snapshot: Arc<SelectionSnapshot>,
         query: &str,
         bases: &[Option<(&str, &dyn EntryQuery)>],
         permit: &WorkerPermit,

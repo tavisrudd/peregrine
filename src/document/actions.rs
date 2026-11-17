@@ -43,6 +43,13 @@ pub(crate) trait ActionProvider: Send + Sync {
     }
 
     fn prepare(&self, action: ActionId, permit: &WorkerPermit) -> Result<ActionDocument, String>;
+
+    /// The producer as its concrete type, for a mode's own commands that
+    /// read the facts its actions were made from (`*selections*` rows).
+    /// Generic action handling never asks.
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        None
+    }
     /// Producer intent only; the UI owns face identities and theme resolution.
     fn selection_appearance(
         &self,
