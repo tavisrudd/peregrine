@@ -10,7 +10,7 @@ use pere_ext::{Loaded, Request, content_hash, valid_content_hash};
 use serde::Deserialize;
 
 use super::call::{ErrorKind, GuestError, Policy};
-use super::host::{Extension, Host, SETTINGS};
+use super::host::{Activity, Extension, Host, SETTINGS};
 use crate::command_name::{InteractiveSpec, Interner, NameDisplay};
 use crate::worker::{WorkerJob, WorkerPermit};
 
@@ -305,11 +305,13 @@ impl Verified {
 pub(crate) fn on_trigger(
     directories: Vec<PathBuf>,
     catalog: Arc<pere_core::mode::Catalog>,
+    activity: Arc<Activity>,
 ) -> WorkerJob<Vec<Result<Verified, String>>> {
     WorkerJob::spawn("Extension manifests", move |permit| {
         let mut results = Vec::with_capacity(directories.len());
         for directory in directories {
             permit.check()?;
+            activity.manifest_read();
             results.push(
                 read(&directory, &catalog, permit)
                     .map_err(|reason| format!("Extension {}: {reason}", directory.display())),

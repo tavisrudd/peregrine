@@ -4086,6 +4086,40 @@ fn registered_command_runs_by_key_and_by_m_x() {
     assert_eq!(initialized.runtime.navigation.major_mode(), mode);
 }
 
+/// decision-startup: with an extension configured, nothing of the extension
+/// host runs before the first frame is flushed. The engine, the manifest and
+/// component read, and every instantiation wait for a trigger (the first
+/// outline request or extension command), so a plain startup to the first
+/// frame leaves all three counters at zero.
+#[cfg(feature = "ext")]
+#[test]
+fn configured_extension_does_no_host_work_before_the_first_frame() {
+    use crate::test_fixtures::FixtureDir;
+    let wasm = pere_ext::fixture::calls();
+    let manifest = crate::ext::manifest::fixture_manifest(&wasm, "");
+    let files = FixtureDir::new(&[
+        ("plugin/manifest.toml", manifest.as_bytes()),
+        ("plugin/guest.wasm", &wasm),
+    ]);
+    let fixture = tui::frame_state::Fixture::new("extension-startup-guard");
+    let path = fixture.path("a.org");
+    let mut runtime = tui::frame_state::session(&fixture, 100);
+    runtime.extensions = Some(crate::tui::commands::guest::GuestCommands::new(
+        vec![files.path().join("plugin")],
+        Ok(files.path().join("cache")),
+    ));
+    let activity = runtime.extensions.as_ref().unwrap().host.activity();
+    // Only the first frame and the quit key run; neither reaches the host.
+    let (_initialized, _) =
+        run_session_steps(runtime, &path, vec![Step::Frame("Alpha"), quit_key()]);
+    assert_eq!(
+        activity.counts(),
+        crate::ext::host::Counts::default(),
+        "host work happened by the first frame"
+    );
+    assert!(!files.path().join("cache").exists());
+}
+
 /// This test is the terminal executable for the command acceptance script.
 /// Registration remains test-only; input and frames use production owners.
 #[cfg(feature = "ext")]

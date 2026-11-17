@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 use std::fmt;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use pere_ext::wasmtime::Engine;
@@ -51,6 +51,49 @@ impl fmt::Display for Report {
                  {QUARANTINE_AFTER} consecutive faults"
             ),
         }
+    }
+}
+
+/// What the host has done, counted so a test can prove that a startup does
+/// none of it. The three costs that decision-startup keeps off the path to
+/// the first frame: creating the Wasmtime engine, reading a manifest and its
+/// component, and instantiating a guest.
+#[derive(Default)]
+pub(crate) struct Activity {
+    engines: AtomicUsize,
+    manifest_reads: AtomicUsize,
+    instances: AtomicUsize,
+}
+
+/// A reading of [`Activity`], for the startup guard test.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Counts {
+    pub(crate) engines: usize,
+    pub(crate) manifest_reads: usize,
+    pub(crate) instances: usize,
+}
+
+impl Activity {
+    #[cfg(test)]
+    pub(crate) fn counts(&self) -> Counts {
+        Counts {
+            engines: self.engines.load(Ordering::Relaxed),
+            manifest_reads: self.manifest_reads.load(Ordering::Relaxed),
+            instances: self.instances.load(Ordering::Relaxed),
+        }
+    }
+
+    pub(super) fn manifest_read(&self) {
+        self.manifest_reads.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(super) fn instance(&self) {
+        self.instances.fetch_add(1, Ordering::Relaxed);
+    }
+
+    fn engine(&self) {
+        self.engines.fetch_add(1, Ordering::Relaxed);
     }
 }
 
@@ -116,6 +159,7 @@ pub(crate) struct Host {
     faults: Mutex<HashMap<&'static str, Arc<FaultState>>>,
     reports: UiSender<Report>,
     reports_ready: Arc<AtomicBool>,
+    pub(super) activity: Arc<Activity>,
     #[cfg(test)]
     pub(super) probe: super::tests::Probe,
 }
@@ -132,6 +176,7 @@ impl Host {
             faults: Mutex::new(HashMap::new()),
             reports,
             reports_ready: Arc::new(AtomicBool::new(false)),
+            activity: Arc::default(),
             #[cfg(test)]
             probe: super::tests::Probe::default(),
         };
@@ -141,6 +186,12 @@ impl Host {
     /// Capture once at construction; idle UI turns never enter the host.
     pub(crate) fn report_signal(&self) -> Arc<AtomicBool> {
         self.reports_ready.clone()
+    }
+
+    /// The counters of engine creations, manifest reads and instantiations;
+    /// shared so a manifest job can count its reads without the host.
+    pub(crate) fn activity(&self) -> Arc<Activity> {
+        self.activity.clone()
     }
 
     pub(super) fn pool(&self) -> Pool {
@@ -157,6 +208,7 @@ impl Host {
     fn runtime(&self, _permit: &WorkerPermit) -> Result<&Runtime, String> {
         self.runtime
             .get_or_init(|| {
+                self.activity.engine();
                 #[cfg(test)]
                 self.probe.engine_created_here();
                 let (engine, allocator) = runtime_engine(SETTINGS, self.pool)?;

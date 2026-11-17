@@ -135,8 +135,9 @@ impl Config {
     pub(super) fn extension_trigger(
         &self,
         catalog: std::sync::Arc<pere_core::mode::Catalog>,
+        activity: std::sync::Arc<crate::ext::host::Activity>,
     ) -> crate::worker::WorkerJob<Vec<Result<crate::ext::manifest::Verified, String>>> {
-        crate::ext::manifest::on_trigger(self.extension_directories.clone(), catalog)
+        crate::ext::manifest::on_trigger(self.extension_directories.clone(), catalog, activity)
     }
 }
 

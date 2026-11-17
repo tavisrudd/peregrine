@@ -345,8 +345,7 @@ impl Host {
                 Ok(UpdateDeadline::Continue(1))
             }
         });
-        #[cfg(test)]
-        self.counted_instance();
+        self.activity.instance();
         let instance = extension
             .pre
             .instantiate(&mut store)

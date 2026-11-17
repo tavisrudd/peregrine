@@ -3,7 +3,7 @@
 //! `scripts/guarded-cargo test -p peregrine --lib --features ext --release ext::tests::evidence -- --ignored --nocapture --test-threads 1`.
 //! They print figures; none asserts a time.
 
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::*;
 

@@ -1,4 +1,3 @@
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock, mpsc};
 use std::thread::ThreadId;
 use std::time::{Duration, Instant};
@@ -21,7 +20,6 @@ mod evidence;
 #[derive(Default)]
 pub(super) struct Probe {
     engine_thread: Mutex<Option<ThreadId>>,
-    instances: AtomicUsize,
     holds: Mutex<Vec<Hold>>,
 }
 
@@ -35,10 +33,6 @@ struct Hold {
 impl Probe {
     pub(super) fn engine_created_here(&self) {
         *self.engine_thread.lock().unwrap() = Some(std::thread::current().id());
-    }
-
-    pub(super) fn instances(&self) -> usize {
-        self.instances.load(Ordering::SeqCst)
     }
 
     /// Hold the next `call` at `point`: returns a receiver that fires when
@@ -69,10 +63,6 @@ impl Host {
             hold.reached.send(()).unwrap();
             hold.release.recv().unwrap();
         }
-    }
-
-    pub(super) fn counted_instance(&self) {
-        self.probe.instances.fetch_add(1, Ordering::SeqCst);
     }
 }
 
@@ -182,8 +172,35 @@ fn the_engine_and_instances_are_made_on_workers_only() {
     let made_on = host.probe.engine_thread.lock().unwrap().unwrap();
     assert_ne!(made_on, std::thread::current().id());
     assert_eq!(call(&host, &extension, "noop"), Ok(Some(7)));
-    assert_eq!(host.probe.instances(), 1);
+    assert_eq!(host.activity().counts().instances, 1);
     assert!(host.installed_extension("demo").is_some());
+}
+
+/// Positive control for the startup guard: each counter moves when its work
+/// happens, so a zero reading at the first frame means something.
+#[test]
+fn activity_counts_engine_manifest_read_and_instantiation() {
+    let (host, _reports) = Host::new(SMALL);
+    assert_eq!(host.activity().counts(), host::Counts::default());
+    let extension = install(&host, "demo");
+    assert_eq!(
+        host.activity().counts(),
+        host::Counts {
+            engines: 1,
+            manifest_reads: 0,
+            instances: 0
+        }
+    );
+    assert_eq!(call(&host, &extension, "noop"), Ok(Some(7)));
+    assert_eq!(host.activity().counts().instances, 1);
+    let _ = manifest::on_trigger(
+        vec![std::path::PathBuf::from("/nonexistent-extension")],
+        crate::test_fixtures::catalog(),
+        host.activity(),
+    )
+    .wait_result();
+    assert_eq!(host.activity().counts().manifest_reads, 1);
+    assert_eq!(host.activity().counts().engines, 1);
 }
 
 #[test]
@@ -333,7 +350,7 @@ fn a_host_refuses_an_extension_installed_on_another_host() {
             error.kind,
             ErrorKind::Host("installed on another host".to_owned())
         );
-        assert_eq!(host.probe.instances(), 0);
+        assert_eq!(host.activity().counts().instances, 0);
     };
     // A cold host has no engine: it refuses without making one.
     let (cold, cold_reports) = Host::new(SMALL);
@@ -382,7 +399,7 @@ fn only_interruptible_components_are_installed() {
         std::assert_matches!(refusal.unwrap().kind, ErrorKind::Refused(_));
     }
     assert!(host.installed_extension("free").is_none());
-    assert_eq!(host.probe.instances(), 0);
+    assert_eq!(host.activity().counts().instances, 0);
 }
 
 #[test]
@@ -433,7 +450,7 @@ fn admission_refuses_cancelled_and_expired_calls_without_instantiating() {
     cancelled.cancel();
     release.send(()).unwrap();
     assert_eq!(kind(cancelled.wait_result().unwrap()), ErrorKind::Cancelled);
-    assert_eq!(host.probe.instances(), 0);
+    assert_eq!(host.activity().counts().instances, 0);
     // Refusals at admission are not faults.
     assert_eq!(drain(&reports), []);
 }
@@ -498,7 +515,7 @@ fn repeated_faults_quarantine_the_namespace_for_the_session() {
         reports.last(),
         Some(&Report::Quarantined { namespace: "demo" })
     );
-    let instances = host.probe.instances();
+    let instances = host.activity().counts().instances;
     assert_eq!(
         kind(call(&host, &extension, "noop")),
         ErrorKind::Quarantined
@@ -509,7 +526,7 @@ fn repeated_faults_quarantine_the_namespace_for_the_session() {
         kind(call(&host, &reinstalled, "noop")),
         ErrorKind::Quarantined
     );
-    assert_eq!(host.probe.instances(), instances);
+    assert_eq!(host.activity().counts().instances, instances);
 }
 
 #[test]
@@ -533,10 +550,10 @@ fn a_late_success_keeps_the_latch_and_held_admission_is_refused() {
     for _ in 0..QUARANTINE_AFTER {
         let _ = call(&host, &extension, "panic");
     }
-    let instances = host.probe.instances();
+    let instances = host.activity().counts().instances;
     release_admission.send(()).unwrap();
     assert_eq!(kind(wait(&held)), ErrorKind::Quarantined);
-    assert_eq!(host.probe.instances(), instances);
+    assert_eq!(host.activity().counts().instances, instances);
     drop(reports);
 }
 

@@ -533,6 +533,7 @@ impl GuestCommands {
             self.loading = Some(Loading::Manifests(crate::ext::manifest::on_trigger(
                 self.directories.clone(),
                 catalog.clone(),
+                self.host.activity(),
             )));
             return Ok(false);
         };

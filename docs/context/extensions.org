@@ -379,6 +379,13 @@ work), admission refusals and host errors neither report nor count. The
 caller keeps its previous complete result; the wrapper only returns an
 error.
 
+=Host::activity= counts engine creations, manifest reads and guest
+instantiations (relaxed atomics shared with the manifest job). The test
+=configured_extension_does_no_host_work_before_the_first_frame= runs the real
+loop to the first frame with an extension directory configured and asserts all
+three are zero (decision-startup); =activity_counts_engine_manifest_read_and_instantiation=
+is its positive control.
+
 Bootstrap constructs the feature-gated session command owner and its lazy host.
 The existing report authority arms an atomic notification before waking the UI.
 Command collection drains reports into =*log*= only when that notification is

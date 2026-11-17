@@ -63,6 +63,7 @@ fn pin_mismatch_and_missing_manifest_are_directory_attributed() {
     let results = on_trigger(
         vec![changed.clone(), absent.clone()],
         crate::test_fixtures::catalog(),
+        Default::default(),
     )
     .wait_result()
     .unwrap();
@@ -186,6 +187,7 @@ fn install_fixture(wasm: Vec<u8>, metadata: String, expected: Option<&'static st
     let verified = on_trigger(
         vec![files.path().to_owned()],
         crate::test_fixtures::catalog(),
+        Default::default(),
     )
     .wait_result()
     .unwrap()
@@ -204,7 +206,7 @@ fn install_fixture(wasm: Vec<u8>, metadata: String, expected: Option<&'static st
                 assert!(error.contains(expected), "{error}");
                 assert!(host.installed_extension("ext").is_none());
                 if matches!(expected, "ungranted-operation" | "not a component function") {
-                    assert_eq!(host.probe.instances(), 0);
+                    assert_eq!(host.activity().counts().instances, 0);
                 }
             }
             None => {

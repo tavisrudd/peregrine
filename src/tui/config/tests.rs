@@ -46,7 +46,7 @@ fn configured_trigger_validates_on_worker_and_prepares_the_retained_bytes() {
     let mut config = parse("[extensions]\ndirectories=['plugin']", None);
     config.resolve_extensions(files.path());
     let verified = config
-        .extension_trigger(crate::test_fixtures::catalog())
+        .extension_trigger(crate::test_fixtures::catalog(), Default::default())
         .wait_result()
         .unwrap()
         .pop()
