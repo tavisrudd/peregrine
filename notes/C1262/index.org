@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1262
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1252 plan, 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -10,6 +10,11 @@
 :ID: org:01a1e2bf-c062-758a-a970-14eb18714e09
 :ADDED: [2026-11-15 Sun 22:06]
 :DEPENDS_ON: C1201 C1252
+:END:
+:CLOCK:
+CLOCK: [2026-11-17 Tue 06:18]--[2026-11-17 Tue 06:24] => 0:06
+CLOCK: [2026-11-17 Tue 06:24]--[2026-11-17 Tue 09:14] => 2:50
+CLOCK: [2026-11-17 Tue 11:05]--[2026-11-17 Tue 11:26] => 0:21
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1252 [2026-11-15 Sun 22:06]
@@ -29,6 +34,28 @@
 - Card state TODO → STARTED [2026-11-17 Tue 06:18]
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-17 Tue 06:18]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:abcb0392d79f9bdbc
+- Clock-out [2026-11-17 Tue 06:24]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:abcb0392d79f9bdbc
+- Clock-in [2026-11-17 Tue 06:24]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:abcb0392d79f9bdbc
+- Clock-out [2026-11-17 Tue 09:14]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:abcb0392d79f9bdbc
+- Clock-in [2026-11-17 Tue 11:05]
+  Agent: opus-5.5-medium
+  Session-ID: c8a3f23e-c8d8-4bad-80e2-14593536b95d/agent:abcb0392d79f9bdbc
+- Clock-out [2026-11-17 Tue 11:26]
+  Agent: opus-5.5-medium
+  Session-ID: c8a3f23e-c8d8-4bad-80e2-14593536b95d/agent:abcb0392d79f9bdbc
+- Card state STARTED → DONE [2026-11-17 Tue 11:33]
+  Note: 456109ac4..95d2b236b: survey commands through the effect contract; dispatch cost to C1311
+  Agent: opus-5.5-medium
+  Session-ID: c8a3f23e-c8d8-4bad-80e2-14593536b95d
 :END:
 #+title: C1262 — Survey answer commands and minor-mode command tables through the effect contract
 #+date: 2026-11-15
@@ -82,10 +109,15 @@ command registry and keymap, the minor-mode table, docs. Gate: =*help*= and
 =M-x= dumps unchanged; survey answers write the same bytes as today;
 workspace tests, clippy, fast guard.
 
-* TODO Survey answer commands and minor-mode command tables through the effect contract
+* DONE Survey answer commands and minor-mode command tables through the effect contract
 :PROPERTIES:
 :ID: org:01a1e2bf-c061-75e4-9edd-fc0636b139cb
 :ADDED: [2026-11-15 Sun 22:06]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 11:30] \\
+  Agent: opus-5.5-medium
+  Session-ID: c8a3f23e-c8d8-4bad-80e2-14593536b95d
 :END:
 
 Plan first (the effects are decided below); then convert the answers and
@@ -128,3 +160,478 @@ Open points from the C1252 review, to settle in this card's plan:
    uses it.
 3. A native body's =SetFolds= is always refused because the input lends no
    outline nodes; either lend them or keep the refusal explicit in the type.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1e9ae-02c0-724a-adc9-b563dad0daa7
+:ADDED: [2026-11-17 Tue 06:24]
+:END:
+Phase 1 design for supervisor approval; nothing is implemented. Base
+=439dca60f=. Two choices below need the supervisor's word (see "Decisions").
+
+*** What is left since C1201
+:PROPERTIES:
+:ID: org:01a1e9ae-02c0-724a-adc9-b5628e788227
+:ADDED: [2026-11-17 Tue 06:24]
+:END:
+C1201 already replaced the =minor_modes!= macro and the =CommandStack::new=
+flag list: =CommandStack::new= reads =CommandContext::minor_modes=, which the
+one rule =active_minor_modes= derives from =MinorModeFacts=. What still names
+the survey centrally:
+- the =Command= variants =SurveyMode=, =SurveyYes=, =SurveyNo=,
+  =SurveyOther=, =SurveyClear=, =SurveyNextUnanswered=,
+  =SurveyPreviousUnanswered= (doc, identity and availability arms in
+  [[file-rev:439dca60f:src/tui/keymap.rs][keymap.rs]]) and their keys in
+  =Keymap::document_defaults=;
+- the built-in =survey-mode= record and its hand list in
+  [[file-rev:439dca60f:src/tui/keymap/minor.rs][the built-in records]];
+- =MINOR_MODE_COMMANDS=, =MAJOR_MODE_COMMANDS= (=SurveyMode=) and
+  =MODE_ROUTES= in
+  [[file-rev:439dca60f:src/tui/keymap/registry.rs][the registry]];
+- =MinorModeFacts.survey=, the "Survey mode" help area's =Mode::Survey=,
+  =Purpose::SurveyOther= and =SurveyState.toggled= (per-buffer toggles).
+
+*** Native-only effects
+:PROPERTIES:
+:ID: org:01a1e9ae-02c0-724a-adc9-b56109227cc5
+:ADDED: [2026-11-17 Tue 06:24]
+:END:
+- A new =NativeAnswer= in =pere_core::command_effect= wraps the shared
+  =Effects= (deref) and adds two native-only fields: =edit:
+  Option<FileEdit>= and =prompt: Option<Prompt>=. =NativeBody= becomes
+  =fn(&CommandInput, &mut NativeAnswer)=; existing bodies change only their
+  signature (=src/mode/packages.rs= test bodies, the sample crate).
+- =FileEdit=: replacements (byte range of the input text and replacement
+  text, in an arena like messages), the landing byte and the saved message.
+  =Prompt=: a static label, the initial text and the byte the command
+  re-runs at. Neither derives serde.
+- Enforcement is the type system: only a =NativeBody=, a Rust function
+  linked into a package, receives a =NativeAnswer=. The guest decoder
+  (=src/ext/command.rs=) produces =Effects=, which has no edit or prompt
+  variant, and a manifest cannot name a native body. Belt and braces:
+  =register_commands= refuses =CommandBody::Effects= under a non-built-in
+  namespace authority, with a test.
+- The applier (=commands::effects=) validates the edit (ranges in bounds, on
+  char boundaries, sorted, disjoint) and hands it to the survey writer, the
+  one guarded file-edit owner per =decision-effect-file-edit-prompt=. Its
+  pipeline is unchanged: =write_guarded=, reload, landing, the 32-command
+  queue, the quit wait. Its echo wording (Saving survey answer…, answers
+  discarded) stays, as the decision names the survey writer as that owner.
+- String argument: =CommandInput= gains =argument: Option<&str>=. A prompt
+  effect opens =TextPrompt= with =Purpose::Argument { command, byte }=
+  (replacing =Purpose::SurveyOther=); accepting re-runs the same command at
+  that byte with the text, after the writer's existing prompt-origin check.
+- Open points from C1252: =CommandInput.prefix= gets the real numeric
+  prefix; =SetFolds= from a native body stays refused, stated in the
+  applier's doc (no body needs folds).
+
+*** Survey as a package minor mode
+:PROPERTIES:
+:ID: org:01a1e9ae-02c0-724a-adc9-b5600f47914b
+:ADDED: [2026-11-17 Tue 06:24]
+:END:
+- The =survey-mode= record and its six commands move to the Org package, in
+  a new =src/mode/survey.rs= beside =ORG=: the pure parts of
+  =src/tui/survey.rs= (=question_at=, =unanswered_from=, =landing_after=,
+  =tally=, =edit=, =other_text=, =one_line=) become the bodies. Each command
+  is a =NativeCommand= with =owner: Some(&SURVEY_MODE)=, so its name stays
+  =core/survey-<cmd>= and its rows come from the owner (C1201's model). Yes,
+  no and clear answer with a =FileEdit=; other answers with a =Prompt= when
+  it has no argument and a =FileEdit= when it has one; N and P answer with
+  =MovePoint= or a message.
+- The record binds =y n o u N P= in its =keys=, so
+  =Keymap::document_defaults= loses the survey block.
+- Requirements: =SurveyWrite= is renamed =FileEdit= (whole local file the
+  writer may replace) and =WholeFile= is added (the prepared text is the file
+  as written), replacing =survey_readable= and =survey_writable= in
+  =CommandContext=.
+- The queue gate moves before the registered body, generically: while the
+  writer has a pending write, prompt or queue for the selected window's
+  origin, a native command there joins the queue (32, overflow refused)
+  instead of running, since its input text is stale. A native command in
+  another origin runs; an edit it returns is refused while a write is
+  pending (today such a survey command is refused outright).
+- =N= and =P= land through =MovePoint=; after an edit the writer lands on
+  the effect's landing byte through the same document point path. The
+  landing is computed by the body as today (on the edited text's facts), so
+  the saved message and landing do not change.
+
+*** Buffer-local minor modes (decision 1)
+:PROPERTIES:
+:ID: org:01a1e9ae-02c0-724a-adc9-b55f7327b839
+:ADDED: [2026-11-17 Tue 06:24]
+:END:
+The survey is buffer-local (toggles survive reload, the file's
+=#+pere_survey: t= turns it on) and its toggle shows only in Org buffers,
+while C1201's records are window-local and their toggles global. Proposed:
+- =MinorMode= gains =buffer_local=, =starts_on: Option<fn(&str) -> bool>=
+  (the file asks for it when it opens), =requires= (the toggle's
+  requirements), =help: Option<HelpGroup>= (title and intro) and
+  =enabled_message= (today's key hint).
+- =MajorMode= gains =minor_modes=: the buffer-local records its buffers
+  offer (Org lists =survey-mode=; the lineage inherits).
+- The viewer keeps one per-buffer set (=SurveyState.toggled= generalized,
+  dropped with the buffer) over the interpretation's starts-on set (which
+  replaces =survey_on_open=); =MinorModeFacts.survey= becomes that set, read
+  by one lookup per key as today.
+- =ToggleMinorMode= on a buffer-local record switches it in the buffer and
+  is available where the lineage offers it and its requirements hold, or
+  while it is on. =core/survey-mode= is then that toggle.
+
+*** Built-in tables (decision 2)
+:PROPERTIES:
+:ID: org:01a1e9ae-02c0-724a-adc9-b55eb3fb1255
+:ADDED: [2026-11-17 Tue 06:24]
+:END:
+- The built-in name index is generated from the =Command= declaration: the
+  =identity= match becomes a macro that also emits the variant list, so
+  =MAJOR_MODE_COMMANDS= and =MINOR_MODE_COMMANDS= go (the supervisor's
+  C1252 direction).
+- The remaining built-in records (tree, pickers, searches, minibuffer,
+  confirm) keep their row lists: they are the viewer's own input modes, and
+  their keys need typing fallbacks and pointer areas a record cannot state.
+- The "Survey mode" help area keeps its slot in =AREAS= for order, with no
+  mode named; rows and intro come from the record's help group.
+
+*** Commits
+:PROPERTIES:
+:ID: org:01a1e9ae-02c0-724a-adc9-b55d0750cd81
+:ADDED: [2026-11-17 Tue 06:24]
+:END:
+| Commit                                                   | Net lines   |
+|----------------------------------------------------------+-------------|
+| Byte-parity test of survey answers on today's path       | +90         |
+| =NativeAnswer=, =FileEdit=, =Prompt=, argument, prefix   | +170        |
+| Buffer-local records, =MajorMode::minor_modes=, toggle   | +150        |
+| Survey record and commands in the Org package; removals  | -120        |
+| Name index from the =Command= declaration; inventories   | -40         |
+| Docs                                                     | +20         |
+
+Card net about +270. The byte-parity test lands first and passes unchanged
+after every later commit.
+
+*** Risks
+:PROPERTIES:
+:ID: org:01a1e9ae-02c0-724a-adc9-b55c0a767e8e
+:ADDED: [2026-11-17 Tue 06:24]
+:END:
+- Dump drift: help row order inside the survey area (owner registration
+  order must equal today's list), the toggle's =M-x= availability (only Org
+  buffers, as today), and the dump harness's survey variant, which must
+  enable the record instead of setting =minor.survey=.
+- Per-key cost: the buffer-local lookup replaces =survey::active='s lookup
+  one for one; the =count_allocations= key activation test is extended.
+- Navigation cost: =MovePoint= landing replaces =land=; C1252 measured it
+  within the limit, remeasured here through =run_native= (open point 1).
+- Test churn: survey, keymap, registry and palette tests name the survey
+  variants and =Mode::Survey=; they move to the record.
+- =Requirement= serde names change (=survey-write= to =file-edit=); no
+  extension manifest uses it.
+
+*** Gate evidence
+:PROPERTIES:
+:ID: org:01a1e9ae-02c0-724a-adc9-b55b6d14d2f7
+:ADDED: [2026-11-17 Tue 06:24]
+:END:
+- =*help*= for every built-in mode and all five =M-x= contexts
+  byte-identical between base and tip (=dump_builtin_help_and_palette=).
+- A test answers yes, no, clear and other on a fixture with =[n/m]= and
+  =[n%]= cookies, nested items and an earlier other answer, through the
+  command path and the worker, and compares the file bytes with literals
+  recorded on base.
+- =navigation_contract_cost= through =run_native= without the copied
+  filter: at most 2,000 extra instructions on 5 questions, at most 5 % on
+  200; zero warm allocations on native dispatch and key activation.
+- A test that an extension cannot register an effects body; tests for
+  prompt re-run and origin refusal.
+- =scripts/bench_fast.py= base versus tip on the input and motion cases
+  with the A/A null; workspace tests, clippy.
+- Private terminal at 100 and 54 columns: toggle, =y n o u N P=, other
+  prompt, quick answers while a write is pending, quit wait.
+
+*** Scope needs beyond the card's paths
+:PROPERTIES:
+:ID: org:01a1e9ae-02c0-724a-adc9-b55a977ee62b
+:ADDED: [2026-11-17 Tue 06:24]
+:END:
+=crates/pere-core/src/mode/minor.rs= and the =MajorMode= record,
+=crates/pere-core/src/command_name.rs= (=Requirement=), =src/mode.rs=,
+=src/mode/packages.rs= and a new =src/mode/survey.rs= (the Org package),
+=crates/pere-sample-mode= (body signature), =src/ext/command.rs=,
+=src/tui/help.rs=, =src/tui/text_prompt.rs=, =src/tui/input_orchestration.rs=,
+=src/tui/navigation.rs=, =src/tui/document_view.rs= and its
+interpretation, =src/tui/commands.rs=, and the tests that name the survey.
+
+*** Decisions
+:PROPERTIES:
+:ID: org:01a1e9ae-02c0-724a-adc9-b559963aa72b
+:ADDED: [2026-11-17 Tue 06:24]
+:END:
+1. Survey activation. (a) Buffer-local records as above; the survey toggle
+   becomes the generic =ToggleMinorMode=. (b) Keep the toggle and
+   buffer-local state survey-specific in the viewer (=Command::SurveyMode=
+   stays), converting only the six commands; the record then needs a
+   capability hook so the viewer can find it without naming it.
+   Recommendation: (a). It is the "buffer-local later" C1201 foresaw, card
+   and companion preview can follow it, and (b) leaves a mode-specific toggle
+   in the central command enum, which the card's target excludes.
+2. Built-in lists. (a) As above: inventories generated, the viewer's own
+   input modes keep their row lists, a new card moves their keys and rows
+   into records. (b) Retire every built-in list here, which needs typing
+   fallbacks and pointer areas in records and an owner set per command
+   (=zoxide-mode= shares two directory-search commands). Recommendation:
+   (a).
+
+*** Supervisor approval 2026-11-17
+:PROPERTIES:
+:ID: org:01a1e9ae-68ad-72ec-9886-e956fa313af8
+:ADDED: [2026-11-17 Tue 06:24]
+:END:
+Supervisor's call: the plan is approved with both recommendations.
+Buffer-local minor-mode records with a start-on predicate and
+=MajorMode::minor_modes=, so survey mode follows its buffer as today; the
+per-window toggles from C1201 stay, and no existing mode changes behaviour.
+The two command inventories are built from the =Command= declaration; the
+viewer's own input-mode records keep their lists, and the supervisor files a
+card to move them later. The extra paths are approved, including
+=crates/pere-sample-mode=.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1e9eb-a7c7-76b1-9144-7374fbe77a7a
+:ADDED: [2026-11-17 Tue 07:31]
+:END:
+Branch =claude/C1262=, rebased on main =f307469b7=, six commits:
+- =a39b493bd= (net +212): a test answers yes, no, other (twice), clear and
+  moves N and P on a fixture with =[n/m]= and =[n%]= cookies, a multi-line,
+  a nested question and an earlier other answer, through the command path
+  and the worker, and compares each written file and point line with
+  literals recorded on =439dca60f=. It passes unchanged on every later
+  commit.
+- =234f0fee8= (net +212): =NativeAnswer= wraps =Effects= with a =FileEdit=
+  and a =Prompt=; =CommandInput= gains =argument=; =NativeCommand= gains
+  =waits_for_edits=. Native-only by type: a guest answer decodes to
+  =Effects=, and =register_commands= refuses a native body from a non-package
+  namespace (test =an_extension_cannot_register_a_native_body=).
+- =6e2219328= (net +304): buffer-local minor-mode records (=buffer_local=,
+  =starts_on=, =requires=, =help=, =hint=, =lighter=), =MajorMode::minor_modes=,
+  per-buffer toggles in =Navigation= and the toggle as a command of the
+  offering major modes (test
+  =buffer_local_minor_modes_follow_their_buffer_and_offering_modes=).
+- =d9b8f3b47= (net +215): =core/survey-mode= and its six commands are an Org
+  package record and native bodies (=src/mode/survey.rs=); the survey writer
+  (=src/tui/survey.rs=) is the guarded file-edit owner, opens prompts and
+  admits =waits_for_edits= commands into its queue. Gone: the seven survey
+  =Command= variants, =Mode::Survey=, =MODE_ROUTES=, the =Survey= capability,
+  =Purpose::SurveyOther=, =MinorModeFacts.survey=, =survey_on_open=.
+  =Requirement::SurveyWrite= became =FileEdit=, plus =WholeFile=.
+- =e48092386= (net -13): =builtin_identities!= generates
+  =Command::identity= and =Command::BUILTIN= from one arm list;
+  =MAJOR_MODE_COMMANDS= and =MINOR_MODE_COMMANDS= are gone. The viewer's own
+  input-mode records keep their row lists (supervisor's call).
+- =6de9d629e= (net +12): =navigation_contract_cost= measures whole
+  dispatches through =commands::registered= (open point 1); no copied filter.
+
+Open points 2 and 3 from C1252: the viewer has no numeric prefix argument
+yet (no =C-u= universal argument; the guest path also passes 1), so the
+native prefix stays 1 and says so; =SetFolds= from a native body stays
+refused, stated in the applier's doc.
+
+Gate evidence:
+- =*help*= for every built-in mode and all five =M-x= contexts are
+  byte-identical between =439dca60f= and the tip
+  (=dump_builtin_help_and_palette=), after commit 4, 5 and the rebase.
+- The byte-parity test above; the full workspace suite passes on the tip
+  through =scripts/test-ledger=; clippy and fmt clean; =--features ext=
+  compiles.
+- Private terminal at 100 and 54 columns (screenshots opened): N, y, n, o
+  with the prompt, P, u, three quick answers while a write is pending, and
+  =M-x core/survey-mode= off and on (lighter, echo and hint as before). A
+  scripted session at 54 columns writes byte-identical files with the tip
+  and the installed main build.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1e9eb-a7c6-70e8-bff7-9a968496b470
+:ADDED: [2026-11-17 Tue 07:31]
+:END:
+The navigation cost misses the C1252 limit on the small survey. Whole
+dispatch of N and P, =bench-fast= test build, core 17, A/A 1.0000, equal
+allocations (6 and 11 per dispatch on both arms):
+
+| Questions | Direct  | Registered path | Ratio | Extra   |
+|-----------+---------+-----------------+-------+---------|
+|         5 |  23,112 |          30,570 |  1.32 |  +7,457 |
+|       200 | 621,909 |         598,397 |  0.96 | −23,511 |
+
+Calling =run_native= directly instead of =commands::registered= gives
++2,614 on 5 questions and −29,780 on 200: the contract itself is about
+2,600 instructions over a direct landing, and about 5,000 more is
+=commands::registered='s availability check, which builds the whole
+=command_context= (link, anchor, editor, file-info and split facts) for
+every registered command, extension commands included. Options: (a) accept
+(about 7,500 instructions per key on a tiny survey; larger surveys are
+cheaper than before); (b) a follow-up card that makes registered
+availability evaluate only the command's declared requirements and owner
+instead of the whole context, which also speeds extension commands.
+Recommendation: (a) with the card for (b).
+
+Fast guard (=scripts/bench_fast.py f307469b7 6de9d629e --cpu 17=): verdict
+"regress" on three of the six input and motion cases, all cases within
+equivalence; instruction ratios 1.0006 to 1.0011 per key (A/A within
+0.07 %). Likely cause: the per-key buffer-local mode lookup and the larger
+inline =MinorModes= that replace the survey's single flag. Not yet
+attributed; the supervisor decides whether a 0.1 % per-key cost needs
+work before landing.
+
+Unrelated: =cargo deny check advisories= fails on main too
+(=RUSTSEC-2026-0543=, chrono unmaintained).
+
+** Review 2026-11-17
+:PROPERTIES:
+:ID: org:01a1eaae-82ad-7696-b9c4-5c20b731f1b9
+:ADDED: [2026-11-17 Tue 11:04]
+:END:
+Reviewer: opus-5.5 (Claude sub-agent), branch =claude/C1262= at =5a82f1c72=.
+
+Verdict per commit:
+- =7e8d0c28e= (byte-parity test): fix first, defects 2 and 4.
+- =3e4284aca= (native answer, file edit, prompt): land.
+- =5a6c01a02= (buffer-local minor-mode records): land.
+- =9a28c1c5e= (survey as an Org package minor mode): fix first, defects 1,
+  3 and 5.
+- =abd5ee641= (name index from the identities): land.
+- =5a82f1c72= (navigation cost through the registered path): land.
+
+Gate claims checked:
+- The parity test passes on =7e8d0c28e= (old code) and on the tip; it
+  compares whole file texts with literals, so any wrong byte fails it.
+  Between them only the =prompt_accepted= call changed, for the new
+  signature.
+- =dump_builtin_help_and_palette= run by the reviewer on =7e8d0c28e= and the
+  tip: byte-identical (every built-in mode's =*help*=, five =M-x= contexts).
+- Native-only effects hold: guests decode to =Effects=, and
+  =register_commands= refuses =CommandBody::Effects= under a non-built-in
+  namespace (=an_extension_cannot_register_a_native_body= fails without the
+  check). =save= in =src/tui/survey.rs= is the one file writer; the old
+  survey routing (=MODE_ROUTES=, the seven variants, =Mode::Survey=,
+  =Purpose::SurveyOther=, the =Survey= capability, =survey_on_open=,
+  =SurveyState.toggled=) has no remnant in code or docs.
+- Terminal check at 100 and 54 columns, candidate debug build beside the
+  installed main build on copies of one survey file (screenshots opened):
+  N, y, three quick answers =n n y= while a save was pending, o with a
+  Unicode answer, u, P, =M-x core/survey-mode= off and on (lighter, echo and
+  hint as before), N into a folded heading (revealed). Both builds wrote
+  byte-identical files and showed the same screens.
+
+Defects:
+1. Medium. [[file-rev:95d2b236b:src/tui/survey.rs][survey::land]] (line 292)
+   and line 471. Two landing paths: an answer's landing still goes through the
+   survey's own =land= (line jump plus reveal), while N and P now land
+   through =MovePoint= and =command_move=. The plan promised one document
+   point path. Behaviour matches today, but a change to landing must now be
+   made twice. Fix: land =Landing::target= in =after_reload= through
+   =selected_view_mut().command_move(target, false)= and delete =land=
+   (tests can use the same call).
+2. Medium (test duplication).
+   [[file-rev:95d2b236b:src/tui/survey/tests.rs][the parity test]] (line 914).
+   =answers_write_the_bytes_recorded_before_the_effect_contract= repeats
+   =Fixture::new='s setup (directory, file, resource, document, app,
+   navigation, =session_around=) and re-implements =Fixture::drive= as its
+   =settle= closure (:931). Since =9a28c1c5e= the fixture holds a
+   =SessionRuntime= and has =run=, =accept= and =drive=. Fix: give
+   =Fixture::new= the source text (=THREE= or =SURVEY=) and write the test
+   with =fixture.run=, =fixture.accept= and =fixture.drive=.
+3. Minor (per-answer work).
+   [[file-rev:95d2b236b:src/tui/commands/effects.rs][effects::apply]] (line 94).
+   Each answer builds the whole edited file three times on the UI thread:
+   =edit= applies it for the after-facts, =apply= applies it again only to
+   validate and drops the copy, and =save_with= (:370 of the writer) applies
+   it a third time and refuses on =None= too, so the validity check is also
+   duplicated. Fix: a non-allocating =FileEdit::valid(text)= used by the
+   applier, with =save_with= keeping the one =apply=. C1311 does not cover
+   this.
+4. Minor (test strength). The parity test's N step starts on C123 when no
+   later question is unanswered, so it only checks the "no unanswered
+   question after point" case; forward landing through =MovePoint= is
+   checked only by the ignored =navigation_contract_cost=. Fix: add an N
+   step from a question with an unanswered successor.
+5. Minor (stale comment).
+   [[file-rev:95d2b236b:src/tui/navigation.rs][Navigation.survey]] (line 1094)
+   says =Navigation.survey= holds =core/survey-mode= toggles by buffer;
+   they are in =buffer_modes= now. Fix: say it is the file writer's state.
+6. Minor (design).
+   [[file-rev:95d2b236b:src/tui/help.rs][Area::record]] (line 99)
+   places a record's help by matching =MinorMode::help='s title against an
+   =AREAS= title string; a package minor mode whose title has no area
+   silently loses its intro from =*help*=. Fix: a test that every
+   registered record's help title names an area, or append unmatched
+   records as their own areas.
+
+Hot-path facts (=decision-hot-path-facts=): besides the accepted costs,
+=refresh_lighter= (:274 of the writer) runs every loop turn, calls
+=buffer_minor_modes= (a hash lookup per offered mode) and keeps a lighter
+cache keyed on modes and resource pointer, which is a separately
+invalidated cache. The pattern predates the card (the old survey lighter did
+the same with one lookup). C1311 covers the per-key and per-turn lookup by
+storing active flags on the buffer, but not the lighter cache; add to C1311
+that the toggle and the reload write the lighter. =survey::support= in
+=command_context= per dispatch is covered by C1311.
+
+Pre-existing (same on the installed main build): in an Org survey, S-TAB
+to the overview at the top of the file, then N: the folded heading opens and
+C123 shows, but =o= or =y= then says "No survey question at point", and no
+current-line marker is drawn; point is not on the revealed question.
+Reproduce with the card's =SURVEY= text: =S-TAB=, =N=, =y=.
+
+Fix round 1 (on =fe1bd6a80=, rebased on =ba1b38cfa=): all six defects fixed
+in the commits they belong to. Answers land through the window's
+=command_move= and the survey's =land= is gone; the parity test runs on the
+fixture and gains an N step from C123 to C108, which the old code also
+lands on (line 4); the answer body works out its landing and tally from the
+unedited facts, the applier checks with =FileEdit::valid=, the writer builds
+the edited text once and retires the replaced resource and text on a
+worker; =*help*= gives every minor mode with help its own area keyed on the
+mode. =*help*= and =M-x= dumps are byte-identical to main.
+
+** Re-review 2026-11-17
+:PROPERTIES:
+:ID: org:01a1eac6-12d4-725d-9a07-086149afd359
+:ADDED: [2026-11-17 Tue 11:30]
+:END:
+Reviewer: opus-5.5 (Claude sub-agent), fix round 1 at =fe1bd6a80= (rebased on
+=ba1b38cfa=), compared with the reviewed tip =5a82f1c72=.
+
+Verdict: land. All six defects are resolved, and the changed code adds none.
+
+1. Resolved. The survey's =land= is gone; =after_reload= lands through
+   =selected_view_mut().command_move=, the point move =MovePoint= takes.
+   Answer landings and N and P now share one path.
+2. Resolved on the tip. =Fixture::new= takes the source text, and the parity
+   test uses =run=, =accept= and =drive=. The old-code commit keeps its own
+   setup because that fixture could not yet run commands, which is
+   acceptable.
+3. Resolved. =edit= takes the landing and tally from the unedited facts
+   (=landing_after= excludes the answered question; =shifted= moves the byte
+   past earlier replacements). The applier checks with the non-allocating
+   =FileEdit::valid=, and =save_with= builds the edited text once with
+   =apply_valid=. The replaced resource and the written text are held in the
+   shared =entry_view::Retired= owner. =Landing= declares =origin= first, so
+   its plain =Arc= drops before the =Retired= one; the last reference is
+   released on a worker. The new =landing_and_message_match_the_edited_text=
+   test compares landing and message with the edited text across a growing
+   and a shrinking cookie.
+4. Resolved. The added N step moves from C123 to C108 (line 4). The recorded
+   literals are identical in the old-code commit =48d732c07= and the tip,
+   and the reviewer ran the test on =48d732c07=: it passes.
+5. Resolved. The comment now describes the file writer's state.
+6. Resolved. =areas= places one area per registered minor mode with help,
+   keyed on the mode, at =Area::MINOR_MODES=.
+   =every_minor_mode_with_help_has_its_area= passes. The reviewer ran
+   =dump_builtin_help_and_palette= at =48d732c07= (main's code) and at the
+   tip: byte-identical.
+
+Terminal check at 100 columns with the tip's debug build (screenshot
+opened): N, y, then =y n= while a save was pending, P and N. The file bytes,
+cookies and lighter were correct, and point landed on the remaining open
+question.
