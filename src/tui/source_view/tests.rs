@@ -2,6 +2,7 @@ use super::super::motion::half_page;
 use super::super::preview::PreviewOptions;
 use crate::tui::buffer::SelectedView;
 use crate::tui::tests::support as appearance;
+use crate::tui::tests::support::{file_link, view_from_resource, view_from_text};
 
 use super::*;
 use crate::tui::{
@@ -5474,40 +5475,6 @@ fn outline_terminal_failures_preserve_source_and_resolve_colours() {
         peer.poll();
         assert_eq!(peer.tree_unavailable_message(), Some(error.as_str()));
     }
-}
-
-/// A plain link to `path`: no revision, line, search or column.
-pub(super) fn file_link(path: impl Into<PathBuf>) -> FileLink {
-    FileLink {
-        path: path.into(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    }
-}
-
-/// A view of shared `resource` in `mode`, in a `width` by `height` window.
-pub(super) fn view_from_resource(
-    link: &FileLink,
-    mode: &'static MajorMode,
-    width: usize,
-    height: usize,
-    resource: &Arc<crate::resource::ResourceData>,
-) -> SourceView {
-    SourceView::from_resource(link, mode, width, height, None, resource.clone()).unwrap()
-}
-
-/// A view of in-memory `text` (a resource without a revision).
-pub(super) fn view_from_text(
-    link: &FileLink,
-    mode: &'static MajorMode,
-    text: impl AsRef<[u8]>,
-    width: usize,
-    height: usize,
-) -> SourceView {
-    let resource = crate::resource::ResourceData::new(text.as_ref().to_vec(), None);
-    view_from_resource(link, mode, width, height, &resource)
 }
 
 /// Writes `text` to a per-process temporary file named after `name` and

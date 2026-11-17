@@ -1,5 +1,5 @@
 use super::*;
-use crate::tui::source_view::tests::{file_link, view_from_text};
+use crate::tui::tests::support::{file_link, view_from_text};
 use crate::tui::{
     line_wrap::{Defaults, LineWrapOwner, Style},
     motion::CursorWindow,

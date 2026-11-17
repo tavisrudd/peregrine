@@ -1,7 +1,9 @@
 //! Cursor regressions use producer cells accepted by the real presenter.
+use super::tests::support::{file_link, view_from_resource, view_from_text};
 use super::{
-    App, Navigation,
+    App, Navigation, SourceView,
     buffer::BufferMarks,
+    buffer_store::{BufferId, BufferStore, Provisional, Registered},
     canvas::Canvas,
     cell_map::{Hit, Witness},
     cursor_motion::{CursorCommand, CursorState, Outcome, move_cursor},
@@ -10,7 +12,9 @@ use super::{
     window::WindowPaint,
 };
 use crate::document::Affinity;
-use std::{io, path::Path};
+use crate::resource::ResourceData;
+use pere_core::mode::MajorMode;
+use std::{io, path::Path, sync::Arc};
 
 pub(super) fn document(text: &str, path: &str, width: usize) -> Navigation {
     let path = Path::new(path);
@@ -43,47 +47,60 @@ pub(super) fn present(nav: &mut Navigation, width: usize) -> (Canvas, Witness) {
     (canvas, witness)
 }
 
-fn source(text: &str, width: usize) -> (super::SourceView, Canvas, Witness) {
-    use super::{
-        FileLink, SourceView,
-        buffer_store::{BufferStore, Provisional},
-    };
-    let path = Path::new("cursor.rs");
-    let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
-    let link = FileLink {
-        path: path.to_owned(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
-    let mut view = SourceView::from_resource(
-        &link,
-        &crate::mode::RUST_MODE,
-        width,
-        30,
-        None,
-        resource.clone(),
-    )
-    .unwrap();
-    view.wait_until("source cursor", SourceView::first_viewport_ready);
+/// The active registered buffer behind a source view, kept alive for the test.
+pub(super) struct ActiveBuffer {
+    pub buffer: BufferId,
+    _store: BufferStore,
+    _registered: Registered<()>,
+}
+
+/// A source view of `resource` at `path` in `mode`, made `ready` before its
+/// buffer is registered and activated in a fresh store.
+pub(super) fn open_source(
+    path: &str,
+    mode: &'static MajorMode,
+    resource: &Arc<ResourceData>,
+    width: usize,
+    ready: impl FnOnce(&mut SourceView),
+) -> (SourceView, ActiveBuffer) {
+    let mut view = view_from_resource(&file_link(path), mode, width, 30, resource);
+    ready(&mut view);
     let mut store = BufferStore::default();
     let registered = store
         .register(
             Provisional {
-                key: (path.to_owned(), None).into(),
+                key: (Path::new(path).to_owned(), None).into(),
                 payload: (),
             },
-            &crate::mode::RUST_MODE,
+            mode,
         )
         .unwrap();
     let runtime = registered.lease.runtime();
-    store.admit_resource(runtime, resource).unwrap();
+    store.admit_resource(runtime, resource.clone()).unwrap();
     store.activate(runtime).unwrap();
+    let active = ActiveBuffer {
+        buffer: runtime.buffer,
+        _store: store,
+        _registered: registered,
+    };
+    (view, active)
+}
+
+/// A drawn and presented source view of `text` at `path` in `mode`.
+fn source(
+    path: &str,
+    mode: &'static MajorMode,
+    text: &str,
+    width: usize,
+) -> (SourceView, Canvas, Witness) {
+    let resource = ResourceData::new(text.as_bytes().to_vec(), None);
+    let (mut view, active) = open_source(path, mode, &resource, width, |view| {
+        view.wait_until("source cursor", SourceView::first_viewport_ready)
+    });
     let mut canvas = Canvas::new(width, 30);
-    canvas.positions.buffer = Some(runtime.buffer);
+    canvas.positions.buffer = Some(active.buffer);
     view.draw(&mut canvas).unwrap();
-    let witness = view.position_witness(runtime.buffer, view.frame_layout());
+    let witness = view.position_witness(active.buffer, view.frame_layout());
     ScreenPresenter::default()
         .present(&mut io::sink(), &mut canvas)
         .unwrap();
@@ -405,10 +422,6 @@ fn row_boundaries_follow_wrapped_display_rows() {
 
 #[test]
 fn wrapped_source_row_boundaries_stay_on_the_displayed_continuation() {
-    use super::{
-        FileLink, SourceView,
-        buffer_store::{BufferStore, Provisional},
-    };
     for (width, indent, body) in [100, 54, 12].into_iter().flat_map(|width| {
         [
             ("    ", "word "),
@@ -419,45 +432,8 @@ fn wrapped_source_row_boundaries_stay_on_the_displayed_continuation() {
         .map(move |(indent, body)| (width, indent, body))
     }) {
         let text = format!("{indent}{}\n", body.repeat(80));
-        let path = Path::new("wrapped-edge.rs");
-        let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
-        let link = FileLink {
-            path: path.to_owned(),
-            revision: None,
-            line: None,
-            search: None,
-            column: None,
-        };
-        let mut view = SourceView::from_resource(
-            &link,
-            &crate::mode::RUST_MODE,
-            width,
-            30,
-            None,
-            resource.clone(),
-        )
-        .unwrap();
-        view.wait_until("wrapped edge source", SourceView::first_viewport_ready);
-        let mut store = BufferStore::default();
-        let registered = store
-            .register(
-                Provisional {
-                    key: (path.to_owned(), None).into(),
-                    payload: (),
-                },
-                &crate::mode::RUST_MODE,
-            )
-            .unwrap();
-        let runtime = registered.lease.runtime();
-        store.admit_resource(runtime, resource).unwrap();
-        store.activate(runtime).unwrap();
-        let mut canvas = Canvas::new(width, 30);
-        canvas.positions.buffer = Some(runtime.buffer);
-        view.draw(&mut canvas).unwrap();
-        let witness = view.position_witness(runtime.buffer, view.frame_layout());
-        ScreenPresenter::default()
-            .present(&mut io::sink(), &mut canvas)
-            .unwrap();
+        let (mut view, canvas, witness) =
+            source("wrapped-edge.rs", &crate::mode::RUST_MODE, &text, width);
         let first = at(&canvas, &witness, indent.len());
         let second = step(&canvas, &witness, first, CursorCommand::NextRow);
         let end = step_in_window(&mut view, &canvas, &witness, second, CursorCommand::RowEnd);
@@ -504,7 +480,7 @@ fn row_end_selects_the_last_link_in_source_and_document() {
 
     for width in [100, 54] {
         let text = "// https://first.example https://second.example\n";
-        let (mut view, canvas, witness) = source(text, width);
+        let (mut view, canvas, witness) = source("cursor.rs", &crate::mode::RUST_MODE, text, width);
         let start = at(&canvas, &witness, 0);
         let end = step(&canvas, &witness, start, CursorCommand::RowEnd);
         super::cursor_dispatch::install_stop(
@@ -571,7 +547,7 @@ fn resize_and_reflow_keep_the_source_point_and_saved_mark() {
 #[test]
 fn source_cells_use_the_same_row_and_column_commands() {
     let text = "abcdefghij\nx\nabcdefghij\n";
-    let (mut view, canvas, witness) = source(text, 80);
+    let (mut view, canvas, witness) = source("cursor.rs", &crate::mode::RUST_MODE, text, 80);
     let start = at(&canvas, &witness, 6);
     let short = step(&canvas, &witness, start, CursorCommand::NextRow);
     let long = step(&canvas, &witness, short, CursorCommand::NextRow);
@@ -595,7 +571,8 @@ fn source_cells_use_the_same_row_and_column_commands() {
 fn restored_before_affinity_at_source_line_end_keeps_a_proved_cell() {
     for width in [100, 54] {
         let text = "ordinary line\nnext line\n";
-        let (mut view, mut canvas, witness) = source(text, width);
+        let (mut view, mut canvas, witness) =
+            source("cursor.rs", &crate::mode::RUST_MODE, text, width);
         let end = text.find('\n').unwrap();
         view.put_character_point(end);
         let mark = view.mark();
@@ -624,8 +601,6 @@ fn restored_before_affinity_at_source_line_end_keeps_a_proved_cell() {
 #[test]
 fn truncated_source_motion_replays_horizontal_slices_before_changing_lines() {
     use super::{
-        FileLink, SourceView,
-        buffer_store::{BufferId, BufferStore, Provisional},
         cursor_motion::{Continuation, move_cursor_in_window},
         line_wrap::LineWrapOwner,
     };
@@ -697,39 +672,17 @@ fn truncated_source_motion_replays_horizontal_slices_before_changing_lines() {
 
     for width in [100, 54] {
         let text = format!("{} tail\nshort\n{} END", "x".repeat(240), "y".repeat(180));
-        let path = Path::new("horizontal-cursor.txt");
         let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
-        let link = FileLink {
-            path: path.to_owned(),
-            revision: None,
-            line: None,
-            search: None,
-            column: None,
-        };
-        let mut view = SourceView::from_resource(
-            &link,
+        let (mut view, runtime) = open_source(
+            "horizontal-cursor.txt",
             &crate::mode::TEXT_MODE,
+            &resource,
             width,
-            30,
-            None,
-            resource.clone(),
-        )
-        .unwrap();
-        view.line_wrap_settings().toggle();
-        view.reconcile_line_wrap();
-        let mut store = BufferStore::default();
-        let registered = store
-            .register(
-                Provisional {
-                    key: (path.to_owned(), None).into(),
-                    payload: (),
-                },
-                &crate::mode::TEXT_MODE,
-            )
-            .unwrap();
-        let runtime = registered.lease.runtime();
-        store.admit_resource(runtime, resource).unwrap();
-        store.activate(runtime).unwrap();
+            |view| {
+                view.line_wrap_settings().toggle();
+                view.reconcile_line_wrap();
+            },
+        );
         let (word, pans) = run(&mut view, runtime.buffer, width, CursorCommand::ForwardWord);
         assert_eq!(word.byte, 240);
         assert!(
@@ -825,39 +778,17 @@ fn truncated_source_motion_replays_horizontal_slices_before_changing_lines() {
         for tail in ["界\r\n", "界", "\t\r\n", "\t"] {
             let text = format!("{}{tail}", "x".repeat(120));
             let eol = text.trim_end_matches(['\r', '\n']).len();
-            let path = Path::new("line-edge.txt");
             let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
-            let link = FileLink {
-                path: path.to_owned(),
-                revision: None,
-                line: None,
-                search: None,
-                column: None,
-            };
-            let mut view = SourceView::from_resource(
-                &link,
+            let (mut view, runtime) = open_source(
+                "line-edge.txt",
                 &crate::mode::TEXT_MODE,
+                &resource,
                 width,
-                30,
-                None,
-                resource.clone(),
-            )
-            .unwrap();
-            view.line_wrap_settings().toggle();
-            view.reconcile_line_wrap();
-            let mut store = BufferStore::default();
-            let registered = store
-                .register(
-                    Provisional {
-                        key: (path.to_owned(), None).into(),
-                        payload: (),
-                    },
-                    &crate::mode::TEXT_MODE,
-                )
-                .unwrap();
-            let runtime = registered.lease.runtime();
-            store.admit_resource(runtime, resource).unwrap();
-            store.activate(runtime).unwrap();
+                |view| {
+                    view.line_wrap_settings().toggle();
+                    view.reconcile_line_wrap();
+                },
+            );
             let (end, pans) = run(&mut view, runtime.buffer, width, CursorCommand::RowEnd);
             assert_eq!(end.byte, eol, "width {width}, tail {tail:?}");
             assert_eq!(
@@ -1197,47 +1128,21 @@ fn deliberate_cell_motion_cancels_document_hidden_point_restoration() {
 
 #[test]
 fn source_hide_reveal_and_motion_keep_window_local_restoration() {
-    use super::{
-        FileLink, SourceView,
-        buffer_store::{BufferStore, Provisional},
-    };
     let text = format!(
         "// Intro\n// More\n\n\tfn example() {{\n    let content = \"界\";\n}}\nfn other() {{}}\n{}",
         "// tail row\n".repeat(40)
     );
     let text = text.as_str();
-    let path = Path::new("visibility.rs");
     let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
-    let link = FileLink {
-        path: path.to_owned(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
-    let mut view = SourceView::from_resource(
-        &link,
+    let (mut view, runtime) = open_source(
+        "visibility.rs",
         &crate::mode::RUST_MODE,
+        &resource,
         80,
-        30,
-        None,
-        resource.clone(),
-    )
-    .unwrap();
-    view.wait_for_outline();
-    let mut store = BufferStore::default();
-    let registered = store
-        .register(
-            Provisional {
-                key: (path.to_owned(), None).into(),
-                payload: (),
-            },
-            &crate::mode::RUST_MODE,
-        )
-        .unwrap();
-    let runtime = registered.lease.runtime();
-    store.admit_resource(runtime, resource).unwrap();
-    store.activate(runtime).unwrap();
+        |view| {
+            view.wait_for_outline();
+        },
+    );
     let draw = |view: &mut SourceView| {
         let mut canvas = Canvas::new(80, 30);
         canvas.positions.buffer = Some(runtime.buffer);
@@ -1639,7 +1544,6 @@ fn styled_heading_and_checkbox_content_survives_presentation_and_reflow() {
 #[test]
 fn focused_document_and_source_trees_move_down_and_back_up_at_both_widths() {
     use super::{
-        FileLink, SourceView,
         keymap::Command,
         window::{self, CompanionView},
     };
@@ -1664,21 +1568,13 @@ fn focused_document_and_source_trees_move_down_and_back_up_at_both_widths() {
         roundtrip(&mut nav.app);
         assert_eq!(nav.app.underlying_point(), point);
         assert_eq!(nav.app.own_marks().len(), marks);
-        let path = Path::new("tree-motion.rs");
-        let resource = crate::resource::ResourceData::new(
-            b"fn first() {}\nfn second() {}\nfn third() {}\n".to_vec(),
-            None,
+        let mut view = view_from_text(
+            &file_link("tree-motion.rs"),
+            &crate::mode::RUST_MODE,
+            "fn first() {}\nfn second() {}\nfn third() {}\n",
+            width,
+            30,
         );
-        let link = FileLink {
-            path: path.to_owned(),
-            revision: None,
-            line: None,
-            search: None,
-            column: None,
-        };
-        let mut view =
-            SourceView::from_resource(&link, &crate::mode::RUST_MODE, width, 30, None, resource)
-                .unwrap();
         view.wait_for_outline();
         let point = view.underlying_point();
         let marks = view.own_marks().len();
@@ -1834,25 +1730,13 @@ fn unproved_body_clicks_preserve_point_viewport_marks_and_hidden_restoration() {
         assert_eq!(nav.app.underlying_point(), Some(original.target.hit));
         assert_eq!(nav.app.own_marks().len(), marks);
 
-        let path = Path::new("unproved-click.txt");
-        let link = super::FileLink {
-            path: path.to_owned(),
-            revision: None,
-            line: None,
-            search: None,
-            column: None,
-        };
-        let resource =
-            crate::resource::ResourceData::new(b"first row\nsecond row\n".to_vec(), None);
-        let mut view = super::SourceView::from_resource(
-            &link,
+        let mut view = view_from_text(
+            &file_link("unproved-click.txt"),
             &crate::mode::TEXT_MODE,
+            "first row\nsecond row\n",
             width,
             30,
-            None,
-            resource,
-        )
-        .unwrap();
+        );
         let layout = view.frame_layout();
         let point = view.underlying_point();
         let mark = view.mark();
@@ -1903,11 +1787,7 @@ fn unproved_body_clicks_preserve_point_viewport_marks_and_hidden_restoration() {
 
 #[test]
 fn warm_presented_click_admission_allocates_nothing_for_documents_and_sources() {
-    use super::{
-        FileLink, SourceView,
-        buffer_store::{BufferStore, Provisional},
-        window::MouseTarget,
-    };
+    use super::window::MouseTarget;
     use crossterm::event::{Event, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
     let mouse = |point: &VisualPoint| MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
@@ -2013,38 +1893,16 @@ fn warm_presented_click_admission_allocates_nothing_for_documents_and_sources() 
         assert_eq!(nav.app.own_marks().len(), marks);
 
         let text = "fn example() {\n    let value = \"界 content\";\n}\nfn other() {}\n";
-        let path = Path::new("click-alloc.rs");
         let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
-        let link = FileLink {
-            path: path.to_owned(),
-            revision: None,
-            line: None,
-            search: None,
-            column: None,
-        };
-        let mut view = SourceView::from_resource(
-            &link,
+        let (mut view, runtime) = open_source(
+            "click-alloc.rs",
             &crate::mode::RUST_MODE,
+            &resource,
             width,
-            30,
-            None,
-            resource.clone(),
-        )
-        .unwrap();
-        view.wait_for_outline();
-        let mut store = BufferStore::default();
-        let registered = store
-            .register(
-                Provisional {
-                    key: (path.to_owned(), None).into(),
-                    payload: (),
-                },
-                &crate::mode::RUST_MODE,
-            )
-            .unwrap();
-        let runtime = registered.lease.runtime();
-        store.admit_resource(runtime, resource).unwrap();
-        store.activate(runtime).unwrap();
+            |view| {
+                view.wait_for_outline();
+            },
+        );
         let mut canvas = Canvas::new(width, 30);
         canvas.positions.buffer = Some(runtime.buffer);
         let layout = view.frame_layout();

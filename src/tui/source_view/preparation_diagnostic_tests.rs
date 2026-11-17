@@ -1,5 +1,5 @@
-use super::tests::file_link;
 use super::*;
+use crate::tui::tests::support::file_link;
 
 #[test]
 fn literal_preparation_diagnostics_belong_to_shared_source_interpretation() {

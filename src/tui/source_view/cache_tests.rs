@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod tests {
     use super::super::*;
-    use crate::tui::source_view::tests::{file_link, view_from_resource};
+    use crate::tui::tests::support::{file_link, view_from_resource};
     use crate::tui::{
         buffer_store::{BufferId, BufferStore, Provisional},
         cursor_motion::{self, CursorCommand, CursorState, Outcome},

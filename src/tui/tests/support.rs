@@ -2,10 +2,13 @@
 
 use crate::folds::Folds;
 use crate::tui::keymap::Command as ViewCommand;
-use crate::tui::{App, Canvas};
+use crate::tui::{App, Canvas, FileLink, SourceView};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use pere_core::mode::MajorMode;
 use std::{
     path::Path,
+    path::PathBuf,
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -74,6 +77,40 @@ impl crate::tui::ModelineData for ModelineFixture<'_> {
     fn modeline_mode(&self) -> &'static pere_core::mode::MajorMode {
         crate::mode::mode_for(Path::new(self.path))
     }
+}
+
+/// A plain link to `path`: no revision, line, search or column.
+pub(in crate::tui) fn file_link(path: impl Into<PathBuf>) -> FileLink {
+    FileLink {
+        path: path.into(),
+        revision: None,
+        line: None,
+        search: None,
+        column: None,
+    }
+}
+
+/// A view of shared `resource` in `mode`, in a `width` by `height` window.
+pub(in crate::tui) fn view_from_resource(
+    link: &FileLink,
+    mode: &'static MajorMode,
+    width: usize,
+    height: usize,
+    resource: &Arc<crate::resource::ResourceData>,
+) -> SourceView {
+    SourceView::from_resource(link, mode, width, height, None, resource.clone()).unwrap()
+}
+
+/// A view of in-memory `text` (a resource without a revision).
+pub(in crate::tui) fn view_from_text(
+    link: &FileLink,
+    mode: &'static MajorMode,
+    text: impl AsRef<[u8]>,
+    width: usize,
+    height: usize,
+) -> SourceView {
+    let resource = crate::resource::ResourceData::new(text.as_ref().to_vec(), None);
+    view_from_resource(link, mode, width, height, &resource)
 }
 
 pub(super) fn app() -> App {
