@@ -127,9 +127,8 @@ Every UI-visible change is checked in a real terminal, per
   tmux command you run must name a private server:
   `tmux -L pere-<worker> -f /dev/null ...`. Never run a bare `tmux` command and
   never `kill-server` without `-L`.
-- Copy the viewer from the shared target's `debug/pere` to your scratch
-  directory right after your build and run the copy, because any agent's
-  build replaces the shared binary (a binary not
+- Run the viewer from your worktree's `target/debug/pere` (the guard
+  hard-links each build's binary there; a binary not
   named `peregrine` or `pere` runs in print mode) with scratch
   `XDG_CONFIG_HOME` and `XDG_STATE_HOME`, so it never writes Tavis's files.
 - Check at 100 and 54 columns. Take screenshots with

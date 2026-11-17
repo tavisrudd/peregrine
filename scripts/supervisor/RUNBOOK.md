@@ -476,9 +476,9 @@ commit card notes only when no worker's fast-forward is pending.
   `CARGO_TARGET_DIR`. The build lock serializes builds, and the peregrine
   crates stay separate per worktree because a path package's identity includes
   its path. The guard refuses `cargo clean` (including `clean -p`) there; to
-  reclaim space, remove a stale unit by hand with no build running. A worker
-  copies the viewer binary out of the shared target before a UI check, since
-  another build replaces it. `.cargo/config.toml` makes dev and test builds
+  reclaim space, remove a stale unit by hand with no build running. The guard hard-links the
+  binary a run built into the checkout's `target/debug/pere`, so UI checks keep
+  using `target/debug/pere` and no other agent's build replaces it. `.cargo/config.toml` makes dev and test builds
   incremental with line-table debug info; keep profile settings uniform.
 - Text-presentation width (2026-10-29, C843): what the terminal draws wins; an
   emoji-presentation base plus U+FE0E is two cells, as tmux draws it.
