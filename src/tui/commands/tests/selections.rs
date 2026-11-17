@@ -200,9 +200,23 @@ fn every_exit_binding_writes_the_same_result() {
         "{:?}",
         quit.selections
     );
+    // `M-q` in a file buffer is `core/session-exit-cd`, as `Q` is.
+    let meta_q = {
+        let fixture = Fixture::new("executor-selections-keys");
+        let mut runtime = session(&fixture, 100);
+        let key = crossterm::event::KeyEvent::new(
+            crossterm::event::KeyCode::Char('q'),
+            crossterm::event::KeyModifiers::ALT,
+        );
+        match runtime.frame.input.keymap.feed(key) {
+            crate::tui::keymap::Resolution::Command(command) => command,
+            other => panic!("M-q resolves to a command, not {other:?}"),
+        }
+    };
     for (command, intent) in [
         (Command::KillBuffer, Intent::Quit),
         (Command::SessionExitCd, Intent::Cd),
+        (meta_q, Intent::Cd),
     ] {
         assert_eq!(
             run_exit(command, 1),

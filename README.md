@@ -1743,7 +1743,7 @@ has no such keywords.
 | `x q` (`exit`)                                 | Exit from any file                                            |
 | `M--` (`exit`)                                 | Exit from anywhere (Alt and minus)                            |
 | `C-M-g` (`exit-quietly`)                       | Exit from anywhere without emitting the session's result      |
-| `Q` (`session-exit-cd`)                        | Exit asking the caller to change directory (Session results)  |
+| `Q`, `M-q` (`session-exit-cd`)                 | Exit asking the caller to change directory (Session results)  |
 | `b`                                            | Return to the last mark                                       |
 | `[` (`previous-buffer`)                        | Step back through the buffers the window has shown            |
 | `]` (`next-buffer`)                            | Step forward through them                                     |
@@ -1811,12 +1811,12 @@ file or absent; a symbolic link, FIFO, `/dev/fd/N` or directory is a usage error
 `--tui`: the viewer opens on the controlling terminal whatever stdout is, so a wrapper
 works inside `$(...)`. Everything else about the session is chosen by keys inside it.
 
-| How the session ends                                       | Result file                                       |
-|------------------------------------------------------------|---------------------------------------------------|
-| `x q`, `M--` (`exit`), `q` on the last buffer              | Header, `intent quit`, `cwd`, every selection     |
-| `Q` in a buffer, `M-q` in the listing (`session-exit-cd`)  | Header, `intent cd`, `cwd`, every selection       |
-| `Esc` or `C-g` in the launcher, `C-M-g` (`exit-quietly`)   | Header and `intent cancel` only                   |
-| A crash, a signal or a closed terminal                     | Untrusted: a non-zero status or no header         |
+| How the session ends                                               | Result file                                   |
+|--------------------------------------------------------------------|-----------------------------------------------|
+| `x q`, `M--` (`exit`), `q` on the last buffer                      | Header, `intent quit`, `cwd`, every selection |
+| `Q` or `M-q` in a buffer, `M-q` in the listing (`session-exit-cd`) | Header, `intent cd`, `cwd`, every selection   |
+| `Esc` or `C-g` in the launcher, `C-M-g` (`exit-quietly`)           | Header and `intent cancel` only               |
+| A crash, a signal or a closed terminal                             | Untrusted: a non-zero status or no header     |
 
 The `cwd` is the listing's root in a listing (not its focused row), else the directory of
 the current buffer's file, else the directory `pere` started in. The intent is a hint:

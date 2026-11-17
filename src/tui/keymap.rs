@@ -877,6 +877,7 @@ impl Keymap {
             .unwrap();
         map.bind_kbd("S", Command::SelectionDwim).unwrap();
         map.bind_kbd("Q", Command::SessionExitCd).unwrap();
+        map.bind_kbd("M-q", Command::SessionExitCd).unwrap();
         map.bind_kbd("C-f", Command::ForwardChar).unwrap();
         map.bind_kbd("C-b", Command::BackwardChar).unwrap();
         map.bind_kbd("<left>", Command::BackwardChar).unwrap();

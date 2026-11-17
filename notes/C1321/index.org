@@ -306,12 +306,12 @@ at exit from the session's rich selection records (see Selecting).
 Keys (Tavis, 2026-11-17). =S=, =Q=, =M-q= and =C-M-g= are unbound in every
 keymap at 8aea3515.
 
-| Key            | Command                         | Action                                                    |
-|----------------+---------------------------------+-----------------------------------------------------------|
-| =S= (file buffers) | =core/selection-dwim=           | Select or unselect what is selectable at point            |
-| =Tab= (listing) | =core/selection-dwim=           | The same in the =x d= listing, as today                   |
-| =Q=            | =core/session-exit-cd=          | Exit with the directory and the selections (see Exiting)  |
-| =M-q= (listing) | =core/session-exit-cd=          | The same in the =x d= listing                             |
+| Key                | Command                | Action                                                             |
+|--------------------+------------------------+--------------------------------------------------------------------|
+| =S= (file buffers) | =core/selection-dwim=  | Select or unselect what is selectable at point                     |
+| =Tab= (listing)    | =core/selection-dwim=  | The same in the =x d= listing, as today                            |
+| =Q=                | =core/session-exit-cd= | Exit with the directory and the selections (see Exiting)           |
+| =M-q=              | =core/session-exit-cd= | The same in every buffer and the =x d= listing (Tavis, 2026-11-17) |
 
 The listing is a search prompt: every printable key, including =S=, =Q= and
 =x=, types into its query ([[file-rev:8aea3515:src/tui/keymap.rs::1917][keymap.rs]],
@@ -351,12 +351,12 @@ cannot switch buffers).
 
 With =--result-file= (Tavis, 2026-11-17):
 
-| How the session ends                                        | Result file                                   |
-|-------------------------------------------------------------+-----------------------------------------------|
-| =x q=, =M--= (=core/exit= after C1323), =q= on the last buffer | Header, =intent quit=, =cwd=, every selection (none if nothing is selected) |
-| =Q= in a buffer, =M-q= in the listing (=core/session-exit-cd=) | Header, =intent cd=, =cwd=, every selection    |
-| =Esc=/=C-g= in the listing, =C-M-g= (=core/exit-quietly=, C1323) | Header and =intent cancel= only: the caller uses nothing |
-| Crash, signal, terminal closed                              | Untrusted (non-zero status)                   |
+| How the session ends                                             | Result file                                                                 |
+|------------------------------------------------------------------+-----------------------------------------------------------------------------|
+| =x q=, =M--= (=core/exit= after C1323), =q= on the last buffer   | Header, =intent quit=, =cwd=, every selection (none if nothing is selected) |
+| =Q=, =M-q= in a buffer or the listing (=core/session-exit-cd=)   | Header, =intent cd=, =cwd=, every selection                                 |
+| =Esc=/=C-g= in the listing, =C-M-g= (=core/exit-quietly=, C1323) | Header and =intent cancel= only: the caller uses nothing                    |
+| Crash, signal, terminal closed                                   | Untrusted (non-zero status)                                                 |
 
 The quit rule lives in the one place every quit passes through
 (=request_user_quit= and =request_exit= in

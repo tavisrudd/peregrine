@@ -1138,6 +1138,35 @@ fn exit_keys_name_exit_and_exit_quietly() {
     );
 }
 
+/// `Q` and `M-q` run `core/session-exit-cd` in every buffer, and `M-q` in
+/// the directory listing, where `Q` types into the query.
+#[test]
+fn session_exit_cd_keys_in_buffers_and_the_listing() {
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
+    let meta_q = KeyEvent::new(KeyCode::Char('q'), KeyModifiers::ALT);
+    let shift_q = KeyEvent::new(KeyCode::Char('Q'), KeyModifiers::SHIFT);
+    for mode in [&ORG_MODE, &MARKDOWN_MODE, &RUST_MODE, &LOG_MODE] {
+        map.set_modes(mode, &[]);
+        assert_eq!(
+            map.feed(meta_q),
+            Resolution::Command(Command::SessionExitCd),
+            "{:?}",
+            mode.name
+        );
+        assert_eq!(
+            map.feed(shift_q),
+            Resolution::Command(Command::SessionExitCd),
+            "{:?}",
+            mode.name
+        );
+    }
+    map.set_modes(&ORG_MODE, &[Mode::EntrySearch]);
+    assert_eq!(
+        map.feed(meta_q),
+        Resolution::Command(Command::SessionExitCd)
+    );
+}
+
 #[test]
 fn override_scope_wins_over_text_input_and_pending_prefixes() {
     let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
