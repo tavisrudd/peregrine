@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1258
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Architecture review of 2026-11-15
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 :ID: org:01a1e21d-3be4-70ae-8b10-d2d77239bfcd
 :ADDED: [2026-11-15 Sun 19:08]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-17 Tue 04:29]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
 #+title: C1258 — Listing visibility owned by mode packages, not HIDDEN_EXTENSIONS
 #+date: 2026-11-15
