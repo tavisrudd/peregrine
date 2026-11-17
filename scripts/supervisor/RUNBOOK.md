@@ -735,3 +735,8 @@ commit card notes only when no worker's fast-forward is pending.
   by hand, cause filed as C1299). Check each commit by switching to it detached
   and testing from a plain shell. If git in the main checkout says "must be run
   in a work tree", check `git config core.bare`.
+- Close chains and pipes (2026-11-17): `c set ID done ... | tail -1 && ...`
+  hides a refused `c set` (the pipe returns `tail`'s status), so the chain went
+  on to commit, remove the worktree and delete the branch with the card still
+  open (C1265, C1251). Run `c set` without a pipe, or under `set -o pipefail`,
+  and mark the task heading DONE with `c todo` first when the sub did not.
