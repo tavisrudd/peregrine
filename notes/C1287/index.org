@@ -47,7 +47,8 @@ rates this medium-high and not high.
 The ignored measurements for C631, C635, C636 and C641 (about 1,100 lines with
 their helpers) stay:
 [[file-rev:3c0428b5:docs/context/source-view.org][source-view.org]] keeps them
-on purpose as rerunnable measurements, so removing them is Tavis's call and out
+on purpose as rerunnable measurements; Tavis decided on 2026-11-16 to keep them,
+so they are out
 of scope here. Evidence: the report section
 [[id:org:01a1e6bb-203e-76da-9a0f-4ff653811ba3][C633 part of the colour spike]].
 

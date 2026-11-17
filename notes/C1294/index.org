@@ -11,10 +11,6 @@
 :ADDED: [2026-11-16 Mon 16:52]
 :END:
 #+title: C1294 — Window model spike removal
-#+filetags: :parked:
-#+filetags: :parked:
-#+filetags: :parked:
-#+filetags: :parked:
 #+date: 2026-11-16
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -48,8 +44,8 @@ cell deltas and the =isize::MAX= and =isize::MIN= clamps, and
 frame suspension.
 
 Why it matters: this is the largest single deletion in the audit, about 1,340
-lines. It is parked because the window plan names the spike as its executable
-model, and Tavis must confirm the plan no longer needs it.
+lines. The window plan names the spike as its executable model; Tavis
+confirmed on 2026-11-16 that the spike goes and the plan's mention is rewritten.
 
 Target: delete the spike module, its module line and its =TEST_ONLY_SOURCES=
 entry, and make the window plan true: update its "Status and ownership" section
@@ -78,7 +74,7 @@ Out of scope: any other test, the live window code, and the window plan's
 decisions (only its status and the spike line change).
 
 Done when:
-- [ ] Tavis has confirmed that the window plan no longer needs the spike; his
+- [X] Tavis has confirmed that the window plan no longer needs the spike; his
   answer is recorded in the task note.
 - [ ] The window plan's "Status and ownership" section and its =cargo test
   window_model_spike= line are updated and =rg -n window_model_spike README.md
@@ -102,8 +98,8 @@ beyond the module line.
 :ADDED: [2026-11-16 Mon 16:55]
 :END:
 
-First task: wait for Tavis's confirmation that the plan no longer needs the
-spike; until then the card stays parked and nothing is edited. After that, rerun
+Tavis confirmed on 2026-11-16 that the spike can go and the window plan's
+mention of it is rewritten. Rerun
 the doubled-delta mutation to confirm the tree test fails, delete the module,
 its module line and the =TEST_ONLY_SOURCES= entry, update the plan's "Status and
 ownership" section and test line, run the docs check, and record lines removed.

@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1265
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1231 report, Tavis 2026-11-16
 :CREATED_BY: sonnet-5.5-medium
 :SESSION_ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a6b6125ba3c4619e9
 :ID: org:01a1e58d-fb2a-758d-8a36-15cd1ad3932d
 :ADDED: [2026-11-16 Mon 11:10]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-16 Mon 17:11]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
 #+title: C1265 — One shared dependency target directory for all agents
 #+date: 2026-11-16

@@ -67,7 +67,6 @@ and C1231 reports; they cut every later card's build and test time, so they
 go first. Tavis answered the remaining build cost questions on 2026-11-16
 (window plan =decision-build-cost-answers=); these slices follow in order.
 
-- [[file:../C1265/index.org][C1265]] — One shared dependency target directory for all agents.
 - [[file:../C1266/index.org][C1266]] — Fast-tier benchmark arms reuse builds from identical inputs (after C1264).
 - [[file:../C1267/index.org][C1267]] — Automatic cache cleanup past 60 GB.
 
@@ -120,7 +119,6 @@ misleading test oracles and developer guard failures come last.
 
 - [[file:../C1272/index.org][C1272]] — Monitored raw-byte wait returns no chunk after a store wake.
 - [[file:../C1274/index.org][C1274]] — Listener error exits flush the ring and keep the error record.
-- [[file:../C1276/index.org][C1276]] — Shell pick tests fail on main: stub results and cache path spelling.
 - [[file:../C1278/index.org][C1278]] — retain-bin.sh cleans every workspace crate between builds.
 
 
@@ -148,7 +146,6 @@ lowest risk to highest.
 
 - [[file:../C1061/index.org][C1061]] — Confirmation overlay copies the key-mode activation (after C1022, C424).
 - [[file:../C1091/index.org][C1091]] — Source views hold about 1.3 KiB per line (research).
-- [[file:../C1284/index.org][C1284]] — Fix the four test defects found by the test audit.
 - [[file:../C1285/index.org][C1285]] — Delete the proven duplicate tests.
 - [[file:../C1286/index.org][C1286]] — Merge the loop harness isolated runs and families.
 - [[file:../C1287/index.org][C1287]] — Delete the colour spike C633 test and helpers.
