@@ -468,6 +468,24 @@ claim the source-only Symbols consumer. Live trigger, checked host/registry
 commit and capability provenance remain on C1115; its decision-independent
 core alone has no production caller. GuestOutline remains test-only.
 
+* Startup cost of the =ext= feature
+
+Measured on C1114 against a default build of the same revision (release,
+native CPU, pinned counters, interleaved with an A/A null; wall time was not
+measured). With no extension used, system calls and the printed output are
+unchanged, and configured extension directories are never touched before the
+first frame (the startup guard test above). Three costs remain:
+
+- The larger executable carries about 22,000 more dynamic relocations, which
+  the loader applies at every start: about +265,000 user instructions and
+  about +90 page faults on =--version=, =--print= and interactive startup to
+  the first frame alike. A position-dependent link removes it (C1104).
+- Interactive steady state costs about 2,000 more UI-thread instructions per
+  key (+1.3 to +2.1 percent in the six quick-gate motion cases, null under
+  0.1 percent), with no extension configured. The source is not yet
+  identified.
+- The stripped executable grows by about 30 percent.
+
 * Not built yet
 
 - A user setting for the compile pool's thread count, and the cache's size
