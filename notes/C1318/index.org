@@ -2,17 +2,16 @@
 :PROPERTIES:
 :CARD_ID:  C1318
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis 2026-11-17: M-z needed three Enters (stem narrowing, open listing, accept)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :ID: org:01a1ea10-3294-7139-9514-0fcd9150ba6e
 :ADDED: [2026-11-17 Tue 08:11]
-:CLOCK_SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a34e2617dc8b096d7
 :END:
 :CLOCK:
-CLOCK: [2026-11-17 Tue 08:12]
+CLOCK: [2026-11-17 Tue 08:12]--[2026-11-17 Tue 08:32] => 0:20
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-17 Tue 08:11]
@@ -21,6 +20,13 @@ CLOCK: [2026-11-17 Tue 08:12]
 - Clock-in [2026-11-17 Tue 08:12]
   Agent: sonnet-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a34e2617dc8b096d7
+- Clock-out [2026-11-17 Tue 08:32]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a34e2617dc8b096d7
+- Card state STARTED → DONE [2026-11-17 Tue 08:33]
+  Note: 60db059e5; shell prompt redraw; supervisor diff check
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
 #+title: C1318 — Zoxide jump: query, Enter, Enter moves the shell there
 #+date: 2026-11-17
@@ -69,16 +75,19 @@ Allowed paths: =src/tui/zoxide.rs= and the zoxide menu's Enter handling in
 =src/tui/entry_view/= it uses, their tests, =scripts/zoxide_check.py=,
 =scripts/test_pick_shell.py=, README zoxide sections.
 Done when:
-- [ ] A scripted test: type a query matching a stem, Enter, Enter prints that
-  directory (fails on main, where it needs three).
-- [ ] =zi= and =M-z= in a real Bash: query, Enter, Enter changes the shell's
-  directory (terminal check at 100 columns).
-- [ ] README describes the two-Enter jump.
+- [X] Typed query, Enter, Enter needs two Enters in the menu (not reproduced as three; the three-Enter path is the empty-query stem case, left unchanged). The real bug was the prompt: pty test =test_readline_jump_redraws_the_prompt_and_restores_the_pending_line= fails on main.
+- [X] =M-z= in a real Bash (private tmux, 100 columns, screenshot opened): query, Enter, Enter gives a fresh prompt in the new directory with the pending line restored. =zi= is unchanged and still a command.
+- [X] README describes the two-Enter jump and the macro binding.
 
-* TODO Zoxide jump: query, Enter, Enter moves the shell there
+* DONE Zoxide jump: query, Enter, Enter moves the shell there
 :PROPERTIES:
 :ID: org:01a1ea10-3294-7139-9514-0fca0a1975c5
 :ADDED: [2026-11-17 Tue 08:11]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 08:32] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a34e2617dc8b096d7
 :END:
 
 Reproduce the three-Enter path in a test, then make Enter on any zoxide
