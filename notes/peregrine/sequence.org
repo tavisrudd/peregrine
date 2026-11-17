@@ -136,7 +136,6 @@ lowest risk to highest.
 
 
 
-- [[file:../C1312/index.org][C1312]] — command_availability_check fails at 54 columns.
 - [[file:../C1313/index.org][C1313]] — Listings receive the catalog's hidden extensions (after C1258).
 - [[file:../C1061/index.org][C1061]] — Confirmation overlay copies the key-mode activation (after C1022, C424).
 - [[file:../C334/index.org][C334]] — Investigate phone file-picker preview latency.
