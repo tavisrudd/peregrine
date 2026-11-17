@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1298
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1283 (2026-11-16): src/render/code.rs uses a separate default syntect set
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1e7c8-aa89-730f-8cb0-30ebce757905
 :ADDED: [2026-11-16 Mon 21:34]
 :END:
+:CLOCK:
+CLOCK: [2026-11-17 Tue 03:27]--[2026-11-17 Tue 04:20] => 0:53
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-17 Tue 03:27]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-17 Tue 03:27]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a91b564f3190e3947
+- Clock-out [2026-11-17 Tue 04:20]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a91b564f3190e3947
+- Card state STARTED → DONE [2026-11-17 Tue 04:22]
+  Note: 78e489d6d; supervisor diff check
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -49,16 +62,37 @@ Allowed paths: =src/render/code.rs=, =src/render/singular_syntax.rs=,
 =src/tui/source_view/highlight.rs= (only to share the owner), their tests,
 =docs/context/render.org=.
 Done when:
-- [ ] A Singular source block in an Org document colours a keyword, a type
+- [x] A Singular source block in an Org document colours a keyword, a type
   and a polynomial term as the source view does (test).
-- [ ] One owner of the extra syntax lookup serves both highlighters.
-- [ ] Other languages' block colours are unchanged (existing tests).
+- [x] One owner of the extra syntax lookup serves both highlighters.
+- [x] Other languages' block colours are unchanged (existing tests).
 
-* TODO Org source blocks use the Singular syntax
+* DONE Org source blocks use the Singular syntax
 :PROPERTIES:
 :ID: org:01a1e7c8-aa89-730f-8cb0-30e811f801cb
 :ADDED: [2026-11-16 Mon 21:34]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 04:20] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a91b564f3190e3947
+:END:
 
 Move the extra syntax lookup into one shared owner and call it from the
 document code block highlighter on a miss.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1e93c-975c-7678-b23c-8116009c3a58
+:ADDED: [2026-11-17 Tue 04:20]
+:END:
+Branch =claude/C1298=, one commit. =find_extra_syntax= in
+=src/render/singular_syntax.rs= owns the lazy extra set and the miss lookup;
+the source view highlighter and the document block highlighter
+(=block_highlighter= in =src/render/code.rs=, which now keeps the owning set
+beside each =HighlightLines=) call it only after the default set misses, so
+the hit path is unchanged and no benchmark was run. Terminal check at 100
+columns: a =singular= block shows keywords and types in one colour, the
+polynomial term =3x2y= in another and the comment in a third; the =rust=
+block beside it is coloured as before (read from the ANSI screen capture; no
+image was taken).
