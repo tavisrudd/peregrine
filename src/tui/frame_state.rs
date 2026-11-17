@@ -54,6 +54,9 @@ pub(super) struct SessionRuntime {
     pub quit_wait: QuitWait,
     /// Where the session writes its result at exit (`--result-file`).
     pub result_file: Option<crate::session_result::ResultFile>,
+    /// The session's selections at their current revision, which generated
+    /// buffers read through [`SessionRuntime::session_data`].
+    pub selection_snapshot: Option<std::sync::Arc<super::selection::SelectionSnapshot>>,
 }
 pub(super) struct FrameRuntime {
     /// Optional owners are admitted in one ordered update, never rediscovered
@@ -1118,8 +1121,18 @@ impl SessionRuntime {
         &mut Overlay,
         &mut FrameDisplay,
     ) {
+        // One reference count while the collection is unchanged.
+        let snapshot = self.navigation.selections.snapshot();
+        if !self
+            .selection_snapshot
+            .as_ref()
+            .is_some_and(|shown| std::sync::Arc::ptr_eq(shown, &snapshot))
+        {
+            self.selection_snapshot = Some(snapshot);
+        }
         let data = crate::mode::SessionData {
             navigation: Some(&self.navigation_defaults),
+            selections: self.selection_snapshot.as_ref(),
             interaction_statistics: self
                 .frame
                 .input

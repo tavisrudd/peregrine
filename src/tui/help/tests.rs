@@ -471,6 +471,8 @@ fn unbound_rows_of_org_rust_and_directory_help() {
         "picker-clear-selection",
         "picker-review-selection",
         "reload-buffer",
+        // Reached through M-x and x b, with no global key (C1321).
+        "selections",
         "set-frame-rate",
         "shrink-window",
         // Unbound so that C-z stays free (C1152).

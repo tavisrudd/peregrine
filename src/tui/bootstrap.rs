@@ -1190,6 +1190,7 @@ pub(super) fn initialize<'a>(
         file_monitor,
         quit_wait: Default::default(),
         result_file,
+        selection_snapshot: None,
         frame: frame_state::FrameRuntime {
             optional_dirty: frame_state::BACKGROUND_NOTICES_DIRTY | frame_state::DISK_FAILURE_DIRTY,
             optional_deadline: None,

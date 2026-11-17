@@ -3335,6 +3335,7 @@ fn generated_path(command: ViewCommand) -> &'static str {
     match command {
         ViewCommand::Help => crate::mode::HELP_PATH,
         ViewCommand::InteractionStats => crate::mode::INTERACTION_STATS_PATH,
+        ViewCommand::ShowSelections => crate::mode::SELECTIONS_PATH,
         _ => message_log::LOG_PATH,
     }
 }

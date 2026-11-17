@@ -2027,7 +2027,7 @@ pub(super) struct EntryWindow {
     /// Listing layouts started on a worker, whether fused with a query or not.
     #[cfg(test)]
     layouts_started: usize,
-    collection: Option<SelectionSnapshot>,
+    collection: Option<Arc<SelectionSnapshot>>,
     pending_selection: Option<Command>,
     review_origin: Option<ReviewOrigin>,
     marks: selection::SelectionMarks,
@@ -2849,7 +2849,7 @@ impl EntryWindow {
         &mut self,
         key: QueryKey,
         snapshot: OwnedSnapshot,
-        review: Option<SelectionSnapshot>,
+        review: Option<Arc<SelectionSnapshot>>,
         query: String,
         retired_query: Option<OwnedQuery>,
         bases: [Option<(Arc<QueryKey>, OwnedQuery)>; QUERY_HISTORY_ENTRIES],
@@ -4836,7 +4836,7 @@ impl EntryWindow {
             &selection::MarkedRows {
                 rows: &self.projection,
                 marks: &self.marks,
-                collection: self.collection.as_ref(),
+                collection: self.collection.as_deref(),
             },
             &mut rows,
             TreeViewport {

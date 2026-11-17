@@ -12,6 +12,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::{cell::RefCell, path::PathBuf, rc::Rc};
 
 mod sample_mode;
+mod selections;
 
 /// The loop locals an `Executor` borrows, owned for one test.
 struct Locals {

@@ -1885,6 +1885,23 @@ directory; a cancel leaves the line and directory alone. Set `PERE_SESSION_KEY` 
 sourcing to bind another key (an empty value binds none), or call
 `_pere_session_bind '\ee'` afterwards. `PERE_SESSION_COMMAND` may name a built `pere`.
 
+`M-x selections` shows them in the `*selections*` buffer, one row each in selection
+order: the kind (`file`, `dir` or `pos`), the path relative to the directory `pere`
+started in, `:line:column` and the line's text for a position. A row starts with `!`
+when its file changed or went away since it was selected; each file is checked when
+the buffer is made, which happens whenever the selections change or the buffer is
+shown again. Once shown, `x b` lists it like `*log*`. Selecting in `*selections*`
+refuses, as it has no file.
+
+| Key in `*selections*`        | Action                                                  |
+|------------------------------|---------------------------------------------------------|
+| `RET` (`selections-visit`)   | Open the row's file, directory listing or line:column   |
+| `C-k` (`selections-remove`)  | Unselect the row                                        |
+| `ESC`, `C-g` (`kill-buffer`) | Close `*selections*`                                    |
+
+A position selected from a content-search hit in the listing shows its byte offset
+instead of its line and column, and visiting it opens its file at the start.
+
 #### Reloading files
 
 `C-l` (`core/recenter-or-reload`) rereads the current buffer when it shows the
