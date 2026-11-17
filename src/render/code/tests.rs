@@ -1,5 +1,6 @@
 use super::*;
 use crate::faces;
+use crate::render::tests::{joined_at, joined_with};
 use std::sync::Arc;
 
 const BLOCK: &str = "#+begin_src rust\nfn main() { let answer = \"forty-two\"; }\n#+end_src\n";
@@ -413,19 +414,9 @@ fn warm_classified_frame_admission_has_no_allocations() {
 
 #[test]
 fn block_recipe_replays_raw_source_oracle_across_widths() {
-    use crate::render::conversion::{Facts, Joined, Layout, Policy};
+    use crate::render::conversion::{Facts, Layout};
     let facts = Arc::new(Facts::default());
-    let mut joined = Joined::default();
-    joined.configure(
-        Some(facts),
-        41,
-        Policy {
-            theme: 0,
-            plain: false,
-            color: true,
-            markers: false,
-        },
-    );
+    let mut joined = joined_with(Some(facts), 41, 0, true, false);
     for width in [100, 54, 18] {
         for color in [false, true] {
             let mut block = CodeBlock::new("src", "markdown", Some("markdown"), width, true);
@@ -525,19 +516,9 @@ fn block_recipe_replays_raw_source_oracle_across_widths() {
 
 #[test]
 fn rejected_block_row_cannot_republish_its_placements() {
-    use crate::render::conversion::{Facts, Joined, Layout, Policy};
+    use crate::render::conversion::Layout;
     let source = "\t界 [[file:target][label]]";
-    let mut joined = Joined::default();
-    joined.configure(
-        Some(Arc::new(Facts::default())),
-        0,
-        Policy {
-            theme: 0,
-            plain: false,
-            color: false,
-            markers: false,
-        },
-    );
+    let mut joined = joined_at(0);
     let mut block = CodeBlock::new("src", "text", None, 18, false);
     let mut layout = Layout::default();
     let mut recipe_runs = Vec::new();
@@ -563,7 +544,7 @@ fn rejected_block_row_cannot_republish_its_placements() {
 
 #[test]
 fn truncated_header_requires_complete_label_authority() {
-    use crate::render::conversion::{Facts, Joined, Layout, Policy};
+    use crate::render::conversion::Layout;
     use crate::render::tests::{HEADER_GLYPHS, assert_glyph_header};
     let mut cases: Vec<_> = HEADER_GLYPHS
         .into_iter()
@@ -585,17 +566,7 @@ fn truncated_header_requires_complete_label_authority() {
             let header = pere_text::strip_ansi(cache.line(&source, 0).unwrap());
             assert_glyph_header(&header, glyph, &label);
         }
-        let mut joined = Joined::default();
-        joined.configure(
-            Some(Arc::new(Facts::default())),
-            0,
-            Policy {
-                theme: 0,
-                plain: false,
-                color: false,
-                markers: false,
-            },
-        );
+        let mut joined = joined_at(0);
         let block = CodeBlock::new("src", &label, None, 8, false);
         let mut layout = Layout::default();
         let mut recipe_runs = Vec::new();
@@ -630,20 +601,10 @@ fn truncated_header_requires_complete_label_authority() {
 
 #[test]
 fn warm_block_recipe_construction_keeps_reference_allocation_ceiling() {
-    use crate::render::conversion::{Facts, Joined, Layout, Policy};
+    use crate::render::conversion::Layout;
     let source = ",* 界 [[file:target][long label]]\twords words words words words words";
     let mut block = CodeBlock::new("src", "text", None, 18, false);
-    let mut joined = Joined::default();
-    joined.configure(
-        Some(Arc::new(Facts::default())),
-        0,
-        Policy {
-            theme: 0,
-            plain: false,
-            color: false,
-            markers: false,
-        },
-    );
+    let mut joined = joined_at(0);
     let mut layout = Layout::default();
     let mut recipe_runs = Vec::new();
     let mut runs = Vec::new();
@@ -707,21 +668,11 @@ fn warm_block_recipe_construction_keeps_reference_allocation_ceiling() {
 #[test]
 fn block_leases_end_at_dispatch_and_bottom_chrome_has_its_own_row() {
     use crate::render::{
-        conversion::{Facts, Joined, Layout, Policy},
+        conversion::Layout,
         provenance::{Kind, Run},
     };
     let mut block = CodeBlock::new("src", "text", None, 18, false);
-    let mut joined = Joined::default();
-    joined.configure(
-        Some(Arc::new(Facts::default())),
-        0,
-        Policy {
-            theme: 0,
-            plain: false,
-            color: false,
-            markers: false,
-        },
-    );
+    let mut joined = joined_at(0);
     let mut layout = Layout::default();
     let mut recipe_runs = Vec::new();
     let mut runs = Vec::new();

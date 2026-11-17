@@ -1,3 +1,34 @@
+use super::conversion::{Facts, Joined, Policy};
+use std::sync::Arc;
+
+/// A conversion buffer at `base` with empty facts and the plain terminal
+/// policy (theme 0, no colour, no markers).
+pub(super) fn joined_at(base: usize) -> Joined {
+    joined_with(Some(Arc::new(Facts::default())), base, 0, false, false)
+}
+
+/// A conversion buffer at `base` over `facts` with the given policy fields.
+pub(super) fn joined_with(
+    facts: Option<Arc<Facts>>,
+    base: usize,
+    theme: u64,
+    color: bool,
+    markers: bool,
+) -> Joined {
+    let mut joined = Joined::default();
+    joined.configure(
+        facts,
+        base,
+        Policy {
+            theme,
+            plain: false,
+            color,
+            markers,
+        },
+    );
+    joined
+}
+
 #[test]
 fn outline_rows_share_renderer_literals_width_and_id_style() {
     use super::{Decorations, KeywordMarkers, OutlineRow, TodoKeywords, outline_rows};

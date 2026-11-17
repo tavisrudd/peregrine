@@ -2,6 +2,7 @@ use super::*;
 use crate::document::{Escapes, OutlineDocument};
 use crate::folds::Folds;
 use crate::mode::MARKDOWN_MODE;
+use crate::render::tests::{joined_at, joined_with};
 use crate::render::{LITERAL_CODE, LITERAL_ESCAPED, ParagraphLayout};
 use std::path::Path;
 
@@ -188,20 +189,16 @@ fn reference_table_recipes_replay_cells_rules_and_empty_anchors() {
 
 #[test]
 fn warmed_recipe_construction_adds_no_allocations_to_reference_tables() {
-    use crate::render::conversion::{Facts, Joined, Layout, Policy};
+    use crate::render::conversion::{Facts, Layout};
     let line = "| *alpha beta* and plain words | [[file:x][linked words]] | |";
     let structure = super::super::visible_source(line, &Folds::new(), true);
     let labels = StableHashMap::default();
-    let mut joined = Joined::default();
-    joined.configure(
+    let mut joined = joined_with(
         Some(std::sync::Arc::new(Facts::default())),
         41,
-        Policy {
-            theme: 0,
-            plain: false,
-            color: true,
-            markers: false,
-        },
+        0,
+        true,
+        false,
     );
     let mut layout = Layout::default();
     let mut scratch = Vec::new();
@@ -268,23 +265,10 @@ fn warmed_recipe_construction_adds_no_allocations_to_reference_tables() {
 
 #[test]
 fn missing_continuation_cells_do_not_borrow_empty_source_anchors() {
-    use crate::render::{
-        conversion::{Facts, Joined, Layout, Policy},
-        provenance::Kind,
-    };
+    use crate::render::{conversion::Layout, provenance::Kind};
     let line = "| many long words that wrap | |";
     let structure = super::super::visible_source(line, &Folds::new(), true);
-    let mut joined = Joined::default();
-    joined.configure(
-        Some(std::sync::Arc::new(Facts::default())),
-        41,
-        Policy {
-            theme: 0,
-            plain: false,
-            color: false,
-            markers: false,
-        },
-    );
+    let mut joined = joined_at(41);
     let mut layout = Layout::default();
     let mut scratch = Vec::new();
     let mut proof = Vec::new();

@@ -1,18 +1,9 @@
 use super::*;
+use crate::render::tests::{joined_at, joined_with};
 
 #[test]
 fn hidden_edges_select_occurrences_without_changing_visible_operations() {
-    let mut joined = Joined::default();
-    joined.configure(
-        Some(Arc::new(Facts::default())),
-        41,
-        Policy {
-            theme: 0,
-            plain: false,
-            color: false,
-            markers: false,
-        },
-    );
+    let mut joined = joined_at(41);
     let proof = [
         Run {
             kind: Kind::Hidden,
@@ -117,17 +108,7 @@ fn hidden_edges_select_occurrences_without_changing_visible_operations() {
         assert_eq!(replay.len(), count);
         assert!(replay.iter().all(|run| run.kind == Kind::Hidden));
     }
-    let mut blank = Joined::default();
-    blank.configure(
-        Some(Arc::new(Facts::default())),
-        0,
-        Policy {
-            theme: 0,
-            plain: false,
-            color: false,
-            markers: false,
-        },
-    );
+    let mut blank = joined_at(0);
     assert!(blank.admit_fragment(
         "",
         &[Run {
@@ -177,17 +158,7 @@ fn hidden_edges_select_occurrences_without_changing_visible_operations() {
     });
     assert_eq!(allocations, 0);
 
-    let mut replaced = Joined::default();
-    replaced.configure(
-        Some(Arc::new(Facts::default())),
-        0,
-        Policy {
-            theme: 0,
-            plain: false,
-            color: false,
-            markers: false,
-        },
-    );
+    let mut replaced = joined_at(0);
     assert!(replaced.admit_fragment(
         "◆",
         &[Run {
@@ -222,17 +193,7 @@ fn hidden_edges_select_occurrences_without_changing_visible_operations() {
 
 #[test]
 fn split_leases_keep_only_requested_hidden_edge_exclusions() {
-    let mut joined = Joined::default();
-    joined.configure(
-        Some(Arc::new(Facts::default())),
-        0,
-        Policy {
-            theme: 0,
-            plain: false,
-            color: false,
-            markers: false,
-        },
-    );
+    let mut joined = joined_at(0);
     for (text, source) in [("a", "*a*"), ("b", "*b*")] {
         let mut conversion = Conversion::default();
         assert!(
@@ -302,17 +263,7 @@ fn hidden_edge_flags_preserve_placement_stride() {
 
 #[test]
 fn endpoint_capture_keeps_only_proved_hidden_boundaries() {
-    let mut joined = Joined::default();
-    joined.configure(
-        Some(Arc::new(Facts::default())),
-        0,
-        Policy {
-            theme: 0,
-            plain: false,
-            color: false,
-            markers: false,
-        },
-    );
+    let mut joined = joined_at(0);
     let mut layout = Layout::default();
     assert!(joined.admit_fragment(
         "ab",
@@ -383,17 +334,7 @@ fn endpoint_capture_keeps_only_proved_hidden_boundaries() {
 #[test]
 fn transfer_preserves_adjacent_blank_row_ownership() {
     let source = "ab";
-    let mut joined = Joined::default();
-    joined.configure(
-        Some(Arc::new(Facts::default())),
-        41,
-        Policy {
-            theme: 0,
-            plain: false,
-            color: false,
-            markers: false,
-        },
-    );
+    let mut joined = joined_at(41);
     let mut local = Layout::default();
     for (source_byte, window, rendered) in [(0, 0..1, 1), (1, 1..2, 1)] {
         let proof = [Run {
@@ -467,17 +408,7 @@ fn formatted_width_changes_reuse_the_pre_wrap_lease() {
         rendered: 0..source.len(),
         source: 0..source.len(),
     }];
-    let mut joined = Joined::default();
-    joined.configure(
-        Some(Arc::new(Facts::default())),
-        41,
-        Policy {
-            theme: 0,
-            plain: false,
-            color: false,
-            markers: false,
-        },
-    );
+    let mut joined = joined_at(41);
     let mut layout = Layout::default();
     let mut rows = crate::render::WrapArena::<true>::with_theme(crate::faces::current());
     let mut text = String::new();
@@ -565,17 +496,7 @@ fn formatted_fragment_identity_excludes_layout_indent_and_survives_policy_change
 
 #[test]
 fn layout_decoration_proves_padding_but_not_rejected_content_or_replacements() {
-    let mut joined = Joined::default();
-    joined.configure(
-        Some(Arc::new(Facts::default())),
-        0,
-        Policy {
-            theme: 1,
-            plain: false,
-            color: false,
-            markers: false,
-        },
-    );
+    let mut joined = joined_with(Some(Arc::new(Facts::default())), 0, 1, false, false);
     let mut text = String::from(" ");
     joined.decoration(0..1);
     let proof = [Run {
@@ -613,17 +534,7 @@ fn blank_recipe_is_row_owned_and_rejected_rows_cannot_restore_it() {
     conversion.positions_window(0..0, 0, &mut replay);
     assert_eq!(replay, proof);
     conversion.positions_window(1..1, 0, &mut Vec::new());
-    let mut joined = Joined::default();
-    joined.configure(
-        Some(Arc::new(Facts::default())),
-        0,
-        Policy {
-            theme: 1,
-            plain: false,
-            color: false,
-            markers: false,
-        },
-    );
+    let mut joined = joined_with(Some(Arc::new(Facts::default())), 0, 1, false, false);
     joined.admit(&conversion, 0);
     let mut layout = Layout::default();
     let mut text = String::new();
@@ -1031,17 +942,7 @@ fn paragraph_joins_share_section_recipe_and_concealed_boundaries() {
     direct.write(source, ops, &mut expected);
     assert_eq!(expected, "one two");
     for base in [0, 23] {
-        let mut joined = Joined::default();
-        joined.configure(
-            Some(Arc::new(Facts::default())),
-            base,
-            Policy {
-                theme: 1,
-                plain: false,
-                color: false,
-                markers: true,
-            },
-        );
+        let mut joined = joined_with(Some(Arc::new(Facts::default())), base, 1, false, true);
         let mut actual = String::new();
         assert!(joined.append("one", source, &first, 0..3, &mut actual, None));
         actual.push(' ');
@@ -1082,17 +983,7 @@ fn joined_rejection_never_proves_a_separator_to_later_content() {
         rendered: 0..3,
         source: 12..15,
     }];
-    let mut joined = Joined::default();
-    joined.configure(
-        Some(Arc::new(Facts::default())),
-        17,
-        Policy {
-            theme: 1,
-            plain: false,
-            color: false,
-            markers: true,
-        },
-    );
+    let mut joined = joined_with(Some(Arc::new(Facts::default())), 17, 1, false, true);
     let mut output = String::new();
     assert!(joined.append("one", source, &first, 0..3, &mut output, None));
     output.push(' ');
@@ -1267,17 +1158,7 @@ fn transformed_layout_whitespace_replays_direct_and_canonical_without_allocation
             }
         );
         for base in [0, 19] {
-            let mut joined = Joined::default();
-            joined.configure(
-                Some(Arc::new(Facts::default())),
-                base,
-                Policy {
-                    theme: 1,
-                    plain: false,
-                    color: false,
-                    markers: false,
-                },
-            );
+            let mut joined = joined_with(Some(Arc::new(Facts::default())), base, 1, false, false);
             joined.admit(&conversion, 0);
             let mut layout = Layout::default();
             joined.capture(&copies, &mut layout);
@@ -1344,17 +1225,7 @@ fn transformed_layout_refuses_chrome_and_cross_segment_source_claims() {
     let mut output = Vec::new();
     chrome.compose(&replacement, &mut output);
     assert!(output.is_empty());
-    let mut joined = Joined::default();
-    joined.configure(
-        Some(Arc::new(Facts::default())),
-        0,
-        Policy {
-            theme: 1,
-            plain: false,
-            color: false,
-            markers: false,
-        },
-    );
+    let mut joined = joined_with(Some(Arc::new(Facts::default())), 0, 1, false, false);
     let mut left = Conversion::default();
     left.push(Operation::Copy(0..1));
     let mut right = Conversion::default();
