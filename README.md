@@ -2513,7 +2513,10 @@ menu's directory, spelled lexically as `cd` does), and the text after it filters
 the subdirectory names. The directory itself is the first row while that filter
 is empty; subdirectory rows show their names. Subdirectories follow the directory listing's ignore rules; hidden
 names appear once the filter starts with `.`. Each row is a leaf, so Enter opens
-its listing. A missing directory lists nothing.
+its listing. A missing directory lists nothing. A directory with more entries than the
+`x d` scan limit lists the entries it read and shows `x d`'s `limited scan` notice,
+as `/nix/store/` does; a directory pere cannot read reports `Directory unreadable`
+with its path in the echo area.
 
 Choosing a directory opens its ordinary directory listing, where the `x d` keys
 keep going: Enter on a child enters it, `C-l` moves to the parent, and a click

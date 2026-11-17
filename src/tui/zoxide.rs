@@ -74,6 +74,8 @@ struct Snapshot {
     root: PathBuf,
     tree: entry_view::path_tree::PathTree,
     overflow: bool,
+    /// The `x d` scan limits a path query's listing reads under.
+    listing_limits: crate::directory::Limits,
 }
 impl Snapshot {
     fn empty(root: PathBuf) -> Self {
@@ -81,6 +83,10 @@ impl Snapshot {
             root,
             tree: entry_view::path_tree::PathTree::default(),
             overflow: false,
+            listing_limits: crate::directory::Limits {
+                depth: 1,
+                ..Default::default()
+            },
         }
     }
     /// Ranked, deduplicated history in zoxide order; the shared tree owns grouping.
@@ -126,11 +132,16 @@ impl Snapshot {
         let Some((directory, filter)) = path_query(&self.root, query) else {
             return Ok(None);
         };
-        let paths = permit.trace_stage("zoxide-path-listing", || {
-            subdirectories(&directory, filter.starts_with('.'), permit)
+        let (paths, partial) = permit.trace_stage("zoxide-path-listing", || {
+            subdirectories(
+                &directory,
+                filter.starts_with('.'),
+                self.listing_limits,
+                permit,
+            )
         })?;
         let tree = entry_view::path_tree::PathTree::from_paths(paths, permit)?;
-        let prepared = tree.prepare_listing(&directory, filter, permit)?;
+        let prepared = tree.prepare_listing(&directory, filter, partial, permit)?;
         Ok(Some((tree, prepared)))
     }
     fn project(
@@ -279,24 +290,26 @@ fn path_query<'q>(base: &Path, query: &'q str) -> Option<(PathBuf, &'q str)> {
 
 /// `directory` followed by its subdirectories, as the directory listing finds
 /// them: one level of the `x d` scan with its ignore rules, hidden names only
-/// when `hidden`. An unreadable directory lists nothing.
+/// when `hidden`, and whether the scan stopped at its `limits` (the listing
+/// is partial, as in `x d`). An unreadable directory is an error.
 fn subdirectories(
     directory: &Path,
     hidden: bool,
+    limits: crate::directory::Limits,
     permit: &WorkerPermit,
-) -> Result<Vec<PathBuf>, String> {
-    let limits = crate::directory::Limits {
-        depth: 1,
-        ..Default::default()
-    };
+) -> Result<(Vec<PathBuf>, bool), String> {
     let policy = crate::directory::Policy {
         hidden,
         no_ignore: false,
     };
     let Ok(facts) = crate::directory::Facts::scan(directory, policy, limits, permit) else {
         permit.check()?;
-        return Ok(Vec::new());
+        return Ok((Vec::new(), false));
     };
+    // Depth one reads only the root, so an unreadable directory is the root.
+    if facts.unreadable_directories != 0 {
+        return Err(format!("Directory unreadable: {}", directory.display()));
+    }
     let mut paths = Vec::with_capacity(facts.len());
     paths.push(directory.to_owned());
     // Depth one admits only the directory's own children after its root node.
@@ -310,7 +323,13 @@ fn subdirectories(
             })
             .map(|entry| facts.path(entry)),
     );
-    Ok(paths)
+    // The depth limit is this listing's design; only a node or byte limit
+    // leaves directory entries unlisted.
+    let partial = matches!(
+        facts.limit,
+        Some(crate::directory::Limit::Nodes | crate::directory::Limit::Bytes)
+    );
+    Ok((paths, partial))
 }
 
 pub(super) use super::overlay::Completion as Action;

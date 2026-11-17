@@ -2924,7 +2924,10 @@ query worker, lists that directory through a depth-one =directory::Facts= scan
 (the =x d= ignore rules; hidden names only when the filter starts with =.=).
 It builds a separate path tree from the directory and its subdirectories, and
 =PathTree::prepare_listing= matches the remaining filter against child names
-only. Listing projections are flat leaf rows (the directory by its full path,
+only. The scan's node or byte limit marks the prepared listing partial, which
+the projection reports as =x d='s "limited scan" notice (the depth limit is the
+listing's design and does not); an unreadable listed directory is a query error
+shown in the echo area. Listing projections are flat leaf rows (the directory by its full path,
 each child by its name), so the shared Enter chooses a row
 without narrowing; a listing query reports =reads_file_contents= and offers no
 candidate identities, so neither exact reuse nor refinement crosses between the

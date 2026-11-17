@@ -35,6 +35,8 @@ pub(crate) struct PreparedPathQuery {
     /// A one-directory listing: flat rows in target order, the listed
     /// directory by its full path and each child by its name.
     listing: bool,
+    /// The listed directory's scan stopped at its limit: `x d`'s notice.
+    partial: bool,
     targets: Vec<u32>,
     #[cfg(test)]
     visits: usize,
@@ -227,6 +229,7 @@ impl PathTree {
             scope: scope.map(Path::to_owned),
             projects_only,
             listing: false,
+            partial: false,
             targets: matched.targets,
             #[cfg(test)]
             visits: matched.visits,
@@ -240,6 +243,7 @@ impl PathTree {
         &self,
         base: &Path,
         filter: &str,
+        partial: bool,
         permit: &WorkerPermit,
     ) -> Result<PreparedPathQuery, String> {
         let matcher = Orderless::with_options(filter, QueryOptions::PATH);
@@ -268,6 +272,7 @@ impl PathTree {
             scope: Some(base.to_owned()),
             projects_only: false,
             listing: true,
+            partial,
             #[cfg(test)]
             visits: targets.len(),
             targets,
@@ -564,7 +569,7 @@ impl PathTree {
             matched: targets.len(),
             overflow: rows.len() > budget,
             rows,
-            partial: false,
+            partial: prepared.partial,
             selected,
         })
     }

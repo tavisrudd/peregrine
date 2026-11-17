@@ -1607,6 +1607,95 @@ fn enter_on_a_path_query_row_chooses_that_unindexed_directory() {
     }
 }
 
+/// A path query's listing says so when the `x d` scan stopped at its limit,
+/// with the notice `x d` uses (C1305).
+#[test]
+fn path_listing_over_the_scan_limit_shows_the_partial_notice() {
+    let fixture = crate::test_fixtures::FixtureDir::new(&[
+        ("indexed/file.org", b"* Indexed"),
+        ("many/a/f", b"x"),
+        ("many/b/f", b"x"),
+        ("many/c/f", b"x"),
+        ("many/d/f", b"x"),
+    ]);
+    let root = fixture.path();
+    let output = format!("{}/indexed\n", root.display());
+    for width in [100, 54] {
+        let mut snapshot =
+            Snapshot::from_output(root, output.as_bytes(), &WorkerPermit::for_test()).unwrap();
+        snapshot.listing_limits.nodes = 3;
+        let mut menu = menu(snapshot, &SOURCE);
+        menu.entries
+            .fit(menu.layout(ScreenSize { width, height: 30 }));
+        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+        menu.paste("./many/");
+        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+        assert!(
+            menu.echo().unwrap().contains("limited scan"),
+            "{:?}",
+            menu.echo()
+        );
+        assert!(menu.error().is_none());
+    }
+}
+
+/// A listing within the limit carries no partial notice (C1305).
+#[test]
+fn path_listing_within_the_scan_limit_has_no_partial_notice() {
+    let fixture = crate::test_fixtures::FixtureDir::new(&[
+        ("indexed/file.org", b"* Indexed"),
+        ("few/a/f", b"x"),
+    ]);
+    let root = fixture.path();
+    let output = format!("{}/indexed\n", root.display());
+    let snapshot =
+        Snapshot::from_output(root, output.as_bytes(), &WorkerPermit::for_test()).unwrap();
+    let mut menu = menu(snapshot, &SOURCE);
+    menu.entries.fit(menu.layout(ScreenSize {
+        width: 100,
+        height: 30,
+    }));
+    wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+    menu.paste("./few/");
+    wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+    assert!(!menu.echo().unwrap_or_default().contains("limited scan"));
+}
+
+/// An unreadable directory reports its error instead of looking empty (C1305).
+#[test]
+fn path_listing_of_an_unreadable_directory_reports_the_error() {
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = crate::test_fixtures::FixtureDir::new(&[
+        ("indexed/file.org", b"* Indexed"),
+        ("locked/a/f", b"x"),
+    ]);
+    let root = fixture.path();
+    let locked = root.join("locked");
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let readable = std::fs::read_dir(&locked).is_ok();
+    let output = format!("{}/indexed\n", root.display());
+    let snapshot =
+        Snapshot::from_output(root, output.as_bytes(), &WorkerPermit::for_test()).unwrap();
+    let mut menu = menu(snapshot, &SOURCE);
+    menu.entries.fit(menu.layout(ScreenSize {
+        width: 100,
+        height: 30,
+    }));
+    wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+    menu.paste("./locked/");
+    wait_for(&mut menu, |menu| {
+        menu.error().is_some() || menu.entries.acceptance_ready()
+    });
+    let error = menu.error().map(str::to_owned);
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+    if readable {
+        return; // running as a user the mode does not bind
+    }
+    let error = error.expect("an unreadable directory reports an error");
+    assert!(error.contains("Directory unreadable"), "{error}");
+    assert!(error.contains("locked"), "{error}");
+}
+
 /// The match count belongs to the prompt row; the frame's top row must not
 /// repeat it (C1307).
 #[test]
