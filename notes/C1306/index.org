@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1306
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1250 review (2026-11-17): Python and Go icon faces in pere-syntax; helpers made pub for library tests
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1e8ce-3abb-7459-a7e9-e68a3abc8028
 :ADDED: [2026-11-17 Tue 02:19]
 :END:
+:CLOCK:
+CLOCK: [2026-11-17 Tue 02:25]--[2026-11-17 Tue 02:33] => 0:08
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-17 Tue 02:25]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-17 Tue 02:25]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:ac4fb23655a459a6f
+- Clock-out [2026-11-17 Tue 02:33]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:ac4fb23655a459a6f
+- Card state STARTED → DONE [2026-11-17 Tue 02:34]
+  Note: d1b593b04; supervisor diff check
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -54,14 +67,19 @@ Allowed paths: =crates/pere-syntax/=, =crates/pere-lang/=, the base package
 modes that use the faces, the layering guard tests, the tests that reach the
 helpers.
 Done when:
-- [ ] The guard fails on a language face name in =pere-syntax=, and passes.
-- [ ] No helper is =pub= only for another crate's tests.
-- [ ] Face names and colours unchanged (theme tests).
+- [X] The guard fails on a language face name in =pere-syntax=, and passes.
+- [X] No helper is =pub= only for another crate's tests.
+- [X] Face names and colours unchanged (theme tests).
 
-* TODO pere-syntax names no language; test-only helpers leave the public API
+* DONE pere-syntax names no language; test-only helpers leave the public API
 :PROPERTIES:
 :ID: org:01a1e8ce-3abb-7459-a7e9-e6877471bf53
 :ADDED: [2026-11-17 Tue 02:19]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 02:33] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:ac4fb23655a459a6f
 :END:
 
 Move the icon faces to their language owner and extend the guard, then gate
