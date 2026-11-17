@@ -1,3 +1,5 @@
+use crate::render::tests::document_input;
+
 fn audit_publication_parity(
     audit: &crate::render::RenderOutput,
     production: &crate::render::RenderOutput,
@@ -164,19 +166,14 @@ fn reference_math_tail_and_prepared_markdown_keep_exact_content_proof() {
         let source: &str = &document;
         let folds = Folds::new();
         for color in [false, true] {
-            let input = RenderInput {
-                theme: crate::faces::current(),
+            let input = document_input(
                 source,
-                width: 54,
+                &document,
+                ParagraphLayout::for_mode(mode),
+                54,
                 color,
-                folded: &folds,
-                show_drawers: false,
-                highlight_source_blocks: false,
-                layout: ParagraphLayout::for_mode(mode),
-                literals: document.literals().view(0..source.len()),
-                todo: None,
-                meta: None,
-            };
+                &folds,
+            );
             let output = super::super::render_reference_with_policy::<true, false>(
                 &input,
                 Some((document.conversion_facts(), 0)),
@@ -319,19 +316,7 @@ fn actual_table_and_block_rows_require_complete_emission_proof() {
                     } else {
                         Decorations::Terminal
                     };
-                    let input = RenderInput {
-                        theme: crate::faces::current(),
-                        source,
-                        width,
-                        color,
-                        folded: &folds,
-                        show_drawers: false,
-                        highlight_source_blocks: false,
-                        layout,
-                        literals: document.literals().view(0..source.len()),
-                        todo: None,
-                        meta: None,
-                    };
+                    let input = document_input(source, &document, layout, width, color, &folds);
                     let mut renderer = RendererImpl::<true, true>::default();
                     renderer.set_conversion_facts(document.conversion_facts(), 0);
                     let mut fused = RenderOutput::default();
@@ -521,19 +506,7 @@ fn actual_wrapped_paragraph_separators_keep_consumed_source_endpoints() {
             let mut layout = ParagraphLayout::for_mode(&ORG_MODE);
             layout.decorations = Decorations::Terminal;
             let folds = Folds::new();
-            let input = RenderInput {
-                theme: crate::faces::current(),
-                source: &source,
-                width,
-                color: false,
-                folded: &folds,
-                show_drawers: false,
-                highlight_source_blocks: false,
-                layout,
-                literals: document.literals().view(0..source.len()),
-                todo: None,
-                meta: None,
-            };
+            let input = document_input(&source, &document, layout, width, false, &folds);
             let mut renderer = PositionRenderer::default();
             renderer.set_conversion_facts(document.conversion_facts(), 0);
             let mut canonical = RenderOutput::default();
@@ -703,19 +676,15 @@ fn c307_tables_tabs_blocks_and_hidden_syntax_share_correspondence() {
     let document =
         OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("all-producers.org"));
     for width in [100, 54] {
-        let input = RenderInput {
-            theme: crate::faces::current(),
+        let no_folds = Folds::new();
+        let input = document_input(
             source,
+            &document,
+            ParagraphLayout::for_mode(&ORG_MODE),
             width,
-            color: true,
-            folded: &Folds::new(),
-            show_drawers: false,
-            highlight_source_blocks: false,
-            layout: ParagraphLayout::for_mode(&ORG_MODE),
-            literals: document.literals().view(0..source.len()),
-            todo: None,
-            meta: None,
-        };
+            true,
+            &no_folds,
+        );
         for reference in [false, true] {
             let mut output = if reference {
                 render_reference_impl::<true>(&input)
@@ -793,19 +762,14 @@ fn c307_fused_tables_and_literal_blocks_keep_reordered_source_positions() {
         OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("fused.org"));
     for width in [100, 54] {
         let folds = Folds::new();
-        let input = RenderInput {
-            theme: crate::faces::current(),
+        let input = document_input(
             source,
+            &document,
+            ParagraphLayout::for_mode(&ORG_MODE),
             width,
-            color: true,
-            folded: &folds,
-            show_drawers: false,
-            highlight_source_blocks: false,
-            layout: ParagraphLayout::for_mode(&ORG_MODE),
-            literals: document.literals().view(0..source.len()),
-            todo: None,
-            meta: None,
-        };
+            true,
+            &folds,
+        );
         let mut renderer = fused::FusedImpl::<true>::default();
         renderer
             .render(&input)
@@ -919,19 +883,15 @@ fn c307_multiline_labels_and_replacements_share_the_selected_renderer_map() {
     let document =
         OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("mapped.org"));
     for width in [100, 54, 18] {
-        let input = RenderInput {
-            theme: crate::faces::current(),
+        let no_folds = Folds::new();
+        let input = document_input(
             source,
+            &document,
+            ParagraphLayout::for_mode(&ORG_MODE),
             width,
-            color: true,
-            folded: &Folds::new(),
-            show_drawers: false,
-            highlight_source_blocks: false,
-            layout: ParagraphLayout::for_mode(&ORG_MODE),
-            literals: document.literals().view(0..source.len()),
-            todo: None,
-            meta: None,
-        };
+            true,
+            &no_folds,
+        );
         for reference in [false, true] {
             let mut output = if reference {
                 render_reference_impl::<true>(&input)
@@ -1007,19 +967,15 @@ fn c307_expanded_label_endpoints_choose_first_and_last_wrapped_fragments() {
     let source = "* Long descriptive heading whose inferred label wraps across several visible rows\n:PROPERTIES:\n:CUSTOM_ID: x\n:END:\n[[#x]]\n";
     let document =
         OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("inferred.org"));
-    let input = RenderInput {
-        theme: crate::faces::current(),
+    let no_folds = Folds::new();
+    let input = document_input(
         source,
-        width: 18,
-        color: true,
-        folded: &Folds::new(),
-        show_drawers: false,
-        highlight_source_blocks: false,
-        layout: ParagraphLayout::for_mode(&ORG_MODE),
-        literals: document.literals().view(0..source.len()),
-        todo: None,
-        meta: None,
-    };
+        &document,
+        ParagraphLayout::for_mode(&ORG_MODE),
+        18,
+        true,
+        &no_folds,
+    );
     let mut output = RenderOutput::default();
     PositionRenderer::default().render(&input, &mut output);
     output.index_rows();
@@ -1121,19 +1077,7 @@ fn block_frame_labels_prove_visible_source_bytes() {
             }
             let mut layout = ParagraphLayout::for_mode(&ORG_MODE);
             layout.decorations = Decorations::Terminal;
-            let input = RenderInput {
-                theme: crate::faces::current(),
-                source: &source,
-                width: 54,
-                color: true,
-                folded: &folds,
-                show_drawers: false,
-                highlight_source_blocks: false,
-                layout,
-                literals: document.literals().view(0..source.len()),
-                todo: None,
-                meta: None,
-            };
+            let input = document_input(&source, &document, layout, 54, true, &folds);
             let mut renderer = PositionRenderer::default();
             renderer.set_conversion_facts(document.conversion_facts(), 0);
             let mut fused = RenderOutput::default();
@@ -1171,19 +1115,15 @@ fn c307_labels_markers_and_heading_titles_keep_written_source_bytes() {
     for (width, decorations) in [100, 54, 18].into_iter().flat_map(|width| {
         [Decorations::Terminal, Decorations::Plain].map(|decorations| (width, decorations))
     }) {
-        let input = RenderInput {
-            theme: crate::faces::current(),
+        let no_folds = Folds::new();
+        let input = document_input(
             source,
+            &document,
+            ParagraphLayout::for_mode(&ORG_MODE).with_decorations(decorations),
             width,
-            color: true,
-            folded: &Folds::new(),
-            show_drawers: false,
-            highlight_source_blocks: false,
-            layout: ParagraphLayout::for_mode(&ORG_MODE).with_decorations(decorations),
-            literals: document.literals().view(0..source.len()),
-            todo: None,
-            meta: None,
-        };
+            true,
+            &no_folds,
+        );
         for reference in [false, true] {
             let mut output = if reference {
                 render_reference_impl::<true>(&input)
@@ -1275,19 +1215,14 @@ fn c307_hidden_link_syntax_and_line_end_keep_display_boundaries() {
         let folds = Folds::new();
         for color in [false, true] {
             for reference in [false, true] {
-                let input = RenderInput {
-                    theme: crate::faces::current(),
+                let input = document_input(
                     source,
-                    width: 100,
+                    &document,
+                    ParagraphLayout::for_mode(&ORG_MODE),
+                    100,
                     color,
-                    folded: &folds,
-                    show_drawers: false,
-                    highlight_source_blocks: false,
-                    layout: ParagraphLayout::for_mode(&ORG_MODE),
-                    literals: document.literals().view(0..source.len()),
-                    todo: None,
-                    meta: None,
-                };
+                    &folds,
+                );
                 let mut output = if reference {
                     render_reference_impl::<true>(&input)
                 } else {
@@ -1341,19 +1276,14 @@ fn c307_preserved_blank_rows_have_explicit_source_boundaries() {
     let folds = Folds::new();
     for color in [false, true] {
         for reference in [false, true] {
-            let input = RenderInput {
-                theme: crate::faces::current(),
+            let input = document_input(
                 source,
-                width: 100,
+                &document,
+                ParagraphLayout::for_mode(&ORG_MODE),
+                100,
                 color,
-                folded: &folds,
-                show_drawers: false,
-                highlight_source_blocks: false,
-                layout: ParagraphLayout::for_mode(&ORG_MODE),
-                literals: document.literals().view(0..source.len()),
-                todo: None,
-                meta: None,
-            };
+                &folds,
+            );
             let mut output = if reference {
                 render_reference_impl::<true>(&input)
             } else {
@@ -1415,19 +1345,14 @@ fn c307_heading_prefix_and_tags_keep_requested_source_positions() {
         let folds = Folds::new();
         for color in [false, true] {
             for reference in [false, true] {
-                let input = RenderInput {
-                    theme: crate::faces::current(),
+                let input = document_input(
                     source,
-                    width: 54,
+                    &document,
+                    ParagraphLayout::for_mode(&ORG_MODE),
+                    54,
                     color,
-                    folded: &folds,
-                    show_drawers: false,
-                    highlight_source_blocks: false,
-                    layout: ParagraphLayout::for_mode(&ORG_MODE),
-                    literals: document.literals().view(0..source.len()),
-                    todo: None,
-                    meta: None,
-                };
+                    &folds,
+                );
                 let mut output = if reference {
                     render_reference_impl::<true>(&input)
                 } else {
@@ -1484,19 +1409,14 @@ fn explicit_display_boundaries_use_indexed_style_spans() {
     let document =
         OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("display.org"));
     let folds = Folds::new();
-    let input = RenderInput {
-        theme: crate::faces::current(),
+    let input = document_input(
         source,
-        width: 100,
-        color: true,
-        folded: &folds,
-        show_drawers: false,
-        highlight_source_blocks: false,
-        layout: ParagraphLayout::for_mode(&ORG_MODE),
-        literals: document.literals().view(0..source.len()),
-        todo: None,
-        meta: None,
-    };
+        &document,
+        ParagraphLayout::for_mode(&ORG_MODE),
+        100,
+        true,
+        &folds,
+    );
     for reference in [false, true] {
         let mut output = if reference {
             render_reference_impl::<true>(&input)
@@ -1591,19 +1511,15 @@ fn c307_actual_renderers_keep_repeated_joined_words_and_unicode_bytes() {
     let document =
         OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("joined.org"));
     for width in [100, 54, 20] {
-        let input = RenderInput {
-            theme: crate::faces::current(),
+        let no_folds = Folds::new();
+        let input = document_input(
             source,
+            &document,
+            ParagraphLayout::for_mode(&ORG_MODE),
             width,
-            color: true,
-            folded: &Folds::new(),
-            show_drawers: false,
-            highlight_source_blocks: false,
-            layout: ParagraphLayout::for_mode(&ORG_MODE),
-            literals: document.literals().view(0..source.len()),
-            todo: None,
-            meta: None,
-        };
+            true,
+            &no_folds,
+        );
         for reference in [false, true] {
             let mut output = if reference {
                 render_reference_impl::<true>(&input)
@@ -1685,19 +1601,15 @@ fn c307_literal_runs_and_retained_map_growth_are_bounded() {
     )
     .unwrap();
     let mut output = RenderOutput::default();
-    let input = RenderInput {
-        theme: crate::faces::current(),
+    let no_folds = Folds::new();
+    let input = document_input(
         source,
-        width: 54,
-        color: true,
-        folded: &Folds::new(),
-        show_drawers: false,
-        highlight_source_blocks: false,
-        layout: ParagraphLayout::for_mode(&ORG_MODE),
-        literals: document.literals().view(0..source.len()),
-        todo: None,
-        meta: None,
-    };
+        &document,
+        ParagraphLayout::for_mode(&ORG_MODE),
+        54,
+        true,
+        &no_folds,
+    );
     PositionRenderer::default().render(&input, &mut output);
     output.index_rows();
     output.bind_positions(&document, 0);
@@ -1718,19 +1630,15 @@ fn c307_literal_runs_and_retained_map_growth_are_bounded() {
     );
     let document =
         OutlineDocument::from_source(&ORG_MODE, &large, std::path::Path::new("large.org"));
-    let input = RenderInput {
-        theme: crate::faces::current(),
-        source: &large,
-        width: 54,
-        color: true,
-        folded: &Folds::new(),
-        show_drawers: false,
-        highlight_source_blocks: false,
-        layout: ParagraphLayout::for_mode(&ORG_MODE),
-        literals: document.literals().view(0..large.len()),
-        todo: None,
-        meta: None,
-    };
+    let no_folds = Folds::new();
+    let input = document_input(
+        &large,
+        &document,
+        ParagraphLayout::for_mode(&ORG_MODE),
+        54,
+        true,
+        &no_folds,
+    );
     let mut renderer = PositionRenderer::default();
     for _ in 0..3 {
         renderer.render(&input, &mut output);

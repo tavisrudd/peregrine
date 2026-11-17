@@ -1,6 +1,31 @@
 use super::conversion::{Facts, Joined, Policy};
 use std::sync::Arc;
 
+/// The viewer's render input over `document`'s `source` with drawers hidden
+/// and its literal spans marked, in `layout`.
+pub(super) fn document_input<'a>(
+    source: &'a str,
+    document: &'a crate::document::OutlineDocument,
+    layout: super::ParagraphLayout,
+    width: usize,
+    color: bool,
+    folded: &'a crate::folds::Folds,
+) -> super::RenderInput<'a> {
+    super::RenderInput {
+        theme: crate::faces::current(),
+        source,
+        width,
+        color,
+        folded,
+        show_drawers: false,
+        highlight_source_blocks: false,
+        layout,
+        literals: document.literals().view(0..source.len()),
+        todo: None,
+        meta: None,
+    }
+}
+
 /// A conversion buffer at `base` with empty facts and the plain terminal
 /// policy (theme 0, no colour, no markers).
 pub(super) fn joined_at(base: usize) -> Joined {
@@ -2502,19 +2527,14 @@ fn contents_hides_whitespace_only_heading_bodies() {
         let folds = Folds::to_depth(headings.iter().copied(), 3, crate::folds::DepthText::Hidden);
         for width in 12..=120 {
             for color in [false, true] {
-                let input = RenderInput {
-                    theme: crate::faces::current(),
+                let input = document_input(
                     source,
+                    &document,
+                    ParagraphLayout::for_mode(mode),
                     width,
                     color,
-                    folded: &folds,
-                    show_drawers: false,
-                    highlight_source_blocks: false,
-                    layout: ParagraphLayout::for_mode(mode),
-                    literals: document.literals().view(0..document.len()),
-                    todo: None,
-                    meta: None,
-                };
+                    &folds,
+                );
                 let mut renderer = super::PositionRenderer::default();
                 renderer.set_conversion_facts(document.conversion_facts(), 0);
                 let mut actual = super::RenderOutput::default();
@@ -3831,19 +3851,7 @@ fn visible_heading_keywords_have_exact_copied_source_bytes() {
             let mut layout = ParagraphLayout::for_mode(crate::mode::mode_for(path));
             layout.headings.keyword_markers = markers;
             let folds = Folds::new();
-            let input = RenderInput {
-                theme: crate::faces::current(),
-                source,
-                width: 24,
-                color,
-                folded: &folds,
-                show_drawers: false,
-                highlight_source_blocks: false,
-                layout,
-                literals: document.literals().view(0..source.len()),
-                todo: None,
-                meta: None,
-            };
+            let input = document_input(source, &document, layout, 24, color, &folds);
             let mut renderer = PositionRenderer::default();
             renderer.set_conversion_facts(document.conversion_facts(), 0);
             let mut fused = RenderOutput::default();
