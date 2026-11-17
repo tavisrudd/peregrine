@@ -765,6 +765,233 @@ fn writes_are_refused_when_the_file_changed() {
     std::fs::remove_dir(&directory).unwrap();
 }
 
+/// The file and point line after each step of
+/// [`answers_write_the_bytes_recorded_before_the_effect_contract`], recorded
+/// on `439dca60f`.
+const RECORDED: &[(&str, usize)] = &[
+    (
+        concat!(
+            "#+pere_survey: t\n",
+            "* Closes [1/3]\n",
+            "- [X] C123: close as delivered? [[file:../C123/index.org][card]] → yes\n",
+            "- [ ] C108: close?\n",
+            "  second line of C108 [[file:x.org][x]]\n",
+            "  - [ ] nested sub-question\n",
+            "* Parks [50%]\n",
+            "- [X] C59: park? → other: keep only code-block styles\n",
+            "- [ ] C60: park?\n",
+        ),
+        4,
+    ),
+    (
+        concat!(
+            "#+pere_survey: t\n",
+            "* Closes [2/3]\n",
+            "- [X] C123: close as delivered? [[file:../C123/index.org][card]] → yes\n",
+            "- [ ] C108: close?\n",
+            "  second line of C108 [[file:x.org][x]]\n",
+            "  - [X] nested sub-question → no\n",
+            "* Parks [50%]\n",
+            "- [X] C59: park? → other: keep only code-block styles\n",
+            "- [ ] C60: park?\n",
+        ),
+        9,
+    ),
+    (
+        concat!(
+            "#+pere_survey: t\n",
+            "* Closes [2/3]\n",
+            "- [X] C123: close as delivered? [[file:../C123/index.org][card]] → yes\n",
+            "- [ ] C108: close?\n",
+            "  second line of C108 [[file:x.org][x]]\n",
+            "  - [X] nested sub-question → no\n",
+            "* Parks [50%]\n",
+            "- [X] C59: park? → other: keep only code-block styles\n",
+            "- [ ] C60: park?\n",
+        ),
+        4,
+    ),
+    (
+        concat!(
+            "#+pere_survey: t\n",
+            "* Closes [2/3]\n",
+            "- [X] C123: close as delivered? [[file:../C123/index.org][card]] → yes\n",
+            "- [ ] C108: close?\n",
+            "  second line of C108 [[file:x.org][x]]\n",
+            "  - [X] nested sub-question → no\n",
+            "* Parks [50%]\n",
+            "- [X] C59: park? → other: keep all   styles\n",
+            "- [ ] C60: park?\n",
+        ),
+        9,
+    ),
+    (
+        concat!(
+            "#+pere_survey: t\n",
+            "* Closes [1/3]\n",
+            "- [ ] C123: close as delivered? [[file:../C123/index.org][card]]\n",
+            "- [ ] C108: close?\n",
+            "  second line of C108 [[file:x.org][x]]\n",
+            "  - [X] nested sub-question → no\n",
+            "* Parks [50%]\n",
+            "- [X] C59: park? → other: keep all   styles\n",
+            "- [ ] C60: park?\n",
+        ),
+        3,
+    ),
+    (
+        concat!(
+            "#+pere_survey: t\n",
+            "* Closes [1/3]\n",
+            "- [ ] C123: close as delivered? [[file:../C123/index.org][card]]\n",
+            "- [ ] C108: close?\n",
+            "  second line of C108 [[file:x.org][x]]\n",
+            "  - [X] nested sub-question → no\n",
+            "* Parks [100%]\n",
+            "- [X] C59: park? → other: keep all   styles\n",
+            "- [X] C60: park? → yes\n",
+        ),
+        3,
+    ),
+    (
+        concat!(
+            "#+pere_survey: t\n",
+            "* Closes [2/3]\n",
+            "- [ ] C123: close as delivered? [[file:../C123/index.org][card]]\n",
+            "- [X] C108: close?\n",
+            "  second line of C108 [[file:x.org][x]] → other: later\n",
+            "  - [X] nested sub-question → no\n",
+            "* Parks [100%]\n",
+            "- [X] C59: park? → other: keep all   styles\n",
+            "- [X] C60: park? → yes\n",
+        ),
+        3,
+    ),
+    (
+        concat!(
+            "#+pere_survey: t\n",
+            "* Closes [2/3]\n",
+            "- [ ] C123: close as delivered? [[file:../C123/index.org][card]]\n",
+            "- [X] C108: close?\n",
+            "  second line of C108 [[file:x.org][x]] → other: later\n",
+            "  - [X] nested sub-question → no\n",
+            "* Parks [100%]\n",
+            "- [X] C59: park? → other: keep all   styles\n",
+            "- [X] C60: park? → yes\n",
+        ),
+        3,
+    ),
+    (
+        concat!(
+            "#+pere_survey: t\n",
+            "* Closes [2/3]\n",
+            "- [ ] C123: close as delivered? [[file:../C123/index.org][card]]\n",
+            "- [X] C108: close?\n",
+            "  second line of C108 [[file:x.org][x]] → other: later\n",
+            "  - [X] nested sub-question → no\n",
+            "* Parks [100%]\n",
+            "- [X] C59: park? → other: keep all   styles\n",
+            "- [X] C60: park? → yes\n",
+        ),
+        3,
+    ),
+];
+
+/// Survey answers through the command path and the worker write the bytes
+/// recorded before the answers moved onto the effect contract (C1262): a
+/// fraction and a percent cookie, a multi-line and a nested question, and an
+/// earlier other answer that a new one replaces. Point lands on the same
+/// line after each answer and each move to an unanswered question.
+#[test]
+fn answers_write_the_bytes_recorded_before_the_effect_contract() {
+    use crate::tui::frame_state::session_around;
+    let directory = std::env::temp_dir().join(format!(
+        "pere-survey-bytes-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
+    std::fs::create_dir(&directory).unwrap();
+    let path = directory.join("survey.org");
+    std::fs::write(&path, SURVEY).unwrap();
+    let resource = ResourceData::from_file(SURVEY.as_bytes().to_vec(), None, &path);
+    let document = OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource, &path).unwrap();
+    let app = App::from_document(&document, &path, 100, 30);
+    let nav = Navigation::new(app, None, false, path.clone());
+    let mut runtime = session_around(nav, directory.clone(), 100, 40);
+    let size = runtime.frame.display.requested;
+    let mut pending = None;
+    let settle = |runtime: &mut crate::tui::frame_state::SessionRuntime,
+                  pending: &mut Option<PendingVisit>| {
+        let until = Instant::now() + Duration::from_secs(10);
+        loop {
+            runtime.poll_survey(pending);
+            if let Some(update) = runtime.navigation.poll_visit(pending, size) {
+                match update {
+                    super::super::navigation::VisitUpdate::Reloaded { installed } => {
+                        assert!(installed);
+                        after_reload(&mut runtime.navigation);
+                    }
+                    super::super::navigation::VisitUpdate::Retrying { .. } => {}
+                    _ => panic!("unexpected survey reload outcome"),
+                }
+            }
+            if !busy(&runtime.navigation) && runtime.navigation.survey.queued.is_empty() {
+                runtime.poll_survey(pending);
+                return;
+            }
+            assert!(Instant::now() < until, "survey pipeline did not settle");
+            std::thread::yield_now();
+        }
+    };
+    let mut written = Vec::new();
+    for (question, name, other) in [
+        (0, "core/survey-yes", None),
+        (2, "core/survey-no", None),
+        (0, "core/survey-next-unanswered", None),
+        (3, "core/survey-other", Some("keep all\n  styles ")),
+        (0, "core/survey-clear", None),
+        (4, "core/survey-yes", None),
+        (1, "core/survey-other", Some("later")),
+        (0, "core/survey-next-unanswered", None),
+        (4, "core/survey-previous-unanswered", None),
+    ] {
+        let text = std::fs::read_to_string(&path).unwrap();
+        land(
+            &mut runtime.navigation.app,
+            &text,
+            survey_facts(&text).questions[question].start,
+        );
+        let command = runtime.registry.lookup(name).unwrap();
+        let route = crate::tui::keymap::registry::route(command).unwrap();
+        route(&mut runtime, command).unwrap();
+        if let Some(answer) = other {
+            let prompt = runtime.frame.input.overlay.take_text_prompt().unwrap();
+            TextPrompt::close(
+                &mut runtime.navigation.app,
+                &mut runtime.navigation.source_view,
+            );
+            prompt_accepted(
+                &mut runtime.navigation,
+                prompt.purpose,
+                answer,
+                size,
+                &mut pending,
+            );
+        }
+        settle(&mut runtime, &mut pending);
+        let text = std::fs::read_to_string(&path).unwrap();
+        let point = runtime.navigation.app.editor_origin().unwrap().offset;
+        let line = text[..point].matches('\n').count() + 1;
+        written.push((text, line));
+    }
+    std::fs::remove_dir_all(&directory).unwrap();
+    let recorded: Vec<_> = RECORDED
+        .iter()
+        .map(|(text, line)| (text.to_string(), *line))
+        .collect();
+    assert_eq!(written, recorded);
+}
+
 /// Quit while the survey save in flight is held, then let the wait expire:
 /// the viewer stays open, and a repeated controller shutdown cannot rearm it.
 pub(in crate::tui) fn expire_pending_quit(runtime: &mut crate::tui::frame_state::SessionRuntime) {
