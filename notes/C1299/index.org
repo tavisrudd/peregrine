@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1299
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Supervisor 2026-11-16: tests under git rebase --exec set core.bare=true on the main checkout
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1e7e9-9416-728f-8ab6-90e5039bbe42
 :ADDED: [2026-11-16 Mon 22:10]
 :END:
+:CLOCK:
+CLOCK: [2026-11-16 Mon 22:29]--[2026-11-16 Mon 22:37] => 0:08
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-16 Mon 22:29]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-16 Mon 22:29]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a4f91c7e0bb4da86f
+- Clock-out [2026-11-16 Mon 22:37]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a4f91c7e0bb4da86f
+- Card state STARTED → DONE [2026-11-16 Mon 22:37]
+  Note: 9149237f0; supervisor diff check
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -60,16 +73,21 @@ Origin: supervisor, 2026-11-16 (the C1292 fix round).
 Allowed paths: the files listed in Context, their tests, the guard test
 module, =docs/context/resource-providers.org=.
 Done when:
-- [ ] A regression runs a fixture with =GIT_DIR= pointing at a scratch
+- [X] A regression runs a fixture with =GIT_DIR= pointing at a scratch
   repository and shows the scratch repository unchanged (fails on main).
-- [ ] Every =git= start goes through the one builder; the guard test enforces it.
-- [ ] Tests pass and clippy is clean; production callers behave the same
+- [X] Every =git= start goes through the one builder; the guard test enforces it.
+- [X] Tests pass and clippy is clean; production callers behave the same
   without an inherited =GIT_DIR=.
 
-* TODO Git commands ignore an inherited GIT_DIR
+* DONE Git commands ignore an inherited GIT_DIR
 :PROPERTIES:
 :ID: org:01a1e7e9-9416-728f-8ab6-90e2b2f93ef3
 :ADDED: [2026-11-16 Mon 22:10]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-16 Mon 22:37] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a4f91c7e0bb4da86f
 :END:
 
 Reproduce with a scratch =GIT_DIR=, add the shared builder, move every
