@@ -44,6 +44,8 @@ pub(crate) struct Registry {
     /// Each minor mode's resolved `commands`, by the mode; a mode that
     /// registers none has no entry.
     minor: HashMap<Mode, Vec<Command>>,
+    /// The minor modes packages and extensions registered, in order.
+    minor_records: Vec<&'static MinorMode>,
     #[cfg(test)]
     retirement_probe: std::sync::Mutex<Option<RetirementProbe>>,
 }
@@ -119,6 +121,7 @@ impl Registry {
             globals: Vec::new(),
             major: HashMap::new(),
             minor: HashMap::new(),
+            minor_records: Vec::new(),
             #[cfg(test)]
             retirement_probe: Default::default(),
         };
@@ -135,7 +138,19 @@ impl Registry {
         // A built-in or package minor mode naming an unknown command, or
         // taking a registered name, is a programming error that every test
         // constructing a registry reports.
-        let packaged: Vec<_> = registry.modes.minor_modes().collect();
+        // A package command's owner is installed with the mode it names,
+        // whether or not a package also lists the record.
+        let mut packaged: Vec<&'static MinorMode> = Vec::new();
+        for record in registry.modes.minor_modes().chain(
+            registry
+                .modes
+                .native_commands()
+                .filter_map(|command| command.owner),
+        ) {
+            if !packaged.contains(&record) {
+                packaged.push(record);
+            }
+        }
         for record in super::BUILTIN_MINOR_MODES
             .iter()
             .map(|mode| mode.record())
@@ -327,6 +342,7 @@ impl Registry {
             globals: self.globals.clone(),
             major: self.major.clone(),
             minor: self.minor.clone(),
+            minor_records: self.minor_records.clone(),
             #[cfg(test)]
             retirement_probe: Default::default(),
         }
@@ -404,9 +420,23 @@ impl Registry {
 
     /// Resolve `record`'s commands into its rows and, for a mode with a doc,
     /// register the command that switches it, named as the mode.
+    /// A package's or an extension's mode registers the commands its
+    /// record lists, then every registered command whose name says it owns
+    /// it, so an owned command is always registered by its owner. A built-in
+    /// mode's record is its whole list: some commands named after a built-in
+    /// mode belong to a major mode (`core/picker-accept`).
     fn install_minor_mode(&mut self, record: &'static MinorMode) -> Result<(), String> {
         let qualified = record.name.render(NameDisplay::Qualified);
-        let rows = self.mode_rows(&qualified, record.commands)?;
+        let mode = Mode::of(record);
+        let mut rows = self.mode_rows(&qualified, record.commands)?;
+        for &command in &self.commands {
+            if matches!(mode, Mode::Record(_))
+                && command.identity().mode == Some(mode)
+                && !rows.iter().any(|row| row.is_same_command(command))
+            {
+                rows.push(command);
+            }
+        }
         if record.doc.is_some() {
             if self.by_name.contains_key(&qualified) {
                 return Err(format!("{qualified} is already registered"));
@@ -417,9 +447,19 @@ impl Registry {
             self.globals.push(command);
         }
         if !rows.is_empty() {
-            self.minor.insert(Mode::of(record), rows);
+            self.minor.insert(mode, rows);
+        }
+        if let Mode::Record(record) = mode
+            && !self.minor_records.contains(&record)
+        {
+            self.minor_records.push(record);
         }
         Ok(())
+    }
+
+    /// The minor modes packages and extensions registered, in order.
+    pub(in crate::tui) fn minor_records(&self) -> &[&'static MinorMode] {
+        &self.minor_records
     }
 
     /// Admit and install an extension's minor mode with the commands it
@@ -486,9 +526,6 @@ impl Registry {
             .map(|(command, _)| command)
             .collect();
         self.install_minor_mode(record)?;
-        if !commands.is_empty() {
-            self.minor.insert(Mode::of(record), commands.clone());
-        }
         let keys = keys
             .into_iter()
             .map(|(keys, index)| (keys, commands[index]))

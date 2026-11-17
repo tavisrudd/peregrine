@@ -1248,7 +1248,10 @@ Tree-only views and viewport previews answer with their selected position.
   =Keymap::document_defaults= binds their keys in their own map. A package
   command may name its owning minor mode (=NativeCommand::owner=), and an
   extension registers a minor mode with the commands it owns through
-  =Keymap::register_minor_mode=; either way the owner is data in the
+  =Keymap::register_minor_mode=. Such a mode's rows are the commands its record
+  lists plus every registered command it owns, and a package command's owner
+  is installed even when no package lists it, so ownership has one source.
+  Either way the owner is data in the
   command's name (=CommandName::mode=, rendered =<ns>/<mode>-<cmd>=), and a
   registered command whose owner is a minor mode is available only while that
   mode is active, besides its declared requirements. Built-in commands keep

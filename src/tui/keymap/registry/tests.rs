@@ -876,7 +876,8 @@ static PACKAGE_MINOR: MinorMode = MinorMode {
     name: Name::core("demo-mode"),
     doc: Some("A package's minor mode."),
     keys: &[("C-c d", CommandRef::new(Name::core("demo-run")))],
-    commands: &[Name::core("demo-run")],
+    // Its command's owner field registers it with the mode.
+    commands: &[],
     exclusive: false,
 };
 
@@ -897,9 +898,9 @@ static PACKAGE_MINOR_COMMANDS: [pere_core::command_effect::NativeCommand; 1] =
         body: package_run,
     }];
 
+/// The package lists no minor mode: its command's owner installs one.
 static MINOR_PACKAGE: pere_core::mode::ModePackage = pere_core::mode::ModePackage {
     name: "test/minor",
-    minor_modes: &[&PACKAGE_MINOR],
     commands: &PACKAGE_MINOR_COMMANDS,
     ..pere_core::mode::ModePackage::EMPTY
 };

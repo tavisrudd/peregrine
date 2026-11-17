@@ -20,7 +20,10 @@ pub struct MinorMode {
     pub doc: Option<&'static str>,
     /// The keys the mode's map binds.
     pub keys: &'static [KeyBinding],
-    /// The qualified names of the commands the mode registers.
+    /// The qualified names of commands the mode registers besides the ones
+    /// it owns: a command whose owner is this mode
+    /// ([`crate::command_effect::NativeCommand::owner`]) is registered by it
+    /// without being listed.
     pub commands: &'static [Name],
     /// The mode's map shadows every map after it: a key it does not bind
     /// reaches no later map, as a minibuffer's does not.

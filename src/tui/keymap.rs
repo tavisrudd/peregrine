@@ -1253,8 +1253,11 @@ impl Keymap {
         // and a built-in mode naming an unknown command fails here, in every
         // test that builds the default keymap.
         // Each package minor mode's own map, from its record.
-        for record in catalog
-            .minor_modes()
+        for &record in map
+            .registry
+            .minor_records()
+            .to_vec()
+            .iter()
             .filter(|record| !record.keys.is_empty())
         {
             let resolved = map
