@@ -250,8 +250,22 @@ impl EntryWindow {
         let candidate = self
             .focused_candidate()
             .ok_or("This entry cannot be selected")?;
-        let captured = self.captured(&candidate, self.focused_line_column());
+        let mut captured = self.captured(&candidate, self.focused_line_column());
+        if let Some(excerpt) = self.focused_hit_excerpt() {
+            captured.context = pere_text::sanitize_label_owned(excerpt.trim().to_owned());
+        }
         Ok((candidate, captured))
+    }
+    /// The excerpt of the focused row's content-search hit.
+    fn focused_hit_excerpt(&self) -> Option<&str> {
+        let row = self
+            .selectable
+            .get(self.selected)
+            .and_then(|row| self.projection.rows.get(*row))
+            .filter(|row| row.selects == RowSelects::Location)?;
+        self.query_facts
+            .as_ref()?
+            .hit_excerpt(row.entry?, row.location.as_ref()?.byte)
     }
     /// The line and column of the position the focused row selects: the
     /// startup location's, else its content-search hit's.

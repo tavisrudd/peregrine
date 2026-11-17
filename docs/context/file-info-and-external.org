@@ -435,7 +435,9 @@ file's directory, else the start directory from the navigation defaults), each
 selection checked with one =metadata= call (a changed file stamp makes a location
 stale, a missing target is dropped), and locations' line and column from the facts
 captured when they were selected. Content-search hits carry their column from the
-search (=ContentMatch::column=), so a listing hit keeps exact coordinates too.
+search (=ContentMatch::column=), so a listing hit keeps exact coordinates too, and
+its selection keeps the hit's excerpt as context (=EntryQuery::hit_excerpt=, looked
+up by byte only when a hit is selected).
 
 =shell/bash-session.bash= is the Bash side. =pere_session= runs the viewer with a
 =mktemp= result file and decodes it in pure Bash: whole records with

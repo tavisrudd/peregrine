@@ -329,6 +329,11 @@ impl QueryFacts {
         let range = self.content_ranges.get(entry)?;
         (!range.is_empty()).then(|| &self.content[range.start])
     }
+    /// The content-search hit of `entry` at `byte`.
+    pub(crate) fn content_at(&self, entry: usize, byte: usize) -> Option<&ContentMatch> {
+        let range = self.content_ranges.get(entry)?.clone();
+        self.content[range].iter().find(|hit| hit.byte == byte)
+    }
     pub(crate) fn content_groups(&self) -> impl Iterator<Item = (usize, &[ContentMatch])> {
         self.content_ranges
             .iter()

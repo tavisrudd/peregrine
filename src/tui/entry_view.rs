@@ -520,6 +520,11 @@ pub(crate) trait EntryQuery: Send + Sync + std::any::Any {
     fn containing_file(&self, _candidate: &Candidate) -> Option<Arc<Candidate>> {
         None
     }
+    /// The excerpt of `entry`'s content-search hit at `byte`, which a
+    /// selection of that hit keeps as its context.
+    fn hit_excerpt(&self, _entry: usize, _byte: usize) -> Option<&str> {
+        None
+    }
 
     fn preview_search(&self) -> Option<Arc<super::preview::PreviewSearchQuery>> {
         None
@@ -881,6 +886,11 @@ impl EntryQuery for DirectoryQueryProjection {
     fn containing_file(&self, candidate: &Candidate) -> Option<Arc<Candidate>> {
         (!matches!(candidate.target, crate::selection::Target::Directory(_)))
             .then(|| candidate.containing_file())
+    }
+    fn hit_excerpt(&self, entry: usize, byte: usize) -> Option<&str> {
+        self.facts
+            .content_at(entry, byte)
+            .map(|hit| hit.extract.as_str())
     }
     fn preview_search(&self) -> Option<Arc<super::preview::PreviewSearchQuery>> {
         self.search.clone()
@@ -1618,6 +1628,9 @@ impl OwnedQuery {
             .as_ref()
             .expect("live entry query")
             .containing_file(candidate)
+    }
+    fn hit_excerpt(&self, entry: usize, byte: usize) -> Option<&str> {
+        self.query().hit_excerpt(entry, byte)
     }
     fn preview_search(&self) -> Option<Arc<super::preview::PreviewSearchQuery>> {
         self.0

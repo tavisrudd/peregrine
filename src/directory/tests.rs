@@ -1950,8 +1950,13 @@ fn content_eligibility_uses_one_line_and_retains_existing_tree_context() {
             .iter()
             .any(|row| pere_text::strip_ansi(&row.text).ends_with(" src/"))
     );
-    let hit = prepared.content(matched[0].entry.unwrap()).unwrap();
-    assert_eq!((hit.byte, hit.line), (6, 2));
+    let entry = matched[0].entry.unwrap();
+    let hit = prepared.content(entry).unwrap();
+    assert_eq!((hit.byte, hit.line, hit.column), (6, 2, 1));
+    // A selection finds its hit, and the excerpt it keeps, by byte.
+    let found = prepared.content_at(entry, 6).unwrap();
+    assert!(found.extract.contains("foo Bar"), "{}", found.extract);
+    assert!(prepared.content_at(entry, 7).is_none());
     assert_eq!(prepared.content_scope(), Some(ContentScope::Line));
     assert!(!prepared.pending_content());
 
