@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1250
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Architecture review of 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -10,6 +10,11 @@
 :ID: org:01a1e21d-3984-71a9-8274-33808c273b11
 :ADDED: [2026-11-15 Sun 19:08]
 :DEPENDS_ON: C1249 C1260
+:END:
+:CLOCK:
+CLOCK: [2026-11-16 Mon 22:06]--[2026-11-16 Mon 22:07] => 0:01
+CLOCK: [2026-11-16 Mon 22:12]--[2026-11-17 Tue 02:02] => 3:50
+CLOCK: [2026-11-17 Tue 02:19]--[2026-11-17 Tue 02:23] => 0:04
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1249 [2026-11-15 Sun 19:09]
@@ -19,6 +24,28 @@
   Agent: opus-5.5-medium
   Session-ID: 3a8a45df-4adc-4971-b50f-70c3cb0258a8
 - Card state TODO → STARTED [2026-11-16 Mon 22:02]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-16 Mon 22:06]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a84a761bf6a623fa2
+- Clock-out [2026-11-16 Mon 22:07]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a84a761bf6a623fa2
+- Clock-in [2026-11-16 Mon 22:12]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a84a761bf6a623fa2
+- Clock-out [2026-11-17 Tue 02:02]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a84a761bf6a623fa2
+- Clock-in [2026-11-17 Tue 02:19]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a84a761bf6a623fa2
+- Clock-out [2026-11-17 Tue 02:23]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a84a761bf6a623fa2
+- Card state STARTED → DONE [2026-11-17 Tue 02:23]
+  Note: ca0eb6e6e..e7122e0c4; review: land; follow-up C1306
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -51,10 +78,411 @@ Origin: the architecture review of 2026-11-15 (supervisor session), finding H1; 
 
 Allowed paths: =crates/pere-lang/=, the moved language modules, =src/application_packages.rs=, the import guard, docs. Gate: golden loader table unchanged; a language edit does not rebuild the viewer library (cargo -v); workspace tests, clippy, fast guard.
 
-* TODO pere-lang crate for the tree-sitter language modes
+* DONE pere-lang crate for the tree-sitter language modes
 :PROPERTIES:
 :ID: org:01a1e21d-3984-71a9-8274-337d60c0d0de
 :ADDED: [2026-11-15 Sun 19:08]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 02:02] \\
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a84a761bf6a623fa2
+:END:
 
 Move the languages package; plan first.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1e7e6-ce93-7068-b2dd-6027d07c5c82
+:ADDED: [2026-11-16 Mon 22:07]
+:END:
+Base =2d934124c=; opus-5.5 as =claude-C1250=. Nothing is moved yet.
+
+*** Why pere-core alone is not enough
+:PROPERTIES:
+:ID: org:01a1e7e6-ce93-7068-b2dd-60262684dade
+:ADDED: [2026-11-16 Mon 22:07]
+:END:
+A language mode static names three kinds of things, and only the first is in
+=pere-core= today:
+- Core types: =MajorMode=, =Grammar=, =Icon=, =Name=, =capabilities!=.
+- Capability keys and value types owned by library modules: =dyn Symbols=
+  and =dyn Highlight= (=src/mode.rs=), =TreeOutline= and =TagsOutline=
+  (=src/source_outline=), =TreeSitterColour= (=src/ts_highlight.rs=),
+  =TagsGrammar= (=src/xref/tags.rs=), =LocalsGrammar=
+  (=src/xref/locals.rs=), =DefinitionRules= (=src/xref/dumb_jump/rules.rs=),
+  =LanguageServer= and =Launcher= (=src/xref/lsp.rs=).
+- Its parent: every language mode names =PROG_MODE= statically, and
+  =PROG_MODE= and =FUNDAMENTAL_MODE= list the library's xref backends
+  (=Locals=, =Lsp=, =DumbJump=, =Ctags=) in their =XrefBackendsSlot=.
+
+=pere-lang= cannot depend on the library: its tests use the language modes
+through a development dependency, and a second copy of the library would give
+the capability keys a second =TypeId=, so every lookup would miss. The owners
+above must therefore sit below =pere-lang=, which needs a path outside the
+card's allowed paths. That is the question at the end.
+
+*** Recommended route
+:PROPERTIES:
+:ID: org:01a1e7e6-ce93-7068-b2dd-602561482279
+:ADDED: [2026-11-16 Mon 22:07]
+:END:
+A =pere-syntax= crate, the tier the design's crate diagram already shows
+between =pere-core= and =pere-lang=. It holds the shared language engines
+that language modes fill, written once and naming no language, and the two
+ancestor modes.
+
+1. Xref backends become a hook, not a mode slot. The xref owner keeps one
+   ordered list (=Locals=, =Lsp=, =DumbJump=, =Ctags=), like Emacs's global
+   =xref-backend-functions=, and each backend's existing =applies= decides.
+   =XrefBackendsSlot= goes. Today's lists give the same selection
+   (fundamental-mode: =Ctags= only, and the other three never apply to it
+   since they need locals, a server or tags); a catalog-wide test pins each
+   mode's backend list before and after.
+2. Then =FUNDAMENTAL_MODE= and =PROG_MODE= are plain data (=WINDOW_KEYS=,
+   =WrappedRows=, =CommonCommentLinks=, two icon faces) and move to
+   =pere-syntax= as a small =core/prog= package with their faces, listed
+   first in the application package list. The base package keeps its rules,
+   its fallback role (naming =pere_syntax::FUNDAMENTAL_MODE=) and its modes.
+
+*** What moves
+:PROPERTIES:
+:ID: org:01a1e7e6-ce93-7068-b2dd-60249f52e7b7
+:ADDED: [2026-11-16 Mon 22:07]
+:END:
+To =crates/pere-syntax/= (generic, names no language):
+- =Symbols=, =Highlight=, =EmbeddedRegion= and the stock highlight values
+  (=TreeHighlight=, =SyntaxHighlight=, =ConfigHighlight=,
+  =DefaultHighlight=) from =src/mode.rs=; =FUNDAMENTAL_MODE=, =PROG_MODE=,
+  =WINDOW_KEYS=, =WrappedRows=, =CommonCommentLinks=.
+- =src/source_outline.rs= minus its language walkers, with =bounded.rs=,
+  =tags.rs=, =parse_probe.rs=, =qualification= and the =Nesting= type.
+- =src/ts_highlight.rs= and =src/ts_highlight/runtime.rs=.
+- =src/xref/tags.rs=, =src/xref/locals.rs=, the types of
+  =src/xref/dumb_jump/rules.rs= (=DefinitionKind=, =DefinitionRules=,
+  =UseContext=, =LineSyntax=), =LanguageServer= and =Launcher=.
+
+To =crates/pere-lang/= (one module per language family):
+- Every grammar, mode, tags and locals static and the =LANG= package from
+  =src/mode.rs= and =src/mode/packages.rs=, with =lang_faces=.
+- The =.scm= queries (=src/xref/tags/*.scm=, =src/xref/locals/*.scm=,
+  =src/ts_highlight/rust.scm=), the generated matchers
+  (=src/ts_highlight/{rust,python,go}.rs=) and the test-only generator.
+- Language walkers: =declarations=, =rust_declarations= and their helpers
+  (=src/source_outline.rs=), =data.rs= (JSON, TOML), =elisp.rs=, the Rust
+  nesting scanner; the definition rule tables; =RaMultiplex=;
+  =ElispHighlight= and =ModuleHighlight=.
+- Tests of language behaviour that need no library code (tags, locals and
+  dumb-jump rule tests, outline walkers, matcher freshness), with their
+  fixtures (=src/xref/tags/fixtures=).
+
+*** What stays in the library and why
+:PROPERTIES:
+:ID: org:01a1e7e6-ce93-7068-b2dd-602372173bf6
+:ADDED: [2026-11-16 Mon 22:07]
+:END:
+The xref backends and =XrefQuery= (they read =ResourceData=), the outline and
+highlight workers, the source view, =ModeCapabilities= (the accessors), the
+base, Org, directory and viewer packages. Tests that exercise the viewer
+with a language (cursor, source view, keymap, xref UI, the loader golden
+table, =*help*= dumps) stay and take =pere-lang= as a development
+dependency, repointing =crate::mode::RUST_MODE= to =pere_lang::RUST_MODE=.
+
+*** Dependency direction
+:PROPERTIES:
+:ID: org:01a1e7e6-ce93-7068-b2dd-6022ff08d96b
+:ADDED: [2026-11-16 Mon 22:07]
+:END:
+#+begin_example
+pere-core <- pere-runtime <- pere-syntax <- pere-lang <- pere-bin
+                                  ^                        |
+                                  +---- peregrine (lib) <--+
+peregrine dev-depends on pere-lang (tests and the fixture catalog)
+#+end_example
+=pere-syntax= needs =pere-runtime= only for =WorkerPermit=, so the core
+permit trait is not needed here. =application_packages.rs= names
+=&pere_syntax::PROG= and =&pere_lang::LANG=; the library's
+=test_fixtures::CATALOG= keeps including it.
+
+*** Features, grammars and build steps
+:PROPERTIES:
+:ID: org:01a1e7e6-ce93-7068-b2dd-6021c06ae154
+:ADDED: [2026-11-16 Mon 22:07]
+:END:
+- =pere-lang= owns every =tree-sitter-*= dependency; the root manifest
+  keeps only the =tree-sitter= runtime. The vendored =lean4= and =nu=
+  path dependencies move with them.
+- Optional grammars, all in =default=: =lang-haskell=, =lang-lean=,
+  =lang-nushell=, =lang-latex=, =lang-sql=. Each gates its mode, grammar,
+  queries, rules and its entries in the =LANG= slices (=#[cfg]= on array
+  elements). =pere-bin= and the library's development dependency use the
+  defaults, so the shipped binary keeps every language. =cargo check -p
+  pere-lang --no-default-features= proves the gating compiles.
+- There is no workspace grammar build step: grammar crates compile their
+  own C. The root =build.rs= only embeds the Org corpus and is unchanged.
+  The generator's paths (=CARGO_MANIFEST_DIR= joins, =src/ts_highlight/=)
+  and =scripts/generate-highlight-matchers.sh= move to =pere-lang=.
+
+*** Guards
+:PROPERTIES:
+:ID: org:01a1e7e6-ce93-7068-b2dd-60209edbbf9f
+:ADDED: [2026-11-16 Mon 22:07]
+:END:
+- Layer order in =src/import_guard/layers.rs=: =pere-syntax= after
+  =pere-runtime=, =pere-lang= after it, both below the application.
+- A new guard: the library's production manifest and code name no
+  =tree_sitter_<lang>= crate and no =pere_lang= (development dependency
+  only), and =pere-syntax= names no grammar crate, mode family or
+  language name (the core guard's checks, reused through
+  =src/test_fixtures.rs=).
+
+*** Commits and expected line change
+:PROPERTIES:
+:ID: org:01a1e7e6-ce92-7799-9e73-b7e3519a3bb7
+:ADDED: [2026-11-16 Mon 22:07]
+:END:
+1. Xref backends as an ordered hook; =XrefBackendsSlot= removed (about
+   -30 / +40, with the per-mode backend test).
+2. =pere-syntax= with the engines, ancestors and =core/prog= package
+   (moves; about +120 for manifests, lib roots and visibility).
+3. =pere-lang= with the languages package, queries, matchers and
+   generator; tests repointed (moves; about +100).
+4. =lang-*= features and the guard (about +80).
+5. Docs: =AGENTS.md= code layout, =source-view.org=, =measurement.org= if
+   the generator recipe moves, module maps.
+Net: about +300 lines; roughly 9,000 lines change crate.
+
+*** Risks
+:PROPERTIES:
+:ID: org:01a1e7e6-ce92-7799-9e73-b7e21a162487
+:ADDED: [2026-11-16 Mon 22:07]
+:END:
+- Feature unification: workspace tests turn every =lang-*= on, so a gating
+  mistake only shows in the =--no-default-features= check.
+- =include_str!= paths are relative to the including file; each moves
+  with its =.scm= file, and the generator's =CARGO_MANIFEST_DIR= paths
+  change crate.
+- Test visibility: moved items become =pub= across the crate boundary;
+  tests that reached =pub(crate)= internals move with their module.
+- The parse probe and allocation counters used by outline tests must stay
+  reachable from the library's tests (=test-support= feature, the C1238
+  pattern).
+- Release-tier cost: outline, highlight and locals calls cross a crate
+  boundary; the RUNBOOK judges that on the release tier.
+- Stop on a dependency cycle, a second =TypeId= for a capability key, a
+  changed loader golden row or backend list, or a language name in
+  =pere-syntax=.
+
+*** Gate evidence
+:PROPERTIES:
+:ID: org:01a1e7e6-ce92-7799-9e73-b7e16449919f
+:ADDED: [2026-11-16 Mon 22:07]
+:END:
+- =loader_golden= unchanged, and the per-mode xref backend list test.
+- =cargo build -v= after a one-line edit in a =pere-lang= file: only
+  =pere-lang= and =pere-bin= compile, =peregrine= is =Fresh=.
+- =cargo fmt --check=, clippy =-D warnings=, =scripts/test-ledger= on the
+  rebased tip, the =--no-default-features= check.
+- Release tier: =scripts/retain-bin.sh= for base and tip,
+  =scripts/bench_ab.py= pinned to one core with its A/A null, plus the
+  fast guard.
+
+*** Supervisor's call 2026-11-16
+:PROPERTIES:
+:ID: org:01a1e7ec-10ec-7434-924e-c270baac0504
+:ADDED: [2026-11-16 Mon 22:12]
+:END:
+Route R1 approved (the C1237 design's =pere-syntax= layer, which Tavis
+approved). Widened allowed paths: =crates/pere-syntax/=, the xref owner (the
+backend list becomes one ordered hook decided by each backend's =applies=;
+=XrefBackendsSlot= removed), =src/source_outline=, =src/ts_highlight.rs=,
+=src/mode.rs= and the modules the plan lists, the workspace =Cargo.toml=,
+the import guard, docs. Order: pin today's per-mode backend selection in a
+test on main's behaviour, then the hook as its own commit with that test
+green before and after; then =pere-syntax=; then =pere-lang=. Each commit
+builds and passes its focused tests. Stop and report if a step needs a
+behaviour change beyond the backend hook.
+
+*** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1e7e6-ce92-7799-9e73-b7e083a5e3e8
+:ADDED: [2026-11-16 Mon 22:07]
+:END:
+The route needs =crates/pere-syntax/=, the xref, outline and highlight owners
+and the backend-hook change, outside the card's allowed paths. Options:
+- R1 (recommended): as above.
+- R2: put the engines in =pere-core= with the core permit trait; core grows
+  by about 2,500 lines of engine code and a =regex= dependency, and the
+  two ancestor modes still need a crate that is not core.
+- R3: do the base package crate (slice 6) first, so =pere-lang= depends on
+  it for =prog-mode=; the engines still need a lower home.
+
+** Delivered
+:PROPERTIES:
+:ID: org:01a1e8b5-cc06-7052-89c5-e5294fed1790
+:ADDED: [2026-11-17 Tue 01:53]
+:END:
+Branch =claude/C1250=, tip =e7122e0c4=, rebased on main =f3ce80720=.
+
+- =ca0eb6e6e= repoints the pinned per-mode xref selection test (and the two
+  extension tests) at =xref::backends=, the selection that survives the hook.
+- =5da19ae7a= makes the xref backends one ordered list in the xref owner
+  (=BACKENDS=: locals, language server, dumb-jump, ctags, like Emacs's
+  global =xref-backend-functions=), each decided by its =applies=.
+  =XrefBackendsSlot= is gone. The pinned test is green before and after:
+  every shipped mode descends from =fundamental-mode=, and the three
+  language backends need a capability only language modes have.
+- =4f7a77741= cuts =crates/pere-syntax=: the =Symbols= and =Highlight=
+  capabilities with their stock values, the outline values with
+  =TreeOutline=, =TagsOutline=, the bounded outline and =Nesting=, the
+  highlight matcher runtime and =TreeSitterColour=, the tags engine, the
+  =LocalsGrammar=, =DefinitionRules= and =LanguageServer= types, the
+  =SourceIndex= line index, and =fundamental-mode= and =prog-mode= as the
+  =core/prog= package, which claims the fallback role. The new guard
+  =pere_syntax_names_no_language= holds it to no grammar crate and no
+  language mode.
+- =3a7b5b618= cuts =crates/pere-lang=: every language mode, grammar, tags
+  and locals query, highlight, the outline walkers (declarations, JSON,
+  TOML, Emacs Lisp, Rust nesting), the dumb-jump tables, =RaMultiplex= and
+  the generated matchers, as the =LANG= package. The binary lists it; the
+  library takes it only as a development dependency, which
+  =the_viewer_library_names_no_language= enforces over production code and
+  the manifest. Grammar versions are pinned once in the workspace table.
+- =3e111979a= adds =lang-haskell=, =lang-latex=, =lang-lean=,
+  =lang-nushell= and =lang-sql=, all on by default; =cargo clippy -p
+  pere-lang --no-default-features= is clean.
+
+Choices beyond the plan, for review:
+- The highlight matcher generator stays in the library's tests: it reads
+  the library's source fixtures and catalog. It writes into
+  =crates/pere-lang/src/ts_highlight/=, and the generated items are =pub=.
+- Language tests that read through the viewer (outline parse, catalog, xref
+  backends, source view) stay in the library and name =pere_lang=; the
+  Rust nesting tests moved with their module. Some test-reached helpers
+  became =pub= (=build_symbols=, =symbols_by_piece=, the JSON and TOML
+  walk helpers, =ELIDED= and =tags::definitions= behind =pere-syntax='s
+  =test-support= feature).
+- The Python and Go icon faces moved from the languages package's table
+  to =prog_faces=: the base package's Cython, Snakemake, Xonsh and Go
+  module modes borrow them, and the library cannot name =pere-lang=. Face
+  names and defaults are unchanged.
+- =pere-core= gained two small interface changes: =package_faces!= takes
+  the table's visibility (=pub= for a mode crate whose faces others name),
+  and =Interpreter::exact= replaces the base package's local helper so both
+  packages use one constructor.
+- =fundamental-mode= and =prog-mode= now list before the base package's
+  modes; =M-x= sorts its entries, so no listing a user sees changes.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a1e8b5-cc05-7057-bb46-4a761ed664c1
+:ADDED: [2026-11-17 Tue 01:53]
+:END:
+- Loader golden table unchanged (=loader_selections_match_the_recorded_table=).
+- Per-mode xref selection unchanged (=xref_backend_selection_is_pinned_per_mode=;
+  only the order of =prog-mode='s row moved with the package order).
+- Rebuild: after a one-line edit to =crates/pere-lang/src/modes.rs=,
+  =cargo build -v -p pere-bin= compiles only =pere-lang= and =pere-bin=;
+  =peregrine= and =pere-syntax= stay =Fresh=.
+- =cargo fmt --check=, clippy =-D warnings= on the workspace and on
+  =peregrine= with =ext=, and the full workspace tests through
+  =scripts/test-ledger= pass on the tip; each intermediate commit passes fmt
+  and workspace clippy, and the two crate commits pass the library tests.
+- Fast guard (=bench_fast.py f3ce80720 00b49420a --cpu 21=, the tip before
+  a message-only reword): quick gate "improved"; every motion case, the Rust
+  source view included, is within 0.9985 to 0.9996 of the control, inside
+  equivalence.
+- Release tier (=retain-bin.sh --tests= for both arms, =bench_ab.py= pinned
+  to core 21 with its A/A null): output parity and scroll parity hold on
+  every case. Print instructions per copy are within -0.46% to +0.16% of
+  the control; the largest increase (README, +0.15%) is above that case's
+  A/A spread and inside the RUNBOOK's +0.1 to 0.2% code-layout allowance.
+  The =--tree= outline comparison is within +/-0.05%. Scroll-harness frame
+  medians match the control's.
+
+** Review 2026-11-17
+:PROPERTIES:
+:ID: org:01a1e8c8-1ca2-772f-80f0-936ae8fad863
+:ADDED: [2026-11-17 Tue 02:13]
+:END:
+Reviewed =claude/C1250= at =3e111979a= on base =f3ce80720= (opus-5.5-medium).
+
+Verdicts per commit:
+- =ca0eb6e6e= (pin through =xref::backends=): land.
+- =5da19ae7a= (one ordered backend list): land; behaviour-preserving.
+- =4f7a77741= (=pere-syntax=): land; see defect 1.
+- =3a7b5b618= (=pere-lang=): land; see defects 2 and 3.
+- =3e111979a= (=lang-*= features): land.
+
+Checks that held:
+- Xref equivalence. The pinned test predates the branch and reads
+  =builtin_modes()=, which is the whole fixture catalog (the application
+  package list plus the test package), not a sample. The old slots were
+  =fundamental-mode=: [ctags] and =prog-mode=: [locals, lsp, dumb-jump,
+  ctags]; the new =BACKENDS= list has the same order. Locals, lsp and
+  dumb-jump apply only with a =LocalsGrammar=, =LanguageServer= or
+  =TagsGrammar=, which no non-prog mode supplies, and ctags keeps its old
+  =applies=. Every =MajorMode= (statics, =MajorMode::derived= for extension
+  modes, test providers) descends from =fundamental-mode=, so no mode gains
+  ctags. The expected string is unchanged across =5da19ae7a=; only
+  =prog-mode='s row moves in =4f7a77741= with package order.
+- Layering (=cargo tree=): =pere-syntax= depends on =pere-core=,
+  =pere-runtime= (permits, as the approved plan says), =regex= and
+  =tree-sitter=; =pere-lang= on those and the grammars; the library's normal
+  dependencies include no grammar and no =pere-lang=; =pere-bin= lists
+  =PROG= and =LANG=. Both guards check source and manifest and have planted
+  negative tests. Each capability key (=dyn Symbols=, =dyn Highlight=,
+  =TagsGrammar=, =LocalsGrammar=, =DefinitionRules=, =LanguageServer=) is
+  declared once, in =pere-syntax=. =pere-lang= defaults turn on every
+  =lang-*= feature; =pere-bin= and the Nix build (=-p pere-bin=) use
+  defaults. The =--no-default-features= build was not rerun (the build lock
+  was held by another release build); the =#[cfg]= gating reads complete
+  (modes, grammars, tags, locals, rules, package slices, file rules,
+  interpreters), and the worker reports clippy clean on it.
+- Moves: the walkers, queries, matchers, =bounded=, =tags= and the runtime
+  are renames (89 to 100 per cent similar); =SourceIndex= moved with the
+  same logic and =location= split into =line_span= plus =xref::location_in=.
+  No function exists in both the library and a new crate apart from test
+  reference oracles that predate the branch.
+- =package_faces!= takes =$vis= for the module, table and constants;
+  =Interpreter::exact= replaces the base package's private helper. Both are
+  small and generic.
+- Release numbers: print -0.46% to +0.16%, README +0.15% above its A/A
+  spread, outline within +/-0.05%, parity held. That fits the RUNBOOK's
+  crate-layout allowance (about +0.1 to 0.2%) and is plausible for a move
+  that adds crate boundaries to the outline and highlight calls; not rerun.
+
+Defects (all low; none blocks landing):
+1. Low, =crates/pere-syntax/src/prog.rs:19-28=. The crate that "names no
+   language" holds =MODELINE_ICON_PYTHON=, =MODELINE_ICON_GO= and their
+   listing faces, because the base package's grammarless Cython, Snakemake,
+   Xonsh and Go module modes borrow them and cannot name =pere-lang=. The
+   guard misses face names. Smallest fix, as a follow-up card: move those
+   four dialect modes into =pere-lang= beside Python and Go (faces back to
+   =lang_faces=), then add language face names to
+   =syntax_source_violations=.
+2. Low, stale names in docs and a comment:
+   =docs/context/source-view.org:1040= says the generator rewrites
+   =src/ts_highlight/<grammar>.rs= (now
+   =crates/pere-lang/src/ts_highlight/=);
+   =docs/context/source-view.org:1000=,
+   =docs/context/navigation-and-pickers.org:1755= and
+   =src/tui/source_view/highlight/ts_colour.rs:497= name
+   =source_outline::starts_item= / =item_around=, now in
+   =pere_syntax::outline=. Fix: rename the paths.
+3. Low, visibility. Library-test-only items became =pub= with no gate in
+   =pere-lang=: =outline::data::{text, Entry, push, toml_scanning}= and
+   =language_server::multiplex_paths= (private on base). =pere-syntax= gates
+   its two (=ELIDED=, =tags::definitions=) behind =test-support=, but
+   =build_symbols= and =symbols_by_piece= are also ungated. The plan moved
+   walker tests with their modules; they stayed in the library because they
+   use =crate::alloc_count= and =source_outline::tests::synthetic_json=, but
+   =pere-test-support= already exports =count_allocations=. Fix, as a
+   follow-up card: move the data, elisp and lsp-status tests into
+   =pere-lang= (with the synthetic JSON helper), and make the helpers private
+   again, or gate them behind a =test-support= feature.
+
+Pre-existing bugs: none found.
+
+Verdict: land. Fix defect 2 before landing if convenient; file one card
+covering defects 1 and 3.

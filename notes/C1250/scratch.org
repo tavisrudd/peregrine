@@ -1,0 +1,15 @@
+#+title: C1250 — scratch
+
+* Cache artifacts
+:PROPERTIES:
+:ID: org:01a1e8be-7308-7047-b755-7201f34fa0fb
+:ADDED: [2026-11-17 Tue 02:02]
+:END:
+- =~/.cache/peregrine/bin/peregrine-f3ce8072001d-p69303c0f-native= and
+  =peregrine-tests-f3ce8072001d-p69303c0f-native= (release control).
+- =~/.cache/peregrine/bin/peregrine-00b49420a628-p69303c0f-native= and
+  =peregrine-tests-00b49420a628-p69303c0f-native= (release candidate).
+- =~/.cache/peregrine/ab/20261117T015911-c1250-release/= and
+  =~/.cache/peregrine/ab/20261117T020200-c1250-tree/= (receipts).
+- =~/.cache/peregrine/tmp/c1250-env.sh= (worktree shell setup).
+- =~/.cache/peregrine/target/claude-C1250= (the worktree's target).

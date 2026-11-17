@@ -72,6 +72,7 @@ The architecture review of 2026-11-15 (Tavis agreed to its recommendations):
 the guard bug first, then the release profile (Tavis decided C1235 on
 2026-11-16), then the modes-outside-core slices in order.
 
+- [[file:../C1306/index.org][C1306]] — pere-syntax names no language; test-only helpers leave the public API (after C1250).
 - [[file:../C1251/index.org][C1251]] — pere-modes, Org and directory packages leave the library (after C1249).
 - [[file:../C1253/index.org][C1253]] — Sample mode crate proves no core edit (after C1251, C1252).
 - [[file:../C1258/index.org][C1258]] — Listing visibility owned by mode packages.

@@ -1,0 +1,63 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1306
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1250 review (2026-11-17): Python and Go icon faces in pere-syntax; helpers made pub for library tests
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+:ID: org:01a1e8ce-3abb-7459-a7e9-e68a3abc8028
+:ADDED: [2026-11-17 Tue 02:19]
+:END:
+#+title: C1306 — pere-syntax names no language; test-only helpers leave the public API
+#+date: 2026-11-17
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e8ce-3abb-7459-a7e9-e689cbb33145
+:ADDED: [2026-11-17 Tue 02:19]
+:END:
+
+Global: the crate layering C1250 introduced. =pere-syntax= holds the shared
+engines and the base =core/prog= package and is meant to name no language
+(a guard checks grammar and language names), but =crates/pere-syntax/src/prog.rs=
+holds the Python and Go icon faces, because base-package modes (Cython,
+Snakemake, Xonsh, Go module) use them; the guard does not look at face names.
+Separately, several helpers became =pub= only so library tests can reach
+them: four outline helpers in =pere-lang=, =multiplex_paths=, =build_symbols=
+and =symbols_by_piece=.
+Why it matters: the language boundary leaks through faces, and test-only
+helpers widen each crate's public API, which later slices (C1251, C1253)
+build on.
+Target: the language icon faces live with their languages (a face owned by
+=pere-lang= or by the modes that use them, looked up through the face table),
+the guard also rejects language face names in =pere-syntax=, and the
+test-only helpers are gated (a =test-support= feature or moving the tests to
+the crate that owns the helper).
+Reuse: the existing layering guards and =package_faces!=.
+Origin: C1250 review, 2026-11-17.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e8ce-3abb-7459-a7e9-e688e4aeb8ea
+:ADDED: [2026-11-17 Tue 02:19]
+:END:
+
+Allowed paths: =crates/pere-syntax/=, =crates/pere-lang/=, the base package
+modes that use the faces, the layering guard tests, the tests that reach the
+helpers.
+Done when:
+- [ ] The guard fails on a language face name in =pere-syntax=, and passes.
+- [ ] No helper is =pub= only for another crate's tests.
+- [ ] Face names and colours unchanged (theme tests).
+
+* TODO pere-syntax names no language; test-only helpers leave the public API
+:PROPERTIES:
+:ID: org:01a1e8ce-3abb-7459-a7e9-e6877471bf53
+:ADDED: [2026-11-17 Tue 02:19]
+:END:
+
+Move the icon faces to their language owner and extend the guard, then gate
+or relocate the test-only helpers.
