@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1294
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1282 test audit (2026-11-16)
 :CREATED_BY: sonnet-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a1e6c6-eef4-75bc-a592-dd2d5261bc3f
 :ADDED: [2026-11-16 Mon 16:52]
 :END:
+:CLOCK:
+CLOCK: [2026-11-16 Mon 17:18]--[2026-11-16 Mon 17:26] => 0:08
+CLOCK: [2026-11-16 Mon 17:26]--[2026-11-16 Mon 17:26] => 0:00
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-16 Mon 17:18]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-16 Mon 17:18]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:adc8f4dfb58cbbee6
+- Clock-out [2026-11-16 Mon 17:26]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:adc8f4dfb58cbbee6
+- Clock-in [2026-11-16 Mon 17:26]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:adc8f4dfb58cbbee6
+- Clock-out [2026-11-16 Mon 17:26]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:adc8f4dfb58cbbee6
+- Card state STARTED → DONE [2026-11-16 Mon 17:34]
+  Note: c592ea047
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -81,26 +101,31 @@ decisions (only its status and the spike line change).
 Done when:
 - [X] Tavis has confirmed that the window plan no longer needs the spike; his
   answer is recorded in the task note.
-- [ ] The window plan's "Status and ownership" section and its =cargo test
+- [X] The window plan's "Status and ownership" section and its =cargo test
   window_model_spike= line are updated and =rg -n window_model_spike README.md
   AGENTS.md docs notes performance.org src= finds nothing stale.
-- [ ] Every deleted test's defect still fails a named covering test, shown by
+- [X] Every deleted test's defect still fails a named covering test, shown by
   rerunning the mutation the report records (or, where the report gives only a
   read, by a new mutation of the production code the deleted test exercised),
   and the covering test is named in the commit. The mutation doubling the
   keyboard resize delta in =WindowTree::resize= fails
   =nested_resize_uses_nearest_axis_parent_and_clamps_each_subtree=.
-- [ ] Tests pass and clippy is clean.
-- [ ] Net test lines removed are recorded in the card's task note.
+- [X] Tests pass and clippy is clean.
+- [X] Net test lines removed are recorded in the card's task note.
 
 Stop and record if: Tavis wants the spike kept, the tree's nested resize test
 does not fail on the delta mutation, or the deletion needs a production change
 beyond the module line.
 
-* TODO Delete the window model spike
+* DONE Delete the window model spike
 :PROPERTIES:
 :ID: org:01a1e6c9-17b6-707f-9eaf-fba6f6d6d8e8
 :ADDED: [2026-11-16 Mon 16:55]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-16 Mon 17:26] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:adc8f4dfb58cbbee6
 :END:
 
 Tavis confirmed on 2026-11-16 that the spike can go and the window plan's
@@ -108,3 +133,5 @@ mention of it is rewritten. Rerun
 the doubled-delta mutation to confirm the tree test fails, delete the module,
 its module line and the =TEST_ONLY_SOURCES= entry, update the plan's "Status and
 ownership" section and test line, run the docs check, and record lines removed.
+
+Net change: 1376 lines deleted, 17 added (module, plan text, routes line); no test file other than the spike removed. Covering test confirmed by rerunning the doubled-delta mutation: nested_resize_uses_nearest_axis_parent_and_clamps_each_subtree failed (30 vs 27).
