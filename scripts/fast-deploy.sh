@@ -75,10 +75,16 @@ def deploy(revision):
     if run("git", "-C", str(REPO), "status", "--porcelain"):
         raise ValueError("fast-deploy refuses a dirty checkout; commit its changes first")
     short = run("git", "-C", str(REPO), "rev-parse", "--short=12", sha).strip()
-    binary = CACHE / "bin" / f"peregrine-{short}-native"
-    if not binary.is_file():
-        env = dict(os.environ, PERE_BUILD_LOCK=str(LOCK))
-        run(str(REPO / "scripts/retain-bin.sh"), sha, capture=False, env=env)
+    # retain-bin.sh owns the retained name (it keys the build profile), so take
+    # the path it reports rather than rebuilding the name here; it returns at
+    # once when the executable is already retained.
+    env = dict(os.environ, PERE_BUILD_LOCK=str(LOCK))
+    retained = run(str(REPO / "scripts/retain-bin.sh"), sha, env=env)
+    print(retained, end="")
+    paths = re.findall(r"^(?:already )?retained: (.+)$", retained, re.MULTILINE)
+    if len(paths) != 1:
+        raise ValueError("retain-bin.sh did not report one retained executable")
+    binary = Path(paths[0])
     manifest = native_manifest(binary, short)
     before = elements()
     if "peregrine" not in before:
