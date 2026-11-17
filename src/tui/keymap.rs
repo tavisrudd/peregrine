@@ -187,6 +187,7 @@ pub(crate) enum Command {
     Suspend,
     ZoxideJump,
     ZoxideProjects,
+    ZoxideOpenListing,
     OpenProjectFile,
     OpenMarkedBuffer,
     /// Split the selected window into top and bottom windows.
@@ -1153,6 +1154,7 @@ impl Keymap {
         for (key, command) in [
             ("M-z", Command::ZoxideJump),
             ("M-p", Command::ZoxideProjects),
+            ("M-RET", Command::ZoxideOpenListing),
             ("C-s", Command::EntryNextMatch),
             ("C-r", Command::EntryPreviousMatch),
             ("C-l", Command::EntryParent),
@@ -1983,6 +1985,7 @@ builtin_identities! {
     FindReferences => Id::global("xref-find-references"),
     ZoxideJump => Id::global("zoxide-jump"),
     ZoxideProjects => Id::in_mode(Mode::Zoxide, "toggle-projects"),
+    ZoxideOpenListing => Id::in_mode(Mode::Zoxide, "open-listing"),
     OpenProjectFile => Id::global("find-project-file"),
     OpenMarkedBuffer => Id::global("consult-buffers"),
     SplitWindowBelow => Id::global("split-window-below"),
@@ -2178,6 +2181,9 @@ impl Command {
             Self::Suspend => "Suspend to the shell; fg resumes with a full redraw.",
             Self::ZoxideProjects => {
                 "Toggle Git project roots only, preserving the directory query and narrowed scope."
+            }
+            Self::ZoxideOpenListing => {
+                "Open the focused directory's listing instead of accepting it, so a child zoxide has not indexed can be chosen there; Enter on the listing's focused root accepts."
             }
             Self::ZoxideJump => {
                 "Choose a directory from zoxide in an pere menu with right-pane previews. Change the current directory or file listing to that directory; from another buffer, open a directory listing there."
@@ -2805,6 +2811,7 @@ impl Command {
                 | Self::Execute
                 | Self::ZoxideJump
                 | Self::ZoxideProjects
+                | Self::ZoxideOpenListing
                 | Self::KillBuffer
                 | Self::BuryBuffer
                 | Self::LoadTheme
@@ -2967,7 +2974,7 @@ impl Command {
                 .is_some_and(|name| self.identity().is_named(name)),
             Self::Execute => context.window_input || search,
             Self::ZoxideJump => context.window_input,
-            Self::ZoxideProjects => false,
+            Self::ZoxideProjects | Self::ZoxideOpenListing => false,
             Self::PickerMode => context.window_input && context.entries_live(),
             Self::PickerAccept | Self::PickerCancel => context.pick_invocation,
             Self::PickerToggleSelection

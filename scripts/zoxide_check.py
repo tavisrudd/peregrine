@@ -520,6 +520,27 @@ def standalone_launch(binary: Path, start: Path, target: Path, width: int,
             assert view.finish(status=1) == b""
 
 
+def standalone_command(binary: Path, start: Path, target: Path, width: int,
+                       scratch: Path, environment: dict[str, str]) -> None:
+    """`pere zoxide`: Enter prints the focused directory; M-RET continues into
+    its listing, where Enter on the focused root prints it."""
+    launch = 'binary=$1; shift 2; exec "$binary" zoxide "$@"'
+    for name, keys in (("enter", ()), ("meta-enter", (b"\x1b\r",))):
+        with Picker(binary, ["--format", "jsonl", "space target"], width,
+                    scratch / name, start.parent, shell=launch,
+                    extra_env=environment) as view:
+            wait_menu(view)
+            view.wait_text("space target")
+            settle(view)
+            if keys:
+                view.send(keys[0])
+                wait_listing(view, prompt="Directories:")
+                settle(view)
+            view.send(b"\r")
+            record = json.loads(view.finish())
+            assert record["kind"] == "directory" and record["path"] == str(target), record
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=Path("target/debug/pere"))
@@ -539,6 +560,8 @@ def main() -> None:
                                        root / f"root-{width}", environment)
             standalone_launch(args.binary.resolve(), start, target, width,
                               root / f"launch-{width}", environment)
+            standalone_command(args.binary.resolve(), start, target, width,
+                               root / f"command-{width}", environment)
             print(f"zoxide {width}x30: native preview, source/directory/file menus, fresh roots and cancellation passed")
         requests = [json.loads(line) for line in log.read_text().splitlines()]
         assert requests and all(request == ["query", "--list"] for request in requests), requests

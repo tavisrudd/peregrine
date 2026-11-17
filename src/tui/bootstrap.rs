@@ -428,6 +428,7 @@ pub(super) struct Startup<'a> {
     escape_time: Option<u64>,
     escape_window: Option<std::time::Duration>,
     initial_zoxide_query: Option<String>,
+    zoxide_choice: super::ZoxideChoice,
     /// The running executable, for the disk log when [`Telemetry`] starts
     /// here rather than in the launch.
     build: crate::BuildIdentity,
@@ -458,6 +459,7 @@ impl Startup<'_> {
             escape_time: None,
             escape_window: None,
             initial_zoxide_query: None,
+            zoxide_choice: super::ZoxideChoice::Continue,
             build,
             catalog,
         }
@@ -496,10 +498,12 @@ pub(super) fn scripted_pick_startup(
 pub(super) fn scripted_zoxide_pick_startup(
     launch: entry_view::EntryLaunch,
     mut options: crate::pick::Options,
+    choice: super::ZoxideChoice,
 ) -> Startup<'static> {
     let query = std::mem::take(&mut options.initial_query);
     Startup {
         initial_zoxide_query: Some(query),
+        zoxide_choice: choice,
         ..scripted_pick_startup(launch, options)
     }
 }
@@ -514,11 +518,11 @@ pub(crate) fn run_pick(
     terminal_height: Option<terminal_region::Height>,
     fps: Option<super::FpsPolicy>,
     escape_time: Option<u64>,
-    zoxide: bool,
+    zoxide: Option<super::ZoxideChoice>,
     catalog: std::sync::Arc<pere_core::mode::Catalog>,
     build: crate::BuildIdentity,
 ) -> io::Result<crate::pick::Outcome> {
-    let initial_zoxide_query = zoxide.then(|| std::mem::take(&mut options.initial_query));
+    let initial_zoxide_query = zoxide.map(|_| std::mem::take(&mut options.initial_query));
     let launch = launch.with_pick_options(&options);
     let path = launch.invocation_directory.join(crate::mode::LAUNCHER_NAME);
     let empty = OutlineDocument::from_projection(
@@ -538,6 +542,7 @@ pub(crate) fn run_pick(
             fps,
             escape_time,
             initial_zoxide_query,
+            zoxide_choice: zoxide.unwrap_or_default(),
             ..Startup::new(catalog, build)
         },
     )
@@ -878,6 +883,7 @@ pub(super) fn initialize<'a>(
         escape_time: _,
         escape_window: resolved_escape_window,
         initial_zoxide_query,
+        zoxide_choice,
         build: _,
         catalog,
     } = startup;
@@ -1279,11 +1285,11 @@ pub(super) fn initialize<'a>(
     };
     if let Some(options) = pick {
         runtime.navigation.primary.pick_invocation =
-            Some(pick_invocation::Invocation::new(options));
+            Some(pick_invocation::Invocation::new(options).with_zoxide_choice(zoxide_choice));
         pick_invocation::configure(&mut runtime.navigation);
     }
     if let Some(query) = initial_zoxide_query {
-        super::open_zoxide_menu(&mut runtime, query, true);
+        super::open_zoxide_menu(&mut runtime, query, true, zoxide_choice);
     }
     Ok(Box::new(Initialized {
         runtime,

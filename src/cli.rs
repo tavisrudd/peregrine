@@ -257,6 +257,9 @@ struct PickCli {
     /// Root the initial listing at the invocation directory (`pere zoxide`).
     #[arg(skip)]
     root_at_invocation: bool,
+    /// Enter in the zoxide menu accepts the directory (`pere zoxide`).
+    #[arg(skip)]
+    zoxide_accepts: bool,
 }
 
 #[derive(Debug, Parser)]
@@ -265,7 +268,7 @@ struct PickCli {
     bin_name = "pere zoxide",
     styles = HELP_STYLES,
     about = "Choose one directory from zoxide's history or by path, and print it",
-    after_help = "QUERY words seed the zoxide menu's filter. A query starting /, ~/, ./ or ../ lists that directory's subdirectories instead. Enter on a choice opens its listing; Enter on the listing's focused root prints that directory, and C-l moves to its parent. Escape cancels with status 1. The same picker as pere pick --zoxide --single --types directory, rooted at the current directory. Use ./zoxide or -- zoxide to view a literal file named zoxide."
+    after_help = "QUERY words seed the zoxide menu's filter. A query starting /, ~/, ./ or ../ lists that directory's subdirectories instead. Enter on a choice prints that directory; M-RET opens its listing instead, where Enter on a child enters it, C-l moves to the parent and Enter on the focused root prints it. Escape cancels with status 1. The same picker as pere pick --zoxide --single --types directory, rooted at the current directory, except that Enter prints at once. Use ./zoxide or -- zoxide to view a literal file named zoxide."
 )]
 struct ZoxideCli {
     /// Initial menu query; several words are joined with spaces
@@ -300,6 +303,7 @@ impl From<ZoxideCli> for PickCli {
             fps: zoxide.fps,
             escape_time: zoxide.escape_time,
             root_at_invocation: true,
+            zoxide_accepts: true,
         }
     }
 }
@@ -425,7 +429,11 @@ impl PickCli {
             self.height,
             self.fps,
             self.escape_time,
-            self.zoxide,
+            self.zoxide.then_some(if self.zoxide_accepts {
+                tui::ZoxideChoice::Accept
+            } else {
+                tui::ZoxideChoice::Continue
+            }),
             catalog.clone(),
             build,
         )

@@ -62,7 +62,7 @@ records! {
     ]
     // The zoxide menu hosts directory entries over any buffer.
     Zoxide ZOXIDE "zoxide-mode" [
-        "zoxide-toggle-projects", "zoxide-select-row", "directory-search",
+        "zoxide-toggle-projects", "zoxide-open-listing", "zoxide-select-row", "directory-search",
         "directory-next-match", "directory-previous-match", "directory-parent",
         "directory-refresh", "directory-toggle-hidden", "directory-toggle-ignore",
         "directory-search-content-scope", "directory-search-content-view",

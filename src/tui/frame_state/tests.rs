@@ -1991,7 +1991,7 @@ fn other_link_peer_reuse_requires_exact_prepared_origin() {
 fn hosted_menu_returns_after_help() {
     let fixture = Fixture::new("hosted-help-return");
     let mut runtime = session(&fixture, 100);
-    open_zoxide_menu(&mut runtime, String::new(), false);
+    open_zoxide_menu(&mut runtime, String::new(), false, ZoxideChoice::Continue);
     assert!(suspend_hosted_menu(&mut runtime, true));
     let (data, navigation, _, display) = runtime.session_data();
     navigation.open_generated(
@@ -2190,6 +2190,96 @@ fn zoxide_cancel_and_jump_keep_standalone_window_policy_and_collection() {
         .to_vec();
     expected.push(0);
     assert_eq!(accepted.bytes, expected);
+}
+
+/// C1320: a zoxide menu finishing inside a pick hands its directory to the
+/// pick's own acceptance: no listing opens, so no scan or entry opening starts.
+#[test]
+fn zoxide_finish_in_a_pick_accepts_without_opening_a_listing() {
+    let fixture = Fixture::new("zoxide-finish");
+    let destination = fixture.path("chosen");
+    fs::create_dir(&destination).unwrap();
+    let mut runtime = session(&fixture, 100);
+    let size = runtime.frame.display.requested;
+    let policy = root_policy::RootPolicy {
+        invocation_directory: destination.clone(),
+        project_root: None,
+    };
+    let opening = entry_view::Opening::jump(
+        &mut runtime.navigation,
+        fixture.root.clone(),
+        policy.clone(),
+        size,
+    )
+    .unwrap();
+    runtime.navigation.primary.pick_invocation = Some(
+        pick_invocation::Invocation::new(crate::pick::Options {
+            single: true,
+            format: crate::pick::Format::Text,
+            types: crate::pick::Types::DIRECTORY,
+            invocation_cwd: fixture.root.clone(),
+            initial_query: String::new(),
+            resume: None,
+        })
+        .with_zoxide_choice(ZoxideChoice::Accept),
+    );
+    let due = Instant::now() + Duration::from_secs(10);
+    while opening.poll(&mut runtime.navigation).is_none() {
+        assert!(Instant::now() < due);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let owner = runtime.navigation.selected_window_ref();
+    let root_before = runtime
+        .navigation
+        .app
+        .entries
+        .as_ref()
+        .unwrap()
+        .root()
+        .to_owned();
+    let mut menu = Box::new(zoxide::Menu::new(
+        crate::test_fixtures::CATALOG.launcher(),
+        root_before.clone(),
+        runtime.navigation.key(),
+        owner,
+        None,
+        size,
+        String::new(),
+    ));
+    menu.set_action(zoxide::Action::Finish {
+        root: destination.clone(),
+        policy,
+    });
+    runtime.frame.input.overlay = Overlay::Zoxide(menu);
+    let mut pending = None;
+    finish_overlay_work(&mut runtime, &mut pending);
+    assert!(pending.is_none(), "no entry opening starts");
+    assert!(runtime.frame.input.overlay.is_none());
+    assert_eq!(
+        runtime.navigation.app.entries.as_ref().unwrap().root(),
+        root_before,
+        "the listing is not rerooted"
+    );
+    assert!(
+        runtime
+            .navigation
+            .primary
+            .pick_invocation
+            .as_ref()
+            .unwrap()
+            .pending()
+    );
+    let accepted = loop {
+        if let Some(crate::pick::Outcome::Accepted(accepted)) =
+            pick_invocation::poll(&mut runtime.navigation, true)
+        {
+            break accepted;
+        }
+        assert!(Instant::now() < due);
+        std::thread::sleep(Duration::from_millis(1));
+    };
+    // Text output is relative to the invocation directory, as for a listing root.
+    assert_eq!(accepted.bytes, b"chosen\n");
 }
 
 #[test]

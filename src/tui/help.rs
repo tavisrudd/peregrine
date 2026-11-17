@@ -394,10 +394,11 @@ const AREAS: &[Area] = &[
     },
     Area {
         title: "Zoxide directories",
-        intro: "M-z opens an ordered directory tree from the zoxide database, which pere reads itself. Shared ancestors collapse; amber names mark Git project roots. C-s and C-r step to the next and previous query match, skipping connecting directory rows. Enter chooses a leaf immediately. On a shared stem, Enter narrows first; a second consecutive Enter chooses the stem itself. Query edits and navigation reset that sequence. C-l restores the previous scope, query and focus. M-p filters to Git project roots. Selection uses the existing directory preview. Choosing a directory starts a fresh directory or file listing there. Escape or C-g keeps the invoking view. The zoxide executable is needed only for database formats pere cannot read.",
+        intro: "M-z opens an ordered directory tree from the zoxide database, which pere reads itself. Shared ancestors collapse; amber names mark Git project roots. C-s and C-r step to the next and previous query match, skipping connecting directory rows. Enter chooses the focused directory at once in pere zoxide and the jump from a document or listing; in pere pick it opens the directory's listing, narrowing a shared stem first. M-RET opens the focused directory's listing, where Enter on a child enters it and Enter on the root accepts. C-l restores the previous scope, query and focus in a narrowing menu. M-p filters to Git project roots. Selection uses the existing directory preview. Choosing a directory starts a fresh directory or file listing there. Escape or C-g keeps the invoking view. The zoxide executable is needed only for database formats pere cannot read.",
         commands: &[
             Command::ZoxideJump,
             Command::ZoxideProjects,
+            Command::ZoxideOpenListing,
             Command::EntryParent,
         ],
         mode: None,

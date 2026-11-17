@@ -4256,6 +4256,12 @@ super::support::case_tests! { zoxide_unindexed_case;
     /// C1297: a root path segment click browses an unindexed ancestor.
     zoxide_result_segment_click_browses_an_unindexed_ancestor("segment", 100);
     zoxide_result_segment_click_browses_an_unindexed_ancestor_on_a_phone("segment", 54);
+    /// C1320: one Enter on a leaf prints that directory.
+    zoxide_enter_accepts_a_leaf_at_once("once", 100);
+    /// C1320: one Enter on a shared stem with an empty query prints the stem.
+    zoxide_enter_accepts_a_shared_stem_at_once("stem", 100);
+    /// C1320: one Enter on a path query's directory row prints that directory.
+    zoxide_enter_accepts_a_path_query_row_at_once("pathrow", 100);
 }
 /// Standalone `pere zoxide`: each route to a directory outside zoxide's
 /// history, ending in the listing's double-Enter acceptance of the focused
@@ -4270,11 +4276,11 @@ fn zoxide_unindexed_case(route: &str, width: u16, name: &str) {
         ("zoxide/db.txt", b""),
     ]);
     let root = fixture.path().to_owned();
-    std::fs::write(
-        root.join("zoxide/db.txt"),
-        format!("0\t1\t{}\n", root.join("indexed").display()),
-    )
-    .unwrap();
+    let mut database = format!("0\t1\t{}\n", root.join("indexed").display());
+    if route == "stem" {
+        database.push_str(&format!("0\t1\t{}\n", root.join("indexed/kid").display()));
+    }
+    std::fs::write(root.join("zoxide/db.txt"), database).unwrap();
     tui::zoxide::capture_startup_settings(Arc::new(tui::zoxide::Settings::from_environment(
         |name| (name == "_ZO_DATA_DIR").then(|| root.join("zoxide").into_os_string()),
         Some(root.clone()),
@@ -4288,8 +4294,13 @@ fn zoxide_unindexed_case(route: &str, width: u16, name: &str) {
     );
     let press = |code, modifiers| Step::Input(Duration::ZERO, key(code, modifiers));
     let enter = || press(KeyCode::Enter, KeyModifiers::NONE);
+    // M-RET continues into the focused entry's listing.
+    let continue_into = || press(KeyCode::Enter, KeyModifiers::ALT);
     let (query, expected) = match route {
         "path" => ("./other/", root.join("other/deep")),
+        "pathrow" => ("./other/", root.join("other")),
+        "once" => ("indexed", root.join("indexed")),
+        "stem" => ("", root.join("indexed")),
         "descend" => ("indexed", root.join("indexed/kid")),
         _ => ("indexed", root.clone()),
     };
@@ -4318,11 +4329,13 @@ fn zoxide_unindexed_case(route: &str, width: u16, name: &str) {
             "path" => steps.extend([
                 Step::Frame("deep/"),
                 press(KeyCode::Down, KeyModifiers::NONE),
-                enter(),
+                continue_into(),
                 Step::FrameWithout("Zoxide:"),
             ]),
+            "once" | "stem" => {}
+            "pathrow" => steps.push(Step::Frame("deep/")),
             "descend" => steps.extend([
-                enter(),
+                continue_into(),
                 Step::FrameWithout("Zoxide:"),
                 Step::Frame("leaf-mark/"),
                 press(KeyCode::Down, KeyModifiers::NONE),
@@ -4331,13 +4344,13 @@ fn zoxide_unindexed_case(route: &str, width: u16, name: &str) {
                 Step::Frame("indexed/kid/"),
             ]),
             "parent" => steps.extend([
-                enter(),
+                continue_into(),
                 Step::FrameWithout("Zoxide:"),
                 press(KeyCode::Char('l'), KeyModifiers::CONTROL),
                 Step::Frame("other/"),
             ]),
             _ => steps.extend([
-                enter(),
+                continue_into(),
                 Step::FrameWithout("Zoxide:"),
                 Step::Frame("kid/"),
                 Step::ClickIn(Duration::ZERO, "indexed/", segment),
@@ -4355,7 +4368,11 @@ fn zoxide_unindexed_case(route: &str, width: u16, name: &str) {
             &source,
             &root.join(crate::mode::LAUNCHER_NAME),
             &mut transport,
-            tui::bootstrap::scripted_zoxide_pick_startup(launch, options),
+            tui::bootstrap::scripted_zoxide_pick_startup(
+                launch,
+                options,
+                tui::ZoxideChoice::Accept,
+            ),
             false,
             |runtime| install_shutdown_probe(runtime, fixture.path()),
         );

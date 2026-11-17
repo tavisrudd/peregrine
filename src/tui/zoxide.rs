@@ -333,6 +333,16 @@ fn subdirectories(
 }
 
 pub(super) use super::overlay::Completion as Action;
+/// What Enter on the menu's focused directory does, set by the entry point.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Choice {
+    /// Open the directory's listing; choosing continues there (`pere pick`).
+    #[default]
+    Continue,
+    /// Accept the directory as the result, with no shared-stem narrowing
+    /// (`pere zoxide` and the jump from a document or listing).
+    Accept,
+}
 struct Destination {
     root: PathBuf,
     policy: RootPolicy,
@@ -346,6 +356,9 @@ pub(super) struct Menu {
     entries: EntryWindow,
     validation: Option<WorkerJob<Destination>>,
     ready: Option<Action>,
+    choice: Choice,
+    /// The last command was `M-RET`, which continues into the listing.
+    listing_requested: bool,
     validation_error: Option<String>,
 }
 impl Menu {
@@ -380,11 +393,18 @@ impl Menu {
             entries,
             validation: None,
             ready: None,
+            choice: Choice::Continue,
+            listing_requested: false,
             validation_error: None,
         };
         menu.entries.fit(menu.layout(screen));
         menu.entries.command(Command::EntryRefresh, null_key());
         menu
+    }
+    pub(super) fn set_choice(&mut self, choice: Choice) {
+        self.choice = choice;
+        self.entries
+            .set_shared_stem_narrowing(choice == Choice::Continue);
     }
     pub(super) fn capture_origin(&mut self, nav: &Navigation) {
         self.entries.set_registry(nav.registry.clone());
@@ -526,18 +546,32 @@ impl BackgroundWork for Menu {
             self.validation = None;
             match result {
                 Ok(destination) => {
-                    self.ready = Some(Action::Accept {
-                        root: destination.root,
-                        policy: destination.policy,
-                    })
+                    let (root, policy) = (destination.root, destination.policy);
+                    // A picker under the menu takes the root; only the menu
+                    // alone can hand its directory over as the result.
+                    self.ready = Some(
+                        if self.choice == Choice::Accept
+                            && !self.listing_requested
+                            && self.previous.is_none()
+                        {
+                            Action::Finish { root, policy }
+                        } else {
+                            Action::Accept { root, policy }
+                        },
+                    );
                 }
                 Err(error) => self.validation_error = Some(error),
             }
             changed = true;
         }
         if self.entries.take_pending_accept() {
+            let command = if self.listing_requested {
+                Command::ZoxideOpenListing
+            } else {
+                Command::MenuAccept
+            };
             if matches!(
-                self.entries.named_command(Command::MenuAccept),
+                self.entries.named_command(command),
                 entry_view::Action::EnterDirectory(_)
             ) {
                 self.accept();
@@ -583,6 +617,7 @@ impl EntryHost for Menu {
         {
             return entry_view::Action::Pass;
         }
+        self.listing_requested = command == Command::ZoxideOpenListing;
         let action = self.entries.command_with_key(command, key);
         if matches!(action, entry_view::Action::Pass) {
             return entry_view::Action::Pass;

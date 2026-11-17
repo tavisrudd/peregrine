@@ -2986,8 +2986,18 @@ without narrowing; a listing query reports =reads_file_contents= and offers no
 candidate identities, so neither exact reuse nor refinement crosses between the
 listing and the ranked tree. Acceptance is the ordinary zoxide validation, so
 the chosen directory opens in the directory listing, whose own =C-l=, root
-segment clicks, child Enter and root Enter supply the remaining routes and the
-double-Enter acceptance. =pere zoxide= parses into the same =PickCli= as
+segment clicks, child Enter and root Enter supply the remaining routes.
+The menu's =Choice= option (set by its entry point: =pere zoxide= and the
+viewer's =M-z= use =Accept=, =pere pick --zoxide= and =M-z= inside a pick use
+=Continue=, carried on the pick invocation) selects what Enter does. =Accept=
+turns shared-stem narrowing off in the entry window and completes with
+=Completion::Finish=. Under a pick invocation the frame hands the directory to
+=pick_invocation::request_directory=, the same validation and encoding a
+focused root takes, with no listing, scan or entry opening, so =pere zoxide=
+prints at once; with no pick invocation (the viewer's =M-z=) it opens the
+listing as =Accept= does. =M-RET= (=core/zoxide-open-listing=, bound only
+in the zoxide minor mode) always completes with =Completion::Accept=, the old
+first-Enter behaviour without narrowing. =pere zoxide= parses into the same =PickCli= as
 =pere pick --zoxide --single --types directory=, with its initial listing rooted
 at the invocation directory.
 Tree construction admits at most 65,536 nodes, 4,096 levels and a
@@ -3011,7 +3021,7 @@ the same supported operations as the active host.
 The shared entry controller owns window-local directory scope, query/focus
 checkpoints and consecutive-Enter authority. A provider capability enables
 narrowing; its scoped-query method supplies the projection facts. A leaf is
-chosen on its first Enter. A shared stem has displayed descendants in the
+chosen on its first Enter (in a menu whose =Choice= is =Accept=, a shared stem too). A shared stem has displayed descendants in the
 current projection, determined by the next row's outline level without scanning
 paths or reading its preview. First Enter on a stem narrows and clears the query,
 retaining directory focus. Second consecutive Enter chooses the stem itself,

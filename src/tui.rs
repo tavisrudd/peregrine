@@ -244,6 +244,7 @@ use position_notice::{NoticeFade, PositionData, PositionNotice};
 #[cfg(test)]
 use preparation::spawn_view_update;
 use preparation::{fit_shown_document, run_search_stage, stage_view_change};
+pub(crate) use zoxide::Choice as ZoxideChoice;
 // Tests fit the selected view directly, as `settle_windows` does.
 #[cfg(test)]
 use preparation::fit_active_view;
@@ -4809,7 +4810,12 @@ fn run_major_mode_command(
     navigation.settle(visit, Return::ModeSwitch, pending_visit);
 }
 
-fn open_zoxide_menu(runtime: &mut frame_state::SessionRuntime, query: String, cancel_pick: bool) {
+fn open_zoxide_menu(
+    runtime: &mut frame_state::SessionRuntime,
+    query: String,
+    cancel_pick: bool,
+    choice: ZoxideChoice,
+) {
     runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
     if !matches!(
         &runtime.frame.input.overlay,
@@ -4850,6 +4856,7 @@ fn open_zoxide_menu(runtime: &mut frame_state::SessionRuntime, query: String, ca
         runtime.frame.display.surface,
         query,
     );
+    menu.set_choice(choice);
     menu.capture_origin(&runtime.navigation);
     menu.cancel_pick = cancel_pick;
     runtime.frame.input.overlay = Overlay::Zoxide(Box::new(menu));
@@ -4953,17 +4960,23 @@ fn finish_overlay_work(
         .and_then(|work| work.take_completion())?;
     runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
     runtime.frame.display.redraw.request();
+    let finish = matches!(completion, overlay::Completion::Finish { .. });
     match completion {
         overlay::Completion::Cancel => {
             runtime.frame.input.overlay = previous.map_or(Overlay::None, Overlay::FilePicker);
             cancel_pick.then(|| runtime.request_user_quit(Instant::now()))
         }
-        overlay::Completion::Accept { root, policy } => {
+        overlay::Completion::Accept { root, policy }
+        | overlay::Completion::Finish { root, policy } => {
             if let Some(mut picker) = previous {
                 picker.jump_to(root, policy);
                 let (session, navigation, _, display) = runtime.session_data();
                 picker.show_selection(navigation, &session, display.requested.height);
                 runtime.frame.input.overlay = Overlay::FilePicker(picker);
+            } else if finish && runtime.navigation.primary.pick_invocation.is_some() {
+                // The menu's choice is the pick's result: no listing opens.
+                pick_invocation::request_directory(&mut runtime.navigation, root);
+                runtime.frame.input.overlay = Overlay::None;
             } else {
                 *pending_entries = entry_view::Opening::jump(
                     &mut runtime.navigation,

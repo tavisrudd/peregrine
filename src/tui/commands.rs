@@ -68,7 +68,11 @@ pub(super) fn execute(
     match command {
         Quit => Ok(Some(runtime.request_user_quit(Instant::now()))),
         ZoxideJump => {
-            open_zoxide_menu(runtime, String::new(), false);
+            let choice = runtime.navigation.primary.pick_invocation.as_ref().map_or(
+                ZoxideChoice::Accept,
+                pick_invocation::Invocation::zoxide_choice,
+            );
+            open_zoxide_menu(runtime, String::new(), false, choice);
             Ok(Some(Continue))
         }
         command if command.is_window_command() => {

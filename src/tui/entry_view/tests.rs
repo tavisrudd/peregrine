@@ -1034,14 +1034,14 @@ fn accepting_a_nonempty_unmatched_query_requests_the_shared_notice() {
     entries.query = "zz-c924-no-such-file-987654".to_owned();
     entries.matches.clear();
     entries.selectable.clear();
-    assert!(matches!(entries.narrow_or_accept(), Action::NoMatch));
+    assert!(matches!(entries.accept_directory(true), Action::NoMatch));
     assert!(matches!(
         entries.command(Command::MenuAccept, key(KeyCode::Enter)),
         Action::NoMatch
     ));
 
     entries.query.clear();
-    assert!(matches!(entries.narrow_or_accept(), Action::Handled));
+    assert!(matches!(entries.accept_directory(true), Action::Handled));
 }
 
 #[test]
@@ -5539,7 +5539,7 @@ fn refresh_definition_changes_cancel_intent_without_a_query_key() {
             continue;
         }
         if change == "parent" {
-            assert!(matches!(entries.narrow_or_accept(), Action::Handled));
+            assert!(matches!(entries.accept_directory(true), Action::Handled));
             settle(&mut entries);
             assert!(entries.directory_scope.is_some());
         }
@@ -5559,7 +5559,7 @@ fn refresh_definition_changes_cancel_intent_without_a_query_key() {
                 entries.named_command(Command::EntryContentView);
             }
             "narrow" => {
-                assert!(matches!(entries.narrow_or_accept(), Action::Handled));
+                assert!(matches!(entries.accept_directory(true), Action::Handled));
                 assert!(entries.directory_scope.is_some());
             }
             "parent" => {

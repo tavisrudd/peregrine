@@ -285,7 +285,7 @@ the picker query, cursor and selection. Results are emitted only when picking fi
 an initial project. `--query` seeds that menu's filter. Enter on a leaf opens its
 listing immediately. On a shared stem, Enter narrows first; a second consecutive
 Enter chooses the stem and opens its listing. Enter on the listing's focused root
-accepts that exact directory.
+accepts that exact directory. (`pere zoxide` differs: Enter accepts at once.)
 `Esc` or `C-g` in the initial menu cancels picking. `--zoxide` cannot combine with
 `--resume`.
 
@@ -293,11 +293,12 @@ accepts that exact directory.
 `pere pick --zoxide --single --types directory` with the query words joined by
 spaces, rooted at the current directory, so a `./` query lists the shell's
 directory. It accepts `--format`, `--height`, `--fps` and `--escape-time`. The
-menu reaches directories zoxide has not indexed (see
-[Zoxide directories](#zoxide-directories)): a path query, `C-l` or a root path
-segment click in the chosen directory's listing, or Enter on one of its
-children. Enter on the listing's focused root prints that directory; `Esc` exits
-with status 1. Use `./zoxide` or `-- zoxide` to view a literal file named
+menu prints the focused directory on `RET`, whether a leaf, a shared stem or a
+path-query row. `M-RET` instead opens that directory's listing, which reaches
+directories zoxide has not indexed (see
+[Zoxide directories](#zoxide-directories)): `C-l` or a root path segment click,
+or `RET` on one of its children. `RET` on the listing's focused root prints that
+directory; `Esc` exits with status 1. Use `./zoxide` or `-- zoxide` to view a literal file named
 `zoxide`.
 
 ```sh
@@ -457,9 +458,8 @@ source "$HOME/src/peregrine/shell/bash-zoxide.bash"
 
 `zi [QUERY ...]` starts `pere zoxide`; query words filter the zoxide choices,
 and a query starting `/`, `~/`, `./` or `../` lists that directory instead.
-Enter on a focused entry opens its listing; Enter on the listing's focused root
-accepts it and changes the calling shell's directory, so a typed query takes
-two Enters. A shared stem first narrows the menu; a second consecutive Enter chooses it.
+Enter on a focused entry accepts it and changes the calling shell's directory;
+`M-RET` opens its listing first, to reach a directory zoxide has not indexed.
 `M-z` opens the same picker. Bash cannot redraw its prompt from a `bind -x`
 function, so the key is a Readline macro: after an accepted jump Bash runs a
 generated ` _pere_zoxide_cd` line (shown once, removed from history with
@@ -2518,17 +2518,20 @@ everything up to the last `/` names the directory (`./` and `../` from the
 menu's directory, spelled lexically as `cd` does), and the text after it filters
 the subdirectory names. The directory itself is the first row while that filter
 is empty; subdirectory rows show their names. Subdirectories follow the directory listing's ignore rules; hidden
-names appear once the filter starts with `.`. Each row is a leaf, so Enter opens
-its listing. A missing directory lists nothing. A directory with more entries than the
+names appear once the filter starts with `.`. Each row is a leaf, so Enter chooses it. A missing directory lists nothing. A directory with more entries than the
 `x d` scan limit lists the entries it read and shows `x d`'s `limited scan` notice,
 as `/nix/store/` does; a directory pere cannot read reports `Directory unreadable`
 with its path in the echo area.
 
-Choosing a directory opens its ordinary directory listing, where the `x d` keys
-keep going: Enter on a child enters it, `C-l` moves to the parent, and a click
-on a root path segment browses that ancestor. In `pere pick` and `pere zoxide`,
-Enter on the listing's focused root accepts it, so choosing and accepting a
-directory takes a double Enter, as in `x d`. An empty query
+In `pere zoxide` and the jump from a document or listing (`M-z`), `RET` chooses
+the focused directory at once, a shared stem included, with no narrowing. In
+`pere pick --zoxide` and `M-z` inside `pere pick`, choosing opens the directory's
+listing and picking continues (a shared stem narrows first, as the table below
+says). `M-RET` (`zoxide-open-listing`) opens the focused directory's ordinary
+listing in any of them, where the `x d` keys keep going: Enter on a child enters
+it, `C-l` moves to the parent, and a click on a root path segment browses that
+ancestor. In `pere pick` and `pere zoxide`, Enter on the listing's focused root
+accepts it. An empty query
 focuses the deepest common directory, or the first target when they share only
 the filesystem root. Each query edit focuses the first displayed match; a
 refresh with the same query keeps the selected match. Ancestor rows are
@@ -2541,8 +2544,9 @@ previous preview until the next one is ready.
 | Key                      | Action                                                              |
 | ------------------------ | ------------------------------------------------------------------- |
 | Up/Down, `C-p`/`C-n`     | Move focus                                                          |
-| `RET`                    | Choose a leaf immediately; narrow a shared stem and clear the query |
-| Second consecutive `RET` | Choose the narrowed stem itself                                     |
+| `RET`                    | Choose the directory (in `pere pick`, a shared stem narrows first)  |
+| `M-RET`                  | Open the focused directory's listing (`zoxide-open-listing`)        |
+| Second consecutive `RET` | In `pere pick`, choose the narrowed stem itself                     |
 | `C-l`                    | Leave one narrowed scope; restore its query and focus               |
 | `C-s`, `C-r`             | Next/previous match, skipping connecting directory rows             |
 | `M-p`                    | Toggle Git project roots only (`zoxide-toggle-projects`)            |
@@ -2552,7 +2556,7 @@ While the menu is open, `M-x` and `*help*` suspend it. Cancelling `M-x` or
 returning from help restores its query and selection. Hosted commands such as
 `directory-refresh` can also be run through `M-x`.
 
-Only shared stems with descendants in the current tree need a second Enter.
+In `pere pick`, only shared stems with descendants in the current tree need a second Enter.
 Physical children shown in a leaf's preview do not make it a shared stem. Query
 edits or navigation reset the second-Enter sequence; there is no timeout.
 Projects-only filtering preserves the query and scope, matches project-root

@@ -45,7 +45,14 @@ pub(super) trait BackgroundWork {
 
 pub(super) enum Completion {
     Cancel,
+    /// Continue into the directory's listing.
     Accept {
+        root: PathBuf,
+        policy: super::root_policy::RootPolicy,
+    },
+    /// Take the directory as the menu's result: its listing opens and a
+    /// standalone pick accepts its focused root.
+    Finish {
         root: PathBuf,
         policy: super::root_policy::RootPolicy,
     },

@@ -1237,6 +1237,31 @@ fn every_minor_mode_has_a_kebab_case_mode_name() {
 }
 
 #[test]
+fn zoxide_open_listing_is_bound_only_in_its_menu() {
+    let context = CommandContext::for_mode(&ORG_MODE);
+    assert!(!Command::ZoxideOpenListing.available(&context));
+    assert_eq!(
+        Command::ZoxideOpenListing
+            .identity()
+            .render(NameDisplay::Qualified),
+        "core/zoxide-open-listing"
+    );
+    assert!(!Command::ZoxideOpenListing.doc().is_empty());
+    let meta_enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT);
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
+    map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::Zoxide]);
+    assert_eq!(
+        map.feed(meta_enter),
+        Resolution::Command(Command::ZoxideOpenListing)
+    );
+    map.set_modes(&ORG_MODE, &[]);
+    assert_ne!(
+        map.feed(meta_enter),
+        Resolution::Command(Command::ZoxideOpenListing)
+    );
+}
+
+#[test]
 fn zoxide_projects_command_is_scoped_to_its_menu() {
     let context = CommandContext::for_mode(&ORG_MODE);
     assert!(!Command::ZoxideProjects.available(&context));

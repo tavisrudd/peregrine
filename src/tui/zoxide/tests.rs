@@ -394,6 +394,8 @@ fn menu(snapshot: Snapshot, source: &'static dyn EntrySource) -> Menu {
         entries,
         validation: None,
         ready: None,
+        choice: Choice::Continue,
+        listing_requested: false,
         validation_error: None,
     }
 }
@@ -563,6 +565,52 @@ fn leaf_projects_accept_once_even_with_preview_children() {
             assert_eq!(accepted, root.join("src/ergodis-private"));
         }
     }
+}
+
+/// C1320: with `Choice::Accept`, Enter finishes on a shared stem with no
+/// narrowing and `M-RET` continues into the listing; `Choice::Continue` keeps
+/// the picker's narrowing and listing steps.
+#[test]
+fn accepting_menu_finishes_on_enter_and_continues_on_meta_enter() {
+    let fixture = crate::test_fixtures::FixtureDir::new(&[
+        ("src/b/one/file.org", b"* One"),
+        ("src/b/two/file.org", b"* Two"),
+    ]);
+    let root = fixture.path();
+    let stem = root.join("src/b");
+    let outcome = |choice: Choice, command: Command| {
+        let mut menu = menu(snapshot_for(root, &["src/b/one", "src/b/two"]), &SOURCE);
+        menu.set_choice(choice);
+        let layout = menu.layout(ScreenSize {
+            width: 100,
+            height: 30,
+        });
+        menu.entries.fit(layout);
+        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+        assert_eq!(menu.entries.selected_target().unwrap().0, stem);
+        menu.command(command, Some(null_key()));
+        wait_for(&mut menu, |menu| menu.ready.is_some());
+        (
+            menu.take_action().unwrap(),
+            menu.entries.selected_target().cloned(),
+        )
+    };
+    let (action, _) = outcome(Choice::Accept, Command::MenuAccept);
+    assert!(matches!(action, Action::Finish { root, .. } if root == stem));
+    let (action, _) = outcome(Choice::Accept, Command::ZoxideOpenListing);
+    assert!(matches!(action, Action::Accept { root, .. } if root == stem));
+    let (action, _) = outcome(Choice::Continue, Command::ZoxideOpenListing);
+    assert!(matches!(action, Action::Accept { root, .. } if root == stem));
+    // The picker's menu narrows the shared stem first and accepts on the second Enter.
+    let mut menu = menu(snapshot_for(root, &["src/b/one", "src/b/two"]), &SOURCE);
+    let layout = menu.layout(ScreenSize {
+        width: 100,
+        height: 30,
+    });
+    menu.entries.fit(layout);
+    wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+    menu.command(Command::MenuAccept, Some(null_key()));
+    assert!(menu.ready.is_none() && menu.validation.is_none());
 }
 
 #[test]

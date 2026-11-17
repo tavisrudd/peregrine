@@ -25,6 +25,8 @@ pub(in crate::tui) struct Invocation {
     initial_query: Option<String>,
     acceptance: Option<Acceptance>,
     pending_explicit: bool,
+    /// What Enter in the zoxide menu does under this invocation.
+    zoxide: super::ZoxideChoice,
 }
 impl Invocation {
     pub(in crate::tui) fn new(mut options: Options) -> Self {
@@ -33,7 +35,15 @@ impl Invocation {
             options,
             acceptance: None,
             pending_explicit: false,
+            zoxide: super::ZoxideChoice::Continue,
         }
+    }
+    pub(in crate::tui) fn with_zoxide_choice(mut self, choice: super::ZoxideChoice) -> Self {
+        self.zoxide = choice;
+        self
+    }
+    pub(in crate::tui) fn zoxide_choice(&self) -> super::ZoxideChoice {
+        self.zoxide
     }
     pub(in crate::tui) fn configure(&mut self, entries: &mut EntryWindow) {
         if entries.pick_configured() {
@@ -159,6 +169,18 @@ impl Invocation {
                 return Some(Outcome::Cancelled);
             }
         }
+        self.start_acceptance(owner, runtime, entries, session, members);
+        None
+    }
+    /// Validate and encode `members` on a worker; the poll finishes the pick.
+    fn start_acceptance(
+        &mut self,
+        owner: WindowRef,
+        runtime: Option<super::buffer_store::RuntimeId>,
+        entries: &mut EntryWindow,
+        session: Option<&SelectionSession>,
+        members: Vec<std::sync::Arc<crate::selection::Candidate>>,
+    ) {
         let authority = Self::authority(owner, runtime, entries, session);
         let options = self.options.clone();
         self.acceptance = Some(Acceptance {
@@ -168,7 +190,29 @@ impl Invocation {
             }),
         });
         entries.pick_notice("Validating selection…".to_owned());
-        None
+    }
+    /// Accept a directory chosen outside the entry window, as the zoxide menu
+    /// does: it joins any collected targets and takes the same validation and
+    /// output as the focused root, without opening a listing.
+    fn request_directory(
+        &mut self,
+        owner: WindowRef,
+        runtime: Option<super::buffer_store::RuntimeId>,
+        entries: &mut EntryWindow,
+        session: Option<&SelectionSession>,
+        directory: std::path::PathBuf,
+    ) {
+        self.cancel_request();
+        if !self.options.types.contains(pick::Types::DIRECTORY) {
+            entries.pick_notice("Directory results are excluded by --types".to_owned());
+            return;
+        }
+        let mut members = session
+            .filter(|_| !self.options.single)
+            .map_or_default(|value| value.members().to_vec());
+        let label = directory.display().to_string();
+        members.push(crate::directory::directory_candidate_for(directory, label));
+        self.start_acceptance(owner, runtime, entries, session, members);
     }
     pub(in crate::tui) fn handles_enter(&self, entries: &EntryWindow) -> bool {
         !entries.pick_ready() || !entries.focused_directory() || Self::focused_root(entries)
@@ -185,6 +229,25 @@ pub(in crate::tui) fn configure(nav: &mut Navigation) {
             invocation.configure(entries);
         }
     }
+}
+
+/// Finish the pick with `directory`, chosen outside the entry window.
+pub(in crate::tui) fn request_directory(nav: &mut Navigation, directory: std::path::PathBuf) {
+    let owner = nav.selected_window_ref();
+    let runtime = nav.primary.runtime;
+    let Some(invocation) = nav.primary.pick_invocation.as_mut() else {
+        return;
+    };
+    let Some(entries) = nav.app.entries.as_mut() else {
+        return;
+    };
+    invocation.request_directory(
+        owner,
+        runtime,
+        entries,
+        nav.primary.selection_session.as_ref(),
+        directory,
+    );
 }
 
 pub(in crate::tui) fn request(nav: &mut Navigation, explicit: bool) -> Option<Outcome> {

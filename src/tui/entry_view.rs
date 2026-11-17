@@ -2109,6 +2109,8 @@ pub(super) struct EntryWindow {
     directory_scope: Option<PathBuf>,
     scope_history: Vec<EntryScope>,
     direct_accept: Option<PathBuf>,
+    /// Whether Enter on a shared stem narrows to it before accepting.
+    narrows_shared_stems: bool,
     reset_tree_focus: bool,
 }
 
@@ -2322,6 +2324,7 @@ impl EntryWindow {
             directory_scope: None,
             scope_history: Vec::new(),
             direct_accept: None,
+            narrows_shared_stems: true,
             reset_tree_focus: true,
         }
     }
@@ -2418,6 +2421,7 @@ impl EntryWindow {
         next.search_options = self.search_options;
         next.directory_scope = self.directory_scope.clone();
         next.scope_history = self.scope_history.clone();
+        next.narrows_shared_stems = self.narrows_shared_stems;
         next.direct_accept = None;
         next.search_options.collect = false;
         next.query_key = self.query_facts.as_ref().and(self.query_key.clone());
@@ -4100,7 +4104,13 @@ impl EntryWindow {
     pub(super) fn projects_only(&self) -> bool {
         self.search_options.projects_only
     }
-    fn narrow_or_accept(&mut self) -> Action {
+    /// Choose whether Enter on a shared stem narrows to it first (the default)
+    /// or accepts it at once.
+    pub(super) fn set_shared_stem_narrowing(&mut self, narrows: bool) {
+        self.narrows_shared_stems = narrows;
+    }
+    /// Accept the focused directory; `narrow` first narrows a shared stem.
+    fn accept_directory(&mut self, narrow: bool) -> Action {
         let Some((path, true)) = self.selected_target().cloned() else {
             return if self.query.trim().is_empty() {
                 Action::Handled
@@ -4115,6 +4125,7 @@ impl EntryWindow {
                 .is_some_and(|next| next.level > self.projection.rows[row].level)
         });
         if !shared_stem
+            || !narrow
             || self
                 .direct_accept
                 .as_ref()
@@ -4362,7 +4373,7 @@ impl EntryWindow {
                 self.cancel_accept();
                 self.schedule();
             }
-            EntryOperation::Accept => {
+            EntryOperation::Accept | EntryOperation::OpenListing => {
                 // The same first-click identity gates immediate and replayed
                 // acceptance. Pending rows defer this check until they install.
                 if !self.pending_rows()
@@ -4389,7 +4400,9 @@ impl EntryWindow {
                 }
                 self.pending_accept = false;
                 if self.snapshot.narrows_directories() {
-                    return self.narrow_or_accept();
+                    return self.accept_directory(
+                        self.narrows_shared_stems && matches!(operation, EntryOperation::Accept),
+                    );
                 }
                 if self.job.is_none() {
                     if let Some((path, directory)) = self.selected_target() {
@@ -5081,6 +5094,7 @@ impl EntryCapabilities {
             Command::EntryContentView => EntryOperation::ContentView,
             Command::EntryCycleKinds if !self.narrows_directories => EntryOperation::CycleKinds,
             Command::MenuAccept => EntryOperation::Accept,
+            Command::ZoxideOpenListing if self.narrows_directories => EntryOperation::OpenListing,
             _ => return None,
         })
     }
@@ -5123,6 +5137,7 @@ enum EntryOperation {
     Close,
     Parent,
     Projects,
+    OpenListing,
     ToggleRoot,
     Refresh,
     Hidden,
