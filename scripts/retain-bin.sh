@@ -244,8 +244,8 @@ if [[ -n "$fast_arm" && "$rustc_version" != "$caller_rustc" ]]; then
 fi
 # The shared target directory can treat a different tree's sources as fresh,
 # which silently retains a stale binary. Discover this revision's workspace
-# packages first; older revisions do not all contain pere-render. Dependencies
-# stay cached, so clean only the application packages present in this tree.
+# packages first; older revisions lack some crates. Dependencies stay cached,
+# so clean every workspace member of this tree, whatever crates it has.
 metadata_json="$("${nice_cmd[@]}" metadata --no-deps --format-version 1 --locked)"
 package_names="$(python3 -c 'import json, sys
 for package in sorted(item["name"] for item in json.load(sys.stdin)["packages"]):
@@ -269,11 +269,9 @@ if ! grep -Fxq peregrine <<<"$package_names"; then
   exit 1
 fi
 clean_args=(clean --profile "$profile")
-for package in peregrine pere-render pere-bin; do
-  if grep -Fxq "$package" <<<"$package_names"; then
-    clean_args+=(-p "$package")
-  fi
-done
+while IFS= read -r package; do
+  clean_args+=(-p "$package")
+done <<<"$package_names"
 if [[ -z "$fast_arm" ]]; then
   "${nice_cmd[@]}" "${clean_args[@]}"
 fi

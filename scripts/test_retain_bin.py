@@ -312,10 +312,10 @@ exec "{REAL_FLOCK}" "$@"
         retained = self.cache / "bin" / f"peregrine-tests-{self.legacy[:12]}-native"
         self.assertEqual(retained.read_text(), f"{self.legacy}\n")
 
-    def test_binary_package_is_cleaned_and_library_tests_are_retained(self) -> None:
+    def test_every_workspace_member_is_cleaned_and_library_tests_are_retained(self) -> None:
         self._write(
             self.repo / ".retained-packages",
-            "peregrine lib\npere-render lib\npere-bin bin\n",
+            "peregrine lib\npere-render lib\npere-bin bin\npere-core lib\n",
         )
         self._run_git("add", ".retained-packages")
         self._run_git("commit", "-m", "add binary package")
@@ -328,7 +328,7 @@ exec "{REAL_FLOCK}" "$@"
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         calls = self.log.read_text().splitlines()
         self.assertIn(
-            "split\tclean\t--profile release -p peregrine -p pere-render -p pere-bin",
+            "split\tclean\t--profile release -p pere-bin -p pere-core -p pere-render -p peregrine",
             calls,
         )
         self.assertIn("split\ttest-target\tperegrine", calls)
@@ -366,7 +366,7 @@ exec "{REAL_FLOCK}" "$@"
         self.assertFalse(any(line.startswith("upgrade\tbuild\t") for line in calls))
         self.assertIn("upgrade\ttest-corpus\t1", calls)
         self.assertIn(
-            "upgrade\tclean\t--profile release -p peregrine -p pere-render", calls
+            "upgrade\tclean\t--profile release -p pere-render -p peregrine", calls
         )
         self.assertEqual(hashlib.sha256(binary.read_bytes()).hexdigest(), digest)
         self.assertEqual(len((self.cache / "bin/MANIFEST.tsv").read_text().splitlines()), 3)
@@ -481,7 +481,7 @@ exec "{REAL_FLOCK}" "$@"
         calls = self.log.read_text().splitlines()
         self.assertIn("A\tclean\t--profile release -p peregrine", calls)
         self.assertIn(
-            "B\tclean\t--profile release -p peregrine -p pere-render", calls
+            "B\tclean\t--profile release -p pere-render -p peregrine", calls
         )
         self._assert_retained(self.legacy)
         self._assert_retained(self.current)

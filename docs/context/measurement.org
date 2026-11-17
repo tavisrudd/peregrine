@@ -353,7 +353,7 @@ outside the warm compositing claim.
   so a shared target regenerates the embedded Org list when the manifest changes;
   a repeat in one checkout reuses unchanged crates. Unguarded Cargo
   builds require isolated targets. Retention keeps its standard performance
-  target and cleans application crates before rebuilding, with its complete
+  target and cleans every workspace crate before rebuilding, with its complete
   clean/build/copy transaction locked.
 - =scripts/test_fixture_worktrees.py= exercises alternating test builds, generated
   paths, executable fixtures and route/corpus guards under one inherited lock.
@@ -711,9 +711,9 @@ missing test executable; the frozen application and its manifest row are reused.
 =--force= replaces the requested artifacts. Any artifact actually built still
 uses the clean and locked build transaction below.
 
-Before cleaning, the script reads the detached tree's workspace package list
-and cleans only =peregrine= and =pere-render= when each package is present. This
-lets it retain revisions from before the renderer crate was added. It holds the
+Before cleaning, the script reads the detached tree's workspace members from
+=cargo metadata --no-deps= and cleans every one of them, so a new crate needs no
+script edit and a revision that lacks a crate simply does not list it. It holds the
 configured host build lock from package discovery through copying the binary
 and writing the manifest row. Each Cargo command still goes through
 =guarded-cargo=, which validates and reuses the inherited lock descriptor while
