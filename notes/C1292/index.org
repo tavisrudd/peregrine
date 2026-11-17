@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1292
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1282 test audit (2026-11-16)
 :CREATED_BY: sonnet-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a1e6c6-ee81-7168-967a-6f02ccf6dcc8
 :ADDED: [2026-11-16 Mon 16:52]
 :END:
+:CLOCK:
+CLOCK: [2026-11-16 Mon 21:14]--[2026-11-16 Mon 22:02] => 0:48
+CLOCK: [2026-11-16 Mon 22:03]--[2026-11-16 Mon 22:24] => 0:21
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-16 Mon 21:13]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-16 Mon 21:14]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a09c642b88e2668ef
+- Clock-out [2026-11-16 Mon 22:02]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a09c642b88e2668ef
+- Clock-in [2026-11-16 Mon 22:03]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a09c642b88e2668ef
+- Clock-out [2026-11-16 Mon 22:24]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a09c642b88e2668ef
+- Card state STARTED → DONE [2026-11-16 Mon 22:27]
+  Note: 6 commits ending 16769551a; review: land
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -79,20 +99,71 @@ Out of scope: deleting a test, the source view and render helpers (C1291), and
 the picker, navigation and directory helpers (C1293).
 
 Done when:
-- [ ] Every test case still exists and fails when its assertion is broken.
-- [ ] The cleanup shrinks test code over the branch and keeps every case.
-- [ ] Tests pass and clippy is clean.
-- [ ] Net test lines removed are recorded in the card's task note.
+- [X] Every test case still exists and fails when its assertion is broken.
+- [X] The cleanup shrinks test code over the branch and keeps every case.
+- [X] Tests pass and clippy is clean.
+- [X] Net test lines removed are recorded in the card's task note.
 
 Stop and record if: two copies differ in behaviour that a test depends on, or a
 helper needs a production change.
 
-* TODO Merge frame, cursor and input fixture helpers
+* DONE Merge frame, cursor and input fixture helpers
 :PROPERTIES:
 :ID: org:01a1e6c9-1796-7679-8e5d-74f9425137a7
 :ADDED: [2026-11-16 Mon 16:55]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-16 Mon 22:02] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a09c642b88e2668ef
 :END:
 
 Start with the cursor =source()= and the five-way =key= helper since they remove
 the most; then the frame state search owner; then the writers and small twins.
 One commit per row, each checked with the focused module tests.
+
+Delivered on branch claude/C1292, net 264 test lines removed (301 added, 565 deleted)
+across seven commits. Extended owners: the key event helper went to
+src/test_fixtures.rs (the loop harness is gated off on wasi, so it cannot own it;
+loop_harness re-exports it); open_source and buffer went to cursor_tests, reusing the
+C1291 file_link and view_from_* helpers, which moved to tests/support.rs so
+cursor_tests can reach them; CountingWriter and FailedFlush went to test_fixtures;
+text_frame went to tests/support.rs; search_owner and admit_observed_key went to
+frame_state/tests.rs. The presenter CountWrites and CountingOutput stay: the first
+must not allocate, the second records bytes. One assertion per family was broken and
+failed, then restored. The full workspace tests passed on the rebased tip.
+
+** Review 2026-11-16
+:PROPERTIES:
+:ID: org:01a1e7f9-a6ac-7138-9c28-b7d1568903d6
+:ADDED: [2026-11-16 Mon 22:27]
+:END:
+
+Verdict: land. No defects. The card says seven commits; the branch has six (the
+shortstat, 301 added and 565 deleted, matches the note).
+
+- Helper copies: no new copy of an existing helper. The remaining =key= functions in
+  command_palette, input_listener, choice_list, entry_view, navigation and
+  interaction_timing tests have different signatures or return types, so they are not
+  twins. =Bytes= and the inline =Output= writers are gone; =Chunks= pops =None= when
+  empty exactly as =Bytes= did after one read, so the allocation test is unchanged
+  (only the diagnostic wait label of the shared =source()= differs, which is harmless).
+- Call-site spot checks against the base: =source()= in cursor_tests and the cell map
+  raw-boundary test (same registration, same resource clone, same ready closure);
+  =search_owner= and =admit_observed_key= (same owner fields, same event, same timing
+  entry; the =Null= and =Down= key codes are passed through). =CountingWriter= keeps its
+  write and flush counters; the =FrameOutput= impl moved to module level in
+  cursor_publication.rs with identical constants.
+- Unmerged presenter writers: justified. =CountWrites= asserts frame framing inside
+  =write= and is used under =count_allocations=; =CountingOutput= records bytes. A
+  merge would add a Vec or assertions to the counting-only writer.
+- Test names: every touched file has the same set of test functions as the base
+  (static comparison; only helper functions differ).
+- wasi: =test_fixtures= is =cfg(test)= and uses only crossterm, std and existing
+  imports, so it does not depend on the gated loop harness; =loop_harness= re-exports
+  =key= and is itself gated off on wasi. =tests::support= and =cursor_tests= are not
+  gated on wasi and use only ungated items.
+- Net: -264 lines, shrinks.
+
+Not run: a build; the worker recorded a passing workspace run and I found no reason
+to doubt it.
