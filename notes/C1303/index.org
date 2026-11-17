@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1303
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1297 review (2026-11-17): a click before rows are ready is dropped
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1e898-8d7a-7050-8439-9bde95248a45
 :ADDED: [2026-11-17 Tue 01:21]
 :END:
+:CLOCK:
+CLOCK: [2026-11-17 Tue 03:27]--[2026-11-17 Tue 04:18] => 0:51
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-17 Tue 03:27]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-17 Tue 03:27]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:ad46d4f6f38ecf89f
+- Clock-out [2026-11-17 Tue 04:18]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:ad46d4f6f38ecf89f
+- Card state STARTED → DONE [2026-11-17 Tue 04:27]
+  Note: 0ff29a54b; review: land
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -50,17 +63,110 @@ Origin: C1297 review, 2026-11-17.
 Allowed paths: the pointer target owner and the picker listing preparation
 it serves, their tests, =docs/context/navigation-and-pickers.org=.
 Done when:
-- [ ] A scripted click sent before the rows are ready lands (regression fails
+- [X] A scripted click sent before the rows are ready lands (regression fails
   on main, without =Step::Quiet=).
-- [ ] One rule in the shared owner; no per-picker handling.
+- [X] One rule in the shared owner; no per-picker handling.
 Stop and record if: holding the click needs a new wake or lock on the input
 path.
 
-* TODO Scripted clicks and user clicks land while a listing's rows are still preparing
+* DONE Scripted clicks and user clicks land while a listing's rows are still preparing
 :PROPERTIES:
 :ID: org:01a1e898-8d7a-7050-8439-9bdb7a60e8a2
 :ADDED: [2026-11-17 Tue 01:21]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 04:18] \\
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:ad46d4f6f38ecf89f
+:END:
 
 Reproduce with a click before readiness, decide hold versus previous target
 from the shared owner's state, implement once.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1e920-5e75-7416-b985-ea18b4836ca7
+:ADDED: [2026-11-17 Tue 03:49]
+:END:
+Delivered on branch =claude/C1303=: a click on an entry listing (=x d=,
+=x f=, the zoxide menu's directory listing) lands on the row or root path
+segment the presented frame shows, even while replacement rows are still
+being prepared.
+
+Cause: the shared entry pointer admission
+([[file-rev:0863c5716:src/tui/entry_pointer.rs][entry_pointer.rs]]) required
+both the presented-frame witness and =pointer_rows_ready= (no projection,
+query or refresh job in flight). A query job running over an installed,
+presented listing (as after the zoxide menu opens a directory) therefore
+dropped row and root-segment clicks although the witness proved the painted
+rows were the installed ones. Under parallel load, C1297's segment-click test
+without =Step::Quiet= failed this way in 3 of 120 runs, with the witness
+current and only a query job pending.
+
+Decision: land on the painted content (the card's first option), not hold
+the click. The presentation witness already proves that the painted rows and
+root segments are the installed ones: rows change only by installing or
+clearing a projection, and both advance the witness generation; scrolling,
+resizing and owner changes are in the witness too. While replacement rows
+are prepared, the previous complete listing stays both painted (the
+no-loading-states rule) and installed, so its targets are exactly what the
+user aimed at. Selecting a row there already carries its identity into the
+replacement rows, as keyboard selection does. Holding would need a queue and
+a replay on row installation, and would apply a click to a cell whose content
+changed after the user aimed. The witness is now the only admission rule, in
+the one shared owner; no picker has its own handling. No wake or lock was
+added.
+
+- Clearing rows (=clear_query_results=, a failed opening) now advances the
+  witness generation, so a cleared listing never keeps pointer authority.
+- A query typed after the last frame still invalidates the rows until the
+  next presented frame (the echo of the typed text), as before.
+- =Step::Quiet= is removed from the loop harness: its only use was this
+  workaround.
+- Regression: =clicks_land_on_painted_rows_while_replacement_rows_prepare=
+  (entry pointer tests, widths 100 and 54) types a filter, presents the echo
+  frame with the query job pending, and clicks a root ancestor segment and a
+  row; both are dropped on main and land now. The C1297 segment-click test
+  without =Step::Quiet= passed 180 of 180 parallel-load runs.
+- Fast-tier instruction guard (=bench_fast.py=, base =1831ffbf3=, core 17):
+  quick gate passes; every case's median ratio is within 0.05% of its A/A
+  null.
+- Terminal check of =pere zoxide= at 100 columns (and the result at 54):
+  a click on =deep/= as soon as =./other/= listed it selected it; typing =e=
+  and clicking the painted =beta/= in one write selected =beta/= in the
+  filtered rows; Enter on =beta/= and an immediate click on the =other=
+  root segment moved the listing to =other=, and Enter printed =other=.
+
+** Review 2026-11-17
+:PROPERTIES:
+:ID: org:01a1e93f-efef-7215-afe0-23a6717d2499
+:ADDED: [2026-11-17 Tue 04:24]
+:END:
+Verdict: land (branch tip 0863c5716, one commit). No defects.
+
+- Witness soundness: every write to the installed projection or root
+  segments advances =pointer_generation=: =install_projection= (covers query,
+  refresh, discovery rerun, scope change and projects-only toggle, which all
+  reach rows through it), =clear_query_results=, =fail_opening=, and the
+  refresh path that clears rows. =schedule_for= also advances at scheduling,
+  so a query typed after the last frame invalidates until the echo frame.
+  Root segment targets change only in =install_projection=. Other row
+  mutations (=decorate_selection= gutter, =root_segment_hover= text) change no
+  target. Preview errors touch no rows. Scroll, resize and owner changes are
+  in the witness itself. No unadvanced path found.
+- Selection carry-over: =select_index= while rows are pending stores
+  =selected_identity()= (path, location, matched) in =carried=; =install_projection=
+  applies it with =prefer_identity=, the same path keyboard selection takes.
+  A changed query clears it, as for keyboard selection. Selection maps by
+  path, not row index.
+- Architecture: the change is two deletions in the shared =entry_pointer.rs=
+  plus generation bumps; no per-picker code, no lock, no wake.
+  =pointer_rows_ready= is test-only now, harmless.
+- Regression: with entry_pointer.rs and entry_view.rs reverted to base, the
+  test fails (width 100: root segment click gives None, wanted /tmp); it
+  passes on the branch.
+- Flakiness: six concurrent loops of 50 runs each (zoxide_result* including
+  the C1297 segment-click tests, plus the new test) under parallel tests: 0
+  failures. =Step::Quiet= has no remaining uses.
+- Note (not a defect): a double click while rows are pending accepts the
+  painted old row, consistent with the painted-cells rule.
