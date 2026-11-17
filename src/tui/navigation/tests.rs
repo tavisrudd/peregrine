@@ -139,7 +139,7 @@ impl DocumentBuffer {
     }
 }
 
-fn open_document(path: &Path) -> DocumentBuffer {
+pub(super) fn open_document(path: &Path) -> DocumentBuffer {
     let raw = fs::read_to_string(path).unwrap();
     let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, path);
     let app = App::from_document(&document, path, WIDTH, HEIGHT);
@@ -222,7 +222,7 @@ fn failed_retained_theme_stage_is_not_restarted_at_the_same_generation() {
     faces::activate(&[]);
 }
 
-fn navigation_at(path: &Path) -> Navigation {
+pub(super) fn navigation_at(path: &Path) -> Navigation {
     let document = open_document(path);
     let mut nav = Navigation::new(document.app, None, false, path.to_owned());
     nav.switched_source = document.source;

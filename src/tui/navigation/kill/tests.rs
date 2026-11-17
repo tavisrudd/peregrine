@@ -70,7 +70,7 @@ impl Barrier {
 fn both_admission_boundaries_reject_stale_origin_witnesses() {
     for finish in [false, true] {
         for mismatch in ["frame", "window", "runtime", "resource", "empty"] {
-            let (_files, mut nav, mut work) = buffer_list::kill_fixture("origin-witness");
+            let (_files, mut nav, mut work) = buffer_list::kill_fixture();
             let (origin, key) = (nav.selected_id, nav.key());
             let mut result = prepared(&mut work);
             match mismatch {
@@ -99,12 +99,12 @@ fn both_admission_boundaries_reject_stale_origin_witnesses() {
 }
 #[test]
 fn completion_gap_and_deadline_preserve_one_atomic_publication() {
-    for (case, expired, queued, cancelled, peer_target, notice_count) in [
+    for (_case, expired, queued, cancelled, peer_target, notice_count) in [
         ("gap", false, false, false, "c.org", 0),
         ("queued-deadline", true, true, false, "c.org", 0),
         ("empty-deadline", true, false, true, "a.org", 1),
     ] {
-        let (_files, mut nav, mut work) = buffer_list::kill_fixture(case);
+        let (_files, mut nav, mut work) = buffer_list::kill_fixture();
         let origin = nav.selected_id;
         let SourceJob::Kill(job) = &mut work else {
             panic!("existing visit owns the batch")

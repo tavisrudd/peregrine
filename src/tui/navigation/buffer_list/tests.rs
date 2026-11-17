@@ -1,9 +1,11 @@
+use super::super::tests as navigation_tests;
 use super::*;
 use crate::tui::MessageLog;
 use crate::tui::buffer::Fit;
 use crate::tui::buffer_store::Provisional;
 use crate::tui::tests::support::file_link;
 use crate::tui::window::{FrameId, WindowId};
+use pere_test_support::FixtureDir;
 
 const WIDTH: usize = 80;
 const HEIGHT: usize = 24;
@@ -15,22 +17,31 @@ const RIGHT: WindowRef = WindowRef {
 
 struct Files {
     root: PathBuf,
+    _dir: FixtureDir,
 }
 
 impl Files {
-    fn new(name: &str) -> Self {
-        let root =
-            std::env::temp_dir().join(format!("pere-buffer-list-{name}-{}", std::process::id()));
-        fs::create_dir_all(&root).unwrap();
-        let root = root.canonicalize().unwrap();
-        for (file, heading) in [("a.org", "Alpha"), ("b.org", "Beta"), ("c.org", "Gamma")] {
-            let mut text = String::new();
-            for line in 0..40 {
-                text.push_str(&format!("* {heading} {line}\n{heading} body {line}\n\n"));
-            }
-            fs::write(root.join(file), text).unwrap();
+    fn new() -> Self {
+        let texts: Vec<(String, Vec<u8>)> =
+            [("a.org", "Alpha"), ("b.org", "Beta"), ("c.org", "Gamma")]
+                .into_iter()
+                .map(|(file, heading)| {
+                    let mut text = String::new();
+                    for line in 0..40 {
+                        text.push_str(&format!("* {heading} {line}\n{heading} body {line}\n\n"));
+                    }
+                    (file.to_owned(), text.into_bytes())
+                })
+                .collect();
+        let files: Vec<(&str, &[u8])> = texts
+            .iter()
+            .map(|(file, text)| (file.as_str(), text.as_slice()))
+            .collect();
+        let dir = FixtureDir::new(&files);
+        Self {
+            root: dir.path().to_owned(),
+            _dir: dir,
         }
-        Self { root }
     }
 
     fn path(&self, file: &str) -> PathBuf {
@@ -38,29 +49,16 @@ impl Files {
     }
 
     fn document(&self, file: &str) -> DocumentBuffer {
-        let path = self.path(file);
-        let raw = fs::read_to_string(&path).unwrap();
-        let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &path);
-        let app = App::from_document(&document, &path, WIDTH, HEIGHT);
-        DocumentBuffer::new(app, document)
+        navigation_tests::open_document(&self.path(file))
     }
 
     fn navigation(&self, file: &str) -> Navigation {
-        let document = self.document(file);
-        let mut nav = Navigation::new(document.app, None, false, self.path(file));
-        nav.switched_source = document.source;
-        nav
+        navigation_tests::navigation_at(&self.path(file))
     }
 
     fn show(&self, nav: &mut Navigation, file: &str) {
         let buffer = Buffer::Document(Box::new(self.document(file)));
         assert!(nav.switch_buffer((self.path(file), None), buffer, Leave::BACK));
-    }
-}
-
-impl Drop for Files {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
     }
 }
 
@@ -111,10 +109,8 @@ fn shared_kill_fixture(files: &Files, same_fallback: bool) -> (Navigation, usize
     (nav, left_line, right_line)
 }
 
-pub(in crate::tui::navigation) fn kill_fixture(
-    name: &str,
-) -> (impl Drop + use<>, Navigation, SourceJob) {
-    let files = Files::new(name);
+pub(in crate::tui::navigation) fn kill_fixture() -> (impl Sized + use<>, Navigation, SourceJob) {
+    let files = Files::new();
     let (mut nav, _, _) = shared_kill_fixture(&files, false);
     let Visit::Pending(visit) = nav.prepare_window_kill(WIDTH, HEIGHT) else {
         panic!("shared kill must prepare")
@@ -154,7 +150,7 @@ fn finish_kill(nav: &mut Navigation, visit: Visit) -> Vec<String> {
 
 #[test]
 fn shared_kill_restores_each_window_history_and_point_atomically() {
-    let files = Files::new("window-kill");
+    let files = Files::new();
     for same in [false, true] {
         let (mut nav, left_line, right_line) = shared_kill_fixture(&files, same);
         let killed = nav.selected_id.unwrap();
@@ -194,7 +190,7 @@ fn shared_kill_restores_each_window_history_and_point_atomically() {
 
 #[test]
 fn shared_kill_skips_dead_history_and_repeats_with_empty_peer_history() {
-    let files = Files::new("window-kill-repeat");
+    let files = Files::new();
     let (mut nav, _, right_line) = shared_kill_fixture(&files, false);
     let killed = nav.selected_id.unwrap();
     let mut dead = nav.location();
@@ -246,7 +242,7 @@ fn shared_kill_skips_dead_history_and_repeats_with_empty_peer_history() {
 
 #[test]
 fn shared_kill_waits_without_warm_allocations_and_failure_uses_emergency() {
-    let files = Files::new("window-kill-failure");
+    let files = Files::new();
     let (mut nav, _, _) = shared_kill_fixture(&files, false);
     let killed = nav.selected_id.unwrap();
     let mut visit = nav
@@ -306,7 +302,7 @@ fn shared_kill_waits_without_warm_allocations_and_failure_uses_emergency() {
 
 #[test]
 fn shared_kill_source_history_uses_the_same_visit_publication() {
-    let files = Files::new("window-kill-source");
+    let files = Files::new();
     let path = files.path("previous.rs");
     fs::write(
         &path,
@@ -352,7 +348,7 @@ fn shared_kill_source_history_uses_the_same_visit_publication() {
 
 #[test]
 fn shared_kill_revalidates_window_owners_and_resizes_before_publication() {
-    let files = Files::new("window-kill-owners");
+    let files = Files::new();
     let (mut nav, _, _) = shared_kill_fixture(&files, false);
     let visit = nav
         .kill_buffer(
@@ -446,7 +442,7 @@ fn shared_kill_revalidates_window_owners_and_resizes_before_publication() {
 
 #[test]
 fn shared_kill_reloads_changed_history_and_cancellation_keeps_the_origins() {
-    let files = Files::new("window-kill-disk");
+    let files = Files::new();
     let (mut nav, _, _) = shared_kill_fixture(&files, false);
     let path = files.path("c.org");
     let changed = "* Changed previous buffer\nNew contents.\n";
@@ -490,7 +486,7 @@ fn shared_kill_reloads_changed_history_and_cancellation_keeps_the_origins() {
 
 #[test]
 fn each_window_lists_every_window_buffer_in_the_agreed_order() {
-    let files = Files::new("order");
+    let files = Files::new();
     let (a, b, c) = (
         files.path("a.org"),
         files.path("b.org"),
@@ -526,7 +522,7 @@ fn each_window_lists_every_window_buffer_in_the_agreed_order() {
 
 #[test]
 fn generated_buffers_are_listed_and_temporary_identities_are_not() {
-    let files = Files::new("generated");
+    let files = Files::new();
     let messages = MessageLog::default();
     let mut nav = two_windows(&files);
     let (a, b, c) = (
@@ -583,7 +579,7 @@ fn generated_buffers_are_listed_and_temporary_identities_are_not() {
 
 #[test]
 fn a_killed_buffer_leaves_every_window_list_and_its_id_is_not_reused() {
-    let files = Files::new("kill");
+    let files = Files::new();
     let mut nav = two_windows(&files);
     let (a, b, c) = (
         files.path("a.org"),
@@ -642,7 +638,7 @@ pub(in crate::tui) fn finish_existence_check(nav: &mut Navigation) -> bool {
 
 #[test]
 fn building_the_list_lists_unloaded_files_as_last_known_without_a_disk_check() {
-    let files = Files::new("unloaded");
+    let files = Files::new();
     let mut nav = files.navigation("a.org");
     let (a, b) = (files.path("a.org"), files.path("b.org"));
     let missing = files.path("missing.org");
@@ -663,7 +659,7 @@ fn building_the_list_lists_unloaded_files_as_last_known_without_a_disk_check() {
 
 #[test]
 fn a_deleted_unloaded_file_drops_after_the_check_and_returns_when_recreated() {
-    let files = Files::new("deleted");
+    let files = Files::new();
     let mut nav = files.navigation("a.org");
     let (a, b, c) = (
         files.path("a.org"),
@@ -694,7 +690,7 @@ fn a_deleted_unloaded_file_drops_after_the_check_and_returns_when_recreated() {
 
 #[test]
 fn closing_a_window_keeps_its_buffers_listed_once() {
-    let files = Files::new("close");
+    let files = Files::new();
     let mut nav = two_windows(&files);
     let (a, b, c) = (
         files.path("a.org"),
@@ -709,7 +705,7 @@ fn closing_a_window_keeps_its_buffers_listed_once() {
 
 #[test]
 fn building_the_list_allocates_once_per_entry() {
-    let files = Files::new("allocations");
+    let files = Files::new();
     let nav = two_windows(&files);
     let list = nav.buffer_list([LEFT, RIGHT]);
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
@@ -726,7 +722,7 @@ fn building_the_list_allocates_once_per_entry() {
 #[test]
 fn unloaded_buffers_take_their_mode_from_the_session_catalog() {
     use crate::tui::keymap::registry::{DerivedMode, registered_mode_keymap_with};
-    let files = Files::new("registered");
+    let files = Files::new();
     let mut nav = files.navigation("a.org");
     let launcher = files.path("x.derived");
     nav.reserve_background(&launcher);
