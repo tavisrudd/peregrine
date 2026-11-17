@@ -4,7 +4,7 @@
 //! the mode registers, which the registry resolves through the session's
 //! name index. Some commands named after a built-in mode belong to a major
 //! mode (`core/picker-accept`), so these lists, not the names, say what a
-//! built-in mode registers, until the modes become packages (C1262). Their
+//! built-in mode registers. Their
 //! keys stay bound by [`super::Keymap::document_defaults`], which also sets
 //! the typing fallbacks, pointer areas and page bursts records cannot say.
 

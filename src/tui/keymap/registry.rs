@@ -104,7 +104,6 @@ impl Registry {
     /// `modes`, the application's catalog.
     pub(in crate::tui) fn new(modes: Arc<pere_core::mode::Catalog>) -> Self {
         let commands: Vec<_> = builtin_commands()
-            .chain(Command::KEYED.iter().copied())
             .chain(modes.mode_commands().map(Command::SetMajorMode))
             .collect();
         let by_name = commands
@@ -933,44 +932,10 @@ pub(in crate::tui) static GLOBAL: &[Command] = commands! {
     NarrowToSubtreeToggle, NarrowToSubtree, Widen, PopMark,
 };
 
-/// The built-in commands that minor modes register. Each built-in minor
-/// mode's record names the ones it registers; this inventory gives each such
-/// name its command in the session's qualified-name index.
-static MINOR_MODE_COMMANDS: &[Command] = commands! {
-    CancelTree, AcceptTree, PickerToggleSelection, PickerCollectFile, PickerClearSelection,
-    PickerReviewSelection, EntrySelectOrAcceptRow, EntryRootClick, EntryRootHover,
-    EntryPreviewClick, EntryPreviewHover, EntryToggleRoot, EntryContentScope, EntryContentView,
-    EntryCycleKinds, ZoxideProjects, EntrySelectRow, IsearchCompleteWord,
-    FindFileParentDirectory, FindFileChildDirectory(1), FindFileAnchorDirectory,
-    FindFileToggleRoot, FindFileToggleHidden, FindFilePreviousRoot, FindFileNextRoot,
-    WhichKeyPreviousPage, WhichKeyNextPage, WhichKeyHelp, InputSelfInsert, InputStart, InputEnd,
-    InputBackwardChar, InputForwardChar, InputBackwardWord, InputForwardWord, InputDeleteWord,
-    InputCapitalizeWord, InputLowercaseWord, InputUppercaseWord, InputKillLine, InputKillAll,
-    InputKillBackwardWord, InputDeleteBackward, InputDeleteForward, PreviewScrollUp,
-    PreviewScrollDown, PreviewOpenPoint, PreviewHover, SelectionStart, SelectionEnd, ConfirmYes,
-    ConfirmNo,
-};
-
-/// The built-in commands that only major modes register. A mode's
-/// descriptor names the ones it registers; this inventory gives each such
-/// name its command in the session's qualified-name index.
-static MAJOR_MODE_COMMANDS: &[Command] = commands! {
-    OrgCycle, OrgShifttab, OrgLinkPreviewMode, OrgToggleLevelNumbers, SetFillColumn,
-    FillColumnReset, ToggleDrawers, OrgCycleKeywordMarkers, OutlineToggleIds,
-    RefreshInteractionStats, EntrySearch, EntryNextMatch, EntryPreviousMatch, EntryParent,
-    EntryRefresh, EntryHidden, EntryIgnore, EntrySelectOrAcceptRow, PickerMode, PickerAccept,
-    PickerCancel,
-};
-
-/// Built-in seed inventory: global, major-mode and minor registrar rows,
-/// retaining repetitions. Runtime name consumers use the session's
-/// qualified-name index.
+/// Every built-in command, for the session's qualified-name index: the list
+/// generated from the commands' identities ([`Command::BUILTIN`]).
 pub(in crate::tui) fn builtin_commands() -> impl Iterator<Item = Command> {
-    GLOBAL
-        .iter()
-        .chain(MAJOR_MODE_COMMANDS)
-        .chain(MINOR_MODE_COMMANDS)
-        .copied()
+    Command::BUILTIN.iter().copied()
 }
 
 /// The body that runs `command` in place of the executor's shared match.

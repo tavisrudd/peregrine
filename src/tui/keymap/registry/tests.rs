@@ -196,7 +196,6 @@ fn every_declared_command_variant_is_in_the_seed_inventory() {
     assert!(declared.len() > 100, "{declared:?}");
     let name = |command: Command| format!("{command:?}");
     let seeded: Vec<String> = builtin_commands()
-        .chain(Command::KEYED.iter().copied())
         .map(name)
         .map(|debug| debug.split('(').next().unwrap().to_owned())
         .collect();

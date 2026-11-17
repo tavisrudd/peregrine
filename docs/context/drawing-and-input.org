@@ -1228,13 +1228,13 @@ Tree-only views and viewport previews answer with their selected position.
   (=Mode::builtin_commands=, built-in commands only), which the registry
   resolves once into rows (=Registry::minor_rows=); some commands named after
   a built-in mode belong to a major mode, so the list, not the name, says
-  what it registers until C1262. The built-in minor modes' keys are still bound in
-  =Keymap::document_defaults=, beside the typing fallbacks and pointer
-  areas a record cannot state. The commands only major or built-in minor
-  modes register have their built-in inventories in the registry
-  (=MAJOR_MODE_COMMANDS=, =MINOR_MODE_COMMANDS=), which give each such name
-  its command. These central inventories are interim debt until the mode
-  packages own those definitions.
+  what it registers. These are the viewer's own input modes; their keys are
+  bound in =Keymap::document_defaults=, beside the typing fallbacks and
+  pointer areas a record cannot state, and moving keys and lists into
+  records is recorded debt. The session's qualified-name index seeds from
+  =Command::BUILTIN=, which the =builtin_identities!= macro generates from
+  the same arms as =Command::identity='s exhaustive match, so every built-in
+  command has its name without a hand-kept inventory.
   A package may define commands with native bodies (=ModePackage::commands=,
   =pere_core::command_effect::NativeCommand=). =Registry::new= admits them
   through =register_commands= under the root of each command's own namespace
