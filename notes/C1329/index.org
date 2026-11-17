@@ -9,16 +9,25 @@
 :SESSION_ID: 4f3a9c04-0363-4110-9968-c39a474dae3d
 :ID: org:01a1ebd4-676c-70c2-b1ee-5fd723007274
 :ADDED: [2026-11-17 Tue 16:25]
-:CLOCK_SESSION_ID: 01a1ebd5-159e-7a12-9a58-3ea374145bc4
 :END:
 :CLOCK:
-CLOCK: [2026-11-17 Tue 16:26]
+CLOCK: [2026-11-17 Tue 16:26]--[2026-11-17 Tue 16:48] => 0:22
+CLOCK: [2026-11-17 Tue 16:50]--[2026-11-17 Tue 16:53] => 0:03
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-17 Tue 16:25]
   Agent: opus-5.5-medium
   Session-ID: 4f3a9c04-0363-4110-9968-c39a474dae3d
 - Clock-in [2026-11-17 Tue 16:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1ebd5-159e-7a12-9a58-3ea374145bc4
+- Clock-out [2026-11-17 Tue 16:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1ebd5-159e-7a12-9a58-3ea374145bc4
+- Clock-in [2026-11-17 Tue 16:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1ebd5-159e-7a12-9a58-3ea374145bc4
+- Clock-out [2026-11-17 Tue 16:53]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a1ebd5-159e-7a12-9a58-3ea374145bc4
 :END:
@@ -120,3 +129,47 @@ architecture rules); or the prototype needs more than a day of work.
 :ADDED: [2026-11-17 Tue 16:25]
 :END:
 
+
+** Results
+:PROPERTIES:
+:ID: org:01a1ebe8-f887-77ee-aff4-c20a1d48ea51
+:ADDED: [2026-11-17 Tue 16:47]
+:END:
+The branch-only prototype is committed as =60ffc5dcf= after rebasing onto
+current main. Tavis's supplied binary is from its original =1470613c9=
+revision. The report records
+protocol research, the shared kitty surface, persistent thumbnail caching,
+core-17 cost evidence and the remaining physical-terminal checks. Workspace
+checks pass, including formatting, workspace clippy and the full test ledger
+on the rebased tip =60ffc5dcf=. Card/report checks pass. Nothing from the
+prototype may merge into main. The supervisor
+has handed the binary to Tavis for the real-kitty pixel check; its result
+is pending. The task remains TODO and the card remains open.
+
+** Protocol reliability boundary
+:PROPERTIES:
+:ID: org:01a1ebe8-f887-77ee-aff4-c209ec8a188e
+:ADDED: [2026-11-17 Tue 16:47]
+:END:
+The Blink engine inspected for this spike moves terminal rows while loading
+inline images, ignores cursor-preservation arguments and can show its own
+loading overlay. Its documentation excludes tmux. This reaches the card's
+protocol reliability stop boundary. The supervisor resolved the route with
+the accepted recommendation below. Real kitty pixel verification remains
+pending; the complete Done gate has not been met.
+
+** Accepted recommendation
+:PROPERTIES:
+:ID: org:01a1ebeb-633d-76ba-873b-f24e625ab5f6
+:ADDED: [2026-11-17 Tue 16:50]
+:END:
+The supervisor answered yes on 2026-11-17. Recommend kitty Unicode
+placeholders through tmux first, with one shared painter for ordinary image
+buffers and previews and a persistent thumbnail cache. Follow with half-block
+text fallback and terminal detection, then a separate installed-Blink
+OSC 1337 acceptance gate, then sixel later. If Blink fails its gate, use the
+shared half-block fallback. Do not add a separate phone painter.
+
+The report's proposed follow-up cards follow this order. This resolves the
+question above; it does not accept real-terminal pixels or complete the
+research task. Await Tavis's kitty result before marking anything done.

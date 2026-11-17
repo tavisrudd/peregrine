@@ -1,0 +1,400 @@
+#+title: Terminal image preview
+
+* Recommendation
+:PROPERTIES:
+:ID: org:01a1ebe8-f899-70a6-b6d3-1b19679361c5
+:ADDED: [2026-11-17 Tue 16:47]
+:END:
+Use kitty Unicode placeholders through tmux for the first implementation.
+Keep raster preparation behind a major-mode capability, composition behind
+one window-surface interface, and all terminal output in the presenter.
+Retain encoded PNG thumbnails on disk and decoded/upload state in bounded
+memory caches. Use half-block text cells when graphics are unconfirmed.
+
+The supervisor accepted this recommendation on 2026-11-17: kitty placeholder
+image buffers, previews and cache first; half-block fallback and detection
+second; an installed-Blink OSC 1337 acceptance gate third; sixel later.
+If the Blink gate fails, use the shared half-block fallback. No separate
+phone painter is authorized.
+
+The branch-only prototype is committed as =60ffc5dcf= on
+=codex/codex-1/C1329= after rebasing onto current main. It must never merge.
+The binary already supplied to Tavis was built from the original prototype
+commit =1470613c9= before that rebase. Its
+[[file-rev:60ffc5dcf:src/tui/image_preview.rs][shared raster surface]]
+serves ordinary windows and directory previews. PNG and JPEG open through
+the existing resource and preview workers. Headless tmux checks establish
+cell placement, transport forwarding and removal of placeholder cells.
+They do not establish that kitty displays or clears the pixels correctly.
+
+The protocol reliability decision is resolved by the separate Blink gate.
+The checked Blink engine has asynchronous, cursor-moving inline images and
+its own loading overlay, so passthrough alone cannot establish compliance
+with the presenter's stable-frame contract. The supervisor has handed the
+prototype binary to Tavis for the real-kitty pixel check. Its result is
+pending. The task and card remain open; no complete Done gate or physical
+pixel acceptance is claimed. No lower-priority protocol prototype was added.
+
+* Protocol comparison
+:PROPERTIES:
+:ID: org:01a1ebe8-f899-70a6-b6d3-1b184f81bfa4
+:ADDED: [2026-11-17 Tue 16:47]
+:END:
+The [[https://sw.kovidgoyal.net/kitty/graphics-protocol/][kitty specification]]
+defines direct transfer, image IDs, virtual placements and Unicode
+placeholders. Placeholders encode image identity in foreground color and
+coordinates in combining characters; normal cell movement then moves the
+picture. Upload chunks travel through tmux DCS passthrough with every inner
+ESC doubled. The prototype uses 4096-byte base64 chunks and PNG transfer,
+which works across SSH without sharing filesystem paths with the client.
+
+| Protocol           | Placement owner     | Recommendation                 |
+|--------------------+---------------------+--------------------------------|
+| Kitty placeholders | Retained text cells | First implementation           |
+| Kitty direct       | Terminal placement  | Avoid through tmux             |
+| iTerm2 OSC 1337    | Terminal image rows | Separate Blink acceptance gate |
+| Sixel              | Terminal or tmux    | Investigate after Blink        |
+| Half-block text    | Ordinary cell grid  | Universal fallback             |
+
+Direct kitty placement lacks the cell correspondence needed for tmux to
+reconstruct it after a redraw. For placeholders, erase the cells to hide
+the picture, replace the virtual placement when geometry changes, and free
+only IDs owned by this viewer. Never issue a global delete-all command.
+Independent window IDs permit different fits of one shared thumbnail.
+The explicit virtual placement ID is 1; with one placement per window,
+placeholder cells need no underline-color placement selector.
+
+The [[https://iterm2.com/documentation-images.html][OSC 1337 specification]]
+provides an inline encoded-file transfer with requested width and height.
+Its newer multipart form reduces individual sequence size, but support in
+another emulator must be verified. Passthrough transports bytes; it does
+not teach tmux to retain image contents, positions or deletion authority.
+Plain row repainting is the erase strategy in yazi's iTerm adapter.
+
+Sixel requires terminal support and correct erase/scroll behavior. The
+[[https://github.com/tmux/tmux/blob/3.6a/CHANGES][tmux 3.6a history]]
+records sixel work; do not infer support merely from the version string.
+Check the server's build capabilities and the active client's response.
+Its placement must pass the same resize, occlusion and redraw gate before
+it can join this presenter. No sixel experiment was run in this spike.
+
+Text fallback needs no graphics passthrough: prepare colored half-block
+rows on the same worker and compose them as normal cells. This is the
+accepted fallback for failed or unconfirmed graphics capability. It should
+be the default while protocol capability is unconfirmed.
+This prototype does not implement fallback; forced kitty with passthrough
+off deliberately demonstrates why detection is necessary.
+
+* Yazi reference
+:PROPERTIES:
+:ID: org:01a1ebe8-f899-70a6-b6d3-1b170e816769
+:ADDED: [2026-11-17 Tue 16:47]
+:END:
+Research used upstream commit =d5e4beb6b5212c28d1026d8e7d4ae985dcf174cb=.
+The installed program reports yazi 26.9.1; upstream source findings are
+not a claim that every detail matches that installed release.
+
+The [[https://github.com/sxyazi/yazi/blob/d5e4beb6b5212c28d1026d8e7d4ae985dcf174cb/yazi-adapter/src/drivers/drivers.rs][driver selection]]
+recognizes brands and queried capabilities. It selects placeholder kitty
+for kitty and Ghostty, iTerm images for several supported brands, sixel
+where appropriate, and chafa after other available choices. Under a
+multiplexer it removes old direct kitty from consideration. Native tmux
+sixel support can take precedence.
+
+The [[https://github.com/sxyazi/yazi/blob/d5e4beb6b5212c28d1026d8e7d4ae985dcf174cb/yazi-emulator/src/probe.rs][probe pipeline]]
+requests terminal identity, graphics support and geometry, retries through
+passthrough when necessary, and has timeout bounds. It can wait for
+capability discovery before showing images. Peregrine must instead keep
+its complete previous content or text fallback while queries run.
+
+The [[https://github.com/sxyazi/yazi/blob/d5e4beb6b5212c28d1026d8e7d4ae985dcf174cb/yazi-emulator/src/mux.rs][tmux setup]]
+sets pane passthrough to =all= and increases the server input buffer to
+100 MiB. Do not copy this policy into peregrine: read existing settings
+on a worker and respect them. The prototype changes only its private test
+server, never Tavis's tmux settings.
+
+The [[https://github.com/sxyazi/yazi/blob/d5e4beb6b5212c28d1026d8e7d4ae985dcf174cb/yazi-adapter/src/drivers/kgp.rs][kitty adapter]]
+uploads downscaled raster data, creates a virtual placement and writes
+placeholder cells. It supports shared-memory transfer when queried and
+base64 otherwise. Its single global shown area and delete-all cleanup are
+not a suitable ownership model for peregrine's multiple live windows.
+No yazi implementation was vendored.
+
+* Blink boundary
+:PROPERTIES:
+:ID: org:01a1ebe8-f899-70a6-b6d3-1b16a2c3bb9c
+:ADDED: [2026-11-17 Tue 16:47]
+:END:
+The [[https://docs.blink.sh/basics/tips-and-tricks][Blink documentation]]
+says imgcat works over SSH and explicitly excludes tmux and GNU Screen.
+Treat that as a documented limitation until the installed phone build is
+checked. It does not establish that every future build fails passthrough.
+
+The checked
+[[https://github.com/blinksh/blink/blob/66691814d05f96d8338d4cbb5d081415ac481d67/Resources/hterm_all.min.js][Blink hterm engine]]
+recognizes the original =File= form. Its OSC 1337 argument parser has no
+=doNotMoveCursor= case and no multipart-image handlers. Its inline display
+path asynchronously loads a DOM image, advances terminal rows and can
+present an image-loading overlay. This is source evidence, not a test of
+Tavis's installed phone. Yazi's
+[[https://github.com/sxyazi/yazi/blob/d5e4beb6b5212c28d1026d8e7d4ae985dcf174cb/yazi-adapter/src/drivers/iip.rs][iTerm adapter]]
+uses that cursor-preservation option; assuming Blink accepts it would be
+incorrect for the checked engine.
+
+Blink behind tmux cannot be identified from =TERM= values such as
+=screen*= or =tmux*=. SSH also need not forward =TERM_PROGRAM=. A stale desktop
+kitty variable in a shared session must not select kitty for the phone.
+Capture environment once as a hint, then query the client through the
+current pane's passthrough. Read client identity and pane passthrough on a
+worker. Reprobe on attach/focus changes; client capabilities belong to a
+terminal generation, not to the tmux server or buffer. Multiple attached
+clients can have different capabilities. If identity remains ambiguous,
+use a captured explicit override or text, never guess kitty.
+
+A phone check should compare raw SSH with private tmux passthrough on and
+off. Check a PNG and JPEG, image arrival without scrolling or a loading
+overlay, text replacement, full redraw, pane/window switch and return,
+phone rotation, overlays and bury/unbury. Check that a second attached
+kitty client does not dictate the phone's protocol. If those fail, keep
+the shared half-block fallback for Blink under tmux and record a separate
+terminal limitation.
+
+* Shared integration
+:PROPERTIES:
+:ID: org:01a1ebe8-f899-70a6-b6d3-1b1505ebce76
+:ADDED: [2026-11-17 Tue 16:47]
+:END:
+The prototype's
+[[file-rev:60ffc5dcf:crates/pere-core/src/mode.rs][RasterContent capability]]
+lets the package identify supported binary content. The loader retains a
+bounded immutable snapshot and its normal identity proof. The source
+interpretation holds the immutable thumbnail; each attached window holds
+its own image ID and geometry. There is no picker-specific image painter.
+
+#+begin_example
+resource snapshot -> opening/preview worker -> encoded thumbnail cache
+                                               |
+                                     immutable shared image
+                                               |
+ordinary window / preview -> WindowPaint surface -> Canvas cells + uploads
+                                               |
+                                  presenter synchronized update
+#+end_example
+
+The shared window compositor clears the image body and paints placeholder
+cells. Borders, modelines and frame prompts retain their existing owners.
+The presenter sends uploads and virtual placements in the same output
+transaction as the cells. It records terminal image state only after a
+successful flush. A failed flush or presenter invalidation requires fresh
+uploads. Hidden image IDs are retired; unbury uploads them again.
+
+Resize and split refit placeholder geometry. Later overlay composition
+overwrites covered cells. The viewer need not move out-of-band pixels on
+scroll: movement of their retained cells supplies correspondence. Actual
+kitty redraw and scrolled-image clipping still require visual acceptance.
+
+Production should prepare bounded upload chunks off-thread and retain a
+terminal upload queue with input priority. Upload an unshown image before
+publishing its replacement cells. Continue showing the previous complete
+frame until the upload and replacement are ready. A large blocking write
+must not become an 8 ms UI-thread obligation. Never show a loading message.
+
+The prototype still constructs source projections for binary bytes, uses a
+1:2 assumed cell aspect, builds new placeholder rows on geometry changes,
+and has no graphics-response decoder. It does not provide a finished image
+major mode, stale-client recovery or a transport backpressure solution.
+
+* Persistent cache
+:PROPERTIES:
+:ID: org:01a1ebe8-f899-70a6-b6d3-1b1465dcb357
+:ADDED: [2026-11-17 Tue 16:47]
+:END:
+Yazi's
+[[https://github.com/sxyazi/yazi/blob/d5e4beb6b5212c28d1026d8e7d4ae985dcf174cb/yazi-plugin/preset/plugins/image.lua][image plugin]]
+preloads a thumbnail and prefers it when present. Its
+[[https://github.com/sxyazi/yazi/blob/d5e4beb6b5212c28d1026d8e7d4ae985dcf174cb/yazi-plugin/src/utils/cache.rs][file cache key]]
+hashes a file signature and preview skip. The signature includes the URL
+or backing path, length and timestamps, plus symlink metadata when needed.
+Target dimensions and encoding settings are not included in that key.
+
+Its [[https://github.com/sxyazi/yazi/blob/d5e4beb6b5212c28d1026d8e7d4ae985dcf174cb/yazi-adapter/src/image.rs][image preparation]]
+limits decoding, downsizes and applies orientation; cached alpha images
+use PNG and opaque images use JPEG. Display still decodes that cached
+file and fits it to the actual pane. Its
+[[https://github.com/sxyazi/yazi/blob/d5e4beb6b5212c28d1026d8e7d4ae985dcf174cb/yazi-config/src/preview/preview.rs][cache configuration]]
+uses a configurable path and defaults an empty setting to a temporary
+location. The examined path offers explicit cache clearing; this review
+found no byte-bounded LRU policy in that image-cache path.
+
+The prototype stores extensionless PNG entries under
+=$XDG_CACHE_HOME/peregrine/image-preview-v1=, falling back to
+=~/.cache/peregrine/image-preview-v1=. Its key combines a source-content
+hash, target pixel bounds and encoding version. Content edits and atomic
+replacement invalidate it even when timestamps are preserved. All lookup,
+read, atomic replacement and approximate LRU work runs on the opening
+worker. A hit updates its access timestamp and avoids ImageMagick entirely.
+
+Completed entries are limited to 16 MiB each and eviction aims for
+256 MiB after each request. Source snapshots are limited to 64 MiB. Decode
+uses one helper thread, a ten-second child deadline, a 256 MiB ImageMagick
+pixel-cache limit and no mapped or disk pixel-cache spill. JPEG uses a
+decoder size hint before thumbnailing. These are prototype policy values,
+not established product limits or total process RSS guarantees.
+
+For production, use the captured local identity plus full FileStamp, or a
+provider's identity/version, with target pixel bounds, orientation/color
+policy and encoder version. Use a stable digest and validate persisted
+records. The prototype's DefaultHasher key and header-only PNG validation
+are insufficient. Bound eviction scans and metadata, coordinate concurrent
+writers and deduplicate requests. Its current whole-directory scan and
+concurrent-writer races do not prove a hard global disk bound.
+
+Keep the encoded thumbnail independent of terminal IDs. Keep a small
+in-memory encoded/upload cache for revisits, and use the existing finite
+neighbor-preview prefetch after successful presentation to warm adjacent
+images. Fill it on a cancellable worker with generation checks; never
+scan or decode an entire directory in response to one cursor move.
+A disk hit still requires resource validation, file I/O, framing and a
+terminal upload. It cannot promise instant delivery over SSH. The prototype
+also rereads the original resource before checking its thumbnail cache.
+
+* Cost evidence
+:PROPERTIES:
+:ID: org:01a1ebe8-f899-70a6-b6d3-1b13e7e3b3f4
+:ADDED: [2026-11-17 Tue 16:47]
+:END:
+Measurements used core 17, Rust 1.100.0, the debug profile and ImageMagick's
+installed Q16 build. The supervisor authorized shared-host measurement,
+with instruction counts and memory primary, rough wall times and one
+repeated screenshot instead of an A/A null. Helper-run load averages were
+6.04 / 4.98 / 3.75; the pinned Rust run ended at 2.63 / 4.03 / 3.68.
+Counters were user-mode and reported 100 percent enabled.
+
+Fixtures were a synthetic 1600 by 900 screenshot-style PNG and a 6000 by
+2696 JPEG derived from
+[[https://commons.wikimedia.org/wiki/File:Fronalpstock_big.jpg][Hannes Röst's Fronalpstock photograph]].
+The resized photograph is scratch-only, under the source's CC BY-SA 3.0
+license. No test images or screenshots are committed. The screenshot is
+flat-color content; it does not characterize noisy desktop captures.
+
+| Input             | Instructions  | Peak helper RSS | Rough wall | PNG bytes |
+|-------------------+---------------+-----------------+------------+-----------|
+| Screenshot        | 1.262 billion | 54.3 MiB        | 0.13 s     | 3242      |
+| Large photograph  | 2.128 billion | 40.5 MiB        | 0.32 s     | 723724    |
+| Screenshot repeat | 1.262 billion | 54.5 MiB        | 0.09 s     | 3242      |
+
+These are decode, fit and PNG-encode helper costs, including process
+startup, for a 1000 by 600 maximum. An earlier full-resolution JPEG path
+failed the pixel-cache limit at about 239 MiB RSS; decoder downsampling
+made the bounded path work. Do not omit that failure when choosing a codec.
+
+The pinned Rust harness observed screenshot preparation at 114 ms and
+photo preparation at 365 ms. Worker cache hits, including base64 creation,
+were approximately 0.15 ms and 29.4 ms, with 16 and 17 allocations. These
+are rough single observations under load, not percentiles. The photo's
+base64 transfer is about 965 KB, so network and terminal decode cost remain.
+
+| Input / width | First encode | Warm/frame | Warm allocs |
+|---------------+--------------+------------+-------------|
+| PNG / 100     | 3.91 ms      | 1.30 ms    | 0           |
+| PNG / 54      | 0.78 ms      | 0.42 ms    | 0           |
+| JPEG / 100    | 7.80 ms      | 1.04 ms    | 0           |
+| JPEG / 54     | 5.77 ms      | 0.34 ms    | 0           |
+
+Warm means 100 repeated composition/presenter calls. This exercises the
+real canvas and presenter but writes to a sink: no PTY backpressure,
+kitty decoding, SSH transport or full event-loop latency is measured.
+An earlier unpinned debug PNG first encoding reached 8.43 ms. Warm CPU
+work fits the 8 ms budget in these samples; first-frame and actual display
+compliance is unproved. No performance improvement over main is claimed.
+
+Reproduce with caller-owned scratch fixtures named =screenshot.png= and
+=photo.jpg=; the committed
+[[file-rev:60ffc5dcf:scripts/c1329-image-cost.py][helper measurement script]]
+records hashes, commands, load, counters and peak RSS. The source SHA-256
+values for the measured fixtures are:
+#+begin_example
+PNG  370e530562de730c4ae5c7c4563b47c5fefcbe69b1898110cd1820de089b710c
+JPEG ffffa429da571ad46921ca3acb6674191c926460ce79c23306d9d500c5215c23
+#+end_example
+
+#+begin_src sh
+# Run the helper comparison on the assigned measurement core.
+choom -n 1000 -- python3 scripts/c1329-image-cost.py SCRATCH --cpu 17
+# Run the retained Rust test executable on the same core after guarded build.
+PERE_IMAGE_COST_DIR=SCRATCH taskset -c 17 TEST_BINARY image_cost_harness --ignored --nocapture
+#+end_src
+
+* Verification
+:PROPERTIES:
+:ID: org:01a1ebe8-f899-70a6-b6d3-1b127ef1589e
+:ADDED: [2026-11-17 Tue 16:47]
+:END:
+The private server was =tmux -L c1329 -f /dev/null=. PNG and JPEG were
+opened as ordinary buffers and as selected =x d= previews. Text replacement
+removed all placeholder cells. Named =bury-buffer= returned to Markdown;
+=x b= restored the retained JPEG buffer and its image cells. Both split
+axes showed separate image modelines; resizing to 54 columns refitted the
+image. The ordinary preview engine retained complete providers through
+replacement. No real kitty client or phone was driven.
+
+A headless client attached to that private server captured one image upload
+and one virtual placement with passthrough on. With passthrough off it
+captured neither, while placeholder cells still reached the client. This
+proves forwarding policy and the need for fallback, not pixel correctness.
+
+Opened screenshots at 100 and 54 columns showed intact modelines and image
+placeholder regions. The wide directory screenshot had the list on the
+left and an inset preview on the right. At phone width it had a top preview
+and the directory query below. The split screenshot showed two separate
+image regions and modelines. The screenshot renderer displays missing-glyph
+boxes for the placeholder codepoint and overflowing combining accents; it
+cannot render kitty pixels. Those artifacts are not evidence of a working
+picture or of pixel clipping. Source cell captures establish geometry.
+
+Regression coverage checks independent window IDs, fit geometry, upload
+reuse, owned deletion, reupload after hiding, failure/invalidation and zero
+warm allocations. Formatting, workspace clippy with warnings denied,
+advisory checks and the full workspace test ledger passed for =1470613c9=.
+Formatting, workspace clippy and the full test ledger also pass for the
+rebased prototype =60ffc5dcf=. Card/report checks pass with the accepted
+follow-up order. Physical kitty acceptance remains pending.
+The loader safety tests now keep unsupported GIF hidden and explicitly
+allow PNG/JPEG discovery. The main branch source is unchanged by this prototype.
+
+Tavis must verify the actual PNG/JPEG pixels in kitty 0.49.1 through tmux
+3.6a: normal/preview windows, both split axes, resize, image-to-text
+replacement, bury/unbury, overlays, pane/window switching and tmux redraw.
+Check no stale pixels, scale distortion, borders covered by pixels or
+unexpected scrolling. Repeat on the installed Blink build over SSH using
+the separate OSC 1337 acceptance experiment before authorizing that path.
+
+* Proposed follow-up cards
+:PROPERTIES:
+:ID: org:01a1ebe8-f899-70a6-b6d3-1b1101e4bf85
+:ADDED: [2026-11-17 Tue 16:47]
+:END:
+These are proposed titles and gates for the supervisor to file, in order;
+no additional implementation cards were started by this spike.
+
+1. Kitty placeholder image buffers, previews and cache. Implement one raster
+   capability and shared surface for ordinary and preview windows, including
+   split, resize, overlay, bury/unbury, owned clearing and failed-output
+   recovery. Add bounded persistent thumbnails with stable identity/size
+   keys, validation, concurrent request deduplication, eviction and finite
+   neighbor prefetch. Prepare upload chunks on workers and bound transport
+   work while retaining the previous complete frame. Gate on Tavis's real
+   kitty pixel check and real-terminal frame-budget evidence.
+2. Half-block text fallback and terminal detection. Render half-block rows
+   through the same raster surface. Add nonblocking capability reports,
+   cell pixel geometry, passthrough admission, explicit overrides and
+   attach/focus generation invalidation. Ambiguous or unsupported clients
+   use half blocks. Test desktop and phone widths and mixed attached clients.
+3. Installed-Blink OSC 1337 acceptance gate. Check the installed phone build
+   over SSH and private tmux for PNG/JPEG placement, cursor movement,
+   loading overlays, clearing, resize, redraw, switching and bury/unbury.
+   Admit OSC 1337 only if it honors the shared surface contract. If it fails,
+   use the existing half-block fallback; do not add a separate phone painter.
+4. Sixel compatibility later. After the earlier gates, verify terminal and
+   tmux build support, placement, occlusion, scrolling and clearing through
+   the same surface. Retain half blocks wherever that acceptance gate fails.
