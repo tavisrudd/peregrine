@@ -921,7 +921,7 @@ fn markdown_escapes(source: &str) -> Vec<String> {
     let mut fence = false;
     for line in source.lines() {
         if line.trim_start().starts_with("```") || line.trim_start().starts_with("~~~") {
-            fence = !fence;
+            fence.toggle();
             continue;
         }
         if fence {

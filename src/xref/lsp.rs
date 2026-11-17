@@ -563,7 +563,7 @@ fn hover_line(text: &str, code_only: bool) -> Option<String> {
     for line in text[..end].lines().take(64) {
         let line = line.trim();
         if line.starts_with("```") {
-            fenced = !fenced;
+            fenced.toggle();
             continue;
         }
         if code_only != fenced

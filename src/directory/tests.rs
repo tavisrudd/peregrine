@@ -37,10 +37,10 @@ fn fresh_discovery_equality_uses_raw_facts_instead_of_arena_offsets() {
     repacked.names[repacked.nodes[1].name().start] ^= 1;
     assert!(!original.same_discovery(&repacked, &permit).unwrap());
     let mut changed = original.clone();
-    changed.policy.hidden = !changed.policy.hidden;
+    changed.policy.hidden.toggle();
     assert!(!original.same_discovery(&changed, &permit).unwrap());
     let mut changed = original.clone();
-    changed.discovery_complete = !changed.discovery_complete;
+    changed.discovery_complete.toggle();
     assert!(!original.same_discovery(&changed, &permit).unwrap());
     assert!(original.retained_bytes() >= original.names.len() + original.labels.len());
 }

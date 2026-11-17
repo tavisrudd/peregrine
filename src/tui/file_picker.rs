@@ -1156,7 +1156,7 @@ impl FilePicker {
         if !matches!(self.kind, PickerKind::ProjectFiles) {
             return false;
         }
-        self.show_hidden = !self.show_hidden;
+        self.show_hidden.toggle();
         self.hidden_choice = Some(self.show_hidden);
         let selected_path = self.selected_path().map(Path::to_owned);
         self.selection_explicit = selected_path.is_some();

@@ -4296,7 +4296,7 @@ impl EntryWindow {
                 self.restore_directory_scope();
             }
             EntryOperation::Projects => {
-                self.search_options.projects_only = !self.search_options.projects_only;
+                self.search_options.projects_only.toggle();
                 self.cancel_accept();
                 self.schedule();
             }
@@ -4334,7 +4334,7 @@ impl EntryWindow {
             }
             EntryOperation::Hidden => {
                 let mut policy = self.refresh_policy;
-                policy.hidden = !policy.hidden;
+                policy.hidden.toggle();
                 if self.unprepared
                     && let Some(launch) = self.launch_retry()
                 {
@@ -4345,7 +4345,7 @@ impl EntryWindow {
             }
             EntryOperation::Ignore => {
                 let mut policy = self.refresh_policy;
-                policy.no_ignore = !policy.no_ignore;
+                policy.no_ignore.toggle();
                 if self.unprepared
                     && let Some(launch) = self.launch_retry()
                 {
@@ -4367,7 +4367,7 @@ impl EntryWindow {
                 self.schedule();
             }
             EntryOperation::ContentView => {
-                self.search_options.occurrences = !self.search_options.occurrences;
+                self.search_options.occurrences.toggle();
                 self.cancel_accept();
                 self.schedule();
             }

@@ -5748,10 +5748,10 @@ fn completed_query_history_reuses_only_matching_bounded_identity() {
     changed.directory_scope = Some("other".into());
     assert!(history.exact(&changed, &window.snapshot).is_none());
     changed = key.clone();
-    changed.policy.hidden = !changed.policy.hidden;
+    changed.policy.hidden.toggle();
     assert!(history.exact(&changed, &window.snapshot).is_none());
     changed = key.clone();
-    changed.options.occurrences = !changed.options.occurrences;
+    changed.options.occurrences.toggle();
     assert!(history.exact(&changed, &window.snapshot).is_none());
 
     for index in 0..QUERY_HISTORY_ENTRIES {

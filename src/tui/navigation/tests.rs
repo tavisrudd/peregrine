@@ -519,7 +519,7 @@ fn stale_attached_window_merges_only_its_own_fold_and_drawer_edits() {
         .unwrap();
     let beta = nav.app.source.find("* Beta").unwrap();
     first.folded.insert(0);
-    first.show_drawers = !first.show_drawers;
+    first.show_drawers.toggle();
     first.reflow(100, 30);
     stale.folded.insert(beta);
     stale.reflow(54, 12);

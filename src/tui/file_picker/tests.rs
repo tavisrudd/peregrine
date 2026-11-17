@@ -2848,7 +2848,7 @@ fn scope_label_is_cached_per_root_width_and_hidden_flag() {
     assert!(draw(&picker, 54).contains("SENTINEL"));
     assert!(!draw(&picker, 100).contains("SENTINEL"));
     sentinel(&picker);
-    picker.show_hidden = !picker.show_hidden;
+    picker.show_hidden.toggle();
     let toggled = draw(&picker, 100);
     assert!(!toggled.contains("SENTINEL"), "{toggled:?}");
     assert_eq!(toggled.contains("hidden off"), !picker.show_hidden);
