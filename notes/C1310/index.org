@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1310
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C1201 plan (2026-11-17): the Context enum was dead and is removed
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,24 @@
 :ADDED: [2026-11-17 Tue 03:49]
 :DEPENDS_ON: C1201
 :END:
+:CLOCK:
+CLOCK: [2026-11-17 Tue 07:05]--[2026-11-17 Tue 07:12] => 0:07
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1201 [2026-11-17 Tue 03:49]
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 - Card state TODO → STARTED [2026-11-17 Tue 07:05]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-17 Tue 07:05]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:ae59c1b4b6a70e150
+- Clock-out [2026-11-17 Tue 07:12]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:ae59c1b4b6a70e150
+- Card state STARTED → TODO [2026-11-17 Tue 07:12]
+  Note: Plan approved; waits for C1262 (same registry)
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -63,3 +76,290 @@ fast-tier guard on motion and input cases; zero warm allocation.
 
 Inventory commands that branch on what is under point, then plan the context
 record on C1201's model.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1e9d9-6391-72ad-9800-63da0a7b9251
+:ADDED: [2026-11-17 Tue 07:11]
+:END:
+Phase 1 design for supervisor approval; nothing is implemented. Base
+=c8065c800=.
+
+*** Inventory: commands that branch on what is under point
+:PROPERTIES:
+:ID: org:01a1e9d9-6391-72ad-9800-63d9f1a3ec7b
+:ADDED: [2026-11-17 Tue 07:11]
+:END:
+| Key or input        | Command                         | Branches on                         |
+|---------------------+---------------------------------+-------------------------------------|
+| =RET= (Org, Md,     | =core/org-enter=                | link at point, else first link on   |
+| source, =*help*=)   |                                 | the displayed line, else nothing    |
+| =C-RET= (global)    | =core/open-link-other-window=   | the same link choice                |
+| =TAB= (Org, Md)     | =core/org-cycle=                | element of point's line: heading,   |
+|                     |                                 | item, block, drawer, else text      |
+| =RET= (inspection,  | =core/inspect-action=           | prepared action at point: a button  |
+| interaction stats)  |                                 | runs its command, a chart cell      |
+|                     |                                 | opens its contributors              |
+| =b=                 | =core/pop-to-mark-command=      | point on the saved fold-return      |
+|                     |                                 | heading: becomes an unfold          |
+| =y n o u= (survey)  | =core/survey-*=                 | survey question at point, else echo |
+| mouse presses       | =<document-link>=,              | the clicked cell, by pointer area   |
+|                     | =<document-anchor>=,            | prefixes already in the keymap      |
+|                     | =<prepared-action>= areas       |                                     |
+
+Commands that read point but do one thing there (no branch): =x p=
+link preview, =M-RET= open in editor, =c= store link, xref find
+definitions and references, =core/org-anchor-backlinks=, narrow to
+subtree, the fold commands. There are no table commands: Org tables are
+=Element::Text=.
+
+Findings that shape the plan:
+- =run_org_enter= in
+  [[file-rev:c8065c800:src/tui/link_activation.rs][link_activation.rs]]
+  is one behaviour (follow a link) whose target choice includes a
+  whole-line fallback. =RET= has no heading behaviour today; "RET on a
+  heading" would be new behaviour.
+- [[file-rev:c8065c800:src/tui.rs][App::cycle_at_point]] already follows AGENTS.md:
+  the generic command asks the mode (=Elements::element_at=) and owns the
+  behaviour. Emacs keeps =org-cycle= as one dispatching command too.
+- Mouse targets are already keymap-declared: a pointer area is a prefix
+  chord resolved through the active stack, the analogue of an Emacs
+  =keymap= text property for clicks. They stay.
+- Survey keys are C1262's (buffer-local survey record); out of scope.
+- =b= branches on fold-return state, not on a thing under point.
+- Several major maps bind =RET= themselves: =directory-mode=
+  (=core/menu-accept=), inspection and interaction statistics
+  (=core/inspect-action=); =fundamental-mode= (=WINDOW_KEYS= in
+  [[file-rev:c8065c800:crates/pere-syntax/src/prog.rs][prog.rs]])
+  and =OUTLINE_KEYS= both bind =RET= to =core/org-enter=.
+
+*** Context record
+:PROPERTIES:
+:ID: org:01a1e9d9-6391-72ad-9800-63d8a7a62872
+:ADDED: [2026-11-17 Tue 07:11]
+:END:
+A point context is C1201's =MinorMode= record with one new field,
+=point: Option<PointContext>= (=crates/pere-core/src/mode/minor.rs=);
+=PointContext= holds the =Thing= that activates it and a help label ("on
+a link"). =Thing= is a small =Copy= enum in =pere-core=: =Link=,
+=Heading=, =Item=, =Block=, =Drawer=, =Action=; =Things= is a bit set
+of them. A context record has no doc, so it gets no toggle command and
+=M-x= gains no row; it owns keys only. Its commands keep their owners
+(=core/org-enter= stays global and runs anywhere from =M-x=, as Emacs's
+=org-open-at-point= does). Contexts are installed by the registry like
+package minor modes (=install_minor_mode=, keys bound from the record's
+=keys=), are named by =Mode::Record=, and are never exclusive.
+
+The first record, in the built-in records
+([[file-rev:c8065c800:src/tui/keymap/minor.rs][minor.rs]]):
+=core/link-context=, thing =Link=, keys =RET= to =core/org-enter= and
+=C-RET= to =core/open-link-other-window=.
+
+*** The answer to "what is under point"
+:PROPERTIES:
+:ID: org:01a1e9d9-6391-72ad-9800-63d79ace2896
+:ADDED: [2026-11-17 Tue 07:11]
+:END:
+One generic function over the selected view, =point_things(view,
+wanted: Things) -> Things=, built from the existing buffer interfaces;
+no mode code is added:
+- =Link=: =LineLinks::enter_link= semantics (point on a link, or on a
+  displayed line with one), so =RET= keeps its whole-line fallback. A
+  new default method =LineLinks::has_enter_link= answers without
+  building the target string: the document view uses =point_link_span=
+  and =links_on(cursor)= (both allocation-free, already tested); the
+  source view's default falls back to =enter_link= (a comment parse).
+- =Heading=, =Item=, =Block=, =Drawer=: =Elements::element_at= on point's
+  line. The line computation moves out of =App::cycle_at_point= into one
+  =App::point_element=, which =org-cycle= then calls, so one
+  implementation answers both.
+- =Action=: the prepared action at point's byte (=prepared_action_id=).
+Only the things in =wanted= are asked.
+
+*** When the active context set is computed
+:PROPERTIES:
+:ID: org:01a1e9d9-6391-72ad-9800-63d6de233209
+:ADDED: [2026-11-17 Tue 07:11]
+:END:
+Lazily, per key, and only for keys a context binds. When the registry
+installs contexts it records, per first chord, the =Things= mask of the
+contexts that bind it (a short sorted inline table). Before each key,
+=activate_key_modes= takes the key: if no prefix is pending and the
+chord is in that table, it asks =point_things= for that chord's mask;
+otherwise the context set is empty. A motion key (=j=, =k=, arrows,
+paging) therefore costs one lookup in a table of a few chords and never
+queries the buffer; a point move costs nothing. With a prefix pending
+the stack is left unchanged, since =set_modes= cancels a prefix when the
+stack changes.
+
+No per-point cache. A cache keyed by point position would serve stale
+facts after a fold, resize or reflow: projection reconciliation advances
+no point epoch (=cursor_visibility.rs=), so the key would also need a
+projection serial. The query runs only on a context key, whose command
+does the same lookup again, so a cache would save nothing measurable.
+
+*** Lookup order
+:PROPERTIES:
+:ID: org:01a1e9d9-6391-72ad-9800-63d57c9cc6fc
+:ADDED: [2026-11-17 Tue 07:11]
+:END:
+=MinorModeFacts= gains =point: Things=, and the one rule
+(=active_minor_modes=) also returns the active contexts: the records
+whose thing is present, ordered =Action=, =Link=, then the elements
+(most specific first). Contexts are active only for =ActiveFor::Keys=
+and only where the buffer-local maps are: no overlay, no window search,
+tree not focused. =M-x= and =CommandStack= ignore them.
+
+=Keymap::set_modes= takes the context slice and places it after the
+major mode's lineage and before the global map:
+
+#+begin_example
+minor modes (innermost first) | major lineage | point contexts | global
+                ^ first-exclusive index stops here when a minibuffer is up
+#+end_example
+
+The requested-modes comparison includes the contexts, so an unchanged
+key still returns at once; the first-exclusive index is computed as
+today (contexts are never exclusive, and an exclusive minor stops the
+search before them). The stack's =Vec= keeps its capacity, so a context
+change allocates nothing once warm.
+
+=RET= moves out of =WINDOW_KEYS= and =OUTLINE_KEYS= and =C-RET= out of
+the global map into =core/link-context=. Directory, inspection and
+interaction-statistics buffers keep their own =RET= and still win.
+
+*** What moves, in slices
+:PROPERTIES:
+:ID: org:01a1e9d9-6391-72ad-9800-63d4c98f8514
+:ADDED: [2026-11-17 Tue 07:11]
+:END:
+1. A parity table test, landed first and passing on base: for Org,
+   Markdown, a source buffer, =*help*=, the directory picker,
+   inspection and interaction statistics, with point on a link, beside
+   one on its line, on a line without links, on a heading, plus tree
+   focus, isearch and a pending =C-x=, the command each of =RET=,
+   =C-RET= and =TAB= resolves to (about +140 lines, mostly table).
+2. =Thing=, =PointContext=, the record field, the registry's chord
+   masks, =point_things= with =point_element= extracted, contexts in the
+   one rule and in =set_modes=, and =core/link-context= with =RET= and
+   =C-RET= moved (about +190 / -20).
+3. =*help*= and =M-x= key hints: =effective_bindings_for= searches
+   contexts in the same position, so =M-x= still shows =RET= for
+   =core/org-enter=; a help row bound only in a context says "(On a
+   link.)", as a minor mode's row says "(In ...)" today (about +30).
+4. Docs: =docs/context/drawing-and-input.org= (replace "There are no
+   point contexts"), the README =RET= row (about +15).
+
+=TAB= does not move (see decision 2).
+
+*** Help and M-x
+:PROPERTIES:
+:ID: org:01a1e9d9-6391-72ad-9800-63d3da63eab7
+:ADDED: [2026-11-17 Tue 07:11]
+:END:
+- =M-x=: byte-identical (no new command; key hints from the same
+  bindings).
+- =*help*=: =RET= leaves the Org, Markdown and fundamental mode sections
+  and appears on the =core/org-enter= and =core/open-link-other-window=
+  rows in "Links and definitions" with "(On a link.)". That is the only
+  change. The blessed =major_bindings.txt= loses =RET= from the
+  fundamental and outline maps, reviewed in the commit.
+
+*** User-visible changes
+:PROPERTIES:
+:ID: org:01a1e9d9-6391-72ad-9800-63d29d4e5123
+:ADDED: [2026-11-17 Tue 07:11]
+:END:
+- =RET= on a line without a link: today =core/org-enter= runs and does
+  nothing; after, =RET= is unbound there, which is equally silent (an
+  unbound key with no overlay continues). The interaction log records
+  no command instead of =org-enter=.
+- Help listing as above. No other key changes behaviour.
+
+*** Risks
+:PROPERTIES:
+:ID: org:01a1e9d9-6391-72ad-9800-63d145cbfdc4
+:ADDED: [2026-11-17 Tue 07:11]
+:END:
+- Per-key cost: the chord-table check runs on every key; it is a
+  search of a few inline entries, no allocation. The point query runs
+  only on =RET= and =C-RET= with no prefix pending. A document view
+  answers allocation-free; a source view parses the comment line once
+  (the command parses it again), cold relative to the key.
+- Mis-shadowing: a context sitting before the major lineage would make
+  the link context steal =RET= from the directory picker and inspection
+  buffers wherever their rows hold links; the order above avoids that.
+- The burst forecast (=resolve_single=) resolves repeat keys on the
+  current stack; context chords are not burst keys, and a stack change
+  is already a forecast barrier.
+- C1262 also edits =MinorMode=, the registry and the built-in records.
+  Land this card after C1262, or rebase onto it; the new field has a
+  default in =MinorMode::BASE=, so the overlap is mechanical.
+
+*** Gate evidence
+:PROPERTIES:
+:ID: org:01a1e9d9-6391-72ad-9800-63d0f93789cc
+:ADDED: [2026-11-17 Tue 07:11]
+:END:
+- =dump_builtin_help_and_palette= base versus tip: =M-x= byte-identical
+  in all five contexts; =*help*= differs only in the =RET=/=C-RET= rows
+  above.
+- The slice 1 parity table passes unchanged after every later commit:
+  every moved key does the same thing in each context.
+- =count_allocations=: zero for warm =activate_key_modes= plus =feed= on
+  a motion key with contexts installed, and for warm =RET= activation on
+  a document link (activation only, not the command).
+- =scripts/bench_fast.py= base versus tip on the six input and motion
+  cases with its A/A null.
+- Private terminal at 100 and 54 columns: =RET= on a link, beside one,
+  on a plain line, =C-RET=, a source comment link, directory picker
+  =RET=, inspection =RET=, tree =RET=; screenshots opened.
+
+*** Paths
+:PROPERTIES:
+:ID: org:01a1e9d9-6391-72ad-9800-63cfc5381f64
+:ADDED: [2026-11-17 Tue 07:11]
+:END:
+=crates/pere-core/src/mode/minor.rs= (and its re-exports),
+=crates/pere-syntax/src/prog.rs=, =src/mode.rs=, =src/tui/keymap.rs=,
+=src/tui/keymap/minor.rs=, =src/tui/keymap/registry.rs=,
+=src/tui/input_orchestration.rs=, =src/tui/frame_state.rs=, =src/tui.rs=
+(=point_element=, the key activation site and the confirmation
+closure), =src/tui/buffer.rs=, =src/tui/source_view.rs=,
+=src/tui/help.rs=, their tests, =docs/context/drawing-and-input.org=,
+=README.md=.
+
+*** Decisions for the supervisor
+:PROPERTIES:
+:ID: org:01a1e9d9-6391-72ad-9800-63ce4456d255
+:ADDED: [2026-11-17 Tue 07:11]
+:END:
+1. Context precedence. (a) After the major lineage, before global, as
+   above: a mode's own key beats a context, every current binding keeps
+   its behaviour, no per-mode audit. (b) Before the major lineage, as
+   Emacs's =keymap= text property beats the major map: needs the
+   directory, inspection and statistics =RET= moved into contexts of
+   their own (an =Action= context for =inspect-action=) and an audit of
+   which generated buffers answer =Link=, and changes =RET= on link
+   lines in those buffers. Recommendation: (a).
+2. =TAB= and the element contexts. (a) Keep =org-cycle= dispatching on
+   =Elements= (one command, as in Emacs); add element contexts only when
+   a key needs one. (b) Split =org-cycle= into per-element commands
+   bound in heading, item, block and drawer contexts: adds =M-x= rows and
+   keeps a text fallback. Recommendation: (a).
+3. =RET= on a heading. With (a) above a heading context can bind =RET=
+   in Org buffers. Options: leave it unbound (today's behaviour),
+   =core/org-cycle=, or =core/outline-narrow-to-subtree=. This is
+   Tavis's product call; recommendation: leave it unbound in this card
+   and record the question for Tavis.
+
+** Plan approval 2026-11-17
+:PROPERTIES:
+:ID: org:01a1e9da-197b-704f-b738-d80b536019e6
+:ADDED: [2026-11-17 Tue 07:12]
+:END:
+Supervisor's call: the plan is approved with its recommendations — contexts
+after the major maps, org-cycle stays one command, RET on a heading stays
+unbound in this card. Implementation waits for C1262 to land (same records and
+registry); the card returns to TODO with C1262 as a prerequisite and resumes
+from this plan.
