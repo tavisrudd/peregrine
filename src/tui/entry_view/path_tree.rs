@@ -496,15 +496,10 @@ impl PathTree {
             for &id in &targets {
                 permit.check()?;
                 let name_only = scope.is_none_or(|base| self.nodes[id].path != base);
-                rows.push(self.row(
-                    id,
-                    0,
-                    String::new(),
-                    columns,
-                    &matcher,
-                    (false, true),
-                    name_only,
-                ));
+                // The marker column every tree row starts with.
+                let mut prefix = String::new();
+                crate::directory::directory_prefix(&mut prefix, [], None);
+                rows.push(self.row(id, 0, prefix, columns, &matcher, (false, true), name_only));
             }
         }
         let mut stack = Vec::new();

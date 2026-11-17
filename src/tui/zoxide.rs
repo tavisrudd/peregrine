@@ -264,8 +264,8 @@ impl EntryQuery for Query {
     }
 }
 
-/// The directory a path query names, spelled lexically (as Bash's `cd` does),
-/// and the name filter after its last `/`.
+/// The directory a path query names, mapped lexically (as Bash's `cd` does)
+/// by the shared link path mapping, and the name filter after its last `/`.
 fn path_query<'q>(base: &Path, query: &'q str) -> Option<(PathBuf, &'q str)> {
     if !["/", "~/", "./", "../"]
         .iter()
@@ -274,23 +274,7 @@ fn path_query<'q>(base: &Path, query: &'q str) -> Option<(PathBuf, &'q str)> {
         return None;
     }
     let (directory, filter) = query.split_at(query.rfind('/')? + 1);
-    let directory = match directory.strip_prefix("~/") {
-        Some(below_home) => crate::paths::home_dir()?.join(below_home),
-        None => base.join(directory),
-    };
-    let mut lexical = PathBuf::new();
-    for component in directory.components() {
-        match component {
-            std::path::Component::CurDir => {}
-            std::path::Component::ParentDir => {
-                if !lexical.pop() {
-                    lexical.push(component);
-                }
-            }
-            component => lexical.push(component),
-        }
-    }
-    Some((lexical, filter))
+    Some((crate::file_link::map_path(base, directory)?, filter))
 }
 
 /// `directory` followed by its subdirectories, as the directory listing finds
