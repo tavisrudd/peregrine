@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1267
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1231 report, Tavis 2026-11-16
 :CREATED_BY: sonnet-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1e58d-fba0-775d-a11a-dc42982c1601
 :ADDED: [2026-11-16 Mon 11:10]
 :END:
+:CLOCK:
+CLOCK: [2026-11-16 Mon 19:17]--[2026-11-16 Mon 19:29] => 0:12
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-16 Mon 19:16]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-16 Mon 19:17]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a608f348660558224
+- Clock-out [2026-11-16 Mon 19:29]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a608f348660558224
+- Card state STARTED → DONE [2026-11-16 Mon 19:35]
+  Note: 7d3130365; supervisor diff check
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -55,11 +68,38 @@ closed cards, and only paths no active card names; a dry run prints the path
 list; the shared dependency target and retained controls an active card names
 survive.
 
-* TODO Automatic cache cleanup past 60 GB
+* DONE Automatic cache cleanup past 60 GB
 :PROPERTIES:
 :ID: org:01a1e58d-fb9f-73eb-ac11-3090a6c48027
 :ADDED: [2026-11-16 Mon 11:10]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-16 Mon 19:29] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a608f348660558224
+:END:
 
 Write the size check, the idle and closed-card rules and the path list, wire it
 into the close-out step, and test it with stub trees. Stop at the gate.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1e756-c842-75e6-a469-7817ef292ed3
+:ADDED: [2026-11-16 Mon 19:29]
+:END:
+=scripts/cache_cleanup.py= (commit message "C1267 Automatic cache cleanup
+past 60 GB" on branch =claude/C1267=) with a stub-tree test, wired into the
+RUNBOOK Cleanup step and documented in =docs/context/measurement.org=.
+Below the threshold it prints that and removes nothing. Real deletion was
+tested only in a fake cache tree with stub =c= and =git=; the supervisor
+runs the first real cleanup.
+
+Dry run on the real cache (66.06 GiB, default three-day idle age): 6 paths,
+54.5 MiB removable, so the cache would stay above 60 GiB.
+- worktrees of closed card C1153 (26.9 MiB) and idle C1145 (27.2 MiB);
+- temp files and a directory of closed cards C1196 and C1280 (0.4 MiB).
+The bulk (fast-target, retained bench binaries, codex targets) is under
+three days old, so only age or a shorter =--idle-days= frees it; with
+=--idle-days 1= it listed 6.47 GiB in 68 paths (fast-target 5.3 GiB,
+=target-c1216-edition-2024= 0.6 GiB, =ab= 0.13 GiB, idle worktrees
+0.4 GiB).

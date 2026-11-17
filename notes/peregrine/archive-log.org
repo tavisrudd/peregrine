@@ -1099,6 +1099,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-16 Mon 19:16] [[file:../C1296/index.org][C1296]] — 9689cbcc2 a3f1fc363
 - [2026-11-16 Mon 19:31] [[file:../C1272/index.org][C1272]] — 5c8d41a29; test cross-session wake, cases isolated
 - [2026-11-16 Mon 19:35] [[file:../C1291/index.org][C1291]] — 9 commits ending 3ec8c7a33; review: land; ext test compiled
+- [2026-11-16 Mon 19:35] [[file:../C1267/index.org][C1267]] — 7d3130365; supervisor diff check
 * meta
 :PROPERTIES:
 :LANE:     peregrine
