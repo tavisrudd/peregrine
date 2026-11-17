@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1276
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1275, 2026-11-16
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1e630-8fe8-7374-8c48-501c1f31f454
 :ADDED: [2026-11-16 Mon 14:08]
 :END:
+:CLOCK:
+CLOCK: [2026-11-16 Mon 17:11]--[2026-11-16 Mon 17:14] => 0:03
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-16 Mon 17:11]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-16 Mon 17:11]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a83b39f30326f8bc5
+- Clock-out [2026-11-16 Mon 17:14]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a83b39f30326f8bc5
+- Card state STARTED → DONE [2026-11-16 Mon 17:18]
+  Note: cb012fd68
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -51,10 +64,28 @@ real script defect (record it, with a regression). Gate: the whole file
 passes on main from the main checkout and from a worktree under the cache
 directory.
 
-* TODO Shell pick tests fail on main: stub results and cache path spelling
+* DONE Shell pick tests fail on main: stub results and cache path spelling
 :PROPERTIES:
 :ID: org:01a1e630-8fe8-7374-8c48-5019211409c0
 :ADDED: [2026-11-16 Mon 14:08]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-16 Mon 17:18] \\
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+:END:
 
 Run the suite, group the failures by cause, fix each cause once.
+
+Result: 18 failures from two causes, both in the test fixture, no script defect.
+- The fixture directory sat behind the =~/.cache/peregrine= symlink to
+  =/cache/tavis/peregrine=. The scripts resolve with =pwd -P=, so expected paths
+  spelled through =~/.cache/...= differed from the actual =/cache/...= ones (jump,
+  resume, environment-expansion and relative-path tests). The test base is now
+  the =realpath= of the temp directory.
+- Resolving alone broke the tests that expect =~= abbreviation under HOME, since
+  =/cache/...= is outside HOME. The fixture directory is now created directly in
+  the real =~/.cache= (not behind the symlink), so both hold.
+The stub results needed no change. The file passes (33 tests) from the worktree
+under the cache directory and from a copy of the test file beside a symlink to the
+main checkout's =shell/= (identical content).
