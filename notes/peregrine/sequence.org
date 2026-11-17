@@ -88,7 +88,6 @@ start from main. Tavis approved building the Nix package with the pinned
 toolchain (2026-11-16), which both cards need, so it comes first.
 
 - [[file:../C1215/index.org][C1215]] — Replace hand-written drop guards with std DropGuard (after C1269).
-- [[file:../C1221/index.org][C1221]] — Adopt Rust 1.99 and 1.100 small std APIs (after C1269).
 
 
 
