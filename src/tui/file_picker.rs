@@ -608,7 +608,7 @@ impl FilePicker {
         catalog: Arc<Catalog>,
     ) -> Self {
         let root_policy = super::root_policy::RootPolicy::resolve(current, navigation, |path| {
-            Ok::<_, std::convert::Infallible>(project_root(path))
+            Ok::<_, !>(project_root(path))
         })
         .expect("infallible root discovery");
         let root = root
@@ -714,7 +714,7 @@ impl FilePicker {
     ) -> Self {
         let mut root_policy =
             super::root_policy::RootPolicy::resolve(current, navigation, |path| {
-                Ok::<_, std::convert::Infallible>(project_root(path))
+                Ok::<_, !>(project_root(path))
             })
             .expect("infallible root discovery");
         if navigation.is_none() {

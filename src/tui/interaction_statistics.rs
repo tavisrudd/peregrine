@@ -474,8 +474,7 @@ impl Statistics {
     /// Formatting and the export's clock read never run during ordinary recording.
     #[cfg(test)]
     pub(crate) fn dump_json(&self) -> String {
-        self.dump_json_checked(&mut || Ok::<(), std::convert::Infallible>(()))
-            .unwrap()
+        self.dump_json_checked(&mut || Ok::<(), !>(())).unwrap()
     }
 
     pub(super) fn dump_json_checked<E>(

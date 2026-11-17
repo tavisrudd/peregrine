@@ -5520,7 +5520,7 @@ fn render_drawer_line<const MAPPED: bool>(
     runs: &mut Vec<provenance::Run>,
 ) -> String {
     let mut result = String::new();
-    let rendered: Result<(), std::convert::Infallible> = render_drawer_line_into::<MAPPED, _>(
+    let rendered: Result<(), !> = render_drawer_line_into::<MAPPED, _>(
         theme,
         line,
         offset,

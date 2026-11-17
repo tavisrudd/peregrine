@@ -8,7 +8,7 @@ pub(super) trait FoldSnapshot {
     fn visit(&self, mut f: impl FnMut(usize, Self::Value)) {
         let result = self.try_visit(|key, value| {
             f(key, value);
-            Ok::<(), std::convert::Infallible>(())
+            Ok::<(), !>(())
         });
         match result {
             Ok(()) => (),
