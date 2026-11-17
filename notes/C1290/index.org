@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1290
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1282 test audit (2026-11-16)
 :CREATED_BY: sonnet-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1e6c6-ee02-72e1-965d-751b2901205a
 :ADDED: [2026-11-16 Mon 16:52]
 :END:
+:CLOCK:
+CLOCK: [2026-11-16 Mon 18:12]--[2026-11-16 Mon 18:31] => 0:19
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-16 Mon 18:12]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-16 Mon 18:12]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a45e70caf8bda135f
+- Clock-out [2026-11-16 Mon 18:31]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a45e70caf8bda135f
+- Card state STARTED → DONE [2026-11-16 Mon 18:32]
+  Note: 848e3b093; also warms the borrowed-mode allocation test
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -65,22 +78,37 @@ Out of scope: the edge-name glob test, loader behaviour, and the grammar or mode
 definitions.
 
 Done when:
-- [ ] Every deleted name is present in the golden, checked by a script or loop
+- [X] Every deleted name is present in the golden, checked by a script or loop
   recorded in the task note, or was added to it.
-- [ ] A mutation that maps one deleted name to another mode fails the golden
+- [X] A mutation that maps one deleted name to another mode fails the golden
   test.
-- [ ] Tests pass and clippy is clean.
-- [ ] Net test lines removed are recorded in the card's task note.
+- [X] Tests pass and clippy is clean.
+- [X] Net test lines removed are recorded in the card's task note.
 
 Stop and record if: Tavis wants the explicit lists kept, or a name cannot be
 added to the golden without changing the loader.
 
-* TODO Drop mode file-type lists the golden covers
+* DONE Drop mode file-type lists the golden covers
 :PROPERTIES:
 :ID: org:01a1e6c9-1775-7099-b9b4-22b1fa5d3c9a
 :ADDED: [2026-11-16 Mon 16:55]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-16 Mon 18:32] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a45e70caf8bda135f
 :END:
 
 Extract the names from both tests, diff them against the golden's names, and
 report the gap. Delete only the fully covered parts after Tavis confirms; add
 missing names to the golden where he prefers that to keeping the list.
+
+Result (commit 848e3b093 on claude/C1290): net -92 lines in src/mode/tests.rs. Every deleted
+name was matched by script against the golden's path rows: the same name (e.g. Containerfile,
+Pipfile, BUILD) or a rule sample of its extension (file.xml, dir/file.XML, file.pyx.in).
+Names the golden lacks stayed in language_modes_have_their_file_type_rules: lib/Foo.pm, boot.S,
+start.s, plot.R, ls.1, libfoo.so.1.2, lib.star (their rules are not enumerated as samples).
+Mutation (Pipfile to text, pyx to python, ipynb to text) fails
+loader_selections_match_the_recorded_table. The deleted tests had been warming lazily built
+tables for borrowed_mode_lookup_allocates_nothing, which already failed when run alone on main;
+it now does a warm-up pass before counting.
