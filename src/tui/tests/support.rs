@@ -493,3 +493,49 @@ pub(in crate::tui) fn assert_trace_resources(
         );
     }
 }
+
+/// Run test `name` of `module` (pass `module_path!()`) alone in a child
+/// process with empty config and state directories. Returns whether this
+/// process is the child, which runs the body, and the state fixture, which
+/// the parent reads for what the child saved after it exits. Extends
+/// `crate::test_fixtures::run_isolated`.
+#[cfg(not(target_os = "wasi"))]
+pub(super) fn isolated(module: &str, name: &str) -> (bool, crate::test_fixtures::FixtureDir) {
+    let state =
+        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
+    let module = module.split_once("::").map_or(module, |(_, rest)| rest);
+    let child = crate::test_fixtures::run_isolated(&format!("{module}::{name}"), |command| {
+        command.env("XDG_CONFIG_HOME", state.path().join("config"));
+        command.env("XDG_STATE_HOME", state.path().join("state"));
+    });
+    (child, state)
+}
+
+/// Define one `#[test]` per line, each calling `$case(args..., "test name")`
+/// so every case is its own test (and child process, for isolated cases) and
+/// names itself. Doc comments and attributes before a line go on its test.
+macro_rules! case_tests {
+    ($case:ident; $($(#[$meta:meta])* $name:ident($($arg:expr),*);)+) => {$(
+        $(#[$meta])*
+        #[test]
+        fn $name() {
+            $case($($arg,)* stringify!($name));
+        }
+    )+};
+}
+pub(super) use case_tests;
+
+/// Run every case of an in-process table; a failure names the case.
+pub(in crate::tui) fn each_case<T: Copy>(cases: &[(&str, T)], mut run: impl FnMut(&str, T)) {
+    for &(name, case) in cases {
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(name, case)));
+        if let Err(panic) = result {
+            let message = panic
+                .downcast_ref::<String>()
+                .map(String::as_str)
+                .or_else(|| panic.downcast_ref::<&str>().copied())
+                .unwrap_or("non-string panic");
+            panic!("case {name}: {message}");
+        }
+    }
+}

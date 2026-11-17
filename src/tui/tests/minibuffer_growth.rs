@@ -26,15 +26,12 @@ fn row_of(rows: &[String], text: &str) -> usize {
 
 #[test]
 fn minibuffer_wraps_long_input_grows_and_shrinks_back() {
-    let state =
-        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
-    if !crate::test_fixtures::run_isolated(
-        "tui::tests::minibuffer_growth::minibuffer_wraps_long_input_grows_and_shrinks_back",
-        |command| {
-            command.env("XDG_CONFIG_HOME", state.path().join("config"));
-            command.env("XDG_STATE_HOME", state.path().join("state"));
-        },
-    ) {
+    if !super::support::isolated(
+        module_path!(),
+        "minibuffer_wraps_long_input_grows_and_shrinks_back",
+    )
+    .0
+    {
         return;
     }
     let text = "* First\nBody\n* Second\nMore\n";
@@ -119,10 +116,12 @@ fn minibuffer_wraps_long_input_grows_and_shrinks_back() {
 fn directory_search_grows_the_echo_rows_and_shrinks_back() {
     use super::loop_harness::{press, typed};
     use crate::tui::frame_state::{Fixture, session};
-    if !crate::test_fixtures::run_isolated(
-        "tui::tests::minibuffer_growth::directory_search_grows_the_echo_rows_and_shrinks_back",
-        |_| {},
-    ) {
+    if !super::support::isolated(
+        module_path!(),
+        "directory_search_grows_the_echo_rows_and_shrinks_back",
+    )
+    .0
+    {
         return;
     }
     let fixture = Fixture::new("minibuffer-directory");

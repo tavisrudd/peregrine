@@ -127,12 +127,7 @@ fn run_source(name: &str, steps: Vec<Step>) -> (Rc<RefCell<TestOutput>>, Vec<usi
 }
 
 fn isolated(name: &str) -> bool {
-    let state =
-        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
-    crate::test_fixtures::run_isolated(&format!("tui::tests::body_mouse::{name}"), |command| {
-        command.env("XDG_CONFIG_HOME", state.path().join("config"));
-        command.env("XDG_STATE_HOME", state.path().join("state"));
-    })
+    super::support::isolated(module_path!(), name).0
 }
 
 /// The ANSI-stripped row under the frame's cursor and the cursor column.

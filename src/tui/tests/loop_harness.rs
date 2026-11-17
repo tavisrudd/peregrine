@@ -533,15 +533,12 @@ pub(in crate::tui) fn initialize_document_script(
 
 #[test]
 fn document_loop_replays_events_and_worker_wake() {
-    let state =
-        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
-    if !crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::document_loop_replays_events_and_worker_wake",
-        |command| {
-            command.env("XDG_CONFIG_HOME", state.path().join("config"));
-            command.env("XDG_STATE_HOME", state.path().join("state"));
-        },
-    ) {
+    if !super::support::isolated(
+        module_path!(),
+        "document_loop_replays_events_and_worker_wake",
+    )
+    .0
+    {
         return;
     }
     let (_fixture, path, source) = document_script_fixture();
@@ -654,42 +651,16 @@ fn document_loop_replays_events_and_worker_wake() {
     }
 }
 
-#[test]
-fn pending_mark_labels_do_not_retry_and_completion_wakes_loop() {
-    mark_labels_wait_case(
-        false,
-        false,
-        "tui::tests::loop_harness::pending_mark_labels_do_not_retry_and_completion_wakes_loop",
-    );
-}
-
-#[test]
-fn stalled_mark_labels_time_out_without_a_result() {
-    mark_labels_wait_case(
-        true,
-        false,
-        "tui::tests::loop_harness::stalled_mark_labels_time_out_without_a_result",
-    );
-}
-
-/// Labels whose deadline passed before the loop's first wait are timed out
-/// in the loop's first pass, which then waits for input alone.
-#[test]
-fn mark_labels_past_their_deadline_time_out_in_the_first_pass() {
-    mark_labels_wait_case(
-        true,
-        true,
-        "tui::tests::loop_harness::mark_labels_past_their_deadline_time_out_in_the_first_pass",
-    );
+super::support::case_tests! { mark_labels_wait_case;
+    pending_mark_labels_do_not_retry_and_completion_wakes_loop(false, false);
+    stalled_mark_labels_time_out_without_a_result(true, false);
+    /// Labels whose deadline passed before the loop's first wait are timed out
+    /// in the loop's first pass, which then waits for input alone.
+    mark_labels_past_their_deadline_time_out_in_the_first_pass(true, true);
 }
 
 fn mark_labels_wait_case(stalled: bool, late: bool, name: &str) {
-    let state =
-        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
-    if !crate::test_fixtures::run_isolated(name, |command| {
-        command.env("XDG_CONFIG_HOME", state.path().join("config"));
-        command.env("XDG_STATE_HOME", state.path().join("state"));
-    }) {
+    if !super::support::isolated(module_path!(), name).0 {
         return;
     }
     let (_fixture, path, source) = document_script_fixture();
@@ -759,10 +730,12 @@ fn scripted_key_and_click_keep_the_dispatch_owner() {
     use super::support::{assert_trace_command, assert_trace_resources};
     use crate::event_trace::{PointerRegion, Record, ResourceRole};
     use crate::tui::frame_state::{Fixture, session};
-    if !crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::scripted_key_and_click_keep_the_dispatch_owner",
-        |_| {},
-    ) {
+    if !super::support::isolated(
+        module_path!(),
+        "scripted_key_and_click_keep_the_dispatch_owner",
+    )
+    .0
+    {
         return;
     }
     let fixture = Fixture::new("scripted-trace-owner");
@@ -1122,10 +1095,12 @@ fn selected_uri(snapshot: &serde_json::Value) -> Option<&str> {
 fn controller_opens_two_uris_resolved_to_physical_files() {
     use crate::tui::frame_state::{Fixture, session};
     use std::os::fd::IntoRawFd;
-    if !crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::controller_opens_two_uris_resolved_to_physical_files",
-        |_| {},
-    ) {
+    if !super::support::isolated(
+        module_path!(),
+        "controller_opens_two_uris_resolved_to_physical_files",
+    )
+    .0
+    {
         return;
     }
     let fixture = Fixture::new("controller-two-uris");
@@ -1221,10 +1196,12 @@ fn controller_opens_two_uris_resolved_to_physical_files() {
 fn hosted_discovery_returns_to_the_selected_entry() {
     use crate::tui::frame_state::session;
     use std::fs;
-    if !crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::hosted_discovery_returns_to_the_selected_entry",
-        |_| {},
-    ) {
+    if !super::support::isolated(
+        module_path!(),
+        "hosted_discovery_returns_to_the_selected_entry",
+    )
+    .0
+    {
         return;
     }
     let fixture = hosted_discovery_fixture();
@@ -1404,10 +1381,12 @@ fn hosted_discovery_returns_after_a_symlinked_launch() {
 fn hosted_picker_paste_is_owned_by_its_entry_host() {
     use crate::tui::frame_state::session;
     use std::fs;
-    if !crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::hosted_picker_paste_is_owned_by_its_entry_host",
-        |_| {},
-    ) {
+    if !super::support::isolated(
+        module_path!(),
+        "hosted_picker_paste_is_owned_by_its_entry_host",
+    )
+    .0
+    {
         return;
     }
     let fixture = hosted_discovery_fixture();
@@ -1464,10 +1443,12 @@ fn split_palette_admits_the_owner_before_switching_windows() {
     use crate::event_trace::{Record, ResourceRole};
     use crate::tui::frame_state::{Fixture, WindowChange, session, show};
     use std::time::Duration;
-    if !crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::split_palette_admits_the_owner_before_switching_windows",
-        |_| {},
-    ) {
+    if !super::support::isolated(
+        module_path!(),
+        "split_palette_admits_the_owner_before_switching_windows",
+    )
+    .0
+    {
         return;
     }
     let fixture = Fixture::new("split-palette-owner");
@@ -1578,48 +1559,19 @@ fn last_rows(output: &Rc<RefCell<TestOutput>>) -> Vec<String> {
         .collect()
 }
 
-/// C1162: `M-x reload-buffer` in a split reloads the changed file, as `C-l`
-/// does: the palette settles the windows it shrank and the link preview it
-/// covered before the command captures them.
-#[test]
-fn side_by_side_reload_buffer_by_name_shows_the_new_text() {
-    split_reload_by_name_case(
-        tui::ViewCommand::SplitWindowRight,
-        false,
-        "side_by_side_reload_buffer_by_name_shows_the_new_text",
-    );
-}
-
-#[test]
-fn side_by_side_reload_buffer_by_name_with_link_preview_shows_the_new_text() {
-    split_reload_by_name_case(
-        tui::ViewCommand::SplitWindowRight,
-        true,
-        "side_by_side_reload_buffer_by_name_with_link_preview_shows_the_new_text",
-    );
-}
-
-#[test]
-fn stacked_reload_buffer_by_name_shows_the_new_text() {
-    split_reload_by_name_case(
-        tui::ViewCommand::SplitWindowBelow,
-        false,
-        "stacked_reload_buffer_by_name_shows_the_new_text",
-    );
-}
-
-#[test]
-fn stacked_reload_buffer_by_name_with_link_preview_shows_the_new_text() {
-    split_reload_by_name_case(
-        tui::ViewCommand::SplitWindowBelow,
-        true,
-        "stacked_reload_buffer_by_name_with_link_preview_shows_the_new_text",
-    );
+super::support::case_tests! { split_reload_by_name_case;
+    /// C1162: `M-x reload-buffer` in a split reloads the changed file, as `C-l`
+    /// does: the palette settles the windows it shrank and the link preview it
+    /// covered before the command captures them.
+    side_by_side_reload_buffer_by_name_shows_the_new_text(tui::ViewCommand::SplitWindowRight, false);
+    side_by_side_reload_buffer_by_name_with_link_preview_shows_the_new_text(tui::ViewCommand::SplitWindowRight, true);
+    stacked_reload_buffer_by_name_shows_the_new_text(tui::ViewCommand::SplitWindowBelow, false);
+    stacked_reload_buffer_by_name_with_link_preview_shows_the_new_text(tui::ViewCommand::SplitWindowBelow, true);
 }
 
 fn split_reload_by_name_case(split: tui::ViewCommand, preview: bool, name: &str) {
     use crate::tui::frame_state::{Fixture, WindowChange, session};
-    if !crate::test_fixtures::run_isolated(&format!("tui::tests::loop_harness::{name}"), |_| {}) {
+    if !super::support::isolated(module_path!(), name).0 {
         return;
     }
     let fixture = Fixture::new(name);
@@ -1666,10 +1618,12 @@ fn split_reload_by_name_case(split: tui::ViewCommand, preview: bool, name: &str)
 /// the height the palette shrank the window to.
 #[test]
 fn stacked_scroll_up_command_by_name_pages_as_its_key() {
-    if !crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::stacked_scroll_up_command_by_name_pages_as_its_key",
-        |_| {},
-    ) {
+    if !super::support::isolated(
+        module_path!(),
+        "stacked_scroll_up_command_by_name_pages_as_its_key",
+    )
+    .0
+    {
         return;
     }
     let keyed = stacked_scroll_rows("stacked-scroll-up-key", false);
@@ -1715,15 +1669,7 @@ fn stacked_scroll_rows(name: &str, by_name: bool) -> Vec<String> {
 
 #[test]
 fn loop_refreshes_screen_and_expires_notice() {
-    let state =
-        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
-    if !crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::loop_refreshes_screen_and_expires_notice",
-        |command| {
-            command.env("XDG_CONFIG_HOME", state.path().join("config"));
-            command.env("XDG_STATE_HOME", state.path().join("state"));
-        },
-    ) {
+    if !super::support::isolated(module_path!(), "loop_refreshes_screen_and_expires_notice").0 {
         return;
     }
     let (_fixture, path, source) = document_script_fixture();
@@ -1790,15 +1736,12 @@ fn loop_refreshes_screen_and_expires_notice() {
 
 #[test]
 fn resize_burst_normalises_each_admitted_resize_once() {
-    let state =
-        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
-    if !crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::resize_burst_normalises_each_admitted_resize_once",
-        |command| {
-            command.env("XDG_CONFIG_HOME", state.path().join("config"));
-            command.env("XDG_STATE_HOME", state.path().join("state"));
-        },
-    ) {
+    if !super::support::isolated(
+        module_path!(),
+        "resize_burst_normalises_each_admitted_resize_once",
+    )
+    .0
+    {
         return;
     }
     let (_fixture, path, source) = document_script_fixture();
@@ -1842,10 +1785,12 @@ fn wheel_early_exit_keeps_echo_admissions_on_separate_turns() {
         self, LinkPulse, NoticeFade, OutlineDocument, PositionNotice, ViewCommand, window,
     };
     use std::{cell::RefCell, rc::Rc};
-    if !crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::wheel_early_exit_keeps_echo_admissions_on_separate_turns",
-        |_| {},
-    ) {
+    if !super::support::isolated(
+        module_path!(),
+        "wheel_early_exit_keeps_echo_admissions_on_separate_turns",
+    )
+    .0
+    {
         return;
     }
     let fixture = Fixture::new("echo-wheel-boundary");
@@ -1989,15 +1934,7 @@ pub(in crate::tui) fn source_files_fixture(
 
 #[test]
 fn source_loop_opens_fixture_and_quits() {
-    let state =
-        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
-    if !crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::source_loop_opens_fixture_and_quits",
-        |command| {
-            command.env("XDG_CONFIG_HOME", state.path().join("config"));
-            command.env("XDG_STATE_HOME", state.path().join("state"));
-        },
-    ) {
+    if !super::support::isolated(module_path!(), "source_loop_opens_fixture_and_quits").0 {
         return;
     }
     let SourceScriptFixture {
@@ -2101,15 +2038,12 @@ fn selected_view_steps(label: &'static str) -> Vec<Step> {
 
 #[test]
 fn selected_document_commands_run_through_the_loop() {
-    let state =
-        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
-    if !crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::selected_document_commands_run_through_the_loop",
-        |command| {
-            command.env("XDG_CONFIG_HOME", state.path().join("config"));
-            command.env("XDG_STATE_HOME", state.path().join("state"));
-        },
-    ) {
+    if !super::support::isolated(
+        module_path!(),
+        "selected_document_commands_run_through_the_loop",
+    )
+    .0
+    {
         return;
     }
     let (_fixture, path, source) = document_script_fixture();
@@ -2142,15 +2076,12 @@ fn assert_selected_view_effects() {
 
 #[test]
 fn selected_source_commands_run_through_the_loop() {
-    let state =
-        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
-    if !crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::selected_source_commands_run_through_the_loop",
-        |command| {
-            command.env("XDG_CONFIG_HOME", state.path().join("config"));
-            command.env("XDG_STATE_HOME", state.path().join("state"));
-        },
-    ) {
+    if !super::support::isolated(
+        module_path!(),
+        "selected_source_commands_run_through_the_loop",
+    )
+    .0
+    {
         return;
     }
     let SourceScriptFixture {
@@ -2217,15 +2148,12 @@ fn gated_source_startup(
 
 #[test]
 fn source_startup_holds_bounded_typeahead_across_wake_and_resize() {
-    let state =
-        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
-    if !crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::source_startup_holds_bounded_typeahead_across_wake_and_resize",
-        |command| {
-            command.env("XDG_CONFIG_HOME", state.path().join("config"));
-            command.env("XDG_STATE_HOME", state.path().join("state"));
-        },
-    ) {
+    if !super::support::isolated(
+        module_path!(),
+        "source_startup_holds_bounded_typeahead_across_wake_and_resize",
+    )
+    .0
+    {
         return;
     }
     let text: String = (0..400)
@@ -2279,15 +2207,12 @@ fn source_startup_holds_bounded_typeahead_across_wake_and_resize() {
 
 #[test]
 fn held_startup_input_resets_the_screen_before_it_waits() {
-    let state =
-        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
-    if !crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::held_startup_input_resets_the_screen_before_it_waits",
-        |command| {
-            command.env("XDG_CONFIG_HOME", state.path().join("config"));
-            command.env("XDG_STATE_HOME", state.path().join("state"));
-        },
-    ) {
+    if !super::support::isolated(
+        module_path!(),
+        "held_startup_input_resets_the_screen_before_it_waits",
+    )
+    .0
+    {
         return;
     }
     let text: String = (0..400)
@@ -2343,15 +2268,12 @@ fn held_startup_input_resets_the_screen_before_it_waits() {
 
 #[test]
 fn initial_source_quit_does_not_wait_for_the_open() {
-    let state =
-        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
-    if !crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::initial_source_quit_does_not_wait_for_the_open",
-        |command| {
-            command.env("XDG_CONFIG_HOME", state.path().join("config"));
-            command.env("XDG_STATE_HOME", state.path().join("state"));
-        },
-    ) {
+    if !super::support::isolated(
+        module_path!(),
+        "initial_source_quit_does_not_wait_for_the_open",
+    )
+    .0
+    {
         return;
     }
     let SourceScriptFixture {
@@ -2387,15 +2309,12 @@ fn initial_source_quit_does_not_wait_for_the_open() {
 
 #[test]
 fn snapshot_hold_cancellation_keeps_later_input_in_order() {
-    let state =
-        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
-    if !crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::snapshot_hold_cancellation_keeps_later_input_in_order",
-        |command| {
-            command.env("XDG_CONFIG_HOME", state.path().join("config"));
-            command.env("XDG_STATE_HOME", state.path().join("state"));
-        },
-    ) {
+    if !super::support::isolated(
+        module_path!(),
+        "snapshot_hold_cancellation_keeps_later_input_in_order",
+    )
+    .0
+    {
         return;
     }
     let (_fixture, path, source) = document_script_fixture();
@@ -2432,15 +2351,7 @@ fn snapshot_hold_cancellation_keeps_later_input_in_order() {
 
 #[test]
 fn launcher_quit_key_waits_while_opening() {
-    let state =
-        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
-    if !crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::launcher_quit_key_waits_while_opening",
-        |command| {
-            command.env("XDG_CONFIG_HOME", state.path().join("config"));
-            command.env("XDG_STATE_HOME", state.path().join("state"));
-        },
-    ) {
+    if !super::support::isolated(module_path!(), "launcher_quit_key_waits_while_opening").0 {
         return;
     }
     let fixture = crate::test_fixtures::FixtureDir::new(&[("sample.org", b"* First\n")]);
@@ -2521,29 +2432,13 @@ fn assert_shutdown(report: tui::disk_log::ShutdownReport, final_quit: bool) {
     assert_eq!(report.failure, None);
 }
 
-#[test]
-fn quit_from_document() {
-    quit_document_case(false, false, "tui::tests::loop_harness::quit_from_document");
-}
-#[test]
-fn quit_from_open_picker() {
-    quit_document_case(
-        true,
-        false,
-        "tui::tests::loop_harness::quit_from_open_picker",
-    );
-}
-#[test]
-fn quit_last_window() {
-    quit_document_case(false, true, "tui::tests::loop_harness::quit_last_window");
+super::support::case_tests! { quit_document_case;
+    quit_from_document(false, false);
+    quit_from_open_picker(true, false);
+    quit_last_window(false, true);
 }
 fn quit_document_case(picker: bool, last_window: bool, name: &str) {
-    let state =
-        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
-    if !crate::test_fixtures::run_isolated(name, |command| {
-        command.env("XDG_CONFIG_HOME", state.path().join("config"));
-        command.env("XDG_STATE_HOME", state.path().join("state"));
-    }) {
+    if !super::support::isolated(module_path!(), name).0 {
         return;
     }
     let fixture = crate::test_fixtures::FixtureDir::new(&[("sample.org", b"* First\nBody\n")]);
@@ -2595,41 +2490,23 @@ fn quit_document_case(picker: bool, last_window: bool, name: &str) {
     }
 }
 
-#[test]
-fn standalone_picker_accepts() {
-    standalone_picker_case(true, "tui::tests::loop_harness::standalone_picker_accepts");
+super::support::case_tests! { standalone_picker_case;
+    standalone_picker_accepts(true);
+    standalone_picker_cancels(false);
 }
-#[test]
-fn standalone_picker_cancels() {
-    standalone_picker_case(false, "tui::tests::loop_harness::standalone_picker_cancels");
-}
-/// C1164: a standalone pick's result exits through the quit wait. After an
-/// `M-x` command whose history write is held, accepting a match (the
-/// validated result's exit) or `RET` with no match (the synchronous
-/// cancelled exit) shows `Saving…`, and the session exits with its outcome
-/// once the write lands.
-#[test]
-fn standalone_pick_accept_waits_for_the_history_write() {
-    standalone_pick_history_case(
-        true,
-        "tui::tests::loop_harness::standalone_pick_accept_waits_for_the_history_write",
-    );
-}
-#[test]
-fn standalone_pick_empty_accept_waits_for_the_history_write() {
-    standalone_pick_history_case(
-        false,
-        "tui::tests::loop_harness::standalone_pick_empty_accept_waits_for_the_history_write",
-    );
+super::support::case_tests! { standalone_pick_history_case;
+    /// C1164: a standalone pick's result exits through the quit wait. After an
+    /// `M-x` command whose history write is held, accepting a match (the
+    /// validated result's exit) or `RET` with no match (the synchronous
+    /// cancelled exit) shows `Saving…`, and the session exits with its outcome
+    /// once the write lands.
+    standalone_pick_accept_waits_for_the_history_write(true);
+    standalone_pick_empty_accept_waits_for_the_history_write(false);
 }
 fn standalone_pick_history_case(matching: bool, name: &str) {
-    let state =
-        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
+    let (child, state) = super::support::isolated(module_path!(), name);
     let history = state.path().join("state/peregrine/command-history");
-    if !crate::test_fixtures::run_isolated(name, |command| {
-        command.env("XDG_CONFIG_HOME", state.path().join("config"));
-        command.env("XDG_STATE_HOME", state.path().join("state"));
-    }) {
+    if !child {
         assert_eq!(
             std::fs::read_to_string(&history).unwrap(),
             "core/directory-refresh\n"
@@ -2701,12 +2578,7 @@ fn standalone_pick_history_case(matching: bool, name: &str) {
 }
 
 fn standalone_picker_case(accept: bool, name: &str) {
-    let state =
-        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
-    if !crate::test_fixtures::run_isolated(name, |command| {
-        command.env("XDG_CONFIG_HOME", state.path().join("config"));
-        command.env("XDG_STATE_HOME", state.path().join("state"));
-    }) {
+    if !super::support::isolated(module_path!(), name).0 {
         return;
     }
     let fixture = crate::test_fixtures::FixtureDir::new(&[("sample.org", b"* First\n")]);
@@ -2795,19 +2667,9 @@ fn standalone_picker_case(accept: bool, name: &str) {
     }
 }
 
-#[test]
-fn scripted_loop_waits_for_a_survey_write_before_quitting() {
-    survey_quit_case(
-        false,
-        "tui::tests::loop_harness::scripted_loop_waits_for_a_survey_write_before_quitting",
-    );
-}
-#[test]
-fn scripted_loop_survives_failed_survey_write() {
-    survey_quit_case(
-        true,
-        "tui::tests::loop_harness::scripted_loop_survives_failed_survey_write",
-    );
+super::support::case_tests! { survey_quit_case;
+    scripted_loop_waits_for_a_survey_write_before_quitting(false);
+    scripted_loop_survives_failed_survey_write(true);
 }
 fn survey_quit_case(failure: bool, name: &str) {
     use crate::resource::ResourceData;
@@ -2819,12 +2681,7 @@ fn survey_quit_case(failure: bool, name: &str) {
     use crossterm::event::{KeyCode, KeyModifiers};
     use std::{cell::RefCell, rc::Rc};
 
-    let state =
-        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
-    if !crate::test_fixtures::run_isolated(name, |command| {
-        command.env("XDG_CONFIG_HOME", state.path().join("config"));
-        command.env("XDG_STATE_HOME", state.path().join("state"));
-    }) {
+    if !super::support::isolated(module_path!(), name).0 {
         return;
     }
     let fixture = crate::test_fixtures::FixtureDir::new(&[("survey.org", THREE.as_bytes())]);
@@ -2892,16 +2749,10 @@ fn survey_quit_case(failure: bool, name: &str) {
 /// The child process runs the session; the parent reads what it left.
 #[test]
 fn quit_waits_for_the_m_x_history_write() {
-    let state =
-        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
+    let (child, state) =
+        super::support::isolated(module_path!(), "quit_waits_for_the_m_x_history_write");
     let history = state.path().join("state/peregrine/command-history");
-    if !crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::quit_waits_for_the_m_x_history_write",
-        |command| {
-            command.env("XDG_CONFIG_HOME", state.path().join("config"));
-            command.env("XDG_STATE_HOME", state.path().join("state"));
-        },
-    ) {
+    if !child {
         // The child process has exited: the file it left is what the next
         // session reads.
         assert_eq!(
@@ -2952,15 +2803,12 @@ fn typed_survey_answer_writes_reloads_and_lands_before_quit() {
         Answer,
         tests::{THREE, answered},
     };
-    let state =
-        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
-    if !crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::typed_survey_answer_writes_reloads_and_lands_before_quit",
-        |command| {
-            command.env("XDG_CONFIG_HOME", state.path().join("config"));
-            command.env("XDG_STATE_HOME", state.path().join("state"));
-        },
-    ) {
+    if !super::support::isolated(
+        module_path!(),
+        "typed_survey_answer_writes_reloads_and_lands_before_quit",
+    )
+    .0
+    {
         return;
     }
     let fixture = crate::test_fixtures::FixtureDir::new(&[("survey.org", THREE.as_bytes())]);
@@ -3006,38 +2854,14 @@ fn typed_survey_answer_writes_reloads_and_lands_before_quit() {
     assert!(landed.rows[cursor.1].contains("two"), "{:?}", landed.rows);
 }
 
-#[test]
-fn terminal_loss_reaches_runner_as_input_end() {
-    input_error_case(
-        0,
-        "tui::tests::loop_harness::terminal_loss_reaches_runner_as_input_end",
-    );
-}
-#[test]
-fn fatal_input_reaches_runner_as_input_end() {
-    input_error_case(
-        1,
-        "tui::tests::loop_harness::fatal_input_reaches_runner_as_input_end",
-    );
-}
-#[test]
-fn input_failure_reaches_runner_as_error() {
-    input_error_case(
-        2,
-        "tui::tests::loop_harness::input_failure_reaches_runner_as_error",
-    );
-}
-#[test]
-fn forced_signal_quits_the_loop() {
-    input_error_case(3, "tui::tests::loop_harness::forced_signal_quits_the_loop");
+super::support::case_tests! { input_error_case;
+    terminal_loss_reaches_runner_as_input_end(0);
+    fatal_input_reaches_runner_as_input_end(1);
+    input_failure_reaches_runner_as_error(2);
+    forced_signal_quits_the_loop(3);
 }
 fn input_error_case(kind: u8, name: &str) {
-    let state =
-        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
-    if !crate::test_fixtures::run_isolated(name, |command| {
-        command.env("XDG_CONFIG_HOME", state.path().join("config"));
-        command.env("XDG_STATE_HOME", state.path().join("state"));
-    }) {
+    if !super::support::isolated(module_path!(), name).0 {
         return;
     }
     let fixture = crate::test_fixtures::FixtureDir::new(&[("sample.org", b"* First\n")]);
@@ -3099,15 +2923,12 @@ fn input_error_case(kind: u8, name: &str) {
 fn external_shutdown_after_failed_survey_wait_keeps_processing() {
     use crate::resource::ResourceData;
     use crate::tui::survey::tests::{THREE, block_first, expire_pending_quit};
-    let state =
-        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
-    if !crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::external_shutdown_after_failed_survey_wait_keeps_processing",
-        |command| {
-            command.env("XDG_CONFIG_HOME", state.path().join("config"));
-            command.env("XDG_STATE_HOME", state.path().join("state"));
-        },
-    ) {
+    if !super::support::isolated(
+        module_path!(),
+        "external_shutdown_after_failed_survey_wait_keeps_processing",
+    )
+    .0
+    {
         return;
     }
     let fixture = crate::test_fixtures::FixtureDir::new(&[("survey.org", THREE.as_bytes())]);
@@ -3161,15 +2982,7 @@ fn external_shutdown_after_failed_survey_wait_keeps_processing() {
 
 #[test]
 fn initial_source_open_failure_reaches_runner() {
-    let state =
-        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
-    if !crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::initial_source_open_failure_reaches_runner",
-        |command| {
-            command.env("XDG_CONFIG_HOME", state.path().join("config"));
-            command.env("XDG_STATE_HOME", state.path().join("state"));
-        },
-    ) {
+    if !super::support::isolated(module_path!(), "initial_source_open_failure_reaches_runner").0 {
         return;
     }
     let fixture = crate::test_fixtures::FixtureDir::new(&[("existing", b"")]);
@@ -3209,15 +3022,12 @@ fn initial_source_open_failure_reaches_runner() {
 
 #[test]
 fn directory_loop_consumes_replaced_target_before_preview_click() {
-    let state =
-        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
-    if !crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::directory_loop_consumes_replaced_target_before_preview_click",
-        |command| {
-            command.env("XDG_CONFIG_HOME", state.path().join("config"));
-            command.env("XDG_STATE_HOME", state.path().join("state"));
-        },
-    ) {
+    if !super::support::isolated(
+        module_path!(),
+        "directory_loop_consumes_replaced_target_before_preview_click",
+    )
+    .0
+    {
         return;
     }
     let fixture = crate::test_fixtures::FixtureDir::new(&[
@@ -3299,53 +3109,17 @@ fn directory_loop_consumes_replaced_target_before_preview_click() {
     assert!(last.rows.iter().any(|row| row.contains("beta.org")));
 }
 
-#[test]
-fn palette_cursor_after_source_search_wide() {
-    if crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::palette_cursor_after_source_search_wide",
-        |_| {},
-    ) {
-        palette_cursor_after_source_search(100, "\n", None);
-    }
+super::support::case_tests! { palette_cursor_case;
+    palette_cursor_after_source_search_wide(100, "\n", None);
+    palette_cursor_after_source_search_phone(54, "\n", None);
+    palette_cursor_after_source_search_crlf_wide(100, "\r\n", None);
+    palette_cursor_after_source_search_crlf_phone(54, "\r\n", None);
+    c1030_palette_cursor_after_source_search_resized(100, "\n", Some(54));
 }
 
-#[test]
-fn palette_cursor_after_source_search_phone() {
-    if crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::palette_cursor_after_source_search_phone",
-        |_| {},
-    ) {
-        palette_cursor_after_source_search(54, "\n", None);
-    }
-}
-
-#[test]
-fn palette_cursor_after_source_search_crlf_wide() {
-    if crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::palette_cursor_after_source_search_crlf_wide",
-        |_| {},
-    ) {
-        palette_cursor_after_source_search(100, "\r\n", None);
-    }
-}
-
-#[test]
-fn palette_cursor_after_source_search_crlf_phone() {
-    if crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::palette_cursor_after_source_search_crlf_phone",
-        |_| {},
-    ) {
-        palette_cursor_after_source_search(54, "\r\n", None);
-    }
-}
-
-#[test]
-fn c1030_palette_cursor_after_source_search_resized() {
-    if crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::c1030_palette_cursor_after_source_search_resized",
-        |_| {},
-    ) {
-        palette_cursor_after_source_search(100, "\n", Some(54));
+fn palette_cursor_case(width: u16, newline: &str, resized: Option<u16>, name: &str) {
+    if super::support::isolated(module_path!(), name).0 {
+        palette_cursor_after_source_search(width, newline, resized);
     }
 }
 
@@ -3542,10 +3316,7 @@ fn palette_cursor_after_source_search(width: u16, newline: &str, resized: Option
 
 #[test]
 fn document_palette_cursor_matches_binding() {
-    if !crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::document_palette_cursor_matches_binding",
-        |_| {},
-    ) {
+    if !super::support::isolated(module_path!(), "document_palette_cursor_matches_binding").0 {
         return;
     }
     let (_fixture, path, source) = document_script_fixture();
@@ -3609,10 +3380,7 @@ fn document_palette_cursor_matches_binding() {
 fn executor_groups_run_by_key_and_by_name() {
     use crate::event_trace::Record;
     use crate::tui::frame_state::{Fixture, session};
-    if !crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::executor_groups_run_by_key_and_by_name",
-        |_| {},
-    ) {
+    if !super::support::isolated(module_path!(), "executor_groups_run_by_key_and_by_name").0 {
         return;
     }
     let fixture = Fixture::new("executor-groups");
@@ -3712,10 +3480,12 @@ fn hosted_zoxide_commands_and_the_jump_run_through_the_executor() {
     use crate::event_trace::Record;
     use crate::tui::frame_state::{Fixture, session};
     use std::fs;
-    if !crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::hosted_zoxide_commands_and_the_jump_run_through_the_executor",
-        |_| {},
-    ) {
+    if !super::support::isolated(
+        module_path!(),
+        "hosted_zoxide_commands_and_the_jump_run_through_the_executor",
+    )
+    .0
+    {
         return;
     }
     let fixture = Fixture::new("hosted-zoxide-commands");
@@ -3864,15 +3634,12 @@ fn hosted_zoxide_commands_and_the_jump_run_through_the_executor() {
 /// log without superseding the return: the previous buffer is shown.
 #[test]
 fn log_entry_during_pending_return_keeps_the_return() {
-    let state =
-        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
-    if !crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::log_entry_during_pending_return_keeps_the_return",
-        |command| {
-            command.env("XDG_CONFIG_HOME", state.path().join("config"));
-            command.env("XDG_STATE_HOME", state.path().join("state"));
-        },
-    ) {
+    if !super::support::isolated(
+        module_path!(),
+        "log_entry_during_pending_return_keeps_the_return",
+    )
+    .0
+    {
         return;
     }
     let (_fixture, path, source) = document_script_fixture();
@@ -3944,15 +3711,12 @@ fn log_entry_during_pending_return_keeps_the_return() {
 /// leaves the log alone until the link lands, so the link is not dropped.
 #[test]
 fn log_entry_during_pending_log_link_keeps_the_link() {
-    let state =
-        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
-    if !crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::log_entry_during_pending_log_link_keeps_the_link",
-        |command| {
-            command.env("XDG_CONFIG_HOME", state.path().join("config"));
-            command.env("XDG_STATE_HOME", state.path().join("state"));
-        },
-    ) {
+    if !super::support::isolated(
+        module_path!(),
+        "log_entry_during_pending_log_link_keeps_the_link",
+    )
+    .0
+    {
         return;
     }
     let (_fixture, path, source) = document_script_fixture();
@@ -4054,10 +3818,12 @@ fn named(name: &'static str) -> Vec<Step> {
 fn directory_entry_commands_run_before_the_executor() {
     use crate::tui::frame_state::{Fixture, session};
     use std::fs;
-    if !crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::directory_entry_commands_run_before_the_executor",
-        |_| {},
-    ) {
+    if !super::support::isolated(
+        module_path!(),
+        "directory_entry_commands_run_before_the_executor",
+    )
+    .0
+    {
         return;
     }
     let fixture = Fixture::new("directory-entry-commands");
@@ -4174,48 +3940,15 @@ fn directory_entry_commands_run_before_the_executor() {
 // A pick invocation's commands before the executor: selection and review,
 // explicit acceptance, and the three ways the launcher quits (bury, kill and
 // the picker's cancel). The pick gate refuses picker-mode before admission.
-#[test]
-fn pick_commands_accept_wide() {
-    pick_commands_case(
-        100,
-        "accept",
-        "tui::tests::loop_harness::pick_commands_accept_wide",
-    );
-}
-#[test]
-fn pick_commands_accept_phone() {
-    pick_commands_case(
-        54,
-        "accept",
-        "tui::tests::loop_harness::pick_commands_accept_phone",
-    );
-}
-#[test]
-fn pick_commands_bury_quits() {
-    pick_commands_case(
-        54,
-        "bury",
-        "tui::tests::loop_harness::pick_commands_bury_quits",
-    );
-}
-#[test]
-fn pick_commands_kill_quits() {
-    pick_commands_case(
-        100,
-        "kill",
-        "tui::tests::loop_harness::pick_commands_kill_quits",
-    );
-}
-#[test]
-fn pick_commands_cancel_quits() {
-    pick_commands_case(
-        54,
-        "cancel",
-        "tui::tests::loop_harness::pick_commands_cancel_quits",
-    );
+super::support::case_tests! { pick_commands_case;
+    pick_commands_accept_wide(100, "accept");
+    pick_commands_accept_phone(54, "accept");
+    pick_commands_bury_quits(54, "bury");
+    pick_commands_kill_quits(100, "kill");
+    pick_commands_cancel_quits(54, "cancel");
 }
 fn pick_commands_case(width: usize, ending: &str, name: &str) {
-    if !crate::test_fixtures::run_isolated(name, |_| {}) {
+    if !super::support::isolated(module_path!(), name).0 {
         return;
     }
     let fixture = crate::test_fixtures::FixtureDir::new(&[
@@ -4291,10 +4024,7 @@ fn pick_commands_case(width: usize, ending: &str, name: &str) {
 /// mode registration follows the ordinary loading and command paths.
 #[test]
 fn registered_command_runs_by_key_and_by_m_x() {
-    if !crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::registered_command_runs_by_key_and_by_m_x",
-        |_| {},
-    ) {
+    if !super::support::isolated(module_path!(), "registered_command_runs_by_key_and_by_m_x").0 {
         return;
     }
     use crate::tui::frame_state::{Fixture, session};
