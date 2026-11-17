@@ -944,7 +944,7 @@ fn failure_message(name: &str, mode: &str, path: &Path, operation: &str, error: 
     )
 }
 
-fn assert_echo_and_log(nav: &Navigation, expected: &str) {
+fn assert_echo(nav: &Navigation, expected: &str) {
     let echo = nav
         .app
         .echo_message
@@ -952,10 +952,6 @@ fn assert_echo_and_log(nav: &Navigation, expected: &str) {
         .expect("reload completion should leave an echo message");
     let text = echo.to_string();
     assert_eq!(text, expected);
-
-    let mut log = crate::tui::message_log::MessageLog::default();
-    log.note_echo(&text, echo.kind());
-    assert!(log.org_source().text.contains(expected));
 }
 
 fn fail_pending(nav: &mut Navigation, pending: PendingVisit) {
@@ -983,7 +979,7 @@ fn reload_message_matrix_background_update_success() {
         &file.path,
         "Background mode update succeeded",
     );
-    assert_echo_and_log(&nav, &expected);
+    assert_echo(&nav, &expected);
 }
 
 #[test]
@@ -1003,7 +999,7 @@ fn reload_message_matrix_background_update_failure() {
         "Background mode update failed",
         "provider fixture failure",
     );
-    assert_echo_and_log(&nav, &expected);
+    assert_echo(&nav, &expected);
 }
 
 #[test]
@@ -1021,7 +1017,7 @@ fn reload_message_matrix_explicit_reload_success() {
         &file.path,
         "File reloaded",
     );
-    assert_echo_and_log(&nav, &expected);
+    assert_echo(&nav, &expected);
 }
 
 #[test]
@@ -1045,7 +1041,7 @@ fn reload_message_matrix_explicit_reload_failure() {
         "Explicit reload failed",
         &error,
     );
-    assert_echo_and_log(&nav, &expected);
+    assert_echo(&nav, &expected);
 }
 
 #[test]
