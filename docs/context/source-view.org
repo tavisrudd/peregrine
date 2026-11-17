@@ -273,7 +273,7 @@ document facade. Resize continues to retain source caches and native owners.
   byte painting, =CaptureRun= and =ColourRuns= (the whole parse's runs), the
   window rule and the row writer; its test-only =oracle= compares each
   generated matcher's rows, and the rows from its runs, with tree-sitter's
-  compiled =Query=. =ts_colour_spike.rs= keeps the C631, C633, C641 and C636
+  compiled =Query=. =ts_colour_spike.rs= keeps the C631, C635, C636 and C641
   measurements as ignored tests over the same code.
   =src/ts_highlight.rs=: the generic =TreeSitterColour= capability data
   (grammar, generated =visit=, capture names) and the grammar-agnostic
