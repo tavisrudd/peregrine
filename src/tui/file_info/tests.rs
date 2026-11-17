@@ -1,9 +1,6 @@
 use super::{Action, FileInfo};
-use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
-
-fn key(code: KeyCode, modifiers: KeyModifiers) -> Event {
-    Event::Key(KeyEvent::new(code, modifiers))
-}
+use crate::test_fixtures::key;
+use crossterm::event::{KeyCode, KeyModifiers};
 
 #[test]
 fn handle_cycles_the_skin_and_closes_on_escape_q_and_c_g() {

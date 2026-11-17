@@ -1,5 +1,5 @@
 use super::super::mark_picker::spawn_full_mark_view;
-use crate::test_fixtures::{poll_until, replace_preserving_mtime};
+use crate::test_fixtures::{key as press, poll_until, replace_preserving_mtime};
 use crate::tui::buffer::SelectedView;
 use crate::tui::tests::support as appearance;
 fn test_panel_layout(screen: crate::tui::ScreenSize) -> crate::tui::window::FrameLayout {
@@ -4718,10 +4718,6 @@ fn mark_screen() -> crate::tui::ScreenSize {
         width: WIDTH,
         height: HEIGHT,
     }
-}
-
-fn press(code: KeyCode, modifiers: KeyModifiers) -> Event {
-    Event::Key(KeyEvent::new(code, modifiers))
 }
 
 /// The mark on the heading `title` of the document on screen.

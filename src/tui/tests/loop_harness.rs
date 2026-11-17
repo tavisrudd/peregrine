@@ -455,9 +455,7 @@ impl Source for Script {
     }
 }
 
-pub(in crate::tui) fn key(code: KeyCode, modifiers: KeyModifiers) -> Event {
-    Event::Key(KeyEvent::new(code, modifiers))
-}
+pub(in crate::tui) use crate::test_fixtures::key;
 
 fn assert_cursor(frame: &TestFrame, cursor: (usize, usize), row: &str, cell: char) {
     assert_eq!(frame.cursor, Some(cursor));

@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_fixtures::key;
 
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 #[test]
@@ -718,10 +719,6 @@ fn eio_eof_and_broken_pipe_are_a_lost_terminal_other_errors_are_not() {
     assert!(!is_input_ended(&lost_or(io::Error::from(
         io::ErrorKind::PermissionDenied
     ))));
-}
-
-fn key(code: KeyCode, modifiers: KeyModifiers) -> Event {
-    Event::Key(KeyEvent::new(code, modifiers))
 }
 
 fn esc() -> Event {

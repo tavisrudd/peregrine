@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_fixtures::key;
 use crate::tui::keymap::{Keymap, Mode, Resolution};
 use crossterm::event::{KeyCode, KeyEventKind, KeyModifiers, MouseEvent};
 
@@ -17,10 +18,6 @@ fn resolve(key: KeyEvent) -> Option<Command> {
         Resolution::Command(command) => Some(command),
         _ => None,
     }
-}
-
-fn key(code: KeyCode, modifiers: KeyModifiers) -> Event {
-    Event::Key(KeyEvent::new(code, modifiers))
 }
 
 fn mouse(kind: MouseEventKind, column: u16, row: u16) -> Event {

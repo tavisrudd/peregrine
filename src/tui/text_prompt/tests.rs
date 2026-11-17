@@ -1,9 +1,5 @@
 use super::*;
-use crossterm::event::KeyEvent;
-
-fn key(code: KeyCode, modifiers: KeyModifiers) -> Event {
-    Event::Key(KeyEvent::new(code, modifiers))
-}
+use crate::test_fixtures::key;
 
 #[test]
 fn edits_the_prefilled_text_and_accepts_or_cancels() {

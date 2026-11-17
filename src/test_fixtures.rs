@@ -660,6 +660,14 @@ pub(crate) use pere_test_support::{
     open_test_pty, socket_fixture, test_pty_stdio,
 };
 
+/// A key press event, as the terminal reader yields it.
+pub(crate) fn key(
+    code: crossterm::event::KeyCode,
+    modifiers: crossterm::event::KeyModifiers,
+) -> crossterm::event::Event {
+    crossterm::event::Event::Key(crossterm::event::KeyEvent::new(code, modifiers))
+}
+
 /// Build a host projection containing a copied range from a member resource.
 pub(crate) fn included_document(
     text: &str,
