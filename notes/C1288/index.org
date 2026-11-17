@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1288
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1282 test audit (2026-11-16)
 :CREATED_BY: sonnet-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1e6c6-ed65-7773-a023-659d074dd36c
 :ADDED: [2026-11-16 Mon 16:52]
 :END:
+:CLOCK:
+CLOCK: [2026-11-16 Mon 18:01]--[2026-11-16 Mon 18:18] => 0:17
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-16 Mon 18:01]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-16 Mon 18:01]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:aed3c853c68302830
+- Clock-out [2026-11-16 Mon 18:18]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:aed3c853c68302830
+- Card state STARTED → DONE [2026-11-16 Mon 18:18]
+  Note: e2847c381; warm allocation tests kept (supervisor's call)
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -100,26 +113,54 @@ Out of scope: the proven duplicates (their own card), fixture merging, and tests
 that the report lists as staying.
 
 Done when:
-- [ ] Every deleted test's defect still fails a named covering test, shown by
+- [X] Every deleted test's defect still fails a named covering test, shown by
   rerunning the mutation the report records (or, where the report gives only a
   read, by a new mutation of the production code the deleted test exercised),
   and the covering test is named in the commit.
-- [ ] Any assertion the report says to move into a covering test is moved before
+- [X] Any assertion the report says to move into a covering test is moved before
   the deletion.
-- [ ] Candidates Tavis asks to keep are recorded as kept in the task note.
-- [ ] Tests pass and clippy is clean.
-- [ ] Net test lines removed are recorded in the card's task note.
+- [X] Candidates Tavis asks to keep are recorded as kept in the task note.
+- [X] Tests pass and clippy is clean.
+- [X] Net test lines removed are recorded in the card's task note.
 
 Stop and record if: a covering test does not fail on the mutation, the
 allocation guards turn out to reach a path the nested layout does not, or a
 deletion needs a production change.
 
-* TODO Trim the medium-confidence overlaps
+* DONE Trim the medium-confidence overlaps
 :PROPERTIES:
 :ID: org:01a1e6c9-1757-70ad-98ea-95716b0bb98f
 :ADDED: [2026-11-16 Mon 16:55]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-16 Mon 18:18] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:aed3c853c68302830
 :END:
 
 Take the rows in the table's order. For the read-only rows write the mutation
 first, since none exists. Ask Tavis about the two warm allocation tests before
 touching them. Commit per module.
+
+Delivered as one commit (not per module, supervisor's fast lane) on branch
+=claude/C1288=, net 71 test lines removed (11 added, 82 deleted). Each removed
+candidate failed together with its covering test under a mutation of the code
+it exercised; the commit body names each pair.
+
+Kept pending Tavis's call: the two warm allocation tests in the frame state
+tests (=warm_two_window_composition_does_not_allocate= and
+=warm_below_split_layout_and_paint_do_not_allocate=), as the task text
+requires asking first.
+
+Findings that shaped the trims:
+- The bury candidate and the retained-copy covering test both fail when
+  =bury_buffer= returns no visit for a single history entry. Making
+  =retained_file_is_usable= false for an existing file (the fresh-file branch)
+  fails neither, so the candidate guards nothing the covering test misses.
+- The canvas candidate was the only guard of SGR 31 mapping to palette index 1
+  (shifting the mapping failed only the candidate). That check and the reset
+  check moved into =encoded_styles_round_trip_colours_and_attributes=.
+- The projection candidate's =projection_job.is_some()= line moved into the
+  covering test; both fail when the partial-window byte limit is raised.
+- The Esc event assertion moved into the decoder-wait test; both fail when
+  the decoder turns a lone Esc into another key.
