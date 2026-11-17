@@ -231,6 +231,16 @@ no later card needs (by literal path list with `--one-file-system`), and
 remove `scratch.org` if it holds nothing a later reader needs. Worktrees stay
 for the next card; remove a worker's worktree only when the worker is retired.
 
+Then run `scripts/cache_cleanup.py --dry-run` and read the table. Past 60 GiB
+the cache is cleaned of fast-tier targets, retained bench executables, old
+`target*` directories, `ab` runs and `fast-*` worktrees idle for three days,
+and of the targets, worktrees and temp files of closed `claude-C<ID>` cards at
+once; it never removes the shared target, `supervisor/`, a dirty worktree,
+or anything a started or waiting card's notes name. Below 60 GiB it prints that and removes nothing. When the table is right, rerun
+without `--dry-run`: it writes the exact path lists under `tmp/`, removes git
+worktrees with `git worktree remove --force` and everything else with
+`xargs -d '\n' -a LIST rm --one-file-system -r --`.
+
 ## Refinement worker
 
 One worker (codex-3 so far) does research only: no builds, no source edits,

@@ -347,6 +347,15 @@ outside the warm compositing claim.
   the supervisor's runbook (=RUNBOOK.md=), and =send.sh= and =status.sh= for
   messaging worker panes and checking them; runtime files live in
   =~/.cache/peregrine/supervisor/=.
+- =scripts/cache_cleanup.py=, =scripts/test_cache_cleanup.py=: the cache cleanup the
+  supervisor runs at card close. Below a threshold (60 GiB, =--threshold-gb=) it
+  removes nothing. Above it, it lists children of =fast-target=, =worktrees=
+  (=fast-*= and =claude-C<ID>=), =bin=, =target= (not =shared=), =ab=, =tmp=
+  and the top-level =target-*= and =claude-C*= directories that are idle three
+  days (newest mtime two levels down) or belong to a closed card, skips any path
+  or 12-hex id a started or waiting card's notes name, any dirty worktree and
+  =supervisor/=, then deletes through written path lists (=--dry-run= prints
+  the table only). The test builds a fake tree with stub =c= and =git=.
 - =scripts/guarded-cargo=: runs Cargo under the host-wide build lock, =choom= and a
   job cap. It derives =PERE_CARGO_FIXTURE_ROOT= from the canonical manifest path,
   including an explicit =--manifest-path=. The build script tracks this identity
