@@ -199,11 +199,7 @@ fn independent_provider_reviews_hidden_stale_members() {
     settle(&mut window, &mut session);
     assert_eq!(window.projection.rows.len(), 3);
     assert!(
-        window
-            .projection
-            .rows
-            .iter()
-            .all(|row| row.gutter.marker == Some('!'))
+        (0..window.projection.rows.len()).all(|row| window.row_gutter(row).marker == Some('!'))
     );
     window.selection_command(Command::SelectionDwim, Some(&mut session));
     settle(&mut window, &mut session);
@@ -293,24 +289,19 @@ fn indicator_preparation_allocations_follow_visible_rows() {
             .iter()
             .map(|row| (row.text.clone(), row.highlights.clone()))
             .collect();
-        let (_, allocations) = count_allocations(|| window.apply_selection_marks());
+        let (_, allocations) = count_allocations(|| window.refresh_selection_status());
         assert!(
             allocations <= 2 * count as u64 + 16,
             "{count} review rows used {allocations} allocations"
         );
         assert_eq!(window.collection_status, collection_status(count, count));
-        assert!(
-            window
-                .projection
-                .rows
-                .iter()
-                .zip(original)
-                .all(|(row, (text, highlights))| {
-                    row.text == text
-                        && row.highlights == highlights
-                        && row.gutter.background.is_some()
-                })
-        );
+        assert!(window.projection.rows.iter().zip(original).enumerate().all(
+            |(index, (row, (text, highlights)))| {
+                row.text == text
+                    && row.highlights == highlights
+                    && window.row_gutter(index).background.is_some()
+            }
+        ));
     }
 }
 #[test]
@@ -352,8 +343,8 @@ fn warm_selection_poll_and_indicator_draw_allocate_nothing() {
         let selected_style = canvas.style_of(faces::OUTLINE_SELECTED_ACTIVE.get());
         let allocation = window.allocations(layout);
         let mut indicators = 0;
-        for (row, entry) in window.projection.rows.iter().enumerate() {
-            if entry.gutter.background.is_none()
+        for row in 0..window.projection.rows.len() {
+            if window.row_gutter(row).background.is_none()
                 || row < window.tree.top
                 || row >= window.tree.top + allocation.entries.height
             {

@@ -4,7 +4,7 @@ use super::{EntryProjection, EntryRow, RowSelects};
 use crate::event_trace::{self, AttributeValue};
 use crate::faces;
 use crate::search_pattern::{Orderless, QueryOptions};
-use crate::tui::{label::compact_path_label, outline_tree::TreeGutter};
+use crate::tui::label::compact_path_label;
 use crate::worker::WorkerPermit;
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -451,7 +451,6 @@ impl PathTree {
             matched,
             target,
             location: None,
-            gutter: TreeGutter::default(),
         }
     }
 

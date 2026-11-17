@@ -68,7 +68,6 @@ impl EntrySnapshot for Snapshot {
             level: 0,
             target: Some((self.root.clone(), true)),
             location: None,
-            gutter: TreeGutter::default(),
         }];
         for name in ["alpha", "beta", ".hidden"] {
             if name == ".hidden" && !self.hidden {
@@ -90,7 +89,6 @@ impl EntrySnapshot for Snapshot {
                     level: 1,
                     target: Some((self.root.join(name), true)),
                     location: None,
-                    gutter: TreeGutter::default(),
                 });
             }
             if name == "alpha" {
@@ -105,7 +103,6 @@ impl EntrySnapshot for Snapshot {
                     level: 2,
                     target: None,
                     location: None,
-                    gutter: TreeGutter::default(),
                 });
             }
         }
@@ -191,7 +188,6 @@ fn prepared_entry_labels_preserve_paths_without_input_filesystem_probes() {
                     matched: true,
                     target: Some((root.join(name), false)),
                     location: None,
-                    gutter: TreeGutter::default(),
                 });
             }
             let prepared = Prepared::new(0, projection).prepare_chrome(&worker_snapshot, permit)?;
@@ -2698,7 +2694,6 @@ fn pending_resume_survives_two_partial_projections_without_accepting_another_row
             matched: true,
             target: Some((other.clone(), false)),
             location: None,
-            gutter: TreeGutter::default(),
         }],
         matched: 1,
         partial: true,
@@ -4203,7 +4198,6 @@ fn initial_focus_lookup_has_no_per_row_allocations() {
                     true,
                 )),
                 location: None,
-                gutter: TreeGutter::default(),
             })
             .collect(),
         matched: 0,
@@ -4353,10 +4347,10 @@ fn a_parked_listing_marks_selections_made_in_another_window() {
         .projection
         .rows
         .iter()
-        .find(|row| row.target.as_ref().is_some_and(|(path, _)| *path == chosen))
+        .position(|row| row.target.as_ref().is_some_and(|(path, _)| *path == chosen))
         .unwrap();
     assert!(
-        row.gutter.background.is_some(),
+        entries.row_gutter(row).background.is_some(),
         "the parked listing marks it"
     );
     assert!(entries.collection_status.starts_with("1 selected"));
@@ -5158,7 +5152,6 @@ fn pointer_selection_ignores_omissions_and_cancels_acceptance_for_real_rows() {
         level: 1,
         target: None,
         location: None,
-        gutter: TreeGutter::default(),
     });
     entries.tree.range_end = entries.projection.rows.len();
     let viewport = TreeViewport {
@@ -6375,7 +6368,6 @@ fn changed_domain_movement_precedes_deferred_acceptance() {
                     matched: true,
                     target: Some((self.root.join(name), true)),
                     location: None,
-                    gutter: TreeGutter::default(),
                 })
                 .collect();
             let selected = selected
@@ -7035,8 +7027,8 @@ fn flat_listing(count: usize) -> (FixtureDir, EntryWindow) {
 
 /// Selected rows are marked through the listing's overlay, rebuilt only
 /// when the collection changes: projecting rows never builds a selection
-/// record, marking allocates nothing per row, and a warm mark allocates
-/// nothing at all.
+/// record, the status refresh does no per-row work, and drawing a listing
+/// with selections reads the marks of the painted rows without allocating.
 #[test]
 fn listing_selection_marks_allocate_nothing_per_row() {
     let mut rebuilds = Vec::new();
@@ -7058,21 +7050,41 @@ fn listing_selection_marks_allocate_nothing_per_row() {
                 .unwrap();
         }
         window.collection = Some(session.snapshot());
-        let ((), cold) = count_allocations(|| window.apply_selection_marks());
+        let ((), cold) = count_allocations(|| window.refresh_selection_status());
         rebuilds.push((count, cold));
-        let marked = window
-            .projection
-            .rows
-            .iter()
-            .filter(|row| row.gutter.background.is_some())
+        let marked = (0..window.projection.rows.len())
+            .filter(|row| window.row_gutter(*row).background.is_some())
             .count();
         assert_eq!(marked, count / 8);
         assert_eq!(
             window.collection_status,
             selection::collection_status(count / 8, count / 8)
         );
-        let ((), warm) = count_allocations(|| window.apply_selection_marks());
-        assert_eq!(warm, 0, "a warm mark allocates nothing at {count} rows");
+        let ((), warm) = count_allocations(|| window.refresh_selection_status());
+        assert_eq!(warm, 0, "a warm refresh allocates nothing at {count} rows");
+        // Drawing reads the marks of the painted rows only, with no allocation.
+        let layout = FrameLayout::single(
+            ScreenSize {
+                width: 100,
+                height: 30,
+            },
+            PanelRequest::default(),
+            1,
+        );
+        window.previewing = false;
+        window.fit(layout);
+        let mut canvas = Canvas::new(100, 30);
+        let mut draw = || {
+            canvas.begin_frame(100, 30);
+            window.draw(&mut canvas, layout).unwrap();
+        };
+        draw();
+        let ((), drawn) = count_allocations(|| {
+            for _ in 0..10 {
+                draw();
+            }
+        });
+        assert_eq!(drawn, 0, "drawing marked rows allocates at {count} rows");
     }
     // The cold rebuild scales with the selections (one in eight rows), not
     // with the rows: four times the rows may cost at most four times the
@@ -7125,7 +7137,6 @@ fn tab_selects_file_and_directory_rows_from_their_targets() {
         matched: true,
         target: Some((path.clone(), false)),
         location: Some(SourceHint { stamp, byte: 2 }),
-        gutter: TreeGutter::default(),
     });
     window.selectable = (0..window.projection.rows.len()).collect();
     window.selected = window.projection.rows.len() - 1;
@@ -7137,17 +7148,14 @@ fn tab_selects_file_and_directory_rows_from_their_targets() {
         .unwrap();
     assert_eq!(session.len(), 3);
     window.collection = Some(session.snapshot());
-    window.apply_selection_marks();
+    window.refresh_selection_status();
     let last = window.projection.rows.len() - 1;
-    assert!(window.projection.rows[last].gutter.background.is_some());
+    assert!(window.row_gutter(last).background.is_some());
     // The file row of the same file is not the position.
     let file_row = row_of(&window, "file-0002.txt");
-    assert!(window.projection.rows[file_row].gutter.background.is_none());
+    assert!(window.row_gutter(file_row).background.is_none());
     for name in ["file-0001.txt", "sub"] {
         let row = row_of(&window, name);
-        assert!(
-            window.projection.rows[row].gutter.background.is_some(),
-            "{name}"
-        );
+        assert!(window.row_gutter(row).background.is_some(), "{name}");
     }
 }

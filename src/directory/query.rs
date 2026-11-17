@@ -145,6 +145,12 @@ impl Matches {
 }
 
 impl QueryFacts {
+    /// Whether the query lists `entry`, for a listing's count of selections
+    /// it does not show.
+    pub(crate) fn lists(&self, entry: usize) -> bool {
+        self.matches.contains(entry)
+    }
+
     #[cfg(test)]
     pub(crate) fn match_visits(&self) -> usize {
         self.match_visits

@@ -48,11 +48,15 @@ fn row_candidate(row: &EntryRow) -> Option<Arc<Candidate>> {
 /// The listing's marks for the session's selections, keyed by the listing's
 /// own entry indices and stamped with the collection revision and the facts
 /// they were built from. They are rebuilt only when either changes, at
-/// O(selections) path lookups; query projection never reads them.
+/// O(selections) path lookups; query projection never reads them, and
+/// drawing looks up only the rows it paints ([`MarkedRows`]).
 #[derive(Default)]
 pub(super) struct SelectionMarks {
     /// (session id, revision, facts identity) the marks were built from.
     stamp: Option<(u64, u64, usize)>,
+    /// Members in the collection the marks were built from: zero means no
+    /// row can be marked, which drawing tests with one branch.
+    members: usize,
     /// (entry, the byte of a selected position, member index), sorted.
     marks: Vec<(usize, Option<usize>, u32)>,
     /// Members by key, for rows that carry their own candidate (review).
@@ -61,12 +65,89 @@ pub(super) struct SelectionMarks {
     status: Option<(usize, usize)>,
 }
 
+impl SelectionMarks {
+    /// The gutter of `row`: the `picker-collected` background when it is
+    /// selected, `!` when that selection awaits validation. No allocation.
+    fn gutter(&self, row: &EntryRow, collection: Option<&SelectionSnapshot>) -> TreeGutter {
+        if self.members == 0 {
+            return TreeGutter::default();
+        }
+        let member = if let Some(candidate) = &row.candidate {
+            self.ids.get(&candidate.id).copied()
+        } else if let Some(entry) = row.entry
+            && row.selects != RowSelects::Nothing
+        {
+            let byte = (row.selects == RowSelects::Location)
+                .then(|| row.location.as_ref().map(|hint| hint.byte))
+                .flatten();
+            self.marks
+                .binary_search_by(|(e, b, _)| (*e, *b).cmp(&(entry, byte)))
+                .ok()
+                .map(|found| self.marks[found].2)
+        } else {
+            None
+        };
+        let Some(member) = member.and_then(|index| {
+            collection?
+                .members
+                .get(index as usize)
+                .map(|m| (m, collection))
+        }) else {
+            return TreeGutter::default();
+        };
+        let (member, collection) = member;
+        let changed = match (&member.target, &row.location) {
+            (SelectionTarget::Location { hint, .. }, Some(shown)) => hint.stamp != shown.stamp,
+            _ => false,
+        };
+        let unresolved =
+            changed || collection.is_some_and(|shown| shown.unresolved.contains(&member.id));
+        TreeGutter {
+            background: faces::PICKER_COLLECTED.get().bg,
+            marker: unresolved.then_some('!'),
+        }
+    }
+}
+
+/// The installed rows with the selection marks read as they are drawn.
+pub(super) struct MarkedRows<'a> {
+    pub(super) rows: &'a EntryProjection,
+    pub(super) marks: &'a SelectionMarks,
+    pub(super) collection: Option<&'a SelectionSnapshot>,
+}
+impl crate::target_selection::OutlineLevels for MarkedRows<'_> {
+    fn entry_count(&self) -> usize {
+        self.rows.entry_count()
+    }
+    fn entry_level(&self, entry: usize) -> usize {
+        self.rows.entry_level(entry)
+    }
+}
+impl TreeEntries for MarkedRows<'_> {
+    fn styled_row(&self, entry: usize) -> &str {
+        self.rows.styled_row(entry)
+    }
+    fn source_anchor(&self, entry: usize) -> Option<usize> {
+        self.rows.source_anchor(entry)
+    }
+    fn prepared_matches(&self, entry: usize) -> Option<&[(usize, usize)]> {
+        self.rows.prepared_matches(entry)
+    }
+    fn match_face(&self) -> crate::faces::FaceId {
+        self.rows.match_face()
+    }
+    fn gutter(&self, entry: usize) -> TreeGutter {
+        self.marks.gutter(&self.rows.rows[entry], self.collection)
+    }
+}
+
 impl EntryWindow {
     /// Rebuild the marks when the shown collection or the listing's facts
     /// changed since they were built.
     fn refresh_marks(&mut self) {
         let Some(collection) = &self.collection else {
             self.marks.stamp = None;
+            self.marks.members = 0;
             self.marks.marks.clear();
             self.marks.ids.clear();
             return;
@@ -77,6 +158,7 @@ impl EntryWindow {
             return;
         }
         self.marks.stamp = Some(stamp);
+        self.marks.members = collection.members.len();
         self.marks.marks.clear();
         self.marks.ids.clear();
         for (index, member) in collection.members.iter().enumerate() {
@@ -89,55 +171,54 @@ impl EntryWindow {
         self.marks.marks.sort_unstable();
     }
 
-    /// Mark the installed rows from the marks: the `picker-collected`
-    /// background on selected rows, `!` on those awaiting validation, and
-    /// the modeline's counts. No allocation unless the counts change.
-    pub(super) fn apply_selection_marks(&mut self) {
+    /// The gutter row `row` draws with.
+    #[cfg(test)]
+    pub(super) fn row_gutter(&self, row: usize) -> TreeGutter {
+        self.marks
+            .gutter(&self.projection.rows[row], self.collection.as_ref())
+    }
+
+    /// Bring the marks up to date and write the modeline's counts: the
+    /// selections, and how many of them the current query does not list.
+    /// O(selections) for a listing with entry indices, with no per-row pass;
+    /// it allocates only when the counts change.
+    pub(super) fn refresh_selection_status(&mut self) {
         self.refresh_marks();
         let Some(collection) = &self.collection else {
-            for row in &mut self.projection.rows {
-                row.gutter = TreeGutter::default();
-            }
             self.marks.status = None;
             self.collection_status.clear();
             return;
         };
-        let face = faces::PICKER_COLLECTED.get();
-        let mut listed = 0;
-        for row in &mut self.projection.rows {
-            let member = if let Some(candidate) = &row.candidate {
-                self.marks.ids.get(&candidate.id).copied()
-            } else if let Some(entry) = row.entry
-                && row.selects != RowSelects::Nothing
-            {
-                let byte = (row.selects == RowSelects::Location)
-                    .then(|| row.location.as_ref().map(|hint| hint.byte))
-                    .flatten();
-                self.marks
-                    .marks
-                    .binary_search_by(|(e, b, _)| (*e, *b).cmp(&(entry, byte)))
-                    .ok()
-                    .map(|found| self.marks.marks[found].2)
-            } else {
-                None
-            };
-            let Some(member) = member.and_then(|index| collection.members.get(index as usize))
-            else {
-                row.gutter = TreeGutter::default();
-                continue;
-            };
-            listed += 1;
-            let changed = match (&member.target, &row.location) {
-                (SelectionTarget::Location { hint, .. }, Some(shown)) => hint.stamp != shown.stamp,
-                _ => false,
-            };
-            let unresolved = changed || collection.unresolved.contains(&member.id);
-            row.gutter = TreeGutter {
-                background: face.bg,
-                marker: unresolved.then_some('!'),
-            };
-        }
-        let counts = (collection.members.len(), listed);
+        let query = self.query_facts.as_ref().map(|facts| facts.query());
+        let listed = if self.review_origin.is_some() {
+            // The review lists the collection itself.
+            self.projection.rows.len()
+        } else if !self.snapshot.indexes_entries() {
+            // A provider without entry indices: its rows carry candidates.
+            self.projection
+                .rows
+                .iter()
+                .filter(|row| {
+                    row.candidate
+                        .as_ref()
+                        .is_some_and(|candidate| self.marks.ids.contains_key(&candidate.id))
+                })
+                .count()
+        } else {
+            self.marks
+                .marks
+                .iter()
+                .filter(|(entry, _, _)| {
+                    query
+                        .and_then(|query| query.lists_entry(*entry))
+                        .unwrap_or(true)
+                })
+                .count()
+        };
+        let counts = (
+            collection.members.len(),
+            listed.min(collection.members.len()),
+        );
         if self.marks.status != Some(counts) {
             self.marks.status = Some(counts);
             self.collection_status = collection_status(counts.0, counts.1);
@@ -323,7 +404,7 @@ impl EntryWindow {
                 self.query_key = None;
                 self.schedule();
             }
-            self.apply_selection_marks();
+            self.refresh_selection_status();
             return true;
         };
         let mut changed = false;
@@ -354,7 +435,7 @@ impl EntryWindow {
                 self.schedule();
             }
             self.cancel_accept();
-            self.apply_selection_marks();
+            self.refresh_selection_status();
             changed = true;
         }
         if self.pending_selection.is_some() && self.selection_ready() {
@@ -580,7 +661,6 @@ impl EntryQuery for ReviewQuery {
                     SelectionTarget::File(_) | SelectionTarget::Directory(_) => None,
                     SelectionTarget::Location { hint, .. } => Some(hint.clone()),
                 },
-                gutter: TreeGutter::default(),
             });
         }
         Ok(EntryProjection {

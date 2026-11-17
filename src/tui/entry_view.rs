@@ -237,6 +237,12 @@ pub(crate) trait EntrySnapshot: Send + Sync + std::any::Any {
     fn entry_at(&self, _path: &Path) -> Option<usize> {
         None
     }
+    /// Whether rows carry this provider's entry indices
+    /// ([`EntryRow::entry`]), so a listing can mark and count selections by
+    /// index instead of by each row's own candidate.
+    fn indexes_entries(&self) -> bool {
+        false
+    }
     /// `catalog` is the session catalog for icons and excerpt syntax; test
     /// snapshots may ignore it.
     fn prepare(
@@ -484,6 +490,11 @@ pub(crate) trait EntryQuery: Send + Sync + std::any::Any {
     fn cache_retained_bytes(&self) -> Option<usize> {
         None
     }
+    /// Whether the query lists the entry at index `entry` of its facts
+    /// ([`EntryRow::entry`]); `None` when the provider has no entry index.
+    fn lists_entry(&self, _entry: usize) -> Option<bool> {
+        None
+    }
     /// Query-history accounting may be stricter than speculative preparation.
     fn narrowing_retained_bytes(&self) -> Option<usize> {
         self.cache_retained_bytes()
@@ -583,7 +594,6 @@ pub(crate) struct EntryRow {
     pub matched: bool,
     pub target: Option<(PathBuf, bool)>,
     pub location: Option<SourceHint>,
-    pub gutter: TreeGutter,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::tui) struct PickAuthority {
@@ -637,9 +647,6 @@ impl TreeEntries for EntryProjection {
     fn match_face(&self) -> crate::faces::FaceId {
         self.match_face
     }
-    fn gutter(&self, entry: usize) -> TreeGutter {
-        self.rows[entry].gutter
-    }
 }
 impl EntrySnapshot for crate::directory::Facts {
     fn root(&self) -> &Path {
@@ -647,6 +654,9 @@ impl EntrySnapshot for crate::directory::Facts {
     }
     fn entry_at(&self, path: &Path) -> Option<usize> {
         crate::directory::Facts::entry_at(self, path)
+    }
+    fn indexes_entries(&self) -> bool {
+        true
     }
     fn retained_preview(
         self: Arc<Self>,
@@ -855,6 +865,9 @@ impl EntryQuery for DirectoryQueryProjection {
     fn reads_file_contents(&self) -> bool {
         self.facts.content_scope().is_some()
     }
+    fn lists_entry(&self, entry: usize) -> Option<bool> {
+        Some(self.facts.lists(entry))
+    }
     fn candidate_indices(&self) -> Option<&[u32]> {
         self.facts.candidate_indices()
     }
@@ -979,7 +992,6 @@ fn project_occurrences(
                 stamp: hits[0].stamp.clone(),
                 byte: hits[0].byte,
             }),
-            gutter: TreeGutter::default(),
         });
         if file_level {
             matched += 1;
@@ -1012,7 +1024,6 @@ fn project_occurrences(
                     stamp: hit.stamp.clone(),
                     byte: hit.byte,
                 }),
-                gutter: TreeGutter::default(),
             });
             matched += 1;
         }
@@ -1095,7 +1106,6 @@ fn project_directory(
                     stamp: hit.stamp.clone(),
                     byte: hit.byte,
                 }),
-            gutter: TreeGutter::default(),
         });
     }
     Ok(EntryProjection {
@@ -3361,7 +3371,7 @@ impl EntryWindow {
         self.selected = prepared.selected;
         self.tree.range_end = self.projection.rows.len();
         self.tree.cursor = self.selectable.get(self.selected).copied().unwrap_or(0);
-        self.apply_selection_marks();
+        self.refresh_selection_status();
         self.publication.accept_rows(accepted_generation);
         // The installed rows own the listing size they were laid out at; only
         // an allocation that differs from it needs another projection.
@@ -3980,7 +3990,7 @@ impl EntryWindow {
             },
         );
         retire(old);
-        self.apply_selection_marks();
+        self.refresh_selection_status();
         retire(std::mem::take(&mut self.selectable));
         retire(std::mem::take(&mut self.matches));
         self.keyboard_start = 0;
@@ -4820,7 +4830,11 @@ impl EntryWindow {
             self.preview_painted_width = pair.entries.width;
         }
         let first_painted = self.tree.draw_recording(
-            &self.projection,
+            &selection::MarkedRows {
+                rows: &self.projection,
+                marks: &self.marks,
+                collection: self.collection.as_ref(),
+            },
             &mut rows,
             TreeViewport {
                 body_start: 0,

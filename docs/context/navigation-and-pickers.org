@@ -2066,10 +2066,14 @@ byte) keys, found once each through the provider's path index
 the collection's session id and revision and the facts it was built from. A
 poll compares the snapshot's id and revision with the session's (two scalar
 loads) and rebuilds the overlay only on a change, at O(selections); peer and
-parked listings therefore update on their next poll. Installing rows or new
-marks writes the =picker-collected= gutter by binary search per row and
-allocates nothing per row; review rows, which carry the member's own
-candidate, are marked by its key. A single-result pick passes no
+parked listings therefore update on their next poll. Drawing reads the marks
+for the painted rows only (=MarkedRows= wraps the projection for the tree
+painter): one branch when nothing is selected, else a binary search by entry
+index and position byte, with no allocation; review rows, which carry the
+member's own candidate, are found by its key. The modeline's not-listed count
+asks the query whether it lists each marked entry (=EntryQuery::lists_entry=),
+O(selections) per installed query; providers without entry indices
+(=EntrySnapshot::indexes_entries=) count their candidate rows instead. A single-result pick passes no
 collection to its listing (=WindowState::selections=). =core/picker-mode= only
 switches the listing's =TAB= and =M-RET= keys (=WindowState::picker_mode_off=);
 they are on by default.
