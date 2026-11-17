@@ -2,13 +2,17 @@
 :PROPERTIES:
 :CARD_ID:  C1297
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-16: replace zi with M-z and p zoxide; allow non-zoxide dirs
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :ID: org:01a1e7b5-3f70-7189-8ad4-ce6e61ecea33
 :ADDED: [2026-11-16 Mon 21:12]
+:END:
+:CLOCK:
+CLOCK: [2026-11-16 Mon 22:07]--[2026-11-17 Tue 01:13] => 3:06
+CLOCK: [2026-11-17 Tue 01:21]--[2026-11-17 Tue 01:31] => 0:10
 :END:
 :LOGBOOK:
 - Card state TODO → WAITING [2026-11-16 Mon 21:13]
@@ -20,6 +24,22 @@
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 - Card state TODO → STARTED [2026-11-16 Mon 22:04]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-16 Mon 22:07]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:af94e17b0aa62a24c
+- Clock-out [2026-11-17 Tue 01:13]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:af94e17b0aa62a24c
+- Clock-in [2026-11-17 Tue 01:21]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:af94e17b0aa62a24c
+- Clock-out [2026-11-17 Tue 01:31]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:af94e17b0aa62a24c
+- Card state STARTED → DONE [2026-11-17 Tue 01:32]
+  Note: 2ef7d0c62 8593fbfa2 b53ab6ea2; review fixes on supervisor diff check
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -72,20 +92,167 @@ Allowed paths: the CLI argument parsing for the new subcommand,
 the zoxide menu owner, =shell/bash-zoxide.bash= and its test in
 =scripts/test_pick_shell.py=, README, the navigation context doc.
 Done when:
-- [ ] =pere zoxide QUERY= prints the chosen directory; =zi= and =M-z= use it.
-- [ ] A path query, =C-l=, a click on a path segment, and descending into a
+- [X] =pere zoxide QUERY= prints the chosen directory; =zi= and =M-z= use it.
+- [X] A path query, =C-l=, a click on a path segment, and descending into a
   zoxide result's target each reach a directory zoxide has not indexed
   (tests and a terminal check at 100 and 54 columns).
-- [ ] Accepting takes a double Enter, through the same owner =x d= uses.
-- [ ] One implementation: the zoxide menu reuses the directory picker's
+- [X] Accepting takes a double Enter, through the same owner =x d= uses.
+- [X] One implementation: the zoxide menu reuses the directory picker's
   listing, parent move, segment clicks and double-Enter accept, not copies.
-- [ ] README documents the command, the key and the route.
+- [X] README documents the command, the key and the route.
 
-* TODO pere zoxide command and M-z jump that also reaches unindexed directories
+* DONE pere zoxide command and M-z jump that also reaches unindexed directories
 :PROPERTIES:
 :ID: org:01a1e7b5-3f70-7189-8ad4-ce6bbef73adf
 :ADDED: [2026-11-16 Mon 21:12]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 01:13] \\
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:af94e17b0aa62a24c
+:END:
 
 Add the subcommand, then the decided route to unindexed directories, then
 switch the shell wrapper to the subcommand.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1e7ec-3025-74c2-a89f-8b5c484b95c8
+:ADDED: [2026-11-16 Mon 22:12]
+:END:
+
+Owners extended, none copied:
+- Zoxide menu snapshot ([[file-rev:f0e30fd91:src/tui/zoxide.rs][src/tui/zoxide.rs]]): its scoped-query method
+  recognises a path query (=/=, =~/=, =./=, =../=) and lists that real
+  directory's subdirectories through the directory module's own scan
+  (=Facts::scan= with depth 1, the =x d= hidden and ignore rules) on the
+  query worker. The shared =entry_view/path_tree= gains a flat listing
+  projection: the directory first (only while the name filter is empty), then
+  its matching subdirectories, all leaves, so the first Enter chooses one.
+- Choosing a row keeps the existing zoxide acceptance: it validates the
+  directory and opens the ordinary directory listing there. From that
+  listing the =x d= owners already supply =C-l=
+  (=find-file-parent-directory=), root path-segment clicks, Enter descending
+  into a child, and Enter on the focused root accepting it: the double
+  Enter. No new keys or commands.
+- CLI ([[file-rev:f0e30fd91:src/cli.rs][src/cli.rs]]): =pere zoxide [--format F] [QUERY...]= maps onto
+  =PickCli= (=--zoxide --single --types directory=, rooted at the shell's
+  working directory so =./= means the shell directory).
+- Shell: the shared decoder in =shell/pick-common.bash= gains a =zoxide= mode
+  that runs =pere zoxide --format jsonl=; =zi= and =M-z= use it. That file is
+  outside the listed allowed paths; it is the decoder the card names under
+  Reuse, and the change is one case arm.
+
+User-visible flow: =M-z=, type =~/src/=, the menu lists =~/src= and its
+subdirectories; typing more filters them by name; Enter opens the chosen
+directory's listing; Enter again accepts it (or =C-l=, a segment click or a
+child Enter moves first).
+
+Tests: zoxide unit tests for path query listing, filtering, hidden names and
+Enter; a scripted =run_core= standalone pick at 100 and 54 columns for each
+route (path query, =C-l=, segment click, descend into a result) ending in the
+double-Enter acceptance; CLI parsing for =pere zoxide=; the shell wrapper
+test in =scripts/test_pick_shell.py=.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1e889-0e4b-724b-a592-7628250fc4fb
+:ADDED: [2026-11-17 Tue 01:04]
+:END:
+Delivered on branch =claude/C1297=: =pere zoxide [QUERY...]= and path queries
+in the zoxide menu; =zi= and =M-z= in =shell/bash-zoxide.bash= call
+=pere zoxide --format jsonl= through the shared decoder's new =zoxide= mode.
+
+- Path query: a query starting =/=, =~/=, =./= or =../= lists that real
+  directory (full path) and its subdirectory names, filtered by the text after
+  the last =/=; the scan is the =x d= depth-one scan with its ignore rules,
+  hidden names only when the filter starts with =.=. Symlinked directories
+  list too. Every row is a leaf, so one Enter opens the directory listing.
+- =C-l=, root segment clicks, child Enter and the root-Enter acceptance are the
+  existing directory listing owners; scripted =run_core= tests cover each
+  route at 100 and 54 columns ending in the double-Enter acceptance.
+- Terminal check (private tmux, both widths, screenshots opened): absolute,
+  =~/=, =./= and =../= queries; a segment click from =other/beta= to the
+  unindexed =w=; descending into =proj/src= and =C-l= back; =M-z= keeps the
+  command line and changes directory.
+
+Notes:
+- A query starting with =/= is now always a path, so an Orderless regex term
+  (=/re/=) can no longer be the first term in the zoxide menu.
+- No fast-tier benchmark: the changed projection is the zoxide menu's own
+  =path_tree= (no other picker uses it), and its allocation ceiling and
+  zero-allocation drawing tests still pass.
+- The path query's =./= base is the picker's root; from a document =M-z=
+  falls back to the process directory, as the menu's existing directory does.
+- The script watchdog's report panicked in tests that never armed the worker
+  pool's start counter; the new tests arm it. Other loop tests still could.
+
+** Review 2026-11-17
+:PROPERTIES:
+:ID: org:01a1e898-27da-756a-a22c-aecb1746b626
+:ADDED: [2026-11-17 Tue 01:20]
+:END:
+Reviewed =d81a36d95= and =dde13e95d= against the window plan's
+=decision-zoxide-unindexed-directories=. Verdicts: =d81a36d95= fix first;
+=dde13e95d= fix first (its child-name rows carry the first defect).
+
+Decision fidelity holds. In a path-query listing one Enter only chooses the
+row: the menu closes and the ordinary directory listing opens at that
+directory, nothing is printed. The print comes from Enter on that listing's
+focused root, the same owner as =x d=, so every route accepts on a double
+Enter. Terminal check of =pere zoxide= with a scratch zoxide database at 100
+and 54 columns: =./other/= then Down, Enter opened =other/deep='s listing,
+=C-l= moved to =other=, Enter printed =other=; =indexed= then Enter, Down,
+Enter descended to =indexed/kid=; a click on a root path segment moved to that
+ancestor and Enter printed it; =../fx/oth= and =~/src/pereg= listed and
+accepted the same way. =C-l=, segment clicks and root accept are the
+directory listing's own commands; no picker-kind =match= in generic code.
+=Step::Quiet= is a readiness signal (it waits until the loop asks for a wait
+longer than its work poll interval), not a sleep. The invalid-regex test edit
+(=/[/= to =one /[/=) is legitimate: it still covers an invalid regex term,
+and other pickers' query parsing is untouched. =scripts/test_pick_shell.py=
+passes; README and context docs match the behaviour.
+
+Defects:
+1. Medium, [[file-rev:dde13e95d:src/tui/entry_view/path_tree.rs][path_tree.rs]]
+   =project_prepared= listing branch: listing rows pass an empty connector
+   prefix, while every tree row starts with the marker column that
+   =directory::directory_prefix= writes. The selection marker then overwrites
+   the label's first character: =~/src/pereg= at 54 columns shows the
+   selected row as =›eregrine/=, the match highlight lands one column off, and
+   unselected rows sit one column left of the tree rows. The unit test asserts
+   the clipped labels (=deep/= without the leading space). Fix: build the
+   listing prefix with =directory_prefix(&mut prefix, [], None)= and update
+   the label assertions.
+2. Low, [[file-rev:dde13e95d:src/tui/zoxide.rs][zoxide.rs]] =path_query=:
+   copies =crate::file_link::map_path= (home expansion, base join, lexical
+   =..=) with a different loop that pushes =..= past the root, so =../../../x/=
+   from =/base/dir= resolves to =/../x=. Fix: call =map_path(base, directory)=.
+3. Low, =subdirectories=: a directory over the scan's node limit
+   (=Facts::limit= set, for example =/nix/store/=) lists a silent partial
+   set, and a scan error lists nothing, indistinguishable from an empty
+   directory. Fix: surface the limit as the listing status, as =x d= does, or
+   record it on a card.
+
+Pre-existing, not from this branch: =scripts/zoxide_tree_check.py= and
+=scripts/zoxide_check.py= fail identically on the base =b115c1535= (tree
+check: query helper reads =1 matches= at line 62; zoxide check: times out
+waiting for query =TARGET_ONE=). Needs a card. The harness comment "a click
+while rows are still being prepared is dropped" describes a production click
+loss right after a listing opens; worth a card too.
+
+Verdict: fix defect 1 (and 2, a one-line reuse) before landing; 3 may go to a
+card.
+
+** Review fixes
+:PROPERTIES:
+:ID: org:01a1e8a2-5c99-7034-ac4e-628a24516747
+:ADDED: [2026-11-17 Tue 01:31]
+:END:
+Third commit: path-listing rows now start with the tree's marker column
+(=directory_prefix=), so the selection marker no longer covers the first
+letter and match highlights sit on the matched cells; =path_query= calls the
+shared =file_link::map_path=, so =../../../x/= from =/base/dir= maps to =/x=
+(test case added). Checked at 54 columns: =./pe= shows =›pebble/= and
+=peregrine/= with only =pe= highlighted in each row. The partial-scan notice
+is left to the supervisor's cards.
