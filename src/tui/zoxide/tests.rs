@@ -1606,3 +1606,33 @@ fn enter_on_a_path_query_row_chooses_that_unindexed_directory() {
         assert_eq!(accepted, root.join("other/deep"));
     }
 }
+
+/// The match count belongs to the prompt row; the frame's top row must not
+/// repeat it (C1307).
+#[test]
+fn match_count_is_not_painted_in_the_header_row() {
+    let (fixture, _) = gated_fixture(&[], &["one", "two"]);
+    for width in [100, 54] {
+        let mut menu = asynchronous_menu(
+            Snapshot::from_paths(
+                fixture.path(),
+                vec![fixture.path().join("one"), fixture.path().join("two")],
+                &WorkerPermit::for_test(),
+            )
+            .unwrap(),
+            &SOURCE,
+        );
+        let layout = menu.layout(ScreenSize { width, height: 30 });
+        menu.entries.fit(layout);
+        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+        menu.paste("o");
+        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+        let notice = menu.entries.minibuffer_notice().unwrap().text;
+        assert!(notice.contains("matches"), "{notice}");
+        let mut canvas = Canvas::new(width, 30);
+        canvas.begin_frame(width, 30);
+        menu.draw(&mut canvas, layout).unwrap();
+        let header = canvas.row_text(layout.rects.header.y);
+        assert!(!header.contains("matches"), "header @{width}: {header:?}");
+    }
+}

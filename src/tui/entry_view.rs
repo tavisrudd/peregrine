@@ -4813,7 +4813,14 @@ impl EntryWindow {
             self.collection_error
                 .as_deref()
                 .or(self.preview.error())
-                .unwrap_or_else(|| self.feedback().0),
+                // A headerless surface shows its feedback on the prompt row.
+                .unwrap_or_else(|| {
+                    if self.headerless() {
+                        ""
+                    } else {
+                        self.feedback().0
+                    }
+                }),
             layout.rects.header.width,
         );
         let mut rows = canvas.region(pair.entries);
