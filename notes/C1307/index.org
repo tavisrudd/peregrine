@@ -1,0 +1,54 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1307
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1304 (2026-11-17): the M-z screenshot shows 2 matches at the frame's top left and on the prompt row
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+:ID: org:01a1e8de-a484-72d6-b910-044a46bd151a
+:ADDED: [2026-11-17 Tue 02:37]
+:END:
+#+title: C1307 — Zoxide menu shows its match count twice
+#+date: 2026-11-17
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e8de-a484-72d6-b910-04494a21e45f
+:ADDED: [2026-11-17 Tue 02:37]
+:END:
+
+Where: the zoxide menu (=M-z=, =pere zoxide=), an overlay over the frame. A
+100-column screenshot from C1304's check shows the match count twice: "2
+matches" at the top left of the frame and again on the prompt row
+(=Zoxide: proj  2 matches=).
+Why it matters: duplicated status text is clutter and suggests two owners of
+the same count.
+Target: the count appears once, in the place the other pickers show it,
+drawn by the shared prompt and count owner; find which second owner paints the
+top-left copy and remove it rather than hiding it.
+Reuse: the shared picker prompt writer and match count.
+Origin: C1304, 2026-11-17.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e8de-a484-72d6-b910-044801d5cff7
+:ADDED: [2026-11-17 Tue 02:37]
+:END:
+
+Allowed paths: the zoxide menu overlay and the shared prompt and count owner it
+uses, their tests.
+Done when:
+- [ ] A screen-text test of the zoxide menu shows the count once (fails on
+  main).
+- [ ] Terminal check at 100 and 54 columns.
+
+* TODO Zoxide menu shows its match count twice
+:PROPERTIES:
+:ID: org:01a1e8de-a484-72d6-b910-0447a9274005
+:ADDED: [2026-11-17 Tue 02:37]
+:END:
+
+Reproduce in a screen-text test, find the second painter, remove it.

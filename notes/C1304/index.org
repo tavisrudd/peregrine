@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1304
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1297 review (2026-11-17): scripts/zoxide_check.py and zoxide_tree_check.py fail without the branch
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1e898-8e09-74b7-92b0-54bc0d3e1e8a
 :ADDED: [2026-11-17 Tue 01:21]
 :END:
+:CLOCK:
+CLOCK: [2026-11-17 Tue 02:25]--[2026-11-17 Tue 02:37] => 0:12
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-17 Tue 02:25]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-17 Tue 02:25]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:ac4469d4d2e0f4a5c
+- Clock-out [2026-11-17 Tue 02:37]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:ac4469d4d2e0f4a5c
+- Card state STARTED → DONE [2026-11-17 Tue 02:37]
+  Note: b6f9d3001; scripts only
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -44,12 +57,41 @@ Origin: C1297 review, 2026-11-17.
 Allowed paths: =scripts/zoxide_check.py=, =scripts/zoxide_tree_check.py=, the
 zoxide menu only if a real defect is found (with a regression).
 Done when:
-- [ ] Both scripts pass on main from a worktree and record what was wrong.
+- [X] Both scripts pass on main from a worktree and record what was wrong.
 
-* TODO zoxide check scripts fail on main
+* DONE zoxide check scripts fail on main
 :PROPERTIES:
 :ID: org:01a1e898-8e09-74b7-92b0-54b98d110254
 :ADDED: [2026-11-17 Tue 01:21]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 02:37] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:ac4469d4d2e0f4a5c
+:END:
 
 Run both, group failures by cause, fix each cause once.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1e8de-7265-732f-b94e-28d6bc37397c
+:ADDED: [2026-11-17 Tue 02:37]
+:END:
+Both scripts pass twice on main (build in the worktree, =--binary= its
+=debug/pere=, pyte interpreter per ui-testing.org). All failures were stale
+script expectations; no viewer defect. Fixed in
+the C1304 commit on branch =claude/C1304=:
+- The zoxide menu is an overlay: its match count is plain echo text two
+  columns after the query, not the dim grey count of a directory window, so
+  the shared =prompt_query= (which keeps the query only when the count is
+  coloured) returned the count as part of the query. A zoxide-specific
+  =menu_prompt_query= strips it.
+- =--types file= pickers show the prompt =Files:= and =--types directory=
+  pickers =Directories:= (README, picker types); the checks waited for
+  =Search:=. =wait_listing= takes the prompt.
+- A =--types directory= standalone listing has no =start.org=, and the root
+  path is clipped at 54 columns; the check now waits for the prompt.
+Screenshot of the menu at 100 columns opened: tree of two directories with
+the directory preview beside it and =Zoxide: proj  2 matches= on the prompt row.
+Noticed, not fixed: the same screenshot shows =2 matches= also at the top left
+of the frame, above the tree; the menu then states the count twice.
