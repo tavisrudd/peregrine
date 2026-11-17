@@ -844,19 +844,14 @@ impl Keymap {
         };
         // Room for a frame's parked windows, so focus changes never allocate.
         map.parked.reserve(4);
-        for mode in [
-            Mode::EntrySearch,
-            Mode::Zoxide,
-            Mode::Isearch,
-            Mode::HeadingSearch,
-            Mode::TreeSearch,
-            Mode::FindFile,
-            Mode::BufferSearch,
-            Mode::MarkSearch,
-            Mode::CommandPalette,
-            Mode::Xref,
-            Mode::ChoiceList,
-        ] {
+        // Every search and picker types into the minibuffer's input.
+        let edits_in_minibuffer = || {
+            BUILTIN_MINOR_MODES
+                .iter()
+                .copied()
+                .filter(|mode| mode.edits_in_minibuffer())
+        };
+        for mode in edits_in_minibuffer() {
             map.set_typing_command(mode, Some(Command::InputSelfInsert));
         }
         map.bind_kbd("q", Command::KillBuffer).unwrap();
@@ -1000,19 +995,7 @@ impl Keymap {
             .unwrap();
         map.bind_kbd_in(Scope::Global, "M-k", Command::FindReferences)
             .unwrap();
-        for mode in [
-            Mode::Zoxide,
-            Mode::EntrySearch,
-            Mode::Isearch,
-            Mode::HeadingSearch,
-            Mode::TreeSearch,
-            Mode::MarkSearch,
-            Mode::FindFile,
-            Mode::BufferSearch,
-            Mode::CommandPalette,
-            Mode::Xref,
-            Mode::ChoiceList,
-        ] {
+        for mode in edits_in_minibuffer() {
             let scope = Scope::Minor(mode);
             for (key, command) in [
                 ("<down>", Command::MenuNext),
