@@ -74,7 +74,6 @@ the guard bug first, then the release profile (Tavis decided C1235 on
 
 - [[file:../C1308/index.org][C1308]] — pere-org crate: the Org renderer and Org package leave the library (Tavis's go-ahead first).
 - [[file:../C1309/index.org][C1309]] — pere-directory crate (after C1308).
-- [[file:../C1253/index.org][C1253]] — Sample mode crate proves no core edit (after C1251, C1252).
 - [[file:../C1258/index.org][C1258]] — Listing visibility owned by mode packages.
 
 The user promoted the extension host slices (2026-11-09), in this order after
