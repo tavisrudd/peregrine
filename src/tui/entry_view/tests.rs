@@ -2379,12 +2379,11 @@ fn directory_seed_is_unprepared_and_uses_the_complete_buffer_key() {
     let fixture = FileFixture::new();
     let source = &crate::directory::DirectorySource;
     let (seed_key, seed_buffer) = prepare_seed_provider(
-        Arc::new(super::super::keymap::registry::Registry::default()),
         source,
         &crate::mode::DIRECTORY_MODE,
         &fixture,
         EntryPolicy::default(),
-        None,
+        EntryProviderOptions::default(),
         ScreenSize {
             width: 54,
             height: 30,
@@ -2497,12 +2496,14 @@ fn initial_pick_query_is_admitted_with_stable_preview_geometry() {
     for width in [100, 54] {
         let size = ScreenSize { width, height: 30 };
         let (_, seed_buffer) = prepare_seed_provider(
-            Arc::new(super::super::keymap::registry::Registry::default()),
             source,
             &crate::mode::DIRECTORY_MODE,
             &fixture,
             EntryPolicy::default(),
-            Some(&startup),
+            EntryProviderOptions {
+                pick_startup: Some(startup.clone()),
+                ..EntryProviderOptions::default()
+            },
             size,
         )
         .unwrap()
@@ -3149,6 +3150,7 @@ fn entry_root_tasks_cover_prefetch_fallback_and_project_opening() {
         invocation_directory: fixture.path.clone(),
         root: EntryRootStart::Explicit(fixture.path.clone()),
         pick_startup: None,
+        query: String::new(),
     };
     let contexts = std::array::from_fn::<_, 3, _>(|_| Context::root(trace::new_event_id()));
     for (path, context) in contexts.into_iter().enumerate() {
@@ -3333,6 +3335,7 @@ fn prefetched_launcher_opening_matches_the_unprefetched_one() {
             invocation_directory: nested.clone(),
             root,
             pick_startup: None,
+            query: String::new(),
         };
         let plain = open(&launch, EntryPolicy::default(), None);
         let prefetched = open(&launch, EntryPolicy::default(), launch.prefetch());
@@ -3345,6 +3348,7 @@ fn prefetched_launcher_opening_matches_the_unprefetched_one() {
         invocation_directory: fixture.path.clone(),
         root: EntryRootStart::Explicit(fixture.path.clone()),
         pick_startup: None,
+        query: String::new(),
     };
     let hidden = EntryPolicy {
         hidden: true,
@@ -3398,6 +3402,7 @@ fn launcher_admission_replaces_seed_and_resolves_each_start_root() {
             invocation_directory: invocation.clone(),
             root: root_start,
             pick_startup: None,
+            query: String::new(),
         };
         let opening = launch.admit(&mut nav, size).unwrap().unwrap();
         let seed_key = nav.key();
@@ -3439,6 +3444,7 @@ fn launcher_admission_replaces_seed_and_resolves_each_start_root() {
         invocation_directory: outside.path.clone(),
         root: EntryRootStart::Project,
         pick_startup: None,
+        query: String::new(),
     }
     .admit(&mut nav, size)
     .unwrap()
@@ -3468,6 +3474,41 @@ fn launcher_admission_replaces_seed_and_resolves_each_start_root() {
 }
 
 #[test]
+fn launcher_query_seeds_the_listing_before_and_after_opening() {
+    let fixture = FileFixture::new();
+    std::fs::write(fixture.join("alpha.org"), "* Alpha\n").unwrap();
+    std::fs::write(fixture.join("beta.org"), "* Beta\n").unwrap();
+    let origin = fixture.join("alpha.org");
+    let size = ScreenSize {
+        width: 54,
+        height: 30,
+    };
+    let mut nav = Navigation::new(
+        App::new("* Alpha\n", &origin, size.width, size.height),
+        None,
+        false,
+        origin.clone(),
+    );
+    let opening = EntryLaunch {
+        mode: &crate::mode::DIRECTORY_MODE,
+        invocation_directory: fixture.path.clone(),
+        root: EntryRootStart::Explicit(fixture.path.clone()),
+        pick_startup: None,
+        query: "bet".to_owned(),
+    }
+    .admit(&mut nav, size)
+    .unwrap()
+    .unwrap();
+    assert_eq!(nav.app.entries.as_ref().unwrap().query, "bet");
+    poll_opening(&mut nav, &opening);
+    let entries = nav.app.entries.as_ref().unwrap();
+    assert_eq!(entries.query, "bet");
+    assert_eq!(entries.input_cursor, 3);
+    // An ordinary session listing, not a pick.
+    assert!(entries.pick_types.is_none());
+}
+
+#[test]
 fn failed_launcher_refresh_retries_root_resolution_from_the_saved_request() {
     let fixture = FileFixture::new();
     let nested = fixture.join("nested");
@@ -3492,6 +3533,7 @@ fn failed_launcher_refresh_retries_root_resolution_from_the_saved_request() {
         invocation_directory: nested.clone(),
         root: EntryRootStart::Explicit(broken_root.clone()),
         pick_startup: None,
+        query: String::new(),
     };
     let first_opening = request.admit(&mut nav, size).unwrap().unwrap();
     poll_opening(&mut nav, &first_opening);
@@ -3528,12 +3570,11 @@ fn failed_launcher_refresh_retries_root_resolution_from_the_saved_request() {
 fn cancelled_seed_never_runs_a_query_and_explicit_refresh_retries_discovery() {
     let fixture = FileFixture::new();
     let (_, seed_buffer) = prepare_seed_provider(
-        Arc::new(super::super::keymap::registry::Registry::default()),
         &crate::directory::DirectorySource,
         &crate::mode::DIRECTORY_MODE,
         &fixture,
         EntryPolicy::default(),
-        None,
+        EntryProviderOptions::default(),
         ScreenSize {
             width: 54,
             height: 30,
@@ -3565,12 +3606,11 @@ fn cancelled_seed_never_runs_a_query_and_explicit_refresh_retries_discovery() {
 fn failed_seed_keeps_pasted_query_without_searching_seed_facts() {
     let fixture = FileFixture::new();
     let (_, seed_buffer) = prepare_seed_provider(
-        Arc::new(super::super::keymap::registry::Registry::default()),
         &crate::directory::DirectorySource,
         &crate::mode::DIRECTORY_MODE,
         &fixture,
         EntryPolicy::default(),
-        None,
+        EntryProviderOptions::default(),
         ScreenSize {
             width: 54,
             height: 30,
@@ -3665,6 +3705,7 @@ fn launcher_accept_records_root_only_after_the_shared_accept_succeeds() {
         invocation_directory: fixture.path.clone(),
         root: EntryRootStart::Explicit(fixture.path.clone()),
         pick_startup: None,
+        query: String::new(),
     }
     .admit(&mut nav, size)
     .unwrap()

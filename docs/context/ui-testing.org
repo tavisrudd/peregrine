@@ -896,11 +896,13 @@ indicators. Both wrapping and truncation must be viewed at both widths.
 [[file-rev:879ab8bc:scripts/tmux_pick_check.py][The native tmux observer]], run with =--binary PATH=, drives an actual tmux key binding
 through an attached private client at desktop and phone widths. It observes
 the client screen, including the popup layer that =capture-pane= omits, and
-checks acceptance without Enter, cancellation, changed-pane rejection and
-multi-selection. Optional =--screenshots DIR= renders the observed client cells
+checks a session quit and an =M-q= insertion without Enter, cancellation,
+changed-pane rejection and multi-selection. Optional =--screenshots DIR= renders the observed client cells
 for visual inspection. All private servers and clients are stopped on exit.
-[[file-rev:879ab8bc:scripts/test_tmux_pick.py][The adapter contract tests]] use private command stubs to check native transport
-failure, copy-mode, exact quoting, locations, bounds and context cleanup. Set
+[[file-rev:879ab8bc:scripts/test_tmux_pick.py][The adapter contract tests]] use private command stubs, with a =display-popup=
+stub that writes a fixture session result, to check session failure, cancel,
+copy-mode, exact quoting, each record kind, bounds, the seeded session command
+and result-directory cleanup. Set
 =PERE_TEST_BINARY= to the native candidate when running its unittest module.
 
 * Scripted loop harness

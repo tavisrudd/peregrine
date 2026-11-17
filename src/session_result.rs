@@ -207,9 +207,9 @@ fn encode_jsonl(result: &SessionResult) -> Vec<u8> {
     output
 }
 
-/// Decode a result file as a caller would: check the header and its
-/// version, skip `meta.` kinds it does not know, reject other unknown kinds.
-#[cfg(test)]
+/// Decode a result file as a caller would (the tmux popup does): check the
+/// header and its version, skip `meta.` kinds it does not know, reject other
+/// unknown kinds.
 pub(crate) fn decode(bytes: &[u8], format: Format) -> Result<SessionResult, String> {
     let records = match format {
         Format::Nul => decode_nul(bytes)?,
@@ -244,7 +244,6 @@ pub(crate) fn decode(bytes: &[u8], format: Format) -> Result<SessionResult, Stri
     Ok(result)
 }
 
-#[cfg(test)]
 enum Decoded {
     Header(u32),
     Intent(Intent),
@@ -254,7 +253,6 @@ enum Decoded {
     Meta,
 }
 
-#[cfg(test)]
 fn decode_intent(name: &[u8]) -> Result<Intent, String> {
     Ok(match name {
         b"quit" => Intent::Quit,
@@ -264,13 +262,11 @@ fn decode_intent(name: &[u8]) -> Result<Intent, String> {
     })
 }
 
-#[cfg(test)]
 fn os_path(bytes: &[u8]) -> PathBuf {
     use std::os::unix::ffi::OsStrExt;
     PathBuf::from(std::ffi::OsStr::from_bytes(bytes))
 }
 
-#[cfg(test)]
 fn number(bytes: &[u8]) -> Result<usize, String> {
     std::str::from_utf8(bytes)
         .ok()
@@ -280,7 +276,6 @@ fn number(bytes: &[u8]) -> Result<usize, String> {
 
 /// Split each NUL-terminated record by kind, peeling fields off the front
 /// so the path keeps every byte to the end of its record.
-#[cfg(test)]
 fn decode_nul(bytes: &[u8]) -> Result<Vec<Decoded>, String> {
     let body = bytes
         .strip_suffix(b"\0")
@@ -324,7 +319,6 @@ fn decode_nul(bytes: &[u8]) -> Result<Vec<Decoded>, String> {
     Ok(records)
 }
 
-#[cfg(test)]
 fn decode_jsonl(bytes: &[u8]) -> Result<Vec<Decoded>, String> {
     let text = std::str::from_utf8(bytes).map_err(|error| error.to_string())?;
     let mut records = Vec::new();

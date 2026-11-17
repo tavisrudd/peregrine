@@ -241,7 +241,8 @@ it quits. `Esc` or `C-g` in the launcher quits the viewer, as a cancel (see
 [Session results](#session-results)); `M-q` (`session-exit-cd`) exits asking the
 caller to change to the listing's root. A directory needs a
 terminal and cannot be combined with `--print`, `--plain`, `--pretty`, `--tree`,
-`--zoom`, `--search`, `--bench` or a `--jump` that is not an Org ID: each is an error.
+`--zoom`, `--bench` or a `--jump` that is not an Org ID: each is an error.
+`pere DIR --search QUERY` opens the listing with QUERY already typed.
 With `--jump id:ORG-ID` a directory is searched for the file holding that ID instead
 (see [Org ID lookup](#org-id-lookup)).
 
@@ -485,31 +486,41 @@ path when using the package. Installation does not edit your shell configuration
 
 #### Tmux file insertion
 
-`pere-tmux-pick` opens `pere pick` in a tmux popup and inserts accepted paths into
+`pere-tmux-pick` runs a viewer session (`pere --result-file`, see
+[Session results](#session-results)) in a tmux popup and inserts its selections into
 the captured pane without pressing Enter. Bind it with:
 
 ```tmux
 bind-key "@" run-shell -b 'pere-tmux-pick --pane "#{pane_id}"'
 ```
 
-The wrapper uses the pane directory by default; `--cwd DIR` supplies an
-application-aware directory. It seeds the picker from a simple partial path
-before the cursor, replaces that whole token and inserts quoted arguments.
-`Tab` collects multiple results; typed source locations retain `:line:column`.
-It adds `@` for Claude, Codex and Gemini processes on the pane TTY, or when
-the original token starts with `@`. Copy-mode exits only after acceptance.
-Cancellation, invalid results, a missing pane or a changed pane snapshot insert
-nothing. Control characters and payloads over 32 KiB are rejected. The popup
-fills clients below 220 columns and uses 90% of larger clients.
+The session starts in the pane directory by default; `--cwd DIR` supplies an
+application-aware directory. A simple partial path before the cursor opens the
+listing on that word's longest existing directory with the rest of the word as
+the listing query, and the insertion replaces that whole word. Browse and read
+as in any session; `Tab` in the listing and `S` in a file select files,
+directories and positions. Ending the session with `x q` (or `q` on the last
+buffer) inserts the selections; `M-q` (or `Q`) inserts the session's directory
+first and then the selections, and never changes the shell's directory. Paths
+under the pane directory are inserted relative to it (the directory itself as
+`.`), other paths stay absolute, positions keep `:line:column` (a position whose
+file changed since it was selected keeps its selected coordinates), and each
+word is shell-quoted. It adds `@` for Claude, Codex and Gemini processes on the
+pane TTY, or when the original token starts with `@`. Copy-mode exits only
+after an insertion. A cancel (`Esc` or `C-g` in the listing, `C-M-g`), a
+session that fails or is killed, an invalid result, an exit with nothing to
+insert, a missing pane or a changed pane snapshot insert nothing. Control
+characters and payloads over 32 KiB are rejected. The popup fills clients
+below 220 columns and uses 90% of larger clients.
 
 Use this at a simple word boundary in a shell or AI prompt. Arbitrary quoted
 commands and application-specific editing syntax are not parsed. It requires
 tmux and the native viewer; the launcher and popup do not start Python. The Nix
 package installs `pere-tmux-pick` alongside `pere`. From a checkout, use
 `pere tmux-pick` with the same options or put `shell/tmux-pick` on your command path.
-The default popup calls the shared picker directly. `PERE_PICK_COMMAND` optionally
-selects an external picker executable using the same bounded typed JSONL contract.
-Bash completion and directory-jump wrappers retain their Python decoder dependency.
+The popup runs the same `pere` executable; the result file lives in a private
+temporary directory removed when the popup closes. Bash completion and
+directory-jump wrappers keep using `pere pick` and their Python decoder.
 
 #### Multiple files
 

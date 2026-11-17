@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Private tmux popup checks and interleaved launcher-to-picker readiness timing."""
+"""Private tmux popup checks and interleaved launcher-to-session readiness timing."""
 import argparse
 import fcntl
 import itertools
@@ -184,23 +184,34 @@ def functional(binary, root, width, screenshots):
         client.open()
         if screenshots:
             client.screenshot(screenshots / f"popup-{width}.png")
+        # Select, open the file, and quit the session: the selection replaces "al".
+        client.send(b"\t")
+        client.drain()
         client.send(b"\r")
-        client.wait(lambda s: "TARGET> echo 'alpha one.org'" in s and "Search:" not in s)
+        client.wait(lambda s: "POPUP_PREVIEW" in s and "Search:" not in s)
+        client.drain()
+        client.send(b"xq")
+        client.wait(lambda s: "TARGET> echo 'alpha one.org'" in s)
         assert "echo 'alpha one.org'" in client.capture()
         # Cancel preserves the pending line and leaves the original pane in place.
         client.clear()
         client.open()
+        client.send(b"\t")
+        client.drain()
         client.send(b"\x07")
         client.wait(lambda s: "TARGET> echo al" in s and "Search:" not in s)
-        assert "echo al" in client.capture()
+        assert client.pending_line().rstrip() == "TARGET> echo al", client.capture()
         # A target change while the popup is open revokes all insertion authority.
         client.clear()
         client.open()
         client.run("send-keys", "-t", client.pane, "-l", "X")
-        client.send(b"\r")
+        client.send(b"\t")
+        client.drain()
+        client.send(b"\x1bq")
         client.wait(lambda s: "TARGET> echo alX" in s and "Search:" not in s)
         assert client.pending_line().rstrip() == "TARGET> echo alX", client.capture()
-        # Multi-selection keeps toggle order and quotes each complete argument.
+        # M-q inserts the session directory first, then the selections in
+        # order, each quoted; it never changes the shell's directory.
         client.clear()
         client.open(b"echo ")
         client.send(b"\x15alpha\t")
@@ -208,10 +219,10 @@ def functional(binary, root, width, screenshots):
         client.send(b"\x15beta")
         client.wait(lambda s: "beta'quote.org" in s and "Search:" in s)
         client.drain()
-        client.send(b"\t\r")
+        client.send(b"\t\x1bq")
         client.wait(lambda s: "Search:" not in s and "beta" in s)
         capture=client.pending_line()
-        assert shlex.split(capture.partition("TARGET> echo ")[2]) == ["alpha one.org", "beta'quote.org"], capture
+        assert shlex.split(capture.partition("TARGET> echo ")[2]) == [".", "alpha one.org", "beta'quote.org"], capture
         client.finished()
         client.run("copy-mode", "-t", client.pane)
         client.run("send-keys", "-t", client.pane, "-X", "start-of-line")
@@ -224,14 +235,14 @@ def functional(binary, root, width, screenshots):
         client.send(b"\x15alpha")
         client.wait(lambda s: "Search: alpha" in s)
         client.drain()
-        client.send(b"\r")
+        client.send(b"\t\x1bq")
         client.wait(lambda s: "Search:" not in s)
         client.finished()
         assert client.run("display-message", "-p", "-t", client.pane, "#{pane_mode}").strip() == ""
 
     finally:
         client.close()
-    print(f"tmux popup {width}: native picker, acceptance, cancellation, changed target and multi-selection passed")
+    print(f"tmux popup {width}: session, quit and cd insertion, cancellation, changed target and multi-selection passed")
 
 
 def timing(launcher, viewer, root, width):

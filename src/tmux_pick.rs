@@ -1,10 +1,10 @@
-//! Native tmux popup adapter. The popup owns picking; the captured pane owns delivery.
+//! Native tmux popup adapter. The popup runs a viewer session that writes its
+//! result file; the captured pane owns delivery.
 mod text;
 
-use crate::pick::{self, Outcome, PickResult};
+use crate::session_result::{self, SessionResult};
 use crate::worker::{WorkerJob, WorkerPermit};
 use clap::Parser;
-use serde::{Deserialize, Serialize};
 use std::{
     env, fs,
     io::Read,
@@ -15,25 +15,26 @@ use std::{
 
 const COMMAND_LIMIT: Duration = Duration::from_secs(5);
 const STATE_BYTES: usize = 64 * 1024;
+/// The largest result file read back. Any result near it already exceeds the
+/// pane insertion limit, so a larger one is refused rather than decoded.
+const RESULT_BYTES: usize = 4 * 1024 * 1024;
 
 #[derive(Parser)]
 #[command(
     name = "pere tmux-pick",
     bin_name = "pere tmux-pick",
-    about = "Pick paths in a tmux popup and insert them into the captured pane without Enter"
+    about = "Run a viewer session in a tmux popup and insert its selections into the captured pane without Enter"
 )]
 pub(crate) struct Args {
     /// Exact target pane ID (default: the invoking pane)
     #[arg(long)]
     pane: Option<String>,
-    /// Application-aware picker directory (default: the target pane directory)
+    /// Application-aware session directory (default: the target pane directory)
     #[arg(long)]
     cwd: Option<PathBuf>,
-    #[arg(long, hide = true, conflicts_with_all = ["pane", "cwd"])]
-    inside: Option<PathBuf>,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct State {
     mode: String,
     x: usize,
@@ -41,7 +42,10 @@ struct State {
     line: String,
     tty: String,
 }
-#[derive(Deserialize, Serialize)]
+
+/// What the launcher captured before the popup opened: the pane, its
+/// snapshot, the session directory and the partial word the insertion
+/// replaces.
 struct Context {
     pane: String,
     state: State,
@@ -170,7 +174,31 @@ fn ai_prompt(tty: &str, permit: &WorkerPermit) -> Result<bool, String> {
         }))
 }
 
-fn open_popup(args: Args, permit: &WorkerPermit) -> Result<i32, String> {
+/// The popup's shell command: a viewer session on `root`, with `query` as
+/// its listing query, writing its result to `result`.
+fn session_command(
+    executable: &str,
+    result: &str,
+    root: &str,
+    query: &str,
+) -> Result<String, String> {
+    let mut words = vec![
+        text::quote(executable),
+        "--result-file".to_owned(),
+        text::quote(result),
+    ];
+    if !query.is_empty() {
+        // One word, so a query that starts with `-` is never read as a flag.
+        words.push(text::quote(&format!("--search={query}")));
+    }
+    words.extend(["--".to_owned(), text::quote(root)]);
+    if words.iter().any(|word| word.chars().any(char::is_control)) {
+        return Err("popup command cannot carry control characters".to_owned());
+    }
+    Ok(words.join(" "))
+}
+
+fn popup(args: Args, permit: &WorkerPermit) -> Result<i32, String> {
     let pane = match args.pane {
         Some(pane) => pane,
         None => tmux(permit, &["display-message", "-p", "#{pane_id}"])?,
@@ -200,26 +228,26 @@ fn open_popup(args: Args, permit: &WorkerPermit) -> Result<i32, String> {
     let context = Context {
         pane,
         state: captured.state,
-        cwd: cwd.clone(),
+        cwd,
         token,
         at,
     };
-    let scratch = tempfile::Builder::new()
-        .prefix("pere-tmux-")
-        .tempdir()
-        .map_err(|error| error.to_string())?;
-    let path = scratch.path().join("context.json");
-    fs::write(
-        &path,
-        serde_json::to_vec(&context).map_err(|error| error.to_string())?,
-    )
-    .map_err(|error| error.to_string())?;
+    // A private directory (mode 0700) holds the result file; dropping it
+    // removes both.
+    let mut scratch = tempfile::Builder::new();
+    scratch.prefix("pere-tmux-");
+    #[cfg(unix)]
+    scratch.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700));
+    let scratch = scratch.tempdir().map_err(|error| error.to_string())?;
+    let result = scratch.path().join("result");
+    let (root, query) = text::picker_seed(Path::new(&context.cwd), &context.token);
     let executable = env::current_exe().map_err(|error| error.to_string())?;
-    let command = format!(
-        "{} tmux-pick --inside {}",
-        text::quote(executable.to_str().ok_or("launcher path requires UTF-8")?),
-        text::quote(path.to_str().ok_or("temporary path requires UTF-8")?)
-    );
+    let command = session_command(
+        executable.to_str().ok_or("launcher path requires UTF-8")?,
+        result.to_str().ok_or("temporary path requires UTF-8")?,
+        root.to_str().ok_or("session directory requires UTF-8")?,
+        &query,
+    )?;
     let size = if captured.columns < 220 {
         "100%"
     } else {
@@ -236,7 +264,7 @@ fn open_popup(args: Args, permit: &WorkerPermit) -> Result<i32, String> {
                 "-h",
                 size,
                 "-d",
-                &cwd,
+                &context.cwd,
                 "-T",
                 "Insert file(s)",
                 &command,
@@ -248,96 +276,42 @@ fn open_popup(args: Args, permit: &WorkerPermit) -> Result<i32, String> {
     if !output.stderr.is_empty() {
         eprint!("{}", String::from_utf8_lossy(&output.stderr));
     }
-    Ok(output.code().unwrap_or(2))
+    // The file is trusted only after a successful session.
+    match output.code() {
+        Some(0) => {}
+        Some(code) => {
+            return Err(format!(
+                "session ended with status {code}; nothing inserted"
+            ));
+        }
+        None => return Err("session was killed; nothing inserted".to_owned()),
+    }
+    let decoded = read_result(&result)?;
+    match text::result_words(&decoded, &context.cwd, context.at)? {
+        Some(words) => deliver(&context, &words, permit),
+        None => Ok(0),
+    }
 }
 
-fn read_context(path: &Path, permit: &WorkerPermit) -> Result<Context, String> {
+fn read_result(path: &Path) -> Result<SessionResult, String> {
     let file = fs::File::open(path).map_err(|error| error.to_string())?;
     let mut bytes = Vec::new();
-    file.take((STATE_BYTES + 1) as u64)
+    file.take((RESULT_BYTES + 1) as u64)
         .read_to_end(&mut bytes)
         .map_err(|error| error.to_string())?;
-    if bytes.len() > STATE_BYTES {
-        return Err("popup context exceeds the byte limit".to_owned());
+    if bytes.len() > RESULT_BYTES {
+        return Err("session result exceeds the byte limit".to_owned());
     }
-    let context: Context = serde_json::from_slice(&bytes).map_err(|error| error.to_string())?;
-    if !valid_pane(&context.pane) || !Path::new(&context.cwd).is_absolute() {
-        return Err("invalid popup context".to_owned());
-    }
-    pane_state(&context.pane, permit)?;
-    Ok(context)
+    session_result::decode(&bytes, session_result::Format::Nul)
+        .map_err(|error| format!("invalid session result: {error}"))
 }
 
-pub(crate) struct Request {
-    pub(crate) cwd: PathBuf,
-    pub(crate) root: PathBuf,
-    pub(crate) query: String,
-    pub(crate) resume: String,
-}
-impl Request {
-    fn new(context: &Context) -> Self {
-        let (root, query) = text::picker_seed(Path::new(&context.cwd), &context.token);
-        Self {
-            cwd: context.cwd.clone().into(),
-            root,
-            query,
-            resume: text::expanded_seed(&context.token),
-        }
-    }
-    pub(crate) fn arguments(&self) -> Vec<std::ffi::OsString> {
-        let mut args = vec![
-            "pick".into(),
-            self.root.as_os_str().to_owned(),
-            "--format".into(),
-            "jsonl".into(),
-            "--types".into(),
-            "file,directory,location".into(),
-            "--query".into(),
-            self.query.clone().into(),
-        ];
-        if !self.resume.is_empty() {
-            args.extend(["--resume".into(), self.resume.clone().into()]);
-        }
-        args
-    }
-}
-
-fn external_pick(
-    command: std::ffi::OsString,
-    request: Request,
-    permit: &WorkerPermit,
-) -> Result<Option<Vec<PickResult>>, String> {
-    let output = permit
-        .run_awaiting(
-            Command::new(command)
-                .args(request.arguments())
-                .current_dir(request.cwd),
-            pick::protocol::MAX_BYTES,
-            STATE_BYTES,
-        )
-        .map_err(|error| error.to_string())?;
-    match output.code() {
-        Some(0) => pick::protocol::decode(&output.stdout).map(Some),
-        Some(1) => Ok(None),
-        _ => Err(format!(
-            "picker failed: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        )),
-    }
-}
-
-fn deliver(
-    context: Context,
-    results: Vec<PickResult>,
-    permit: &WorkerPermit,
-) -> Result<i32, String> {
-    let words = text::paste_words(&results, &context.cwd, context.at)?;
-    let current = pane_state(&context.pane, permit)?.state;
-    if current != context.state {
-        return Err("target pane changed while picking; nothing inserted".to_owned());
-    }
+/// The tmux command that inserts `words` into the captured pane in `mode`:
+/// leave copy-mode, or erase the partial word the session was seeded from,
+/// then paste the words as one bracketed paste without Enter.
+fn insertion_commands(context: &Context, mode: &str, words: &str) -> Result<Vec<String>, String> {
     let mut commands = Vec::<String>::new();
-    match current.mode.as_str() {
+    match mode {
         "copy-mode" => commands.extend([
             "send-keys".to_owned(),
             "-t".to_owned(),
@@ -376,7 +350,7 @@ fn deliver(
             &context.pane,
             "-l",
             "--",
-            &words,
+            words,
             ";",
             "send-keys",
             "-t",
@@ -391,6 +365,15 @@ fn deliver(
         ]
         .map(str::to_owned),
     );
+    Ok(commands)
+}
+
+fn deliver(context: &Context, words: &str, permit: &WorkerPermit) -> Result<i32, String> {
+    let current = pane_state(&context.pane, permit)?.state;
+    if current != context.state {
+        return Err("target pane changed while the session was open; nothing inserted".to_owned());
+    }
+    let commands = insertion_commands(context, &current.mode, words)?;
     tmux(
         permit,
         &commands.iter().map(String::as_str).collect::<Vec<_>>(),
@@ -398,38 +381,9 @@ fn deliver(
     Ok(0)
 }
 
-pub(crate) fn run(
-    args: Args,
-    picker: impl FnOnce(Request) -> Result<Outcome, String>,
-) -> Result<i32, String> {
-    let Some(path) = args.inside else {
-        return WorkerJob::spawn_service("tmux-popup", move |permit| open_popup(args, permit))
-            .wait_result();
-    };
-    let (context, request) = WorkerJob::spawn("tmux-context", move |permit| {
-        let context = read_context(&path, permit)?;
-        let request = Request::new(&context);
-        Ok((context, request))
-    })
-    .wait_result()?;
-    let results = if let Some(command) =
-        env::var_os("PERE_PICK_COMMAND").filter(|command| !command.is_empty())
-    {
-        WorkerJob::spawn_service("tmux-pick", move |permit| {
-            external_pick(command, request, permit)
-        })
-        .wait_result()?
-    } else {
-        match picker(request)? {
-            Outcome::Accepted(accepted) => Some(accepted.results),
-            Outcome::Cancelled => None,
-        }
-    };
-    match results {
-        None => Ok(0),
-        Some(results) => WorkerJob::spawn("tmux-insert", move |permit| {
-            deliver(context, results, permit)
-        })
-        .wait_result(),
-    }
+pub(crate) fn run(args: Args) -> Result<i32, String> {
+    WorkerJob::spawn_service("tmux-popup", move |permit| popup(args, permit)).wait_result()
 }
+
+#[cfg(test)]
+mod tests;

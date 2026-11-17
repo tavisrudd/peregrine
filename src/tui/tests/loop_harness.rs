@@ -2393,6 +2393,7 @@ fn launcher_quit_key_waits_while_opening() {
         invocation_directory: root.clone(),
         root: tui::entry_view::EntryRootStart::Explicit(root.clone()),
         pick_startup: None,
+        query: String::new(),
     };
     let options = crate::pick::Options {
         single: true,
@@ -2552,6 +2553,7 @@ fn standalone_pick_history_case(matching: bool, name: &str) {
         invocation_directory: root.clone(),
         root: tui::entry_view::EntryRootStart::Explicit(root.clone()),
         pick_startup: None,
+        query: String::new(),
     };
     let query = if matching { "sample.org" } else { "zzqq" };
     let options = crate::pick::Options {
@@ -2621,6 +2623,7 @@ fn standalone_picker_case(accept: bool, name: &str) {
             invocation_directory: root.clone(),
             root: tui::entry_view::EntryRootStart::Explicit(root.clone()),
             pick_startup: None,
+            query: String::new(),
         };
         let options = crate::pick::Options {
             single: true,
@@ -3997,6 +4000,7 @@ fn pick_commands_case(width: usize, ending: &str, name: &str) {
             invocation_directory: root.clone(),
             root: tui::entry_view::EntryRootStart::Explicit(root.clone()),
             pick_startup: None,
+            query: String::new(),
         };
         let options = crate::pick::Options {
             single: false,
@@ -4322,6 +4326,7 @@ fn zoxide_unindexed_case(route: &str, width: u16, name: &str) {
             invocation_directory: root.clone(),
             root: tui::entry_view::EntryRootStart::Explicit(root.clone()),
             pick_startup: None,
+            query: String::new(),
         };
         let options = crate::pick::Options {
             single: true,

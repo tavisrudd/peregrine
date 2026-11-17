@@ -276,6 +276,8 @@ pub(crate) struct EntryLaunch {
     pub(crate) invocation_directory: PathBuf,
     pub(crate) root: EntryRootStart,
     pub(crate) pick_startup: Option<PickStartup>,
+    /// The listing's initial query (`pere DIR --search QUERY`); empty for none.
+    pub(crate) query: String,
 }
 
 /// A launcher's root resolution and first navigation step, started before
@@ -364,12 +366,15 @@ impl EntryLaunch {
             EntryRootStart::Explicit(root) => root,
         };
         if let Some((key, buffer)) = prepare_seed_provider(
-            nav.registry.clone(),
             source,
             self.mode,
             seed_root,
             EntryPolicy::default(),
-            self.pick_startup.as_ref(),
+            EntryProviderOptions {
+                pick_startup: self.pick_startup.clone(),
+                initial_query: self.query.clone(),
+                ..EntryProviderOptions::new(nav.registry.clone())
+            },
             size,
         )? {
             if !nav.switch_buffer(key, buffer, Leave::REPLACE) {
@@ -1999,6 +2004,8 @@ struct EntryProviderOptions {
     root_policy: Option<super::root_policy::RootPolicy>,
     invocation: EntryInvocation,
     pick_startup: Option<PickStartup>,
+    /// The listing's initial query, typed before the first preparation.
+    initial_query: String,
 }
 
 impl EntryProviderOptions {
@@ -2012,6 +2019,7 @@ impl EntryProviderOptions {
             root_policy: None,
             invocation: EntryInvocation::default(),
             pick_startup: None,
+            initial_query: String::new(),
         }
     }
 }
@@ -5741,6 +5749,7 @@ fn assemble_entry_provider(
         root_policy,
         invocation,
         pick_startup,
+        initial_query,
         host,
     } = options;
     let path = source.buffer_path(snapshot.root());
@@ -5762,7 +5771,8 @@ fn assemble_entry_provider(
         OwnedSnapshot::new(snapshot),
         policy,
         root_policy,
-    );
+    )
+    .with_initial_query(initial_query);
     entries.invocation = invocation;
     entries.preview_parent = preview_parent;
     entries.presentation = presentation;
@@ -5788,13 +5798,14 @@ fn assemble_entry_provider(
     ))
 }
 
+/// The launcher's seed listing; `options` carry the registry, a pick's
+/// startup and the initial query, and the invocation is always the launcher.
 fn prepare_seed_provider(
-    registry: Arc<super::keymap::registry::Registry>,
     source: &'static dyn EntrySource,
     mode: &'static MajorMode,
     root: &Path,
     policy: EntryPolicy,
-    pick_startup: Option<&PickStartup>,
+    options: EntryProviderOptions,
     size: ScreenSize,
 ) -> Result<Option<(BufferKey, Buffer)>, String> {
     let Some(snapshot) = source.seed(root, policy) else {
@@ -5807,8 +5818,7 @@ fn prepare_seed_provider(
         policy,
         EntryProviderOptions {
             invocation: EntryInvocation::Launcher,
-            pick_startup: pick_startup.cloned(),
-            ..EntryProviderOptions::new(registry.clone())
+            ..options
         },
         size,
     )?;
@@ -5912,6 +5922,7 @@ impl Opening {
                         root_policy,
                         invocation: EntryInvocation::Launcher,
                         pick_startup: launch.pick_startup.clone(),
+                        initial_query: launch.query.clone(),
                         ..EntryProviderOptions::new(registry.clone())
                     },
                     size,

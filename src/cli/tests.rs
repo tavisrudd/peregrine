@@ -847,10 +847,11 @@ fn a_directory_needs_a_terminal_and_no_output_flags() {
         let error = parse(&[flag]).directory_picker_error(true).unwrap_err();
         assert!(error.contains(flag), "{flag}: {error}");
     }
-    let error = parse(&["--search", "x"])
-        .directory_picker_error(true)
-        .unwrap_err();
-    assert!(error.contains("--search"), "{error}");
+    // --search seeds the listing's query.
+    assert_eq!(
+        parse(&["--search", "x"]).directory_picker_error(true),
+        Ok(())
+    );
     let error = parse(&["--jump", "line:3"])
         .directory_picker_error(true)
         .unwrap_err();

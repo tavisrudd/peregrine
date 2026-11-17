@@ -80,3 +80,18 @@ cancel inserts nothing. Tests for the decoding and delivery of each record kind.
 :ADDED: [2026-11-17 Tue 16:16]
 :END:
 
+Delivered: the popup runs =pere --result-file F [--search=QUERY] -- ROOT= in a
+private (0700) temporary directory and decodes the =nul= result with
+=session_result::decode=; =pere tmux-pick --inside=, the in-process =pere pick=
+launch, the =PERE_PICK_COMMAND= override for this popup and the now-unused
+=pick::protocol= decoder are gone.
+
+- Seeding: =pere DIR --search QUERY= now enters QUERY as the listing's query
+  (=EntryLaunch::query=), so the seed word's directory becomes ROOT and the rest
+  the query. The old =--resume= of a =file:line= seed is not carried over: the
+  session opens the listing, not the file.
+- Paths: relative to the pane directory as before; the pane directory itself is
+  inserted as =.= (also =@.= in an AI prompt), others stay absolute. Stale
+  locations keep their selected coordinates.
+- Status: tmux returns the session's exit status from =display-popup -E=; a
+  non-zero or signalled session inserts nothing and reports it on stderr.

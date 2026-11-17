@@ -132,7 +132,8 @@ struct Cli {
     /// Start at a raw line, Org ID, <<anchor>>, or matching heading (use line:, id:, heading: to disambiguate)
     #[arg(long, value_name = "TARGET", help_heading = "Navigation", conflicts_with_all = ["search", "bench"])]
     jump: Option<String>,
-    /// Open with incremental search active and this query entered
+    /// Open with incremental search active and this query entered; with a
+    /// directory, enter it as the listing's query
     #[arg(long, value_name = "QUERY", help_heading = "Navigation", conflicts_with_all = ["jump", "print", "plain", "pretty", "bench"])]
     search: Option<String>,
     /// Print the heading or source-symbol tree and exit
@@ -374,6 +375,7 @@ impl PickCli {
             invocation_directory: invocation_directory.to_owned(),
             root,
             pick_startup: None,
+            query: String::new(),
         })
     }
 
@@ -617,7 +619,6 @@ impl Cli {
             (self.tree, "--tree"),
             (self.zoom, "--zoom"),
             (self.jump.is_some(), "--jump"),
-            (self.search.is_some(), "--search"),
             (self.bench.is_some(), "--bench"),
         ]
         .into_iter()
@@ -797,13 +798,7 @@ fn run_arguments(
             arguments[..1].iter().chain(arguments[2..].iter()),
         )
         .unwrap_or_else(|error| exit_parse_error(error));
-        let status = crate::tmux_pick::run(args, |request| {
-            let arguments = request.arguments();
-            let args = PickCli::try_parse_from(arguments).map_err(|error| error.to_string())?;
-            args.choose(request.cwd, &catalog, build)
-                .map_err(|error| error.to_string())
-        })
-        .unwrap_or_else(|error| {
+        let status = crate::tmux_pick::run(args).unwrap_or_else(|error| {
             diagnostic!("pere tmux: {error}");
             2
         });
@@ -952,6 +947,7 @@ fn run_arguments(
                 invocation_directory: directory,
                 root: tui::entry_view::EntryRootStart::Project,
                 pick_startup: None,
+                query: String::new(),
             },
             args.fps,
             args.escape_time,
@@ -998,6 +994,7 @@ fn run_arguments(
                     invocation_directory,
                     root: tui::entry_view::EntryRootStart::Explicit(directory),
                     pick_startup: None,
+                    query: args.search.clone().unwrap_or_default(),
                 },
                 args.fps,
                 args.escape_time,

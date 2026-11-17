@@ -1,5 +1,5 @@
 //! Shared text boundaries for popup commands, path seeds and pane insertion.
-use crate::pick::PickResult;
+use crate::session_result::{Intent, Selection, SessionResult};
 use std::path::{Path, PathBuf};
 use unicode_width::UnicodeWidthStr;
 
@@ -125,29 +125,68 @@ pub(super) fn picker_seed(cwd: &Path, token: &str) -> (PathBuf, String) {
     (cwd.to_owned(), seed)
 }
 
-pub(super) fn paste_words(results: &[PickResult], cwd: &str, at: bool) -> Result<String, String> {
-    if results.is_empty() || results.len() > 4096 {
-        return Err("picker output needs a bounded nonempty result batch".to_owned());
+/// The words a session result inserts, or `None` when it inserts nothing: a
+/// cancel, or neither a directory to insert nor a selection. A `cd` exit
+/// inserts the session's directory first; selections follow in order.
+pub(super) fn result_words(
+    result: &SessionResult,
+    cwd: &str,
+    at: bool,
+) -> Result<Option<String>, String> {
+    let directory = match result.intent {
+        Intent::Cancel => return Ok(None),
+        Intent::Quit => None,
+        Intent::Cd => Some(Selection::Directory(
+            result
+                .cwd
+                .clone()
+                .ok_or("a cd result needs its directory")?,
+        )),
+    };
+    let words: Vec<&Selection> = directory.iter().chain(&result.selections).collect();
+    if words.is_empty() {
+        return Ok(None);
     }
-    let prefix = format!("{}/", cwd.trim_end_matches('/'));
+    paste_words(&words, cwd, at).map(Some)
+}
+
+/// Shell-quoted words for `selections`, each followed by a space. Paths under
+/// `cwd` are relative to it (`cwd` itself is `.`); others stay absolute.
+pub(super) fn paste_words(
+    selections: &[&Selection],
+    cwd: &str,
+    at: bool,
+) -> Result<String, String> {
+    if selections.is_empty() || selections.len() > 4096 {
+        return Err("session result needs a bounded nonempty batch".to_owned());
+    }
+    let cwd = cwd.trim_end_matches('/');
+    let prefix = format!("{cwd}/");
     let mut payload = String::new();
-    for result in results {
-        let raw = result
-            .path()
-            .to_str()
-            .ok_or("pane insertion requires UTF-8 paths")?;
+    for selection in selections {
+        let (path, position) = match selection {
+            Selection::File(path) | Selection::Directory(path) => (path, None),
+            Selection::Location {
+                path, line, column, ..
+            } => (path, Some((line, column))),
+        };
+        let raw = path.to_str().ok_or("pane insertion requires UTF-8 paths")?;
         if !raw.starts_with('/') || raw.chars().any(char::is_control) {
             return Err(
                 "pane insertion requires absolute paths without control characters".to_owned(),
             );
         }
-        let path = raw.trim_prefix(&prefix);
+        let path = if raw.trim_end_matches('/') == cwd {
+            "."
+        } else {
+            raw.trim_prefix(&prefix)
+        };
         let mut word = if path.starts_with('-') {
             format!("./{path}")
         } else {
             path.to_owned()
         };
-        if let PickResult::Location { line, column, .. } = result {
+        if let Some((line, column)) = position {
             word.push_str(&format!(":{line}:{column}"));
         }
         if at {

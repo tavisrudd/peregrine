@@ -558,7 +558,7 @@ retains its existing path and location modes.
 Packaging installs the wrappers (completion, zoxide and the session wrapper) and the common helper, with the Python default
 substituted in the common helper. No shell configuration is modified.
 
-* Tmux picker insertion
+* Tmux session insertion
 :PROPERTIES:
 :ID: org:01a13cad-a070-70c6-bd32-4c4705895f14
 :ADDED: [2026-10-14 Wed 16:09]
@@ -571,25 +571,31 @@ cursor columns, including joined emoji. The adapter captures an explicit pane
 ID, directory, cursor, mode, TTY and line before opening a popup. One metadata
 request obtains pane facts, invocation directory and client width.
 
-The popup reuses the existing native picker entry point and typed accepted
-results directly, keeping the existing shared acceptance preflight. It does not
-start another viewer process or decode an internal JSONL batch. An explicit
-=PERE_PICK_COMMAND= override runs through the
-same worker-owned child-process interface and the version-1 bounded decoder in
-[[file-rev:879ab8bc:src/pick/protocol.rs][src/pick/protocol.rs]]. Source locations retain their line and column suffixes.
-The entire batch is preflighted before mutation; malformed records, controls,
-invalid UTF-8 and insertion payloads over 32 KiB are rejected.
+The popup command is a viewer session, =pere --result-file F [--search=QUERY] -- ROOT=,
+run by the same executable in the pane's directory. The seed word splits into
+ROOT (its longest existing directory) and QUERY (the rest), which
+=pere DIR --search= enters as the listing's query (=EntryLaunch::query=). The
+launcher keeps no state file: it holds the captured context in memory while
+=display-popup -E= waits, and tmux returns the session's exit status. Only status
+0 trusts the result file, which the launcher reads (bounded) and decodes with
+=session_result::decode= in the =nul= format. A cancel, an empty quit, a
+non-zero or signalled session and a malformed, truncated or unknown-version
+result insert nothing. A =cd= exit contributes the session directory as the
+first word; the launcher never changes any directory. Paths under the pane
+directory become relative (the directory itself =.=), others stay absolute;
+stale locations keep their selected coordinates. The entire batch is
+preflighted before mutation; controls, invalid UTF-8 and insertion payloads
+over 32 KiB are rejected.
 
-The launcher retains a private context directory until the popup closes.
-Workers own tmux metadata children and enforce deadlines; the popup's persistent
-worker lifetime permits human interaction without a fixed timeout. Normal
-success, cancellation and failure remove the context directory. Abrupt process
-termination can leave it behind. No live viewer window or buffer acquires this
-external transport state.
+The result file lives in a private (0700) temporary directory that the
+launcher removes when the popup closes; abrupt launcher termination can leave
+it behind. Workers own tmux metadata children and enforce deadlines; the
+popup's persistent worker lifetime permits human interaction without a fixed
+timeout.
 
 Delivery validates the unchanged exact target snapshot, then replaces the typed
 token and sends one bracketed paste without Enter. Copy-mode exits only after
-acceptance. Automatic @ prefixes inspect only the target TTY for Claude, Codex
+an insertion. Automatic @ prefixes inspect only the target TTY for Claude, Codex
 or Gemini, or retain an explicit typed @. Seeds expand home and environment
 variables without shell evaluation. Unknown quoted editing contexts remain
 outside this adapter's scope. Delivery uses one tmux command queue; concurrent

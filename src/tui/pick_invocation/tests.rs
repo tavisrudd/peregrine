@@ -20,6 +20,7 @@ fn navigation(root: &Path) -> Navigation {
         invocation_directory: root.to_owned(),
         root: EntryRootStart::Explicit(root.to_owned()),
         pick_startup: None,
+        query: String::new(),
     };
     let opening = launch
         .admit(
