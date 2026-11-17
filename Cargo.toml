@@ -133,7 +133,7 @@ url = "2.5"
 # Per-thread theme swaps and the face table's test inspectors.
 pere-core = { path = "crates/pere-core", features = ["test-support"] }
 # The language modes, which the viewer's tests and fixture catalog use.
-pere-lang = { path = "crates/pere-lang" }
+pere-lang = { path = "crates/pere-lang", features = ["test-support"] }
 pere-syntax = { path = "crates/pere-syntax", features = ["test-support"] }
 pere-test-support = { path = "crates/pere-test-support" }
 proptest = "1"

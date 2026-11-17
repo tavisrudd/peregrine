@@ -5,15 +5,21 @@
 //! its tests, so a language edit rebuilds this crate and relinks the binary.
 //!
 //! - [`modes`]: the mode descriptors.
-//! - [`outline`]: the outline walkers and Rust's nesting scan.
+//! - `outline`: the outline walkers and Rust's nesting scan.
 //! - [`definition_rules`]: each language's `xref-dumb-jump` rules.
-//! - [`language_server`]: the language servers the modes name.
+//! - `language_server`: the language servers the modes name.
 //! - [`ts_highlight`]: the generated highlight matchers.
 
 pub mod definition_rules;
+#[cfg(feature = "test-support")]
 pub mod language_server;
+#[cfg(not(feature = "test-support"))]
+mod language_server;
 pub mod modes;
+#[cfg(feature = "test-support")]
 pub mod outline;
+#[cfg(not(feature = "test-support"))]
+mod outline;
 pub mod ts_highlight;
 
 use modes::*;
@@ -36,6 +42,10 @@ pere_core::package_faces! {
     MODELINE_ICON_TOML "mode-line-icon-toml" = own(fg(156, 66, 33));
     /// The Emacs Lisp mode icon in the mode line.
     MODELINE_ICON_ELISP "mode-line-icon-elisp" = own(fg(157, 116, 198));
+    /// The Python mode icon in the mode line.
+    MODELINE_ICON_PYTHON "mode-line-icon-python" = own(fg(255, 188, 3));
+    /// Go file icon colour.
+    MODELINE_ICON_GO "mode-line-icon-go" = own(fg(0, 173, 216));
     /// C file icon colour.
     MODELINE_ICON_C "mode-line-icon-c" = own(fg(89, 158, 255));
     /// Bash file icon colour.
@@ -52,6 +62,10 @@ pere_core::package_faces! {
     DIRECTORY_ENTRY_TOML "directory-entry-toml" = inherits(Index::MODELINE_ICON_TOML, fg_only(220, 145, 105));
     /// Emacs Lisp files in a directory-mode listing.
     DIRECTORY_ENTRY_ELISP "directory-entry-elisp" = inherits(Index::MODELINE_ICON_ELISP, SAME);
+    /// Python files in a directory-mode listing.
+    DIRECTORY_ENTRY_PYTHON "directory-entry-python" = inherits(Index::MODELINE_ICON_PYTHON, SAME);
+    /// Go file icon colour.
+    DIRECTORY_ENTRY_GO "directory-entry-go" = inherits(Index::MODELINE_ICON_GO, SAME);
     /// C file icon colour.
     DIRECTORY_ENTRY_C "directory-entry-c" = inherits(Index::MODELINE_ICON_C, SAME);
     /// Bash file icon colour.
@@ -85,9 +99,18 @@ pub static LANG: ModePackage = ModePackage {
         &JSON_MODE,
         &TOML_MODE,
         &EMACS_LISP_MODE,
+        &GO_MODULE_MODE,
+        &CYTHON_MODE,
+        &SNAKEMAKE_MODE,
+        &XONSH_MODE,
     ],
     rules: Rules {
         names: &[
+            (Pattern::Name("go.mod"), &GO_MODULE_MODE),
+            (Pattern::Name("go.sum"), &GO_MODULE_MODE),
+            (Pattern::Name("go.work"), &GO_MODULE_MODE),
+            (Pattern::Name("Snakefile"), &SNAKEMAKE_MODE),
+            (Pattern::Name(".xonshrc"), &XONSH_MODE),
             (Pattern::Name("wscript"), &PYTHON_MODE),
             (Pattern::Name("SConstruct"), &PYTHON_MODE),
             (Pattern::Name("SConscript"), &PYTHON_MODE),
@@ -120,6 +143,11 @@ pub static LANG: ModePackage = ModePackage {
         extensions: &[
             (Pattern::Extension("rs"), &RUST_MODE),
             (Pattern::Extension("py"), &PYTHON_MODE),
+            (Pattern::Extension("pyx"), &CYTHON_MODE),
+            (Pattern::Extension("pxd"), &CYTHON_MODE),
+            (Pattern::Extension("pxi"), &CYTHON_MODE),
+            (Pattern::Extension("smk"), &SNAKEMAKE_MODE),
+            (Pattern::Extension("xsh"), &XONSH_MODE),
             (Pattern::Extension("pyi"), &PYTHON_MODE),
             (Pattern::Extension("pyw"), &PYTHON_MODE),
             (Pattern::Extension("pth"), &PYTHON_MODE),

@@ -52,7 +52,7 @@ fn crossing_declaration_ranges_fail_instead_of_dropping_outline_entries() {
         },
     ];
 
-    let error = build_symbols(source, definitions, &WorkerPermit::for_test())
+    let error = build_symbols_for_tests(source, definitions, &WorkerPermit::for_test())
         .expect_err("crossing extents signal an invalid tags hierarchy");
     assert!(error.contains("crossing tags declaration extent"));
 }
@@ -117,7 +117,7 @@ fn sibling_fact_allocation_growth_is_linear() {
             .collect();
         let permit = WorkerPermit::for_test();
         let (symbols, allocations) = crate::alloc_count::count_allocations(|| {
-            build_symbols(&source, definitions, &permit).unwrap()
+            build_symbols_for_tests(&source, definitions, &permit).unwrap()
         });
         (symbols, allocations)
     }

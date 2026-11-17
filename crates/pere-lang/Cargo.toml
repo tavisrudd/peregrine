@@ -16,6 +16,9 @@ lang-latex = ["dep:tree-sitter-latex"]
 lang-lean = ["dep:tree-sitter-lean4"]
 lang-nushell = ["dep:tree-sitter-nu"]
 lang-sql = ["dep:tree-sitter-sequel"]
+# Makes the outline walkers and the language server probe public for the
+# application's tests (a dev-dependency enables it). Off in every non-test build.
+test-support = []
 
 [dependencies]
 pere-core = { path = "../pere-core" }

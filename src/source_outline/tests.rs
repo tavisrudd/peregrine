@@ -580,7 +580,7 @@ fn whole_and_by_piece(
     (
         whole,
         grammar
-            .symbols_by_piece(&mut parser, source, piece)
+            .symbols_by_piece_for_tests(&mut parser, source, piece)
             .unwrap(),
     )
 }

@@ -11,10 +11,7 @@ use pere_syntax::highlight::{Highlight, SyntaxHighlight, TreeHighlight};
 use pere_syntax::language_server::LanguageServer;
 use pere_syntax::locals::LocalsGrammar;
 use pere_syntax::outline::{Symbols, TagsOutline, TreeOutline};
-use pere_syntax::prog::PROG_MODE;
-use pere_syntax::prog::prog_faces::{
-    DIRECTORY_ENTRY_GO, DIRECTORY_ENTRY_PYTHON, MODELINE_ICON_GO, MODELINE_ICON_PYTHON,
-};
+use pere_syntax::prog::{FUNDAMENTAL_MODE, PROG_MODE};
 use pere_syntax::tags::TagsGrammar;
 use pere_syntax::ts_highlight::TreeSitterColour;
 
@@ -663,3 +660,46 @@ pub static EMACS_LISP_MODE: MajorMode = MajorMode {
     ],
     ..MajorMode::BASE
 };
+
+/// Go module files (`go.mod`, `go.sum`, `go.work`) as raw text with the Go icon.
+pub static GO_MODULE_MODE: MajorMode = MajorMode {
+    name: Name::core("go-module-mode"),
+    label: "Go module",
+    doc: Some("Go module file as raw text"),
+    parent: Some(&FUNDAMENTAL_MODE),
+    weak_content_detection: true,
+    icon: Some(Icon {
+        glyph: "\u{e627}",
+        face: MODELINE_ICON_GO,
+        listing: DIRECTORY_ENTRY_GO,
+    }),
+    ..MajorMode::BASE
+};
+
+/// A Python dialect without a grammar of its own: highlighted by the bundled
+/// Python syntax, with the Python icon.
+macro_rules! python_dialects {
+    ($( $id:ident, $name:literal, $label:literal; )*) => {
+        $(pub static $id: MajorMode = MajorMode {
+            name: Name::core($name),
+            label: $label,
+            doc: Some(concat!($label, " source, highlighted by its bundled syntax")),
+            parent: Some(&PROG_MODE),
+            icon: Some(Icon {
+                glyph: "\u{e606}",
+                face: MODELINE_ICON_PYTHON,
+                listing: DIRECTORY_ENTRY_PYTHON,
+            }),
+            capabilities: pere_core::capabilities![
+                dyn Highlight => &SyntaxHighlight("Python"),
+            ],
+            ..MajorMode::BASE
+        };)*
+    };
+}
+
+python_dialects! {
+    CYTHON_MODE, "cython-mode", "Cython";
+    SNAKEMAKE_MODE, "snakemake-mode", "Snakemake";
+    XONSH_MODE, "xonsh-mode", "Xonsh";
+}

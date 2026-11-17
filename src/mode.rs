@@ -999,7 +999,6 @@ raw_icon_modes! {
     CSS_MODE, "css-mode", "CSS", "CSS file as raw text", "", MODELINE_ICON_CSS, DIRECTORY_ENTRY_CSS;
     HTML_MODE, "html-mode", "HTML", "HTML file as raw text", "", MODELINE_ICON_HTML, DIRECTORY_ENTRY_HTML;
     CPP_MODE, "cpp-mode", "C++", "C++ file as raw text", "", MODELINE_ICON_CPP, DIRECTORY_ENTRY_CPP;
-    GO_MODULE_MODE, "go-module-mode", "Go module", "Go module file as raw text", "", MODELINE_ICON_GO, DIRECTORY_ENTRY_GO;
 }
 
 // Modes highlighted by a bundled bat syntax, with no outline grammar. The
@@ -1079,10 +1078,7 @@ syntax_modes! {
     GLSL_MODE, "glsl-mode", "GLSL", "GLSL", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
     WGSL_MODE, "wgsl-mode", "WGSL", "WGSL", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
     JSONNET_MODE, "jsonnet-mode", "Jsonnet", "jsonnet", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
-    CYTHON_MODE, "cython-mode", "Cython", "Python", PROG_MODE, "", MODELINE_ICON_PYTHON, DIRECTORY_ENTRY_PYTHON;
     STARLARK_MODE, "starlark-mode", "Starlark", "Python", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
-    SNAKEMAKE_MODE, "snakemake-mode", "Snakemake", "Python", PROG_MODE, "", MODELINE_ICON_PYTHON, DIRECTORY_ENTRY_PYTHON;
-    XONSH_MODE, "xonsh-mode", "Xonsh", "Python", PROG_MODE, "", MODELINE_ICON_PYTHON, DIRECTORY_ENTRY_PYTHON;
     ODIN_MODE, "odin-mode", "Odin", "Odin", PROG_MODE, "", MODELINE_ICON_OTHER, DIRECTORY_ENTRY_OTHER;
 }
 

@@ -191,12 +191,28 @@ impl TreeOutline {
         Some(parser)
     }
 
+    /// [`Self::symbols_by_piece`] for the application's tests.
+    #[cfg(feature = "test-support")]
+    pub fn symbols_by_piece_for_tests(
+        &self,
+        parser: &mut Parser,
+        source: &[u8],
+        piece: usize,
+    ) -> Outcome {
+        self.symbols_by_piece(parser, source, piece)
+    }
+
     /// The symbols of `source` parsed `piece` bytes at a time. A piece ends
     /// where a line begins, and is used only when its own parse has no error:
     /// a cut inside an item leaves an unterminated string, comment or block,
     /// so it is refused and the piece ends earlier or grows. The last piece
     /// is used as it parses.
-    pub fn symbols_by_piece(&self, parser: &mut Parser, source: &[u8], piece: usize) -> Outcome {
+    pub(crate) fn symbols_by_piece(
+        &self,
+        parser: &mut Parser,
+        source: &[u8],
+        piece: usize,
+    ) -> Outcome {
         let piece = piece.max(2);
         let mut result = Vec::new();
         let (mut start, mut rows_before, mut size) = (0usize, 0usize, piece);

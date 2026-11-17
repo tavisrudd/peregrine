@@ -63,11 +63,21 @@ fn valid_range(range: &Range<usize>, len: usize) -> bool {
     range.start < range.end && range.end <= len
 }
 
+/// [`build_symbols`] for the application's tests.
+#[cfg(feature = "test-support")]
+pub fn build_symbols_for_tests(
+    source: &[u8],
+    definitions: Vec<tags::Definition>,
+    permit: &WorkerPermit,
+) -> Result<Vec<Symbol>, String> {
+    build_symbols(source, definitions, permit)
+}
+
 /// Convert shared declarations into the outline model used by source views.
 /// Equal declaration extents are siblings: C and similar grammars can expose
 /// several declarators in one declaration. Crossing facts indicate a broken
 /// tags query and fail the outline rather than hiding malformed hierarchy.
-pub fn build_symbols(
+pub(crate) fn build_symbols(
     source: &[u8],
     mut definitions: Vec<tags::Definition>,
     permit: &WorkerPermit,

@@ -159,8 +159,9 @@ const SYNTAX_SOURCES: &str = "crates/pere-syntax/src/";
 const SYNTAX_MANIFEST: &str = "crates/pere-syntax/Cargo.toml";
 
 /// Each way the production code of the `pere-syntax` file `path` names a
-/// language: a grammar crate, or a mode other than the two ancestors it
-/// declares, by its static or its name.
+/// language: a grammar crate, a mode other than the two ancestors it
+/// declares, by its static or its name, or an icon face of a file type other
+/// than the shared `other` face, by its constant or its name.
 fn syntax_source_violations(path: &str, text: &str) -> Vec<String> {
     let code = production_code(text);
     let checks = [
@@ -173,6 +174,14 @@ fn syntax_source_violations(path: &str, text: &str) -> Vec<String> {
             "names a language mode by its name",
             r#""(?:[a-z0-9-]+/)*[a-z0-9-]+-mode""#,
         ),
+        (
+            "names a language icon face",
+            r"\b(?:MODELINE_ICON|DIRECTORY_ENTRY)_[A-Z0-9_]+\b",
+        ),
+        (
+            "names a language icon face by its name",
+            r#""(?:mode-line-icon|directory-entry)-[a-z0-9-]+""#,
+        ),
     ];
     checks
         .into_iter()
@@ -184,7 +193,14 @@ fn syntax_source_violations(path: &str, text: &str) -> Vec<String> {
                 .filter(|found| {
                     !matches!(
                         found.as_str(),
-                        "FUNDAMENTAL_MODE" | "PROG_MODE" | "\"fundamental-mode\"" | "\"prog-mode\""
+                        "FUNDAMENTAL_MODE"
+                            | "PROG_MODE"
+                            | "\"fundamental-mode\""
+                            | "\"prog-mode\""
+                            | "MODELINE_ICON_OTHER"
+                            | "DIRECTORY_ENTRY_OTHER"
+                            | "\"mode-line-icon-other\""
+                            | "\"directory-entry-other\""
                     )
                 })
                 .map(move |found| format!("{path} {what}: {found}"))
@@ -236,6 +252,10 @@ fn the_syntax_guard_catches_a_language() {
         "let language = tree_sitter_rust::LANGUAGE;",
         "parent: Some(&RUST_MODE),",
         "let name = Name::core(\"python-mode\");",
+        "face: MODELINE_ICON_PYTHON,",
+        "listing: DIRECTORY_ENTRY_GO,",
+        "MODELINE_ICON_GO \"mode-line-icon-go\" = own(fg(0, 173, 216));",
+        "DIRECTORY_ENTRY_PYTHON \"directory-entry-python\" = inherits(X, SAME);",
     ] {
         assert!(
             !syntax_source_violations(path, planted).is_empty(),
@@ -245,6 +265,8 @@ fn the_syntax_guard_catches_a_language() {
     for clean in [
         "pub static PROG_MODE: MajorMode = MajorMode { parent: Some(&FUNDAMENTAL_MODE) };",
         "name: Name::core(\"prog-mode\"),",
+        "face: MODELINE_ICON_OTHER, listing: DIRECTORY_ENTRY_OTHER,",
+        "MODELINE_ICON_OTHER \"mode-line-icon-other\" = own(fg(164, 164, 164));",
         "pub fn language(&self) -> tree_sitter::Language { (self.language)() }",
     ] {
         assert_eq!(
