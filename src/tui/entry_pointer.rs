@@ -340,9 +340,11 @@ fn dispatch_entries(
     let Some((command, mode)) = resolve(area) else {
         return cleared;
     };
+    // The presented witness alone admits a click: it proves the painted rows
+    // and root segments are the installed ones. Replacement rows still being
+    // prepared leave both painted and installed, so a click lands on them.
     if matches!(command, Command::EntryRootClick | Command::EntryRootHover) {
-        if !entries.pointer_rows_ready() || !entries.pointer_presentation().current(current, serial)
-        {
+        if !entries.pointer_presentation().current(current, serial) {
             return cleared;
         }
         super::interaction_context::command(command, entries.root());
@@ -382,7 +384,7 @@ fn dispatch_entries(
     ) {
         return false;
     }
-    if !entries.pointer_rows_ready() || !entries.pointer_presentation().current(current, serial) {
+    if !entries.pointer_presentation().current(current, serial) {
         return true;
     }
     super::interaction_context::command(command, entries.root());

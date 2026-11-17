@@ -499,6 +499,71 @@ fn dispatch_rejects_unpresented_filters_and_newer_source_frames() {
     );
 }
 
+/// C1303: while a query's replacement rows are still being prepared, the
+/// previous complete listing stays painted (no loading state), so a click
+/// lands on the row and root segment the presented frame shows.
+#[test]
+fn clicks_land_on_painted_rows_while_replacement_rows_prepare() {
+    use crate::tui::{canvas::Canvas, keymap::Mode};
+    for width in [100, 54] {
+        let (_fixture, mut nav) = directory(width);
+        let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
+        map.set_modes(
+            &crate::mode::DIRECTORY_MODE,
+            &[Mode::Minibuffer, Mode::EntrySearch],
+            &[],
+        );
+        let layout = nav.app.frame_layout();
+        let entries = nav.app.entries.as_mut().unwrap();
+        entries.command_text(Command::InputSelfInsert, "b");
+        assert!(
+            !entries.pointer_rows_ready(),
+            "the filter's rows must still be preparing"
+        );
+        // The presented frame echoes the query over the retained rows.
+        let mut canvas = Canvas::new(width, 30);
+        nav.app.draw_in(&mut canvas, layout).unwrap();
+        stage(&mut nav, layout);
+        commit(&mut nav, Some(9));
+        let entries = nav.app.entries.as_ref().unwrap();
+        let rect = entries.allocations(layout).entries;
+        let row = (rect.y..rect.y + rect.height)
+            .find(|row| canvas.row_text(*row).contains("alpha.org"))
+            .expect("retained alpha row stays painted");
+        let root = entries.root().to_owned();
+        let ancestor = root.parent().unwrap().to_owned();
+        let ancestor_col = (0..rect.width)
+            .find(|&col| entries.root_segment(col) == Some(ancestor.as_path()))
+            .expect("painted ancestor segment");
+        assert_eq!(
+            dispatch_with_root(
+                &mut nav,
+                &mut map,
+                layout,
+                Some(9),
+                click(rect.x + ancestor_col, rect.y)
+            )
+            .1
+            .map(|(path, _)| path),
+            Some(ancestor),
+            "width {width}: the click follows the painted root segment"
+        );
+        assert!(dispatch(
+            &mut nav,
+            &mut map,
+            layout,
+            Some(9),
+            click(rect.x, row)
+        ));
+        let entries = nav.app.entries.as_ref().unwrap();
+        assert!(!entries.pointer_rows_ready(), "width {width}");
+        assert!(
+            entries.selected_target().unwrap().0.ends_with("alpha.org"),
+            "width {width}: the click selects the painted row"
+        );
+    }
+}
+
 #[test]
 fn directory_row_double_click_uses_keymap_and_enter_acceptance() {
     use crate::tui::{canvas::Canvas, keymap::Mode};

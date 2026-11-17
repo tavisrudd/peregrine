@@ -60,9 +60,6 @@ pub(in crate::tui) enum Step {
     Shown(&'static str),
     EchoClock(Rc<Cell<Option<Instant>>>, Option<Instant>),
     Input(Duration, Event),
-    /// Wait until the loop blocks with no scheduled work (its wait outlasts
-    /// every work poll interval), for pointer input that needs settled rows.
-    Quiet,
     Click(Duration, &'static str, Option<u16>),
     /// Click the second text in the first row that shows the first, for a
     /// target whose text other rows can also show.
@@ -261,10 +258,6 @@ impl Source for Script {
                 Some(
                     Step::Input(..) | Step::Click(..) | Step::ClickIn(..) | Step::RepeatClick(..),
                 ) => return Ok(PollResult::Ready),
-                Some(Step::Quiet) if timeout > Duration::from_millis(250) => {
-                    self.steps.pop_front();
-                }
-                Some(Step::Quiet) => return self.wait(timeout),
                 Some(Step::IdleTimeout) if timeout.is_zero() => return Ok(PollResult::Timeout),
                 Some(Step::IdleTimeout | Step::Timeout) => {
                     self.steps.pop_front();
@@ -4317,8 +4310,6 @@ fn zoxide_unindexed_case(route: &str, width: u16, name: &str) {
                 enter(),
                 Step::FrameWithout("Zoxide:"),
                 Step::Frame("kid/"),
-                // A click while rows are still being prepared is dropped.
-                Step::Quiet,
                 Step::ClickIn(Duration::ZERO, "indexed/", segment),
                 Step::Frame("other/"),
             ]),

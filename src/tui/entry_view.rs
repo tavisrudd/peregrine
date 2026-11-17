@@ -3874,6 +3874,7 @@ impl EntryWindow {
         self.opening_pending = false;
         self.unprepared = true;
         self.notice = error;
+        self.pointer_generation = self.pointer_generation.wrapping_add(1);
         self.projection = EntryProjection {
             keyboard_start_row: 0,
             match_face: crate::faces::SEARCH_MATCH,
@@ -3985,6 +3986,8 @@ impl EntryWindow {
     }
     fn clear_query_results(&mut self) {
         self.clear_selection_intents();
+        // Painted rows lose their pointer authority with the installed rows.
+        self.pointer_generation = self.pointer_generation.wrapping_add(1);
         let old = std::mem::replace(
             &mut self.projection,
             EntryProjection {
@@ -4712,8 +4715,9 @@ impl EntryWindow {
     pub(super) fn pointer_presentation(&mut self) -> &mut super::entry_pointer::Presentation {
         &mut self.pointer_presentation
     }
+    #[cfg(test)]
     pub(super) fn pointer_rows_ready(&self) -> bool {
-        self.job.is_none() && self.query_job.is_none() && self.refresh.is_none()
+        !self.pending_rows()
     }
     /// A rerun caused by finished discovery, while rows for the current request
     /// are already installed, only fills in the visible listing. It is

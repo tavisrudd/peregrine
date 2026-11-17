@@ -2559,8 +2559,13 @@ only after a successful complete frame. Relative wheel movement requires the
 same presented owner, runtime and allocation but does not depend on a row
 generation or tree top; a burst therefore keeps moving before the next paint.
 All visible entry windows stage and commit this shared presentation contract.
-Query, refresh, resize, scroll and owner
-changes invalidate old row eligibility. Clicks select through the shared tree
+Query, refresh, resize, scroll and owner changes invalidate old row
+eligibility until the next presented frame; installing or clearing rows
+advances the generation. The witness is the only admission rule for row and
+root-segment clicks: while replacement rows are still being prepared, the
+previous complete listing stays painted and installed, so a click on it lands
+on that row or segment, and a selected row carries into the replacement rows
+as keyboard selection does. Clicks select through the shared tree
 primitive and ordinary selection effects, without admitting synthetic source
 positions. A second click on the same screen cell within the shared tree
 interval invokes the existing Enter acceptance action for the first row, even
