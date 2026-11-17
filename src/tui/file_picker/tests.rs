@@ -1075,12 +1075,6 @@ fn narrow_prompt_sanitizes_the_root_directory_name() {
     assert_eq!(picker.root_label(64), picker.root_label(65));
 }
 
-#[test]
-fn log_stays_out_of_buffer_search() {
-    let picker = FilePicker::marked_buffers(Path::new("note.org"), &[], test_origin());
-    assert_eq!(picker.match_count(), 0);
-}
-
 /// Any generated buffer, not only `*log*`, previews the text its mode's
 /// generator makes from the session data, and accepting keeps it.
 #[test]

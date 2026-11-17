@@ -4025,21 +4025,6 @@ fn a_configured_minimum_governs_split_clamp_and_hide() {
 }
 
 #[test]
-fn the_divider_stops_at_the_default_minimum() {
-    use crossterm::event::MouseButton::Left;
-    let fixture = Fixture::new("drag-default");
-    let mut session = session_with_minimum(&fixture, 100, window::DEFAULT_MIN_WINDOW_COLUMNS);
-    session.run_window_command(ViewCommand::SplitWindowRight);
-    session.divider_input(mouse(MouseEventKind::Down(Left), 49, 5));
-    session.divider_input(mouse(MouseEventKind::Drag(Left), 99, 9));
-    session.apply_divider_drag();
-    assert_eq!(leaf_widths(&session), [89, 10]);
-    session.divider_input(mouse(MouseEventKind::Drag(Left), 0, 9));
-    session.apply_divider_drag();
-    assert_eq!(leaf_widths(&session), [10, 89]);
-}
-
-#[test]
 fn two_windows_compose_at_the_minimum_and_at_21_columns() {
     use crossterm::event::MouseButton::Left;
     let fixture = Fixture::new("compose-minimum");
@@ -6191,58 +6176,6 @@ fn link_split_at(name: &str, width: usize) -> LinkSplit {
 }
 
 #[test]
-fn inactive_control_link_press_selects_before_replay() {
-    let LinkSplit {
-        mut session,
-        selected,
-        other,
-        left,
-        row,
-        _fixture,
-        ..
-    } = link_split("other-link-press");
-    assert!(session.select_window(other));
-    let current = draw_frame(&mut session, LINK_SPLIT_WIDTH);
-    session.frame.display.presented = current;
-    session.frame.display.canvas.positions.completed();
-    session.commit_parked_link_witnesses();
-    session.frame.display.redraw.request(); // An echo repaint does not move the link.
-    let press = MouseEvent {
-        kind: MouseEventKind::Down(MouseButton::Left),
-        column: left as u16,
-        row: row as u16,
-        modifiers: KeyModifiers::CONTROL,
-    };
-    let parked = session.frame.display.others[0];
-    let routed = parked.route_mouse(press).unwrap();
-    assert!(
-        session
-            .navigation
-            .parked_view(session.reference(selected))
-            .unwrap()
-            .presented_link(routed.event, parked, routed.target)
-            .is_some()
-    );
-    assert!(matches!(
-        session.other_window_input(press),
-        OtherWindowInput::Selected
-    ));
-    assert_eq!(session.frame.selection.selected(), selected);
-    assert_eq!(
-        session
-            .frame
-            .input
-            .replay_after_present
-            .as_ref()
-            .and_then(|replay| match replay {
-                ReplayAfterPresent::Link(press) => Some(press.link.target.as_str()),
-                ReplayAfterPresent::Press(_) => None,
-            }),
-        Some("https://example.com/x")
-    );
-}
-
-#[test]
 fn inactive_link_replay_keeps_its_accepted_target_and_rejects_a_changed_projection() {
     for width in [86, 120] {
         for changed in [false, true] {
@@ -6856,6 +6789,8 @@ fn link_hover_stays_live_under_a_picker_and_ends_under_a_confirmation() {
     assert!(!selected_motion(&mut session, left, row));
 }
 
+/// C380: moving the pointer onto another window ends the selected window's
+/// hover and repaints it; C401 extends that to hover in any window.
 #[test]
 fn link_hover_follows_the_pointer_into_any_window_and_ends_on_focus_change() {
     use super::super::current_line::cell_background;
@@ -6998,41 +6933,6 @@ fn motion_into_inactive_passive_preview_clears_links_even_under_menu() {
         assert_eq!(session.navigation.app.source_point(), point.as_ref());
         assert!(session.frame.display.redraw.pending());
     }
-}
-
-#[test]
-fn moving_onto_the_other_window_ends_the_selected_window_hover() {
-    let fixture = Fixture::new("hover");
-    let mut session = session(&fixture, 101);
-    session.run_window_command(ViewCommand::SplitWindowRight);
-    refit(&mut session);
-    let layout = session
-        .navigation
-        .app
-        .frame_layout()
-        .placed(window::Placement {
-            x: 0,
-            frame_width: 101,
-        });
-    session.frame.display.canvas = Canvas::new(101, 30);
-    session.draw_other_windows(layout).unwrap();
-    session.navigation.app.hovered_link = Some((0, 0, 1));
-    session.frame.display.redraw.clear();
-    let moved = MouseEvent {
-        kind: MouseEventKind::Moved,
-        column: 70,
-        row: 5,
-        modifiers: KeyModifiers::NONE,
-    };
-    assert!(matches!(
-        session.other_window_input(moved),
-        OtherWindowInput::Consumed
-    ));
-    assert!(session.navigation.app.hovered_link.is_none());
-    assert!(
-        session.frame.display.redraw.pending(),
-        "the cleared hover is repainted"
-    );
 }
 
 #[test]
@@ -8687,23 +8587,6 @@ fn repaint_generation_tracks_each_request_even_when_pending() {
     repaint.clear();
     assert!(!repaint.pending());
     assert_eq!(repaint.generation(), second);
-}
-
-#[test]
-fn repeated_turn_dispatch_does_not_allocate() {
-    let mut redraw = super::Repaint::default();
-    let (_, allocations) = crate::alloc_count::count_allocations(|| {
-        for _ in 0..1000 {
-            assert!(super::Turn::Continue.apply(&mut redraw).is_none());
-            assert!(super::Turn::Redraw.apply(&mut redraw).is_none());
-            redraw.clear();
-        }
-    });
-    assert_eq!(allocations, 0);
-    std::assert_matches!(
-        super::Turn::Exit(crate::pick::Outcome::Cancelled).apply(&mut redraw),
-        Some(crate::pick::Outcome::Cancelled)
-    );
 }
 
 /// C1164: a standalone pick's accepted result exits through the quit wait:

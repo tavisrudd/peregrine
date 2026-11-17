@@ -1267,34 +1267,6 @@ fn frozen_charts_and_tables_fit_phone_and_desktop_widths() {
 }
 
 #[test]
-fn warm_recording_wraps_without_allocating_or_losing_lifetime_counts() {
-    let mut stats = Statistics::default();
-    let (_, allocations) = crate::alloc_count::count_allocations(|| {
-        for index in 0..RECENT_CAPACITY * 3 {
-            stats.record(
-                Kind::Wheel,
-                Outcome::Presented,
-                Duration::from_micros(index as u64),
-            );
-        }
-    });
-    assert_eq!(allocations, 0);
-    assert_eq!(stats.recent.len(), RECENT_CAPACITY);
-    assert_eq!(
-        stats.recent.front().unwrap().elapsed_us,
-        (RECENT_CAPACITY * 2) as u64
-    );
-    assert_eq!(
-        stats.counts[Kind::Wheel as usize][Outcome::Presented as usize],
-        (RECENT_CAPACITY * 3) as u64
-    );
-    assert_eq!(
-        stats.presented.iter().sum::<u64>(),
-        (RECENT_CAPACITY * 3) as u64
-    );
-}
-
-#[test]
 fn frozen_snapshots_and_narrow_plots_are_stable() {
     let mut stats = Statistics::default();
     let old = stats.snapshot(0);

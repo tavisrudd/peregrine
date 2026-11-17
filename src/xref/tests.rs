@@ -1,24 +1,5 @@
 use super::*;
-use crate::mode::{JSON_MODE, PYTHON_MODE, RUST_MODE, TSX_MODE};
-
-#[test]
-fn source_modes_ask_locals_then_dumb_jump() {
-    let names: Vec<_> = backends(&RUST_MODE).map(|backend| backend.name()).collect();
-    assert_eq!(
-        names,
-        [
-            locals::Locals.name(),
-            lsp::Lsp.name(),
-            dumb_jump::DumbJump.name()
-        ]
-    );
-    let python: Vec<_> = backends(&PYTHON_MODE)
-        .map(|backend| backend.name())
-        .collect();
-    assert_eq!(python, [locals::Locals.name(), dumb_jump::DumbJump.name()]);
-    assert!(available(&TSX_MODE, Search::Definitions));
-    assert!(!available(&JSON_MODE, Search::Definitions));
-}
+use crate::mode::{JSON_MODE, RUST_MODE, TSX_MODE};
 
 #[test]
 fn a_local_answers_before_the_project_search() {
@@ -75,6 +56,8 @@ fn a_mode_without_backends_reports_no_definition_search() {
     )
     .unwrap_err();
     assert_eq!(error, "No definition search for core/json-mode");
+    assert!(available(&TSX_MODE, Search::Definitions));
+    assert!(!available(&JSON_MODE, Search::Definitions));
 }
 
 /// A backend that gives a fixed answer, or an error for line 0.

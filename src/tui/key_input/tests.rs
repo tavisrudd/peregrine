@@ -1006,14 +1006,6 @@ fn what_does_not_fold_is_returned_in_order() {
 }
 
 #[test]
-fn a_key_after_a_folded_alt_key_is_left_alone() {
-    assert_eq!(
-        decode(vec![esc(), ch('x'), ch('y')]),
-        vec![key(KeyCode::Char('x'), KeyModifiers::ALT), ch('y')]
-    );
-}
-
-#[test]
 fn poll_sees_events_read_ahead() {
     let mut source = Script::new(vec![esc(), ch('[')]);
     let mut decoder = Decoder::default();

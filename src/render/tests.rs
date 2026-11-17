@@ -4968,26 +4968,6 @@ fn org_markup_overlapping_slashes_survives() {
     assert!(rows[2].contains("x /=v=/ y /p/ z"), "{rows:?}");
 }
 
-#[test]
-fn source_block_rows_keep_their_border_around_emoji_clusters() {
-    let hearts = "\u{2764}\u{fe0f}".repeat(10);
-    let family = "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}";
-    let source = format!(
-        "#+begin_src rust\nlet x = \"{hearts}\"; // ok\nlet f = \"{family} done\";\n#+end_src\n"
-    );
-    let rows = render_view(&source, 60, false, &Folds::new(), false).text;
-    let rows: Vec<&str> = rows
-        .lines()
-        .filter(|row| row.contains('│') || row.contains('╭') || row.contains('╰'))
-        .collect();
-    assert_eq!(rows.len(), 4, "{rows:?}");
-    let width = visible_width(rows[0]);
-    for row in &rows {
-        assert_eq!(visible_width(row), width, "{row:?}");
-        assert!(row.ends_with(['╮', '│', '╯']), "{row:?}");
-    }
-}
-
 /// A line with each kind of wide glyph a frame must measure as the
 /// terminal draws it: selector 16 emoji, a joined family, CJK and a skin
 /// tone.

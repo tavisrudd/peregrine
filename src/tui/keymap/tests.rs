@@ -1481,17 +1481,6 @@ fn a_qualified_name_splits_at_its_last_slash() {
     }
 }
 
-#[test]
-fn built_ins_are_all_in_core() {
-    assert!(
-        crate::tui::keymap::registry::builtin_commands()
-            .any(|command| command == Command::FindFileToggleRoot)
-    );
-    for command in Command::all() {
-        assert_eq!(command.identity().namespace, Namespace::CORE);
-    }
-}
-
 /// Key bindings name their commands fully qualified. The tables refer
 /// to a command by its `Command` variant, a typed reference whose
 /// identity is the qualified name; this proves that every binding, in

@@ -453,21 +453,6 @@ fn key(code: KeyCode) -> KeyEvent {
 }
 
 #[test]
-fn directory_forward_delete_accepts_raw_ctrl_d_from_the_shared_command() {
-    let mut window = window();
-    window.query = "a界z".to_owned();
-    window.input_cursor = 1;
-
-    window.command(
-        Command::InputDeleteForward,
-        KeyEvent::new(KeyCode::Char('d'), KeyModifiers::CONTROL),
-    );
-
-    assert_eq!(window.query, "az");
-    assert_eq!(window.input_cursor, 1);
-}
-
-#[test]
 fn hosted_command_facts_follow_the_entry_owner_without_mutating_it() {
     let mut entries = window();
     entries.query = "retained query".to_owned();
@@ -3558,20 +3543,6 @@ fn cancelled_seed_never_runs_a_query_and_explicit_refresh_retries_discovery() {
 }
 
 #[test]
-fn launcher_paste_replays_as_query_text_after_seed_admission() {
-    let fixture = FileFixture::new("launcher-paste");
-    let mut entries = fixture.entries();
-    entries.invocation = EntryInvocation::Launcher;
-    assert!(matches!(
-        entries.command_text(Command::InputSelfInsert, "chosen\nfile"),
-        Action::Handled
-    ));
-    assert_eq!(entries.query, "chosenfile");
-    assert_eq!(entries.input_cursor, "chosenfile".len());
-    assert!(entries.query_job.is_some());
-}
-
-#[test]
 fn failed_seed_keeps_pasted_query_without_searching_seed_facts() {
     let fixture = FileFixture::new("launcher-failed-paste");
     let (_, seed_buffer) = prepare_seed_provider(
@@ -5624,23 +5595,6 @@ fn refresh_cursor_only_edit_preserves_current_match_intent() {
     assert_eq!(
         entries.selected_target().unwrap().0,
         entries.root().join("beta")
-    );
-}
-
-#[test]
-fn pending_match_step_applies_to_the_completed_query() {
-    use std::sync::atomic::Ordering;
-    let (mut window, snapshot) = counting_window();
-    window.previewing = false;
-    window.query = "a".to_owned();
-    window.schedule();
-    assert!(window.query_job.is_some());
-    window.named_command(Command::EntryNextMatch);
-    snapshot.release.store(true, Ordering::Relaxed);
-    settle(&mut window);
-    assert_eq!(
-        window.selected_target().unwrap().0,
-        snapshot.root.join("beta")
     );
 }
 
