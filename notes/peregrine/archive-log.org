@@ -1102,6 +1102,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-16 Mon 19:35] [[file:../C1267/index.org][C1267]] — 7d3130365; supervisor diff check
 - [2026-11-16 Mon 21:36] [[file:../C1283/index.org][C1283]] — 0e3bff2b8 a7967099c; supervisor diff check
 - [2026-11-16 Mon 21:55] [[file:../C1266/index.org][C1266]] — aec69ab64; supervisor diff check
+- [2026-11-16 Mon 21:59] [[file:../C1274/index.org][C1274]] — afbfae6dc; review: land (full-ring test precision note accepted)
 * meta
 :PROPERTIES:
 :LANE:     peregrine

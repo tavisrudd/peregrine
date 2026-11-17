@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1274
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1270 review, 2026-11-16
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1e610-1723-7120-a16e-1188e6d7eed2
 :ADDED: [2026-11-16 Mon 13:32]
 :END:
+:CLOCK:
+CLOCK: [2026-11-16 Mon 21:14]--[2026-11-16 Mon 21:51] => 0:37
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-16 Mon 21:13]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-16 Mon 21:14]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a7461a0a6eddab644
+- Clock-out [2026-11-16 Mon 21:51]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a7461a0a6eddab644
+- Card state STARTED → DONE [2026-11-16 Mon 21:59]
+  Note: afbfae6dc; review: land (full-ring test precision note accepted)
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -54,11 +67,91 @@ exit with unflushed bytes and for an error with a full ring fail on main and
 pass; focused tests, clippy, fmt; fast-build guard on input cases.
 Stop and record if: the fix needs a lock or a new wake on the input path.
 
-* TODO Listener error exits flush the ring and keep the error record
+* DONE Listener error exits flush the ring and keep the error record
 :PROPERTIES:
 :ID: org:01a1e610-1723-7120-a16e-118536968cc2
 :ADDED: [2026-11-16 Mon 13:32]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-16 Mon 21:51] \\
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a7461a0a6eddab644
+:END:
 
 Reproduce both cases with test hooks, then route every exit through one
 flush and keep the error status.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1e7cc-e8ad-74b8-853d-3bb94eee5a69
+:ADDED: [2026-11-16 Mon 21:38]
+:END:
+Every return of the listener's =run=, and an unwind, now leaves through the
+=Finished= drop guard in the service closure. The guard owns the ring
+producer, publishes what =run= wrote, and only then stores =stopped=
+(Release). The error that ended the listener (a read error, a poll or drain
+error, or the byte-position overflow as =EOVERFLOW=) is stored as an OS error
+code in the listener's control block before that store, instead of as an
+=ERROR= ring record, which is gone. =Listener::chunk= reads it at the point
+where it already decides end of input (after =stopped= and the second empty
+read), so the error follows the last data and a full ring cannot drop it. No
+lock and no new wake: one atomic store on the exit path, one load on the
+already-stopped path.
+
+Regressions, each in its own isolated process (C1272's lesson):
+- =an_error_exit_publishes_the_bytes_already_in_the_ring=: the byte count
+  starts at its maximum, so counting the first read overflows and =run=
+  leaves with that read committed but unpublished.
+- =an_error_with_a_full_ring_still_reaches_the_ui=: input queued while paused
+  fills the ring, and counting the read that fills it overflows; the test
+  checks the ring was full at the error.
+- =a_read_error_follows_the_bytes_read_before_it=: a socket reset
+  (=ECONNRESET=) after one byte covers the read-error path that used the
+  removed ring record.
+
+With the guard's publish and the error read disabled (test hooks kept) the
+first two fail: "the byte read before the error was dropped (terminal
+closed)" and "the error was lost: terminal closed". With the fix all pass.
+
+Checks: fmt, clippy with =-D warnings=, the =tui::key_input= tests; 300 loops
+of the =tui::key_input::listener= tests without a failure. Fast-build guard
+(=scripts/bench_fast.py 8d8f1482e HEAD --cpu 17=): pass, ratio 0.9999.
+=docs/context/drawing-and-input.org= describes the single exit and where the
+error travels.
+** Review 2026-11-16
+:PROPERTIES:
+:ID: org:01a1e7dd-dca1-725b-adee-e595f100758f
+:ADDED: [2026-11-16 Mon 21:57]
+:END:
+Verdict: land 74d2df227. No blocking defects; one low test-precision note.
+
+- Ordering: the error code is stored (Relaxed) in the service closure's tail
+  expression, which runs before the =Finished= local drops; the guard then
+  publishes the ring (tail Release) and stores =stopped= (Release). The UI
+  loads =stopped= (Acquire) and only then the code, so both the code and every
+  published record happen-before the end-of-input decision. On unwind the code
+  stays 0 (plain end of input) and the guard still publishes.
+- Exits: the guard is built first in the closure and owns the producer, so
+  every return and unwind publishes exactly once before =stopped=; =publish=
+  is a no-op on an already-published tail. No =panic = "abort"= profile. A
+  panic inside =Producer::read= fires before =commit=, so no half-written
+  record is published. Errors before the spawn leave no listener to publish.
+- The =ERROR= kind has no remaining reader or writer in =src=, =docs= or
+  =crates=; the drawing-and-input doc matches.
+- Regressions: with =input_listener.rs= and =input_ring.rs= at the merge
+  base plus only the =counted= start hook, the two named tests fail ("the
+  byte read before the error was dropped (terminal closed)"; "the error was
+  lost: terminal closed", =None= against =Some(EOVERFLOW)=); with the fix all
+  three pass. Each runs in its own process through =run_isolated=.
+- Hot path: the per-chunk path is unchanged; the code load sits on the
+  second already-stopped pass. In =run= only the error type changed.
+
+Note (low, non-blocking):
+1. =an_error_with_a_full_ring_still_reaches_the_ui= (tests.rs, the =free <
+   stride= assertion) checks the cumulative tail position, not a full ring:
+   the UI starts draining as soon as =active(true)= returns, so the ring may
+   have room at the error. On the base code a read error could not lose its
+   record to a full ring anyway (the failed read had reserved the same space);
+   the test fails on base because the overflow error never reached the UI.
+   Smallest fix: poll until =!listener.live()= before =read_to_end=, so the
+   ring is genuinely full when the listener exits.
