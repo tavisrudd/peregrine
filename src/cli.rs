@@ -767,7 +767,6 @@ fn run_arguments(
 ) {
     tui::capture_startup_environment();
     install_worker_panic_hook();
-    crate::mode::install_listing_visibility(&catalog);
     // The application's catalog of its ordered mode packages, as the binary
     // passed it. Runtimes prepared here and the session share this snapshot.
     let catalog = std::sync::Arc::new(catalog);

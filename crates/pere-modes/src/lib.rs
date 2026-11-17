@@ -133,7 +133,7 @@ const fn image(prefix: &'static [u8]) -> FallbackSignature {
 /// (`pyc`, `elc`, `beam`). `svg` is text and stays. The image, archive and PDF
 /// types are this package's modes; the rest have no mode of their own and
 /// belong with them as binary formats.
-const HIDDEN_EXTENSIONS: &[&str] = &[
+const BINARY_FORMAT_EXTENSIONS: &[&str] = &[
     // Images.
     "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "tif", "tiff", "psd", "heic", "avif",
     // Audio and video.
@@ -704,7 +704,7 @@ pub static BASE: ModePackage = ModePackage {
             mode: &XML_MODE,
         },
     ],
-    hidden_extensions: HIDDEN_EXTENSIONS,
+    hidden_extensions: BINARY_FORMAT_EXTENSIONS,
     faces: &base_faces::FACES,
     ..ModePackage::EMPTY
 };

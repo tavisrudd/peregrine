@@ -1589,3 +1589,14 @@ fn listing_hides_exactly_the_pinned_extensions_in_any_case() {
         assert!(!excluded_listing_path(Path::new(shown)), "{shown}");
     }
 }
+
+#[test]
+fn run_installs_listing_visibility_before_any_command_dispatch() {
+    // Every command is reached through `run`; a listing before the install
+    // would panic in a non-test build, where no fixture catalog stands in.
+    let source = include_str!("../lib.rs");
+    let body = &source[source.find("pub fn run(").expect("run")..];
+    let install = body.find("install_listing_visibility").expect("install");
+    let dispatch = body.find("cli::run(").expect("dispatch");
+    assert!(install < dispatch);
+}
