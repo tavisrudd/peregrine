@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1114
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C1108 extension host slice plan (2026-11-07)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1b855-ddef-7432-9396-14e34a939529
 :ADDED: [2026-11-07 Sat 16:26]
 :END:
+:CLOCK:
+CLOCK: [2026-11-17 Tue 05:00]--[2026-11-17 Tue 05:38] => 0:38
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-17 Tue 05:00]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-17 Tue 05:00]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a1c4c8972dbcf6de0
+- Clock-out [2026-11-17 Tue 05:38]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a1c4c8972dbcf6de0
+- Card state STARTED → WAITING [2026-11-17 Tue 05:38]
+  Note: Tavis: keep ext off (recommended) or turn on; guard test and measurements landed 9c17f9694
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -101,3 +114,89 @@ lands; the user's choice is recorded; if the default flips, the Nix build and
 
 Measure, land the regression test, and put the default-on question to the
 user with the figures. Stop at the user's answer.
+
+** Startup guard test
+:PROPERTIES:
+:ID: org:01a1e980-f2fd-730d-a199-1ac30c53d400
+:ADDED: [2026-11-17 Tue 05:35]
+:END:
+Landed on branch =claude/C1114=. =Host::activity= counts engine creations,
+manifest reads and guest instantiations. The test
+=configured_extension_does_no_host_work_before_the_first_frame= runs the real
+loop on an Org file with two extension directories configured (valid
+manifests, fixture components) and asserts all three counters and the
+artifact cache directory are untouched at the first frame. Its positive
+control, =activity_counts_engine_manifest_read_and_instantiation=, shows each
+counter moves when its work happens. Nothing in a default build changes.
+
+** Measurement
+:PROPERTIES:
+:ID: org:01a1e980-f2fd-730d-a199-1ac2c93bfa1a
+:ADDED: [2026-11-17 Tue 05:35]
+:END:
+Compared a default release build with an =ext= release build of one revision
+(native CPU, same pinned compiler), with the JSON outline guest and the
+command guest configured as two extension directories in =config.toml=.
+Counters are pinned to one core with an A/A null. Wall time was not measured:
+the host is shared. =bench_ab.py --startup-only= reports only wall-clock
+first-frame times, so it was not run. =bench_fast.py= cannot build an arm with
+a Cargo feature, so its exact workload (=bench_ab.py --motion-quick
+--motion-wait-mode kernel=) ran on the two release arms.
+
+| Question                                           | Default           | =ext=                             | Null / spread                                           |
+|----------------------------------------------------+-------------------+-----------------------------------+---------------------------------------------------------|
+| System calls, =--print= (=strace -f -c=)           | 245, 245, 226     | 244, 244, 244                     | three runs each                                         |
+| Raw strace lines to first frame write              | 1735 to 1760      | 1747 to 1752                      | three runs each                                         |
+| Config dirs, manifests, cache touched              | n/a               | none (no =open= of any)           | strace of six runs                                      |
+| User instr., =--version=                           | 2,036,762         | 2,300,910 (+13.0 %)               | null 2,036,688                                          |
+| User instr., =--print= small Org                   | 4,143,284         | 4,408,018 (+6.4 %)                | null 4,143,318                                          |
+| User instr., interactive to 1st frame              | 8,814,355         | 9,086,859 (+3.1 %)                | null 8,804,070                                          |
+| Page faults, =--version= / =--print= / interactive | 523 / 676 / 1986  | 613 / 767 / 2107                  | null equal to default                                   |
+| Dynamic relocation entries                         | 47,314            | 69,227 (+21,913)                  | exact                                                   |
+| =--print= per-copy instr. (render)                 | 1.0000            | 0.9993 to 1.0012                  | null 0.9996 to 1.0003                                   |
+| Motion instr. per key, six cases                   | 94,400 to 132,085 | +1,694 to +2,167 (+1.3 to +2.1 %) | null within 0.09 %                                      |
+| Stripped size                                      | 50,301,632        | 65,315,456 (+15.0 MB, +29.8 %)    | exact                                                   |
+| Clean release build (cargo-reported)               | 1 m 14 s          | 2 m 05 s (+51 s)                  | one run each; load 2.6 to 4.8 default, 4.8 to 5.4 =ext= |
+
+Notes. Startup counters are medians of eight interleaved batches of 20 runs
+(twelve single runs interactively), pinned to core 21, one range under
+0.05 % except interactive (0.4 %). The motion gate's verdict is "regress" in
+all six cases; per-copy =--print= rendering shows no change (output parity
+held), so the extra per-key cost is in the interactive loop only, and the
+=--print= README rows at 1.0007 to 1.0012 are within about 0.1 %. The small
+adr document (4.6 M instructions per copy) moved 0.7 % against a null spread
+of 0.25 %.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1e980-f2fd-730d-a199-1ac1bf4a6e85
+:ADDED: [2026-11-17 Tue 05:35]
+:END:
+- Startup: nothing of the host runs before the first frame, with extensions
+  configured; system calls are unchanged.
+- The loader cost found on C1095 is confirmed on a full tree: about 265,000
+  more user instructions and 90 more page faults at every start, from about
+  22,000 more relative relocations. C1104 (position-dependent link) removes
+  it.
+- New finding: the =ext= build spends about 2,000 more UI-thread
+  instructions per key in steady state with no extension in use. Candidates
+  are the two per-turn =GuestCommands= collection calls and the input hooks
+  in =src/tui.rs=; not yet traced.
+- Size +30 %, build time +51 s per clean build.
+
+** Recommendation
+:PROPERTIES:
+:ID: org:01a1e980-f2fb-7303-9fbe-95b0730bb2e5
+:ADDED: [2026-11-17 Tue 05:35]
+:END:
+Keep =ext= off in the Nix package for now. Nothing user-visible depends on
+it until C1115 activates manifests in the live registry, while the costs are
+paid by every start and every key. Turn it on after (1) the per-key cost is
+traced and removed (a new card), and (2) the user decides C1104: with the
+position-dependent link the startup cost disappears (C1095 measured the
+non-PIE arm at the same instruction count with and without Wasmtime), so
+=ext= would then cost only size and build time. With the PIE link kept, the
+startup cost is +3 to +6 % instructions (about 0.1 to 0.15 ms by the C1095
+measurement; not re-timed here), which still fits the 7 ms and 16 ms targets.
+The default is not flipped; the user's choice is the gate.
+

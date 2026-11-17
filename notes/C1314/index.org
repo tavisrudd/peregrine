@@ -1,0 +1,50 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1314
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1201 (2026-11-17): registration_retirement_stale_rejection_frees_final_snapshots_on_worker failed once; siblings delete the shared per-process fixture dir
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+:ID: org:01a1e984-11ae-72a4-a481-6902f24c6725
+:ADDED: [2026-11-17 Tue 05:38]
+:END:
+#+title: C1314 — Flaky test: registration retirement tests share one fixture directory
+#+date: 2026-11-17
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e984-11ae-72a4-a481-6901b98c68b3
+:ADDED: [2026-11-17 Tue 05:38]
+:END:
+
+Global: the test suite. The registration retirement tests
+(=registration_retirement_stale_rejection_frees_final_snapshots_on_worker= and
+two siblings) share one fixture directory per test process; when they run in
+parallel one test can delete it while another writes, so a full run failed
+once in C1201's suite and passed on rerun.
+Why it matters: flakes cost a full rerun and hide real failures.
+Target: each test gets its own fixture directory (the shared fixture helpers
+take a unique name), so no two tests share a path.
+Reuse: =src/test_fixtures.rs= fixture directory helpers.
+Origin: C1201's full test run, 2026-11-17.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e984-11ae-72a4-a481-69001822de37
+:ADDED: [2026-11-17 Tue 05:38]
+:END:
+
+Allowed paths: those tests and the fixture helper they use.
+Done when:
+- [ ] Each test uses its own directory; 30 parallel runs of the three pass.
+
+* TODO Flaky test: registration retirement tests share one fixture directory
+:PROPERTIES:
+:ID: org:01a1e984-11ac-74c4-82c3-f32eca06c7ae
+:ADDED: [2026-11-17 Tue 05:38]
+:END:
+
+Give each test a unique fixture name, then run them 30 times in parallel.

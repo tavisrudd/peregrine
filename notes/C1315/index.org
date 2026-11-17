@@ -1,0 +1,58 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1315
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1114 (2026-11-17): motion cases +1.3 to +2.1% with ext on, no extension configured
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+:ID: org:01a1e984-49a5-7478-9d28-b081d71da6f9
+:ADDED: [2026-11-17 Tue 05:38]
+:END:
+#+title: C1315 — ext build costs about 2,000 instructions per key with no extension in use
+#+date: 2026-11-17
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e984-49a5-7478-9d28-b080d024f7e8
+:ADDED: [2026-11-17 Tue 05:38]
+:END:
+
+Global: the input loop of a build with the =ext= feature (the WebAssembly
+extension host). C1114 measured that such a build, with no extension in use,
+spends about 2,000 more UI-thread instructions per key than the default build
+(+1.3% to +2.1% on all six motion cases, A/A null under 0.1%). The suspects
+are the two per-turn =GuestCommands= collect calls and the input hooks in
+=src/tui.rs=.
+Why it matters: every key pays it while nothing uses extensions; it is one of
+the reasons C1114 recommends keeping =ext= off in the deployed build.
+Target: with no extension configured, the =ext= build's per-key cost matches
+the default build within the noise floor: guest work is skipped when no guest
+is registered, without a check on the hot path that costs more than it saves.
+Reuse: C1114's measurement method (the motion quick workload on two release
+arms, pinned instruction counts).
+Origin: C1114, 2026-11-17.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e984-49a5-7478-9d28-b07fb3b1953b
+:ADDED: [2026-11-17 Tue 05:38]
+:END:
+
+Allowed paths: =src/tui.rs= input hooks, =src/tui/commands/guest.rs=, the
+extension host's per-turn entry points, their tests.
+Done when:
+- [ ] The per-key difference is attributed (callgrind on both arms).
+- [ ] The =ext= arm with no extension is within the noise floor of the default
+  arm on the motion cases.
+
+* TODO ext build costs about 2,000 instructions per key with no extension in use
+:PROPERTIES:
+:ID: org:01a1e984-49a5-7478-9d28-b07e28469f61
+:ADDED: [2026-11-17 Tue 05:38]
+:END:
+
+Profile both arms on one motion case, attribute the extra instructions, then
+skip guest work when no guest is registered.
