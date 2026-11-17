@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1315
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1114 (2026-11-17): motion cases +1.3 to +2.1% with ext on, no extension configured
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1e984-49a5-7478-9d28-b081d71da6f9
 :ADDED: [2026-11-17 Tue 05:38]
 :END:
+:CLOCK:
+CLOCK: [2026-11-17 Tue 06:00]--[2026-11-17 Tue 07:03] => 1:03
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-17 Tue 06:00]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-17 Tue 06:00]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:ade48eee71625eeab
+- Clock-out [2026-11-17 Tue 07:03]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:ade48eee71625eeab
+- Card state STARTED → DONE [2026-11-17 Tue 07:04]
+  Note: a02379344 015eceebf; ext arm now within noise of default per key
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -49,15 +62,59 @@ Origin: C1114, 2026-11-17.
 Allowed paths: =src/tui.rs= input hooks, =src/tui/commands/guest.rs=, the
 extension host's per-turn entry points, their tests.
 Done when:
-- [ ] The per-key difference is attributed (callgrind on both arms).
-- [ ] The =ext= arm with no extension is within the noise floor of the default
+- [X] The per-key difference is attributed (callgrind on both arms).
+- [X] The =ext= arm with no extension is within the noise floor of the default
   arm on the motion cases.
 
-* TODO ext build costs about 2,000 instructions per key with no extension in use
+* DONE ext build costs about 2,000 instructions per key with no extension in use
 :PROPERTIES:
 :ID: org:01a1e984-49a5-7478-9d28-b07e28469f61
 :ADDED: [2026-11-17 Tue 05:38]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 07:03] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:ade48eee71625eeab
+:END:
 
 Profile both arms on one motion case, attribute the extra instructions, then
 skip guest work when no guest is registered.
+
+** Attribution
+:PROPERTIES:
+:ID: org:01a1e9d2-3558-737c-83a6-1ba04a677daf
+:ADDED: [2026-11-17 Tue 07:03]
+:END:
+Callgrind on baseline (non-native) profiling builds of both arms, Org
+document at 170 by 48, 100 Right keys: the =ext= arm spent about 330,000
+more instructions (3,300 per key). Nearly all of it was
+=commands::guest::collect=, called at two sites per turn: it took the
+whole =GuestCommands= owner out of =SessionRuntime= and put it back (two
+large =memcpy= calls) before its own early return for an idle owner could
+run. The input hooks (=intentional_input=, =admitted=) are a few
+instructions each.
+
+** Fix
+:PROPERTIES:
+:ID: org:01a1e9d2-3558-737c-83a6-1b9fde507ea1
+:ADDED: [2026-11-17 Tue 07:03]
+:END:
+Commits =a02379344= and =015eceebf= on =claude/C1315=. The owner's new
+=GuestCommands::idle= holds the early-return condition and the free
+=collect= tests it in place, so an idle turn moves nothing. The hooks are
+inlined and the move sits in an out-of-line function. Test:
+=owner_with_no_guest_work_is_idle_until_something_is_pending=.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1e9d2-3558-737c-83a6-1b9e85c03db8
+:ADDED: [2026-11-17 Tue 07:03]
+:END:
+Motion quick workload, kernel wait mode, native release arms, default
+against =ext= with no extension, six cases (geometric ratio, =ext= over
+default): before the fix +1.3 % to +2.1 % (C1114); after the first commit
++0.2 % to +0.5 %; after inlining 0.998 to 1.0002. A control with every hook
+stubbed out measured +0.03 % to +0.2 %, so the remainder after the first
+commit was call overhead at the hook sites plus code placement. Default
+builds do not compile =guest.rs=, so their motion cost is unchanged by
+construction.
