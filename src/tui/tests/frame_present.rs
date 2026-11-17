@@ -3409,53 +3409,78 @@ fn window_switch_keeps_parked_link_preview_rows() {
     );
 }
 
-/// A reload in the selected window gives the parked window a new revision.
-/// Its preview keeps its rows right after the reload and requests the
-/// replacement on its own, without its point moving.
-#[test]
-fn reload_keeps_the_parked_link_preview_and_refreshes_it() {
-    let fixture = Fixture::new("reload-parked-preview");
-    let (mut session, other) = parked_link_preview_split(&fixture, 210);
-    settle_highlighting(&mut session);
-    land_other_window(&mut session);
-    for _ in 0..2 {
-        publish_checked(&mut session, "warm split with a parked preview");
+/// The app of the previewing window: the shown one or the parked one.
+fn previewing_app(session: &mut SessionRuntime, selected: bool, other: WindowId) -> &mut App {
+    if selected {
+        &mut session.navigation.app
+    } else {
+        parked_app(session, other)
     }
-    let before = preview_pane_text(&session, parked_preview_pane(&session, other));
-    assert!(before.iter().any(|row| row.contains("Beta")), "{before:?}");
-    let app = parked_app(&mut session, other);
-    let line = app.current_mark().unwrap().source_line;
-    let generation = app.link_preview_generation().unwrap();
-    fs::write(
-        fixture.path("a.org"),
-        "#+STARTUP: showall\n* Origin\n[[file:b.org][target]]\nReloaded line.\n",
-    )
-    .unwrap();
-    let screen = session.frame.display.requested;
-    let visit = session.navigation.reload(screen.width, screen.height).unwrap();
-    session.navigation.finish_visit_for_test(visit, screen.width, screen.height);
-    super::super::fit_shown_document(&mut session.navigation, screen);
-    land_other_window(&mut session);
-    session.poll_other_windows();
-    publish_checked(&mut session, "the frame right after the reload");
-    assert_eq!(
-        preview_pane_text(&session, parked_preview_pane(&session, other)),
-        before,
-        "the parked preview keeps its rows through the reload"
-    );
-    let app = parked_app(&mut session, other);
-    assert!(app.source.contains("Reloaded line."));
-    assert_eq!(app.current_mark().unwrap().source_line, line);
-    assert!(
-        app.link_preview_generation().unwrap() > generation,
-        "the new revision requests its preview without a point move"
-    );
-    settle_link_preview(app);
-    publish_checked(&mut session, "the refreshed preview");
-    assert_eq!(
-        preview_pane_text(&session, parked_preview_pane(&session, other)),
-        before
-    );
+}
+
+/// A reload gives a window previewing a link a new revision; its preview
+/// keeps its rows right after the reload and requests the replacement on its
+/// own, without its point moving. The case reloads from the selected window
+/// (the parked window's preview must survive) and from the previewing window
+/// itself (it hands its own preview to the replacement view).
+#[test]
+fn reload_keeps_the_link_preview_and_refreshes_it() {
+    crate::tui::tests::support::each_case(&[("parked", false), ("selected", true)], |name, selected| {
+        let fixture = Fixture::new(&format!("reload-{name}-preview"));
+        let (mut session, other) = parked_link_preview_split(&fixture, 210);
+        if selected {
+            session.run_window_command(ViewCommand::OtherWindow);
+            assert_eq!(session.frame.selection.selected(), other);
+        }
+        settle_highlighting(&mut session);
+        land_other_window(&mut session);
+        for _ in 0..2 {
+            publish_checked(&mut session, "warm split with a preview");
+        }
+        let pane = |session: &SessionRuntime| {
+            if selected {
+                session.frame.display.presented.link_preview.unwrap()
+            } else {
+                parked_preview_pane(session, other)
+            }
+        };
+        let before = preview_pane_text(&session, pane(&session));
+        assert!(before.iter().any(|row| row.contains("Beta")), "{before:?}");
+        let app = previewing_app(&mut session, selected, other);
+        let line = app.current_mark().unwrap().source_line;
+        let generation = app.link_preview_generation().unwrap();
+        fs::write(
+            fixture.path("a.org"),
+            "#+STARTUP: showall\n* Origin\n[[file:b.org][target]]\nReloaded line.\n",
+        )
+        .unwrap();
+        let screen = session.frame.display.requested;
+        let visit = session.navigation.reload(screen.width, screen.height).unwrap();
+        session.navigation.finish_visit_for_test(visit, screen.width, screen.height);
+        super::super::fit_shown_document(&mut session.navigation, screen);
+        land_other_window(&mut session);
+        if selected {
+            session.navigation.app.poll_link_preview(false, Duration::ZERO);
+        } else {
+            session.poll_other_windows();
+        }
+        publish_checked(&mut session, "the frame right after the reload");
+        assert_eq!(
+            preview_pane_text(&session, pane(&session)),
+            before,
+            "the {name} preview keeps its rows through the reload"
+        );
+        let app = previewing_app(&mut session, selected, other);
+        assert!(app.source.contains("Reloaded line."));
+        assert_eq!(app.current_mark().unwrap().source_line, line);
+        assert!(
+            app.link_preview_generation().unwrap() > generation,
+            "the new revision requests its preview without a point move"
+        );
+        settle_link_preview(app);
+        publish_checked(&mut session, "the refreshed preview");
+        assert_eq!(preview_pane_text(&session, pane(&session)), before);
+    });
 }
 
 /// Text in the link preview pane of the shown window.
@@ -3547,38 +3572,33 @@ fn reload_retained_preview(name: &str, reloaded: &str) -> (Fixture, SessionRunti
 }
 
 /// A reload that changes the target's text asks again for the selection
-/// retained off the link; the new text replaces the old once ready.
+/// retained off the link; the new text replaces the old once ready. The
+/// second case adds an edit above the link, which moves its prepared offset:
+/// the retained selection is found again where the new revision draws it.
 #[test]
-fn reload_refreshes_the_retained_preview_with_point_off_the_link() {
-    let (_fixture, mut session, generation) = reload_retained_preview(
-        "reload-retained-preview",
-        "#+STARTUP: showall\n* Origin\n[[*Beta][internal beta]]\n\nplain row\n\n* Beta\nNew beta body\n",
+fn reload_refreshes_the_retained_preview() {
+    const BELOW: &str = "#+STARTUP: showall\n* Origin\n[[*Beta][internal beta]]\n\nplain row\n\n* Beta\nNew beta body\n";
+    const ABOVE: &str = "#+STARTUP: showall\n* Origin\nA line added above.\n[[*Beta][internal beta]]\n\nplain row\n\n* Beta\nNew beta body\n";
+    crate::tui::tests::support::each_case(
+        &[("point-off-the-link", (BELOW, true)), ("edit-above-the-link", (ABOVE, false))],
+        |name, (reloaded, replaced)| {
+            let (_fixture, mut session, generation) =
+                reload_retained_preview(&format!("reload-retained-{name}"), reloaded);
+            let app = &mut session.navigation.app;
+            assert!(
+                app.link_preview_generation().unwrap() > generation,
+                "the new revision requests the retained selection again"
+            );
+            settle_shown_link_preview(&mut session);
+            publish_checked(&mut session, "the refreshed preview");
+            assert!(preview_shows(&session, "New beta body"));
+            if replaced {
+                assert!(!preview_shows(&session, "Old beta body"));
+            } else {
+                assert!(!preview_shows(&session, "Preview failed"));
+            }
+        },
     );
-    let app = &mut session.navigation.app;
-    assert!(
-        app.link_preview_generation().unwrap() > generation,
-        "the new revision requests the retained selection again"
-    );
-    settle_shown_link_preview(&mut session);
-    publish_checked(&mut session, "the refreshed preview");
-    assert!(preview_shows(&session, "New beta body"));
-    assert!(!preview_shows(&session, "Old beta body"));
-}
-
-/// An edit above the link moves its prepared offset; the retained selection
-/// is found again where the new revision draws it and refreshes.
-#[test]
-fn reload_refreshes_the_retained_preview_after_an_edit_above_the_link() {
-    let (_fixture, mut session, generation) = reload_retained_preview(
-        "reload-retained-moved",
-        "#+STARTUP: showall\n* Origin\nA line added above.\n[[*Beta][internal beta]]\n\nplain row\n\n* Beta\nNew beta body\n",
-    );
-    let app = &mut session.navigation.app;
-    assert!(app.link_preview_generation().unwrap() > generation);
-    settle_shown_link_preview(&mut session);
-    publish_checked(&mut session, "the refreshed preview");
-    assert!(preview_shows(&session, "New beta body"));
-    assert!(!preview_shows(&session, "Preview failed"));
 }
 
 /// A reload that deletes the link keeps the last preview as it is: nothing
@@ -3595,52 +3615,4 @@ fn reload_keeps_the_retained_preview_when_the_link_is_gone() {
     publish_checked(&mut session, "after the reload settles");
     assert!(preview_shows(&session, "Old beta body"));
     assert!(!preview_shows(&session, "Preview failed"));
-}
-
-/// The window that runs the reload hands its own preview to the replacement
-/// view too: its rows stay through the reload and it requests the
-/// replacement without a point move.
-#[test]
-fn reload_keeps_the_selected_link_preview_and_refreshes_it() {
-    let fixture = Fixture::new("reload-selected-preview");
-    let (mut session, other) = parked_link_preview_split(&fixture, 210);
-    session.run_window_command(ViewCommand::OtherWindow);
-    assert_eq!(session.frame.selection.selected(), other);
-    settle_highlighting(&mut session);
-    land_other_window(&mut session);
-    for _ in 0..2 {
-        publish_checked(&mut session, "warm split with a selected preview");
-    }
-    let pane = |session: &SessionRuntime| session.frame.display.presented.link_preview.unwrap();
-    let before = preview_pane_text(&session, pane(&session));
-    assert!(before.iter().any(|row| row.contains("Beta")), "{before:?}");
-    let line = session.navigation.app.current_mark().unwrap().source_line;
-    let generation = session.navigation.app.link_preview_generation().unwrap();
-    fs::write(
-        fixture.path("a.org"),
-        "#+STARTUP: showall\n* Origin\n[[file:b.org][target]]\nReloaded line.\n",
-    )
-    .unwrap();
-    let screen = session.frame.display.requested;
-    let visit = session.navigation.reload(screen.width, screen.height).unwrap();
-    session.navigation.finish_visit_for_test(visit, screen.width, screen.height);
-    super::super::fit_shown_document(&mut session.navigation, screen);
-    land_other_window(&mut session);
-    session.navigation.app.poll_link_preview(false, Duration::ZERO);
-    publish_checked(&mut session, "the frame right after the reload");
-    assert_eq!(
-        preview_pane_text(&session, pane(&session)),
-        before,
-        "the selected preview keeps its rows through the reload"
-    );
-    let app = &mut session.navigation.app;
-    assert!(app.source.contains("Reloaded line."));
-    assert_eq!(app.current_mark().unwrap().source_line, line);
-    assert!(
-        app.link_preview_generation().unwrap() > generation,
-        "the new revision requests its preview without a point move"
-    );
-    settle_link_preview(app);
-    publish_checked(&mut session, "the refreshed preview");
-    assert_eq!(preview_pane_text(&session, pane(&session)), before);
 }
