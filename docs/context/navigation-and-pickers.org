@@ -2054,10 +2054,22 @@ Each member keeps =SelectionDetails= at the same index: the =Captured= facts its
 window recorded when it was selected (line and column, buffer name, major mode,
 outline or symbol path, enclosing Org ID, line or row text), the time, a running
 order and an empty annotation slot. They are captured only when a selection is
-made and count toward the 8 MiB retained-data limit with the candidate. Every
-listing's =EntryWindow= starts with =collect= on and syncs its snapshot by
-session id and revision, so peer windows and parked windows show the same
-selections during the normal background poll. A single-result pick passes no
+made and count toward the 8 MiB retained-data limit with the candidate.
+
+Query projection never touches the selections: a listing row carries only its
+target, its stable entry index (=EntryRow::entry=) and what selecting it takes
+(=RowSelects=), and its =Candidate= is built from them only when it is
+selected (=TAB=, or acceptance in =pere pick=). Each =EntryWindow= keeps a
+=SelectionMarks= overlay: the selected members as sorted (entry, position
+byte) keys, found once each through the provider's path index
+(=EntrySnapshot::entry_at=, =Facts::entry_at= for directories), stamped with
+the collection's session id and revision and the facts it was built from. A
+poll compares the snapshot's id and revision with the session's (two scalar
+loads) and rebuilds the overlay only on a change, at O(selections); peer and
+parked listings therefore update on their next poll. Installing rows or new
+marks writes the =picker-collected= gutter by binary search per row and
+allocates nothing per row; review rows, which carry the member's own
+candidate, are marked by its key. A single-result pick passes no
 collection to its listing (=WindowState::selections=). =core/picker-mode= only
 switches the listing's =TAB= and =M-RET= keys (=WindowState::picker_mode_off=);
 they are on by default.
@@ -2085,9 +2097,9 @@ target. Selections from listing content hits keep no line or column
 (=Captured::line_column= is =None=): the row's candidate carries only the
 byte, so the result file needs them from the hit or the file.
 
-The focused =entry_view/selection= adapter takes immutable snapshots, supplies
-row flags and total/not-listed modeline text through the existing projection and
-chrome, and uses the same controller for a searchable collection-review query.
+The focused =entry_view/selection= adapter takes immutable snapshots, marks
+rows and writes the total/not-listed modeline text from its overlay, and uses the
+same controller for a searchable collection-review query.
 Collected rows use the green =picker-collected= face background in the shared
 tree's existing first column; the focused =›= keeps its foreground over that
 background. Projection leaves row labels and match spans unchanged, so query,

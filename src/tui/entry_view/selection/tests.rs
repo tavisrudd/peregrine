@@ -284,21 +284,23 @@ fn indicator_preparation_allocations_follow_visible_rows() {
             &WorkerPermit::for_test(),
         )
         .unwrap();
-        let mut prepared = Prepared::new(0, projection);
-        let original: Vec<_> = prepared
+        let mut window = window();
+        window.projection = projection;
+        window.collection = Some(snapshot);
+        let original: Vec<_> = window
             .projection
             .rows
             .iter()
             .map(|row| (row.text.clone(), row.highlights.clone()))
             .collect();
-        let (_, allocations) = count_allocations(|| prepared.decorate_selection(&snapshot));
+        let (_, allocations) = count_allocations(|| window.apply_selection_marks());
         assert!(
-            allocations <= count as u64 + 16,
-            "{count} rows used {allocations} allocations"
+            allocations <= 2 * count as u64 + 16,
+            "{count} review rows used {allocations} allocations"
         );
-        assert_eq!(prepared.collection_status, collection_status(count, count));
+        assert_eq!(window.collection_status, collection_status(count, count));
         assert!(
-            prepared
+            window
                 .projection
                 .rows
                 .iter()

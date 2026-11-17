@@ -3,7 +3,7 @@ use super::*;
 use crate::faces;
 
 use crate::selection::{CandidateId, Target as SelectionTarget};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 /// The listing's modeline details while the session has selections; empty
 /// without any, so the file metadata shows.
@@ -22,48 +22,126 @@ pub(super) struct ReviewOrigin {
     cursor: usize,
     focus: Option<EntryIdentity>,
 }
-impl Prepared {
-    pub(super) fn decorate_selection(&mut self, snapshot: &SelectionSnapshot) {
-        let selected: HashMap<_, _> = snapshot
-            .members
-            .iter()
-            .map(|value| (&value.id, value))
-            .collect();
-        let targets: HashMap<_, _> = snapshot
-            .members
-            .iter()
-            .map(|value| (&value.target, value))
-            .collect();
-        let mut listed = HashSet::<&CandidateId>::new();
+/// The candidate selecting `row` takes: the provider's own, else one built
+/// now from the row's target, as only a selected row needs one.
+fn row_candidate(row: &EntryRow) -> Option<Arc<Candidate>> {
+    if let Some(candidate) = &row.candidate {
+        return Some(candidate.clone());
+    }
+    let (path, _) = row.target.as_ref()?;
+    let label = crate::paths::display_path(path);
+    Some(match row.selects {
+        RowSelects::Nothing => return None,
+        RowSelects::Directory => crate::directory::directory_candidate_for(path.clone(), label),
+        RowSelects::File => crate::directory::candidate_for(path.clone(), None, label),
+        RowSelects::Location => {
+            let hint = row.location.clone()?;
+            let label = match row.hit_line {
+                Some(line) => format!("{label}:{line} (byte {})", hint.byte),
+                None => format!("{label} (byte {})", hint.byte),
+            };
+            crate::directory::candidate_for(path.clone(), Some(hint), label)
+        }
+    })
+}
+
+/// The listing's marks for the session's selections, keyed by the listing's
+/// own entry indices and stamped with the collection revision and the facts
+/// they were built from. They are rebuilt only when either changes, at
+/// O(selections) path lookups; query projection never reads them.
+#[derive(Default)]
+pub(super) struct SelectionMarks {
+    /// (session id, revision, facts identity) the marks were built from.
+    stamp: Option<(u64, u64, usize)>,
+    /// (entry, the byte of a selected position, member index), sorted.
+    marks: Vec<(usize, Option<usize>, u32)>,
+    /// Members by key, for rows that carry their own candidate (review).
+    ids: HashMap<CandidateId, u32>,
+    /// The (total, listed) counts `collection_status` was written for.
+    status: Option<(usize, usize)>,
+}
+
+impl EntryWindow {
+    /// Rebuild the marks when the shown collection or the listing's facts
+    /// changed since they were built.
+    fn refresh_marks(&mut self) {
+        let Some(collection) = &self.collection else {
+            self.marks.stamp = None;
+            self.marks.marks.clear();
+            self.marks.ids.clear();
+            return;
+        };
+        let facts = Arc::as_ptr(&*self.snapshot) as *const () as usize;
+        let stamp = (collection.session_id, collection.revision, facts);
+        if self.marks.stamp == Some(stamp) {
+            return;
+        }
+        self.marks.stamp = Some(stamp);
+        self.marks.marks.clear();
+        self.marks.ids.clear();
+        for (index, member) in collection.members.iter().enumerate() {
+            let index = index as u32;
+            self.marks.ids.insert(member.id.clone(), index);
+            if let Some(entry) = self.snapshot.entry_at(member.target.path()) {
+                self.marks.marks.push((entry, member.target.byte(), index));
+            }
+        }
+        self.marks.marks.sort_unstable();
+    }
+
+    /// Mark the installed rows from the marks: the `picker-collected`
+    /// background on selected rows, `!` on those awaiting validation, and
+    /// the modeline's counts. No allocation unless the counts change.
+    pub(super) fn apply_selection_marks(&mut self) {
+        self.refresh_marks();
+        let Some(collection) = &self.collection else {
+            for row in &mut self.projection.rows {
+                row.gutter = TreeGutter::default();
+            }
+            self.marks.status = None;
+            self.collection_status.clear();
+            return;
+        };
+        let face = faces::PICKER_COLLECTED.get();
+        let mut listed = 0;
         for row in &mut self.projection.rows {
-            let retained = row.candidate.as_ref().and_then(|value| {
-                selected
-                    .get(&value.id)
-                    .or_else(|| targets.get(&value.target))
-                    .copied()
-            });
-            let member = retained.is_some();
-            let unresolved = retained.is_some_and(|retained| {
-                listed.insert(&retained.id);
-                snapshot.unresolved.contains(&retained.id)
-                    || row
-                        .candidate
-                        .as_ref()
-                        .is_some_and(|value| value.target != retained.target)
-            });
-            let face = faces::PICKER_COLLECTED.get();
+            let member = if let Some(candidate) = &row.candidate {
+                self.marks.ids.get(&candidate.id).copied()
+            } else if let Some(entry) = row.entry
+                && row.selects != RowSelects::Nothing
+            {
+                let byte = (row.selects == RowSelects::Location)
+                    .then(|| row.location.as_ref().map(|hint| hint.byte))
+                    .flatten();
+                self.marks
+                    .marks
+                    .binary_search_by(|(e, b, _)| (*e, *b).cmp(&(entry, byte)))
+                    .ok()
+                    .map(|found| self.marks.marks[found].2)
+            } else {
+                None
+            };
+            let Some(member) = member.and_then(|index| collection.members.get(index as usize))
+            else {
+                row.gutter = TreeGutter::default();
+                continue;
+            };
+            listed += 1;
+            let changed = match (&member.target, &row.location) {
+                (SelectionTarget::Location { hint, .. }, Some(shown)) => hint.stamp != shown.stamp,
+                _ => false,
+            };
+            let unresolved = changed || collection.unresolved.contains(&member.id);
             row.gutter = TreeGutter {
-                background: if member { face.bg } else { None },
+                background: face.bg,
                 marker: unresolved.then_some('!'),
             };
         }
-        let hidden = snapshot
-            .members
-            .iter()
-            .filter(|value| !listed.contains(&value.id))
-            .count();
-        self.collection_status =
-            collection_status(snapshot.members.len(), snapshot.members.len() - hidden);
+        let counts = (collection.members.len(), listed);
+        if self.marks.status != Some(counts) {
+            self.marks.status = Some(counts);
+            self.collection_status = collection_status(counts.0, counts.1);
+        }
     }
 }
 impl crate::tui::selectable::Selectable for EntryWindow {
@@ -152,7 +230,6 @@ impl EntryWindow {
     fn set_pick_options(&mut self, types: crate::pick::Types, query: Option<String>) {
         self.dirty |= ENTRY_COLLECTION;
         self.pick_types = Some(types);
-        self.search_options.collect = true;
         self.search_options.kinds = types.entry_kinds();
         if let Some(query) = query {
             // File-only queries ignore the occurrence option; content queries
@@ -194,7 +271,7 @@ impl EntryWindow {
         self.selectable
             .get(self.selected)
             .and_then(|row| self.projection.rows.get(*row))
-            .and_then(|row| row.candidate.clone())
+            .and_then(row_candidate)
     }
     pub(in crate::tui) fn focused_directory(&self) -> bool {
         self.selected_target()
@@ -241,11 +318,12 @@ impl EntryWindow {
             self.collection = None;
             self.pending_selection = None;
             self.collection_error = None;
-            self.collection_status.clear();
-            self.search_options.collect = false;
-            self.leave_review();
-            self.query_key = None;
-            self.schedule();
+            if self.review_origin.is_some() {
+                self.leave_review();
+                self.query_key = None;
+                self.schedule();
+            }
+            self.apply_selection_marks();
             return true;
         };
         let mut changed = false;
@@ -269,12 +347,14 @@ impl EntryWindow {
         });
         if !current {
             self.collection = Some(session.snapshot());
-            self.search_options.collect = true;
+            // Only the review lists the collection itself; other listings
+            // repaint their marks without a new query.
             if self.review_origin.is_some() {
                 self.query_key = None;
+                self.schedule();
             }
             self.cancel_accept();
-            self.schedule();
+            self.apply_selection_marks();
             changed = true;
         }
         if self.pending_selection.is_some() && self.selection_ready() {
@@ -485,6 +565,9 @@ impl EntryQuery for ReviewQuery {
             permit.check()?;
             rows.push(EntryRow {
                 candidate: Some(candidate.clone()),
+                entry: None,
+                selects: RowSelects::Nothing,
+                hit_line: None,
                 text: candidate.label.clone(),
                 highlights: Vec::new(),
                 level: 0,

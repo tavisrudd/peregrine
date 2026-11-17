@@ -58,6 +58,9 @@ impl EntrySnapshot for Snapshot {
         permit.check()?;
         let matcher = super::super::Orderless::new(query);
         let mut rows = vec![EntryRow {
+            entry: None,
+            selects: RowSelects::Nothing,
+            hit_line: None,
             candidate: None,
             matched: false,
             text: "root/".to_owned(),
@@ -73,6 +76,9 @@ impl EntrySnapshot for Snapshot {
             }
             if matcher.matches(name) {
                 rows.push(EntryRow {
+                    entry: None,
+                    selects: RowSelects::Nothing,
+                    hit_line: None,
                     candidate: None,
                     matched: true,
                     text: format!("  {name}/"),
@@ -89,6 +95,9 @@ impl EntrySnapshot for Snapshot {
             }
             if name == "alpha" {
                 rows.push(EntryRow {
+                    entry: None,
+                    selects: RowSelects::Nothing,
+                    hit_line: None,
                     candidate: None,
                     matched: false,
                     text: "    10 unlisted".to_owned(),
@@ -172,6 +181,9 @@ fn prepared_entry_labels_preserve_paths_without_input_filesystem_probes() {
             )?;
             for name in ["界-é", "./missing", "missing", "control\nname"] {
                 projection.rows.push(EntryRow {
+                    entry: None,
+                    selects: RowSelects::Nothing,
+                    hit_line: None,
                     candidate: None,
                     text: name.to_owned(),
                     highlights: Vec::new(),
@@ -2507,7 +2519,7 @@ fn initial_pick_query_is_admitted_with_stable_preview_geometry() {
         assert!(seed.opening_pending());
         assert_eq!(seed.query, startup.query);
         assert_eq!(seed.input_cursor, startup.query.len());
-        assert!(seed.search_options.collect && seed.search_options.occurrences);
+        assert!(seed.search_options.occurrences);
         assert_eq!(seed.pick_types, Some(startup.types));
         assert!(seed.preview_rect.width > 0 && seed.preview_rect.height > 0);
         let seed_layout = seed.allocations(seed_app.frame_layout());
@@ -2596,7 +2608,7 @@ fn invalid_initial_pick_query_keeps_the_loaded_listing_for_recovery() {
             .projection
             .rows
             .iter()
-            .any(|row| row.candidate.is_some())
+            .any(|row| row.selects != RowSelects::Nothing)
     );
     assert!(!entries.selectable.is_empty());
 }
@@ -2672,6 +2684,9 @@ fn pending_resume_survives_two_partial_projections_without_accepting_another_row
         keyboard_start_row: 0,
         match_face: crate::faces::SEARCH_MATCH,
         rows: vec![EntryRow {
+            entry: None,
+            selects: RowSelects::Nothing,
+            hit_line: None,
             candidate: Some(crate::directory::candidate_for(
                 other.clone(),
                 None,
@@ -4171,6 +4186,9 @@ fn initial_focus_lookup_has_no_per_row_allocations() {
         match_face: crate::faces::SEARCH_MATCH,
         rows: (0..4096)
             .map(|index| EntryRow {
+                entry: None,
+                selects: RowSelects::Nothing,
+                hit_line: None,
                 candidate: None,
                 text: String::new(),
                 highlights: Vec::new(),
@@ -4297,6 +4315,51 @@ fn zoom_return_preserves_live_query_cursor_and_initial_focus() {
         entries.command(Command::InputSelfInsert, key(KeyCode::Char('x')));
         assert!(!entries.keep_initial_focus);
     }
+}
+
+/// A selection made in another window (as `S` in a file makes it) reaches a
+/// parked window's listing on its next poll: its marks and its count, with
+/// no dirty bit raised in it.
+#[test]
+fn a_parked_listing_marks_selections_made_in_another_window() {
+    use super::super::window::{FrameId, WindowId};
+    let fixture = FileFixture::new();
+    let mut nav = directory_navigation(&fixture, DIRECTORY_TEST_SIZE);
+    nav.app
+        .entries
+        .as_mut()
+        .unwrap()
+        .poll_selection(Some(&mut nav.selections));
+    let peer = WindowRef {
+        frame: FrameId(0),
+        window: WindowId::at(2),
+    };
+    nav.attach_window(peer, 54, 20).unwrap();
+    assert!(nav.select_parked(peer));
+    let chosen = fixture.join("chosen.org");
+    nav.selections
+        .collect(
+            crate::directory::candidate_for(chosen.clone(), None, String::new()),
+            crate::tui::selection::Captured::bare(),
+        )
+        .unwrap();
+    let (window, selections) = nav
+        .attached_window_with_selections(WindowRef::PRIMARY)
+        .unwrap();
+    let entries = window.view.entry_window().unwrap();
+    assert_eq!(entries.dirty & ENTRY_COLLECTION, 0);
+    assert!(entries.poll_selection(selections));
+    let row = entries
+        .projection
+        .rows
+        .iter()
+        .find(|row| row.target.as_ref().is_some_and(|(path, _)| *path == chosen))
+        .unwrap();
+    assert!(
+        row.gutter.background.is_some(),
+        "the parked listing marks it"
+    );
+    assert!(entries.collection_status.starts_with("1 selected"));
 }
 
 /// The selections belong to the session: a peer window's listing shows the
@@ -5085,6 +5148,9 @@ fn pointer_selection_ignores_omissions_and_cancels_acceptance_for_real_rows() {
     let mut entries = window();
     settle(&mut entries);
     entries.projection.rows.push(EntryRow {
+        entry: None,
+        selects: RowSelects::Nothing,
+        hit_line: None,
         candidate: None,
         matched: false,
         text: "… unlisted".to_owned(),
@@ -5335,14 +5401,7 @@ fn replacement_query_retires_old_facts_on_its_own_worker_even_when_cancelled() {
 #[test]
 fn definition_generation_rejects_stale_replay_for_every_query_component() {
     use std::sync::atomic::Ordering;
-    for change in [
-        "query",
-        "projects",
-        "scope",
-        "occurrences",
-        "collect",
-        "directory",
-    ] {
+    for change in ["query", "projects", "scope", "occurrences", "directory"] {
         let (mut window, snapshot) = counting_window();
         window.previewing = false;
         window.query = "a".to_owned();
@@ -5357,7 +5416,6 @@ fn definition_generation_rejects_stale_replay_for_every_query_component() {
                 window.search_options.scope = crate::search_pattern::syntax::MatchScope::File
             }
             "occurrences" => window.search_options.occurrences = true,
-            "collect" => window.search_options.collect = !window.search_options.collect,
             "directory" => window.directory_scope = Some(snapshot.root.join("nested")),
             _ => unreachable!(),
         }
@@ -6307,6 +6365,9 @@ fn changed_domain_movement_precedes_deferred_acceptance() {
             let rows: Vec<_> = names
                 .iter()
                 .map(|name| EntryRow {
+                    entry: None,
+                    selects: RowSelects::Nothing,
+                    hit_line: None,
                     candidate: None,
                     text: (*name).to_owned(),
                     highlights: Vec::new(),
@@ -6932,4 +6993,161 @@ fn entry_kinds_start_from_the_pick_types() {
     assert_eq!(both.entry_kinds(), EntryKinds::Mixed);
     assert_eq!(Types::DEFAULT.entry_kinds(), EntryKinds::Mixed);
     assert_eq!(Types::PATHS.entry_kinds(), EntryKinds::Mixed);
+}
+
+/// A directory listing of `count` files and its unfiltered projection.
+fn flat_listing(count: usize) -> (FixtureDir, EntryWindow) {
+    let fixture = FixtureDir::new(&[]);
+    std::fs::create_dir_all(fixture.path()).unwrap();
+    for index in 0..count {
+        std::fs::write(
+            fixture.path().join(format!("file-{index:04}.txt")),
+            "text\n",
+        )
+        .unwrap();
+    }
+    std::fs::create_dir(fixture.path().join("sub")).unwrap();
+    let permit = WorkerPermit::for_test();
+    let facts = crate::directory::Facts::scan(
+        fixture.path(),
+        crate::directory::Policy::default(),
+        crate::directory::Limits::default(),
+        &permit,
+    )
+    .unwrap();
+    let projection = EntrySnapshot::prepare(
+        &facts,
+        "",
+        count + 2,
+        None,
+        Some(&crate::test_fixtures::CATALOG),
+        &permit,
+    )
+    .unwrap();
+    let mut window = EntryWindow::new(
+        &crate::directory::DirectorySource,
+        Arc::new(facts),
+        EntryPolicy::default(),
+    );
+    window.projection = projection;
+    (fixture, window)
+}
+
+/// Selected rows are marked through the listing's overlay, rebuilt only
+/// when the collection changes: projecting rows never builds a selection
+/// record, marking allocates nothing per row, and a warm mark allocates
+/// nothing at all.
+#[test]
+fn listing_selection_marks_allocate_nothing_per_row() {
+    let mut rebuilds = Vec::new();
+    for count in [64, 256] {
+        let (fixture, mut window) = flat_listing(count);
+        assert!(
+            window
+                .projection
+                .rows
+                .iter()
+                .all(|row| row.candidate.is_none())
+        );
+        let mut session = crate::tui::selection::SelectionSession::new();
+        for index in (0..count).step_by(8) {
+            let path = fixture.path().join(format!("file-{index:04}.txt"));
+            let candidate = crate::directory::candidate_for(path, None, String::new());
+            session
+                .collect(candidate, crate::tui::selection::Captured::bare())
+                .unwrap();
+        }
+        window.collection = Some(session.snapshot());
+        let ((), cold) = count_allocations(|| window.apply_selection_marks());
+        rebuilds.push((count, cold));
+        let marked = window
+            .projection
+            .rows
+            .iter()
+            .filter(|row| row.gutter.background.is_some())
+            .count();
+        assert_eq!(marked, count / 8);
+        assert_eq!(
+            window.collection_status,
+            selection::collection_status(count / 8, count / 8)
+        );
+        let ((), warm) = count_allocations(|| window.apply_selection_marks());
+        assert_eq!(warm, 0, "a warm mark allocates nothing at {count} rows");
+    }
+    // The cold rebuild scales with the selections (one in eight rows), not
+    // with the rows: four times the rows may cost at most four times the
+    // selections' allocations plus the status line.
+    let (small, large) = (rebuilds[0].1, rebuilds[1].1);
+    assert!(large <= small * 4 + 8, "{rebuilds:?}");
+}
+
+/// Tab (selection-dwim) builds the focused row's record only when it is
+/// selected: a file row its file, a directory row its directory.
+#[test]
+fn tab_selects_file_and_directory_rows_from_their_targets() {
+    let (fixture, mut window) = flat_listing(3);
+    let mut session = crate::tui::selection::SelectionSession::new();
+    window.collection = Some(session.snapshot());
+    let row_of = |window: &EntryWindow, name: &str| {
+        window
+            .projection
+            .rows
+            .iter()
+            .position(|row| {
+                row.target
+                    .as_ref()
+                    .is_some_and(|(path, _)| path.ends_with(name))
+            })
+            .unwrap()
+    };
+    for (name, kind) in [("file-0001.txt", 1), ("sub", 2)] {
+        let row = row_of(&window, name);
+        window.selectable = (0..window.projection.rows.len()).collect();
+        window.selected = row;
+        let candidate = window.focused_candidate().unwrap();
+        assert_eq!(candidate.target.kind(), kind, "{name}");
+        assert_eq!(candidate.target.path(), fixture.path().join(name));
+        session
+            .toggle(candidate, crate::tui::selection::Captured::bare())
+            .unwrap();
+    }
+    // A content-search hit row selects its position.
+    let path = fixture.path().join("file-0002.txt");
+    let stamp = crate::resource::FileStamp::from_metadata(&std::fs::metadata(&path).unwrap());
+    window.projection.rows.push(EntryRow {
+        entry: window.snapshot.entry_at(&path),
+        selects: RowSelects::Location,
+        hit_line: Some(1),
+        candidate: None,
+        text: String::new(),
+        highlights: Vec::new(),
+        level: 1,
+        matched: true,
+        target: Some((path.clone(), false)),
+        location: Some(SourceHint { stamp, byte: 2 }),
+        gutter: TreeGutter::default(),
+    });
+    window.selectable = (0..window.projection.rows.len()).collect();
+    window.selected = window.projection.rows.len() - 1;
+    let hit = window.focused_candidate().unwrap();
+    assert_eq!(hit.target.byte(), Some(2));
+    assert!(hit.label.ends_with(":1 (byte 2)"), "{}", hit.label);
+    session
+        .toggle(hit, crate::tui::selection::Captured::bare())
+        .unwrap();
+    assert_eq!(session.len(), 3);
+    window.collection = Some(session.snapshot());
+    window.apply_selection_marks();
+    let last = window.projection.rows.len() - 1;
+    assert!(window.projection.rows[last].gutter.background.is_some());
+    // The file row of the same file is not the position.
+    let file_row = row_of(&window, "file-0002.txt");
+    assert!(window.projection.rows[file_row].gutter.background.is_none());
+    for name in ["file-0001.txt", "sub"] {
+        let row = row_of(&window, name);
+        assert!(
+            window.projection.rows[row].gutter.background.is_some(),
+            "{name}"
+        );
+    }
 }

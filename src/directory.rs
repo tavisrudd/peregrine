@@ -485,14 +485,39 @@ impl Facts {
         eligible: impl Fn(usize) -> bool,
         permit: &WorkerPermit,
     ) -> Result<Option<usize>, String> {
+        self.find_path_checked(path, children, eligible, &|| permit.check())
+    }
+
+    /// The entry at raw `path`, for a listing's selection marks on the UI
+    /// thread. The descent visits only the names along the path, so it needs
+    /// no cancellation.
+    pub(crate) fn entry_at(&self, path: &Path) -> Option<usize> {
+        self.find_path_checked(
+            path,
+            |entry| self.nodes[entry].children(),
+            |_| true,
+            &|| Ok(()),
+        )
+        .ok()
+        .flatten()
+    }
+
+    /// [`Self::find_path_with`] with its cancellation poll as `check`.
+    fn find_path_checked<I: Iterator<Item = usize>>(
+        &self,
+        path: &Path,
+        children: impl Fn(usize) -> I,
+        eligible: impl Fn(usize) -> bool,
+        check: &impl Fn() -> Result<(), String>,
+    ) -> Result<Option<usize>, String> {
         use std::{os::unix::ffi::OsStrExt, path::Component};
-        fn descend<I: Iterator<Item = usize>>(
+        fn descend<I: Iterator<Item = usize>, C: Fn() -> Result<(), String>>(
             facts: &Facts,
             entry: usize,
             mut components: std::path::Components<'_>,
             children: &impl Fn(usize) -> I,
             eligible: &impl Fn(usize) -> bool,
-            permit: &WorkerPermit,
+            check: &C,
         ) -> Result<Option<usize>, String> {
             let name = loop {
                 match components.next() {
@@ -507,7 +532,7 @@ impl Facts {
             for child in children(entry) {
                 #[cfg(test)]
                 PATH_LOOKUP_VISITS.update(|n| n + 1);
-                permit.check()?;
+                check()?;
                 if facts.names[facts.nodes[child].name()] != *name {
                     // The scanner sorts equal raw names together.
                     if saw_name {
@@ -517,7 +542,7 @@ impl Facts {
                 }
                 saw_name = true;
                 if let Some(candidate) =
-                    descend(facts, child, components.clone(), children, eligible, permit)?
+                    descend(facts, child, components.clone(), children, eligible, check)?
                 {
                     best = Some(best.map_or(candidate, |current| current.min(candidate)));
                 }
@@ -528,7 +553,7 @@ impl Facts {
         let Ok(relative) = path.strip_prefix(&self.root) else {
             return Ok(None);
         };
-        descend(self, 0, relative.components(), &children, &eligible, permit)
+        descend(self, 0, relative.components(), &children, &eligible, check)
     }
 
     /// Raw, unambiguous activation identity, reconstructed only when needed.

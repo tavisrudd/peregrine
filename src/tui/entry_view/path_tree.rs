@@ -1,6 +1,6 @@
 //! Ordered immutable directory facts for generated entry providers.
 //! Providers supply ranked paths; the shared tree owns grouping and presentation.
-use super::{EntryProjection, EntryRow};
+use super::{EntryProjection, EntryRow, RowSelects};
 use crate::event_trace::{self, AttributeValue};
 use crate::faces;
 use crate::search_pattern::{Orderless, QueryOptions};
@@ -435,13 +435,21 @@ impl PathTree {
             styled.push_str(&fitted);
         }
         styled.push_str("\x1b[0m");
+        let target = (!projects_only || matched).then(|| (node.path.clone(), true));
         EntryRow {
             candidate: None,
+            entry: None,
+            selects: if target.is_some() {
+                RowSelects::Directory
+            } else {
+                RowSelects::Nothing
+            },
+            hit_line: None,
             text: styled,
             highlights,
             level: depth,
             matched,
-            target: (!projects_only || matched).then(|| (node.path.clone(), true)),
+            target,
             location: None,
             gutter: TreeGutter::default(),
         }

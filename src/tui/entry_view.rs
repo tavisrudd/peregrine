@@ -231,6 +231,12 @@ pub(crate) trait EntrySnapshot: Send + Sync + std::any::Any {
     fn initial_selection(&self) -> Option<&Path> {
         None
     }
+    /// The entry index at raw `path`, which a listing's selection marks
+    /// and rows ([`EntryRow::entry`]) share; `None` when the provider has
+    /// no such index.
+    fn entry_at(&self, _path: &Path) -> Option<usize> {
+        None
+    }
     /// `catalog` is the session catalog for icons and excerpt syntax; test
     /// snapshots may ignore it.
     fn prepare(
@@ -456,7 +462,6 @@ impl EntryLaunch {
 pub(crate) struct EntrySearchOptions {
     pub(crate) scope: crate::search_pattern::syntax::MatchScope,
     pub(crate) occurrences: bool,
-    pub(crate) collect: bool,
     pub(crate) projects_only: bool,
     /// Which kinds of entries the listing offers (`C-t`).
     pub(crate) kinds: crate::directory::EntryKinds,
@@ -550,8 +555,27 @@ impl EntryQuery for LegacyQuery {
             .prepare(&self.query, budget, selected, catalog, permit)
     }
 }
+/// What selecting a row takes. The selection record itself is built only
+/// when the row is selected ([`EntryWindow::focused_candidate`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum RowSelects {
+    #[default]
+    Nothing,
+    File,
+    Directory,
+    /// The row's content-search hit ([`EntryRow::location`]).
+    Location,
+}
 pub(crate) struct EntryRow {
+    /// A provider's own candidate for the row, such as a selection review
+    /// row; listing rows leave it empty and are selected from their target.
     pub candidate: Option<Arc<Candidate>>,
+    /// The row's stable entry index in its listing's facts, which the
+    /// listing's selection marks are keyed by.
+    pub entry: Option<usize>,
+    pub selects: RowSelects,
+    /// The line of the row's content-search hit.
+    pub hit_line: Option<usize>,
     pub text: String,
     pub highlights: Vec<(usize, usize)>,
     pub level: usize,
@@ -621,6 +645,9 @@ impl EntrySnapshot for crate::directory::Facts {
     fn root(&self) -> &Path {
         &self.root
     }
+    fn entry_at(&self, path: &Path) -> Option<usize> {
+        crate::directory::Facts::entry_at(self, path)
+    }
     fn retained_preview(
         self: Arc<Self>,
         root: &Path,
@@ -664,7 +691,7 @@ impl EntrySnapshot for crate::directory::Facts {
     ) -> Result<EntryProjection, String> {
         let catalog = catalog.ok_or("Directory listings require the session catalog")?;
         let summary = self.summary_in(query, budget, selected, catalog, permit)?;
-        project_directory(self, summary, None, false, permit)
+        project_directory(self, summary, None, permit)
     }
     fn start_query_session(&self, policy: EntryPolicy) -> Option<QuerySession> {
         use super::preparation::retained::RetainedCache;
@@ -791,7 +818,6 @@ impl EntrySnapshot for crate::directory::Facts {
             _ => None,
         };
         Ok(Some(Arc::new(DirectoryQueryProjection {
-            collect: options.collect,
             search,
             occurrences: options.occurrences,
             snapshot: self,
@@ -801,7 +827,6 @@ impl EntrySnapshot for crate::directory::Facts {
 }
 
 struct DirectoryQueryProjection {
-    collect: bool,
     occurrences: bool,
     search: Option<Arc<super::preview::PreviewSearchQuery>>,
     snapshot: Arc<crate::directory::Facts>,
@@ -892,7 +917,6 @@ impl EntryQuery for DirectoryQueryProjection {
             return project_occurrences(
                 &self.snapshot,
                 &self.facts,
-                self.collect,
                 budget,
                 selected,
                 catalog.ok_or("Entry occurrences require the session catalog")?,
@@ -908,19 +932,12 @@ impl EntryQuery for DirectoryQueryProjection {
             catalog,
             permit,
         )?;
-        project_directory(
-            &self.snapshot,
-            summary,
-            Some(&self.facts),
-            self.collect,
-            permit,
-        )
+        project_directory(&self.snapshot, summary, Some(&self.facts), permit)
     }
 }
 fn project_occurrences(
     snapshot: &crate::directory::Facts,
     query: &crate::directory::QueryFacts,
-    collect: bool,
     budget: usize,
     selected: Option<&Path>,
     catalog: &pere_core::mode::Catalog,
@@ -940,9 +957,10 @@ fn project_occurrences(
         let prefix_width = icon.glyph.chars().count() + 1;
         let file_level = hits.len() == 1 && hits[0].file_level;
         rows.push(EntryRow {
-            candidate: collect.then(|| {
-                crate::directory::candidate_for(path.clone(), None, snapshot.relative_label(entry))
-            }),
+            candidate: None,
+            entry: Some(entry),
+            selects: RowSelects::File,
+            hit_line: None,
             text: format!(
                 "{}{} {}\x1b[0m",
                 icon.face,
@@ -981,21 +999,10 @@ fn project_occurrences(
                 permit,
             );
             rows.push(EntryRow {
-                candidate: collect.then(|| {
-                    crate::directory::candidate_for(
-                        path.clone(),
-                        Some(SourceHint {
-                            stamp: hit.stamp.clone(),
-                            byte: hit.byte,
-                        }),
-                        format!(
-                            "{}:{} (byte {})",
-                            snapshot.relative_label(entry),
-                            hit.line,
-                            hit.byte
-                        ),
-                    )
-                }),
+                candidate: None,
+                entry: Some(entry),
+                selects: RowSelects::Location,
+                hit_line: Some(hit.line),
                 text,
                 highlights,
                 level: 1,
@@ -1034,7 +1041,6 @@ fn project_directory(
     facts: &crate::directory::Facts,
     summary: crate::directory::Summary,
     query: Option<&crate::directory::QueryFacts>,
-    collect: bool,
     permit: &WorkerPermit,
 ) -> Result<EntryProjection, String> {
     let mut rows = Vec::with_capacity(summary.rows.len());
@@ -1064,31 +1070,20 @@ fn project_directory(
             }),
             crate::directory::RowKind::Unlisted(_) | crate::directory::RowKind::Unexplored => None,
         };
+        let hit = row
+            .entry
+            .and_then(|entry| query.and_then(|query| query.content(entry)));
+        let selects = match &target {
+            None => RowSelects::Nothing,
+            Some((_, true)) => RowSelects::Directory,
+            Some(_) if hit.is_some_and(|hit| !hit.file_level) => RowSelects::Location,
+            Some(_) => RowSelects::File,
+        };
         rows.push(EntryRow {
-            candidate: collect
-                .then(|| {
-                    target.as_ref().map(|(path, directory)| {
-                        if *directory {
-                            return crate::directory::directory_candidate_for(
-                                path.clone(),
-                                crate::paths::display_path(path),
-                            );
-                        }
-                        let hit = row
-                            .entry
-                            .and_then(|entry| query.and_then(|query| query.content(entry)));
-                        let location = hit.filter(|hit| !hit.file_level).map(|hit| SourceHint {
-                            stamp: hit.stamp.clone(),
-                            byte: hit.byte,
-                        });
-                        crate::directory::candidate_for(
-                            path.clone(),
-                            location,
-                            crate::paths::display_path(path),
-                        )
-                    })
-                })
-                .flatten(),
+            candidate: None,
+            entry: row.entry,
+            selects,
+            hit_line: hit.map(|hit| hit.line),
             matched: matches!(row.kind, crate::directory::RowKind::Match),
             target,
             text: row.text,
@@ -1455,7 +1450,6 @@ struct Prepared {
     matches: Vec<usize>,
     keyboard_start: usize,
     selected: usize,
-    collection_status: String,
 }
 #[derive(Clone)]
 struct EntryIdentity {
@@ -1497,7 +1491,6 @@ impl Prepared {
             revision,
             generation: 0,
             size: None,
-            collection_status: String::new(),
             projection,
             selectable,
             matches,
@@ -1869,7 +1862,6 @@ struct ProjectionRequest {
     listing: Option<ListingGeometry>,
     selected: Option<EntryIdentity>,
     initial: Option<PathBuf>,
-    collection: Option<SelectionSnapshot>,
 }
 /// Everything the entry listing's allocation depends on except its selection
 /// and the query's preview placement. The installed rows and a projection
@@ -1948,9 +1940,6 @@ impl ProjectionRequest {
         }
         let mut prepared =
             Prepared::new(self.revision, projection).prepare_chrome(&self.snapshot, permit)?;
-        if let Some(collection) = &self.collection {
-            prepared.decorate_selection(collection);
-        }
         prepared.prefer_identity(self.selected.as_ref());
         prepared.generation = self.generation;
         prepared.size = Some(size);
@@ -2028,6 +2017,7 @@ pub(super) struct EntryWindow {
     collection: Option<SelectionSnapshot>,
     pending_selection: Option<Command>,
     review_origin: Option<ReviewOrigin>,
+    marks: selection::SelectionMarks,
     collection_status: String,
     collection_error: Option<String>,
     validation_revision: u64,
@@ -2211,6 +2201,7 @@ impl EntryWindow {
             layouts_started: 0,
             pending_selection: None,
             review_origin: None,
+            marks: Default::default(),
             collection_status: String::new(),
             collection_error: None,
             validation_revision: 0,
@@ -2277,12 +2268,7 @@ impl EntryWindow {
             startup_query_error: None,
             query_generation: 0,
             projection_generation: 0,
-            // The session's selections always exist, so rows carry the
-            // targets a selection takes.
-            search_options: EntrySearchOptions {
-                collect: true,
-                ..EntrySearchOptions::default()
-            },
+            search_options: EntrySearchOptions::default(),
             refresh: None,
             refresh_revision: 0,
             refresh_generation: 0,
@@ -2699,7 +2685,6 @@ impl EntryWindow {
                 .keep_initial_focus
                 .then(|| self.snapshot.initial_selection().map(Path::to_owned))
                 .flatten(),
-            collection: self.collection.clone(),
         }
     }
     fn schedule(&mut self) {
@@ -3364,7 +3349,6 @@ impl EntryWindow {
         self.pointer_generation = self.pointer_generation.wrapping_add(1);
         self.preferred_target = None;
         self.reset_tree_focus = false;
-        self.collection_status = prepared.collection_status;
         if let Some(chrome) = prepared.chrome.take() {
             self.selection_work.chrome = chrome;
         }
@@ -3377,6 +3361,7 @@ impl EntryWindow {
         self.selected = prepared.selected;
         self.tree.range_end = self.projection.rows.len();
         self.tree.cursor = self.selectable.get(self.selected).copied().unwrap_or(0);
+        self.apply_selection_marks();
         self.publication.accept_rows(accepted_generation);
         // The installed rows own the listing size they were laid out at; only
         // an allocation that differs from it needs another projection.
@@ -3995,9 +3980,7 @@ impl EntryWindow {
             },
         );
         retire(old);
-        if let Some(collection) = &self.collection {
-            self.collection_status = selection::collection_status(collection.members.len(), 0);
-        }
+        self.apply_selection_marks();
         retire(std::mem::take(&mut self.selectable));
         retire(std::mem::take(&mut self.matches));
         self.keyboard_start = 0;

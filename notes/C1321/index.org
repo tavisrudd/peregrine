@@ -283,6 +283,10 @@ at exit from the session's rich selection records (see Selecting).
   =--as PATH=, a generated row), selecting refuses with an echo-area message.
   It never falls back to selecting a file whose content may differ from what
   is shown.
+- Listings mark selected rows through a per-listing overlay keyed by entry
+  index and rebuilt only when the session collection's revision changes;
+  query projection never touches selections, and a row's selection record is
+  built only when it is selected (Tavis, 2026-11-17).
 - Selected rows use the existing =picker-collected= face; the modeline shows
   the count whenever the collection is non-empty.
 - Selecting works in every session, with or without =--result-file=. Without
