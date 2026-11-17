@@ -81,6 +81,8 @@ C1105.
 
 - [[file:../C1114/index.org][C1114]] — Extension startup guard and default-on decision.
 - [[file:../C1262/index.org][C1262]] — Survey answer commands and minor-mode command tables through the effect contract (after C1201, C1252).
+- [[file:../C1310/index.org][C1310]] — Point contexts: link and heading contexts (after C1201).
+- [[file:../C1311/index.org][C1311]] — Built-in command availability from declared requirements (after C1201).
 - [[file:../C1115/index.org][C1115]] — Extension commands and derived modes in the registry (activation plan first).
 
 The user approved the Rust 1.100 simplification follow-ups (2026-11-13), run

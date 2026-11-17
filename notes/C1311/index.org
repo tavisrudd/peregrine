@@ -1,0 +1,57 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1311
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1201 plan (2026-11-17): the exhaustive availability match (about 200 cases) stays for built-ins
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+:ID: org:01a1e920-5f3b-761f-b079-fd59294074dc
+:ADDED: [2026-11-17 Tue 03:49]
+:DEPENDS_ON: C1201
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1201 [2026-11-17 Tue 03:49]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+:END:
+#+title: C1311 — Built-in command availability from declared requirements
+#+date: 2026-11-17
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e920-5f3b-761f-b079-fd58f8771122
+:ADDED: [2026-11-17 Tue 03:49]
+:END:
+
+Global: command availability. After C1201, registered and minor-mode-owned
+commands declare their requirements, but the built-in commands still decide
+availability through one exhaustive =match= (about 200 cases, roughly 20
+kinds of requirement).
+Why it matters: two mechanisms for one question; the match must be edited for
+every new built-in, and it cannot be extended by packages.
+Target: built-in commands declare their requirements in the same form as
+registered ones, the match goes, and availability is answered by one function.
+Reuse: C1201's declared-requirement form.
+Origin: C1201 plan, 2026-11-17.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e920-5f3b-761f-b079-fd57663ad68c
+:ADDED: [2026-11-17 Tue 03:49]
+:END:
+
+Allowed paths: the command table and availability owner, their tests.
+Gate: =M-x= and help listings identical before and after for every mode (a
+pinned listing test); the fast-tier guard on input cases.
+
+* TODO Built-in command availability from declared requirements
+:PROPERTIES:
+:ID: org:01a1e920-5f3b-761f-b079-fd56cf86bdbe
+:ADDED: [2026-11-17 Tue 03:49]
+:END:
+
+Pin today's availability per command and context in a test, then move each
+group of cases to declared requirements.

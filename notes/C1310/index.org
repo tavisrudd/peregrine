@@ -1,0 +1,62 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1310
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1201 plan (2026-11-17): the Context enum was dead and is removed
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+:ID: org:01a1e920-5eb6-7759-96c9-901ec5bdb30d
+:ADDED: [2026-11-17 Tue 03:49]
+:DEPENDS_ON: C1201
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1201 [2026-11-17 Tue 03:49]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+:END:
+#+title: C1310 — Point contexts: link and heading contexts that activate where point is
+#+date: 2026-11-17
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e920-5eb6-7759-96c9-901db99d08d3
+:ADDED: [2026-11-17 Tue 03:49]
+:END:
+
+Global: command contexts in the keymap. The =Context= enum existed but nothing
+ever activated a context, so C1201 removed it. Emacs-style point contexts
+(keys that apply only while point is on a link, a heading, a table cell) are
+still wanted: today such keys are handled by commands that test point
+themselves.
+Why it matters: per-thing bindings (for example =RET= on a link versus a
+heading) are scattered across commands instead of declared in keymaps, and
+help cannot list them by context.
+Target: a context record like C1201's minor-mode record, activated by the
+mode's answer to "what is under point" (the buffer interfaces already expose
+links and headings), with keymaps per context resolved in the same lookup as
+minor modes; commands that test point for this reason move to context maps.
+Reuse: C1201's minor-mode record and active-set rule; the buffer's link and
+outline interfaces.
+Origin: C1201 plan, 2026-11-17.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e920-5eb6-7759-96c9-901ce0c93d0e
+:ADDED: [2026-11-17 Tue 03:49]
+:END:
+
+Plan first (record, activation, which commands move), then slices.
+Gate when started: help and =M-x= unchanged except listing by context; the
+fast-tier guard on motion and input cases; zero warm allocation.
+
+* TODO Point contexts: link and heading contexts that activate where point is
+:PROPERTIES:
+:ID: org:01a1e920-5eb6-7759-96c9-901b1ee25690
+:ADDED: [2026-11-17 Tue 03:49]
+:END:
+
+Inventory commands that branch on what is under point, then plan the context
+record on C1201's model.
