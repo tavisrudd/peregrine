@@ -1738,7 +1738,7 @@ has no such keywords.
 | `M-/`                                          | Goes back as `q` does (Org and Markdown)                      |
 | `x q` (`exit`)                                 | Exit from any file                                            |
 | `M--` (`exit`)                                 | Exit from anywhere (Alt and minus)                            |
-| `C-M-g` (`exit-quietly`)                       | Exit without emitting the session's result                    |
+| `C-M-g` (`exit-quietly`)                       | Exit from anywhere without emitting the session's result      |
 | `b`                                            | Return to the last mark                                       |
 | `[` (`previous-buffer`)                        | Step back through the buffers the window has shown            |
 | `]` (`next-buffer`)                            | Step forward through them                                     |
@@ -1761,7 +1761,8 @@ buffer when one exists; with only one buffer it stays visible.
 `M--` quits from anywhere, even inside `M-x`, a picker, a search,
 the file info panel or a prompt. `C-M-g` (`exit-quietly`) exits as `exit`
 does; it differs only for a caller that reads the session's result, which it
-tells to ignore the session. `[` (`previous-buffer`) and `]` (`next-buffer`)
+tells to ignore the session. Like `M--`, it works from anywhere, even inside
+`M-x`, a picker or the directory listing. `[` (`previous-buffer`) and `]` (`next-buffer`)
 step through the buffers the window has shown, most recent first.
 
 `M-r` toggles between `fundamental-mode` and the standard mode chosen for

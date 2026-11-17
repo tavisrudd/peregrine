@@ -245,17 +245,15 @@ pub(super) fn normalise_input(
     {
         service.input_supersedes(&mut runtime.navigation.pending_source_open);
     }
-    // Override keys (`M--` quits) run before startup, overlays, pickers,
+    // Override keys (`M--` and `C-M-g` exit) run before startup, overlays, pickers,
     // prompts and searches see the key. Returning drops every job and
     // overlay and restores the terminal, exactly like `x q`.
-    if override_quits(&mut runtime.frame.input.keymap, &input) {
+    if let Some((command, intent)) = override_exit(&mut runtime.frame.input.keymap, &input) {
         interaction_context::resolved_keymap(&runtime.frame.input.keymap);
-        runtime.admit_command(ViewCommand::Quit);
+        runtime.admit_command(command);
         #[cfg(test)]
         effect("override-quit");
-        return Ok(End(
-            runtime.request_user_quit(ExitIntent::Quit, Instant::now())
-        ));
+        return Ok(End(runtime.request_user_quit(intent, Instant::now())));
     }
     if let Some(root) = runtime.navigation.take_launcher_accepted_root() {
         *root_path = root;
@@ -1001,9 +999,25 @@ pub(super) fn ignored_input(input: &Event) -> bool {
 /// keymap's override scope binds to quit, such as `M--` in its legacy Alt
 /// and kitty-protocol forms.
 pub(super) fn override_quits(keymap: &mut Keymap, input: &Event) -> bool {
-    matches!(input, Event::Key(key)
-        if key.kind != KeyEventKind::Release
-            && keymap.override_command(*key) == Some(ViewCommand::Quit))
+    override_exit(keymap, input).is_some()
+}
+
+/// The exit command an override key (`M--`, `C-M-g`) runs, with its intent.
+pub(super) fn override_exit(
+    keymap: &mut Keymap,
+    input: &Event,
+) -> Option<(ViewCommand, ExitIntent)> {
+    let Event::Key(key) = input else {
+        return None;
+    };
+    if key.kind == KeyEventKind::Release {
+        return None;
+    }
+    match keymap.override_command(*key)? {
+        ViewCommand::Quit => Some((ViewCommand::Quit, ExitIntent::Quit)),
+        ViewCommand::QuitQuietly => Some((ViewCommand::QuitQuietly, ExitIntent::Cancel)),
+        _ => None,
+    }
 }
 
 pub(super) fn cancels_pending_open(input: &Event) -> bool {

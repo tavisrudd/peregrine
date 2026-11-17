@@ -2,8 +2,10 @@
 //! sets for it, and during startup typeahead.
 
 use super::super::{
-    FileInfoAction, KeyMode, Keymap, TypeaheadInput, file_info::FileInfo,
-    input_orchestration::override_quits, typeahead_input,
+    FileInfoAction, KeyMode, Keymap, TypeaheadInput,
+    file_info::FileInfo,
+    input_orchestration::{override_exit, override_quits},
+    typeahead_input,
 };
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use pere_core::mode::MajorMode;
@@ -42,6 +44,18 @@ fn assert_quits(major: &'static MajorMode, minors: &[KeyMode]) {
         &mut keymap,
         &Event::Key(KeyEvent::new(KeyCode::Char('-'), KeyModifiers::NONE))
     ));
+    // `C-M-g` exits quietly from the same states.
+    let control_meta_g = Event::Key(KeyEvent::new(
+        KeyCode::Char('g'),
+        KeyModifiers::CONTROL | KeyModifiers::ALT,
+    ));
+    assert_eq!(
+        override_exit(&mut keymap, &control_meta_g),
+        Some((
+            super::super::ViewCommand::QuitQuietly,
+            super::super::quit_wait::ExitIntent::Cancel
+        ))
+    );
 }
 
 /// A view state: the major modes and the minor modes `run_core` sets for it.

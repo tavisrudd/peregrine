@@ -867,7 +867,8 @@ impl Keymap {
         map.bind_kbd("x q", Command::Quit).unwrap();
         map.bind_kbd_in(Scope::Override, "M--", Command::Quit)
             .unwrap();
-        map.bind_kbd("C-M-g", Command::QuitQuietly).unwrap();
+        map.bind_kbd_in(Scope::Override, "C-M-g", Command::QuitQuietly)
+            .unwrap();
         map.bind_kbd("S", Command::SelectionDwim).unwrap();
         map.bind_kbd("C-f", Command::ForwardChar).unwrap();
         map.bind_kbd("C-b", Command::BackwardChar).unwrap();

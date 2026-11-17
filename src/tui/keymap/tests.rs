@@ -1132,6 +1132,10 @@ fn exit_keys_name_exit_and_exit_quietly() {
         map.where_is(Scope::Global, Command::Quit),
         vec!["x q".to_owned()]
     );
+    assert_eq!(
+        map.where_is(Scope::Override, Command::QuitQuietly),
+        vec!["C-M-g".to_owned()]
+    );
 }
 
 #[test]
