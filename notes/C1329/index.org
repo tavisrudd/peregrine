@@ -1,0 +1,103 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1329
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-17
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 4f3a9c04-0363-4110-9968-c39a474dae3d
+:ID: org:01a1ebd4-676c-70c2-b1ee-5fd723007274
+:ADDED: [2026-11-17 Tue 16:25]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-17 Tue 16:25]
+  Agent: opus-5.5-medium
+  Session-ID: 4f3a9c04-0363-4110-9968-c39a474dae3d
+:END:
+#+title: C1329 — Spike: terminal image preview for PNG and JPEG
+#+date: 2026-11-17
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1ebd4-676c-70c2-b1ee-5fd6808c1e0a
+:ADDED: [2026-11-17 Tue 16:25]
+:END:
+
+Where: opening an image file as a buffer (=p FILE.png=, a link, =x f=) and the
+preview pane of the =x d= directory listing and other pickers with previews.
+
+Today: an image file opens in the icon-only base mode
+([[file-rev:2660ea3d:crates/pere-modes/src/modes.rs][modes.rs]]): peregrine
+shows no picture. yazi, by contrast, shows images inline in its preview pane,
+including inside tmux.
+
+Why it matters: Tavis browses directories with screenshots and figures in
+peregrine and wants to see them without leaving the viewer, the way yazi
+shows them.
+
+Target of this spike (Tavis, 2026-11-17): find and prove the approach for
+showing PNG and JPEG images in a buffer and in the preview pane with the best
+graphics protocol the terminal supports, working through tmux passthrough.
+Tavis's desktop terminal is kitty 0.49 inside tmux 3.6 with
+=allow-passthrough on=; the phone reaches the same tmux over SSH. Questions
+the spike answers:
+- Protocols and detection: the kitty graphics protocol (direct and with
+  Unicode placeholders, which survive tmux redraws), iTerm2 inline images,
+  sixel, and a text fallback (half blocks or chafa-style symbols); how to
+  detect support (terminal queries, environment, tmux client term type)
+  without a visible delay; what yazi does in each case (its adapter list and
+  tmux handling are the reference).
+- tmux: passthrough wrapping, placement and clearing when tmux redraws,
+  switches windows or panes, or the pane scrolls; behaviour when
+  =allow-passthrough= is off.
+- Integration with peregrine's presenter and pacing: where image output sits
+  relative to the cell canvas, how it is cleared or moved on scroll, resize,
+  window splits and overlays, and how decoding and scaling run on a worker so
+  the no-loading-state rule and the frame budget hold (=performance.org=).
+- Cost: decode and encode time and memory for typical screenshots, caching,
+  and limits for very large images.
+
+Reuse: the preview pane and its worker path in the directory listing, the
+presenter's terminal output, and the mode loader that picks a buffer's major
+mode by file type.
+
+Origin: Tavis, 2026-11-17.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1ebd4-676c-70c2-b1ee-5fd52b2f1845
+:ADDED: [2026-11-17 Tue 16:25]
+:END:
+
+Research card with a throwaway prototype; nothing lands on =main= except
+this card and its report.
+
+Allowed paths: =notes/C1329/= (card and =report--image-preview.org=); a
+prototype on the worker's branch anywhere in the tree, never merged.
+
+Out of scope: landing an image mode; formats other than PNG and JPEG
+(GIF, WebP, SVG, PDF later); animation; image editing or zoom controls
+beyond fit-to-pane.
+
+Done when:
+- The report compares the protocols and yazi's approach, recommends one
+  design for detection, placement, clearing and tmux passthrough, and lists
+  the follow-up cards (with a proposed order) to build it.
+- A prototype shows a PNG and a JPEG in a buffer and in the =x d= preview,
+  inside tmux on kitty, with the best protocol and the text fallback; the
+  report records what was checked, with screenshots described in prose.
+- Measured decode and display cost for a typical screenshot and a large
+  photo, and whether the frame budget holds while images are shown.
+
+Stop and record if: a protocol cannot be placed or cleared reliably through
+tmux; the design would need custom per-view drawing code (AGENTS.md
+architecture rules); or the prototype needs more than a day of work.
+
+* TODO Research, prototype and report
+:PROPERTIES:
+:ID: org:01a1ebd4-676c-70c2-b1ee-5fd43bfe9324
+:ADDED: [2026-11-17 Tue 16:25]
+:END:
+
