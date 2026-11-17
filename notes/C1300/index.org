@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1300
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1091 per-line memory research (2026-11-17)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :ID: org:01a1e88a-e7cb-7313-897f-fc1b49e12dda
 :ADDED: [2026-11-17 Tue 01:06]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-17 Tue 01:07]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
 #+title: C1300 — Size the source projection's per-line vectors to their length
 #+date: 2026-11-17
