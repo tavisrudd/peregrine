@@ -812,7 +812,7 @@ impl window::WindowPaint for App {
         &mut self,
         layout: &window::FrameLayout,
     ) -> Option<(cell_map::PaintOwner, u64)> {
-        self.modeline_text(layout.rects.modeline.width, layout.selections);
+        self.modeline_text(layout.rects.modeline.width, layout.selections.into());
         Some(self.modeline.paint_identity())
     }
     fn body_paint(

@@ -458,7 +458,7 @@ impl App {
             }
         }
         let rect = layout.rects.modeline;
-        let status = self.modeline_text(rect.width, layout.selections);
+        let status = self.modeline_text(rect.width, layout.selections.into());
         canvas.region(rect).text(0, 0, status, rect.width);
         Ok(())
     }

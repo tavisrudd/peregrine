@@ -733,8 +733,10 @@ pub(super) struct FrameLayout {
     /// Whether frame input remains with this window rather than an overlay.
     pub input_active: bool,
     /// How many selections the session holds, which the selected window's
-    /// modeline shows; zero for every other window.
-    pub selections: usize,
+    /// modeline shows; zero for every other window. A `u16` (the collection
+    /// holds at most 4,096) fits the layout's padding, so the copies the
+    /// frame makes of it do not grow.
+    pub selections: u16,
     pub rects: WindowRects,
     pub panel: PanelRects,
     panel_space: PanelSpace,
