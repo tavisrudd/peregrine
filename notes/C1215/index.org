@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1215
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-11-13: research Rust 1.100 alloc/drop features to simplify unsafe code
 :CREATED_BY: opus-5.5-medium
@@ -10,6 +10,9 @@
 :ID: org:01a1d893-73cf-731a-8e18-0fdbdc8cada5
 :ADDED: [2026-11-13 Fri 22:41]
 :DEPENDS_ON: C1269
+:END:
+:CLOCK:
+CLOCK: [2026-11-17 Tue 06:50]--[2026-11-17 Tue 07:55] => 1:05
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-13 Fri 22:42]
@@ -27,6 +30,16 @@
   Agent: sonnet-5.5-medium
   Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934/agent:a6b6125ba3c4619e9
 - Card state TODO → STARTED [2026-11-17 Tue 06:50]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-17 Tue 06:50]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a3d71b8c5a02469db
+- Clock-out [2026-11-17 Tue 07:55]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a3d71b8c5a02469db
+- Card state STARTED → DONE [2026-11-17 Tue 07:58]
+  Note: 5bc90a276..e8315ec9b; review: land
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -120,29 +133,48 @@ Options for the user: wait for nixpkgs to ship rustc 1.100 and bump the
 flake lock, then merge; or build the Nix package with the pinned
 =rust-toolchain.toml= compiler through a Rust overlay input.
 
+Resolved: C1269 builds the Nix package with the pinned 1.100.0 compiler,
+and C1221 raised the workspace =rust-version= to 1.100. The work was redone
+on branch =claude/C1215= against current main; =c1215-dropguard= is
+superseded.
+
 Gate: behaviour unchanged; the existing tests for each touched area pass;
 fmt and clippy clean; a fast-build instruction guard through
 =scripts/bench_fast.py= shows no change for the worker paths.
 
-* TODO SIGTTOU mask guard
+* DONE SIGTTOU mask guard
 :PROPERTIES:
 :ID: org:01a1d893-73ce-76a4-bd67-ac21d51abca6
 :ADDED: [2026-11-13 Fri 22:41]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 07:55] \\
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a3d71b8c5a02469db
 :END:
 
 Replace =SignalMask= with a =DropGuard= around the saved =sigset_t= and one
 =set_mask= helper that holds the only unsafe restore call.
 
-On the branch: =block_sigttou= returns the saved mask and =restore_mask= holds
-the only unsafe restore call; =with_sigttou_blocked= wraps the saved mask in a
-=DropGuard= that restores it best-effort on unwind, and the normal path
-dismisses the guard and reports the restore error. The existing
-terminal-session tests cover both paths.
+Delivered: =block_sigttou= returns the saved mask and =restore_mask= holds
+the only unsafe restore call. =with_sigttou_blocked= wraps the saved mask in
+a =DropGuard= whose closure restores it best-effort on unwind; the normal
+path dismisses the guard and reports the restore error. The terminal-session
+fixture covers the normal path but no scenario panicked inside the masked
+operation, so the new test
+=sigttou_mask_is_restored_on_return_and_on_unwind= drives the return, error
+and unwind paths on a fresh thread; it fails when the unwind closure skips
+the restore.
 
-* TODO Single-use guards
+* DONE Single-use guards
 :PROPERTIES:
 :ID: org:01a1d894-26eb-7048-8094-f1ad1f0698fb
 :ADDED: [2026-11-13 Fri 22:42]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 07:55] \\
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a3d71b8c5a02469db
 :END:
 
 Convert, each with its comment kept on the guard:
@@ -155,10 +187,79 @@ Convert, each with its comment kept on the guard:
 Skip any whose conversion reads worse than the struct, with the reason noted
 here.
 
-On the branch: all converted except =GateGuard=, which is a field of the
-zoxide test fixture struct; a closure type cannot be named there. The
-retirement drain's loop and abandon logic moved onto =RetirementBatch= as
-=drain= and =abandon=. Unit tests for the worker, entry view retirement,
-interaction dump, search pattern and allocation regressions pass, as does
-the =output_style= integration test. The =bench_fast.py= instruction guard
-is not yet run; run it on the rebased branch before merge.
+Inventory of hand-written =impl Drop= guards on main (2026-11-17), outside
+=vendor/=. Converted to =DropGuard=, each keeping its comment on the guard:
+
+| Guard             | Where                     | Tested drop path         |
+|-------------------+---------------------------+--------------------------|
+| =ResultEnd=       | worker job producer end   | normal path, every job   |
+| =StopReaders=     | command pipe readers      | normal path only         |
+| =ClearOnPanic=    | serial drain flag         | unwind: notify panic     |
+| =RingOnDrop=      | UI channel publication    | unwind: metadata panic   |
+| =RetirementDrain= | entry view retirement     | unwind: new drain test   |
+| =BatchOverride=   | entry view test helper    | test helper              |
+| =CancelOnDrop=    | interaction dump request  | normal path, every dump  |
+| =Completion=      | kill visit group          | normal path only         |
+| =PendingRead=     | frontend transport read   | normal path: eviction    |
+| =Reset=           | search occurrence counter | test helper              |
+| =Restore=         | display path probe        | test helper              |
+| =Cleanup=         | detached launcher test    | test helper              |
+| =KillOnDrop=      | =output_style= test       | test helper              |
+| =Fixture=         | navigation fit test       | test helper              |
+
+The retirement drain's loop and abandon logic moved onto =RetirementBatch=
+as =drain= and =abandon=; the armed flag became =DropGuard::dismiss= after a
+drain that reaches idle. The new test
+=panicking_retirement_drain_clears_running_and_frees_later_values= fails
+when the guard does not abandon.
+
+Kept as named types, beyond those the scope already excludes:
+- =GateGuard= (zoxide tests): a field of the fixture struct; a closure type
+  cannot be named there.
+- =Finished= (input listener service): three fields that the listener
+  borrows by name while it runs; a tuple inside a =DropGuard= would lose
+  the names.
+- =Preparation= (retained cache): a test constructs it directly as a
+  stalled owner, so the type is shared by two sites.
+- =SourcePublicationEnd=, =SourceReturn=, =ReservedProducer=,
+  =ReleasedTerminal=, =WorkPass=, =PreviewEvent=, =TerminalGuard=
+  (presenter), =ScanResult=, =ScriptSession=, =LogLock=: struct fields,
+  returned values or types with other methods.
+- Fixtures and drop probes in tests: they own temporary directories or are
+  the object under test, with methods of their own.
+- =TerminalGuard= in =browser-demo/probe=: that crate builds with the WASIX
+  1.97 toolchain and declares =rust-version= 1.95, so =DropGuard= is not
+  available there.
+
+The fast-build instruction guard (=scripts/bench_fast.py=, main against the
+branch tip) passed every quick workload; instruction ratios stayed within
+0.04 percent of the control, inside the A/A null.
+
+No site in the allowed paths was skipped for C1315 (=src/tui.rs= input
+hooks, =src/tui/commands/guest.rs=) or C1262 (survey and keymap command
+tables); none held a single-use guard.
+
+** Review 2026-11-17
+:PROPERTIES:
+:ID: org:01a1ea03-13bd-778a-8e7a-5a9e99872667
+:ADDED: [2026-11-17 Tue 07:57]
+:END:
+Verdict: all five commits land; no defects.
+
+- Drop order: every converted guard is a plain `let _name`/named local at the
+  site of the old struct; no `let _ = DropGuard::new`. `PendingRead` still
+  precedes the later `resources` guards; `Completion` is still dropped
+  explicitly before the result returns; `ResultEnd` stays first in the job.
+- Captures: `StopReaders` borrows the two `PipeState` Arcs (compiles, so no
+  later move); `notify` is `Copy`; `ClearOnPanic` borrows `serial.running`
+  as before. `RetirementDrain` dismisses on exactly the idle return, and
+  panic or an unrun closure still reaches `abandon`.
+- `SignalMask`: one unsafe restore (`restore_mask`); normal path reports
+  the error, unwind ignores it. With the unwind restore replaced by a
+  no-op, `sigttou_mask_is_restored_on_return_and_on_unwind` fails; restored.
+- Worker guards: same sends, rings and flag stores in the same order. Panic
+  state is read inside the closure at drop time, so `ClearOnPanic` is intact.
+- Hot paths: guards are inlined references or Arc clones, as before; the
+  recorded fast-guard ratios fit.
+- Minor behaviour difference, not a defect: if the final `pthread_sigmask`
+  restore fails, the old `Drop` retried it; the new code does not.
