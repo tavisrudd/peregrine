@@ -151,6 +151,7 @@ static TALLY_COMMANDS: [pere_core::command_effect::NativeCommand; 3] = {
         NativeCommand {
             namespace: &["core"],
             local,
+            owner: None,
             doc: "A test package's native command.",
             requires: &[],
             body,

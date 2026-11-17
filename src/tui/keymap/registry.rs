@@ -19,7 +19,7 @@ use super::{Command, CommandContext, CommandName, KeyChord, Mode};
 use crate::command_name::Name;
 use crate::command_name::{CommandRef, KeyBinding};
 use crate::command_name::{Interner, NameDisplay};
-use pere_core::mode::MajorMode;
+use pere_core::mode::{MajorMode, MinorMode};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -132,16 +132,18 @@ impl Registry {
                 .unwrap_or_else(|err| panic!("{err}"));
             registry.install_rows(mode.name, rows);
         }
-        for &mode in super::BUILTIN_MINOR_MODES {
-            // A built-in minor mode naming an unknown command is a
-            // programming error that every test constructing a registry reports.
-            let record = mode.record();
-            let rows = registry
-                .mode_rows(&record.name.render(NameDisplay::Qualified), record.commands)
+        // A built-in or package minor mode naming an unknown command, or
+        // taking a registered name, is a programming error that every test
+        // constructing a registry reports.
+        let packaged: Vec<_> = registry.modes.minor_modes().collect();
+        for record in super::BUILTIN_MINOR_MODES
+            .iter()
+            .map(|mode| mode.record())
+            .chain(packaged)
+        {
+            registry
+                .install_minor_mode(record)
                 .unwrap_or_else(|err| panic!("{err}"));
-            if !rows.is_empty() {
-                registry.minor.insert(mode, rows);
-            }
         }
         registry
     }
@@ -162,6 +164,7 @@ impl Registry {
             .map(|command| CommandSpec {
                 namespace: command.namespace,
                 local: command.local,
+                minor_mode: command.owner,
                 doc: command.doc,
                 interactive: InteractiveSpec {
                     requires: command.requires.to_vec(),
@@ -258,6 +261,25 @@ pub(in crate::tui) struct ModeSpec<'a> {
     pub rules: &'a [pere_core::rules::Pattern<'a>],
 }
 
+/// An extension's minor mode: its name, doc, keys (each naming one of its
+/// commands by local name) and the commands it owns.
+#[allow(dead_code)] // C1115 supplies manifest minor modes.
+#[derive(Clone, Copy)]
+pub(in crate::tui) struct MinorModeSpec<'a> {
+    pub namespace: &'a [&'a str],
+    pub local: &'a str,
+    pub doc: Option<&'a str>,
+    pub keys: &'a [(&'a str, &'a str)],
+    pub commands: &'a [CommandSpec<'a>],
+}
+
+/// A registered minor mode, its commands and its keys, resolved.
+pub(in crate::tui) type RegisteredMinorMode = (
+    &'static MinorMode,
+    Vec<Command>,
+    Vec<(Vec<KeyChord>, Command)>,
+);
+
 /// A registered mode and its keys, parsed and resolved.
 pub(in crate::tui) type RegisteredMode = (&'static MajorMode, Vec<(Vec<KeyChord>, Command)>);
 
@@ -265,6 +287,9 @@ pub(in crate::tui) type RegisteredMode = (&'static MajorMode, Vec<(Vec<KeyChord>
 pub(in crate::tui) struct CommandSpec<'a> {
     pub namespace: &'a [&'a str],
     pub local: &'a str,
+    /// The minor mode the command belongs to, in the same namespace: the
+    /// command is named `<ns>/<mode>-<local>` and runs only while the mode is on.
+    pub minor_mode: Option<&'static MinorMode>,
     pub doc: &'a str,
     pub interactive: InteractiveSpec,
     pub help_group: Option<HelpGroup<'a>>,
@@ -375,6 +400,100 @@ impl Registry {
     ) -> impl Iterator<Item = &[Command]> + '_ {
         mode.lineage_names()
             .filter_map(|name| self.major.get(&name).map(Vec::as_slice))
+    }
+
+    /// Resolve `record`'s commands into its rows and, for a mode with a doc,
+    /// register the command that switches it, named as the mode.
+    fn install_minor_mode(&mut self, record: &'static MinorMode) -> Result<(), String> {
+        let qualified = record.name.render(NameDisplay::Qualified);
+        let rows = self.mode_rows(&qualified, record.commands)?;
+        if record.doc.is_some() {
+            if self.by_name.contains_key(&qualified) {
+                return Err(format!("{qualified} is already registered"));
+            }
+            let command = Command::ToggleMinorMode(record);
+            self.by_name.insert(qualified, command);
+            self.commands.push(command);
+            self.globals.push(command);
+        }
+        if !rows.is_empty() {
+            self.minor.insert(Mode::of(record), rows);
+        }
+        Ok(())
+    }
+
+    /// Admit and install an extension's minor mode with the commands it
+    /// owns, returning the mode, its commands and its keys. Every name and
+    /// key is checked before anything is published; the commands go through
+    /// the ordinary command admission.
+    #[allow(dead_code)] // C1115 is the first production registrar for extensions.
+    pub(in crate::tui) fn register_minor_mode(
+        &mut self,
+        owner: &ExtensionNamespace,
+        spec: MinorModeSpec<'_>,
+    ) -> Result<RegisteredMinorMode, String> {
+        let qualified = self.admit_name(owner, spec.namespace, spec.local)?;
+        if spec.doc.is_some_and(|doc| doc.trim().is_empty()) {
+            return Err("a minor mode's documentation cannot be empty".into());
+        }
+        let stem = spec.local.strip_suffix("-mode").unwrap_or(spec.local);
+        if spec
+            .commands
+            .iter()
+            .any(|command| format!("{stem}-{}", command.local) == spec.local)
+        {
+            return Err(format!("{qualified} names one of its own commands"));
+        }
+        let mut keys = Vec::with_capacity(spec.keys.len());
+        for &(key, local) in spec.keys {
+            let parsed = super::kbd(key).map_err(|err| format!("{qualified}: {err}"))?;
+            let index = spec
+                .commands
+                .iter()
+                .position(|command| command.local == local)
+                .ok_or_else(|| format!("{qualified} {key}: {local} is not one of its commands"))?;
+            if parsed.is_empty() {
+                return Err(format!("{qualified}: empty mode binding"));
+            }
+            keys.push((parsed, index));
+        }
+        let record: &'static MinorMode = Box::leak(Box::new(MinorMode {
+            name: Name::new(
+                self.names.namespace(spec.namespace),
+                self.names.text(spec.local),
+            ),
+            doc: spec.doc.map(|doc| self.names.text(doc)),
+            ..MinorMode::BASE
+        }));
+        let specs: Vec<_> = spec
+            .commands
+            .iter()
+            .map(|command| CommandSpec {
+                namespace: command.namespace,
+                local: command.local,
+                minor_mode: Some(record),
+                doc: command.doc,
+                interactive: command.interactive.clone(),
+                help_group: command.help_group,
+                body: command.body,
+                // The mode's keys bind its commands, in its own map.
+                binding: None,
+            })
+            .collect();
+        let commands: Vec<Command> = self
+            .register_commands(owner, &specs)?
+            .into_iter()
+            .map(|(command, _)| command)
+            .collect();
+        self.install_minor_mode(record)?;
+        if !commands.is_empty() {
+            self.minor.insert(Mode::of(record), commands.clone());
+        }
+        let keys = keys
+            .into_iter()
+            .map(|(keys, index)| (keys, commands[index]))
+            .collect();
+        Ok((record, commands, keys))
     }
 
     /// The commands minor mode `mode` registers.
@@ -522,7 +641,18 @@ impl Registry {
         let mut bindings = HashSet::new();
         let mut validated = Vec::with_capacity(specs.len());
         for spec in specs {
-            let qualified = self.admit_name(owner, spec.namespace, spec.local)?;
+            Interner::validate_local(spec.local)?;
+            let local = match spec.minor_mode {
+                Some(mode) if mode.name.namespace.segments() != spec.namespace => {
+                    return Err(format!(
+                        "{} belongs to a minor mode in another namespace",
+                        spec.local
+                    ));
+                }
+                Some(mode) => format!("{}-{}", mode.stem(), spec.local),
+                None => spec.local.to_owned(),
+            };
+            let qualified = self.admit_name(owner, spec.namespace, &local)?;
             if spec.doc.trim().is_empty() {
                 return Err("a registered command needs documentation".into());
             }
@@ -564,7 +694,7 @@ impl Registry {
         for (spec, (qualified, keys)) in specs.iter().zip(validated) {
             let name = CommandName {
                 namespace: self.names.namespace(spec.namespace),
-                mode: None,
+                mode: spec.minor_mode.map(Mode::of),
                 short: self.names.text(spec.local),
             };
             let command = Command::Registered(Box::leak(Box::new(CommandDescriptor {
@@ -795,8 +925,13 @@ pub(in crate::tui) fn owner(command: Command, registry: &Registry) -> Option<Str
             .collect();
         return Some(names.join(" or "));
     }
+    let registered = registry
+        .minor
+        .keys()
+        .filter(|mode| matches!(mode, Mode::Record(_)));
     super::BUILTIN_MINOR_MODES
         .iter()
+        .chain(registered)
         .find(|mode| owns(registry.minor_rows(**mode)))
         .map(|mode| mode.name().render(NameDisplay::Qualified))
 }

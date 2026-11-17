@@ -4735,7 +4735,11 @@ fn command_context(runtime: &frame_state::SessionRuntime) -> keymap::CommandCont
             .and_then(buffer_store::ProviderIdentity::runtime),
     });
     context.hosted_entries = runtime.frame.input.overlay.entry_capabilities();
-    context.minor = MinorModeFacts::of(nav, &runtime.frame.input.overlay);
+    context.minor = MinorModeFacts::of(
+        nav,
+        &runtime.frame.input.overlay,
+        &runtime.frame.input.keymap,
+    );
     context.window_input = runtime.frame.input.overlay.is_none()
         && nav
             .input_mode()
@@ -7855,7 +7859,11 @@ fn run_core_loop(
                         // handler, keys through its mode's map; only a resize or a
                         // focus change goes on as usual.
                         let minors = active_minor_modes(
-                            &MinorModeFacts::of(&runtime.navigation, &runtime.frame.input.overlay),
+                            &MinorModeFacts::of(
+                                &runtime.navigation,
+                                &runtime.frame.input.overlay,
+                                &runtime.frame.input.keymap,
+                            ),
                             ActiveFor::Keys,
                         );
                         let response = confirmation.respond(&input, |key| {

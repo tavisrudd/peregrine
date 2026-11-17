@@ -1370,7 +1370,11 @@ impl SessionRuntime {
     /// of the open overlay, before the keymap reads input.
     pub(super) fn activate_key_modes(&mut self) {
         let minors = active_minor_modes(
-            &MinorModeFacts::of(&self.navigation, &self.frame.input.overlay),
+            &MinorModeFacts::of(
+                &self.navigation,
+                &self.frame.input.overlay,
+                &self.frame.input.keymap,
+            ),
             ActiveFor::Keys,
         );
         self.frame

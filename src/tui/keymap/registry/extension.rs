@@ -51,6 +51,7 @@ impl RegistrationSource {
                 |((_, doc, interactive, binding), (namespace, local))| CommandSpec {
                     namespace,
                     local,
+                    minor_mode: None,
                     doc,
                     interactive: (*interactive).clone(),
                     help_group: Some(HelpGroup {

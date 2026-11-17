@@ -1054,3 +1054,95 @@ fn paragraph_commands_move_point_in_documents_and_source() {
     }
     assert_eq!(line(&source), 1);
 }
+
+/// A registered minor mode switched on in one window activates its map and
+/// its commands there only: its key runs its command in that window, and
+/// neither key nor command reaches the other window.
+#[test]
+fn registered_minor_mode_toggles_in_one_window_and_runs_its_key_there() {
+    use crate::command_name::NameDisplay;
+    use crate::tui::keymap::registry::{MinorModeSpec, native_runs, owner, spec};
+    use crate::tui::keymap::{Keymap, Resolution};
+    let fixture = Fixture::new("minor-mode-window");
+    let mut runtime = session(&fixture, 100);
+    let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
+    let namespace = keymap.claim_namespace("ext").unwrap();
+    let (_, commands) = keymap
+        .register_minor_mode(
+            &namespace,
+            MinorModeSpec {
+                namespace: &["ext"],
+                local: "demo-mode",
+                doc: Some("Demonstrate a registered minor mode."),
+                keys: &[("C-c d", "run")],
+                commands: &[spec("run")],
+            },
+        )
+        .unwrap();
+    let run = commands[0];
+    assert_eq!(
+        run.identity().render(NameDisplay::Qualified),
+        "ext/demo-run"
+    );
+    let toggle = keymap.registry().lookup("ext/demo-mode").unwrap();
+    assert_eq!(
+        owner(run, keymap.registry()).as_deref(),
+        Some("ext/demo-mode")
+    );
+    runtime.registry = keymap.registry().clone();
+    runtime.navigation.registry = runtime.registry.clone();
+    runtime
+        .navigation
+        .app
+        .configure_registry(runtime.registry.clone());
+    runtime.frame.input.keymap = keymap;
+    let mut locals = Locals::new(&runtime);
+    locals
+        .run(&mut runtime, Command::SplitWindowRight, named())
+        .unwrap();
+    assert_eq!(runtime.frame.selection.windows().len(), 2);
+    let first = runtime.frame.selection.selected();
+    let press = |runtime: &mut SessionRuntime| {
+        runtime.activate_key_modes();
+        let keymap = &mut runtime.frame.input.keymap;
+        keymap.feed(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
+        keymap.feed(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE))
+    };
+    let available = |runtime: &SessionRuntime| run.available(&crate::tui::command_context(runtime));
+    assert_ne!(press(&mut runtime), Resolution::Command(run));
+    assert!(!available(&runtime));
+
+    locals.run(&mut runtime, toggle, named()).unwrap();
+    assert_eq!(
+        echo(&runtime).as_deref(),
+        Some("ext/demo-mode enabled in this window")
+    );
+    assert_eq!(press(&mut runtime), Resolution::Command(run));
+    assert!(available(&runtime));
+    locals
+        .run(&mut runtime, run, keyed(KeyCode::Char('d')))
+        .unwrap();
+    assert_eq!(native_runs(&runtime), 1);
+
+    locals
+        .run(&mut runtime, Command::OtherWindow, named())
+        .unwrap();
+    assert_ne!(runtime.frame.selection.selected(), first);
+    assert_ne!(press(&mut runtime), Resolution::Command(run));
+    assert!(!available(&runtime));
+    let before = native_runs(&runtime);
+    locals.run(&mut runtime, run, named()).unwrap();
+    assert_eq!(native_runs(&runtime), before, "the mode is off here");
+
+    locals
+        .run(&mut runtime, Command::OtherWindow, named())
+        .unwrap();
+    assert_eq!(runtime.frame.selection.selected(), first);
+    assert_eq!(press(&mut runtime), Resolution::Command(run));
+    locals.run(&mut runtime, toggle, named()).unwrap();
+    assert_eq!(
+        echo(&runtime).as_deref(),
+        Some("ext/demo-mode disabled in this window")
+    );
+    assert_ne!(press(&mut runtime), Resolution::Command(run));
+}

@@ -768,11 +768,14 @@ pub(super) struct MinorModeFacts {
     pub card: bool,
     /// A link preview companion the user opened.
     pub companion: bool,
+    /// The minor modes the user switched on in the window.
+    pub enabled: super::keymap::EnabledModes,
 }
 
 impl MinorModeFacts {
-    /// The facts of the selected window `nav` under `overlay`.
-    pub(super) fn of(nav: &Navigation, overlay: &Overlay) -> Self {
+    /// The facts of the selected window `nav` under `overlay`, with the
+    /// modes switched on in the focused window's key state.
+    pub(super) fn of(nav: &Navigation, overlay: &Overlay, keymap: &Keymap) -> Self {
         Self {
             overlay: overlay.key_mode(),
             overlay_hosts: overlay.entry_capabilities().is_some(),
@@ -785,6 +788,7 @@ impl MinorModeFacts {
             survey: survey::active(nav),
             card: nav.card_metadata().is_some(),
             companion: nav.source_view.is_none() && nav.app.explicit_preview(),
+            enabled: keymap.enabled_minor_modes(),
         }
     }
 }
@@ -801,7 +805,7 @@ pub(super) enum ActiveFor {
 /// The one rule for a window's active minor modes, innermost last: the
 /// input owners (the overlay, the window's search or entries) with the
 /// minibuffer under any that edits text, the picker over its entries, the
-/// tree, then the buffer-local modes. `purpose` states the two ways key
+/// tree, the buffer-local modes, then the modes the user switched on. `purpose` states the two ways key
 /// dispatch differs from the command listing: keys go to an overlay alone,
 /// while `M-x` lists a hosting overlay's commands with the window's; and the
 /// tree and buffer-local maps take keys only when no input owner does,
@@ -838,6 +842,9 @@ pub(super) fn active_minor_modes(facts: &MinorModeFacts, purpose: ActiveFor) -> 
                 modes.push(mode);
             }
         }
+        for mode in facts.enabled.iter() {
+            modes.push(mode);
+        }
     }
     modes
 }
@@ -861,8 +868,9 @@ impl Default for MinorModes {
 }
 
 impl MinorModes {
-    /// Every mode [`active_minor_modes`] can activate at once.
-    const CAPACITY: usize = 8;
+    /// Every mode [`active_minor_modes`] can activate at once: the
+    /// built-in ones and every mode a window can switch on.
+    const CAPACITY: usize = 8 + super::keymap::EnabledModes::CAPACITY;
 
     fn push(&mut self, mode: KeyMode) {
         self.modes[self.len] = mode;

@@ -91,6 +91,9 @@ pub type NativeBody = fn(&CommandInput<'_>, &mut Effects);
 pub struct NativeCommand {
     pub namespace: &'static [&'static str],
     pub local: &'static str,
+    /// The minor mode the command belongs to, as data: its name is then
+    /// `<ns>/<mode>-<local>`, and it runs only while the mode is on.
+    pub owner: Option<&'static crate::mode::MinorMode>,
     pub doc: &'static str,
     pub requires: &'static [crate::command_name::Requirement],
     pub body: NativeBody,

@@ -357,6 +357,9 @@ pub(crate) enum Command {
     HalfPageUp,
     /// Show the buffer on screen again in this major mode (`M-x org-mode`).
     SetMajorMode(&'static MajorMode),
+    /// Switch a minor mode on or off in the selected window (`M-x
+    /// ext/demo-mode`); named as the mode, as `SetMajorMode` is.
+    ToggleMinorMode(&'static MinorMode),
     /// A session-lifetime command record registered before input begins.
     Registered(&'static registry::CommandDescriptor),
     LoadTheme,
@@ -470,9 +473,8 @@ pub(crate) enum Mode {
     /// Prepared card metadata activates this buffer-local mode.
     Card,
     CompanionPreview,
-    /// A minor mode without a built-in handle.
-    #[allow(dead_code)]
-    // Package and extension registration construct it next (C1201 slice 4).
+    /// A minor mode without a built-in handle: a package's or an
+    /// extension's.
     Record(&'static MinorMode),
 }
 
@@ -488,6 +490,16 @@ impl Mode {
     /// `core/find-file-toggle-root`).
     pub(super) fn stem(self) -> &'static str {
         self.record().stem()
+    }
+
+    /// The mode of `record`: its built-in handle, if it has one, so one
+    /// mode has one value.
+    pub(crate) fn of(record: &'static MinorMode) -> Self {
+        BUILTIN_MINOR_MODES
+            .iter()
+            .copied()
+            .find(|mode| mode.record() == record)
+            .unwrap_or(Self::Record(record))
     }
 }
 
@@ -609,6 +621,44 @@ impl Clone for KeyBindings {
 pub(crate) struct KeyState {
     active: Vec<Scope>,
     pending: Vec<KeyChord>,
+    /// The minor modes the user switched on in this window.
+    enabled: EnabledModes,
+}
+
+/// The minor modes a user switched on in one window, held inline so the
+/// per-key mode setup reads them without allocating.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct EnabledModes([Option<Mode>; EnabledModes::CAPACITY]);
+
+impl EnabledModes {
+    /// The most minor modes one window can have switched on.
+    pub(crate) const CAPACITY: usize = 4;
+
+    /// The switched-on modes, in the order they were switched on.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = Mode> + '_ {
+        self.0.iter().flatten().copied()
+    }
+
+    /// Switch `mode` off if it is on, else on; whether it is on now. A
+    /// window with every slot taken refuses another mode.
+    fn toggle(&mut self, mode: Mode) -> Result<bool, String> {
+        if let Some(slot) = self.0.iter_mut().find(|slot| **slot == Some(mode)) {
+            *slot = None;
+            return Ok(false);
+        }
+        let slot = self
+            .0
+            .iter_mut()
+            .find(|slot| slot.is_none())
+            .ok_or_else(|| {
+                format!(
+                    "At most {} minor modes can be on in one window",
+                    Self::CAPACITY
+                )
+            })?;
+        *slot = Some(mode);
+        Ok(true)
+    }
 }
 
 /// A frame's key input: shared bindings, the focused window's key state,
@@ -679,6 +729,27 @@ impl Keymap {
         Ok(registered.into_iter().map(|(command, _)| command).collect())
     }
 
+    /// Register an extension's minor mode with its commands, and bind its
+    /// keys in its own map, before the bindings are shared.
+    #[allow(dead_code)] // C1115 registers extension minor modes before sharing bindings.
+    pub(in crate::tui) fn register_minor_mode(
+        &mut self,
+        owner: &registry::ExtensionNamespace,
+        spec: registry::MinorModeSpec<'_>,
+    ) -> Result<(Mode, Vec<Command>), String> {
+        if Arc::strong_count(&self.bindings) != 1 {
+            return Err("bindings are already shared".into());
+        }
+        let (record, commands, keys) = Arc::get_mut(&mut self.registry)
+            .ok_or("registration is complete before sharing the session")?
+            .register_minor_mode(owner, spec)?;
+        let mode = Mode::of(record);
+        for (keys, command) in keys {
+            self.bind_in(Scope::Minor(mode), &keys, command);
+        }
+        Ok((mode, commands))
+    }
+
     #[allow(dead_code)] // C1115 registers extension modes before sharing bindings.
     pub(in crate::tui) fn register_mode(
         &mut self,
@@ -695,6 +766,20 @@ impl Keymap {
             self.bind_in(Scope::Major(mode.name), &keys, command);
         }
         Ok(mode)
+    }
+
+    /// The minor modes the user switched on in the focused window.
+    pub(super) fn enabled_minor_modes(&self) -> EnabledModes {
+        self.state.enabled
+    }
+
+    /// Switch minor mode `mode` on or off in the focused window only; whether
+    /// it is on now. The next key's mode setup rebuilds the active maps.
+    pub(super) fn toggle_minor_mode(&mut self, mode: Mode) -> Result<bool, String> {
+        let on = self.state.enabled.toggle(mode)?;
+        self.cancel();
+        self.generation = self.generation.wrapping_add(1);
+        Ok(on)
     }
 
     /// The explicit owner mode installed with this window's active scope stack.
@@ -1192,6 +1277,19 @@ impl Keymap {
         // The descriptors name their commands; the registry resolves them,
         // and a built-in mode naming an unknown command fails here, in every
         // test that builds the default keymap.
+        // Each package minor mode's own map, from its record.
+        for record in catalog
+            .minor_modes()
+            .filter(|record| !record.keys.is_empty())
+        {
+            let resolved = map
+                .registry
+                .resolve_keys(&record.name.render(NameDisplay::Qualified), record.keys)
+                .unwrap_or_else(|err| panic!("{err}"));
+            for (keys, command) in resolved {
+                map.bind_in(Scope::Minor(Mode::of(record)), &keys, command);
+            }
+        }
         for mode in catalog.modes().filter(|mode| !mode.keys.is_empty()) {
             let resolved = map
                 .registry
@@ -2226,6 +2324,7 @@ impl Command {
             Self::HalfPageDown => "Move point down half a page.",
             Self::HalfPageUp => "Move point up half a page.",
             Self::SetMajorMode(mode) => mode.doc.unwrap_or("Show the buffer in this major mode."),
+            Self::ToggleMinorMode(mode) => mode.doc.unwrap_or("Switch the minor mode on or off."),
             Self::Registered(command) => command.doc,
             Self::LoadTheme => {
                 "Choose the base theme, previewing each one live; overlays stay on top, and the choice is kept for the next start."
@@ -2445,6 +2544,7 @@ impl Command {
             Self::WhichKeyNextPage => Id::in_mode(Mode::WhichKey, "next-page"),
             Self::WhichKeyHelp => Id::in_mode(Mode::WhichKey, "help"),
             Self::SetMajorMode(mode) => Id::of_mode(mode.name),
+            Self::ToggleMinorMode(mode) => Id::of_mode(mode.name),
             Self::Registered(command) => command.name,
             Self::CancelTree => Id::in_mode(Mode::Tree, "leave"),
             Self::AcceptTree => Id::in_mode(Mode::Tree, "accept"),
@@ -2858,7 +2958,9 @@ impl Command {
             Self::ModelineOpenPath | Self::ModelineHoverPath => context.window_input,
             Self::Registered(descriptor) => {
                 registry::interactive_available(&descriptor.interactive, context)
+                    && descriptor.name.mode.is_none_or(|mode| context.active(mode))
             }
+            Self::ToggleMinorMode(_) => context.window_input,
             Self::SetMajorMode(target) => {
                 context.window_input && (target.entries().is_some() || !mode.is_special())
             }

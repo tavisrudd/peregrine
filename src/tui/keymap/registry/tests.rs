@@ -174,7 +174,8 @@ fn contexts(mode: &'static MajorMode) -> Vec<(&'static str, CommandContext)> {
 /// `Command::all()` is built from the seed inventory, so it cannot notice a
 /// variant dropped from `GLOBAL`. The enum's own declaration is the
 /// independent list: every variant it declares is in the inventory or is
-/// keyed, registered at run time, or a loader-made major mode command.
+/// keyed, registered at run time, or a loader-made major or minor mode
+/// command.
 #[test]
 fn every_declared_command_variant_is_in_the_seed_inventory() {
     let source = include_str!("../../keymap.rs");
@@ -201,7 +202,7 @@ fn every_declared_command_variant_is_in_the_seed_inventory() {
         .collect();
     let missing: Vec<_> = declared
         .iter()
-        .filter(|variant| !matches!(**variant, "SetMajorMode" | "Registered"))
+        .filter(|variant| !matches!(**variant, "SetMajorMode" | "ToggleMinorMode" | "Registered"))
         .filter(|variant| !seeded.iter().any(|seeded| seeded == **variant))
         .collect();
     assert!(missing.is_empty(), "declared but not seeded: {missing:?}");
@@ -356,6 +357,7 @@ pub(in crate::tui) fn spec(local: &str) -> CommandSpec<'_> {
     CommandSpec {
         namespace: &["ext"],
         local,
+        minor_mode: None,
         doc: "Run the registered test command.",
         interactive: InteractiveSpec::default(),
         help_group: None,
@@ -868,4 +870,135 @@ fn conflicting_help_groups_reject_the_whole_batch() {
     assert_eq!(keymap.bindings(Scope::Global), bindings);
     assert!(keymap.registry().lookup("other/first").is_none());
     assert!(keymap.registry().lookup("other/second").is_none());
+}
+
+static PACKAGE_MINOR: MinorMode = MinorMode {
+    name: Name::core("demo-mode"),
+    doc: Some("A package's minor mode."),
+    keys: &[("C-c d", CommandRef::new(Name::core("demo-run")))],
+    commands: &[Name::core("demo-run")],
+    exclusive: false,
+};
+
+fn package_run(
+    _: &pere_core::command_effect::CommandInput<'_>,
+    effects: &mut pere_core::command_effect::Effects,
+) {
+    effects.message("Package minor command", 0);
+}
+
+static PACKAGE_MINOR_COMMANDS: [pere_core::command_effect::NativeCommand; 1] =
+    [pere_core::command_effect::NativeCommand {
+        namespace: &["core"],
+        local: "run",
+        owner: Some(&PACKAGE_MINOR),
+        doc: "Run the package minor mode's command.",
+        requires: &[],
+        body: package_run,
+    }];
+
+static MINOR_PACKAGE: pere_core::mode::ModePackage = pere_core::mode::ModePackage {
+    name: "test/minor",
+    minor_modes: &[&PACKAGE_MINOR],
+    commands: &PACKAGE_MINOR_COMMANDS,
+    ..pere_core::mode::ModePackage::EMPTY
+};
+
+/// The application's catalog with a package that declares a minor mode, a
+/// command it owns and a key in its map, as a mode crate would (C1253).
+fn minor_package_keymap() -> Keymap {
+    let mut packages = crate::test_fixtures::APPLICATION_PACKAGES.to_vec();
+    packages.push(&MINOR_PACKAGE);
+    let catalog = pere_core::mode::Catalog::new(Box::leak(packages.into_boxed_slice()));
+    Keymap::document_defaults(Arc::new(catalog))
+}
+
+/// A package's minor mode registers through the catalog: its command is
+/// named after it and owned by it, the mode's own command switches it, and
+/// its key resolves only while it is on, with no allocation once warm.
+#[test]
+fn package_minor_modes_register_toggle_and_bind_without_warm_allocation() {
+    use crate::tui::input_orchestration::{ActiveFor, MinorModeFacts, active_minor_modes};
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let mut keymap = minor_package_keymap();
+    let run = keymap.registry().lookup("core/demo-run").unwrap();
+    let mode = Mode::of(&PACKAGE_MINOR);
+    assert_eq!(mode, Mode::Record(&PACKAGE_MINOR));
+    assert_eq!(run.identity().mode, Some(mode));
+    assert_eq!(
+        keymap.registry().lookup("core/demo-mode"),
+        Some(Command::ToggleMinorMode(&PACKAGE_MINOR))
+    );
+    assert_eq!(keymap.registry().minor_rows(mode), [run]);
+    assert_eq!(
+        owner(run, keymap.registry()).as_deref(),
+        Some("core/demo-mode")
+    );
+    let mut context = CommandContext::for_mode(&ORG_MODE);
+    assert!(!run.available(&context));
+    context.minor.enabled = keymap.enabled_minor_modes();
+    assert!(!CommandStack::new(&context, keymap.registry()).registers(run));
+
+    assert_eq!(keymap.toggle_minor_mode(mode), Ok(true));
+    context.minor.enabled = keymap.enabled_minor_modes();
+    assert!(run.available(&context));
+    assert!(CommandStack::new(&context, keymap.registry()).registers(run));
+    let press = |keymap: &mut Keymap| {
+        let facts = MinorModeFacts {
+            enabled: keymap.enabled_minor_modes(),
+            ..Default::default()
+        };
+        keymap.set_modes(&ORG_MODE, &active_minor_modes(&facts, ActiveFor::Keys), &[]);
+        keymap.feed(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
+        keymap.feed(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE))
+    };
+    assert_eq!(press(&mut keymap), super::super::Resolution::Command(run));
+    let (_, allocations) = count_allocations(|| {
+        for _ in 0..100 {
+            assert_eq!(press(&mut keymap), super::super::Resolution::Command(run));
+        }
+    });
+    assert_eq!(allocations, 0);
+
+    assert_eq!(keymap.toggle_minor_mode(mode), Ok(false));
+    assert_ne!(press(&mut keymap), super::super::Resolution::Command(run));
+}
+
+/// An extension's minor mode refuses a command or key it does not own, and
+/// a command naming a minor mode of another namespace, before publishing.
+#[test]
+fn extension_minor_modes_validate_before_publishing() {
+    let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
+    let namespace = keymap.claim_namespace("ext").unwrap();
+    let initial = keymap.registry().commands().count();
+    let base = MinorModeSpec {
+        namespace: &["ext"],
+        local: "demo-mode",
+        doc: Some("Demonstrate a registered minor mode."),
+        keys: &[],
+        commands: &[],
+    };
+    for bad in [
+        MinorModeSpec {
+            keys: &[("C-c d", "missing")],
+            ..base
+        },
+        MinorModeSpec {
+            doc: Some(" "),
+            ..base
+        },
+        MinorModeSpec {
+            namespace: &["other"],
+            ..base
+        },
+    ] {
+        assert!(keymap.register_minor_mode(&namespace, bad).is_err());
+        assert!(keymap.registry().lookup("ext/demo-mode").is_none());
+        assert_eq!(keymap.registry().commands().count(), initial);
+    }
+    let mut foreign = spec("run");
+    foreign.minor_mode = Some(&PACKAGE_MINOR);
+    assert!(keymap.register_commands(&namespace, &[foreign]).is_err());
+    keymap.register_minor_mode(&namespace, base).unwrap();
+    assert!(keymap.register_minor_mode(&namespace, base).is_err());
 }

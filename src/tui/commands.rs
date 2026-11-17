@@ -79,6 +79,7 @@ pub(super) fn execute(
         ModelineOpenPath => buffers::modeline_open_path(inv, ex),
         ModelineHoverPath => Ok(Some(Continue)),
         SetMajorMode(mode) => buffers::set_major_mode(mode, ex),
+        ToggleMinorMode(record) => toggle_minor_mode(runtime, record),
         ToggleFundamentalMode => buffers::toggle_fundamental_mode(inv, ex),
         Execute => overlays::execute_extended_command(runtime),
         OrgEnter => links::follow_link(runtime, ex.source, false),
@@ -157,6 +158,29 @@ pub(super) fn execute(
         }
         command => view::named(command, inv, ex),
     }
+}
+
+/// Switch a minor mode on or off in the selected window only, as the
+/// mode's own command does, and say which.
+fn toggle_minor_mode(
+    runtime: &mut SessionRuntime,
+    record: &'static pere_core::mode::MinorMode,
+) -> Executed {
+    let name = record
+        .name
+        .render(crate::command_name::NameDisplay::Qualified);
+    let message = match runtime
+        .frame
+        .input
+        .keymap
+        .toggle_minor_mode(keymap::Mode::of(record))
+    {
+        Ok(true) => format!("{name} enabled in this window"),
+        Ok(false) => format!("{name} disabled in this window"),
+        Err(refusal) => refusal,
+    };
+    runtime.navigation.echo(message);
+    Ok(Some(Redraw))
 }
 
 /// The registered record uses the same route signature and admission owner.

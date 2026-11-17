@@ -1238,7 +1238,21 @@ Tree-only views and viewport previews answer with their selected position.
   overlay alone, while =M-x= lists a hosting overlay's commands with the
   window's; and the tree and buffer-local maps take keys only when no input
   owner does, while their commands count whenever they are on, independent
-  of which keymap wins. M-x lists the stack's commands filtered by
+  of which keymap wins. The minor modes a user switches on live in each
+  window's =KeyState= (=EnabledModes=, a few inline slots that focus parking
+  carries and window deletion drops; a new split window starts with none);
+  the rule adds them after the buffer-local modes. A record with a doc gets
+  the command =Command::ToggleMinorMode=, named as the mode, which switches
+  it in the selected window only. Packages declare records
+  (=ModePackage::minor_modes=): =Registry::new= resolves their commands and
+  =Keymap::document_defaults= binds their keys in their own map. A package
+  command may name its owning minor mode (=NativeCommand::owner=), and an
+  extension registers a minor mode with the commands it owns through
+  =Keymap::register_minor_mode=; either way the owner is data in the
+  command's name (=CommandName::mode=, rendered =<ns>/<mode>-<cmd>=), and a
+  registered command whose owner is a minor mode is available only while that
+  mode is active, besides its declared requirements. Built-in commands keep
+  their exhaustive availability match. M-x lists the stack's commands filtered by
   =Command::available=; =*help*= lists the lineage's and the global ones;
   scripting and prepared buttons look a name up among every registrar's
   commands. A few commands have a body of their own, selected by the
