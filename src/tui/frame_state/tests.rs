@@ -780,6 +780,49 @@ fn key_mode_activation_allocates_nothing_when_warm() {
         }
     });
     assert_eq!(allocations, 0, "alternating modes");
+
+    // A registered minor mode switched on and off in the window, with the
+    // real per-key mode setup between, reuses the same retained list.
+    let mut registered = Keymap::document_defaults(crate::test_fixtures::catalog());
+    let namespace = registered.claim_namespace("ext").unwrap();
+    let (mode, _) = registered
+        .register_minor_mode(
+            &namespace,
+            keymap::registry::MinorModeSpec {
+                namespace: &["ext"],
+                local: "demo-mode",
+                doc: Some("Demonstrate a registered minor mode."),
+                keys: &[("C-c d", "run")],
+                commands: &[keymap::registry::spec("run")],
+            },
+        )
+        .unwrap();
+    session.frame.input.keymap = registered;
+    let cycle = |session: &mut SessionRuntime| {
+        assert_eq!(session.frame.input.keymap.toggle_minor_mode(mode), Ok(true));
+        session.activate_key_modes();
+        assert!(
+            session
+                .frame
+                .input
+                .keymap
+                .enabled_minor_modes()
+                .iter()
+                .any(|on| on == mode)
+        );
+        assert_eq!(
+            session.frame.input.keymap.toggle_minor_mode(mode),
+            Ok(false)
+        );
+        session.activate_key_modes();
+    };
+    cycle(&mut session);
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..50 {
+            cycle(&mut session);
+        }
+    });
+    assert_eq!(allocations, 0, "a registered mode toggled on and off");
 }
 
 #[test]
