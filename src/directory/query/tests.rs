@@ -301,13 +301,7 @@ fn nested_tree(files: usize) -> (super::super::tests::Tree, Facts) {
     for index in 0..files {
         tree.file(&format!("entry-dir/plain/inner/entry-{index:04}.rs"));
     }
-    let facts = Facts::scan(
-        &tree.0,
-        super::super::Policy::default(),
-        super::super::Limits::default(),
-        &WorkerPermit::for_test(),
-    )
-    .unwrap();
+    let facts = tree.facts();
     (tree, facts)
 }
 
@@ -504,13 +498,7 @@ fn compressed_rows_match_per_node_reference_highlights() {
     ] {
         tree.file(path);
     }
-    let facts = Facts::scan(
-        &tree.0,
-        super::super::Policy::default(),
-        super::super::Limits::default(),
-        &WorkerPermit::for_test(),
-    )
-    .unwrap();
+    let facts = tree.facts();
     let permit = WorkerPermit::for_test();
     for text in [
         "",
@@ -575,13 +563,7 @@ fn sibling_prefix_construction_tracks_parent_and_excludes_directory_slashes() {
                 tree.file(&format!("{parent}/item-{index:03}.rs"));
             }
             tree.file("other/é\n.rs");
-            let facts = Facts::scan(
-                &tree.0,
-                super::super::Policy::default(),
-                super::super::Limits::default(),
-                &WorkerPermit::for_test(),
-            )
-            .unwrap();
+            let facts = tree.facts();
             let query = DirectoryQuery::parse("α");
             let permit = WorkerPermit::for_test();
             let before = super::super::LABEL_ANCESTRY_VISITS.with(std::cell::Cell::get);
@@ -626,13 +608,7 @@ fn skipped_content_entries_do_not_reuse_another_parents_prefix() {
         std::fs::write(tree.0.join(path), "needle\n").unwrap();
     }
     let permit = WorkerPermit::for_test();
-    let facts = Facts::scan(
-        &tree.0,
-        super::super::Policy::default(),
-        super::super::Limits::default(),
-        &permit,
-    )
-    .unwrap();
+    let facts = tree.facts_with(&permit);
     let query = DirectoryQuery::parse("s # needle");
     let prepared = facts
         .prepare_query_view(&query, ContentScope::Line, false, &permit)
@@ -673,13 +649,7 @@ fn reused_label_ancestry_preserves_nested_unicode_and_sanitized_highlights() {
     tree.file("α_dir/βeta/界.rs");
     tree.file("α_dir/βeta/é\n.rs");
     let permit = WorkerPermit::for_test();
-    let facts = Facts::scan(
-        &tree.0,
-        super::super::Policy::default(),
-        super::super::Limits::default(),
-        &permit,
-    )
-    .unwrap();
+    let facts = tree.facts_with(&permit);
     let entry = |name: &str| {
         (1..facts.len())
             .find(|entry| facts.path(*entry) == tree.0.join(name))
@@ -733,13 +703,7 @@ fn empty_and_whitespace_file_queries_preserve_content_eligibility_and_ranges() {
     tree.file("nested/beta.rs");
     std::fs::write(tree.0.join("alpha.rs"), "needle needle\n").unwrap();
     let permit = WorkerPermit::for_test();
-    let facts = Facts::scan(
-        &tree.0,
-        super::super::Policy::default(),
-        super::super::Limits::default(),
-        &permit,
-    )
-    .unwrap();
+    let facts = tree.facts_with(&permit);
     for suffix in ["", "#", "# needle"] {
         let occurrences = suffix == "# needle";
         let plain = facts
@@ -810,13 +774,7 @@ fn content_hits_keep_nested_identity_and_byte_order() {
     let path = dir.join("odd-é.rs");
     std::fs::write(&path, "needle first\nneedle second\n").unwrap();
     let permit = WorkerPermit::for_test();
-    let facts = Facts::scan(
-        &tree.0,
-        super::super::Policy::default(),
-        super::super::Limits::default(),
-        &permit,
-    )
-    .unwrap();
+    let facts = tree.facts_with(&permit);
     let prepared = facts
         .prepare_query_view(
             &DirectoryQuery::parse("# needle"),
@@ -871,13 +829,7 @@ fn content_hit_without_snapshot_identity_marks_partial() {
     tree.file("known.rs");
     std::fs::write(tree.0.join("known.rs"), "needle\n").unwrap();
     let permit = WorkerPermit::for_test();
-    let facts = Facts::scan(
-        &tree.0,
-        super::super::Policy::default(),
-        super::super::Limits::default(),
-        &permit,
-    )
-    .unwrap();
+    let facts = tree.facts_with(&permit);
     tree.file("later.rs");
     std::fs::write(tree.0.join("later.rs"), "needle\n").unwrap();
     let prepared = facts

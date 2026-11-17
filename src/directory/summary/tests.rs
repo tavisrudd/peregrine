@@ -13,13 +13,7 @@ fn sparse_projection_matches_dense_oracle() {
     ] {
         tree.file(path);
     }
-    let facts = Facts::scan(
-        &tree.0,
-        super::super::Policy::default(),
-        super::super::Limits::default(),
-        &WorkerPermit::for_test(),
-    )
-    .unwrap();
+    let facts = tree.facts();
     let permit = WorkerPermit::for_test();
     for text in ["", "needle", "a", "!other", "needle | other", "missing"] {
         let query = facts
@@ -116,13 +110,7 @@ fn selection_tries_duplicate_directory_branches() {
     tree.file("a-dir/other.txt");
     tree.file("b-dir/target.txt");
     let permit = WorkerPermit::for_test();
-    let mut facts = Facts::scan(
-        &tree.0,
-        super::super::Policy::default(),
-        super::super::Limits::default(),
-        &permit,
-    )
-    .unwrap();
+    let mut facts = tree.facts_with(&permit);
     let directories: Vec<_> = facts.nodes[0].children().collect();
     let first = directories[0];
     let second = directories[1];
@@ -214,13 +202,7 @@ fn selection_lookup_descends_without_allocating_for_other_entries() {
         }
         tree.file("z-target/selected.txt");
         let permit = WorkerPermit::for_test();
-        let facts = Facts::scan(
-            &tree.0,
-            super::super::Policy::default(),
-            super::super::Limits::default(),
-            &permit,
-        )
-        .unwrap();
+        let facts = tree.facts_with(&permit);
         let path = tree.0.join("z-target/selected.txt");
         let mut retained = vec![true; facts.len()];
         super::super::PATH_LOOKUP_VISITS.with(|visits| visits.set(0));

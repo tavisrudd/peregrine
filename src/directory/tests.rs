@@ -63,14 +63,11 @@ impl Tree {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, "text").unwrap();
     }
-    fn facts(&self) -> Facts {
-        Facts::scan(
-            &self.0,
-            Policy::default(),
-            Limits::default(),
-            &WorkerPermit::for_test(),
-        )
-        .unwrap()
+    pub(super) fn facts(&self) -> Facts {
+        self.facts_with(&WorkerPermit::for_test())
+    }
+    pub(super) fn facts_with(&self, permit: &WorkerPermit) -> Facts {
+        Facts::scan(&self.0, Policy::default(), Limits::default(), permit).unwrap()
     }
 }
 impl Drop for Tree {
