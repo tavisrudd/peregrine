@@ -48,7 +48,9 @@ Target of this spike (Tavis, 2026-11-17): find and prove the approach for
 showing PNG and JPEG images in a buffer and in the preview pane with the best
 graphics protocol the terminal supports, working through tmux passthrough.
 kitty inside tmux comes first (Tavis, 2026-11-17): the prototype makes that
-path work fully before any other protocol or the text fallback.
+path work fully before any other protocol or the text fallback. Second
+comes the iTerm2 inline image protocol through tmux, for Blink Shell on the
+phone (Tavis, 2026-11-17).
 Opening an image file opens it in an image buffer in a normal window, which
 splits, resizes, buries and unburies like any text window; the image refits
 to the window (Tavis, 2026-11-17).
