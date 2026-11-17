@@ -360,12 +360,6 @@ checkout and worktree:
   build runs at a time, and it runs cargo under `choom -n 1000` with a job cap
   and refuses to start when available memory is low. `cargo fmt` and
   `cargo deny` need no lock. `scripts/retain-bin.sh` already goes through it.
-- All agents and worktrees share one dependency target directory,
-  `~/.cache/peregrine/target/shared`, which `scripts/guarded-cargo` sets when
-  `CARGO_TARGET_DIR` is unset (benchmark arms and `retain-bin.sh` set their
-  own). Do not set a per-agent target. Never run `cargo clean` there; the
-  guard refuses it. Copy a binary out before running it, since any agent's
-  build replaces `debug/pere`.
 - Never run two heavy builds at once, even in separate worktrees; CPU pinning
   does not isolate memory. Parallel agents share the one lock and queue.
 - Run other heavy processes (benchmarks, large `--print` runs, profilers)

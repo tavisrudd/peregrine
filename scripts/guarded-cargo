@@ -11,16 +11,6 @@
 # - The build runs under `choom -n 1000`, so the kernel's OOM killer picks it
 #   before the user's session.
 # - CARGO_BUILD_JOBS defaults to 8.
-# - CARGO_TARGET_DIR defaults to one directory shared by every agent and
-#   worktree, ~/.cache/peregrine/target/shared, so dependencies compile once.
-#   A caller's explicit value wins (benchmark arms and retain-bin.sh set their
-#   own). The main crate's artifacts stay separate per worktree because a path
-#   package's identity includes its path.
-# - `cargo clean` is refused when the target is the shared directory: it would
-#   clear every agent's dependencies. This covers `clean -p` too, which still
-#   removes that package's artifacts for every checkout and forces a rebuild
-#   under the other agents' feet. Set CARGO_TARGET_DIR to a private directory
-#   to clean it.
 # - It refuses to start when available memory is below PERE_MIN_AVAIL_GB
 #   (default 6). Available is MemAvailable plus the part of the ZFS ARC above
 #   its minimum: the kernel does not count the ARC as reclaimable, but ZFS
@@ -38,46 +28,6 @@ inherited_lock_fd="${PERE_BUILD_LOCK_FD:-}"
 jobs="${PERE_BUILD_JOBS:-8}"
 min_gb="${PERE_MIN_AVAIL_GB:-6}"
 wait_s="${PERE_LOCK_WAIT_S:-3600}"
-
-shared_target="${PERE_SHARED_TARGET:-$HOME/.cache/peregrine/target/shared}"
-: "${CARGO_TARGET_DIR:=$shared_target}"
-export CARGO_TARGET_DIR
-
-# Find the cargo subcommand (first word that is not a flag or +toolchain) and
-# any --target-dir given on the command line.
-subcommand=""
-target_dir="$CARGO_TARGET_DIR"
-skip_value=0
-past_subcommand=0
-expect_target=0
-for arg in "$@"; do
-  if ((expect_target)); then
-    target_dir="$arg"
-    expect_target=0
-    continue
-  fi
-  case "$arg" in
-    --target-dir) expect_target=1; continue ;;
-    --target-dir=*) target_dir="${arg#--target-dir=}"; continue ;;
-    --) break ;;
-  esac
-  ((past_subcommand)) && continue
-  if ((skip_value)); then
-    skip_value=0
-  elif [[ "$arg" == -C || "$arg" == --config || "$arg" == -Z ]]; then
-    skip_value=1
-  elif [[ "$arg" != -* && "$arg" != +* ]]; then
-    subcommand="$arg"
-    past_subcommand=1
-  fi
-done
-if [[ "$subcommand" == clean ]] &&
-   [[ "$(realpath -m -- "$target_dir")" == "$(realpath -m -- "$shared_target")" ]]; then
-  echo "guarded-cargo: refusing 'cargo clean' in the shared target ($shared_target):" >&2
-  echo "  it would delete the dependencies every agent builds against (also for clean -p)." >&2
-  echo "  To clean a private target, set CARGO_TARGET_DIR to it." >&2
-  exit 2
-fi
 
 mkdir -p "$(dirname "$lock")"
 if [[ -n "$inherited_lock_fd" ]]; then

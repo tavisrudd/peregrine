@@ -20,7 +20,7 @@ lands. The supervisor assigns, reviews, lands, deploys and cleans up.
   - `handoff.md`: the in-flight picture for the next supervisor session
     (workers, cards, open decisions); rewrite it before a session ends.
 - Worker worktrees: `~/.cache/peregrine/worktrees/codex-<n>`, one per worker,
-  all building in the one shared target (see PROTOCOL.md).
+  each with its own `target/`.
 
 ## Setup (once per worker)
 
@@ -478,18 +478,15 @@ commit card notes only when no worker's fast-forward is pending.
 - Flaky tests: workers paste the full panic of a known flake into its card
   (C816 prints producer state) and rerun the test alone; a recurring flake
   that costs every full run gets a worker immediately.
-- Worker target directories (Tavis, 2026-11-16, C1265; supersedes the
-  per-worker targets of 2026-10-29): one shared dependency target,
-  `~/.cache/peregrine/target/shared`, for every worker, the review worker and
-  sub-agents. `scripts/guarded-cargo` defaults `CARGO_TARGET_DIR` to it, so
-  panes need no target setup or `target` symlink; launch workers without a
-  `CARGO_TARGET_DIR`. The build lock serializes builds, and the peregrine
-  crates stay separate per worktree because a path package's identity includes
-  its path. The guard refuses `cargo clean` (including `clean -p`) there; to
-  reclaim space, remove a stale unit by hand with no build running. A worker
-  copies the viewer binary out of the shared target before a UI check, since
-  another build replaces it. `.cargo/config.toml` makes dev and test builds
-  incremental with line-table debug info; keep profile settings uniform.
+- Worker target directories (Tavis, 2026-10-29; supervisor's call when
+  delegated): one absolute target directory per worker, never shared. At a
+  pane's next restart, with no build running: move the worktree's `target/`
+  to `~/.cache/peregrine/target/codex-<n>`, leave a `target` symlink to it in
+  the worktree (the UI check scripts default to `target/debug/pere`), and
+  launch `CARGO_TARGET_DIR=~/.cache/peregrine/target/codex-<n> codex --yolo ...`.
+  A shared directory would let one worker's build replace the binary another
+  worker is checking. `.cargo/config.toml` makes dev and test builds
+  incremental with line-table debug info.
 - Text-presentation width (2026-10-29, C843): what the terminal draws wins; an
   emoji-presentation base plus U+FE0E is two cells, as tmux draws it.
 - Fast-guard noise floor (2026-10-29): C975 and C683 each showed a "regress"
@@ -505,7 +502,8 @@ commit card notes only when no worker's fast-forward is pending.
   compare `git diff BASE OLD -- src ':!tests'` with the new tip's.
 - Relaunching panes (2026-10-31): Codex asks to trust the worktree folder on
   first launch from a new path (the cache moved to `/cache/tavis/peregrine`);
-  the default answer accepts. Since the rename the window is `peregrine:codex`.
+  the default answer accepts. Since the rename the window is `peregrine:codex`
+  and worker targets live in `~/.cache/peregrine/target/codex-<n>`.
 - A worker that ends a fix round on another card stops by protocol; tell it
   explicitly to resume its parked card from the WIP commit.
 - Codex quota (Tavis, 2026-10-31): when `/status` shows the weekly limit at
