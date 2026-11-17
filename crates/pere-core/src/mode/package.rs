@@ -8,7 +8,7 @@
 //! directory icon and the inspection buffer). The application passes the catalog an ordered list
 //! of packages; no package code runs while a mode is selected.
 
-use super::MajorMode;
+use super::{MajorMode, MinorMode};
 use crate::command_name::KeyBinding;
 use crate::faces::{NO_FACES, PackageFaces};
 use crate::rules::Pattern;
@@ -269,6 +269,9 @@ pub struct ModePackage {
     /// The package's name, for diagnostics and the global keys' label.
     pub name: &'static str,
     pub modes: &'static [&'static MajorMode],
+    /// The minor modes the package defines, which windows switch on and
+    /// off over any major mode.
+    pub minor_modes: &'static [&'static MinorMode],
     pub rules: Rules,
     /// Modes this package replaces with its own, wherever any rule, detection
     /// or type name selects them, as Emacs's `major-mode-remap-alist`. A
@@ -302,6 +305,7 @@ impl ModePackage {
     pub const EMPTY: Self = Self {
         name: "",
         modes: &[],
+        minor_modes: &[],
         rules: Rules::NONE,
         remaps: &[],
         interpreters: &[],

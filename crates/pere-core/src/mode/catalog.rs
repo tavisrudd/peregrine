@@ -4,7 +4,7 @@
 
 use super::detection;
 use super::package::{self, Role};
-use super::{Icon, MajorMode, ModePackage};
+use super::{Icon, MajorMode, MinorMode, ModePackage};
 use crate::command_name::{KeyBinding, NameDisplay};
 use crate::rules::{PathMatch, Pattern, glob_literal, without_version_suffix};
 use std::path::{Path, PathBuf};
@@ -137,6 +137,13 @@ impl Catalog {
             .iter()
             .flat_map(|package| package.modes.iter().copied())
             .chain(self.modes.iter().copied())
+    }
+
+    /// The packages' minor modes, in package order.
+    pub fn minor_modes(&self) -> impl Iterator<Item = &'static MinorMode> + '_ {
+        self.packages
+            .iter()
+            .flat_map(|package| package.minor_modes.iter().copied())
     }
 
     pub fn contains(&self, mode: &'static MajorMode) -> bool {

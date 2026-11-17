@@ -267,3 +267,31 @@ fn content_detection_allocates_nothing() {
     });
     assert_eq!(allocations, 0);
 }
+
+static FIRST_MINOR: pere_core::mode::MinorMode = pere_core::mode::MinorMode {
+    name: Name::new(crate::command_name::Namespace::new(&["test"]), "first-mode"),
+    ..pere_core::mode::MinorMode::BASE
+};
+static SECOND_MINOR: pere_core::mode::MinorMode = pere_core::mode::MinorMode {
+    name: Name::new(
+        crate::command_name::Namespace::new(&["test"]),
+        "second-mode",
+    ),
+    ..pere_core::mode::MinorMode::BASE
+};
+static MINOR_PACKAGE: ModePackage = ModePackage {
+    name: "test/minor",
+    minor_modes: &[&FIRST_MINOR, &SECOND_MINOR],
+    ..ModePackage::EMPTY
+};
+static WITH_MINOR: &[&ModePackage] = &[&ROLES, &MINOR_PACKAGE];
+
+#[test]
+fn the_catalog_walks_minor_modes_in_package_order() {
+    let catalog = Catalog::new(WITH_MINOR);
+    let names: Vec<_> = catalog
+        .minor_modes()
+        .map(|mode| mode.name.render(NameDisplay::Qualified))
+        .collect();
+    assert_eq!(names, ["test/first-mode", "test/second-mode"]);
+}

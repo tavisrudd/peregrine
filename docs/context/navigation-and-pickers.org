@@ -697,7 +697,7 @@ window owners.
   one implementation of the viewer's questions to a mode over =MajorMode::get=. The catalog never
   remaps a mode with =session_buffer= set (Emacs's =mode-class special=); a test keeps that flag
   equal to the presence of the =dyn Special= capability.
-  Modes, file type rules and detection tables come from mode packages
+  Modes, minor modes, file type rules and detection tables come from mode packages
   (=crates/pere-core/src/mode/package.rs=: =ModePackage=, one per mode family; =src/mode/packages.rs=:
   the Org, directory and viewer packages (the viewer's also holds =special-mode= and
   =git-show-mode=); =crates/pere-modes=: the base package, =BASE=; =crates/pere-syntax/src/prog.rs=: the
@@ -713,10 +713,14 @@ window owners.
   lists packages or builds a catalog. Tests use the fixture =test_fixtures::CATALOG=,
   which includes the binary's list file. Every reader of
   the modes goes through a catalog: the keymap, the command registry and =M-x=
-  read =Catalog::modes=, =Catalog::mode_commands= and =Catalog::global_bindings=,
+  read =Catalog::modes=, =Catalog::mode_commands=, =Catalog::minor_modes= and
+  =Catalog::global_bindings=,
   the extension manifest resolves a parent with the session catalog's =Catalog::mode_named=, and
   =*help*= lists the commands of the packages' global keys from the session's
-  catalog. The guard =only_packages_and_the_catalog_name_modes_or_file_types=
+  catalog. A minor mode is a =MinorMode= record
+  (=crates/pere-core/src/mode/minor.rs=): its name, an optional doc, its keys,
+  the names of its commands and whether its map shadows later maps; records
+  compare by identity. The guard =only_packages_and_the_catalog_name_modes_or_file_types=
   (=src/mode/tests.rs=) fails on production code outside these files that names
   a mode, a mode-layer constant standing for one, a package or the package list. Like Emacs's =auto-mode-alist=, rules are tried in fixed tiers by
   kind: virtual paths and the commit path, exact names, name globs, =/etc= path globs,

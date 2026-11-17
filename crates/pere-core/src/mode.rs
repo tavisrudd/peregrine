@@ -2,10 +2,10 @@
 //!
 //! Every buffer holds one major mode, a static [`MajorMode`] descriptor like
 //! an Emacs mode symbol with its properties. Mode packages
-//! ([`ModePackage`]) bring modes, file type rules and detection tables; a
-//! [`Catalog`] of packages is the loader (the equivalent of
-//! `auto-mode-alist`), the only code that turns a path or content into a
-//! mode. This module also holds the interfaces that need nothing above the
+//! ([`ModePackage`]) bring modes, minor modes ([`MinorMode`]), file type
+//! rules and detection tables; a [`Catalog`] of packages is the loader (the
+//! equivalent of `auto-mode-alist`), the only code that turns a path or
+//! content into a mode. This module also holds the interfaces that need nothing above the
 //! leaves: the element kinds a document's lines have, a bundled grammar's
 //! descriptor, and the small capability traits whose answers are plain
 //! values. A mode fills them with stateless implementations; the viewer
@@ -13,10 +13,12 @@
 
 mod catalog;
 mod detection;
+mod minor;
 pub mod package;
 
 pub use catalog::{Catalog, STDIN_NAME, UnknownMime};
 pub use detection::PROBE_BYTES;
+pub use minor::MinorMode;
 pub use package::ModePackage;
 
 use crate::capability::{Capability, Entry};
