@@ -899,7 +899,14 @@ pub(in crate::tui) struct Fixture {
 
 impl Fixture {
     pub(in crate::tui) fn new(name: &str) -> Self {
-        let root = std::env::temp_dir().join(format!("pere-windows-{name}-{}", std::process::id()));
+        // Tests run in parallel inside one process and each Fixture removes
+        // its directory on drop, so the directory is unique per fixture.
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let serial = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let root = std::env::temp_dir().join(format!(
+            "pere-windows-{name}-{}-{serial}",
+            std::process::id()
+        ));
         fs::create_dir_all(&root).unwrap();
         let root = root.canonicalize().unwrap();
         for (file, heading) in [("a.org", "Alpha"), ("b.org", "Beta")] {
