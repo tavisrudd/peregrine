@@ -462,11 +462,16 @@ Notes for the next tasks:
   resource without a physical origin or file stamp; it has no dedicated
   test, and standard input is tested as an unstamped resource, since the
   stdin buffer is process-global.
-- Fast instruction gate against main: motion keys cost about 0.05 to
-  0.08 percent more instructions (60 to 110 per key) in two of six cases,
-  the rest pass; C1323 alone passes. The source was not isolated (narrowing
-  the layout count to a =u16= did not change it); suspects are the added
-  global binding and the per-frame modeline comparison.
+- The fast-gate motion regression is codegen and inlining churn, not added
+  work: a thin-LTO release comparison of main against the branch moved
+  =render.org= and =*interaction-stats*= by about −35 instructions per key
+  and =src/tui.rs= by +100 to +160, while the fast tier regressed
+  =render.org= instead; function sizes shifted (=App::draw_leaf= split out
+  of =App::paint_leaf=, =LiteralLine::project_with_scratch= inlined away).
+- For the result-file task: the =x d= launcher's =Esc= and =C-g=
+  (=launcher-bury= in =src/tui/input_orchestration.rs=) and the pick cancel
+  (=cancel_pick= in =finish_overlay_work=, =src/tui.rs=) still pass
+  =ExitIntent::Quit=; they must pass =Cancel=.
 
 * TODO The =*selections*= buffer
 :PROPERTIES:
