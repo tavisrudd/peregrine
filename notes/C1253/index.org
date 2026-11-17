@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1253
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   Architecture review of 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -10,6 +10,9 @@
 :ID: org:01a1e21d-3a3c-70ed-96d8-678ae4337a79
 :ADDED: [2026-11-15 Sun 19:08]
 :DEPENDS_ON: C1251 C1252
+:END:
+:CLOCK:
+CLOCK: [2026-11-17 Tue 03:38]--[2026-11-17 Tue 03:39] => 0:01
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1251 [2026-11-15 Sun 19:09]
@@ -19,6 +22,16 @@
   Agent: opus-5.5-medium
   Session-ID: a0177dbf-4f71-425d-8c03-ad16ac5aab37
 - Card state TODO → STARTED [2026-11-17 Tue 03:38]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-17 Tue 03:38]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a8c638d815757b37f
+- Clock-out [2026-11-17 Tue 03:39]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a8c638d815757b37f
+- Card state STARTED → TODO [2026-11-17 Tue 03:39]
+  Note: Needs C1201 (package minor-mode registration); dependency added
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -58,3 +71,26 @@ Allowed paths: a new test crate, the binary's test setup, docs. Gate: the sample
 :END:
 
 Write the sample crate and its test.
+
+** Finding: minor-mode registration from a package does not exist
+:PROPERTIES:
+:ID: org:01a1e916-c12a-738b-8e5b-e74accd7c14d
+:ADDED: [2026-11-17 Tue 03:39]
+:END:
+Stopped before writing the crate; nothing is committed. Two of the three
+pieces are expressible through public interfaces: a major mode with a file rule
+(=ModePackage.modes= and =.rules=) and a named command (=MajorMode.commands=
+plus =ModePackage.commands= native bodies). The third is not.
+
+Missing interface: neither =ModePackage= nor =pere-core= has any minor-mode
+record. Minor modes are the closed enum =Mode= in =src/tui/keymap.rs=
+(=Mode::Custom(u32)= is an unused placeholder that registers to an empty
+command slice), and built-in minor modes are listed by the exhaustive
+=minor_modes!= macro in =src/tui/keymap/registry.rs=. A window's active minor
+modes are fixed flags in the command context. Adding the sample's minor mode
+would edit the viewer library, which the card forbids. This is exactly the
+work of C1201 (registered minor modes with a per-window active set).
+
+Next: do C1253 after C1201 lands (add C1201 to its dependencies), or split the
+major mode and command proof into an earlier card and leave the minor mode for
+after C1201.
