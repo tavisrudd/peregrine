@@ -1,0 +1,69 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1300
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1091 per-line memory research (2026-11-17)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+:ID: org:01a1e88a-e7cb-7313-897f-fc1b49e12dda
+:ADDED: [2026-11-17 Tue 01:06]
+:END:
+#+title: C1300 — Size the source projection's per-line vectors to their length
+#+date: 2026-11-17
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e88a-e7cb-7313-897f-fc1a61eb8909
+:ADDED: [2026-11-17 Tue 01:06]
+:END:
+
+Where: source views of large files (any source mode and plain text), and
+documents, which share the projector. C1091 measured about 1.3 KiB of live
+memory per line of a large file (a 200,000-line plain-text file and a
+114,000-line generated Rust file), almost all of it in the per-line layout
+that =LiteralProjection::prepare_lines= builds through the shared projector in
+=src/tui/buffer.rs= and keeps in the width-keyed =ProjectionCache=: each line's
+row list reserves room for four rows (136 bytes each) when one is used, each
+row's position runs and text-to-screen spans likewise reserve four, every line
+record carries a 96-byte slicing field that is never used, and the line array
+grows by doubling.
+Why it matters: a large file costs about 80 times its size in memory, which
+limits phone-sized hosts and several open buffers; Tavis's memory rule takes
+reductions that cost no latency.
+Target: reserve exact sizes for the per-line vectors, box (or move out) the
+unused slicing field, and reserve the known line count, cutting roughly 1,140
+to about 350 bytes per line with the same number of allocations, so latency
+is unchanged. Projecting only lines near the viewport would save more but
+costs latency and is a separate decision for Tavis.
+Reuse: C1091's heaptrack method and fixtures (recorded on that card); the
+existing allocation-count tests on the projector.
+Origin: C1091 research, 2026-11-17.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e88a-e7cb-7313-897f-fc19e9267956
+:ADDED: [2026-11-17 Tue 01:06]
+:END:
+
+Allowed paths: =src/tui/buffer.rs= and the projection types it builds, their
+tests, =docs/context/source-view.org=, =docs/context/render.org=.
+Done when:
+- [ ] Live bytes per line on the C1091 synthetic file drop to about 350,
+  measured the same way (recorded).
+- [ ] Allocation counts on the projector's existing tests do not rise.
+- [ ] The draw-path fast-tier guard and the source scroll harness pass
+  (the projector is shared with documents).
+Stop and record if: an exact-size reservation needs a second pass over the
+text that shows up in the guard.
+
+* TODO Size the source projection's per-line vectors to their length
+:PROPERTIES:
+:ID: org:01a1e88a-e7cb-7313-897f-fc184abdb416
+:ADDED: [2026-11-17 Tue 01:06]
+:END:
+
+Measure, size the vectors exactly, move the unused field out of the line
+record, reserve the line count, then measure again and run the guards.

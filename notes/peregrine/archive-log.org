@@ -1108,6 +1108,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-16 Mon 22:27] [[file:../C1292/index.org][C1292]] — 6 commits ending 16769551a; review: land
 - [2026-11-16 Mon 22:37] [[file:../C1299/index.org][C1299]] — 9149237f0; supervisor diff check
 - [2026-11-16 Mon 22:39] [[file:../C1254/index.org][C1254]] — CANCELLED: Superseded: Tavis chose the C1235 profile without it; C1235 recorded a 46 s release rebuild
+- [2026-11-17 Tue 01:06] [[file:../C1091/index.org][C1091]] — Attribution recorded; follow-up filed
 * meta
 :PROPERTIES:
 :LANE:     peregrine

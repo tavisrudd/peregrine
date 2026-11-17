@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1091
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1075 research, 2026-11-04
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1a8e7-568e-75c4-b71c-8946370f6468
 :ADDED: [2026-11-04 Wed 16:31]
 :END:
+:CLOCK:
+CLOCK: [2026-11-16 Mon 22:39]--[2026-11-17 Tue 01:06] => 2:27
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-16 Mon 22:39]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-16 Mon 22:39]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a03f9e1679c060b10
+- Clock-out [2026-11-17 Tue 01:06]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a03f9e1679c060b10
+- Card state STARTED → DONE [2026-11-17 Tue 01:06]
+  Note: Attribution recorded; follow-up filed
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -53,10 +66,116 @@ Research first: attribution recorded on this card before any source change.
 Gate: a named owner for each large per-line share, measured on a synthetic
 and a real large file.
 
-* TODO Per-line memory attribution
+* DONE Per-line memory attribution
 :PROPERTIES:
 :ID: org:01a1a8e7-568e-75c4-b71c-894307a95844
 :ADDED: [2026-11-04 Wed 16:31]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 01:06] \\
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a03f9e1679c060b10
+:END:
 
 Attribute the source view's per-line memory to its owners.
+
+** Attribution
+:PROPERTIES:
+:ID: org:01a1e88a-64cb-7272-beee-9f2e9e2f9bb1
+:ADDED: [2026-11-17 Tue 01:05]
+:END:
+Nearly all of the per-line memory is the shared literal projection: the
+dense =Vec<LiteralLine>= that
+[[file-rev:b115c1535:src/tui/source_view/projection.rs][LiteralProjection::prepare_lines]]
+builds for the whole file through the shared projector
+([[file-rev:b115c1535:src/tui/buffer.rs][LiteralProjector, LiteralLine and LiteralRow]])
+and keeps in the width-keyed =ProjectionCache=. It holds 1,140 of 1,316
+bytes per line on the synthetic file and 1,140 of 1,384 on the real one. Most
+of that is unused vector capacity: each line's =rows=, =positions=,
+=plain_canvas= and =source_ends= vectors are built by pushing into an empty
+=Vec=, which reserves four elements, and an unwrapped line uses one. The
+line index, source bytes, visibility map and colours are small.
+
+Files: the C1075 synthetic file (=synthetic.go= written as =synthetic.txt=,
+200,002 lines, 3.0 MB, opened as plain text) and =src/data.rs= of the
+=encoding_rs= 0.8.44 crate from the Cargo registry (114,409 lines, 2.6 MB,
+generated Rust tables, opened in Rust mode with tree-sitter colours). Every
+line of both fits a 100-column window, so each line has one display row.
+
+Bytes are requested heap bytes live after opening and settling, divided by
+the file's line count. Shares are of the whole live heap (251.1 MiB synthetic,
+151.0 MiB real). Fixed process state is included so the columns add up; it
+does not grow with the file.
+
+| Owner                                                          | Synthetic B/line | Share | Real B/line | Share |
+|----------------------------------------------------------------+------------------+-------+-------------+-------|
+| Projection: =LiteralLine.rows=, capacity 4 × 136 B, 1 used     |              544 |   41% |         544 |   39% |
+| Projection: =Vec<LiteralLine>= slots, 168 B each plus growth   |              220 |   17% |         193 |   14% |
+| Projection: =LiteralRow.positions= runs, capacity 4 × 40 B     |              160 |   12% |         160 |   12% |
+| Projection: =LiteralRow.plain_canvas= spans, capacity 4 × 32 B |              102 |    8% |         128 |    9% |
+| Projection: per-line source column hints, =Vec<Vec<usize>>=    |               39 |    3% |          36 |    3% |
+| Projection: =row text= and =LiteralLine.plain= string copies   |               38 |    3% |          47 |    3% |
+| Projection: =LiteralLine.source_ends=, capacity 4 × 8 B        |               32 |    2% |          32 |    2% |
+| Window visibility map (=VisibleLines= first rows and row list) |               37 |    3% |          34 |    2% |
+| Interpretation: source bytes, line starts, outline line index  |               44 |    3% |          60 |    4% |
+| Highlight state (colour runs, chunk cache)                     |               12 |    1% |          22 |    2% |
+| Fixed process state (interaction statistics, trace, keymaps)   |               52 |    4% |          92 |    7% |
+| Other                                                          |               36 |    3% |          37 |    3% |
+|----------------------------------------------------------------+------------------+-------+-------------+-------|
+| Total                                                          |            1,316 |  100% |       1,384 |  100% |
+
+Notes on the large shares:
+- =Vec<LiteralLine>= slots: =LiteralLine= is 168 bytes, of which 96 are
+  =slice_backing: Option<SliceBacking>=, which the source projector never
+  fills (it projects with =retain_slicing= false). The vector also grows by
+  doubling from empty, so 200,002 lines occupy 262,144 slots.
+- The fixed process state is about 10 MiB whatever the file (the interaction
+  statistics collector reserves 7.6 MB up front); it only looks per-line here.
+- Byte counts are requested sizes. The process allocator rounds each block
+  up to a size class (mimalloc serves a 544-byte request from its 640-byte
+  class), so resident memory per line is higher than these figures.
+- One width was projected. =ProjectionCache= keeps up to three widths, so a
+  window shown at two widths (a split, or the tree companion toggled) holds
+  a second full projection of about 1.1 KiB per line.
+
+** Reductions
+:PROPERTIES:
+:ID: org:01a1e88a-64cb-7272-beee-9f2d5a9b9d92
+:ADDED: [2026-11-17 Tue 01:05]
+:END:
+Cheapest first, with the expected latency effect.
+
+| Share                         | Reduction                                                       | Saves (B/line) | Latency effect                                                     |
+|-------------------------------+-----------------------------------------------------------------+----------------+--------------------------------------------------------------------|
+| =rows=, =positions=,          | Reserve the exact length before pushing (=with_capacity(1)= for | about 650      | None: the same allocation count, smaller blocks; no extra copy.    |
+| =plain_canvas=, =source_ends= | the common single row and run), or shrink once when the line    |                | A =shrink_to_fit= variant adds one realloc per line on the worker. |
+|                               | is finished                                                     |                |                                                                    |
+| =Vec<LiteralLine>= slots      | Box =slice_backing= (only the document slicing path fills it)   | about 88       | None: the source path never reads it.                              |
+|                               | and reserve the known line count from =line_starts=             | about 25–50    | None; removes the doubling copies during preparation.              |
+| Column hints                  | One flat =Vec<usize>= indexed by the row counts' prefix         | about 30       | None to slight: one extra index lookup per drawn row.              |
+| Row text and plain copies     | Keep one string when a line has a single unmodified row         | about 15–20    | None; reads take the same slice.                                   |
+| Whole dense projection        | Project lines lazily around the viewport for unwrapped views    | about 1,100    | Some: scrolling, search and jumps would project on demand on the   |
+|                               | instead of holding every line                                   |                | UI path; needs Tavis's decision with measurements.                 |
+
+The first two rows together take the projection from about 1,140 to about
+350 bytes per line, roughly halving the heap of a large plain or source file,
+without touching latency. They change shared projector code in
+=src/tui/buffer.rs= that documents and other literal views also use, so the
+fix needs the ordinary draw-path benchmark guard.
+
+** Method
+:PROPERTIES:
+:ID: org:01a1e88a-64cb-7272-beee-9f2c633b6deb
+:ADDED: [2026-11-17 Tue 01:05]
+:END:
+A scratch patch (discarded) switched the global allocator to the system
+allocator so heaptrack could see Rust allocations, disabled C1075's
+tree-sitter allocator constructor for the same reason, and disabled the
+first-viewport syntax deadline, which heaptrack's slowdown otherwise tripped.
+A =profiling= build opened each file under =heaptrack= in a private 100×30
+tmux terminal; after the view settled the viewer was killed, so every
+allocation still live counts as leaked. =heaptrack_print
+--flamegraph-cost-type leaked= stacks were grouped by their innermost
+application frames, and the leak report's source lines named each field. The
+synthetic total matches C1075's counting-allocator figure of 250.6 MiB.
+(opus-5.5-medium)
