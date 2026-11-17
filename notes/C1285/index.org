@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1285
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1282 test audit (2026-11-16)
 :CREATED_BY: sonnet-5.5-medium
 :SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a3fac13f3caf292a7
 :ID: org:01a1e6c6-ec86-7791-9df0-f5ba04fd58a9
 :ADDED: [2026-11-16 Mon 16:52]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-16 Mon 17:24]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
 #+title: C1285 — Proven duplicate tests
 #+date: 2026-11-16
