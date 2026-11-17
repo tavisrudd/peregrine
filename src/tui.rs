@@ -176,8 +176,6 @@ mod visibility_dispatch;
 use crate::wake;
 mod which_key;
 mod window;
-#[cfg(test)]
-mod window_model_spike;
 mod xref;
 mod zoxide;
 #[cfg(test)]

@@ -3,16 +3,13 @@
 
 * Status and ownership
 
-This is my design proposal for review, not an approved interface or a completed
-interactive feature. The executable, test-only spike is
-=src/tui/window_model_spike.rs=. Its rectangle and frame/window identity types
-are shared with the live single-window layout in
-[[file-rev:829d995:src/tui/window.rs][window.rs]] (C249).
-C251 adds live frame selection and window focus, with minor modes resolved
-from the focused window and prefix/which-key cancellation on transitions.
-The spike's split tree now lives in production as =src/tui/window/tree.rs=,
-which the spike itself uses; its minibuffer-focus and source-position
-operations remain test-only. User
+This is a design proposal and plan. The executable model is the live window
+code: [[file-rev:829d995:src/tui/window.rs][window.rs]] (frame, window and
+rectangle identity types, focus and per-window minor modes) and
+=src/tui/window/tree.rs= (the split tree with nested splits, resizing, divider
+dragging, per-window minimum sizes and small-frame suspension). Their tests
+live beside them (=cargo test --lib tui::window=). Frames beyond the first
+are design intent not yet built. User
 direction: a real point within text; Emacs-style horizontal and vertical
 splits, including nesting and resizing; one header and modeline per window;
 one minibuffer/echo area at the bottom of the frame; and a separate viewport
@@ -2295,25 +2292,14 @@ counting Cargo startup; record the binary hash and CPU governor for a formal
 before/after comparison. The perf data for this exploratory run is local
 under =~/.cache/peregrine/perf/window-layout-2026-09-28.data=.
 
-* Spike evidence and limits
+* Test coverage and limits
 
-The test-only module currently exercises valid UTF-8 positions, a wide
-character and inserted display cell, two views of one buffer with independent
-point and viewport, two frames sharing one buffer but retaining independent
-window trees and minibuffers, nested row/column splits, resize on both axes,
-per-leaf header/body/modeline rectangles, and temporary small-screen
-suspension. It tests window-local bury, all-frame full close, and restoration
-of zoom and active maps from a saved view. It tests explicit focus changes,
-per-window map stacks/prefixes, minibuffer focus, and active/inactive modeline
-roles. It checks cached minimum sizes against a recursive test oracle and
-reuses caller-owned layout vectors so ordinary layout need not allocate.
-The adversarial tests cover tiny frames, prefix isolation, exact one-cell
-resizing, shared minibuffer hosting, and frame-bottom search panel placement.
-Run =cargo test --release window_model_spike=.
+The live window tests cover nested row/column splits, resize on both axes,
+per-window header/body/modeline rectangles, temporary small-screen suspension,
+explicit focus changes and per-window map stacks.
 
-The spike does not draw a terminal frame, handle all
-Unicode grapheme behavior, or integrate any bindings. Its job is to falsify
-the data model cheaply before the live renderer is moved onto it.
+The window code does not handle all Unicode grapheme behavior or the frame
+features listed above as design intent.
 
 * Performance lessons from Ghostty and Superlogical
 
