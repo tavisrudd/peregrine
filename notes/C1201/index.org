@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1201
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1097 prototype, 2026-11-10
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,45 @@
 :ADDED: [2026-11-10 Tue 17:09]
 :DEPENDS_ON: C1200
 :END:
+:CLOCK:
+CLOCK: [2026-11-17 Tue 03:43]--[2026-11-17 Tue 03:49] => 0:06
+CLOCK: [2026-11-17 Tue 03:49]--[2026-11-17 Tue 04:42] => 0:53
+CLOCK: [2026-11-17 Tue 04:54]--[2026-11-17 Tue 05:20] => 0:26
+CLOCK: [2026-11-17 Tue 05:21]--[2026-11-17 Tue 05:38] => 0:17
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1200 [2026-11-10 Tue 17:10]
   Agent: opus-5.5-medium
   Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
 - Card state TODO → STARTED [2026-11-17 Tue 03:43]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-17 Tue 03:43]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a1dea6a24a3c4fed2
+- Clock-out [2026-11-17 Tue 03:49]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a1dea6a24a3c4fed2
+- Clock-in [2026-11-17 Tue 03:49]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a1dea6a24a3c4fed2
+- Clock-out [2026-11-17 Tue 04:42]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a1dea6a24a3c4fed2
+- Clock-in [2026-11-17 Tue 04:54]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a1dea6a24a3c4fed2
+- Clock-out [2026-11-17 Tue 05:20]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a1dea6a24a3c4fed2
+- Clock-in [2026-11-17 Tue 05:21]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a1dea6a24a3c4fed2
+- Clock-out [2026-11-17 Tue 05:38]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a1dea6a24a3c4fed2
+- Card state STARTED → DONE [2026-11-17 Tue 05:41]
+  Note: 9 commits ending 6c87d948d; review: land after two fix rounds; follow-ups C1310 C1311
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -66,16 +100,559 @@ Gate: as C1200's (built-in help and =M-x= unchanged, no dispatch regression,
 zero warm allocation), plus a test that registers a minor mode, toggles it in
 one window only, and invokes its binding there.
 
-* TODO Minor-mode records and per-window active set
+* DONE Minor-mode records and per-window active set
 :PROPERTIES:
 :ID: org:01a1c7f0-7766-74dd-9071-ae85f38ed093
 :ADDED: [2026-11-10 Tue 17:09]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 04:42] \\
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a1dea6a24a3c4fed2
 :END:
 
 Replace the fixed minor-mode flags with registered records and a per-window
 active set.
 
 Done when:
-- [ ] Built-in minor modes run through the new records with unchanged
+- [X] Built-in minor modes run through the new records with unchanged
   behaviour, and the gate holds.
-- [ ] The C1086 overlap is resolved (subsumed, or split with a reason).
+- [X] The C1086 overlap is resolved (subsumed, or split with a reason).
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1e91f-e2e1-7097-ba0d-8560d506f91a
+:ADDED: [2026-11-17 Tue 03:49]
+:END:
+Phase 1 design for supervisor approval; nothing is implemented yet. It
+subsumes C1086 and needs paths beyond the card's list (see "Scope needs").
+
+*** Minor-mode record
+:PROPERTIES:
+:ID: org:01a1e91f-e2e1-7097-ba0d-855f0984d1af
+:ADDED: [2026-11-17 Tue 03:49]
+:END:
+A =MinorMode= record lives in =pere-core= (=crates/pere-core/src/mode.rs=,
+beside =MajorMode=), because C1253's sample crate must declare one without
+a viewer edit. Fields: =name= (qualified =Name=), =doc= (=Option=: a record
+with a doc gets a toggle command named as the mode, as a =MajorMode= with a
+doc is a command), =keys= (=KeyBinding= slice, commands named by
+=CommandRef=), =commands= (qualified names, resolved by the registry as
+major-mode =commands= are) and =exclusive= (the record's map shadows every
+later map, today =Minibuffer= and =Confirm=). Records compare by identity.
+No parent: Emacs minor modes do not derive. Lighters stay out of this card
+(the survey's dynamic lighter is unchanged).
+
+=ModePackage= gains =minor_modes=; =Catalog::minor_modes()= walks them in
+package order like =modes()=. =NativeCommand= gains =owner: Option<&'static
+MinorMode>=, so a package command is named =<ns>/<mode>-<cmd>= with the
+owner as data.
+
+*** Built-in minor modes as records
+:PROPERTIES:
+:ID: org:01a1e91f-e2e1-7097-ba0d-855eec2479fc
+:ADDED: [2026-11-17 Tue 03:49]
+:END:
+The viewer's minor modes become static records declared by the existing
+=packages::VIEWER= package (=src/mode/packages.rs=), per
+=decision-ui-modes-as-packages=. The =keymap::Mode= enum stays as the
+viewer's handles to them (its 487 references, many in =matches!= patterns,
+stay unchanged); =Mode::record()= maps each handle to its record, and
+=name=, =stem= and exclusivity read the record. =Mode::Custom(u32)= becomes
+=Mode::Record(&'static MinorMode)= for any minor mode without a handle
+(package or extension); its constructor returns the handle for a built-in
+record, so one mode never has two representations and derived =Eq=/=Hash=
+stay correct. A test checks that every handle's record is in the
+application catalog.
+
+The registry resolves each record's =commands= once, through the same
+qualified-name index, into per-mode rows (=Registry::minor_rows=), as it
+does for major modes. The exhaustive =minor_modes!= macro and =MINOR_MODES=
+go; a =MINOR_MODE_COMMANDS= inventory gives each built-in name its
+=Command=, the same interim seed =MAJOR_MODE_COMMANDS= is (C1262 retires
+both for survey). =route= finds survey commands by their owner
+(=identity().mode=) instead of scanning rows. Built-in minor-mode keys stay
+bound in =Keymap::document_defaults= (typing fallbacks, pointer areas and
+scroll-burst marks); records of packages and extensions bind their =keys=
+through the registry. Moving the built-in keys into records is recorded as
+debt for C1262.
+
+*** One active-set rule (C1086)
+:PROPERTIES:
+:ID: org:01a1e91f-e2e1-7097-ba0d-855d1d261db5
+:ADDED: [2026-11-17 Tue 03:49]
+:END:
+One function derives a window's active minor modes from one =Copy= facts
+struct (overlay mode, the window's interaction mode, picker session, tree
+focus, survey, card metadata, explicit preview, and the window's enabled
+set), with an explicit =For::Keys= / =For::Commands= option for the one
+intended difference (survey still counts under the tree for =M-x=). It
+returns the inline =MinorModes= list. Callers: =activate_key_modes= in
+=frame_state.rs=, the confirmation closure in =tui.rs= (today a copy of
+=activate_key_modes=; it calls the shared function), =command_context= and
+=CommandStack::new=. =CommandContext= replaces its per-mode flags
+(=hosted_mode=, =picker_active=, =tree_focused=, =survey_active=,
+=explicit_preview=, and =native_search= where it only names a mode) with
+=minors: MinorModes= and =CommandContext::active(mode)=; facts that are not
+modes (=entries_live=, =window_input=, support flags) stay. This subsumes
+C1086: its paths and gate are a subset of this slice, so C1086 closes when
+the slice lands.
+
+*** Per-window enabled set
+:PROPERTIES:
+:ID: org:01a1e91f-e2e1-7097-ba0d-855ca18ae5a8
+:ADDED: [2026-11-17 Tue 03:49]
+:END:
+The minor modes a user toggles live in the window's =KeyState= in
+=keymap.rs=: an inline =[Option<Mode>; 4]= beside the active scope stack.
+=KeyState= is already per window: =select_window= parks and restores it,
+=forget_window= drops it with the window, and a split window starts empty.
+The focused window's set is read in place, so the warm key path adds no
+lookup and no allocation. A fifth enabled mode is refused with an echo
+(cold). =MinorModes= grows from three inline slots to eight (derived
+modes, buffer-local modes and the enabled set).
+
+=Command::ToggleMinorMode(&'static MinorMode)= follows the =SetMajorMode=
+precedent (one pointer variant, =Command= stays 16 bytes and =Copy=): named
+as the mode, listed in =M-x= only for records with a doc, so built-in
+listings do not change. It flips the mode in the selected window's set and
+echoes the new state.
+
+*** Registration
+:PROPERTIES:
+:ID: org:01a1e91f-e2e1-7097-ba0d-855b4a1f5a87
+:ADDED: [2026-11-17 Tue 03:49]
+:END:
+- Packages: =Registry::new= registers each =Catalog::minor_modes()= record
+  under the built-in =core= authority, resolves its =commands=, and
+  =document_defaults= binds its =keys= into =Scope::Minor(Mode::Record(..))=.
+- Extensions: =Keymap::register_minor_mode(owner, MinorModeSpec)= mirrors
+  =register_mode=: the same owner/name admission helper, names interned,
+  the record leaked for the session, keys bound before the snapshot is
+  shared. =CommandSpec= gains an optional owning minor mode (named in the
+  same namespace), so =CommandName.mode= holds a registered owner as data
+  and renders =<ns>/<mode>-<cmd>= without joining strings. C1115 remains
+  the first production registrar for extensions; packages (C1253) are a
+  production caller in this card.
+
+*** Availability
+:PROPERTIES:
+:ID: org:01a1e91f-e2e1-7097-ba0d-855ad6dc05e9
+:ADDED: [2026-11-17 Tue 03:49]
+:END:
+A command whose owner is a minor mode is available only while that mode is
+in the context's active set; a registered command also needs every
+requirement of its =InteractiveSpec=. The built-in arms that encode "mode X
+is on" read =context.active(Mode::X)=, so the facts come from the one rule.
+Replacing the rest of the exhaustive built-in match with declared
+requirements is the "built-in commands as records" step C1200 excluded; it
+needs about twenty new requirement kinds (mode capabilities such as
+=elements=, =org_source=, =xref=) and is a separate card (see decisions).
+
+*** Contexts
+:PROPERTIES:
+:ID: org:01a1e91f-e2e1-7097-ba0d-8559ed78540f
+:ADDED: [2026-11-17 Tue 03:49]
+:END:
+=Context= and =Scope::Context= are dead today: nothing activates one, and
+every =set_modes= call passes an empty list. A context is a keymap active
+while point is on something (a link, a heading), which is the same record
+as a minor mode with a different activation source. See decisions.
+
+*** Slices
+:PROPERTIES:
+:ID: org:01a1e91f-e2e1-7097-ba0d-85589eb2dadc
+:ADDED: [2026-11-17 Tue 03:49]
+:END:
+1. =MinorMode= record, =ModePackage.minor_modes=, the catalog walk and
+   =NativeCommand.owner= (about +90 lines).
+2. Built-in records in =VIEWER=, handles that read records, registry minor
+   rows, =minor_modes!= removed, =route= by owner (about +60).
+3. One active-set rule and =CommandContext.minors=, closing C1086 (about
+   -40).
+4. Enabled set, =Mode::Record=, the toggle command, package and extension
+   registration, owner as data, availability and the gate test (about
+   +260).
+5. Contexts per the decision, and docs (about -60 to +20).
+
+Each slice is one commit with its tests and doc lines. Net for the card is
+about +330 to +410 lines.
+
+*** Risks
+:PROPERTIES:
+:ID: org:01a1e91f-e2e1-7097-ba0d-8557006c8c16
+:ADDED: [2026-11-17 Tue 03:49]
+:END:
+- Dispatch cost on every key: =Mode= grows from a byte to 16 bytes (the
+  pointer variant), =MinorModes= copies more per key, and exclusivity reads
+  a record. Mitigation: =set_modes= records the index of the first
+  exclusive scope when it rebuilds the stack (only when modes change), so
+  the resolve loops stop by index instead of asking each scope; =Scope= is
+  already larger than =Mode= (it holds a =Name=).
+- =route= runs per command: the owner check replaces a linear row scan;
+  measure, not assume.
+- Help and =M-x= listings: the active-set merge must keep the
+  =CommandStack= order and members; built-in records carry no doc, so no
+  toggle rows appear.
+- Hosted pickers: the owner gate must not hide hosted-entry commands; it
+  applies after the hosted arm, as today.
+
+*** Gate evidence
+:PROPERTIES:
+:ID: org:01a1e91f-e2e1-7097-ba0d-8556d5a49bbf
+:ADDED: [2026-11-17 Tue 03:49]
+:END:
+- Built-in =*help*= and all five =M-x= contexts byte-identical between the
+  base and the tip, by the C1200 dump method.
+- Existing key-resolution, registry and C1086 tests pass unchanged.
+- A test registers a package minor mode with a command and a key, toggles
+  it in one of two windows by its toggle command, invokes the binding
+  there (it runs), and the same key in the other window does not resolve
+  to it; a second case registers through =register_minor_mode= with a
+  =<ns>/<mode>-<cmd>= owner and checks the name and the "works only in"
+  message.
+- =count_allocations= stays zero for warm =activate_key_modes= plus =feed=
+  with a registered mode enabled, and for the toggle once warm.
+- =scripts/bench_fast.py= base versus tip on the six input and motion cases
+  with its A/A null, after slices 3 and 4.
+- Private-terminal checks at 100 and 54 columns: survey keys, tree keys,
+  pickers, isearch and confirm behave as before.
+
+*** Scope needs beyond the card's paths
+:PROPERTIES:
+:ID: org:01a1e91f-e2e1-7097-ba0d-85552b955c1e
+:ADDED: [2026-11-17 Tue 03:49]
+:END:
+=crates/pere-core/src/mode.rs=, =mode/package.rs=, =mode/catalog.rs= and
+=command_effect.rs= (the record and package field); =src/mode/packages.rs=
+(the built-in records); =src/tui/keymap/registry.rs=,
+=src/tui/input_orchestration.rs=, =src/tui/frame_state.rs=, =src/tui.rs=
+(=command_context= and the confirmation closure), =src/tui/help.rs= and
+=src/tui/command_palette.rs= (=CommandStack= callers);
+=docs/context/navigation-and-pickers.org= (routes =pere-core= and names
+=with_buffer_minor_modes=). Slice 5 option A also edits the =set_modes=
+call sites in other modules' tests.
+
+*** Decisions for the supervisor
+:PROPERTIES:
+:ID: org:01a1e91f-e2dc-7466-b07f-d7d35ddfb65f
+:ADDED: [2026-11-17 Tue 03:49]
+:END:
+1. Window or buffer: the card says per window, so the enabled set is
+   window-local. Emacs minor modes are buffer-local (survey already is,
+   keyed by buffer). Options: (a) per window in =KeyState=, as above; (b)
+   per buffer in =Navigation=, keyed like the survey toggles, one lookup
+   per key. Recommendation: (a), as the card's gate asks; a record field
+   can choose buffer-local later.
+2. Contexts: (A) remove the dead =Context= enum, =Scope::Context= and the
+   =set_modes= argument now, and record that a context is a minor-mode
+   record activated by point facts once character-level point lands; (B)
+   add registered context records now with no activation source, an API
+   with no caller. Recommendation: A, with a new card for point-activated
+   records.
+3. Built-in availability: (a) this card moves only minor-mode facts and
+   registered commands to declarations, and a new card replaces the rest
+   of the exhaustive match with declared requirements; (b) do all of it
+   here (about two hundred arms, twenty new requirement kinds).
+   Recommendation: (a).
+
+*** Supervisor approval 2026-11-17
+:PROPERTIES:
+:ID: org:01a1e920-67a0-748e-bfea-4fca3180d6de
+:ADDED: [2026-11-17 Tue 03:49]
+:END:
+The supervisor approved the plan and the extra paths listed under "Scope
+needs" (supervisor's call). Decisions: toggles are per window, as the card
+and C1086 state; the dead =Context= enum is removed now, and the supervisor
+files a card for point contexts (link, heading); the remaining built-in
+availability match moves to declared requirements on a card the supervisor
+files, so this card covers registered and minor-mode-owned commands only.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1e94d-6209-7286-ab2f-354ea587a714
+:ADDED: [2026-11-17 Tue 04:38]
+:END:
+Branch =claude/C1201= on main =72942f074=, six commits:
+- =20ae3fb2d= (net +132): =MinorMode= record in =pere-core=,
+  =ModePackage::minor_modes=, =Catalog::minor_modes=.
+- =427b1716c= (net +80): the viewer's built-in minor modes are records in
+  =src/tui/keymap/minor.rs=; =Mode= handles read them, the registry
+  resolves their command names, =Mode::Record= replaces =Mode::Custom=.
+- =e4576c1e2= (net +35): one rule, =active_minor_modes=, over one
+  =MinorModeFacts= value for key dispatch and =M-x=, with =ActiveFor= stating
+  the two differences. This subsumes C1086; it can close with this card.
+- =b75d2c254= (net +525, about half tests): per-window enabled set in
+  =KeyState=, =Command::ToggleMinorMode= named as the mode, package minor
+  modes (keys and owned native commands, =NativeCommand::owner=), extension
+  minor modes (=Keymap::register_minor_mode=), owner as data in
+  =CommandName::mode=, and owner-gated availability for registered commands.
+- =e0852c50e= (net -90): the unused =Context= scope removed.
+- =28547da99= (net +19): key lookups stop at the first exclusive map by an
+  index set when the stack is rebuilt, and =set_modes= returns at once when
+  the requested modes are unchanged.
+
+Deviation from the plan: the built-in records live in the viewer's keymap
+module, not in =packages::VIEWER=. The mode-naming guard
+(=only_packages_and_the_catalog_name_modes_or_file_types=) rejects production
+code outside the packages that names a mode constant, and =src/mode= cannot
+depend on the viewer. The registry installs built-in records and package
+records through the same =install_minor_mode=. Built-in minor-mode keys stay
+in =Keymap::document_defaults= (typing fallbacks, pointer areas), recorded as
+debt for C1262.
+
+Gate evidence:
+- Built-in =*help*= and all five =M-x= contexts are byte-identical to base
+  =9281bb0b2= after slices 2, 3 and 4 (the =dump_builtin_help_and_palette=
+  dump).
+- =registered_minor_mode_toggles_in_one_window_and_runs_its_key_there=:
+  registers an extension minor mode, toggles it in one of two split windows
+  by its own command, runs its key there, and finds neither key nor command
+  in the other window. The package test
+  (=package_minor_modes_register_toggle_and_bind_without_warm_allocation=)
+  covers C1253's path with zero warm allocations.
+- Fast guard, core 17, base =9281bb0b2=: after slice 3 every case regressed
+  by +0.07 to +0.12 per cent of instructions (A/A within 0.07 per cent). The
+  first-exclusive-map index and the unchanged-modes return recover it: the
+  tip improves all six cases by 0.18 to 0.37 per cent. Those numbers came
+  from the pre-rebase pair =9281bb0b2= and =a8f0c3935=; fix round 1 below
+  repeats the guard against the branch's real base.
+- Private terminal at 100 and 54 columns: tree, isearch, =M-x= and =*help*=
+  behave as on base (screenshots opened); =card_mode_check.py= passes at both
+  widths.
+
+#+begin_src sh
+# the bench shell has pyte; base and tip as in fix round 1
+nix develop .#bench --command choom -n 1000 -- \
+  python3 scripts/bench_fast.py ecc95706f 26b4a66ef --cpu 17 --label C1201
+#+end_src
+
+Unrelated: =scripts/command_availability_check.py= fails at 54 columns on
+base =9281bb0b2= too (the picker query wraps, so its "rsx" wait never
+matches); it passes at 100.
+
+** Review 2026-11-17
+:PROPERTIES:
+:ID: org:01a1e95b-835f-76ff-9172-019918c88148
+:ADDED: [2026-11-17 Tue 04:54]
+:END:
+Reviewer: opus-5.5 review worker, on =claude/C1201= at =28547da99= (base =72942f074=).
+
+Per commit:
+- =20ae3fb2d= records in =pere-core=: fix first (defect 1, ownership declared twice).
+- =427b1716c= built-in records: land.
+- =e4576c1e2= one active-set rule: land; it subsumes C1086 (one function, both
+  callers, tests changed only by field renames). Defect 2 concerns the predicate it adds.
+- =b75d2c254= toggles and registration: fix first (defect 1).
+- =e0852c50e= =Context= removed: land.
+- =28547da99= first-exclusive-map index: land.
+
+Checked and holding:
+- Stale index: =KeyState.active=, =searched= and =requested= change only in
+  =set_modes= (which recomputes =searched= on every rebuild) and move as a whole
+  in =select_window=; a split starts from a default state, =forget_window= drops
+  it, and a toggle changes the requested minor list, so the next key rebuilds.
+  No mutation path skips the index.
+- Dispatch for built-ins matches base: the overlay, window search, tree and
+  buffer-local ordering equals the old =active_minor_modes= plus
+  =with_buffer_minor_modes=, and the =ActiveFor::Commands= list equals the old
+  =CommandStack= list (Card adds no rows). =frame.focused= always named the
+  selected window, so dropping it changes nothing.
+- =*help*= and all five =M-x= contexts: the =dump_builtin_help_and_palette= dump
+  is byte-identical between =72942f074= and =28547da99=. =cargo test --lib= passes
+  at the tip; =cargo fmt --check= is clean.
+- Owner gate: a minor-mode-owned registered command is unavailable with the mode
+  off, by key and by name, in the other split window too (the extension gate
+  test). Survey routing by owner matches the old row scan.
+- Private terminal at 100 and 54 columns: isearch, the tree, =M-x=, =C-x 2= with
+  =C-x o=, isearch in the second window and =C-x 1= behave as on base.
+- Fast guard: improvements of 0.18 to 0.37 per cent are plausible. The
+  per-key scope-exclusivity check is gone and an unchanged key returns before
+  the stack comparison.
+
+Defects:
+1. Low. Package minor-mode ownership is declared twice, in =NativeCommand.owner=
+   and in =MinorMode.commands=, and nothing checks that they agree
+   (=src/tui/keymap/registry.rs=, =Registry::new= and =install_minor_mode=). A
+   native whose owner is a record but which that record does not list is still
+   gated by the mode. It is missing from =minor_rows=, though, so its mode's
+   =*help*= area leaves it out and =owner()= returns =None=, which loses the
+   "works only in" message. An owner record missing from the catalog makes the
+   command permanently unavailable. C1253 is the first caller. Smallest fix: in
+   =Registry::new=, panic when a native's owner is not in the catalog or is not
+   listed in its record's =commands=, or derive the rows from the owners as
+   =register_minor_mode= does.
+2. Low. The set of modes edited in the minibuffer now exists three times: the new
+   =Mode::edits_in_minibuffer= (=src/tui/keymap.rs=), the typing-fallback list in
+   =Keymap::document_defaults= (around line 846) and the menu-key list (around
+   line 1003). Smallest fix: build both lists from
+   =BUILTIN_MINOR_MODES.iter().filter(|mode| mode.edits_in_minibuffer())=.
+3. Low (card record). The recorded command =bench_fast.py 9281bb0b2 28547da99=
+   does not reproduce the measured comparison. Main gained the C1298 and C1303
+   code between =9281bb0b2= and =72942f074=, so the command would attribute
+   that code to C1201. Fix: name =72942f074= as the base for the tip, or note
+   that the numbers came from the pre-rebase pair.
+4. Gap, optional. The plan promised zero warm allocation for the toggle and for
+   real =activate_key_modes= with an enabled mode. Only =set_modes= plus =feed=
+   over synthetic facts are counted. Extend
+   =key_mode_activation_allocates_nothing_when_warm= with one toggled mode.
+
+Not a defect here: pointer resolution still passes hand-built minor lists to
+=mouse_command_for= (=&[Minibuffer, EntrySearch]=, =&[Tree]=, =&[Minibuffer]=
+in =src/tui.rs= and =src/tui/entry_pointer.rs=). That predates this card and
+lies outside C1086, but those paths never see a mode enabled in a window.
+
+Verdict: fix defects 1 to 3 first. All are small; 4 is optional.
+
+** Fix round 1
+:PROPERTIES:
+:ID: org:01a1e971-73b1-725e-8eca-99d2d9527cdb
+:ADDED: [2026-11-17 Tue 05:18]
+:END:
+Branch rebased onto main =ecc95706f=; the first seven commits are the
+reviewed ones rebased, and three fixes follow:
+- =e4e835ba6= (net -17): the typing fallback and the menu keys bind the
+  built-in modes =Mode::edits_in_minibuffer= selects, so the minibuffer
+  mode set exists once (defect 2).
+- =b51763954= (net +47): a package or extension minor mode's rows are the
+  commands its record lists plus every registered command whose name says
+  it owns it, and a package command's owner record is installed, with its
+  keys bound, whether or not a package lists it. A command owned by a mode
+  can no longer be missing from that mode's rows or have an uninstalled
+  owner (defect 1). Built-in records keep their full lists, because some
+  commands named after a built-in minor mode belong to a major mode
+  (=core/picker-accept=). The package test's record now lists no commands
+  and no package lists the record, so both derivations are exercised.
+- =7ab54ef8c= (net +43): =key_mode_activation_allocates_nothing_when_warm=
+  toggles a registered minor mode on and off with the real
+  =activate_key_modes= between and counts zero allocations (defect 4).
+
+Defect 3: the fast guard against the real base =ecc95706f=, tip
+=7ab54ef8c=, core 17, improves all six input and motion cases, instruction
+ratios 0.99633 to 0.99848 with A/A null deviation at most 0.14 per cent.
+Built-in =*help*= and all five =M-x= contexts are byte-identical between
+=ecc95706f= and =7ab54ef8c=.
+
+** Re-review 2026-11-17
+:PROPERTIES:
+:ID: org:01a1e974-2362-7341-bc6f-8bbb5aa1048b
+:ADDED: [2026-11-17 Tue 05:21]
+:END:
+Reviewer: opus-5.5 review worker, on =claude/C1201= at =7ab54ef8c= (main =ecc95706f=);
+fix commits =b51763954=, =e4e835ba6= and =7ab54ef8c=. I read the code only and
+built nothing.
+
+- Defect 2 (=e4e835ba6=): fixed. Both lists in =Keymap::document_defaults= now
+  come from =Mode::edits_in_minibuffer=, so the set has one definition. The
+  other lists there (the =C-l= recenter map, the =C-s= search maps, the
+  modified-key aliases) are deliberate subsets, not copies.
+- Built-in records keep their hand-written lists, which I accept as a
+  residual. Built-in availability does not come from an owner field; the
+  =<mode>-= prefix in a built-in name only names the command, as
+  =core/picker-accept= shows. The list is the only place a built-in mode's rows
+  are declared, so it is not a second copy of ownership. C1262 retires it with
+  the built-in key bindings.
+- Defect 1 (=b51763954=) is fixed on the package path: an owned native's owner
+  is installed, and its rows are derived from the command names. Two paths
+  remain where ownership and rows can disagree:
+
+1. Low. A record can list in its =commands= a command that another record
+   owns. =install_minor_mode= resolves the list without checking each listed
+   command's =identity().mode=, so the command joins two modes' rows. Only its
+   real owner gates it, while =owner()= reports whichever mode it finds first
+   (built-ins first, then =HashMap= order). Smallest fix: in
+   =install_minor_mode=, refuse a listed command whose =identity().mode= is
+   =Some= of a mode other than this one.
+2. Low, with no production caller until C1115. =Registry::register_commands=
+   still accepts =CommandSpec.minor_mode= naming a record that is already
+   installed: an extension's own mode, registered earlier through
+   =register_minor_mode=. Rows are derived only inside =install_minor_mode=, so
+   such a command is gated by the mode but missing from =minor_rows=. Its mode's
+   =*help*= area leaves it out and =owner()= returns =None=, the original defect
+   again. Smallest fix: after publishing in =register_commands=, append each
+   owned command to its owner's =minor= rows; or refuse =minor_mode= outside
+   =register_minor_mode=.
+3. Low, test (=7ab54ef8c=). The new case does toggle through the real
+   =toggle_minor_mode= and =activate_key_modes=. It asserts only the enabled set,
+   though, which =toggle_minor_mode= alone changes, so the case would still pass
+   at zero allocations if =activate_key_modes= ignored the enabled set. Add an
+   assertion inside =cycle= that the mode's map is active after the first
+   =activate_key_modes=, for example that =C-c d= resolves to the mode's
+   command.
+
+Verdict: fix defects 1 to 3 first; each is a small change. Defect 2 could
+instead be filed on C1115.
+
+** Fix round 2
+:PROPERTIES:
+:ID: org:01a1e97a-8c31-7493-8c70-a9717b86d07b
+:ADDED: [2026-11-17 Tue 05:28]
+:END:
+Branch on main =ecc95706f= (unchanged since round 1), two more commits:
+- =bb104a422= (net +49): a command's owner is the one declaration of
+  minor-mode ownership. =MinorMode= has no command list; a package or
+  extension command joins its owner's rows in =register_commands= when it
+  registers, including a command registered after its extension mode; only
+  an installed mode can own a command (a package command's owner is
+  installed before the package's commands register); and =owner()= reads a
+  package or extension command's mode from its name. A command has one
+  owner field, so two records cannot own it. Built-in modes keep their
+  lists, now beside their handles (=Mode::builtin_commands=), limited to
+  built-in commands (a registered command there fails registry
+  construction), until C1262. Tests cover a later-registered owned command
+  (rows and "works only in") and a refused owner that is not registered.
+- =26b4a66ef= (net +7): the toggled-mode allocation case asserts =C-c d=
+  resolves to the mode's command after the real =activate_key_modes=.
+
+Fast guard against the merge base =ecc95706f=, tip =26b4a66ef=, core 17:
+all six input and motion cases improve, instruction ratios 0.99609 to
+0.99828, A/A null deviation at most 0.20 per cent. Built-in =*help*= and all
+five =M-x= contexts are byte-identical between =ecc95706f= and =26b4a66ef=.
+
+The full workspace suite passes on =26b4a66ef= through =scripts/test-ledger=.
+Its first run hit an unrelated flake:
+=registration_retirement_stale_rejection_frees_final_snapshots_on_worker=
+and its two siblings share =Fixture::new("registration-retirement")=, one
+directory per process, so a parallel sibling can remove it while another
+writes (=NotFound= in =Fixture::new=). The rerun passed; a card should give
+each case its own fixture name.
+
+** Re-review 2 2026-11-17
+:PROPERTIES:
+:ID: org:01a1e984-769f-71bd-a18a-bc5911b5b107
+:ADDED: [2026-11-17 Tue 05:38]
+:END:
+Reviewer: opus-5.5 review worker, on =claude/C1201= at =26b4a66ef= (main =ecc95706f=);
+fix commits =bb104a422= and =26b4a66ef=. I read the code only and built nothing.
+
+- One owner per registered command. The only place a command joins a minor
+  mode's rows is =register_owned_commands=. Its owner is =spec.minor_mode=,
+  and its name takes the same owner (=CommandName.mode= is
+  =Mode::of(spec.minor_mode)=), so the rows and the owner field cannot
+  disagree. =MinorMode= has no command list, so no record can claim another
+  record's command. =install_minor_mode= refuses built-in records, and the
+  construction-time assertion keeps registered commands out of the built-in
+  lists.
+- The registry has no way to unregister. Re-registering a command name fails
+  in =admit_name=, and installing the same record twice fails in
+  =install_minor_mode=. A successor registry clones =minor= and
+  =minor_records= together.
+- Owners are installed first. Package owners are installed in =Registry::new=
+  before the native commands register, and duplicates are skipped. For an
+  extension, the mode is pending while its own commands register, and then
+  installs. The installation cannot fail: the mode's name was admitted
+  earlier, and the up-front check stops any of its commands taking that name.
+- An extension command whose owner mode is not installed is refused with an
+  =Err= ("belongs to a minor mode that is not registered"), not a panic. A
+  package can never reach that refusal.
+- "Works only in" now reads the owner from the command's name.
+- The warm test now feeds =C-c d= after the real =activate_key_modes= and
+  expects the mode's command, so it fails if key setup ignores the window's
+  enabled modes.
+
+Remaining, but before this card and in the C1262 scope: the built-in lists
+still share =directory-search-content-scope= and =directory-search-content-view=
+between =directory-search-mode= and =zoxide-mode= on purpose. For those two,
+=owner()= names the first mode in the list.
+
+Verdict: land.
