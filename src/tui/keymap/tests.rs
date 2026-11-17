@@ -2591,8 +2591,11 @@ fn control_l_recenters_tree_and_keeps_local_menu_bindings() {
 }
 #[test]
 fn picker_commands_require_live_selection_owner_capabilities() {
-    let commands: Vec<_> = Mode::Picker
-        .commands()
+    let registry = registry::Registry::default();
+    let commands: Vec<_> = registry
+        .minor_rows(Mode::Picker)
+        .iter()
+        .copied()
         .filter(|command| !matches!(command, Command::PickerAccept | Command::PickerCancel))
         .collect();
     assert_eq!(commands.len(), 4);
@@ -2796,8 +2799,16 @@ fn zoxide_jump_is_named_and_bound_in_each_invoking_interface() {
 #[test]
 fn printable_fallback_is_optional_map_data_with_ordinary_precedence() {
     let mut map = Keymap::default();
-    let lower = Mode::Custom(1);
-    let upper = Mode::Custom(2);
+    static LOWER: MinorMode = MinorMode {
+        name: Name::new(Namespace::new(&["test"]), "lower-mode"),
+        ..MinorMode::BASE
+    };
+    static UPPER: MinorMode = MinorMode {
+        name: Name::new(Namespace::new(&["test"]), "upper-mode"),
+        ..MinorMode::BASE
+    };
+    let lower = Mode::Record(&LOWER);
+    let upper = Mode::Record(&UPPER);
     let key = KeyEvent::new(KeyCode::Char('界'), KeyModifiers::NONE);
     map.set_modes(&ORG_MODE, &[lower, upper], &[]);
     assert_eq!(map.feed(key), Resolution::Unbound);

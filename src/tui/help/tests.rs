@@ -220,7 +220,8 @@ fn the_file_picker_area_lists_the_modes_commands_with_their_keys() {
         area.contains("| M-. | core/find-file-toggle-root — "),
         "{area}"
     );
-    for command in Mode::FindFile.commands() {
+    let registry = Registry::default();
+    for &command in registry.minor_rows(Mode::FindFile) {
         assert!(area.contains(command.doc()), "{command:?}");
     }
     assert!(
@@ -336,7 +337,14 @@ fn help_lists_bound_and_unbound_collector_commands() {
 #[test]
 fn help_reads_fallback_rebinding_and_removal_from_the_map() {
     let mut map = Keymap::default();
-    let mode = Mode::Custom(8);
+    static TEST: pere_core::mode::MinorMode = pere_core::mode::MinorMode {
+        name: Name::new(
+            crate::command_name::Namespace::new(&["test"]),
+            "fallback-mode",
+        ),
+        ..pere_core::mode::MinorMode::BASE
+    };
+    let mode = Mode::Record(&TEST);
     map.set_typing_command(mode, Some(Command::InputEnd));
     let source = help_source(&map, &crate::mode::ORG_MODE);
     let row = source
@@ -345,7 +353,7 @@ fn help_reads_fallback_rebinding_and_removal_from_the_map() {
         .find(|line| line.contains("core/minibuffer-end-of-input —"))
         .unwrap();
     assert!(row.contains("Printable fallback"));
-    assert!(row.contains("core/custom-mode"));
+    assert!(row.contains("test/fallback-mode"));
     assert!(map.bindings(Scope::Minor(mode)).is_empty());
     map.set_typing_command(mode, None);
     let source = help_source(&map, &crate::mode::ORG_MODE);

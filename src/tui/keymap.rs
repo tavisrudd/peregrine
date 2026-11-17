@@ -5,12 +5,15 @@
 use crate::command_name::{Name, NameDisplay, Namespace};
 use crate::mode::ModeCapabilities as _;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use pere_core::mode::MajorMode;
+use pere_core::mode::{MajorMode, MinorMode};
 use std::{collections::HashMap, sync::Arc};
 
 use super::window::WindowId;
 
+mod minor;
 pub(crate) mod registry;
+
+pub(in crate::tui) use minor::BUILTIN as BUILTIN_MINOR_MODES;
 
 /// Text from CSI-u without alternate key codes is reported as an unshifted
 /// character plus Shift. Terminals that provide the shifted key code arrive
@@ -436,8 +439,11 @@ impl ResolvedKeySequence {
     }
 }
 
+/// A minor mode: a handle the viewer's code names for each built-in
+/// record ([`Mode::record`]), or a record a package or an extension
+/// registers. A built-in record is always named by its handle, so one mode
+/// has one value.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-#[allow(dead_code)] // Custom modes are registered by the planned extension host.
 pub(crate) enum Mode {
     Tree,
     Picker,
@@ -463,46 +469,25 @@ pub(crate) enum Mode {
     /// Prepared card metadata activates this buffer-local mode.
     Card,
     CompanionPreview,
-    Custom(u32),
+    /// A minor mode without a built-in handle.
+    #[allow(dead_code)]
+    // Package and extension registration construct it next (C1201 slice 4).
+    Record(&'static MinorMode),
 }
 
 impl Mode {
     /// The mode's name, in the namespace of the mode: every built-in one
     /// is in `core` (`core/find-file-mode`).
     pub(crate) fn name(self) -> Name {
-        Name::core(match self {
-            Self::Picker => "picker-mode",
-            Self::Zoxide => "zoxide-mode",
-            Self::EntrySearch => "directory-search-mode",
-            Self::Tree => "tree-mode",
-            Self::Isearch => "isearch-mode",
-            Self::HeadingSearch => "heading-search-mode",
-            Self::TreeSearch => "tree-search-mode",
-            Self::MarkSearch => "mark-search-mode",
-            Self::FindFile => "find-file-mode",
-            Self::BufferSearch => "buffer-search-mode",
-            Self::CommandPalette => "command-palette-mode",
-            Self::Xref => "xref-mode",
-            Self::ChoiceList => "choice-list-mode",
-            Self::WhichKey => "which-key-mode",
-            Self::Minibuffer => "minibuffer-mode",
-            Self::Confirm => "confirm-mode",
-            Self::Survey => "survey-mode",
-            Self::Card => "card-mode",
-            Self::CompanionPreview => "companion-preview-mode",
-            Self::Custom(_) => "custom-mode",
-        })
+        self.record().name
     }
 
     /// The mode's name without its namespace and `-mode`: the part of its
     /// commands' names that says where they belong (`find-file` in
     /// `core/find-file-toggle-root`).
     pub(super) fn stem(self) -> &'static str {
-        let local = self.name().local;
-        local.strip_suffix(Self::SUFFIX).unwrap_or(local)
+        self.record().stem()
     }
-
-    const SUFFIX: &'static str = "-mode";
 }
 
 #[cfg(any(feature = "ext", test))]
@@ -1852,7 +1837,7 @@ impl Mode {
     /// active: typed text goes into the minibuffer's input, and nothing
     /// behind the confirmation window runs until it is answered.
     fn shadows_later_maps(self) -> bool {
-        matches!(self, Self::Minibuffer | Self::Confirm)
+        self.record().exclusive
     }
 }
 

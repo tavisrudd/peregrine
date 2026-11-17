@@ -1209,10 +1209,18 @@ Tree-only views and viewport previews answer with their selected position.
   The built-in global registrar, each major mode (its descriptor's =commands= in
   =src/mode.rs=, beside =keys=: qualified names that the registry resolves
   once into per-mode rows, read through =Registry::major_rows=) and each
-  minor mode (=Mode::rows=) own a slice of commands. The commands only major
-  modes register have their built-in inventory in the registry
-  (=MAJOR_MODE_COMMANDS=), which gives each such name its command. This central
-  inventory is interim debt until the mode packages own those definitions.
+  minor mode own a slice of commands. A minor mode is a =MinorMode= record
+  (name, doc, keys, command names, exclusivity); the viewer's built-in ones
+  are records in =src/tui/keymap/minor.rs=, each named by a =Mode= handle
+  (=Mode::record=), and =Mode::Record= holds a record without a handle. The
+  registry resolves each record's command names once into rows
+  (=Registry::minor_rows=). The built-in minor modes' keys are still bound in
+  =Keymap::document_defaults=, beside the typing fallbacks and pointer
+  areas a record cannot state. The commands only major or built-in minor
+  modes register have their built-in inventories in the registry
+  (=MAJOR_MODE_COMMANDS=, =MINOR_MODE_COMMANDS=), which give each such name
+  its command. These central inventories are interim debt until the mode
+  packages own those definitions.
   A package may define commands with native bodies (=ModePackage::commands=,
   =pere_core::command_effect::NativeCommand=). =Registry::new= admits them
   through =register_commands= under the built-in =core= authority, so a mode
@@ -1227,8 +1235,9 @@ Tree-only views and viewport previews answer with their selected position.
   =Command::available=; =*help*= lists the lineage's and the global ones;
   scripting and prepared buttons look a name up among every registrar's
   commands. A few commands have a body of their own, selected by the
-  registry's =route= match, or through =MODE_ROUTES= for every command of a minor
-  mode that runs one body (the survey answers), independent of
+  registry's =route= match, or through =MODE_ROUTES= for every command a minor
+  mode that runs one body owns (the survey answers; the owner is part of the
+  command's name, =CommandName::mode=), independent of
   registration and of the window: =commands::execute= runs it in place of
   its match. The executor's "works
   only in" message names the registering owner, a doc-less base by its

@@ -1,0 +1,90 @@
+//! The viewer's built-in minor modes as records: the pickers, searches,
+//! the tree, the minibuffer and the buffer-local modes. Each [`Mode`] handle
+//! names one record; the registry resolves the records' command names
+//! through the session's name index, as it resolves a package's. Their
+//! keys stay bound by [`super::Keymap::document_defaults`], which also sets
+//! the typing fallbacks, pointer areas and page bursts records cannot say.
+
+use super::Mode;
+use crate::command_name::Name;
+use pere_core::mode::MinorMode;
+
+macro_rules! records {
+    ($($handle:ident $record:ident $name:literal $(exclusive $exclusive:literal)? [$($command:literal),* $(,)?])*) => {
+        $(static $record: MinorMode = MinorMode {
+            name: Name::core($name),
+            commands: &[$(Name::core($command)),*],
+            $(exclusive: $exclusive,)?
+            ..MinorMode::BASE
+        };)*
+
+        impl Mode {
+            /// The record this handle names.
+            pub(crate) fn record(self) -> &'static MinorMode {
+                match self {
+                    $(Self::$handle => &$record,)*
+                    Self::Record(record) => record,
+                }
+            }
+        }
+
+        /// Every built-in minor mode, for enumerating every registrar.
+        pub(in crate::tui) const BUILTIN: &[Mode] = &[$(Mode::$handle),*];
+    };
+}
+
+records! {
+    Tree TREE "tree-mode" ["tree-leave", "tree-accept"]
+    Picker PICKER "picker-mode" [
+        "picker-toggle-selection", "picker-collect-file", "picker-clear-selection",
+        "picker-review-selection",
+    ]
+    EntrySearch ENTRY_SEARCH "directory-search-mode" [
+        "directory-search-select-or-accept-row", "directory-search-root-click",
+        "directory-search-root-hover", "directory-search-preview-click",
+        "directory-search-preview-hover", "directory-search-toggle-root",
+        "directory-search-content-scope", "directory-search-content-view",
+        "directory-search-cycle-entry-kinds",
+    ]
+    // The zoxide menu hosts directory entries over any buffer.
+    Zoxide ZOXIDE "zoxide-mode" [
+        "zoxide-toggle-projects", "zoxide-select-row", "directory-search",
+        "directory-next-match", "directory-previous-match", "directory-parent",
+        "directory-refresh", "directory-toggle-hidden", "directory-toggle-ignore",
+        "directory-search-content-scope", "directory-search-content-view",
+    ]
+    Isearch ISEARCH "isearch-mode" ["isearch-complete-word"]
+    HeadingSearch HEADING_SEARCH "heading-search-mode" []
+    TreeSearch TREE_SEARCH "tree-search-mode" []
+    MarkSearch MARK_SEARCH "mark-search-mode" []
+    FindFile FIND_FILE "find-file-mode" [
+        "find-file-parent-directory", "find-file-child-directory", "find-file-file-directory",
+        "find-file-toggle-root", "find-file-toggle-hidden", "find-file-previous-root",
+        "find-file-next-root",
+    ]
+    BufferSearch BUFFER_SEARCH "buffer-search-mode" []
+    CommandPalette COMMAND_PALETTE "command-palette-mode" []
+    Xref XREF "xref-mode" []
+    ChoiceList CHOICE_LIST "choice-list-mode" []
+    WhichKey WHICH_KEY "which-key-mode" [
+        "which-key-previous-page", "which-key-next-page", "which-key-help",
+    ]
+    Minibuffer MINIBUFFER "minibuffer-mode" exclusive true [
+        "minibuffer-self-insert", "minibuffer-start-of-input", "minibuffer-end-of-input",
+        "minibuffer-backward-char", "minibuffer-forward-char", "minibuffer-backward-word",
+        "minibuffer-forward-word", "minibuffer-kill-word", "minibuffer-capitalize-word",
+        "minibuffer-downcase-word", "minibuffer-upcase-word", "minibuffer-kill-line",
+        "minibuffer-clear", "minibuffer-backward-kill-word", "minibuffer-delete-backward-char",
+        "minibuffer-delete-forward-char", "minibuffer-preview-scroll-up",
+        "minibuffer-preview-scroll-down", "minibuffer-preview-open-point",
+        "minibuffer-preview-hover", "minibuffer-select-first-result",
+        "minibuffer-select-last-result",
+    ]
+    Confirm CONFIRM "confirm-mode" exclusive true ["confirm-yes", "confirm-no"]
+    Survey SURVEY "survey-mode" [
+        "survey-yes", "survey-no", "survey-other", "survey-clear", "survey-next-unanswered",
+        "survey-previous-unanswered",
+    ]
+    Card CARD "card-mode" []
+    CompanionPreview COMPANION_PREVIEW "companion-preview-mode" []
+}

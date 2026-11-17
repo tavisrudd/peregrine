@@ -7,7 +7,7 @@
 //! string ([`Command::doc`]). The buffer is shown by the shared window code
 //! like any Org buffer; nothing here draws.
 
-use super::keymap::registry::CommandStack;
+use super::keymap::registry::{CommandStack, Registry};
 use super::keymap::{BindingInputs, Command, Keymap, Mode, Scope, key_order};
 use crate::command_name::{Name, NameDisplay};
 use crate::document::Projection;
@@ -73,7 +73,7 @@ struct Area {
 impl Area {
     /// The commands the area lists, in order, with `package_keys` (the
     /// commands the packages' global keys run) where the area takes them.
-    fn listed(&self, package_keys: &[Command]) -> Vec<Command> {
+    fn listed(&self, package_keys: &[Command], registry: &Registry) -> Vec<Command> {
         let mut listed = Vec::new();
         for &command in self.commands {
             listed.push(command);
@@ -81,7 +81,9 @@ impl Area {
                 listed.extend_from_slice(package_keys);
             }
         }
-        listed.extend(self.mode.into_iter().flat_map(Mode::commands));
+        if let Some(mode) = self.mode {
+            listed.extend_from_slice(registry.minor_rows(mode));
+        }
         listed
     }
 }
@@ -107,7 +109,7 @@ impl Listing {
         Self(
             AREAS
                 .iter()
-                .map(|area| area.listed(&package_keys))
+                .map(|area| area.listed(&package_keys, registry))
                 .collect(),
         )
     }
@@ -648,7 +650,7 @@ pub(super) fn help_source_for(
         for (keys, command) in keymap.bindings(Scope::Minor(minor)) {
             Row::add(&mut rows, command, keys, Some(minor));
         }
-        for command in minor.commands() {
+        for &command in keymap.registry().minor_rows(minor) {
             if !rows.iter().any(|row| row.command.is_same_command(command)) {
                 Row::add(
                     &mut rows,

@@ -41,6 +41,9 @@ pub(crate) struct Registry {
     /// Each major mode's resolved `commands`, by the mode's name; a mode
     /// that registers none has no entry.
     major: HashMap<Name, Vec<Command>>,
+    /// Each minor mode's resolved `commands`, by the mode; a mode that
+    /// registers none has no entry.
+    minor: HashMap<Mode, Vec<Command>>,
     #[cfg(test)]
     retirement_probe: std::sync::Mutex<Option<RetirementProbe>>,
 }
@@ -115,6 +118,7 @@ impl Registry {
             commands,
             globals: Vec::new(),
             major: HashMap::new(),
+            minor: HashMap::new(),
             #[cfg(test)]
             retirement_probe: Default::default(),
         };
@@ -127,6 +131,17 @@ impl Registry {
                 .mode_rows(&mode.name.render(NameDisplay::Qualified), mode.commands)
                 .unwrap_or_else(|err| panic!("{err}"));
             registry.install_rows(mode.name, rows);
+        }
+        for &mode in super::BUILTIN_MINOR_MODES {
+            // A built-in minor mode naming an unknown command is a
+            // programming error that every test constructing a registry reports.
+            let record = mode.record();
+            let rows = registry
+                .mode_rows(&record.name.render(NameDisplay::Qualified), record.commands)
+                .unwrap_or_else(|err| panic!("{err}"));
+            if !rows.is_empty() {
+                registry.minor.insert(mode, rows);
+            }
         }
         registry
     }
@@ -286,6 +301,7 @@ impl Registry {
             commands: self.commands.clone(),
             globals: self.globals.clone(),
             major: self.major.clone(),
+            minor: self.minor.clone(),
             #[cfg(test)]
             retirement_probe: Default::default(),
         }
@@ -359,6 +375,11 @@ impl Registry {
     ) -> impl Iterator<Item = &[Command]> + '_ {
         mode.lineage_names()
             .filter_map(|name| self.major.get(&name).map(Vec::as_slice))
+    }
+
+    /// The commands minor mode `mode` registers.
+    pub(in crate::tui) fn minor_rows(&self, mode: Mode) -> &[Command] {
+        self.minor.get(&mode).map_or(&[], Vec::as_slice)
     }
 
     /// Encode only references owned by this snapshot. A different session
@@ -655,8 +676,9 @@ impl Registration {
 /// A body that runs a command in place of the executor's shared match.
 pub(in crate::tui) type Route = fn(&mut SessionRuntime, Command) -> Executed;
 
-/// Minor modes whose every command runs one body: a command in the mode's
-/// rows is routed there, so the list of its commands is not repeated.
+/// Minor modes whose every command runs one body: a command the mode owns
+/// (its name's owner, [`CommandName::mode`]) is routed there, so the list of
+/// its commands is not repeated.
 static MODE_ROUTES: &[(Mode, Route)] = &[(Mode::Survey, routes::survey)];
 
 /// A static slice of `Command` variants. Its brace body keeps the variants
@@ -691,75 +713,24 @@ pub(in crate::tui) static GLOBAL: &[Command] = commands! {
     NarrowToSubtreeToggle, NarrowToSubtree, Widen, PopMark,
 };
 
-/// Each built-in minor mode's commands and the list of them, from one table:
-/// the generated match is exhaustive, so a new minor mode must be listed.
-macro_rules! minor_modes {
-    ($($mode:ident => { $($rows:tt)* })*) => {
-        /// Every built-in minor mode, for enumerating every registrar.
-        pub(in crate::tui) const MINOR_MODES: &[Mode] = &[$(Mode::$mode),*];
-
-        impl Mode {
-            pub(in crate::tui) fn rows(self) -> &'static [Command] {
-                match self {
-                    $(Self::$mode => commands! { $($rows)* },)*
-                    Self::Custom(_) => &[],
-                }
-            }
-        }
-    };
-}
-
-minor_modes! {
-    Tree => { CancelTree, AcceptTree }
-    Picker => {
-        PickerToggleSelection, PickerCollectFile, PickerClearSelection, PickerReviewSelection,
-    }
-    EntrySearch => {
-        EntrySelectOrAcceptRow, EntryRootClick, EntryRootHover, EntryPreviewClick,
-        EntryPreviewHover, EntryToggleRoot, EntryContentScope, EntryContentView,
-        EntryCycleKinds,
-    }
-    // The zoxide menu hosts directory entries over any buffer.
-    Zoxide => {
-        ZoxideProjects, EntrySelectRow, EntrySearch, EntryNextMatch, EntryPreviousMatch,
-        EntryParent, EntryRefresh, EntryHidden, EntryIgnore, EntryContentScope, EntryContentView,
-    }
-    Isearch => { IsearchCompleteWord }
-    HeadingSearch => {}
-    TreeSearch => {}
-    MarkSearch => {}
-    FindFile => {
-        FindFileParentDirectory, FindFileChildDirectory(1), FindFileAnchorDirectory,
-        FindFileToggleRoot, FindFileToggleHidden, FindFilePreviousRoot, FindFileNextRoot,
-    }
-    BufferSearch => {}
-    CommandPalette => {}
-    Xref => {}
-    ChoiceList => {}
-    WhichKey => { WhichKeyPreviousPage, WhichKeyNextPage, WhichKeyHelp }
-    Minibuffer => {
-        InputSelfInsert, InputStart, InputEnd, InputBackwardChar, InputForwardChar,
-        InputBackwardWord, InputForwardWord, InputDeleteWord, InputCapitalizeWord,
-        InputLowercaseWord, InputUppercaseWord, InputKillLine, InputKillAll, InputKillBackwardWord,
-        InputDeleteBackward, InputDeleteForward, PreviewScrollUp, PreviewScrollDown,
-        PreviewOpenPoint, PreviewHover, SelectionStart, SelectionEnd,
-    }
-    Confirm => { ConfirmYes, ConfirmNo }
-    Survey => {
-        SurveyYes, SurveyNo, SurveyOther, SurveyClear, SurveyNextUnanswered,
-        SurveyPreviousUnanswered,
-    }
-    Card => {}
-    CompanionPreview => {}
-}
-
-impl Mode {
-    /// The commands this minor mode registers, for `*help*` and for
-    /// customizing a mode's commands together.
-    pub(in crate::tui) fn commands(self) -> impl Iterator<Item = Command> {
-        self.rows().iter().copied()
-    }
-}
+/// The built-in commands that minor modes register. Each built-in minor
+/// mode's record names the ones it registers; this inventory gives each such
+/// name its command in the session's qualified-name index.
+static MINOR_MODE_COMMANDS: &[Command] = commands! {
+    CancelTree, AcceptTree, PickerToggleSelection, PickerCollectFile, PickerClearSelection,
+    PickerReviewSelection, EntrySelectOrAcceptRow, EntryRootClick, EntryRootHover,
+    EntryPreviewClick, EntryPreviewHover, EntryToggleRoot, EntryContentScope, EntryContentView,
+    EntryCycleKinds, ZoxideProjects, EntrySelectRow, IsearchCompleteWord,
+    FindFileParentDirectory, FindFileChildDirectory(1), FindFileAnchorDirectory,
+    FindFileToggleRoot, FindFileToggleHidden, FindFilePreviousRoot, FindFileNextRoot,
+    WhichKeyPreviousPage, WhichKeyNextPage, WhichKeyHelp, InputSelfInsert, InputStart, InputEnd,
+    InputBackwardChar, InputForwardChar, InputBackwardWord, InputForwardWord, InputDeleteWord,
+    InputCapitalizeWord, InputLowercaseWord, InputUppercaseWord, InputKillLine, InputKillAll,
+    InputKillBackwardWord, InputDeleteBackward, InputDeleteForward, PreviewScrollUp,
+    PreviewScrollDown, PreviewOpenPoint, PreviewHover, SelectionStart, SelectionEnd, ConfirmYes,
+    ConfirmNo, SurveyYes, SurveyNo, SurveyOther, SurveyClear, SurveyNextUnanswered,
+    SurveyPreviousUnanswered,
+};
 
 /// The built-in commands that only major modes register. A mode's
 /// descriptor names the ones it registers; this inventory gives each such
@@ -779,7 +750,7 @@ pub(in crate::tui) fn builtin_commands() -> impl Iterator<Item = Command> {
     GLOBAL
         .iter()
         .chain(MAJOR_MODE_COMMANDS)
-        .chain(MINOR_MODES.iter().flat_map(|mode| mode.rows()))
+        .chain(MINOR_MODE_COMMANDS)
         .copied()
 }
 
@@ -793,10 +764,13 @@ pub(in crate::tui) fn route(command: Command) -> Option<Route> {
         Command::ClosePreview => Some(routes::close_preview),
         Command::OrgLinkPreviewMode => Some(routes::link_preview_mode),
         Command::SurveyMode => Some(routes::survey),
-        _ => MODE_ROUTES
-            .iter()
-            .find(|(mode, _)| mode.rows().contains(&command))
-            .map(|(_, run)| *run),
+        _ => {
+            let owner = command.identity().mode?;
+            MODE_ROUTES
+                .iter()
+                .find(|(mode, _)| *mode == owner)
+                .map(|(_, run)| *run)
+        }
     }
 }
 
@@ -821,9 +795,9 @@ pub(in crate::tui) fn owner(command: Command, registry: &Registry) -> Option<Str
             .collect();
         return Some(names.join(" or "));
     }
-    MINOR_MODES
+    super::BUILTIN_MINOR_MODES
         .iter()
-        .find(|mode| owns(mode.rows()))
+        .find(|mode| owns(registry.minor_rows(**mode)))
         .map(|mode| mode.name().render(NameDisplay::Qualified))
 }
 
@@ -866,7 +840,7 @@ impl<'a> CommandStack<'a> {
         self.minors
             .iter()
             .rev()
-            .map(|mode| mode.rows())
+            .map(|mode| self.registry.minor_rows(*mode))
             .chain(self.registry.major_rows(self.major))
             .chain(std::iter::once(GLOBAL))
             .flat_map(|rows| rows.iter().copied())

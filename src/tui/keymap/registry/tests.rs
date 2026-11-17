@@ -3,7 +3,7 @@ use crate::alloc_count::count_allocations;
 use crate::mode::ModeCapabilities as _;
 use crate::mode::{DIRECTORY_MODE, MARKDOWN_MODE, ORG_MODE, builtin_modes};
 use crate::tui::entry_view::EntryCapabilities;
-use crate::tui::keymap::{Keymap, Scope};
+use crate::tui::keymap::{BUILTIN_MINOR_MODES, Keymap, Scope};
 use pere_lang::modes::RUST_MODE;
 
 mod major_bindings;
@@ -64,10 +64,10 @@ fn every_binding_is_registered_by_its_map_owner_lineage_or_global() {
             }
         }
     }
-    for &mode in MINOR_MODES {
+    for &mode in BUILTIN_MINOR_MODES {
         for (keys, command) in keymap.bindings(Scope::Minor(mode)) {
-            let registered = owns(mode.rows(), command)
-                || under_minibuffer(mode) && owns(Mode::Minibuffer.rows(), command)
+            let registered = owns(registry.minor_rows(mode), command)
+                || under_minibuffer(mode) && owns(registry.minor_rows(Mode::Minibuffer), command)
                 || mode == Mode::EntrySearch
                     && registry
                         .major_rows(&DIRECTORY_MODE)
@@ -331,9 +331,10 @@ fn owner_names_where_a_mode_command_works() {
 /// one body, so none falls through to the executor's shared match.
 #[test]
 fn every_row_of_a_routed_minor_mode_has_a_route() {
+    let registry = Registry::default();
     let mut routed_modes = 0;
-    for &mode in MINOR_MODES {
-        let rows = mode.rows();
+    for &mode in BUILTIN_MINOR_MODES {
+        let rows = registry.minor_rows(mode);
         if rows.iter().any(|&command| route(command).is_some()) {
             routed_modes += 1;
             let missing: Vec<_> = rows
