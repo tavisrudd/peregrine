@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1293
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1282 test audit (2026-11-16)
 :CREATED_BY: sonnet-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a1e6c6-eeb9-7098-8dba-c8e15cc2491a
 :ADDED: [2026-11-16 Mon 16:52]
 :END:
+:CLOCK:
+CLOCK: [2026-11-17 Tue 04:30]--[2026-11-17 Tue 05:59] => 1:29
+CLOCK: [2026-11-17 Tue 06:01]--[2026-11-17 Tue 06:09] => 0:08
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-17 Tue 04:29]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-17 Tue 04:30]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:afec2a87bf0d1d18a
+- Clock-out [2026-11-17 Tue 05:59]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:afec2a87bf0d1d18a
+- Clock-in [2026-11-17 Tue 06:01]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:afec2a87bf0d1d18a
+- Clock-out [2026-11-17 Tue 06:09]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:afec2a87bf0d1d18a
+- Card state STARTED → DONE [2026-11-17 Tue 06:09]
+  Note: 15 commits ending 2cc45db86; review: land after fix round; net -510
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -84,21 +104,101 @@ Out of scope: deleting a test, the helpers of the other two fixture cards
 (C1291, C1292), and the keymap restatement deletions (C1289).
 
 Done when:
-- [ ] Every test case still exists and fails when its assertion is broken.
-- [ ] No file picker test leaks its directory when it panics.
-- [ ] The cleanup shrinks test code over the branch and keeps every case.
-- [ ] Tests pass and clippy is clean.
-- [ ] Net test lines removed are recorded in the card's task note.
+- [X] Every test case still exists and fails when its assertion is broken.
+- [X] No file picker test leaks its directory when it panics.
+- [X] The cleanup shrinks test code over the branch and keeps every case.
+- [X] Tests pass and clippy is clean.
+- [X] Net test lines removed are recorded in the card's task note.
 
 Stop and record if: a helper needs a production change, or =FixtureDir= cannot
 represent a fixture a test needs (record the gap and leave that test).
 
-* TODO Merge picker, navigation and directory fixture helpers
+* DONE Merge picker, navigation and directory fixture helpers
 :PROPERTIES:
 :ID: org:01a1e6c9-17a6-72c2-98a1-3719c521db09
 :ADDED: [2026-11-16 Mon 16:55]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 05:59] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:afec2a87bf0d1d18a
 :END:
 
 Start with the file picker =FixtureDir= conversion, the largest and the only one
 with a behaviour gain, then the navigation helpers, then the rest by size. One
 commit per row, each checked with the focused module tests.
+
+Branch =claude/C1293=, fourteen commits on current main, test code net -553
+lines (826 added, 1379 removed over fifteen files). Every case and assertion
+is kept. Each commit passed its focused module tests when checked out alone;
+the final tip passed clippy with warnings denied and the full workspace tests.
+One assertion per merged family was broken and confirmed to fail, then
+restored.
+
+| Family                                                     | Net lines | Owner extended or new                                   |
+|------------------------------------------------------------+-----------+---------------------------------------------------------|
+| file picker temp dirs and manual removal                   |      -134 | =FixtureDir=, plus new =FixtureDir::existing=           |
+| navigation links (=FileLink= literals, =Files::link=)      |       -75 | existing =file_link= in =tui/tests/support.rs=, =link_to= |
+| navigation switch to the Rust fixture                      |       -67 | new =Files::show_rust=                                  |
+| navigation =DocumentBuffer= literal                        |       -27 | new =DocumentBuffer::bare= (test impl)                  |
+| navigation mark preview and accept                         |        -2 | new =accept_previewed_mark=                             |
+| entry view =FileFixture=                                   |       -13 | =FixtureDir=; =named= keeps the Unicode directory test  |
+| entry view metadata and refresh failure setup              |       -33 | new =settled_entries=, =queue_metadata=, =fail_refresh= |
+| entry view opening poll loop                               |       -32 | existing =poll_opening=, now taking =&Opening=          |
+| directory query and summary =Facts::scan=                  |       -69 | existing =Tree::facts=, new =Tree::facts_with=          |
+| directory and content =Tree=                               |       -20 | =FixtureDir::existing=                                  |
+| link preview hover                                         |       -11 | =hover_first_link= taking an index, =hover_nth=         |
+| zoxide snapshot and preview wait                           |       -29 | new =snapshot_for=, renamed =zoxide_fixture=, =settle_preview= |
+| interaction collector report rendering                     |       -39 | new =trace_report=, =render_report=                     |
+| buffer list =Files=                                        |        -4 | =FixtureDir= and the navigation =open_document=, =navigation_at= |
+
+Notes and gaps:
+- =FixtureDir::new= leaves its root absent until a file is written, and
+  other tests (the disk log "setting off" test) rely on that, so the file
+  picker uses the new =FixtureDir::existing= instead of changing =new=.
+- The "chosen directory name is Unicode" entry view test needs a named
+  directory, so =FileFixture::named= nests the fixture in one.
+- The directory =Tree= keeps an =Option<FixtureDir>= because one test wraps a
+  directory it does not own.
+- Left for later: the keymap search mode lists (the keymap tests are being
+  changed by another card; the constant is shared with C1289), the
+  =Facts::scan= calls that pass custom limits or policy in the directory
+  tests, and the entry view tests that build a start file and navigation by
+  hand with differing details (no two were identical enough to share).
+
+** Review 2026-11-17
+:PROPERTIES:
+:ID: org:01a1e998-b2b5-7517-89a9-eba9402b97e1
+:ADDED: [2026-11-17 Tue 06:01]
+:END:
+Verdict: fix first (one defect, one nit); every other commit lands as is.
+
+Checked statically against the base: every test function name in all fifteen
+touched files matches the base (only helper functions differ, and the three
+removed =Drop= impls are replaced by =FixtureDir=). Net test lines shrink
+(826 added, 1379 removed). No production file changed; the only non-test
+file is the 8-line =FixtureDir::existing= in =pere-test-support=. No helper
+copies an existing one: =Files::show_rust=, =link_to= (wraps =file_link=),
+=DocumentBuffer::bare=, =snapshot_for= and =Tree::facts_with= each replace
+inline literals, and spot-checked call sites keep their original arguments.
+The file picker conversions bind =_fixture= or =fixture= for the whole test,
+so no directory is dropped early; no test relied on the directory surviving
+or on a =/tmp= path spelling (=FixtureDir= uses the canonicalised temp root,
+which only makes spellings more stable).
+
+1. Medium, =src/tui/navigation/kill/tests.rs=, test
+   =completion_gap_and_deadline_preserve_one_atomic_publication=: the loop
+   variable renamed =_case= is never used, and no assertion carries a
+   message, so a failure no longer names which of "gap", "queued-deadline"
+   or "empty-deadline" failed (before, the label only reached the temp
+   directory name, but it was the one place the case was named). Fix: keep
+   the name as =case= and add it to the assertions' messages (for example
+   =assert_eq!(notices.len(), notice_count, "{case}")=, likewise the
+   =assert_ne!= and the peer-target check), or wrap the body so a panic
+   prints it.
+2. Nit, =src/tui/entry_view/tests.rs= =FileFixture=: an =#[allow(dead_code)]=
+   exists only to hold the guard. Naming the field =_guard= and dropping the
+   allow is simpler and needs no comment.
+
+Pre-existing bugs: none found. Not built or run; the card records focused
+and full-workspace passes.

@@ -1127,6 +1127,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-17 Tue 05:41] [[file:../C1086/index.org][C1086]] — CANCELLED: Subsumed by C1201, which merged the active minor-mode rule
 - [2026-11-17 Tue 05:56] [[file:../C1253/index.org][C1253]] — 97f27c9a0 64faedd46; test-only guard lists name the new crate
 - [2026-11-17 Tue 05:59] [[file:../C1314/index.org][C1314]] — 1f8547b4b; test only
+- [2026-11-17 Tue 06:09] [[file:../C1293/index.org][C1293]] — 15 commits ending 2cc45db86; review: land after fix round; net -510
 * meta
 :PROPERTIES:
 :LANE:     peregrine
