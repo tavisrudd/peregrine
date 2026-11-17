@@ -40,6 +40,9 @@ shows them.
 Target of this spike (Tavis, 2026-11-17): find and prove the approach for
 showing PNG and JPEG images in a buffer and in the preview pane with the best
 graphics protocol the terminal supports, working through tmux passthrough.
+Opening an image file opens it in an image buffer in a normal window, which
+splits, resizes, buries and unburies like any text window; the image refits
+to the window (Tavis, 2026-11-17).
 Tavis's desktop terminal is kitty 0.49 inside tmux 3.6 with
 =allow-passthrough on=; the phone reaches the same tmux over SSH. Questions
 the spike answers:
