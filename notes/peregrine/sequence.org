@@ -146,7 +146,6 @@ lowest risk to highest.
 
 - [[file:../C1061/index.org][C1061]] — Confirmation overlay copies the key-mode activation (after C1022, C424).
 - [[file:../C1091/index.org][C1091]] — Source views hold about 1.3 KiB per line (research).
-- [[file:../C1295/index.org][C1295]] — Echo-to-log step leaves run_core so tests read the real log.
 - [[file:../C1286/index.org][C1286]] — Merge the loop harness isolated runs and families.
 - [[file:../C1287/index.org][C1287]] — Delete the colour spike C633 test and helpers.
 - [[file:../C1288/index.org][C1288]] — Trim the medium-confidence test overlaps in frame, input and render.
