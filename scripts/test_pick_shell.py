@@ -94,11 +94,13 @@ class ResultConversion(unittest.TestCase):
 
 class BashCompletion(unittest.TestCase):
     def setUp(self):
-        scratch = Path.home() / ".cache/peregrine/scratch"
-        scratch.mkdir(parents=True, exist_ok=True)
+        # Tests expect paths under HOME to abbreviate to "~", so the fixture
+        # directory must not sit behind the ~/.cache/peregrine symlink.
+        scratch = Path(os.path.realpath(Path.home() / ".cache"))
         self.temp = tempfile.TemporaryDirectory(prefix="pere-shell-test-", dir=scratch)
         self.addCleanup(self.temp.cleanup)
-        self.base = Path(self.temp.name)
+        # The cache directory is a symlink; the scripts resolve it with pwd -P.
+        self.base = Path(os.path.realpath(self.temp.name))
         self.stub = self.base / "pere"
         self.stub.write_text("#!/usr/bin/env python3\n"
                              "import json,os,sys\n"
