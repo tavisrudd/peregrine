@@ -88,7 +88,10 @@ fn the_selections_buffer_lists_visits_and_removes() {
         .run(&mut runtime, Command::SelectionsRemove, named())
         .unwrap();
     assert_eq!(runtime.navigation.selections.len(), 2);
-    assert!(echo(&runtime).unwrap().starts_with("Unselected"));
+    let echoed = echo(&runtime).unwrap();
+    assert!(echoed.starts_with("Unselected"), "{echoed}");
+    // A position's echo names its line and column.
+    assert!(echoed.contains("b.org:1:1 (2 selected)"), "{echoed}");
     refresh(&mut runtime);
     let text = shown_text(&runtime);
     assert!(!text.contains("b.org"), "{text}");

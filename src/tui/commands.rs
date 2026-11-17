@@ -641,7 +641,6 @@ mod buffers {
     }
 }
 
-/// Links, point handoffs and the external editor.
 /// The `*selections*` buffer's commands, on the row point is on.
 mod selections {
     use super::*;
@@ -731,11 +730,17 @@ mod selections {
     pub(super) fn remove(runtime: &mut SessionRuntime) -> Executed {
         let nav = &mut runtime.navigation;
         let message = match row_at_point(nav) {
-            Some(row) if nav.selections.remove_id(&row.id) => format!(
-                "Unselected {} ({} selected)",
-                display_home_path(row.target.path()),
-                nav.selections.len()
-            ),
+            Some(row) if nav.selections.remove_id(&row.id) => {
+                let position = row
+                    .line_column
+                    .map(|(line, column)| format!(":{line}:{column}"))
+                    .unwrap_or_default();
+                format!(
+                    "Unselected {}{position} ({} selected)",
+                    display_home_path(row.target.path()),
+                    nav.selections.len()
+                )
+            }
             Some(_) => "Already unselected".to_owned(),
             None => "No selection on this line".to_owned(),
         };
@@ -744,6 +749,7 @@ mod selections {
     }
 }
 
+/// Links, point handoffs and the external editor.
 mod links {
     use super::*;
 

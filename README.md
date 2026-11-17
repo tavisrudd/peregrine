@@ -1899,9 +1899,6 @@ refuses, as it has no file.
 | `C-k` (`selections-remove`)  | Unselect the row                                        |
 | `ESC`, `C-g` (`kill-buffer`) | Close `*selections*`                                    |
 
-A position selected from a content-search hit in the listing shows its byte offset
-instead of its line and column, and visiting it opens its file at the start.
-
 #### Reloading files
 
 `C-l` (`core/recenter-or-reload`) rereads the current buffer when it shows the

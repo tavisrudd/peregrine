@@ -510,8 +510,9 @@ row); =ESC= and =C-g= kill the buffer as in =*log*=. Point's row is found
 through the row's action span, so the commands act on the shown row even
 while a newer text is being made.
 
-Open: a position selected from a listing content hit has no line or column
-(it shows its byte and visits the file's start).
+A position selected from a listing content hit keeps the hit's line, column
+and excerpt, so =*selections*= shows and visits it like a position selected in a
+buffer.
 
 * TODO Selections buffer: reorder, clear, shared review with pere pick
 :PROPERTIES:

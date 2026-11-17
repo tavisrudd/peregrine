@@ -2102,9 +2102,10 @@ again.
 
 Debt: a listing refresh invalidates every member's proof, including positions
 selected in file buffers, because validation is per session rather than per
-target. Selections from listing content hits keep no line or column
-(=Captured::line_column= is =None=): the row's candidate carries only the
-byte, so the result file needs them from the hit or the file.
+target. Selections from listing content hits keep the hit's line and column
+(=EntryRow::hit_line_column=, from =ContentMatch::column=) and its excerpt as
+context, so =*selections*= shows and visits them like positions selected in a
+buffer.
 
 =*selections*= (=core/selections-mode=, =src/tui/selection/review.rs=) is a
 generated Org buffer like =*log*=. =SessionRuntime::session_data= hands
