@@ -1132,6 +1132,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-17 Tue 06:49] [[file:../C1221/index.org][C1221]] — 54bbbc42d..d66d4071e; supervisor diff check; Nix build verified
 - [2026-11-17 Tue 07:04] [[file:../C1315/index.org][C1315]] — a02379344 015eceebf; ext arm now within noise of default per key
 - [2026-11-17 Tue 07:58] [[file:../C1215/index.org][C1215]] — 5bc90a276..e8315ec9b; review: land
+- [2026-11-17 Tue 08:14] [[file:../C1263/index.org][C1263]] — ae543435a; supervisor diff check
 * meta
 :PROPERTIES:
 :LANE:     peregrine

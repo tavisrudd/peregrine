@@ -9,11 +9,18 @@
 :SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :ID: org:01a1ea10-3294-7139-9514-0fcd9150ba6e
 :ADDED: [2026-11-17 Tue 08:11]
+:CLOCK_SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a34e2617dc8b096d7
+:END:
+:CLOCK:
+CLOCK: [2026-11-17 Tue 08:12]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-17 Tue 08:11]
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-17 Tue 08:12]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a34e2617dc8b096d7
 :END:
 #+title: C1318 — Zoxide jump: query, Enter, Enter moves the shell there
 #+date: 2026-11-17
@@ -33,6 +40,15 @@ the listing's root accepts it and changes the shell's directory. Tavis pressed
 Enter twice and was left in the listing; the shell did not move (reproduced
 2026-11-17 in a private tmux: three Enters were needed).
 Why it matters: the jump is meant to be "type a query, Enter, Enter".
+Correction (Tavis, 2026-11-17: "this is a bug in that shell integ"): the
+directory does change, but the prompt is not redrawn. In the 2026-11-17
+reproduction, =M-z= ran the picker from a Readline =bind -x= binding; after
+accepting, the prompt still showed the old directory (=PROMPT_COMMAND=, PS1
+and zoxide's hook do not run until the next command), while =echo $PWD=
+showed the new one. The shell integration in =shell/bash-zoxide.bash= must
+leave a fresh prompt in the new directory, with the user's pending command
+line restored. The three-Enter path above applies only when the focused entry
+is a shared stem (an empty query); with a typed query the leaf takes two.
 Target (Tavis, 2026-11-17): from the zoxide menu, the first Enter on any
 focused entry (stem or leaf) opens that directory's listing, and the second
 Enter accepts it, as in =x d= (window plan

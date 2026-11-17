@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1263
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1159 plan, 2026-11-16
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,24 @@
 :ADDED: [2026-11-16 Mon 11:01]
 :DEPENDS_ON: C1159
 :END:
+:CLOCK:
+CLOCK: [2026-11-17 Tue 07:59]--[2026-11-17 Tue 08:11] => 0:12
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1159 [2026-11-16 Mon 11:02]
   Agent: opus-5.5-medium
   Session-ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
 - Card state TODO → STARTED [2026-11-17 Tue 07:59]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-17 Tue 07:59]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a2953de096c250306
+- Clock-out [2026-11-17 Tue 08:11]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a2953de096c250306
+- Card state STARTED → DONE [2026-11-17 Tue 08:14]
+  Note: ae543435a; supervisor diff check
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -57,11 +70,26 @@ reload readers of mark lines if the chosen rule needs them,
 =docs/context/navigation-and-pickers.org=. Gate: a regression on a file with
 an include fails on main and passes; focused tests, clippy, fmt.
 
-* TODO File line marks keep buffer lines after an include
+* DONE File line marks keep buffer lines after an include
 :PROPERTIES:
 :ID: org:01a1e585-deb4-7266-b6f2-6f53e61d2c1b
 :ADDED: [2026-11-16 Mon 11:01]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 08:11] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a2953de096c250306
+:END:
 
 After C1159 lands: reproduce with a regression that fails on main, choose the
 rule above with the supervisor, fix it at the mark owner.
+
+Rule chosen: a line mark stays a buffer position and gains its line start as
+an exact prepared position when recorded for the file ring (=file_location=);
+=FileMark::source_mark= then converts it through the position's origin at a
+file handoff. Regression
+=line_mark_after_an_include_hands_the_file_line= answered buffer line 15 on
+main and now answers file line 7. Terminal check at 100 columns: set a mark on
+the line after a query include, opened member.org from the directory, =b=
+returned with the cursor on the same line. Fixed in commit 4288af4c5 on
+branch claude/C1263.
