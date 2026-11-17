@@ -433,7 +433,6 @@ fn duplicate_ids_prefer_visible_then_shallow_then_path_order() {
 #[test]
 fn duplicate_ids_prefer_the_one_git_tracked_copy_silently() {
     use crate::test_fixtures::FixtureDir;
-    use std::process::Command;
     let one = entry("org:one-tracked");
     let two = entry("org:two-tracked");
     let none = entry("org:none-tracked");
@@ -449,7 +448,7 @@ fn duplicate_ids_prefer_the_one_git_tracked_copy_silently() {
     ]);
     let root = dir.path();
     let git = |args: &[&str]| {
-        let status = Command::new("git")
+        let status = crate::worker::git_command()
             .arg("-C")
             .arg(root)
             .args(args)

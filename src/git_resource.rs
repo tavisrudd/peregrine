@@ -61,7 +61,7 @@ pub(crate) fn file_bytes(
     revision: &str,
 ) -> io::Result<Vec<u8>> {
     let object = format!("{revision}:{}", relative.display());
-    let mut command = Command::new("git");
+    let mut command = crate::worker::git_command();
     command.arg("-C").arg(root).args(["show", &object]);
     let output = permit.run(&mut command, GIT_DEADLINE, GIT_OUTPUT_BYTES)?;
     if output.ended == Ended::TimedOut {
@@ -87,7 +87,7 @@ pub(crate) fn file_exists(
     revision: &str,
 ) -> io::Result<bool> {
     let object = format!("{revision}:{}", relative.display());
-    let mut command = Command::new("git");
+    let mut command = crate::worker::git_command();
     command
         .arg("-C")
         .arg(root)
@@ -104,7 +104,7 @@ pub(crate) fn object_is_tree(
 ) -> Result<bool, String> {
     permit.check()?;
     let object = format!("{revision}:{}", relative.display());
-    let mut command = Command::new("git");
+    let mut command = crate::worker::git_command();
     command
         .arg("-C")
         .arg(root)
@@ -166,7 +166,7 @@ pub(crate) fn show_commit(
     width: usize,
     header_color: Option<[u8; 3]>,
 ) -> io::Result<(Vec<u8>, Vec<String>)> {
-    let mut command = Command::new("git");
+    let mut command = crate::worker::git_command();
     command.arg("-C").arg(root).args([
         "show",
         "--no-ext-diff",

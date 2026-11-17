@@ -110,3 +110,84 @@ fn embedded_corpus_needs_no_checkout() {
     );
     assert!(load_org_files(&absent, Some(&[])).is_empty());
 }
+
+/// The child of `git_fixtures_ignore_an_inherited_git_dir`: it runs the fixture
+/// helpers in a fresh directory while `GIT_DIR` names the scratch repository.
+#[test]
+fn inherited_git_dir_child() {
+    let Some(work) = std::env::var_os("PERE_C1299_WORK") else {
+        return;
+    };
+    let work = std::path::Path::new(&work);
+    super::git(work, &["init", "-q"]);
+    super::git_commit(work, "fixture commit");
+}
+
+/// Git hooks and `rebase --exec` export `GIT_DIR`; fixture git commands must
+/// not follow it into another repository (C1299). The variable is set on a
+/// child process only, so parallel tests keep their own environment.
+#[test]
+fn git_fixtures_ignore_an_inherited_git_dir() {
+    let scratch = tempfile::tempdir().unwrap();
+    let work = tempfile::tempdir().unwrap();
+    super::git(scratch.path(), &["init", "-q"]);
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "test_fixtures::tests::inherited_git_dir_child"])
+        .env("GIT_DIR", scratch.path().join(".git"))
+        .env("PERE_C1299_WORK", work.path())
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(
+        work.path().join(".git").exists(),
+        "the fixture initialised the repository in its own directory"
+    );
+    let bare = crate::worker::git_command()
+        .arg("-C")
+        .arg(scratch.path())
+        .args(["config", "--get", "core.bare"])
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&bare.stdout).trim(), "false");
+    let head = crate::worker::git_command()
+        .arg("-C")
+        .arg(scratch.path())
+        .args(["rev-parse", "--verify", "-q", "HEAD"])
+        .output()
+        .unwrap();
+    assert!(
+        !head.status.success(),
+        "the scratch repository gained a commit"
+    );
+}
+
+/// Every program and test `git` start goes through `worker::git_command`, which
+/// removes the inherited repository variables. The build script is the one
+/// exception: it reads the identity of the checkout it is built in, runs
+/// before any library exists, and its input is the build's own repository.
+#[cfg_attr(
+    pere_embed_test_corpus,
+    ignore = "source scans require the build checkout"
+)]
+#[test]
+fn only_the_git_builder_starts_git() {
+    let needle = ["Command::new(", "\"git\")"].concat();
+    let allowed = [
+        "crates/pere-runtime/src/worker.rs",
+        "crates/pere-bin/build.rs",
+        "src/test_fixtures/tests.rs",
+    ];
+    let mut offenders: Vec<&str> = super::sources()
+        .iter()
+        .filter(|(path, text)| text.contains(&needle) && !allowed.contains(path))
+        .map(|(path, _)| *path)
+        .collect();
+    let integration = super::checkout_fixture("crates/pere-bin/tests/fix_org_links.rs");
+    if String::from_utf8(integration.1).unwrap().contains(&needle) {
+        offenders.push(integration.0);
+    }
+    assert!(
+        offenders.is_empty(),
+        "start git with crate::worker::git_command(): {offenders:?}"
+    );
+}

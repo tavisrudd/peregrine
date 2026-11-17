@@ -766,7 +766,7 @@ mod tests;
 
 /// Runs `git -C directory args`, asserts it succeeded and returns its stdout.
 pub(crate) fn git(directory: &Path, args: &[&str]) -> String {
-    let output = std::process::Command::new("git")
+    let output = crate::worker::git_command()
         .arg("-C")
         .arg(directory)
         .args(args)

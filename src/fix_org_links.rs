@@ -6,7 +6,6 @@ use crate::worker::{WorkerJob, WorkerPermit, run_command};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -23,7 +22,7 @@ fn git(
     permit: &WorkerPermit,
 ) -> Result<crate::worker::ProcessOutput, String> {
     permit.check()?;
-    let mut command = Command::new("git");
+    let mut command = crate::worker::git_command();
     command.arg("-C").arg(root).args(args);
     command.env("GIT_OPTIONAL_LOCKS", "0");
     let output = run_command(

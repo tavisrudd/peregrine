@@ -1525,6 +1525,7 @@ dependencies = [
  "bat",
  "libc",
  "pere-core",
+ "pere-runtime",
  "pere-test-support",
  "pere-text",
  "peregrine",

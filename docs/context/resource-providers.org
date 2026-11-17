@@ -300,3 +300,13 @@ text for the viewer's existing reporting adapter.
 Legacy historical-link adapters synchronously await a bounded worker when no
 worker scope exists. This preserves their current blocking behavior; moving that
 admission off the UI thread remains on [[file:../../notes/C344/index.org][C344]].
+
+Every =git= start, in production and in tests, is built by =worker::git_command=
+in =pere-runtime=. It removes the repository variables (=GIT_DIR=,
+=GIT_WORK_TREE=, =GIT_INDEX_FILE= and the object-store, common-directory,
+prefix and namespace variables) that a git hook or =rebase --exec= exports, so
+=git -C DIR= reads and writes only DIR's repository; =GIT_CEILING_DIRECTORIES=
+is kept because it only limits upward discovery. A guard test fails on any other
+=Command::new("git")=; the build script is exempt because it reads the identity
+of the checkout it is built in. A regression runs the fixture helpers with
+=GIT_DIR= set to a scratch repository and asserts that repository is unchanged.

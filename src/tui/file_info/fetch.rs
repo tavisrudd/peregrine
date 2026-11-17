@@ -13,7 +13,6 @@ use std::{
     fs::{self, File},
     io::Read,
     path::Path,
-    process::Command,
     time::Duration,
 };
 
@@ -122,7 +121,7 @@ fn git_log(permit: &WorkerPermit, path: &Path) -> Result<Vec<GitEntry>, String> 
     let Some(name) = path.file_name() else {
         return Ok(Vec::new());
     };
-    let mut command = Command::new("git");
+    let mut command = crate::worker::git_command();
     command
         .arg("-C")
         .arg(parent)

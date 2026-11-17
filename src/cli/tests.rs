@@ -36,7 +36,9 @@ stale stored row
         for arguments in [&["init", "--quiet"][..], &["add", "--", "plain.org"][..]] {
             let output = permit
                 .run(
-                    Command::new("git").current_dir(&repository).args(arguments),
+                    crate::worker::git_command()
+                        .current_dir(&repository)
+                        .args(arguments),
                     std::time::Duration::from_secs(5),
                     1024 * 1024,
                 )

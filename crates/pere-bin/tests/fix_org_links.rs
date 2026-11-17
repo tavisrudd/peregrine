@@ -3,7 +3,7 @@ mod common;
 use common::Sandbox;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
@@ -26,7 +26,7 @@ impl Repo {
     }
 
     fn git(&self, args: &[&str]) -> String {
-        let result = Command::new("git")
+        let result = pere_runtime::worker::git_command()
             .arg("-C")
             .arg(&self.0)
             .args(args)

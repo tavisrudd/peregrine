@@ -354,7 +354,7 @@ fn commit_target_renders_git_show_and_draws_current_line() {
     std::fs::create_dir(&template).unwrap();
     let global_config = fixture.path().join("global-git-config");
     let git = |args: &[&str]| {
-        let mut command = Command::new("git");
+        let mut command = crate::worker::git_command();
         command
             .env("GIT_CONFIG_GLOBAL", &global_config)
             .env("GIT_CONFIG_NOSYSTEM", "1")

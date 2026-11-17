@@ -998,6 +998,34 @@ fn append_output(into: &mut Vec<u8>, chunk: &[u8], maximum: Option<usize>) {
     into.extend_from_slice(chunk);
 }
 
+/// The environment variables that name a repository, its work tree, index or
+/// object store. Git exports them to hooks and `rebase --exec` commands.
+const GIT_REPOSITORY_VARIABLES: [&str; 9] = [
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_COMMON_DIR",
+    "GIT_PREFIX",
+    "GIT_NAMESPACE",
+    "GIT_QUARANTINE_PATH",
+];
+
+/// A `git` command that selects its repository from its arguments and working
+/// directory alone: the repository variables an enclosing git hook or
+/// `rebase --exec` exported are removed, so `git -C DIR` never reads or writes
+/// another repository. `GIT_CEILING_DIRECTORIES` stays: it only stops upward
+/// discovery and names no repository. Every `git` start in the program and
+/// its tests goes through this function (a guard test enforces it).
+pub fn git_command() -> Command {
+    let mut command = Command::new("git");
+    for variable in GIT_REPOSITORY_VARIABLES {
+        command.env_remove(variable);
+    }
+    command
+}
+
 /// Runs `command` with piped output and enforces `deadline` and `cancel`
 /// in-process. Native children own groups; WASIX admits only packaged rg
 /// without subprocess integrations, and owns that one process.

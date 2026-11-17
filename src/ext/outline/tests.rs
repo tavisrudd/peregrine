@@ -110,7 +110,7 @@ fn guest_outline_conformance_and_corpus() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
         let output = permit
             .run(
-                std::process::Command::new("git")
+                crate::worker::git_command()
                     .current_dir(root)
                     .args(["ls-files", "-z", "*.json"]),
                 std::time::Duration::from_secs(10),

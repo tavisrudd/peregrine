@@ -659,7 +659,7 @@ const GIT_TRACKED_DEADLINE: Duration = Duration::from_secs(3);
 /// Without Git, outside a repository or on an unsuccessful exit, none are.
 /// Capture failures propagate instead of admitting an empty tracked set.
 fn git_tracked(root: &Path, files: &[PathBuf]) -> io::Result<Vec<PathBuf>> {
-    let mut command = Command::new("git");
+    let mut command = crate::worker::git_command();
     command
         .arg("-C")
         .arg(root)
