@@ -1546,7 +1546,16 @@ diagnostic figures, not a terminal frame-latency claim.
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 
-- The release profile uses thin LTO and one codegen unit. On 2026-09-28
+- The release profile uses thin LTO and 16 codegen units for deploys (the Nix
+  package reads the same =Cargo.toml= profile) and for retained baselines, so
+  comparisons measure what ships. Tavis accepted the cost on 2026-11-16 for
+  faster rebuilds: 1% to 3.3% more user instructions on the =--print= corpus
+  and 1.7% to 3% on source motion, against one unit. =scripts/retain-bin.sh=
+  puts a key of the revision's =[profile.*]= sections in every non-fast
+  retained name (=-p<key>=), so an executable built under other profile
+  settings is never reused or paired with one built under these; fast arms
+  already key their own profile. A one-unit build is an opt-in configuration.
+  The figures that follow were measured with one codegen unit. On 2026-09-28
   (rustc 1.93.1, one pinned core, seven interleaved rounds after a warm-up,
   output identical) it cut instructions by 3.7% on =--print= of the render
   ADR, 13.2% on =--print= of the README and 3.0% on =source_scroll_harness=,

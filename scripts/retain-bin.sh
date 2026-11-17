@@ -229,6 +229,21 @@ fi
 # Non-release profiles get their own names, so a debug build is never reused
 # as a release control.
 [[ "$profile" != release ]] && suffix="$suffix-$profile"
+if [[ -z "$fast_arm" ]]; then
+  # The release and profiling profiles come from the built revision's
+  # Cargo.toml, so the name carries a key of its profile sections: an
+  # executable built under other codegen or LTO settings is never reused or
+  # paired with this one.
+  if ((tree)); then
+    profile_text="$(cat "$repo/Cargo.toml")"
+  else
+    profile_text="$(git -C "$repo" show "$sha:Cargo.toml")"
+  fi
+  profile_key="$(printf '%s\n' "$profile_text" |
+    awk '/^\[/ { on = ($0 ~ /^\[profile\./) } on && !/^#/ && NF' |
+    sha256sum | cut -c1-8)"
+  suffix="$suffix-p$profile_key"
+fi
 if [[ -n "$fast_arm" ]]; then
   suffix="$suffix-$fast_key"
   ((independent)) && suffix="$suffix-$fast_arm"

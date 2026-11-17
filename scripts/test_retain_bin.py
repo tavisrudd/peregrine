@@ -261,9 +261,16 @@ exec "{REAL_FLOCK}" "$@"
                 return row
         self.fail(f"manifest lacks revision {revision[:12]}")
 
+    def _retained(self, prefix: str, revision: str) -> Path:
+        # Names carry a key of the revision's profile sections between the
+        # revision and the target level.
+        matches = list((self.cache / "bin").glob(f"{prefix}-{revision[:12]}-p*-native"))
+        self.assertEqual(len(matches), 1, matches)
+        return matches[0]
+
     def _assert_retained(self, revision: str) -> None:
-        name = f"peregrine-{revision[:12]}-native"
-        binary = self.cache / "bin" / name
+        binary = self._retained("peregrine", revision)
+        name = binary.name
         expected = f"{revision}\n".encode()
         self.assertEqual(binary.read_bytes(), expected)
         row = self._manifest_row(revision)
@@ -302,7 +309,7 @@ exec "{REAL_FLOCK}" "$@"
             f"embedded\tfixture-root\t{self.cache / 'worktrees' / ('retain-' + self.current[:12])}",
             self.log.read_text().splitlines(),
         )
-        retained = self.cache / "bin" / f"peregrine-tests-{self.current[:12]}-native"
+        retained = self._retained("peregrine-tests", self.current)
         self.assertEqual(retained.read_text(), f"{self.current}\n")
 
     def test_legacy_revisions_retain_tests_from_the_binary_target(self) -> None:
@@ -316,7 +323,7 @@ exec "{REAL_FLOCK}" "$@"
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("legacy-tests\ttest-target\tpere", self.log.read_text().splitlines())
-        retained = self.cache / "bin" / f"peregrine-tests-{self.legacy[:12]}-native"
+        retained = self._retained("peregrine-tests", self.legacy)
         self.assertEqual(retained.read_text(), f"{self.legacy}\n")
 
     def test_every_workspace_member_is_cleaned_and_library_tests_are_retained(self) -> None:
@@ -339,7 +346,7 @@ exec "{REAL_FLOCK}" "$@"
             calls,
         )
         self.assertIn("split\ttest-target\tperegrine", calls)
-        self.assertTrue((self.cache / "bin" / f"peregrine-{revision[:12]}-native").is_file())
+        self.assertTrue(self._retained("peregrine", revision).is_file())
 
     def test_guard_derives_explicit_manifest_root(self) -> None:
         env = self._environment("manifest")
@@ -354,11 +361,34 @@ exec "{REAL_FLOCK}" "$@"
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(f"manifest\tfixture-root\t{self.repo}", self.log.read_text().splitlines())
 
+    def test_release_profile_change_never_reuses_a_retained_name(self) -> None:
+        first = self._retain(self.current, "first")
+        stdout, stderr = first.communicate(timeout=30)
+        self.assertEqual(first.returncode, 0, stdout + stderr)
+        old = self._retained("peregrine", self.current).name
+        manifest = self.repo / "Cargo.toml"
+        original = manifest.read_text()
+        manifest.write_text(original + "\n[profile.release]\ncodegen-units = 16\n")
+        # A tree build reads the working manifest, so the key differs.
+        result = subprocess.run(
+            [str(self.repo / "scripts/retain-bin.sh"), "--tree"],
+            cwd=self.repo,
+            env=self._environment("profile"),
+            text=True,
+            capture_output=True,
+            timeout=30,
+        )
+        manifest.write_text(original)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        names = {path.name for path in (self.cache / "bin").glob("peregrine-*-native")}
+        self.assertEqual(len(names), 2, names)
+        self.assertIn(old, names)
+
     def test_adding_missing_tests_reuses_the_frozen_application(self) -> None:
         first = self._retain(self.current, "first")
         stdout, stderr = first.communicate(timeout=30)
         self.assertEqual(first.returncode, 0, stdout + stderr)
-        binary = self.cache / "bin" / f"peregrine-{self.current[:12]}-native"
+        binary = self._retained("peregrine", self.current)
         digest = hashlib.sha256(binary.read_bytes()).hexdigest()
         result = subprocess.run(
             [str(self.repo / "scripts/retain-bin.sh"), self.current, "--tests"],

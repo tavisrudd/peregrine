@@ -46,8 +46,9 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 opt-level = 2
 
+# Deploys and retained benchmark baselines share this profile (C1235).
 [profile.release]
-codegen-units = 1
+codegen-units = 16
 lto = "thin"
 
 # Release code with line tables for `perf record --call-graph dwarf`:
