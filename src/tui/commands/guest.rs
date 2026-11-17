@@ -146,9 +146,11 @@ impl GuestCommands {
             samples: Vec::with_capacity(1024),
         }
     }
+    #[inline]
     pub(in crate::tui) fn pending(&self) -> bool {
         self.active.is_some() || !self.queue.is_empty() || self.loading.is_some()
     }
+    #[inline]
     fn pending_command(&self) -> Option<ViewCommand> {
         self.active
             .as_ref()
@@ -245,6 +247,7 @@ impl GuestCommands {
         }
     }
     /// Nothing to adopt, retire or report: a turn may skip `collect`.
+    #[inline]
     fn idle(&self) -> bool {
         !self.pending()
             && !self.notice
@@ -698,17 +701,25 @@ pub(in crate::tui) fn enqueue_native(
 #[cfg(test)]
 pub(in crate::tui) mod tests;
 
+#[inline]
 pub(in crate::tui) fn collect(runtime: &mut SessionRuntime) {
     // Taking the owner out moves the whole struct twice, which costs more than
-    // a turn with nothing to collect; test idleness in place first (C1315).
+    // a turn with nothing to collect; test idleness in place first, inline at
+    // the call site, and keep the move out of line (C1315).
     if runtime.extensions.as_ref().is_some_and(GuestCommands::idle) {
         return;
     }
+    collect_active(runtime);
+}
+
+#[inline(never)]
+fn collect_active(runtime: &mut SessionRuntime) {
     let mut commands = runtime.extensions.take().expect("session extension owner");
     commands.collect(runtime);
     runtime.extensions = Some(commands);
 }
 
+#[inline]
 pub(in crate::tui) fn intentional_input(runtime: &mut SessionRuntime, event: &Event) {
     let Some(commands) = runtime.extensions.as_ref() else {
         return;
@@ -729,6 +740,7 @@ pub(in crate::tui) fn intentional_input(runtime: &mut SessionRuntime, event: &Ev
     }
 }
 
+#[inline]
 pub(in crate::tui) fn admitted(runtime: &mut SessionRuntime, command: ViewCommand) {
     let Some(commands) = runtime.extensions.as_mut() else {
         return;
