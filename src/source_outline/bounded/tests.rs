@@ -70,8 +70,8 @@ fn bounded_resolution_matches_the_whole_outline() {
     let wanted = [
         "src/mode.rs",
         "src/source_outline.rs",
-        "src/source_outline/nesting.rs",
-        "src/source_outline/bounded.rs",
+        "crates/pere-lang/src/outline/nesting.rs",
+        "crates/pere-syntax/src/outline/bounded.rs",
         "src/target_selection.rs",
         "src/headless.rs",
         "src/tui/source_view/visibility.rs",

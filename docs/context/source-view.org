@@ -997,7 +997,7 @@ construct opened far above (a block comment or string opened hundreds of
 lines up) is coloured right. The window:
 
 - starts at the nearest line within 256 above the chunk that starts an item
-  (=source_outline::starts_item=, the outline's piece rule), else at the
+  (=pere_syntax::outline::starts_item=, the outline's piece rule), else at the
   least indented line there that does not open with a closer;
 - ends at the first line after the chunk indented no deeper than the start
   that starts something (exclusive) or holds only closers (inclusive), within
@@ -1037,7 +1037,7 @@ in the generator, whose row oracle (=generated_rows_match_query=) needs
 sources for each grammar:
 
 #+begin_src sh
-scripts/generate-highlight-matchers.sh   # rewrites src/ts_highlight/<grammar>.rs
+scripts/generate-highlight-matchers.sh   # rewrites crates/pere-lang/src/ts_highlight/<grammar>.rs
 #+end_src
 
 Recorded debt: tree-sitter's colours differ from bat's (user decision

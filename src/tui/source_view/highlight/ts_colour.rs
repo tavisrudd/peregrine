@@ -494,7 +494,7 @@ fn line_bytes<'s>(source: &'s [u8], starts: &[usize], line: usize) -> &'s [u8] {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct WindowRule {
     /// Start at the nearest line within [`LOOKBACK`] that starts an item
-    /// (`source_outline::starts_item`, the outline's piece rule); without an
+    /// (`pere_syntax::outline::starts_item`, the outline's piece rule); without an
     /// item, or with `items` off, at the nearest least-indented line there
     /// that does not open with a closing bracket.
     items: bool,

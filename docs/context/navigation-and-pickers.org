@@ -1752,7 +1752,7 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   query that fails to compile, and a buffer over 2 MiB. A buffer of 64 KiB or
   more whose mode parses in pieces is parsed only where it can matter, with
   tree-sitter included ranges that keep absolute offsets: first the top-level
-  item around point (=source_outline::item_around=, the outline's piece rule),
+  item around point (=pere_syntax::outline::item_around=, the outline's piece rule),
   whose binding below file level is final; then only the items whose text
   contains the name (=relevant_items=), which hold every file-level binding;
   the whole buffer only when those cover over half of it or a part has parse
