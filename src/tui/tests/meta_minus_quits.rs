@@ -19,11 +19,11 @@ fn assert_quits(major: &'static MajorMode, minors: &[KeyMode]) {
     for modifiers in [KeyModifiers::ALT, KeyModifiers::META] {
         for kind in [KeyEventKind::Press, KeyEventKind::Repeat] {
             let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
-            keymap.set_modes(major, minors, &[]);
+            keymap.set_modes(major, minors);
             assert!(override_quits(&mut keymap, &meta_minus(modifiers, kind)));
             // After a pending `x` prefix, too.
             let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
-            keymap.set_modes(major, minors, &[]);
+            keymap.set_modes(major, minors);
             keymap.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
             assert!(override_quits(&mut keymap, &meta_minus(modifiers, kind)));
             assert!(
@@ -33,7 +33,7 @@ fn assert_quits(major: &'static MajorMode, minors: &[KeyMode]) {
         }
     }
     let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
-    keymap.set_modes(major, minors, &[]);
+    keymap.set_modes(major, minors);
     assert!(!override_quits(
         &mut keymap,
         &meta_minus(KeyModifiers::ALT, KeyEventKind::Release)

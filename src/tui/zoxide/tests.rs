@@ -228,11 +228,7 @@ fn hosted_input_passes_unsupported_commands_and_completes_once() {
     use super::super::keymap::{CommandContext, Keymap, Mode, Resolution};
     let mut menu = menu(Snapshot::empty(PathBuf::from("/zoxide-idle")), &SOURCE);
     let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
-    keymap.set_modes(
-        &crate::mode::ORG_MODE,
-        &[Mode::Minibuffer, Mode::Zoxide],
-        &[],
-    );
+    keymap.set_modes(&crate::mode::ORG_MODE, &[Mode::Minibuffer, Mode::Zoxide]);
     let mut context = CommandContext::for_mode(&crate::mode::ORG_MODE);
     context.window_input = false;
     context.hosted_entries = Some(menu.capabilities());

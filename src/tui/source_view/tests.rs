@@ -7449,11 +7449,7 @@ fn source_search_and_symbol_picker_page_half_the_list() {
     let (mut view, path) = open_ready("page-keys", "rs", &source, Some(1));
     let event_for = |minor, key: KeyEvent, command| {
         let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
-        keymap.set_modes(
-            &pere_lang::modes::RUST_MODE,
-            &[Mode::Minibuffer, minor],
-            &[],
-        );
+        keymap.set_modes(&pere_lang::modes::RUST_MODE, &[Mode::Minibuffer, minor]);
         assert_eq!(keymap.feed(key), Resolution::Command(command));
         key
     };
@@ -7761,7 +7757,7 @@ fn source_enter_uses_link_under_point_then_first_link_on_displayed_row() {
     view.go_to(2);
     assert!(view.enter_link().is_none(), "an unlinked line stays idle");
     let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
-    keymap.set_modes(&pere_syntax::prog::TEXT_MODE, &[], &[]);
+    keymap.set_modes(&pere_syntax::prog::TEXT_MODE, &[]);
     assert_eq!(
         keymap.feed(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
         Resolution::Command(Command::OrgEnter)
@@ -8849,7 +8845,6 @@ fn source_tree_search_stays_in_tree_and_cancel_restores_selection() {
     keymap.set_modes(
         &pere_lang::modes::RUST_MODE,
         &[Mode::Minibuffer, Mode::TreeSearch],
-        &[],
     );
     let press_endpoint = |view: &mut SourceView, map: &mut Keymap, code, command| {
         let key = KeyEvent::new(code, KeyModifiers::NONE);

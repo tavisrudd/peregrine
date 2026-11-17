@@ -7867,11 +7867,11 @@ fn run_core_loop(
                             ActiveFor::Keys,
                         );
                         let response = confirmation.respond(&input, |key| {
-                            runtime.frame.input.keymap.set_modes(
-                                runtime.navigation.major_mode(),
-                                &minors,
-                                &[],
-                            );
+                            runtime
+                                .frame
+                                .input
+                                .keymap
+                                .set_modes(runtime.navigation.major_mode(), &minors);
                             let resolved = runtime.frame.input.keymap.feed(key);
                             interaction_context::resolved_keymap(&runtime.frame.input.keymap);
                             interaction_context::key_resolution(resolved);

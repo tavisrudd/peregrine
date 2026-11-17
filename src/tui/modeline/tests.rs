@@ -367,7 +367,7 @@ fn path_targets_follow_the_bound_mouse_command() {
         },
     );
     let mut map = crate::tui::keymap::Keymap::document_defaults(crate::test_fixtures::catalog());
-    map.set_modes(&crate::mode::ORG_MODE, &[], &[]);
+    map.set_modes(&crate::mode::ORG_MODE, &[]);
     for target in &cache.segments.targets {
         let click = MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),

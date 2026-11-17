@@ -389,11 +389,7 @@ fn page_keys_move_the_selection_a_page_and_the_preview_follows() {
         })
     };
     let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
-    keymap.set_modes(
-        &crate::mode::ORG_MODE,
-        &[Mode::Minibuffer, Mode::FindFile],
-        &[],
-    );
+    keymap.set_modes(&crate::mode::ORG_MODE, &[Mode::Minibuffer, Mode::FindFile]);
     let mut resolved_event = |key, command| {
         assert_eq!(keymap.feed(key), Resolution::Command(command));
         Event::Key(key)

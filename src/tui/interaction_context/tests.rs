@@ -6,7 +6,7 @@ fn warm_sequence_and_burst_context_capture_allocate_nothing() {
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
     let mut keymap =
         super::super::keymap::Keymap::document_defaults(crate::test_fixtures::catalog());
-    keymap.set_modes(&pere_lang::modes::RUST_MODE, &[], &[]);
+    keymap.set_modes(&pere_lang::modes::RUST_MODE, &[]);
     let input = super::super::interaction_input::InputEvent::with_stamp(
         Event::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)),
         Some(super::super::interaction_input::Stamp {

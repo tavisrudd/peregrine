@@ -12,7 +12,7 @@ fn many_choices() -> Keymap {
             .unwrap();
     }
     map.bind_kbd("x a q", Command::ShowLog).unwrap();
-    map.set_modes(&ORG_MODE, &[], &[]);
+    map.set_modes(&ORG_MODE, &[]);
     assert_eq!(
         map.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE)),
         super::super::keymap::Resolution::Prefix

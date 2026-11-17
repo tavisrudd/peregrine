@@ -55,7 +55,7 @@ fn burst_followers_are_accounted_and_unmatched_stamp_is_held() {
 #[test]
 fn named_burst_followers_resolve_without_allocating_and_keep_their_event_ids() {
     let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
-    keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
+    keymap.set_modes(&crate::mode::ORG_MODE, &[]);
     let started = Instant::now();
     let events = [
         (KeyCode::Down, ViewCommand::LineDown, "next-line"),

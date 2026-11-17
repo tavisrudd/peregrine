@@ -3997,7 +3997,6 @@ fn project_opening_retains_root_endpoints_across_pending_toggle_and_enter_reroot
     keymap.set_modes(
         &crate::mode::DIRECTORY_MODE,
         &[super::super::keymap::Mode::EntrySearch],
-        &[],
     );
     let toggle = crossterm::event::KeyEvent::new(KeyCode::Char('.'), KeyModifiers::ALT);
     assert_eq!(

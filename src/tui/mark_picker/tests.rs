@@ -1137,7 +1137,6 @@ fn named_endpoints_select_mark_results_and_noop_keeps_pending_accept() {
     keymap.set_modes(
         &crate::mode::ORG_MODE,
         &[Mode::Minibuffer, Mode::MarkSearch],
-        &[],
     );
     let mut press = |picker: Box<MarkPicker>, code| {
         assert_eq!(

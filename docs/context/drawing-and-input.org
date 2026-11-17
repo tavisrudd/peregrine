@@ -1252,7 +1252,9 @@ Tree-only views and viewport previews answer with their selected position.
   command's name (=CommandName::mode=, rendered =<ns>/<mode>-<cmd>=), and a
   registered command whose owner is a minor mode is available only while that
   mode is active, besides its declared requirements. Built-in commands keep
-  their exhaustive availability match. M-x lists the stack's commands filtered by
+  their exhaustive availability match. There are no point contexts (a map
+  active while point is on a link or heading); one would be a minor-mode
+  record that point facts activate. M-x lists the stack's commands filtered by
   =Command::available=; =*help*= lists the lineage's and the global ones;
   scripting and prepared buttons look a name up among every registrar's
   commands. A few commands have a body of their own, selected by the

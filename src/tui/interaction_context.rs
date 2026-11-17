@@ -168,27 +168,6 @@ pub(super) fn resolution_for(
         ResolvedMap::Scope(Scope::Global) => ("global", None),
         ResolvedMap::Scope(Scope::Major(name)) => ("major", Some(name)),
         ResolvedMap::Scope(Scope::Minor(mode)) => ("minor", Some(mode.name())),
-        ResolvedMap::Scope(Scope::Context(context)) => {
-            use super::keymap::Context as MapContext;
-            let kind = match context {
-                MapContext::Link => "context/link",
-                MapContext::Heading => "context/heading",
-                MapContext::TableCell => "context/table-cell",
-                MapContext::BabelBlock => "context/babel-block",
-                MapContext::Drawer => "context/drawer",
-                MapContext::Timestamp => "context/timestamp",
-                MapContext::Selection => "context/selection",
-                MapContext::Custom(number) => {
-                    trace::emit(Record::Attribute {
-                        context: Context::root(id),
-                        key: "pere.keymap.context_id",
-                        value: trace::AttributeValue::U64(u64::from(number)),
-                    });
-                    "context/custom"
-                }
-            };
-            (kind, None)
-        }
         ResolvedMap::Fallback(mode) => ("self-insert fallback", Some(mode.name())),
     };
     trace::emit(Record::Keymap {

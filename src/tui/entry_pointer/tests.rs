@@ -266,7 +266,6 @@ fn named_dispatch_selects_painted_rows_at_phone_and_translated_desktop_sizes() {
         map.set_modes(
             &crate::mode::DIRECTORY_MODE,
             &[Mode::Minibuffer, Mode::EntrySearch],
-            &[],
         );
         stage(&mut nav, layout);
         commit(&mut nav, Some(7));
@@ -425,7 +424,6 @@ fn dispatch_rejects_unpresented_filters_and_newer_source_frames() {
     map.set_modes(
         &crate::mode::DIRECTORY_MODE,
         &[Mode::Minibuffer, Mode::EntrySearch],
-        &[],
     );
     stage(&mut nav, layout);
     commit(&mut nav, Some(5));
@@ -511,7 +509,6 @@ fn clicks_land_on_painted_rows_while_replacement_rows_prepare() {
         map.set_modes(
             &crate::mode::DIRECTORY_MODE,
             &[Mode::Minibuffer, Mode::EntrySearch],
-            &[],
         );
         let layout = nav.app.frame_layout();
         let entries = nav.app.entries.as_mut().unwrap();
@@ -600,7 +597,6 @@ fn directory_row_double_click_uses_keymap_and_enter_acceptance() {
         map.set_modes(
             &crate::mode::DIRECTORY_MODE,
             &[Mode::Minibuffer, Mode::EntrySearch],
-            &[],
         );
         stage(&mut nav, layout);
         commit(&mut nav, Some(7));
@@ -699,7 +695,6 @@ fn first_row_click(
     map.set_modes(
         &crate::mode::DIRECTORY_MODE,
         &[Mode::Minibuffer, Mode::EntrySearch],
-        &[],
     );
     stage(&mut nav, layout);
     commit(&mut nav, Some(7));
@@ -868,7 +863,6 @@ fn root_segments_use_painted_witness_and_named_pointer_commands() {
         map.set_modes(
             &crate::mode::DIRECTORY_MODE,
             &[Mode::Minibuffer, Mode::EntrySearch],
-            &[],
         );
         assert_eq!(
             canvas.row(rect.y)[rect.x + ancestor_col].attrs & pere_render::Face::BOLD,
@@ -986,7 +980,6 @@ fn truncated_root_row_only_routes_visible_proved_segments() {
     map.set_modes(
         &crate::mode::DIRECTORY_MODE,
         &[Mode::Minibuffer, Mode::EntrySearch],
-        &[],
     );
     stage(&mut nav, layout);
     commit(&mut nav, Some(9));
@@ -1060,7 +1053,6 @@ fn long_root_row_ends_with_an_inert_ellipsis_at_phone_width() {
     map.set_modes(
         &crate::mode::DIRECTORY_MODE,
         &[Mode::Minibuffer, Mode::EntrySearch],
-        &[],
     );
     stage(&mut nav, layout);
     commit(&mut nav, Some(11));
@@ -1133,7 +1125,6 @@ fn clipped_wide_root_character_has_no_target_on_blank_cell() {
     map.set_modes(
         &crate::mode::DIRECTORY_MODE,
         &[Mode::Minibuffer, Mode::EntrySearch],
-        &[],
     );
     stage(&mut nav, layout);
     commit(&mut nav, Some(10));
@@ -1168,7 +1159,6 @@ fn wheel_over_root_segments_uses_directory_row_commands() {
         map.set_modes(
             &crate::mode::DIRECTORY_MODE,
             &[Mode::Minibuffer, Mode::EntrySearch],
-            &[],
         );
         stage(&mut nav, layout);
         commit(&mut nav, Some(6));
@@ -1287,7 +1277,6 @@ fn directory_modeline_segments_use_shared_keymap_and_reroot_action() {
         map.set_modes(
             &crate::mode::DIRECTORY_MODE,
             &[Mode::Minibuffer, Mode::EntrySearch],
-            &[],
         );
         let click_event = click(directory_column, layout.rects.modeline.y);
         let command = map
@@ -1371,7 +1360,6 @@ fn directory_preview_click_uses_keymap_and_clears_excluding_query() {
             map.set_modes(
                 &crate::mode::DIRECTORY_MODE,
                 &[Mode::Minibuffer, Mode::EntrySearch],
-                &[],
             );
             let deadline = Instant::now() + std::time::Duration::from_secs(10);
             for ch in query.chars() {

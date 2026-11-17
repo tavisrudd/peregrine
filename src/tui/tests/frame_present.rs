@@ -57,9 +57,7 @@ fn frame_report_uses_the_displayed_buffer_mode_and_matching_location() {
     // A dispatch map can outlive the displayed buffer's major mode.
     session.frame.input.keymap.set_modes(
         &crate::mode::INTERACTION_STATS_MODE,
-        &[],
-        &[],
-    );
+        &[]);
     let report = report_for(&session);
     assert_eq!(report.context.view, "core/log-mode");
     assert_eq!(report.context.file.path, log_path);
@@ -82,7 +80,7 @@ fn frame_report_uses_the_displayed_buffer_mode_and_matching_location() {
         .frame
         .input
         .keymap
-        .set_modes(&crate::mode::LOG_MODE, &[], &[]);
+        .set_modes(&crate::mode::LOG_MODE, &[]);
     let report = report_for(&session);
     assert_eq!(report.context.view, "core/interaction-stats-mode");
     assert_eq!(report.context.file.path, stats_path);
@@ -101,9 +99,7 @@ fn frame_report_keeps_major_mode_through_overlays_and_on_the_first_frame() {
     let mut session = session;
     session.frame.input.keymap.set_modes(
         &crate::mode::ORG_MODE,
-        &[super::super::keymap::Mode::Minibuffer, super::super::keymap::Mode::Isearch],
-        &[],
-    );
+        &[super::super::keymap::Mode::Minibuffer, super::super::keymap::Mode::Isearch]);
     assert_eq!(report_for(&session).context.view, "core/org-mode");
 
     let source = rust_session(&fixture, 100);
@@ -620,7 +616,7 @@ fn markdown_motion_session(fixture: &Fixture, width: usize) -> SessionRuntime {
         .frame
         .input
         .keymap
-        .set_modes(&crate::mode::MARKDOWN_MODE, &[], &[]);
+        .set_modes(&crate::mode::MARKDOWN_MODE, &[]);
     runtime.lay_out_windows(ScreenSize { width, height: 30 });
     runtime
 }
@@ -1000,9 +996,7 @@ fn entry_preview_pointer_restores_the_owner_and_preserves_consumption() {
         // Exercise the actual paste adapter while the entry owns the root.
         session.frame.input.keymap.set_modes(
             &crate::mode::ORG_MODE,
-            &[super::super::keymap::Mode::Minibuffer, super::super::keymap::Mode::EntrySearch],
-            &[],
-        );
+            &[super::super::keymap::Mode::Minibuffer, super::super::keymap::Mode::EntrySearch]);
         let paste_id = trace::new_event_id();
         {
             let _context = trace::context_guard(Context::root(paste_id));
@@ -3242,7 +3236,7 @@ fn c1030_staged_search_cursor_replays_with_retained_body() {
     fs::write(&path, &text).unwrap();
     for width in [100, 54] {
         let mut session = rust_session_from_path(&fixture, width, path.clone());
-        session.frame.input.keymap.set_modes(&pere_lang::modes::GO_MODE, &[], &[]);
+        session.frame.input.keymap.set_modes(&pere_lang::modes::GO_MODE, &[]);
         super::super::line_wrap::dispatch(&mut session.navigation, ViewCommand::ToggleLineWrap);
         settle_highlighting(&mut session);
         let mut output = TestOutput::new();

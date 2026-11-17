@@ -496,7 +496,6 @@ fn early_cancel_is_not_replaced_by_deferred_acceptance() {
     frame.input.keymap.set_modes(
         &crate::mode::DIRECTORY_MODE,
         &[KeyMode::Minibuffer, KeyMode::EntrySearch],
-        &[],
     );
     frame.input.deferred_command = Some(ViewCommand::MenuAccept);
     frame.input.deferred_event = Some(InputEvent::synthetic(Event::Key(KeyEvent::new(
@@ -636,7 +635,7 @@ fn frame_with_minimum(id: usize, width: usize, minimum: usize) -> FrameRuntime {
         1,
     );
     let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
-    keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
+    keymap.set_modes(&crate::mode::ORG_MODE, &[]);
     FrameRuntime {
         optional_dirty: 0,
         optional_deadline: None,
@@ -772,12 +771,12 @@ fn key_mode_activation_allocates_nothing_when_warm() {
     // Switching between mode sets reuses the retained list.
     let keymap = &mut session.frame.input.keymap;
     let isearch = [KeyMode::Minibuffer, KeyMode::Isearch];
-    keymap.set_modes(&crate::mode::ORG_MODE, &isearch, &[]);
-    keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
+    keymap.set_modes(&crate::mode::ORG_MODE, &isearch);
+    keymap.set_modes(&crate::mode::ORG_MODE, &[]);
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..50 {
-            keymap.set_modes(&crate::mode::ORG_MODE, &isearch, &[]);
-            keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
+            keymap.set_modes(&crate::mode::ORG_MODE, &isearch);
+            keymap.set_modes(&crate::mode::ORG_MODE, &[]);
         }
     });
     assert_eq!(allocations, 0, "alternating modes");
@@ -2417,7 +2416,7 @@ fn rust_session_from_path(fixture: &Fixture, width: usize, path: PathBuf) -> Ses
         .frame
         .input
         .keymap
-        .set_modes(&pere_lang::modes::RUST_MODE, &[], &[]);
+        .set_modes(&pere_lang::modes::RUST_MODE, &[]);
     session
 }
 
@@ -2631,7 +2630,7 @@ fn keymap_char_motion_crosses_wrapped_markdown_image() {
         .frame
         .input
         .keymap
-        .set_modes(&crate::mode::MARKDOWN_MODE, &[], &[]);
+        .set_modes(&crate::mode::MARKDOWN_MODE, &[]);
     present_cursor_frame(&mut runtime, width);
     let right = KeyEvent::new(KeyCode::Right, KeyModifiers::NONE);
     let left = KeyEvent::new(KeyCode::Left, KeyModifiers::NONE);
@@ -2784,7 +2783,7 @@ fn truncated_named_eol_after_first_frame_and_search() {
                     .frame
                     .input
                     .keymap
-                    .set_modes(&pere_lang::modes::GO_MODE, &[], &[]);
+                    .set_modes(&pere_lang::modes::GO_MODE, &[]);
                 super::super::line_wrap::dispatch(
                     &mut runtime.navigation,
                     ViewCommand::ToggleLineWrap,
@@ -3063,7 +3062,7 @@ fn cursor_batches_stop_at_release_direction_prefix_modifier_and_click_barriers()
     let fixture = Fixture::new("cursor-edge-barriers");
     let prefix = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL);
     let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
-    keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
+    keymap.set_modes(&crate::mode::ORG_MODE, &[]);
     assert_eq!(keymap.resolve_single(prefix), keymap::Resolution::Prefix);
     let barriers = [
         Event::Key(arrow_key(true, KeyEventKind::Release)),
@@ -4930,7 +4929,7 @@ fn the_divider_does_not_drag_while_a_prompt_or_picker_is_open() {
         .frame
         .input
         .keymap
-        .set_modes(&crate::mode::ORG_MODE, &[KeyMode::Minibuffer], &[]);
+        .set_modes(&crate::mode::ORG_MODE, &[KeyMode::Minibuffer]);
     assert!(session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5)));
     assert!(session.frame.input.divider_drag.is_some());
 }
@@ -5022,7 +5021,7 @@ fn an_open_menu_or_prompt_keeps_its_origin_window_selected() {
         KeyMode::Xref,
         KeyMode::Isearch,
     ] {
-        keymap.set_modes(&crate::mode::ORG_MODE, &[KeyMode::Minibuffer, mode], &[]);
+        keymap.set_modes(&crate::mode::ORG_MODE, &[KeyMode::Minibuffer, mode]);
         for key in ['x', 'o'] {
             let event = KeyEvent::new(KeyCode::Char(key), KeyModifiers::CONTROL);
             assert!(

@@ -268,7 +268,7 @@ fn burst_frames_name_only_sections_containing_point(wheel: bool) {
             app.with_header(|header, app| header.refresh(app, now));
             app.header.note_pace(Some(now + Duration::from_secs(10)));
             let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
-            keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
+            keymap.set_modes(&crate::mode::ORG_MODE, &[]);
             let mut saw_beta = false;
             for _ in 0..24 {
                 if wheel {

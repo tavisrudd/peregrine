@@ -76,7 +76,7 @@ fn named_endpoints_select_xref_results_without_editing_the_query() {
     let query = picker.query.clone();
     let cursor = picker.cursor;
     let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
-    map.set_modes(&RUST_MODE, &[Mode::Minibuffer, Mode::Xref], &[]);
+    map.set_modes(&RUST_MODE, &[Mode::Minibuffer, Mode::Xref]);
     let mut press_endpoint = |code, command| {
         assert_eq!(
             map.feed(KeyEvent::new(code, KeyModifiers::NONE)),

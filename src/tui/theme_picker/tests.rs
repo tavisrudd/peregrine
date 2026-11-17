@@ -110,7 +110,6 @@ fn moving_the_selection_previews_each_theme_and_escape_restores() {
     keymap.set_modes(
         &crate::mode::ORG_MODE,
         &[Mode::Minibuffer, Mode::ChoiceList],
-        &[],
     );
     let last = picker.matched_labels().len() - 1;
     let mut press_endpoint = |code, command| {

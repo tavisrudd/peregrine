@@ -580,20 +580,6 @@ pub(super) enum Scope {
     /// A major mode's map, named by the mode.
     Major(Name),
     Minor(Mode),
-    Context(Context),
-}
-
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-#[allow(dead_code)] // Region contexts become active with character-level point.
-pub(super) enum Context {
-    Link,
-    Heading,
-    TableCell,
-    BabelBlock,
-    Drawer,
-    Timestamp,
-    Selection,
-    Custom(u32),
 }
 
 /// The binding trees of every scope: built once, then shared, immutable, by
@@ -1487,22 +1473,16 @@ impl Keymap {
     }
 
     /// Activate the maps of `major` and the modes it derives from, below
-    /// `minors` and `contexts` (innermost last in each list).
-    pub(super) fn set_modes(
-        &mut self,
-        major: &'static MajorMode,
-        minors: &[Mode],
-        contexts: &[Context],
-    ) {
+    /// `minors` (innermost last).
+    pub(super) fn set_modes(&mut self, major: &'static MajorMode, minors: &[Mode]) {
         // Called before every key: compare in place and rebuild the retained
         // list only when the modes changed, so an unchanged key allocates nothing.
         let active = || {
-            contexts
+            minors
                 .iter()
                 .rev()
                 .copied()
-                .map(Scope::Context)
-                .chain(minors.iter().rev().copied().map(Scope::Minor))
+                .map(Scope::Minor)
                 .chain(major.keymap_names().map(Scope::Major))
                 .chain(std::iter::once(Scope::Global))
         };

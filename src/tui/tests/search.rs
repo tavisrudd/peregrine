@@ -835,11 +835,7 @@ fn named_endpoints_select_native_search_results_without_moving_query_point() {
     let query = app.search().unwrap().query.clone();
     let cursor = app.search().unwrap().input_cursor;
     let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
-    map.set_modes(
-        &crate::mode::ORG_MODE,
-        &[Mode::Minibuffer, Mode::Isearch],
-        &[],
-    );
+    map.set_modes(&crate::mode::ORG_MODE, &[Mode::Minibuffer, Mode::Isearch]);
     let press_command = |app: &mut App, map: &mut Keymap, key: KeyEvent, expected| {
         let Resolution::Command(command) = map.feed(key) else {
             panic!("picker key did not resolve to a named command");
@@ -985,7 +981,7 @@ fn contents_search_printable_events_resolve_shared_insertion() {
 
     for major in [&crate::mode::ORG_MODE, &pere_lang::modes::RUST_MODE] {
         let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
-        map.set_modes(major, &[Mode::Minibuffer, Mode::Isearch], &[]);
+        map.set_modes(major, &[Mode::Minibuffer, Mode::Isearch]);
         let mut ids = std::collections::HashSet::new();
         for key in [
             KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE),

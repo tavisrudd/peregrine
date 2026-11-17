@@ -1380,7 +1380,7 @@ impl SessionRuntime {
         self.frame
             .input
             .keymap
-            .set_modes(self.navigation.major_mode(), &minors, &[]);
+            .set_modes(self.navigation.major_mode(), &minors);
     }
 
     /// Mouse input on the divider between two windows, or any mouse input

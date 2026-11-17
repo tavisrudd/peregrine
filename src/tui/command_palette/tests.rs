@@ -47,7 +47,7 @@ fn resolved_commands_override_physical_controls() {
         ViewCommand::MenuPrevious,
     )
     .unwrap();
-    map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::CommandPalette], &[]);
+    map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::CommandPalette]);
     let mut palette = CommandPalette::new(&map, &ORG_MODE);
     let mut app = App::new("* Root\n", Path::new("x.org"), 100, 30);
     let mut source = None;
@@ -624,7 +624,7 @@ fn page_keys_move_the_selection_half_a_page_of_the_list() {
     let half = crate::tui::half_page(palette.rows(24));
     assert!(half > 1 && palette.match_count() > 3 * half);
     let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
-    keymap.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::CommandPalette], &[]);
+    keymap.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::CommandPalette]);
     let mut resolved_event = |code, modifiers, command| {
         assert_eq!(
             keymap.feed(KeyEvent::new(code, modifiers)),

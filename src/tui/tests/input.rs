@@ -39,7 +39,7 @@ fn release_and_modifier_events_are_dropped_before_dispatch() {
     // C-x, release everything, press Ctrl again, then C-f: the keymap sees
     // only the two chords and resolves the command.
     let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
-    keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
+    keymap.set_modes(&crate::mode::ORG_MODE, &[]);
     let mut last = None;
     for event in [
         press(bare_ctrl, ctrl),

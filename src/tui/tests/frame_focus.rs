@@ -7,7 +7,7 @@ use window::{Frame, FrameId, MouseTarget, WindowId};
 fn focus_change_cancels_prefix_and_both_which_key_states() {
     let mut frame = Frame::new(FrameId(3), WindowId::at(7));
     let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
-    keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
+    keymap.set_modes(&crate::mode::ORG_MODE, &[]);
     for visible in [false, true] {
         assert_eq!(
             keymap.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE)),
@@ -44,7 +44,7 @@ fn focus_change_cancels_prefix_and_both_which_key_states() {
         assert_eq!(allocations, 0);
         assert_eq!(frame.selected(), next);
         // Identical maps in the new window must not revive the prefix.
-        keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
+        keymap.set_modes(&crate::mode::ORG_MODE, &[]);
         assert!(keymap.which_key_choices().is_none());
         assert!(due.is_none());
         assert!(!shown);

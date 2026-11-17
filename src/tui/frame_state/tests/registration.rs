@@ -156,9 +156,9 @@ fn registration_publication_keeps_current_prefix_and_captured_load_catalog() {
     let left = WindowId::at(0);
     let right = WindowId::at(1);
     let keymap = &mut runtime.frame.input.keymap;
-    keymap.set_modes(&crate::mode::ORG_MODE, &[keymap::Mode::Tree], &[]);
+    keymap.set_modes(&crate::mode::ORG_MODE, &[keymap::Mode::Tree]);
     keymap.select_window(left, right);
-    keymap.set_modes(&pere_lang::modes::RUST_MODE, &[], &[]);
+    keymap.set_modes(&pere_lang::modes::RUST_MODE, &[]);
     assert_eq!(
         keymap.feed(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE)),
         keymap::Resolution::Prefix

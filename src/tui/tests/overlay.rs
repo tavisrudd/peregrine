@@ -17,7 +17,7 @@ fn palette_prefix_sequences_do_not_insert_their_keys() {
     ] {
         let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
         map.bind_kbd_in(scope, "C-c a", Command::Help).unwrap();
-        map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::CommandPalette], &[]);
+        map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::CommandPalette]);
         let mut palette = CommandPalette::new(&map, &ORG_MODE);
         let mut app = App::new("* Root\nBody\n", Path::new("x.org"), 100, 30);
         let mut source = None;

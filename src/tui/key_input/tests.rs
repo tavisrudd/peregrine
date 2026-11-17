@@ -1111,7 +1111,7 @@ fn commands_for_reads(reads: &[&[u8]]) -> Vec<Command> {
         .collect();
     let _reader = ingress::install(Box::new(Chunks(chunks)), ESC_WINDOW, false);
     let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
-    keymap.set_modes(&ORG_MODE, &[], &[]);
+    keymap.set_modes(&ORG_MODE, &[]);
     let mut decoder = Decoder::default();
     let mut commands = Vec::new();
     while decoder.poll(&mut Terminal, Duration::ZERO).unwrap() {

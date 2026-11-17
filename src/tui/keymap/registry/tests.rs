@@ -481,7 +481,7 @@ fn registered_keys_and_declared_requirements_allocate_nothing_warm() {
         .unwrap();
     keymap.publish_registration(next);
     let context = CommandContext::for_mode(&ORG_MODE);
-    keymap.set_modes(&ORG_MODE, &[], &[]);
+    keymap.set_modes(&ORG_MODE, &[]);
     let mut press = || {
         assert_eq!(
             keymap.feed(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL)),
@@ -685,7 +685,7 @@ fn registered_modes_use_the_real_loader_and_inherit_capabilities() {
         mode
     );
     let mut map = keymap;
-    map.set_modes(mode, &[], &[]);
+    map.set_modes(mode, &[]);
     assert_eq!(
         map.feed(crossterm::event::KeyEvent::new(
             crossterm::event::KeyCode::Char('c'),
@@ -948,7 +948,7 @@ fn package_minor_modes_register_toggle_and_bind_without_warm_allocation() {
             enabled: keymap.enabled_minor_modes(),
             ..Default::default()
         };
-        keymap.set_modes(&ORG_MODE, &active_minor_modes(&facts, ActiveFor::Keys), &[]);
+        keymap.set_modes(&ORG_MODE, &active_minor_modes(&facts, ActiveFor::Keys));
         keymap.feed(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
         keymap.feed(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE))
     };
