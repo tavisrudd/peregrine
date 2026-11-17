@@ -2511,7 +2511,7 @@ directory instead of zoxide's history, whether or not zoxide has indexed it:
 everything up to the last `/` names the directory (`./` and `../` from the
 menu's directory, spelled lexically as `cd` does), and the text after it filters
 the subdirectory names. The directory itself is the first row while that filter
-is empty. Subdirectories follow the directory listing's ignore rules; hidden
+is empty; subdirectory rows show their names. Subdirectories follow the directory listing's ignore rules; hidden
 names appear once the filter starts with `.`. Each row is a leaf, so Enter opens
 its listing. A missing directory lists nothing.
 

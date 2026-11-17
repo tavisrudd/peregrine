@@ -1500,6 +1500,21 @@ fn path_queries_list_real_subdirectories_outside_zoxide_history() {
     );
     assert_eq!(selected.as_deref(), Some(other.as_path()));
     assert!(levels.iter().all(|&level| level == 0));
+    // The listed directory keeps its full path; each child shows its name.
+    let permit = WorkerPermit::for_test();
+    let projection = Arc::clone(&snapshot)
+        .prepare_scoped_query("./other/", EntrySearchOptions::default(), None, &permit)
+        .unwrap()
+        .unwrap()
+        .project(64, 200, None, None, &permit)
+        .unwrap();
+    let labels: Vec<_> = projection
+        .rows
+        .iter()
+        .map(|row| pere_text::strip_ansi(&row.text))
+        .collect();
+    assert_eq!(labels[0], crate::paths::display_home_path(&other) + "/");
+    assert_eq!(labels[1..], ["deep/", "linked/", "plain/"]);
     // The text after the last slash filters names only, never the directory.
     let (targets, selected, _) = listed(&snapshot, "./other/de");
     assert_eq!(targets, [other.join("deep")]);

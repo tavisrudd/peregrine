@@ -32,8 +32,8 @@ pub(crate) struct PreparedPathQuery {
     query: String,
     scope: Option<PathBuf>,
     projects_only: bool,
-    /// A one-directory listing: flat rows in target order, highlighting only
-    /// each row's final name.
+    /// A one-directory listing: flat rows in target order, the listed
+    /// directory by its full path and each child by its name.
     listing: bool,
     targets: Vec<u32>,
     #[cfg(test)]
@@ -264,7 +264,8 @@ impl PathTree {
         }
         Ok(PreparedPathQuery {
             query: filter.to_owned(),
-            scope: None,
+            // The listed directory; a listing projection never narrows.
+            scope: Some(base.to_owned()),
             projects_only: false,
             listing: true,
             #[cfg(test)]
@@ -341,8 +342,8 @@ impl PathTree {
     }
 
     /// One styled row for node `id` at `depth` after its connector `prefix`.
-    /// `targeting` is (projects only, the node matched). A listing row
-    /// highlights only its final name, not the directory it lists.
+    /// `targeting` is (projects only, the node matched). A `name_only` row
+    /// shows its final component; otherwise the full home-relative path.
     #[expect(
         clippy::too_many_arguments,
         reason = "each is one fact of the row the tree and listing layouts share"
@@ -355,7 +356,7 @@ impl PathTree {
         columns: usize,
         matcher: &Orderless,
         targeting: (bool, bool),
-        listing: bool,
+        name_only: bool,
     ) -> EntryRow {
         let (projects_only, matched) = targeting;
         let node = &self.nodes[id];
@@ -365,7 +366,7 @@ impl PathTree {
         } else {
             compact_path_label(&prefix, columns - 4).into_owned()
         };
-        let label = if depth == 0 {
+        let label = if !name_only {
             node.label.clone()
         } else {
             node.path
@@ -383,20 +384,9 @@ impl PathTree {
             compact_path_label(&label, label_columns).into_owned()
         };
         let offset = prefix.chars().count();
-        // A listing's name is the last component before the trailing slash.
-        let name_start = if listing {
-            let name = node
-                .path
-                .file_name()
-                .map_or(0, |name| name.to_string_lossy().chars().count());
-            fitted.chars().count().saturating_sub(name + 1)
-        } else {
-            0
-        };
         let highlights = matcher
             .ranges(&fitted)
             .into_iter()
-            .filter(|&(start, _)| start >= name_start)
             .map(|(a, b)| (a + offset, b + offset))
             .collect();
         let face = if node.project {
@@ -409,7 +399,7 @@ impl PathTree {
         let mut styled = format!("{}{prefix}\x1b[0m{}", faces::PATH_TREE_CONNECTOR, face);
         // A compact root can include its project component. Color only that
         // component, leaving the path inside the project in normal text.
-        if depth == 0
+        if !name_only
             && !node.project
             && let Some(project) = node.project_ancestor
         {
@@ -505,7 +495,16 @@ impl PathTree {
         if prepared.listing {
             for &id in &targets {
                 permit.check()?;
-                rows.push(self.row(id, 0, String::new(), columns, &matcher, (false, true), true));
+                let name_only = scope.is_none_or(|base| self.nodes[id].path != base);
+                rows.push(self.row(
+                    id,
+                    0,
+                    String::new(),
+                    columns,
+                    &matcher,
+                    (false, true),
+                    name_only,
+                ));
             }
         }
         let mut stack = Vec::new();
@@ -527,7 +526,7 @@ impl PathTree {
                 columns,
                 &matcher,
                 (projects_only, matches[id]),
-                false,
+                depth != 0,
             ));
             let children: Vec<_> = self.nodes[id]
                 .children

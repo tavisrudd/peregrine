@@ -2917,7 +2917,8 @@ query worker, lists that directory through a depth-one =directory::Facts= scan
 (the =x d= ignore rules; hidden names only when the filter starts with =.=).
 It builds a separate path tree from the directory and its subdirectories, and
 =PathTree::prepare_listing= matches the remaining filter against child names
-only. Listing projections are flat leaf rows, so the shared Enter chooses a row
+only. Listing projections are flat leaf rows (the directory by its full path,
+each child by its name), so the shared Enter chooses a row
 without narrowing; a listing query reports =reads_file_contents= and offers no
 candidate identities, so neither exact reuse nor refinement crosses between the
 listing and the ranked tree. Acceptance is the ordinary zoxide validation, so
