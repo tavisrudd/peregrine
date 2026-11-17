@@ -28,7 +28,7 @@ Today:
 1. With the cursor on the root entry =/=, the preview's heading shows the
    path as =//=: the preview appends a =/= to a path that already ends in one.
 2. The tree starts at =/= and nests every entry under its ancestors
-   (=/ > home/ > tavis/ > src/ > tavis-nix/=), so entries under the home
+   (=/ > home/ > tavis/ > src/ > project/=), so entries under the home
    directory sit four or more levels deep. Indentation eats much of the
    tree's width.
 3. Because of that depth, long directory names no longer fit before the
@@ -42,7 +42,7 @@ on a phone.
 
 Target (Tavis, 2026-11-17):
 - Entries under the home directory are listed relative to it, as
-  =~/src/=, =~/src/tavis-nix/= and so on, with =~/...= roots aligned in
+  =~/src/=, =~/src/project/= and so on, with =~/...= roots aligned in
   the leftmost column instead of nested under =/ > home/ > tavis/=.
 - Entries outside the home directory are listed with their full path as
   their own root (=/cache/=), never as =/ > cache/=.
