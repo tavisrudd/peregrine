@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1305
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1297 review (2026-11-17)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1e898-8e43-7596-8663-75fc8684e4d3
 :ADDED: [2026-11-17 Tue 01:21]
 :END:
+:CLOCK:
+CLOCK: [2026-11-17 Tue 02:57]--[2026-11-17 Tue 03:09] => 0:12
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-17 Tue 02:57]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-17 Tue 02:57]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:af1795a08164590a5
+- Clock-out [2026-11-17 Tue 03:09]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:af1795a08164590a5
+- Card state STARTED → DONE [2026-11-17 Tue 03:09]
+  Note: b74eee6fd; supervisor diff check
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -48,13 +61,18 @@ Origin: C1297 review, 2026-11-17.
 Allowed paths: the zoxide path listing and the shared scan notice it reuses,
 their tests, README zoxide section.
 Done when:
-- [ ] Tests: a listing over the limit shows the notice; an unreadable
+- [X] Tests: a listing over the limit shows the notice; an unreadable
   directory reports its error.
 
-* TODO Zoxide path listing says when a directory is partial or unreadable
+* DONE Zoxide path listing says when a directory is partial or unreadable
 :PROPERTIES:
 :ID: org:01a1e898-8e43-7596-8663-75f9e077e7a3
 :ADDED: [2026-11-17 Tue 01:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 03:09] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:af1795a08164590a5
 :END:
 
 Pass the scan's limit and error results through to the path listing and show
