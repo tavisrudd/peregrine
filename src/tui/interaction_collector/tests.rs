@@ -402,25 +402,14 @@ fn retained_worker_task_label_survives_raw_ring_eviction() {
         Record::Attribute { context, key: "pere.task.name", .. } if *context == root
     )));
     let permit = WorkerPermit::for_test();
-    let report = aggregate
-        .statistics
-        .report_trace(&aggregate.trace, &permit)
-        .unwrap();
+    let report = trace_report(&aggregate, &permit);
     assert!(
         report.iter().any(|record| matches!(record,
             Record::Attribute { context, key: "pere.task.name", .. } if *context == nested
         )),
         "nested attributes keep their independent raw retention"
     );
-    let detail = super::super::interaction_details::event_report(
-        &report,
-        aggregate.statistics.recent_events()[0],
-        &crate::test_fixtures::CATALOG,
-        &permit,
-    )
-    .unwrap();
-    let text =
-        crate::org_node::write_document("", [detail], 4096, crate::org_node::Spacing::Compact).text;
+    let text = render_report(&report, aggregate.statistics.recent_events()[0], &permit);
     assert!(text.contains("Cause: startup-scan."));
     assert!(!text.contains("Cause: inner-worker."));
 }
@@ -499,10 +488,7 @@ fn worker_attribution_survives_parent_eviction_without_following_generic_links()
             });
         }
         let permit = WorkerPermit::for_test();
-        let report = aggregate
-            .statistics
-            .report_trace(&aggregate.trace, &permit)
-            .unwrap();
+        let report = trace_report(&aggregate, &permit);
         let names = super::super::interaction_details::command_names(&report, &permit).unwrap();
         assert_eq!(
             names.get(&EventId(2)).map(String::as_str),
@@ -517,34 +503,12 @@ fn worker_attribution_survives_parent_eviction_without_following_generic_links()
             aggregate.statistics.count(kind(origin), Outcome::Presented),
             2
         );
-        let detail = super::super::interaction_details::event_report(
-            &report,
-            aggregate.statistics.recent_events()[0],
-            &crate::test_fixtures::CATALOG,
-            &permit,
-        )
-        .unwrap();
-        let text =
-            crate::org_node::write_document("", [detail], 4096, crate::org_node::Spacing::Compact)
-                .text;
+        let text = render_report(&report, aggregate.statistics.recent_events()[0], &permit);
         assert!(text.contains("UI command: core/forward-char"), "{text}");
         assert!(!text.contains("key unavailable"), "{text}");
         if origin == Origin::AsyncPreview {
             assert!(text.contains("Host: frame 7, window 2:3"), "{text}");
-            let missing = super::super::interaction_details::event_report(
-                &report,
-                aggregate.statistics.recent_events()[1],
-                &crate::test_fixtures::CATALOG,
-                &permit,
-            )
-            .unwrap();
-            let missing = crate::org_node::write_document(
-                "",
-                [missing],
-                4096,
-                crate::org_node::Spacing::Compact,
-            )
-            .text;
+            let missing = render_report(&report, aggregate.statistics.recent_events()[1], &permit);
             assert!(
                 missing.contains("Initiating event: unavailable"),
                 "{missing}"
@@ -571,10 +535,7 @@ fn worker_attribution_survives_parent_eviction_without_following_generic_links()
             mode: None,
             name: "actual-dispatch",
         });
-        let report = aggregate
-            .statistics
-            .report_trace(&aggregate.trace, &permit)
-            .unwrap();
+        let report = trace_report(&aggregate, &permit);
         let names = super::super::interaction_details::command_names(&report, &permit).unwrap();
         assert_eq!(names[&EventId(2)], "core/actual-dispatch");
     }
@@ -605,10 +566,7 @@ fn sample_owned_identity_survives_complete_raw_trace_eviction() {
             .any(|record| matches!(record, Record::Command { .. }))
     );
     let permit = WorkerPermit::for_test();
-    let report = aggregate
-        .statistics
-        .report_trace(&aggregate.trace, &permit)
-        .unwrap();
+    let report = trace_report(&aggregate, &permit);
     let names = super::super::interaction_details::command_names(&report, &permit).unwrap();
     assert_eq!(names.len(), 64);
     assert!(names.values().all(|name| name == "core/forward-char"));
@@ -620,15 +578,7 @@ fn sample_owned_identity_survives_complete_raw_trace_eviction() {
         assert_eq!(contributor.mode, "core/markdown-mode");
     }
     let sample = aggregate.statistics.recent_events()[0];
-    let detail = super::super::interaction_details::event_report(
-        &report,
-        sample,
-        &crate::test_fixtures::CATALOG,
-        &permit,
-    )
-    .unwrap();
-    let text =
-        crate::org_node::write_document("", [detail], 4096, crate::org_node::Spacing::Compact).text;
+    let text = render_report(&report, sample, &permit);
     for expected in [
         "<right>",
         "core/forward-char",
@@ -688,10 +638,7 @@ fn reordered_and_late_context_updates_only_its_still_retained_sample() {
     };
     aggregate.record(command(1, "late-before-eviction"));
     let permit = WorkerPermit::for_test();
-    let report = aggregate
-        .statistics
-        .report_trace(&aggregate.trace, &permit)
-        .unwrap();
+    let report = trace_report(&aggregate, &permit);
     assert!(report.iter().any(|record| matches!(record, Record::EventEnded { id: EventId(1), started, .. } if *started == at)));
     retained_right(&mut aggregate, 2, at);
     retained_right(&mut aggregate, 3, at);
@@ -767,10 +714,7 @@ fn late_selected_preview_publication_stays_with_its_completed_interaction() {
     assert_eq!(events[0].elapsed_us, 2_000);
     assert_eq!(aggregate.statistics.count(Kind::Key, Outcome::Presented), 1);
     let permit = WorkerPermit::for_test();
-    let report = aggregate
-        .statistics
-        .report_trace(&aggregate.trace, &permit)
-        .unwrap();
+    let report = trace_report(&aggregate, &permit);
     assert!(report.iter().any(|record| matches!(
         record,
         Record::ResultPublication {
@@ -2255,22 +2199,39 @@ fn phased_key_with(
     });
 }
 
-fn detail_text(aggregate: &Aggregate, ordinal: usize) -> String {
-    let permit = WorkerPermit::for_test();
-    let report = aggregate
+fn trace_report(aggregate: &Aggregate, permit: &WorkerPermit) -> VecDeque<Record> {
+    aggregate
         .statistics
-        .report_trace(&aggregate.trace, &permit)
-        .unwrap();
+        .report_trace(&aggregate.trace, permit)
+        .unwrap()
+}
+
+/// The Org text of the report detail for `sample`.
+fn render_report(
+    report: &VecDeque<Record>,
+    sample: super::super::interaction_details::RecentEvent,
+    permit: &WorkerPermit,
+) -> String {
     let detail = super::super::interaction_details::event_report(
-        &report,
-        aggregate.statistics.recent_events()[ordinal],
+        report,
+        sample,
         &crate::test_fixtures::CATALOG,
-        &permit,
+        permit,
     )
     .unwrap();
     crate::org_node::write_document("", [detail], 4096, crate::org_node::Spacing::Compact)
         .text
         .into_owned()
+}
+
+fn detail_text(aggregate: &Aggregate, ordinal: usize) -> String {
+    let permit = WorkerPermit::for_test();
+    let report = trace_report(aggregate, &permit);
+    render_report(
+        &report,
+        aggregate.statistics.recent_events()[ordinal],
+        &permit,
+    )
 }
 
 #[test]
