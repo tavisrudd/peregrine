@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1284
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1282 test audit (2026-11-16)
 :CREATED_BY: sonnet-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1e6c6-ce8d-718f-89d9-5beefe5f6adc
 :ADDED: [2026-11-16 Mon 16:52]
 :END:
+:CLOCK:
+CLOCK: [2026-11-16 Mon 17:11]--[2026-11-16 Mon 17:18] => 0:07
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-16 Mon 17:11]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-16 Mon 17:11]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:af0e33f66a3e9b3a0
+- Clock-out [2026-11-16 Mon 17:18]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:af0e33f66a3e9b3a0
+- Card state STARTED → DONE [2026-11-16 Mon 17:24]
+  Note: 3bd3120e6 b4b78800c; log check moved to C1295
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -80,26 +93,37 @@ Out of scope: deleting any of these tests, merging fixtures (their own cards),
 and any production change.
 
 Done when:
-- [ ] No =eprintln!= or =TEMPMEASURE= remains in the reload tests.
-- [ ] A mutation that makes =js-module-mode= answer JavaScript now fails the
+- [X] No =eprintln!= or =TEMPMEASURE= remains in the reload tests.
+- [X] A mutation that makes =js-module-mode= answer JavaScript now fails the
   rewritten mjs test.
-- [ ] A mutation that stops the navigation writing its echo to its own log fails
-  =assert_echo_and_log=.
-- [ ] The hover-echo doc comment sits on the hover-echo test only.
-- [ ] Tests pass and clippy is clean; the card's task note records each mutation
+- [X] Moved to a new card: the log check needs a production change.
+- [X] The hover-echo doc comment sits on the hover-echo test only.
+- [X] Tests pass and clippy is clean; the card's task note records each mutation
   tried.
 
 Stop and record if: the log check needs a production accessor to read the
 navigation's log (that is a production change; ask first), or the mode mutation
 still passes after the rewrite.
 
-* TODO Fix the four test defects
+* DONE Fix the four test defects
 :PROPERTIES:
 :ID: org:01a1e6c9-1719-76fe-bd0b-c928c47c6a49
 :ADDED: [2026-11-16 Mon 16:55]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-16 Mon 17:22] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:af0e33f66a3e9b3a0
 :END:
 
 Fix the four defects in the order listed in Context, one commit for all four
 since each is a few lines. For each, run the mutation named in the done list
 before and after the fix and record that the test fails after it. Update no docs
 unless a test-support doc names the helper.
+
+Result: all four defects handled on branch =claude/C1284=. The mjs test
+asks =mode_for= for the syntax; making =ModuleHighlight::syntax= answer
+JavaScript fails it, then production was restored. The fake log half of the
+reload echo helper is removed and the helper is renamed =assert_echo=. A real
+echo-to-log check needs the echo-to-log step pulled out of =run_core=
+(=src/tui.rs=) so a test can call it; that moved to its own card.

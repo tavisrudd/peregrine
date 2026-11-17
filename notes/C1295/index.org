@@ -1,0 +1,62 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1295
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1284 (2026-11-16): assert_echo_and_log could not read a real log
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+:ID: org:01a1e6de-fea5-715f-9f3e-17a04b0f8ee2
+:ADDED: [2026-11-16 Mon 17:18]
+:END:
+#+title: C1295 — Echo-to-log step leaves run_core so tests read the real log
+#+date: 2026-11-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e6de-fea5-715f-9f3e-179fad9b82cb
+:ADDED: [2026-11-16 Mon 17:18]
+:END:
+
+Global: the echo area and the =*log*= buffer. Today the event loop copies each
+echo message into the message log inline, with =runtime.messages.note_echo= in
+=run_core= ([[file-rev:4bc42d191:src/tui.rs::6488][src/tui.rs]]). Unit tests do
+not run =run_core=, so no test can check which echoes reach the log and which
+stay transient (a hover echo must stay out of the log). The navigation reload
+tests had a helper, =assert_echo_and_log=, whose log half built a new log from
+the echo text and so could not fail; C1284 removed that half.
+Target: the echo-to-log step is one function that both =run_core= and the tests
+call, and a test asserts on the real log that an ordinary echo is logged and a
+transient hover echo is not.
+Reuse: the message log owner behind =runtime.messages= and the existing
+navigation reload tests.
+Origin: C1284, 2026-11-16 (test audit follow-up).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e6de-fea5-715f-9f3e-179e45f6f28a
+:ADDED: [2026-11-16 Mon 17:18]
+:END:
+
+Allowed paths: =src/tui.rs= (the echo-to-log call site only), the message log
+owner's module and its tests, =src/tui/navigation/reload/tests.rs=.
+Done when:
+- [ ] =run_core= calls one function for the echo-to-log step; no copy remains.
+- [ ] A test reads the real log: an ordinary echo is logged and a transient
+  hover echo is not; it fails when the function logs every echo.
+- [ ] No hot-path change beyond moving the call (fast-tier guard only if the
+  per-frame path changes).
+Stop and record if: the step depends on loop state that cannot pass through a
+small argument list.
+
+* TODO Echo-to-log step leaves run_core so tests read the real log
+:PROPERTIES:
+:ID: org:01a1e6de-fea5-715f-9f3e-179d678abced
+:ADDED: [2026-11-16 Mon 17:18]
+:END:
+
+Extract the echo-to-log step from =run_core= into the message log owner,
+call it from the loop, and add the real-log test; reproduce the missing
+coverage first with a mutation that logs every echo.
