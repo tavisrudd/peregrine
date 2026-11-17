@@ -388,3 +388,39 @@ fn rejected_long_path_does_not_allocate_ancestor_copies() {
     assert!(result.is_err());
     assert!(allocations <= 4, "rejection allocated {allocations} times");
 }
+
+/// Rows carry their node index, which `entry_at` finds by exact spelling;
+/// a query shows its targets and their ancestors, and a listing's rows,
+/// which index their own tree, carry none.
+#[test]
+fn rows_carry_node_indices_for_selection_marks() {
+    let tree = tree(&["/src/b/one", "/src/a/two"]);
+    let permit = WorkerPermit::for_test();
+    let view = tree
+        .project("", None, false, (30, 54), None, &permit)
+        .unwrap();
+    for row in &view.rows {
+        let (path, _) = row.target.as_ref().unwrap();
+        assert_eq!(row.entry, tree.entry_at(path), "{path:?}");
+        assert!(row.entry.is_some());
+    }
+    assert_eq!(tree.entry_at(Path::new("/src/b/../a/two")), None);
+    let prepared = tree
+        .prepare_query("one", None, false, None, &permit)
+        .unwrap();
+    for (path, shown) in [
+        ("/src/b/one", true),
+        ("/src/b", true),
+        ("/src/a/two", false),
+    ] {
+        let entry = tree.entry_at(Path::new(path)).unwrap();
+        assert_eq!(prepared.shows(entry), shown, "{path}");
+    }
+    let listing = tree
+        .prepare_listing(Path::new("/src/b"), "", false, &permit)
+        .unwrap();
+    let rows = tree
+        .project_prepared(&listing, (30, 54), None, &permit)
+        .unwrap();
+    assert!(rows.rows.iter().all(|row| row.entry.is_none()));
+}

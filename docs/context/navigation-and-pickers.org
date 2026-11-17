@@ -2062,8 +2062,10 @@ target, its stable entry index (=EntryRow::entry=) and what selecting it takes
 selected (=TAB=, or acceptance in =pere pick=). Each =EntryWindow= keeps a
 =SelectionMarks= overlay: the selected members as sorted (entry, position
 byte) keys, found once each through the provider's path index
-(=EntrySnapshot::entry_at=, =Facts::entry_at= for directories), stamped with
-the collection's session id and revision and the facts it was built from. A
+(=EntrySnapshot::entry_at=: =Facts::entry_at= for directories,
+=PathTree::entry_at= for the zoxide and project trees), stamped with the
+collection's session id and revision and the listing's revision, which
+changes whenever it adopts new facts. A
 poll compares the snapshot's id and revision with the session's (two scalar
 loads) and rebuilds the overlay only on a change, at O(selections); peer and
 parked listings therefore update on their next poll. Drawing reads the marks
@@ -2072,8 +2074,11 @@ painter): one branch when nothing is selected, else a binary search by entry
 index and position byte, with no allocation; review rows, which carry the
 member's own candidate, are found by its key. The modeline's not-listed count
 asks the query whether it lists each marked entry (=EntryQuery::lists_entry=),
-O(selections) per installed query; providers without entry indices
-(=EntrySnapshot::indexes_entries=) count their candidate rows instead. A single-result pick passes no
+O(selections) per installed query (a path tree's prepared query keeps a
+bitset of the nodes it shows); providers without entry indices
+(=EntrySnapshot::indexes_entries=, only test providers) count their candidate
+rows instead. A zoxide path query (=~/dir/=) lists a tree of its own, whose
+rows carry no index: selections show no mark there. A single-result pick passes no
 collection to its listing (=WindowState::selections=). =core/picker-mode= only
 switches the listing's =TAB= and =M-RET= keys (=WindowState::picker_mode_off=);
 they are on by default.

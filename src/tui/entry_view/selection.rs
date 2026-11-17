@@ -52,8 +52,9 @@ fn row_candidate(row: &EntryRow) -> Option<Arc<Candidate>> {
 /// drawing looks up only the rows it paints ([`MarkedRows`]).
 #[derive(Default)]
 pub(super) struct SelectionMarks {
-    /// (session id, revision, facts identity) the marks were built from.
-    stamp: Option<(u64, u64, usize)>,
+    /// (session id, collection revision, listing revision) the marks were
+    /// built from.
+    stamp: Option<(u64, u64, u64)>,
     /// Members in the collection the marks were built from: zero means no
     /// row can be marked, which drawing tests with one branch.
     members: usize,
@@ -152,8 +153,8 @@ impl EntryWindow {
             self.marks.ids.clear();
             return;
         };
-        let facts = Arc::as_ptr(&*self.snapshot) as *const () as usize;
-        let stamp = (collection.session_id, collection.revision, facts);
+        // The listing's revision changes whenever it adopts new facts.
+        let stamp = (collection.session_id, collection.revision, self.revision);
         if self.marks.stamp == Some(stamp) {
             return;
         }
@@ -194,7 +195,8 @@ impl EntryWindow {
             // The review lists the collection itself.
             self.projection.rows.len()
         } else if !self.snapshot.indexes_entries() {
-            // A provider without entry indices: its rows carry candidates.
+            // A provider without entry indices (test providers): its rows
+            // carry their own candidates.
             self.projection
                 .rows
                 .iter()

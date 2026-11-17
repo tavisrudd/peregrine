@@ -158,6 +158,12 @@ impl Snapshot {
 }
 
 impl EntrySnapshot for Snapshot {
+    fn entry_at(&self, path: &Path) -> Option<usize> {
+        self.tree.entry_at(path)
+    }
+    fn indexes_entries(&self) -> bool {
+        true
+    }
     fn source_notice(&self) -> Option<&'static str> {
         self.overflow.then_some("Limited to best 4,096 choices")
     }
@@ -253,6 +259,10 @@ impl EntryQuery for Query {
         // A listing reflects the directory when it was read; a later identical
         // query reads it again.
         matches!(self.tree, QueryTree::Listing(_))
+    }
+    fn lists_entry(&self, entry: usize) -> Option<bool> {
+        // A listing's rows belong to its own tree and carry no entry index.
+        Some(matches!(self.tree, QueryTree::Ranked(_)) && self.prepared.shows(entry))
     }
     fn candidate_indices(&self) -> Option<&[u32]> {
         // Listing identities belong to their own tree, never the ranked one.

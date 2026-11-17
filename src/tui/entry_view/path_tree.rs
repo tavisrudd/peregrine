@@ -27,6 +27,9 @@ struct TreeLimits {
 pub(crate) struct PathTree {
     nodes: Vec<Node>,
     ranked: Vec<usize>,
+    /// Each node by its raw path spelling: the tree's entry index, which
+    /// selection marks look up ([`Self::entry_at`]).
+    index: HashMap<OsString, usize>,
 }
 pub(crate) struct PreparedPathQuery {
     query: String,
@@ -38,10 +41,19 @@ pub(crate) struct PreparedPathQuery {
     /// The listed directory's scan stopped at its limit: `x d`'s notice.
     partial: bool,
     targets: Vec<u32>,
+    /// The nodes the projection shows, one bit each: the targets and their
+    /// ancestors. Empty for a listing, whose nodes belong to its own tree.
+    shown: Vec<u64>,
     #[cfg(test)]
     visits: usize,
 }
 impl PreparedPathQuery {
+    /// Whether the projection shows node `entry` of the ranked tree.
+    pub(crate) fn shows(&self, entry: usize) -> bool {
+        self.shown
+            .get(entry / 64)
+            .is_some_and(|word| word & (1 << (entry % 64)) != 0)
+    }
     pub(crate) fn candidates(&self) -> &[u32] {
         &self.targets
     }
@@ -53,6 +65,7 @@ impl PreparedPathQuery {
         self.query.capacity()
             + self.scope.as_ref().map_or_default(|path| path.capacity())
             + self.targets.capacity() * std::mem::size_of::<u32>()
+            + self.shown.capacity() * std::mem::size_of::<u64>()
             + std::mem::size_of::<Self>()
     }
 }
@@ -187,6 +200,7 @@ impl PathTree {
             AttributeValue::U64(tree.nodes.len() as u64),
         );
         event_trace::attribute("pere.path_tree.project_probes", AttributeValue::U64(probes));
+        tree.index = index;
         Ok(tree)
     }
     fn common_ancestor(&self, mut left: usize, mut right: usize) -> Option<usize> {
@@ -214,6 +228,11 @@ impl PathTree {
         self.project_prepared(&prepared, geometry, selected, permit)
     }
 
+    /// The node at raw `path`, by exact spelling.
+    pub(crate) fn entry_at(&self, path: &Path) -> Option<usize> {
+        self.index.get(path.as_os_str()).copied()
+    }
+
     /// Match ranked target identities once, optionally against a proved base.
     pub(crate) fn prepare_query(
         &self,
@@ -224,7 +243,20 @@ impl PathTree {
         permit: &WorkerPermit,
     ) -> Result<PreparedPathQuery, String> {
         let matched = self.match_targets(query, scope, projects_only, candidates, permit)?;
+        let mut shown = vec![0u64; self.nodes.len().div_ceil(64)];
+        for &target in &matched.targets {
+            let mut node = Some(target as usize);
+            while let Some(id) = node {
+                let (word, bit) = (id / 64, 1 << (id % 64));
+                if shown[word] & bit != 0 {
+                    break;
+                }
+                shown[word] |= bit;
+                node = self.nodes[id].parent;
+            }
+        }
         Ok(PreparedPathQuery {
+            shown,
             query: query.to_owned(),
             scope: scope.map(Path::to_owned),
             projects_only,
@@ -273,6 +305,7 @@ impl PathTree {
             projects_only: false,
             listing: true,
             partial,
+            shown: Vec::new(),
             #[cfg(test)]
             visits: targets.len(),
             targets,
@@ -438,7 +471,7 @@ impl PathTree {
         let target = (!projects_only || matched).then(|| (node.path.clone(), true));
         EntryRow {
             candidate: None,
-            entry: None,
+            entry: Some(id),
             selects: if target.is_some() {
                 RowSelects::Directory
             } else {
@@ -570,6 +603,12 @@ impl PathTree {
                         .and_then(|row| row.target.as_ref().map(|(path, _)| path.clone()))
                 }
             });
+        if prepared.listing {
+            // A listing's rows index its own tree, not the snapshot's.
+            for row in &mut rows {
+                row.entry = None;
+            }
+        }
         Ok(EntryProjection {
             keyboard_start_row: 0,
             match_face: crate::faces::SEARCH_MATCH,
