@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1314
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1201 (2026-11-17): registration_retirement_stale_rejection_frees_final_snapshots_on_worker failed once; siblings delete the shared per-process fixture dir
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1e984-11ae-72a4-a481-6902f24c6725
 :ADDED: [2026-11-17 Tue 05:38]
 :END:
+:CLOCK:
+CLOCK: [2026-11-17 Tue 05:43]--[2026-11-17 Tue 05:58] => 0:15
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-17 Tue 05:43]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-17 Tue 05:43]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a638d0ebb832a79c9
+- Clock-out [2026-11-17 Tue 05:58]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a638d0ebb832a79c9
+- Card state STARTED → DONE [2026-11-17 Tue 05:59]
+  Note: 1f8547b4b; test only
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -44,12 +57,18 @@ Origin: C1201's full test run, 2026-11-17.
 
 Allowed paths: those tests and the fixture helper they use.
 Done when:
-- [ ] Each test uses its own directory; 30 parallel runs of the three pass.
+- [X] Each test uses its own directory; 30 parallel runs of the three pass.
 
-* TODO Flaky test: registration retirement tests share one fixture directory
+* DONE Flaky test: registration retirement tests share one fixture directory
 :PROPERTIES:
 :ID: org:01a1e984-11ac-74c4-82c3-f32eca06c7ae
 :ADDED: [2026-11-17 Tue 05:38]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 05:58] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a638d0ebb832a79c9
+:END:
 
 Give each test a unique fixture name, then run them 30 times in parallel.
+Baseline: 30 of 30 parallel runs passed (flake did not reproduce; the shared path is by construction). After the fix, 30 of 30 passed. Fix: Fixture::new in src/tui/frame_state/tests.rs adds a per-process serial to its directory.
