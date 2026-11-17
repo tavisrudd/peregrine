@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1251
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Architecture review of 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -37,6 +37,10 @@ CLOCK: [2026-11-17 Tue 02:41]--[2026-11-17 Tue 03:27] => 0:46
 - Clock-out [2026-11-17 Tue 03:27]
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:aab58ef6cba257e9d
+- Card state STARTED → DONE [2026-11-17 Tue 03:38]
+  Note: cf3fe1261 751230268 + doc fix; review: land; Org and directory in C1308, C1309
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
 #+title: C1251 — pere-modes: the base mode package leaves the library
 #+date: 2026-11-15
@@ -68,10 +72,15 @@ Origin: the architecture review of 2026-11-15 (supervisor session), finding H1; 
 
 Allowed paths: the new crates, the moved modules, =src/application_packages.rs=, import guard, docs. Gate: golden loader and bindings tables unchanged; workspace tests, clippy, fast guard.
 
-* TODO pere-modes crate and the Org and directory packages leave the library
+* DONE pere-modes crate and the Org and directory packages leave the library
 :PROPERTIES:
 :ID: org:01a1e21d-39c2-7373-9786-9b48422c06a3
 :ADDED: [2026-11-15 Sun 19:08]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 03:38] \\
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
 
 Move the packages one per commit; plan first.
