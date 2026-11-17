@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1286
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1282 test audit (2026-11-16)
 :CREATED_BY: sonnet-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1e6c6-ecc2-71eb-9066-03bbcc58111d
 :ADDED: [2026-11-16 Mon 16:52]
 :END:
+:CLOCK:
+CLOCK: [2026-11-16 Mon 17:41]--[2026-11-16 Mon 18:00] => 0:19
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-16 Mon 17:40]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-16 Mon 17:41]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a30a89cfe702cd35b
+- Clock-out [2026-11-16 Mon 18:00]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a30a89cfe702cd35b
+- Card state STARTED → DONE [2026-11-16 Mon 18:06]
+  Note: c8f85caa1..5a379a60f rebased; review: land
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -78,25 +91,96 @@ Out of scope: the tests' assertions, the fixtures in other test modules (their
 own cards), and the ignored benchmarks.
 
 Done when:
-- [ ] Every case of every merged family still runs and fails when its assertion
+- [X] Every case of every merged family still runs and fails when its assertion
   is broken; the listing of test names before and after differs only by merged
   family names, recorded in the task note.
-- [ ] A table case failure prints the case name.
-- [ ] The cleanup shrinks test code over the branch and keeps every case.
-- [ ] Tests pass and clippy is clean.
-- [ ] Net test lines removed are recorded in the card's task note.
+- [X] A table case failure prints the case name.
+- [X] The cleanup shrinks test code over the branch and keeps every case.
+- [X] Tests pass and clippy is clean.
+- [X] Net test lines removed are recorded in the card's task note.
 
 Stop and record if: a family's cases turn out to differ in setup beyond the
 table's columns (leave that family unmerged and record why), or isolation
 changes timing enough to flake a case.
 
-* TODO Merge the loop harness isolated runs
+* DONE Merge the loop harness isolated runs
 :PROPERTIES:
 :ID: org:01a1e6c9-1739-7706-b149-78a24b2ad19a
 :ADDED: [2026-11-16 Mon 16:55]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-16 Mon 18:00] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a30a89cfe702cd35b
 :END:
 
 First add the isolated-run helper and convert the 27 sites, then convert the
 families one at a time, one commit per file. Before each family merge, list its
 case names; afterwards confirm the same cases run through the table. Run the
 focused module with =make focused TEST=tui::tests= between steps.
+
+Outcome: net 253 test lines removed over the branch (448 added, 701
+deleted; commits c8f85caa1, a29fd67a0, 5a379a60f).
+
+- Helper: =isolated= in =support.rs= extends
+  =test_fixtures::run_isolated=. It builds the child test path from
+  =module_path!()=, creates the empty config and state fixture, and returns
+  whether this is the child plus the fixture (the history cases read it). It
+  replaced the repeated preamble in =loop_harness.rs=, =minibuffer_growth.rs=
+  and =body_mouse.rs=, including the plain =|_| {}= sites.
+- Families in =loop_harness.rs= stay separate tests, one child process each
+  (mark labels, quit, standalone picker, history pair, survey quit, input
+  errors, palette cursor, pick commands, split reload by name). A child runs
+  =--exact= on its own test name and startup installs process-global tracing,
+  so a table that ran cases in one test would put several children in one test
+  or share a process. Each family is now one =case_tests!= block in
+  =support.rs=: one line per case, the test name is =stringify!=ed, and the
+  test names are unchanged.
+- In-process tables use =each_case=, which prefixes a panic with the case
+  name: the ten =meta_minus_quits.rs= cases are one table test (net +5 lines
+  there, since rustfmt expands the table; the gain is the named failure),
+  and in =frame_present.rs= the parked and selected preview reload twins are
+  one table, as are the two retained-preview refresh cases.
+- Listing diff (static, test names before and after): only the merged names
+  differ. Removed: the ten =in_*= and =while_the_first_source_view_loads=
+  meta-minus names, =reload_keeps_the_parked_link_preview_and_refreshes_it=,
+  =reload_keeps_the_selected_link_preview_and_refreshes_it=,
+  =reload_refreshes_the_retained_preview_with_point_off_the_link= and
+  =..._after_an_edit_above_the_link=. Added:
+  =meta_minus_quits_from_every_view_state=,
+  =reload_keeps_the_link_preview_and_refreshes_it=,
+  =reload_refreshes_the_retained_preview=.
+- Break check: one case per family had its expectation broken; each failed
+  naming only that case (for isolated tests the parent message names the
+  test; for tables, =case <name>: ...=), then was restored.
+- Checks: fmt, clippy -D warnings, touched modules twice, and
+  =scripts/test-ledger= on the rebased tip all pass.
+
+** Review 2026-11-16
+:PROPERTIES:
+:ID: org:01a1e708-6c37-7114-b7fe-a0fc4d4d60c2
+:ADDED: [2026-11-16 Mon 18:04]
+:END:
+Verdict: land (one commit range, three commits). No blocking defects.
+
+- Duplication: =isolated= in =support.rs= wraps =test_fixtures::run_isolated=
+  and only adds the fixture and the module-derived path; it is not a copy.
+  =each_case= and =case_tests!= have no existing equivalent in the test tree
+  (the only other macros and case loops are unrelated). The preamble is gone
+  from =body_mouse.rs= and =minibuffer_growth.rs=.
+- Coverage: test lists on base and branch differ only by the merged names
+  recorded in the task note.
+- Break checks: breaking the =quit_last_window= expectation failed the child
+  (parent reports the test name, child panics at the assertion), so the
+  =--exact= path is right and not vacuous. Breaking the first
+  =meta_minus_quits= assertion reported =case in the document view: ...=.
+  Both restored.
+
+1. Minor, =loop_harness.rs=: three direct =run_isolated= calls remain
+   (=controller_request_case=, =hosted_discovery_returns_after_a_symlinked_launch=
+   which keeps the same fixture preamble plus an extra env variable, and the
+   ignored guest-key test with =--ignored=). They differ in setup, so leaving
+   them is defensible, but the hosted-discovery preamble is a copy. Optional:
+   let =isolated= take a configure closure.
+2. Minor: =each_case= stops at the first failing case, so one run reports
+   one failure per table. Acceptable.
