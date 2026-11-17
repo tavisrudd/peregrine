@@ -108,6 +108,7 @@ pub static BASH: DefinitionRules = DefinitionRules::new(
         char_literal: None,
     },
 );
+#[cfg(feature = "lang-nushell")]
 pub static NUSHELL: DefinitionRules = DefinitionRules::new(
     &[],
     LineSyntax {
@@ -117,6 +118,7 @@ pub static NUSHELL: DefinitionRules = DefinitionRules::new(
         char_literal: None,
     },
 );
+#[cfg(feature = "lang-sql")]
 pub static SQL: DefinitionRules = DefinitionRules::new(
     &[],
     LineSyntax {
@@ -126,6 +128,7 @@ pub static SQL: DefinitionRules = DefinitionRules::new(
         char_literal: None,
     },
 );
+#[cfg(feature = "lang-haskell")]
 pub static HASKELL: DefinitionRules = DefinitionRules::new(
     &[],
     LineSyntax {
@@ -135,6 +138,7 @@ pub static HASKELL: DefinitionRules = DefinitionRules::new(
         char_literal: Some(CharLiteral::Quoted('\'')),
     },
 );
+#[cfg(feature = "lang-lean")]
 pub static LEAN: DefinitionRules = DefinitionRules::new(
     &[],
     LineSyntax {
@@ -144,6 +148,7 @@ pub static LEAN: DefinitionRules = DefinitionRules::new(
         char_literal: None,
     },
 );
+#[cfg(feature = "lang-latex")]
 pub static LATEX: DefinitionRules = DefinitionRules::new(
     &[],
     LineSyntax {

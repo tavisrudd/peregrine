@@ -72,10 +72,15 @@ pub static LANG: ModePackage = ModePackage {
         &GO_MODE,
         &C_MODE,
         &BASH_MODE,
+        #[cfg(feature = "lang-sql")]
         &SQL_MODE,
+        #[cfg(feature = "lang-haskell")]
         &HASKELL_MODE,
+        #[cfg(feature = "lang-lean")]
         &LEAN_MODE,
+        #[cfg(feature = "lang-nushell")]
         &NUSHELL_MODE,
+        #[cfg(feature = "lang-latex")]
         &LATEX_MODE,
         &JSON_MODE,
         &TOML_MODE,
@@ -139,18 +144,31 @@ pub static LANG: ModePackage = ModePackage {
             (Pattern::Extension("shar"), &BASH_MODE),
             (Pattern::Extension("spec"), &BASH_MODE),
             (Pattern::Extension("mspec"), &BASH_MODE),
+            #[cfg(feature = "lang-sql")]
             (Pattern::Extension("sql"), &SQL_MODE),
+            #[cfg(feature = "lang-haskell")]
             (Pattern::Extension("hs"), &HASKELL_MODE),
+            #[cfg(feature = "lang-haskell")]
             (Pattern::Extension("hs-boot"), &HASKELL_MODE),
+            #[cfg(feature = "lang-lean")]
             (Pattern::Extension("lean"), &LEAN_MODE),
+            #[cfg(feature = "lang-nushell")]
             (Pattern::Extension("nu"), &NUSHELL_MODE),
+            #[cfg(feature = "lang-latex")]
             (Pattern::Extension("tex"), &LATEX_MODE),
+            #[cfg(feature = "lang-latex")]
             (Pattern::Extension("sty"), &LATEX_MODE),
+            #[cfg(feature = "lang-latex")]
             (Pattern::Extension("cls"), &LATEX_MODE),
+            #[cfg(feature = "lang-latex")]
             (Pattern::Extension("ltx"), &LATEX_MODE),
+            #[cfg(feature = "lang-latex")]
             (Pattern::Extension("ins"), &LATEX_MODE),
+            #[cfg(feature = "lang-latex")]
             (Pattern::Extension("dtx"), &LATEX_MODE),
+            #[cfg(feature = "lang-latex")]
             (Pattern::Extension("clo"), &LATEX_MODE),
+            #[cfg(feature = "lang-latex")]
             (Pattern::Extension("bbl"), &LATEX_MODE),
             (Pattern::Extension("json"), &JSON_MODE),
             (Pattern::Extension("jsonc"), &JSON_MODE),
@@ -219,6 +237,7 @@ pub static LANG: ModePackage = ModePackage {
         Interpreter::exact("gjs", &JS_MODE),
         Interpreter::exact("rhino", &JS_MODE),
         Interpreter::exact("emacs", &EMACS_LISP_MODE),
+        #[cfg(feature = "lang-nushell")]
         Interpreter::exact("nu", &NUSHELL_MODE),
     ],
     aliases: &[

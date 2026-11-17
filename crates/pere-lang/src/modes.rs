@@ -193,12 +193,14 @@ pub static BASH_LOCALS: LocalsGrammar = LocalsGrammar::new(
     &[],
     &[],
 );
+#[cfg(feature = "lang-nushell")]
 pub static NUSHELL_LOCALS: LocalsGrammar = LocalsGrammar::new(
     include_str!("locals/nushell.scm"),
     &["identifier", "cmd_identifier"],
     &[],
     &[("decl_use", "*")],
 );
+#[cfg(feature = "lang-lean")]
 pub static LEAN_LOCALS: LocalsGrammar = LocalsGrammar::new(
     include_str!("locals/lean.scm"),
     &["identifier", "escaped_identifier"],
@@ -468,11 +470,14 @@ pub static BASH_MODE: MajorMode = MajorMode {
     ..MajorMode::BASE
 };
 
+#[cfg(feature = "lang-sql")]
 pub static SQL_TAGS: TagsGrammar = TagsGrammar::with_name_delimiters(
     include_str!("tags/sql.scm"),
     &[("\"", "\""), ("`", "`"), ("[", "]")],
 );
+#[cfg(feature = "lang-sql")]
 pub static SQL_GRAMMAR: Grammar = Grammar::new("sql", || tree_sitter_sequel::LANGUAGE.into());
+#[cfg(feature = "lang-sql")]
 pub static SQL_MODE: MajorMode = MajorMode {
     name: Name::core("sql-mode"),
     label: "SQL",
@@ -488,9 +493,12 @@ pub static SQL_MODE: MajorMode = MajorMode {
     ..MajorMode::BASE
 };
 
+#[cfg(feature = "lang-haskell")]
 pub static HASKELL_TAGS: TagsGrammar = TagsGrammar::new(include_str!("tags/haskell.scm"));
+#[cfg(feature = "lang-haskell")]
 pub static HASKELL_GRAMMAR: Grammar =
     Grammar::new("haskell", || tree_sitter_haskell::LANGUAGE.into());
+#[cfg(feature = "lang-haskell")]
 pub static HASKELL_MODE: MajorMode = MajorMode {
     name: Name::core("haskell-mode"),
     label: "Haskell",
@@ -507,9 +515,12 @@ pub static HASKELL_MODE: MajorMode = MajorMode {
     ..MajorMode::BASE
 };
 
+#[cfg(feature = "lang-lean")]
 pub static LEAN_TAGS: TagsGrammar =
     TagsGrammar::with_name_delimiters(include_str!("tags/lean.scm"), &[("«", "»")]);
+#[cfg(feature = "lang-lean")]
 pub static LEAN_GRAMMAR: Grammar = Grammar::new("lean", || tree_sitter_lean4::LANGUAGE.into());
+#[cfg(feature = "lang-lean")]
 pub static LEAN_MODE: MajorMode = MajorMode {
     name: Name::core("lean-mode"),
     label: "Lean",
@@ -527,8 +538,11 @@ pub static LEAN_MODE: MajorMode = MajorMode {
     ..MajorMode::BASE
 };
 
+#[cfg(feature = "lang-nushell")]
 pub static NUSHELL_TAGS: TagsGrammar = TagsGrammar::new(include_str!("tags/nushell.scm"));
+#[cfg(feature = "lang-nushell")]
 pub static NUSHELL_GRAMMAR: Grammar = Grammar::new("nu", || tree_sitter_nu::LANGUAGE.into());
+#[cfg(feature = "lang-nushell")]
 pub static NUSHELL_MODE: MajorMode = MajorMode {
     name: Name::core("nushell-mode"),
     label: "Nushell",
@@ -548,9 +562,12 @@ pub static NUSHELL_MODE: MajorMode = MajorMode {
     ..MajorMode::BASE
 };
 
+#[cfg(feature = "lang-latex")]
 pub static LATEX_TAGS: TagsGrammar =
     TagsGrammar::with_name_delimiters(include_str!("tags/latex.scm"), &[("{", "}")]);
+#[cfg(feature = "lang-latex")]
 pub static LATEX_GRAMMAR: Grammar = Grammar::new("latex", || tree_sitter_latex::LANGUAGE.into());
+#[cfg(feature = "lang-latex")]
 pub static LATEX_MODE: MajorMode = MajorMode {
     name: Name::core("latex-mode"),
     label: "LaTeX",

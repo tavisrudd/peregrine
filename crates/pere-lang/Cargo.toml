@@ -6,6 +6,17 @@ rust-version.workspace = true
 publish = false
 description = "Peregrine's tree-sitter language modes as one mode package"
 
+[features]
+# Every language is on by default, so the shipped binary keeps them all. The
+# rarely used grammars can be left out of a build that does not need them;
+# each feature gates its mode, grammar, queries, rules and file type rules.
+default = ["lang-haskell", "lang-latex", "lang-lean", "lang-nushell", "lang-sql"]
+lang-haskell = ["dep:tree-sitter-haskell"]
+lang-latex = ["dep:tree-sitter-latex"]
+lang-lean = ["dep:tree-sitter-lean4"]
+lang-nushell = ["dep:tree-sitter-nu"]
+lang-sql = ["dep:tree-sitter-sequel"]
+
 [dependencies]
 pere-core = { path = "../pere-core" }
 # `WorkerPermit` and `ProcessOutput` for the language server launcher.
@@ -17,11 +28,11 @@ serde_json = { version = "1", features = ["preserve_order"] }
 tree-sitter = "0.26.3"
 tree-sitter-c.workspace = true
 tree-sitter-bash.workspace = true
-tree-sitter-haskell.workspace = true
-tree-sitter-sequel.workspace = true
-tree-sitter-lean4.workspace = true
-tree-sitter-nu.workspace = true
-tree-sitter-latex.workspace = true
+tree-sitter-haskell = { workspace = true, optional = true }
+tree-sitter-sequel = { workspace = true, optional = true }
+tree-sitter-lean4 = { workspace = true, optional = true }
+tree-sitter-nu = { workspace = true, optional = true }
+tree-sitter-latex = { workspace = true, optional = true }
 tree-sitter-elisp.workspace = true
 tree-sitter-go.workspace = true
 tree-sitter-javascript.workspace = true

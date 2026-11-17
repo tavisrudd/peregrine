@@ -250,7 +250,12 @@ document facade. Resize continues to retain source caches and native owners.
   matchers. The =pere= binary lists the package; the library names the crate
   only as a development dependency (its tests and fixture catalog), a rule
   =the_viewer_library_names_no_language= enforces, so a language edit
-  rebuilds this crate and relinks the binary but not the library.
+  rebuilds this crate and relinks the binary but not the library. The rarely
+  used grammars are behind features (=lang-haskell=, =lang-latex=,
+  =lang-lean=, =lang-nushell=, =lang-sql=), each gating its mode, grammar,
+  queries, rules and file type rules; all are on by default, so the shipped
+  binary keeps every language, and =cargo clippy -p pere-lang
+  --no-default-features= checks the gating.
 - =src/tui/source_view.rs=, =src/source_outline.rs=: source view, and the
   outline as the viewer reads it (=parse=, structural targets). =TagsOutline= builds the generic symbol hierarchy from
   the shared declarations of =pere_syntax::tags=. C, Bash, SQL, Haskell, Lean,
