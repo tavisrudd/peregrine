@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1296
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1289 (2026-11-16): registration_hides_no_command_m_x_can_run is blind to commands dropped from GLOBAL
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a1e728-977f-729c-8174-152a4b86600f
 :ADDED: [2026-11-16 Mon 18:39]
 :END:
+:CLOCK:
+CLOCK: [2026-11-16 Mon 18:44]--[2026-11-16 Mon 19:13] => 0:29
+CLOCK: [2026-11-16 Mon 19:13]--[2026-11-16 Mon 19:16] => 0:03
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-16 Mon 18:44]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-16 Mon 18:44]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a6e544da55ef9b9a0
+- Clock-out [2026-11-16 Mon 19:13]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a6e544da55ef9b9a0
+- Clock-in [2026-11-16 Mon 19:13]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a6e544da55ef9b9a0
+- Clock-out [2026-11-16 Mon 19:16]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a6e544da55ef9b9a0
+- Card state STARTED → DONE [2026-11-16 Mon 19:16]
+  Note: 9689cbcc2 a3f1fc363
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -54,19 +74,46 @@ Origin: C1289, 2026-11-16 (test audit follow-up).
 Allowed paths: =src/tui/keymap/registry.rs= (only if a variant list is
 needed), =src/tui/keymap/registry/tests.rs=, =src/tui/keymap/tests.rs=.
 Done when:
-- [ ] Removing =KillBuffer= from =GLOBAL= fails the registration test
+- [X] Removing =KillBuffer= from =GLOBAL= fails the registration test
   (mutation recorded, then restored).
-- [ ] The restating tests C1289 kept for this reason are deleted, with net
+- [X] The restating tests C1289 kept for this reason are deleted, with net
   lines recorded.
-- [ ] Tests pass and clippy is clean.
+- [X] Tests pass and clippy is clean.
 Stop and record if: an independent list needs a new derive dependency or a
 production change beyond a test-visible variant list.
 
-* TODO Command registration test reads a list independent of GLOBAL
+* DONE Command registration test reads a list independent of GLOBAL
 :PROPERTIES:
 :ID: org:01a1e728-977f-729c-8174-15279114f91f
 :ADDED: [2026-11-16 Mon 18:39]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-16 Mon 19:13] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a6e544da55ef9b9a0
+:END:
 
 Reproduce the blind spot with the =GLOBAL= mutation, give the test an
 independent command list, then delete the restating tests C1289 kept.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1e747-cf2b-7016-b921-4ae8351345a8
+:ADDED: [2026-11-16 Mon 19:13]
+:END:
+Commit 9689cbcc2 on claude/C1296 (net -3 lines). The new test
+=every_declared_command_variant_is_in_the_seed_inventory= reads the variant
+names from the =Command= enum declaration in =src/tui/keymap.rs= (via
+=include_str!=) and requires each to appear in the seed inventory (GLOBAL,
+major and minor rows) or =KEYED=; =SetMajorMode= and =Registered= are made at
+run time. Removing =KillBuffer= from =GLOBAL= fails it. Deleted: the thirteen
+=builtin_commands().any(..)= assertions in the keymap tests, each now covered by
+that test. Left: the same assertions in fill_column, line_wrap, command_palette
+and visibility_dispatch tests and the kill and bury palette test, outside the
+card's allowed paths.
+
+Scope extension (supervisor, 2026-11-16): the same restating assertions were
+also removed from the fill_column, line_wrap and visibility_dispatch tests (net
+-9 lines, second commit). The command_palette allocation test reads
+=builtin_commands()= as its input and the kill and bury palette test checks that
+the palette finds each command by name and selects it, so both stay.
