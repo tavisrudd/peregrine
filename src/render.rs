@@ -11,6 +11,7 @@ mod meta_rows;
 pub(crate) mod provenance;
 #[cfg(test)]
 mod recipe_queries;
+pub(crate) mod singular_syntax;
 mod table;
 
 use crate::mode::ModeCapabilities as _;

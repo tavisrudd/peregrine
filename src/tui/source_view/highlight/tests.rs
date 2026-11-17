@@ -12,6 +12,7 @@ fn named_mode_syntax_tokens_exist_in_the_shipped_assets() {
                     .shared
                     .syntax_set
                     .find_syntax_by_token(token)
+                    .or_else(|| assets.shared.extra_syntax_set.find_syntax_by_token(token))
                     .is_some(),
                 "{} requests unavailable syntax {token}",
                 mode.name
@@ -1740,7 +1741,7 @@ fn a_shared_outline_failure_is_propagated_without_empty_publication() {
 }
 
 #[test]
-fn singular_files_use_the_c_syntax_for_comments_and_strings() {
+fn singular_files_colour_comments_and_strings() {
     let path = Path::new("example.sing");
     assert_eq!(mode_for(path), &crate::mode::SINGULAR_MODE);
     let permit = crate::worker::WorkerPermit::for_test();
@@ -1772,4 +1773,53 @@ fn singular_files_use_the_c_syntax_for_comments_and_strings() {
     let loop_line = styled("for (int i = 1; i <= 3; i++) { return(i); }");
     assert!(loop_line.contains('\x1b'));
     assert!(proc_line.contains('\x1b'));
+}
+
+#[test]
+fn singular_syntax_colours_keywords_types_proc_names_and_terms() {
+    let path = Path::new("example.sing");
+    let permit = crate::worker::WorkerPermit::for_test();
+    let styled = |line: &str| {
+        let out = highlight_excerpt(line, path, None, mode_for(path), None, &permit).unwrap();
+        assert_eq!(pere_text::strip_ansi(&out), line);
+        out
+    };
+    // The text of each styled run with its SGR prefix.
+    let runs = |out: &str| -> Vec<(String, String)> {
+        out.split("\x1b[")
+            .skip(1)
+            .filter_map(|run| run.split_once('m'))
+            .map(|(sgr, text)| (sgr.to_owned(), text.to_owned()))
+            .collect()
+    };
+    let colour_of = |out: &str, text: &str| {
+        runs(out)
+            .into_iter()
+            .find(|(_, run)| run.trim_end() == text)
+            .unwrap_or_else(|| panic!("no run {text:?} in {out:?}"))
+            .0
+    };
+    let declaration = styled("ring r=0,(x,y),dp;");
+    let keyword = styled("if (n) { return(n); }");
+    let proc_line = styled("proc square(int n) {");
+    let term = styled("poly f = 3x2y + 2;");
+    // A type name and a keyword are coloured, and differently from the
+    // plain variable beside them.
+    assert_ne!(
+        colour_of(&declaration, "ring"),
+        colour_of(&declaration, "r")
+    );
+    assert!(keyword.contains('\x1b'));
+    assert_ne!(colour_of(&keyword, "if"), colour_of(&keyword, "n"));
+    // The procedure name is not read as a C call: its face differs from the
+    // keyword's and the parameter type's.
+    assert_ne!(
+        colour_of(&proc_line, "square"),
+        colour_of(&proc_line, "proc")
+    );
+    // An implicit product is one coloured token, with its own face.
+    assert!(
+        runs(&term).iter().any(|(_, run)| run.trim_end() == "3x2y"),
+        "{term:?}"
+    );
 }

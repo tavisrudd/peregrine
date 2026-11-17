@@ -1059,8 +1059,14 @@ than a conflicting filename grammar. The =syntax_modes!= descriptors in
 =src/mode.rs= are languages with a bat syntax and no tree-sitter outline
 (XML, Ruby, Zig and others): each names its bat syntax explicitly, derives
 from =prog-mode= or =text-mode=, and has only the ctags cross-reference
-backend. Singular (=.sing=) borrows the bundled C syntax, since bat has no
-Singular definition.
+backend. Singular (=.sing=) has its own syntect syntax in
+=src/render/singular_syntax.rs=, since bat has no Singular definition: keywords,
+type names, =proc= names, comments, strings, and polynomial terms (=3x2y=,
+=x(1)=) as single tokens. It sits in a small syntax set of its own, built from
+syntect's public definition types (no YAML loader dependency; context
+references go through their serde form because syntect marks them
+non-exhaustive), and =Assets::highlighter_with_fallback= uses it when bat's
+set has no syntax for the mode's token, so no other mode's syntax changes.
 
 * Configuration highlighting
 :PROPERTIES:
