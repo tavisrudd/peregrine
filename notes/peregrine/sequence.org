@@ -88,7 +88,6 @@ in Opus sub-agents. The 2024 edition move (C1216) has landed, so these
 start from main. Tavis approved building the Nix package with the pinned
 toolchain (2026-11-16), which both cards need, so it comes first.
 
-- [[file:../C1215/index.org][C1215]] — Replace hand-written drop guards with std DropGuard (after C1269).
 
 
 
