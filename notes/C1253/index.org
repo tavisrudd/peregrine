@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1253
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Architecture review of 2026-11-15
 :CREATED_BY: opus-5.5-medium
@@ -13,6 +13,7 @@
 :END:
 :CLOCK:
 CLOCK: [2026-11-17 Tue 03:38]--[2026-11-17 Tue 03:39] => 0:01
+CLOCK: [2026-11-17 Tue 05:43]--[2026-11-17 Tue 05:56] => 0:13
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1251 [2026-11-15 Sun 19:09]
@@ -38,6 +39,16 @@ CLOCK: [2026-11-17 Tue 03:38]--[2026-11-17 Tue 03:39] => 0:01
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 - Card state TODO → STARTED [2026-11-17 Tue 05:43]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-17 Tue 05:43]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:ae96ca456ddbcd1f7
+- Clock-out [2026-11-17 Tue 05:56]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:ae96ca456ddbcd1f7
+- Card state STARTED → DONE [2026-11-17 Tue 05:56]
+  Note: 97f27c9a0 64faedd46; test-only guard lists name the new crate
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -70,13 +81,29 @@ Origin: the architecture review of 2026-11-15 (supervisor session), finding H1; 
 
 Allowed paths: a new test crate, the binary's test setup, docs. Gate: the sample mode opens, its command runs and its minor mode activates in a test; no core or library file changes in the commit.
 
-* TODO A sample mode crate proves a mode family needs no core edit
+* DONE A sample mode crate proves a mode family needs no core edit
 :PROPERTIES:
 :ID: org:01a1e21d-3a3c-70ed-96d8-6787becca9d1
 :ADDED: [2026-11-15 Sun 19:08]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 05:56] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:ae96ca456ddbcd1f7
+:END:
 
 Write the sample crate and its test.
+
+Delivered on branch =claude/C1253-sample=: the test-only crate
+=crates/pere-sample-mode= (a major mode with a file rule, a documented command,
+and a minor mode that owns a keyed command) and the test
+=src/tui/commands/tests/sample_mode.rs=, which appends the package to the
+application's list and drives the real =execute= path. No change to
+=pere-core=, the viewer library's production code or an existing package; the
+only existing files touched are the workspace manifest, lockfile, one =mod=
+line in the commands test file and the area doc. Observation: package commands
+register only under the =core= root namespace, so a package from another crate
+cannot name its own root; extensions use their own roots through C1115.
 
 ** Finding: minor-mode registration from a package does not exist
 :PROPERTIES:

@@ -1,0 +1,58 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1316
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1253 (2026-11-17): the sample crate had to name its commands core/sample-...
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+:ID: org:01a1e994-cdad-76b3-aa2e-1238668bdc69
+:ADDED: [2026-11-17 Tue 05:56]
+:END:
+#+title: C1316 — Mode packages register commands under their own namespace, not only core
+#+date: 2026-11-17
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1e994-cdad-76b3-aa2e-1237b7b9143a
+:ADDED: [2026-11-17 Tue 05:56]
+:END:
+
+Global: command names of mode packages. AGENTS.md and the window plan
+(=decision-mode-names=) say every command name is qualified by a namespace as
+data: built-ins use =core/=, extensions name theirs explicitly. C1253's
+sample mode crate, a package from its own crate, could only register commands
+under =core/=, so its commands are named =core/sample-...=.
+Why it matters: third-party mode packages and extensions need their own
+namespace so their commands are listed, documented and rebound as theirs, and
+cannot collide with built-ins.
+Target: a mode package declares its namespace (a field on =ModePackage= or its
+command records), the registry qualifies its commands with it, =M-x= renders
+it as for extensions, and the sample crate moves to its own namespace.
+Reuse: the qualified command names in =pere-core=, the =M-x= rendering of
+non-core namespaces, C1253's sample crate and test.
+Origin: C1253, 2026-11-17.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1e994-cdad-76b3-aa2e-1236282ae632
+:ADDED: [2026-11-17 Tue 05:56]
+:END:
+
+Allowed paths: =crates/pere-core= command and package records, the registry,
+=crates/pere-sample-mode=, the sample test, docs.
+Done when:
+- [ ] The sample crate's commands are named in its own namespace and run,
+  toggle and bind as before.
+- [ ] Built-in help and =M-x= listings unchanged.
+
+* TODO Mode packages register commands under their own namespace, not only core
+:PROPERTIES:
+:ID: org:01a1e994-cdac-7039-ad7b-8fef9d6ab6ad
+:ADDED: [2026-11-17 Tue 05:56]
+:END:
+
+Find where package commands are forced into =core=, add the package's
+namespace, move the sample crate onto it.
