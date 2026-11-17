@@ -216,8 +216,12 @@ Zoom is per window, including when two windows display the same buffer.
   indexed in three ways: a query that starts like a path (=/=, =~/=, =./=,
   =../=) lists that real directory; =C-l= and mouse clicks on path segments
   move up; and navigation continues inside the target of a zoxide result.
-  Accepting a directory takes a double Enter, as in =x d=.
-  [[file:../notes/C1297/index.org][The zoxide command card]] implements it.
+  Accepting a directory takes a double Enter, as in =x d=. Updated
+  2026-11-17: in the jump, Enter accepts the focused entry at once, and
+  =M-RET= continues into its listing for a choice zoxide has not indexed
+  (Enter on the listing's root accepts there).
+  [[file:../notes/C1297/index.org][The zoxide command card]] implements it;
+  [[file:../notes/C1320/index.org][the one-Enter card]] the update.
 - <<decision-hot-path-facts>> User direction, 2026-11-17, after C1262's
   survey commands paid a full command-context build per dispatch and a
   per-key lookup of buffer-local minor modes: hot paths read facts stored by
