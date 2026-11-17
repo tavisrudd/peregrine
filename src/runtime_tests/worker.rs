@@ -24,17 +24,13 @@ fn successful_detached_launcher_preserves_its_background_child() {
     let child = pids.next().unwrap();
     // SAFETY: the fixture wrote these identifiers before its leader exited.
     // The still-live descendant reserves the group until the explicit kill.
-    struct Cleanup(i32, i32);
-    impl Drop for Cleanup {
-        fn drop(&mut self) {
-            let child = rustix::process::Pid::from_raw(self.1).unwrap();
-            let group = rustix::process::Pid::from_raw(self.0).unwrap();
-            if rustix::process::getpgid(Some(child)) == Ok(group) {
-                let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
-            }
+    let cleanup = std::mem::DropGuard::new((group, child), |(group, child)| {
+        let child = rustix::process::Pid::from_raw(child).unwrap();
+        let group = rustix::process::Pid::from_raw(group).unwrap();
+        if rustix::process::getpgid(Some(child)) == Ok(group) {
+            let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
         }
-    }
-    let cleanup = Cleanup(group, child);
+    });
     let live_group = rustix::process::getpgid(rustix::process::Pid::from_raw(child)).unwrap();
     assert_eq!(
         live_group.as_raw_pid(),

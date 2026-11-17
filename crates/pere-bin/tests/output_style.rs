@@ -91,19 +91,6 @@ fn is_decorated(text: &str) -> bool {
 }
 
 #[cfg(target_os = "linux")]
-struct KillOnDrop(Child);
-
-#[cfg(target_os = "linux")]
-impl Drop for KillOnDrop {
-    fn drop(&mut self) {
-        if self.0.try_wait().ok().flatten().is_none() {
-            let _ = self.0.kill();
-            let _ = self.0.wait();
-        }
-    }
-}
-
-#[cfg(target_os = "linux")]
 fn read_until(master: &mut std::fs::File, needle: &[u8]) -> Vec<u8> {
     use std::os::fd::AsRawFd;
 
@@ -241,7 +228,13 @@ fn renamed_binary_uses_a_terminal_for_the_viewer_and_a_pipe_for_printing() {
             Ok(())
         });
     }
-    let mut child = KillOnDrop(command.spawn().unwrap());
+    // Reap the viewer when an assertion below fails.
+    let mut child = std::mem::DropGuard::new(command.spawn().unwrap(), |mut child: Child| {
+        if child.try_wait().ok().flatten().is_none() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    });
     drop(slave);
     let screen = read_until(&mut master, b"Heading");
     assert!(
@@ -249,11 +242,11 @@ fn renamed_binary_uses_a_terminal_for_the_viewer_and_a_pipe_for_printing() {
         "renamed binary did not present the document"
     );
     assert!(
-        child.0.try_wait().unwrap().is_none(),
+        child.try_wait().unwrap().is_none(),
         "renamed binary printed and exited instead of opening the viewer"
     );
-    child.0.kill().unwrap();
-    let _ = child.0.wait().unwrap();
+    child.kill().unwrap();
+    let _ = child.wait().unwrap();
 }
 
 #[test]

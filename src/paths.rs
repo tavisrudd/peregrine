@@ -260,13 +260,10 @@ pub(crate) fn with_display_path_filesystem_probe<R>(
     probe: std::sync::Arc<dyn Fn() + Send + Sync>,
     run: impl FnOnce() -> R,
 ) -> R {
-    struct Restore(Option<std::sync::Arc<dyn Fn() + Send + Sync>>);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            DISPLAY_PATH_PROBE.with(|slot| slot.replace(self.0.take()));
-        }
-    }
-    let _restore = Restore(DISPLAY_PATH_PROBE.with(|slot| slot.replace(Some(probe))));
+    let previous = DISPLAY_PATH_PROBE.with(|slot| slot.replace(Some(probe)));
+    let _restore = std::mem::DropGuard::new(previous, |previous| {
+        DISPLAY_PATH_PROBE.with(|slot| slot.replace(previous));
+    });
     run()
 }
 #[inline]

@@ -33,14 +33,10 @@ fn examined_occurrence_work(units: usize) {
 
 #[cfg(test)]
 pub(crate) fn count_occurrence_work(work: impl FnOnce()) -> usize {
-    struct Reset;
-    impl Drop for Reset {
-        fn drop(&mut self) {
-            OCCURRENCE_WORK.with(|count| count.set(None));
-        }
-    }
     OCCURRENCE_WORK.with(|count| assert!(count.replace(Some(0)).is_none()));
-    let reset = Reset;
+    let reset = std::mem::DropGuard::new((), |()| {
+        OCCURRENCE_WORK.with(|count| count.set(None));
+    });
     work();
     let total = OCCURRENCE_WORK.with(|count| count.get().unwrap());
     drop(reset);

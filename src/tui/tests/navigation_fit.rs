@@ -355,13 +355,9 @@ fn warmed_source_horizontal_and_vertical_event_loop_does_not_allocate() {
         std::process::id()
     ));
     std::fs::write(&path, "fn outer() {\n    let first = 1;\n    fn child() {\n        let inner = 2;\n        let later = 3;\n    }\n    let last = 4;\n}\n").unwrap();
-    struct Fixture<'a>(&'a Path);
-    impl Drop for Fixture<'_> {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_file(self.0);
-        }
-    }
-    let _fixture = Fixture(&path);
+    let _fixture = std::mem::DropGuard::new(&path, |path| {
+        let _ = std::fs::remove_file(path);
+    });
     with_loop_fixture(
         "",
         &path,
