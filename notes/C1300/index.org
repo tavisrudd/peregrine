@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1300
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1091 per-line memory research (2026-11-17)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1e88a-e7cb-7313-897f-fc1b49e12dda
 :ADDED: [2026-11-17 Tue 01:06]
 :END:
+:CLOCK:
+CLOCK: [2026-11-17 Tue 01:07]--[2026-11-17 Tue 03:19] => 2:12
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-17 Tue 01:07]
+  Agent: opus-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
+- Clock-in [2026-11-17 Tue 01:07]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a1fd29a8466cfa2aa
+- Clock-out [2026-11-17 Tue 03:19]
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a1fd29a8466cfa2aa
+- Card state STARTED → DONE [2026-11-17 Tue 03:26]
+  Note: 4193ceb5a 97e860b34; review: land; 1,145 to 390 bytes per line
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :END:
@@ -56,19 +69,99 @@ Origin: C1091 research, 2026-11-17.
 Allowed paths: =src/tui/buffer.rs= and the projection types it builds, their
 tests, =docs/context/source-view.org=, =docs/context/render.org=.
 Done when:
-- [ ] Live bytes per line on the C1091 synthetic file drop to about 350,
+- [X] Live bytes per line on the C1091 synthetic file drop to about 350,
   measured the same way (recorded).
-- [ ] Allocation counts on the projector's existing tests do not rise.
-- [ ] The draw-path fast-tier guard and the source scroll harness pass
+- [X] Allocation counts on the projector's existing tests do not rise.
+- [X] The draw-path fast-tier guard and the source scroll harness pass
   (the projector is shared with documents).
 Stop and record if: an exact-size reservation needs a second pass over the
 text that shows up in the guard.
 
-* TODO Size the source projection's per-line vectors to their length
+* DONE Size the source projection's per-line vectors to their length
 :PROPERTIES:
 :ID: org:01a1e88a-e7cb-7313-897f-fc184abdb416
 :ADDED: [2026-11-17 Tue 01:06]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 02:20] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114/agent:a1fd29a8466cfa2aa
+:END:
 
 Measure, size the vectors exactly, move the unused field out of the line
 record, reserve the line count, then measure again and run the guards.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1e8d1-ee23-7379-ab1e-9dbfe5615f31
+:ADDED: [2026-11-17 Tue 02:23]
+:END:
+Delivered on branch =claude/C1300= (two commits: the projector change, and a
+line in the source-view context doc).
+
+- Row lists, row position runs, text-to-screen spans and source ends are built
+  in reused scratch vectors on the projector and copied out at exact length
+  (one allocation each, as before). The line terminator proof now runs on the
+  last row's runs before the copy; previously it pushed onto the finished
+  vector, which grew a one-element list to capacity four on every line that
+  ends in a newline.
+- =slice_backing= is boxed, so the line record drops from 168 bytes to 80.
+- =prepare_lines= reserves the line arrays: the window length, or a newline
+  count (memchr scan) for a whole file. No second pass over the text beyond
+  that scan, which does not show in the guard.
+
+Measured by summing the requested capacity of every owned buffer in a
+projection (no heaptrack on this host; same attribution as the C1091 table,
+minus fixed process state), on a generated 200,002-line, short-line plain
+file at width 100: 1,145 bytes per line before, 390 after. The remaining
+share is the 80-byte line record, one 136-byte row, the row text and plain
+copies, and the 32 bytes of column hints (a flat array would take those
+down, left for a later card). Allocations for the whole preparation:
+1,400,062 before, 1,400,034 after (7 per line).
+
+Allocation tests: per-line counts unchanged. The cold-projector bound in
+=projection_workspace_reuses_preparation_allocations_across_lines= rose from
+eight to twelve fixed allocations because the four new scratch vectors are
+created once per projector, independent of line count.
+
+Guards: fast tier (=bench_fast.py= base against candidate, core 17) passed,
+all six cases within equivalence, geometric ratios 0.9998 to 1.0004.
+=source_scroll_harness= sweep on the pre-extraction =src/tui.rs= at 100x30
+passes: settled arrow p50 14 us, p95 17 us, no frame over 8 ms; cold runs
+show one or two over-budget frames at the asynchronous cold syntax poll. The
+harness was run on the candidate only; the fast guard is the paired
+comparison.
+
+** Review 2026-11-17
+:PROPERTIES:
+:ID: org:01a1e90a-dcf3-720a-a172-ee27a0462eb2
+:ADDED: [2026-11-17 Tue 03:26]
+:END:
+Verdict: land (both commits). No defects.
+
+Checked:
+- Scratch vectors: =rows= and =source_ends= are cleared at the start of each
+  line's build, =row_positions= and =canvas= before each row, so an error or
+  cancellation return leaves only stale data that the next line clears; the
+  success path drains =rows=. The proof now runs when the last row is built
+  (=end >= glyphs.len()=, same as the old "not continued" test) and on the
+  empty-line branch, with the same =source_ends= length condition as before,
+  on the same runs; the output is the same. Documents share the projector and
+  their projection tests still pass (=tui::buffer=, =tui::source_view=).
+- =slice_backing= is =Option<Box<_>>=, filled only when slicing is retained;
+  the one reader goes through the box. Common path carries a null pointer.
+- =prepare_lines=: whole file adds one memchr newline count (GB/s, no
+  allocation, not cancellable but far below projection cost); window uses
+  =range.len()=, an upper bound, so at worst spare capacity, not a defect.
+- Allocation test: the bound change 8 to 12 matches the four scratch vectors
+  in =LiteralProjectScratch=, which lives on the projector, not per frame.
+  Per-line count unchanged (clone to exact length replaces the grown vector).
+- =prepared_lines_hold_no_spare_capacity= fails on base (reverted the two
+  production files, kept the test, widened one field to pub(super) only to
+  compile; capacity assertion at tests.rs:132 fails), passes on the branch.
+- Fast guard ratios 0.9998 to 1.0004 are noise-level and plausible for an
+  allocation-count-neutral change; I did not rerun them.
+
+Minor note: the comment at literal_projection_tests.rs says "remaining nine
+per line are retained-output debt, removed next" while the card reports seven
+per line; stale wording only.

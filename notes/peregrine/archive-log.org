@@ -1117,6 +1117,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-17 Tue 02:48] [[file:../C1307/index.org][C1307]] — e8df5d5ea; supervisor diff check
 - [2026-11-17 Tue 02:56] [[file:../C1301/index.org][C1301]] — d89c975a4; supervisor diff check
 - [2026-11-17 Tue 03:09] [[file:../C1305/index.org][C1305]] — b74eee6fd; supervisor diff check
+- [2026-11-17 Tue 03:26] [[file:../C1300/index.org][C1300]] — 4193ceb5a 97e860b34; review: land; 1,145 to 390 bytes per line
 * meta
 :PROPERTIES:
 :LANE:     peregrine
