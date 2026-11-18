@@ -1929,7 +1929,11 @@ in (or `~/` and absolute paths outside it). `x q` inserts them without changing
 directory; a cancel leaves the line and directory alone. When the word at point is a
 `FILE:LINE` or `FILE:LINE:COLUMN` location of an existing file (see
 [Jump targets](#jump-targets)), the session opens that file at that position; the
-insertion is the same. Set `PERE_SESSION_KEY` before
+insertion is the same. Otherwise a path argument before the cursor seeds the session
+as it seeds `M-/`: the listing opens on the word's longest existing directory with
+the rest as its query, and the insertion replaces the word. The command word, an
+option, or quoting, expansion or an operator on the line starts the plain session.
+Set `PERE_SESSION_KEY` before
 sourcing to bind another key (an empty value binds none), or call
 `_pere_session_bind '\ee'` afterwards. `PERE_SESSION_COMMAND` may name a built `pere`.
 

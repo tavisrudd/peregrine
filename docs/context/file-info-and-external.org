@@ -469,7 +469,11 @@ splice, relative to the directory the shell will be in. A =FILE:LINE[:COLUMN]=
 word at point (=_pere_session_word=) that =_pere_session_location= reads as a
 location of an existing file is passed to the session as its target; that
 function mirrors =navigation_target::path_location= in Bash, so a change to those
-rules changes both. The insertion does not replace the word. Its tests are the
+rules changes both. The insertion does not replace that word. Otherwise
+=_pere_session_path_seed= applies the =M-/= seed to the word before the cursor
+(the same guards against the command word, options and shell syntax, and the
+shared =_pere_seed_directory= split in =shell/pick-common.bash=) and passes
+=--search=QUERY -- DIR=; the insertion then replaces that word. Its tests are the
 =BashSession= class in =scripts/test_pick_shell.py=, with a stub viewer that writes
 a fixed result.
 

@@ -762,20 +762,44 @@ class BashSession(unittest.TestCase):
                       PERE_TEST_POINT="16", HOME=str(self.cwd))
         self.assertEqual(json.loads(self.args_file.read_text())[2:], ["--", f"{source}:1"])
 
-    def test_key_other_words_run_the_plain_session(self):
+    def test_key_seeds_the_listing_from_a_path_word_and_replaces_it(self):
         (self.cwd / "src").mkdir()
         (self.cwd / "src" / "a.rs").write_text("")
         (self.cwd / "notes:3").write_text("")
+        src = str(self.cwd / "src")
+        data = nul_records(HEADER, (b"intent", b"quit"), (b"cwd", os.fsencode(self.cwd)),
+                           (b"file", os.fsencode(self.cwd / "src" / "tui.rs")))
+        # As M-/: the word's longest existing directory, the rest as the
+        # query. Words that are not locations (an existing name ending in :3,
+        # a directory, a missing file, a zero line) are path seeds too.
+        for word, arguments in (("src/tu", ["--search=tu", "--", src]),
+                                ("src/", ["--", src]),
+                                ("src/a.rs", ["--search=a.rs", "--", src]),
+                                ("src/a.rs:0", ["--search=a.rs:0", "--", src]),
+                                ("src/b.rs:3", ["--search=b.rs:3", "--", src]),
+                                ("src:3", ["--search=src:3", "--", str(self.cwd)]),
+                                ("notes:3", ["--search=notes:3", "--", str(self.cwd)]),
+                                ("/", ["--", "/"])):
+            with self.subTest(word=word):
+                line = f"vim {word} -R"
+                state = self.key(data, line, len(line) - len(" -R"))
+                self.assertEqual(json.loads(self.args_file.read_text())[2:], arguments)
+                self.assertEqual(state[2:], [b"vim src/tui.rs -R", str(len("vim src/tui.rs")).encode()])
+        state = self.run_bash(data, KEY_SCRIPT, PERE_TEST_LINE="vim ~/src/t",
+                              PERE_TEST_POINT="11", HOME=str(self.cwd))
+        self.assertEqual(json.loads(self.args_file.read_text())[2:], ["--search=t", "--", src])
+        self.assertEqual(state[2], b"vim src/tui.rs")
+
+    def test_key_without_a_path_word_runs_the_plain_session(self):
         data = nul_records(HEADER, (b"intent", b"quit"), (b"cwd", os.fsencode(self.cwd)),
                            (b"file", os.fsencode(self.cwd / "x")))
-        # A filename that ends in :3 and exists, a directory, a missing file,
-        # a plain path and a zero line are not locations.
-        for word in ("notes:3", "src:3", "src/b.rs:3", "src/a.rs", "src/a.rs:0"):
-            with self.subTest(word=word):
-                line = f"echo {word}"
-                staged, pwd, result, point = self.key(data, line, len(line))
+        # The command word, an option, shell syntax in the word or on the
+        # line, and an empty word.
+        for line in ("vim", "vim -o", "vim $HOME/x", "vim 'a b", "vim a | wc", "vim "):
+            with self.subTest(line=line):
+                state = self.key(data, line, len(line))
                 self.assertEqual(json.loads(self.args_file.read_text())[2:], [])
-                self.assertEqual(result, f"echo {word} x".encode())
+                self.assertEqual(state[2], (line.rstrip() + " x").encode())
 
     def test_readline_key_redraws_the_prompt_in_the_new_directory(self):
         target = self.base / "target dir"

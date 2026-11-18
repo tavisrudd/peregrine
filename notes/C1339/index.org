@@ -115,3 +115,10 @@ unchanged, including insertion at the cursor without replacing the word (Tavis,
 decides before the viewer runs. Checked in a private tmux server at 100 and 54
 columns: =vim src/code.py:140= then =M-o= opened the file on line 140, and =S=,
 =x q= inserted =src/code.py:140:1= after the word.
+
+=M-o= also seeds a plain path argument as =M-/= does (Tavis, 2026-11-18): the
+listing opens on the word's longest existing directory with the rest as its
+query, and the insertion replaces the word. Both keys share the directory split
+(=_pere_seed_directory= in =shell/pick-common.bash=) and the same guards. Checked
+in a private tmux server at 100 and 54 columns: =vim src/co= then =M-o= opened
+=src/= filtered on =co=; Enter and =x q= left =vim src/code.py=.

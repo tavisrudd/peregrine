@@ -10,7 +10,8 @@
 # an empty string for none) that runs a session from the command line: a cd
 # exit changes directory with a fresh prompt, and the selections are inserted
 # at the cursor, quoted, relative to the (new) directory. A FILE:LINE word at
-# point opens that file at that line.
+# point opens that file at that line; another path argument before the
+# cursor seeds the listing as M-/ does and is replaced by the insertion.
 # PERE_SESSION_COMMAND may name a built pere executable.
 
 # shellcheck source=shell/pick-common.bash
@@ -107,20 +108,24 @@ pere_session_dir() {
 # The key's bind -x step: run a full-screen session, stage a cd for a cd
 # exit, and insert the selections at the cursor, relative to the directory
 # the shell will be in. A FILE:LINE[:COLUMN] word at point opens that file
-# at that position; the insertion is the same as for any session.
+# at that position, inserting at the cursor as any session does. Otherwise a
+# path argument before the cursor seeds the listing as M-/ does, and the
+# insertion replaces it.
 _pere_session_key() {
     _pere_readline_cd_begin '\C-x\C-o'
-    local target='' root=$PWD location
+    local target='' root=$PWD location word=''
     local -a args=()
     if location=$(_pere_session_location "$(_pere_session_word)"); then
         args=(-- "$location")
+    else
+        _pere_session_path_seed
     fi
     if pere_session "${args[@]}" && [[ $PERE_SESSION_INTENT != cancel ]]; then
         if [[ $PERE_SESSION_INTENT == cd && -d $PERE_SESSION_CWD && $PERE_SESSION_CWD != "$PWD" ]]; then
             target=$PERE_SESSION_CWD
             root=$target
         fi
-        (( ${#PERE_SESSION_SELECTIONS[@]} == 0 )) || _pere_session_insert "$root"
+        (( ${#PERE_SESSION_SELECTIONS[@]} == 0 )) || _pere_session_insert "$root" "$word"
     fi
     _pere_readline_cd_finish "$target"
 }
@@ -153,11 +158,49 @@ _pere_session_location() {
     return 1
 }
 
+# M-/'s seed for the word before the cursor when it is a path argument (not
+# the command word or an option, and without shell syntax): the session opens
+# the word's longest existing directory with the rest as the listing query.
+# Sets the caller's args, and word to the text the insertion replaces.
+_pere_session_path_seed() {
+    local LC_ALL=C before=${_PERE_CD_LINE:0:_PERE_CD_POINT} anchor=$PWD seed directory
+    local _pere_seed_consumed _pere_seed_query
+    local cur=${before##*[[:blank:]]} stripped=${before#"${before%%[![:space:]]*}"}
+    [[ -n $cur && $stripped =~ [[:space:]] && $cur != -* ]] || return 0
+    # As M-/, any quoting, expansion or operator on the line leaves the line
+    # to the plain session rather than parse Bash.
+    [[ $cur != *[\'\"\\\$\`\;\&\|\<\>\(\)\#\*\?\{\}]* ]] || return 0
+    [[ ${before%"$cur"}${_PERE_CD_LINE:_PERE_CD_POINT} != *[\'\"\\\$\`\;\&\|\<\>\(\)\#\~\*\?\{\}]* ]] || return 0
+    seed=$cur
+    # A literal ~/ in the word, not a tilde to expand here.
+    # shellcheck disable=SC2088
+    if [[ $cur == '~/'* ]]; then
+        [[ ${HOME-} == /* && -d $HOME ]] || return 0
+        anchor=$HOME
+        seed=${cur:2}
+    elif [[ $cur == /* ]]; then
+        anchor=/
+        seed=${cur#/}
+    fi
+    _pere_seed_directory "$anchor" "$seed"
+    directory=$anchor
+    if [[ -n $_pere_seed_consumed ]]; then
+        if [[ $anchor == / ]]; then directory=/; else directory=$anchor/; fi
+        directory+=$_pere_seed_consumed
+        directory=${directory%/}
+    fi
+    args=()
+    [[ -z $_pere_seed_query ]] || args=("--search=$_pere_seed_query")
+    args+=(-- "$directory")
+    word=$cur
+}
+
 # Splice the selections into the pending line at its cursor, relative to
-# ROOT. Readline offsets count bytes, so the slicing runs in the C locale,
-# here and not around the viewer.
+# ROOT, replacing WORD (a path seed) when one is given. Readline offsets count
+# bytes, so the slicing runs in the C locale, here and not around the viewer.
 _pere_session_insert() {
     local LC_ALL=C before=${_PERE_CD_LINE:0:_PERE_CD_POINT} after=${_PERE_CD_LINE:_PERE_CD_POINT}
+    before=${before%"${2-}"}
     [[ -z $before || $before == *[[:blank:]] ]] || before+=' '
     if _pere_completion_splice "$before" "$after" '' '' '' '' "$1" PERE_SESSION_SELECTIONS; then
         _PERE_CD_LINE=$READLINE_LINE

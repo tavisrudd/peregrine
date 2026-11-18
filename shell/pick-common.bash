@@ -51,6 +51,25 @@ _pere_pick_results() {
     return "$status"
 }
 
+# Split SEED, a path relative to the directory ANCHOR, at its longest
+# existing directory prefix: _pere_seed_consumed is that prefix (with its
+# final slash, or empty) and _pere_seed_query the rest, byte for byte,
+# including a final slash. Shared by completion and the session key; callers
+# declare both variables local.
+_pere_seed_directory() {
+    local anchor=$1 seed=$2 component candidate
+    _pere_seed_consumed=''
+    while [[ "$seed" == */* ]]; do
+        component=${seed%%/*}
+        if [[ "$anchor" == / ]]; then candidate=/; else candidate="$anchor/"; fi
+        candidate+="$_pere_seed_consumed$component"
+        [[ -d "$candidate" ]] || break
+        _pere_seed_consumed+="$component/"
+        seed=${seed#*/}
+    done
+    _pere_seed_query=$seed
+}
+
 # Terminal handoff around an inline picker, as fzfx does it with its prompt.
 # Bash has already erased the Readline cursor row before it runs a bind -x
 # command, and the picker opens on the rows below the cursor. Begin redraws

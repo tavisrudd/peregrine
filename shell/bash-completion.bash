@@ -70,7 +70,7 @@ _pere_smart_completion() {
         return
     fi
     local query=$_pere_cur directory='' prefix='' path_root env_name env_rest env_value invocation_cwd
-    local seed_path anchor consumed component candidate quoted_dir
+    local seed_path anchor consumed quoted_dir _pere_seed_consumed _pere_seed_query
     invocation_cwd=$(builtin pwd -P) || return
     path_root=$invocation_cwd
     if [[ "$_pere_cur" =~ ^\$\{([A-Za-z_][A-Za-z0-9_]*)\}(/.*)?$ ]]; then
@@ -150,18 +150,9 @@ _pere_smart_completion() {
         path_root=$directory
         query=${_pere_cur##*/}
     else
-        # Consume the longest existing directory prefix. Any unresolved
-        # suffix remains byte-for-byte the query, including its final slash.
-        consumed=''
-        while [[ "$seed_path" == */* ]]; do
-            component=${seed_path%%/*}
-            if [[ "$anchor" == / ]]; then candidate=/; else candidate="$anchor/"; fi
-            candidate+="$consumed$component"
-            [[ -d "$candidate" ]] || break
-            consumed+="$component/"
-            seed_path=${seed_path#*/}
-        done
-        query=$seed_path
+        _pere_seed_directory "$anchor" "$seed_path"
+        consumed=$_pere_seed_consumed
+        query=$_pere_seed_query
         directory=$anchor
         if [[ -n "$consumed" ]]; then
             if [[ "$anchor" == / ]]; then directory=/; else directory="$anchor/"; fi
