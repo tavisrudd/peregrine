@@ -124,6 +124,10 @@ pub struct BuildIdentity {
     pub profile: &'static str,
 }
 
+/// Where a package records its build identity, relative to the directory
+/// of the executable ([`BuildIdentity::or_installed`]).
+pub const INSTALLED_IDENTITY: &str = "../share/peregrine/build-identity";
+
 impl BuildIdentity {
     /// The identity of dev and test builds.
     pub const DEV: Self = Self {
@@ -148,6 +152,49 @@ impl BuildIdentity {
             rev: rev.filter(|rev| !rev.is_empty()).unwrap_or("unknown"),
             dirty: dirty == Some("1"),
             profile,
+        }
+    }
+
+    /// This identity, or, for a release build that recorded no revision,
+    /// the one its package installed beside the executable in
+    /// `executable_dir` ([`Self::with_installed`]). The Nix package keeps the
+    /// commit out of the binary, so a commit that leaves the Rust sources
+    /// alone does not rebuild it; the package writes the commit to a file
+    /// instead. The binary resolves its directory at startup.
+    pub fn or_installed(self, executable_dir: Option<&std::path::Path>) -> Self {
+        match executable_dir {
+            Some(directory) if self.rev == "unknown" => self.with_installed(directory),
+            _ => self,
+        }
+    }
+
+    /// This identity with the revision recorded in
+    /// [`INSTALLED_IDENTITY`] relative to `executable_dir`: one line, the
+    /// revision (ASCII letters and digits, at most 40), then ` dirty` when
+    /// the tree had changes. A missing or malformed file leaves it unchanged.
+    fn with_installed(self, executable_dir: &std::path::Path) -> Self {
+        use std::io::Read as _;
+        let mut text = String::new();
+        let read = std::fs::File::open(executable_dir.join(INSTALLED_IDENTITY))
+            .and_then(|file| file.take(128).read_to_string(&mut text));
+        if read.is_err() {
+            return self;
+        }
+        let mut words = text.split_whitespace();
+        let (Some(rev), dirty, None) = (words.next(), words.next(), words.next()) else {
+            return self;
+        };
+        if rev.len() > 40
+            || !rev.bytes().all(|byte| byte.is_ascii_alphanumeric())
+            || !matches!(dirty, None | Some("dirty"))
+        {
+            return self;
+        }
+        Self {
+            // Read once at startup; the identity lives for the process.
+            rev: Box::leak(rev.to_owned().into_boxed_str()),
+            dirty: dirty.is_some(),
+            profile: self.profile,
         }
     }
 

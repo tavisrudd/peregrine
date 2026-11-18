@@ -347,8 +347,12 @@ under the same build lock; it refuses unless the profile entry is this
 repository's `ref=main`, so it deploys the committed `main`, not uncommitted
 work; never run a bare `nix profile upgrade` for it) are the other targets.
 The Nix package builds with crane: `peregrine-deps` compiles the third-party
-crates and is reused until `Cargo.lock`, the toolchain or `RUSTFLAGS` change,
-and `make deploy` keeps a GC root on it at `~/.cache/peregrine/deploy-deps`.
+crates and is reused until `Cargo.lock`, the toolchain or `RUSTFLAGS` change;
+`peregrine-bin` compiles the binary from the Rust sources alone, with no commit
+ID, and is reused until they change; the installed `peregrine` copies that
+binary and adds the wrapper, README, shell files and build identity file, so a
+commit that touches only those builds in seconds. `make deploy` keeps GC roots
+on both compiled stages at `~/.cache/peregrine/deploy-deps` and `deploy-bin`.
 The package `src` is an explicit file list in `flake.nix`; a new top-level
 file or directory the build reads (an `include_str!` target, say) must be
 added there.

@@ -33,8 +33,9 @@
           toolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
           craneLib = (crane.mkLib pkgs).overrideToolchain (_: toolchain);
           # Only what the release build reads. notes/, docs/ (bar the logo),
-          # scripts/, benchmarks and tests/ stay out, so the store copy is
-          # small and a notes-only change copies nothing new beyond it. The
+          # scripts/, benchmarks and tests/ stay out, and so do shell/ and
+          # README.md, which the final package installs: a change to any of
+          # them leaves the compiled binary's derivation unchanged. The
           # explicit list also keeps target/ (a symlink into ~/.cache) out.
           # Test code embeds tests/fixtures and scripts/; add them back if
           # doCheck is turned on.
@@ -45,11 +46,9 @@
               ./Cargo.lock
               ./build.rs
               ./rust-toolchain.toml
-              ./README.md
               ./src
               ./crates
               ./vendor
-              ./shell
               ./docs/logo
               ./browser-demo/examples
               ./examples
@@ -80,34 +79,44 @@
           # RUSTFLAGS, so it is reused until one of those changes.
           # scripts/deploy.sh keeps a GC root on it.
           peregrine-deps = craneLib.buildDepsOnly commonArgs;
-          peregrine = craneLib.buildPackage (commonArgs // {
+          # The compiled binary alone. It carries no commit ID (build.rs
+          # records "unknown" without git or PERE_BUILD_REV), so a commit that
+          # leaves its source list alone reuses it. scripts/deploy.sh keeps a
+          # GC root on it.
+          peregrine-bin = craneLib.buildPackage (commonArgs // {
             cargoArtifacts = peregrine-deps;
-            nativeBuildInputs = [ pkgs.makeWrapper ];
-            # The thin pere binary embeds these (the source has no .git
-            # here); --version and the on-disk log report them.
-            PERE_BUILD_REV = self.shortRev or self.dirtyShortRev or "unknown";
-            PERE_BUILD_DIRTY = if self ? shortRev then "0" else "1";
-            meta.mainProgram = "pere";
-            nativeCheckInputs = [ pkgs.git pkgs.ripgrep pkgs.delta ];
-            postInstall = ''
-              wrapProgram "$out/bin/pere" --prefix PATH : "${lib.makeBinPath runtimeTools}"
-              install -Dm644 README.md "$out/share/doc/peregrine/README.md"
-              install -Dm644 shell/bash-completion.bash "$out/share/peregrine/shell/bash-completion.bash"
-              install -Dm644 shell/pick-common.bash "$out/share/peregrine/shell/pick-common.bash"
-              install -Dm644 shell/bash-zoxide.bash "$out/share/peregrine/shell/bash-zoxide.bash"
-              install -Dm644 shell/bash-session.bash "$out/share/peregrine/shell/bash-session.bash"
-              install -Dm644 shell/pick-files.py "$out/share/peregrine/shell/pick-files.py"
-              substituteInPlace "$out/share/peregrine/shell/pick-common.bash" \
-                --replace-fail ':-python3}' ':-${pkgs.python3}/bin/python3}'
-              makeWrapper "$out/bin/pere" "$out/bin/pere-tmux-pick" \
-                --add-flags "tmux-pick" \
-                --prefix PATH : "$out/bin:${lib.makeBinPath [ pkgs.tmux ]}"
-              ln -s pere "$out/bin/p"
-            '';
           });
+          # "REV" or "REV dirty", as BuildIdentity::or_installed reads it.
+          buildIdentity =
+            if self ? shortRev then self.shortRev
+            else if self ? dirtyShortRev then "${lib.removeSuffix "-dirty" self.dirtyShortRev} dirty"
+            else "unknown";
+          # What the profile installs, built in seconds from the binary:
+          # the binary is copied, not linked, because the help screen finds
+          # the README relative to the executable's real path, and so does
+          # the build identity (BuildIdentity::or_installed).
+          peregrine = pkgs.runCommand "${cargoToml.package.name}-${cargoToml.package.version}" {
+            nativeBuildInputs = [ pkgs.makeWrapper ];
+            meta.mainProgram = "pere";
+          } ''
+            install -Dm755 ${peregrine-bin}/bin/pere "$out/bin/pere"
+            wrapProgram "$out/bin/pere" --prefix PATH : "${lib.makeBinPath runtimeTools}"
+            ln -s pere "$out/bin/p"
+            makeWrapper "$out/bin/pere" "$out/bin/pere-tmux-pick" \
+              --add-flags "tmux-pick" \
+              --prefix PATH : "$out/bin:${lib.makeBinPath [ pkgs.tmux ]}"
+            install -Dm644 ${./README.md} "$out/share/doc/peregrine/README.md"
+            for file in bash-completion.bash pick-common.bash bash-zoxide.bash bash-session.bash pick-files.py; do
+              install -Dm644 "${./shell}/$file" "$out/share/peregrine/shell/$file"
+            done
+            substituteInPlace "$out/share/peregrine/shell/pick-common.bash" \
+              --replace-fail ':-python3}' ':-${pkgs.python3}/bin/python3}'
+            # The commit pere --version and the on-disk log report.
+            printf '%s\n' ${lib.escapeShellArg buildIdentity} > "$out/share/peregrine/build-identity"
+          '';
         in {
           default = peregrine;
-          inherit peregrine peregrine-deps;
+          inherit peregrine peregrine-bin peregrine-deps;
         });
 
       # Python with pyte for scripts/bench_fast.py and the other pyte-based

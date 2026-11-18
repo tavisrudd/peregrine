@@ -92,7 +92,7 @@ Parent bodies and sibling branches are not included.
   (Make variables =DEPLOY_CORES=, =DEPLOY_MAX_JOBS=) and refuses unless
   =nix profile list --json= shows the =peregrine= entry's original URL as
   =git+file://<this repository>?ref=main= (=DEPLOY_URL= overrides). After
-  the upgrade it builds =#peregrine-deps= from the same URL with an out-link
-  at =~/.cache/peregrine/deploy-deps=, a GC root on the compiled
-  dependencies. Test:
+  the upgrade it builds =#peregrine-deps= and =#peregrine-bin= from the same URL
+  with out-links at =~/.cache/peregrine/deploy-deps= and =deploy-bin=, GC roots on
+  the compiled dependencies and binary. Test:
   =python3 -m unittest scripts.test_deploy=.

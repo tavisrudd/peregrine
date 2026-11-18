@@ -72,13 +72,30 @@ Gate: both packages build; the installed layout matches the previous package;
 commit touching only =shell/= leaves the binary-only package's store path
 unchanged and deploys without compiling; =scripts.test_deploy= passes.
 
-* TODO Split the package and read the build identity at runtime
+* DONE Split the package and read the build identity at runtime
 :PROPERTIES:
 :ID: org:01a1f025-a01d-777c-bc0f-92968a883839
 :ADDED: [2026-11-18 Wed 12:32]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-18 Wed 12:41] \\
+  Agent: opus-5.5-medium
+  Session-ID: 787f2cbb-9ee8-4583-a540-63d6940b9803
 :END:
 
 Split =peregrine= into a binary-only crane package and a small final package;
 move the commit ID from compile time to an installed file read at startup;
 root the binary-only package in =make deploy= so a garbage collection does not
 force a recompile.
+
+Delivered: =peregrine-bin= (crane, Rust inputs only, no commit ID), and
+=peregrine= as a =runCommand= that copies the binary and installs the wrapper,
+=p=, =pere-tmux-pick=, the README, the shell files and
+=share/peregrine/build-identity=. =BuildIdentity::or_installed= reads that file
+when the compiled revision is =unknown=; the binary resolves its own directory
+in =main=, since the library reads no environment after startup. The installed
+layout matches the previous package plus the identity file, and
+=pere --version= reports the commit (with =dirty= for a dirty flake). An edit to
+=shell/= and =README.md= left the =peregrine-bin= store path unchanged and
+rebuilt only the final package, in about two seconds. =make deploy= roots both
+compiled stages (=deploy-deps=, =deploy-bin=).

@@ -6,7 +6,9 @@
 //! `PERE_BUILD_DIRTY` from Git for release-based profiles; a builder without
 //! a checkout (the Nix package) sets the latter two in the environment
 //! instead. Dev and test builds report `dev` whatever those hold
-//! ([`peregrine::BuildIdentity::from_build`]).
+//! ([`peregrine::BuildIdentity::from_build`]). The Nix package sets
+//! neither, so its binary does not change with each commit; it installs the
+//! commit in a file that [`peregrine::BuildIdentity::or_installed`] reads.
 
 use pere_core::mode::{Catalog, ModePackage};
 use peregrine::mode::packages;
@@ -24,6 +26,12 @@ fn main() {
             env!("PERE_BUILD_PROFILE"),
             option_env!("PERE_BUILD_REV"),
             option_env!("PERE_BUILD_DIRTY"),
+        )
+        .or_installed(
+            std::env::current_exe()
+                .ok()
+                .as_deref()
+                .and_then(std::path::Path::parent),
         ),
         CATALOG.clone(),
     );

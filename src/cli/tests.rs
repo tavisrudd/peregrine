@@ -1071,6 +1071,49 @@ fn debug_builds_ignore_an_inherited_revision() {
     assert_eq!(unknown.version_text(), format!("{version} (unknown)"));
 }
 
+/// A release build without a recorded revision (the Nix package) takes the
+/// one its package installed beside the executable; a recorded revision,
+/// a dev build, and a missing or malformed file are left alone.
+#[test]
+fn an_unknown_revision_reads_the_installed_identity() {
+    let package = tempfile::tempdir().unwrap();
+    let bin = package.path().join("bin");
+    std::fs::create_dir(&bin).unwrap();
+    let file = bin.join(crate::INSTALLED_IDENTITY);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let unknown = crate::BuildIdentity::from_build("release", None, None);
+    // No file yet.
+    assert_eq!(unknown.with_installed(&bin), unknown);
+    for (text, expected) in [
+        ("0123456789ab\n", Some(("0123456789ab", false))),
+        ("0123456789ab dirty\n", Some(("0123456789ab", true))),
+        ("", None),
+        ("abc dirty extra\n", None),
+        ("abc clean\n", None),
+        ("ab/c\n", None),
+        (&"a".repeat(41), None),
+    ] {
+        std::fs::write(&file, text).unwrap();
+        let read = unknown.with_installed(&bin);
+        let expected = expected.map_or(unknown, |(rev, dirty)| crate::BuildIdentity {
+            rev,
+            dirty,
+            profile: "release",
+        });
+        assert_eq!(read, expected, "{text:?}");
+    }
+    // Only an unknown revision consults the file.
+    std::fs::write(&file, "fedcba\n").unwrap();
+    let recorded = crate::BuildIdentity::from_build("release", Some("abc"), Some("0"));
+    assert_eq!(recorded.or_installed(Some(&bin)), recorded);
+    assert_eq!(
+        crate::BuildIdentity::DEV.or_installed(Some(&bin)),
+        crate::BuildIdentity::DEV
+    );
+    assert_eq!(unknown.or_installed(None), unknown);
+    assert_eq!(unknown.or_installed(Some(&bin)).rev, "fedcba");
+}
+
 /// `--result-file` conflicts with every flag that prints instead of opening
 /// a session, and `--result-format` needs it.
 #[test]

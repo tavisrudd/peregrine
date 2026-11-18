@@ -22,9 +22,11 @@ the same steps under the host build lock. `make deploy` runs
 with `DEPLOY_CORES` and `DEPLOY_MAX_JOBS`); it builds the committed `main`
 branch of the flake, so uncommitted work is not deployed. It refuses unless the
 installed `peregrine` entry's original URL is this repository with `ref=main`.
-Third-party crates build in a separate `peregrine-deps` derivation that later
-deploys reuse; `make deploy` keeps a GC root on it at
-`~/.cache/peregrine/deploy-deps`. The Nix package builds for the host's CPU (`-C target-cpu=native`), so a
+Third-party crates build in a separate `peregrine-deps` derivation and the binary
+in `peregrine-bin`, which carries no commit ID; later deploys reuse each until its
+inputs change, so a commit that touches only the shell files, the README or notes
+installs without compiling. `make deploy` keeps GC roots on them at
+`~/.cache/peregrine/deploy-deps` and `~/.cache/peregrine/deploy-bin`. The Nix package builds for the host's CPU (`-C target-cpu=native`), so a
 deployed binary may not run on an older machine.
 
 For a temporary preview, `make fast-deploy REV=<commit-or-branch>` reuses a
@@ -3641,10 +3643,11 @@ A record has these fields:
 `pere --version` shows the same identity after the package version, for
 example `pere 0.1.0 (97cf687a1b2c)`, with `, dirty` when the tree had
 uncommitted changes. Release builds (and the other release-based profiles)
-take the revision from git when built in a checkout; a build without one (the
-Nix package) takes it from the `PERE_BUILD_REV` and `PERE_BUILD_DIRTY` (`1` or
-`0`) environment variables, which `flake.nix` sets, and records `unknown` when
-there is neither. Dev and test builds report the revision `dev` with
+take the revision from git when built in a checkout, or from the `PERE_BUILD_REV`
+and `PERE_BUILD_DIRTY` (`1` or `0`) environment variables when set. A release
+build with neither (the Nix package's binary) reads the revision at startup from
+`share/peregrine/build-identity` beside its `bin/` directory (`REV` or `REV
+dirty`), which the Nix package installs, and reports `unknown` without it. Dev and test builds report the revision `dev` with
 profile `debug`, whatever those variables hold, so a commit does not rebuild
 them.
 

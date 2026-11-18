@@ -33,8 +33,11 @@ if [ "$actual" != "$expected" ]; then
     exit 1
 fi
 choom -n 1000 -- nix profile upgrade --cores "$cores" --max-jobs "$max_jobs" peregrine
-# Root the compiled dependencies (built by the upgrade above) so a garbage
-# collection does not force the next deploy to recompile every crate.
-choom -n 1000 -- nix build --cores "$cores" --max-jobs "$max_jobs" \
-    --out-link "$HOME/.cache/peregrine/deploy-deps" "$expected#peregrine-deps"
+# Root the compiled dependencies and the compiled binary (both built by the
+# upgrade above) so a garbage collection does not force the next deploy to
+# recompile: a commit that leaves the Rust sources alone reuses the binary.
+for part in deps bin; do
+    choom -n 1000 -- nix build --cores "$cores" --max-jobs "$max_jobs" \
+        --out-link "$HOME/.cache/peregrine/deploy-$part" "$expected#peregrine-$part"
+done
 ' deploy "$expected" "$cores" "$max_jobs"

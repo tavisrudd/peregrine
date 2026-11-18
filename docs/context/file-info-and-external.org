@@ -79,12 +79,15 @@ represent expanded blocks from several documents.
 - =crates/pere-bin/src/main.rs=: the thin =pere= binary. It includes the ordered
   mode package list from =crates/pere-bin/src/application_packages.rs= and builds
   a static catalog, so a missing role fails the build, then passes it to =run=.
-  It reads the build identity at compile time (=PERE_BUILD_REV=, =PERE_BUILD_DIRTY=, =PERE_BUILD_PROFILE=) and passes it
+  It reads the build identity at compile time (=PERE_BUILD_REV=, =PERE_BUILD_DIRTY=, =PERE_BUILD_PROFILE=);
+  a release build whose revision is =unknown= (the Nix package's binary) takes it from
+  the installed =share/peregrine/build-identity= (=BuildIdentity::or_installed=), and passes it
   to =run= through =BuildIdentity::from_build=, which selects the dev identity
   for a =debug= profile whatever the environment held. The separate binary
   package's =crates/pere-bin/build.rs= supplies the revision from Git for
   release-based profiles and only the profile for dev and test builds. The
-  Nix package supplies the revision in the environment. A new checkout
+  Nix package compiles no revision in, so its binary survives commits that
+  leave the Rust sources alone; it installs the revision as a file instead. A new checkout
   revision reruns only the binary package's build script, leaving the
   application library fresh.
 CLI help uses the existing Clap metadata as the one option authority. Root help
