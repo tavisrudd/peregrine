@@ -609,10 +609,15 @@ column; a location without captured coordinates (none known) falls back to
 counting them in the file at exit. The launcher's =Esc=/=C-g= and a cancelled pick
 pass the cancel intent.
 
-* TODO Bash wrapper and replacement of the yazi and broot functions
+* DONE Bash wrapper and replacement of the yazi and broot functions
 :PROPERTIES:
 :ID: org:01a1eaeb-7a07-716d-9356-94f4fec22dd1
 :ADDED: [2026-11-17 Tue 12:11]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-18 Wed 16:13] \\
+  Agent: opus-5.5-medium
+  Session-ID: c159f1e7-9075-4f33-8a3f-1f745fa188e7
 :END:
 
 =shell/bash-session.bash=, installed by the Nix package beside the other
