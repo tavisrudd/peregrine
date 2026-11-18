@@ -510,8 +510,9 @@ pane TTY, or when the original token starts with `@`. Copy-mode exits only
 after an insertion. A cancel (`Esc` or `C-g` in the listing, `C-M-g`), a
 session that fails or is killed, an invalid result, an exit with nothing to
 insert, a missing pane or a changed pane snapshot insert nothing. Control
-characters and payloads over 32 KiB are rejected. The popup fills clients
-below 220 columns and uses 90% of larger clients.
+characters and payloads over 32 KiB are rejected. The popup has a rounded
+frame titled "Insert file(s)"; it fills clients below 220 columns and uses 90%
+of larger clients.
 
 Use this at a simple word boundary in a shell or AI prompt. Arbitrary quoted
 commands and application-specific editing syntax are not parsed. It requires

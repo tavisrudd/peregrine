@@ -257,7 +257,9 @@ fn popup(args: Args, permit: &WorkerPermit) -> Result<i32, String> {
         .run_awaiting(
             Command::new("tmux").args([
                 "display-popup",
-                "-B",
+                // A rounded frame around the popup; its top edge carries the title.
+                "-b",
+                "rounded",
                 "-E",
                 "-w",
                 size,
