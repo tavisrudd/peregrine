@@ -48,8 +48,10 @@ collects entries, ordinary =x d= listings included.
 Why it matters: AGENTS.md asks for every interaction to be a named command in
 a mode's keymap, with behaviour dispatched through mode records rather than
 repeated checks. Pick's whitelist, Enter and exit branches are the kind of
-per-view checks that rule avoids, and C1338 (switch a pick to full session
-browsing with =M-p=) would add a second state to each of them.
+per-view checks that rule avoids. C1338 (=M-p= leaves a pick for ordinary
+browsing) avoided adding to them with an exit hook (=ExitHook= on
+=SessionRuntime::pick_exit=); the design should say whether that hook moves
+onto the mode.
 
 Target: a design, for Tavis to decide, of =pere pick= as a minor mode
 (working name =core/pick-mode=) that owns its keymap (RET accept, =M-p=,
@@ -58,8 +60,7 @@ whitelist), its exit outcome and its lighter, with the invocation options as
 the mode's state. Cover: whether it is window-scoped like =picker-mode= or
 frame-scoped, how admission is expressed as data on the mode record, how a
 window-scoped mode's lighter reaches the modeline (today only buffer-local
-lighters do), how =--single= fits, and how a second mode or state (the
-browsing state of C1338) replaces the restrictions without new branches.
+lighters do), how =--single= fits, and where C1338's exit hook belongs.
 
 Reuse: the minor-mode records in
 [[file-rev:5479e2ccf:src/tui/keymap/minor.rs][src/tui/keymap/minor.rs]] and
