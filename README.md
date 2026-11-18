@@ -517,7 +517,9 @@ bind-key "@" run-shell -b 'pere-tmux-pick --pane "#{pane_id}"'
 The session starts in the pane directory by default; `--cwd DIR` supplies an
 application-aware directory. A simple partial path before the cursor opens the
 listing on that word's longest existing directory with the rest of the word as
-the listing query, and the insertion replaces that whole word. Browse and read
+the listing query, and the insertion replaces that whole word. A `FILE:LINE` or
+`FILE:LINE:COLUMN` word naming an existing file opens that file at that position
+instead, as `pere FILE:LINE` does (see [Jump targets](#jump-targets)). Browse and read
 as in any session; `Tab` in the listing and `S` in a file select files,
 directories and positions. Ending the session with `x q` (or `q` on the last
 buffer) inserts the selections; `M-q` (or `Q`) does the same: the popup never

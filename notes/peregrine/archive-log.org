@@ -1146,6 +1146,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-18 Wed 13:01] [[file:../C1334/index.org][C1334]] — 9fe19d64a
 - [2026-11-18 Wed 13:07] [[file:../C1336/index.org][C1336]] — 17f701642
 - [2026-11-18 Wed 13:26] [[file:../C1338/index.org][C1338]] — a0b961856
+- [2026-11-18 Wed 14:32] [[file:../C1339/index.org][C1339]] — commit: tmux popup location seed
 * meta
 :PROPERTIES:
 :LANE:     peregrine

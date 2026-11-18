@@ -174,24 +174,36 @@ fn ai_prompt(tty: &str, permit: &WorkerPermit) -> Result<bool, String> {
         }))
 }
 
-/// The popup's shell command: a viewer session on `root`, with `query` as
-/// its listing query, writing its result to `result`.
-fn session_command(
-    executable: &str,
-    result: &str,
-    root: &str,
-    query: &str,
-) -> Result<String, String> {
+/// The popup's shell command: a viewer session writing its result to
+/// `result`, opened on the seed: a listing on its root with its query, or a
+/// file at its location (`FILE:LINE:COLUMN`).
+fn session_command(executable: &str, result: &str, seed: &text::Seed) -> Result<String, String> {
     let mut words = vec![
         text::quote(executable),
         "--result-file".to_owned(),
         text::quote(result),
     ];
-    if !query.is_empty() {
-        // One word, so a query that starts with `-` is never read as a flag.
-        words.push(text::quote(&format!("--search={query}")));
-    }
-    words.extend(["--".to_owned(), text::quote(root)]);
+    let target = match seed {
+        text::Seed::Listing { root, query } => {
+            if !query.is_empty() {
+                // One word, so a query that starts with `-` is never read as a flag.
+                words.push(text::quote(&format!("--search={query}")));
+            }
+            root.to_str()
+                .ok_or("session directory requires UTF-8")?
+                .to_owned()
+        }
+        text::Seed::Location(location) => format!(
+            "{}:{}:{}",
+            location
+                .path
+                .to_str()
+                .ok_or("seed file path requires UTF-8")?,
+            location.line,
+            location.column
+        ),
+    };
+    words.extend(["--".to_owned(), text::quote(&target)]);
     if words.iter().any(|word| word.chars().any(char::is_control)) {
         return Err("popup command cannot carry control characters".to_owned());
     }
@@ -240,13 +252,12 @@ fn popup(args: Args, permit: &WorkerPermit) -> Result<i32, String> {
     scratch.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700));
     let scratch = scratch.tempdir().map_err(|error| error.to_string())?;
     let result = scratch.path().join("result");
-    let (root, query) = text::picker_seed(Path::new(&context.cwd), &context.token);
+    let seed = text::seed(Path::new(&context.cwd), &context.token);
     let executable = env::current_exe().map_err(|error| error.to_string())?;
     let command = session_command(
         executable.to_str().ok_or("launcher path requires UTF-8")?,
         result.to_str().ok_or("temporary path requires UTF-8")?,
-        root.to_str().ok_or("session directory requires UTF-8")?,
-        &query,
+        &seed,
     )?;
     let size = if captured.columns < 220 {
         "100%"

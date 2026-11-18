@@ -102,7 +102,31 @@ pub(super) fn expanded_seed(token: &str) -> String {
     expanded
 }
 
-pub(super) fn picker_seed(cwd: &Path, token: &str) -> (PathBuf, String) {
+/// What the popup session opens for the word before the cursor.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Seed {
+    /// A `file:line[:column]` word naming an existing file: the session opens
+    /// that file at that position, as `pere FILE:LINE[:COLUMN]` does.
+    Location(crate::navigation_target::PathLocation),
+    /// Any other word: the listing on `root`, filtered by `query`.
+    Listing { root: PathBuf, query: String },
+}
+
+/// The session seed for `token`, resolved against `cwd`. A location wins only
+/// where `pere FILE:LINE` would read one (an existing complete filename such
+/// as `notes:3` stays a listing seed).
+pub(super) fn seed(cwd: &Path, token: &str) -> Seed {
+    let expanded = expanded_seed(token);
+    if expanded.contains(':')
+        && let Some(location) = crate::navigation_target::path_location(&cwd.join(&expanded))
+    {
+        return Seed::Location(location);
+    }
+    let (root, query) = picker_seed(cwd, token);
+    Seed::Listing { root, query }
+}
+
+fn picker_seed(cwd: &Path, token: &str) -> (PathBuf, String) {
     let seed = expanded_seed(token);
     if !seed.contains('/') {
         return (cwd.to_owned(), seed);

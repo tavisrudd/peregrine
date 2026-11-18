@@ -79,16 +79,29 @@ fn invalid_or_truncated_results_are_refused() {
 }
 
 #[test]
-fn the_popup_runs_a_session_seeded_with_the_listing_query() {
+fn the_popup_runs_a_session_seeded_with_the_listing_query_or_location() {
+    let listing = |root: &str, query: &str| text::Seed::Listing {
+        root: root.into(),
+        query: query.to_owned(),
+    };
     assert_eq!(
-        session_command("/bin/pere", "/tmp/d/result", "/cwd/src", "-x y").unwrap(),
+        session_command("/bin/pere", "/tmp/d/result", &listing("/cwd/src", "-x y")).unwrap(),
         "/bin/pere --result-file /tmp/d/result '--search=-x y' -- /cwd/src"
     );
     assert_eq!(
-        session_command("/bin/pere", "/tmp/d/result", "/c w d", "").unwrap(),
+        session_command("/bin/pere", "/tmp/d/result", &listing("/c w d", "")).unwrap(),
         "/bin/pere --result-file /tmp/d/result -- '/c w d'"
     );
-    assert!(session_command("/bin/pere", "/tmp/d/result", "/cwd", "a\nb").is_err());
+    assert!(session_command("/bin/pere", "/tmp/d/result", &listing("/cwd", "a\nb")).is_err());
+    let location = text::Seed::Location(crate::navigation_target::PathLocation {
+        path: "/cwd/src/a b.rs".into(),
+        line: 12,
+        column: 1,
+    });
+    assert_eq!(
+        session_command("/bin/pere", "/tmp/d/result", &location).unwrap(),
+        "/bin/pere --result-file /tmp/d/result -- '/cwd/src/a b.rs:12:1'"
+    );
 }
 
 #[test]

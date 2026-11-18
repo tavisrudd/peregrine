@@ -583,10 +583,15 @@ cursor columns, including joined emoji. The adapter captures an explicit pane
 ID, directory, cursor, mode, TTY and line before opening a popup. One metadata
 request obtains pane facts, invocation directory and client width.
 
-The popup command is a viewer session, =pere --result-file F [--search=QUERY] -- ROOT=,
+The popup command is a viewer session, =pere --result-file F [--search=QUERY] -- ROOT= (or =-- FILE:LINE:COLUMN=),
 run by the same executable in the pane's directory. The seed word splits into
 ROOT (its longest existing directory) and QUERY (the rest), which
-=pere DIR --search= enters as the listing's query (=EntryLaunch::query=). The
+=pere DIR --search= enters as the listing's query (=EntryLaunch::query=). A seed
+that =navigation_target::path_location= reads as a location of an existing file
+(the =pere FILE:LINE= rules, resolved against the pane directory) opens that file
+instead: the command passes =FILE:LINE:COLUMN= as its target, and an existing
+filename that merely ends in =:N= stays a listing seed. =text::seed= makes the
+choice. The
 launcher keeps no state file: it holds the captured context in memory while
 =display-popup -E= waits, and tmux returns the session's exit status. Only status
 0 trusts the result file, which the launcher reads (bounded) and decodes with

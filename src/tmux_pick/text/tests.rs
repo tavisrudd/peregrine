@@ -114,3 +114,37 @@ fn trailing_separator_and_location_seeds_keep_the_explicit_root() {
         (root.path().join("src"), "a.rs:12".to_owned())
     );
 }
+
+#[test]
+fn location_words_of_existing_files_seed_the_file_and_others_the_listing() {
+    use crate::navigation_target::PathLocation;
+    let root = tempfile::tempdir().unwrap();
+    let base = root.path();
+    std::fs::create_dir(base.join("src")).unwrap();
+    std::fs::write(base.join("src/a.rs"), "fn a() {}\n").unwrap();
+    std::fs::write(base.join("notes:3"), "x\n").unwrap();
+    let at = |line, column| {
+        Seed::Location(PathLocation {
+            path: base.join("src/a.rs"),
+            line,
+            column,
+        })
+    };
+    let listing = |root: &Path, query: &str| Seed::Listing {
+        root: root.to_owned(),
+        query: query.to_owned(),
+    };
+    assert_eq!(seed(base, "src/a.rs:12"), at(12, 1));
+    assert_eq!(seed(base, "@src/a.rs:12:4"), at(12, 4));
+    assert_eq!(seed(base, "src/a.rs"), listing(&base.join("src"), "a.rs"));
+    assert_eq!(seed(base, "src/"), listing(&base.join("src"), ""));
+    // A directory is not a location, nor is a missing file.
+    assert_eq!(seed(base, "src:3"), listing(base, "src:3"));
+    assert_eq!(
+        seed(base, "src/b.rs:3"),
+        listing(&base.join("src"), "b.rs:3")
+    );
+    // An existing filename that ends in `:3` is that file, not a location.
+    assert_eq!(seed(base, "notes:3"), listing(base, "notes:3"));
+    assert_eq!(seed(base, "a.rs"), listing(base, "a.rs"));
+}
