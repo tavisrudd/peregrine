@@ -51,7 +51,10 @@ repeated checks. Pick's whitelist, Enter and exit branches are the kind of
 per-view checks that rule avoids. C1338 (=M-p= leaves a pick for ordinary
 browsing) avoided adding to them with an exit hook (=ExitHook= on
 =SessionRuntime::pick_exit=); the design should say whether that hook moves
-onto the mode.
+onto the mode. Key dispatch does not check a command's availability, and
+=M-p= is bound in =core/picker-mode=, which is also on in ordinary listings;
+there =core/picker-browse= does nothing, as an unbound key would. A pick
+mode would own that binding so the key is simply unbound outside a pick.
 
 Target: a design, for Tavis to decide, of =pere pick= as a minor mode
 (working name =core/pick-mode=) that owns its keymap (RET accept, =M-p=,

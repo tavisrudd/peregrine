@@ -76,9 +76,8 @@ pub(super) fn execute(
             runtime.request_user_quit(ExitIntent::Cd, Instant::now()),
         )),
         PickerBrowse => {
-            match pick_invocation::browse(&mut runtime.navigation) {
-                Ok(hook) => runtime.pick_exit = Some(hook),
-                Err(notice) => runtime.navigation.echo(notice.to_owned()),
+            if let Some(hook) = pick_invocation::browse(&mut runtime.navigation) {
+                runtime.pick_exit = Some(hook);
             }
             Ok(Some(Turn::Redraw))
         }

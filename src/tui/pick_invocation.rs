@@ -301,21 +301,24 @@ impl super::quit_wait::PendingSave for ExitHook {
 const BROWSE_HINT: &str = "Exit pere with your picks or C-M-g to quit";
 
 /// `M-p`: end the pick's hold on the window and leave its exit hook. The
-/// window keeps its listing as an ordinary one; `--single` picks refuse.
-pub(in crate::tui) fn browse(nav: &mut Navigation) -> Result<ExitHook, &'static str> {
+/// window keeps its listing as an ordinary one. Outside a pick that collects
+/// (an ordinary listing, where `core/picker-mode` binds the key too, or a
+/// `--single` pick) there is nothing to leave, so the key does nothing, as an
+/// unbound key does.
+pub(in crate::tui) fn browse(nav: &mut Navigation) -> Option<ExitHook> {
     if nav
         .primary
         .pick_invocation
         .as_ref()
         .is_none_or(Invocation::single)
     {
-        return Err("Browsing needs a pick that collects several results");
+        return None;
     }
-    let invocation = nav.primary.pick_invocation.take().expect("checked above");
+    let invocation = nav.primary.pick_invocation.take()?;
     if let Some(entries) = nav.app.entries.as_mut() {
         entries.end_pick(BROWSE_HINT);
     }
-    Ok(ExitHook::new(invocation.options))
+    Some(ExitHook::new(invocation.options))
 }
 
 pub(in crate::tui) fn configure(nav: &mut Navigation) {
