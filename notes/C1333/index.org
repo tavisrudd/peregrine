@@ -1,0 +1,84 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1333
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request (Tavis, 2026-11-18): installing small shell-script changes should not need a Rust build
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 787f2cbb-9ee8-4583-a540-63d6940b9803
+:ID: org:01a1f025-a01d-777c-bc0f-9299c95f5759
+:ADDED: [2026-11-18 Wed 12:32]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-18 Wed 12:33]
+  Agent: opus-5.5-medium
+  Session-ID: 787f2cbb-9ee8-4583-a540-63d6940b9803
+:END:
+#+title: C1333 — Nix package: shell, README and commit ID outside the Rust build
+#+date: 2026-11-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f025-a01d-777c-bc0f-92982a8126e7
+:ADDED: [2026-11-18 Wed 12:32]
+:END:
+
+Where: global; the Nix package that =make deploy= installs
+([[file-rev:79218f0d4:flake.nix][flake.nix]]).
+
+Today every deploy compiles all of peregrine's own crates, even for a commit
+that only touches a Bash script, the README or notes; only the third-party
+crates are reused (=peregrine-deps=, C1332). Three things tie the binary to
+every commit:
+- =flake.nix= sets =PERE_BUILD_REV= to the flake's short commit ID, which
+  =crates/pere-bin/build.rs= compiles into the binary for =pere --version=
+  and the on-disk log, so each commit changes the binary's inputs.
+- =shell/= and =README.md= are in the Rust package's source set, and its
+  =postInstall= installs them.
+- The help screen finds the installed README at
+  =../share/doc/peregrine/README.md= relative to the executable's real path
+  (=INSTALLED_README= in =src/tui/help.rs=), so the README must sit beside the
+  binary itself, not beside a symbolic link to it.
+
+Why it matters: iterating on the shell integration (C1321) means a full
+workspace compile per deploy, a minute or more, for a change of a few lines.
+
+Target: a binary-only package built from the Rust inputs alone, with no commit
+ID compiled in, and a small final =peregrine= package that copies the binary
+and adds the wrapper, the README, the shell files, =pere-tmux-pick=, =p= and a
+build identity file that =pere --version= reads at runtime. A commit that
+leaves the Rust inputs alone rebuilds only the final package.
+
+Reuse: the crane stages from C1332 (=peregrine-deps= and =commonArgs=),
+=BuildIdentity= in =src/lib.rs= for the identity, and =scripts/deploy.sh='s GC
+root step.
+
+Origin: Tavis, 2026-11-18, while deploying shell changes for C1321.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f025-a01d-777c-bc0f-9297fb4bc163
+:ADDED: [2026-11-18 Wed 12:32]
+:END:
+
+Paths: =flake.nix=, =crates/pere-bin/=, =src/lib.rs= (build identity),
+=scripts/deploy.sh= and =scripts/test_deploy.py=, and the docs that describe
+the package, the deploy and =pere --version=.
+
+Gate: both packages build; the installed layout matches the previous package;
+=pere --version= reports the commit; the help screen still finds the README; a
+commit touching only =shell/= leaves the binary-only package's store path
+unchanged and deploys without compiling; =scripts.test_deploy= passes.
+
+* TODO Split the package and read the build identity at runtime
+:PROPERTIES:
+:ID: org:01a1f025-a01d-777c-bc0f-92968a883839
+:ADDED: [2026-11-18 Wed 12:32]
+:END:
+
+Split =peregrine= into a binary-only crane package and a small final package;
+move the commit ID from compile time to an installed file read at startup;
+root the binary-only package in =make deploy= so a garbage collection does not
+force a recompile.
