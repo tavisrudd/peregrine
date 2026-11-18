@@ -1169,6 +1169,7 @@ impl Keymap {
             ("M-z", Command::ZoxideJump),
             ("M-p", Command::ZoxideProjects),
             ("M-RET", Command::ZoxideOpenListing),
+            ("TAB", Command::SelectionDwim),
             ("C-s", Command::EntryNextMatch),
             ("C-r", Command::EntryPreviousMatch),
             ("C-l", Command::EntryParent),
@@ -2963,10 +2964,12 @@ impl Command {
             | Self::ConfirmYes
             | Self::ConfirmNo => false,
             _ if context.hosted_entries.is_some() => {
-                matches!(self, Self::Execute | Self::Help | Self::ZoxideJump)
-                    || context
-                        .hosted_entries
-                        .is_some_and(|entries| entries.supports_hosted(self))
+                matches!(
+                    self,
+                    Self::Execute | Self::Help | Self::ZoxideJump | Self::SelectionDwim
+                ) || context
+                    .hosted_entries
+                    .is_some_and(|entries| entries.supports_hosted(self))
             }
             Self::ModelineOpenPath | Self::ModelineHoverPath => context.window_input,
             Self::Registered(descriptor) => {

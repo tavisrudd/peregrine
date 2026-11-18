@@ -457,7 +457,12 @@ impl EntryWindow {
             && refresh != self.validation_revision
         {
             self.validation_revision = refresh;
-            changed |= session.invalidate_validation();
+            // A window that has not shown the selections yet (a menu just
+            // opened over them, such as the zoxide menu, which refreshes
+            // as it opens) adopts its facts: nothing it showed has changed.
+            if self.collection.is_some() {
+                changed |= session.invalidate_validation();
+            }
         }
         let current = self.collection.as_ref().is_some_and(|value| {
             value.session_id == session.id() && value.revision == session.revision()

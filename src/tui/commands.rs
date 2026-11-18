@@ -819,6 +819,8 @@ mod overlays {
 
     /// A menu hosted over the window, such as the zoxide jump, runs the
     /// commands its entry host takes; a cancel or accept completes it here.
+    /// Its listing changes the session's selections (`core/selection-dwim`)
+    /// as the selected window's listing does.
     pub(super) fn hosted(
         command: ViewCommand,
         key: Option<KeyEvent>,
@@ -826,7 +828,11 @@ mod overlays {
     ) -> Option<Turn> {
         let runtime = &mut *ex.runtime;
         let host = runtime.frame.input.overlay.entry_host_mut()?;
-        if matches!(host.command(command, key), entry_view::Action::Pass) {
+        let navigation = &mut runtime.navigation;
+        let selections = navigation.primary.selections(&mut navigation.selections);
+        if !host.entries_mut().selection_command(command, selections)
+            && matches!(host.command(command, key), entry_view::Action::Pass)
+        {
             return None;
         }
         runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;

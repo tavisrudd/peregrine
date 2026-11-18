@@ -142,6 +142,28 @@ fn pending_toggle_replays_once_and_cancellation_removes_it() {
     settle(&mut window, &mut session);
     assert_eq!(session.members().len(), 1);
 }
+/// A window that first shows the selections after it refreshed (the zoxide
+/// menu refreshes as it opens) leaves them resolved; a refresh after it has
+/// shown them marks them for validation again.
+#[test]
+fn a_refresh_before_the_first_sync_leaves_selections_resolved() {
+    let mut window = window();
+    let mut session = SelectionSession::new();
+    let candidate = candidates()[0].clone();
+    session
+        .collect(candidate.clone(), Captured::bare())
+        .unwrap();
+    let refresh = |window: &mut EntryWindow| {
+        window.buffer.current.lock().unwrap().refresh_generation += 1;
+    };
+    refresh(&mut window);
+    assert!(window.poll_selection(Some(&mut session)));
+    assert!(!session.unresolved(&candidate.id));
+    refresh(&mut window);
+    window.dirty |= ENTRY_COLLECTION;
+    window.poll_selection(Some(&mut session));
+    assert!(session.unresolved(&candidate.id));
+}
 /// Two listings share the session's selections: a selection made through
 /// one listing (or anywhere else) reaches the other on its next poll, with
 /// no dirty bit raised in it.

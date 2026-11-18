@@ -811,6 +811,39 @@ fn tree_publishes_before_its_asynchronous_preview_and_keeps_the_layout() {
 }
 
 /// The production configuration: `Menu::new` loads previews asynchronously.
+/// A menu over the zoxide choices `choices` under `root`, fitted 100 wide,
+/// with its rows and focus settled.
+pub(in crate::tui) fn settled_menu(root: &Path, choices: &[&str]) -> Box<Menu> {
+    let mut menu = menu(snapshot_for(root, choices), &SOURCE);
+    let layout = menu.layout(ScreenSize {
+        width: 100,
+        height: 30,
+    });
+    menu.entries.fit(layout);
+    wait_for(&mut menu, |menu| {
+        menu.entries.selected_target().is_some() && menu.entries.acceptance_ready()
+    });
+    Box::new(menu)
+}
+
+/// `TAB` in the menu is `core/selection-dwim`, available over it as over
+/// the `x d` listing.
+#[test]
+fn tab_selects_in_the_menu() {
+    use super::super::keymap::{CommandContext, Keymap, Mode, Resolution};
+    let menu = menu(Snapshot::empty(PathBuf::from("/zoxide-tab")), &SOURCE);
+    let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
+    keymap.set_modes(&crate::mode::ORG_MODE, &[Mode::Minibuffer, Mode::Zoxide]);
+    assert_eq!(
+        keymap.feed(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE)),
+        Resolution::Command(Command::SelectionDwim)
+    );
+    let mut context = CommandContext::for_mode(&crate::mode::ORG_MODE);
+    context.window_input = false;
+    context.hosted_entries = Some(menu.capabilities());
+    assert!(Command::SelectionDwim.available(&context));
+}
+
 fn asynchronous_menu(snapshot: Snapshot, source: &'static dyn EntrySource) -> Menu {
     let mut menu = menu(snapshot, source);
     menu.entries.load_preview_asynchronously();

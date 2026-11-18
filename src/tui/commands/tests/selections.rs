@@ -116,6 +116,89 @@ fn the_selections_buffer_lists_visits_and_removes() {
     );
 }
 
+/// `TAB` in the zoxide menu (`M-z`) runs `core/selection-dwim` on the menu's
+/// focused directory through the shared listing selection: the directory
+/// joins the session's selections and the menu's listing marks it, as the
+/// `x d` listing would; a selection made elsewhere shows on the menu's next
+/// poll, and `TAB` on a selected row removes it.
+#[test]
+fn the_zoxide_menu_selects_its_focused_directory() {
+    use crate::selection::Target;
+    use crate::tui::overlay::{Overlay, poll_hosted_selections};
+    let fixture = Fixture::new("executor-selections-zoxide");
+    for name in ["one", "two"] {
+        std::fs::create_dir(fixture.path(name)).unwrap();
+    }
+    let mut runtime = session(&fixture, 100);
+    let mut locals = Locals::new(&runtime);
+    let menu = crate::tui::zoxide::tests::settled_menu(&fixture.path(""), &["one", "two"]);
+    runtime.frame.input.overlay = Overlay::Zoxide(menu);
+    let entries = |runtime: &mut SessionRuntime| {
+        runtime
+            .frame
+            .input
+            .overlay
+            .entry_host_mut()
+            .unwrap()
+            .entries_mut()
+            .modeline_details()
+            .to_owned()
+    };
+    let focused = |runtime: &mut SessionRuntime| {
+        let host = runtime.frame.input.overlay.entry_host_mut().unwrap();
+        host.entries_mut().selected_target().unwrap().0.clone()
+    };
+    let first = focused(&mut runtime);
+    locals
+        .run(&mut runtime, Command::SelectionDwim, named())
+        .unwrap();
+    assert!(
+        matches!(runtime.frame.input.overlay, Overlay::Zoxide(_)),
+        "the menu stays open"
+    );
+    let members = runtime.navigation.selections.members();
+    assert_eq!(members.len(), 1);
+    assert_eq!(members[0].target, Target::Directory(first.clone()));
+    assert!(
+        entries(&mut runtime).starts_with("1 selected"),
+        "{}",
+        entries(&mut runtime)
+    );
+
+    // A selection made outside the menu marks its row on the next poll.
+    let two = fixture.path("two");
+    runtime
+        .navigation
+        .selections
+        .collect(
+            crate::directory::directory_candidate_for(two, "two".into()),
+            Captured::bare(),
+        )
+        .unwrap();
+    assert!(poll_hosted_selections(&mut runtime));
+    assert!(!poll_hosted_selections(&mut runtime), "warm poll");
+    assert!(
+        entries(&mut runtime).starts_with("2 selected"),
+        "{}",
+        entries(&mut runtime)
+    );
+
+    // `TAB` on a selected row unselects it.
+    for _ in 0..10 {
+        if focused(&mut runtime) == first {
+            break;
+        }
+        locals
+            .run(&mut runtime, Command::MenuPrevious, named())
+            .unwrap();
+    }
+    assert_eq!(focused(&mut runtime), first);
+    locals
+        .run(&mut runtime, Command::SelectionDwim, named())
+        .unwrap();
+    assert_eq!(runtime.navigation.selections.len(), 1);
+}
+
 /// While the selections are unchanged, gathering the session's data for
 /// the shown `*selections*` and checking whether it must be made again
 /// allocates nothing: the loop does this on every pass.

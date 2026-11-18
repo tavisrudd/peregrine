@@ -2095,7 +2095,16 @@ modes (=*log*=, =*help*=, generated rows), the standard-input buffer and any
 position =Candidate::from_literal= rejects (a revision, no physical origin or
 no file stamp), then toggles and echoes the result. In the listing the entry
 window runs it through =selection_command=, which keeps its readiness deferral,
-=--types= checks and the step to the next match. The selected window's modeline
+=--types= checks and the step to the next match. A menu hosted over the window
+(the zoxide menu, =M-z=, binds =TAB= to it) runs the same =selection_command= on
+its own =EntryWindow= before its host commands (=overlays::hosted= in
+=src/tui/commands.rs=), and the event loop polls that window's marks with the
+session's collection after the overlay's work (=poll_selection=), so its rows
+show the same marks as the =x d= listing. A listing marks the members for
+validation again (=SelectionSession::invalidate_validation=, the =!= marker)
+when its refresh generation moves after it has shown them; one that has not
+shown them yet adopts its generation instead, so the menu's refresh as it opens
+does not mark every selection. The selected window's modeline
 shows =N selected= through =FrameLayout::selections= and
 =ModelineOptions::selections=, formatted only when the modeline is laid out
 again.

@@ -5606,6 +5606,8 @@ fn poll_entry_early(
         if work.applicable(&runtime.navigation) {
             work.fit(runtime.frame.display.surface, entry_frame_interval);
             runtime.frame.display.redraw |= work.poll();
+            let marks = overlay::poll_hosted_selections(runtime);
+            runtime.frame.display.redraw |= marks;
             if let Some(turn) = finish_overlay_work(runtime, pending_entries) {
                 return Some(turn);
             }

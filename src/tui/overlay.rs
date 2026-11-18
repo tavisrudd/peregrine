@@ -260,6 +260,18 @@ impl Overlay {
     take_overlay!(take_xref, Xref, Box<XrefPicker>);
 }
 
+/// Bring a hosted menu's selection marks (the zoxide menu's) up to the
+/// session's selections, as the window's own listing keeps them; true when
+/// they changed. Warm, it compares two scalars.
+pub(super) fn poll_hosted_selections(runtime: &mut super::frame_state::SessionRuntime) -> bool {
+    let Some(host) = runtime.frame.input.overlay.entry_host_mut() else {
+        return false;
+    };
+    let navigation = &mut runtime.navigation;
+    host.entries_mut()
+        .poll_selection(navigation.primary.selections(&mut navigation.selections))
+}
+
 /// A hosted menu refuses, before admission, each command that is not
 /// available over it (`Command::available`); typed text always reaches the
 /// host.

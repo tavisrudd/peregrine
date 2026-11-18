@@ -654,4 +654,4 @@ fn null_key() -> KeyEvent {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

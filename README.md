@@ -2698,11 +2698,16 @@ previous preview until the next one is ready.
 | Up/Down, `C-p`/`C-n`     | Move focus                                                          |
 | `RET`                    | Choose the directory (in `pere pick`, a shared stem narrows first)  |
 | `M-RET`                  | Open the focused directory's listing (`zoxide-open-listing`)        |
+| `TAB`                    | Select or unselect the focused directory (`selection-dwim`)         |
 | Second consecutive `RET` | In `pere pick`, choose the narrowed stem itself                     |
 | `C-l`                    | Leave one narrowed scope; restore its query and focus               |
 | `C-s`, `C-r`             | Next/previous match, skipping connecting directory rows             |
 | `M-p`                    | Toggle Git project roots only (`zoxide-toggle-projects`)            |
 | `ESC`, `C-g`             | Cancel                                                              |
+
+`TAB` adds the focused directory to the session's selections, or removes it, and moves to
+the next match, as `TAB` does in the `x d` listing; selected rows show the same marks
+there and here (see [Selections](#selections)).
 
 While the menu is open, `M-x` and `*help*` suspend it. Cancelling `M-x` or
 returning from help restores its query and selection. Hosted commands such as
