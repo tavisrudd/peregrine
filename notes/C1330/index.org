@@ -1,0 +1,68 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1330
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-17
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 4f3a9c04-0363-4110-9968-c39a474dae3d
+:ID: org:01a1ec70-5fc8-7137-8f91-819ee0871e62
+:ADDED: [2026-11-17 Tue 19:15]
+:END:
+#+title: C1330 — Paragraph motion from the Title row
+#+date: 2026-11-17
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1ec70-5fc8-7137-8f91-819df0859893
+:ADDED: [2026-11-17 Tue 19:15]
+:END:
+
+Where: an Org document view, with point on the generated =Title:= header row
+(the row the renderer adds from =#+title:=, owned by
+[[file-rev:6a7f26f8:src/render/meta_rows.rs][meta_rows.rs]]); keys =C-<down>=
+and =C-<up>= (=core/forward-paragraph=, =core/backward-paragraph=).
+
+Today: =C-<down>= does nothing. =C-<up>= behaves as if point were at the end
+of the file and starts stepping up through paragraphs from the bottom.
+
+Why it matters: the Title row is where a document opens, so paragraph motion
+fails on the first key press of a reading session.
+
+Likely cause (Tavis's reading, to confirm): paragraph motion counts
+paragraphs in source text, not in what the buffer draws.
+[[file-rev:6a7f26f8:src/tui/motion.rs::617][move_paragraph_in]] takes the
+point's =character_hit= byte and searches =buffer_text= with
+=paragraph_landings=. A generated row has no source byte of its own, so the
+hit byte it reports (perhaps the end of the text, or none) sends the forward
+search nowhere and the backward search from the end.
+
+Target: paragraph motion from any drawn row, generated rows included, steps
+to the next or previous paragraph as drawn: =C-<down>= from the Title row
+lands on the first paragraph below it, =C-<up>= stays put (or does nothing)
+at the top. Decide whether the fix maps generated rows to a source anchor or
+moves paragraph motion onto displayed rows; the second follows the shared
+cursor rule in AGENTS.md (the focused-window cursor moves by displayed
+cells, words and rows where producer correspondence proves the boundary).
+
+Origin: Tavis, 2026-11-17.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1ec70-5fc8-7137-8f91-819c7de87c64
+:ADDED: [2026-11-17 Tue 19:15]
+:END:
+
+Gate: a regression test that =C-<down>= and =C-<up>= from the Title row of
+an Org file land on the expected rows; the same from other generated rows
+(metadata rows, if any); tmux check in an Org file at desktop and phone
+width.
+
+* TODO Paragraph motion from generated rows
+:PROPERTIES:
+:ID: org:01a1ec70-5fc8-7137-8f91-819b64a3bfce
+:ADDED: [2026-11-17 Tue 19:15]
+:END:
+
