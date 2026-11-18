@@ -47,20 +47,19 @@ pub(super) fn gather(
     } else {
         None
     };
-    let (selections, dropped, implicit) = if navigation.selections.members().is_empty() {
-        let implicit = implicit_selection(navigation, intent);
-        let marked = implicit.is_some();
-        (implicit.into_iter().collect(), 0, marked)
+    let (selections, dropped) = if navigation.selections.members().is_empty() {
+        (
+            implicit_selection(navigation, intent).into_iter().collect(),
+            0,
+        )
     } else {
-        let (selections, dropped) = selections(&navigation.selections);
-        (selections, dropped, false)
+        selections(&navigation.selections)
     };
     Ok(SessionResult {
         intent: intent.into(),
         cwd,
         selections,
         dropped,
-        implicit,
     })
 }
 

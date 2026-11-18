@@ -98,7 +98,7 @@ elif args[0]=='display-popup':
         self.assertEqual(words, names)
         self.assertFalse((self.root / "bad").exists())
 
-    def test_each_kind_with_at_and_cd_inserts_the_directory_first(self):
+    def test_each_kind_with_at_and_cd_never_inserts_the_directory(self):
         (self.root / "sub dir").mkdir()
         self.results.write_bytes(result("cd", self.root/"sub dir", [
             ("directory", "/elsewhere"),
@@ -108,20 +108,9 @@ elif args[0]=='display-popup':
         completed, calls = self.invoke(line="ask @sr")
         self.assertEqual(completed.returncode, 0, completed.stderr)
         delivery, words = self.words(calls)
-        self.assertEqual(words, ["@sub dir", "@/elsewhere", "@a b.rs:12:3", "@old.rs:2:1"])
+        self.assertEqual(words, ["@/elsewhere", "@a b.rs:12:3", "@old.rs:2:1"])
         self.assertEqual(delivery.count("BSpace"), 3)
         self.assertFalse(any(word == "cd" for word in words))
-
-    def test_cd_with_an_implicit_target_inserts_only_that_target(self):
-        # `Q` with nothing selected returns the focused row or the file being
-        # read; it is what the exit accepts, so the directory is left out.
-        self.results.write_bytes(result("cd", self.root, [
-            ("file", self.root/"bench_scroll.py"),
-            ("meta.implicit", 1)]))
-        completed, calls = self.invoke(line="ask @bench_sc")
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        _, words = self.words(calls)
-        self.assertEqual(words, ["@bench_scroll.py"])
 
     def test_cancel_failures_and_changed_target_never_mutate(self):
         bad_path = result(cwd=self.root, records=[("file", self.root/"a\nb")])

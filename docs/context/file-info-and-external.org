@@ -446,9 +446,7 @@ source views answer their resource (=ExitTarget::File=). The exit turns a file
 answer into a =file= selection of the visited path only when the buffer has a
 file (=selectable::has_no_file=, shared with =core/selection-dwim=) and its
 resource is unrevised, physical and stamped; point's position is never used. A
-target that is gone adds nothing and is not counted as dropped. A result that
-carries an implicit target sets =SessionResult::implicit=, written as a
-=meta.implicit= record, so a caller can tell it from a selection. Content-search hits carry their column from the
+target that is gone adds nothing and is not counted as dropped. Content-search hits carry their column from the
 search (=ContentMatch::column=), so a listing hit keeps exact coordinates too, and
 its selection keeps the hit's excerpt as context (=EntryQuery::hit_excerpt=, looked
 up by byte only when a hit is selected).
@@ -591,10 +589,8 @@ launcher keeps no state file: it holds the captured context in memory while
 0 trusts the result file, which the launcher reads (bounded) and decodes with
 =session_result::decode= in the =nul= format. A cancel, an empty quit, a
 non-zero or signalled session and a malformed, truncated or unknown-version
-result insert nothing. A =cd= exit contributes the session directory as the
-first word, except when its one selection is the implicit target
-(=meta.implicit=): that target is what the exit accepts and is inserted alone. The
-launcher never changes any directory. Paths under the pane
+result insert nothing. A =cd= exit inserts what a quit does: the launcher never
+inserts the session directory and never changes any directory. Paths under the pane
 directory become relative (the directory itself =.=), others stay absolute;
 stale locations keep their selected coordinates. The entire batch is
 preflighted before mutation; controls, invalid UTF-8 and insertion payloads

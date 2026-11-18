@@ -125,28 +125,19 @@ pub(super) fn picker_seed(cwd: &Path, token: &str) -> (PathBuf, String) {
     (cwd.to_owned(), seed)
 }
 
-/// The words a session result inserts, or `None` when it inserts nothing: a
-/// cancel, or neither a directory to insert nor a selection. A `cd` exit
-/// inserts the session's directory first; selections follow in order. An
-/// implicit target (the focused row or the file being read, returned because
-/// nothing was selected) replaces the directory: it is what the exit accepts.
+/// The words a session result inserts, in selection order, or `None` when it
+/// inserts nothing: a cancel, or no selection. A `cd` exit inserts what a
+/// quit does; the session's directory is never inserted (Tavis, 2026-11-18:
+/// changing directory is not something the popup is used for).
 pub(super) fn result_words(
     result: &SessionResult,
     cwd: &str,
     at: bool,
 ) -> Result<Option<String>, String> {
-    let directory = match result.intent {
-        Intent::Cancel => return Ok(None),
-        Intent::Quit => None,
-        Intent::Cd if result.implicit && !result.selections.is_empty() => None,
-        Intent::Cd => Some(Selection::Directory(
-            result
-                .cwd
-                .clone()
-                .ok_or("a cd result needs its directory")?,
-        )),
-    };
-    let words: Vec<&Selection> = directory.iter().chain(&result.selections).collect();
+    if result.intent == Intent::Cancel {
+        return Ok(None);
+    }
+    let words: Vec<&Selection> = result.selections.iter().collect();
     if words.is_empty() {
         return Ok(None);
     }

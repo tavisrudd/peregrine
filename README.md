@@ -500,11 +500,10 @@ listing on that word's longest existing directory with the rest of the word as
 the listing query, and the insertion replaces that whole word. Browse and read
 as in any session; `Tab` in the listing and `S` in a file select files,
 directories and positions. Ending the session with `x q` (or `q` on the last
-buffer) inserts the selections; `M-q` (or `Q`) inserts the session's directory
-first and then the selections, and never changes the shell's directory. Ending it
-with nothing selected, by either exit, inserts only the listing's focused row or
-the file being read (see [Session results](#session-results)), never the directory
-as well. Paths
+buffer) inserts the selections; `M-q` (or `Q`) does the same: the popup never
+inserts the session's directory and never changes the shell's directory. Ending it
+with nothing selected inserts the listing's focused row or the file being read
+instead (see [Session results](#session-results)). Paths
 under the pane directory are inserted relative to it (the directory itself as
 `.`), other paths stay absolute, positions keep `:line:column` (a position whose
 file changed since it was selected keeps its selected coordinates), and each
@@ -1869,11 +1868,8 @@ itself hold tabs and newlines; paths are absolute raw bytes.
 | `location<TAB>LINE<TAB>COLUMN<TAB>BYTE<TAB>/abs/file`       | A selected position inside a file               |
 | `location-stale<TAB>LINE<TAB>COLUMN<TAB>BYTE<TAB>/abs/file` | A position whose file changed since             |
 | `meta.dropped<TAB>N`                                        | Selections dropped because their target is gone |
-| `meta.implicit<TAB>1`                                       | The one selection is the exit's implicit target |
 
-Selections follow in selection order. `meta.implicit` marks a result whose one selection
-was not selected but is what the accepting exit ended on (the focused row or the file).
-Lines are one-based, `COLUMN` is one-based in
+Selections follow in selection order. Lines are one-based, `COLUMN` is one-based in
 Unicode scalar values and `BYTE` is the zero-based byte offset, which is authoritative.
 A caller ignores any `meta.` kind it does not know and rejects a header version it does
 not know. In Bash, read whole records with `IFS= read -r -d '' record` and split them
@@ -1884,7 +1880,7 @@ with parameter expansion (`${record%%$'\t'*}`, `${record#*$'\t'}`), never with
 "peregrine-result", "version": 1}`, `{"kind": "intent", "intent": "cd"}`, then `cwd`,
 `file`, `directory` and `location` objects with `path_bytes_base64` and, for UTF-8
 paths, `path`; a location adds `line`, `column`, `byte`, `column_unit:
-"unicode-scalar"` and `stale`, `meta.dropped` carries `count`, and `meta.implicit` has only its kind.
+"unicode-scalar"` and `stale`, and `meta.dropped` carries `count`.
 
 `shell/bash-session.bash` is the Bash side; source it from your shell setup:
 

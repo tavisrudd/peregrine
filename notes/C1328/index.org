@@ -58,7 +58,10 @@ Decisions (Tavis, 2026-11-17):
 - The session replaces the pick popup; =pere tmux-pick= no longer runs
   =pere pick=.
 - A =cd= exit (=Q=, =M-q=) inserts the session's directory as a quoted path
-  and never runs =cd=; any selections follow it, as on a quit.
+  and never runs =cd=; any selections follow it, as on a quit. Superseded
+  (Tavis, 2026-11-18): the popup never inserts the session directory, since
+  changing directory is not a likely use of it; a =cd= exit inserts what a
+  quit does.
 - Seeding (default, not discussed): the partial path before the cursor opens
   the listing on that word's directory, with the rest of the word as the
   listing query, and is replaced by the insertion as today.

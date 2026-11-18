@@ -210,8 +210,8 @@ def functional(binary, root, width, screenshots):
         client.send(b"\x1bq")
         client.wait(lambda s: "TARGET> echo alX" in s and "Search:" not in s)
         assert client.pending_line().rstrip() == "TARGET> echo alX", client.capture()
-        # M-q inserts the session directory first, then the selections in
-        # order, each quoted; it never changes the shell's directory.
+        # M-q inserts the selections in order, each quoted, as a quit does: never
+        # the session directory, and it never changes the shell's directory.
         client.clear()
         client.open(b"echo ")
         client.send(b"\x15alpha\t")
@@ -222,11 +222,10 @@ def functional(binary, root, width, screenshots):
         client.send(b"\t\x1bq")
         client.wait(lambda s: "Search:" not in s and "beta" in s)
         capture=client.pending_line()
-        assert shlex.split(capture.partition("TARGET> echo ")[2]) == [".", "alpha one.org", "beta'quote.org"], capture
+        assert shlex.split(capture.partition("TARGET> echo ")[2]) == ["alpha one.org", "beta'quote.org"], capture
         client.finished()
         # With nothing selected, M-q in the listing and Q in the opened file
-        # insert only what the exit accepts (the focused row, the file), never
-        # the directory as well.
+        # insert only what the exit accepts (the focused row, the file).
         for keys, ready in ((b"\x1bq", None), (b"\rQ", "POPUP_PREVIEW")):
             client.clear()
             client.open(b"echo ")

@@ -40,7 +40,6 @@ fn the_result_file_decodes_into_inserted_words() {
             },
         ],
         dropped: 1,
-        implicit: false,
     };
     let path = write_result(scratch.path(), &encode(&result, Format::Nul));
     let decoded = read_result(&path).unwrap();
@@ -49,7 +48,7 @@ fn the_result_file_decodes_into_inserted_words() {
         text::result_words(&decoded, "/cwd", false)
             .unwrap()
             .unwrap(),
-        "src 'a b.org' src/x.rs:4:2 "
+        "'a b.org' src/x.rs:4:2 "
     );
 }
 
@@ -62,7 +61,6 @@ fn invalid_or_truncated_results_are_refused() {
             cwd: Some("/cwd".into()),
             selections: vec![Selection::File("/cwd/a".into())],
             dropped: 0,
-            implicit: false,
         },
         Format::Nul,
     );

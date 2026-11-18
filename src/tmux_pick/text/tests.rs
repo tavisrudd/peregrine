@@ -26,7 +26,6 @@ fn result(intent: Intent, cwd: Option<&str>, selections: Vec<Selection>) -> Sess
         cwd: cwd.map(Into::into),
         selections,
         dropped: 0,
-        implicit: false,
     }
 }
 
@@ -68,30 +67,15 @@ fn each_record_kind_and_intent_becomes_words_in_order() {
         result_words(&quit, "/cwd", false).unwrap().unwrap(),
         "'a b.org' /elsewhere/dir src/x.rs:12:3 'it'\"'\"'s here.rs:12:3' "
     );
-    // A cd exit inserts its directory first, never a cd command.
+    // A cd exit inserts what a quit does, never the session's directory
+    // nor a cd command: with nothing else it inserts nothing.
     let cd = result(Intent::Cd, Some("/cwd/sub dir"), selections[..1].to_vec());
     assert_eq!(
         result_words(&cd, "/cwd", false).unwrap().unwrap(),
-        "'sub dir' 'a b.org' "
-    );
-    // A cd exit that returns its implicit target (the focused row or the
-    // file being read, nothing selected) inserts only that target.
-    let mut cd_implicit = result(Intent::Cd, Some("/cwd"), selections[2..3].to_vec());
-    cd_implicit.implicit = true;
-    assert_eq!(
-        result_words(&cd_implicit, "/cwd", true).unwrap().unwrap(),
-        "@src/x.rs:12:3 "
+        "'a b.org' "
     );
     let cd_alone = result(Intent::Cd, Some("/other"), Vec::new());
-    assert_eq!(
-        result_words(&cd_alone, "/cwd", true).unwrap().unwrap(),
-        "@/other "
-    );
-    let cd_here = result(Intent::Cd, Some("/cwd"), Vec::new());
-    assert_eq!(
-        result_words(&cd_here, "/cwd/", false).unwrap().unwrap(),
-        ". "
-    );
+    assert_eq!(result_words(&cd_alone, "/cwd", true).unwrap(), None);
 }
 
 #[test]
@@ -101,7 +85,10 @@ fn cancels_and_empty_results_insert_nothing() {
     let empty_quit = result(Intent::Quit, Some("/cwd"), Vec::new());
     assert_eq!(result_words(&empty_quit, "/cwd", false).unwrap(), None);
     let cd_without_directory = result(Intent::Cd, None, Vec::new());
-    assert!(result_words(&cd_without_directory, "/cwd", false).is_err());
+    assert_eq!(
+        result_words(&cd_without_directory, "/cwd", false).unwrap(),
+        None
+    );
     // One bad selection refuses the whole batch.
     let mixed = result(
         Intent::Quit,
