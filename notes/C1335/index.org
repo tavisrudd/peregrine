@@ -1,0 +1,56 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1335
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Discovered while checking C1334 (2026-11-18); the deployed main binary fails the same way
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 2d456362-cf78-4501-aa7c-9064ed1147cb
+:ID: org:01a1f03e-787a-7201-8940-75a88ea7e7a5
+:ADDED: [2026-11-18 Wed 12:59]
+:END:
+#+title: C1335 — pick_cli_check first case fails: Tab, Tab, Enter does not return alpha.txt and beta.txt
+#+date: 2026-11-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f03e-787a-7201-8940-75a7061c5ce2
+:ADDED: [2026-11-18 Wed 12:59]
+:END:
+
+Where: the =pere pick= launcher, as driven by
+[[file-rev:ef2a8e16e:scripts/pick_cli_check.py][scripts/pick_cli_check.py]].
+
+Today the checker's first case (=files=: query =alpha=, =TAB=, query =beta=,
+=TAB=, =RET=) fails its assertion that the output is =alpha.txt= then
+=beta.txt=, at the first width, so none of the later standalone-picker cases
+run. The deployed binary built from main before C1334 fails the same way, so
+the regression predates that card. Either the picker's output for this
+sequence changed (for example =--query alpha= now selecting content-match
+locations rather than files) or the checker expects stale behaviour.
+
+Why it matters: this checker is the standing PTY acceptance for the
+standalone picker; while it fails at the first case it guards nothing.
+
+Target: find which side changed, fix the picker or update the checker to the
+intended behaviour, and get the whole checker passing at both widths.
+
+Origin: discovered while checking C1334 (2026-11-18).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f03e-787a-7201-8940-75a6f12c2250
+:ADDED: [2026-11-18 Wed 12:59]
+:END:
+
+Gate: =scripts/pick_cli_check.py= passes at desktop and phone width.
+
+* TODO Restore the standalone picker checker
+:PROPERTIES:
+:ID: org:01a1f03e-787a-7201-8940-75a5bedbadaa
+:ADDED: [2026-11-18 Wed 12:59]
+:END:
+
+Find the first diverging output, decide picker or checker, fix and rerun.
