@@ -538,17 +538,19 @@ staleness =*selections*= uses (=src/tui/selection/review.rs=). Replace the
 =ActionProvider::as_any= downcast that =*selections*= commands use to find
 the row at point with a typed capability (review of 2026-11-17).
 
-* TODO Focused listing row on M-q with nothing selected
+* TODO Focused listing row on accepting exits with nothing selected
 :PROPERTIES:
 :ID: org:01a1ec68-bb10-7599-b48f-d88d48b39b79
 :ADDED: [2026-11-17 Tue 19:07]
 :END:
-When =M-q= (=core/session-exit-cd=) ends a session from the =x d= listing
-and the session's selection collection is empty, the listing's focused row
+When an accepting exit (=M-q=, =core/session-exit-cd=, or =M--=,
+=core/exit=; not the cancels) ends a session from the =x d= listing and the
+session's selection collection is empty, the listing's focused row
 counts as the one selection: a file row as =file=, a directory row as
 =directory=, a content hit as =location=, the same target =Tab= would select
-(Tavis, 2026-11-17). With any selection made, =M-q= emits only the
-collection. Other exits and =Q= in file buffers are unchanged. The focused
+(Tavis, 2026-11-17), as =fzf -m= accepts the current item when nothing is
+marked. With any selection made, the exit emits only the collection. Exits
+from file buffers are unchanged. The focused
 row comes from the listing's =Selectable= answer, read once by the shared
 exit, not from a listing-specific exit path.
 
