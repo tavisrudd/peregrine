@@ -224,6 +224,24 @@ def functional(binary, root, width, screenshots):
         capture=client.pending_line()
         assert shlex.split(capture.partition("TARGET> echo ")[2]) == [".", "alpha one.org", "beta'quote.org"], capture
         client.finished()
+        # With nothing selected, M-q in the listing and Q in the opened file
+        # insert only what the exit accepts (the focused row, the file), never
+        # the directory as well.
+        for keys, ready in ((b"\x1bq", None), (b"\rQ", "POPUP_PREVIEW")):
+            client.clear()
+            client.open(b"echo ")
+            client.send(b"\x15alpha")
+            client.wait(lambda s: "Search: alpha" in s)
+            client.drain()
+            if ready:
+                client.send(keys[:1])
+                client.wait(lambda s: ready in s and "Search:" not in s)
+                client.drain()
+                keys = keys[1:]
+            client.send(keys)
+            client.finished()
+            capture = client.pending_line()
+            assert shlex.split(capture.partition("TARGET> echo ")[2]) == ["alpha one.org"], capture
         client.run("copy-mode", "-t", client.pane)
         client.run("send-keys", "-t", client.pane, "-X", "start-of-line")
         client.open(None)

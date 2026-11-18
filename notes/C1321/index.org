@@ -203,6 +203,7 @@ record, so it may itself contain tabs and newlines.
 | =file\t/abs/file=                              | A selected file                                 |
 | =location\tLINE\tCOLUMN\tBYTE\t/abs/file=       | A selected position inside a file               |
 | =location-stale\tLINE\tCOLUMN\tBYTE\t/abs/file= | A selected position whose file changed since it was selected |
+| =meta.implicit\t1=                             | The one selection is the exit's implicit target  |
 | =meta.*=                                       | Reserved; a caller may ignore any =meta.= kind   |
 
 Selections follow in selection order, as they stand in =*selections*=. Paths are
@@ -564,6 +565,13 @@ standard input, revisions) add nothing. With any selection made, the exit
 emits only the collection. The focused
 row comes from the listing's =Selectable= answer, read once by the shared
 exit, not from a listing-specific exit path.
+
+The result marks such a selection with a =meta.implicit= record. The tmux
+insertion popup (C1328) uses it: a cd exit with an implicit target inserts only
+that target, not the session directory as well, so =M-q= on a focused row or
+=Q= in an opened file inserts just that path (Tavis, 2026-11-18, after =Q=
+inserted =@. @bench_scroll.py=). A cd exit with real selections still inserts the
+directory first, per C1328's decision.
 
 * DONE Zoxide menu selection
 :PROPERTIES:

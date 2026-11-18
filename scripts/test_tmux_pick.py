@@ -112,6 +112,17 @@ elif args[0]=='display-popup':
         self.assertEqual(delivery.count("BSpace"), 3)
         self.assertFalse(any(word == "cd" for word in words))
 
+    def test_cd_with_an_implicit_target_inserts_only_that_target(self):
+        # `Q` with nothing selected returns the focused row or the file being
+        # read; it is what the exit accepts, so the directory is left out.
+        self.results.write_bytes(result("cd", self.root, [
+            ("file", self.root/"bench_scroll.py"),
+            ("meta.implicit", 1)]))
+        completed, calls = self.invoke(line="ask @bench_sc")
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        _, words = self.words(calls)
+        self.assertEqual(words, ["@bench_scroll.py"])
+
     def test_cancel_failures_and_changed_target_never_mutate(self):
         bad_path = result(cwd=self.root, records=[("file", self.root/"a\nb")])
         cases = [({}, result("cancel"), 0),

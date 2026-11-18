@@ -127,7 +127,9 @@ pub(super) fn picker_seed(cwd: &Path, token: &str) -> (PathBuf, String) {
 
 /// The words a session result inserts, or `None` when it inserts nothing: a
 /// cancel, or neither a directory to insert nor a selection. A `cd` exit
-/// inserts the session's directory first; selections follow in order.
+/// inserts the session's directory first; selections follow in order. An
+/// implicit target (the focused row or the file being read, returned because
+/// nothing was selected) replaces the directory: it is what the exit accepts.
 pub(super) fn result_words(
     result: &SessionResult,
     cwd: &str,
@@ -136,6 +138,7 @@ pub(super) fn result_words(
     let directory = match result.intent {
         Intent::Cancel => return Ok(None),
         Intent::Quit => None,
+        Intent::Cd if result.implicit && !result.selections.is_empty() => None,
         Intent::Cd => Some(Selection::Directory(
             result
                 .cwd

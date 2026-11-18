@@ -80,6 +80,10 @@ pub(crate) struct SessionResult {
     pub selections: Vec<Selection>,
     /// Selections left out because their file or directory was gone.
     pub dropped: usize,
+    /// Whether the one selection is the exit's implicit target (the
+    /// focused listing row or the file being read), returned because
+    /// nothing was selected, rather than something the user selected.
+    pub implicit: bool,
 }
 
 impl SessionResult {
@@ -90,6 +94,7 @@ impl SessionResult {
             cwd: None,
             selections: Vec::new(),
             dropped: 0,
+            implicit: false,
         }
     }
 }
@@ -151,6 +156,9 @@ fn encode_nul(result: &SessionResult) -> Vec<u8> {
     if result.dropped > 0 {
         record(&[b"meta.dropped", result.dropped.to_string().as_bytes()]);
     }
+    if result.implicit {
+        record(&[b"meta.implicit", b"1"]);
+    }
     output
 }
 
@@ -199,6 +207,9 @@ fn encode_jsonl(result: &SessionResult) -> Vec<u8> {
     if result.dropped > 0 {
         records.push(serde_json::json!({ "kind": "meta.dropped", "count": result.dropped }));
     }
+    if result.implicit {
+        records.push(serde_json::json!({ "kind": "meta.implicit" }));
+    }
     let mut output = Vec::new();
     for record in records {
         serde_json::to_writer(&mut output, &record).expect("JSON values serialize");
@@ -229,6 +240,7 @@ pub(crate) fn decode(bytes: &[u8], format: Format) -> Result<SessionResult, Stri
         cwd: None,
         selections: Vec::new(),
         dropped: 0,
+        implicit: false,
     };
     for record in records {
         match record {
@@ -237,6 +249,7 @@ pub(crate) fn decode(bytes: &[u8], format: Format) -> Result<SessionResult, Stri
             }
             Decoded::Selection(selection) => result.selections.push(selection),
             Decoded::Dropped(count) => result.dropped = count,
+            Decoded::Implicit => result.implicit = true,
             Decoded::Meta => {}
             _ => return Err("record out of order".to_owned()),
         }
@@ -250,6 +263,7 @@ enum Decoded {
     Cwd(PathBuf),
     Selection(Selection),
     Dropped(usize),
+    Implicit,
     Meta,
 }
 
@@ -312,6 +326,7 @@ fn decode_nul(bytes: &[u8]) -> Result<Vec<Decoded>, String> {
                 })
             }
             b"meta.dropped" => Decoded::Dropped(number(rest)?),
+            b"meta.implicit" => Decoded::Implicit,
             kind if kind.starts_with(b"meta.") => Decoded::Meta,
             _ => return Err("unknown record kind".to_owned()),
         });
@@ -368,6 +383,7 @@ fn decode_jsonl(bytes: &[u8]) -> Result<Vec<Decoded>, String> {
                 })
             }
             "meta.dropped" => Decoded::Dropped(coordinate("count")?),
+            "meta.implicit" => Decoded::Implicit,
             kind if kind.starts_with("meta.") => Decoded::Meta,
             _ => return Err("unknown record kind".to_owned()),
         });

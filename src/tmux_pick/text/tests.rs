@@ -26,6 +26,7 @@ fn result(intent: Intent, cwd: Option<&str>, selections: Vec<Selection>) -> Sess
         cwd: cwd.map(Into::into),
         selections,
         dropped: 0,
+        implicit: false,
     }
 }
 
@@ -72,6 +73,14 @@ fn each_record_kind_and_intent_becomes_words_in_order() {
     assert_eq!(
         result_words(&cd, "/cwd", false).unwrap().unwrap(),
         "'sub dir' 'a b.org' "
+    );
+    // A cd exit that returns its implicit target (the focused row or the
+    // file being read, nothing selected) inserts only that target.
+    let mut cd_implicit = result(Intent::Cd, Some("/cwd"), selections[2..3].to_vec());
+    cd_implicit.implicit = true;
+    assert_eq!(
+        result_words(&cd_implicit, "/cwd", true).unwrap().unwrap(),
+        "@src/x.rs:12:3 "
     );
     let cd_alone = result(Intent::Cd, Some("/other"), Vec::new());
     assert_eq!(

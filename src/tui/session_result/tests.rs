@@ -74,7 +74,7 @@ fn quit_writes_the_directory_and_selections() {
 
 /// With nothing selected, `Q` writes the header, `intent cd`, the
 /// directory and the buffer's file as the one selection, never point's
-/// position.
+/// position, marked implicit by a `meta.implicit` record.
 #[test]
 fn cd_with_no_selections() {
     let fixture = Fixture::new("session-result-cd");
@@ -85,7 +85,7 @@ fn cd_with_no_selections() {
     expected.extend_from_slice(root.as_os_str().as_encoded_bytes());
     expected.extend_from_slice(b"\0file\t");
     expected.extend_from_slice(fixture.path("a.org").as_os_str().as_encoded_bytes());
-    expected.push(0);
+    expected.extend_from_slice(b"\0meta.implicit\t1\0");
     assert_eq!(std::fs::read(&result).unwrap(), expected);
 }
 

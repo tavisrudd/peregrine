@@ -30,6 +30,7 @@ fn full() -> SessionResult {
             },
         ],
         dropped: 2,
+        implicit: false,
     }
 }
 
@@ -64,6 +65,26 @@ fn jsonl_round_trips_awkward_paths() {
     assert_eq!(decode(&bytes, Format::Jsonl).unwrap(), result);
 }
 
+/// An implicit target is marked by a `meta.implicit` record, which a
+/// caller that does not know it skips like any `meta.` kind.
+#[test]
+fn implicit_target_round_trips_as_a_meta_record() {
+    let result = SessionResult {
+        intent: Intent::Cd,
+        cwd: Some(PathBuf::from("/tmp")),
+        selections: vec![Selection::File(PathBuf::from("/tmp/a.org"))],
+        dropped: 0,
+        implicit: true,
+    };
+    let nul = encode(&result, Format::Nul);
+    assert!(nul.ends_with(b"file\t/tmp/a.org\0meta.implicit\t1\0"));
+    let jsonl = encode(&result, Format::Jsonl);
+    assert!(jsonl.ends_with(b"{\"kind\":\"meta.implicit\"}\n"));
+    for (bytes, format) in [(nul, Format::Nul), (jsonl, Format::Jsonl)] {
+        assert_eq!(decode(&bytes, format).unwrap(), result);
+    }
+}
+
 #[test]
 fn empty_and_cancelled_results() {
     let empty = SessionResult {
@@ -71,6 +92,7 @@ fn empty_and_cancelled_results() {
         cwd: Some(PathBuf::from("/tmp")),
         selections: Vec::new(),
         dropped: 0,
+        implicit: false,
     };
     assert_eq!(
         encode(&empty, Format::Nul),

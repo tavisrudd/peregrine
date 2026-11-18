@@ -4485,6 +4485,9 @@ fn an_accepting_exit_from_the_listing_with_nothing_selected_returns_the_focused_
             assert_eq!(result.intent, intent);
             assert_eq!(result.cwd.as_deref(), Some(fixture.path.as_path()));
             assert_eq!(result.dropped, 0);
+            // The result marks a focused-row target as implicit, so the
+            // tmux insertion can accept it in place of the directory.
+            assert_eq!(result.implicit, nav.selections.members().is_empty());
             result.selections
         });
         assert_eq!(quit, cd);
