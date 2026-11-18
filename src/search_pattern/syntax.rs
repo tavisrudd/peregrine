@@ -60,9 +60,10 @@ pub(crate) enum ContentQuery {
 }
 
 impl DirectoryQuery {
-    /// The first unescaped # outside a closed explicit regex or bare character
-    /// class separates content. Forced literal terms still escape literal # as \#.
-    /// Later # characters belong to the content's ordinary lexical syntax.
+    /// The first unescaped # or ; outside a closed explicit regex or bare
+    /// character class separates content; ; is the unshifted spelling of #.
+    /// Forced literal terms still escape a literal separator as \# or \;.
+    /// Later separator characters belong to the content's ordinary lexical syntax.
     pub fn parse(source: &str) -> Self {
         let split = content_separator(source);
         let file_source = split.map_or(source, |at| &source[..at]).to_owned();
@@ -79,6 +80,9 @@ impl DirectoryQuery {
         }
     }
 }
+
+/// Either character splits a directory query into its file and content halves.
+const CONTENT_SEPARATORS: [char; 2] = ['#', ';'];
 
 fn content_separator(source: &str) -> Option<usize> {
     for (start, end) in token_spans(source) {
@@ -107,7 +111,7 @@ fn content_separator(source: &str) -> Option<usize> {
                 protected_until = at + 1 + end;
                 continue;
             }
-            if scalar == '#' {
+            if CONTENT_SEPARATORS.contains(&scalar) {
                 return Some(start + at);
             }
         }

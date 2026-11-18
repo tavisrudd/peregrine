@@ -76,6 +76,36 @@ fn file_content_states_preserve_lexical_syntax() {
 }
 
 #[test]
+fn semicolon_separates_content_exactly_as_hash() {
+    for (hash, semicolon) in [
+        ("rs # impl Path", "rs ; impl Path"),
+        ("src #", "src ;"),
+        ("# foo", "; foo"),
+        ("foo # bar # baz", "foo ; bar # baz"),
+        ("/[#]/ # hit", "/[;]/ ; hit"),
+        ("[a#b] # hit", "[a;b] ; hit"),
+        ("/foo#bar/i # hit", "/foo;bar/i ; hit"),
+        ("=foo[bar # baz", "=foo[bar ; baz"),
+    ] {
+        let hash = DirectoryQuery::parse(hash);
+        let semicolon = DirectoryQuery::parse(semicolon);
+        assert_eq!(semicolon.content, hash.content);
+        assert_eq!(semicolon.file_source.replace(';', "#"), hash.file_source);
+    }
+    assert_eq!(
+        DirectoryQuery::parse("rs ; a # b").content,
+        ContentQuery::Active(Query::parse(" a # b"))
+    );
+    assert_eq!(
+        DirectoryQuery::parse("rs # a ; b").content,
+        ContentQuery::Active(Query::parse(" a ; b"))
+    );
+    let escaped = DirectoryQuery::parse(r"foo\;bar");
+    assert_eq!(escaped.content, ContentQuery::Absent);
+    assert!(Orderless::from_query(&escaped.files, QueryOptions::default()).matches("foo;bar"));
+}
+
+#[test]
 fn prefilters_are_positive_mandatory_supersets() {
     for (query, text) in [
         ("Foo bar", "Foo BAR"),
@@ -258,7 +288,7 @@ proptest! {
 
     #[test]
     fn directory_typing_prefixes_are_total_and_preserve_unseparated_queries(
-        chars in proptest::collection::vec(prop_oneof![Just('a'),Just('你'),Just(' '),Just('#'),Just('!'),Just('&'),Just('/'),Just('\\'),Just('['),Just(']'),Just('|'),Just('.'),Just('*'),Just('\''),Just('=')],0..32)
+        chars in proptest::collection::vec(prop_oneof![Just('a'),Just('你'),Just(' '),Just('#'),Just(';'),Just('!'),Just('&'),Just('/'),Just('\\'),Just('['),Just(']'),Just('|'),Just('.'),Just('*'),Just('\''),Just('=')],0..32)
     ) {
         let source: String = chars.into_iter().collect();
         for end in source.char_indices().map(|(at,_)|at).chain(std::iter::once(source.len())) {

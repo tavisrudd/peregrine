@@ -1491,18 +1491,20 @@ the directory keeps its own view until it leaves.
 | `C-h`                   | Show help                                                            |
 
 
-Add `#` to search file contents: `src rs # WorkerPermit !cancelled` first
-filters paths, then finds lines satisfying the content query. `# /Option<Option/`
-searches content across all eligible files. Both halves use the shared
+Add `#` or `;` to search file contents: `src rs # WorkerPermit !cancelled` first
+filters paths, then finds lines satisfying the content query. `;` is the
+unshifted spelling of `#`: `rs ; impl Path` and `rs # impl Path` are the same
+query. `# /Option<Option/` searches content across all eligible files. Both halves use the shared
 [search syntax](#searching), including per-term smart case, literal aliases,
 AND/OR, negation and explicit `/regex/` forms. Content bare terms use literal
 substring or simple regex; path terms also allow word prefixes.
 
-The first unescaped `#` outside a closed regex or bare character class separates
-the halves. Use `\#` for a literal separator in a filename query; `#` inside
-`/[#]/` or bare `[#]` remains part of that term. A trailing separator, such as
-`src #`, keeps path filtering active while waiting for content text and starts
-no content scan. Further `#` characters belong to the content query.
+The first unescaped `#` or `;` outside a closed regex or bare character class
+separates the halves. Use `\#` or `\;` for a literal separator in a filename
+query; a separator inside `/[#]/` or bare `[;]` remains part of that term. A
+trailing separator, such as `src #`, keeps path filtering active while waiting
+for content text and starts no content scan. Further `#` and `;` characters
+belong to the content query.
 
 Content queries place the preview above the results at every width, giving both the file content and
 matching lines the full window width. Matching text in the contents preview uses the isearch match
