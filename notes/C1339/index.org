@@ -122,3 +122,9 @@ query, and the insertion replaces the word. Both keys share the directory split
 (=_pere_seed_directory= in =shell/pick-common.bash=) and the same guards. Checked
 in a private tmux server at 100 and 54 columns: =vim src/co= then =M-o= opened
 =src/= filtered on =co=; Enter and =x q= left =vim src/code.py=.
+
+After a location seed, =M-o= no longer inserts the location's own file next to
+it (Tavis, 2026-11-18: =bench_tui.py:33:17 bench_tui.py= should stay
+=bench_tui.py:33:17= with point after it). A plain file selection of the same
+file is dropped; positions and other files still insert. Checked in a private
+tmux server at 100 and 54 columns from a cursor inside the word.

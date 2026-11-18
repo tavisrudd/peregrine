@@ -762,6 +762,29 @@ class BashSession(unittest.TestCase):
                       PERE_TEST_POINT="16", HOME=str(self.cwd))
         self.assertEqual(json.loads(self.args_file.read_text())[2:], ["--", f"{source}:1"])
 
+    def test_key_location_exit_does_not_repeat_its_own_file(self):
+        (self.cwd / "src").mkdir()
+        source = self.cwd / "src" / "a.rs"
+        source.write_text("fn a() {}\n")
+        other = os.fsencode(self.cwd / "b.rs")
+        result = lambda *records: nul_records(
+            HEADER, (b"intent", b"quit"), (b"cwd", os.fsencode(self.cwd)), *records)
+        own = (b"file", os.fsencode(source))
+        line = "vim src/a.rs:33:17 | wc"
+        # The exit's implicit target is the file already named: nothing is
+        # inserted and point moves to the end of the word, from after it or
+        # from inside it.
+        for point in (18, 9):
+            with self.subTest(point=point):
+                state = self.key(result(own), line, point)
+                self.assertEqual(state[2:], [line.encode(), b"18"])
+        # Other selections still insert at the cursor; only the file is dropped.
+        state = self.key(result(own, (b"file", other)), line, 18)
+        self.assertEqual(state[2], b"vim src/a.rs:33:17 b.rs | wc")
+        # A position in the same file is a new selection and is inserted.
+        state = self.key(result((b"location", b"40", b"1", b"0", os.fsencode(source))), line, 18)
+        self.assertEqual(state[2], b"vim src/a.rs:33:17 src/a.rs:40:1 | wc")
+
     def test_key_seeds_the_listing_from_a_path_word_and_replaces_it(self):
         (self.cwd / "src").mkdir()
         (self.cwd / "src" / "a.rs").write_text("")

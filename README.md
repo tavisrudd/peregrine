@@ -1929,7 +1929,9 @@ in (or `~/` and absolute paths outside it). `x q` inserts them without changing
 directory; a cancel leaves the line and directory alone. When the word at point is a
 `FILE:LINE` or `FILE:LINE:COLUMN` location of an existing file (see
 [Jump targets](#jump-targets)), the session opens that file at that position; the
-insertion is the same. Otherwise a path argument before the cursor seeds the session
+insertion is the same, except that the file itself is not inserted again (an exit
+with nothing selected leaves the line as it was, with point at the end of the word).
+Otherwise a path argument before the cursor seeds the session
 as it seeds `M-/`: the listing opens on the word's longest existing directory with
 the rest as its query, and the insertion replaces the word. The command word, an
 option, or quoting, expansion or an operator on the line starts the plain session.

@@ -108,14 +108,16 @@ pere_session_dir() {
 # The key's bind -x step: run a full-screen session, stage a cd for a cd
 # exit, and insert the selections at the cursor, relative to the directory
 # the shell will be in. A FILE:LINE[:COLUMN] word at point opens that file
-# at that position, inserting at the cursor as any session does. Otherwise a
-# path argument before the cursor seeds the listing as M-/ does, and the
-# insertion replaces it.
+# at that position, inserting at the cursor as any session does, except that
+# the file itself (the exit's implicit target) is already on the line: it is
+# not inserted, and point moves to the end of the word. Otherwise a path
+# argument before the cursor seeds the listing as M-/ does, and the insertion
+# replaces it.
 _pere_session_key() {
     _pere_readline_cd_begin '\C-x\C-o'
-    local target='' root=$PWD location word=''
+    local target='' root=$PWD location='' location_file='' word=''
     local -a args=()
-    if location=$(_pere_session_location "$(_pere_session_word)"); then
+    if _pere_session_location "$(_pere_session_word)"; then
         args=(-- "$location")
     else
         _pere_session_path_seed
@@ -125,6 +127,7 @@ _pere_session_key() {
             target=$PERE_SESSION_CWD
             root=$target
         fi
+        [[ -z $location_file ]] || _pere_session_drop_file "$location_file"
         (( ${#PERE_SESSION_SELECTIONS[@]} == 0 )) || _pere_session_insert "$root" "$word"
     fi
     _pere_readline_cd_finish "$target"
@@ -138,11 +141,12 @@ _pere_session_word() {
     printf '%s' "${before##*[[:blank:]]}${after%%[[:blank:]]*}"
 }
 
-# Print WORD as the path the viewer opens when it is a FILE:LINE or
-# FILE:LINE:COLUMN location of an existing file, by the rules `pere
-# FILE:LINE` applies (navigation_target::path_location): an existing complete
-# filename is never a location, then FILE:LINE, then FILE:LINE:COLUMN, with
-# positive numbers. A leading ~/ expands to HOME. Fails for any other word.
+# When WORD is a FILE:LINE or FILE:LINE:COLUMN location of an existing file,
+# set the caller's location to the path the viewer opens and location_file to
+# its file, by the rules `pere FILE:LINE` applies
+# (navigation_target::path_location): an existing complete filename is never
+# a location, then FILE:LINE, then FILE:LINE:COLUMN, with positive numbers. A
+# leading ~/ expands to HOME. Fails for any other word.
 _pere_session_location() {
     local path=$1 number='0*[1-9][0-9]*'
     [[ $path == *:* ]] || return 1
@@ -152,10 +156,31 @@ _pere_session_location() {
     [[ ! -f $path ]] || return 1
     if [[ $path =~ ^(.+):$number$ && -f ${BASH_REMATCH[1]} ]] ||
         [[ $path =~ ^(.+):$number:$number$ && -f ${BASH_REMATCH[1]} ]]; then
-        printf '%s' "$path"
+        location=$path
+        location_file=${BASH_REMATCH[1]}
         return 0
     fi
     return 1
+}
+
+# Remove FILE's plain file selections (the same file, not a position in it)
+# from the session result. When that removes everything, move point to the end
+# of the word at point instead, so the line reads as the location left it.
+_pere_session_drop_file() {
+    local LC_ALL=C index after=${_PERE_CD_LINE:_PERE_CD_POINT} rest
+    local -a selections=() kinds=()
+    rest=${after%%[[:blank:]]*}
+    for index in "${!PERE_SESSION_SELECTIONS[@]}"; do
+        if [[ ${PERE_SESSION_KINDS[index]} == file && ${PERE_SESSION_SELECTIONS[index]} -ef $1 ]]; then
+            continue
+        fi
+        selections+=("${PERE_SESSION_SELECTIONS[index]}")
+        kinds+=("${PERE_SESSION_KINDS[index]}")
+    done
+    (( ${#selections[@]} < ${#PERE_SESSION_SELECTIONS[@]} )) || return 0
+    PERE_SESSION_SELECTIONS=("${selections[@]}")
+    PERE_SESSION_KINDS=("${kinds[@]}")
+    (( ${#selections[@]} > 0 )) || _PERE_CD_POINT=$(( _PERE_CD_POINT + ${#rest} ))
 }
 
 # M-/'s seed for the word before the cursor when it is a path argument (not
