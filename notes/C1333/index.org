@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1333
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request (Tavis, 2026-11-18): installing small shell-script changes should not need a Rust build
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-18 Wed 12:33]
+  Agent: opus-5.5-medium
+  Session-ID: 787f2cbb-9ee8-4583-a540-63d6940b9803
+- Card state STARTED → DONE [2026-11-18 Wed 12:41]
+  Note: b35a7a7b8; shell/README/notes commits deploy in seconds
   Agent: opus-5.5-medium
   Session-ID: 787f2cbb-9ee8-4583-a540-63d6940b9803
 :END:

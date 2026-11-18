@@ -1142,6 +1142,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-17 Tue 16:00] [[file:../C1323/index.org][C1323]] — 252b0648f 7d6dffd46; cancel intents in 76b9968bd
 - [2026-11-17 Tue 16:35] [[file:../C1328/index.org][C1328]] — 16ecb2861
 - [2026-11-18 Wed 12:23] [[file:../C1332/index.org][C1332]] — crane build verified; deploy test passes
+- [2026-11-18 Wed 12:41] [[file:../C1333/index.org][C1333]] — b35a7a7b8; shell/README/notes commits deploy in seconds
 * meta
 :PROPERTIES:
 :LANE:     peregrine
