@@ -8720,13 +8720,15 @@ fn a_browsing_picks_exit_returns_the_selections_as_its_results() {
     let path = fixture.path("a.txt");
     fs::write(&path, "alpha\n").unwrap();
     let mut runtime = session(&fixture, 100);
-    let options = |types| crate::pick::Options {
-        single: false,
-        format: crate::pick::Format::Text,
-        types,
-        invocation_cwd: path.parent().unwrap().to_owned(),
-        initial_query: String::new(),
-        resume: None,
+    let options = |types| {
+        super::super::pick_invocation::Invocation::new(crate::pick::Options {
+            single: false,
+            format: crate::pick::Format::Text,
+            types,
+            invocation_cwd: path.parent().unwrap().to_owned(),
+            initial_query: String::new(),
+            resume: None,
+        })
     };
     let exit = |runtime: &mut SessionRuntime| {
         let due = Instant::now() + Duration::from_secs(10);

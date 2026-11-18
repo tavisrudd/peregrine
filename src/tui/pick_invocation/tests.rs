@@ -188,3 +188,29 @@ fn pick_gate_refuses_picker_mode_by_key_and_by_name() {
     context.pick_invocation = true;
     assert!(!Command::PickerMode.available(&context));
 }
+
+/// `M-p` leaves the pick for browsing and, from the listing, returns to it:
+/// the listing loses and regains the pick's configuration, and a
+/// `--single` pick or an ordinary listing has nothing to leave.
+#[test]
+fn browse_and_resume_toggle_the_pick_on_its_listing() {
+    let fixture = FixtureDir::new(&[fixture!("tests/corpus/agents-guide.md")]);
+    let mut nav = navigation(fixture.path());
+    assert!(nav.app.entries.as_ref().unwrap().pick_configured());
+    let mut hook = browse(&mut nav);
+    assert!(hook.is_some(), "a collecting pick can be left");
+    assert!(nav.primary.pick_invocation.is_none());
+    assert!(!nav.app.entries.as_ref().unwrap().pick_configured());
+    assert!(
+        browse(&mut nav).is_none(),
+        "an ordinary listing has no pick"
+    );
+    resume(&mut nav, &mut hook);
+    assert!(hook.is_none());
+    assert!(nav.primary.pick_invocation.is_some());
+    assert!(nav.app.entries.as_ref().unwrap().pick_configured());
+
+    nav.primary.pick_invocation.as_mut().unwrap().options.single = true;
+    assert!(browse(&mut nav).is_none(), "a single pick stays");
+    assert!(nav.primary.pick_invocation.is_some());
+}

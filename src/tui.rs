@@ -4751,6 +4751,7 @@ fn command_context(runtime: &frame_state::SessionRuntime) -> keymap::CommandCont
             .input_mode()
             .is_none_or(|mode| matches!(mode, KeyMode::Tree | KeyMode::EntrySearch));
     context.pick_invocation = nav.primary.pick_invocation.is_some();
+    context.pick_browsing = runtime.pick_exit.is_some();
     context.tree_visible = nav.source_view.as_ref().map_or_else(
         || window::CompanionView::companion(&nav.app).is_some_and(|tree| tree.shown),
         |view| window::CompanionView::companion(view).is_some_and(|tree| tree.shown),

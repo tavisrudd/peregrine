@@ -229,15 +229,16 @@ impl Invocation {
 /// the quit wait, it validates them on a worker; its records then replace the
 /// exit's outcome, and a validation error keeps the session open.
 pub(in crate::tui) struct ExitHook {
-    options: Options,
+    /// The pick that was left, restored whole when the user returns to it.
+    invocation: Invocation,
     job: Option<WorkerJob<pick::Accepted>>,
     accepted: Option<pick::Accepted>,
     failed: bool,
 }
 impl ExitHook {
-    pub(in crate::tui) fn new(options: Options) -> Self {
+    pub(in crate::tui) fn new(invocation: Invocation) -> Self {
         Self {
-            options,
+            invocation,
             job: None,
             accepted: None,
             failed: false,
@@ -252,7 +253,7 @@ impl ExitHook {
         self.accepted = None;
         self.failed = false;
         self.job = (!members.is_empty()).then(|| {
-            let options = self.options.clone();
+            let options = self.invocation.options.clone();
             WorkerJob::spawn_waking("pick-exit-validate", move |permit| {
                 pick::validate_and_encode(&members, &options, permit)
             })
@@ -300,11 +301,10 @@ impl super::quit_wait::PendingSave for ExitHook {
 /// What the listing shows after `M-p`, in the match count's place.
 const BROWSE_HINT: &str = "Exit pere with your picks or C-M-g to quit";
 
-/// `M-p`: end the pick's hold on the window and leave its exit hook. The
-/// window keeps its listing as an ordinary one. Outside a pick that collects
-/// (an ordinary listing, where `core/picker-mode` binds the key too, or a
-/// `--single` pick) there is nothing to leave, so the key does nothing, as an
-/// unbound key does.
+/// `M-p` from a pick: end its hold on the window and return the exit hook
+/// that keeps it. The window keeps its listing as an ordinary one. Outside a
+/// pick that collects (a `--single` pick, or an ordinary listing, where
+/// `core/picker-mode` binds the key too) there is nothing to leave.
 pub(in crate::tui) fn browse(nav: &mut Navigation) -> Option<ExitHook> {
     if nav
         .primary
@@ -314,11 +314,26 @@ pub(in crate::tui) fn browse(nav: &mut Navigation) -> Option<ExitHook> {
     {
         return None;
     }
-    let invocation = nav.primary.pick_invocation.take()?;
+    let mut invocation = nav.primary.pick_invocation.take()?;
+    invocation.cancel_request();
     if let Some(entries) = nav.app.entries.as_mut() {
         entries.end_pick(BROWSE_HINT);
     }
-    Some(ExitHook::new(invocation.options))
+    Some(ExitHook::new(invocation))
+}
+
+/// `M-p` again, from a listing: put the pick kept in `hook` back on the
+/// window, configuring the listing for it as at startup. Without a listing
+/// the hook stays where it is.
+pub(in crate::tui) fn resume(nav: &mut Navigation, hook: &mut Option<ExitHook>) {
+    let Some(entries) = nav.app.entries.as_mut() else {
+        return;
+    };
+    let Some(ExitHook { mut invocation, .. }) = hook.take() else {
+        return;
+    };
+    invocation.configure(entries);
+    nav.primary.pick_invocation = Some(invocation);
 }
 
 pub(in crate::tui) fn configure(nav: &mut Navigation) {

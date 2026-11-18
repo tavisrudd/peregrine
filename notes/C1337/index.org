@@ -56,6 +56,18 @@ onto the mode. Key dispatch does not check a command's availability, and
 there =core/picker-browse= does nothing, as an unbound key would. A pick
 mode would own that binding so the key is simply unbound outside a pick.
 
+Cleanup once the mode exists (Tavis, 2026-11-18): unify the pick pieces C1334,
+C1336 and C1338 added around the window-owned invocation. Today they are the
+invocation on the primary window (=pick_invocation=), the =ExitHook= on
+=SessionRuntime::pick_exit= that keeps it while browsing, the
+=pick_invocation= and =pick_browsing= command-context flags, =browse= and
+=resume= moving the invocation between them, the entry window's =pick_types=,
+=pick_lighter= and =hint= set by =configure_pick= and =end_pick=, and the =M-p=
+binding in =core/picker-mode=. With pick as a mode, the =M-p= toggle should
+switch that mode (or its browsing state) on and off, the lighter and hint
+should come from the mode record, admission from its data, and the exit hook
+from the mode's exit behaviour, in one place.
+
 Target: a design, for Tavis to decide, of =pere pick= as a minor mode
 (working name =core/pick-mode=) that owns its keymap (RET accept, =M-p=,
 cancel), its command admission (what a pick allows instead of a hard-coded

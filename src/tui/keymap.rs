@@ -2437,7 +2437,7 @@ impl Command {
                 "Cancel pere pick and return to the caller without any selection records."
             }
             Self::PickerBrowse => {
-                "Leave pere pick for ordinary browsing: select from any buffer or listing, and exit (core/exit) to return the selections, or the target at point when none, as the pick's results; core/exit-quietly cancels."
+                "Toggle between pere pick and ordinary browsing. Browsing, select from any buffer or listing and exit (core/exit) to return the selections, or the target at point when none, as the pick's results; core/exit-quietly cancels. From a listing, toggle again to return to the pick with the selections kept."
             }
             Self::EntrySearch => "Resume the selected preview in the live directory query.",
             Self::EntryNextMatch => {
@@ -2746,6 +2746,8 @@ pub(super) struct CommandContext {
     /// What decides the window's active minor modes ([`Self::active`]).
     pub minor: MinorModeFacts,
     pub pick_invocation: bool,
+    /// A pick was left for browsing (`M-p`) and can be resumed.
+    pub pick_browsing: bool,
     pub tree_visible: bool,
     pub narrowed: bool,
     /// The buffer shows a whole file as written ([`registry::Requirement::WholeFile`]).
@@ -2792,6 +2794,7 @@ impl CommandContext {
             hosted_entries: None,
             minor: MinorModeFacts::default(),
             pick_invocation: false,
+            pick_browsing: false,
             tree_visible: false,
             narrowed: false,
             whole_file: !mode.is_special(),
@@ -3026,8 +3029,11 @@ impl Command {
             Self::ZoxideProjects | Self::ZoxideOpenListing => false,
             Self::PickerMode => context.window_input && context.entries_live(),
             Self::PickerAccept | Self::PickerCancel => context.pick_invocation,
-            // Only a pick that collects (not `--single`) leaves for browsing.
-            Self::PickerBrowse => context.pick_invocation && context.active(Mode::Picker),
+            // Only a pick that collects (not `--single`) leaves for browsing,
+            // and a listing returns to the pick it left.
+            Self::PickerBrowse => {
+                (context.pick_invocation || context.pick_browsing) && context.active(Mode::Picker)
+            }
             Self::SelectionDwim => context.window_input,
             Self::SelectionsVisit | Self::SelectionsRemove => {
                 ordinary

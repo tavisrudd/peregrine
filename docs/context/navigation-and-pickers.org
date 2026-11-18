@@ -2193,7 +2193,9 @@ exit with the session's selections, or the implicit exit target
 hook validates them with =pick::validate_and_encode= on a worker as one more
 quit-wait saver, its records replace the exit's outcome, and a validation error
 fails the wait and keeps the session open. A cancelling exit starts nothing and
-returns no records.
+returns no records. The hook keeps the whole invocation: =M-p= again in a
+listing (=pick_invocation::resume=) puts it back on the window and configures
+the listing for it as at startup, keeping the session's selections.
 An entry window's commands reach their owners through one executor step,
 =commands::entry_window=, which runs after admission and before the search
 hold and the executor's route: the launcher quits on bury, kill or quit;

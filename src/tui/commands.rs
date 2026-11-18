@@ -76,8 +76,10 @@ pub(super) fn execute(
             runtime.request_user_quit(ExitIntent::Cd, Instant::now()),
         )),
         PickerBrowse => {
-            if let Some(hook) = pick_invocation::browse(&mut runtime.navigation) {
-                runtime.pick_exit = Some(hook);
+            if runtime.pick_exit.is_some() {
+                pick_invocation::resume(&mut runtime.navigation, &mut runtime.pick_exit);
+            } else {
+                runtime.pick_exit = pick_invocation::browse(&mut runtime.navigation);
             }
             Ok(Some(Turn::Redraw))
         }
