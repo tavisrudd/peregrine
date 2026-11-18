@@ -12,12 +12,24 @@ Retain encoded PNG thumbnails on disk and decoded/upload state in bounded
 memory caches. Use half-block text cells when graphics are unconfirmed.
 
 The supervisor accepted this recommendation on 2026-11-17: kitty placeholder
-image buffers, previews and cache first; half-block fallback and detection
+image buffers, previews, kitty detection and cache first; half-block
+fallback and broader detection
 second; an installed-Blink OSC 1337 acceptance gate third; sixel later.
 If the Blink gate fails, use the shared half-block fallback. No separate
 phone painter is authorized.
 
-The branch-only prototype is committed as =60ffc5dcf= on
+The current branch-only prototype is =8643b1688929=, adding queried file
+transfer and retained kitty IDs alongside full-screen
+Blink clearing to the previously tested =1f487dbfef11=. It includes the
+Blink-only yazi cursor/erase strategy, optional worker refresh, debug logging,
+automatic kitty confirmation and WezTerm's mandatory iTerm2 mapping. The
+[[file-rev:1f487dbfef11:src/tui/image_preview/detection.rs][client detector]]
+keeps waits and child commands off the frame path. Tavis accepts automatic kitty
+detection on =1f487dbfef11=. Blink placement is
+also accepted, while both clearing strategies still fail until he presses
+C-l. The full-clear follow-up below is a new bounded clearing experiment.
+
+The initial prototype was committed as =60ffc5dcf= on
 =codex/codex-1/C1329= after rebasing onto current main. It must never merge.
 The binary already supplied to Tavis was built from the original prototype
 commit =1470613c9= before that rebase. Its
@@ -25,15 +37,18 @@ commit =1470613c9= before that rebase. Its
 serves ordinary windows and directory previews. PNG and JPEG open through
 the existing resource and preview workers. Headless tmux checks establish
 cell placement, transport forwarding and removal of placeholder cells.
-They do not establish that kitty displays or clears the pixels correctly.
+Tavis now accepts the real kitty pixels inside tmux: the forced placeholder
+prototype works perfectly. Automatic detection was missing in that tested
+build, so this acceptance applies to the forced kitty backend.
 
 The protocol reliability decision is resolved by the separate Blink gate.
 The checked Blink engine has asynchronous, cursor-moving inline images and
 its own loading overlay, so passthrough alone cannot establish compliance
-with the presenter's stable-frame contract. The supervisor has handed the
-prototype binary to Tavis for the real-kitty pixel check. Its result is
-pending. The task and card remain open; no complete Done gate or physical
-pixel acceptance is claimed. No lower-priority protocol prototype was added.
+with the presenter's stable-frame contract. Tavis's real-pixel acceptance
+passes the kitty-under-tmux gate. The task and card remain open for the
+installed-Blink result and the follow-up card list, under his latest closeout
+instruction. The initial prototype covered kitty only;
+the later authorized Blink acceptance experiment is recorded below.
 
 * Protocol comparison
 :PROPERTIES:
@@ -158,6 +173,105 @@ phone rotation, overlays and bury/unbury. Check that a second attached
 kitty client does not dictate the phone's protocol. If those fail, keep
 the shared half-block fallback for Blink under tmux and record a separate
 terminal limitation.
+
+** Terminal detection evidence
+:PROPERTIES:
+:ID: org:01a1ec12-286f-7238-a378-187b90533758
+:ADDED: [2026-11-17 Tue 17:32]
+:END:
+Tavis reports on 2026-11-17 that yazi on Blink uses a lower-resolution
+method when the SSH session has =TERM=xterm-256color= and shows real images
+with =TERM=xterm-24bit=. Treat this as an observed rendering difference,
+not proof that TERM identifies Blink or selects a particular image adapter.
+Peregrine must query the client through tmux passthrough rather than trust
+TERM. No detection code was added for this observation.
+
+The matching yazi release was checked separately at
+=8dd895c695a5950330c2623eb43debf323b60654=, the =v26.9.1= tag. Its
+[[https://github.com/sxyazi/yazi/blob/8dd895c695a5950330c2623eb43debf323b60654/yazi-emulator/src/brand.rs][environment and identity matching]]
+uses TERM, TERM_PROGRAM and product-specific variables as initial hints.
+Neither generic TERM value has a Blink mapping. Its
+[[https://github.com/sxyazi/yazi/blob/8dd895c695a5950330c2623eb43debf323b60654/yazi-emulator/src/probe.rs][probe]]
+then sends XTVERSION, kitty queries and DA1; a tmux identity triggers a
+passthrough restart. Its
+[[https://github.com/sxyazi/yazi/blob/8dd895c695a5950330c2623eb43debf323b60654/yazi-emulator/src/emulator.rs][report application]]
+maps recognized XTVERSION text to a brand and DA1's sixel flag to a graphics
+capability. There is no OSC 1337 image-support query in that request set.
+Unknown brand without a successful graphics query can reach the
+[[https://github.com/sxyazi/yazi/blob/8dd895c695a5950330c2623eb43debf323b60654/yazi-adapter/src/drivers/chafa.rs][chafa adapter]],
+which forces symbol output with probing off. Its inherited environment can
+still affect color quality. These paths explain the dependency on hints
+when Blink is unidentified, but do not prove the exact branch behind
+Tavis's TERM-dependent difference. Adapter diagnostics and raw replies
+under both TERM values remain uncaptured; do not invent that causal result.
+
+The candidate queries have different evidentiary value:
+
+- XTVERSION is =CSI > 0 q=, with an identifying =DCS > | text ST= reply,
+  as specified by the
+  [[https://invisible-island.net/xterm/ctlseqs/ctlseqs.html][xterm control reference]].
+  A recognizable Blink identity can select an installation-tested OSC 1337
+  profile. Identity alone does not advertise every supported image feature.
+- DA1 (=CSI 0 c=) and DA2 (=CSI > c=) report terminal attributes. Generic
+  compatibility replies cannot establish OSC 1337 File support. The checked
+  Blink hterm engine returns =CSI ? 1 ; 2 c= and =CSI > 0 ; 256 ; 0 c=;
+  those are not a unique Blink image-capability advertisement.
+- OSC 1337 =ReportCellSize= asks for cell geometry. The
+  [[https://iterm2.com/3.5/documentation-escape-codes.html][iTerm2 reference]]
+  specifies height, width and optional scale in its reply. A valid reply is
+  evidence of that extension and supplies sizing, not proof that File works.
+  The checked Blink engine handles only the File form in its OSC 1337
+  handler and has no ReportCellSize or XTVERSION handler. None of these
+  queries is therefore a verified automatic Blink image-support detector
+  for that source revision. Installed-phone replies remain to be captured.
+
+Send the queries through the same tmux DCS envelope as graphics, parse
+replies in the existing input owner and bound discovery without blocking
+the first complete frame. Store confirmed identity/capabilities per client
+presentation generation and invalidate on attach or focus changes. Tavis's
+successful explicit image test establishes display support on his current
+installation. An inconclusive query must retain a manual override or text
+fallback; it must not infer OSC 1337 from a generic color or DA reply.
+
+** COLORTERM and tmux inheritance
+:PROPERTIES:
+:ID: org:01a1ec12-286f-7238-a378-187af9026757
+:ADDED: [2026-11-17 Tue 17:32]
+:END:
+Tavis also asks that COLORTERM be captured beside TERM. Its value in his
+current Blink SSH shell outside tmux and inside the pane has not yet been
+reported. The agent's desktop environment is not evidence of those values.
+The checked
+[[https://github.com/blinksh/blink/blob/66691814d05f96d8338d4cbb5d081415ac481d67/Blink/Terminal/TerminalEnvironment.swift][Blink environment initialization]]
+sets TERM to xterm-256color but does not set COLORTERM there. That file
+alone does not establish whether his installed Blink/configuration forwards
+COLORTERM over SSH. Record actual shell values before claiming a Blink
+specific value or an SSH forwarding result.
+
+Per Tavis, this tmux server's global environment already contains
+=COLORTERM=truecolor= from kitty. The
+[[https://man.openbsd.org/tmux][tmux environment contract]]
+uses global and session environments to launch new processes. The session's
+update-environment option controls which client variables are refreshed
+when a session is created or attached; a listed but absent variable can be
+marked for removal. A variable outside that list can remain inherited or
+stale. Existing pane processes keep their original environment regardless
+of a later client's update. Do not equate the global value with a value
+newly supplied by Blink, or assume attach rewrites an existing viewer.
+
+COLORTERM values such as truecolor or 24bit are shared color hints, not
+terminal-brand or inline-image capabilities. They can improve fallback
+color selection and inform investigation beside queried identity, but
+cannot select OSC 1337 or kitty on their own. Even forwarding and
+update-environment configuration cannot make one process environment
+identify every simultaneously attached client. Capture environment once;
+use terminal queries and presentation generations for live capability.
+
+Observed-value slots:
+- Blink SSH shell outside tmux, COLORTERM: not yet reported.
+- Blink-attached pane, COLORTERM: not yet reported.
+- Server global COLORTERM: truecolor from kitty, reported by Tavis.
+- Whether update-environment includes COLORTERM: not yet captured.
 
 * Shared integration
 :PROPERTIES:
@@ -358,7 +472,8 @@ warm allocations. Formatting, workspace clippy with warnings denied,
 advisory checks and the full workspace test ledger passed for =1470613c9=.
 Formatting, workspace clippy and the full test ledger also pass for the
 rebased prototype =60ffc5dcf=. Card/report checks pass with the accepted
-follow-up order. Physical kitty acceptance remains pending.
+follow-up order. Tavis has since accepted physical kitty pixels and
+automatic detection; Blink clearing remains under test.
 The loader safety tests now keep unsupported GIF hidden and explicitly
 allow PNG/JPEG discovery. The main branch source is unchanged by this prototype.
 
@@ -377,14 +492,27 @@ the separate OSC 1337 acceptance experiment before authorizing that path.
 These are proposed titles and gates for the supervisor to file, in order;
 no additional implementation cards were started by this spike.
 
-1. Kitty placeholder image buffers, previews and cache. Implement one raster
+1. Kitty placeholder image buffers, previews, detection and cache. Implement
+   one raster
    capability and shared surface for ordinary and preview windows, including
    split, resize, overlay, bury/unbury, owned clearing and failed-output
    recovery. Add bounded persistent thumbnails with stable identity/size
    keys, validation, concurrent request deduplication, eviction and finite
    neighbor prefetch. Prepare upload chunks on workers and bound transport
    work while retaining the previous complete frame. Gate on Tavis's real
-   kitty pixel check and real-terminal frame-budget evidence.
+   kitty pixel check and real-terminal frame-budget evidence. Include kitty
+   detection inside tmux in this first card: query the attached client type,
+   confirm graphics support through passthrough, and revalidate when the
+   active client changes. Environment hints alone never admit this backend.
+   WezTerm identity must take precedence and exclude kitty placeholders.
+   Query local file access through passthrough before sending immutable
+   cached PNG paths; an inaccessible remote client receives direct data.
+   Revalidate access and retained IDs per active-client generation. Bound
+   hidden terminal uploads, reuse content/fit IDs, and delete owned IDs on
+   eviction and exit with collision-resistant cross-process IDs. Prepare
+   fallback base64 on workers; tie raster readiness to surface admission. Compare original
+   PNG transfer as an optional optimization; JPEG requires decoding and
+   large originals increase terminal memory and decode cost.
 2. Half-block text fallback and terminal detection. Render half-block rows
    through the same raster surface. Add nonblocking capability reports,
    cell pixel geometry, passthrough admission, explicit overrides and
@@ -395,6 +523,585 @@ no additional implementation cards were started by this spike.
    loading overlays, clearing, resize, redraw, switching and bury/unbury.
    Admit OSC 1337 only if it honors the shared surface contract. If it fails,
    use the existing half-block fallback; do not add a separate phone painter.
+   Isolate Blink's tmux workaround behind the backend trait. Keep direct
+   Blink and WezTerm's accepted OSC paths free of its extra delay and row
+   writes, and verify real cell geometry and asynchronous batch ordering.
 4. Sixel compatibility later. After the earlier gates, verify terminal and
    tmux build support, placement, occlusion, scrolling and clearing through
    the same surface. Retain half blocks wherever that acceptance gate fails.
+
+* Blink acceptance experiment
+:PROPERTIES:
+:ID: org:01a1ebfa-6239-769d-8e2b-70ce413ca307
+:ADDED: [2026-11-17 Tue 17:06]
+:END:
+At Tavis's request on 2026-11-17, the throwaway prototype adds a forced
+OSC 1337 path in commit =c640ea05a770=. The code remains branch-only and
+must never merge. This authorizes a quick installed-Blink acceptance test;
+it does not accept the protocol or change the follow-up recommendation.
+
+=PERE_IMAGE_PROTOCOL=iterm= forces the experiment even when kitty hints
+are present. =PERE_IMAGE_PROTOCOL=kitty= keeps the existing placeholder
+path. The same raster surface supplies ordinary image windows and =x d=
+previews; there is no separate phone painter or fallback implementation.
+
+The experiment sends a PNG thumbnail for either PNG or JPEG input. It uses
+OSC 1337 =File= with inline display, cell-unit width and height, preserved
+aspect ratio and the cursor-preservation request. Each OSC is wrapped in
+tmux DCS passthrough with inner ESC bytes doubled. Image output follows
+text painting; changed or hidden image rows are redrawn before replacement
+text. Covered image surfaces are withheld. Cursor restoration is attempted
+after output, but Blink's asynchronous image handling remains the question
+this test is intended to answer. Full-frame terminal coordinates are used.
+
+The release binary was retained successfully from =c640ea05a770= with
+Rust 1.100.0. Formatting, focused image tests and application clippy with
+warnings denied pass. No new performance measurements were run.
+
+Focused tests cover forced selection, wrapped payload and cell dimensions,
+output order, old-row erasure, movement and occlusion. Kitty lifecycle tests
+still pass. Both protocols retain zero warm composition allocations. This
+is wire/cell evidence; image appearance, asynchronous scrolling, overlays
+and tmux redraw behavior require Tavis's installed Blink.
+
+The retained binary is built from the committed revision with the existing
+retention script; no other prototype, benchmark arm or deployment is built.
+The mailbox supplies the exact retained-binary launch command with a test
+PNG. To reproduce retention from the repository:
+
+#+begin_src sh
+# Retain only the committed prototype binary for the phone test.
+~/src/peregrine/scripts/retain-bin.sh c640ea05a770
+# In Blink over SSH and tmux, force OSC 1337 using that retained executable.
+PERE_IMAGE_PROTOCOL=iterm RETAINED_BINARY /absolute/path/image.png
+#+end_src
+
+Check that the PNG appears in the ordinary window, then use =x d= to select
+the PNG and JPEG in the same directory. Observe whether rows shift or a
+Blink loading overlay appears. Exercise scrolling, both split axes, bury
+and restore, and tmux pane switching; look for stale pixels, unwanted row
+movement and an image that disappears without being repainted.
+
+** Installed-Blink result
+:PROPERTIES:
+:ID: org:01a1ebfa-6239-769d-8e2b-70cdbf959f90
+:ADDED: [2026-11-17 Tue 17:06]
+:END:
+Status: Tavis confirms on 2026-11-17 that OSC 1337 images display in Blink
+both inside tmux and outside it. Clearing fails in both cases: moving to
+another preview row or opening a new image leaves earlier images visible,
+so they stack. Images must also be cleared on exit. Display support is
+established; lifecycle acceptance fails pending a clearing fix and retest.
+
+Tavis suggested that blank-before/blank-after cells are skipped by the
+presenter diff. The first probe already wrote spaces over old image rows,
+so the quick follow-up strengthens this to explicit terminal row erasure
+and forced cell repaint, with cleanup in terminal restoration. Whether
+Blink removes its asynchronous image objects is still a physical test.
+
+- Blink version and terminal size: not reported.
+- Image display inside tmux: confirmed by Tavis.
+- Image display outside tmux: confirmed by Tavis.
+- Preview-row and new-image replacement: fails; earlier images stack.
+- Row shifts and cursor movement: not reported.
+- Blink loading overlay: not reported.
+- Clearing on scroll, split and bury/restore: pending retest.
+- Clearing on exit: required; pending retest.
+- Tmux pane switch and return: not reported.
+- Acceptance decision: not accepted until clearing works.
+
+** Explicit clearing retest
+:PROPERTIES:
+:ID: org:01a1ec12-286f-7238-a378-1879a1491b99
+:ADDED: [2026-11-17 Tue 17:32]
+:END:
+Commit =5ead431a12d2= strengthens the probe after Tavis's stacking report.
+Replaced or removed image rows now receive EL 2 regardless of whether the
+canvas cells were blank before and after. The presenter forces complete
+cell output before drawing the new image, restoring neighboring text after
+whole-row erasure. Invalidation retains old rectangles until that erasure
+is presented. This is intentionally a simple prototype repaint policy.
+
+Successful presentation records live-image cleanup with the terminal's
+shared owner. Exit, release to another program and guard unwinding use the
+same cleanup before alternate-screen or inline-region restoration. Cleanup
+writes and flushes once, retaining its bytes if writing fails. Kitty's
+placeholder behavior remains unchanged.
+
+Focused tests and application clippy pass. Regression coverage includes a
+replacement on identical blank cells, unchanged adjacent text, live rows
+in multiple windows, shared cleanup ownership and zero warm allocations.
+The release binary is retained for Tavis's retest. A headless 54-column PTY
+run emitted the inline image and, on normal exit, emitted explicit erasures
+before leaving the alternate screen. No pixel-clearing success is claimed
+from these tests. Actual tmux forwarding of erasure and Blink image-object
+removal still require the inside/outside retest.
+
+Tavis's retest of =5ead431a1=: clearing works in Blink directly. Inside
+tmux images still stack. The direct result accepts that erasure path only;
+it does not accept the tmux lifecycle. A likely explanation is that tmux
+suppresses EL 2 and repaint writes for cells already blank in its own grid,
+so the outer Blink client never receives the erase.
+
+** Passthrough erasure experiment
+:PROPERTIES:
+:ID: org:01a1ec29-dc25-71a8-906f-0bea4b17699b
+:ADDED: [2026-11-17 Tue 17:58]
+:END:
+Tavis requests two ordered experiments. First pass erasure directly through
+tmux DCS using outer-terminal coordinates. Only if that fails, try a worker
+=tmux refresh-client= after image removal. The current probe implements the
+first experiment in =9211e7d9aee3=, with shared resize routing corrected in
+=59386d7084b8=. It does not add refresh-client on image removal.
+
+The
+[[file-rev:59386d7084b8:src/tui/image_preview.rs][shared image presenter]]
+retains pane-left and pane-top offsets from a bounded
+worker query. Resize requests refresh that cache, coalescing while a query
+is running; publication requests repaint. No child process runs in the
+frame loop. In addition to local EL 2 and forced repaint, removal passes
+CUP and ECH for each old image row directly through tmux, with the pane
+offset added. ECH is bounded to the image width to avoid erasing neighboring
+tmux panes. Raw save/restore surrounds the outer erase. The shared exit
+cleanup retains the same coordinates and passthrough erasures. Kitty's
+path remains unchanged.
+
+The matching installed yazi source uses normal cursor movement and spaces
+over its previous image rectangle in =Iip::image_erase=. Its image payload
+uses the multiplexer wrappers; erasure does not. This is a reference to its
+implementation, not evidence that spaces clear Blink images through tmux.
+[[https://github.com/sxyazi/yazi/blob/8dd895c695a5950330c2623eb43debf323b60654/yazi-adapter/src/drivers/iip.rs][yazi iTerm2 adapter]]
+
+Tavis's retest of =59386d708=: inside tmux images still stack, so the
+passthrough erase does not fix Blink. Direct Blink clearing remains good.
+The first image inside tmux is also too far down. This fails placement as
+well as clearing; no successful Blink-under-tmux gate is claimed. Verify preview
+replacement, new image, scroll/split/bury, exit and tmux pane switch/return.
+Watch for stacking, rows shifting, Blink loading overlays and damage in
+neighboring panes. Wire tests can establish the DCS escaping, bounded erase
+and coordinate translation, but only installed Blink can accept image-object
+removal. Do not claim which experiment works until that result arrives.
+
+The private tmux check verifies the worker query and resize publication:
+a 100-column buffer was split and resized into a 54-column pane at outer
+column 56. Subsequent erase packets used column 57 in one-based CUP and
+clipped ECH to 54 cells. Exit emitted that translated erasure before leaving
+the alternate screen. Opened screenshots at both widths show the image
+modeline and the expected blank image area in tmux's text grid; the capture
+cannot show OSC image pixels. This verifies transport preparation, not
+Blink's image removal. The initial resize hook missed source-buffer input
+routing; the final revision places it in shared input admission.
+
+Formatting, workspace clippy and the full workspace test ledger pass on
+=59386d7084b8=. Focused image tests retain zero warm allocations. The
+prototype remains on its worker branch and must never be merged. The
+retained binary is for Tavis's passthrough-erasure acceptance test only;
+the task and card remain open.
+
+** Backend decisions and physical results
+:PROPERTIES:
+:ID: org:01a1ec66-078a-751f-8d67-881e52451976
+:ADDED: [2026-11-17 Tue 19:04]
+:END:
+Tavis accepts kitty placeholders under tmux after looking at real pixels:
+the prototype works perfectly with =PERE_IMAGE_PROTOCOL=kitty=. The tested
+build did not detect kitty inside tmux because TERM and TERM_PROGRAM name
+tmux. Detection belongs in the first implementation card alongside image
+buffers, preview and cache, rather than waiting for text fallback.
+
+Tavis also accepts the existing OSC 1337 path in WezTerm under tmux, using
+the retained passthrough-erase build. The failures above are specific to
+Blink's hterm engine rather than every iTerm2 protocol client behind tmux.
+WezTerm already had =enable_kitty_graphics = true=, yet forcing kitty
+placeholders froze it. Never choose kitty for WezTerm, even after a positive
+kitty graphics query or a kitty override. WezTerm identity takes precedence.
+
+The recommended production interface is one small presenter backend trait
+with draw, erase and exit-cleanup operations. Detection chooses a strategy
+once per active-client generation. Preparation and the shared raster surface
+stay common. Cursor resync, the 1 ms delay and space-overwrite erasure belong
+only to the Blink-under-tmux strategy; kitty and direct iTerm2 pay none of
+those costs.
+
+| Strategy                      | Terminal       | Placement and clearing          |
+|-------------------------------+----------------+---------------------------------|
+| kitty-placeholders            | kitty direct   | Placeholder cells and owned IDs |
+| kitty-placeholders-under-tmux | kitty via tmux | Cells plus graphics passthrough |
+| iterm2-direct                 | Blink, WezTerm | Direct OSC; accepted EL 2 erase |
+| iterm2-under-tmux             | WezTerm        | Accepted OSC passthrough path   |
+| blink-under-tmux              | Blink          | Cursor resync; ED2 and repaint  |
+| text fallback                 | Unconfirmed    | Shared half-block cell surface  |
+
+For WezTerm, yazi's driver order is Iip followed by Sixel; it never selects
+Kgp placeholders for that brand. Multiplexer sixel support can take priority
+in its final matching step. Thus a positive graphics reply does not override
+WezTerm identity in either design.
+[[https://github.com/sxyazi/yazi/blob/d5e4beb6b5212c28d1026d8e7d4ae985dcf174cb/yazi-adapter/src/drivers/drivers.rs][yazi driver selection]]
+
+** Yazi-style Blink retest
+:PROPERTIES:
+:ID: org:01a1ec66-078a-751f-8d67-881da8b7b744
+:ADDED: [2026-11-17 Tue 19:04]
+:END:
+The supervisor requests the upstream yazi cursor method as the default
+Blink-under-tmux experiment. Save the cursor, send pane-local CUP and show
+cursor three times, wait 1 ms, emit the tmux-wrapped OSC File sequence with
+pixel dimensions, then hide and restore the cursor. No pane offset is added
+to these CUP commands: tmux performs that translation, including its status
+bar. Old image rectangles receive real spaces through the pane with the
+background set, before replacement and on exit. Direct Blink retains its
+working EL 2 erase. WezTerm retains its accepted OSC passthrough strategy.
+[[https://github.com/sxyazi/yazi/blob/d5e4beb6b5212c28d1026d8e7d4ae985dcf174cb/yazi-emulator/src/emulator.rs][yazi cursor lock]]
+[[https://github.com/sxyazi/yazi/blob/d5e4beb6b5212c28d1026d8e7d4ae985dcf174cb/yazi-adapter/src/drivers/iip.rs][yazi inline-image adapter]]
+
+The throwaway presenter flushes the cursor prelude, sleeps 1 ms and emits
+the image packet as an ordered batch. This sleep is explicitly a prototype
+cost. The real design must use ordered asynchronous presenter batches or
+another backend-local synchronization mechanism without sleeping in the UI
+frame path. The production frame-budget gate has not been proved by this
+workaround. Pixel sizing still uses the prototype's 10 by 20 pixel cell
+estimate; real cell geometry belongs in the implementation gate.
+
+=PERE_IMAGE_TMUX_CLEAR=refresh= selects the worker redraw comparison. After
+successful old-image removal, a bounded worker discovers clients displaying
+this pane's window and runs =tmux refresh-client= for their tty targets.
+Replacement OSC waits for completion, avoiding a late redraw immediately
+erasing the new image. Exit cleanup also uses a bounded worker outside the
+frame loop. The default strategy is yazi; this supersedes the earlier
+request for passthrough, refresh and both in one binary.
+
+=PERE_IMAGE_DEBUG=1= logs image draw and erase events under the state
+directory in =image-preview-debug.log=. Entries include backend, strategy,
+pane identity, cached pane offsets, inline origin, intended pane-local cursor
+coordinates, one-based CUP coordinates and the first 80 escaped characters
+of the emitted bytes. Image payload and cursor prelude are logged separately.
+Geometry entries include status position and status rows for diagnosis;
+offsets are not added to Blink draw coordinates. File writes run on workers.
+
+Tavis's result on =1f487dbfe=: automatic kitty detection works. In Blink
+under tmux, the first image now sits in the right place, so pane-relative
+CUP and cursor resync pass placement. Both the yazi-default and worker-refresh
+variants still fail clearing: images look right only after C-l forces a
+redraw. Only clearing remains for this Blink acceptance gate.
+
+** Environment identification notes
+:PROPERTIES:
+:ID: org:01a1ec66-078a-751f-8d67-881cec4d7ac2
+:ADDED: [2026-11-17 Tue 19:04]
+:END:
+Tavis observes these exact values outside tmux in WezTerm:
+
+| Variable      | Observed value |
+|---------------+----------------|
+| TERM_PROGRAM  | WezTerm        |
+| TERM          | wezterm        |
+| WEZTERM_PANE  | 0              |
+
+Inside a pane attached from WezTerm he also observes =WEZTERM_PANE=0=.
+Whether that reflects the active client depends on update-environment and
+when the pane's shell was created. Updating a tmux session environment does
+not rewrite an existing shell's environment. The actual configured host
+update-environment list remains uncaptured in this private-server spike;
+it can be inspected with =#{update-environment}= or =show -g= for that option.
+Use the attached client's term name/type or XTVERSION for confirmation.
+
+Tavis reports =TERMINAL=kitty= in tmux's global environment. It describes his
+preferred terminal, not the client currently displaying this pane. Blink
+still inherits it. Use it as a cheap candidate/probe-order hint beside TERM,
+COLORTERM and WEZTERM_PANE; none of those inherited values alone confirms
+image support. Under tmux, this host reports =xterm-kitty kitty(0.49.1)=
+for =#{client_termname} #{client_termtype}= when attached from kitty.
+
+** Automatic kitty probe
+:PROPERTIES:
+:ID: org:01a1ec66-078a-751f-8d67-881b68b422ef
+:ADDED: [2026-11-17 Tue 19:04]
+:END:
+The prototype reads attached-client identity on a bounded worker under tmux
+and confirms a kitty client with an =a=q= graphics query through passthrough.
+Outside tmux, the graphics query confirms support directly. A short worker
+deadline bounds the wait; the existing input decoder receives the typed
+query reply, so no second terminal reader competes for input and the UI does
+not wait for detection. WezTerm identity is mapped to iTerm2 before any kitty
+query, including when kitty was forced. Its kitty graphics support cannot
+admit the placeholder backend.
+
+Attached-client identity is rechecked on focus and physical resize and on
+interaction with a one-second throttle. A changed client revokes the previous
+confirmation; a Blink client cannot inherit kitty confirmation merely from
+TERMINAL or a stale response. Idle attachment without a focus/resize event
+is only noticed on the next interaction. Simultaneous clients displaying one
+pane share its output stream; the report does not claim a single stream can
+serve different graphics backends simultaneously. Record client tty/type and
+query replies from a failing run before accepting multi-client behavior.
+
+** Final prototype checks
+:PROPERTIES:
+:ID: org:01a1ec6f-94a4-73d2-aa5c-6a6c3cd83cad
+:ADDED: [2026-11-17 Tue 19:14]
+:END:
+The final prototype source is =1f487dbfef11= after rebasing onto current main;
+its graphics implementation matches the private-terminal run at
+=c885d4704e77=. No prototype source is eligible to merge. Focused image and
+input tests pass, including nonce matching, failed/late reply rejection,
+worker timeout, client-change invalidation, WezTerm precedence and zero warm
+allocations. Formatting, workspace clippy and the full workspace ledger pass on
+the final
+tip as well. Its clean release binary is retained for Tavis's acceptance
+check; the mailbox carries the run commands.
+
+A synthetic client attached to the private tmux server as xterm-kitty
+received the automatic graphics query, replied OK and then received kitty
+uploads without an override. Changing that pane's client to xterm-256color
+revoked kitty after interaction-triggered revalidation despite inherited
+TERMINAL=kitty. Changing it again to WezTerm selected OSC without kitty
+packets. A separate forced-kitty WezTerm case also emitted no kitty packets.
+These are terminal-wire and state-machine checks, not real WezTerm pixels.
+
+The Blink-default and refresh-comparison runs emitted pane-local cursor
+resync and space erasure. The refresh worker targeted the actual attached
+client tty, reported successful refresh-client completion and allowed the
+replacement OSC afterwards. Exit logging recorded live-rectangle cleanup.
+Opened screenshots at 100 and 54 columns show intact split modelines and
+dividers. Kitty shows placeholder glyphs in this capture; OSC areas are
+blank because tmux's text grid cannot render those pixels. Tavis must still
+check first-image placement, stacking and clearing in the installed Blink.
+
+The refresh comparison suppresses replacement OSC while the worker redraw
+is outstanding. It is a diagnostic experiment, not evidence that the
+production no-blank-flash contract or frame budget has been met. The
+production backend must preserve complete content and order its output
+without the prototype's UI-thread sleep.
+
+** Blink full-screen clearing
+:PROPERTIES:
+:ID: org:01a1ec79-db52-75d9-a274-5a2c89f7fbc4
+:ADDED: [2026-11-17 Tue 19:26]
+:END:
+Tavis requests the same clear-and-repaint sequence as C-l after observing
+that it repairs Blink images through tmux. The existing path is
+=core/recenter-or-reload= outside a minibuffer: input normalization queues a
+tmux refresh worker and marks the screen changed; presenter invalidation
+sets its initialized flag false and marks the terminal image unknown.
+The next alternate-screen frame emits cursor hide followed by ED2
+(=CSI 2 J=), paints all cells and only then emits inline image packets.
+The earlier image-change path forced all cells but did not emit ED2. Its
+worker-refresh comparison also lacked that clear. This difference is
+established from source, not inferred from the screen alone.
+[[file-rev:1f487dbfef11:src/tui/input_orchestration.rs][C-l input handling]]
+[[file-rev:1f487dbfef11:src/tui/frame_state.rs][screen invalidation]]
+[[file-rev:1f487dbfef11:src/tui/presenter.rs][presenter clear and repaint]]
+
+The new Blink-under-tmux experiment shares C-l's clear encoder. Replacing,
+removing or invalidating a live inline image requests that full clear and
+full cell repaint before redrawing every visible inline image. Exit uses
+the same clear encoder before terminal restoration. Inline terminal regions
+retain C-l's bounded row clearing instead of clearing unrelated shell rows.
+The accepted pane-local cursor resync and placement sequence is unchanged.
+Kitty, direct Blink and WezTerm do not request this full-image-change clear.
+
+Each image change now costs a complete viewer repaint, proportional to
+frame width times height, plus retransmission of all visible inline images.
+An unchanged image frame does not clear or retransmit. No decode or disk
+cache invalidation is required. The debug log records =clear-repaint= with
+the affected full-frame rectangle and actual clear-byte prefix, separately
+from row erasure and image payload. The cost is specific to the Blink tmux
+backend and does not establish that it meets the production frame budget
+or no-flash contract.
+
+Result slot: awaiting Tavis's full-clear retest. Automatic kitty detection
+and Blink placement are already accepted. Check clearing when changing the
+preview row, replacing/opening an image, scrolling, splitting, burying,
+switching tmux panes and exiting, without needing C-l.
+
+The full-clear follow-up is committed as =5ced679492d4=. The
+[[file-rev:5ced679492d4:src/tui/presenter.rs][shared C-l clear encoder]]
+and
+[[file-rev:5ced679492d4:src/tui/image_preview.rs][Blink change policy]]
+are the inspection points. A private-tmux run of the real event loop compares
+manual C-l with automatic image replacement: both application streams emit
+cursor-hide and ED2 before repaint and OSC. The enabled debug log records
+=clear-repaint= with that exact prefix and the full frame rectangle. Exit
+records ED2 before alternate-screen restoration. The synthetic client sees
+row erases from tmux rather than a literal outer ED2, so this is not a claim
+that Blink's image objects are removed. Tavis's physical clearing result is
+still required.
+
+Opened 100-column and 54-column screenshots retain both split modelines
+and their divider. OSC pixels are absent from these text-grid captures.
+The focused regression checks full-clear ordering for replacement and
+removal, adjacent text restoration, backend isolation and unchanged warm
+allocation behavior. Formatting, workspace clippy and the final-tip full ledger
+pass on
+=5ced679492d4=. Its clean retained release binary is ready for Tavis's
+clearing retest; the mailbox supplies the one command.
+
+* Kitty file transfer
+:PROPERTIES:
+:ID: org:01a1ecc2-7c1c-7380-9ecf-b1e4e8956b65
+:ADDED: [2026-11-17 Tue 20:45]
+:END:
+The branch-only =8643b1688929= prototype adds three transfer arms behind the
+same image surface. The default remains thumbnails. This step does not
+accept the pending Blink full-clear result or close the research card.
+
+| Transfer arm | Peregrine preparation             | Kitty input                 |
+|--------------+-----------------------------------+-----------------------------|
+| data         | Decode, fit, PNG encode and base64 | Chunked PNG data            |
+| thumbnail    | Decode, fit and PNG encode        | Cached thumbnail PNG path   |
+| original PNG | Read, hash and retain source      | Unresized original PNG path |
+| original JPEG | Full decode and PNG encode       | Cached unresized PNG path   |
+
+The
+[[https://sw.kovidgoyal.net/kitty/graphics-protocol/][kitty graphics protocol]]
+accepts PNG with =f=100=, plus decoded RGB/RGBA, rather than native JPEG.
+The original JPEG arm therefore still needs decoding; this prototype uses
+PNG instead of exploring a second raw-pixel cache format. The client scales
+both file arms through the virtual placement's =c=/=r= cell bounds.
+=t=f= preserves the cache file; =t=t= would transfer deletion ownership and
+is inappropriate for these persistent entries.
+
+The
+[[file-rev:8643b1688929:src/tui/image_preview/transfer.rs][transfer owner]]
+creates a tiny RGB test file on a worker and sends =a=q,t=f=, including DCS
+passthrough under tmux. Only its matching OK reply proves access. An error
+or 100 ms deadline falls back to data; per-image errors and missing upload
+acknowledgements also trigger worker base64 fallback. Nothing infers shared
+files from SSH variables. The fallback transfers the prepared arm's PNG,
+so the original arm can send a large PNG when local access fails.
+
+A remote kitty attaching to the same tmux server must not inherit the prior
+local client's proof. Attached-client PID, creation time, tty and terminal
+identity revoke access proof and retained uploads when they change.
+Focus, resize and throttled interaction refresh that identity. A client
+still answering graphics queries but unable to open the probe file gets
+data. Several simultaneous clients with different filesystems remain a
+production policy question: one reply stream does not prove every client.
+
+Uploads survive hide/re-show and reopening at the same prepared content
+and cell fit. Distinct fits use distinct IDs; this prototype does not add
+independent virtual placement IDs through underline colors. Sixteen uploads
+share a conservative 256 MiB estimated memory bound, with hidden entries
+evicted oldest first. If all resident entries are visible and the bound
+would be exceeded, this spike declines the new image; production needs a
+shared admission/fallback policy that retains complete content. Exit and
+terminal handoff delete all owned IDs, including hidden entries. Large
+retained data and file leases retire on workers.
+
+The original PNG arm skips image decoding, scaling, PNG encoding and
+base64, while still reading and hashing source bytes. It reads the actual
+viewed path, so external edits between preparation and kitty's read can
+race the snapshot. The thumbnail arm uses immutable cached output and is
+recommended. Original JPEG skips scaling and decoder downsampling, making
+its full decode and encoding substantially more expensive. The Q16-HDRI
+helper rejected the full photo at the thumbnail worker limit of 256 MiB, so the original-JPEG experiment allows a 512 MiB pixel
+cache. Thumbnails retain the 256 MiB helper limit. Source and PNG
+output are bounded at 64 MiB; original dimensions at 16 megapixels and
+16000 on either side. The persistent cache retains its 256 MiB bound.
+
+** Transfer comparison
+:PROPERTIES:
+:ID: org:01a1ecc2-7c1c-7380-9ecf-b1e386ae1b09
+:ADDED: [2026-11-17 Tue 20:45]
+:END:
+The committed
+[[file-rev:8643b1688929:scripts/c1329-kitty-transfer.py][three-arm comparison]]
+uses a real PTY and kitty 0.49.1's headless parser. Each arm has fresh caches
+and the same 100 by 30 cells, with one repeated data screenshot. Server
+counters include helpers; client main-process counters exclude descendants.
+Kitty parser CPU covers PNG loading and decoding, but no GPU presentation,
+visible responsiveness, SSH transport or tmux redraw. Peak server RSS is
+the largest process/child high-water mark, not a simultaneous aggregate;
+kitty RSS comes from its own process. All cases use core 17 on the busy host.
+
+Retained =8643b1688929= completed all three arms on both fixtures. The
+PNG is the same synthetic flat-color 1600 by 900 screenshot surrogate used
+above, not a captured desktop screenshot. The photograph is 6000 by 2696
+JPEG, with the source attribution in the earlier cost evidence. Output
+thumbnails are 3242 and 723724 bytes. Original PNG is 3574 bytes; original
+JPEG produces a 21332207-byte unscaled PNG. PTY bytes include startup, all
+placeholder rows, queries and exit cleanup, not just graphics payloads.
+
+| Case            | PTY bytes | Pere M ins | Peak MiB | Ready ms (rough) | Load 1/5/15    |
+|-----------------+-----------+------------+----------+------------------+----------------|
+| PNG data        | 27979     | 1344.8     | 54.9     | 181              | 2.36/3.18/2.57 |
+| PNG thumbnail   | 24575     | 1352.9     | 54.6     | 150              | 2.36/3.18/2.57 |
+| PNG original    | 24439     | 91.5       | 32.8     | 40               | 2.36/3.18/2.57 |
+| JPEG original   | 19680     | 42055.6    | 387.6    | 9364             | 2.36/3.18/2.57 |
+| JPEG thumbnail  | 19650     | 2792.4     | 51.0     | 469              | 2.46/3.18/2.58 |
+| JPEG data       | 986840    | 2898.3     | 51.8     | 486              | 2.46/3.18/2.58 |
+| PNG data repeat | 27979     | 1344.9     | 54.8     | 144              | 2.50/3.17/2.58 |
+
+| Case            | Kitty M ins | Kitty peak MiB | Parser CPU ms |
+|-----------------+-------------+----------------+---------------|
+| PNG data        | 369.5       | 27.8           | 7.9           |
+| PNG thumbnail   | 369.7       | 27.6           | 6.2           |
+| PNG original    | 407.7       | 31.0           | 8.8           |
+| JPEG original   | 2728.3      | 107.5          | 313.1         |
+| JPEG thumbnail  | 412.6       | 27.9           | 12.6          |
+| JPEG data       | 421.4       | 29.5           | 13.0          |
+| PNG data repeat | 369.4       | 27.5           | 6.0           |
+
+The counters cover user-space instructions with 100% enabled time. Server
+instructions include helper descendants. Kitty instruction counts include
+interpreter/parser startup and omit its background threads; parser CPU is
+the narrower loading/decoding observation. One unimplemented dynamic-color
+callback printed a warning per case; default screen colors are sufficient
+for these placeholder/decode checks, and no GPU pixels were assessed.
+The data screenshot repeat differed by less than 0.01% in server instructions
+and less than 0.03% in client instructions, while rough readiness changed
+from 181 to 144 ms. The shared host was not quiet. No further timing claim
+or extra A/A round is warranted.
+
+For the photo, the thumbnail path reduces PTY traffic by 98.0% and server
+instructions by about 3.7% versus data. Decoding, fitting and PNG encoding
+still dominate server work; file transfer mainly removes wire payload and
+base64 preparation. The tiny flat-color PNG saves only 12.2% of total PTY
+bytes because the placeholder rows dominate its small encoded image.
+Revisiting a resident content/fit sends no upload in either arm; the
+lifecycle checks establish this separately from cold-start measurements.
+
+Original PNG removes about 93.2% of server instructions versus data here,
+with a modest increase in terminal work and memory. This supports an
+optional original-PNG fast path, subject to size limits, filesystem proof,
+snapshot identity and real-client responsiveness. It does not justify
+making all originals the default. The unscaled JPEG arm needs about 15
+times the thumbnail arm's server instructions, reaches 387.6 MiB peak
+process RSS, and takes roughly 9.4 seconds to reach the complete frame.
+Kitty parser CPU rises from 12.6 to 313.1 ms, with process RSS from 27.9 to
+107.5 MiB. These client-side figures are a warning for responsiveness even
+before GPU upload and rendering. Keep bounded cached thumbnails as the
+default and do not decode full large JPEGs merely to save PTY bytes.
+
+Reproduce with this committed prototype checked out and kitty 0.49.1's
+actual executable, using a fresh scratch fixture directory for each run:
+
+#+begin_src sh
+# Retain the committed prototype; set PERE_BIN to the path it reports.
+scripts/retain-bin.sh 8643b1688929
+# CASE_ROOT contains scratch-owned screenshot.png and photo.jpg.
+# Use a fresh directory without earlier comparison results.
+python3 scripts/c1329-kitty-transfer.py "$PERE_BIN" "$CASE_ROOT" --cpu 17
+#+end_src
+
+** File-transfer acceptance
+:PROPERTIES:
+:ID: org:01a1ecc2-7c1c-7380-9ecf-b1e263570f5c
+:ADDED: [2026-11-17 Tue 20:45]
+:END:
+Private tmux checks pass local-file admission and simulated ENOENT fallback
+to data, automatic kitty detection, split/return/C-l upload reuse, phone
+resize, the =x d= image preview and owned resident-ID deletion on exit.
+Opened desktop and phone
+screenshots show bounded placeholder rows and intact split/modeline chrome;
+headless screenshot tools cannot render the graphics pixels. Lifecycle
+regressions cover reopened views, eviction, client changes and failures;
+warm reuse and cleanup encoding remain allocation-free.
+
+Pending Tavis's real kitty-plus-tmux comparison of =data=, =thumbnail= and
+=original= on both fixtures. Check first display, visible input response,
+revisiting a preview row, split/resize, bury/unbury and exit clearing.
+Compare the large photo especially: fewer PTY bytes do not establish lower
+client decode cost or better visible responsiveness. The previously passed
+kitty-placeholder and automatic-detection gates remain accepted; these new
+transport arms need their own physical check.

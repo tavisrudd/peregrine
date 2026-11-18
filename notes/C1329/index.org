@@ -13,6 +13,12 @@
 :CLOCK:
 CLOCK: [2026-11-17 Tue 16:26]--[2026-11-17 Tue 16:48] => 0:22
 CLOCK: [2026-11-17 Tue 16:50]--[2026-11-17 Tue 16:53] => 0:03
+CLOCK: [2026-11-17 Tue 17:00]--[2026-11-17 Tue 17:07] => 0:07
+CLOCK: [2026-11-17 Tue 17:24]--[2026-11-17 Tue 17:35] => 0:11
+CLOCK: [2026-11-17 Tue 17:54]--[2026-11-17 Tue 18:07] => 0:13
+CLOCK: [2026-11-17 Tue 18:43]--[2026-11-17 Tue 19:16] => 0:33
+CLOCK: [2026-11-17 Tue 19:22]--[2026-11-17 Tue 19:32] => 0:10
+CLOCK: [2026-11-17 Tue 20:11]--[2026-11-17 Tue 21:03] => 0:52
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-17 Tue 16:25]
@@ -28,6 +34,42 @@ CLOCK: [2026-11-17 Tue 16:50]--[2026-11-17 Tue 16:53] => 0:03
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a1ebd5-159e-7a12-9a58-3ea374145bc4
 - Clock-out [2026-11-17 Tue 16:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1ebd5-159e-7a12-9a58-3ea374145bc4
+- Clock-in [2026-11-17 Tue 17:00]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1ebd5-159e-7a12-9a58-3ea374145bc4
+- Clock-out [2026-11-17 Tue 17:07]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1ebd5-159e-7a12-9a58-3ea374145bc4
+- Clock-in [2026-11-17 Tue 17:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1ebd5-159e-7a12-9a58-3ea374145bc4
+- Clock-out [2026-11-17 Tue 17:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1ebd5-159e-7a12-9a58-3ea374145bc4
+- Clock-in [2026-11-17 Tue 17:54]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1ebd5-159e-7a12-9a58-3ea374145bc4
+- Clock-out [2026-11-17 Tue 18:07]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1ebd5-159e-7a12-9a58-3ea374145bc4
+- Clock-in [2026-11-17 Tue 18:43]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1ebd5-159e-7a12-9a58-3ea374145bc4
+- Clock-out [2026-11-17 Tue 19:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1ebd5-159e-7a12-9a58-3ea374145bc4
+- Clock-in [2026-11-17 Tue 19:22]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1ebd5-159e-7a12-9a58-3ea374145bc4
+- Clock-out [2026-11-17 Tue 19:32]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1ebd5-159e-7a12-9a58-3ea374145bc4
+- Clock-in [2026-11-17 Tue 20:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1ebd5-159e-7a12-9a58-3ea374145bc4
+- Clock-out [2026-11-17 Tue 21:03]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a1ebd5-159e-7a12-9a58-3ea374145bc4
 :END:
@@ -135,16 +177,33 @@ architecture rules); or the prototype needs more than a day of work.
 :ID: org:01a1ebe8-f887-77ee-aff4-c20a1d48ea51
 :ADDED: [2026-11-17 Tue 16:47]
 :END:
-The branch-only prototype is committed as =60ffc5dcf= after rebasing onto
-current main. Tavis's supplied binary is from its original =1470613c9=
-revision. The report records
-protocol research, the shared kitty surface, persistent thumbnail caching,
-core-17 cost evidence and the remaining physical-terminal checks. Workspace
-checks pass, including formatting, workspace clippy and the full test ledger
-on the rebased tip =60ffc5dcf=. Card/report checks pass. Nothing from the
-prototype may merge into main. The supervisor
-has handed the binary to Tavis for the real-kitty pixel check; its result
-is pending. The task remains TODO and the card remains open.
+The current throwaway prototype is =8643b1688929= on
+=codex/codex-1/C1329=. It must never merge. Its
+[[file-rev:8643b1688929:src/tui/image_preview.rs][shared raster presenter]]
+adds Blink-only C-l clearing and repaint, cursor resync, state-directory
+debug logging, automatic kitty confirmation and a mandatory WezTerm-to-iTerm2
+mapping. The
+[[id:org:01a1ebe8-f899-70a6-b6d3-1b19679361c5][report recommendation]]
+puts kitty detection in the first follow-up card with buffers, preview and
+cache; half-block fallback and broader detection follow, then the installed
+Blink gate, then sixel.
+
+Tavis accepts real kitty pixels and automatic detection through tmux. He accepts
+the earlier iTerm2 path through tmux in WezTerm and
+reports that kitty placeholders freeze WezTerm. Blink direct clearing works;
+its earlier tmux erasure attempts still stack and misplace images. On
+=1f487dbfe= Blink placement is correct, but both yazi-default and worker
+refresh still fail clearing until C-l is pressed. A full-clear follow-up is
+committed as =5ced679492d4= at his request.
+The task remains TODO and the card remains open until that result and the
+follow-up card list satisfy his latest closeout gate.
+
+The initial research and core-17 measurements remain in the report, with
+busy-host wall times treated as rough evidence. The retained =8643b1688929=
+tip passes focused raster/image tests, workspace clippy, formatting
+and the full workspace test ledger. Its clean release binary is retained;
+the mailbox supplies the automatic-kitty file-transfer comparison command. Nothing
+is deployed or merged.
 
 ** Protocol reliability boundary
 :PROPERTIES:
@@ -155,8 +214,8 @@ The Blink engine inspected for this spike moves terminal rows while loading
 inline images, ignores cursor-preservation arguments and can show its own
 loading overlay. Its documentation excludes tmux. This reaches the card's
 protocol reliability stop boundary. The supervisor resolved the route with
-the accepted recommendation below. Real kitty pixel verification remains
-pending; the complete Done gate has not been met.
+the accepted recommendation below. Tavis has since accepted kitty pixels
+and automatic detection; the remaining physical gate is Blink clearing.
 
 ** Accepted recommendation
 :PROPERTIES:
@@ -171,5 +230,155 @@ OSC 1337 acceptance gate, then sixel later. If Blink fails its gate, use the
 shared half-block fallback. Do not add a separate phone painter.
 
 The report's proposed follow-up cards follow this order. This resolves the
-question above; it does not accept real-terminal pixels or complete the
-research task. Await Tavis's kitty result before marking anything done.
+question above. Tavis has since accepted kitty pixels and automatic
+detection. Await the remaining Blink clearing retest before closeout.
+
+** Blink acceptance probe
+:PROPERTIES:
+:ID: org:01a1ebfa-6228-7048-80f7-fdd5b3da50e5
+:ADDED: [2026-11-17 Tue 17:06]
+:END:
+Tavis requested the minimal forced OSC 1337 acceptance experiment on
+2026-11-17 while connected from Blink through SSH and tmux. The branch-only
+commit =c640ea05a770= adds =PERE_IMAGE_PROTOCOL=iterm= through the same raster
+surface used by image buffers and =x d= previews. Kitty keeps its existing
+path. No fallback or separate phone painter is added.
+
+The report has an installed-Blink result slot. Focused image lifecycle and
+wire tests pass, including both protocols' zero warm allocations. The
+retained binary and exact phone command are delivered through the mailbox.
+Await Tavis's findings; this does not mark the research task or card done.
+
+** Blink clearing follow-up
+:PROPERTIES:
+:ID: org:01a1ec0c-01e7-72ab-8c7d-01770a641b95
+:ADDED: [2026-11-17 Tue 17:26]
+:END:
+Tavis confirms OSC 1337 images display in Blink inside and outside tmux.
+Previous images remain when moving between preview rows or opening a new
+image, so they stack in both environments. He also requires exit cleanup.
+The report's installed-Blink result records this failed lifecycle gate.
+
+At his request, try explicit erasure and forced repaint of old image rows
+before replacement, and clear live image rectangles before terminal restore.
+Keep the fix on the throwaway branch and provide a retained binary for
+retest. No task or card completion is authorized.
+
+The quick clearing follow-up is committed as =5ead431a12d2=. It replaces
+space-only erasure with EL 2 and forces cell repaint, and records live-image
+cleanup in the shared terminal owner for exit and handoff. Focused tests
+and application clippy pass. A retained binary is ready for Tavis's retest;
+pixel clearing remains unaccepted until he reports the result.
+
+Tavis's additional TERM and COLORTERM observations are recorded in the
+report's detection evidence. No detection code was added. His current SSH
+and pane COLORTERM values, raw query replies and yazi adapter diagnostics
+remain uncaptured; inherited kitty truecolor is not treated as Blink proof.
+
+Tavis's retest of =5ead431a1= accepts clearing in direct Blink; inside tmux
+images still stack. He requests passthrough erasure at cached outer pane
+coordinates first, then a worker client refresh only if that fails. The
+first experiment is committed as =9211e7d9aee3=, with shared resize routing
+corrected in =59386d7084b8=, on the throwaway branch.
+The report
+records the yazi comparison and a separate physical result slot. Do not
+mark the task done while awaiting this retest or the kitty result.
+
+Private tmux checks verify worker offset publication after splitting into a
+54-column pane at outer column 56, bounded passthrough erase and cleanup
+before alternate-screen exit. Headless screenshots show intact modelines;
+OSC pixels and clearing still need Tavis's installed-Blink acceptance.
+
+Formatting, workspace clippy and the full test ledger pass on
+=59386d7084b8=. Its clean release binary is retained for Tavis's first
+passthrough-erasure retest; the mailbox supplies the exact run command.
+Worker refresh-client remains untried pending his result; no Blink clearing
+success through tmux is claimed.
+
+** Updated acceptance and backend scope
+:PROPERTIES:
+:ID: org:01a1ec66-0774-73b7-b4dc-807d0088408a
+:ADDED: [2026-11-17 Tue 19:04]
+:END:
+Tavis accepts the forced kitty-placeholder prototype inside tmux as working
+perfectly after real-pixel inspection. Automatic kitty detection was absent
+from that tested build and now belongs in the first follow-up card.
+
+His =59386d708= Blink retest still stacks images through tmux and places
+the first image too low; direct Blink clearing remains good. At his request,
+try yazi's pane-local cursor resync, 1 ms delay and space erasure specifically
+for Blink under tmux, with worker refresh as the optional comparison and a
+worker-written state-directory debug log. Keep direct Blink's working erase.
+
+Tavis confirms WezTerm's existing iTerm2 path works through tmux, while kitty
+placeholders freeze WezTerm even with kitty graphics enabled. WezTerm must
+always map to iTerm2 ahead of kitty query results or overrides. Its accepted
+path must not pay for the Blink-specific workaround. The report records the
+exact WezTerm environment values, stale-hint limits and yazi driver order.
+
+Prototype automatic kitty confirmation through the active tmux client type
+and a bounded graphics query; outside tmux use the graphics query. All waits
+and child commands run off the frame path. The latest closeout gate is the
+Blink-in-tmux result and the report's ordered follow-up card list. Keep the
+card open until that result arrives. No prototype source may merge.
+
+Final-tip source and retained release: =1f487dbfef11=. Private tmux checks
+confirm automatic query/reply/upload, client-switch revocation, WezTerm's
+forced-kitty exclusion, Blink-local cursor resync and space erase, targeted
+worker refresh and exit logging. Opened 100/54-column screenshots show
+intact split modelines. These checks do not accept Blink pixels. The report
+contains the pending result slot and ordered follow-up gates.
+
+** Blink full-clear follow-up
+:PROPERTIES:
+:ID: org:01a1ec79-db42-7287-8ae3-957e88ce4eb8
+:ADDED: [2026-11-17 Tue 19:26]
+:END:
+Tavis accepts automatic kitty detection on =1f487dbfe=. He also accepts the
+first-image placement in Blink under tmux: pane-relative CUP and resync fix
+its vertical position. Both Blink clearing variants still fail, and C-l
+makes the images look right. At his request, reuse C-l's ED2 and full repaint
+when the Blink tmux backend removes or replaces a live image. Keep other
+backends and the accepted placement behavior unchanged. The report traces
+the exact C-l path and records the full-frame cost per image change.
+
+Provide a retained binary, one default-strategy command with debug logging,
+and a result slot. The task remains open for the clearing retest.
+
+The full-clear prototype is committed as =5ced679492d4=. Private tmux and
+the debug log confirm C-l's cursor-hide plus ED2 before image-change repaint
+and OSC, and ED2 before exit restoration. tmux translates this into row
+erasures for the synthetic client; physical Blink clearing is not accepted
+from that check. Opened desktop and phone screenshots retain split chrome.
+Formatting, focused lifecycle tests, workspace clippy and the final-tip full
+ledger pass on =5ced679492d4=. Its clean release binary is retained. The
+mailbox supplies the one command for Tavis's clearing retest with debug
+logging. No prototype source may merge.
+
+** Kitty file-transfer comparison
+:PROPERTIES:
+:ID: org:01a1ecc2-7c07-75e4-a0ea-30576a40536f
+:ADDED: [2026-11-17 Tue 20:45]
+:END:
+At Tavis's request, compare direct thumbnail data, the cached thumbnail
+path and the original unresized path in one branch-only build. Query kitty
+file access before selecting a path, through tmux passthrough where needed;
+errors or missing replies use data. Original PNG skips decode/scale/encode;
+JPEG requires full decoding to cached PNG. Reuse retained content/fit image
+IDs, with bounded hidden residency and owned cleanup. The report records
+the remote-client invalidation policy, format limits and physical result
+slot. The recommended first follow-up includes queried file transport and
+retained uploads with buffers, preview, cache and automatic kitty detection.
+
+All three cold transfer arms complete on PNG and JPEG in retained
+=8643b1688929=. Thumbnail file transfer cuts the large-photo PTY traffic
+from 986840 to 19650 bytes; original PNG skips most server preparation.
+Unscaled JPEG costs about 42.1 billion server instructions, 387.6 MiB peak
+process RSS and 313.1 ms of kitty parser CPU, so cached thumbnails remain
+the default. The report records the busy-host load beside rough wall times,
+separate server/client figures and the one repeat. Full-row and =x d=
+private-tmux checks pass both local-file admission and remote-error data
+fallback. Formatting, focused regressions, workspace clippy and the full
+workspace ledger pass on this final tip. A clean release binary is retained
+for Tavis's physical three-arm comparison. Nothing is merged or deployed;
+Blink full-clear acceptance and new file-transfer pixels remain pending.
