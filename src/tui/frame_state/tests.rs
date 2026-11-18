@@ -2347,6 +2347,7 @@ pub(in crate::tui) fn session_around(
         messages: MessageLog::default(),
         file_monitor: file_monitor::FileMonitor::default(),
         quit_wait: Default::default(),
+        pick_exit: None,
         result_file: None,
         selection_snapshot: None,
         frame,
@@ -8706,6 +8707,88 @@ fn pick_exit_waits_for_the_history_write_and_keeps_its_outcome() {
         fs::read_to_string(state.join("command-history")).unwrap(),
         "core/beginning-of-buffer\n"
     );
+}
+
+/// A pick left for browsing (`M-p`) returns the session's selections at an
+/// accepting exit, validated with the pick's options on a worker; a
+/// selection its `--types` excludes reports the error and keeps the session
+/// open; a cancel returns nothing.
+#[test]
+fn a_browsing_picks_exit_returns_the_selections_as_its_results() {
+    use crate::selection::{Candidate, CandidateId, Target};
+    let fixture = Fixture::new("pick-browse-exit");
+    let path = fixture.path("a.txt");
+    fs::write(&path, "alpha\n").unwrap();
+    let mut runtime = session(&fixture, 100);
+    let options = |types| crate::pick::Options {
+        single: false,
+        format: crate::pick::Format::Text,
+        types,
+        invocation_cwd: path.parent().unwrap().to_owned(),
+        initial_query: String::new(),
+        resume: None,
+    };
+    let exit = |runtime: &mut SessionRuntime| {
+        let due = Instant::now() + Duration::from_secs(10);
+        loop {
+            if let Some(exit) = runtime.poll_quit_wait(Instant::now()) {
+                return Some(exit);
+            }
+            if runtime.quit_wait.failed() {
+                return None;
+            }
+            assert!(Instant::now() < due, "the validation never landed");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    };
+    let candidate = std::sync::Arc::new(Candidate {
+        id: CandidateId {
+            producer: "test",
+            key: std::sync::Arc::from(b"a".as_slice()),
+        },
+        target: Target::File(path.clone()),
+        label: String::new(),
+    });
+    runtime
+        .navigation
+        .selections
+        .collect(candidate, super::super::selection::Captured::bare())
+        .unwrap();
+
+    runtime.pick_exit = Some(super::super::pick_invocation::ExitHook::new(options(
+        crate::pick::Types::DIRECTORY.union(crate::pick::Types::LOCATION),
+    )));
+    // Directories and locations admit the file as its directory.
+    assert!(matches!(
+        runtime.request_user_quit(ExitIntent::Quit, Instant::now()),
+        Turn::Redraw
+    ));
+    std::assert_matches!(
+        exit(&mut runtime),
+        Some(crate::pick::Outcome::Accepted(accepted))
+            if accepted.results == [crate::pick::PickResult::Directory {
+                path: path.parent().unwrap().to_owned()
+            }]
+    );
+
+    runtime.quit_wait = QuitWait::default();
+    runtime.pick_exit = Some(super::super::pick_invocation::ExitHook::new(options(
+        crate::pick::Types::LOCATION,
+    )));
+    runtime.request_user_quit(ExitIntent::Quit, Instant::now());
+    assert!(exit(&mut runtime).is_none());
+    assert_eq!(
+        runtime.navigation.app.echo_message.as_deref(),
+        Some("File results are excluded by --types")
+    );
+
+    runtime.pick_exit = Some(super::super::pick_invocation::ExitHook::new(options(
+        crate::pick::Types::FILE,
+    )));
+    assert!(matches!(
+        runtime.request_user_quit(ExitIntent::Cancel, Instant::now()),
+        Turn::Exit(crate::pick::Outcome::Cancelled)
+    ));
 }
 
 /// C1164: a survey failure collected after the turn's quit-wait poll (a

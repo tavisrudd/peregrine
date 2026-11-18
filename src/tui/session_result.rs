@@ -8,9 +8,10 @@ use super::quit_wait::ExitIntent;
 use super::selectable::ExitTarget;
 use super::selection::SelectionSession;
 use crate::mode::ModeCapabilities as _;
-use crate::selection::Target;
+use crate::selection::{Candidate, Target};
 use crate::session_result::{Intent, Selection, SessionResult};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 impl From<ExitIntent> for Intent {
     fn from(intent: ExitIntent) -> Self {
@@ -108,6 +109,21 @@ fn selections(session: &SelectionSession) -> (Vec<Selection>, usize) {
 /// standard input or a pinned revision). A target that is gone adds
 /// nothing: nothing was selected to drop.
 fn implicit_selection(navigation: &Navigation, intent: ExitIntent) -> Option<Selection> {
+    let (candidate, line_column) = implicit_candidate(navigation, intent)?;
+    selection(&candidate.target, line_column)
+}
+
+/// An implicit exit target and the line and column it was captured at.
+pub(super) type ImplicitTarget = (Arc<Candidate>, Option<(usize, usize)>);
+
+/// The selected window's implicit target for an exit with `intent`, as a
+/// candidate with its captured line and column: what an accepting exit
+/// takes when nothing is selected, for the session result and for a pick's
+/// exit hook alike.
+pub(super) fn implicit_candidate(
+    navigation: &Navigation,
+    intent: ExitIntent,
+) -> Option<ImplicitTarget> {
     if !intent.takes_implicit_target() {
         return None;
     }
@@ -121,15 +137,15 @@ fn implicit_selection(navigation: &Navigation, intent: ExitIntent) -> Option<Sel
     )
 }
 
-/// [`implicit_selection`] for `view`, which visits `visit` (a path and a
+/// [`implicit_candidate`] for `view`, which visits `visit` (a path and a
 /// revision) in a buffer in `mode`.
 fn implicit_target(
     view: &dyn super::buffer::SelectedView,
     visit: (&Path, Option<&str>),
     mode: &'static pere_core::mode::MajorMode,
-) -> Option<Selection> {
+) -> Option<ImplicitTarget> {
     match view.implicit_exit_target()? {
-        ExitTarget::Row(candidate, captured) => selection(&candidate.target, captured.line_column),
+        ExitTarget::Row(candidate, captured) => Some((candidate, captured.line_column)),
         ExitTarget::File(resource)
             if !super::selectable::has_no_file(mode, visit.0)
                 && visit.1.is_none()
@@ -137,7 +153,9 @@ fn implicit_target(
                 && resource.has_physical_origin()
                 && resource.file_stamp.is_some() =>
         {
-            selection(&Target::File(visit.0.to_owned()), None)
+            let path = crate::paths::absolute_from_working_directory(visit.0);
+            let label = path.display().to_string();
+            Some((crate::directory::candidate_for(path, None, label), None))
         }
         ExitTarget::File(_) => None,
     }

@@ -75,6 +75,18 @@ pub(super) fn execute(
         SessionExitCd => Ok(Some(
             runtime.request_user_quit(ExitIntent::Cd, Instant::now()),
         )),
+        PickerBrowse => {
+            match pick_invocation::browse(&mut runtime.navigation) {
+                Ok(hook) => {
+                    runtime.pick_exit = Some(hook);
+                    runtime
+                        .navigation
+                        .echo("Browsing: x q returns the selections, C-M-g cancels".to_owned());
+                }
+                Err(notice) => runtime.navigation.echo(notice.to_owned()),
+            }
+            Ok(Some(Turn::Redraw))
+        }
         SelectionDwim => Ok(Some(selectable::run(runtime))),
         ZoxideJump => {
             let choice = runtime.navigation.primary.pick_invocation.as_ref().map_or(

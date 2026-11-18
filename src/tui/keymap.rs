@@ -297,6 +297,7 @@ pub(crate) enum Command {
     PickerReviewSelection,
     PickerAccept,
     PickerCancel,
+    PickerBrowse,
     EntrySearch,
     EntryNextMatch,
     EntryPreviousMatch,
@@ -1163,6 +1164,8 @@ impl Keymap {
         map.bind_kbd_in(picker, "TAB", Command::SelectionDwim)
             .unwrap();
         map.bind_kbd_in(picker, "M-RET", Command::PickerCollectFile)
+            .unwrap();
+        map.bind_kbd_in(picker, "M-p", Command::PickerBrowse)
             .unwrap();
         let zoxide = Scope::Minor(Mode::Zoxide);
         for (key, command) in [
@@ -2136,6 +2139,7 @@ builtin_identities! {
     PickerReviewSelection => Id::in_mode(Mode::Picker, "review-selection"),
     PickerAccept => Id::in_mode(Mode::Picker, "accept"),
     PickerCancel => Id::in_mode(Mode::Picker, "cancel"),
+    PickerBrowse => Id::in_mode(Mode::Picker, "browse"),
     EntrySearch => Id::global("directory-search"),
     EntryNextMatch => Id::global("directory-next-match"),
     EntryPreviousMatch => Id::global("directory-previous-match"),
@@ -2431,6 +2435,9 @@ impl Command {
             }
             Self::PickerCancel => {
                 "Cancel pere pick and return to the caller without any selection records."
+            }
+            Self::PickerBrowse => {
+                "Leave pere pick for ordinary browsing: select from any buffer or listing, and exit (core/exit) to return the selections, or the target at point when none, as the pick's results; core/exit-quietly cancels."
             }
             Self::EntrySearch => "Resume the selected preview in the live directory query.",
             Self::EntryNextMatch => {
@@ -2891,6 +2898,7 @@ impl Command {
                 | Self::PickerClearSelection
                 | Self::PickerReviewSelection
                 | Self::PickerAccept
+                | Self::PickerBrowse
                 | Self::PickerCancel
                 | Self::EntrySearch
                 | Self::EntryNextMatch
@@ -3018,6 +3026,8 @@ impl Command {
             Self::ZoxideProjects | Self::ZoxideOpenListing => false,
             Self::PickerMode => context.window_input && context.entries_live(),
             Self::PickerAccept | Self::PickerCancel => context.pick_invocation,
+            // Only a pick that collects (not `--single`) leaves for browsing.
+            Self::PickerBrowse => context.pick_invocation && context.active(Mode::Picker),
             Self::SelectionDwim => context.window_input,
             Self::SelectionsVisit | Self::SelectionsRemove => {
                 ordinary

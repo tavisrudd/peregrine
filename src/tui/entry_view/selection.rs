@@ -350,6 +350,14 @@ impl EntryWindow {
         self.query_key = None;
         self.schedule();
     }
+    /// The pick that configured this listing ended (`M-p`): it lists,
+    /// selects and accepts as an ordinary listing again.
+    pub(in crate::tui) fn end_pick(&mut self) {
+        self.dirty |= ENTRY_COLLECTION;
+        self.pick_types = None;
+        self.pick_lighter.clear();
+        self.cancel_accept();
+    }
     pub(super) fn configure_pick_startup(&mut self, startup: &super::PickStartup) {
         self.set_pick_options(
             startup.types,

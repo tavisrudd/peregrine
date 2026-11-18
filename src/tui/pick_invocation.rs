@@ -223,6 +223,98 @@ impl Invocation {
     }
 }
 
+/// What a pick leaves when `M-p` (`core/picker-browse`) hands the session
+/// to ordinary browsing: the pick's options, so the session's accepting exit
+/// still returns its selections as the pick's results. As one more saver in
+/// the quit wait, it validates them on a worker; its records then replace the
+/// exit's outcome, and a validation error keeps the session open.
+pub(in crate::tui) struct ExitHook {
+    options: Options,
+    job: Option<WorkerJob<pick::Accepted>>,
+    accepted: Option<pick::Accepted>,
+    failed: bool,
+}
+impl ExitHook {
+    pub(in crate::tui) fn new(options: Options) -> Self {
+        Self {
+            options,
+            job: None,
+            accepted: None,
+            failed: false,
+        }
+    }
+    /// An exit was requested: validate `members` for an accepting one; with
+    /// none, or for a cancel, the pick ends without records.
+    pub(in crate::tui) fn exit_requested(
+        &mut self,
+        members: Vec<std::sync::Arc<crate::selection::Candidate>>,
+    ) {
+        self.accepted = None;
+        self.failed = false;
+        self.job = (!members.is_empty()).then(|| {
+            let options = self.options.clone();
+            WorkerJob::spawn_waking("pick-exit-validate", move |permit| {
+                pick::validate_and_encode(&members, &options, permit)
+            })
+        });
+    }
+    /// Collect a finished validation: the error to report, when it failed.
+    pub(in crate::tui) fn poll(&mut self) -> Option<String> {
+        let result = self.job.as_ref()?.poll()?;
+        self.job = None;
+        match result {
+            Ok(accepted) => {
+                self.accepted = Some(accepted);
+                None
+            }
+            Err(error) => {
+                self.failed = true;
+                Some(error)
+            }
+        }
+    }
+    /// The outcome of the exit the quit wait granted: the validated records
+    /// in place of `outcome`, when there are any.
+    pub(in crate::tui) fn outcome(&mut self, outcome: Outcome) -> Outcome {
+        match self.accepted.take() {
+            Some(accepted) if !accepted.results.is_empty() => Outcome::Accepted(accepted),
+            _ => outcome,
+        }
+    }
+}
+impl super::quit_wait::PendingSave for ExitHook {
+    fn saving(&self) -> bool {
+        self.job.is_some()
+    }
+    fn notice(&self) -> &'static str {
+        "Validating selection…"
+    }
+    fn late(&mut self) -> Option<String> {
+        Some("Selection validation is still running; exit again to retry".to_owned())
+    }
+    fn take_failure(&mut self) -> bool {
+        std::mem::take(&mut self.failed)
+    }
+}
+
+/// `M-p`: end the pick's hold on the window and leave its exit hook. The
+/// window keeps its listing as an ordinary one; `--single` picks refuse.
+pub(in crate::tui) fn browse(nav: &mut Navigation) -> Result<ExitHook, &'static str> {
+    if nav
+        .primary
+        .pick_invocation
+        .as_ref()
+        .is_none_or(Invocation::single)
+    {
+        return Err("Browsing needs a pick that collects several results");
+    }
+    let invocation = nav.primary.pick_invocation.take().expect("checked above");
+    if let Some(entries) = nav.app.entries.as_mut() {
+        entries.end_pick();
+    }
+    Ok(ExitHook::new(invocation.options))
+}
+
 pub(in crate::tui) fn configure(nav: &mut Navigation) {
     if let Some(invocation) = nav.primary.pick_invocation.as_mut()
         && let Some(entries) = nav.app.entries.as_mut()

@@ -57,6 +57,9 @@ pub(super) struct SessionRuntime {
     /// The session's selections at their current revision, which generated
     /// buffers read through [`SessionRuntime::session_data`].
     pub selection_snapshot: Option<std::sync::Arc<super::selection::SelectionSnapshot>>,
+    /// A pick the user left for browsing (`M-p`): its accepting exit returns
+    /// the session's selections as the pick's results.
+    pub pick_exit: Option<super::pick_invocation::ExitHook>,
 }
 pub(super) struct FrameRuntime {
     /// Optional owners are admitted in one ordered update, never rediscovered
@@ -1175,6 +1178,19 @@ impl SessionRuntime {
         intent: ExitIntent,
         now: Instant,
     ) -> Turn {
+        if let Some(hook) = self.pick_exit.as_mut() {
+            let members = if intent == ExitIntent::Cancel {
+                Vec::new()
+            } else if self.navigation.selections.members().is_empty() {
+                super::session_result::implicit_candidate(&self.navigation, intent)
+                    .map(|(candidate, _)| candidate)
+                    .into_iter()
+                    .collect()
+            } else {
+                self.navigation.selections.members().to_vec()
+            };
+            hook.exit_requested(members);
+        }
         let step = self.quit_step(|wait, savers| wait.request(savers, now, outcome, intent));
         step.map_or(Turn::Redraw, Turn::Exit)
     }
@@ -1193,16 +1209,22 @@ impl SessionRuntime {
         &mut self,
         step: impl FnOnce(&mut QuitWait, &mut [&mut dyn PendingSave]) -> quit_wait::Step,
     ) -> Option<crate::pick::Outcome> {
-        let quit_wait::Step { exit, notice } = step(
-            &mut self.quit_wait,
-            &mut [&mut self.navigation.survey, &mut self.frame.command_history],
-        );
+        let survey = &mut self.navigation.survey;
+        let history = &mut self.frame.command_history;
+        let quit_wait::Step { exit, notice } = match self.pick_exit.as_mut() {
+            Some(hook) => step(&mut self.quit_wait, &mut [survey, history, hook]),
+            None => step(&mut self.quit_wait, &mut [survey, history]),
+        };
         if let Some(notice) = notice {
             self.navigation.echo(notice);
             self.frame.display.redraw.request();
             self.frame.echo.clear_notice();
         }
         let outcome = exit?;
+        let outcome = match self.pick_exit.as_mut() {
+            Some(hook) => hook.outcome(outcome),
+            None => outcome,
+        };
         if let Err(error) = self.write_result() {
             self.navigation.echo(error);
             self.frame.display.redraw.request();
@@ -1275,6 +1297,16 @@ impl SessionRuntime {
     #[inline(always)]
     pub(super) fn poll_quit_wait(&mut self, now: Instant) -> Option<crate::pick::Outcome> {
         self.quit_wait.deadline()?;
+        if let Some(error) = self
+            .pick_exit
+            .as_mut()
+            .and_then(super::pick_invocation::ExitHook::poll)
+        {
+            self.messages.push_error(error.clone());
+            self.navigation.echo(error);
+            self.frame.display.redraw.request();
+            self.frame.echo.clear_notice();
+        }
         self.quit_step(|wait, savers| wait.poll(savers, now))
     }
 

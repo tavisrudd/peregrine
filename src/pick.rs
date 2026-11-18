@@ -175,10 +175,14 @@ pub(crate) fn validate_and_encode(
     let mut seen = HashSet::with_capacity(candidates.len());
     for candidate in candidates {
         permit.check()?;
-        let candidate = options
-            .types
-            .admit(candidate)
-            .ok_or_else(|| "Result type is excluded by --types".to_owned())?;
+        let candidate = options.types.admit(candidate).ok_or_else(|| {
+            let kind = match candidate.target {
+                Target::File(_) => "File",
+                Target::Directory(_) => "Directory",
+                Target::Location { .. } => "Location",
+            };
+            format!("{kind} results are excluded by --types")
+        })?;
         if seen.insert(candidate.target.clone()) {
             admitted.push(candidate);
         }

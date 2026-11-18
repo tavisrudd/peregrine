@@ -2681,7 +2681,12 @@ fn picker_commands_require_live_selection_owner_capabilities() {
         .minor_rows(Mode::Picker)
         .iter()
         .copied()
-        .filter(|command| !matches!(command, Command::PickerAccept | Command::PickerCancel))
+        .filter(|command| {
+            !matches!(
+                command,
+                Command::PickerAccept | Command::PickerCancel | Command::PickerBrowse
+            )
+        })
         .collect();
     assert_eq!(commands.len(), 3);
     for mode in [&ORG_MODE, &crate::mode::DIRECTORY_MODE] {

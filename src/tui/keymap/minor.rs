@@ -51,6 +51,7 @@ records! {
     Tree TREE "tree-mode" ["tree-leave", "tree-accept"]
     Picker PICKER "picker-mode" [
         "picker-collect-file", "picker-clear-selection", "picker-review-selection",
+        "picker-browse",
     ]
     EntrySearch ENTRY_SEARCH "directory-search-mode" [
         "directory-search-select-or-accept-row", "directory-search-root-click",

@@ -78,10 +78,15 @@ Gate: in a tmux-driven check at desktop and phone width, =pere pick=,
 both records in the pick's format; =C-g= after =M-p= prints nothing; a
 =paths0= pick with a selected position reports the error and stays open.
 
-* TODO Browse from a pick with M-p
+* DONE Browse from a pick with M-p
 :PROPERTIES:
 :ID: org:01a1f04a-7490-7463-9de2-db6cff19e3c7
 :ADDED: [2026-11-18 Wed 13:12]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-18 Wed 13:26] \\
+  Agent: opus-5.5-medium
+  Session-ID: 2d456362-cf78-4501-aa7c-9064ed1147cb
 :END:
 
 The command and binding, the exit hook as a quit-wait saver, the shared

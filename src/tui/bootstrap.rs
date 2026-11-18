@@ -1189,6 +1189,7 @@ pub(super) fn initialize<'a>(
         messages,
         file_monitor,
         quit_wait: Default::default(),
+        pick_exit: None,
         result_file,
         selection_snapshot: None,
         frame: frame_state::FrameRuntime {

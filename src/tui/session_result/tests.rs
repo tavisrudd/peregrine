@@ -164,6 +164,11 @@ fn buffers_without_an_unrevised_file_add_nothing() {
     let stamped = |revision: Option<&str>| {
         crate::resource::ResourceData::from_file(text.clone(), revision.map(str::to_owned), &path)
     };
+    // The implicit target as the result carries it, checked on disk.
+    let implicit_target = |view: &crate::tui::App, visit, mode| {
+        implicit_target(view, visit, mode)
+            .and_then(|(candidate, line_column)| selection(&candidate.target, line_column))
+    };
     let plain = app(stamped(None));
     assert_eq!(
         implicit_target(&plain, (&path, None), &ORG_MODE),

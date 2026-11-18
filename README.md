@@ -366,6 +366,14 @@ rejects a policy containing `location` before opening the UI.
 There is no select-all. This invocation keeps directory navigation, previews,
 query editing, review and theme controls; file/buffer switching is unavailable.
 
+`M-p` (`picker-browse`, not with `--single`) leaves the picker for an ordinary
+session: open files, follow links, and select files, directories and positions
+from any buffer with `S` and `TAB` (see [Session results](#session-results)).
+Exiting with `x q` or `M--` (`exit`) then returns the selections, or the row or
+file at point when nothing is selected, as this pick's results, validated with
+its `--types` and `--format`; an error keeps the session open. `C-M-g`
+(`exit-quietly`), or `Esc` and `C-g` in the listing, cancel.
+
 The UI and keys use the controlling terminal even when stdin, stdout and stderr
 are redirected. Stdin is left unread. Results reach stdout only after validation
 and terminal cleanup; diagnostics use stderr. Exit status is 0 for accepted

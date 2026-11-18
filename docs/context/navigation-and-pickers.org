@@ -2181,6 +2181,18 @@ and after zoxide navigation. Acceptance uses the current focused candidate
 rather than a remembered descent flag; ordinary query and focus authority still
 reject stale validation results. Ordinary directory-mode navigation is unchanged.
 The named =picker-accept= command finalizes from any row.
+=M-p= (=core/picker-browse=, available only while =core/picker-mode= is active,
+so never in a =--single= pick) ends the pick's hold on the window:
+=pick_invocation::browse= takes the invocation off the primary window, so its
+command whitelist, RET acceptance and listing configuration (=end_pick=) lift
+by themselves, and leaves an =ExitHook= with the pick options on
+=SessionRuntime::pick_exit=. =request_exit= starts the hook for an accepting
+exit with the session's selections, or the implicit exit target
+(=session_result::implicit_candidate=, shared with the session result); the
+hook validates them with =pick::validate_and_encode= on a worker as one more
+quit-wait saver, its records replace the exit's outcome, and a validation error
+fails the wait and keeps the session open. A cancelling exit starts nothing and
+returns no records.
 An entry window's commands reach their owners through one executor step,
 =commands::entry_window=, which runs after admission and before the search
 hold and the executor's route: the launcher quits on bury, kill or quit;
