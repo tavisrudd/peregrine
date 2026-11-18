@@ -4,7 +4,8 @@ _PERE_PICK_SHELL_DIR=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pw
 
 # Decode one picker result batch into the caller's named array. In locations
 # mode, typed locations retain their line and column after the raw path; in
-# zoxide mode the batch is the one directory pere zoxide printed.
+# zoxide mode the batch is the one directory pere zoxide printed; directories
+# mode collects only directories.
 _pere_pick_results() {
     local mode=$1 array_name=$2
     shift 2
@@ -18,6 +19,8 @@ _pere_pick_results() {
     case $mode in
         paths) ;;
         locations) decoder_args=(--preserve-locations) ;;
+        # Arguments of commands that take only directories.
+        directories) command_words=(pick --format jsonl --types directory) ;;
         # pere zoxide chooses one directory; its arguments are query words.
         zoxide) command_words=(zoxide --format jsonl --); decoder_args=(--directory) ;;
         *) return 2 ;;

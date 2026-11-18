@@ -637,4 +637,5 @@ this repository.
 Alt-/ on a directory command's argument (=cd=, =pushd=, =rmdir=, =mkdir=, =z=)
 uses the same inline =pere pick= completion as every other command rather than
 delegating to =fzf_bash_completion= (Tavis, 2026-11-18; a viewer session there
-was tried and rejected).
+was tried and rejected). Only directories are collectable there
+(=--types directory=).

@@ -430,7 +430,8 @@ the selection. An existing complete filename takes precedence over a numeric
 suffix, followed by the longest existing file prefix.
 For paths outside both the shell's current directory and HOME, supported `$VAR/`
 and `${VAR}/` prefixes remain variable expressions, with quoted expansion.
-Arguments of directory commands such as `cd` use the picker like any other.
+Arguments of directory commands (`cd`, `pushd`, `rmdir`, `mkdir`, `z`) use the
+same picker with only directories collectable (`--types directory`).
 Command names, flags, variable completion and quoted or complex shell contexts
 delegate to `fzf_bash_completion` when it is available; otherwise they leave the
 line alone.

@@ -345,7 +345,7 @@ _pere_smart_completion
             self.assertEqual(state[2], b"1", line)
             self.assertFalse(self.args_file.exists(), line)
 
-    def test_directory_commands_use_the_picker(self):
+    def test_directory_commands_pick_only_directories(self):
         nested = self.base / "nested"
         (nested / "chosen dir").mkdir(parents=True)
         for command in ["cd", "pushd", "rmdir", "mkdir", "z"]:
@@ -354,8 +354,9 @@ _pere_smart_completion
                                             paths=[record(os.fsencode(nested / "chosen dir"), "directory")])
                 self.assertEqual(state[0], (command + " nested/chosen\\ dir").encode())
                 self.assertEqual(state[2], b"0")
-                self.assertEqual(json.loads(self.args_file.read_text())[-6:],
-                                 ["--height=auto", str(nested), "--query", "cho", "--resume", str(nested / "cho")])
+                self.assertEqual(json.loads(self.args_file.read_text()),
+                                 ["pick", "--format", "jsonl", "--types", "directory", "--height=auto",
+                                  str(nested), "--query", "cho", "--resume", str(nested / "cho")])
 
     def test_environment_prefixes_preserve_expression_and_typed_filename(self):
         nested = self.base / "nested"

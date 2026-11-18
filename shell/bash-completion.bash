@@ -1,8 +1,8 @@
 # Source this file to bind Alt-/ to direct Bash completion through pere pick.
 # PERE_PICK_COMMAND may name a built pere executable. No tmux integration is used.
 # Command and flag completion delegates to fzf_bash_completion when present;
-# arguments of every command, cd and other directory commands included, use
-# the picker.
+# arguments of every command use the picker, which collects only directories
+# for directory commands (cd, pushd, rmdir, mkdir, z).
 
 # shellcheck source=shell/pick-common.bash
 source "$(dirname -- "${BASH_SOURCE[0]}")/pick-common.bash"
@@ -32,12 +32,17 @@ _pere_smart_completion() {
     local _pere_before _pere_after _pere_cur
     _pere_completion_context
     local stripped=${_pere_before#"${_pere_before%%[![:space:]]*}"}
+    local cmd=${stripped%%[[:space:]]*} mode=locations
     # The first slice deliberately leaves shell operators, existing quotes and
     # escapes to the established completion engine rather than parse Bash.
     if [[ -z "$stripped" || ! "$stripped" =~ [[:space:]] || "$_pere_cur" == -* ]]; then
         _pere_completion_fallback
         return
     fi
+    # Directory commands collect only directories.
+    case "$cmd" in
+        cd|pushd|rmdir|mkdir|z) mode=directories ;;
+    esac
     local brace_prefix='' brace_before='' brace_cur='' guard_after=$_pere_after
     if [[ "$_pere_cur" =~ ^([^{}]*)\{([^{}]*)$ && "$_pere_after" == *'}'* ]]; then
         local brace_path=${BASH_REMATCH[1]} brace_items=${BASH_REMATCH[2]} brace_part
@@ -177,7 +182,7 @@ _pere_smart_completion() {
     # shellcheck disable=SC2034
     local -a tokens=()
     local args=(--height=auto "$directory" --query "$query" --resume "$directory/$query")
-    if _pere_pick_results locations tokens "${args[@]}"; then
+    if _pere_pick_results "$mode" tokens "${args[@]}"; then
         if [[ -n "$brace_prefix" ]]; then
             _pere_completion_splice "$brace_before" "$_pere_after" "$brace_cur" '' "$path_root" "$brace_prefix" "$invocation_cwd" tokens
         else
