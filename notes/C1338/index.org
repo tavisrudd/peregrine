@@ -1,0 +1,83 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1338
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request (Tavis, 2026-11-18)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 2d456362-cf78-4501-aa7c-9064ed1147cb
+:ID: org:01a1f04a-7490-7463-9de2-db6f929d75be
+:ADDED: [2026-11-18 Wed 13:12]
+:END:
+#+title: C1338 — M-p in pere pick switches to session browsing and returns the selections as pick results
+#+date: 2026-11-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f04a-7490-7463-9de2-db6eee7d6c9e
+:ADDED: [2026-11-18 Wed 13:12]
+:END:
+
+Where: the =pere pick= launcher, then the whole session once switched.
+
+Today a pick is confined to its entry window: a command whitelist refuses
+file and buffer switching, so the user can collect only what the listing
+shows (and preview positions). A full viewing session (C1321's session
+results) can select files, directories and positions from any buffer with
+=S= and =Tab= and review them in =*selections*=, but it hands its result back
+only through =--result-file=, not through the =pere pick= stdout protocol.
+
+Why it matters: a pick sometimes needs real browsing first (read a file,
+follow links, select a position in source) before deciding what to return.
+
+Target (Tavis, 2026-11-18): in a pick, =M-p= switches from the picker into
+ordinary session browsing with selection; when the user exits that, the
+session's selections are returned as the pick's results, validated and
+encoded by the pick's =--format= and =--types= exactly as RET acceptance
+does. Leaving quietly (=C-g=, =core/exit-quietly=) cancels.
+
+Feasibility today (opus-5.5-medium, 2026-11-18): the selection store is
+already shared (the pick's collection and session selections are both
+=nav.selections=), and acceptance already validates a list of members on a
+worker (=start_acceptance= in
+[[file-rev:5479e2ccf:src/tui/pick_invocation.rs][src/tui/pick_invocation.rs]]).
+Without a pick minor mode, the change needs a browsing flag on the invocation
+consulted at each place the pick is special: command admission (the
+=standalone_pick_allowed= whitelist and the context flag that also filters
+=M-x= and =*help*=), RET ownership (=handles_enter=), the launcher's quit
+branch in =commands::entry_window=, and the =--single= refusal; plus a new
+command and binding, and an acceptance path that no longer assumes the entry
+window exists (its authority, notices and poll all reach through
+=nav.app.entries=, which is gone once the user opens a file). That is a
+medium change whose branches land exactly where C1337 would restructure pick
+as a minor mode, so this card waits for that design.
+
+Reuse: pick acceptance and encoding in [[file-rev:5479e2ccf:src/pick.rs][src/pick.rs]];
+the session selections and =*selections*= buffer from C1321; the exit intents
+in =request_exit= ([[file-rev:5479e2ccf:src/tui/frame_state.rs][src/tui/frame_state.rs]]).
+
+Depends on: [[file:../C1337/index.org][C1337]] (pick as a minor mode).
+
+Origin: user request (Tavis, 2026-11-18).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f04a-7490-7463-9de2-db6d9fd6b218
+:ADDED: [2026-11-18 Wed 13:12]
+:END:
+
+Gate: in a tmux-driven check at desktop and phone width, =pere pick=,
+=M-p=, open a source file, select a position and a file, exit: stdout holds
+both records in the pick's format; =C-g= after =M-p= prints nothing; a
+=paths0= pick with a selected position reports the error and stays open.
+
+* TODO Browse from a pick with M-p
+:PROPERTIES:
+:ID: org:01a1f04a-7490-7463-9de2-db6cff19e3c7
+:ADDED: [2026-11-18 Wed 13:12]
+:END:
+
+Implement on top of the C1337 design: the binding and command, admission in
+the browsing state, exit acceptance over the session's selections, tests.

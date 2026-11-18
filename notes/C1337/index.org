@@ -1,0 +1,89 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1337
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request (Tavis, 2026-11-18)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 2d456362-cf78-4501-aa7c-9064ed1147cb
+:ID: org:01a1f04a-744f-7361-a404-32f03271f173
+:ADDED: [2026-11-18 Wed 13:12]
+:END:
+#+title: C1337 — Investigate pere pick as a minor mode
+#+date: 2026-11-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f04a-744f-7361-a404-32efdb0e784b
+:ADDED: [2026-11-18 Wed 13:12]
+:END:
+
+Where: the =pere pick= launcher (the =x d= entry window running a pick
+invocation), including the zoxide menu and Bash =Alt-/= completion that run it.
+
+Today =pere pick= is not a mode. It is a window-owned policy object
+(=PickInvocation= on the primary window, in
+[[file-rev:5479e2ccf:src/tui/pick_invocation.rs][src/tui/pick_invocation.rs]]) and
+its behaviour is spread over ad hoc checks of that object:
+- Which commands may run: a whitelist, =Command::standalone_pick_allowed= in
+  [[file-rev:5479e2ccf:src/tui/keymap.rs][src/tui/keymap.rs]], applied through
+  =Invocation::eligible= and a =pick_invocation= flag in the command context,
+  which also filters =M-x= and =*help*=.
+- What RET does: =Invocation::handles_enter= decides whether the pick or
+  ordinary directory navigation takes Enter.
+- What quitting does: the launcher branch in =commands::entry_window=
+  ([[file-rev:5479e2ccf:src/tui/commands.rs][src/tui/commands.rs]]) turns =Esc=,
+  =C-g= and =core/exit= into a cancelled or quit outcome.
+- The modeline lighter (C1336) comes from the pick options, not from a mode
+  record, because minor-mode lighters (=MinorMode::lighter=) exist only for
+  buffer-local modes.
+=core/picker-mode= is a separate, window-scoped minor mode holding the
+collection commands; the activation rule (=active_minor_modes= in
+[[file-rev:5479e2ccf:src/tui/input_orchestration.rs][src/tui/input_orchestration.rs]])
+layers it over =core/directory-search-mode= whenever a selection session
+collects entries, ordinary =x d= listings included.
+
+Why it matters: AGENTS.md asks for every interaction to be a named command in
+a mode's keymap, with behaviour dispatched through mode records rather than
+repeated checks. Pick's whitelist, Enter and exit branches are the kind of
+per-view checks that rule avoids, and C1338 (switch a pick to full session
+browsing with =M-p=) would add a second state to each of them.
+
+Target: a design, for Tavis to decide, of =pere pick= as a minor mode
+(working name =core/pick-mode=) that owns its keymap (RET accept, =M-p=,
+cancel), its command admission (what a pick allows instead of a hard-coded
+whitelist), its exit outcome and its lighter, with the invocation options as
+the mode's state. Cover: whether it is window-scoped like =picker-mode= or
+frame-scoped, how admission is expressed as data on the mode record, how a
+window-scoped mode's lighter reaches the modeline (today only buffer-local
+lighters do), how =--single= fits, and how a second mode or state (the
+browsing state of C1338) replaces the restrictions without new branches.
+
+Reuse: the minor-mode records in
+[[file-rev:5479e2ccf:src/tui/keymap/minor.rs][src/tui/keymap/minor.rs]] and
+=pere_core::mode::MinorMode=; the activation rule above; the pick options and
+acceptance in [[file-rev:5479e2ccf:src/pick.rs][src/pick.rs]].
+
+Origin: user request (Tavis, 2026-11-18), after asking whether pick is a
+minor mode over directory mode or a global one.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f04a-744f-7361-a404-32eecfda5613
+:ADDED: [2026-11-18 Wed 13:12]
+:END:
+
+Research card: no code. Output is the design and a recommendation under the
+task, with the changes it implies listed as implementation steps (or a new
+card), for Tavis to decide.
+
+* TODO Pick minor-mode design
+:PROPERTIES:
+:ID: org:01a1f04a-744f-7361-a404-32edcc42055d
+:ADDED: [2026-11-18 Wed 13:12]
+:END:
+
+Read the sites listed in the context, write the design and recommendation
+here, then set the card waiting for Tavis's decision.

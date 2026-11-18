@@ -153,6 +153,8 @@ comes first in this group, in slice order.
 
 - [[file:../C1326/index.org][C1326]] — Zoxide view layout tweaks: home-relative roots, end elision (Tavis, 2026-11-17).
 - [[file:../C1324/index.org][C1324]] — Copy session selections to the clipboard (OSC 52) on exit (after C1321, C1323).
+- [[file:../C1337/index.org][C1337]] — Investigate pere pick as a minor mode (Tavis, 2026-11-18; research, design for decision).
+- [[file:../C1338/index.org][C1338]] — M-p in pere pick switches to session browsing and returns the selections (after C1337).
 - [[file:../C1281/index.org][C1281]] — Graph view minor mode for Graphviz and Mermaid files (Tavis, 2026-11-16; plan first).
 - [[file:../C1160/index.org][C1160]] — Indicator glyphs as readable text or decoration.
 - [[file:../C1168/index.org][C1168]] — LaTeX environments carry source runs.
