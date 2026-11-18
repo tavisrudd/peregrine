@@ -372,7 +372,8 @@ from any buffer with `S` and `TAB` (see [Session results](#session-results)).
 Exiting with `x q` or `M--` (`exit`) then returns the selections, or the row or
 file at point when nothing is selected, as this pick's results, validated with
 its `--types` and `--format`; an error keeps the session open. `C-M-g`
-(`exit-quietly`), or `Esc` and `C-g` in the listing, cancel.
+(`exit-quietly`), or `Esc` and `C-g` in the listing, cancel. The listing shows
+this as a hint where the match count goes.
 
 The UI and keys use the controlling terminal even when stdin, stdout and stderr
 are redirected. Stdin is left unread. Results reach stdout only after validation

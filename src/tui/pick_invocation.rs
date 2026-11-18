@@ -297,6 +297,9 @@ impl super::quit_wait::PendingSave for ExitHook {
     }
 }
 
+/// What the listing shows after `M-p`, in the match count's place.
+const BROWSE_HINT: &str = "Exit pere with your picks or C-M-g to quit";
+
 /// `M-p`: end the pick's hold on the window and leave its exit hook. The
 /// window keeps its listing as an ordinary one; `--single` picks refuse.
 pub(in crate::tui) fn browse(nav: &mut Navigation) -> Result<ExitHook, &'static str> {
@@ -310,7 +313,7 @@ pub(in crate::tui) fn browse(nav: &mut Navigation) -> Result<ExitHook, &'static 
     }
     let invocation = nav.primary.pick_invocation.take().expect("checked above");
     if let Some(entries) = nav.app.entries.as_mut() {
-        entries.end_pick();
+        entries.end_pick(BROWSE_HINT);
     }
     Ok(ExitHook::new(invocation.options))
 }

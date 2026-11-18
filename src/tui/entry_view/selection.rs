@@ -351,11 +351,13 @@ impl EntryWindow {
         self.schedule();
     }
     /// The pick that configured this listing ended (`M-p`): it lists,
-    /// selects and accepts as an ordinary listing again.
-    pub(in crate::tui) fn end_pick(&mut self) {
+    /// selects and accepts as an ordinary listing again, showing `hint`
+    /// while its query is empty.
+    pub(in crate::tui) fn end_pick(&mut self, hint: &'static str) {
         self.dirty |= ENTRY_COLLECTION;
         self.pick_types = None;
         self.pick_lighter.clear();
+        self.hint = Some(hint);
         self.cancel_accept();
     }
     pub(super) fn configure_pick_startup(&mut self, startup: &super::PickStartup) {

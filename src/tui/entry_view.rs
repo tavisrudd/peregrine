@@ -2133,6 +2133,9 @@ pub(super) struct EntryWindow {
     pick_types: Option<crate::pick::Types>,
     /// The modeline lighter of a pick invocation; empty otherwise.
     pick_lighter: String,
+    /// A standing hint shown as the match count is, in its place, while the
+    /// query is empty: what exiting does after `M-p` left a pick.
+    hint: Option<&'static str>,
     root_zoomed: bool,
     keep_initial_focus: bool,
     directory_scope: Option<PathBuf>,
@@ -2350,6 +2353,7 @@ impl EntryWindow {
             launch_retry: None,
             pick_types: None,
             pick_lighter: String::new(),
+            hint: None,
             root_zoomed: false,
             keep_initial_focus: false,
             directory_scope: None,
@@ -2559,6 +2563,8 @@ impl EntryWindow {
             (error, false)
         } else if let Some(SourceFeedback::RefreshError(error)) = self.source_feedback.as_deref() {
             (error, false)
+        } else if let Some(hint) = self.hint.filter(|_| self.query.is_empty()) {
+            (hint, true)
         } else if self.notice.is_empty() {
             (
                 self.source_feedback

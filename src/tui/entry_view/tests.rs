@@ -7111,6 +7111,30 @@ fn pick_types_directory_lists_no_files_and_c_t_cycles_entry_kinds() {
     assert_eq!(listed_paths(&entries), ["sub/"]);
 }
 
+/// After `M-p` ends a pick, the listing shows its exit hint as it shows the
+/// match count, while the query is empty; a query's count replaces it.
+#[test]
+fn ended_pick_shows_its_hint_in_the_match_count_place() {
+    let fixture = FileFixture::new();
+    let mut entries = fixture.entries();
+    entries.size = (100, 30);
+    entries.configure_pick(&pick_options(crate::pick::Types::DEFAULT), None);
+    settle(&mut entries);
+    entries.end_pick("hint text");
+    assert_eq!(entries.pick_lighter, "");
+    let notice = entries.minibuffer_notice().unwrap();
+    assert_eq!(notice.text, "hint text");
+    assert_eq!(notice.face, crate::faces::DIRECTORY_SEARCH_COUNT);
+    entries.query = "a".to_owned();
+    entries.input_cursor = 1;
+    entries.schedule();
+    settle(&mut entries);
+    assert_ne!(
+        entries.minibuffer_notice().map(|notice| notice.text),
+        Some("hint text")
+    );
+}
+
 #[test]
 fn entry_kinds_start_from_the_pick_types() {
     use crate::directory::EntryKinds;

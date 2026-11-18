@@ -2185,7 +2185,8 @@ The named =picker-accept= command finalizes from any row.
 so never in a =--single= pick) ends the pick's hold on the window:
 =pick_invocation::browse= takes the invocation off the primary window, so its
 command whitelist, RET acceptance and listing configuration (=end_pick=) lift
-by themselves, and leaves an =ExitHook= with the pick options on
+by themselves, while the listing shows its exit hint in the match count's
+place and face until a query replaces it, and leaves an =ExitHook= with the pick options on
 =SessionRuntime::pick_exit=. =request_exit= starts the hook for an accepting
 exit with the session's selections, or the implicit exit target
 (=session_result::implicit_candidate=, shared with the session result); the

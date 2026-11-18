@@ -77,12 +77,7 @@ pub(super) fn execute(
         )),
         PickerBrowse => {
             match pick_invocation::browse(&mut runtime.navigation) {
-                Ok(hook) => {
-                    runtime.pick_exit = Some(hook);
-                    runtime
-                        .navigation
-                        .echo("Browsing: x q returns the selections, C-M-g cancels".to_owned());
-                }
+                Ok(hook) => runtime.pick_exit = Some(hook),
                 Err(notice) => runtime.navigation.echo(notice.to_owned()),
             }
             Ok(Some(Turn::Redraw))
