@@ -539,10 +539,15 @@ staleness =*selections*= uses (=src/tui/selection/review.rs=). Replace the
 =ActionProvider::as_any= downcast that =*selections*= commands use to find
 the row at point with a typed capability (review of 2026-11-17).
 
-* TODO Focused row or open file on accepting exits with nothing selected
+* DONE Focused row or open file on accepting exits with nothing selected
 :PROPERTIES:
 :ID: org:01a1ec68-bb10-7599-b48f-d88d48b39b79
 :ADDED: [2026-11-17 Tue 19:07]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 19:33] \\
+  Agent: opus-5.5-medium
+  Session-ID: 4f3a9c04-0363-4110-9968-c39a474dae3d
 :END:
 When an accepting exit (=M-q=, =core/session-exit-cd=, or =M--=,
 =core/exit=; not the cancels) ends a session from the =x d= listing and the
@@ -560,10 +565,15 @@ emits only the collection. The focused
 row comes from the listing's =Selectable= answer, read once by the shared
 exit, not from a listing-specific exit path.
 
-* TODO Zoxide menu selection
+* DONE Zoxide menu selection
 :PROPERTIES:
 :ID: org:01a1eba4-16e2-754e-8b8a-da8898d89455
 :ADDED: [2026-11-17 Tue 15:32]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-17 Tue 19:33] \\
+  Agent: opus-5.5-medium
+  Session-ID: 4f3a9c04-0363-4110-9968-c39a474dae3d
 :END:
 The zoxide menu (=M-z=, =p zoxide=) binds =Tab= to =core/selection-dwim= and shows the session's selection marks, kept simple: the same command and overlay as the =x d= listing (Tavis, 2026-11-17).
 
