@@ -538,7 +538,7 @@ staleness =*selections*= uses (=src/tui/selection/review.rs=). Replace the
 =ActionProvider::as_any= downcast that =*selections*= commands use to find
 the row at point with a typed capability (review of 2026-11-17).
 
-* TODO Focused listing row on accepting exits with nothing selected
+* TODO Focused row or open file on accepting exits with nothing selected
 :PROPERTIES:
 :ID: org:01a1ec68-bb10-7599-b48f-d88d48b39b79
 :ADDED: [2026-11-17 Tue 19:07]
@@ -549,8 +549,13 @@ session's selection collection is empty, the listing's focused row
 counts as the one selection: a file row as =file=, a directory row as
 =directory=, a content hit as =location=, the same target =Tab= would select
 (Tavis, 2026-11-17), as =fzf -m= accepts the current item when nothing is
-marked. With any selection made, the exit emits only the collection. Exits
-from file buffers are unchanged. The focused
+marked. The same holds for an accepting exit (=q= on the last buffer,
+=x q=, =M--=, =Q=, =M-q=) from a buffer showing a file: with nothing
+selected, that file is the one selection, as a =file= record, never the
+position at point (=S= selects positions) (Tavis, 2026-11-17). Buffers
+without a physical, unrevised file (=*log*=, =*help*=, =*selections*=,
+standard input, revisions) add nothing. With any selection made, the exit
+emits only the collection. The focused
 row comes from the listing's =Selectable= answer, read once by the shared
 exit, not from a listing-specific exit path.
 
