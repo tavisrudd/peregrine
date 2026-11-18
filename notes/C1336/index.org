@@ -1,0 +1,80 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1336
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request (Tavis, 2026-11-18)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 2d456362-cf78-4501-aa7c-9064ed1147cb
+:ID: org:01a1f041-c1d0-76c4-8f6e-42e74ba5dc64
+:ADDED: [2026-11-18 Wed 13:03]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-18 Wed 13:03]
+  Agent: opus-5.5-medium
+  Session-ID: 2d456362-cf78-4501-aa7c-9064ed1147cb
+:END:
+#+title: C1336 — pere pick shows a Pick lighter with non-default types in the listing's modeline
+#+date: 2026-11-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f041-c1d0-76c4-8f6e-42e6ea8ad1a6
+:ADDED: [2026-11-18 Wed 13:03]
+:END:
+
+Where: the =pere pick= launcher's listing (the =x d= directory entry window
+running a pick invocation), its modeline; also the zoxide =pere pick --zoxide=
+menu and the Bash =Alt-/= completion picker, which run the same invocation.
+
+Today that modeline looks the same as an ordinary =x d= listing: icon, path
+and selection status, with no sign that RET finishes a pick and which result
+types it may return. The user cannot tell a pick from browsing, nor that
+=--types directory= is in force.
+
+Target: while a pick invocation configures the listing, the modeline shows
+=(Pick)=, or =(Pick: TYPES)= when =--types= differs from the format's default
+(=file,location,directory= for text and JSONL, =file,directory= for paths0),
+with =TYPES= spelled as the command line spells them.
+
+How pick is modelled: =pere pick= is not a mode. It is a window-owned
+invocation policy (=PickInvocation= on the primary window) that configures the
+entry window's =pick_types=. =core/picker-mode= is a window-scoped minor mode
+that the activation rule (=active_minor_modes= in
+[[file-rev:5479e2ccf:src/tui/input_orchestration.rs][src/tui/input_orchestration.rs]])
+layers over =core/directory-search-mode= whenever a selection session collects
+entries, which includes ordinary =x d= listings. Minor-mode lighters
+(=MinorMode::lighter=) exist only for buffer-local modes such as survey mode.
+
+Reuse: the shared modeline formatter already writes a minor lighter in
+parentheses when the major-mode name is hidden (=ModelineOptions::minor= in
+[[file-rev:5479e2ccf:src/tui/modeline.rs][src/tui/modeline.rs]]), and its cache
+keys on that text. The pick options give the lighter text; the entry window
+passes it in that slot.
+
+Origin: user request (Tavis, 2026-11-18).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f041-c1d0-76c4-8f6e-42e5d3e0032f
+:ADDED: [2026-11-18 Wed 13:03]
+:END:
+
+Allowed paths: =src/pick.rs=, =src/cli.rs=, =src/tui/entry_view.rs=,
+=src/tui/entry_view/selection.rs=, their tests, README.md and the
+navigation-and-pickers context doc.
+
+Gate: unit tests for the lighter text per format and policy; a tmux check at
+desktop and phone width of =pere pick= and =pere pick --types directory=, and
+of an ordinary =x d= listing showing no lighter.
+
+* TODO Pick lighter in the listing modeline
+:PROPERTIES:
+:ID: org:01a1f041-c1d0-76c4-8f6e-42e4dd0e9313
+:ADDED: [2026-11-18 Wed 13:03]
+:END:
+
+Lighter text from the pick options, carried into the entry window with the
+pick types, passed as the modeline's minor lighter.
