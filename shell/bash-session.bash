@@ -15,6 +15,76 @@
 # shellcheck source=shell/pick-common.bash
 source "$(dirname -- "${BASH_SOURCE[0]}")/pick-common.bash"
 
+# Decode result FILE into the PERE_SESSION_* variables. Whole records are
+# read up to their NUL and split with parameter expansion: the path is the
+# rest of its record, so tabs, newlines and a trailing tab survive. Fields
+# are never split with IFS=$'\t', which would collapse empty fields and
+# strip a trailing tab. Unknown meta. kinds are skipped; any other unknown
+# kind, a missing header or another version fails the whole result.
+_pere_session_decode() {
+    local LC_ALL=C record kind rest line column byte
+    PERE_SESSION_INTENT=
+    PERE_SESSION_CWD=
+    PERE_SESSION_SELECTIONS=()
+    PERE_SESSION_KINDS=()
+    PERE_SESSION_DROPPED=0
+    {
+        IFS= read -r -d '' record || return 2
+        [[ $record == $'peregrine-result\t1' ]] || return 2
+        while IFS= read -r -d '' record; do
+            [[ $record == *$'\t'* ]] || return 2
+            kind=${record%%$'\t'*}
+            rest=${record#*$'\t'}
+            case $kind in
+                intent)
+                    [[ $rest == @(quit|cd|cancel) ]] || return 2
+                    PERE_SESSION_INTENT=$rest ;;
+                cwd) PERE_SESSION_CWD=$rest ;;
+                file | directory)
+                    PERE_SESSION_SELECTIONS+=("$rest")
+                    PERE_SESSION_KINDS+=("$kind") ;;
+                location | location-stale)
+                    line=${rest%%$'\t'*}; rest=${rest#*$'\t'}
+                    column=${rest%%$'\t'*}; rest=${rest#*$'\t'}
+                    byte=${rest%%$'\t'*}; rest=${rest#*$'\t'}
+                    [[ $line$column$byte =~ ^[0-9]+$ && $rest == /* ]] || return 2
+                    PERE_SESSION_SELECTIONS+=("$rest:$line:$column")
+                    PERE_SESSION_KINDS+=("$kind") ;;
+                meta.dropped)
+                    # Callers read the count of dropped selections.
+                    # shellcheck disable=SC2034
+                    PERE_SESSION_DROPPED=$rest ;;
+                meta.*) ;;
+                *) return 2 ;;
+            esac
+        done
+        # A record cut off before its NUL means the file is incomplete.
+        [[ -z $record ]] || return 2
+    } < "$1"
+    [[ -n $PERE_SESSION_INTENT ]]
+}
+
+# Run one session with a private result file and decode it. The status is
+# the viewer's; the result is trusted only after status 0 and a valid
+# header (2 otherwise, with the variables empty).
+pere_session() {
+    local result status
+    result=$(umask 077; mktemp "${TMPDIR:-/tmp}/pere-session.XXXXXXXX") || return 2
+    if command "${PERE_SESSION_COMMAND:-pere}" --result-file "$result" "$@"; then
+        _pere_session_decode "$result" && status=0 || status=2
+    else
+        status=$?
+    fi
+    command rm -f -- "$result"
+    if (( status != 0 )); then
+        # Callers read PERE_SESSION_DROPPED.
+        # shellcheck disable=SC2034
+        PERE_SESSION_INTENT='' PERE_SESSION_CWD='' PERE_SESSION_DROPPED=0
+        PERE_SESSION_SELECTIONS=() PERE_SESSION_KINDS=()
+    fi
+    return "$status"
+}
+
 # Browse: change directory when the session asked for it, then print the
 # selections (locations as path:line:column), shell-quoted, one per line.
 pere_browse() {
