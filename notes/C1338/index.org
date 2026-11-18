@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1338
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request (Tavis, 2026-11-18)
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-18 Wed 13:15]
+  Agent: opus-5.5-medium
+  Session-ID: 2d456362-cf78-4501-aa7c-9064ed1147cb
+- Card state STARTED → DONE [2026-11-18 Wed 13:26]
+  Note: a0b961856
   Agent: opus-5.5-medium
   Session-ID: 2d456362-cf78-4501-aa7c-9064ed1147cb
 :END:
