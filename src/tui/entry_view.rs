@@ -4679,21 +4679,6 @@ impl EntryWindow {
         else {
             return Ok(false);
         };
-        if self
-            .pick_types
-            .is_some_and(|types| !types.contains(crate::pick::Types::LOCATION))
-        {
-            let notice = if self
-                .pick_types
-                .is_some_and(|types| types.contains(crate::pick::Types::FILE))
-            {
-                "Location results are excluded by --types; use M-RET to collect the containing file"
-            } else {
-                "Location results are excluded by --types"
-            };
-            self.pick_notice(notice.to_owned());
-            return Ok(true);
-        }
         let Some(session) = nav.primary.selections(&mut nav.selections) else {
             self.pick_notice(
                 "Preview collection is unavailable with --single; use RET to accept the focused result".to_owned(),
@@ -4710,7 +4695,20 @@ impl EntryWindow {
             );
             return Ok(true);
         };
-        self.collect_preview_candidate(candidate, line_column, session);
+        let Some(admitted) = self.admit_pick(&candidate) else {
+            let notice = if self
+                .pick_types
+                .is_some_and(|types| types.contains(crate::pick::Types::FILE))
+            {
+                "Location results are excluded by --types; use M-RET to collect the containing file"
+            } else {
+                "Location results are excluded by --types"
+            };
+            self.pick_notice(notice.to_owned());
+            return Ok(true);
+        };
+        let line_column = line_column.filter(|_| Arc::ptr_eq(&admitted, &candidate));
+        self.collect_preview_candidate(admitted, line_column, session);
         Ok(true)
     }
     pub(super) fn set_preview_frame_interval(&mut self, interval: Duration) {

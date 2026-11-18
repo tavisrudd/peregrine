@@ -7225,6 +7225,31 @@ fn listing_selection_marks_allocate_nothing_per_row() {
     assert!(large <= small * 4 + 8, "{rebuilds:?}");
 }
 
+/// Under `--types directory`, selecting a file row collects the file's
+/// directory.
+#[test]
+fn directory_only_pick_collects_a_files_directory() {
+    let (fixture, mut window) = flat_listing(2);
+    window.pick_types = Some(crate::pick::Types::DIRECTORY);
+    let mut session = crate::tui::selection::SelectionSession::new();
+    window.selectable = (0..window.projection.rows.len()).collect();
+    window.selected = window
+        .projection
+        .rows
+        .iter()
+        .position(|row| {
+            row.target
+                .as_ref()
+                .is_some_and(|(path, _)| path.ends_with("file-0001.txt"))
+        })
+        .unwrap();
+    assert!(window.selection_command(Command::SelectionDwim, Some(&mut session)));
+    assert_eq!(window.collection_error, None);
+    let directory = crate::selection::Target::Directory(fixture.path().to_owned());
+    assert_eq!(session.members().len(), 1);
+    assert_eq!(session.members()[0].target, directory);
+}
+
 /// Tab (selection-dwim) builds the focused row's record only when it is
 /// selected: a file row its file, a directory row its directory.
 #[test]

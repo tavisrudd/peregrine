@@ -2166,7 +2166,10 @@ pending saves (=SessionRuntime::request_exit=), which keeps the outcome.
 Errors repaint immediately and keep the collection usable. Geometry and hover
 preserve acceptance. The frame owns named-command admission and FIFO input,
 not a second acceptance queue. Entry policy keeps single selection and runtime
-=--types= eligibility explicit. In standalone picking, =RET= descends a focused
+=--types= eligibility explicit: =Types::admit= in =src/pick.rs= is the one
+check, used by acceptance validation and every collection command, and maps an
+excluded file or location to its directory when the policy allows directories
+but not files; validation then returns each directory once. In standalone picking, =RET= descends a focused
 child directory even when the collection has members. On the focused root,
 =RET= accepts that directory along with existing members, including at startup
 and after zoxide navigation. Acceptance uses the current focused candidate

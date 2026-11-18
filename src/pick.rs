@@ -2,7 +2,7 @@
 
 use crate::selection::{Candidate, Target};
 use crate::worker::WorkerPermit;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -53,6 +53,31 @@ impl Types {
             Target::Directory(_) => self.contains(Self::DIRECTORY),
             Target::Location { .. } => self.contains(Self::LOCATION),
         }
+    }
+    /// The form of `candidate` this policy returns: itself when permitted,
+    /// else the containing directory of an excluded file or location when
+    /// directories are permitted and files are not, else none. With files
+    /// permitted, a location's containing file is collected explicitly
+    /// (`M-RET`), never substituted.
+    pub(crate) fn admit(self, candidate: &Arc<Candidate>) -> Option<Arc<Candidate>> {
+        if self.permits(&candidate.target) {
+            return Some(candidate.clone());
+        }
+        if matches!(candidate.target, Target::Directory(_))
+            || !self.contains(Self::DIRECTORY)
+            || self.contains(Self::FILE)
+        {
+            return None;
+        }
+        let parent = candidate
+            .target
+            .path()
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())?;
+        Some(crate::directory::directory_candidate_for(
+            parent.to_owned(),
+            parent.display().to_string(),
+        ))
     }
 }
 
@@ -113,13 +138,25 @@ pub(crate) fn validate_and_encode(
     if candidates.is_empty() {
         return Err("No selectable result".to_owned());
     }
+    // Excluded files and locations become their directory; several in one
+    // directory, or one beside that directory itself, return it once.
+    let mut admitted: Vec<Arc<Candidate>> = Vec::with_capacity(candidates.len());
+    let mut seen = HashSet::with_capacity(candidates.len());
+    for candidate in candidates {
+        permit.check()?;
+        let candidate = options
+            .types
+            .admit(candidate)
+            .ok_or_else(|| "Result type is excluded by --types".to_owned())?;
+        if seen.insert(candidate.target.clone()) {
+            admitted.push(candidate);
+        }
+    }
+    let candidates = admitted.as_slice();
     let mut groups: HashMap<OsString, Vec<usize>> = HashMap::new();
     let mut paths = Vec::with_capacity(candidates.len());
     for (index, candidate) in candidates.iter().enumerate() {
         permit.check()?;
-        if !options.types.permits(&candidate.target) {
-            return Err("Result type is excluded by --types".to_owned());
-        }
         if options.format == Format::Paths0 && matches!(candidate.target, Target::Location { .. }) {
             return Err(
                 "paths0 accepts paths only; use M-RET to collect the containing file".to_owned(),

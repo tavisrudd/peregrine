@@ -357,7 +357,9 @@ The default is `file,location,directory` for text and JSONL, and `file,directory
 as context rows), and any other policy starts with both. `C-t`
 (`M-x directory-search-cycle-entry-kinds`) cycles files, directories and both
 without losing the query or selection; the prompt reads `Files:`, `Directories:`
-or `Search:`. `--types` still limits what can be returned. `paths0`
+or `Search:`. `--types` still limits what can be returned: when it allows
+directories but not files, picking or collecting a file or a content match
+returns its directory instead, once per directory. `paths0`
 rejects a policy containing `location` before opening the UI.
 There is no select-all. This invocation keeps directory navigation, previews,
 query editing, review and theme controls; file/buffer switching is unavailable.

@@ -63,10 +63,15 @@ encode the parent directory, duplicates collapse, and =--types file= still
 refuses directories; a tmux check of =pere pick --types directory= returning a
 file's directory.
 
-* TODO Admit excluded files as their directory
+* DONE Admit excluded files as their directory
 :PROPERTIES:
 :ID: org:01a1f03a-9744-74f3-af4e-a805dae55323
 :ADDED: [2026-11-18 Wed 12:55]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-18 Wed 13:01] \\
+  Agent: opus-5.5-medium
+  Session-ID: 2d456362-cf78-4501-aa7c-9064ed1147cb
 :END:
 
 Add the mapping on =Types=, use it in acceptance validation and the collection

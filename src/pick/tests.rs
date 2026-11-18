@@ -162,8 +162,16 @@ fn mixed_directory_file_and_location_keep_types_order_and_coordinates() {
     opts.types = Types::FILE;
     opts.types.insert(Types::LOCATION);
     assert!(validate_and_encode(&members, &opts, &WorkerPermit::for_test()).is_err());
+    // Directories only: the file and the location collapse into the
+    // directory already collected.
     opts.types = Types::DIRECTORY;
-    assert!(validate_and_encode(&members, &opts, &WorkerPermit::for_test()).is_err());
+    let collapsed = validate_and_encode(&members, &opts, &WorkerPermit::for_test()).unwrap();
+    assert_eq!(
+        collapsed.results,
+        [PickResult::Directory {
+            path: directory.clone()
+        }]
+    );
     opts.types = Types::DEFAULT;
     opts.types.insert(Types::DIRECTORY);
     let changed_directory = [
@@ -285,4 +293,38 @@ fn validation_notice_keeps_reason_visible_and_sanitizes_path() {
     assert!(message.starts_with("file changed since search:"));
     assert!(!message.contains('/'));
     assert!(!message.chars().any(char::is_control));
+}
+#[test]
+fn directory_only_policy_returns_a_picked_files_directory() {
+    let fixture = crate::test_fixtures::FixtureDir::new(&[
+        ("one/a", b"a\n".as_slice()),
+        ("one/b", b"b\n".as_slice()),
+        ("two/c", b"c\n".as_slice()),
+    ]);
+    let one = fixture.path().join("one");
+    let two = fixture.path().join("two");
+    let mut opts = options(fixture.path(), Format::Text);
+    opts.types = Types::DIRECTORY;
+    let permit = WorkerPermit::for_test();
+    let accepted = validate_and_encode(
+        &[
+            candidate(Target::File(one.join("a"))),
+            location(&one.join("b"), 1),
+            candidate(Target::File(two.join("c"))),
+        ],
+        &opts,
+        &permit,
+    )
+    .unwrap();
+    assert_eq!(accepted.bytes, b"one\ntwo\n");
+    // A file under directories and locations returns its directory.
+    opts.types.insert(Types::LOCATION);
+    let accepted =
+        validate_and_encode(&[candidate(Target::File(two.join("c")))], &opts, &permit).unwrap();
+    assert_eq!(accepted.bytes, b"two\n");
+    // Policies that permit files keep refusing what they exclude.
+    opts.types = Types::PATHS;
+    assert!(validate_and_encode(&[location(&one.join("a"), 0)], &opts, &permit).is_err());
+    opts.types = Types::FILE;
+    assert!(validate_and_encode(&[candidate(Target::Directory(one))], &opts, &permit).is_err());
 }

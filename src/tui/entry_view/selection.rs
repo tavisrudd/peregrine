@@ -297,6 +297,15 @@ impl EntryWindow {
             ..crate::tui::selection::Captured::row(candidate, buffer, self.buffer.mode)
         }
     }
+    /// The form of `candidate` the pick's `--types` policy returns (its
+    /// directory when only directories are allowed); a plain listing admits
+    /// everything.
+    pub(super) fn admit_pick(&self, candidate: &Arc<Candidate>) -> Option<Arc<Candidate>> {
+        match self.pick_types {
+            Some(types) => types.admit(candidate),
+            None => Some(candidate.clone()),
+        }
+    }
     pub(super) fn collect_preview_candidate(
         &mut self,
         candidate: Arc<Candidate>,
@@ -551,36 +560,34 @@ impl EntryWindow {
                     }
                 };
                 let result = if command == Command::PickerCollectFile {
-                    if self
-                        .pick_types
-                        .is_some_and(|types| !types.contains(crate::pick::Types::FILE))
-                    {
-                        self.collection_error =
-                            Some("File results are excluded by --types".to_owned());
-                        return true;
-                    }
-                    if let Some(file) = self
+                    let Some(file) = self
                         .query_facts
                         .as_ref()
                         .and_then(|facts| facts.containing_file(&candidate))
-                    {
-                        let captured = self.captured(&file, None);
-                        session.collect(file, captured)
-                    } else {
+                    else {
                         self.collection_error =
                             Some("This candidate has no collectible file".to_owned());
                         return true;
-                    }
+                    };
+                    let Some(file) = self.admit_pick(&file) else {
+                        self.collection_error =
+                            Some("File results are excluded by --types".to_owned());
+                        return true;
+                    };
+                    let captured = self.captured(&file, None);
+                    session.collect(file, captured)
                 } else {
-                    if self
-                        .pick_types
-                        .is_some_and(|types| !types.permits(&candidate.target))
-                    {
+                    let Some(admitted) = self.admit_pick(&candidate) else {
                         self.collection_error =
                             Some("This result type is excluded by --types".to_owned());
                         return true;
-                    }
-                    session.toggle(candidate, captured)
+                    };
+                    let captured = if Arc::ptr_eq(&admitted, &candidate) {
+                        captured
+                    } else {
+                        self.captured(&admitted, None)
+                    };
+                    session.toggle(admitted, captured)
                 };
                 if self.record_collection_result(result) && command == Command::SelectionDwim {
                     self.step_match(true);
