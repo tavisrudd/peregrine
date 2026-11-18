@@ -1,6 +1,8 @@
 # Source this file to bind Alt-/ to direct Bash completion through pere pick.
 # PERE_PICK_COMMAND may name a built pere executable. No tmux integration is used.
-# Directory/command/flag completion delegates to fzf_bash_completion when present.
+# Arguments of directory commands (cd, pushd, rmdir, mkdir, z) open a viewer
+# session instead, which inserts its selections. Command and flag completion
+# delegates to fzf_bash_completion when present.
 
 # shellcheck source=shell/pick-common.bash
 source "$(dirname -- "${BASH_SOURCE[0]}")/pick-common.bash"
@@ -37,8 +39,10 @@ _pere_smart_completion() {
         _pere_completion_fallback
         return
     fi
+    # Directory commands browse in a viewer session rather than pick.
+    local session=''
     case "$cmd" in
-        cd|pushd|rmdir|mkdir|z) _pere_completion_fallback; return ;;
+        cd|pushd|rmdir|mkdir|z) session=1 ;;
     esac
     local brace_prefix='' brace_before='' brace_cur='' guard_after=$_pere_after
     if [[ "$_pere_cur" =~ ^([^{}]*)\{([^{}]*)$ && "$_pere_after" == *'}'* ]]; then
@@ -172,21 +176,38 @@ _pere_smart_completion() {
     fi
     # Bare words search the invoking directory; path words search their directory.
     # The separate array action retains pere pick's ordinary project-root default.
-    # Match fzfx's terminal handoff around the picker. Readline redraws its
-    # prompt and editable line when the callback returns.
-    _pere_pick_begin
+    # Match fzfx's terminal handoff around the inline picker (the full-screen
+    # session needs none). Readline redraws its prompt and editable line when
+    # the callback returns.
     # The array is populated by the nameref in _pere_pick_results.
     # shellcheck disable=SC2034
     local -a tokens=()
-    local args=(--height=auto "$directory" --query "$query" --resume "$directory/$query")
-    if _pere_pick_results locations tokens "${args[@]}"; then
+    local accepted=''
+    if [[ -n $session ]]; then
+        # A session on the seed directory with the rest of the word as its
+        # listing query (one word, so a leading - is never a flag). It
+        # inserts the selections, or the focused row when nothing is
+        # selected; never its directory, whatever the exit.
+        local -a args=()
+        [[ -z $query ]] || args=("--search=$query")
+        if PERE_SESSION_COMMAND=${PERE_SESSION_COMMAND:-${PERE_PICK_COMMAND:-pere}} \
+            pere_session "${args[@]}" -- "$directory" && [[ $PERE_SESSION_INTENT != cancel ]]; then
+            tokens=("${PERE_SESSION_SELECTIONS[@]}")
+            (( ${#tokens[@]} == 0 )) || accepted=1
+        fi
+    else
+        _pere_pick_begin
+        _pere_pick_results locations tokens --height=auto "$directory" \
+            --query "$query" --resume "$directory/$query" && accepted=1
+        _pere_pick_end
+    fi
+    if [[ -n $accepted ]]; then
         if [[ -n "$brace_prefix" ]]; then
             _pere_completion_splice "$brace_before" "$_pere_after" "$brace_cur" '' "$path_root" "$brace_prefix" "$invocation_cwd" tokens
         else
             _pere_completion_splice "$_pere_before" "$_pere_after" "$_pere_cur" "$prefix" "$path_root" '' "$invocation_cwd" tokens
         fi
     fi
-    _pere_pick_end
 }
 
 if [[ $- == *i* ]]; then

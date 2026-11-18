@@ -451,7 +451,8 @@ search (=ContentMatch::column=), so a listing hit keeps exact coordinates too, a
 its selection keeps the hit's excerpt as context (=EntryQuery::hit_excerpt=, looked
 up by byte only when a hit is selected).
 
-=shell/bash-session.bash= is the Bash side. =pere_session= runs the viewer with a
+=shell/bash-session.bash= is the Bash side; its runner =pere_session= lives in
+=shell/pick-common.bash=, shared with completion. =pere_session= runs the viewer with a
 =mktemp= result file and decodes it in pure Bash: whole records with
 =IFS= read -r -d ''=, fields peeled with parameter expansion, never
 =IFS=$'\t'= splitting, so a path keeps its tabs, newlines and a trailing tab. It
@@ -497,6 +498,11 @@ leave the line unchanged.
 It replaces the partial word left of the cursor, preserves
 text right of it and inserts safely quoted arguments without executing them.
 Mid-word suffixes gain a separator so they cannot change an accepted path.
+Arguments of directory commands (=cd=, =pushd=, =rmdir=, =mkdir=, =z=) take the
+same seed parsing but run =pere_session= on the seed directory with the rest of
+the word as =--search=, and splice its selections (the focused row when nothing
+is selected) the same way; the session's directory is never inserted, whatever
+the exit, and a cancel or failure leaves the line unchanged.
 Unsupported contexts delegate to =fzf_bash_completion= when present.
 
 [[file-rev:e1087b46:shell/pick-files.py][The typed result consumer]] preflights bounded version-1 JSONL using authoritative
@@ -558,7 +564,7 @@ shell cwd and editable command line unchanged.
 
 =shell/pick-common.bash= owns the shared picker subprocess, private result files,
 status gating, decoder invocation and the terminal handoff (=_pere_pick_begin=, =_pere_pick_end=) for both Bash wrappers.
-It also owns the word splice that completion and the session key insert
+It also owns the session runner (=pere_session=, =_pere_session_decode=) and the word splice that completion and the session key insert
 selections with (=_pere_completion_splice=) and the three-step directory-change
 macro (=_pere_readline_cd_begin=, =_pere_readline_cd_finish=, =_pere_cd=).
 Its =zoxide= mode runs =pere zoxide=; the decoder's =--directory= mode rejects

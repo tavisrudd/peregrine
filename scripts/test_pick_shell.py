@@ -2,6 +2,7 @@
 import base64
 import importlib.util
 import json
+import shlex
 import os
 import pty
 from pathlib import Path
@@ -337,13 +338,66 @@ _pere_smart_completion
         self.assertEqual(before, b"\r> echo old")
         self.assertEqual(after, b"\r\x1b[K")
 
-    def test_command_flags_quoted_context_and_directory_commands_delegate(self):
-        for line in ["", "ech", "echo --flag", "cd partial", "pushd partial",
+    def test_command_flags_and_quoted_context_delegate(self):
+        for line in ["", "ech", "echo --flag", "cd --flag",
                      'echo "quoted partial', "echo a | cat partial", "echo $", "echo ${HO", "echo $PERE_TEST_ROOT/{first,q}"]:
             state = self.run_completion(line)
             self.assertEqual(state[0], line.encode())
             self.assertEqual(state[2], b"1", line)
             self.assertFalse(self.args_file.exists(), line)
+
+    def run_session_completion(self, line, data, status=0, cwd=None):
+        """Complete LINE where the viewer session (a stub) writes DATA."""
+        stub = self.base / "pere-session"
+        stub.write_text("#!/usr/bin/env python3\n"
+                        "import json,os,sys\n"
+                        "args=sys.argv[1:]\n"
+                        "open(os.environ['PERE_TEST_ARGS'],'w').write(json.dumps(args))\n"
+                        "path=args[args.index('--result-file')+1]\n"
+                        "open(path,'wb').write(open(os.environ['PERE_TEST_SESSION'],'rb').read())\n"
+                        "sys.exit(int(os.environ.get('PERE_TEST_STATUS','0')))\n")
+        stub.chmod(0o700)
+        session = self.base / "session"
+        session.write_bytes(data)
+        extra = (f"PERE_SESSION_COMMAND={shlex.quote(str(stub))}\n"
+                 f"PERE_TEST_SESSION={shlex.quote(str(session))}\nexport PERE_TEST_SESSION\n")
+        if self.args_file.exists():
+            self.args_file.unlink()
+        return self.run_completion(line, status=status, extra=extra, cwd=cwd or self.base)
+
+    def test_directory_commands_run_a_session_seeded_from_the_word(self):
+        nested = self.base / "nested"
+        (nested / "chosen dir").mkdir(parents=True)
+        chosen = os.fsencode(nested / "chosen dir")
+        for command in ["cd", "pushd", "rmdir", "mkdir", "z"]:
+            with self.subTest(command=command):
+                data = nul_records(HEADER, (b"intent", b"quit"), (b"cwd", os.fsencode(nested)),
+                                   (b"directory", chosen))
+                state = self.run_session_completion(command + " nested/cho", data)
+                self.assertEqual(state[0], (command + " nested/chosen\\ dir").encode())
+                self.assertEqual(state[2], b"0")
+                arguments = json.loads(self.args_file.read_text())
+                self.assertEqual(arguments[0], "--result-file")
+                self.assertEqual(arguments[2:], ["--search=cho", "--", str(nested)])
+        # An empty word opens the shell's directory without a query.
+        data = nul_records(HEADER, (b"intent", b"quit"), (b"directory", chosen))
+        state = self.run_session_completion("cd ", data)
+        self.assertEqual(state[0], b"cd nested/chosen\\ dir")
+        self.assertEqual(json.loads(self.args_file.read_text())[2:], ["--", str(self.base)])
+
+    def test_directory_command_sessions_never_insert_the_session_directory(self):
+        nested = self.base / "nested"
+        nested.mkdir()
+        cd_alone = nul_records(HEADER, (b"intent", b"cd"), (b"cwd", os.fsencode(nested)))
+        cd_with = nul_records(HEADER, (b"intent", b"cd"), (b"cwd", os.fsencode(nested)),
+                              (b"directory", os.fsencode(self.base / "other")))
+        cancel = nul_records(HEADER, (b"intent", b"cancel"))
+        for data, status, expected in [(cd_alone, 0, b"cd ne"), (cd_with, 0, b"cd other"),
+                                       (cancel, 0, b"cd ne"), (cd_with, 1, b"cd ne")]:
+            with self.subTest(data=data, status=status):
+                state = self.run_session_completion("cd ne", data, status=status)
+                self.assertEqual(state[0], expected)
+                self.assertEqual(state[2], b"0")
 
     def test_environment_prefixes_preserve_expression_and_typed_filename(self):
         nested = self.base / "nested"

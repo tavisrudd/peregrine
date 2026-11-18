@@ -428,9 +428,16 @@ the selection. An existing complete filename takes precedence over a numeric
 suffix, followed by the longest existing file prefix.
 For paths outside both the shell's current directory and HOME, supported `$VAR/`
 and `${VAR}/` prefixes remain variable expressions, with quoted expansion.
-Command names, flags, variable completion, directory commands
-such as `cd`, and quoted or complex shell contexts delegate to
-`fzf_bash_completion` when it is available; otherwise they leave the line alone.
+The argument of a directory command (`cd`, `pushd`, `rmdir`, `mkdir`, `z`) opens a
+full viewer session instead (see [Session results](#session-results)), seeded the
+same way: the listing starts in the word's longest existing directory with the rest
+of the word as its query. Ending it inserts the selections, or the focused row when
+nothing is selected, quoted as above. It never inserts the session's directory,
+whatever the exit, and a cancel leaves the line unchanged; to change directory by
+browsing, use the session key (`M-o`) or `pere_browse`.
+Command names, flags, variable completion and quoted or complex shell contexts
+delegate to `fzf_bash_completion` when it is available; otherwise they leave the
+line alone.
 
 For an independent path array, use:
 

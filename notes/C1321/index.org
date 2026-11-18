@@ -633,3 +633,9 @@ three-step directory-change macro moved into =shell/pick-common.bash=, so the
 zoxide key and the session key share one implementation (the generated command
 is now =_pere_cd=). The shell function replacements remain to be done outside
 this repository.
+
+Alt-/ completion on a directory command's argument (=cd=, =pushd=, =rmdir=,
+=mkdir=, =z=) runs a session instead of delegating to =fzf_bash_completion=
+(Tavis, 2026-11-18): seeded like the tmux popup, it inserts the selections or
+the focused row and never the session's directory. =pere_session= moved into
+=shell/pick-common.bash= so completion can call it.
