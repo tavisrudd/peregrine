@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1338
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request (Tavis, 2026-11-18)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 2d456362-cf78-4501-aa7c-9064ed1147cb
 :ID: org:01a1f04a-7490-7463-9de2-db6f929d75be
 :ADDED: [2026-11-18 Wed 13:12]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-18 Wed 13:15]
+  Agent: opus-5.5-medium
+  Session-ID: 2d456362-cf78-4501-aa7c-9064ed1147cb
 :END:
 #+title: C1338 — M-p in pere pick switches to session browsing and returns the selections as pick results
 #+date: 2026-11-18
@@ -38,27 +43,27 @@ session's selections are returned as the pick's results, validated and
 encoded by the pick's =--format= and =--types= exactly as RET acceptance
 does. Leaving quietly (=C-g=, =core/exit-quietly=) cancels.
 
-Feasibility today (opus-5.5-medium, 2026-11-18): the selection store is
-already shared (the pick's collection and session selections are both
-=nav.selections=), and acceptance already validates a list of members on a
-worker (=start_acceptance= in
-[[file-rev:5479e2ccf:src/tui/pick_invocation.rs][src/tui/pick_invocation.rs]]).
-Without a pick minor mode, the change needs a browsing flag on the invocation
-consulted at each place the pick is special: command admission (the
-=standalone_pick_allowed= whitelist and the context flag that also filters
-=M-x= and =*help*=), RET ownership (=handles_enter=), the launcher's quit
-branch in =commands::entry_window=, and the =--single= refusal; plus a new
-command and binding, and an acceptance path that no longer assumes the entry
-window exists (its authority, notices and poll all reach through
-=nav.app.entries=, which is gone once the user opens a file). That is a
-medium change whose branches land exactly where C1337 would restructure pick
-as a minor mode, so this card waits for that design.
+Design (Tavis, 2026-11-18): an exit hook, not a browsing state. =M-p=
+(=core/picker-browse=, in =core/picker-mode='s map; available only in a
+multi-select pick) takes the pick invocation off the window, so every pick
+restriction (the command whitelist, RET acceptance, the pick's listing
+configuration) lifts by itself and the session is an ordinary one. It leaves
+an exit hook holding the pick options. An accepting exit (=core/exit=,
+=core/session-exit-cd=) starts the hook: it validates the session's
+selections, or the implicit exit target when there are none (the row or file
+an ordinary session exit returns), with the pick's =--types= and =--format=
+on a worker, as one more saver in the quit wait; its accepted records replace
+the exit outcome. A validation error echoes and keeps the session open. A
+cancelling exit (=C-g=, =core/exit-quietly=, Esc in the launcher listing)
+cancels the pick. This needs no new branches in admission, RET or quit
+handling, so it does not wait for C1337.
 
 Reuse: pick acceptance and encoding in [[file-rev:5479e2ccf:src/pick.rs][src/pick.rs]];
 the session selections and =*selections*= buffer from C1321; the exit intents
 in =request_exit= ([[file-rev:5479e2ccf:src/tui/frame_state.rs][src/tui/frame_state.rs]]).
 
-Depends on: [[file:../C1337/index.org][C1337]] (pick as a minor mode).
+Related: [[file:../C1337/index.org][C1337]] (pick as a minor mode) may later move
+the hook onto the mode.
 
 Origin: user request (Tavis, 2026-11-18).
 
@@ -79,5 +84,5 @@ both records in the pick's format; =C-g= after =M-p= prints nothing; a
 :ADDED: [2026-11-18 Wed 13:12]
 :END:
 
-Implement on top of the C1337 design: the binding and command, admission in
-the browsing state, exit acceptance over the session's selections, tests.
+The command and binding, the exit hook as a quit-wait saver, the shared
+implicit-target candidate, tests, README and context doc.
