@@ -1141,6 +1141,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-17 Tue 14:44] [[file:../C1325/index.org][C1325]] — CANCELLED: Not a bug: Escape in the tree restored the pre-tree point; q was pressed in a file buffer, not the listing
 - [2026-11-17 Tue 16:00] [[file:../C1323/index.org][C1323]] — 252b0648f 7d6dffd46; cancel intents in 76b9968bd
 - [2026-11-17 Tue 16:35] [[file:../C1328/index.org][C1328]] — 16ecb2861
+- [2026-11-18 Wed 12:23] [[file:../C1332/index.org][C1332]] — crane build verified; deploy test passes
 * meta
 :PROPERTIES:
 :LANE:     peregrine

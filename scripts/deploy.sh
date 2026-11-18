@@ -32,5 +32,9 @@ if [ "$actual" != "$expected" ]; then
     echo "deploy: refusing; the peregrine profile entry comes from \"$actual\", expected \"$expected\" (committed main only)" >&2
     exit 1
 fi
-exec choom -n 1000 -- nix profile upgrade --cores "$cores" --max-jobs "$max_jobs" peregrine
+choom -n 1000 -- nix profile upgrade --cores "$cores" --max-jobs "$max_jobs" peregrine
+# Root the compiled dependencies (built by the upgrade above) so a garbage
+# collection does not force the next deploy to recompile every crate.
+choom -n 1000 -- nix build --cores "$cores" --max-jobs "$max_jobs" \
+    --out-link "$HOME/.cache/peregrine/deploy-deps" "$expected#peregrine-deps"
 ' deploy "$expected" "$cores" "$max_jobs"

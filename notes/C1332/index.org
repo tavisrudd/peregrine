@@ -1,0 +1,66 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1332
+:LANE:     peregrine
+:TODO_STATE: DONE
+:MODE:     CONTRACT
+:ORIGIN:   Tavis via tavis-nix C103 store-bloat review; implements the C910 dev-loop report's Nix dependency-caching proposal
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 8fc8195b-f851-4d53-8444-c1aefa34beb6
+:ID: org:01a1f01d-8215-769a-9357-355088e43505
+:ADDED: [2026-11-18 Wed 12:23]
+:END:
+:LOGBOOK:
+- Card state TODO → DONE [2026-11-18 Wed 12:23]
+  Note: crane build verified; deploy test passes
+  Agent: opus-5.5-medium
+  Session-ID: 8fc8195b-f851-4d53-8444-c1aefa34beb6
+:END:
+#+title: C1332 — Nix package: crane dependency stage, explicit source list, deps GC root on deploy
+#+date: 2026-11-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f01d-8215-769a-9357-354f82c887b0
+:ADDED: [2026-11-18 Wed 12:23]
+:END:
+
+Every deploy recompiled all crates, and =src = self= put a full copy of
+the tracked tree (notes and docs included) into the store per deploy; old
+profile generations kept each copy alive through its =.drv=. The C910
+dev-loop report proposed a dependency-only derivation; Tavis asked for it
+through the tavis-nix C103 store-bloat review.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f01d-8215-769a-9357-354e9179cf84
+:ADDED: [2026-11-18 Wed 12:23]
+:END:
+
+=flake.nix=, =flake.lock=, =scripts/deploy.sh= and its test, and the
+docs that describe the deploy. Gate: both derivations build, the package
+layout matches the previous build, a source edit leaves =peregrine-deps=
+unchanged, and =scripts.test_deploy= passes.
+
+* DONE Nix package: crane dependency stage, explicit source list, deps GC root on deploy
+:PROPERTIES:
+:ID: org:01a1f01d-8214-757c-b249-8241ce90a5b2
+:ADDED: [2026-11-18 Wed 12:23]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-18 Wed 12:23] \\
+  Agent: opus-5.5-medium
+  Session-ID: 8fc8195b-f851-4d53-8444-c1aefa34beb6
+:END:
+
+Crane =buildDepsOnly= + =buildPackage= share =RUSTFLAGS=, =-p pere-bin=
+and =--locked=; =peregrine-deps= is exported, and =scripts/deploy.sh=
+builds it after the upgrade with an out-link at
+=~/.cache/peregrine/deploy-deps=. =src= is a =lib.fileset= list (69 MB
+apparent against the 90 MB tracked tree; it excludes =target/=). Results:
+both derivations build; the package's file layout matches the previous
+build and =pere --version= runs; a source edit left the deps derivation
+path unchanged and rebuilt only the package, in 57 s; neither derivation
+references the full flake source; =python3 -m unittest scripts.test_deploy=
+passes with the new step.

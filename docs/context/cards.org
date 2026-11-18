@@ -91,5 +91,8 @@ Parent bodies and sibling branches are not included.
   =choom -n 1000= it passes =--cores 6 --max-jobs 1= to =nix profile upgrade=
   (Make variables =DEPLOY_CORES=, =DEPLOY_MAX_JOBS=) and refuses unless
   =nix profile list --json= shows the =peregrine= entry's original URL as
-  =git+file://<this repository>?ref=main= (=DEPLOY_URL= overrides). Test:
+  =git+file://<this repository>?ref=main= (=DEPLOY_URL= overrides). After
+  the upgrade it builds =#peregrine-deps= from the same URL with an out-link
+  at =~/.cache/peregrine/deploy-deps=, a GC root on the compiled
+  dependencies. Test:
   =python3 -m unittest scripts.test_deploy=.

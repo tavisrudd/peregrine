@@ -11,6 +11,8 @@ import unittest
 
 REPO = Path(__file__).resolve().parent.parent
 URL = "git+file:///srv/peregrine?ref=main"
+# GC root on the compiled dependencies, made after each upgrade.
+DEPS_LINK = Path.home() / ".cache/peregrine/deploy-deps"
 
 
 class DeployTests(unittest.TestCase):
@@ -54,7 +56,8 @@ class DeployTests(unittest.TestCase):
         self.assertEqual(
             self._log(),
             ["profile list --json",
-             "profile upgrade --cores 6 --max-jobs 1 peregrine"],
+             "profile upgrade --cores 6 --max-jobs 1 peregrine",
+             f"build --cores 6 --max-jobs 1 --out-link {DEPS_LINK} {URL}#peregrine-deps"],
         )
         self.assertTrue(self.lock.parent.is_dir())
 
@@ -63,7 +66,9 @@ class DeployTests(unittest.TestCase):
         result = self._deploy("DEPLOY_CORES=2", "DEPLOY_MAX_JOBS=3")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
-            self._log()[-1], "profile upgrade --cores 2 --max-jobs 3 peregrine"
+            self._log()[-2:],
+            ["profile upgrade --cores 2 --max-jobs 3 peregrine",
+             f"build --cores 2 --max-jobs 3 --out-link {DEPS_LINK} {URL}#peregrine-deps"],
         )
 
     def test_refuses_unqualified_url(self) -> None:
