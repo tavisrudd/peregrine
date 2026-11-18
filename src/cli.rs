@@ -386,12 +386,13 @@ impl PickCli {
         build: crate::BuildIdentity,
     ) -> io::Result<crate::pick::Outcome> {
         let launch = self.launch(&invocation_cwd, catalog)?;
+        let format = match self.format {
+            PickFormat::Text => crate::pick::Format::Text,
+            PickFormat::Jsonl => crate::pick::Format::Jsonl,
+            PickFormat::Paths0 => crate::pick::Format::Paths0,
+        };
         let types = if self.types.is_empty() {
-            if matches!(self.format, PickFormat::Paths0) {
-                crate::pick::Types::PATHS
-            } else {
-                crate::pick::Types::DEFAULT
-            }
+            format.default_types()
         } else {
             let mut types = crate::pick::Types::FILE;
             // Start from the first explicit value, so --types directory has no
@@ -410,8 +411,7 @@ impl PickCli {
             }
             types
         };
-        if matches!(self.format, PickFormat::Paths0) && types.contains(crate::pick::Types::LOCATION)
-        {
+        if format == crate::pick::Format::Paths0 && types.contains(crate::pick::Types::LOCATION) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "paths0 cannot encode locations; exclude location from --types",
@@ -419,11 +419,7 @@ impl PickCli {
         }
         let options = crate::pick::Options {
             single: self.single,
-            format: match self.format {
-                PickFormat::Text => crate::pick::Format::Text,
-                PickFormat::Jsonl => crate::pick::Format::Jsonl,
-                PickFormat::Paths0 => crate::pick::Format::Paths0,
-            },
+            format,
             types,
             invocation_cwd: invocation_cwd.clone(),
             initial_query: self.query,

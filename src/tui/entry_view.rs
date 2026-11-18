@@ -309,6 +309,8 @@ impl PrefetchedLaunch {
 pub(crate) struct PickStartup {
     query: String,
     types: crate::pick::Types,
+    /// The modeline lighter the pick options give (`Pick: directory`).
+    lighter: String,
     preferred: Option<PathBuf>,
     location: Option<crate::navigation_target::PathLocation>,
 }
@@ -350,6 +352,7 @@ impl EntryLaunch {
         self.pick_startup = Some(PickStartup {
             query,
             types: options.types,
+            lighter: options.lighter(),
             preferred,
             location,
         });
@@ -2128,6 +2131,8 @@ pub(super) struct EntryWindow {
     invocation: EntryInvocation,
     launch_retry: Option<EntryLaunch>,
     pick_types: Option<crate::pick::Types>,
+    /// The modeline lighter of a pick invocation; empty otherwise.
+    pick_lighter: String,
     root_zoomed: bool,
     keep_initial_focus: bool,
     directory_scope: Option<PathBuf>,
@@ -2344,6 +2349,7 @@ impl EntryWindow {
             invocation: EntryInvocation::Buffer,
             launch_retry: None,
             pick_types: None,
+            pick_lighter: String::new(),
             root_zoomed: false,
             keep_initial_focus: false,
             directory_scope: None,
@@ -4926,6 +4932,7 @@ impl EntryWindow {
                 icon: Some(icon),
                 details: Self::details(&self.collection_status, &self.metadata_details),
                 show_major_mode_name: false,
+                minor: &self.pick_lighter,
                 resource_path: Some(resource_path),
                 ..super::modeline::ModelineOptions::default()
             },

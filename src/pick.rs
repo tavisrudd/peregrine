@@ -13,6 +13,16 @@ pub(crate) enum Format {
     Jsonl,
     Paths0,
 }
+impl Format {
+    /// The result types a pick returns when `--types` is not given: paths
+    /// only for `paths0`, which cannot encode locations, else every kind.
+    pub(crate) fn default_types(self) -> Types {
+        match self {
+            Self::Paths0 => Types::PATHS,
+            Self::Text | Self::Jsonl => Types::DEFAULT,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Types(u8);
@@ -90,6 +100,27 @@ pub(crate) struct Options {
     pub(crate) initial_query: String,
     /// Raw shell token used only to seed a location-aware picker startup.
     pub(crate) resume: Option<PathBuf>,
+}
+
+impl Options {
+    /// The listing modeline's lighter: `Pick`, followed by the `--types`
+    /// policy as the command line spells it when it is not the format's
+    /// default (`Pick: directory`).
+    pub(crate) fn lighter(&self) -> String {
+        if self.types == self.format.default_types() {
+            return "Pick".to_owned();
+        }
+        let names = [
+            (Types::FILE, "file"),
+            (Types::DIRECTORY, "directory"),
+            (Types::LOCATION, "location"),
+        ]
+        .into_iter()
+        .filter(|(kind, _)| self.types.contains(*kind))
+        .map(|(_, name)| name)
+        .collect::<Vec<_>>();
+        format!("Pick: {}", names.join(","))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

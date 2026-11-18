@@ -2169,7 +2169,12 @@ not a second acceptance queue. Entry policy keeps single selection and runtime
 =--types= eligibility explicit: =Types::admit= in =src/pick.rs= is the one
 check, used by acceptance validation and every collection command, and maps an
 excluded file or location to its directory when the policy allows directories
-but not files; validation then returns each directory once. In standalone picking, =RET= descends a focused
+but not files; validation then returns each directory once. The pick options also give the
+listing modeline's lighter (=Options::lighter=: =Pick=, or =Pick: TYPES= for a
+policy other than the format's default), which the entry window passes as the
+shared modeline's minor lighter; =pere pick= is a window-owned invocation, not
+a minor mode, and =core/picker-mode= stays the window-scoped mode over
+directory-search entries. In standalone picking, =RET= descends a focused
 child directory even when the collection has members. On the focused root,
 =RET= accepts that directory along with existing members, including at startup
 and after zoxide navigation. Acceptance uses the current focused candidate

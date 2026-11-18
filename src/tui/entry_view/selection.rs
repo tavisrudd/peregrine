@@ -346,16 +346,26 @@ impl EntryWindow {
         options: &crate::pick::Options,
         query: Option<String>,
     ) {
-        self.set_pick_options(options.types, query);
+        self.set_pick_options(options.types, options.lighter(), query);
         self.query_key = None;
         self.schedule();
     }
     pub(super) fn configure_pick_startup(&mut self, startup: &super::PickStartup) {
-        self.set_pick_options(startup.types, Some(startup.query.clone()));
+        self.set_pick_options(
+            startup.types,
+            startup.lighter.clone(),
+            Some(startup.query.clone()),
+        );
     }
-    fn set_pick_options(&mut self, types: crate::pick::Types, query: Option<String>) {
+    fn set_pick_options(
+        &mut self,
+        types: crate::pick::Types,
+        lighter: String,
+        query: Option<String>,
+    ) {
         self.dirty |= ENTRY_COLLECTION;
         self.pick_types = Some(types);
+        self.pick_lighter = lighter;
         self.search_options.kinds = types.entry_kinds();
         if let Some(query) = query {
             // File-only queries ignore the occurrence option; content queries

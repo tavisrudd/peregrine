@@ -352,6 +352,8 @@ its containing file.
 `--single` accepts only the focused target and disables collection commands.
 `--types` takes a comma-separated list of `file`, `directory` and `location`.
 The default is `file,location,directory` for text and JSONL, and `file,directory` for paths0.
+The listing's modeline shows `(Pick)`, or `(Pick: TYPES)` when `--types` is not
+the format's default.
 `--types directory` alone starts the listing with directories only, `file` or
 `location` without `directory` starts with files (their parent directories stay
 as context rows), and any other policy starts with both. `C-t`

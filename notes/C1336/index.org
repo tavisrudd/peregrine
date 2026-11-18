@@ -70,10 +70,15 @@ Gate: unit tests for the lighter text per format and policy; a tmux check at
 desktop and phone width of =pere pick= and =pere pick --types directory=, and
 of an ordinary =x d= listing showing no lighter.
 
-* TODO Pick lighter in the listing modeline
+* DONE Pick lighter in the listing modeline
 :PROPERTIES:
 :ID: org:01a1f041-c1d0-76c4-8f6e-42e4dd0e9313
 :ADDED: [2026-11-18 Wed 13:03]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-18 Wed 13:07] \\
+  Agent: opus-5.5-medium
+  Session-ID: 2d456362-cf78-4501-aa7c-9064ed1147cb
 :END:
 
 Lighter text from the pick options, carried into the entry window with the

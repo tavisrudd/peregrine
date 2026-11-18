@@ -2428,6 +2428,7 @@ fn resumed_source_location_drives_preview_and_acceptance_until_selection_changes
     let startup = PickStartup {
         query: "chosen.org".to_owned(),
         types: crate::pick::Types::DEFAULT,
+        lighter: "Pick".to_owned(),
         preferred: Some(path.clone()),
         location: Some(crate::navigation_target::PathLocation {
             path: path.clone(),
@@ -2489,6 +2490,7 @@ fn initial_pick_query_is_admitted_with_stable_preview_geometry() {
     let startup = PickStartup {
         query: "chosen".to_owned(),
         types: crate::pick::Types::DEFAULT,
+        lighter: "Pick".to_owned(),
         preferred: None,
         location: None,
     };
@@ -2556,6 +2558,7 @@ fn invalid_initial_pick_query_keeps_the_loaded_listing_for_recovery() {
     let startup = PickStartup {
         query: "/chosen/g".to_owned(),
         types: crate::pick::Types::DEFAULT,
+        lighter: "Pick".to_owned(),
         preferred: None,
         location: None,
     };
@@ -7072,8 +7075,10 @@ fn pick_types_directory_lists_no_files_and_c_t_cycles_entry_kinds() {
     std::fs::write(fixture.join("sub/inner.txt"), "inner\n").unwrap();
     let mut entries = fixture.entries();
     entries.size = (100, 30);
+    assert_eq!(entries.pick_lighter, "");
     entries.configure_pick(&pick_options(crate::pick::Types::DIRECTORY), None);
     settle(&mut entries);
+    assert_eq!(entries.pick_lighter, "Pick: directory");
     assert_eq!(listed_paths(&entries), ["sub/"]);
     assert_eq!(entries.minibuffer_prompt().unwrap().label, "Directories: ");
 

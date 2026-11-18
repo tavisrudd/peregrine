@@ -328,3 +328,17 @@ fn directory_only_policy_returns_a_picked_files_directory() {
     opts.types = Types::FILE;
     assert!(validate_and_encode(&[candidate(Target::Directory(one))], &opts, &permit).is_err());
 }
+#[test]
+fn lighter_names_types_only_when_not_the_formats_default() {
+    let mut opts = options(Path::new("/"), Format::Text);
+    assert_eq!(opts.lighter(), "Pick");
+    opts.types = Types::DIRECTORY;
+    assert_eq!(opts.lighter(), "Pick: directory");
+    opts.types = Types::LOCATION.union(Types::FILE);
+    assert_eq!(opts.lighter(), "Pick: file,location");
+    opts.format = Format::Paths0;
+    opts.types = Types::PATHS;
+    assert_eq!(opts.lighter(), "Pick");
+    opts.format = Format::Jsonl;
+    assert_eq!(opts.lighter(), "Pick: file,directory");
+}
