@@ -1926,7 +1926,10 @@ Readline macro as `M-z`: after `Q` or `M-q` Bash runs a generated ` _pere_cd` li
 removed from history, and draws a fresh prompt in the new directory; the selections
 are inserted at the cursor, shell-quoted, relative to the directory the shell is then
 in (or `~/` and absolute paths outside it). `x q` inserts them without changing
-directory; a cancel leaves the line and directory alone. Set `PERE_SESSION_KEY` before
+directory; a cancel leaves the line and directory alone. When the word at point is a
+`FILE:LINE` or `FILE:LINE:COLUMN` location of an existing file (see
+[Jump targets](#jump-targets)), the session opens that file at that position; the
+insertion is the same. Set `PERE_SESSION_KEY` before
 sourcing to bind another key (an empty value binds none), or call
 `_pere_session_bind '\ee'` afterwards. `PERE_SESSION_COMMAND` may name a built `pere`.
 

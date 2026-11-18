@@ -465,7 +465,11 @@ result. It leaves =PERE_SESSION_INTENT=, =PERE_SESSION_CWD=,
 =PERE_SESSION_DROPPED=. =pere_browse= and =pere_session_dir= are the command
 forms. The Readline key (=_pere_session_bind=, default =M-o=, helper keys
 =C-x C-o p= / =a= / =r=) uses the shared directory-change macro and the shared
-splice, relative to the directory the shell will be in. Its tests are the
+splice, relative to the directory the shell will be in. A =FILE:LINE[:COLUMN]=
+word at point (=_pere_session_word=) that =_pere_session_location= reads as a
+location of an existing file is passed to the session as its target; that
+function mirrors =navigation_target::path_location= in Bash, so a change to those
+rules changes both. The insertion does not replace the word. Its tests are the
 =BashSession= class in =scripts/test_pick_shell.py=, with a stub viewer that writes
 a fixed result.
 

@@ -634,10 +634,10 @@ class BashSession(unittest.TestCase):
         self.cwd.mkdir()
 
     def env(self, status=0, **extra):
-        return dict(os.environ, PERE_SESSION_COMMAND=str(self.stub),
-                    PERE_TEST_RESULTS=str(self.results), PERE_TEST_ARGS=str(self.args_file),
-                    PERE_TEST_STATUS=str(status), TMPDIR=str(self.base),
-                    HOME="/pere-test-home", **extra)
+        return {**os.environ, "PERE_SESSION_COMMAND": str(self.stub),
+                "PERE_TEST_RESULTS": str(self.results), "PERE_TEST_ARGS": str(self.args_file),
+                "PERE_TEST_STATUS": str(status), "TMPDIR": str(self.base),
+                "HOME": "/pere-test-home", **extra}
 
     def run_bash(self, data, script, status=0, **extra):
         self.results.write_bytes(data)
@@ -739,6 +739,43 @@ class BashSession(unittest.TestCase):
                 state = self.key(data, "echo pending", 5)
                 self.assertEqual(state, [b"echo pending", os.fsencode(self.cwd),
                                          b"echo pending", b"5"])
+
+    def test_key_opens_the_location_at_point_and_inserts_as_any_session(self):
+        (self.cwd / "src").mkdir()
+        source = self.cwd / "src" / "a.rs"
+        source.write_text("fn a() {}\n")
+        data = nul_records(HEADER, (b"intent", b"quit"), (b"cwd", os.fsencode(self.cwd)),
+                           (b"location", b"12", b"3", b"40", os.fsencode(source)))
+        # The cursor after, inside and at the start of the word; the
+        # insertion goes at the cursor, as for any session.
+        for line, point, expected in (
+                ("vim src/a.rs:12 | wc", 15, "vim src/a.rs:12 src/a.rs:12:3 | wc"),
+                ("vim src/a.rs:12:3 | wc", 9, "vim src/a src/a.rs:12:3 .rs:12:3 | wc"),
+                ("vim src/a.rs:12 | wc", 4, "vim src/a.rs:12:3 src/a.rs:12 | wc")):
+            with self.subTest(line=line, point=point):
+                state = self.key(data, line, point)
+                word = line.split()[1]
+                self.assertEqual(json.loads(self.args_file.read_text())[2:], ["--", word])
+                self.assertEqual(state[2], expected.encode())
+        # ~/ expands to HOME for the check; the viewer gets the expanded path.
+        self.run_bash(data, KEY_SCRIPT, PERE_TEST_LINE="vim ~/src/a.rs:1",
+                      PERE_TEST_POINT="16", HOME=str(self.cwd))
+        self.assertEqual(json.loads(self.args_file.read_text())[2:], ["--", f"{source}:1"])
+
+    def test_key_other_words_run_the_plain_session(self):
+        (self.cwd / "src").mkdir()
+        (self.cwd / "src" / "a.rs").write_text("")
+        (self.cwd / "notes:3").write_text("")
+        data = nul_records(HEADER, (b"intent", b"quit"), (b"cwd", os.fsencode(self.cwd)),
+                           (b"file", os.fsencode(self.cwd / "x")))
+        # A filename that ends in :3 and exists, a directory, a missing file,
+        # a plain path and a zero line are not locations.
+        for word in ("notes:3", "src:3", "src/b.rs:3", "src/a.rs", "src/a.rs:0"):
+            with self.subTest(word=word):
+                line = f"echo {word}"
+                staged, pwd, result, point = self.key(data, line, len(line))
+                self.assertEqual(json.loads(self.args_file.read_text())[2:], [])
+                self.assertEqual(result, f"echo {word} x".encode())
 
     def test_readline_key_redraws_the_prompt_in_the_new_directory(self):
         target = self.base / "target dir"

@@ -9,7 +9,8 @@
 # and a Readline key (default M-o; set PERE_SESSION_KEY before sourcing, or to
 # an empty string for none) that runs a session from the command line: a cd
 # exit changes directory with a fresh prompt, and the selections are inserted
-# at the cursor, quoted, relative to the (new) directory.
+# at the cursor, quoted, relative to the (new) directory. A FILE:LINE word at
+# point opens that file at that line.
 # PERE_SESSION_COMMAND may name a built pere executable.
 
 # shellcheck source=shell/pick-common.bash
@@ -105,11 +106,16 @@ pere_session_dir() {
 
 # The key's bind -x step: run a full-screen session, stage a cd for a cd
 # exit, and insert the selections at the cursor, relative to the directory
-# the shell will be in.
+# the shell will be in. A FILE:LINE[:COLUMN] word at point opens that file
+# at that position; the insertion is the same as for any session.
 _pere_session_key() {
     _pere_readline_cd_begin '\C-x\C-o'
-    local target='' root=$PWD
-    if pere_session && [[ $PERE_SESSION_INTENT != cancel ]]; then
+    local target='' root=$PWD location
+    local -a args=()
+    if location=$(_pere_session_location "$(_pere_session_word)"); then
+        args=(-- "$location")
+    fi
+    if pere_session "${args[@]}" && [[ $PERE_SESSION_INTENT != cancel ]]; then
         if [[ $PERE_SESSION_INTENT == cd && -d $PERE_SESSION_CWD && $PERE_SESSION_CWD != "$PWD" ]]; then
             target=$PERE_SESSION_CWD
             root=$target
@@ -117,6 +123,34 @@ _pere_session_key() {
         (( ${#PERE_SESSION_SELECTIONS[@]} == 0 )) || _pere_session_insert "$root"
     fi
     _pere_readline_cd_finish "$target"
+}
+
+# The word at point in the pending line: the blank-separated word the cursor
+# is in or just after (Readline offsets count bytes, so the slicing runs in
+# the C locale).
+_pere_session_word() {
+    local LC_ALL=C before=${_PERE_CD_LINE:0:_PERE_CD_POINT} after=${_PERE_CD_LINE:_PERE_CD_POINT}
+    printf '%s' "${before##*[[:blank:]]}${after%%[[:blank:]]*}"
+}
+
+# Print WORD as the path the viewer opens when it is a FILE:LINE or
+# FILE:LINE:COLUMN location of an existing file, by the rules `pere
+# FILE:LINE` applies (navigation_target::path_location): an existing complete
+# filename is never a location, then FILE:LINE, then FILE:LINE:COLUMN, with
+# positive numbers. A leading ~/ expands to HOME. Fails for any other word.
+_pere_session_location() {
+    local path=$1 number='0*[1-9][0-9]*'
+    [[ $path == *:* ]] || return 1
+    # A literal ~/ in the word, not a tilde to expand here.
+    # shellcheck disable=SC2088
+    [[ $path == '~/'* && ${HOME-} == /* ]] && path=$HOME/${path:2}
+    [[ ! -f $path ]] || return 1
+    if [[ $path =~ ^(.+):$number$ && -f ${BASH_REMATCH[1]} ]] ||
+        [[ $path =~ ^(.+):$number:$number$ && -f ${BASH_REMATCH[1]} ]]; then
+        printf '%s' "$path"
+        return 0
+    fi
+    return 1
 }
 
 # Splice the selections into the pending line at its cursor, relative to
