@@ -1,0 +1,73 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1334
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request (Tavis, 2026-11-18)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 2d456362-cf78-4501-aa7c-9064ed1147cb
+:ID: org:01a1f03a-9744-74f3-af4e-a80874c47b7b
+:ADDED: [2026-11-18 Wed 12:55]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-18 Wed 12:55]
+  Agent: opus-5.5-medium
+  Session-ID: 2d456362-cf78-4501-aa7c-9064ed1147cb
+:END:
+#+title: C1334 — pere pick returns a picked file's directory when --types allows only directories
+#+date: 2026-11-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f03a-9744-74f3-af4e-a807d5b06c82
+:ADDED: [2026-11-18 Wed 12:55]
+:END:
+
+Where: the =pere pick= launcher (the entry window running a pick invocation),
+for RET acceptance and the collection commands (=SPC= toggle, =M-RET= collect
+containing file, collecting a preview position).
+
+Today, =pere pick --types directory= still lets the user land on a file or a
+content match (search results and context rows list files), and RET on one
+fails with "Result type is excluded by --types". The user has to move up to the
+directory row by hand, although the obvious intent is "the directory this file
+is in".
+
+Target: when =--types= excludes a file or location result but allows
+directories, the picker returns (or collects) the containing directory instead
+of refusing. Several picks in the same directory return it once. Policies that
+allow the picked kind, or exclude directories too, behave as before.
+
+Reuse: =Types::permits= in [[file-rev:904f61822:src/pick.rs][src/pick.rs]] is
+the one type check, and =directory_candidate_for= in
+[[file-rev:904f61822:src/directory/query.rs][src/directory/query.rs]] builds a
+directory candidate the same way the listing does. One =Types= method maps an
+excluded candidate to its admitted form, and every site that checked
+=permits= asks it instead.
+
+Origin: user request (Tavis, 2026-11-18).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f03a-9744-74f3-af4e-a8067c40c5ac
+:ADDED: [2026-11-18 Wed 12:55]
+:END:
+
+Allowed paths: =src/pick.rs= and its tests, =src/tui/entry_view.rs=,
+=src/tui/entry_view/selection.rs=, their tests, README.md.
+
+Gate: unit tests show RET on a file and on a location under =--types directory=
+encode the parent directory, duplicates collapse, and =--types file= still
+refuses directories; a tmux check of =pere pick --types directory= returning a
+file's directory.
+
+* TODO Admit excluded files as their directory
+:PROPERTIES:
+:ID: org:01a1f03a-9744-74f3-af4e-a805dae55323
+:ADDED: [2026-11-18 Wed 12:55]
+:END:
+
+Add the mapping on =Types=, use it in acceptance validation and the collection
+commands, update the README =--types= paragraph, and test it.
