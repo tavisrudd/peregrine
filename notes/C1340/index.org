@@ -1,0 +1,67 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1340
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-11-18
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: e1d24f1d-bba9-43f6-ac5d-2f9e37fff1c6
+:ID: org:01a1f0e1-ae7b-7132-8f54-b1943f957700
+:ADDED: [2026-11-18 Wed 15:58]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-18 Wed 15:58]
+  Agent: opus-5.5-medium
+  Session-ID: e1d24f1d-bba9-43f6-ac5d-2f9e37fff1c6
+:END:
+#+title: C1340 — Semicolon separates file and content search in x d
+#+date: 2026-11-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f0e1-ae7b-7132-8f54-b19363ecc63e
+:ADDED: [2026-11-18 Wed 15:58]
+:END:
+
+Global to every directory query: the =x d= directory picker, =pere pick
+--query= and the tmux popup all parse their query with
+[[file-rev:4f864b46c:src/search_pattern/syntax.rs][DirectoryQuery::parse]]. Today the first unescaped =#= outside a
+closed regex or bare character class splits the query into a file half and a
+content half, so =rs # impl Path= filters paths by =rs= and searches their
+lines for =impl Path=. Typing =#= needs a shift on most keyboards, which is
+slow on a phone and on a desktop alike.
+
+Target: =;= is a second separator with identical rules. =rs ; impl Path= and
+=rs # impl Path= parse to the same query. Whichever of the two comes first
+separates; later =#= or =;= characters belong to the content query. =\;= is a
+literal semicolon in a filename query, as =\#= is, and =;= inside =/[;]/= or
+bare =[;]= stays part of that term.
+
+Reuse: =content_separator= in the same file finds the split; the escape and
+class rules apply unchanged once it accepts either character. The generic
+=unescape= already turns =\;= into =;=.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f0e1-ae7b-7132-8f54-b192fa2f40af
+:ADDED: [2026-11-18 Wed 15:58]
+:END:
+
+Allowed paths: =src/search_pattern/=, =README.md= (the directory picker's
+content search paragraph), =docs/context/navigation-and-pickers.org= if it
+names the separator.
+
+Gate: parser tests show =;= and =#= give equal queries, including escape,
+class and regex cases; a tmux check of =x d= with =rs ; impl Path= shows
+content results.
+
+* TODO Semicolon content separator
+:PROPERTIES:
+:ID: org:01a1f0e1-ae7b-7132-8f54-b19155bae145
+:ADDED: [2026-11-18 Wed 15:58]
+:END:
+
+Accept =;= wherever =content_separator= accepts =#=, extend the separator
+tests and property generators with =;=, and document it in README.md.
