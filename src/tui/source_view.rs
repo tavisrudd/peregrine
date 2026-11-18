@@ -8733,6 +8733,10 @@ impl super::selectable::Selectable for SourceView {
             },
         ))
     }
+    /// The file the view shows.
+    fn implicit_exit_target(&self) -> Option<super::selectable::ExitTarget<'_>> {
+        Some(super::selectable::ExitTarget::File(&self.buffer.resource))
+    }
 }
 
 impl super::point_information::PointInformation for SourceView {

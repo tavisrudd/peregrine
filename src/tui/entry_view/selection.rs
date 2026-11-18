@@ -241,6 +241,11 @@ impl crate::tui::selectable::Selectable for EntryWindow {
         let (candidate, captured) = self.focused_selection()?;
         Ok(crate::tui::selectable::AtPoint::Row(candidate, captured))
     }
+    /// The focused row, the target `Tab` would select.
+    fn implicit_exit_target(&self) -> Option<crate::tui::selectable::ExitTarget<'_>> {
+        let (candidate, captured) = self.focused_selection().ok()?;
+        Some(crate::tui::selectable::ExitTarget::Row(candidate, captured))
+    }
 }
 impl EntryWindow {
     /// What the focused row selects, with the facts kept with it.

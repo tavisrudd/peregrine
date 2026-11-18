@@ -72,8 +72,9 @@ fn quit_writes_the_directory_and_selections() {
     }
 }
 
-/// An empty collection still writes the header, the intent and the
-/// directory; `Q` marks the exit as a cd.
+/// With nothing selected, `Q` writes the header, `intent cd`, the
+/// directory and the buffer's file as the one selection, never point's
+/// position.
 #[test]
 fn cd_with_no_selections() {
     let fixture = Fixture::new("session-result-cd");
@@ -82,8 +83,102 @@ fn cd_with_no_selections() {
     let mut expected = b"peregrine-result\t1\0intent\tcd\0cwd\t".to_vec();
     let root = fixture.path("a.org").parent().unwrap().to_owned();
     expected.extend_from_slice(root.as_os_str().as_encoded_bytes());
+    expected.extend_from_slice(b"\0file\t");
+    expected.extend_from_slice(fixture.path("a.org").as_os_str().as_encoded_bytes());
     expected.push(0);
     assert_eq!(std::fs::read(&result).unwrap(), expected);
+}
+
+/// Every accepting exit from a buffer showing a file (`x q`, `M--`, `q` on
+/// the last buffer and `Q`, `M-q`) with nothing selected returns that file
+/// as the one selection, in a document and in a source view; any selection
+/// turns this off, and a cancel adds nothing.
+#[test]
+fn accepting_exits_from_a_file_buffer_return_its_file() {
+    for (exit_intent, intent) in [
+        (ExitIntent::Quit, Intent::Quit),
+        (ExitIntent::Cd, Intent::Cd),
+    ] {
+        for source in [false, true] {
+            let fixture = Fixture::new("session-result-file");
+            let (mut runtime, result) = result_session(&fixture, Format::Nul);
+            let file = if source {
+                let file_result = runtime.result_file.take();
+                runtime = crate::tui::frame_state::rust_session(&fixture, 100);
+                runtime.result_file = file_result;
+                assert!(runtime.navigation.source_view.is_some());
+                fixture.path("arrows.rs")
+            } else {
+                fixture.path("a.org")
+            };
+            assert!(matches!(exit(&mut runtime, exit_intent), Turn::Exit(_)));
+            let written = decode(&std::fs::read(&result).unwrap(), Format::Nul).unwrap();
+            assert_eq!(written.intent, intent);
+            assert_eq!(written.selections, [Selection::File(file)], "{intent:?}");
+            assert_eq!(written.dropped, 0);
+        }
+    }
+    let fixture = Fixture::new("session-result-file-selected");
+    let (mut runtime, result) = result_session(&fixture, Format::Nul);
+    let directory = fixture.path("sub");
+    std::fs::create_dir(&directory).unwrap();
+    runtime
+        .navigation
+        .selections
+        .collect(
+            crate::directory::directory_candidate_for(directory.clone(), "sub".into()),
+            Captured::bare(),
+        )
+        .unwrap();
+    assert!(matches!(exit(&mut runtime, ExitIntent::Cd), Turn::Exit(_)));
+    let written = decode(&std::fs::read(&result).unwrap(), Format::Nul).unwrap();
+    assert_eq!(written.selections, [Selection::Directory(directory)]);
+
+    let fixture = Fixture::new("session-result-file-cancel");
+    let (mut runtime, result) = result_session(&fixture, Format::Nul);
+    assert!(matches!(
+        exit(&mut runtime, ExitIntent::Cancel),
+        Turn::Exit(_)
+    ));
+    assert_eq!(
+        std::fs::read(&result).unwrap(),
+        b"peregrine-result\t1\0intent\tcancel\0"
+    );
+}
+
+/// A buffer without a physical, unrevised file offers nothing to an
+/// accepting exit: a pinned revision, a special buffer such as `*log*`,
+/// text without a file stamp (what standard input gives) and a file that is
+/// gone, which counts as nothing selected rather than as dropped.
+#[test]
+fn buffers_without_an_unrevised_file_add_nothing() {
+    use crate::mode::{LOG_MODE, ORG_MODE};
+    let fixture = Fixture::new("session-result-refusals");
+    let path = fixture.path("a.org");
+    let text = std::fs::read(&path).unwrap();
+    let app = |resource| {
+        let document =
+            crate::document::OutlineDocument::from_resource(&ORG_MODE, resource, &path).unwrap();
+        crate::tui::App::from_test_document(&document, &path, 100, 30)
+    };
+    let stamped = |revision: Option<&str>| {
+        crate::resource::ResourceData::from_file(text.clone(), revision.map(str::to_owned), &path)
+    };
+    let plain = app(stamped(None));
+    assert_eq!(
+        implicit_target(&plain, (&path, None), &ORG_MODE),
+        Some(Selection::File(path.clone()))
+    );
+    let pinned = app(stamped(Some("HEAD")));
+    assert_eq!(
+        implicit_target(&pinned, (&path, Some("HEAD")), &ORG_MODE),
+        None
+    );
+    assert_eq!(implicit_target(&plain, (&path, None), &LOG_MODE), None);
+    let unstamped = app(crate::resource::ResourceData::new(text.clone(), None));
+    assert_eq!(implicit_target(&unstamped, (&path, None), &ORG_MODE), None);
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(implicit_target(&plain, (&path, None), &ORG_MODE), None);
 }
 
 /// A cancel writes only the header and its intent, whatever is selected.

@@ -4448,6 +4448,97 @@ fn selections_belong_to_the_session_and_survive_reroot_and_leaving() {
     assert_eq!(nav.selections.id(), session);
 }
 
+/// An accepting exit from the listing with nothing selected, `M-q`
+/// (`core/session-exit-cd`) or `M--` (`core/exit`), returns the focused row
+/// as the one selection, the target `Tab` would select: a file row its
+/// file, a directory row its directory, a content hit its position. With a
+/// selection made it returns only the collection; a cancel never adds the
+/// row.
+#[test]
+fn an_accepting_exit_from_the_listing_with_nothing_selected_returns_the_focused_row() {
+    use crate::session_result::{Intent, Selection};
+    use crate::tui::quit_wait::ExitIntent;
+    use crate::tui::session_result::gather;
+    let fixture = FileFixture::new();
+    std::fs::create_dir_all(fixture.join("sub")).unwrap();
+    let mut nav = directory_navigation(&fixture, DIRECTORY_TEST_SIZE);
+    settle(nav.app.entries.as_mut().unwrap());
+    let focus = |nav: &mut Navigation, path: &Path| {
+        let entries = nav.app.entries.as_mut().unwrap();
+        let row = entries
+            .projection
+            .rows
+            .iter()
+            .rposition(|row| row.target.as_ref().is_some_and(|(at, _)| at == path))
+            .unwrap();
+        entries.selectable = (0..entries.projection.rows.len()).collect();
+        entries.selected = row;
+    };
+    // The selections each accepting exit returns; both must agree.
+    let accepted = |nav: &Navigation| {
+        let [quit, cd] = [
+            (ExitIntent::Quit, Intent::Quit),
+            (ExitIntent::Cd, Intent::Cd),
+        ]
+        .map(|(exit, intent)| {
+            let result = gather(nav, Path::new("/start"), exit).unwrap();
+            assert_eq!(result.intent, intent);
+            assert_eq!(result.cwd.as_deref(), Some(fixture.path.as_path()));
+            assert_eq!(result.dropped, 0);
+            result.selections
+        });
+        assert_eq!(quit, cd);
+        let cancel = gather(nav, Path::new("/start"), ExitIntent::Cancel).unwrap();
+        assert_eq!(cancel, crate::session_result::SessionResult::cancel());
+        cd
+    };
+
+    let file = fixture.join("chosen.org");
+    focus(&mut nav, &file);
+    assert_eq!(accepted(&nav), [Selection::File(file.clone())]);
+
+    let directory = fixture.join("sub");
+    focus(&mut nav, &directory);
+    assert_eq!(accepted(&nav), [Selection::Directory(directory)]);
+
+    // A content-search hit row returns its position with its line and column.
+    let entries = nav.app.entries.as_mut().unwrap();
+    let stamp = crate::resource::FileStamp::from_metadata(&std::fs::metadata(&file).unwrap());
+    entries.projection.rows.push(EntryRow {
+        entry: entries.snapshot.entry_at(&file),
+        selects: RowSelects::Location,
+        hit_line_column: Some((1, 3)),
+        candidate: None,
+        text: String::new(),
+        highlights: Vec::new(),
+        level: 1,
+        matched: true,
+        target: Some((file.clone(), false)),
+        location: Some(SourceHint { stamp, byte: 2 }),
+    });
+    focus(&mut nav, &file);
+    assert_eq!(
+        accepted(&nav),
+        [Selection::Location {
+            path: file.clone(),
+            line: 1,
+            column: 3,
+            byte: 2,
+            stale: false,
+        }]
+    );
+
+    // With anything selected, only the collection.
+    let start = fixture.join("start.org");
+    nav.selections
+        .collect(
+            crate::directory::candidate_for(start.clone(), None, "start".to_owned()),
+            crate::tui::selection::Captured::bare(),
+        )
+        .unwrap();
+    assert_eq!(accepted(&nav), [Selection::File(start)]);
+}
+
 #[test]
 fn attached_directory_keeps_its_provider_until_last_window_closes() {
     use super::super::window::{FrameId, WindowId, WindowRef};

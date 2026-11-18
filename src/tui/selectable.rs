@@ -49,6 +49,28 @@ pub(super) trait Selectable {
     fn selectable(&self, _path: &Path, _revision: Option<&str>) -> Result<AtPoint, &'static str> {
         Err(NOTHING_HERE)
     }
+    /// What an accepting exit with nothing selected returns from this
+    /// window ([`super::session_result`]): a listing its focused row, a
+    /// buffer the file it shows. `None` offers nothing.
+    fn implicit_exit_target(&self) -> Option<ExitTarget<'_>> {
+        None
+    }
+}
+
+/// A window's answer to [`Selectable::implicit_exit_target`].
+pub(super) enum ExitTarget<'a> {
+    /// A listing row's own target, as `core/selection-dwim` selects it.
+    Row(Arc<Candidate>, Captured),
+    /// The file a buffer visits, with the text it shows; the exit takes it
+    /// only when that text is the file's own unrevised bytes on disk.
+    File(&'a crate::resource::ResourceData),
+}
+
+/// Whether a buffer in `mode` that visits `path` has no file to select
+/// from: a special buffer (`*log*`, `*help*`, `*selections*`) or standard
+/// input.
+pub(super) fn has_no_file(mode: &'static pere_core::mode::MajorMode, path: &Path) -> bool {
+    mode.is_special() || crate::paths::is_stdin_buffer(path)
 }
 
 /// `core/selection-dwim` in the selected window: toggle what it offers at
@@ -61,10 +83,7 @@ pub(super) fn run(runtime: &mut super::frame_state::SessionRuntime) -> super::fr
         &nav.primary.current_path,
         nav.primary.current_revision.as_deref(),
     );
-    let view: &dyn super::buffer::SelectedView = match &nav.source_view {
-        Some(view) => view,
-        None => &nav.app,
-    };
+    let view = selected_view(&nav.source_view, &nav.app);
     let message = select_at_point(
         view,
         (
@@ -85,6 +104,18 @@ pub(super) fn run(runtime: &mut super::frame_state::SessionRuntime) -> super::fr
     super::frame_state::Turn::Redraw
 }
 
+/// The view that answers for the selected window: its source view when it
+/// shows one, else its document or listing.
+pub(super) fn selected_view<'a>(
+    source_view: &'a Option<super::source_view::SourceView>,
+    app: &'a App,
+) -> &'a dyn super::buffer::SelectedView {
+    match source_view {
+        Some(view) => view,
+        None => app,
+    }
+}
+
 /// Toggle what the selected view offers at point in `selections`. `buffer`
 /// and `mode` name the buffer it is selected in. Returns the echo message.
 pub(super) fn select_at_point(
@@ -97,7 +128,7 @@ pub(super) fn select_at_point(
     let Some(selections) = selections else {
         return Err("Selections are off in a pick that returns one result".to_owned());
     };
-    let no_file = mode.is_special() || crate::paths::is_stdin_buffer(visit.0);
+    let no_file = has_no_file(mode, visit.0);
     let at_point = view
         .selectable(visit.0, visit.1)
         .map_err(|refusal| if no_file { NO_FILE } else { refusal })?;
@@ -247,6 +278,13 @@ impl Selectable for App {
             outline_path,
             entry_id,
         }))
+    }
+    /// A listing's focused row, else the file the document shows.
+    fn implicit_exit_target(&self) -> Option<ExitTarget<'_>> {
+        if let Some(entries) = &self.entries {
+            return entries.implicit_exit_target();
+        }
+        Some(ExitTarget::File(self.buffer.prepared_document().resource()))
     }
 }
 

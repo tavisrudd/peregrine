@@ -55,6 +55,17 @@ pub(super) enum ExitIntent {
     Cancel,
 }
 
+impl ExitIntent {
+    /// Whether this exit, made with nothing selected, takes the selected
+    /// window's implicit target as its one selection: an accepting exit (a
+    /// quit or a cd) returns the listing row it ends on or the file it ends
+    /// in, as `fzf -m` accepts the current item when nothing is marked. A
+    /// cancel never does.
+    pub(super) fn takes_implicit_target(self) -> bool {
+        self != Self::Cancel
+    }
+}
+
 /// What a quit step leaves for the caller to do.
 #[derive(Debug, Default)]
 pub(super) struct Step {

@@ -437,7 +437,16 @@ result once at exit: the session directory (a listing's root, else the buffer
 file's directory, else the start directory from the navigation defaults), each
 selection checked with one =metadata= call (a changed file stamp makes a location
 stale, a missing target is dropped), and locations' line and column from the facts
-captured when they were selected. Content-search hits carry their column from the
+captured when they were selected. An accepting exit with an empty collection
+(=ExitIntent::takes_implicit_target=: a quit or a cd, never a cancel) asks the
+selected view once for =Selectable::implicit_exit_target= instead
+(=implicit_selection=). The default answers nothing; the =x d= listing answers
+its focused row (=ExitTarget::Row=, the target =Tab= selects), and document and
+source views answer their resource (=ExitTarget::File=). The exit turns a file
+answer into a =file= selection of the visited path only when the buffer has a
+file (=selectable::has_no_file=, shared with =core/selection-dwim=) and its
+resource is unrevised, physical and stamped; point's position is never used. A
+target that is gone adds nothing and is not counted as dropped. Content-search hits carry their column from the
 search (=ContentMatch::column=), so a listing hit keeps exact coordinates too, and
 its selection keeps the hit's excerpt as context (=EntryQuery::hit_excerpt=, looked
 up by byte only when a hit is selected).

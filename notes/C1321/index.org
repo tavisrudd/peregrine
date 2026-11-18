@@ -353,8 +353,9 @@ With =--result-file= (Tavis, 2026-11-17):
 
 | How the session ends                                             | Result file                                                                 |
 |------------------------------------------------------------------+-----------------------------------------------------------------------------|
-| =x q=, =M--= (=core/exit= after C1323), =q= on the last buffer   | Header, =intent quit=, =cwd=, every selection (none if nothing is selected) |
+| =x q=, =M--= (=core/exit= after C1323), =q= on the last buffer   | Header, =intent quit=, =cwd=, every selection                               |
 | =Q=, =M-q= in a buffer or the listing (=core/session-exit-cd=)   | Header, =intent cd=, =cwd=, every selection                                 |
+| Either of the above with nothing selected                        | As above, plus the focused listing row or the buffer's file, if it has one  |
 | =Esc=/=C-g= in the listing, =C-M-g= (=core/exit-quietly=, C1323) | Header and =intent cancel= only: the caller uses nothing                    |
 | Crash, signal, terminal closed                                   | Untrusted (non-zero status)                                                 |
 

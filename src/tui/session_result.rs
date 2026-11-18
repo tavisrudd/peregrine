@@ -5,6 +5,7 @@
 
 use super::navigation::Navigation;
 use super::quit_wait::ExitIntent;
+use super::selectable::ExitTarget;
 use super::selection::SelectionSession;
 use crate::mode::ModeCapabilities as _;
 use crate::selection::Target;
@@ -25,7 +26,8 @@ impl From<ExitIntent> for Intent {
 /// error, which keeps the session open; an ordinary exit leaves that
 /// directory out instead. Selections never fail an exit: a changed file's
 /// position is written as stale, and a vanished target is dropped and
-/// counted.
+/// counted. An accepting exit with nothing selected returns the selected
+/// window's implicit target instead ([`implicit_selection`]).
 pub(super) fn gather(
     navigation: &Navigation,
     start: &Path,
@@ -45,7 +47,14 @@ pub(super) fn gather(
     } else {
         None
     };
-    let (selections, dropped) = selections(&navigation.selections);
+    let (selections, dropped) = if navigation.selections.members().is_empty() {
+        (
+            implicit_selection(navigation, intent).into_iter().collect(),
+            0,
+        )
+    } else {
+        selections(&navigation.selections)
+    };
     Ok(SessionResult {
         intent: intent.into(),
         cwd,
@@ -81,35 +90,82 @@ fn selections(session: &SelectionSession) -> (Vec<Selection>, usize) {
     let mut selections = Vec::with_capacity(session.len());
     let mut dropped = 0;
     for (member, details) in session.members().iter().zip(session.details()) {
-        let path = crate::paths::absolute_from_working_directory(member.target.path());
-        let metadata = std::fs::metadata(&path).ok();
-        let selection = match (&member.target, metadata) {
-            (Target::File(_), Some(metadata)) if !metadata.is_dir() => Selection::File(path),
-            (Target::Directory(_), Some(metadata)) if metadata.is_dir() => {
-                Selection::Directory(path)
-            }
-            (Target::Location { hint, .. }, Some(metadata)) if !metadata.is_dir() => {
-                let stale = crate::resource::FileStamp::from_metadata(&metadata) != hint.stamp;
-                let (line, column) = details
-                    .captured
-                    .line_column
-                    .unwrap_or_else(|| line_column_on_disk(&path, hint.byte));
-                Selection::Location {
-                    path,
-                    line,
-                    column,
-                    byte: hint.byte,
-                    stale,
-                }
-            }
-            _ => {
-                dropped += 1;
-                continue;
-            }
-        };
-        selections.push(selection);
+        match selection(&member.target, details.captured.line_column) {
+            Some(selection) => selections.push(selection),
+            None => dropped += 1,
+        }
     }
     (selections, dropped)
+}
+
+/// What an exit that `intent` names with nothing selected returns
+/// ([`ExitIntent::takes_implicit_target`]): the selected window's
+/// [`super::selectable::Selectable::implicit_exit_target`] as the one
+/// selection. A listing offers its focused row, the target
+/// `core/selection-dwim` would select there; a buffer the file it shows,
+/// never point's position, and only when it shows that file's own
+/// unrevised bytes from disk (not `*log*`, `*help*`, `*selections*`,
+/// standard input or a pinned revision). A target that is gone adds
+/// nothing: nothing was selected to drop.
+fn implicit_selection(navigation: &Navigation, intent: ExitIntent) -> Option<Selection> {
+    if !intent.takes_implicit_target() {
+        return None;
+    }
+    implicit_target(
+        super::selectable::selected_view(&navigation.source_view, &navigation.app),
+        (
+            &navigation.primary.current_path,
+            navigation.primary.current_revision.as_deref(),
+        ),
+        navigation.major_mode(),
+    )
+}
+
+/// [`implicit_selection`] for `view`, which visits `visit` (a path and a
+/// revision) in a buffer in `mode`.
+fn implicit_target(
+    view: &dyn super::buffer::SelectedView,
+    visit: (&Path, Option<&str>),
+    mode: &'static pere_core::mode::MajorMode,
+) -> Option<Selection> {
+    match view.implicit_exit_target()? {
+        ExitTarget::Row(candidate, captured) => selection(&candidate.target, captured.line_column),
+        ExitTarget::File(resource)
+            if !super::selectable::has_no_file(mode, visit.0)
+                && visit.1.is_none()
+                && resource.revision.is_none()
+                && resource.has_physical_origin()
+                && resource.file_stamp.is_some() =>
+        {
+            selection(&Target::File(visit.0.to_owned()), None)
+        }
+        ExitTarget::File(_) => None,
+    }
+}
+
+/// `target` as the result carries it, checked against the disk now; `None`
+/// when it is gone. A location without its `line_column` counts them in the
+/// file.
+fn selection(target: &Target, line_column: Option<(usize, usize)>) -> Option<Selection> {
+    let path = crate::paths::absolute_from_working_directory(target.path());
+    let metadata = std::fs::metadata(&path).ok()?;
+    Some(match target {
+        Target::File(_) if !metadata.is_dir() => Selection::File(path),
+        Target::Directory(_) if metadata.is_dir() => Selection::Directory(path),
+        Target::Location { hint, .. } if !metadata.is_dir() => {
+            let stale = crate::resource::FileStamp::from_metadata(&metadata) != hint.stamp;
+            let (line, column) =
+                line_column.unwrap_or_else(|| line_column_on_disk(&path, hint.byte));
+            Selection::Location {
+                path,
+                line,
+                column,
+                byte: hint.byte,
+                stale,
+            }
+        }
+        _ => return None,
+    })
 }
 
 /// The line and column of `byte` in the file as it is now, for a position

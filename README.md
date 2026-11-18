@@ -501,7 +501,9 @@ the listing query, and the insertion replaces that whole word. Browse and read
 as in any session; `Tab` in the listing and `S` in a file select files,
 directories and positions. Ending the session with `x q` (or `q` on the last
 buffer) inserts the selections; `M-q` (or `Q`) inserts the session's directory
-first and then the selections, and never changes the shell's directory. Paths
+first and then the selections, and never changes the shell's directory. Ending it
+with nothing selected inserts the listing's focused row or the file being read
+instead (see [Session results](#session-results)). Paths
 under the pane directory are inserted relative to it (the directory itself as
 `.`), other paths stay absolute, positions keep `:line:column` (a position whose
 file changed since it was selected keeps its selected coordinates), and each
@@ -1829,6 +1831,15 @@ works inside `$(...)`. Everything else about the session is chosen by keys insid
 | `Q` or `M-q` in a buffer, `M-q` in the listing (`session-exit-cd`) | Header, `intent cd`, `cwd`, every selection   |
 | `Esc` or `C-g` in the launcher, `C-M-g` (`exit-quietly`)           | Header and `intent cancel` only               |
 | A crash, a signal or a closed terminal                             | Untrusted: a non-zero status or no header     |
+
+An accepting exit (every row above but the cancel) with nothing selected returns what it
+ends on as the one selection, as `fzf -m` accepts the current item when nothing is
+marked: in the `x d` listing (`M-q` or `M--`) the focused row, the file, directory or
+content-search position `Tab` would select there; in a buffer showing a file, that file
+(a `file` record, never the position of point). A buffer without an unchanged file on
+disk (`*log*`, `*help*`, `*selections*`, standard input, a pinned revision) adds nothing.
+With any selection made the exit returns only the selections, and a cancel never adds
+anything.
 
 The `cwd` is the listing's root in a listing (not its focused row), else the directory of
 the current buffer's file, else the directory `pere` started in. The intent is a hint:
