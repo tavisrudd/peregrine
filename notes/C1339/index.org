@@ -1,0 +1,81 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1339
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request (Tavis, 2026-11-18)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 2d456362-cf78-4501-aa7c-9064ed1147cb
+:ID: org:01a1f08e-8135-71d9-a52c-87d54030dd7c
+:ADDED: [2026-11-18 Wed 14:27]
+:END:
+#+title: C1339 — tmux popup opens a file:line seed in that file at that line
+#+date: 2026-11-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f08e-8135-71d9-a52c-87d4517000b3
+:ADDED: [2026-11-18 Wed 14:27]
+:END:
+
+Where: the tmux file insertion popup, =pere tmux-pick= (installed as
+=pere-tmux-pick=, bound to a tmux key), which inserts selections into the
+pane's command line or AI prompt.
+
+Today the popup runs a viewer session with =--result-file= (C1328). The word
+before the cursor only seeds the listing: =picker_seed= in
+[[file-rev:7be214d46:src/tmux_pick/text.rs][src/tmux_pick/text.rs]] makes the word's
+directory the listing root and the rest the listing query. A =file:line= or
+=file:line:column= word (say =src/tui.rs:4730=) therefore opens a listing
+filtered on =tui.rs:4730=, not the file. The popup's earlier =pere pick= form
+resumed such a seed with =--resume= (file selected, preview at the line); C1328
+did not carry that over.
+
+Why it matters: a =file:line= reference typed or pasted at a prompt (from a
+compiler message, a grep hit, an agent's answer) is usually the thing to look
+at; opening the listing instead makes the user find the file and line again.
+
+Target: when the seed word is a =file:line= or =file:line:column= location of
+an existing file (resolved against the pane directory), the popup opens the
+session in that file at that position, the way =pere FILE:LINE= does. From
+there the user selects a position with =S=, or exits to insert the file (the
+implicit exit target), as in any session. The seed word is replaced by the
+insertion as today; any other seed keeps the listing seeding.
+
+Reuse:
+- =navigation_target::path_location= in
+  [[file-rev:7be214d46:src/navigation_target.rs][src/navigation_target.rs]]: parses a
+  location seed with the rules =pere FILE:LINE= and the Bash =Alt-/= picker
+  use (an existing complete filename wins over a numeric suffix, then the
+  longest existing file prefix).
+- =pere FILE:LINE[:COLUMN]= startup (the README's "Jump targets"), which
+  opens the file at the position; the popup's =session_command= in
+  [[file-rev:7be214d46:src/tmux_pick.rs][src/tmux_pick.rs]] passes it instead of
+  =--search= and the root directory.
+
+Origin: user request (Tavis, 2026-11-18), the open question from the supervisor
+handoff on C1328 follow-ups.
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f08e-8135-71d9-a52c-87d3e1c5df81
+:ADDED: [2026-11-18 Wed 14:27]
+:END:
+
+Allowed paths: =src/tmux_pick.rs=, =src/tmux_pick/=, their tests, README.md
+and the file-info-and-external context doc if it describes the popup seed.
+
+Gate: tests for the seed decision (location, plain path, directory, a filename
+that ends in =:3= and exists); a tmux check in a private server where a
+=file:line= word opens the popup in that file at that line and an exit inserts
+it in place of the word, at desktop and phone width.
+
+* TODO Open a location seed in its file
+:PROPERTIES:
+:ID: org:01a1f08e-8134-76ab-9dc8-98bab1b9762a
+:ADDED: [2026-11-18 Wed 14:27]
+:END:
+
+Decide the seed kind with =path_location= against the pane directory; build
+the session command from it; tests; tmux check.
