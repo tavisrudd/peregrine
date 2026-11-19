@@ -133,3 +133,50 @@ fn captured_zone_survives_a_changed_tz() {
     assert_eq!(rfc3339_millis(&at(time)), rfc3339_millis(&at(time)));
     assert_eq!(date_second_offset(&at(time)), "2026-11-17 09:16:05 -07:00");
 }
+
+/// A version 1 TZif file for a fixed zone seven hours west of UTC: header,
+/// one local time type and its abbreviation.
+fn fixed_tzif() -> Vec<u8> {
+    let mut data = b"TZif".to_vec();
+    data.extend([0; 16]); // version 1 and reserved bytes
+    for count in [0u32, 0, 0, 0, 1, 4] {
+        // isutcnt, isstdcnt, leapcnt, timecnt, typecnt, charcnt
+        data.extend(count.to_be_bytes());
+    }
+    data.extend((-7 * 3600i32).to_be_bytes());
+    data.extend([0, 0]); // standard time, abbreviation index 0
+    data.extend(b"MST\0");
+    data
+}
+
+fn offset_hours(zone: &TimeZone) -> i32 {
+    zone.to_offset(Timestamp::UNIX_EPOCH).seconds() / 3600
+}
+
+#[cfg(unix)]
+#[test]
+fn localtime_zone_reads_the_linked_file_and_names_it_from_the_link() {
+    let root = tempfile::tempdir().unwrap();
+    let zoneinfo = root.path().join("share/zoneinfo/Test");
+    std::fs::create_dir_all(&zoneinfo).unwrap();
+    std::fs::write(zoneinfo.join("Seven"), fixed_tzif()).unwrap();
+    let link = root.path().join("localtime");
+    std::os::unix::fs::symlink(zoneinfo.join("Seven"), &link).unwrap();
+
+    let zone = localtime_zone(&link);
+    assert_eq!(zone.iana_name(), Some("Test/Seven"));
+    assert_eq!(offset_hours(&zone), -7);
+}
+
+#[test]
+fn localtime_zone_accepts_a_plain_file_and_falls_back_to_utc() {
+    let root = tempfile::tempdir().unwrap();
+    let plain = root.path().join("localtime");
+    std::fs::write(&plain, fixed_tzif()).unwrap();
+    assert_eq!(offset_hours(&localtime_zone(&plain)), -7);
+
+    assert_eq!(localtime_zone(&root.path().join("missing")), TimeZone::UTC);
+    let invalid = root.path().join("invalid");
+    std::fs::write(&invalid, b"not a zone").unwrap();
+    assert_eq!(localtime_zone(&invalid), TimeZone::UTC);
+}

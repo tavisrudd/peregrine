@@ -11,6 +11,36 @@ use jiff::tz::TimeZone;
 use jiff::{Timestamp, Zoned};
 use std::time::SystemTime;
 
+/// Where Unix systems keep the system zone when `TZ` is unset.
+pub(super) const LOCALTIME: &str = "/etc/localtime";
+
+/// The system zone from the TZif file at `path` (normally [`LOCALTIME`]),
+/// named after the part of its link target that follows `zoneinfo/`.
+///
+/// Unlike `TimeZone::system`, this never opens jiff's zone database, whose
+/// first use walks every directory of the zoneinfo tree to list zone names;
+/// only the one file is read. Names label the zone and are not displayed, so
+/// a file that is not such a link is labelled `localtime`. A missing or
+/// unreadable file gives UTC, as `TimeZone::system` does.
+pub(super) fn localtime_zone(path: &std::path::Path) -> TimeZone {
+    let Ok(data) = std::fs::read(path) else {
+        return TimeZone::UTC;
+    };
+    let link = std::fs::read_link(path).ok();
+    let name = link
+        .as_deref()
+        .and_then(std::path::Path::to_str)
+        .and_then(|target| {
+            let needle = "zoneinfo/";
+            target
+                .rfind(needle)
+                .map(|start| &target[start + needle.len()..])
+        })
+        .filter(|name| !name.is_empty())
+        .unwrap_or("localtime");
+    TimeZone::tzif(name, &data).unwrap_or(TimeZone::UTC)
+}
+
 /// The current instant in the captured zone.
 pub(super) fn now() -> Zoned {
     Timestamp::now().to_zoned(super::bootstrap::time_zone().clone())

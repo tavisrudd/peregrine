@@ -531,8 +531,11 @@ the gap.
   before an outcome returns to CLI output. Core errors retain precedence over
   cleanup failures; unwinding retains the guard's retry cleanup.
 - =src/tui/local_time.rs=: the one owner of local wall-clock time. The startup
-  environment capture resolves the system zone once with =jiff= (honouring the
-  captured =TZ=, keeping the zone's daylight-saving rules), and the message log,
+  environment capture resolves the system zone once, keeping its
+  daylight-saving rules: with =TZ= set, =jiff= resolves it; otherwise
+  =localtime_zone= reads the one =/etc/localtime= file and names it from the
+  link target, because =jiff='s own lookup walks every directory of the
+  zoneinfo tree to list zone names. The message log,
   modeline, modified labels, disk log and file information all convert and
   format through it, on the UI thread and on workers. No path resolves the
   system zone after startup; the source scan guard rejects =chrono= and the

@@ -173,7 +173,14 @@ impl Environment {
             let paths = paths.without_user_directories();
             let mut environment = Self::from_environment(paths, |name| std::env::var_os(name));
             crate::paths::capture_startup_paths(std::sync::Arc::clone(&environment.paths.shared));
-            environment.time_zone = jiff::tz::TimeZone::system();
+            // jiff resolves an explicit `TZ` (a name, rule or path); without
+            // one the zone comes from the one `/etc/localtime` file, skipping
+            // jiff's walk of the whole zoneinfo tree.
+            environment.time_zone = if std::env::var_os("TZ").is_some() {
+                jiff::tz::TimeZone::system()
+            } else {
+                super::local_time::localtime_zone(Path::new(super::local_time::LOCALTIME))
+            };
             environment.pool_affinity_error =
                 crate::worker::capture_pool_affinity(environment.pool_affinity)
                     .err()

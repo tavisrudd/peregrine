@@ -136,10 +136,15 @@ Gate:
 Out of scope: config, faces and command-history reads (they shape the first
 frame), and the link-target stats a document causes.
 
-* TODO Zone without the zoneinfo walk
+* DONE Zone without the zoneinfo walk
 :PROPERTIES:
 :ID: org:01a1f5c1-428d-75e5-9923-e21a30f5f50b
 :ADDED: [2026-11-19 Thu 14:40]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-19 Thu 14:52] \\
+  Agent: opus-5.5-medium
+  Session-ID: 76e3d82a-c75d-4bb4-bde0-850e09df61ee
 :END:
 
 Resolve the system zone from =TZ= or the =/etc/localtime= link and one TZif
