@@ -33,7 +33,7 @@ symbols and effects) live in =src/ext.rs= and =src/ext/=.
 build is large: run it through the target, which goes through
 =scripts/guarded-cargo=, never beside another build.
 
-Wasmtime is pinned exactly (===50.0.1=) in =crates/pere-ext/Cargo.toml=, and
+Wasmtime is pinned exactly (===50.0.2=) in =crates/pere-ext/Cargo.toml=, and
 =WASMTIME_VERSION= repeats it for the cache key; the test
 =pinned_wasmtime_version_matches_the_lockfile= fails when they disagree.
 Cargo.lock lists Wasmtime's crates and rayon even though a default build
@@ -174,7 +174,7 @@ Lookup (=ArtifactCache::lookup=, built on =read_verified=):
    running viewer.
 4. Wasmtime may refuse intact bytes. A refusal from the instance pool's
    limits declines the extension and keeps the artifact, so the next lookup
-   declines without compiling again. Wasmtime 50.0.1 words these two ways:
+   declines without compiling again. Wasmtime 50.0.2 words these two ways:
    per-module limits (memory size, table size, instance size) carry the
    context "does not fit in pooling allocator requirements", and
    per-component counts (core instances, memories, tables) end "exceeds the

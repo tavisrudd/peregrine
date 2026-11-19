@@ -49,7 +49,7 @@ pub use wasmtime;
 /// artifact records only Wasmtime's major version, so the full version is
 /// part of every cache key: an upgrade starts a new directory instead of
 /// reusing artifacts from the old one. A test checks it against Cargo.lock.
-pub const WASMTIME_VERSION: &str = "50.0.1";
+pub const WASMTIME_VERSION: &str = "50.0.2";
 
 #[cfg(feature = "cranelift")]
 #[doc(hidden)]

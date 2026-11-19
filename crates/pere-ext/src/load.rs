@@ -37,7 +37,7 @@ pub enum Refusal {
     Artifact(String),
 }
 
-/// The texts of Wasmtime 50.0.1's pool-limit refusals at load: per-module
+/// The texts of Wasmtime 50.0.2's pool-limit refusals at load: per-module
 /// checks (memory, table and instance size) carry the first as context;
 /// per-component counts (core instances, memories, tables) end with the
 /// second. Each has a test, so an upgrade that rewords one fails it.
