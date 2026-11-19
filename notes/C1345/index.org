@@ -40,6 +40,18 @@ shows:
   =current_exe= and reads =share/peregrine/build-identity= from the Nix store.
   Only =--version= and the disk log use the revision, and neither is on the
   path to the first frame.
+- CPU topology (viewer only). Before the first frame, viewer bootstrap
+  ([[file-rev:c84dff95:src/tui/bootstrap.rs::769][UiAffinity::capture]]) reads
+  the sysfs topology on the main thread to plan the UI and collector CPU masks
+  ([[file-rev:c84dff95:crates/pere-runtime/src/worker/affinity.rs::362][read_topology_at]]).
+  For each CPU it opens =online=, =topology/physical_package_id=,
+  =topology/core_id=, =cpufreq/cpuinfo_max_freq= and =cpu_capacity=, then reads
+  all of them again (plus the CPU list and online list) to check that the
+  topology did not change during the capture. On a host with 24 CPUs that
+  makes about 250 sysfs opens. The second pass cannot make the snapshot
+  atomic, since the topology can change right after it, so it doubles the cost
+  without a real guarantee. Separately, =std::thread::available_parallelism=
+  runs twice, walking the cgroup =cpu.max= chain each time.
 
 Why it matters: each read sits between the keypress that launched =pere= and
 the first usable frame, and on a cold cache or a slow disk (phone over SSH,
@@ -62,6 +74,13 @@ Target:
 - The build identity is read lazily, when =--version= text or the disk log
   first asks for it, off the startup path for the viewer. The clap
   =--version= text must still name the installed revision.
+- The topology is read once, with no re-read pass, on a startup thread that
+  starts before the UI narrows its placement. When the plan is ready, the UI
+  thread's mask is applied by thread ID (=sched_setaffinity= on the UI
+  thread's ID), and the collector receives its mask as it does today. Threads
+  started before the plan lands keep the inherited mask, which is already the
+  placement that background work restores to. The available-parallelism
+  result is computed once and shared.
 - After the change, an strace of startup shows no =/etc/zoneinfo= directory
   opens, and the identity file and zone file are read from a worker thread
   (or not at all for a run that never needs them).
@@ -92,14 +111,19 @@ time zone and identity reads (2026-11-19).
 
 Allowed paths: =src/tui/bootstrap.rs=, =src/tui/local_time.rs= and their
 tests, =src/lib.rs= (=BuildIdentity=), =src/cli.rs= (where =--version= takes
-the identity), =crates/pere-bin/src/main.rs=, and the docs these change
+the identity), =crates/pere-bin/src/main.rs=,
+=crates/pere-runtime/src/worker/affinity.rs= and the affinity call sites in
+=crates/pere-runtime/src/worker/=, and the docs these change
 (=docs/context/background-work.org=, =docs/context/drawing-and-input.org=).
 
 Gate:
 
 - An strace of the viewer and of printed output shows no =/etc/zoneinfo=
   directory opens, and no zone or identity file read on the main thread
-  before the first frame.
+  before the first frame, and no =/sys/devices/system/cpu= read on the main
+  thread; each topology file is read once.
+- The applied UI and collector masks in the startup log match today's on
+  this host.
 - =pere --version= still prints the installed revision; times in the
   modeline and =*log*= are still local.
 - Startup time measured per =docs/context/measurement.org= does not regress.
@@ -133,3 +157,14 @@ once. Keep the startup environment guard passing.
 
 Read =share/peregrine/build-identity= only when =--version= or the disk log
 first needs it, not before argument parsing.
+
+* TODO Topology read once, off the main thread
+:PROPERTIES:
+:ID: org:01a1f5c5-651b-7700-bb9b-3b56ccecac4e
+:ADDED: [2026-11-19 Thu 14:45]
+:END:
+
+Drop the re-read verification pass in =read_topology_at=, run the capture on
+a startup thread, and apply the UI mask by thread ID when the plan arrives.
+Compute =available_parallelism= once. Confirm with strace that the main
+thread reads no =/sys/devices/system/cpu= files.
