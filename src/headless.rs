@@ -104,8 +104,7 @@ pub(crate) fn print_zoomed_contents(
     let section = &source[range.clone()];
     // Same floor as the full `--print` preview.
     let render_width = width.max(12);
-    let layout =
-        crate::render::ParagraphLayout::for_mode(source.mode()).with_decorations(decorations);
+    let layout = crate::render::ParagraphLayout::for_document(source).with_decorations(decorations);
     let literals = source.literals().view(range);
     // The section renders with the whole document's TODO keywords.
     let render = |show_drawers| {

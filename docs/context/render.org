@@ -584,8 +584,14 @@ inputs count toward the query byte budget.
   =Plain=, the tree window with =Terminal=; the tree window passes its contents
   layout's keyword-marker choice through =ParagraphLayout::with_keyword_markers=.
   A buffer's own fill column reaches the renderer as =ParagraphLayout::with_fill_column=
-  on the window's layout; the mode's default is =ParagraphLayout::default_fill_column=,
-  and =ParagraphLayout::width= still caps either at the window's columns.
+  on the window's layout. Without one, the column is the document's
+  (=OutlineDocument::fill_column=): the file's =fill-column= local, read once per
+  preparation from the resource bytes by =pere_core::mode::file_locals::variable= and
+  kept on =PreparedDocument= (a bad value becomes a preparation diagnostic), else
+  =ParagraphLayout::default_fill_column=. Every view with a document builds its layout
+  with =ParagraphLayout::for_document=; =for_mode= is for callers without one (the mark
+  picker's one-line fragments still use it). =ParagraphLayout::width= still caps the
+  column at the window's columns.
   Tree labels preserve file-defined TODO states from the parsed heading metadata.
   =Symbol::tree_row= prints source files' trees as stars. =--tree --pretty= comes with C236. =Renderer= is
   the one entry every render goes through (=render_view*= make a fresh one; a document

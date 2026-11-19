@@ -668,7 +668,7 @@ impl App {
             companion_preview: false,
             rendered_width: 0,
             rendered_height: 0,
-            paragraph_layout: crate::render::ParagraphLayout::for_mode(major_mode),
+            paragraph_layout: crate::render::ParagraphLayout::for_document(&document),
             width,
             height,
             recenter: RecenterCycle::default(),

@@ -60,7 +60,7 @@ fn backlinks_classified(
         .facts()
         .source_line_offsets
         .partition_point(|start| *start <= anchor.start);
-    let layout = ParagraphLayout::for_mode(whole.mode());
+    let layout = ParagraphLayout::for_document(&whole);
     let literals = whole.literals().view(0..source.len());
     let structure = visible_source_with_rules(
         source,

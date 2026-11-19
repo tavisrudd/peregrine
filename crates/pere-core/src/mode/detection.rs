@@ -1,9 +1,7 @@
 //! Bounded, data-only automatic mode selection over an already loaded snapshot.
+use super::file_locals::{self, Cookie, PROBE_BYTES};
 use super::{Catalog, MajorMode, package::Signature};
 use std::path::Path;
-
-/// How many bytes at each end of a file content detection reads.
-pub const PROBE_BYTES: usize = 4096;
 
 pub(super) fn mode_for_bytes(catalog: &Catalog, path: &Path, content: &[u8]) -> &'static MajorMode {
     let filename = catalog.mode_by_name(path);
@@ -11,18 +9,7 @@ pub(super) fn mode_for_bytes(catalog: &Catalog, path: &Path, content: &[u8]) -> 
         return filename;
     }
     let prefix = &content[..content.len().min(PROBE_BYTES)];
-    let head = match std::str::from_utf8(prefix) {
-        Ok(text) => text,
-        Err(error) if error.error_len().is_none() => {
-            std::str::from_utf8(&prefix[..error.valid_up_to()]).unwrap_or_default()
-        }
-        Err(_) => "",
-    };
-    let mut start = content.len().saturating_sub(PROBE_BYTES);
-    while content.get(start).is_some_and(|byte| byte & 0xc0 == 0x80) {
-        start += 1;
-    }
-    let tail = std::str::from_utf8(&content[start..]).unwrap_or_default();
+    let (head, tail) = file_locals::windows(content);
     let selected = cookie(catalog, head)
         .or_else(|| local_variables(catalog, tail))
         .or_else(|| shebang(catalog, head))
@@ -71,13 +58,15 @@ fn named(catalog: &Catalog, name: &str) -> Option<&'static MajorMode> {
     })
 }
 
-fn declaration(catalog: &Catalog, text: &str) -> Option<&'static MajorMode> {
+/// The one mode the `mode` pairs name; an unknown name, or two different
+/// modes, selects none.
+fn declaration<'a>(
+    catalog: &Catalog,
+    pairs: impl Iterator<Item = (&'a str, &'a str)>,
+) -> Option<&'static MajorMode> {
     let mut found: Option<&'static MajorMode> = None;
-    for item in text.split(';') {
-        let Some((key, value)) = item.split_once(':') else {
-            continue;
-        };
-        if key.trim().eq_ignore_ascii_case("mode") {
+    for (key, value) in pairs {
+        if key.eq_ignore_ascii_case("mode") {
             let mode = named(catalog, value)?;
             if found.is_some_and(|previous| !std::ptr::eq(previous, mode)) {
                 return None;
@@ -89,45 +78,14 @@ fn declaration(catalog: &Catalog, text: &str) -> Option<&'static MajorMode> {
 }
 
 fn cookie(catalog: &Catalog, head: &str) -> Option<&'static MajorMode> {
-    let mut lines = head.lines();
-    let first = lines.next()?.trim_start_matches('\u{feff}');
-    let line = if first.starts_with("#!") {
-        lines.next()?
-    } else {
-        first
-    };
-    let (_, remaining) = line.split_once("-*-")?;
-    let (body, _) = remaining.split_once("-*-")?;
-    if body.contains(':') {
-        declaration(catalog, body)
-    } else {
-        named(catalog, body)
+    match file_locals::cookie(head)? {
+        Cookie::Name(name) => named(catalog, name),
+        pairs @ Cookie::Pairs(_) => declaration(catalog, pairs.pairs()),
     }
 }
 
 fn local_variables(catalog: &Catalog, tail: &str) -> Option<&'static MajorMode> {
-    // Require the same comment prefix and suffix on every line, including End.
-    let (before, remaining) = tail.rsplit_once("Local Variables:")?;
-    let prefix = before.rsplit_once('\n').map_or(before, |(_, line)| line);
-    let (suffix, remaining) = remaining.split_once('\n')?;
-    let suffix = suffix.trim_end_matches('\r');
-    let mut mode: Option<&'static MajorMode> = None;
-    for line in remaining.lines() {
-        let value = line.strip_prefix(prefix)?.strip_suffix(suffix)?.trim();
-        if value.eq_ignore_ascii_case("End:") {
-            return mode;
-        }
-        if let Some((key, name)) = value.split_once(':')
-            && key.trim().eq_ignore_ascii_case("mode")
-        {
-            let selected = named(catalog, name)?;
-            if mode.is_some_and(|previous| !std::ptr::eq(previous, selected)) {
-                return None;
-            }
-            mode = Some(selected);
-        }
-    }
-    None
+    declaration(catalog, file_locals::local_variables(tail)?.pairs())
 }
 
 /// The mode of the interpreter `command` names, as Emacs's

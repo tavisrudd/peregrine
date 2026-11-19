@@ -916,12 +916,20 @@ you switch away and back, and across a reload. The window reflows at once and
 point stays on its text. Rows still never wrap wider than the window, so a
 column past the window width only changes the echo.
 
+A file can set its own fill column as Emacs reads it, in a first-line
+`-*- fill-column: 72 -*-` cookie (second line after a shebang) or a trailing
+`Local Variables:` block's `fill-column:` entry; the block wins when both set
+it. It must be a whole number from 20 to 500; any other value is ignored with
+a note in `*log*`. The file's value replaces the default for that buffer and
+is read again on reload; `core/set-fill-column` still overrides it, and
+`core/fill-column-reset` returns to it. Link previews of the file use it too.
+
 The commands have no key; run them with `M-x`:
 
 | Command                  | Effect                                                                                               |
 |--------------------------|------------------------------------------------------------------------------------------------------|
 | `core/set-fill-column`   | Ask for the column in the minibuffer, starting from the current one (20 to 500, clamped with a note) |
-| `core/fill-column-reset` | Back to the default column (80, `fill.column` in `config.toml` or `--fill-column`)                   |
+| `core/fill-column-reset` | Back to the file's own column, else the default (80, `fill.column` or `--fill-column`)               |
 
 Org paragraph reflow keeps an incidental numbered marker such as `1.` with its
 preceding word when they fit, so a continuation does not look like a new list
@@ -3028,7 +3036,8 @@ the order is a first-line `-*- mode: python -*-` cookie (second line after a
 shebang), a trailing `Local Variables:` block's `mode:` entry, a supported
 shebang, content magic, then filename rules. Cookies also accept `-*- python -*-`
 and registered names such as `core/python-mode`; local variables are data only,
-so `eval:` entries never execute. Unknown, malformed or conflicting declarations
+so `eval:` entries never execute. The same two forms also set a buffer's fill
+column (see Reflow). Unknown, malformed or conflicting declarations
 fall through to the next rule. Generated buffers keep their provider mode.
 
 Detection decodes at most 4 KiB at each end of the snapshot; it does not scan

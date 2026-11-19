@@ -128,10 +128,15 @@ shared state, fed from mode detection.
   last 4 KiB is read as one, as Emacs does. The prefix, suffix and =End:=
   rules already bound this for =mode=; no extra guard.
 
-* TODO File-local variable parser
+* DONE File-local variable parser
 :PROPERTIES:
 :ID: org:01a1f4f2-0f5f-72d4-9f20-25f75b105a91
 :ADDED: [2026-11-19 Thu 10:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-19 Thu 11:34] \\
+  Agent: opus-5.5-medium
+  Session-ID: 242e69cf-1343-4955-a2ae-f9cf4da4ec54
 :END:
 
 Add a syntax-only parser in =pere-core= (beside =detection.rs=) that returns
@@ -146,10 +151,15 @@ shebang, CRLF, a block with comment prefix and suffix, an HTML-comment block
 with empty prefix, a block without =End:=, an unknown mode beside
 =fill-column=, duplicates (last wins).
 
-* TODO Fill column on the preparation
+* DONE Fill column on the preparation
 :PROPERTIES:
 :ID: org:01a1f4f2-952b-70e2-a45d-c800fe3889e3
 :ADDED: [2026-11-19 Thu 10:55]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-19 Thu 11:34] \\
+  Agent: opus-5.5-medium
+  Session-ID: 242e69cf-1343-4955-a2ae-f9cf4da4ec54
 :END:
 
 At preparation (=PreparedDocument=, on the worker that already builds it),
@@ -159,10 +169,15 @@ a whole number in =render::FILL_COLUMN_RANGE= adds one message to the
 preparation's =Diagnostics=. Expose it as =OutlineDocument::fill_column()=
 returning the file's value or the global default.
 
-* TODO One layout from the document
+* DONE One layout from the document
 :PROPERTIES:
 :ID: org:01a1f508-d9ae-7769-9afc-925d84f55b8a
 :ADDED: [2026-11-19 Thu 11:19]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-19 Thu 11:34] \\
+  Agent: opus-5.5-medium
+  Session-ID: 242e69cf-1343-4955-a2ae-f9cf4da4ec54
 :END:
 
 Add =ParagraphLayout::for_document(&OutlineDocument)= and use it wherever a
@@ -174,6 +189,12 @@ document's value. =core/fill-column-reset= echoes "the file's" or "the
 default". README's reflow section and the =fill-column-reset= doc string
 describe the precedence. Tests: precedence, reset, reload keeping the
 override while the file's value changes, indirect buffer sharing it.
+
+Delivered: the window, mode previews (link and picker previews), backlinks
+and the headless zoom render build their layout from the document; the
+three fallbacks ask the document. The mark picker still renders its one-line
+mark fragments with =for_mode=: it has no prepared document, only the
+fragment, and a mark row is cut to the picker width anyway.
 
 * TODO Interactive check
 :PROPERTIES:

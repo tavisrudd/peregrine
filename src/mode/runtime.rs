@@ -47,6 +47,13 @@ impl std::ops::Deref for Diagnostics {
     }
 }
 impl Diagnostics {
+    /// These messages and `message` after them.
+    pub(crate) fn with(self, message: String) -> Self {
+        let mut messages = self.to_vec();
+        messages.push(message);
+        Self::from(messages)
+    }
+
     pub(crate) fn claim(&self) -> Option<&[String]> {
         let messages = self.0.as_ref()?;
         if messages.reported.load(Ordering::Acquire) {

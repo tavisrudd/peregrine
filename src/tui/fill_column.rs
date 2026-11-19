@@ -39,7 +39,8 @@ pub(super) fn prompt_accepted(nav: &mut Navigation, text: &str) {
 }
 
 /// Give the buffer `column` (kept within the allowed range) or, with
-/// `None`, its mode's column; the window reflows now and point stays on its
+/// `None`, the column the file sets for itself or else the default; the
+/// window reflows now and point stays on its
 /// source position.
 fn apply(nav: &mut Navigation, column: Option<usize>) {
     let range = crate::render::FILL_COLUMN_RANGE;
@@ -50,6 +51,15 @@ fn apply(nav: &mut Navigation, column: Option<usize>) {
     let width = super::window::render_width(nav.app.rendered_width);
     let mut message = format!("Fill column {shown}");
     match column {
+        None if nav
+            .app
+            .buffer
+            .prepared_document()
+            .file_fill_column()
+            .is_some() =>
+        {
+            message.push_str(" (the file's)")
+        }
         None => message.push_str(" (the default)"),
         Some(asked) if Some(asked) != next => {
             message.push_str(&format!(

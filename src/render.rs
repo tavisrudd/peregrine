@@ -2559,8 +2559,15 @@ impl Decorations {
 }
 
 impl ParagraphLayout {
-    /// The layout of a buffer in `mode`: its document's dialect and fill
-    /// column, or Org's for a mode without a document.
+    /// The layout of `document`: its mode's, filled to the document's own
+    /// fill column ([`crate::document::OutlineDocument::fill_column`]).
+    pub(crate) fn for_document(document: &crate::document::OutlineDocument) -> Self {
+        Self::for_mode(document.mode()).with_fill_column(document.fill_column())
+    }
+
+    /// The layout of a buffer in `mode` with no document at hand: its
+    /// document's dialect, or Org's for a mode without one, at the default
+    /// fill column.
     pub(crate) fn for_mode(mode: &'static MajorMode) -> Self {
         let document = mode.document();
         Self {

@@ -1369,3 +1369,24 @@ fn a_wheel_scroll_before_the_staged_landing_wins_over_point_first() {
     nav.app.adopt_stage(stage.recv().unwrap());
     assert_ne!(nav.app.top, nav.app.cursor, "the wheel scroll is kept");
 }
+
+#[test]
+fn worker_renders_keep_the_files_fill_column() {
+    use crate::tui::window;
+    use crate::tui::{ScreenSize, fit_active_view};
+    let path = Path::new("local-fill.org");
+    let source = format!("# -*- fill-column: 50 -*-\n{}", retained_source());
+    let mut app = App::new(&source, path, 160, 40);
+    assert_eq!(app.paragraph_layout.fill_column(), 50);
+    let screen = ScreenSize {
+        width: 160,
+        height: 40,
+    };
+    let mut slot = None;
+    for command in [Command::ToggleTree, Command::HideTree] {
+        window::companion_command(&mut app, command);
+        assert!(fit_active_view(screen, &mut app, None, &mut slot));
+        finish_stage(&mut slot, &mut app);
+        assert_eq!(app.paragraph_layout.fill_column(), 50, "{command:?}");
+    }
+}

@@ -316,6 +316,8 @@ struct PreparedDocument {
     literals: Literals,
     /// Where the file's own text ends; generated text follows it.
     body_len: usize,
+    /// The file's own `fill-column` local, for a mode that fills.
+    fill_column: Option<usize>,
     generated: Option<generated::Region>,
 }
 
@@ -346,6 +348,28 @@ pub(crate) struct OutlineDocument {
     text: crate::resource::SharedText,
     mode: &'static MajorMode,
     literals: Literals,
+}
+
+/// The `fill-column` file-local variable of `bytes` (the `-*-` line or the
+/// `Local Variables:` block): a whole number in the fill-column range, as
+/// Emacs's `safe-local-variable` accepts; anything else is ignored with the
+/// message it returns.
+fn file_fill_column(bytes: &[u8]) -> (Option<usize>, Option<String>) {
+    let Some(value) = pere_core::mode::file_locals::variable(bytes, "fill-column") else {
+        return (None, None);
+    };
+    let range = crate::render::FILL_COLUMN_RANGE;
+    match value.parse::<usize>() {
+        Ok(column) if range.contains(&column) => (Some(column), None),
+        _ => (
+            None,
+            Some(format!(
+                "fill-column: {value} ignored: not a whole number from {} to {}",
+                range.start(),
+                range.end()
+            )),
+        ),
+    }
 }
 
 /// Opaque canonical preparation identity. Its owner stays alive while positions
@@ -1002,6 +1026,19 @@ impl OutlineDocument {
     pub(crate) fn diagnostics(&self) -> &[String] {
         &self.prepared.diagnostics
     }
+
+    /// The fill column the file's text sets for itself, if any.
+    pub(crate) fn file_fill_column(&self) -> Option<usize> {
+        self.prepared.fill_column
+    }
+
+    /// The fill column of a buffer showing this document without an
+    /// override of its own: the file's, else the default.
+    pub(crate) fn fill_column(&self) -> usize {
+        self.prepared
+            .fill_column
+            .unwrap_or_else(crate::render::ParagraphLayout::default_fill_column)
+    }
     /// Section and peer clones report the canonical preparation only once.
     pub(crate) fn claim_diagnostics(&self) -> Option<&[String]> {
         self.prepared.diagnostics.claim()
@@ -1051,6 +1088,15 @@ impl OutlineDocument {
             actions,
         } = annotations;
         let facts = Arc::new(std::sync::OnceLock::new());
+        let (fill_column, problem) = if mode.document().is_some() {
+            file_fill_column(&resource.bytes)
+        } else {
+            (None, None)
+        };
+        let diagnostics = match problem {
+            Some(problem) => diagnostics.with(problem),
+            None => diagnostics,
+        };
         let prepared = Arc::new(PreparedDocument {
             conversion: std::sync::OnceLock::new(),
             structure: std::sync::OnceLock::new(),
@@ -1061,6 +1107,7 @@ impl OutlineDocument {
             origins,
             facts: facts.clone(),
             body_len: text.len(),
+            fill_column,
             generated: None,
             text: text.clone(),
             literals: literals.clone(),

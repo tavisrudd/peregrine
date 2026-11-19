@@ -271,7 +271,8 @@ impl ModeCapabilities for MajorMode {
         color: bool,
         decorations: crate::render::Decorations,
     ) -> String {
-        let layout = crate::render::ParagraphLayout::for_mode(self).with_decorations(decorations);
+        let layout =
+            crate::render::ParagraphLayout::for_document(source).with_decorations(decorations);
         let literals = source.literals().view(0..source.len());
         crate::render::render_document_named(source, literals, layout, width, color)
     }

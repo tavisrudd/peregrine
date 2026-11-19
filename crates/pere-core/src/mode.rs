@@ -13,11 +13,12 @@
 
 mod catalog;
 mod detection;
+pub mod file_locals;
 mod minor;
 pub mod package;
 
 pub use catalog::{Catalog, STDIN_NAME, UnknownMime};
-pub use detection::PROBE_BYTES;
+pub use file_locals::PROBE_BYTES;
 pub use minor::MinorMode;
 pub use package::ModePackage;
 

@@ -120,7 +120,7 @@ fn a_non_number_or_a_cancel_changes_nothing() {
 }
 
 #[test]
-fn reset_returns_to_the_mode_default() {
+fn reset_returns_to_the_default() {
     let mut nav = navigation("one.org", &text(), 100);
     let default = widest(&nav);
     ask(&mut nav, "40", false);
@@ -182,5 +182,54 @@ fn buffers_without_filled_text_say_so() {
     assert_eq!(
         nav.app.echo_message.as_deref(),
         Some("This buffer is not filled")
+    );
+}
+
+/// A buffer whose text starts with `local`.
+fn file_local(local: &str) -> Navigation {
+    navigation("local.org", &format!("{local}{}", text()), 100)
+}
+
+#[test]
+fn the_file_sets_its_own_fill_column() {
+    let cookie = file_local("# -*- fill-column: 50 -*-\n");
+    assert!((40..=50).contains(&widest(&cookie)), "{}", widest(&cookie));
+    let block = navigation(
+        "local.org",
+        &format!(
+            "{}\n# Local Variables:\n# fill-column: 50\n# End:\n",
+            text()
+        ),
+        100,
+    );
+    assert_eq!(widest(&block), widest(&cookie));
+    assert!(widest(&navigation("plain.org", &text(), 100)) > 70);
+}
+
+#[test]
+fn the_override_beats_the_file_and_reset_returns_to_it() {
+    let mut nav = file_local("# -*- fill-column: 50 -*-\n");
+    let file = widest(&nav);
+    assert_eq!(ask(&mut nav, "70", false), "50");
+    assert!(widest(&nav) > file);
+    dispatch(&mut nav, &mut Overlay::default(), Command::FillColumnReset);
+    assert_eq!(widest(&nav), file);
+    assert_eq!(
+        nav.app.echo_message.as_deref(),
+        Some("Fill column 50 (the file's)")
+    );
+}
+
+#[test]
+fn a_bad_file_value_is_a_diagnostic_and_keeps_the_default() {
+    let nav = file_local("# -*- fill-column: wide -*-\n");
+    assert!(widest(&nav) > 70);
+    let document = nav.app.buffer.prepared_document();
+    assert_eq!(document.file_fill_column(), None);
+    assert!(
+        document
+            .diagnostics()
+            .iter()
+            .any(|message| message.contains("fill-column: wide ignored"))
     );
 }

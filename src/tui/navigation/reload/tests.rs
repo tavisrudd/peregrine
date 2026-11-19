@@ -1966,3 +1966,27 @@ fn background_reload_preserves_recenter_cycle() {
     assert!(finish(&mut nav, reload));
     assert_ne!(nav.app.recenter, crate::tui::RecenterCycle::default());
 }
+
+#[test]
+fn reload_follows_the_files_fill_column_and_keeps_an_override() {
+    let body = format!("* Head\n{}\n", "alpha ".repeat(60));
+    let file = File::new(
+        "local-fill.org",
+        &format!("# -*- fill-column: 50 -*-\n{body}"),
+    );
+    let mut nav = file.nav();
+    assert_eq!(nav.app.paragraph_layout.fill_column(), 50);
+    fs::write(&file.path, format!("# -*- fill-column: 60 -*-\n{body}")).unwrap();
+    let reload = pending(&mut nav);
+    assert!(finish(&mut nav, reload));
+    assert_eq!(nav.app.paragraph_layout.fill_column(), 60);
+    nav.app.buffer.shared_state().set_fill_column(Some(70));
+    nav.app.refresh_buffer_state();
+    fs::write(&file.path, format!("# -*- fill-column: 40 -*-\n{body}")).unwrap();
+    let reload = pending(&mut nav);
+    assert!(finish(&mut nav, reload));
+    assert_eq!(nav.app.paragraph_layout.fill_column(), 70);
+    nav.app.buffer.shared_state().set_fill_column(None);
+    nav.app.refresh_buffer_state();
+    assert_eq!(nav.app.paragraph_layout.fill_column(), 40);
+}
