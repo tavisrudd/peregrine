@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1321
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   Tavis 2026-11-17: replace the yazi/broot shell wrappers (y, yy, yyy, br)
 :CREATED_BY: opus-5.5-medium
@@ -14,6 +14,10 @@
 - Card state TODO → STARTED [2026-11-17 Tue 13:02]
   Agent: opus-5.5-medium
   Session-ID: 4f3a9c04-0363-4110-9968-c39a474dae3d
+- Card state STARTED → WAITING [2026-11-18 Wed 19:55]
+  Note: Gate automated (session_shell_check.py); Tavis's own check pending
+  Agent: opus-5.5-medium
+  Session-ID: c159f1e7-9075-4f33-8a3f-1f745fa188e7
 :END:
 #+title: C1321 — Session results: make selections while browsing, exit with cd or selections through a result file
 #+date: 2026-11-17
