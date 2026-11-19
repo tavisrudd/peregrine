@@ -52,8 +52,10 @@ Target (Tavis, 2026-11-17):
 - While browsing normally, add things to the selections at any time, from any
   buffer or listing: files, directories, and positions inside files (line
   and column; ranges later). Selecting is not a separate picker mode.
-- A =*selections*= buffer shows the selections and lets you review, visit and
-  remove them.
+- An optional =*selections*= buffer, opened only by =M-x selections=, lists
+  the selections with a preview of the row at point (on by default) and lets
+  you visit or remove them. Nothing requires looking at it before exiting
+  (Tavis, 2026-11-18).
 - On exit, choose the outcome: quit and ignore, quit with a directory change,
   or quit with the selections. The caller (a shell function or a Readline
   =bind -x= widget) decides whether to cd, print, or insert into
@@ -108,14 +110,16 @@ its own card if it grows.
 Gate, automated as a tmux-driven UI test (=docs/context/ui-testing.org=)
 and then checked by Tavis: a bash function and a =bind -x= key run one
 viewer session that browses, selects a file, a directory and a position in a
-source file with =S= and =Tab=, reviews them in =*selections*=, and exits
+source file with =S= and =Tab=, and exits
 (1) with =x q=: the selections are printed, or inserted quoted into the
 command line with positions as =path:line:column=, and the shell's directory
 is unchanged; (2) with =Q= in a buffer and with =M-q= in the listing: the
 shell's prompt shows the new directory and the selections are handled as in
 (1); (3) with =Esc= in the listing, or =C-g=: the shell is unchanged even
-with selections. The =y=, =yy=, =yyy= and =br= shell functions are then
-replaced or removed.
+with selections. Separately, =M-x selections= shows those selections with
+the preview following the row at point, and =DEL= removes one; the exits
+above behave the same whether or not =*selections*= was ever opened. The
+=y=, =yy=, =yyy= and =br= shell functions are then replaced or removed.
 
 Out of scope: an editable region in viewer buffers (needs the mark work
 parked on C357); =pere pick=, which stays a separate single-purpose command
@@ -319,8 +323,8 @@ The listing is a search prompt: every printable key, including =S=, =Q= and
 the directory.
 
 No other selection keys for now (Tavis, 2026-11-17): =*selections*= is
-reached through =x b= and =M-x=, and removing or clearing selections happens
-there. Commands to select the current file or its directory, and a key
+opened only by =M-x selections= (=x b= lists it once it exists), and
+removing selections happens there. Commands to select the current file or its directory, and a key
 prefix for them, are a possible follow-up if =S= proves not enough.
 
 The zoxide menu (=M-z=, =p zoxide=) binds =Tab= to =core/selection-dwim= and shows the session's selection marks, kept simple: the same command and overlay as the =x d= listing (Tavis, 2026-11-17).
@@ -337,8 +341,9 @@ root, =:line:column= for locations, and a short context (the source line or
 heading text). It follows the collection live; stale selections show =!=. Named
 commands: =RET= visits the target, =x p= toggles its preview (on by default
 in this buffer), and =DEL= or =C-k=
-removes it. Looking at this buffer is optional; exiting never asks for a
-review (Tavis, 2026-11-18).
+removes it. Looking at this buffer is optional, and it does not change the
+exit flow at all (Tavis, 2026-11-18): it adds no exit step, prompt or key,
+and every exit in Exiting behaves the same whether or not it was opened.
 
 ** Exiting
 :PROPERTIES:
@@ -540,7 +545,9 @@ keys anywhere else:
 - =DEL= (backspace) removes the selection on point's row, as =C-k=
   (=core/selections-remove=) does now.
 
-Review is never a required step before exiting. No reordering (ordinary
+The buffer does not change the exit flow at all: no review step, prompt or
+exit key is added, and exits behave the same whether or not it was opened.
+No reordering (ordinary
 cursor movement moves between rows), no clear command, and no shared review
 with the =pere pick= overlay.
 
