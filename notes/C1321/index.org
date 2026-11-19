@@ -530,10 +530,15 @@ A position selected from a listing content hit keeps the hit's line, column
 and excerpt, so =*selections*= shows and visits it like a position selected in a
 buffer.
 
-* TODO Selections buffer: preview, delete and reorder keys
+* DONE Selections buffer: preview, delete and reorder keys
 :PROPERTIES:
 :ID: org:01a1eba4-16e2-754e-8b8a-da8958bc1226
 :ADDED: [2026-11-17 Tue 15:32]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-18 Wed 19:41] \\
+  Agent: opus-5.5-medium
+  Session-ID: c159f1e7-9075-4f33-8a3f-1f745fa188e7
 :END:
 These keys in =*selections*=, nothing more (Tavis, 2026-11-18). They live in
 that buffer's mode map (=core/selections-mode=) only, and the buffer appears
