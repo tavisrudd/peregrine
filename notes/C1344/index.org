@@ -78,3 +78,7 @@ Checked in tmux at 100 and 54 columns with screenshots: inline and block
 comments dim, =* heading= and =#+begin_src= lines inside a block stay text,
 the file's =Local Variables:= block (C1343) still sets its fill column, and
 =<down>= moves one row at a time through the block.
+
+The fast instruction guard (=scripts/bench_fast.py= from 60af7bdbf to
+43b37faa4) passed every workload within 0.02% of the control; the new
+per-line check runs only for Markdown and is one binary search.
