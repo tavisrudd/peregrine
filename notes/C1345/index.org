@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1345
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request (strace of startup, 2026-11-19)
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-19 Thu 14:46]
+  Agent: opus-5.5-medium
+  Session-ID: 76e3d82a-c75d-4bb4-bde0-850e09df61ee
+- Card state STARTED → DONE [2026-11-19 Thu 15:18]
+  Note: commits e17ae500d^..3066a3b65: zone, pool-thread zone, lazy identity, off-thread placement, review fixes
   Agent: opus-5.5-medium
   Session-ID: 76e3d82a-c75d-4bb4-bde0-850e09df61ee
 :END:
