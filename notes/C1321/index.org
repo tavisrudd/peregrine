@@ -340,8 +340,8 @@ lists one row per selection in selection order: kind, path relative to the sessi
 root, =:line:column= for locations, and a short context (the source line or
 heading text). It follows the collection live; stale selections show =!=. Named
 commands: =RET= visits the target, =x p= toggles its preview (on by default
-in this buffer), and =DEL= or =C-k=
-removes it. Looking at this buffer is optional, and it does not change the
+in this buffer), =DEL= or =C-k= removes it, and =-= and =+= move it up and
+down in the selection order, which is the order written on exit. Looking at this buffer is optional, and it does not change the
 exit flow at all (Tavis, 2026-11-18): it adds no exit step, prompt or key,
 and every exit in Exiting behaves the same whether or not it was opened.
 
@@ -528,12 +528,12 @@ A position selected from a listing content hit keeps the hit's line, column
 and excerpt, so =*selections*= shows and visits it like a position selected in a
 buffer.
 
-* TODO Selections buffer: preview and delete keys
+* TODO Selections buffer: preview, delete and reorder keys
 :PROPERTIES:
 :ID: org:01a1eba4-16e2-754e-8b8a-da8958bc1226
 :ADDED: [2026-11-17 Tue 15:32]
 :END:
-Two keys in =*selections*=, nothing more (Tavis, 2026-11-18). Both live in
+These keys in =*selections*=, nothing more (Tavis, 2026-11-18). They live in
 that buffer's mode map (=core/selections-mode=) only, and the buffer appears
 only when the user runs =M-x selections=; nothing opens it or binds these
 keys anywhere else:
@@ -544,12 +544,13 @@ keys anywhere else:
   writing a new one.
 - =DEL= (backspace) removes the selection on point's row, as =C-k=
   (=core/selections-remove=) does now.
+- =-= moves the selection on point's row up one place and =+= moves it down
+  one place. The order is the order the selections are written on exit;
+  point stays on the moved selection.
 
 The buffer does not change the exit flow at all: no review step, prompt or
 exit key is added, and exits behave the same whether or not it was opened.
-No reordering (ordinary
-cursor movement moves between rows), no clear command, and no shared review
-with the =pere pick= overlay.
+No clear command and no shared review with the =pere pick= overlay.
 
 * DONE Focused row or open file on accepting exits with nothing selected
 :PROPERTIES:
