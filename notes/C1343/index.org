@@ -20,36 +20,50 @@
 :ADDED: [2026-11-19 Thu 10:54]
 :END:
 
-Where: global, every Org and Markdown buffer read from a file (and standard
-input), at load and reload.
+Where: global, every Org and Markdown buffer that has file text (disk files,
+standard input, revision-pinned buffers), at load and reload, and every view
+that fills such a document: the viewer window, link and picker previews, and
+the terminal =--print= render.
 
-Today a file cannot set its own fill column: mode detection reads Emacs's
-=-*- mode: ... -*-= line and =Local Variables:= block but only for =mode=, and
-the fill column comes from =fill.column= in =config.toml= (C1341) or the
-buffer-local commands.
+Today a file cannot set its own fill column. Mode detection reads Emacs's
+=-*- ... -*-= first line and trailing =Local Variables:= block, but only for
+=mode=, and only when the mode comes from content: a provider MIME type or a
+preferred mode skips the scan. The fill column is the buffer's interactive
+override (=core/set-fill-column=), else =fill.column= in =config.toml=
+(C1341), else 80.
 
-Why: files written for a narrower or wider fill (Emacs users put
+Why: files written for another fill width (Emacs users put
 =fill-column: 72= in the =-*-= line) should show at that width without a
 manual =M-x set-fill-column=.
 
-Target: a file's =fill-column= local applies to its buffer. Precedence:
-the interactive override (=core/set-fill-column=), then the file's value,
-then =fill.column=, then 80. =core/fill-column-reset= returns to the file's
-value. Reload reparses the file and keeps the interactive override. Only a
-whole number in the fill-column range is accepted, like Emacs's
-=safe-local-variable=; anything else is one =*log*= note. Nothing is ever
+Target: a file's =fill-column= local is the buffer's default fill column.
+Precedence: the interactive override, then the file's value, then
+=fill.column=, then 80. When both forms set it, the =Local Variables:= block
+wins, as in Emacs, which applies it after the =-*-= line. Only a whole number
+in the fill-column range is used, like Emacs's =safe-local-variable= for
+=fill-column=; a bad value is one diagnostic for that preparation. Other
+variables are ignored without a note (Emacs files carry many). Nothing is
 evaluated.
 
-Pieces to reuse: =cookie= and =local_variables= in
-[[file-rev:90ce9d5f1:crates/pere-core/src/mode/detection.rs][detection.rs]]
-(the two scanners, over the head and tail probes of already loaded content);
-=set_fill_column= and the =fill_column= override in
-[[file-rev:90ce9d5f1:src/tui/document_view/shared.rs][shared.rs]] (the
-buffer's shared state that every window follows);
-=ParagraphLayout::default_fill_column= in
-[[file-rev:90ce9d5f1:src/render.rs][render.rs]].
+Pieces to reuse:
 
-Origin: Tavis, 2026-11-19; design from the investigation on C1341.
+- =cookie= and =local_variables= in
+  [[file-rev:26b0a40ef:crates/pere-core/src/mode/detection.rs][detection.rs]]: the
+  two scanners, run over the head and tail =PROBE_BYTES= of already loaded
+  bytes from =Catalog::mode_for_content=.
+- =PreparedDocument= in [[file-rev:26b0a40ef:src/document.rs][document.rs]]: the
+  one preparation of a loaded resource, shared by the buffer, its indirect
+  buffers and its sections; it already carries per-preparation
+  =Diagnostics=, which are reported once through =claim_diagnostics=.
+- =ParagraphLayout::for_mode= and =default_fill_column= in
+  [[file-rev:26b0a40ef:src/render.rs][render.rs]]: the layout every filled view
+  starts from.
+- The interactive override in
+  [[file-rev:26b0a40ef:src/tui/document_view/shared.rs][shared.rs]], kept across
+  reload by [[file-rev:26b0a40ef:src/tui/document_view/reload.rs][reload.rs]].
+
+Origin: Tavis, 2026-11-19; investigated on C1341 and red-teamed on this card
+the same day.
 
 * Scope and gate
 :PROPERTIES:
@@ -58,28 +72,110 @@ Origin: Tavis, 2026-11-19; design from the investigation on C1341.
 :END:
 
 Gate: an Org file whose first line is =# -*- fill-column: 72 -*-= and a
-Markdown file ending in a =Local Variables:= block with =fill-column: 72=
-fill at 72 in the viewer; =M-x set-fill-column= overrides it and
-=core/fill-column-reset= returns to 72; =fill-column: wide= logs one note and
-fills at =fill.column=. Detection and parsing stay one scan of the existing
-probes.
+Markdown file ending in an HTML-comment =Local Variables:= block with
+=fill-column: 72= fill at 72 in the viewer and in their link preview;
+=M-x set-fill-column= overrides it and =core/fill-column-reset= returns to 72;
+=fill-column: wide= gives one =*log*= line per load and fills at
+=fill.column=; a =.md= file served with a MIME type still honours its local.
+The loader golden is unchanged. The scan reads only the bytes already loaded.
 
-* TODO Parse file-local variables once
+* Red-team findings
+:PROPERTIES:
+:ID: org:01a1f508-d9ae-7769-9afc-925e8ea12560
+:ADDED: [2026-11-19 Thu 11:19]
+:END:
+
+Findings against the first plan, which put the value in the TUI buffer's
+shared state, fed from mode detection.
+
+- *Detection does not always run.* =mode_for_resource_in= in
+  [[file-rev:26b0a40ef:src/mode.rs][mode.rs]] skips the content scan when the
+  provider names a MIME type, and =loading.rs= skips it for a preferred mode
+  (=--mime=, a mode toggle). Locals hung off detection would vanish in those
+  cases. The scan must run on the resource bytes whatever chose the mode.
+- *The mode scanners fail as a whole.* =local_variables= returns =None= for
+  the whole block on an unknown or conflicting =mode= (the =?= on =named=),
+  and the cookie does the same. A shared parser must separate syntax (the
+  pairs) from the mode rule, or =mode: foo-mode; fill-column: 72= would lose
+  the fill column. The mode consumer keeps today's rule exactly.
+- *TUI-only state misses most views.* =ParagraphLayout::for_mode= is called
+  from the window (=document_view.rs=), the mode's preview render
+  (=mode.rs=), the mark picker, backlinks, the headless =--zoom= render and
+  hover titles. A value stored only in the window's shared state would leave
+  previews and =--print= at the global width. The value belongs on the
+  preparation, read through one layout constructor.
+- *The default is computed in three places.* =shared.rs=, =search_worker.rs=
+  and =reload.rs= each call =default_fill_column()= as the fallback under the
+  override. All three must ask the document, or the search worker's layout
+  and the window's would disagree and reflow on every search.
+- *Generated text is not the file.* Prepared text can end in a generated
+  region (=body_len=). The tail scan reads the resource bytes, not the
+  prepared text, so a generated region can neither supply nor hide a block.
+- *Reset diverges from Emacs.* Emacs's =kill-local-variable= returns to the
+  global default, not the file's value; revisiting the file reapplies it.
+  Returning to the file's value is more useful here and matches what
+  revisiting gives, so the target keeps it; the echo says which it used
+  ("the file's" or "the default").
+- *Reports repeat on reload.* A bad value found on every preparation would
+  log on every reload. =Diagnostics= are per preparation, so a reload logs
+  again; that matches other preparation diagnostics and is accepted.
+- *False positives.* A document that quotes a =Local Variables:= block in its
+  last 4 KiB is read as one, as Emacs does. The prefix, suffix and =End:=
+  rules already bound this for =mode=; no extra guard.
+
+* TODO File-local variable parser
 :PROPERTIES:
 :ID: org:01a1f4f2-0f5f-72d4-9f20-25f75b105a91
 :ADDED: [2026-11-19 Thu 10:54]
 :END:
 
-Lift the two scanners into one parser in =pere-core= returning every
-=key: value= pair; =mode= detection consumes it unchanged (the loader golden
-stays identical).
+Add a syntax-only parser in =pere-core= (beside =detection.rs=) that returns
+the =(name, value)= pairs of the =-*-= line (first line, or second after
+=#!=; a bare =-*- org -*-= has none) and of the trailing =Local Variables:=
+block, each value trimmed and unparsed, in Emacs's order (cookie first). It
+takes the same head and tail windows =mode_for_bytes= builds; factor that
+windowing into one helper both use. Rewrite =cookie= and =local_variables=
+as consumers that apply today's mode rule to the pairs; the loader golden
+must not change. Unit tests: cookie with and without colons, after a
+shebang, CRLF, a block with comment prefix and suffix, an HTML-comment block
+with empty prefix, a block without =End:=, an unknown mode beside
+=fill-column=, duplicates (last wins).
 
-* TODO Apply fill-column at load and reload
+* TODO Fill column on the preparation
 :PROPERTIES:
 :ID: org:01a1f4f2-952b-70e2-a45d-c800fe3889e3
 :ADDED: [2026-11-19 Thu 10:55]
 :END:
 
-Carry the file's =fill-column= into the buffer's shared state as a separate
-value under the interactive override; wire reset and reload as in the
-target; README's reflow section documents it.
+At preparation (=PreparedDocument=, on the worker that already builds it),
+scan the resource bytes once and keep =fill_column: Option<usize>=, for
+every mode with a document, however the mode was chosen. A value that is not
+a whole number in =render::FILL_COLUMN_RANGE= adds one message to the
+preparation's =Diagnostics=. Expose it as =OutlineDocument::fill_column()=
+returning the file's value or the global default.
+
+* TODO One layout from the document
+:PROPERTIES:
+:ID: org:01a1f508-d9ae-7769-9afc-925d84f55b8a
+:ADDED: [2026-11-19 Thu 11:19]
+:END:
+
+Add =ParagraphLayout::for_document(&OutlineDocument)= and use it wherever a
+document is at hand (window construction, the mode preview render, mark
+picker, backlinks, headless render, hover title); =for_mode= stays only for
+callers with no document. Replace the three =default_fill_column()=
+fallbacks in =shared.rs=, =search_worker.rs= and =reload.rs= with the
+document's value. =core/fill-column-reset= echoes "the file's" or "the
+default". README's reflow section and the =fill-column-reset= doc string
+describe the precedence. Tests: precedence, reset, reload keeping the
+override while the file's value changes, indirect buffer sharing it.
+
+* TODO Interactive check
+:PROPERTIES:
+:ID: org:01a1f508-d9ae-7769-9afc-925cf0fcd420
+:ADDED: [2026-11-19 Thu 11:19]
+:END:
+
+Run the gate in a private tmux server at desktop and phone width, with a
+screenshot, including a link preview of the file and a reload after editing
+its =-*-= line.
