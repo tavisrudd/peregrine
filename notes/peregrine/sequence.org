@@ -153,7 +153,7 @@ comes first in this group, in slice order.
 
 - [[file:../C1326/index.org][C1326]] — Zoxide view layout tweaks: home-relative roots, end elision (Tavis, 2026-11-17).
 - [[file:../C1342/index.org][C1342]] — Remove the =--fill-column= flag (Tavis, 2026-11-19).
-- [[file:../C1345/index.org][C1345]] — Lean synchronous startup: no zoneinfo walk; time zone and build identity off the startup path (Tavis, 2026-11-19).
+- [[file:../C1345/index.org][C1345]] — Lean synchronous startup: no zoneinfo walk; time zone, build identity and CPU topology off the startup path (Tavis, 2026-11-19).
 - [[file:../C1324/index.org][C1324]] — Copy selections to the clipboard from =*selections*= (=c= one, =C= all; after C1321).
 - [[file:../C1337/index.org][C1337]] — Investigate pere pick as a minor mode (Tavis, 2026-11-18; research, design for decision).
 - [[file:../C1281/index.org][C1281]] — Graph view minor mode for Graphviz and Mermaid files (Tavis, 2026-11-16; plan first).
