@@ -26,7 +26,13 @@ tag table answers.
 
 Today, =M-.= on =PathBuf= in =./src/org_corpus.rs= (in this repository) fails
 with the echo error =core/xref-dumb-jump: Could not start rg: stdout capture
-incomplete after child exit=, and no definition list appears.
+incomplete after child exit=, and no definition list appears. It fails only
+on the nested function's signature, =fn collect(directory: &Path, found: &mut
+Vec<PathBuf>, directories: &mut Vec<PathBuf>) {= (line 16, inside
+=inventory=); =M-.= on =PathBuf= in the line before it, the signature of
+=inventory= itself, works. So the identifier alone does not trigger it: the
+enclosing context (a function nested in another) changes something, perhaps
+which search runs or how many candidates it streams.
 
 Why it matters: =M-.= on a common standard-library type gives an error
 instead of results or a clear "no definition" answer, and the message blames
