@@ -1,12 +1,12 @@
 //! The one owner of local wall-clock time.
 //!
-//! The system zone, with its daylight-saving rules, is resolved once
-//! ([`super::bootstrap::time_zone`]): by the startup environment capture when
-//! `TZ` is set, otherwise from `/etc/localtime` by the viewer's startup
-//! prefetch or by the first conversion, whichever comes first. Every
+//! The system zone, with its daylight-saving rules, is resolved once per
+//! process ([`super::bootstrap::time_zone`]) from the `TZ` captured at startup
+//! or else `/etc/localtime`, by the viewer's startup prefetch or by the first
+//! conversion, whichever comes first. Every
 //! conversion of an instant to local time and every local-time format goes
 //! through this module, on the UI thread and on workers alike, so nothing
-//! reads `TZ` or probes `/etc/localtime` after startup. A change of the
+//! reads `TZ` after startup and the zone is read at most once. A change of the
 //! system zone during a session is followed only after a restart.
 
 use jiff::tz::TimeZone;
@@ -41,6 +41,28 @@ pub(super) fn localtime_zone(path: &std::path::Path) -> TimeZone {
         .filter(|name| !name.is_empty())
         .unwrap_or("localtime");
     TimeZone::tzif(name, &data).unwrap_or(TimeZone::UTC)
+}
+
+/// The zone an explicit `TZ` value names, read as jiff reads it: a leading
+/// `:` is dropped, an absolute path is a TZif file, a name comes from the zone
+/// database (whose first use walks the zoneinfo tree, on whichever thread
+/// resolves the zone), and anything else is a POSIX rule. An empty or
+/// unusable value gives UTC.
+pub(super) fn tz_zone(value: &std::ffi::OsStr) -> TimeZone {
+    let Some(value) = value.to_str() else {
+        return TimeZone::UTC;
+    };
+    let value = value.strip_prefix(':').unwrap_or(value);
+    if value.is_empty() {
+        return TimeZone::UTC;
+    }
+    if value.starts_with('/') {
+        return localtime_zone(std::path::Path::new(value));
+    }
+    jiff::tz::db()
+        .get(value)
+        .or_else(|_| TimeZone::posix(value))
+        .unwrap_or(TimeZone::UTC)
 }
 
 /// The current instant in the captured zone.

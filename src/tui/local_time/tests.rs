@@ -180,3 +180,22 @@ fn localtime_zone_accepts_a_plain_file_and_falls_back_to_utc() {
     std::fs::write(&invalid, b"not a zone").unwrap();
     assert_eq!(localtime_zone(&invalid), TimeZone::UTC);
 }
+
+#[test]
+fn tz_zone_reads_rules_paths_and_falls_back_to_utc() {
+    let rule = tz_zone(std::ffi::OsStr::new(DENVER));
+    assert_eq!(offset_hours(&rule), -7);
+    let marked = tz_zone(std::ffi::OsStr::new(&format!(":{DENVER}")));
+    assert_eq!(offset_hours(&marked), -7);
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("seven");
+    std::fs::write(&file, fixed_tzif()).unwrap();
+    assert_eq!(offset_hours(&tz_zone(file.as_os_str())), -7);
+    for value in ["", ":", "not a zone or rule"] {
+        assert_eq!(
+            tz_zone(std::ffi::OsStr::new(value)),
+            TimeZone::UTC,
+            "{value:?}"
+        );
+    }
+}

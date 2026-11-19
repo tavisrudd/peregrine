@@ -121,20 +121,22 @@ pub(super) fn startup_paths() -> &'static StartupPaths {
 /// The system time zone with its rules, resolved once per process.
 static TIME_ZONE: std::sync::OnceLock<jiff::tz::TimeZone> = std::sync::OnceLock::new();
 
-/// The system time zone with its rules. The startup capture resolves an
-/// explicit `TZ`; otherwise the first caller reads `/etc/localtime`, and a
-/// caller that arrives while another is reading waits for that result.
+/// The system time zone with its rules, from the `TZ` captured at startup or
+/// else `/etc/localtime`. The first caller resolves it, and a caller that
+/// arrives while another is resolving waits for that result.
 pub(super) fn time_zone() -> &'static jiff::tz::TimeZone {
-    Environment::capture();
-    TIME_ZONE
-        .get_or_init(|| super::local_time::localtime_zone(Path::new(super::local_time::LOCALTIME)))
+    let environment = Environment::capture();
+    TIME_ZONE.get_or_init(|| match &environment.tz {
+        Some(value) => super::local_time::tz_zone(value),
+        None => super::local_time::localtime_zone(Path::new(super::local_time::LOCALTIME)),
+    })
 }
 
 /// Resolve the system zone on a pool thread, so the viewer's first local time
 /// usually finds it ready instead of reading `/etc/localtime` itself.
 pub(super) fn prefetch_time_zone() {
     if TIME_ZONE.get().is_none() {
-        let _ = crate::worker::try_spawn_named("time zone", || {
+        let _ = crate::worker::try_spawn_named("pere-time-zone", || {
             time_zone();
         });
     }
@@ -144,6 +146,10 @@ pub(super) fn prefetch_time_zone() {
 /// this never replaces or filters the environment inherited by child commands.
 struct Environment {
     paths: StartupPaths,
+    /// The captured `TZ`; `time_zone` resolves it, or `/etc/localtime` when it
+    /// is unset, on first use. A later change of `TZ` or `/etc/localtime` is
+    /// not followed until restart.
+    tz: Option<std::ffi::OsString>,
     terminal: super::presenter::TerminalCapabilities,
     tmux_pane: Option<std::ffi::OsString>,
     directory_prefetch: bool,
@@ -187,14 +193,6 @@ impl Environment {
             let paths = paths.without_user_directories();
             let mut environment = Self::from_environment(paths, |name| std::env::var_os(name));
             crate::paths::capture_startup_paths(std::sync::Arc::clone(&environment.paths.shared));
-            // jiff resolves an explicit `TZ` (a name, rule or path) here,
-            // while the environment is read. Without one, `time_zone` reads
-            // the one `/etc/localtime` file when first asked, skipping jiff's
-            // walk of the whole zoneinfo tree. A later change of `TZ` or
-            // `/etc/localtime` is not followed until restart.
-            if std::env::var_os("TZ").is_some() {
-                TIME_ZONE.get_or_init(jiff::tz::TimeZone::system);
-            }
             environment.pool_affinity_error =
                 crate::worker::capture_pool_affinity(environment.pool_affinity)
                     .err()
@@ -251,6 +249,7 @@ impl Environment {
             var("PERE_WORKER_AFFINITY").as_deref() == Some(std::ffi::OsStr::new("pool"));
         Self {
             paths,
+            tz: var("TZ"),
             terminal,
             tmux_pane,
             directory_prefetch,

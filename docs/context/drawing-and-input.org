@@ -531,19 +531,20 @@ the gap.
   before an outcome returns to CLI output. Core errors retain precedence over
   cleanup failures; unwinding retains the guard's retry cleanup.
 - =src/tui/local_time.rs=: the one owner of local wall-clock time. The system
-  zone is resolved once per process, keeping its daylight-saving rules. With
-  =TZ= set, the startup environment capture resolves it through =jiff=.
-  Otherwise =localtime_zone= reads the one =/etc/localtime= file and names it
-  from the link target, because =jiff='s own lookup walks every directory of
-  the zoneinfo tree to list zone names; viewer startup prefetches it on a pool
-  thread, and a first conversion that arrives earlier waits for that read or
-  makes it. Message log entries record plain instants and convert them only
+  zone is resolved once per process, keeping its daylight-saving rules, from
+  the =TZ= value the startup environment capture recorded. Without =TZ=,
+  =localtime_zone= reads the one =/etc/localtime= file and names it from the
+  link target, because =jiff='s own lookup walks every directory of the
+  zoneinfo tree to list zone names; =tz_zone= reads an explicit =TZ= as =jiff=
+  does (a named zone still uses that database). Viewer startup resolves the
+  zone on a pool thread, and a first conversion that arrives earlier waits for
+  that work or does it; outside the viewer the first conversion does it. Message log entries record plain instants and convert them only
   where they are shown or written, so pushing a startup message never needs
   the zone. The message log,
   modeline, modified labels, disk log and file information all convert and
-  format through it, on the UI thread and on workers. No path resolves the
-  system zone after startup; the source scan guard rejects =chrono= and the
-  system-zone lookups outside the capture. Accepted limit: a change of the
+  format through it, on the UI thread and on workers. No path reads =TZ=
+  after startup, and the zone is resolved at most once; the source scan guard
+  rejects =chrono= and the system-zone lookups outside the capture. Accepted limit: a change of the
   system time zone (=TZ= or =/etc/localtime=) during a session is not followed
   until restart. =jiff= is built with =std=, =tz-system= and =tzdb-zoneinfo=
   (the host's zone files, for a named =TZ=) and bundles no database.
