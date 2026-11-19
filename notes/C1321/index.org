@@ -121,6 +121,14 @@ the preview following the row at point, and =DEL= removes one; the exits
 above behave the same whether or not =*selections*= was ever opened. The
 =y=, =yy=, =yyy= and =br= shell functions are then replaced or removed.
 
+Automated part of the gate: [[file-rev:79d0a74b1:scripts/session_shell_check.py][session_shell_check.py]]
+(=python3 scripts/session_shell_check.py --binary target/debug/pere=) runs a
+real =bash --norc= with =shell/bash-session.bash= on a private tmux server at
+100 and 54 columns, through both =pere_browse= and the =M-o= key, and passes
+every exit above. =C-g= cancels in the launcher listing; from a buffer the
+quiet cancel is =C-M-g=, since =Esc= and =C-g= in an =x d= listing opened from
+a buffer return to that buffer. Remaining: Tavis's own check.
+
 Out of scope: an editable region in viewer buffers (needs the mark work
 parked on C357); =pere pick=, which stays a separate single-purpose command
 and keeps its stdout protocol; nushell wrappers (the JSONL format must stay
