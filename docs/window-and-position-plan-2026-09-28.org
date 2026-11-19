@@ -1583,6 +1583,16 @@ and colour follow the source-view wrap sigil under card C895).
   - Namespaces (Tavis, 2026-11-12): each extension owns one unique top-level
     namespace and may nest freely beneath it; =core= is reserved for
     built-ins. The rule may be revisited later.
+- <<decision-viewport-first-all-modes>> User direction, 2026-11-19: the
+  viewport-first preparation that [[file:../notes/C618/index.org][C618]] gave
+  source views applies to every file type and major mode, as one universal
+  design and implementation rather than per mode. Opening or jumping in any
+  buffer prepares the screenful it shows first; whole-file parsing, layout,
+  structure and styling complete in the background and replace the
+  provisional result without a loading state. Modes answer small questions
+  about their text (where preparation may safely restart, what a screenful
+  needs), and the shared code owns the behaviour. Work and design on
+  [[file:../notes/C1348/index.org][C1348]].
 
 
 ** Compiled startup image

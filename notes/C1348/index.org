@@ -10,7 +10,7 @@
 :ID: org:01a1f5f0-c2db-764e-9b0f-b8ef2c82874e
 :ADDED: [2026-11-19 Thu 15:32]
 :END:
-#+title: C1348 — Document first screenful before whole-file preparation
+#+title: C1348 — Viewport-first preparation for every mode
 #+date: 2026-11-19
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -20,8 +20,20 @@
 :ADDED: [2026-11-19 Thu 15:32]
 :END:
 
-Global startup of an Org or Markdown file in the viewer (=pere FILE=), the
-first frame of the document view.
+Global: opening a file or jumping into it in any major mode (source views,
+Org and Markdown documents, generated buffers and modes added later), at
+startup, on link follows, outline jumps, splits and previews.
+
+Tavis's direction (window plan =decision-viewport-first-all-modes=,
+2026-11-19): viewport-first preparation is one universal design and
+implementation, not per mode. [[file:../C618/index.org][C618]] was believed
+to cover every file type; it covered only source views.
+
+What C618 built, all inside the source view: approximate syntax rows that
+restart parsing near a far viewport and are replaced by the exact top-down
+parse; a partial layout of a few viewports around the screen that the
+complete layout replaces; and the outline moved off the first-frame path.
+The document view (Org, Markdown) uses none of these.
 
 Today the initial document worker prepares the whole file before the first
 frame. It is launched from
@@ -42,13 +54,17 @@ budget (window plan =decision-startup=), and =performance.org= rule 7 forbids
 startup work beyond what the first viewport needs. Tavis stated the intent on
 2026-11-19: the first screenful renders before the full file is parsed.
 
-Target: the first frame of an Org or Markdown file needs only the source up to
-the end of the first screenful (plus whatever context is needed to render it
-correctly, such as an enclosing block or a jump target's section); the
-whole-file parse, code-span resolution and structure (outline, folds, links,
-IDs) complete afterwards on the worker and publish without a loading state or
-a visible jump (=decision-no-loading-states=). A launch with a jump target
-prepares that target's screenful first.
+Target: one shared viewport-first preparation path, written once against the
+buffer and window interfaces, that every major mode uses. The first frame of
+any open or jump needs only the screenful it shows (plus the context needed to
+render it correctly); whole-file parsing, layout, structure (outline, folds,
+links, IDs) and styling complete afterwards on workers and replace the
+provisional result without a loading state or a visible jump
+(=decision-no-loading-states=). Modes only answer small questions about their
+text, for example where preparation may safely restart above a viewport (the
+least-indented line for code, a heading or blank line between blocks for Org
+and Markdown) and what a screenful needs. The source view's C618 mechanisms
+become the shared implementation rather than a second copy beside it.
 
 Existing pieces to reuse: the startup stage spans named above
 ([[file-rev:3abe9b51a:src/tui/startup_timing.rs][startup_timing]]) for
@@ -101,22 +117,28 @@ in about 42 ms (2026-11-19).
 :ADDED: [2026-11-19 Thu 15:32]
 :END:
 
-Design first: a short plan under the first task, with the prefix boundary
-rule for Org and Markdown (blocks, drawers, tables and lists that cross the
-screen edge), how the full preparation replaces the prefix result without a
-visible change, and what jump targets need. Implementation after Tavis
-approves the plan.
+Design first: a plan under the first task naming the shared interface (the
+capability each mode answers and the generic owner of provisional and exact
+results), how C618's source-view code moves onto it, how documents fit
+(restart points for Org and Markdown blocks, drawers, tables and lists that
+cross a screen edge; code-span file checks and structure deferred), how the
+exact result replaces the provisional one without a visible change, and what
+jump targets need. Implementation after Tavis approves the plan, in slices
+that each land measured.
 
-Gate: README.md's first frame does not grow with file size (compare README.md
-with a file ten times its size), measured with the startup stage spans at 100
-and 54 columns; identical first-frame text and styling to today; the full
-preparation still completes and publishes.
+Gate: first-frame time no longer grows with file size for every mode family
+(source, Org, Markdown; compare a file with one ten times its size), measured
+with the startup stage spans at 100 and 54 columns; deep jumps likewise; the
+source-view C618 numbers do not regress; first-frame text and styling match
+today's except where C618's decision allows provisional colours.
 
-* TODO Prefix-first preparation plan
+* TODO Universal viewport-first plan
 :PROPERTIES:
 :ID: org:01a1f5f0-c2db-764e-9b0f-b8ecf0aad9d3
 :ADDED: [2026-11-19 Thu 15:32]
 :END:
 
-Read C600 and C102, trace the initial document worker's stages, and write
-the plan described in the gate. Stop for Tavis's approval.
+Read C618, C600's reports on branch =c600-rabbits= (what failed and why),
+C102 and C1040; trace the document worker's stages; write the plan described
+in the gate. Keep it small: C600 failed by adding machinery without moving the
+number. Stop for Tavis's approval.

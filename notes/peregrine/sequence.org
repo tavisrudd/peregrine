@@ -155,7 +155,7 @@ comes first in this group, in slice order.
 
 - [[file:../C1326/index.org][C1326]] — Zoxide view layout tweaks: home-relative roots, end elision (Tavis, 2026-11-17).
 - [[file:../C1342/index.org][C1342]] — Remove the =--fill-column= flag (Tavis, 2026-11-19).
-- [[file:../C1348/index.org][C1348]] — Org and Markdown first screenful before whole-file preparation (Tavis, 2026-11-19; plan first).
+- [[file:../C1348/index.org][C1348]] — Viewport-first preparation for every mode, one shared design (Tavis, 2026-11-19; plan first).
 - [[file:../C1324/index.org][C1324]] — Copy selections to the clipboard from =*selections*= (=c= one, =C= all; after C1321).
 - [[file:../C1337/index.org][C1337]] — Investigate pere pick as a minor mode (Tavis, 2026-11-18; research, design for decision).
 - [[file:../C1281/index.org][C1281]] — Graph view minor mode for Graphviz and Mermaid files (Tavis, 2026-11-16; plan first).
