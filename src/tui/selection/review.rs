@@ -33,6 +33,20 @@ pub(crate) struct Row {
     pub(crate) line_column: Option<(usize, usize)>,
     /// The target changed or went away since it was selected.
     pub(crate) stale: bool,
+    /// The Org link to the target (`file:PATH`, with `::line:N` for a
+    /// position), which the link preview shows for the row; `None` when
+    /// the link syntax cannot carry the path.
+    pub(crate) link: Option<String>,
+}
+
+/// The Org link target for `target` at `line`: the file or directory, or
+/// the position's file at its line.
+fn link(target: &Target, line: Option<usize>) -> Option<String> {
+    let spot = line.map(crate::org_node::FileSpot::Line);
+    match crate::org_node::file_link(target.path(), spot, None) {
+        crate::org_node::OrgInline::Link { target, .. } => Some(target),
+        crate::org_node::OrgInline::Text(_) => None,
+    }
 }
 
 /// What a row's file is now, read once per file.
@@ -134,6 +148,7 @@ fn row(
         Row {
             id: member.id.clone(),
             target: member.target.clone(),
+            link: link(&member.target, line_column.map(|(line, _)| line)),
             line_column,
             stale,
         },
@@ -182,6 +197,10 @@ impl Rows {
 }
 
 impl ActionProvider for Rows {
+    fn link(&self, action: ActionId) -> Option<&str> {
+        self.get(action)?.link.as_deref()
+    }
+
     fn prepare(&self, _action: ActionId, _permit: &WorkerPermit) -> Result<ActionDocument, String> {
         Err("A selection has no inspection".to_owned())
     }

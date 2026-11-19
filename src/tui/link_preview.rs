@@ -638,6 +638,20 @@ impl App {
             self.link_preview = Some(Box::new(companion));
         }
     }
+    /// Turn the link preview on for a buffer just made, when its major mode
+    /// asks for it ([`crate::mode::LinkPreviewOnOpen`]).
+    pub(super) fn open_mode_link_preview(&mut self) {
+        if self.link_preview.is_none()
+            && self
+                .buffer
+                .prepared_document()
+                .mode()
+                .get::<crate::mode::LinkPreviewOnOpen>()
+                .is_some()
+        {
+            self.toggle_link_preview();
+        }
+    }
     /// A content reload hands the window's passive link preview from the
     /// view it replaces, when this replacement keeps the mode. On its next
     /// poll the companion sees the new revision, keeps its shown preview and

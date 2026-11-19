@@ -378,12 +378,14 @@ const AREAS: &[Area] = &[
     },
     Area {
         title: "Selections",
-        intro: "The session keeps one collection of selections: files, directories and positions inside files. S (core/selection-dwim) selects or unselects what is at point in a file buffer, or the heading or symbol line in the tree; TAB does the same on a listing row and advances, and M-RET collects the row's file. Buffers without an unrevised file on disk refuse. The selections survive buffer switches, splits, links and leaving the listing; the modeline shows their count. M-x core/picker-mode switches a listing's TAB and M-RET keys off and on. M-x selections shows them in *selections*, one row each in selection order, with ! on a row whose file changed since; there RET visits the row's target and C-k removes it. In pere pick, Enter validates and returns the collection, or the focused target when empty; Escape cancels without results. Directories remain navigation actions. core/picker-accept and core/picker-cancel provide named invocation commands. M-p (core/picker-browse) leaves the pick for ordinary browsing, where exiting returns the selections as the pick's results; M-p again in a listing returns to the pick.",
+        intro: "The session keeps one collection of selections: files, directories and positions inside files. S (core/selection-dwim) selects or unselects what is at point in a file buffer, or the heading or symbol line in the tree; TAB does the same on a listing row and advances, and M-RET collects the row's file. Buffers without an unrevised file on disk refuse. The selections survive buffer switches, splits, links and leaving the listing; the modeline shows their count. M-x core/picker-mode switches a listing's TAB and M-RET keys off and on. M-x selections shows them in *selections*, one row each in selection order, with ! on a row whose file changed since; a preview of the row at point is on there (x p turns it off and on), RET visits the row's target, DEL or C-k removes it, and - and + move it one place earlier or later in the order written on exit. In pere pick, Enter validates and returns the collection, or the focused target when empty; Escape cancels without results. Directories remain navigation actions. core/picker-accept and core/picker-cancel provide named invocation commands. M-p (core/picker-browse) leaves the pick for ordinary browsing, where exiting returns the selections as the pick's results; M-p again in a listing returns to the pick.",
         commands: &[
             Command::SelectionDwim,
             Command::ShowSelections,
             Command::SelectionsVisit,
             Command::SelectionsRemove,
+            Command::SelectionsMoveUp,
+            Command::SelectionsMoveDown,
             Command::PickerMode,
             Command::PickerAccept,
             Command::PickerCancel,

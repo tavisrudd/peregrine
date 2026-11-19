@@ -1543,8 +1543,11 @@
   m-x + core/unfold-children [M-<left>]
   m-x + core/xref-find-references [M-k]
 * core/selections-mode
+  bind + -> core/selections-move-down
+  bind - -> core/selections-move-up
   bind C-g -> core/kill-buffer
   bind C-k -> core/selections-remove
+  bind DEL -> core/selections-remove
   bind ESC -> core/kill-buffer
   bind RET -> core/selections-visit
   m-x + core/close-preview []
@@ -1571,6 +1574,8 @@
   m-x + core/outline-toggle-ids []
   m-x + core/outline-up-heading [u]
   m-x + core/previous-line [<up>]
+  m-x + core/selections-move-down [+]
+  m-x + core/selections-move-up [-]
   m-x + core/selections-remove [C-k]
   m-x + core/selections-visit [RET]
   m-x + core/set-fill-column []

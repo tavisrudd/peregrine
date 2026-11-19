@@ -165,6 +165,8 @@ struct GeneratedProjection {
     explicit_preview: bool,
     cursor: usize,
     top: usize,
+    /// The action point lands on in the new text ([`App::generated_point`]).
+    point_action: Option<crate::document::actions::ActionId>,
 }
 
 #[allow(clippy::too_many_arguments)] // Both file and generated replacements share this transaction.
@@ -214,6 +216,9 @@ fn prepare_document_replacement(
             let last = app.content_range().1.saturating_sub(1);
             app.set_point_row(generated.cursor.min(last));
             app.top = app.clamp_top(generated.top);
+        }
+        if let Some(action) = generated.point_action {
+            app.land_on_action(action);
         }
     }
     permit.check()?;
@@ -455,6 +460,9 @@ impl Navigation {
                 explicit_preview: self.app.explicit_preview(),
                 cursor: self.app.cursor,
                 top: self.app.top,
+                // Taken: a later command that reorders again before this
+                // text arrives sets it anew, and installation carries that.
+                point_action: self.app.generated_point.take(),
             },
         };
         Some((guard, work))
@@ -736,6 +744,8 @@ impl Navigation {
         let (_, mut next) = document.buffer.split();
         let old_windows = self.take_reload_windows(&reloaded.peers);
         self.app.carry_window_settings(&mut next.app);
+        // A reorder made while this text was being made lands in the next.
+        next.app.generated_point = self.app.generated_point.take();
         if self.app.explicit_preview() {
             next.app.link_preview_space = super::super::window::LinkPreviewSpace::Disabled;
         }

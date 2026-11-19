@@ -172,6 +172,8 @@ pub(super) fn execute(
         }
         SelectionsVisit => selections::visit(ex),
         SelectionsRemove => selections::remove(runtime),
+        SelectionsMoveUp => selections::move_row(runtime, true),
+        SelectionsMoveDown => selections::move_row(runtime, false),
         KillBuffer | BuryBuffer => buffers::kill_or_bury(command, ex),
         PreviousBuffer | NextBuffer => buffers::step(command, inv, ex),
         Start | End => {
@@ -661,27 +663,12 @@ mod selections {
         if nav.source_view.is_some() {
             return None;
         }
-        let document = nav.app.buffer.prepared_document();
-        let text: &str = document;
-        let byte = nav.app.exact_point()?.byte().min(text.len());
-        let bytes = text.as_bytes();
-        let start = bytes[..byte]
-            .iter()
-            .rposition(|byte| *byte == b'\n')
-            .map_or(0, |at| at + 1);
-        let end = bytes[byte..]
-            .iter()
-            .position(|byte| *byte == b'\n')
-            .map_or(text.len(), |at| byte + at);
-        let actions = document.actions();
-        let index = actions.spans.partition_point(|span| span.end <= start);
-        let span = actions.spans.get(index).filter(|span| span.start < end)?;
-        let rows = actions
-            .provider
-            .as_ref()?
+        let (span, provider) = nav.app.action_on_point_line()?;
+        provider
             .as_any()?
-            .downcast_ref::<Rows>()?;
-        rows.get(span.id).cloned()
+            .downcast_ref::<Rows>()?
+            .get(span.id)
+            .cloned()
     }
 
     /// `core/selections-visit`: open the selection's file, its directory
@@ -753,6 +740,34 @@ mod selections {
             None => "No selection on this line".to_owned(),
         };
         nav.echo(message);
+        Ok(Some(Redraw))
+    }
+
+    /// `core/selections-move-up` (`up`) and `core/selections-move-down`:
+    /// move the selection on point's line one place in the selection order.
+    /// Point lands on it when the buffer's text is made again.
+    pub(super) fn move_row(runtime: &mut SessionRuntime, up: bool) -> Executed {
+        let nav = &mut runtime.navigation;
+        let Some(row) = row_at_point(nav) else {
+            nav.echo("No selection on this line".to_owned());
+            return Ok(Some(Redraw));
+        };
+        match nav.selections.move_id(&row.id, up) {
+            selection::Moved::To(index) => {
+                nav.app.generated_point = u32::try_from(index)
+                    .ok()
+                    .map(crate::document::actions::ActionId);
+            }
+            selection::Moved::AtEnd => nav.echo(
+                if up {
+                    "Already the first selection"
+                } else {
+                    "Already the last selection"
+                }
+                .to_owned(),
+            ),
+            selection::Moved::Missing => nav.echo("Already unselected".to_owned()),
+        }
         Ok(Some(Redraw))
     }
 }

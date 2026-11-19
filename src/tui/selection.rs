@@ -231,6 +231,17 @@ impl SelectionSnapshot {
     }
 }
 
+/// What [`SelectionSession::move_id`] did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Moved {
+    /// The member is now at this index.
+    To(usize),
+    /// The member is already first (moving up) or last (moving down).
+    AtEnd,
+    /// No member has the key.
+    Missing,
+}
+
 /// The session's selections, in selection order, with each member's
 /// [`SelectionDetails`] at the same index.
 #[derive(Debug)]
@@ -327,6 +338,34 @@ impl SelectionSession {
         };
         self.remove(index);
         true
+    }
+
+    /// Move the member with key `id` one place earlier (`up`) or later in
+    /// the selection order, the order the session writes on exit.
+    pub(crate) fn move_id(&mut self, id: &CandidateId, up: bool) -> Moved {
+        let Some(index) = self.ids.get(id).copied() else {
+            return Moved::Missing;
+        };
+        let other = if up {
+            index.checked_sub(1)
+        } else {
+            Some(index + 1).filter(|other| *other < self.members.len())
+        };
+        let Some(other) = other else {
+            return Moved::AtEnd;
+        };
+        self.members.swap(index, other);
+        self.details.swap(index, other);
+        for at in [index, other] {
+            let member = &self.members[at];
+            *self.ids.get_mut(&member.id).expect("retained member key") = at;
+            *self
+                .targets
+                .get_mut(&TargetIdentity(member.clone()))
+                .expect("retained target key") = at;
+        }
+        self.revision += 1;
+        Moved::To(other)
     }
 
     pub(crate) fn invalidate_validation(&mut self) -> bool {

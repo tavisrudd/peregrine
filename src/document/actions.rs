@@ -42,6 +42,15 @@ pub(crate) trait ActionProvider: Send + Sync {
         false
     }
 
+    /// The Org link target an action stands for, such as
+    /// `file:/a/b.rs::line:3`. The passive link preview
+    /// (`core/org-link-preview-mode`) shows it while point is on the
+    /// action's line and that line draws no link of its own. `None` for an
+    /// action that names no link.
+    fn link(&self, _action: ActionId) -> Option<&str> {
+        None
+    }
+
     fn prepare(&self, action: ActionId, permit: &WorkerPermit) -> Result<ActionDocument, String>;
 
     /// The producer as its concrete type, for a mode's own commands that

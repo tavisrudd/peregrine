@@ -154,6 +154,55 @@ impl App {
         self.prepared_button(self.exact_point()?.byte(), registry)
     }
 
+    /// The first action on point's line of the prepared text and its
+    /// producer: the action a generated row stands for, wherever point is
+    /// on that row. Documents without an action producer answer at once.
+    pub(super) fn action_on_point_line(
+        &self,
+    ) -> Option<(
+        &crate::document::actions::SourceAction,
+        &Arc<dyn ActionProvider>,
+    )> {
+        let document = self.buffer.prepared_document();
+        let actions = document.actions();
+        let provider = actions.provider.as_ref()?;
+        let text: &str = document;
+        let byte = self.exact_point()?.byte().min(text.len());
+        let bytes = text.as_bytes();
+        let start = bytes[..byte]
+            .iter()
+            .rposition(|byte| *byte == b'\n')
+            .map_or(0, |at| at + 1);
+        let end = bytes[byte..]
+            .iter()
+            .position(|byte| *byte == b'\n')
+            .map_or(text.len(), |at| byte + at);
+        let index = actions.spans.partition_point(|span| span.end <= start);
+        let span = actions.spans.get(index).filter(|span| span.start < end)?;
+        Some((span, provider))
+    }
+
+    /// Put point at the start of action `id`'s line, keeping it on screen;
+    /// nothing changes when the text has no such action.
+    pub(super) fn land_on_action(&mut self, id: ActionId) {
+        use super::motion::PointMotion as _;
+        let document = self.buffer.prepared_document();
+        let Some(span) = document.actions().spans.iter().find(|span| span.id == id) else {
+            return;
+        };
+        let Some(row) = document
+            .position(span.start, crate::document::Affinity::After)
+            .and_then(|position| {
+                self.view
+                    .row_for_position(document, self.source_byte_base, &position)
+            })
+        else {
+            return;
+        };
+        self.set_point_row(row);
+        self.keep_point_visible();
+    }
+
     pub(super) fn prepared_action(&self, byte: usize) -> Option<Action> {
         let document = self.buffer.prepared_document();
         let id = document.mode().actions()?.action(document, byte)?;

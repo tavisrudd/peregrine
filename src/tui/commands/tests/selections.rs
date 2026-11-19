@@ -1,5 +1,6 @@
 //! `*selections*` through the executor: `M-x selections` shows the
-//! session's selections, `RET` visits and `C-k` removes the row point is on.
+//! session's selections with a preview of the row point is on, `RET`
+//! visits, `DEL` and `C-k` remove, and `-` and `+` reorder that row.
 
 use super::{Locals, echo, named};
 use crate::tui::frame_state::{Fixture, SessionRuntime, session, show};
@@ -114,6 +115,192 @@ fn the_selections_buffer_lists_visits_and_removes() {
         runtime.navigation.pending_source_open.is_some(),
         "a position opens its file"
     );
+}
+
+/// The text of the line point is on in the shown generated text.
+fn point_line(runtime: &SessionRuntime) -> String {
+    let text = shown_text(runtime);
+    let byte = runtime.navigation.app.exact_point().unwrap().byte();
+    let start = text[..byte].rfind('\n').map_or(0, |at| at + 1);
+    let end = text[byte..].find('\n').map_or(text.len(), |at| byte + at);
+    text[start..end].to_owned()
+}
+
+/// The selections' file names in the session's order; `.` for the
+/// directory.
+fn order(runtime: &SessionRuntime) -> Vec<String> {
+    runtime
+        .navigation
+        .selections
+        .members()
+        .iter()
+        .map(|member| match member.target {
+            crate::selection::Target::Directory(_) => ".".to_owned(),
+            _ => member
+                .target
+                .path()
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned(),
+        })
+        .collect()
+}
+
+/// `DEL`, `-` and `+` are bound in `*selections*`'s own map to removing
+/// and moving the row's selection, as `x p` is to the link preview.
+#[test]
+fn the_selections_keys_are_bound_in_its_mode_map() {
+    use crate::tui::keymap::Resolution;
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let fixture = Fixture::new("executor-selections-bindings");
+    let (mut runtime, _locals) = open_selections(&fixture);
+    let mut press = |code: KeyCode| {
+        runtime.activate_key_modes();
+        runtime
+            .frame
+            .input
+            .keymap
+            .feed(KeyEvent::new(code, KeyModifiers::NONE))
+    };
+    assert_eq!(
+        press(KeyCode::Backspace),
+        Resolution::Command(Command::SelectionsRemove)
+    );
+    assert_eq!(
+        press(KeyCode::Char('-')),
+        Resolution::Command(Command::SelectionsMoveUp)
+    );
+    assert_eq!(
+        press(KeyCode::Char('+')),
+        Resolution::Command(Command::SelectionsMoveDown)
+    );
+}
+
+/// `-` and `+` move the row's selection one place in the session's order,
+/// the order written on exit, and point follows it into the new text; at
+/// either end they change nothing and say so.
+#[test]
+fn minus_and_plus_reorder_selections_and_point_follows() {
+    let fixture = Fixture::new("executor-selections-move");
+    let (mut runtime, mut locals) = open_selections(&fixture);
+    assert_eq!(order(&runtime), ["a.org", "b.org", "."]);
+
+    point_on(&mut runtime, "b.org:1:1");
+    locals
+        .run(&mut runtime, Command::SelectionsMoveUp, named())
+        .unwrap();
+    assert_eq!(order(&runtime), ["b.org", "a.org", "."]);
+    refresh(&mut runtime);
+    let text = shown_text(&runtime);
+    assert!(
+        text.find("b.org:1:1").unwrap() < text.find("a.org:1:1").unwrap(),
+        "{text}"
+    );
+    assert!(point_line(&runtime).contains("b.org:1:1"), "{text}");
+
+    // Already first: nothing moves, the echo says so.
+    let revision = runtime.navigation.selections.revision();
+    locals
+        .run(&mut runtime, Command::SelectionsMoveUp, named())
+        .unwrap();
+    assert_eq!(
+        echo(&runtime).as_deref(),
+        Some("Already the first selection")
+    );
+    assert_eq!(runtime.navigation.selections.revision(), revision);
+
+    // `+` twice takes it to the end, point still on it.
+    for expected in [["a.org", "b.org", "."], ["a.org", ".", "b.org"]] {
+        locals
+            .run(&mut runtime, Command::SelectionsMoveDown, named())
+            .unwrap();
+        assert_eq!(order(&runtime), expected);
+        refresh(&mut runtime);
+        assert!(point_line(&runtime).contains("b.org:1:1"));
+    }
+    locals
+        .run(&mut runtime, Command::SelectionsMoveDown, named())
+        .unwrap();
+    assert_eq!(
+        echo(&runtime).as_deref(),
+        Some("Already the last selection")
+    );
+    assert_eq!(order(&runtime), ["a.org", ".", "b.org"]);
+}
+
+/// A second `-` or `+` pressed while the text for the first is still being
+/// made acts on the same selection, and point ends on it in the last text.
+#[test]
+fn a_reorder_while_the_text_is_made_still_lands_point_on_it() {
+    let fixture = Fixture::new("executor-selections-move-fast");
+    let (mut runtime, mut locals) = open_selections(&fixture);
+    point_on(&mut runtime, "a.org:1:1");
+    locals
+        .run(&mut runtime, Command::SelectionsMoveDown, named())
+        .unwrap();
+    let (session, navigation, _, _) = runtime.session_data();
+    assert!(navigation.refresh_generated(&session));
+    locals
+        .run(&mut runtime, Command::SelectionsMoveDown, named())
+        .unwrap();
+    assert_eq!(order(&runtime), ["b.org", ".", "a.org"]);
+    runtime.navigation.finish_generated_for_test(100, 30);
+    loop {
+        let (session, navigation, _, _) = runtime.session_data();
+        if !navigation.refresh_generated(&session) {
+            break;
+        }
+        navigation.finish_generated_for_test(100, 30);
+    }
+    let text = shown_text(&runtime);
+    assert!(
+        text.find("dir  ./").unwrap() < text.find("a.org:1:1").unwrap(),
+        "{text}"
+    );
+    assert!(point_line(&runtime).contains("a.org:1:1"), "{text}");
+}
+
+/// `*selections*` opens with the link preview on, showing the row at
+/// point: a position previews its file at its line, a directory the
+/// directory. `x p` turns it off and on, and a new text after a removal
+/// keeps the window's choice.
+#[test]
+fn the_selections_preview_is_on_by_default_and_follows_point() {
+    use crate::tui::buffer::LineLinks as _;
+    let fixture = Fixture::new("executor-selections-preview");
+    let (mut runtime, mut locals) = open_selections(&fixture);
+    assert!(
+        runtime.navigation.app.link_preview.is_some(),
+        "on when shown"
+    );
+
+    point_on(&mut runtime, "a.org:1:1");
+    let link = runtime.navigation.app.preview_link(false).unwrap();
+    let a = fixture.path("a.org");
+    assert_eq!(link.target, format!("file:{}::line:1", a.display()));
+    point_on(&mut runtime, "dir  ./");
+    let link = runtime.navigation.app.preview_link(false).unwrap();
+    let directory = runtime.navigation.selections.members()[2].target.path();
+    assert_eq!(link.target, format!("file:{}", directory.display()));
+
+    locals
+        .run(&mut runtime, Command::OrgLinkPreviewMode, named())
+        .unwrap();
+    assert!(runtime.navigation.app.link_preview.is_none(), "x p: off");
+    point_on(&mut runtime, "b.org:1:1");
+    locals
+        .run(&mut runtime, Command::SelectionsRemove, named())
+        .unwrap();
+    refresh(&mut runtime);
+    assert!(
+        runtime.navigation.app.link_preview.is_none(),
+        "a new text keeps it off"
+    );
+    locals
+        .run(&mut runtime, Command::OrgLinkPreviewMode, named())
+        .unwrap();
+    assert!(runtime.navigation.app.link_preview.is_some(), "x p: on");
 }
 
 /// `TAB` in the zoxide menu (`M-z`) runs `core/selection-dwim` on the menu's

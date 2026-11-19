@@ -1949,11 +1949,20 @@ the buffer is made, which happens whenever the selections change or the buffer i
 shown again. Once shown, `x b` lists it like `*log*`. Selecting in `*selections*`
 refuses, as it has no file.
 
-| Key in `*selections*`        | Action                                                  |
-|------------------------------|---------------------------------------------------------|
-| `RET` (`selections-visit`)   | Open the row's file, directory listing or line:column   |
-| `C-k` (`selections-remove`)  | Unselect the row                                        |
-| `ESC`, `C-g` (`kill-buffer`) | Close `*selections*`                                    |
+The buffer opens with the link preview on: it follows point and shows the row's
+file, the directory's listing, or a position's file at its line. `x p` turns it off
+and on. The order of the rows is the order written on exit; `-` and `+` change it,
+and point stays on the moved row. Opening `*selections*` changes nothing about
+exiting.
+
+| Key in `*selections*`                  | Action                                                |
+|----------------------------------------|-------------------------------------------------------|
+| `RET` (`selections-visit`)             | Open the row's file, directory listing or line:column |
+| `DEL`, `C-k` (`selections-remove`)     | Unselect the row                                      |
+| `-` (`selections-move-up`)             | Move the row's selection one place earlier            |
+| `+` (`selections-move-down`)           | Move the row's selection one place later              |
+| `x p` (`org-link-preview-mode`)        | Turn the preview of the row at point off and on       |
+| `ESC`, `C-g` (`kill-buffer`)           | Close `*selections*`                                  |
 
 #### Reloading files
 

@@ -554,6 +554,21 @@ The buffer does not change the exit flow at all: no review step, prompt or
 exit key is added, and exits behave the same whether or not it was opened.
 No clear command and no shared review with the =pere pick= overlay.
 
+Delivered: the preview is the ordinary link companion. Each row's action
+names its target as an Org link (a new =ActionProvider::link= answer:
+=file:PATH=, or =file:PATH::line:N= for a position), and the link preview
+falls back to it when point's line draws no link, so the existing resolver
+previews the file, the directory listing or the position's line; the column
+is not carried, as Org link searches name only a line. Default-on is data on
+the mode: =core/selections-mode= lists the =LinkPreviewOnOpen= capability,
+read when a generated buffer opens; =x p= toggles it and text refreshes keep
+the window's choice. =DEL= is bound to =core/selections-remove=; =-= and =+=
+run the new =core/selections-move-up= and =core/selections-move-down=, which
+swap the member with its neighbour in the session order (the order written on
+exit) and echo at either end. Point lands on the moved row when the text is
+made again, also when the keys repeat before it arrives. The exit flow is
+unchanged.
+
 * DONE Focused row or open file on accepting exits with nothing selected
 :PROPERTIES:
 :ID: org:01a1ec68-bb10-7599-b48f-d88d48b39b79

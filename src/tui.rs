@@ -467,10 +467,24 @@ impl buffer::LineLinks for App {
         if self.tree_only() || self.viewport_preview.is_some() {
             return None;
         }
-        let hit = self
+        if let Some(hit) = self
             .point_link_span()
-            .or_else(|| self.view.links_on(self.cursor).first())?;
-        self.preview_link_fact(hit)
+            .or_else(|| self.view.links_on(self.cursor).first())
+        {
+            return self.preview_link_fact(hit);
+        }
+        // A generated row that draws no link can stand for one through its
+        // action (`*selections*` rows name their file, directory or line).
+        let (span, provider) = self.action_on_point_line()?;
+        let target = provider.link(span.id)?;
+        Some(buffer::PreviewLink {
+            target,
+            anchor: false,
+            card: false,
+            owned: true,
+            minimum_columns: 0,
+            prepared_offset: span.start,
+        })
     }
     fn hovered_preview_link(&self) -> Option<buffer::PreviewLink<'_>> {
         if let Some(tree) = self.tree_cache.as_ref()

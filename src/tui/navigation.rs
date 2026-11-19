@@ -1920,9 +1920,11 @@ impl Navigation {
                 }
                 drop(self.buffers.take(&(pending.path.clone(), None)));
                 self.note_generated(&pending.path, (**pending.input).clone());
+                let mut app = *app;
+                app.open_mode_link_preview();
                 self.switch_buffer(
                     (pending.path, None),
-                    Buffer::Document(Box::new(DocumentBuffer::new(*app, source))),
+                    Buffer::Document(Box::new(DocumentBuffer::new(app, source))),
                     leave,
                 );
             }

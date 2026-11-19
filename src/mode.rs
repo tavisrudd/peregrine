@@ -520,6 +520,17 @@ pub(crate) trait KeywordFaces: Sync {
     fn face(&self, keyword: &str) -> Option<FaceId>;
 }
 
+/// A mode whose buffers open with the link preview
+/// (`core/org-link-preview-mode`) on, as an Emacs mode hook turns a minor
+/// mode on. It applies when a generated buffer of the mode is made and
+/// shown; `x p` then turns it off and on as in any buffer, and a refresh of
+/// the text keeps the window's choice.
+pub(crate) struct LinkPreviewOnOpen;
+
+impl pere_core::capability::Capability for LinkPreviewOnOpen {
+    type Value = Self;
+}
+
 /// `dyn Special` is the capability key of what makes a mode's buffers special
 /// ([`crate::mode::MajorMode::get`]).
 impl pere_core::capability::Capability for dyn Special {
@@ -1069,15 +1080,21 @@ pub(crate) static SELECTIONS_MODE: MajorMode = MajorMode {
     commands: &[
         Name::core("selections-visit"),
         Name::core("selections-remove"),
+        Name::core("selections-move-up"),
+        Name::core("selections-move-down"),
     ],
     keys: &[
         ("RET", core("selections-visit")),
         ("C-k", core("selections-remove")),
+        ("DEL", core("selections-remove")),
+        ("-", core("selections-move-up")),
+        ("+", core("selections-move-down")),
         ("ESC", core("kill-buffer")),
         ("C-g", core("kill-buffer")),
     ],
     session_buffer: true,
     capabilities: pere_core::capabilities![
+        LinkPreviewOnOpen => &LinkPreviewOnOpen,
         dyn PreparedActionFacts => &GeneratedActionFacts,
         dyn Special => &crate::tui::selection::review::SelectionsBuffer,
         crate::tui::selection::review::SelectionsBuffer => &crate::tui::selection::review::SelectionsBuffer,

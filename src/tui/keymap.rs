@@ -292,6 +292,8 @@ pub(crate) enum Command {
     ShowSelections,
     SelectionsVisit,
     SelectionsRemove,
+    SelectionsMoveUp,
+    SelectionsMoveDown,
     PickerCollectFile,
     PickerClearSelection,
     PickerReviewSelection,
@@ -2134,6 +2136,8 @@ builtin_identities! {
     ShowSelections => Id::global("selections"),
     SelectionsVisit => Id::global("selections-visit"),
     SelectionsRemove => Id::global("selections-remove"),
+    SelectionsMoveUp => Id::global("selections-move-up"),
+    SelectionsMoveDown => Id::global("selections-move-down"),
     PickerCollectFile => Id::in_mode(Mode::Picker, "collect-file"),
     PickerClearSelection => Id::in_mode(Mode::Picker, "clear-selection"),
     PickerReviewSelection => Id::in_mode(Mode::Picker, "review-selection"),
@@ -2422,6 +2426,12 @@ impl Command {
             }
             Self::SelectionsRemove => {
                 "Remove the selection on the current line of *selections* from the session's selections."
+            }
+            Self::SelectionsMoveUp => {
+                "Move the selection on the current line of *selections* one place earlier in the selection order, the order written on exit; point stays on it."
+            }
+            Self::SelectionsMoveDown => {
+                "Move the selection on the current line of *selections* one place later in the selection order, the order written on exit; point stays on it."
             }
             Self::PickerCollectFile => {
                 "Add the focused target’s containing file without removing collected locations."
@@ -3035,7 +3045,10 @@ impl Command {
                 (context.pick_invocation || context.pick_browsing) && context.active(Mode::Picker)
             }
             Self::SelectionDwim => context.window_input,
-            Self::SelectionsVisit | Self::SelectionsRemove => {
+            Self::SelectionsVisit
+            | Self::SelectionsRemove
+            | Self::SelectionsMoveUp
+            | Self::SelectionsMoveDown => {
                 ordinary
                     && mode
                         .get::<super::selection::review::SelectionsBuffer>()

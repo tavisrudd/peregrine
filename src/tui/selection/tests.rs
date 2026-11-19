@@ -142,6 +142,57 @@ fn ordering_target_dedup_and_producer_keys() {
     );
 }
 
+/// Moving a member swaps it with its neighbour in the selection order and
+/// bumps the revision; the ends and an unknown key change nothing. The key
+/// and target indexes follow, so later lookups and removals still work.
+#[test]
+fn moving_a_member_swaps_it_with_its_neighbour() {
+    let mut session = SelectionSession::new();
+    let [one, two, three] =
+        ["/one", "/two", "/three"].map(|path| file("test", path.as_bytes(), path));
+    for member in [&one, &two, &three] {
+        session.collect(member.clone(), Captured::bare()).unwrap();
+    }
+    let order = |session: &SelectionSession| {
+        session
+            .members()
+            .iter()
+            .map(|member| member.target.path().to_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let revision = session.revision();
+    assert_eq!(session.move_id(&one.id, true), Moved::AtEnd);
+    assert_eq!(session.move_id(&three.id, false), Moved::AtEnd);
+    assert_eq!(
+        session.move_id(&file("test", b"/none", "/none").id, true),
+        Moved::Missing
+    );
+    assert_eq!(session.revision(), revision);
+
+    assert_eq!(session.move_id(&three.id, true), Moved::To(1));
+    assert_eq!(order(&session), ["/one", "/three", "/two"]);
+    assert_eq!(session.revision(), revision + 1);
+    assert_eq!(session.move_id(&one.id, false), Moved::To(1));
+    assert_eq!(order(&session), ["/three", "/one", "/two"]);
+    // The facts captured with each member move with it.
+    let orders: Vec<_> = session
+        .details()
+        .iter()
+        .map(|details| details.order)
+        .collect();
+    assert_eq!(orders, [2, 0, 1]);
+
+    // The indexes follow: a duplicate is still refused, removal by key and
+    // by target toggle still find the moved members.
+    assert!(!session.collect(one.clone(), Captured::bare()).unwrap());
+    assert!(session.remove_id(&one.id));
+    assert_eq!(order(&session), ["/three", "/two"]);
+    session
+        .toggle(file("alias", b"x", "/three"), Captured::bare())
+        .unwrap();
+    assert_eq!(order(&session), ["/two"]);
+}
+
 #[test]
 fn raw_path_spellings_are_not_normalized() {
     let mut session = SelectionSession::new();

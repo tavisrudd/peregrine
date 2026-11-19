@@ -178,6 +178,12 @@ pub(super) struct App {
     /// Retained across dismissal so stationary point cannot reopen a companion.
     pub(super) action_preview_point: Option<crate::document::PreparedPosition>,
     pub(super) action_selection: Option<std::sync::Arc<super::prepared_action::Selection>>,
+    /// Where point lands when this window's generated text is next made
+    /// again: the start of this action in the new text. A command that
+    /// reorders the rows a generated buffer shows sets it, so point follows
+    /// the row it moved. The refresh that captures it takes it; one set
+    /// while that refresh runs passes to the text it installs.
+    pub(super) generated_point: Option<crate::document::actions::ActionId>,
     /// Last window-local pointer used to resolve a contents link hover.
     pub(super) hover_pointer: Option<MouseEvent>,
     pub(super) echo_message: Option<Echo>,
@@ -642,6 +648,7 @@ impl App {
             hovered_link: None,
             action_preview_point: None,
             action_selection: None,
+            generated_point: None,
             hover_pointer: None,
             echo_message: None,
             header: HeaderLine::default(),

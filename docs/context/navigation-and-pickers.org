@@ -2134,13 +2134,35 @@ stamp differs from its selected stamp or a file or directory is gone: it
 ignores the session-wide =unresolved= set, so a listing refresh never marks an
 unchanged file. Visiting goes through =open_classified_file_link= (a file, or
 its line and column) or a listing reroot (a directory); a mode-owned
-capability key, =review::SelectionsBuffer=, makes the two commands available
+capability key, =review::SelectionsBuffer=, makes the mode's commands available
 only there.
+
+The row's action also names its Org link target (=ActionProvider::link=:
+=file:PATH=, with =::line:N= for a position, built by =org_node::file_link=).
+=App::preview_link= falls back to that link when point's line draws no link
+of its own (=App::action_on_point_line=, shared with the mode's commands), so
+the ordinary link companion previews the file, the directory listing or the
+position's line; ordinary documents have no action producer and return before
+any scan. The mode lists the =mode::LinkPreviewOnOpen= capability, which
+=App::open_mode_link_preview= reads when a generated buffer is made and
+shown, so the companion starts on; =x p= toggles it as in any Org buffer, and
+refreshes keep the window's choice through the reload's preview intent. The
+capability is read only on that generated open path; file buffers never ask.
+Columns are not carried: Org link searches name a line only.
+
+=-= and =+= (=core/selections-move-up=, =-move-down=) swap the row's member
+with its neighbour (=SelectionSession::move_id=, one revision bump), which is
+the order the session result writes. The command sets =App::generated_point=
+to the member's new index; the generated refresh takes it when it captures
+the window and lands point on that action's line in the new text
+(=App::land_on_action=), so point follows the moved row however the rows wrap.
+A reorder made while a refresh is running sets it again on the shown view, and
+installing that refresh carries it to the next one.
 
 Debt: the =pere pick= review overlay (=picker-review-selection=) still lists
 candidate labels and the session-wide =unresolved= marker; it does not share
-the =*selections*= rows. Reordering and clearing from =*selections*= are not
-there yet. =*selections*= judges staleness when it is made, so a file changed
+the =*selections*= rows. Clearing from =*selections*= is not there.
+=*selections*= judges staleness when it is made, so a file changed
 while the buffer is on screen shows =!= only after the next change or visit.
 
 The focused =entry_view/selection= adapter takes immutable snapshots, marks
