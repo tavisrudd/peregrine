@@ -335,13 +335,9 @@ A generated buffer, like =*log*= and =*help*=, with its own major mode. It
 lists one row per selection in selection order: kind, path relative to the session
 root, =:line:column= for locations, and a short context (the source line or
 heading text). It follows the collection live; stale selections show =!=. Named
-commands: =RET= visits the target, remove, clear, move up and move down
-(order is emission order).
-
-One review implementation: the rows, the stale indicator and the remove command
-are written once and render either as this buffer (sessions) or as the
-existing review overlay (=picker-review-selection= in =pere pick=, which
-cannot switch buffers).
+commands: =RET= visits the target, =x p= previews it, and =DEL= or =C-k=
+removes it. Looking at this buffer is optional; exiting never asks for a
+review (Tavis, 2026-11-18).
 
 ** Exiting
 :PROPERTIES:
@@ -526,18 +522,22 @@ A position selected from a listing content hit keeps the hit's line, column
 and excerpt, so =*selections*= shows and visits it like a position selected in a
 buffer.
 
-* TODO Selections buffer: reorder, clear, shared review with pere pick
+* TODO Selections buffer: preview and delete keys
 :PROPERTIES:
 :ID: org:01a1eba4-16e2-754e-8b8a-da8958bc1226
 :ADDED: [2026-11-17 Tue 15:32]
 :END:
-Move up and move down (order is emission order) and clear in
-=*selections*=; one review implementation shared with the =pere pick=
-review overlay (=picker-review-selection=), whose rows still show candidate
-labels and the session-wide =unresolved= marker instead of the per-file
-staleness =*selections*= uses (=src/tui/selection/review.rs=). Replace the
-=ActionProvider::as_any= downcast that =*selections*= commands use to find
-the row at point with a typed capability (review of 2026-11-17).
+Two keys in =*selections*=, nothing more (Tavis, 2026-11-18):
+- =x p= previews the selection on point's row: the file, the directory
+  listing, or the file at the selected line and column. Reuse the existing
+  preview (=x p= is the link preview toggle in Org buffers) rather than
+  writing a new one.
+- =DEL= (backspace) removes the selection on point's row, as =C-k=
+  (=core/selections-remove=) does now.
+
+Review is never a required step before exiting. No reordering (ordinary
+cursor movement moves between rows), no clear command, and no shared review
+with the =pere pick= overlay.
 
 * DONE Focused row or open file on accepting exits with nothing selected
 :PROPERTIES:
