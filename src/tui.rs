@@ -3500,6 +3500,8 @@ fn poll_loop_log_and_notices(runtime: &mut frame_state::SessionRuntime) {
                 cpu_placement::Report::Applied(message) => runtime.messages.push(message),
                 cpu_placement::Report::Warning(warning) => runtime.messages.push_warning(warning),
             }
+            // An open `*log*` shows the new entry at once.
+            runtime.frame.display.redraw.request();
         }
         for notice in panic_report::take_background_notices()
             .into_iter()

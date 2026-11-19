@@ -118,7 +118,10 @@ Allowed paths: =src/tui/bootstrap.rs=, =src/tui/local_time.rs= and their
 tests, =src/lib.rs= (=BuildIdentity=), =src/cli.rs= (where =--version= takes
 the identity), =crates/pere-bin/src/main.rs=,
 =crates/pere-runtime/src/worker/affinity.rs= and the affinity call sites in
-=crates/pere-runtime/src/worker/=, and the docs these change
+=crates/pere-runtime/src/worker/=, the viewer's placement owners
+(=src/tui/cpu_placement.rs=, =src/tui/interaction_collector.rs=,
+=src/tui/interaction_timing.rs=, the notice drain in =src/tui.rs=),
+=src/tui/message_log.rs= and =src/tui/disk_log.rs=, =README.md=, and the docs these change
 (=docs/context/background-work.org=, =docs/context/drawing-and-input.org=).
 
 Gate:
@@ -193,3 +196,34 @@ Drop the re-read verification pass in =read_topology_at=, run the capture on
 a startup thread, and apply the UI mask by thread ID when the plan arrives.
 Compute =available_parallelism= once. Confirm with strace that the main
 thread reads no =/sys/devices/system/cpu= files.
+
+* Results
+:PROPERTIES:
+:ID: org:01a1f5db-381d-716f-8f7c-1d45ae681ef3
+:ADDED: [2026-11-19 Thu 15:09]
+:END:
+
+Native release builds of main (=c5fc62101=) and the branch tip, launched on
+=README.md= in a pseudo-terminal with empty input (the viewer starts, draws and
+exits), on a 24-CPU host that gets no UI mask plan:
+
+| Measure                                    | main    | branch  |
+|--------------------------------------------+---------+---------|
+| Main-thread system calls                   | 1905    | 438     |
+| Main-thread =/sys= reads                   | 258     | 8       |
+| Main-thread =/etc/zoneinfo= opens          | 23      | 0       |
+| Launch-to-exit wall time, median (30 runs) | 34.2 ms | 32.8 ms |
+
+The runs were interleaved with an A/A null of main, whose median was 34.5 ms,
+so the 1.4 ms gain is well above the run-to-run spread.
+
+- The eight =/sys= reads left on the main thread are the allocator's two
+  startup probes and the single cgroup walk of =available_parallelism= when
+  the UI thread first creates the worker pool.
+- The topology is read once (24 CPUs × 5 files), all on the =cpu placement=
+  pool thread; the time zone file and its link on a pool thread.
+- The installed build identity is never read by these release builds, which
+  carry their revision; its lazy read is covered by unit tests.
+- The documented startup campaign (=deep_open_timing.py --startup-campaign=)
+  fails on main itself for its styled-target checks, so it could not be used;
+  that is [[file:../C1346/index.org][C1346]].

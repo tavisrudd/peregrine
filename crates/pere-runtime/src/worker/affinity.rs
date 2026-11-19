@@ -332,20 +332,6 @@ impl UiAffinity {
         })
     }
 
-    /// Capture the setting and the calling UI thread. Reading the topology
-    /// and narrowing the UI thread wait for [`UiPlacement::resolve`], which
-    /// runs on another thread, so the UI's startup does neither.
-    pub fn capture() -> Option<UiPlacement> {
-        if !cfg!(target_os = "linux")
-            || std::env::var_os("PERE_UI_AFFINITY").as_deref() == Some("off".as_ref())
-        {
-            return None;
-        }
-        Some(UiPlacement {
-            thread: PlacedThread::current(),
-        })
-    }
-
     /// Narrow `thread`, the UI thread, to the UI mask.
     pub fn apply_ui(&self, thread: PlacedThread, report: fn(String)) -> io::Result<()> {
         // Pool-owned startup state retains the inherited placement before the
@@ -355,11 +341,10 @@ impl UiAffinity {
         self.ui.apply_to_or_restore(Some(thread), &self.inherited)
     }
 
+    /// The `*log*` line for the narrowed UI thread; the collector reports
+    /// its own mask once it has applied it.
     pub fn applied_message(&self) -> String {
-        format!(
-            "CPU affinity applied: UI {}; collector {}",
-            self.ui, self.collector
-        )
+        format!("UI CPU affinity applied: {}", self.ui)
     }
 }
 
@@ -370,17 +355,28 @@ pub struct UiPlacement {
 }
 
 impl UiPlacement {
+    /// Capture the setting and the calling UI thread. Reading the topology
+    /// and narrowing the UI thread wait for [`Self::resolve`], which runs on
+    /// another thread, so the UI's startup does neither.
+    pub fn capture() -> Option<Self> {
+        if !cfg!(target_os = "linux")
+            || std::env::var_os("PERE_UI_AFFINITY").as_deref() == Some("off".as_ref())
+        {
+            return None;
+        }
+        Some(Self {
+            thread: PlacedThread::current(),
+        })
+    }
+
     /// Read the topology, plan the UI and collector masks and narrow the UI
     /// thread. `None` leaves placement to the kernel; an error is the
     /// warning to report, with the UI on its inherited placement.
     pub fn resolve(self, report: fn(String)) -> Result<Option<UiAffinity>, String> {
         let (cpus, inherited) = match POOL_PLAN.get() {
-            Some(capture) => {
-                let capture = capture
-                    .as_ref()
-                    .map_err(|error| format!("CPU affinity: {error}"))?;
-                (capture.cpus.clone(), capture.inherited.clone())
-            }
+            // Startup already reported a failed pool capture.
+            Some(Err(_)) => return Ok(None),
+            Some(Ok(capture)) => (capture.cpus.clone(), capture.inherited.clone()),
             None => (
                 read_topology().map_err(|error| format!("CPU affinity: {error}"))?,
                 CpuMask::of(Some(self.thread)).map_err(|error| format!("CPU affinity: {error}"))?,

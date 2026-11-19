@@ -161,6 +161,8 @@ allocating =thread_name= interface used by other owners.
 A job's panic is caught and published as today; the thread stays in the pool.
 Low-lane threads lower their nice value once; a normal thread whose nice value
 a job changed exits, because it cannot raise it back without privilege.
+Every lane sizes its resident threads from one =available_parallelism= result,
+looked up (with its cgroup walk) by the first thread that creates a lane.
 The pool starts its resident threads lazily, and =pool::prewarm= also starts
 them once, parked, after the first frame is presented (=DeferredExtras::after_present=
 in =src/tui/bootstrap.rs=): the UI thread submits one job, which takes a parked
@@ -340,8 +342,8 @@ started before terminal ownership still publishes its replies directly through
 COLLECTOR_RESULTS. Sampling and report adoption policy remain unchanged.
 
 Viewer bootstrap captures only the setting and the UI thread's id
-(=UiAffinity::capture=); =src/tui/cpu_placement.rs= runs the topology read,
-the plan and the UI narrowing (by thread id) as a =cpu placement= pool job, so
+(=UiPlacement::capture=); =src/tui/cpu_placement.rs= runs the topology read,
+the plan and the UI narrowing (by thread id) as a =pere-cpu-placement= pool job, so
 the first frame never waits for placement. Threads started before the plan
 lands keep the inherited mask, which is the placement background work restores
 to. The collector receives the shared plan cell through its tracker owner and
@@ -350,8 +352,9 @@ that never runs or unwinds settles the cell empty, so the collector cannot
 wait forever. Both effective masks are checked against the requested masks; a
 failure restores inherited placement and logs a warning without ending
 startup. The outcomes reach =*log*= through =cpu_placement::take_reports=,
-drained with the background notices; the applied masks appear in compact
-CPU-range form. No listener placement acknowledgement or per-interaction
+drained with the background notices: the placement job reports the UI mask and
+the collector its own, each in compact CPU-range form. A failed opt-in pool
+capture is reported once, at startup, and leaves the UI plan off. No listener placement acknowledgement or per-interaction
 placement handshake exists.
 
 The pool owners retain the UI thread's original startup mask before it narrows

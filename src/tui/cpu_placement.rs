@@ -2,7 +2,7 @@
 //! resolved off the UI thread.
 //!
 //! Viewer startup captures only the setting and the UI thread's id
-//! ([`crate::worker::UiAffinity::capture`]). A pool job reads the sysfs
+//! ([`crate::worker::UiPlacement::capture`]). A pool job reads the sysfs
 //! topology, plans the masks and narrows the UI thread by its id; the
 //! collector waits for that plan on its own thread before it aggregates.
 //! Threads started before the plan lands keep the inherited mask, which is
@@ -32,7 +32,7 @@ pub(super) enum Report {
 
 /// Start placement for the calling UI thread. `None` when placement is off.
 pub(super) fn start() -> Option<Plan> {
-    let placement = crate::worker::UiAffinity::capture()?;
+    let placement = crate::worker::UiPlacement::capture()?;
     let plan = Plan::default();
     let job = Resolve {
         plan: plan.clone(),
@@ -40,7 +40,7 @@ pub(super) fn start() -> Option<Plan> {
     };
     // On failure the closure is dropped unrun, and `Resolve::drop` settles
     // the plan so the collector does not wait.
-    let _ = crate::worker::try_spawn_named("cpu placement", move || job.run());
+    let _ = crate::worker::try_spawn_named("pere-cpu-placement", move || job.run());
     Some(plan)
 }
 
@@ -108,3 +108,6 @@ pub(super) fn take_reports() -> Vec<Report> {
         .try_iter()
         .collect()
 }
+
+#[cfg(test)]
+mod tests;

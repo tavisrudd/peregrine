@@ -99,12 +99,17 @@ impl Collector {
         let job = WorkerJob::spawn_service("Interaction trace collector", move |permit| {
             // Placement resolves on another thread; the collector takes its
             // mask before any aggregation work, and the UI never waits.
-            if let Some(plan) = placement.as_ref().and_then(|placement| placement.wait())
-                && let Err(error) = plan.collector.apply_or_restore(&plan.inherited)
-            {
-                super::cpu_placement::publish(super::cpu_placement::Report::Warning(format!(
-                    "Collector CPU affinity: {error}; collector unchanged"
-                )));
+            if let Some(plan) = placement.as_ref().and_then(|placement| placement.wait()) {
+                use super::cpu_placement::{Report, publish};
+                publish(match plan.collector.apply_or_restore(&plan.inherited) {
+                    Ok(()) => Report::Applied(format!(
+                        "Collector CPU affinity applied: {}",
+                        plan.collector
+                    )),
+                    Err(error) => Report::Warning(format!(
+                        "Collector CPU affinity: {error}; collector unchanged"
+                    )),
+                });
             }
 
             let _suppressed = event_trace::suppress();
