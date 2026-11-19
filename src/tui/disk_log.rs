@@ -108,6 +108,10 @@ impl DiskLog {
             std::thread::Builder::new()
                 .name("pere-disk-log".to_owned())
                 .spawn(move || {
+                    // Records are built on the UI thread and name the build;
+                    // read an installed revision here first, so they rarely
+                    // wait for it (`BuildIdentity::resolved`).
+                    let _ = build.resolved();
                     if let Err(error) = write_all(&dir, cap, &receiver, &dropped, &pending, build) {
                         let _ = failed.publish(format!(
                             "{}: {error}",

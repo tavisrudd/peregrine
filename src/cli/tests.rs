@@ -1039,6 +1039,12 @@ fn version_names_the_build_identity() {
                 error.to_string(),
                 format!("pere {} {text}\n", env!("CARGO_PKG_VERSION"))
             );
+            // Peek parses with its own command; a version request after the
+            // target names the full identity too.
+            let arguments = ["pere", "peek", "1", "README.md", flag].map(std::ffi::OsString::from);
+            let error = super::parse_invocation(arguments, build).unwrap_err();
+            assert_eq!(error.kind(), clap::error::ErrorKind::DisplayVersion);
+            assert!(error.to_string().ends_with(&format!("{text}\n")), "{error}");
         }
     }
 }

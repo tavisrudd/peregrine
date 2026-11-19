@@ -125,10 +125,10 @@ pub struct BuildIdentity {
 }
 
 /// Where a package records its build identity, relative to the directory
-/// of the executable ([`BuildIdentity::or_installed`]).
+/// of the executable ([`BuildIdentity::noting_installed`]).
 pub const INSTALLED_IDENTITY: &str = "../share/peregrine/build-identity";
 
-/// The executable's directory, noted by [`BuildIdentity::or_installed`] for a
+/// The executable's directory, noted by [`BuildIdentity::noting_installed`] for a
 /// build whose revision is in [`INSTALLED_IDENTITY`].
 static INSTALLED_DIRECTORY: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
 
@@ -164,9 +164,10 @@ impl BuildIdentity {
     /// `executable_dir` ([`Self::with_installed`]). The Nix package keeps the
     /// commit out of the binary, so a commit that leaves the Rust sources
     /// alone does not rebuild it; the package writes the commit to a file
-    /// instead. The file is read only when a report first names the revision
-    /// ([`Self::resolved`]), never on the startup path.
-    pub fn or_installed(self, executable_dir: Option<std::path::PathBuf>) -> Self {
+    /// instead. The file is read once, by `--version` or by the disk-log
+    /// writer thread when it starts ([`Self::resolved`]), never on the UI
+    /// thread's startup path.
+    pub fn noting_installed(self, executable_dir: Option<std::path::PathBuf>) -> Self {
         if self.rev == "unknown"
             && let Some(directory) = executable_dir
         {
@@ -175,7 +176,7 @@ impl BuildIdentity {
         self
     }
 
-    /// This identity with the installed revision when [`Self::or_installed`]
+    /// This identity with the installed revision when [`Self::noting_installed`]
     /// noted where to find it; the file is read once per process.
     pub(crate) fn resolved(self) -> Self {
         static RESOLVED: std::sync::OnceLock<BuildIdentity> = std::sync::OnceLock::new();

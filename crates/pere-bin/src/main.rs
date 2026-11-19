@@ -9,7 +9,7 @@
 //! ([`peregrine::BuildIdentity::from_build`]). The Nix package sets
 //! neither, so its binary does not change with each commit; it installs the
 //! commit in a file that the library reads when a report first names the
-//! revision ([`peregrine::BuildIdentity::or_installed`]).
+//! revision ([`peregrine::BuildIdentity::noting_installed`]).
 
 use pere_core::mode::{Catalog, ModePackage};
 use peregrine::mode::packages;
@@ -28,7 +28,7 @@ fn main() {
             option_env!("PERE_BUILD_REV"),
             option_env!("PERE_BUILD_DIRTY"),
         )
-        .or_installed(
+        .noting_installed(
             std::env::current_exe()
                 .ok()
                 .and_then(|exe| exe.parent().map(std::path::Path::to_path_buf)),
