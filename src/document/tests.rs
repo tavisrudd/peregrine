@@ -1302,3 +1302,59 @@ fn section_elements_share_prepared_fold_indices_for_org_and_projected_markdown()
         assert_eq!(bytes, 0);
     }
 }
+
+const HTML_COMMENTS: &str = "# Title\n\nSome text with an <!-- inline\nnote --> in it.\n\n\
+    <!-- A block comment\n* looks like a heading\n#+begin_src\n\n-->\n\nAfter.\n";
+
+#[test]
+fn markdown_html_comments_are_comment_spans_of_the_projection() {
+    let (text, literals) = literal_texts(HTML_COMMENTS);
+    let comment = |text: &str| (text.to_owned(), LiteralKind::Comment);
+    assert_eq!(
+        literals,
+        [
+            comment("<!-- inline"),
+            comment("note -->"),
+            comment("<!-- A block comment"),
+            comment("* looks like a heading"),
+            comment("#+begin_src"),
+            comment("-->"),
+        ],
+        "{text}"
+    );
+    // Lines Org would read as a heading or keyword keep the prose escape.
+    assert!(
+        text.contains("\n\u{200B}* looks like a heading\n"),
+        "{text}"
+    );
+    assert!(text.contains("\n\u{200B}#+begin_src\n"), "{text}");
+}
+
+#[test]
+fn markdown_html_comments_render_in_the_comment_face() {
+    let rendered = render_markdown(HTML_COMMENTS, 80);
+    assert_eq!(
+        rendered,
+        crate::render::with_bullets(
+            "{1} Title\n\n  Some text with an <!-- inline note --> in it.\n\n  \
+             <!-- A block comment\n  * looks like a heading\n  #+begin_src\n\n  -->\n\n  After.\n"
+        )
+    );
+    let path = Path::new("comments.md");
+    let org = MARKDOWN_MODE.prepare(HTML_COMMENTS, Some(path));
+    let coloured = crate::render::render_document(
+        &org,
+        org.literal_view(),
+        crate::render::ParagraphLayout::for_mode(&MARKDOWN_MODE),
+        80,
+        true,
+    );
+    let face = crate::faces::current().face(crate::faces::ORG_COMMENT).ansi;
+    for piece in ["<!-- inline", "* looks like a heading", "-->"] {
+        assert!(
+            coloured.contains(&format!("{face}{piece}")),
+            "{piece}: {coloured:?}"
+        );
+    }
+    assert!(!coloured.contains(&format!("{face}After.")), "{coloured:?}");
+}

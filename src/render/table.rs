@@ -42,6 +42,7 @@ fn table_cells<'a>(
                 span.2,
                 super::LITERAL_CODE
                     | super::LITERAL_ESCAPED
+                    | super::LITERAL_COMMENT
                     | super::LITERAL_TEXT
                     | super::LITERAL_PROTECTED
             )

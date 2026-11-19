@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1344
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   opus-5.5-medium, seen during the C1343 tmux check 2026-11-19
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 242e69cf-1343-4955-a2ae-f9cf4da4ec54
 :ID: org:01a1f519-8cee-7001-8efc-d522c560a0c5
 :ADDED: [2026-11-19 Thu 11:37]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-19 Thu 11:58]
+  Agent: opus-5.5-medium
+  Session-ID: 242e69cf-1343-4955-a2ae-f9cf4da4ec54
 :END:
 #+title: C1344 — Hide HTML comments in Markdown rendering
 #+date: 2026-11-19
@@ -31,10 +36,9 @@ Why it matters: CommonMark renderers treat HTML comments as raw HTML that
 does not display; showing them adds noise, and the =Local Variables:= block
 that C1343 reads is meant to be invisible.
 
-Target: HTML comment blocks and inline comments do not appear in the
-rendered Markdown (or appear only in a dim comment face, if Tavis prefers
-that, like Org's =#= comment lines); source positions and point mapping stay
-correct across the hidden text.
+Target (Tavis, 2026-11-19: dim face like Org comment lines): HTML comment
+blocks and inline comments show as typed in the =org-comment= face; a block
+keeps one row per source line, an inline comment stays in its paragraph.
 
 Pieces to reuse: the Markdown dialect of the Org renderer under
 [[file-rev:d0fce8ee6:src/render.rs][render.rs]] and how Org comment lines are
@@ -49,14 +53,28 @@ Origin: opus-5.5-medium, seen during the C1343 tmux check, 2026-11-19.
 :END:
 
 Gate: a Markdown file with a block HTML comment and an inline one renders
-without the comment text (or in the agreed face) at desktop and phone width;
-point moves over the hidden region without jumping.
+them in the comment face at desktop and phone width; lines inside a block
+that look like Org syntax stay text; point moves row by row through it.
 
-* TODO Hide or face Markdown HTML comments
+* DONE Hide or face Markdown HTML comments
 :PROPERTIES:
 :ID: org:01a1f519-8cee-7001-8efc-d51fd90d5253
 :ADDED: [2026-11-19 Thu 11:37]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-19 Thu 11:58] \\
+  Agent: opus-5.5-medium
+  Session-ID: 242e69cf-1343-4955-a2ae-f9cf4da4ec54
+:END:
 
-Decide hide versus dim face with Tavis, then implement in the Markdown
-dialect with a regression test.
+Delivered: the Markdown projection marks comment blocks (pulldown-cmark
+=HtmlBlock= starting =<!--=) as literal lines, each covered by a
+=LiteralKind::Comment= span, and inline comment pieces (=InlineHtml=, across
+lines) as comment edits; the renderer draws the new kind in the comment face,
+and a line that is only a comment piece is its own dim row. Tests cover the
+projection spans and escapes and the plain and coloured renders.
+
+Checked in tmux at 100 and 54 columns with screenshots: inline and block
+comments dim, =* heading= and =#+begin_src= lines inside a block stay text,
+the file's =Local Variables:= block (C1343) still sets its fill column, and
+=<down>= moves one row at a time through the block.

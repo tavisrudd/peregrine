@@ -572,7 +572,12 @@ inputs count toward the query byte budget.
   markers (emphasis =/=, strong =*=, strike =+=; =document::Emphasis=) when Org's marker
   boundary rules accept the delimiters where they stand, and marks every other Org marker
   character in prose (and delimiters Org cannot take, or that span source lines) as a
-  =LiteralKind::Text= span. =visible_source_with_rules= parses Markdown with the marker
+  =LiteralKind::Text= span. HTML comments become =LiteralKind::Comment= spans: a comment
+  block's lines are literal (escaped where Org would read them as syntax) and covered one
+  span per line; inline comment pieces are edits. The renderer draws them as typed in the
+  =org-comment= face (=LITERAL_COMMENT=), and a Markdown line that is only a comment
+  piece takes that face as its row style, so it is a row of its own (=Markup::comment_line=).
+  =visible_source_with_rules= parses Markdown with the marker
   characters inside literal spans masked (=mask_literal_markers=), so a literal =/= can
   neither open nor close an emphasis. Debt: with markers shown, strong shows as =*x*= not
   =**x**=; emphasis inside headings and link labels is not translated;

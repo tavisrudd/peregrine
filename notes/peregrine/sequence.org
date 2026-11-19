@@ -152,7 +152,6 @@ The uniform rows migration (Tavis approved the C1077 design, 2026-11-09)
 comes first in this group, in slice order.
 
 - [[file:../C1326/index.org][C1326]] — Zoxide view layout tweaks: home-relative roots, end elision (Tavis, 2026-11-17).
-- [[file:../C1344/index.org][C1344]] — Hide HTML comments in Markdown rendering (found on C1343; hide or dim is Tavis's call).
 - [[file:../C1342/index.org][C1342]] — Remove the =--fill-column= flag (Tavis, 2026-11-19).
 - [[file:../C1324/index.org][C1324]] — Copy selections to the clipboard from =*selections*= (=c= one, =C= all; after C1321).
 - [[file:../C1337/index.org][C1337]] — Investigate pere pick as a minor mode (Tavis, 2026-11-18; research, design for decision).

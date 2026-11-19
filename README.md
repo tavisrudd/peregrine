@@ -1009,6 +1009,10 @@ markers on every row, with a list item's text hanging after them. Prose lines
 that Org would read as a keyword, drawer, fixed-width line or table row (`#+...`, `:NAME:`, `: text`, a lone
 `| x |` line) stay literal.
 
+HTML comments (`<!-- ... -->`) show as typed in the dim comment face, as Org shows
+its `#` comment lines. A comment block keeps one row per source line, whatever it
+holds; a comment inside a paragraph stays in the paragraph's flow.
+
 Inline code shows as typed in the code face, with no targets, math or emphasis
 inside it; file paths and commit hashes can link. Its backticks (and the space that pads the code when
 both ends have one) are markers, hidden unless the theme shows markers. A backslash escape (`\*`, `\$`, `\[`) shows the character without the

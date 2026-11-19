@@ -299,6 +299,9 @@ const LITERAL_TEXT: SyntaxKind = SyntaxKind::COOKIE;
 /// (`LiteralKind::Protected`). Only the table splitter reads it; it hides
 /// no object and is never drawn.
 const LITERAL_PROTECTED: SyntaxKind = SyntaxKind::LINE_BREAK;
+/// A Markdown HTML comment piece (`LiteralKind::Comment`): shown as typed
+/// in the comment face.
+const LITERAL_COMMENT: SyntaxKind = SyntaxKind::SNIPPET;
 
 /// The inline objects of one document and how their markers show.
 #[derive(Clone, Copy)]
@@ -332,6 +335,20 @@ impl<'a> Markup<'a> {
             hide_markers: theme.settings().hides_emphasis_markers(),
             plain: false,
         }
+    }
+
+    /// Whether `line`, at `offset`, holds nothing but one Markdown HTML
+    /// comment piece (`LITERAL_COMMENT`), which makes it a row of its own.
+    fn comment_line(&self, line: &str, offset: usize) -> bool {
+        let rest = line.trim_start_matches([' ', '\t', crate::document::MARKDOWN_PROSE_ESCAPE]);
+        let start = offset + line.len() - rest.len();
+        let end = offset + line.trim_end().len();
+        let index = self.spans.partition_point(|span| span.0 < start);
+        start < end
+            && self
+                .spans
+                .get(index)
+                .is_some_and(|span| span.0 == start && span.1 >= end && span.2 == LITERAL_COMMENT)
     }
 
     /// The markup drawn for plain rows when `plain`: emphasis, code and
@@ -3317,7 +3334,7 @@ fn scan_org(
         .filter(|span| {
             matches!(
                 span.2,
-                BACKTICK_CODE | LITERAL_CODE | LITERAL_TEXT | LITERAL_ESCAPED
+                BACKTICK_CODE | LITERAL_CODE | LITERAL_TEXT | LITERAL_ESCAPED | LITERAL_COMMENT
             )
         })
         .peekable();
@@ -3574,6 +3591,7 @@ fn add_literal_spans(
         LiteralKind::Escaped => LITERAL_ESCAPED,
         LiteralKind::Text | LiteralKind::Line => LITERAL_TEXT,
         LiteralKind::Protected => LITERAL_PROTECTED,
+        LiteralKind::Comment => LITERAL_COMMENT,
     };
     let overlaps = |start: usize, end: usize| literals.overlaps(start, end);
     inline.retain(|&(start, end, kind)| {
@@ -3923,6 +3941,7 @@ fn inline_blocks_link(kind: SyntaxKind) -> bool {
             | LITERAL_CODE
             | LITERAL_ESCAPED
             | LITERAL_TEXT
+            | LITERAL_COMMENT
     )
 }
 
@@ -4159,8 +4178,10 @@ fn bracket_label_range(text: &str, offset: usize) -> Option<Range> {
 
 /// A projected literal inside a label protects its text, not its container.
 fn projected_label_literal(span: InlineSpan, label: Option<Range>) -> bool {
-    matches!(span.2, LITERAL_CODE | LITERAL_ESCAPED | LITERAL_TEXT)
-        && label.is_some_and(|(start, end)| start <= span.0 && span.1 <= end)
+    matches!(
+        span.2,
+        LITERAL_CODE | LITERAL_ESCAPED | LITERAL_TEXT | LITERAL_COMMENT
+    ) && label.is_some_and(|(start, end)| start <= span.0 && span.1 <= end)
 }
 
 fn inline_style(kind: SyntaxKind, theme: &'static faces::ResolvedTheme) -> &'static str {
@@ -4581,6 +4602,19 @@ fn inline_text_mapped<const RECORD: bool>(
             let text = &line[span_start - base..span_end - base];
             if *kind == LITERAL_ESCAPED {
                 provenance::copy_if::<RECORD>(&mut out, runs, text, *span_start);
+            } else if *kind == LITERAL_COMMENT {
+                if color {
+                    provenance::appearance_if::<RECORD>(
+                        &mut out,
+                        runs,
+                        markup.theme.face(ORG_COMMENT_COLOR).ansi,
+                    );
+                }
+                provenance::copy_if::<RECORD>(&mut out, runs, text, *span_start);
+                if color {
+                    provenance::appearance_if::<RECORD>(&mut out, runs, "\x1b[0m");
+                    provenance::appearance_if::<RECORD>(&mut out, runs, parent_style);
+                }
             } else if *kind == LITERAL_CODE {
                 let fences = markup.code_fences;
                 let (open, close) = fences
@@ -9217,7 +9251,10 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
         };
         if starts_ascii_ci(trimmed, "#+results:") || show_drawers && trimmed.starts_with("#+") {
             style = theme.face(faces::ORG_META_LINE).ansi;
-        } else if line.trim_start().starts_with("# ") || line.trim() == "#" {
+        } else if line.trim_start().starts_with("# ")
+            || line.trim() == "#"
+            || layout.markdown && inline.comment_line(line, offset)
+        {
             style = theme.face(ORG_COMMENT_COLOR).ansi;
         } else if line.starts_with(": ") {
             style = theme.face(faces::ORG_CODE).ansi;

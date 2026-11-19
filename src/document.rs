@@ -54,6 +54,10 @@ pub(crate) enum LiteralKind {
     /// cell boundary, and the link around it stays a link: it hides no
     /// object and shows nothing of its own.
     Protected,
+    /// A Markdown HTML comment (`<!-- ... -->`), one piece per line it
+    /// covers: shown as typed in the comment face, as Org shows a `#`
+    /// comment line. A line that holds only a comment is a row of its own.
+    Comment,
 }
 
 /// How a projection treats Markdown backslash escapes (`\*`).
@@ -1579,9 +1583,47 @@ fn markdown_projection(
     let mut kinds = vec![LineKind::Prose; lines.len()];
     let mut append_end = false;
     let mut headings = Vec::new();
+    // The lines of HTML comment blocks, and whether inline HTML is inside
+    // a comment that an earlier piece opened.
+    let mut comment_lines = Vec::new();
+    let mut inline_comment = false;
     let parser = Parser::new_ext(source, markdown_options()).into_offset_iter();
     for (event, range) in parser {
         match event {
+            Event::Start(Tag::HtmlBlock)
+                if source[range.clone()].trim_start().starts_with("<!--") =>
+            {
+                let start = line_at(range.start);
+                let end = line_at(range.end.saturating_sub(1));
+                let end = end.min(lines.len().saturating_sub(1));
+                for kind in kinds.iter_mut().take(end + 1).skip(start) {
+                    *kind = LineKind::Literal;
+                }
+                comment_lines.extend(start..=end);
+            }
+            Event::InlineHtml(ref html)
+                if heading.is_none()
+                    && link.is_none()
+                    && (inline_comment || html.starts_with("<!--")) =>
+            {
+                inline_comment = !html.contains("-->");
+                let mut from = range.start;
+                for piece in source[range.clone()].split_inclusive('\n') {
+                    let end = from + piece.trim_end_matches(['\r', '\n']).len();
+                    if from < end {
+                        markup.push(Edit {
+                            line: line_at(from),
+                            start: from,
+                            end,
+                            text: None,
+                            literal: Some(LiteralKind::Comment),
+                            protect_pipes: None,
+                            literals: Vec::new(),
+                        });
+                    }
+                    from += piece.len();
+                }
+            }
             Event::Start(Tag::Item) => {
                 item_depth += 1;
                 item_columns.push(item_content_column(source, range.start));
@@ -2143,6 +2185,23 @@ fn markdown_projection(
             rewritten.push_str(&lines[line_index][cursor..]);
             std::mem::swap(&mut lines[line_index], &mut rewritten);
         }
+    }
+    // A comment block's lines show as typed in the comment face; one that
+    // Org would read as syntax gets the prose escape first.
+    for &line in &comment_lines {
+        escape_literal_line(&mut lines[line]);
+        let text = &lines[line];
+        let start = text.len()
+            - text
+                .trim_start_matches([' ', '\t', MARKDOWN_PROSE_ESCAPE])
+                .len();
+        let end = text.trim_end().len();
+        if start < end {
+            line_literals.push((line, start, end, LiteralKind::Comment));
+        }
+    }
+    if !comment_lines.is_empty() {
+        line_literals.sort_unstable_by_key(|span| (span.0, span.1));
     }
     let mut heading_literals = Vec::new();
     for (start, end, level, title, _, literals, title_links) in headings {
