@@ -471,7 +471,7 @@ fn parse_invocation(
     let mut arguments: Vec<_> = arguments.into_iter().collect();
     let peek = arguments.get(1).is_some_and(|argument| argument == "peek");
     if !peek {
-        let matches = cli_command(build).try_get_matches_from(arguments)?;
+        let matches = matches_from(cli_command, build, arguments)?;
         return Cli::from_arg_matches(&matches).map(|args| (args, false));
     }
     arguments.remove(1);
@@ -479,39 +479,59 @@ fn parse_invocation(
         .get(1)
         .is_some_and(|target| target == "--help" || target == "-h")
     {
-        return match peek_command(build).try_get_matches_from(arguments) {
+        return match matches_from(peek_command, build, arguments) {
             Ok(_) => unreachable!("peek help should exit from Clap"),
             Err(error) => Err(error),
         };
     }
     let Some(target) = arguments.get(1) else {
-        return Err(peek_command(build).error(
+        return Err(peek_command(None).error(
             clap::error::ErrorKind::MissingRequiredArgument,
             "peek needs TARGET and optionally FILE: pere peek TARGET [FILE] [OPTIONS]",
         ));
     };
     if target.as_encoded_bytes().starts_with(b"-") {
-        return Err(peek_command(build).error(
+        return Err(peek_command(None).error(
             clap::error::ErrorKind::InvalidValue,
             "peek needs TARGET before options: pere peek TARGET [FILE] [OPTIONS]",
         ));
     }
     arguments.insert(1, OsString::from("--jump"));
-    let matches = peek_command(build).try_get_matches_from(arguments)?;
+    let matches = matches_from(peek_command, build, arguments)?;
     let mut args = Cli::from_arg_matches(&matches)?;
     args.zoom = true;
     Ok((args, true))
 }
 
-/// The viewer's command line, with `--version` naming the build `build`.
-fn cli_command(build: crate::BuildIdentity) -> clap::Command {
+/// Parse `arguments` with a `command` that names only the package version;
+/// a version request parses again with the full identity of `build`, so only
+/// `--version` reads an installed revision (`BuildIdentity::resolved`).
+fn matches_from(
+    command: fn(Option<crate::BuildIdentity>) -> clap::Command,
+    build: crate::BuildIdentity,
+    arguments: Vec<OsString>,
+) -> Result<clap::ArgMatches, clap::Error> {
+    match command(None).try_get_matches_from(&arguments) {
+        Err(error) if error.kind() == clap::error::ErrorKind::DisplayVersion => {
+            command(Some(build)).try_get_matches_from(arguments)
+        }
+        parsed => parsed,
+    }
+}
+
+/// The viewer's command line, with `--version` naming the build `build`, or
+/// only the package version without one.
+fn cli_command(build: Option<crate::BuildIdentity>) -> clap::Command {
     use clap::CommandFactory;
-    Cli::command().version(build.version_text())
+    Cli::command().version(build.map_or_else(
+        || env!("CARGO_PKG_VERSION").to_owned(),
+        crate::BuildIdentity::version_text,
+    ))
 }
 
 /// Peek shares viewer options, but presents the target-first invocation that
 /// its admission parser accepts instead of the underlying --jump spelling.
-fn peek_command(build: crate::BuildIdentity) -> clap::Command {
+fn peek_command(build: Option<crate::BuildIdentity>) -> clap::Command {
     cli_command(build)
         .bin_name("pere peek")
         .about("Narrow a document to a line, heading, anchor or Org ID")

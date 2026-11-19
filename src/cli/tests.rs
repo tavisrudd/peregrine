@@ -162,7 +162,11 @@ fn help_text(mut command: Command, width: usize, long: bool) -> String {
 fn cli_help_groups_options_and_displays_commands_at_desktop_and_phone_widths() {
     for width in [100, 54] {
         for long in [false, true] {
-            let help = help_text(super::cli_command(crate::BuildIdentity::DEV), width, long);
+            let help = help_text(
+                super::cli_command(Some(crate::BuildIdentity::DEV)),
+                width,
+                long,
+            );
             for command in [
                 "pere peek TARGET [FILE] [OPTIONS]",
                 "pere pick [DIR] [OPTIONS]",
@@ -216,7 +220,11 @@ fn subcommand_help_uses_its_invocation_and_keeps_shared_options() {
             let fix = help_text(super::FixOrgLinksCli::command(), width, long);
             assert!(fix.contains("Usage: pere fix-org-links"), "{fix}");
             assert!(fix.contains("--dry-run"), "{fix}");
-            let peek = help_text(super::peek_command(crate::BuildIdentity::DEV), width, long);
+            let peek = help_text(
+                super::peek_command(Some(crate::BuildIdentity::DEV)),
+                width,
+                long,
+            );
             assert!(
                 peek.contains("Usage: pere peek TARGET [FILE] [OPTIONS]"),
                 "{peek}"
@@ -1086,16 +1094,22 @@ fn an_unknown_revision_reads_the_installed_identity() {
         });
         assert_eq!(read, expected, "{text:?}");
     }
-    // Only an unknown revision consults the file.
+    // Only an unknown revision consults the file, once per result cell.
     std::fs::write(&file, "fedcba\n").unwrap();
+    let resolve = |identity: crate::BuildIdentity, dir: Option<&std::path::Path>| {
+        identity.resolved_from(dir, &std::sync::OnceLock::new())
+    };
     let recorded = crate::BuildIdentity::from_build("release", Some("abc"), Some("0"));
-    assert_eq!(recorded.or_installed(Some(&bin)), recorded);
+    assert_eq!(resolve(recorded, Some(&bin)), recorded);
     assert_eq!(
-        crate::BuildIdentity::DEV.or_installed(Some(&bin)),
+        resolve(crate::BuildIdentity::DEV, Some(&bin)),
         crate::BuildIdentity::DEV
     );
-    assert_eq!(unknown.or_installed(None), unknown);
-    assert_eq!(unknown.or_installed(Some(&bin)).rev, "fedcba");
+    assert_eq!(resolve(unknown, None), unknown);
+    let cell = std::sync::OnceLock::new();
+    assert_eq!(unknown.resolved_from(Some(&bin), &cell).rev, "fedcba");
+    std::fs::write(&file, "abcdef\n").unwrap();
+    assert_eq!(unknown.resolved_from(Some(&bin), &cell).rev, "fedcba");
 }
 
 /// `--result-file` conflicts with every flag that prints instead of opening

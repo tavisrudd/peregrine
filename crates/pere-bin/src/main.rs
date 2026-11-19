@@ -8,7 +8,8 @@
 //! instead. Dev and test builds report `dev` whatever those hold
 //! ([`peregrine::BuildIdentity::from_build`]). The Nix package sets
 //! neither, so its binary does not change with each commit; it installs the
-//! commit in a file that [`peregrine::BuildIdentity::or_installed`] reads.
+//! commit in a file that the library reads when a report first names the
+//! revision ([`peregrine::BuildIdentity::or_installed`]).
 
 use pere_core::mode::{Catalog, ModePackage};
 use peregrine::mode::packages;
@@ -30,8 +31,7 @@ fn main() {
         .or_installed(
             std::env::current_exe()
                 .ok()
-                .as_deref()
-                .and_then(std::path::Path::parent),
+                .and_then(|exe| exe.parent().map(std::path::Path::to_path_buf)),
         ),
         CATALOG.clone(),
     );

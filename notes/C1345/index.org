@@ -164,10 +164,15 @@ file, with no database name scan. Confirm with strace.
 Move the zone resolution to a startup worker; first use waits or resolves
 once. Keep the startup environment guard passing.
 
-* TODO Build identity read lazily
+* DONE Build identity read lazily
 :PROPERTIES:
 :ID: org:01a1f5c1-ec13-760c-9208-a372022e43d5
 :ADDED: [2026-11-19 Thu 14:41]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-19 Thu 14:57] \\
+  Agent: opus-5.5-medium
+  Session-ID: 76e3d82a-c75d-4bb4-bde0-850e09df61ee
 :END:
 
 Read =share/peregrine/build-identity= only when =--version= or the disk log

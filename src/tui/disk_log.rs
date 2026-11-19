@@ -35,6 +35,7 @@ const FILE_NAME: &str = "peregrine.jsonl";
 
 /// The build that wrote a record, as the `pere` binary passed it in.
 fn build(identity: crate::BuildIdentity) -> Value {
+    let identity = identity.resolved();
     json!({
         "rev": identity.rev,
         "dirty": identity.dirty,

@@ -128,6 +128,10 @@ pub struct BuildIdentity {
 /// of the executable ([`BuildIdentity::or_installed`]).
 pub const INSTALLED_IDENTITY: &str = "../share/peregrine/build-identity";
 
+/// The executable's directory, noted by [`BuildIdentity::or_installed`] for a
+/// build whose revision is in [`INSTALLED_IDENTITY`].
+static INSTALLED_DIRECTORY: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
 impl BuildIdentity {
     /// The identity of dev and test builds.
     pub const DEV: Self = Self {
@@ -155,15 +159,42 @@ impl BuildIdentity {
         }
     }
 
-    /// This identity, or, for a release build that recorded no revision,
-    /// the one its package installed beside the executable in
+    /// This identity, noting that a release build that recorded no revision
+    /// takes the one its package installed beside the executable in
     /// `executable_dir` ([`Self::with_installed`]). The Nix package keeps the
     /// commit out of the binary, so a commit that leaves the Rust sources
     /// alone does not rebuild it; the package writes the commit to a file
-    /// instead. The binary resolves its directory at startup.
-    pub fn or_installed(self, executable_dir: Option<&std::path::Path>) -> Self {
+    /// instead. The file is read only when a report first names the revision
+    /// ([`Self::resolved`]), never on the startup path.
+    pub fn or_installed(self, executable_dir: Option<std::path::PathBuf>) -> Self {
+        if self.rev == "unknown"
+            && let Some(directory) = executable_dir
+        {
+            let _ = INSTALLED_DIRECTORY.set(directory);
+        }
+        self
+    }
+
+    /// This identity with the installed revision when [`Self::or_installed`]
+    /// noted where to find it; the file is read once per process.
+    pub(crate) fn resolved(self) -> Self {
+        static RESOLVED: std::sync::OnceLock<BuildIdentity> = std::sync::OnceLock::new();
+        self.resolved_from(
+            INSTALLED_DIRECTORY.get().map(|dir| dir.as_path()),
+            &RESOLVED,
+        )
+    }
+
+    /// [`Self::resolved`] with an explicit directory and result cell.
+    fn resolved_from(
+        self,
+        executable_dir: Option<&std::path::Path>,
+        resolved: &std::sync::OnceLock<Self>,
+    ) -> Self {
         match executable_dir {
-            Some(directory) if self.rev == "unknown" => self.with_installed(directory),
+            Some(directory) if self.rev == "unknown" => {
+                *resolved.get_or_init(|| self.with_installed(directory))
+            }
             _ => self,
         }
     }
@@ -191,7 +222,7 @@ impl BuildIdentity {
             return self;
         }
         Self {
-            // Read once at startup; the identity lives for the process.
+            // Read once per process; the identity lives for the process.
             rev: Box::leak(rev.to_owned().into_boxed_str()),
             dirty: dirty.is_some(),
             profile: self.profile,
@@ -201,8 +232,9 @@ impl BuildIdentity {
     /// The text after the program name in `pere --version`: the package
     /// version and the revision, with `dirty` when the tree had changes.
     pub(crate) fn version_text(self) -> String {
-        let dirty = if self.dirty { ", dirty" } else { "" };
-        format!("{} ({}{dirty})", env!("CARGO_PKG_VERSION"), self.rev)
+        let identity = self.resolved();
+        let dirty = if identity.dirty { ", dirty" } else { "" };
+        format!("{} ({}{dirty})", env!("CARGO_PKG_VERSION"), identity.rev)
     }
 }
 

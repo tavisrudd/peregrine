@@ -81,7 +81,10 @@ represent expanded blocks from several documents.
   a static catalog, so a missing role fails the build, then passes it to =run=.
   It reads the build identity at compile time (=PERE_BUILD_REV=, =PERE_BUILD_DIRTY=, =PERE_BUILD_PROFILE=);
   a release build whose revision is =unknown= (the Nix package's binary) takes it from
-  the installed =share/peregrine/build-identity= (=BuildIdentity::or_installed=), and passes it
+  the installed =share/peregrine/build-identity=. =BuildIdentity::or_installed= only
+  notes the executable's directory; the file is read once, when =--version= or a disk
+  log record first names the revision (=BuildIdentity::resolved=), so argument parsing
+  and viewer startup never read it. The binary passes the identity
   to =run= through =BuildIdentity::from_build=, which selects the dev identity
   for a =debug= profile whatever the environment held. The separate binary
   package's =crates/pere-bin/build.rs= supplies the revision from Git for
