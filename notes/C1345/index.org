@@ -150,10 +150,15 @@ frame), and the link-target stats a document causes.
 Resolve the system zone from =TZ= or the =/etc/localtime= link and one TZif
 file, with no database name scan. Confirm with strace.
 
-* TODO Time zone resolved off the startup path
+* DONE Time zone resolved off the startup path
 :PROPERTIES:
 :ID: org:01a1f5c1-ec13-760c-9208-a3738fb0d662
 :ADDED: [2026-11-19 Thu 14:41]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-19 Thu 14:55] \\
+  Agent: opus-5.5-medium
+  Session-ID: 76e3d82a-c75d-4bb4-bde0-850e09df61ee
 :END:
 
 Move the zone resolution to a startup worker; first use waits or resolves

@@ -13,7 +13,7 @@ use crate::mode::ModeCapabilities as _;
 use crate::mode::{Generator, SessionData, Special};
 use crate::org_node::{FileSpot, OrgBlock, OrgNode, OrgText, Spacing, file_link, write_document};
 use crate::paths::display_home_path;
-use jiff::Zoned;
+use jiff::Timestamp;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -143,7 +143,9 @@ impl LinkEvent {
 
 #[derive(Debug)]
 pub(super) struct LogEntry {
-    pub(super) at: Zoned,
+    /// The instant, converted to local time only where it is shown, so
+    /// pushing an entry never waits for the system zone.
+    pub(super) at: Timestamp,
     pub(super) level: Level,
     pub(super) kind: EntryKind,
 }
@@ -476,7 +478,7 @@ impl MessageLog {
 
     fn push_entry(&mut self, level: Level, kind: EntryKind) {
         let entry = LogEntry {
-            at: super::local_time::now(),
+            at: Timestamp::now(),
             level,
             kind,
         };
@@ -568,7 +570,7 @@ impl MessageLog {
 
 impl From<&LogEntry> for OrgNode {
     fn from(entry: &LogEntry) -> Self {
-        let stamp = super::local_time::clock_millis(&entry.at);
+        let stamp = super::local_time::clock_millis(&super::local_time::of(entry.at));
         let mut node = OrgNode::new(Some(entry.level.keyword()), "");
         match &entry.kind {
             EntryKind::FileOpened { path } => {

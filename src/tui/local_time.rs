@@ -1,7 +1,9 @@
 //! The one owner of local wall-clock time.
 //!
-//! The system zone, with its daylight-saving rules, is resolved once by the
-//! startup environment capture ([`super::bootstrap::time_zone`]). Every
+//! The system zone, with its daylight-saving rules, is resolved once
+//! ([`super::bootstrap::time_zone`]): by the startup environment capture when
+//! `TZ` is set, otherwise from `/etc/localtime` by the viewer's startup
+//! prefetch or by the first conversion, whichever comes first. Every
 //! conversion of an instant to local time and every local-time format goes
 //! through this module, on the UI thread and on workers alike, so nothing
 //! reads `TZ` or probes `/etc/localtime` after startup. A change of the
@@ -44,6 +46,11 @@ pub(super) fn localtime_zone(path: &std::path::Path) -> TimeZone {
 /// The current instant in the captured zone.
 pub(super) fn now() -> Zoned {
     Timestamp::now().to_zoned(super::bootstrap::time_zone().clone())
+}
+
+/// A recorded instant in the captured zone.
+pub(super) fn of(instant: Timestamp) -> Zoned {
+    instant.to_zoned(super::bootstrap::time_zone().clone())
 }
 
 /// A file or log instant in the captured zone.

@@ -118,18 +118,32 @@ pub(super) fn startup_paths() -> &'static StartupPaths {
     &Environment::capture().paths
 }
 
-/// The system time zone with its rules, resolved once at startup.
+/// The system time zone with its rules, resolved once per process.
+static TIME_ZONE: std::sync::OnceLock<jiff::tz::TimeZone> = std::sync::OnceLock::new();
+
+/// The system time zone with its rules. The startup capture resolves an
+/// explicit `TZ`; otherwise the first caller reads `/etc/localtime`, and a
+/// caller that arrives while another is reading waits for that result.
 pub(super) fn time_zone() -> &'static jiff::tz::TimeZone {
-    &Environment::capture().time_zone
+    Environment::capture();
+    TIME_ZONE
+        .get_or_init(|| super::local_time::localtime_zone(Path::new(super::local_time::LOCALTIME)))
+}
+
+/// Resolve the system zone on a pool thread, so the viewer's first local time
+/// usually finds it ready instead of reading `/etc/localtime` itself.
+pub(super) fn prefetch_time_zone() {
+    if TIME_ZONE.get().is_none() {
+        let _ = crate::worker::try_spawn_named("time zone", || {
+            time_zone();
+        });
+    }
 }
 
 /// One viewer startup snapshot. Owners receive only the policy fields they need;
 /// this never replaces or filters the environment inherited by child commands.
 struct Environment {
     paths: StartupPaths,
-    /// Honours the captured `TZ`; a later change of `TZ` or `/etc/localtime`
-    /// is not followed until restart.
-    time_zone: jiff::tz::TimeZone,
     terminal: super::presenter::TerminalCapabilities,
     tmux_pane: Option<std::ffi::OsString>,
     directory_prefetch: bool,
@@ -173,14 +187,14 @@ impl Environment {
             let paths = paths.without_user_directories();
             let mut environment = Self::from_environment(paths, |name| std::env::var_os(name));
             crate::paths::capture_startup_paths(std::sync::Arc::clone(&environment.paths.shared));
-            // jiff resolves an explicit `TZ` (a name, rule or path); without
-            // one the zone comes from the one `/etc/localtime` file, skipping
-            // jiff's walk of the whole zoneinfo tree.
-            environment.time_zone = if std::env::var_os("TZ").is_some() {
-                jiff::tz::TimeZone::system()
-            } else {
-                super::local_time::localtime_zone(Path::new(super::local_time::LOCALTIME))
-            };
+            // jiff resolves an explicit `TZ` (a name, rule or path) here,
+            // while the environment is read. Without one, `time_zone` reads
+            // the one `/etc/localtime` file when first asked, skipping jiff's
+            // walk of the whole zoneinfo tree. A later change of `TZ` or
+            // `/etc/localtime` is not followed until restart.
+            if std::env::var_os("TZ").is_some() {
+                TIME_ZONE.get_or_init(jiff::tz::TimeZone::system);
+            }
             environment.pool_affinity_error =
                 crate::worker::capture_pool_affinity(environment.pool_affinity)
                     .err()
@@ -237,8 +251,6 @@ impl Environment {
             var("PERE_WORKER_AFFINITY").as_deref() == Some(std::ffi::OsStr::new("pool"));
         Self {
             paths,
-            // `capture` resolves the system zone; other builders keep UTC.
-            time_zone: jiff::tz::TimeZone::UTC,
             terminal,
             tmux_pane,
             directory_prefetch,
@@ -765,9 +777,12 @@ pub(super) struct Telemetry {
 
 impl Telemetry {
     fn start(full_usage: Option<bool>, build: crate::BuildIdentity) -> io::Result<Self> {
+        let environment = Environment::capture();
+        // The first frame's modified labels need the zone; resolve it while
+        // configuration, terminal and document setup run.
+        prefetch_time_zone();
         // Start this dedicated writer before UI placement, so it inherits the
         // original mask without changing the writer's queue or lifecycle.
-        let environment = Environment::capture();
         let mut config = config::startup().clone();
         let startup_disk_log = config
             .log_dir

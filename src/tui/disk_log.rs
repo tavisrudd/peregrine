@@ -282,7 +282,7 @@ fn record(entry: &LogEntry, context: &Context, identity: crate::BuildIdentity) -
         | EntryKind::DuplicateId { .. } => return None,
     };
     Some(json!({
-        "time": super::local_time::rfc3339_millis(&entry.at),
+        "time": super::local_time::rfc3339_millis(&super::local_time::of(entry.at)),
         "pid": std::process::id(),
         "kind": kind,
         "level": entry.level.keyword(),
