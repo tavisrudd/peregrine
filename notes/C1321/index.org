@@ -341,7 +341,9 @@ root, =:line:column= for locations, and a short context (the source line or
 heading text). It follows the collection live; stale selections show =!=. Named
 commands: =RET= visits the target, =x p= toggles its preview (on by default
 in this buffer), =DEL= or =C-k= removes it, and =-= and =+= move it up and
-down in the selection order, which is the order written on exit. Looking at this buffer is optional, and it does not change the
+down in the selection order, which is the order written on exit. =Esc= and
+=C-g= close only this buffer, as in =*log*=; they are not an exit (Tavis,
+2026-11-18). Looking at this buffer is optional, and it does not change the
 exit flow at all (Tavis, 2026-11-18): it adds no exit step, prompt or key,
 and every exit in Exiting behaves the same whether or not it was opened.
 
