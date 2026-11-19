@@ -335,7 +335,8 @@ A generated buffer, like =*log*= and =*help*=, with its own major mode. It
 lists one row per selection in selection order: kind, path relative to the session
 root, =:line:column= for locations, and a short context (the source line or
 heading text). It follows the collection live; stale selections show =!=. Named
-commands: =RET= visits the target, =x p= previews it, and =DEL= or =C-k=
+commands: =RET= visits the target, =x p= toggles its preview (on by default
+in this buffer), and =DEL= or =C-k=
 removes it. Looking at this buffer is optional; exiting never asks for a
 review (Tavis, 2026-11-18).
 
@@ -531,8 +532,9 @@ Two keys in =*selections*=, nothing more (Tavis, 2026-11-18). Both live in
 that buffer's mode map (=core/selections-mode=) only, and the buffer appears
 only when the user runs =M-x selections=; nothing opens it or binds these
 keys anywhere else:
-- =x p= previews the selection on point's row: the file, the directory
-  listing, or the file at the selected line and column. Reuse the existing
+- The preview is on by default whenever =*selections*= is shown: it follows
+  point's row and shows the file, the directory listing, or the file at the
+  selected line and column. =x p= toggles it off and on. Reuse the existing
   preview (=x p= is the link preview toggle in Org buffers) rather than
   writing a new one.
 - =DEL= (backspace) removes the selection on point's row, as =C-k=
