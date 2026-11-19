@@ -1,0 +1,64 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1346
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1345 startup measurement (2026-11-19)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 76e3d82a-c75d-4bb4-bde0-850e09df61ee
+:ID: org:01a1f5da-c7be-73c9-90d2-7ce28ca67d98
+:ADDED: [2026-11-19 Thu 15:08]
+:END:
+#+title: C1346 — Startup campaign styled checks fail on main
+#+date: 2026-11-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f5da-c7be-73c9-90d2-7ce10339128e
+:ADDED: [2026-11-19 Thu 15:08]
+:END:
+
+Measurement tooling, not a viewer screen: the startup campaign of
+[[file-rev:c5fc62101:scripts/deep_open_timing.py][deep_open_timing.py]]
+(=--startup-campaign=), which launches retained release builds in a
+pseudo-terminal and times process launch to the first frame whose target text
+carries its expected styling.
+
+Today the campaign stops on the first case. On main at =c5fc62101= (a native
+release build retained with =scripts/retain-bin.sh=), =synthetic.org@100= and
+=large.org@100= each report "never drew a styled target", although the frame
+shows the expected text. The styled markers in =STARTUP_CASES= (for example
+=("fn", "case_0")= and =("CANCELLED", "C600")=) apparently no longer receive
+distinct foreground colours, or the fixture text moved; which one is
+unconfirmed.
+
+Why it matters: the campaign is the documented startup comparison in
+[[file-rev:c5fc62101:docs/context/measurement.org][measurement.org]], so
+startup cards cannot record the standard evidence. C1345 fell back to an
+interleaved launch-to-exit timing and a system-call count.
+
+Target: every default startup case passes on main, with markers that check
+real styling, and a null A/A run is stable.
+
+Origin: found while measuring C1345 (lean synchronous startup), 2026-11-19.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f5da-c7be-73c9-90d2-7ce0f427fba4
+:ADDED: [2026-11-19 Thu 15:08]
+:END:
+
+Allowed paths: =scripts/deep_open_timing.py= and its tests, and the
+measurement doc. Gate: =--startup-campaign= with default cases completes on
+main with two arms of the same binary.
+
+* TODO Styled-target markers that match current rendering
+:PROPERTIES:
+:ID: org:01a1f5da-c7bd-70c1-8fa7-bf7248d03eeb
+:ADDED: [2026-11-19 Thu 15:08]
+:END:
+
+Find why each case's styled check fails (marker colours or moved fixture
+text), fix the markers or the check, and rerun the campaign with an A/A null.
