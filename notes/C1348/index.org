@@ -1,0 +1,95 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1348
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request (Tavis, 2026-11-19)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 76e3d82a-c75d-4bb4-bde0-850e09df61ee
+:ID: org:01a1f5f0-c2db-764e-9b0f-b8ef2c82874e
+:ADDED: [2026-11-19 Thu 15:32]
+:END:
+#+title: C1348 — Document first screenful before whole-file preparation
+#+date: 2026-11-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f5f0-c2db-764e-9b0f-b8ee9242839c
+:ADDED: [2026-11-19 Thu 15:32]
+:END:
+
+Global startup of an Org or Markdown file in the viewer (=pere FILE=), the
+first frame of the document view.
+
+Today the initial document worker prepares the whole file before the first
+frame. It is launched from
+[[file-rev:3abe9b51a:src/cli.rs::1303][the CLI's initial document job]]
+and runs full parse and projection, code-span resolution and the document
+structure over every byte; the UI thread builds the session and paints only
+after it finishes. Startup traces of the deployed build on 2026-11-19, with
+=PERE_INTERACTION_USAGE=full= and the =interaction-stats-dump= export:
+
+| File      | Size   | Whole-file preparation | Parse | Code spans | Structure | First frame |
+|-----------+--------+------------------------+-------+------------+-----------+-------------|
+| AGENTS.md | 33 KB  | 1.65 ms                | 0.44  | 0.38       | 0.61      | 9.3 ms      |
+| README.md | 290 KB | 7.3 ms                 | 2.66  | 1.53       | 2.39      | 16.4 ms     |
+
+Why it matters: first-frame time grows with file size although the first
+frame shows one screenful. A large note or README misses the 16 ms first-frame
+budget (window plan =decision-startup=), and =performance.org= rule 7 forbids
+startup work beyond what the first viewport needs. Tavis stated the intent on
+2026-11-19: the first screenful renders before the full file is parsed.
+
+Target: the first frame of an Org or Markdown file needs only the source up to
+the end of the first screenful (plus whatever context is needed to render it
+correctly, such as an enclosing block or a jump target's section); the
+whole-file parse, code-span resolution and structure (outline, folds, links,
+IDs) complete afterwards on the worker and publish without a loading state or
+a visible jump (=decision-no-loading-states=). A launch with a jump target
+prepares that target's screenful first.
+
+Existing pieces to reuse: the startup stage spans named above
+([[file-rev:3abe9b51a:src/tui/startup_timing.rs][startup_timing]]) for
+attribution; the document projection and structure stages in
+[[file-rev:3abe9b51a:src/document.rs][document.rs]]; source views already
+wait only for their first viewport
+([[file-rev:3abe9b51a:src/tui/async_open.rs][async_open]]), which is the model
+for a prefix-first document. The cancelled spike
+[[file:../C600/index.org][C600]] (viewport-bounded preparation across modes)
+and the measure-first card [[file:../C102/index.org][C102]] hold prior
+findings and failed approaches; read both first.
+
+Out of this card: the roughly 14 ms after README's first frame until its
+first-screen =sh= block is coloured (likely a cold syntax-asset load; long
+blocks are [[file:../C82/index.org][C82]]).
+
+Origin: Tavis asked why =p AGENTS.md= starts in about 10 ms and =README.md=
+in about 42 ms (2026-11-19).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f5f0-c2db-764e-9b0f-b8eddb8f1e92
+:ADDED: [2026-11-19 Thu 15:32]
+:END:
+
+Design first: a short plan under the first task, with the prefix boundary
+rule for Org and Markdown (blocks, drawers, tables and lists that cross the
+screen edge), how the full preparation replaces the prefix result without a
+visible change, and what jump targets need. Implementation after Tavis
+approves the plan.
+
+Gate: README.md's first frame does not grow with file size (compare README.md
+with a file ten times its size), measured with the startup stage spans at 100
+and 54 columns; identical first-frame text and styling to today; the full
+preparation still completes and publishes.
+
+* TODO Prefix-first preparation plan
+:PROPERTIES:
+:ID: org:01a1f5f0-c2db-764e-9b0f-b8ecf0aad9d3
+:ADDED: [2026-11-19 Thu 15:32]
+:END:
+
+Read C600 and C102, trace the initial document worker's stages, and write
+the plan described in the gate. Stop for Tavis's approval.
