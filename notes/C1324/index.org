@@ -10,7 +10,7 @@
 :ID: org:01a1eb15-4663-72fe-801a-f5c51630d830
 :ADDED: [2026-11-17 Tue 12:56]
 :END:
-#+title: C1324 — Copy session selections to the clipboard (OSC 52) on exit
+#+title: C1324 — Copy selections to the clipboard from =*selections*=
 #+date: 2026-11-17
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -20,34 +20,48 @@
 :ADDED: [2026-11-17 Tue 12:56]
 :END:
 
-Where: global, the session's exit commands (=x q=, =M--=, =q= on the last
-buffer, =Q=, =M-q=) and the session selections from C1321.
+Where: the =*selections*= buffer (=core/selections-mode=, opened with
+=M-x selections=), which lists the session's selections from C1321, one row
+each in selection order: a file, a directory or a position.
 
-Today (once C1321 lands): without =--result-file=, a session's selections
-are discarded at exit; they reach nothing outside pere.
+Today: without =--result-file=, a session's selections reach nothing
+outside pere. The only way to get them out is to exit with a result file.
 
 Why it matters: Tavis browses a bare =p= session, selects files and
-positions, and wants them on the clipboard when he leaves, to paste into a
-shell, an editor or an agent session, including over SSH.
+positions, and wants to paste them into a shell, an editor or an agent
+session, including over SSH, where only the terminal's clipboard sequence
+(OSC 52) reaches his clipboard.
 
-Target (Tavis, 2026-11-17): every non-cancel exit with a non-empty
-selection copies the selections to the system clipboard through OSC 52.
-=Esc=/=C-g= in the listing and =C-M-g= (=core/exit-quietly=, C1323) copy
-nothing. The copy goes through the existing =kill_new= path, so it is
-written by the presenter before terminal cleanup and the echo area's
-notice appears in the exit message where one exists.
+Target (Tavis, 2026-11-19): copying is an explicit command, never a side
+effect of exiting. In =*selections*=:
 
-Pieces to reuse: [[file-rev:8aea3515:src/tui/kill.rs][kill.rs]] (=kill_new=:
-every copy goes through the presenter's OSC 52 write, with a =CopyKind=
-naming what was copied); C1321's rich selection records, serialized at exit.
+| Key | Command                         | Copies                                  |
+|-----|---------------------------------|-----------------------------------------|
+| =c= | =core/selections-copy=          | The selection on point's row            |
+| =C= | =core/selections-copy-all=      | Every selection, one per line, in order |
 
-Open: the clipboard text format (one =path= or =path:line:column= per line,
-relative to the invocation directory where possible, matching =pere pick='s
-text format, is the obvious default; C1322's Org-link prose is another);
-whether the copy also happens when =--result-file= is given; OSC 52 size
-limits for large selections (terminals and tmux cap the payload).
+Both are commands of =core/selections-mode=, so =M-x= and =*help*= list
+them. Inside =*selections*=, =c= shadows the global =c=
+(=core/store-link=), which has nothing useful to store on a generated row.
+Exiting never touches the clipboard, with or without =--result-file=.
 
-Origin: Tavis, 2026-11-17, while designing C1321.
+Pieces to reuse: [[file-rev:e3abc174e:src/tui/kill.rs][kill.rs]]
+(=kill_new=: every copy goes through the presenter's OSC 52 write and says
+what it copied in the echo area; text too long for the terminal's sequence
+is not sent and the echo area says so; a new =CopyKind= names a selections
+copy); [[file-rev:e3abc174e:src/tui/selection/review.rs][selection/review.rs]]
+(the =*selections*= buffer and its row facts, which already know each row's
+selection); =core/selections-remove= in
+[[file-rev:e3abc174e:src/tui/commands.rs][commands.rs]] (how a selections
+command finds the selection on point's row).
+
+Text format: one =path= or =path:line:column= per line, the path relative to
+the directory =pere= started in where possible, matching =pere pick='s text
+output, with no kind column and no line text. C1322's Org-link prose is a
+possible later alternative, not this card.
+
+Origin: Tavis, 2026-11-17, while designing C1321; refined to explicit
+commands 2026-11-19.
 
 * Scope and gate
 :PROPERTIES:
@@ -55,19 +69,22 @@ Origin: Tavis, 2026-11-17, while designing C1321.
 :ADDED: [2026-11-17 Tue 12:56]
 :END:
 
-After C1321 and C1323. Gate: in a bare session, select a file and a
-position, exit with =x q=; the clipboard holds both in the agreed format;
-=C-M-g= leaves the clipboard unchanged.
+After C1321. Gate: in a bare session, select a file and a position, open
+=*selections*=; =c= on the position row puts only =path:line:column= on the
+clipboard, =C= puts both lines in selection order, and the echo area says
+what was copied; exiting afterwards leaves the clipboard unchanged. README's
+=*selections*= key table lists both keys.
 
-* TODO Copy session selections to the clipboard (OSC 52) on exit
+* TODO Copy commands in the selections buffer
 :PROPERTIES:
 :ID: org:01a1eb15-4663-72fe-801a-f5c2bfc9803d
 :ADDED: [2026-11-17 Tue 12:56]
 :END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
-
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+Add =core/selections-copy= (=c=) and =core/selections-copy-all= (=C=) to
+=core/selections-mode=, each with a doc string and a =*help*= area, sending
+the text through =kill_new=. A copy with no selections (=C= on an empty
+buffer, =c= off a row) says so in the echo area and sends nothing. Update
+the key table in README and the bindings golden. Tests cover the text
+format for each selection kind and both commands' text; the tmux check
+covers the gate at desktop and phone width.
