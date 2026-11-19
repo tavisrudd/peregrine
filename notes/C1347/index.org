@@ -30,9 +30,12 @@ incomplete after child exit=, and no definition list appears. It fails only
 on the nested function's signature, =fn collect(directory: &Path, found: &mut
 Vec<PathBuf>, directories: &mut Vec<PathBuf>) {= (line 16, inside
 =inventory=); =M-.= on =PathBuf= in the line before it, the signature of
-=inventory= itself, works. So the identifier alone does not trigger it: the
-enclosing context (a function nested in another) changes something, perhaps
-which search runs or how many candidates it streams.
+=inventory= itself, works. The failure is intermittent: repeating =M-.= on the
+same spot does not always fail, so the line-16 versus line-15 difference may be
+chance rather than context. An intermittent failure points at timing: for
+example, =rg= exiting before the stdout reader thread has drained the pipe to
+end of file within the runner's grace period, which =check_stdout_capture=
+then reports as incomplete even for a run nobody stopped.
 
 Why it matters: =M-.= on a common standard-library type gives an error
 instead of results or a clear "no definition" answer, and the message blames
