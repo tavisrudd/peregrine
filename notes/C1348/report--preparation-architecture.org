@@ -1,0 +1,431 @@
+#+title: C1348 — Preparation architecture review
+
+* Verdict
+:PROPERTIES:
+:ID: org:01a1f622-cce6-731c-a4b2-bfa7b626b1f3
+:ADDED: [2026-11-19 Thu 16:27]
+:END:
+
+Viewport-first preparation exists today in exactly one place: inside the
+source view, where C618 built it. Every other path from bytes to a first frame
+prepares the whole file before anything is shown, and most of them also lay
+out the whole document. The document view (Org, Markdown, and every generated
+buffer, directory view, log and help buffer, since all of those are document
+views) has five separate "show part first, complete later" mechanisms, none
+sized to a viewport and all of them downstream of whole-file parsing,
+projection and structure. The source view's mechanisms are written against its
+own types, so a document cannot reuse them.
+
+The object model has only two view kinds (document view and source view), and
+the selected window keeps them in two separate fields. Generic code therefore
+branches on "is this a source view" in the frame hold, the presenter, splits,
+reload and the open jobs. There is no capability through which a mode says
+where preparation may restart, no capability through which it says what one
+screenful needs, no shared notion of a provisional versus an exact result, and
+no worker result type that delivers a provisional result followed by an exact
+one.
+
+The prior work points one way. C600 built admission, lease and ownership types
+around work that stayed whole-file and did not make a cold open faster. C618
+removed the whole-file passes directly, one at a time, each measured, and took
+a 61,000-line deep open from 2,040 ms to 16 ms. The universal design should
+generalize what C618 proved (a mode-supplied restart point, a bounded partial
+window, provisional rows replaced by exact ones, a swap that keeps the
+viewport's source lines) into shared code that the source view then uses, and
+should add new types only when a producer needs them.
+
+* How a buffer reaches its first frame today
+:PROPERTIES:
+:ID: org:01a1f622-cce6-731c-a4b2-bfa6831368ba
+:ADDED: [2026-11-19 Thu 16:27]
+:END:
+
+All references are at main =12bff90bd=.
+
+** Object model as it bears on preparation
+:PROPERTIES:
+:ID: org:01a1f622-cce6-731c-a4b2-bfa524d68e4a
+:ADDED: [2026-11-19 Thu 16:27]
+:END:
+
+- One frame. [[file-rev:12bff90bd:src/tui/navigation.rs][Navigation]] is both
+  the session's gateway to every buffer and the selected window itself. The
+  selected window's view lives in two fields: =app= (a document view, or an
+  empty placeholder while a source view is shown) and =source_view=. Other
+  windows sit in =attached_windows= holding a =Buffer::{Document, Source}=
+  enum.
+- Two view kinds. =Buffer::Document= covers Org, Markdown, generated buffers
+  (=*log*=, =*help*=, selections, interaction statistics), directory and
+  zoxide entry views and inspection buffers. =Buffer::Source= covers every
+  tree-sitter and syntect language and the =git show= commit view.
+- Per-view behaviour traits in
+  [[file-rev:12bff90bd:src/tui/buffer.rs][buffer.rs]] (=StyledRows=,
+  =InteractionReadiness=, =Fit=, =LandOnMark=, =PreviewDemand=,
+  =SharedFreshness=, bundled as =PreviewView= and =SelectedView=) are
+  implemented by exactly those two types. They answer readiness questions
+  (are the visible rows styled, is geometry pending) but none of them prepares
+  anything.
+- Modes declare typed capability records through =MajorMode::capabilities=,
+  read through =ModeCapabilities= in
+  [[file-rev:12bff90bd:src/mode.rs][mode.rs]]. The capabilities that touch
+  preparation are:
+  - =dyn Document=, the projection from source text to rendered text
+    (identity for Org, a pulldown-cmark parse for Markdown);
+  - =dyn Preparation= with its =Provider=
+    ([[file-rev:12bff90bd:src/mode/runtime.rs][runtime.rs]]), which has
+    tickets, a worker prepare, an immediate prepare and polled effects, but
+    works over whole text, is used only by Org query blocks and is disabled
+    for special modes;
+  - =startup_visibility=, which picks initial folds from the text;
+  - =Symbols::pieces= and the free functions =starts_item= / =item_around= in
+    [[file-rev:12bff90bd:crates/pere-syntax/src/outline.rs][pere-syntax outline]],
+    the only restart-point concept in any mode interface, used by source
+    outlines only;
+  - =dyn EntrySource=
+    ([[file-rev:12bff90bd:src/tui/entry_view.rs][entry_view.rs]]), the only
+    viewport-budgeted loading API: a cheap =seed= snapshot, =start_navigation=
+    before the screen size is known, =load_navigation= with a row budget and a
+    background discovery job, and =load_preview= that reads only the rows
+    shown.
+
+** Stage map by path
+:PROPERTIES:
+:ID: org:01a1f622-cce6-731c-a4b2-bfa498b7afa4
+:ADDED: [2026-11-19 Thu 16:27]
+:END:
+
+"Whole" means proportional to file size. "UI" is the event-loop thread.
+
+| Path                                    | Load  | Parse and projection | Structure       | Layout                          | Styling             | Waits on                             |
+|-----------------------------------------+-------+----------------------+-----------------+---------------------------------+---------------------+--------------------------------------|
+| Startup, document                       | whole | whole, worker        | whole, worker   | 8 KiB prefix on UI, then stages | per block, worker   | two serial jobs before terminal setup |
+| Startup, document with a target         | whole | whole, worker        | whole, worker   | target section, or whole on UI  | per block, worker   | same                                 |
+| Startup, source                         | whole | n/a                  | off path        | partial window, open worker     | approximate, exact  | first viewport, terminal overlaps    |
+| Link follow or find-file, document      | whole | whole, worker        | whole, worker   | whole, worker                   | per block, worker   | the whole open job                   |
+| Link follow or find-file, source        | whole | n/a                  | off path        | partial window, open worker     | approximate, exact  | first viewport                       |
+| Structural link into a new source file  | whole | n/a                  | whole outline   | partial window                  | approximate, exact  | whole outline parse                  |
+| Link into the shown document, partial   | —     | —                    | —               | whole, UI                       | per block           | UI render                            |
+| Return to a buried source buffer        | —     | n/a                  | whole outline   | partial window                  | exact               | whole outline even for a line target |
+| Generated buffer open or refresh        | gen   | whole, worker        | whole, worker   | whole, worker; again on resize  | per block           | the whole open job                   |
+| Picker preview, document                | whole | whole, worker        | whole, worker   | whole, 64 KiB prefix, or mark section | per block     | styled rows or 1 s hold              |
+| Picker preview, source                  | whole | n/a                  | never           | one-viewport window             | approximate only    | styled rows or 1 s hold              |
+| Directory and zoxide entry views        | seed  | n/a                  | n/a             | row budget                      | n/a                 | first candidate                      |
+| Split (=C-x 2=, =C-x 3=), document      | —     | —                    | —               | whole, UI, rendered twice       | per block           | UI render                            |
+| Split, source                           | —     | n/a                  | starts outline  | partial window, UI              | approximate, exact  | frame hold                           |
+| Reload, document                        | whole | whole, worker        | whole, worker   | whole, plus old view for mapping | per block          | the whole reload job                 |
+| Reload, source                          | whole | n/a                  | whole outline   | partial window                  | approximate, exact  | whole outline, then first viewport   |
+| Resize, theme, large fold change        | —     | —                    | —               | whole window section, worker    | per block           | retained render cache                |
+
+Notes on the table:
+
+- Document startup blocks the process on two pool jobs in a row, "Initial
+  resource" and "Initial document"
+  ([[file-rev:12bff90bd:src/cli.rs][cli.rs]] around lines 1124–1330), before
+  =run_session= sets up the terminal. The source path starts its open job and
+  sets up the terminal while it runs. This ordering difference alone is a
+  per-mode copy of startup.
+- The "Initial document" worker runs the projection (for Markdown, two
+  whole-file pulldown-cmark parses and the code-span file checks: a walk up
+  the parents for =.git= that ignores the worker permit, then up to two
+  =is_file= probes per unique code-span label), projection validation, the
+  structure scan (outline, folds, IDs, TODO keywords, title, card metadata)
+  and the generated metadata region
+  ([[file-rev:12bff90bd:src/document.rs][document.rs]] lines 580–716).
+- Markdown pays for a second whole-document parse in the structure stage:
+  any literal span makes the scanner's facts "unproved", so the reference
+  parser runs again
+  ([[file-rev:12bff90bd:src/document/structure.rs][structure.rs]] around line
+  504). Markdown always has literal spans.
+- The fused renderer, which stops at a row limit, refuses Markdown and any
+  document with literal spans outright
+  ([[file-rev:12bff90bd:src/render/fused.rs][fused.rs]] around line 1459), and
+  refuses Org for planning lines, timestamps, footnote references, custom ID
+  links and several fold kinds. A refusal sends the whole input through the
+  reference renderer, which parses everything it is given regardless of the
+  row limit, including table widths and =CUSTOM_ID= labels. So a row limit
+  bounds the Org render only for the subset the fused pass supports.
+- Each document view construction scans the text twice more for its startup
+  fold state, once over the shown section and once over the whole document
+  ([[file-rev:12bff90bd:src/tui/document_view.rs][from_document_with_preview]]),
+  although the structure scan already visited the same =#+startup= and
+  =:VISIBILITY:= lines.
+- Startup's later document stages (64 KiB, 512 KiB, and so on, growing by a
+  factor of eight) each re-render from byte 0 on a raw =spawn_named= thread
+  that bypasses =WorkerJob='s cancellation and deadlines
+  ([[file-rev:12bff90bd:src/tui/bootstrap.rs][bootstrap.rs]] around line 1040).
+
+** Source view: what C618 built
+:PROPERTIES:
+:ID: org:01a1f622-cce6-731c-a4b2-bfa3d260ba64
+:ADDED: [2026-11-19 Thu 16:27]
+:END:
+
+All of it is inside [[file-rev:12bff90bd:src/tui/source_view.rs][SourceView]]
+and its submodules.
+
+- Construction (=from_loaded_resource=) runs on the open worker: whole-file
+  sanitation, the syntax service thread, a partial layout of four viewports on
+  each side capped at 256 KiB (files up to 64 KiB get the complete layout
+  synchronously), jump placement and the outline job.
+- =wait_for_first_viewport= is a 1 ms poll loop on the open worker that
+  returns when the layout covers the screen and every visible row has
+  colours. Approximate colours count. It is an inherent method of the view,
+  not a trait.
+- Approximate rows: syntect restarts a fresh parser at the least-indented line
+  in the 256 lines above a chunk at least 1,024 lines past the exact frontier;
+  tree-sitter parses a window that starts at the nearest =starts_item= line
+  and grows on error. The service keeps approximate rows in a separate
+  =provisional= map that never counts as shared readiness; the window keeps
+  them in its row cache with an =approximate= set. Exact rows overwrite them
+  with no hold; a brief recolour is the accepted tradeoff (C618's user
+  decision of 2026-10-18).
+- The complete layout swaps in keeping point's screen row; row positions
+  above the window are estimates until then.
+- Restart rules and distances are constants in the source view's highlight
+  code, not mode capabilities. Modes only pick the engine and a few flags.
+
+** What a first screenful depends on
+:PROPERTIES:
+:ID: org:01a1f622-cce6-731c-a4b2-bfa2b6064569
+:ADDED: [2026-11-19 Thu 16:27]
+:END:
+
+For source modes, only syntax context, which the provisional-colour decision
+lets the first frame approximate.
+
+For Org and Markdown, a correct first screenful reads facts from outside the
+screen:
+
+| Fact                                         | Where it lives                    | Needed for                              |
+|----------------------------------------------+-----------------------------------+-----------------------------------------|
+| =#+startup:= lines, =:VISIBILITY:= properties | file header, any heading drawer   | initial folds                           |
+| =#+TODO= and =#+SEQ_TODO= lines               | anywhere                          | heading keyword rendering               |
+| First =#+title=, the card's =meta= heading    | anywhere, top-level heading       | title and metadata rows                 |
+| Block opener and its =#+end_= line            | above and below the edge          | block rendering; openers count when closed |
+| Drawer opener and =:END:=                     | above and below the edge          | drawer folding                          |
+| Every row of a table crossing the edge        | above and below the edge          | column widths                           |
+| List start and item indents                   | above the edge                    | ordered numbering, item folds           |
+| Paragraph start                               | above the edge                    | fill of a joined paragraph              |
+| Duplicate heading titles (Markdown)           | whole file                        | heading link targets                    |
+| Reference link definitions, setext headings (Markdown) | anywhere                 | projection                              |
+| Code-span file checks (Markdown)              | filesystem                        | code-span link targets                  |
+| Fold extent of a folded heading               | next same-or-higher heading       | hiding a subtree                        |
+
+Two kinds of fact appear here. Local context (block, drawer, table, list,
+paragraph, fold extent) is bounded and found by scanning from a restart point
+above the screen to a closing point below it. Document-wide declarations
+(startup folds, TODO keywords, title, reference definitions, duplicate titles)
+are few, small and cheap to collect in a lightweight scan, but a declaration
+near the end of a file can change how the top renders. Code-span file checks
+are neither; they are external I/O whose results only decide whether a span
+is a link.
+
+The one existing viewport renderer for documents,
+[[file-rev:12bff90bd:src/tui/document_view/projection.rs][prepare_viewport_preview]],
+encodes some of these rules privately: it starts at a block opener or a
+heading within 160 lines, extends to a block end if within 256 KiB, and
+refuses when a fold opens above the slice. It is used only for staged fold
+and drawer changes. C600's lifecycle report warned that it renders into
+strings with only source-line hints and loses exact correspondence and
+actions, so it is a source of rules, not a model of output.
+
+** Readiness and holds
+:PROPERTIES:
+:ID: org:01a1f622-cce6-731c-a4b2-bfa157e877f3
+:ADDED: [2026-11-19 Thu 16:27]
+:END:
+
+- The presenter withholds a frame while any visible window has geometry
+  pending or unstyled rows
+  ([[file-rev:12bff90bd:src/tui/frame_present.rs][frame_present.rs]]); the
+  aggregate check =VisibleStyledRows=
+  ([[file-rev:12bff90bd:src/tui/frame_state.rs][frame_state.rs]]) branches on
+  =source_view= versus =app= for the selected window and exempts two overlay
+  kinds by =matches!=. The styling hold gives up after one second.
+- Input is held during the initial load (=HoldReason::InitialLoad=), keyed on
+  =pending_initial_source=, a =WorkerJob<SourceView>=; documents have no
+  equivalent slot because they finish before the session exists.
+- Commands wait for an in-flight document stage through
+  =Navigation::stage_wait=.
+- Previews park a candidate and publish it when its rows are styled or the
+  hold expires. Overlay pickers hold the frame for the first candidate;
+  directory, zoxide and link-companion panes may stay empty until the first
+  candidate (=PreviewReadiness::Asynchronous=).
+- Nothing answers, per window, "is this screenful provisional or exact".
+  =waiting_background_with_provisional= is a method on the =Buffer= enum.
+
+** Workers and progressive results
+:PROPERTIES:
+:ID: org:01a1f622-cce6-731c-a4b2-bfa0b16c24f0
+:ADDED: [2026-11-19 Thu 16:27]
+:END:
+
+=WorkerJob= in [[file-rev:12bff90bd:crates/pere-runtime/src/worker.rs][pere-runtime]]
+yields exactly one result; =LatestWorker= adds latest-wins replacement.
+Progressive delivery is improvised three ways: document stages through a
+=UiReceiver<App>= fed by raw threads (startup stages and the mark-picker
+completion), entry views' background discovery job, and mode runtime
+effects through =Runtime::poll=. The source view adds a fourth inside its
+syntax service.
+
+* Duplications to merge
+:PROPERTIES:
+:ID: org:01a1f622-cce6-731c-a4b2-bf9ff2ac9d54
+:ADDED: [2026-11-19 Thu 16:27]
+:END:
+
+1. Five partial-first mechanisms for documents, each with its own bound and
+   completion: startup prefix stages (=stage_ends=), the startup large-file and
+   =--zoom= section (=large_file_section=), the 64 KiB picker prefix
+   (=preview_end= in navigation), the mark-picker section (a second
+   =preview_end=), and =ViewportPreview=. Plus C618's partial layout in the
+   source view. All of them should become one bounded window owned by shared
+   code.
+2. Seven near-identical worker closures in
+   [[file-rev:12bff90bd:src/tui/async_open.rs][async_open.rs]] that construct a
+   source view, place the jump and wait for the first viewport, plus copies in
+   navigation and reload. Documents do the same steps through different
+   functions (=prepare_document=, =prepare_generated_open=,
+   =open_return_document=, the mode-switch job). One generic "open to a first
+   screenful" job should serve both.
+3. Two document startup paths (CLI pre-session jobs versus =run_source='s
+   overlapped job) for what should be one startup open.
+4. Raw-scan re-derivations of facts the structure scan already holds: startup
+   fold state (=startup_visibility=, twice per view), the title
+   (=document_title=, =title_with_line=), block ranges (=org_scan::block_ranges=
+   in =DocumentFacts=), and heading and ID sections for targets
+   (=zoom_source_section=, =id_source_section=, =apply_initial_target=).
+5. Three structural-target resolvers for source views with different costs:
+   bounded-then-whole on the main thread at startup, a whole parse inside
+   =from_loaded_resource=, and =link_line=, which needs a ready outline and
+   otherwise falls through to reopening the file.
+6. Two syntax restart rules (syntect least-indented, tree-sitter window from
+   =starts_item=) beside the outline's own piece rule, none of them a mode
+   capability.
+7. Two raw-thread producers of whole document views (startup stages and
+   =spawn_full_mark_view_with_runtime=) outside =WorkerJob= and the window's
+   stage slot.
+8. Repeated =Buffer::{Document, Source}= matches and =source_view.is_some()=
+   branches in windows, reload, frame state and the presenter where a trait
+   method belongs.
+
+* Missing interfaces
+:PROPERTIES:
+:ID: org:01a1f622-cce6-731c-a4b2-bf9e31a04a6f
+:ADDED: [2026-11-19 Thu 16:27]
+:END:
+
+- A mode capability for restart points: given a byte offset, where above it
+  may preparation start, and where below it does the construct crossing the
+  edge close. Source modes answer with their item or least-indented line;
+  Org and Markdown with a heading or a blank line between top-level blocks,
+  extended past an open block, drawer, table or list.
+- A mode capability for document-wide declarations: a cheap scan that collects
+  the few facts a screenful needs from anywhere in the file (startup folds,
+  TODO keywords, title, Markdown reference definitions and duplicate titles),
+  separate from the full structure.
+- A generic owner of the bounded window: it asks the mode for restart points,
+  prepares the window around the target, marks what is provisional, keeps the
+  window as the first frame, and swaps in the exact whole-file result keeping
+  the viewport's source lines and point's screen row. This is C618's partial
+  layout and approximate-row replacement lifted out of the source view.
+- A per-window answer to "is this screenful exact, provisional, or not
+  ready", read by the frame hold, the presenter and input holds, replacing the
+  =source_view= branches.
+- A progressive worker result: a job that publishes a provisional result and
+  later the exact one through the same channel and generation check, replacing
+  the raw-thread stage producers.
+- One open entry point for every view kind and route (startup, link follow,
+  find-file, return, reload, generated, split, preview) whose readiness rule is
+  "the first screenful is ready", with the route only choosing the target and
+  the demand (preview, selected window, background).
+
+* Lessons from prior work
+:PROPERTIES:
+:ID: org:01a1f622-cce6-731c-a4b2-bf9d11fde836
+:ADDED: [2026-11-19 Thu 16:27]
+:END:
+
+From C600 (cancelled; branch =c600-rabbits=), C613 (its review), C618, C102
+and C1040.
+
+- One end-to-end number per case after every commit, and say so when a commit
+  does not move it. C618 used launch to a styled target line; the gate here is
+  first-frame time at 100 and 54 columns for a file and one ten times its
+  size, per mode family.
+- Remove measured whole-file passes directly, in order of cost. For documents
+  the measured passes are Org structure (about 6 ms on synthetic Org), Markdown
+  structure (about 2.4–3 ms), Markdown parse and projection (about 2.3–2.7
+  ms), code-span file checks (about 1.2–1.5 ms, one =statx= per span), and
+  about 8 ms of Org session construction that is partly unattributed.
+- Do not build admission, lease, typestate or ownership types ahead of the
+  producer that needs them. C600 spent 37 commits and 18,000 source lines on
+  them around work that stayed whole-file; cold deep opens stayed at 550–700
+  ms and 2.1 s.
+- Moving work to a worker does not bound what the first frame waits for.
+- Speculative restarts cannot prove a fragment exact: two restarts can agree
+  and both be wrong, and cut prefixes and suffixes parse differently. Use the
+  provisional-then-exact contract instead of proving.
+- Provisional results may differ only in appearance (colours, estimated rows
+  above the window), never in source positions, point, links, outline targets
+  or the revision.
+- Keep region caps small; widening C600's cap to 512 KiB made admitted regions
+  take 19–46 ms.
+- Do not add a second copy beside the source view's mechanisms, and do not
+  delete an existing cache while porting (C600's packed rows deleted C590's
+  projection cache).
+- Instrumentation must not change the path it measures (C1040's early recorder
+  added 3 ms until made opt-in).
+
+* What the plan must decide
+:PROPERTIES:
+:ID: org:01a1f622-cce6-731c-a4b2-bf9c4b00e13b
+:ADDED: [2026-11-19 Thu 16:27]
+:END:
+
+These are the questions this review hands to the plan task, not answers.
+
+- The shape of the restart capability, and whether it is one trait over byte
+  offsets for every mode or a source-line rule plus a document block rule
+  behind one interface. The source view's restart constants must move with it.
+- How document-wide declarations are collected cheaply and how a late
+  declaration (a =#+TODO= line at the end) corrects the first frame without a
+  visible jump. One option is to treat a mismatch like a provisional colour;
+  another is to scan declarations before the first frame, which is linear but
+  cheap.
+- Which render path the bounded window uses for documents. The fused renderer
+  refuses Markdown and many Org constructs; a viewport-first document needs a
+  renderer whose cost is bounded by its input slice for every construct, or a
+  reference render bounded to the slice from a safe restart.
+- What happens to the code-span file checks: deferred to the visible spans,
+  or moved after the first frame with links upgraded in place.
+- How Markdown's projection, which today needs the whole file, becomes
+  sliceable from a restart point, and whether the second structure parse can
+  go.
+- Whether the =Navigation.app= / =Navigation.source_view= split is replaced
+  as part of this work or wrapped by a trait first. The frame hold, presenter,
+  splits and reload all branch on it.
+- How splits and in-place link follows stop rendering whole documents on the
+  UI thread.
+- What jump targets need: line and byte targets need only the restart point;
+  heading, ID and structural targets need a bounded resolver that does not wait
+  for the whole outline (today source views fall back to a whole parse, and a
+  buried-buffer return waits for the whole outline even for a line target).
+- How the work splits into slices that each land measured, starting with the
+  cheapest measured document passes and the source view's move onto the shared
+  owner, so the source view's C618 numbers are the first regression check.
+- Whether this work needs the shared interfaces below the Org crate boundary
+  that C1308 introduces, and where they live (=pere-core= for the capability,
+  the application for the window owner).
+
+* Unrelated findings recorded elsewhere
+:PROPERTIES:
+:ID: org:01a1f622-cce6-731c-a4b2-bf9bc58d05ae
+:ADDED: [2026-11-19 Thu 16:27]
+:END:
+
+- The source view's tree companion paints the text "Parsing outline…" while
+  the outline is pending
+  ([[file-rev:12bff90bd:src/tui/source_view.rs][source_view.rs]] near line
+  7508), which looks like a breach of =decision-no-loading-states=. Recorded as
+  [[file:../C1349/index.org][C1349]].

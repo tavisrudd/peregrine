@@ -1,0 +1,68 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1349
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1348 preparation architecture review, 2026-11-19: src/tui/source_view.rs paints 'Parsing outline…' in the tree companion while the outline is pending, against decision-no-loading-states
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+:ID: org:01a1f622-5d33-75b5-a709-468700a01c38
+:ADDED: [2026-11-19 Thu 16:26]
+:END:
+#+title: C1349 — Source tree companion shows a Parsing outline loading text
+#+date: 2026-11-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f622-5d33-75b5-a709-4686a260c6ca
+:ADDED: [2026-11-19 Thu 16:26]
+:END:
+
+Where: a source view with its outline tree shown beside it (the tree
+companion), at any width that fits both panes.
+
+Today: while the source view's outline is still being parsed on its worker,
+the tree pane paints the literal text "Parsing outline…" in its first row
+([[file-rev:12bff90bd:src/tui/source_view.rs][SourceView draw]], the branch on
+=outline_ready= near the tree drawing). Once the outline lands with no symbols
+it says "No symbols found" instead.
+
+Why it matters: the window plan's hard rule =decision-no-loading-states=
+forbids loading text, spinners and placeholders; a pane keeps its previous
+complete content until the replacement is ready. On large files the outline
+parse takes hundreds of milliseconds (about 510 ms at 61,000 lines), so the
+text is visible.
+
+Target: the tree pane shows no loading text. Either it keeps the previous
+complete content (an empty pane at first open, or the previous tree when the
+view replaces another) until the outline is ready, or the tree is not summoned
+until its outline is ready. "No symbols found"
+for a parsed outline with no symbols is a result, not a loading state, and
+stays.
+
+Reuse: =outline_ready= already marks the parsed state; the document view's
+tree companion shows how a pending outline is handled there.
+
+Origin: found by the C1348 preparation architecture review
+([[file:../C1348/index.org][C1348]]), 2026-11-19.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f622-5d33-75b5-a709-46852496e8f3
+:ADDED: [2026-11-19 Thu 16:26]
+:END:
+
+Allowed paths: the source view's tree drawing and its tests. Gate: no frame
+shows "Parsing outline…"; checked by a unit test on the drawn tree pane and in
+a real terminal on a large source file with the tree shown.
+
+* TODO Remove the outline loading text
+:PROPERTIES:
+:ID: org:01a1f622-5d33-75b5-a709-468496252438
+:ADDED: [2026-11-19 Thu 16:26]
+:END:
+
+Decide the pending-tree behaviour against =decision-no-loading-states=,
+remove the text, add the regression test.

@@ -140,10 +140,15 @@ with the startup stage spans at 100 and 54 columns; deep jumps likewise; the
 source-view C618 numbers do not regress; first-frame text and styling match
 today's except where C618's decision allows provisional colours.
 
-* TODO Global architectural review
+* DONE Global architectural review
 :PROPERTIES:
 :ID: org:01a1f5f5-7af0-77d2-b8b7-7b7448a32ba4
 :ADDED: [2026-11-19 Thu 15:37]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-19 Thu 16:27] \\
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 :END:
 
 A review of how every buffer gets from bytes to a first frame today, across
@@ -160,6 +165,15 @@ are told apart and replaced. Name the duplications to merge and the interfaces
 that are missing. Read C618, C600's reports on branch =c600-rabbits= (what
 failed and why), C102, C1040, and the architecture review and ADRs in =docs/=.
 Write it as =notes/C1348/report--preparation-architecture.org=.
+
+Result: [[file:report--preparation-architecture.org][the preparation
+architecture review]]. Viewport-first preparation exists only inside the
+source view; every other path prepares the whole file, and documents have
+five partial-first mechanisms, none viewport-sized. The report names the
+duplications to merge, the missing interfaces (a restart-point capability, a
+document-wide declarations scan, a shared window owner, a per-window
+provisional or exact answer, a progressive worker result, one open entry
+point) and the questions the plan must decide.
 
 * TODO Plan
 :PROPERTIES:
