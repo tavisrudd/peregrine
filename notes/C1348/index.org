@@ -61,6 +61,33 @@ for a prefix-first document. The cancelled spike
 and the measure-first card [[file:../C102/index.org][C102]] hold prior
 findings and failed approaches; read both first.
 
+Prior work on this design, read before planning:
+- [[file:../C600/index.org][C600]] (cancelled 2026-10-18): a spike on
+  viewport-bounded preparation across modes, aimed at cold deep opens of large
+  source files. A review found 104 commits had not made a cold deep open
+  faster, and [[file:../C613/index.org][C613]] rebuilt main from before it;
+  branch =c600-rabbits= keeps its commits and its reports (the viewport
+  preparation ADR and the lifecycle and ownership report) for reference.
+- [[file:../C618/index.org][C618]] (done) carried C600's goal for source views
+  by removing their whole-file passes directly, with no new admission or
+  ownership types. Its user decision of 2026-10-18 allows a provisional first
+  frame whose colours may be briefly wrong inside a construct opened far above
+  the target, until the exact parse replaces them. Documents had no
+  equivalent card.
+- [[file:../C102/index.org][C102]] (done 2026-11-01) measured Markdown and
+  synthetic Org startup missing the 16 ms budget, and
+  [[file:../C1040/index.org][C1040]] (done) attributed it: Markdown spends
+  about 4 ms in projection (lazy parse plus code-span resolution, whose
+  roughly 1,065 =statx= calls on README are its file checks) and 3 ms in
+  structure; Org about 6 ms in structure. C1040 recommended a runtime
+  follow-up card for these phases; none was filed until this one.
+- Parked neighbours: [[file:../C219/index.org][C219]] (cache parsed facts by
+  source revision), [[file:../C617/index.org][C617]] (packed source rows),
+  [[file:../C1035/index.org][C1035]] (exact paging across unprepared lines);
+  open: [[file:../C623/index.org][C623]] (startup record matches the
+  usable-frame definition). [[file:../C656/index.org][C656]] (a loading screen
+  for huge files) was cancelled.
+
 Out of this card: the roughly 14 ms after README's first frame until its
 first-screen =sh= block is coloured (likely a cold syntax-asset load; long
 blocks are [[file:../C82/index.org][C82]]).
