@@ -1,5 +1,5 @@
 #+title: File information and external tools
-#+routes: src/headless.rs crates/pere-bin/src/* src/lib.rs src/cli.rs src/file_link.rs src/fix_org_links.rs src/pick.rs src/pick/* src/tmux_pick.rs src/tmux_pick/* src/tui/external.rs src/tui/external/* src/tui/file_info.rs src/tui/file_info/* src/producer.rs src/session_result.rs src/session_result/* src/tui/session_result.rs src/tui/session_result/* shell/* scripts/test_pick_shell.py scripts/test_tmux_pick.py
+#+routes: src/headless.rs crates/pere-bin/src/* src/lib.rs src/cli.rs src/file_link.rs src/fix_org_links.rs src/pick.rs src/pick/* src/tmux_pick.rs src/tmux_pick/* src/tui/external.rs src/tui/external/* src/tui/file_info.rs src/tui/file_info/* src/producer.rs src/session_result.rs src/session_result/* src/tui/session_result.rs src/tui/session_result/* shell/* scripts/test_pick_shell.py scripts/test_tmux_pick.py scripts/session_shell_check.py
 
 This document covers the command line, =x i= file information, and the handoffs to other
 programs (the editor, suspend and the URL opener). Read it before any change to =x i=,
@@ -477,7 +477,9 @@ with =-ef=), moving point to the end of the word when nothing is left. Otherwise
 shared =_pere_seed_directory= split in =shell/pick-common.bash=) and passes
 =--search=QUERY -- DIR=; the insertion then replaces that word. Its tests are the
 =BashSession= class in =scripts/test_pick_shell.py=, with a stub viewer that writes
-a fixed result.
+a fixed result; =scripts/session_shell_check.py= drives the real viewer through both
+the functions and the key in a private tmux server (=docs/context/ui-testing.org=,
+"Session results in Bash").
 
 * Selection metadata
 :PROPERTIES:

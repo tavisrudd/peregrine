@@ -905,6 +905,39 @@ copy-mode, exact quoting, each record kind, bounds, the seeded session command
 and result-directory cleanup. Set
 =PERE_TEST_BINARY= to the native candidate when running its unittest module.
 
+* Session results in Bash
+
+=scripts/session_shell_check.py= is the automated gate for viewing sessions
+that hand their result back to Bash (README "Session results"). It starts an
+interactive =bash --norc= on a private tmux server, with the given viewer
+first on =PATH=, scratch XDG directories and =shell/bash-session.bash=
+sourced, in a fixture tree whose selected file name holds a space and a
+quote. Each scenario runs one real session: =Tab= selects that file and a
+directory in the launcher listing, =S= selects line 6 of a Rust file, and
+then one exit follows. Every scenario runs twice, through =pere_browse= (the
+printed selections, the exit status and =$PWD=) and through the =M-o= key
+on a pending =printf= line (the inserted words, the prompt's directory, and
+the line then run so each word shows as one argument):
+
+| Exit                                      | Expected                                                     |
+|-------------------------------------------+--------------------------------------------------------------|
+| =x q= in the Rust file                    | All three selections, relative when inserted; no cd          |
+| =Q= in the Rust file                      | cd to its directory; the same selections                     |
+| =M-q= in a listing reached by =x d=       | cd to the listing's root; the same selections                |
+| =Esc=, =C-g= in the launcher              | Nothing printed or inserted; no cd (content-search location) |
+| =C-M-g= in the Rust file                  | Nothing printed or inserted; no cd                           |
+| =M-x selections=, =DEL=, then =x q=       | The preview follows point; the removed row is not returned   |
+| =*selections*= opened and closed, =Q=     | As =Q= without it                                            |
+| =*selections*= opened and closed, =C-M-g= | As =C-M-g= without it                                        |
+
+It runs at desktop and phone widths, polls ANSI-free =capture-pane= text,
+needs no =pyte=, and stops its tmux servers on exit.
+
+#+begin_src sh
+# Rebuild the debug viewer first; --widths 100 runs one width.
+python3 scripts/session_shell_check.py --binary target/debug/pere
+#+end_src
+
 * Scripted loop harness
 The test-only =src/tui/tests/loop_harness.rs= runs =run_core= with the normal
 input decoder and worker notification owner. A script is an ordered list of
