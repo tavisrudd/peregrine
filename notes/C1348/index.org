@@ -117,28 +117,67 @@ in about 42 ms (2026-11-19).
 :ADDED: [2026-11-19 Thu 15:32]
 :END:
 
-Design first: a plan under the first task naming the shared interface (the
-capability each mode answers and the generic owner of provisional and exact
-results), how C618's source-view code moves onto it, how documents fit
-(restart points for Org and Markdown blocks, drawers, tables and lists that
-cross a screen edge; code-span file checks and structure deferred), how the
-exact result replaces the provisional one without a visible change, and what
-jump targets need. Implementation after Tavis approves the plan, in slices
-that each land measured.
+Order: a global architectural review, then a plan, then an independent
+re-review of the plan from a global perspective, then Tavis's approval. The
+aim is the universal design, not a patch for Org and Markdown. The plan names
+the shared interface (the capability each mode answers and the generic owner
+of provisional and exact results), how today's per-view copies, C618's
+source-view code first, move onto it, how documents fit (restart points for
+blocks, drawers, tables and lists that cross a screen edge; code-span file
+checks and structure deferred), how the exact result replaces the provisional
+one without a visible change, and what jump targets need. Implementation
+follows approval, in slices that each land measured.
 
 Gate: first-frame time no longer grows with file size for every mode family
-(source, Org, Markdown; compare a file with one ten times its size), measured
+(source, Org, Markdown, generated buffers and previews; compare a file with
+one ten times its size), measured
 with the startup stage spans at 100 and 54 columns; deep jumps likewise; the
 source-view C618 numbers do not regress; first-frame text and styling match
 today's except where C618's decision allows provisional colours.
 
-* TODO Universal viewport-first plan
+* TODO Global architectural review
 :PROPERTIES:
-:ID: org:01a1f5f0-c2db-764e-9b0f-b8ecf0aad9d3
-:ADDED: [2026-11-19 Thu 15:32]
+:ID: org:01a1f5f5-7af0-77d2-b8b7-7b7448a32ba4
+:ADDED: [2026-11-19 Thu 15:37]
 :END:
 
-Read C618, C600's reports on branch =c600-rabbits= (what failed and why),
-C102 and C1040; trace the document worker's stages; write the plan described
-in the gate. Keep it small: C600 failed by adding machinery without moving the
-number. Stop for Tavis's approval.
+A review of how every buffer gets from bytes to a first frame today, across
+the whole object model (session, frames, windows, buffers) and every major
+mode: source views, Org and Markdown documents, generated buffers, directory
+and picker previews, splits, link follows, outline jumps and reloads. Not a
+review of two file types.
+
+Cover: each stage on the path (load, parse, projection, layout, structure,
+styling, readiness and frame holds), which owner runs it and on which thread,
+which parts are already shared and which are per-mode or per-view copies
+(C618's source-view mechanisms are one), and how provisional and exact results
+are told apart and replaced. Name the duplications to merge and the interfaces
+that are missing. Read C618, C600's reports on branch =c600-rabbits= (what
+failed and why), C102, C1040, and the architecture review and ADRs in =docs/=.
+Write it as =notes/C1348/report--preparation-architecture.org=.
+
+* TODO Plan
+:PROPERTIES:
+:ID: org:01a1f5f5-7af0-77d2-b8b7-7b734c4f0a76
+:ADDED: [2026-11-19 Thu 15:37]
+:END:
+
+From the review, a plan for one universal viewport-first design. It names
+the shared interfaces over the object model and the small capability each
+mode answers, the generic owner of provisional and exact results, how today's
+copies (C618's source-view code first) move onto it, and the order of
+measured slices. Keep it small: C600 failed by adding machinery without moving
+the number.
+
+* TODO Re-review from a global perspective
+:PROPERTIES:
+:ID: org:01a1f5f5-7af0-77d2-b8b7-7b72699f9144
+:ADDED: [2026-11-19 Thu 15:37]
+:END:
+
+An independent review of the plan against the whole system, not the two file
+types that prompted it: every mode and view, the architecture rules in
+=AGENTS.md= (one implementation per behaviour, traits over the object model,
+no per-mode branching), =performance.org=, the user decisions it touches and
+C600's failure. Revise the plan with its findings, then stop for Tavis's
+approval before any implementation.
