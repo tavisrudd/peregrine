@@ -761,7 +761,7 @@ impl Telemetry {
         // Start this dedicated writer before UI placement, so it inherits the
         // original mask without changing the writer's queue or lifecycle.
         let environment = Environment::capture();
-        let mut config = config::load(&environment.paths);
+        let mut config = config::startup().clone();
         let startup_disk_log = config
             .log_dir
             .take()

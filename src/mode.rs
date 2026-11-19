@@ -303,11 +303,6 @@ pub(crate) trait Document: Sync {
         false
     }
 
-    /// The fill column paragraphs wrap at.
-    fn fill_column(&self, columns: crate::render::FillColumns) -> usize {
-        columns.org
-    }
-
     /// Whether the text as written is Org, its own projection: Org's
     /// keywords (`#+title`), IDs and property drawers apply to it as is.
     fn org_source(&self) -> bool {

@@ -1,0 +1,57 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1342
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis 2026-11-19, from C1341
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 242e69cf-1343-4955-a2ae-f9cf4da4ec54
+:ID: org:01a1f4f2-0f09-7428-bea2-43b4320b25fd
+:ADDED: [2026-11-19 Thu 10:54]
+:END:
+#+title: C1342 — Remove the --fill-column flag
+#+date: 2026-11-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f4f2-0f09-7428-bea2-43b3987eb04b
+:ADDED: [2026-11-19 Thu 10:54]
+:END:
+
+Where: global, the =pere= command line.
+
+Today =--fill-column N= sets the fill column of Org and Markdown paragraphs
+for one run, over =fill.column= in =config.toml= (C1341). Tavis does not want
+a command-line flag for this: the config setting and the buffer-local
+commands (=core/set-fill-column=, =core/fill-column-reset=) cover it.
+
+Target: remove =--fill-column=, its validation (=parse_fill_column=) and its
+mentions in the frontend conflict list, tests, the =core/fill-column-reset=
+doc string and README; =render::FILL_COLUMN= is set from =fill.column= or 80.
+Tests and benches that pass =--fill-column= switch to an isolated
+=config.toml= or the built-in default.
+
+Pieces: [[file-rev:90ce9d5f1:src/cli.rs][cli.rs]] (the flag and where
+=FILL_COLUMN= is set).
+
+Origin: Tavis, 2026-11-19, while working C1341.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f4f2-0f09-7428-bea2-43b24ea4a709
+:ADDED: [2026-11-19 Thu 10:54]
+:END:
+
+Gate: =pere --fill-column 80 FILE= is an unknown-argument error;
+=rg -n fill-column README.md src crates scripts= finds no flag mention.
+
+* TODO Remove the flag
+:PROPERTIES:
+:ID: org:01a1f4f2-0f09-7428-bea2-43b188951779
+:ADDED: [2026-11-19 Thu 10:54]
+:END:
+
+Remove the flag and every use, per the target above. Check scripts and
+benches that pass it.

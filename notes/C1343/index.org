@@ -1,0 +1,85 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1343
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis 2026-11-19, investigated on C1341
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 242e69cf-1343-4955-a2ae-f9cf4da4ec54
+:ID: org:01a1f4f2-0f5f-72d4-9f20-25fa228cffd7
+:ADDED: [2026-11-19 Thu 10:54]
+:END:
+#+title: C1343 — File-local fill-column from -*- lines and Local Variables
+#+date: 2026-11-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f4f2-0f5f-72d4-9f20-25f9b8893703
+:ADDED: [2026-11-19 Thu 10:54]
+:END:
+
+Where: global, every Org and Markdown buffer read from a file (and standard
+input), at load and reload.
+
+Today a file cannot set its own fill column: mode detection reads Emacs's
+=-*- mode: ... -*-= line and =Local Variables:= block but only for =mode=, and
+the fill column comes from =fill.column= in =config.toml= (C1341) or the
+buffer-local commands.
+
+Why: files written for a narrower or wider fill (Emacs users put
+=fill-column: 72= in the =-*-= line) should show at that width without a
+manual =M-x set-fill-column=.
+
+Target: a file's =fill-column= local applies to its buffer. Precedence:
+the interactive override (=core/set-fill-column=), then the file's value,
+then =fill.column=, then 80. =core/fill-column-reset= returns to the file's
+value. Reload reparses the file and keeps the interactive override. Only a
+whole number in the fill-column range is accepted, like Emacs's
+=safe-local-variable=; anything else is one =*log*= note. Nothing is ever
+evaluated.
+
+Pieces to reuse: =cookie= and =local_variables= in
+[[file-rev:90ce9d5f1:crates/pere-core/src/mode/detection.rs][detection.rs]]
+(the two scanners, over the head and tail probes of already loaded content);
+=set_fill_column= and the =fill_column= override in
+[[file-rev:90ce9d5f1:src/tui/document_view/shared.rs][shared.rs]] (the
+buffer's shared state that every window follows);
+=ParagraphLayout::default_fill_column= in
+[[file-rev:90ce9d5f1:src/render.rs][render.rs]].
+
+Origin: Tavis, 2026-11-19; design from the investigation on C1341.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f4f2-0f5f-72d4-9f20-25f8a93580ea
+:ADDED: [2026-11-19 Thu 10:54]
+:END:
+
+Gate: an Org file whose first line is =# -*- fill-column: 72 -*-= and a
+Markdown file ending in a =Local Variables:= block with =fill-column: 72=
+fill at 72 in the viewer; =M-x set-fill-column= overrides it and
+=core/fill-column-reset= returns to 72; =fill-column: wide= logs one note and
+fills at =fill.column=. Detection and parsing stay one scan of the existing
+probes.
+
+* TODO Parse file-local variables once
+:PROPERTIES:
+:ID: org:01a1f4f2-0f5f-72d4-9f20-25f75b105a91
+:ADDED: [2026-11-19 Thu 10:54]
+:END:
+
+Lift the two scanners into one parser in =pere-core= returning every
+=key: value= pair; =mode= detection consumes it unchanged (the loader golden
+stays identical).
+
+* TODO Apply fill-column at load and reload
+:PROPERTIES:
+:ID: org:01a1f4f2-952b-70e2-a45d-c800fe3889e3
+:ADDED: [2026-11-19 Thu 10:55]
+:END:
+
+Carry the file's =fill-column= into the buffer's shared state as a separate
+value under the interactive override; wire reset and reload as in the
+target; README's reflow section documents it.

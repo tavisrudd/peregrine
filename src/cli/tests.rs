@@ -984,29 +984,13 @@ fn standalone_invocation_and_interactive_flags_remain_available() {
     );
     assert!(Cli::try_parse_from(["pere", "example.org", "--zoom"]).is_err());
     assert!(Cli::try_parse_from(["pere", "example.org", "--tree", "--tui"]).is_err());
-    let fill = Cli::try_parse_from([
-        "pere",
-        "example.md",
-        "--fill-column",
-        "90",
-        "--markdown-fill-column",
-        "72",
-    ])
-    .unwrap();
-    assert_eq!(
-        (fill.fill_column, fill.markdown_fill_column),
-        (Some(90), Some(72))
-    );
-    assert!(Cli::try_parse_from(["pere", "example.org", "--org-fill-column", "19"]).is_err());
+    let fill = Cli::try_parse_from(["pere", "example.md", "--fill-column", "90"]).unwrap();
+    assert_eq!(fill.fill_column, Some(90));
+    assert!(Cli::try_parse_from(["pere", "example.org", "--fill-column", "19"]).is_err());
 }
 #[test]
 fn frontend_arguments_reject_silently_ignored_options() {
-    for option in [
-        "--width",
-        "--fill-column",
-        "--org-fill-column",
-        "--markdown-fill-column",
-    ] {
+    for option in ["--width", "--fill-column"] {
         assert!(
             Cli::try_parse_from(["pere", "--frontend-fd", "3", option, "80", "cards:C1"]).is_err()
         );

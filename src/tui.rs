@@ -56,7 +56,7 @@ mod cell_map;
 mod command_history;
 mod command_palette;
 mod commands;
-mod config;
+pub(crate) mod config;
 mod confirm;
 mod current_line;
 mod cursor_dispatch;

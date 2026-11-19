@@ -1,0 +1,121 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1341
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   Tavis 2026-11-19
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 242e69cf-1343-4955-a2ae-f9cf4da4ec54
+:ID: org:01a1f4ea-0974-76fa-8769-de901d34da91
+:ADDED: [2026-11-19 Thu 10:45]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-19 Thu 10:55]
+  Agent: opus-5.5-medium
+  Session-ID: 242e69cf-1343-4955-a2ae-f9cf4da4ec54
+:END:
+#+title: C1341 — Default fill column in config.toml
+#+date: 2026-11-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f4ea-0974-76fa-8769-de8f00af473b
+:ADDED: [2026-11-19 Thu 10:45]
+:END:
+
+Where: global, every filled buffer (Org and Markdown paragraphs) in the
+viewer and in =--print=.
+
+Before this card the default fill column was a built-in 80, changed only by
+=--fill-column= (both modes) or the per-mode flags =--org-fill-column= and
+=--markdown-fill-column=. Tavis wants a default of 100 without passing flags,
+and wants no per-mode setting.
+
+Buffer-local control already existed and is unchanged: =core/set-fill-column=
+and =core/fill-column-reset= in
+[[file-rev:90ce9d5f1:src/tui/fill_column.rs][fill_column.rs]] set or clear the
+override of the buffer on screen, which every window of that buffer follows
+and which survives reload.
+
+Target: one setting, =fill.column= in =config.toml=, used by every filled
+buffer; =--fill-column= overrides it for one run (its removal is C1342); the
+per-mode flags and the per-mode values behind them are gone. Reading a
+file's own =fill-column= from its =-*-= line was to be investigated; the
+findings are below and the implementation is C1343.
+
+Origin: Tavis, 2026-11-19.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f4ea-0974-76fa-8769-de8e7be6fe89
+:ADDED: [2026-11-19 Thu 10:45]
+:END:
+
+Gate: with =[fill] column = 100= in =config.toml=, a long Org paragraph fills
+at 100 in the viewer; =--fill-column 70= fills it at 70; a bad value is one
+=*log*= warning and keeps 80. Done in this commit.
+
+* DONE Default fill column setting
+:PROPERTIES:
+:ID: org:01a1f4ea-0974-76fa-8769-de8d853a4632
+:ADDED: [2026-11-19 Thu 10:45]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-19 Thu 10:55] \\
+  Agent: opus-5.5-medium
+  Session-ID: 242e69cf-1343-4955-a2ae-f9cf4da4ec54
+:END:
+
+=config.toml= gains =[fill] column = N= (20 to 500), parsed in
+[[file-rev:90ce9d5f1:src/tui/config.rs][config.rs]]. The file is now read once per
+process through =config::startup=: the command line takes =fill.column= from
+it before the first render, so =--print= honours it, and the viewer's
+start-up takes the rest and reports problems in =*log*=. The resolved column
+is one =render::FILL_COLUMN=; the document modes no longer answer a
+per-mode fill column, and =--org-fill-column= and =--markdown-fill-column=
+are removed.
+
+Checked in a private tmux server at 160 columns: an Org paragraph filled at
+100 with Tavis's config and at 70 with =--fill-column 70=. The change reads a
+start-up constant the old code also read, so no benchmark was run.
+
+* DONE File-local fill column investigation
+:PROPERTIES:
+:ID: org:01a1f4f2-94f9-71e7-a4a8-be0cb4528896
+:ADDED: [2026-11-19 Thu 10:55]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-19 Thu 10:55] \\
+  Agent: opus-5.5-medium
+  Session-ID: 242e69cf-1343-4955-a2ae-f9cf4da4ec54
+:END:
+
+Findings, implemented by C1343.
+
+Mode detection already parses both Emacs file-local forms, for =mode= only:
+=cookie= reads a =-*- ... -*-= line (first line, or second after =#!=) and
+=local_variables= reads a trailing =Local Variables:= block with its comment
+prefix and suffix, both in
+[[file-rev:90ce9d5f1:crates/pere-core/src/mode/detection.rs][detection.rs]]. They run
+over the head and tail probes (=PROBE_BYTES= each) of the already loaded
+content, from =Catalog::mode_for_content=, so reading more variables costs no
+extra I/O.
+
+Recommended shape:
+
+- Lift the two scanners into one parser in =pere-core= that returns every
+  =key: value= pair, bounded to the same probes; =mode= becomes one consumer
+  of it. One implementation, no second scan.
+- Detection returns the pairs with the mode (or the buffer load asks the
+  parser for them over the same snapshot); the buffer's shared state gains a
+  file-local fill column beside the interactive override in
+  [[file-rev:90ce9d5f1:src/tui/document_view/shared.rs][shared.rs]].
+- Precedence: interactive override, then the file's =fill-column=, then
+  =fill.column=, then 80. =core/fill-column-reset= drops only the interactive
+  override, so it returns to the file's value. Reload reparses the file and
+  keeps the interactive override.
+- Accept only a whole number in the fill-column range, as Emacs's
+  =safe-local-variable= does for =fill-column=; anything else is one
+  =*log*= note and is ignored. Never evaluate anything (=eval:= is ignored).

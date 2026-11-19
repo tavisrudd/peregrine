@@ -2,7 +2,7 @@
 //! the `[log]` table (the disk log, see [`super::disk_log`]) and the
 //! `[windows]` table (the window minimum width), `[source]` wrapping, and
 //! `[display]` frame pacing, `[editor]` provider policy, `[telemetry]` in-memory
-//! capacities and `[extensions]` directory paths. A missing file is no
+//! capacities, `[fill]` the default fill column and `[extensions]` directory paths. A missing file is no
 //! problem and leaves every default; each problem found is reported once in
 //! `*log*` and its setting keeps the default.
 
@@ -30,6 +30,8 @@ const TELEMETRY_TABLE: &str = "telemetry";
 const EDITOR_TABLE: &str = "editor";
 const INPUT_TABLE: &str = "input";
 const EXTENSIONS_TABLE: &str = "extensions";
+const FILL_TABLE: &str = "fill";
+const UNKNOWN_TABLE: &str = "unknown table (expected log, windows, source, display, telemetry, editor, input, fill or extensions)";
 
 /// Validated startup bounds for fixed capture and background-owned retention.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,8 +56,8 @@ impl Default for Telemetry {
 }
 
 /// What `config.toml` says.
-#[derive(Debug, PartialEq)]
-pub(super) struct Config {
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Config {
     /// Retained without filesystem probes; relative to the configuration directory.
     pub(super) extension_directories: Vec<PathBuf>,
     pub(super) editor: super::external::editor::Settings,
@@ -71,6 +73,9 @@ pub(super) struct Config {
     pub(super) source_line_wrap_style: super::line_wrap::Style,
     /// In-memory trace capture and retention limits, resolved once.
     pub(super) telemetry: Telemetry,
+    /// `fill.column`: the fill column of every filled buffer, below
+    /// `--fill-column`; the command line applies it before any render.
+    pub(crate) fill_column: Option<usize>,
     /// Problems found reading the file, for `*log*`.
     pub(super) problems: Vec<String>,
 }
@@ -86,9 +91,18 @@ impl Default for Config {
             windows_min_width: DEFAULT_MIN_WINDOW_COLUMNS,
             source_line_wrap_style: super::line_wrap::Style::default(),
             telemetry: Telemetry::default(),
+            fill_column: None,
             problems: Vec::new(),
         }
     }
+}
+
+/// `config.toml`, read once per process: the command line takes the fill
+/// defaults from it before the first render, and the viewer's start-up
+/// takes the rest and reports its problems.
+pub(crate) fn startup() -> &'static Config {
+    static STARTUP: std::sync::OnceLock<Config> = std::sync::OnceLock::new();
+    STARTUP.get_or_init(|| load(super::bootstrap::startup_paths()))
 }
 
 /// Reads `config.toml` beside the faces file.
@@ -162,13 +176,12 @@ fn parse(text: &str, state: Option<&Path>) -> Config {
                     | TELEMETRY_TABLE
                     | EDITOR_TABLE
                     | INPUT_TABLE
+                    | FILL_TABLE
                     | EXTENSIONS_TABLE
             ) {
                 config.problems.push(format!("{key}: expected a table"));
             } else {
-                config.problems.push(format!(
-                    "{key}: unknown table (expected log, windows, source, display, telemetry, editor, input or extensions)"
-                ));
+                config.problems.push(format!("{key}: {UNKNOWN_TABLE}"));
             }
             continue;
         };
@@ -181,9 +194,8 @@ fn parse(text: &str, state: Option<&Path>) -> Config {
             EDITOR_TABLE => parse_editor(section, &mut config),
             INPUT_TABLE => parse_input(section, &mut config),
             EXTENSIONS_TABLE => parse_extensions(section, &mut config),
-            _ => config.problems.push(format!(
-                "{key}: unknown table (expected log, windows, source, display, telemetry, editor, input or extensions)"
-            )),
+            FILL_TABLE => parse_fill(section, &mut config),
+            _ => config.problems.push(format!("{key}: {UNKNOWN_TABLE}")),
         }
     }
     if config.log_dir.is_none() && table.contains_key(LOG_TABLE) && state.is_none() {
@@ -254,6 +266,31 @@ fn parse_editor(table: &toml::Table, config: &mut Config) {
             .problems
             .push("editor: terminal=session requires completion=await".into());
         config.editor = super::external::editor::Settings::default();
+    }
+}
+
+/// `[fill] column = 100`, within `render::FILL_COLUMN_RANGE`.
+fn parse_fill(fill: &toml::Table, config: &mut Config) {
+    let range = crate::render::FILL_COLUMN_RANGE;
+    for (key, value) in fill {
+        if key != "column" {
+            config
+                .problems
+                .push(format!("fill.{key}: unknown key (expected column)"));
+            continue;
+        }
+        match value
+            .as_integer()
+            .and_then(|value| usize::try_from(value).ok())
+            .filter(|value| range.contains(value))
+        {
+            Some(value) => config.fill_column = Some(value),
+            None => config.problems.push(format!(
+                "fill.{key}: expected a whole number from {} to {}",
+                range.start(),
+                range.end()
+            )),
+        }
     }
 }
 

@@ -789,8 +789,11 @@ projection receiver or geometry worker -> provenance check -> compact window cap
 - =src/tui/config.rs=: the one reader of =config.toml= at start-up (=[log]=,
   =windows.min-width=, =[display]= frame rate, =[telemetry]= memory capacities,
   =[input]= Escape wait, the =[editor]= provider declarations,
-  and the =[source]= wrapping defaults); problems become =*log*= warnings and the setting keeps
-  its default. New settings add a table or key there, never a second reader.
+  the =[source]= wrapping defaults and the =[fill]= default fill column); problems become =*log*=
+  warnings and the setting keeps its default. =config::startup= reads the file once per
+  process: the command line takes =[fill]= from it before the first render (so =--print=
+  honours it too), and the viewer's start-up takes the rest. New settings add a table or
+  key there, never a second reader.
 
 Initial disk opens, CLI source output and fresh file-mark previews capture bytes
 and file stamps on their existing worker. Ordinary disk origins are read from

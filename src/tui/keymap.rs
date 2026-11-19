@@ -2597,7 +2597,7 @@ impl Command {
                 "Clear this buffer's line-wrap override and inherit source.line-wrap-style from config.toml again (indented by default)."
             }
             Self::FillColumnReset => {
-                "Give this buffer the fill column of its mode again: 80, or what --fill-column, --org-fill-column or --markdown-fill-column set."
+                "Give this buffer the default fill column again: 80, or what --fill-column or fill.column in config.toml set."
             }
             Self::ConfirmYes => {
                 "Answer yes: do what the confirmation window asks about, such as opening the link in the browser."

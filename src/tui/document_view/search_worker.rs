@@ -100,9 +100,8 @@ impl Source {
     }
 
     fn effective_fill(&self) -> usize {
-        self.canonical_fill.unwrap_or_else(|| {
-            crate::render::ParagraphLayout::default_fill_column(self.document.mode())
-        })
+        self.canonical_fill
+            .unwrap_or_else(crate::render::ParagraphLayout::default_fill_column)
     }
     fn effective_drawers(&self) -> bool {
         if self.show_drawers != self.drawer_snapshot {

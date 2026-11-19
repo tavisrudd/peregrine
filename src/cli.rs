@@ -7,7 +7,9 @@ use crate::input_safety;
 use crate::mode;
 use crate::mode::ModeCapabilities as _;
 use crate::paths::{Resolved, display_home_path, resolve_input_path};
-use crate::render::{Decorations, FILL_COLUMNS, FillColumns, install_worker_panic_hook, render};
+use crate::render::{
+    DEFAULT_FILL_COLUMN, Decorations, FILL_COLUMN, install_worker_panic_hook, render,
+};
 use crate::tui;
 use clap::builder::styling::{AnsiColor, Effects, Styles};
 use clap::{FromArgMatches, Parser};
@@ -153,12 +155,6 @@ struct Cli {
     /// Preferred paragraph width for Org and Markdown (capped at the viewport)
     #[arg(long, value_name = "COLUMNS", value_parser = parse_fill_column, help_heading = "Layout")]
     fill_column: Option<usize>,
-    /// Org paragraph width, overriding --fill-column
-    #[arg(long, value_name = "COLUMNS", value_parser = parse_fill_column, help_heading = "Layout")]
-    org_fill_column: Option<usize>,
-    /// Markdown paragraph width, overriding --fill-column
-    #[arg(long, value_name = "COLUMNS", value_parser = parse_fill_column, help_heading = "Layout")]
-    markdown_fill_column: Option<usize>,
     /// Directory that relative links resolve against for `-` (default: the current directory)
     #[arg(long, value_name = "DIR", help_heading = "Standard input")]
     cwd: Option<PathBuf>,
@@ -198,7 +194,7 @@ struct Cli {
     )]
     result_format: Option<crate::session_result::Format>,
     /// Inherited duplex JSONL controller socket; terminal input remains separate
-    #[arg(long, value_name = "FD", conflicts_with_all = ["tree", "bench", "stdin", "jump", "search", "zoom", "cwd", "mime", "name", "as_path", "source_context", "width", "fill_column", "org_fill_column", "markdown_fill_column"], help_heading = "Internal / developer")]
+    #[arg(long, value_name = "FD", conflicts_with_all = ["tree", "bench", "stdin", "jump", "search", "zoom", "cwd", "mime", "name", "as_path", "source_context", "width", "fill_column"], help_heading = "Internal / developer")]
     frontend_fd: Option<i32>,
 }
 
@@ -907,11 +903,11 @@ fn run_arguments(
     }
     // Faces resolve once, before anything renders.
     tui::theme::load_user_faces(&catalog);
-    let default_fill = args.fill_column.unwrap_or(80);
-    let _ = FILL_COLUMNS.set(FillColumns {
-        org: args.org_fill_column.unwrap_or(default_fill),
-        markdown: args.markdown_fill_column.unwrap_or(default_fill),
-    });
+    let _ = FILL_COLUMN.set(
+        args.fill_column
+            .or(tui::config::startup().fill_column)
+            .unwrap_or(DEFAULT_FILL_COLUMN),
+    );
     if let Err(error) = args.multiple_files_error() {
         diagnostic!("pere: {error}");
         process::exit(2);

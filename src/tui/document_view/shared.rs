@@ -151,9 +151,9 @@ impl App {
                 .fetch_add(1, Ordering::Release);
         }
         let folded = state.folded.window(range.clone());
-        let fill_column = state.fill_column.unwrap_or_else(|| {
-            crate::render::ParagraphLayout::default_fill_column(self.buffer.major_mode())
-        });
+        let fill_column = state
+            .fill_column
+            .unwrap_or_else(crate::render::ParagraphLayout::default_fill_column);
         let filled = fill_column != self.paragraph_layout.fill_column();
         if filled {
             self.paragraph_layout = self.paragraph_layout.with_fill_column(fill_column);

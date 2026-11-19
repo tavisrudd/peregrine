@@ -346,3 +346,26 @@ fn both_tables_read_together() {
     assert_eq!(both.windows_min_width, 30);
     assert!(both.problems.is_empty());
 }
+
+#[test]
+fn the_fill_column_default_reads_the_setting() {
+    assert_eq!(parse("", None).fill_column, None);
+    let config = parse("[fill]\ncolumn = 100\n", None);
+    assert!(config.problems.is_empty());
+    assert_eq!(config.fill_column, Some(100));
+}
+
+#[test]
+fn a_bad_fill_column_keeps_the_built_in_one() {
+    for text in [
+        "[fill]\ncolumn = 10\n",
+        "[fill]\ncolumn = 501\n",
+        "[fill]\ncolumn = \"wide\"\n",
+        "[fill]\norg-column = 100\n",
+        "fill = 100\n",
+    ] {
+        let config = parse(text, None);
+        assert_eq!(config.problems.len(), 1, "{text}: {:?}", config.problems);
+        assert_eq!(config.fill_column, None, "{text}");
+    }
+}

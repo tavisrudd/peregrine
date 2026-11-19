@@ -2562,10 +2562,9 @@ impl ParagraphLayout {
     /// The layout of a buffer in `mode`: its document's dialect and fill
     /// column, or Org's for a mode without a document.
     pub(crate) fn for_mode(mode: &'static MajorMode) -> Self {
-        let columns = FILL_COLUMNS.get().copied().unwrap_or_default();
         let document = mode.document();
         Self {
-            fill_column: document.map_or(columns.org, |document| document.fill_column(columns)),
+            fill_column: Self::default_fill_column(),
             markdown: document.is_some_and(|document| document.markdown_dialect()),
             keywords: mode.keyword_faces(),
             headings: heading_display(),
@@ -2573,11 +2572,9 @@ impl ParagraphLayout {
         }
     }
 
-    /// The fill column `mode` gives a buffer that has no override of its own.
-    pub(crate) fn default_fill_column(mode: &'static MajorMode) -> usize {
-        let columns = FILL_COLUMNS.get().copied().unwrap_or_default();
-        mode.document()
-            .map_or(columns.org, |document| document.fill_column(columns))
+    /// The fill column of a buffer that has no override of its own.
+    pub(crate) fn default_fill_column() -> usize {
+        FILL_COLUMN.get().copied().unwrap_or(DEFAULT_FILL_COLUMN)
     }
 
     /// The column paragraphs fill to, before the window's width caps it.
@@ -2701,22 +2698,12 @@ impl ParagraphLayout {
     }
 }
 
-#[derive(Clone, Copy)]
-pub(crate) struct FillColumns {
-    pub(crate) org: usize,
-    pub(crate) markdown: usize,
-}
+/// The fill column when neither `[fill]` in `config.toml` nor
+/// `--fill-column` sets one.
+pub(crate) const DEFAULT_FILL_COLUMN: usize = 80;
 
-impl Default for FillColumns {
-    fn default() -> Self {
-        Self {
-            org: 80,
-            markdown: 80,
-        }
-    }
-}
-
-pub(crate) static FILL_COLUMNS: OnceLock<FillColumns> = OnceLock::new();
+/// The fill column every filled buffer starts with, set once at start-up.
+pub(crate) static FILL_COLUMN: OnceLock<usize> = OnceLock::new();
 
 /// The narrowest and widest fill column a buffer's override can take.
 pub(crate) const FILL_COLUMN_RANGE: std::ops::RangeInclusive<usize> = 20..=500;

@@ -442,9 +442,9 @@ impl State {
             || app.rendered_height != app.height
             || app.theme_generation != faces::generation()
             || app.paragraph_layout.fill_column()
-                != self.fill_column.unwrap_or_else(|| {
-                    crate::render::ParagraphLayout::default_fill_column(app.buffer.major_mode())
-                });
+                != self
+                    .fill_column
+                    .unwrap_or_else(crate::render::ParagraphLayout::default_fill_column);
         app.folded = folded;
         self.apply_drawer_policy(app, permit)?;
         self.restore_projection(

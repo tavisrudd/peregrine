@@ -165,7 +165,6 @@ An Org file opens interactively. These flags change what `pere` does:
 | `--zoom --print`                                    | Renders only the matching subtree                               |
 | `--tree --zoom --jump TARGET`                       | Prints only the target's subtree                                |
 | `--fill-column N`                                   | Sets the reflow width of Org and Markdown (see Reflow below)    |
-| `--org-fill-column N`, `--markdown-fill-column N`   | Sets it for one mode only                                       |
 | `--stdin`, `--cwd`, `--mime`, `--name`, `--as`      | Read standard input as a buffer (see Standard input)            |
 | `--result-file PATH`                                | Writes the session's result to PATH at exit (Session results)   |
 | `--result-format nul\|jsonl`                        | Encoding of the result file (default: `nul`)                    |
@@ -882,8 +881,15 @@ paragraph that wraps under the item's text. In Org, text indented past the
 bullet remains in the item, including paragraphs after a blank line or nested
 element. Tabs in indentation advance to four-column stops. A `\\` line break
 starts a new row.
-`--fill-column N` changes both modes; `--org-fill-column N` and
-`--markdown-fill-column N` override one mode. Source blocks and tables keep
+Set another default in `config.toml` (the file described under Source wrapping
+settings), from 20 to 500; `--fill-column N` overrides it for one run:
+
+```toml
+[fill]
+column = 100
+```
+
+Source blocks and tables keep
 their own viewport-based layout. When a table cannot fit even its borders and
 one cell per column, its rows are clipped at the right edge instead of wrapping
 into invisible columns. This also applies to printed tables at `--width`.
@@ -915,7 +921,7 @@ The commands have no key; run them with `M-x`:
 | Command                  | Effect                                                                                               |
 |--------------------------|------------------------------------------------------------------------------------------------------|
 | `core/set-fill-column`   | Ask for the column in the minibuffer, starting from the current one (20 to 500, clamped with a note) |
-| `core/fill-column-reset` | Back to the mode's column (80 or the command-line flag)                                              |
+| `core/fill-column-reset` | Back to the default column (80, `fill.column` in `config.toml` or `--fill-column`)                   |
 
 Org paragraph reflow keeps an incidental numbered marker such as `1.` with its
 preceding word when they fit, so a continuation does not look like a new list

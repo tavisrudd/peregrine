@@ -1197,10 +1197,6 @@ impl Document for MarkdownDocument {
         true
     }
 
-    fn fill_column(&self, columns: crate::render::FillColumns) -> usize {
-        columns.markdown
-    }
-
     fn block_ranges(&self, text: &str) -> Vec<(usize, usize)> {
         markdown_fence_ranges(text)
     }
