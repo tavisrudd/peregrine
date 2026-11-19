@@ -161,8 +161,27 @@ pub(super) fn apply_to_pool_thread() {
     }
 }
 
-/// A calling-thread affinity mask. Applying it verifies the effective mask so
-/// a cpuset restriction cannot silently turn a requested mask into another one.
+/// A thread of this process whose placement another thread may change: its
+/// kernel thread id on Linux, where placement is supported.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlacedThread {
+    #[cfg(target_os = "linux")]
+    id: rustix::process::Pid,
+}
+
+impl PlacedThread {
+    /// The calling thread.
+    pub fn current() -> Self {
+        Self {
+            #[cfg(target_os = "linux")]
+            id: rustix::thread::gettid(),
+        }
+    }
+}
+
+/// A thread affinity mask, the calling thread's unless a [`PlacedThread`] is
+/// named. Applying it verifies the effective mask so a cpuset restriction
+/// cannot silently turn a requested mask into another one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CpuMask(pub Vec<u32>);
 
@@ -195,12 +214,16 @@ impl CpuMask {
     /// The raw placement syscall, also safe in a post-fork pre_exec hook:
     /// no allocation, mask readback, locks or callbacks.
     pub fn set(&self) -> io::Result<()> {
-        pin(&self.0)
+        pin(None, &self.0)
     }
 
     pub fn apply(&self) -> io::Result<()> {
-        self.set()?;
-        if Self::current()? != *self {
+        self.apply_to(None)
+    }
+
+    fn apply_to(&self, thread: Option<PlacedThread>) -> io::Result<()> {
+        pin(thread, &self.0)?;
+        if Self::of(thread)? != *self {
             return Err(io::Error::other("CPU affinity was not applied exactly"));
         }
         Ok(())
@@ -209,14 +232,28 @@ impl CpuMask {
     /// Attempt placement, restoring the inherited mask if it fails or the
     /// kernel admits only part of the request. The caller reports the warning.
     pub fn apply_or_restore(&self, inherited: &Self) -> io::Result<()> {
-        self.apply().inspect_err(|_| {
-            let _ = pin(&inherited.0);
+        self.apply_to_or_restore(None, inherited)
+    }
+
+    /// [`Self::apply_or_restore`] for `thread`, or the calling thread.
+    fn apply_to_or_restore(
+        &self,
+        thread: Option<PlacedThread>,
+        inherited: &Self,
+    ) -> io::Result<()> {
+        self.apply_to(thread).inspect_err(|_| {
+            let _ = pin(thread, &inherited.0);
         })
     }
 
-    #[cfg(target_os = "linux")]
     pub fn current() -> io::Result<Self> {
-        let set = rustix::thread::sched_getaffinity(None)?;
+        Self::of(None)
+    }
+
+    /// The mask of `thread`, or of the calling thread.
+    #[cfg(target_os = "linux")]
+    fn of(thread: Option<PlacedThread>) -> io::Result<Self> {
+        let set = rustix::thread::sched_getaffinity(thread.map(|thread| thread.id))?;
         Ok(Self(
             (0..libc::CPU_SETSIZE as u32)
                 .filter(|cpu| set.is_set(*cpu as usize))
@@ -225,7 +262,7 @@ impl CpuMask {
     }
 
     #[cfg(not(target_os = "linux"))]
-    pub fn current() -> io::Result<Self> {
+    fn of(_thread: Option<PlacedThread>) -> io::Result<Self> {
         Ok(Self(Vec::new()))
     }
 }
@@ -295,36 +332,30 @@ impl UiAffinity {
         })
     }
 
-    /// Capture the setting and topology once before narrowing UI affinity.
-    pub fn capture() -> io::Result<Option<Self>> {
+    /// Capture the setting and the calling UI thread. Reading the topology
+    /// and narrowing the UI thread wait for [`UiPlacement::resolve`], which
+    /// runs on another thread, so the UI's startup does neither.
+    pub fn capture() -> Option<UiPlacement> {
         if !cfg!(target_os = "linux")
             || std::env::var_os("PERE_UI_AFFINITY").as_deref() == Some("off".as_ref())
         {
-            return Ok(None);
+            return None;
         }
-        if let Some(capture) = POOL_PLAN.get() {
-            let capture = capture
-                .as_ref()
-                .map_err(|error| io::Error::other(error.clone()))?;
-            Ok(Self::plan(&capture.cpus, &capture.inherited))
-        } else {
-            let (cpus, inherited) = capture_facts()?;
-            Ok(Self::plan(&cpus, &inherited))
-        }
+        Some(UiPlacement {
+            thread: PlacedThread::current(),
+        })
     }
 
-    pub fn apply_ui(&self, report: fn(String)) -> io::Result<()> {
+    /// Narrow `thread`, the UI thread, to the UI mask.
+    pub fn apply_ui(&self, thread: PlacedThread, report: fn(String)) -> io::Result<()> {
         // Pool-owned startup state retains the inherited placement before the
         // UI mask can affect newly started threads. Existing pool threads have
         // not inherited the narrowed mask and need no change.
         super::pool::preserve_startup_affinity(self.inherited.clone(), report);
-        self.ui.apply_or_restore(&self.inherited)
+        self.ui.apply_to_or_restore(Some(thread), &self.inherited)
     }
 
-    pub fn applied_message(&self, collector_applied: bool) -> String {
-        if !collector_applied {
-            return format!("CPU affinity applied: UI {}; collector unchanged", self.ui);
-        }
+    pub fn applied_message(&self) -> String {
         format!(
             "CPU affinity applied: UI {}; collector {}",
             self.ui, self.collector
@@ -332,8 +363,40 @@ impl UiAffinity {
     }
 }
 
+/// The UI thread's placement, captured on it and resolved off it.
+#[derive(Debug)]
+pub struct UiPlacement {
+    thread: PlacedThread,
+}
+
+impl UiPlacement {
+    /// Read the topology, plan the UI and collector masks and narrow the UI
+    /// thread. `None` leaves placement to the kernel; an error is the
+    /// warning to report, with the UI on its inherited placement.
+    pub fn resolve(self, report: fn(String)) -> Result<Option<UiAffinity>, String> {
+        let (cpus, inherited) = match POOL_PLAN.get() {
+            Some(capture) => {
+                let capture = capture
+                    .as_ref()
+                    .map_err(|error| format!("CPU affinity: {error}"))?;
+                (capture.cpus.clone(), capture.inherited.clone())
+            }
+            None => (
+                read_topology().map_err(|error| format!("CPU affinity: {error}"))?,
+                CpuMask::of(Some(self.thread)).map_err(|error| format!("CPU affinity: {error}"))?,
+            ),
+        };
+        let Some(plan) = UiAffinity::plan(&cpus, &inherited) else {
+            return Ok(None);
+        };
+        plan.apply_ui(self.thread, report)
+            .map_err(|error| format!("UI CPU affinity: {error}; using inherited placement"))?;
+        Ok(Some(plan))
+    }
+}
+
 #[cfg(target_os = "linux")]
-fn pin(mask: &[u32]) -> io::Result<()> {
+fn pin(thread: Option<PlacedThread>, mask: &[u32]) -> io::Result<()> {
     const { assert!(rustix::thread::CpuSet::MAX_CPU == libc::CPU_SETSIZE as usize) };
     crate::startup_audit::check("CPU affinity change");
     if mask.iter().any(|cpu| *cpu >= libc::CPU_SETSIZE as u32) {
@@ -343,15 +406,16 @@ fn pin(mask: &[u32]) -> io::Result<()> {
     for cpu in mask {
         set.set(*cpu as usize);
     }
-    rustix::thread::sched_setaffinity(None, &set).map_err(Into::into)
+    rustix::thread::sched_setaffinity(thread.map(|thread| thread.id), &set).map_err(Into::into)
 }
 
 #[cfg(not(target_os = "linux"))]
-fn pin(_mask: &[u32]) -> io::Result<()> {
+fn pin(_thread: Option<PlacedThread>, _mask: &[u32]) -> io::Result<()> {
     Ok(())
 }
 
-/// Collect a complete online topology, rejecting changing or unreadable facts.
+/// Collect a complete online topology in one pass over sysfs, rejecting
+/// unreadable facts and per-CPU states that disagree with the online list.
 fn read_topology() -> io::Result<Vec<Cpu>> {
     if !cfg!(target_os = "linux") {
         return Ok(Vec::new());
@@ -439,12 +503,9 @@ fn read_topology_at(root: &std::path::Path) -> io::Result<Vec<Cpu>> {
     }
     let ids = enumerate(root)?;
     let listed_online = online_list(root, ids.len())?;
-    let mut states = Vec::new();
     let mut cpus = Vec::new();
     for &id in &ids {
-        let is_online = online(root, id)?;
-        states.push(is_online);
-        if !is_online {
+        if !online(root, id)? {
             continue;
         }
         let dir = root.join(format!("cpu{id}"));
@@ -460,29 +521,17 @@ fn read_topology_at(root: &std::path::Path) -> io::Result<Vec<Cpu>> {
             capacity: optional(&dir.join("cpu_capacity"))?,
         });
     }
+    // One pass: a second read could not make the snapshot atomic, since the
+    // topology can change right after it. A CPU going on- or offline during
+    // the pass still shows as disagreement with the global online list.
     if cpus
         .iter()
         .map(|cpu| cpu.cpu)
         .ne(listed_online.iter().copied())
-        || listed_online != online_list(root, ids.len())?
-        || ids != enumerate(root)?
-        || ids
-            .iter()
-            .zip(states)
-            .any(|(&id, state)| online(root, id).map_or(true, |now| now != state))
     {
-        return Err(io::Error::other("CPU topology changed during capture"));
-    }
-    for cpu in &cpus {
-        let dir = root.join(format!("cpu{}", cpu.cpu));
-        let topology = dir.join("topology");
-        if number(&topology.join("physical_package_id"))? != u64::from(cpu.core.0)
-            || number(&topology.join("core_id"))? != u64::from(cpu.core.1)
-            || optional(&dir.join("cpu_capacity"))? != cpu.capacity
-            || optional(&dir.join("cpufreq/cpuinfo_max_freq"))?.unwrap_or(0) != cpu.max_khz
-        {
-            return Err(io::Error::other("CPU topology changed during capture"));
-        }
+        return Err(io::Error::other(
+            "CPU topology changed during capture: online lists disagree",
+        ));
     }
     Ok(cpus)
 }

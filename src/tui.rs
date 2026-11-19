@@ -58,6 +58,7 @@ mod command_palette;
 mod commands;
 pub(crate) mod config;
 mod confirm;
+mod cpu_placement;
 mod current_line;
 mod cursor_dispatch;
 mod cursor_motion;
@@ -3493,6 +3494,12 @@ fn poll_loop_log_and_notices(runtime: &mut frame_state::SessionRuntime) {
                 Some(status),
             );
             runtime.frame.display.redraw.request();
+        }
+        for report in cpu_placement::take_reports() {
+            match report {
+                cpu_placement::Report::Applied(message) => runtime.messages.push(message),
+                cpu_placement::Report::Warning(warning) => runtime.messages.push_warning(warning),
+            }
         }
         for notice in panic_report::take_background_notices()
             .into_iter()

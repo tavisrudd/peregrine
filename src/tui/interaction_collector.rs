@@ -85,9 +85,9 @@ impl Collector {
     pub(super) fn start(
         reader: Reader,
         settings: super::config::Telemetry,
-        affinity: Option<crate::worker::UiAffinity>,
+        placement: Option<super::cpu_placement::Plan>,
         full_usage: bool,
-    ) -> (Self, Option<String>) {
+    ) -> Self {
         let (request, receive_request) = mpsc::sync_channel(1);
         let (send_reply, reply) = crate::worker::ui_sync_channel(1, crate::wake::COLLECTOR_RESULTS);
         let replies = Replies::new(send_reply);
@@ -96,23 +96,15 @@ impl Collector {
         let _suppressed = event_trace::suppress();
         let memory_sampling = Arc::new(AtomicBool::new(false));
         let sampling = Arc::clone(&memory_sampling);
-        // A startup-only acknowledgement reports placement failures before the
-        // first frame. The collector acknowledges before any aggregation work.
-        let (started, startup) = if affinity.is_some() {
-            let (send, receive) = crate::worker::ui_sync_channel(1, crate::wake::COLLECTOR_RESULTS);
-            (Some(send), Some(receive))
-        } else {
-            (None, None)
-        };
         let job = WorkerJob::spawn_service("Interaction trace collector", move |permit| {
-            let placement = affinity
-                .as_ref()
-                .map_or(Ok(()), |plan| {
-                    plan.collector.apply_or_restore(&plan.inherited)
-                })
-                .map_err(|error| format!("Collector CPU affinity: {error}"));
-            if let Some(started) = started {
-                let _ = started.publish(placement.clone());
+            // Placement resolves on another thread; the collector takes its
+            // mask before any aggregation work, and the UI never waits.
+            if let Some(plan) = placement.as_ref().and_then(|placement| placement.wait())
+                && let Err(error) = plan.collector.apply_or_restore(&plan.inherited)
+            {
+                super::cpu_placement::publish(super::cpu_placement::Report::Warning(format!(
+                    "Collector CPU affinity: {error}; collector unchanged"
+                )));
             }
 
             let _suppressed = event_trace::suppress();
@@ -126,28 +118,17 @@ impl Collector {
                 permit,
             )
         });
-        let warning = startup.and_then(|startup| {
-            startup
-                .recv_timeout(Duration::from_secs(1))
-                .unwrap_or_else(|error| {
-                    Err(format!("Collector CPU affinity acknowledgement: {error}"))
-                })
-                .err()
-        });
-        (
-            Self {
-                service: Some(Service {
-                    request,
-                    reply,
-                    job,
-                    memory_sampling,
-                }),
-                pending: false,
-                #[cfg(test)]
-                reply_gate: None,
-            },
-            warning,
-        )
+        Self {
+            service: Some(Service {
+                request,
+                reply,
+                job,
+                memory_sampling,
+            }),
+            pending: false,
+            #[cfg(test)]
+            reply_gate: None,
+        }
     }
 
     pub(super) fn capture(&mut self, width: usize, catalog: Arc<pere_core::mode::Catalog>) -> bool {

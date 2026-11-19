@@ -27,7 +27,7 @@ mod wasix_command;
 use wasix_child::OwnedChild;
 
 mod affinity;
-pub use affinity::{CpuMask, UiAffinity};
+pub use affinity::{CpuMask, PlacedThread, UiAffinity, UiPlacement};
 
 /// Startup-only capture of the independently opt-in pool placement policy.
 pub fn capture_pool_affinity(enabled: bool) -> std::io::Result<()> {

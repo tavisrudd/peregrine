@@ -2347,7 +2347,9 @@ listener inherits its allowed mask; hardware waiting
 adds no affinity change. `PERE_UI_AFFINITY=off` disables the existing automatic UI
 and collector masks independently of active waiting. Unknown or uniform
 topologies leave those masks unchanged and can still use supported MWAITX.
-Applied UI and collector masks appear in `*log*`; placement failures log a warning.
+Placement is planned and applied on a background thread just after start-up,
+so the first frame never waits for it. Applied UI and collector masks appear
+in `*log*`; placement failures log a warning.
 
 Background work runs on a few reused threads, which take the name of the job
 they run (`pere-…`) in `top -H` and in panic reports. These pool threads retain

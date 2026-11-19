@@ -771,7 +771,6 @@ pub(super) struct Telemetry {
     config: config::Config,
     startup_disk_log: Option<disk_log::DiskLog>,
     interaction_timing: super::interaction_timing::Tracker,
-    affinity_message: Option<String>,
     affinity_warning: Option<String>,
 }
 
@@ -788,33 +787,19 @@ impl Telemetry {
             .log_dir
             .take()
             .map(|dir| disk_log::DiskLog::start(dir, build));
-        let (mut affinity, mut affinity_warning) = match crate::worker::UiAffinity::capture() {
-            Ok(plan) => (plan, None),
-            Err(error) => (None, Some(format!("CPU affinity: {error}"))),
-        };
-        affinity_warning = affinity_warning.or_else(|| environment.pool_affinity_error.clone());
-        if let Some(plan) = &affinity
-            && let Err(error) = plan.apply_ui(external::push_notice)
-        {
-            affinity_warning = Some(format!(
-                "UI CPU affinity: {error}; using inherited placement"
-            ));
-            affinity = None;
-        }
+        // The topology read and the narrowing run on a pool thread; the
+        // outcome reaches `*log*` through `cpu_placement::take_reports`.
+        let placement = super::cpu_placement::start();
         let mut interaction_timing = super::interaction_timing::Tracker::default();
-        let collector_warning = interaction_timing
-            .start(config.telemetry, affinity.clone(), full_usage)
+        interaction_timing
+            .start(config.telemetry, placement, full_usage)
             .map_err(io::Error::other)?;
-        let affinity_message =
-            affinity.map(|plan| plan.applied_message(collector_warning.is_none()));
-        affinity_warning = affinity_warning.or(collector_warning);
         Ok(Self {
             environment,
             config,
             startup_disk_log,
             interaction_timing,
-            affinity_message,
-            affinity_warning,
+            affinity_warning: environment.pool_affinity_error.clone(),
         })
     }
 }
@@ -894,7 +879,6 @@ pub(super) fn initialize<'a>(
         config,
         startup_disk_log,
         mut interaction_timing,
-        affinity_message,
         affinity_warning,
     } = match startup.telemetry {
         Some(telemetry) => telemetry,
@@ -1133,9 +1117,6 @@ pub(super) fn initialize<'a>(
         messages.enable_disk_log(disk_log);
     }
     messages.push(key_input::startup_wait_message().to_owned());
-    if let Some(message) = affinity_message {
-        messages.push(message);
-    }
     if let Some(warning) = affinity_warning {
         messages.push_warning(warning);
     }

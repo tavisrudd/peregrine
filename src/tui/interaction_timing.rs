@@ -383,9 +383,9 @@ impl Tracker {
     pub(super) fn start(
         &mut self,
         settings: super::config::Telemetry,
-        affinity: Option<crate::worker::UiAffinity>,
+        placement: Option<super::cpu_placement::Plan>,
         full_usage: Option<bool>,
-    ) -> Result<Option<String>, String> {
+    ) -> Result<(), String> {
         // Resolve diagnostic policy once, before any interaction is admitted.
         self.full_usage = full_usage.unwrap_or_else(full_usage_requested);
         let reader = trace::start_session(
@@ -396,9 +396,8 @@ impl Tracker {
         if self.full_usage {
             reader.enable_startup_diagnostics();
         }
-        let (collector, warning) = Collector::start(reader, settings, affinity, self.full_usage);
-        self.collector = collector;
-        Ok(warning)
+        self.collector = Collector::start(reader, settings, placement, self.full_usage);
+        Ok(())
     }
 
     /// Register the launch retrospectively, preserving its main-entry timestamp.

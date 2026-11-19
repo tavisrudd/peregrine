@@ -38,8 +38,7 @@ fn a_collector_started_before_input_publishes_to_the_requesting_session() {
         Instant::now(),
     )
     .unwrap();
-    let (mut collector, warning) = Collector::start(reader, Default::default(), None, false);
-    assert!(warning.is_none());
+    let mut collector = Collector::start(reader, Default::default(), None, false);
     let wake = crate::wake::UiWake::new().unwrap();
     for width in [100, 54] {
         let (reached, waiting) = mpsc::channel();

@@ -105,7 +105,7 @@ fn apply_ui_preserves_placement_for_a_later_pool_thread() {
             };
             // Exercise the real UI-to-pool startup wiring, with no direct
             // mutation of a pool's saved affinity field.
-            plan.apply_ui(|_| {}).unwrap();
+            plan.apply_ui(PlacedThread::current(), |_| {}).unwrap();
             assert_eq!(CpuMask::current().unwrap(), plan.ui);
             assert_eq!(
                 super::super::pool::startup_affinity().unwrap().mask,
@@ -363,7 +363,7 @@ fn captured_pool_plan_survives_ui_startup_with_restricted_mask() {
             }
             capture_pool_with(true, || Ok((cpus.clone(), inherited.clone()))).unwrap();
             let plan = UiAffinity::plan(&cpus, &inherited).unwrap();
-            plan.apply_ui(|_| {}).unwrap();
+            plan.apply_ui(PlacedThread::current(), |_| {}).unwrap();
             let job = super::super::WorkerJob::spawn("Affinity restricted pool", |_| {
                 CpuMask::current().map_err(|error| error.to_string())
             });
@@ -371,6 +371,43 @@ fn captured_pool_plan_survives_ui_startup_with_restricted_mask() {
             assert_eq!(effective, plan.collector);
             assert!(effective.0.iter().all(|id| inherited.0.contains(id)));
             assert_eq!(CpuMask::current().unwrap(), plan.ui);
+        },
+    );
+}
+
+/// Placement resolves off the UI thread: narrowing names the UI thread by id
+/// and leaves the resolving thread's own mask alone.
+#[cfg(target_os = "linux")]
+#[test]
+fn apply_ui_narrows_another_thread_by_id() {
+    isolated(
+        "worker::affinity::tests::apply_ui_narrows_another_thread_by_id",
+        || {
+            let inherited = CpuMask::current().unwrap();
+            if inherited.0.len() < 2 {
+                return;
+            }
+            let (send_id, receive_id) = std::sync::mpsc::channel();
+            let (send_go, receive_go) = std::sync::mpsc::channel::<()>();
+            let ui = std::thread::spawn(move || {
+                send_id.send(PlacedThread::current()).unwrap();
+                receive_go.recv().unwrap();
+                CpuMask::current().unwrap()
+            });
+            let thread = receive_id.recv().unwrap();
+            let plan = UiAffinity {
+                ui: CpuMask(vec![inherited.0[0]]),
+                collector: CpuMask(inherited.0[1..].to_vec()),
+                inherited: inherited.clone(),
+            };
+            plan.apply_ui(thread, |_| {}).unwrap();
+            send_go.send(()).unwrap();
+            assert_eq!(ui.join().unwrap(), plan.ui);
+            assert_eq!(CpuMask::current().unwrap(), inherited);
+            assert_eq!(
+                super::super::pool::startup_affinity().unwrap().mask,
+                inherited
+            );
         },
     );
 }

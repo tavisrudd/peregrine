@@ -178,10 +178,15 @@ once. Keep the startup environment guard passing.
 Read =share/peregrine/build-identity= only when =--version= or the disk log
 first needs it, not before argument parsing.
 
-* TODO Topology read once, off the main thread
+* DONE Topology read once, off the main thread
 :PROPERTIES:
 :ID: org:01a1f5c5-651b-7700-bb9b-3b56ccecac4e
 :ADDED: [2026-11-19 Thu 14:45]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-19 Thu 15:04] \\
+  Agent: opus-5.5-medium
+  Session-ID: 76e3d82a-c75d-4bb4-bde0-850e09df61ee
 :END:
 
 Drop the re-read verification pass in =read_topology_at=, run the capture on

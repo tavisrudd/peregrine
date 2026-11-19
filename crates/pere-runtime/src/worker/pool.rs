@@ -162,8 +162,11 @@ pub fn lane(lane: Lane) -> &'static LanePool {
         Lane::Low => &LOW,
         Lane::Io => &IO,
     };
+    // One cgroup and affinity lookup serves every lane.
+    static PARALLELISM: OnceLock<usize> = OnceLock::new();
     cell.get_or_init(|| {
-        let parallelism = thread::available_parallelism().map_or(2, usize::from);
+        let parallelism =
+            *PARALLELISM.get_or_init(|| thread::available_parallelism().map_or(2, usize::from));
         LanePool::new(lane, resident(lane, parallelism))
     })
 }
