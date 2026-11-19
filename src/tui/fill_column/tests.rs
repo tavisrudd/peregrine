@@ -130,7 +130,7 @@ fn reset_returns_to_the_mode_default() {
     assert_eq!(nav.app.buffer.shared_state().fill_column(), None);
     assert_eq!(
         nav.app.echo_message.as_deref(),
-        Some("Fill column 80 (the mode's)")
+        Some("Fill column 80 (the default)")
     );
 }
 

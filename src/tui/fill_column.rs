@@ -50,7 +50,7 @@ fn apply(nav: &mut Navigation, column: Option<usize>) {
     let width = super::window::render_width(nav.app.rendered_width);
     let mut message = format!("Fill column {shown}");
     match column {
-        None => message.push_str(" (the mode's)"),
+        None => message.push_str(" (the default)"),
         Some(asked) if Some(asked) != next => {
             message.push_str(&format!(
                 " (kept within {}..{})",
