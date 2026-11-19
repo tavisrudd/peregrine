@@ -1,0 +1,135 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1345
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request (strace of startup, 2026-11-19)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 76e3d82a-c75d-4bb4-bde0-850e09df61ee
+:ID: org:01a1f5c1-428d-75e5-9923-e21deab08a82
+:ADDED: [2026-11-19 Thu 14:40]
+:END:
+#+title: C1345 — Lean synchronous startup
+#+date: 2026-11-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f5c1-428d-75e5-9923-e21cfecf3077
+:ADDED: [2026-11-19 Thu 14:40]
+:END:
+
+Global: process startup of every =pere= invocation, the viewer and printed
+output alike, before the first frame or the first printed line.
+
+Today the synchronous startup path does file system work that the first frame
+does not need. An strace of the installed =pere README.md= (viewer and piped)
+shows:
+
+- Time zone. The startup environment capture
+  ([[file-rev:c84dff95:src/tui/bootstrap.rs::176][Environment::capture]]) calls
+  =jiff::tz::TimeZone::system()=. jiff reads the =/etc/localtime= link, then
+  opens every subdirectory of =/etc/zoneinfo= (=Africa=, =America=,
+  =America/Argentina=, =Etc= and so on) while building its zone database name
+  list, and only then opens the one zone file it needs. The directory walk is
+  pure waste: the zone name is already in the link target.
+- Build identity. The binary's =main=
+  ([[file-rev:c84dff95:crates/pere-bin/src/main.rs][main.rs]]) calls
+  =BuildIdentity::or_installed= before parsing arguments, which resolves
+  =current_exe= and reads =share/peregrine/build-identity= from the Nix store.
+  Only =--version= and the disk log use the revision, and neither is on the
+  path to the first frame.
+
+Why it matters: each read sits between the keypress that launched =pere= and
+the first usable frame, and on a cold cache or a slow disk (phone over SSH,
+first launch after a deploy) each costs a disk round trip. The user wants the
+synchronous startup path to be minimal and essential: only what the first
+frame or the first printed line needs.
+
+Target:
+
+- No directory walk of =/etc/zoneinfo=. Resolve the system zone from =TZ= or
+  the =/etc/localtime= link and its single TZif file, for example by reading
+  the file and building the zone with =TimeZone::tzif(name, bytes)=, or with a
+  jiff configuration that skips the name scan.
+- The time zone resolves off the UI thread's startup path, on a startup
+  worker. Consumers ([[file-rev:c84dff95:src/tui/local_time.rs][local_time]]:
+  the modeline modified label, =*log*= stamps, the disk log) wait on it only
+  when they first need it. The no-loading-state rule holds: nothing shows a
+  placeholder time; a consumer that needs the zone before the worker has
+  finished resolves it itself, once.
+- The build identity is read lazily, when =--version= text or the disk log
+  first asks for it, off the startup path for the viewer. The clap
+  =--version= text must still name the installed revision.
+- After the change, an strace of startup shows no =/etc/zoneinfo= directory
+  opens, and the identity file and zone file are read from a worker thread
+  (or not at all for a run that never needs them).
+
+Existing pieces to reuse:
+
+- [[file-rev:c84dff95:src/tui/bootstrap.rs][bootstrap.rs]] owns the one startup
+  environment snapshot (=Environment=, a =OnceLock=); =time_zone()= is its only
+  zone accessor, and =local_time= is the only consumer module.
+- The startup environment guard in
+  [[file-rev:c84dff95:src/tui/tests/bootstrap.rs][bootstrap tests]] forbids
+  =TimeZone::system= and =Zoned::now= outside the startup capture; keep it
+  passing, extending its exemption list only for the new resolver.
+- [[file-rev:c84dff95:src/lib.rs::129][BuildIdentity]] with
+  =or_installed= and =with_installed= reads the identity file.
+- =WorkerJob::spawn= for the startup worker
+  ([[file-rev:c84dff95:docs/context/background-work.org][background work]]).
+
+Origin: Tavis asked which files =pere= reads at startup outside its working
+directory; the strace answer showed the zoneinfo walk and the synchronous
+time zone and identity reads (2026-11-19).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f5c1-428d-75e5-9923-e21b6842b870
+:ADDED: [2026-11-19 Thu 14:40]
+:END:
+
+Allowed paths: =src/tui/bootstrap.rs=, =src/tui/local_time.rs= and their
+tests, =src/lib.rs= (=BuildIdentity=), =src/cli.rs= (where =--version= takes
+the identity), =crates/pere-bin/src/main.rs=, and the docs these change
+(=docs/context/background-work.org=, =docs/context/drawing-and-input.org=).
+
+Gate:
+
+- An strace of the viewer and of printed output shows no =/etc/zoneinfo=
+  directory opens, and no zone or identity file read on the main thread
+  before the first frame.
+- =pere --version= still prints the installed revision; times in the
+  modeline and =*log*= are still local.
+- Startup time measured per =docs/context/measurement.org= does not regress.
+
+Out of scope: config, faces and command-history reads (they shape the first
+frame), and the link-target stats a document causes.
+
+* TODO Zone without the zoneinfo walk
+:PROPERTIES:
+:ID: org:01a1f5c1-428d-75e5-9923-e21a30f5f50b
+:ADDED: [2026-11-19 Thu 14:40]
+:END:
+
+Resolve the system zone from =TZ= or the =/etc/localtime= link and one TZif
+file, with no database name scan. Confirm with strace.
+
+* TODO Time zone resolved off the startup path
+:PROPERTIES:
+:ID: org:01a1f5c1-ec13-760c-9208-a3738fb0d662
+:ADDED: [2026-11-19 Thu 14:41]
+:END:
+
+Move the zone resolution to a startup worker; first use waits or resolves
+once. Keep the startup environment guard passing.
+
+* TODO Build identity read lazily
+:PROPERTIES:
+:ID: org:01a1f5c1-ec13-760c-9208-a372022e43d5
+:ADDED: [2026-11-19 Thu 14:41]
+:END:
+
+Read =share/peregrine/build-identity= only when =--version= or the disk log
+first needs it, not before argument parsing.
