@@ -907,7 +907,7 @@ and result-directory cleanup. Set
 
 * Session results in Bash
 
-=scripts/session_shell_check.py= is the automated gate for viewing sessions
+[[file-rev:9b39ad9fe:scripts/session_shell_check.py][The session shell check]] is the automated gate for viewing sessions
 that hand their result back to Bash (README "Session results"). It starts an
 interactive =bash --norc= on a private tmux server, with the given viewer
 first on =PATH=, scratch XDG directories and =shell/bash-session.bash=

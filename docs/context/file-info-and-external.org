@@ -477,7 +477,7 @@ with =-ef=), moving point to the end of the word when nothing is left. Otherwise
 shared =_pere_seed_directory= split in =shell/pick-common.bash=) and passes
 =--search=QUERY -- DIR=; the insertion then replaces that word. Its tests are the
 =BashSession= class in =scripts/test_pick_shell.py=, with a stub viewer that writes
-a fixed result; =scripts/session_shell_check.py= drives the real viewer through both
+a fixed result; [[file-rev:9b39ad9fe:scripts/session_shell_check.py][the session shell check]] drives the real viewer through both
 the functions and the key in a private tmux server (=docs/context/ui-testing.org=,
 "Session results in Bash").
 
