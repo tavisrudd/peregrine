@@ -1,0 +1,62 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1344
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   opus-5.5-medium, seen during the C1343 tmux check 2026-11-19
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 242e69cf-1343-4955-a2ae-f9cf4da4ec54
+:ID: org:01a1f519-8cee-7001-8efc-d522c560a0c5
+:ADDED: [2026-11-19 Thu 11:37]
+:END:
+#+title: C1344 — Hide HTML comments in Markdown rendering
+#+date: 2026-11-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f519-8cee-7001-8efc-d5213c1a886d
+:ADDED: [2026-11-19 Thu 11:37]
+:END:
+
+Where: Markdown buffers in the viewer and their link previews.
+
+Today an HTML comment (=<!-- ... -->=) in a Markdown file renders as visible
+text: a multi-line comment is filled into the surrounding paragraph flow, so
+a trailing Emacs =Local Variables:= block written as an HTML comment shows as
+"<!-- Local Variables: fill-column: 45 End: -->".
+
+Why it matters: CommonMark renderers treat HTML comments as raw HTML that
+does not display; showing them adds noise, and the =Local Variables:= block
+that C1343 reads is meant to be invisible.
+
+Target: HTML comment blocks and inline comments do not appear in the
+rendered Markdown (or appear only in a dim comment face, if Tavis prefers
+that, like Org's =#= comment lines); source positions and point mapping stay
+correct across the hidden text.
+
+Pieces to reuse: the Markdown dialect of the Org renderer under
+[[file-rev:d0fce8ee6:src/render.rs][render.rs]] and how Org comment lines are
+faced there.
+
+Origin: opus-5.5-medium, seen during the C1343 tmux check, 2026-11-19.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f519-8cee-7001-8efc-d52051c24642
+:ADDED: [2026-11-19 Thu 11:37]
+:END:
+
+Gate: a Markdown file with a block HTML comment and an inline one renders
+without the comment text (or in the agreed face) at desktop and phone width;
+point moves over the hidden region without jumping.
+
+* TODO Hide or face Markdown HTML comments
+:PROPERTIES:
+:ID: org:01a1f519-8cee-7001-8efc-d51fd90d5253
+:ADDED: [2026-11-19 Thu 11:37]
+:END:
+
+Decide hide versus dim face with Tavis, then implement in the Markdown
+dialect with a regression test.
