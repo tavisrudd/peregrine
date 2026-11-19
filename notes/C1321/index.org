@@ -527,7 +527,10 @@ buffer.
 :ID: org:01a1eba4-16e2-754e-8b8a-da8958bc1226
 :ADDED: [2026-11-17 Tue 15:32]
 :END:
-Two keys in =*selections*=, nothing more (Tavis, 2026-11-18):
+Two keys in =*selections*=, nothing more (Tavis, 2026-11-18). Both live in
+that buffer's mode map (=core/selections-mode=) only, and the buffer appears
+only when the user runs =M-x selections=; nothing opens it or binds these
+keys anywhere else:
 - =x p= previews the selection on point's row: the file, the directory
   listing, or the file at the selected line and column. Reuse the existing
   preview (=x p= is the link preview toggle in Org buffers) rather than
