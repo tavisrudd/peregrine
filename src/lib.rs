@@ -83,7 +83,7 @@ static GLOBAL: Allocator = PROCESS_ALLOCATOR;
 /// from this one place. WASIX keeps its runtime allocator.
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 #[used]
-#[cfg_attr(target_os = "macos", link_section = "__DATA,__mod_init_func")]
+#[cfg_attr(target_os = "macos", unsafe(link_section = "__DATA,__mod_init_func"))]
 #[cfg_attr(not(target_os = "macos"), unsafe(link_section = ".init_array"))]
 static TREE_SITTER_ALLOCATOR: extern "C" fn() = {
     unsafe extern "C" {
