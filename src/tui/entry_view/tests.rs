@@ -1779,9 +1779,9 @@ fn filesystem_adapter_classifies_symlinks_and_refuses_special_files() {
         crate::directory::Policy::default(),
         crate::directory::Limits::default(),
         &permit,
+        highlight_excerpt,
     )
-    .unwrap()
-    .with_highlighter(highlight_excerpt);
+    .unwrap();
     let projection = EntrySnapshot::prepare(
         &facts,
         "",
@@ -2276,9 +2276,9 @@ impl FileFixture {
             crate::directory::Policy::default(),
             crate::directory::Limits::default(),
             &WorkerPermit::for_test(),
+            highlight_excerpt,
         )
-        .unwrap()
-        .with_highlighter(highlight_excerpt);
+        .unwrap();
         EntryWindow::new(&DIRECTORY_SOURCE, Arc::new(facts), EntryPolicy::default())
     }
     fn target(&self) -> Target {
@@ -2649,9 +2649,9 @@ fn incomplete_window(fixture: &FileFixture) -> EntryWindow {
         crate::directory::Policy::default(),
         crate::directory::Limits::default(),
         &WorkerPermit::for_test(),
+        highlight_excerpt,
     )
-    .unwrap()
-    .with_highlighter(highlight_excerpt);
+    .unwrap();
     facts.discovery_complete = false;
     let mut entries = EntryWindow::new(&DIRECTORY_SOURCE, Arc::new(facts), EntryPolicy::default());
     entries.preferred_target = Some(EntryIdentity {
@@ -7167,9 +7167,9 @@ fn flat_listing(count: usize) -> (FixtureDir, EntryWindow) {
         crate::directory::Policy::default(),
         crate::directory::Limits::default(),
         &permit,
+        highlight_excerpt,
     )
-    .unwrap()
-    .with_highlighter(highlight_excerpt);
+    .unwrap();
     let projection = EntrySnapshot::prepare(
         &facts,
         "",

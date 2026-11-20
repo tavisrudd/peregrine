@@ -319,7 +319,9 @@ fn subdirectories(
         hidden,
         no_ignore: false,
     };
-    let Ok(facts) = crate::directory::Facts::scan(directory, policy, limits, permit) else {
+    let Ok(facts) =
+        crate::directory::Facts::scan(directory, policy, limits, permit, highlight_excerpt)
+    else {
         permit.check()?;
         return Ok((Vec::new(), false));
     };

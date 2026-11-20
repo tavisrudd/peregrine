@@ -1,5 +1,5 @@
 use super::ignore_rules::{DirectoryMatcher, FrameRef, ListedNames, Rules, Verdict};
-use super::{Children, EntryKind, Facts, Limit, Limits, Node, Policy};
+use super::{Children, EntryKind, ExcerptHighlighter, Facts, Limit, Limits, Node, Policy};
 use crate::entry_source::{EntryLoad, OwnedSnapshot};
 use crate::event_trace::{self, AttributeValue};
 use crate::paths::excluded_listing_path;
@@ -71,13 +71,14 @@ impl Scanner {
         policy: Policy,
         limits: Limits,
         permit: &WorkerPermit,
+        highlighter: ExcerptHighlighter,
     ) -> Result<Self, String> {
         permit.check()?;
         if !root.is_dir() {
             return Err("Directory root is unavailable".to_owned());
         }
         check_limits(limits)?;
-        let facts = Facts::seed(root, policy);
+        let facts = Facts::seed(root, policy, highlighter);
         let label = facts.label(0).len();
         if limits.nodes == 0 || label + std::mem::size_of::<Node>() > limits.bytes {
             return Err("Directory limits cannot hold the root".to_owned());
@@ -581,8 +582,9 @@ pub(super) fn scan(
     policy: Policy,
     limits: Limits,
     permit: &WorkerPermit,
+    highlighter: ExcerptHighlighter,
 ) -> Result<Facts, String> {
-    Scanner::new(root, policy, limits, permit)?.finish(permit)
+    Scanner::new(root, policy, limits, permit, highlighter)?.finish(permit)
 }
 
 /// How many rows fewer than its load height a preview scan also serves.
@@ -603,8 +605,9 @@ pub(super) fn scan_preview(
     limits: Limits,
     rows: usize,
     permit: &WorkerPermit,
+    highlighter: ExcerptHighlighter,
 ) -> Result<Facts, String> {
-    let mut scanner = Scanner::new(root, policy, limits, permit)?;
+    let mut scanner = Scanner::new(root, policy, limits, permit, highlighter)?;
     if !plan_preview(&mut scanner, limits, rows, permit)? {
         unreachable!("filesystem scanner always handles its own reads");
     }
@@ -850,14 +853,13 @@ pub(super) fn retained_preview(
     };
     let mut scanner = RetainedPreview {
         source,
-        facts: Facts::seed(root, source.policy),
+        facts: Facts::seed(root, source.policy, source.highlighter),
         queue: VecDeque::from([(0, entry)]),
         limits: super::PREVIEW_LIMITS,
     };
     if !plan_preview(&mut scanner, super::PREVIEW_LIMITS, rows, permit)? {
         return Ok(None);
     }
-    scanner.facts.highlighter = source.highlighter;
     Ok(Some(scanner.facts))
 }
 
@@ -960,8 +962,16 @@ pub(super) fn start_navigation(
     policy: Policy,
     limits: Limits,
     permit: &WorkerPermit,
+    highlighter: ExcerptHighlighter,
 ) -> Result<StartedScan, String> {
-    start_navigation_capped(root, policy, limits, FIRST_FRAME_DIRECTORY_ENTRIES, permit)
+    start_navigation_capped(
+        root,
+        policy,
+        limits,
+        FIRST_FRAME_DIRECTORY_ENTRIES,
+        permit,
+        highlighter,
+    )
 }
 
 fn start_navigation_capped(
@@ -970,11 +980,12 @@ fn start_navigation_capped(
     limits: Limits,
     cap: usize,
     permit: &WorkerPermit,
+    highlighter: ExcerptHighlighter,
 ) -> Result<StartedScan, String> {
     // Stages name the startup listing's phases for the interaction trace; each
     // covers whole directory enumerations, so none is recorded per entry.
     let _root_stage = event_trace::stage("directory root read");
-    let mut scanner = Scanner::new(root, policy, limits, permit)?;
+    let mut scanner = Scanner::new(root, policy, limits, permit, highlighter)?;
     let step = scanner.visit_next_capped(Some(cap), permit)?;
     Ok(StartedScan {
         scanner,
@@ -984,10 +995,6 @@ fn start_navigation_capped(
 }
 
 impl StartedScan {
-    pub(super) fn set_highlighter(&mut self, highlighter: super::ExcerptHighlighter) {
-        self.scanner.facts.highlighter = Some(highlighter);
-    }
-
     /// Admit one immutable prefix after whole-directory enumerations, retaining
     /// the original traversal for completion. The node threshold is checked
     /// between directories so accepted children stay sorted and form
@@ -1038,7 +1045,8 @@ impl StartedScan {
         }
         // The prefix moves into the published snapshot; the traversal copies it
         // back on its own worker, off the first frame's path.
-        let snapshot = Arc::new(std::mem::take(&mut scanner.facts));
+        let placeholder = Facts::empty(scanner.facts.highlighter);
+        let snapshot = Arc::new(std::mem::replace(&mut scanner.facts, placeholder));
         let published = Arc::clone(&snapshot);
         // The rest of the traversal is follow-up work: its task span outlives the
         // interaction that started it and is not one of its foreground barriers.
@@ -1068,8 +1076,9 @@ pub(super) fn scan_navigation(
     limits: Limits,
     budget: usize,
     permit: &WorkerPermit,
+    highlighter: ExcerptHighlighter,
 ) -> Result<EntryLoad, String> {
-    start_navigation(root, policy, limits, permit)?.finish(budget, permit)
+    start_navigation(root, policy, limits, permit, highlighter)?.finish(budget, permit)
 }
 
 #[cfg(test)]

@@ -41,16 +41,14 @@ pub(crate) struct DirectorySource {
 
 impl EntrySource for DirectorySource {
     fn seed(&self, root: &Path, policy: EntryPolicy) -> Option<Arc<dyn EntrySnapshot>> {
-        Some(Arc::new(
-            Facts::seed(
-                root,
-                Policy {
-                    hidden: policy.hidden,
-                    no_ignore: policy.no_ignore,
-                },
-            )
-            .with_highlighter(self.highlighter),
-        ))
+        Some(Arc::new(Facts::seed(
+            root,
+            Policy {
+                hidden: policy.hidden,
+                no_ignore: policy.no_ignore,
+            },
+            self.highlighter,
+        )))
     }
     fn reuse_preview_facts(&self) -> bool {
         true
@@ -76,26 +74,7 @@ impl EntrySource for DirectorySource {
         policy: EntryPolicy,
         permit: &WorkerPermit,
     ) -> Result<Arc<dyn EntrySnapshot>, String> {
-        Ok(Arc::new(
-            Facts::scan(
-                root,
-                Policy {
-                    hidden: policy.hidden,
-                    no_ignore: policy.no_ignore,
-                },
-                Limits::default(),
-                permit,
-            )?
-            .with_highlighter(self.highlighter),
-        ))
-    }
-    fn start_navigation(
-        &self,
-        root: &Path,
-        policy: EntryPolicy,
-        permit: &WorkerPermit,
-    ) -> Result<Option<NavigationContinuation>, String> {
-        let mut started = scan::start_navigation(
+        Ok(Arc::new(Facts::scan(
             root,
             Policy {
                 hidden: policy.hidden,
@@ -103,8 +82,25 @@ impl EntrySource for DirectorySource {
             },
             Limits::default(),
             permit,
+            self.highlighter,
+        )?))
+    }
+    fn start_navigation(
+        &self,
+        root: &Path,
+        policy: EntryPolicy,
+        permit: &WorkerPermit,
+    ) -> Result<Option<NavigationContinuation>, String> {
+        let started = scan::start_navigation(
+            root,
+            Policy {
+                hidden: policy.hidden,
+                no_ignore: policy.no_ignore,
+            },
+            Limits::default(),
+            permit,
+            self.highlighter,
         )?;
-        started.set_highlighter(self.highlighter);
         Ok(Some(Box::new(move |budget, permit| {
             started.finish(budget, permit)
         })))
@@ -116,7 +112,7 @@ impl EntrySource for DirectorySource {
         budget: usize,
         permit: &WorkerPermit,
     ) -> Result<EntryLoad, String> {
-        let mut started = scan::start_navigation(
+        let started = scan::start_navigation(
             root,
             Policy {
                 hidden: policy.hidden,
@@ -124,8 +120,8 @@ impl EntrySource for DirectorySource {
             },
             Limits::default(),
             permit,
+            self.highlighter,
         )?;
-        started.set_highlighter(self.highlighter);
         started.finish(budget, permit)
     }
     fn load_preview(
@@ -135,18 +131,16 @@ impl EntrySource for DirectorySource {
         rows: usize,
         permit: &WorkerPermit,
     ) -> Result<Arc<dyn EntrySnapshot>, String> {
-        Ok(Arc::new(
-            Facts::scan_preview(
-                root,
-                Policy {
-                    hidden: policy.hidden,
-                    no_ignore: policy.no_ignore,
-                },
-                rows,
-                permit,
-            )?
-            .with_highlighter(self.highlighter),
-        ))
+        Ok(Arc::new(Facts::scan_preview(
+            root,
+            Policy {
+                hidden: policy.hidden,
+                no_ignore: policy.no_ignore,
+            },
+            rows,
+            permit,
+            self.highlighter,
+        )?))
     }
 }
 
@@ -287,11 +281,10 @@ impl Node {
     }
 }
 
-/// `Default` is an empty placeholder, never a published snapshot.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub(crate) struct Facts {
     pub(crate) root: PathBuf,
-    highlighter: Option<ExcerptHighlighter>,
+    highlighter: ExcerptHighlighter,
     pub(crate) discovery_complete: bool,
     policy: Policy,
     pub(crate) limit: Option<Limit>,
@@ -305,9 +298,20 @@ pub(crate) struct Facts {
 }
 
 impl Facts {
-    pub(crate) fn with_highlighter(mut self, highlighter: ExcerptHighlighter) -> Self {
-        self.highlighter = Some(highlighter);
-        self
+    // Only used while a staged scan transfers its facts to the published prefix.
+    fn empty(highlighter: ExcerptHighlighter) -> Self {
+        Self {
+            root: PathBuf::new(),
+            highlighter,
+            discovery_complete: false,
+            policy: Policy::default(),
+            limit: None,
+            unreadable_directories: 0,
+            rows: None,
+            nodes: Vec::new(),
+            names: Vec::new(),
+            labels: String::new(),
+        }
     }
 
     pub(crate) fn reusable_retained_bytes(&self) -> Option<usize> {
@@ -369,7 +373,7 @@ impl Facts {
     }
     /// The initial directory row is useful before discovery finishes. It has
     /// the same root label and pending-child state as a full scan.
-    pub(crate) fn seed(root: &Path, policy: Policy) -> Self {
+    pub(crate) fn seed(root: &Path, policy: Policy, highlighter: ExcerptHighlighter) -> Self {
         let label = pere_text::sanitize_label_owned(
             root.file_name()
                 .unwrap_or(root.as_os_str())
@@ -378,7 +382,7 @@ impl Facts {
         );
         Self {
             root: root.to_owned(),
-            highlighter: None,
+            highlighter,
             discovery_complete: false,
             policy,
             limit: None,
@@ -402,8 +406,9 @@ impl Facts {
         policy: Policy,
         limits: Limits,
         permit: &WorkerPermit,
+        highlighter: ExcerptHighlighter,
     ) -> Result<Self, String> {
-        scan::scan(root, policy, limits, permit)
+        scan::scan(root, policy, limits, permit, highlighter)
     }
 
     /// Build the existing bounded preview from complete retained children.
@@ -423,8 +428,9 @@ impl Facts {
         policy: Policy,
         rows: usize,
         permit: &WorkerPermit,
+        highlighter: ExcerptHighlighter,
     ) -> Result<Self, String> {
-        scan::scan_preview(root, policy, PREVIEW_LIMITS, rows, permit)
+        scan::scan_preview(root, policy, PREVIEW_LIMITS, rows, permit, highlighter)
     }
 
     /// Whether a summary of `rows` rows shows what a complete scan within the

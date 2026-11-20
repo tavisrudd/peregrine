@@ -1,5 +1,5 @@
 use super::*;
-use crate::entry_source::EntrySnapshot;
+use crate::entry_source::{EntrySearchOptions, EntrySnapshot};
 use crate::glyph_width::visible_width;
 use crate::tui::highlight_excerpt;
 use pere_test_support::FixtureDir;
@@ -65,9 +65,14 @@ impl Tree {
         self.facts_with(&WorkerPermit::for_test())
     }
     pub(super) fn facts_with(&self, permit: &WorkerPermit) -> Facts {
-        Facts::scan(&self.0, Policy::default(), Limits::default(), permit)
-            .unwrap()
-            .with_highlighter(highlight_excerpt)
+        Facts::scan(
+            &self.0,
+            Policy::default(),
+            Limits::default(),
+            permit,
+            highlight_excerpt,
+        )
+        .unwrap()
     }
 }
 
@@ -271,7 +276,7 @@ fn scanner_full_order_preserves_raw_paths_and_safe_labels() {
 fn seed_and_scan_share_root_facts_without_discovery_in_seed() {
     let tree = Tree::new();
     tree.file("child.org");
-    let seed = Facts::seed(&tree.0, Policy::default());
+    let seed = Facts::seed(&tree.0, Policy::default(), highlight_excerpt);
     assert_eq!(seed.len(), 1);
     assert!(!seed.discovery_complete);
     assert_eq!(seed.root, tree.0);
@@ -283,6 +288,51 @@ fn seed_and_scan_share_root_facts_without_discovery_in_seed() {
     assert_eq!(full.root, seed.root);
     assert_eq!(full.label(0), seed.label(0));
     assert!(full.len() > seed.len());
+}
+
+#[test]
+fn constructed_snapshots_keep_their_excerpt_highlighter() {
+    let tree = Tree::new();
+    tree.file("nested/match.rs");
+    fs::write(tree.0.join("nested/match.rs"), "needle\n").unwrap();
+    let highlighter: ExcerptHighlighter = |text, _, _, _, _, _| Some(format!("<{text}>"));
+    let source = DirectorySource { highlighter };
+    let permit = WorkerPermit::for_test();
+    let policy = EntryPolicy::default();
+    let catalog = &crate::test_fixtures::CATALOG;
+    source
+        .seed(&tree.0, policy)
+        .unwrap()
+        .prepare("", 40, None, Some(catalog), &permit)
+        .unwrap();
+    let snapshot = source.load(&tree.0, policy, &permit).unwrap();
+    let preview = snapshot
+        .clone()
+        .retained_preview(&tree.0, 40, &permit)
+        .unwrap()
+        .unwrap();
+    for facts in [
+        snapshot,
+        preview,
+        source.load_preview(&tree.0, policy, 40, &permit).unwrap(),
+        source
+            .load_navigation(&tree.0, policy, 40, &permit)
+            .unwrap()
+            .snapshot,
+    ] {
+        let query = facts
+            .prepare_query("#needle", EntrySearchOptions::default(), &permit)
+            .unwrap()
+            .unwrap();
+        let rows = query
+            .project(40, 100, None, Some(catalog), &permit)
+            .unwrap();
+        assert!(
+            rows.rows
+                .iter()
+                .any(|row| pere_text::strip_ansi(&row.text).contains("<needle>"))
+        );
+    }
 }
 
 #[test]
@@ -403,6 +453,7 @@ fn completed_or_limited_initial_discovery_needs_no_continuation() {
             limits,
             0,
             &WorkerPermit::for_test(),
+            highlight_excerpt,
         )
         .unwrap();
         assert!(load.snapshot.discovery_complete());
@@ -418,6 +469,7 @@ fn completed_or_limited_initial_discovery_needs_no_continuation() {
         },
         20,
         &WorkerPermit::for_test(),
+        highlight_excerpt,
     )
     .unwrap();
     assert!(load.snapshot.discovery_complete());
@@ -1400,13 +1452,21 @@ fn depth_limit_and_worker_cancellation_are_observed() {
             ..Limits::default()
         },
         &WorkerPermit::for_test(),
+        highlight_excerpt,
     )
     .unwrap();
     assert_eq!(facts.limit, Some(Limit::Depth));
     assert!(!(1..facts.len()).any(|entry| facts.label(entry) == "needle.rs"));
     let root = tree.0.clone();
     assert_cancelled(move |permit| {
-        Facts::scan(&root, Policy::default(), Limits::default(), permit).is_err()
+        Facts::scan(
+            &root,
+            Policy::default(),
+            Limits::default(),
+            permit,
+            highlight_excerpt,
+        )
+        .is_err()
     });
 }
 
@@ -1457,6 +1517,7 @@ fn discovery_shares_ignore_hidden_and_generated_exclusions() {
         },
         Limits::default(),
         &WorkerPermit::for_test(),
+        highlight_excerpt,
     )
     .unwrap();
     assert!((1..all.len()).any(|entry| all.label(entry) == "ignored"));
@@ -1480,6 +1541,7 @@ fn limits_report_partial_and_protected_selection_can_overflow() {
             ..Limits::default()
         },
         &WorkerPermit::for_test(),
+        highlight_excerpt,
     )
     .unwrap();
     assert_eq!(facts.len(), 5);
@@ -1524,6 +1586,7 @@ fn limits_report_partial_and_protected_selection_can_overflow() {
             ..Limits::default()
         },
         &WorkerPermit::for_test(),
+        highlight_excerpt,
     )
     .unwrap();
     assert_eq!(bytes.limit, Some(Limit::Bytes));
@@ -1540,7 +1603,7 @@ fn direct_child_paths_allocate_once_and_preserve_raw_spelling() {
         )));
     for root in roots {
         for name in [b"plain.rs".as_slice(), b"odd:\xff\n\x1b.rs".as_slice()] {
-            let mut facts = Facts::seed(Path::new(&root), Policy::default());
+            let mut facts = Facts::seed(Path::new(&root), Policy::default(), highlight_excerpt);
             let label = pere_text::sanitize_label_owned(String::from_utf8_lossy(name).into_owned());
             let label_start = facts.labels.len();
             facts.labels.push_str(&label);
@@ -1591,7 +1654,7 @@ fn direct_child_paths_allocate_once_and_preserve_raw_spelling() {
 fn packed_invalid_names_remain_distinct_when_display_labels_collide() {
     let mut facts = Facts {
         root: PathBuf::from("/raw-name-fixture"),
-        highlighter: None,
+        highlighter: highlight_excerpt,
         discovery_complete: true,
         policy: Policy::default(),
         limit: None,
@@ -1732,9 +1795,18 @@ fn preview_scan_sized_to_its_rows_shows_the_complete_preview_rows() {
     }
     tree.file("root.md");
     let permit = WorkerPermit::for_test();
-    let complete = Facts::scan(&tree.0, Policy::default(), PREVIEW_LIMITS, &permit).unwrap();
+    let complete = Facts::scan(
+        &tree.0,
+        Policy::default(),
+        PREVIEW_LIMITS,
+        &permit,
+        highlight_excerpt,
+    )
+    .unwrap();
     for rows in 1..=70 {
-        let sized = Facts::scan_preview(&tree.0, Policy::default(), rows, &permit).unwrap();
+        let sized =
+            Facts::scan_preview(&tree.0, Policy::default(), rows, &permit, highlight_excerpt)
+                .unwrap();
         assert!(sized.covers_rows(rows));
         assert_eq!(sized.rows.is_some(), !sized.covers_rows(rows + 1));
         // A window shows that height or a few rows fewer; which entries a
@@ -1755,7 +1827,9 @@ fn preview_scan_sized_to_its_rows_shows_the_complete_preview_rows() {
                 .retained_preview(root, rows, &permit)
                 .unwrap()
                 .unwrap();
-            let fresh = Facts::scan_preview(root, Policy::default(), rows, &permit).unwrap();
+            let fresh =
+                Facts::scan_preview(root, Policy::default(), rows, &permit, highlight_excerpt)
+                    .unwrap();
             assert_eq!(reused.limit, fresh.limit, "{} at {rows}", root.display());
             for shown in rows.saturating_sub(super::scan::PREVIEW_ROW_SLACK).max(1)..=rows {
                 assert_eq!(
@@ -1770,7 +1844,8 @@ fn preview_scan_sized_to_its_rows_shows_the_complete_preview_rows() {
     // The root's entries fill a short preview: its directories are only
     // probed, so an empty one and one whose ignore file hides all it holds
     // are complete, and the others are folded without being listed.
-    let short = Facts::scan_preview(&tree.0, Policy::default(), 6, &permit).unwrap();
+    let short =
+        Facts::scan_preview(&tree.0, Policy::default(), 6, &permit, highlight_excerpt).unwrap();
     assert!(
         short.len() * 2 < complete.len(),
         "{} of {}",
@@ -2062,6 +2137,7 @@ fn content_hits_outside_accepted_discovery_are_visibly_partial() {
             ..Limits::default()
         },
         &permit,
+        highlight_excerpt,
     )
     .unwrap();
     let prepared = facts
@@ -2158,6 +2234,7 @@ fn scan_with_fifo(root: &Path, fifo: &Path) -> Facts {
             Policy::default(),
             Limits::default(),
             permit,
+            highlight_excerpt,
         ))
         .unwrap();
         Ok(())
@@ -2483,7 +2560,8 @@ fn retained_preview_uses_completed_snapshot_and_pending_subtrees_fall_back() {
         .retained_preview(&root, 20, &permit)
         .unwrap()
         .unwrap();
-    let fresh = Facts::scan_preview(&root, Policy::default(), 20, &permit).unwrap();
+    let fresh =
+        Facts::scan_preview(&root, Policy::default(), 20, &permit, highlight_excerpt).unwrap();
     assert!(
         shown_rows(&reused.summary("", 20, None, &permit).unwrap())
             .iter()

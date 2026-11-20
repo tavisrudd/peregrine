@@ -418,7 +418,8 @@ window owners.
   Orderless summaries. The entry-source capability and its mode-facing rows,
   query and snapshot types live in =src/entry_source.rs=. Directory query
   projection and snapshot implementations live with the directory facts.
-  The source captures the excerpt highlighter; projection receives the catalog.
+  Every facts constructor requires the source's excerpt highlighter; projection
+  receives the catalog.
   Policy excludes hidden, ignored and known junk entries;
   summaries retain ancestor context and distinguish omission from incomplete
   discovery. Git config inputs receive a worker-side regular-file and 1 MiB

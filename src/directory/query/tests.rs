@@ -4,7 +4,11 @@ use std::{ffi::OsString, os::unix::ffi::OsStringExt};
 
 fn flat_facts(entries: usize) -> Facts {
     use super::super::{Children, Node, Policy};
-    let mut facts = Facts::seed(Path::new("/flat-query-fixture"), Policy::default());
+    let mut facts = Facts::seed(
+        Path::new("/flat-query-fixture"),
+        Policy::default(),
+        highlight_excerpt,
+    );
     for index in 0..entries {
         let name = format!("entry-{index:04}.rs");
         let raw_start = facts.names.len();
@@ -66,7 +70,7 @@ fn candidate_matching_visits_only_the_completed_survivors() {
 #[test]
 fn entry_provider_narrows_only_proved_file_queries() {
     use crate::entry_source::{EntrySearchOptions, EntrySnapshot};
-    let facts = Arc::new(flat_facts(2400).with_highlighter(highlight_excerpt));
+    let facts = Arc::new(flat_facts(2400));
     let options = EntrySearchOptions::default();
     let permit = WorkerPermit::for_test();
     for (old, new, narrows) in [

@@ -6,6 +6,7 @@
 //! ordinary test paths.
 
 use super::{ContentScope, EntryKind, Facts, Limits, Policy, summary::RowKind};
+use crate::tui::highlight_excerpt;
 use crate::{
     alloc_count::{count_allocations, thread_cpu_time},
     search_pattern::syntax::DirectoryQuery,
@@ -168,7 +169,15 @@ pub(crate) fn profile_pipeline(
     row_budget: usize,
     permit: &WorkerPermit,
 ) -> Result<PipelineProfile, String> {
-    let (facts, scan) = sample(|| Facts::scan(root, Policy::default(), Limits::default(), permit));
+    let (facts, scan) = sample(|| {
+        Facts::scan(
+            root,
+            Policy::default(),
+            Limits::default(),
+            permit,
+            highlight_excerpt,
+        )
+    });
     let facts = facts?;
     let fact_counts = fact_counts(&facts);
 
@@ -400,8 +409,10 @@ fn scan_from_environment() {
     let mut digest = None;
     for _ in 0..repeat {
         let facts = match rows {
-            Some(rows) => Facts::scan_preview(&root, Policy::default(), rows, &permit),
-            None => Facts::scan(&root, Policy::default(), limits, &permit),
+            Some(rows) => {
+                Facts::scan_preview(&root, Policy::default(), rows, &permit, highlight_excerpt)
+            }
+            None => Facts::scan(&root, Policy::default(), limits, &permit, highlight_excerpt),
         }
         .expect("directory scan must complete");
         let next = facts_digest(&facts);
@@ -435,11 +446,18 @@ fn preview_rows_from_environment() {
     };
     for root in setting("PERE_DIRECTORY_PREVIEW_ROOTS").split(':') {
         let root = std::path::Path::new(root);
-        let complete = Facts::scan(root, Policy::default(), super::PREVIEW_LIMITS, &permit)
-            .expect("complete preview scan");
+        let complete = Facts::scan(
+            root,
+            Policy::default(),
+            super::PREVIEW_LIMITS,
+            &permit,
+            highlight_excerpt,
+        )
+        .expect("complete preview scan");
         for &rows in &heights {
-            let sized = Facts::scan_preview(root, Policy::default(), rows, &permit)
-                .expect("sized preview scan");
+            let sized =
+                Facts::scan_preview(root, Policy::default(), rows, &permit, highlight_excerpt)
+                    .expect("sized preview scan");
             // A preview window shows the height its scan is sized to or a few
             // rows fewer.
             let mut differing = 0;

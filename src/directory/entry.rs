@@ -79,9 +79,7 @@ impl EntrySnapshot for Facts {
             &ExcerptSyntax {
                 catalog,
                 theme: settings().syntax_theme,
-                highlighter: self
-                    .highlighter
-                    .expect("directory source supplies excerpt highlighter"),
+                highlighter: self.highlighter,
             },
             permit,
         )?;
@@ -320,10 +318,7 @@ impl EntryQuery for DirectoryQueryProjection {
             &ExcerptSyntax {
                 catalog,
                 theme: settings().syntax_theme,
-                highlighter: self
-                    .snapshot
-                    .highlighter
-                    .expect("directory source supplies excerpt highlighter"),
+                highlighter: self.snapshot.highlighter,
             },
             permit,
         )?;
@@ -344,9 +339,7 @@ fn project_occurrences(
     let syntax = ExcerptSyntax {
         theme: settings().syntax_theme,
         catalog,
-        highlighter: snapshot
-            .highlighter
-            .expect("directory source supplies excerpt highlighter"),
+        highlighter: snapshot.highlighter,
     };
     for (entry, hits) in query.content_groups() {
         permit.check()?;

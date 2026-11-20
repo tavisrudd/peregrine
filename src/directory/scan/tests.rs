@@ -33,6 +33,7 @@ fn limits_past_the_packed_node_record_are_refused() {
             Policy::default(),
             limits,
             &WorkerPermit::for_test(),
+            highlight_excerpt,
         )
         .err()
         .unwrap();
@@ -43,7 +44,7 @@ fn limits_past_the_packed_node_record_are_refused() {
 /// The scan this module used to run, one `ignore` walker per directory,
 /// kept as the reference for ignore-rule parity.
 fn walker_scan(root: &Path, policy: Policy, limits: Limits) -> Facts {
-    let mut facts = Facts::seed(root, policy);
+    let mut facts = Facts::seed(root, policy, highlight_excerpt);
     let mut queue = VecDeque::from([0]);
     while let Some(parent) = queue.pop_front() {
         if facts.nodes[parent].depth() >= limits.depth {
@@ -201,7 +202,8 @@ fn compiled_ignore_rules_match_the_per_directory_walker() {
         for (hidden, no_ignore) in [(false, false), (true, false), (false, true), (true, true)] {
             let policy = Policy { hidden, no_ignore };
             let expected = walker_scan(&root, policy, Limits::default());
-            let actual = scan(&root, policy, Limits::default(), &permit).unwrap();
+            let actual =
+                scan(&root, policy, Limits::default(), &permit, highlight_excerpt).unwrap();
             assert_eq!(paths(&actual), paths(&expected), "{root:?} {policy:?}");
             assert_eq!(
                 actual.unreadable_directories, expected.unreadable_directories,
@@ -212,7 +214,14 @@ fn compiled_ignore_rules_match_the_per_directory_walker() {
                 "{root:?} {policy:?}"
             );
         }
-        let facts = scan(&root, Policy::default(), Limits::default(), &permit).unwrap();
+        let facts = scan(
+            &root,
+            Policy::default(),
+            Limits::default(),
+            &permit,
+            highlight_excerpt,
+        )
+        .unwrap();
         let listed = paths(&facts);
         for shown in [
             "a.org",
@@ -288,14 +297,30 @@ fn listed_ignore_files_match_the_per_directory_walker() {
     for (hidden, no_ignore) in [(false, false), (true, false), (false, true)] {
         let policy = Policy { hidden, no_ignore };
         let expected = walker_scan(&tree.0, policy, Limits::default());
-        let actual = scan(&tree.0, policy, Limits::default(), &permit).unwrap();
+        let actual = scan(
+            &tree.0,
+            policy,
+            Limits::default(),
+            &permit,
+            highlight_excerpt,
+        )
+        .unwrap();
         assert_eq!(paths(&actual), paths(&expected), "{policy:?}");
         assert!(
             actual.same_discovery(&expected, &permit).unwrap(),
             "{policy:?}"
         );
     }
-    let listed = paths(&scan(&tree.0, Policy::default(), Limits::default(), &permit).unwrap());
+    let listed = paths(
+        &scan(
+            &tree.0,
+            Policy::default(),
+            Limits::default(),
+            &permit,
+            highlight_excerpt,
+        )
+        .unwrap(),
+    );
     for shown in ["jj/a.org", "jj/sub/keep.log", "jj/sub/x.org", "plain/p.org"] {
         assert!(listed.iter().any(|path| path == shown), "{shown}");
     }
@@ -310,17 +335,24 @@ fn listed_ignore_files_match_the_per_directory_walker() {
     let root = tree.0.join("git");
     let full = walker_scan(&root, Policy::default(), Limits::default());
     for cap in [1, 5, LISTING_WINDOW, LISTING_WINDOW + 40] {
-        let load =
-            start_navigation_capped(&root, Policy::default(), Limits::default(), cap, &permit)
-                .unwrap()
-                .finish(30, &permit)
-                .unwrap();
+        let load = start_navigation_capped(
+            &root,
+            Policy::default(),
+            Limits::default(),
+            cap,
+            &permit,
+            highlight_excerpt,
+        )
+        .unwrap()
+        .finish(30, &permit)
+        .unwrap();
         assert!(wait(load).same_entries(&full, &permit).unwrap(), "{cap}");
         let mut scanner = Scanner::new(
             &root.join("wide"),
             Policy::default(),
             Limits::default(),
             &permit,
+            highlight_excerpt,
         )
         .unwrap();
         let entries = std::fs::read_dir(root.join("wide")).unwrap().count();
@@ -373,7 +405,14 @@ fn malformed_ignore_line_is_skipped_and_other_rules_still_apply() {
     write("sub/.gitignore", "{broken\n*.tmp\n");
     write("sub/kid/z.tmp", "text");
     let permit = WorkerPermit::for_test();
-    let facts = scan(&tree.0, Policy::default(), Limits::default(), &permit).unwrap();
+    let facts = scan(
+        &tree.0,
+        Policy::default(),
+        Limits::default(),
+        &permit,
+        highlight_excerpt,
+    )
+    .unwrap();
     let listed = paths(&facts);
     for shown in ["keep.org", "important.log", "sub/kid/f.org"] {
         assert!(
@@ -411,7 +450,7 @@ fn walker_parity_on_a_real_tree() {
             no_ignore: false,
         };
         let expected = walker_scan(&root, policy, Limits::default());
-        let actual = scan(&root, policy, Limits::default(), &permit).unwrap();
+        let actual = scan(&root, policy, Limits::default(), &permit, highlight_excerpt).unwrap();
         assert!(actual.same_discovery(&expected, &permit).unwrap());
         println!("{root:?} hidden={hidden}: {} nodes", actual.len());
     }
@@ -422,7 +461,14 @@ fn resumed_scanner_does_not_enumerate_finished_parents_again() {
     let tree = super::super::tests::Tree::new();
     tree.file("branch/old.org");
     let permit = WorkerPermit::for_test();
-    let mut scanner = Scanner::new(&tree.0, Policy::default(), Limits::default(), &permit).unwrap();
+    let mut scanner = Scanner::new(
+        &tree.0,
+        Policy::default(),
+        Limits::default(),
+        &permit,
+        highlight_excerpt,
+    )
+    .unwrap();
     assert!(scanner.visit_next(&permit).unwrap());
     tree.file("new-root.org");
     tree.file("branch/new-child.org");
@@ -443,7 +489,14 @@ fn directory_visits_allocate_per_entry_only_in_the_directory_reader() {
         tree.file(&format!("wide/entry-{index:04}.org"));
     }
     let permit = WorkerPermit::for_test();
-    let mut scanner = Scanner::new(&tree.0, Policy::default(), Limits::default(), &permit).unwrap();
+    let mut scanner = Scanner::new(
+        &tree.0,
+        Policy::default(),
+        Limits::default(),
+        &permit,
+        highlight_excerpt,
+    )
+    .unwrap();
     // The root visit warms the reused path buffers and queues the three
     // directories in name order.
     assert!(scanner.visit_next(&permit).unwrap());
@@ -525,7 +578,14 @@ fn partial_scan_reads_only_directories_the_first_frame_lists() {
     }
     std::fs::create_dir_all(tree.0.join("empty")).unwrap();
     let permit = WorkerPermit::for_test();
-    let full = scan(&tree.0, Policy::default(), Limits::default(), &permit).unwrap();
+    let full = scan(
+        &tree.0,
+        Policy::default(),
+        Limits::default(),
+        &permit,
+        highlight_excerpt,
+    )
+    .unwrap();
     let rows = |facts: &Facts, budget: usize| -> Vec<String> {
         facts
             .summary("", budget, None, &permit)
@@ -542,6 +602,7 @@ fn partial_scan_reads_only_directories_the_first_frame_lists() {
             Limits::default(),
             budget,
             &permit,
+            highlight_excerpt,
         )
         .unwrap();
         {
@@ -611,14 +672,26 @@ fn capped_partial_scan_leaves_large_directories_unlisted_and_completes_identical
     tree.file("small/y.org");
     tree.file("small/deeper/z.org");
     let permit = WorkerPermit::for_test();
-    let full = scan(&tree.0, Policy::default(), Limits::default(), &permit).unwrap();
+    let full = scan(
+        &tree.0,
+        Policy::default(),
+        Limits::default(),
+        &permit,
+        highlight_excerpt,
+    )
+    .unwrap();
     let label = |facts: &Facts, entry: usize| facts.relative_label(entry);
     // A cap that fits the root but not "big": the first frame lists the
     // root and "after", and "big" shows as unscanned contents.
-    let mut started =
-        start_navigation_capped(&tree.0, Policy::default(), Limits::default(), 30, &permit)
-            .unwrap();
-    started.set_highlighter(highlight_excerpt);
+    let started = start_navigation_capped(
+        &tree.0,
+        Policy::default(),
+        Limits::default(),
+        30,
+        &permit,
+        highlight_excerpt,
+    )
+    .unwrap();
     let load = started.finish(30, &permit).unwrap();
     {
         let any: &dyn std::any::Any = load.snapshot.as_ref();
@@ -655,10 +728,17 @@ fn capped_partial_scan_leaves_large_directories_unlisted_and_completes_identical
     let complete = wait(load);
     assert!(complete.same_entries(&full, &permit).unwrap());
     // A cap below the root's own size leaves even the root unlisted.
-    let load = start_navigation_capped(&tree.0, Policy::default(), Limits::default(), 5, &permit)
-        .unwrap()
-        .finish(30, &permit)
-        .unwrap();
+    let load = start_navigation_capped(
+        &tree.0,
+        Policy::default(),
+        Limits::default(),
+        5,
+        &permit,
+        highlight_excerpt,
+    )
+    .unwrap()
+    .finish(30, &permit)
+    .unwrap();
     {
         let any: &dyn std::any::Any = load.snapshot.as_ref();
         let prefix = any.downcast_ref::<Facts>().unwrap();
@@ -669,7 +749,14 @@ fn capped_partial_scan_leaves_large_directories_unlisted_and_completes_identical
     let complete = wait(load);
     assert!(complete.same_entries(&full, &permit).unwrap());
     // The suspended enumeration holds at most the capped entries.
-    let mut scanner = Scanner::new(&tree.0, Policy::default(), Limits::default(), &permit).unwrap();
+    let mut scanner = Scanner::new(
+        &tree.0,
+        Policy::default(),
+        Limits::default(),
+        &permit,
+        highlight_excerpt,
+    )
+    .unwrap();
     assert_eq!(
         scanner.visit_next_capped(Some(5), &permit).unwrap(),
         Step::Suspended
@@ -699,9 +786,18 @@ fn retained_preview_preserves_the_existing_node_and_byte_limits() {
         tree.file(name);
     }
     let permit = WorkerPermit::for_test();
-    let source = scan(&tree.0, Policy::default(), Limits::default(), &permit).unwrap();
-    let root_bytes =
-        Facts::seed(&tree.0, Policy::default()).labels.len() + std::mem::size_of::<Node>();
+    let source = scan(
+        &tree.0,
+        Policy::default(),
+        Limits::default(),
+        &permit,
+        highlight_excerpt,
+    )
+    .unwrap();
+    let root_bytes = Facts::seed(&tree.0, Policy::default(), highlight_excerpt)
+        .labels
+        .len()
+        + std::mem::size_of::<Node>();
     for limits in [
         Limits {
             nodes: 4,
@@ -714,12 +810,20 @@ fn retained_preview_preserves_the_existing_node_and_byte_limits() {
     ] {
         let mut retained = RetainedPreview {
             source: &source,
-            facts: Facts::seed(&tree.0, Policy::default()),
+            facts: Facts::seed(&tree.0, Policy::default(), highlight_excerpt),
             queue: VecDeque::from([(0, 0)]),
             limits,
         };
         assert!(plan_preview(&mut retained, limits, 20, &permit).unwrap());
-        let fresh = scan_preview(&tree.0, Policy::default(), limits, 20, &permit).unwrap();
+        let fresh = scan_preview(
+            &tree.0,
+            Policy::default(),
+            limits,
+            20,
+            &permit,
+            highlight_excerpt,
+        )
+        .unwrap();
         assert_eq!(retained.facts.limit, fresh.limit);
         let paths = |facts: &Facts| {
             (1..facts.len())
