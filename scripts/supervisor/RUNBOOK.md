@@ -841,3 +841,9 @@ commit card notes only when no worker's fast-forward is pending.
 - Unrealistic review findings are declined by the supervisor with the reason on
   the card (C1330: a title followed only by thousands of table rules), under
   the realistic-fixtures rule; they do not cost another fix round.
+- Dynamic dispatch per key or per frame (2026-11-20, C1383): the window plan's
+  `decision-mode-mechanism` accepts one dynamic call per frame or per
+  operation, never per row. A review finding about a few new indirect calls on
+  a per-key path, within the guard's allowance, is declined with that
+  citation. Review requests quote the card's own constraint ("no dynamic call
+  in a per-row loop"), not a stricter paraphrase, which codex-3 then enforced.
