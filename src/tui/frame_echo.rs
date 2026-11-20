@@ -194,12 +194,7 @@ impl FrameEcho {
         if menu_active {
             self.mtime_notice = None;
         }
-        let position: &dyn PositionData = navigation
-            .source_view
-            .as_ref()
-            .map_or(&navigation.app as &dyn PositionData, |view| {
-                view as &dyn PositionData
-            });
+        let position: &dyn PositionData = navigation.selected_view();
         let (tree, line) = position.position_key();
         if position.link_pulse_line() == Some(line) {
             self.clear_position_notice();

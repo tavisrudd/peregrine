@@ -6,6 +6,11 @@ mutable counterpart. Preview access reuses that selection while preserving its
 existing buffer refresh boundary; non-refreshing motion and companion access do
 not refresh the provider. Retained buffers use the same capability bundle for
 preview, companion, hover and presented-link access.
+Selected Enter borrows the existing LineLinks capability through SelectedView.
+Selection commands capture owned point facts before borrowing the selection
+session mutably, preserving the disabled-selection refusal before capture.
+Implicit exit, command eligibility, position notices and rejection diagnostics
+use the same non-refreshing selected-provider accessors for their shared facts.
 
 This document covers what the window shows and how it changes: history, marks, buffer
 switching, the overlay and every picker with its preview, and how a file picks its major

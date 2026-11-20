@@ -8,10 +8,14 @@
 //! unrevised file behind it, captures the selection's facts and toggles it.
 
 use super::App;
+use super::entry_view::ENTRY_COLLECTION;
+use super::frame_state::{SessionRuntime, Turn};
+use super::modeline::buffer_label;
 use super::selection::{Captured, SelectionSession};
 use crate::mode::ModeCapabilities as _;
 use crate::position::LiteralPosition;
 use crate::selection::Candidate;
+use pere_core::mode::MajorMode;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -69,27 +73,31 @@ pub(super) enum ExitTarget<'a> {
 /// Whether a buffer in `mode` that visits `path` has no file to select
 /// from: a special buffer (`*log*`, `*help*`, `*selections*`) or standard
 /// input.
-pub(super) fn has_no_file(mode: &'static pere_core::mode::MajorMode, path: &Path) -> bool {
+pub(super) fn has_no_file(mode: &'static MajorMode, path: &Path) -> bool {
     mode.is_special() || crate::paths::is_stdin_buffer(path)
 }
 
 /// `core/selection-dwim` in the selected window: toggle what it offers at
 /// point and echo the result or the refusal.
-pub(super) fn run(runtime: &mut super::frame_state::SessionRuntime) -> super::frame_state::Turn {
+pub(super) fn run(runtime: &mut SessionRuntime) -> Turn {
     let nav = &mut runtime.navigation;
     let mode = nav.major_mode();
-    let buffer = super::modeline::buffer_label(
+    let buffer = buffer_label(
         mode,
         &nav.primary.current_path,
         nav.primary.current_revision.as_deref(),
     );
-    let view = selected_view(&nav.source_view, &nav.app);
-    let message = select_at_point(
-        view,
-        (
+    let at_point = if nav.primary.selections(&mut nav.selections).is_some() {
+        nav.selected_view().selectable(
             &nav.primary.current_path,
             nav.primary.current_revision.as_deref(),
-        ),
+        )
+    } else {
+        Err(NOTHING_HERE)
+    };
+    let message = select_at_point(
+        at_point,
+        &nav.primary.current_path,
         buffer,
         mode,
         nav.primary.selections(&mut nav.selections),
@@ -99,39 +107,25 @@ pub(super) fn run(runtime: &mut super::frame_state::SessionRuntime) -> super::fr
         Err(refusal) => nav.echo(refusal),
     }
     if let Some(entries) = nav.app.entries.as_mut() {
-        entries.dirty |= super::entry_view::ENTRY_COLLECTION;
+        entries.dirty |= ENTRY_COLLECTION;
     }
-    super::frame_state::Turn::Redraw
+    Turn::Redraw
 }
 
-/// The view that answers for the selected window: its source view when it
-/// shows one, else its document or listing.
-pub(super) fn selected_view<'a>(
-    source_view: &'a Option<super::source_view::SourceView>,
-    app: &'a App,
-) -> &'a dyn super::buffer::SelectedView {
-    match source_view {
-        Some(view) => view,
-        None => app,
-    }
-}
-
-/// Toggle what the selected view offers at point in `selections`. `buffer`
+/// Toggle the selected view's captured point facts in `selections`. `buffer`
 /// and `mode` name the buffer it is selected in. Returns the echo message.
 pub(super) fn select_at_point(
-    view: &dyn super::buffer::SelectedView,
-    visit: (&Path, Option<&str>),
+    at_point: Result<AtPoint, &'static str>,
+    path: &Path,
     buffer: String,
-    mode: &'static pere_core::mode::MajorMode,
+    mode: &'static MajorMode,
     selections: Option<&mut SelectionSession>,
 ) -> Result<String, String> {
     let Some(selections) = selections else {
         return Err("Selections are off in a pick that returns one result".to_owned());
     };
-    let no_file = has_no_file(mode, visit.0);
-    let at_point = view
-        .selectable(visit.0, visit.1)
-        .map_err(|refusal| if no_file { NO_FILE } else { refusal })?;
+    let no_file = has_no_file(mode, path);
+    let at_point = at_point.map_err(|refusal| if no_file { NO_FILE } else { refusal })?;
     let (candidate, captured) = match at_point {
         AtPoint::Row(candidate, captured) => (candidate, captured),
         AtPoint::Position(position) => {
@@ -159,11 +153,7 @@ pub(super) fn select_at_point(
 
 /// The facts kept with a selected position: its line and column, and its
 /// line's text.
-fn captured_position(
-    position: &Position,
-    buffer: String,
-    mode: &'static pere_core::mode::MajorMode,
-) -> Captured {
+fn captured_position(position: &Position, buffer: String, mode: &'static MajorMode) -> Captured {
     let resource = position.position.resource();
     let byte = position.position.byte();
     let line_column = resource.line_column(byte);

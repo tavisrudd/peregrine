@@ -4766,10 +4766,10 @@ fn command_context(runtime: &frame_state::SessionRuntime) -> keymap::CommandCont
             .is_none_or(|mode| matches!(mode, KeyMode::Tree | KeyMode::EntrySearch));
     context.pick_invocation = nav.primary.pick_invocation.is_some();
     context.pick_browsing = runtime.pick_exit.is_some();
-    context.tree_visible = nav.source_view.as_ref().map_or_else(
-        || window::CompanionView::companion(&nav.app).is_some_and(|tree| tree.shown),
-        |view| window::CompanionView::companion(view).is_some_and(|tree| tree.shown),
-    );
+    context.tree_visible = nav
+        .selected_view()
+        .companion()
+        .is_some_and(|tree| tree.shown);
     context.narrowed = nav.source_view.as_ref().map_or_else(
         || nav.partial_zoom || nav.app.narrowed_to.is_some(),
         SourceView::narrowed,
@@ -4781,10 +4781,7 @@ fn command_context(runtime: &frame_state::SessionRuntime) -> keymap::CommandCont
         .source_view
         .as_ref()
         .map_or(nav.app.buffer.resource(), |view| view.buffer.resource());
-    let point: &dyn buffer::StorePoint = nav
-        .source_view
-        .as_ref()
-        .map_or(&nav.app as &dyn buffer::StorePoint, |view| view);
+    let point: &dyn buffer::StorePoint = nav.selected_view();
     context.reload_supported = resource.can_reload();
     context.link_supported = point.link_supported();
     context.anchor_supported = nav.source_view.is_none() && nav.app.anchor_link_span().is_some();

@@ -128,7 +128,7 @@ pub(super) fn implicit_candidate(
         return None;
     }
     implicit_target(
-        super::selectable::selected_view(&navigation.source_view, &navigation.app),
+        navigation.selected_view(),
         (
             &navigation.primary.current_path,
             navigation.primary.current_revision.as_deref(),

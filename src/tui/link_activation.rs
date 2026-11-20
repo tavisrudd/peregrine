@@ -454,13 +454,7 @@ pub(super) fn org_enter_link(view: &dyn buffer::LineLinks) -> Option<LinkActivat
 }
 
 fn selected_enter_link(nav: &Navigation) -> Option<LinkActivation> {
-    let view: &dyn buffer::LineLinks = nav
-        .source_view
-        .as_ref()
-        .map_or(&nav.app as &dyn buffer::LineLinks, |source| {
-            source as &dyn buffer::LineLinks
-        });
-    org_enter_link(view)
+    org_enter_link(nav.selected_view())
 }
 
 pub(super) fn run_org_enter(

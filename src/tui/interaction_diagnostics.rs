@@ -68,7 +68,7 @@ pub(super) fn witness(value: &Witness) -> Value {
     })
 }
 
-fn view_context(view: &(impl CursorWindow + PointMotion)) -> Value {
+fn view_context(view: &(impl CursorWindow + PointMotion + ?Sized)) -> Value {
     let rows = view.window_rows();
     let visual = view.visual_point().map(|point| json!({
         "owner": witness(&point.witness),
@@ -113,10 +113,7 @@ impl Report {
             "first_proved_stop": cells.nearest_row_cell(owner, owner.body.y, false).map(|target| json!({"byte": target.hit.byte, "column": target.column, "row": target.row, "affinity": format!("{:?}", target.hit.affinity)})),
             })
         });
-        let view = nav
-            .source_view
-            .as_ref()
-            .map_or_else(|| view_context(&nav.app), view_context);
+        let view = view_context(nav.selected_view());
         Self {
             command: command.identity().render(NameDisplay::Qualified),
             reason,

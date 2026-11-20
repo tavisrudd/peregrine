@@ -1,8 +1,10 @@
 use super::*;
 use crate::mode::{LOG_MODE, MARKDOWN_MODE, ORG_MODE};
 use crate::selection::Target;
+use crate::tui::buffer::SelectedView;
 use crate::tui::frame_state::{Fixture, rust_session, session, show};
 use crate::tui::selection::SelectionSession;
+use pere_core::mode::MajorMode;
 
 const ORG: &str = "* Top\n:PROPERTIES:\n:ID: top-id\n:END:\n** Child\nbody line\n";
 const MARKDOWN: &str = "# Top\n\n## Child\n\nbody line\n";
@@ -11,7 +13,7 @@ const MARKDOWN: &str = "# Top\n\n## Child\n\nbody line\n";
 fn document_app(
     fixture: &Fixture,
     name: &str,
-    mode: &'static pere_core::mode::MajorMode,
+    mode: &'static MajorMode,
     text: &str,
     revision: Option<&str>,
 ) -> (App, PathBuf) {
@@ -38,15 +40,15 @@ fn point_on_line(app: &mut App, line: usize) {
 }
 
 fn select(
-    view: &dyn crate::tui::buffer::SelectedView,
+    view: &dyn SelectedView,
     path: &Path,
     revision: Option<&str>,
-    mode: &'static pere_core::mode::MajorMode,
+    mode: &'static MajorMode,
     selections: &mut SelectionSession,
 ) -> Result<String, String> {
     select_at_point(
-        view,
-        (path, revision),
+        view.selectable(path, revision),
+        path,
         "buffer".to_owned(),
         mode,
         Some(selections),
@@ -115,9 +117,15 @@ fn buffers_without_an_unrevised_file_refuse() {
 
     assert_eq!(selections.len(), 0);
     assert!(
-        select_at_point(&app, (&path, None), String::new(), &ORG_MODE, None)
-            .unwrap_err()
-            .contains("one result")
+        select_at_point(
+            app.selectable(&path, None),
+            &path,
+            String::new(),
+            &ORG_MODE,
+            None
+        )
+        .unwrap_err()
+        .contains("one result")
     );
 }
 

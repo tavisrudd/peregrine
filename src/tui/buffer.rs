@@ -609,6 +609,7 @@ pub(super) trait SelectedView:
     + super::motion::CursorWindow
     + super::window::CompanionView
     + PresentedLinks
+    + LineLinks
     + StorePoint
     + super::selectable::Selectable
     + super::PositionData
