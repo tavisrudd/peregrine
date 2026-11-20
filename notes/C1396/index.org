@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1396
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :CARD_PRIORITY: C
 :MODE:     CONTRACT
 :ORIGIN:   C1335 rebased checker run, 2026-11-20
@@ -10,6 +10,11 @@
 :SESSION_ID: 01a1f94e-2b48-7f63-a49e-110ada336f59
 :ID: org:01a1f975-3b92-759d-a200-591c3df65c25
 :ADDED: [2026-11-20 Fri 07:56]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-20 Fri 08:01]
+  Agent: opus-5.5-medium
+  Session-ID: 93d81b8b-2edb-4705-b7b4-bed94dd9b638
 :END:
 #+title: C1396 — pick_cli_check phone-width run times out once then passes
 #+date: 2026-11-20
