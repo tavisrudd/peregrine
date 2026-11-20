@@ -1,10 +1,24 @@
-use crate::provenance::{self, Kind, Run, compose_window_visit, *};
-use crate::render::tests::document_input;
+use super::super::*;
+use super::document_input;
+use crate::alloc_count::count_allocations;
+use crate::document::{Affinity, LiteralKind, LiteralSpan, Literals, OutlineDocument, Projection};
+use crate::faces;
+use crate::folds::{Fold, Folds};
+use crate::mode::{LOG_MODE, MARKDOWN_MODE, ORG_MODE};
+use crate::provenance::{
+    self, Kind, Run, appearance_if, compose, compose_classified, compose_window_classified,
+    compose_window_visit, copy_if, decoration_if,
+};
+use crate::render::conversion;
+use std::borrow::Cow;
+use std::collections::BTreeSet;
+use std::hint::black_box;
+use std::iter::{once, repeat_n};
+use std::mem::size_of;
+use std::path::Path;
+use std::sync::Arc;
 
-fn audit_publication_parity(
-    audit: &crate::render::RenderOutput,
-    production: &crate::render::RenderOutput,
-) {
+fn audit_publication_parity(audit: &RenderOutput, production: &RenderOutput) {
     assert_eq!(audit.text, production.text);
     assert_eq!(audit.source_lines, production.source_lines);
     assert_eq!(audit.source_first_lines, production.source_first_lines);
@@ -63,89 +77,7 @@ fn audit_publication_parity(
 }
 
 #[test]
-fn classified_composition_preserves_chrome_without_source_authority() {
-    let mut text = String::new();
-    let mut sources = Vec::new();
-    appearance_if::<true>(&mut text, &mut sources, "\x1b[1m");
-    let content = text.len();
-    copy_if::<true>(&mut text, &mut sources, "word", 20);
-    let chrome = text.len();
-    decoration_if::<true>(&mut text, &mut sources, "●");
-    let copies = [
-        Run {
-            kind: Kind::Decoration,
-            rendered: 0..2,
-            source: 0..0,
-        },
-        Run {
-            kind: Kind::Copied,
-            rendered: 2..2 + text.len(),
-            source: 0..text.len(),
-        },
-    ];
-    let mut classified = Vec::new();
-    compose_classified(&mut classified, &copies, &sources);
-    assert_eq!(classified[0].kind, Kind::Decoration);
-    assert_eq!(classified[1].kind, Kind::Appearance);
-    assert_eq!(classified[2].source, 20..24);
-    assert_eq!(classified[2].rendered, 2 + content..2 + content + 4);
-    assert_eq!(classified[3].kind, Kind::Decoration);
-    let rendered = format!("  {text}");
-    let source = format!("{}word", " ".repeat(20));
-    assert!(crate::render::conversion::Conversion::validates(
-        &rendered,
-        &classified,
-        &source,
-        0
-    ));
-    for omitted in 0..classified.len() {
-        let mut incomplete = classified.clone();
-        incomplete.remove(omitted);
-        assert!(!crate::render::conversion::Conversion::validates(
-            &rendered,
-            &incomplete,
-            &source,
-            0
-        ));
-    }
-    assert!(
-        classified
-            .iter()
-            .filter(|run| !run.kind.has_source())
-            .all(|run| run.source.is_empty())
-    );
-    let mut authority = Vec::new();
-    compose(&mut authority, &copies, &sources);
-    assert_eq!(authority, vec![classified[2].clone()]);
-    let mut clipped = Vec::new();
-    compose_window_classified(&mut clipped, &copies, &sources, 2 + content..2 + chrome, 0);
-    assert_eq!(
-        clipped,
-        vec![Run {
-            kind: Kind::Copied,
-            rendered: 0..4,
-            source: 20..24
-        }]
-    );
-    classified.reserve(8);
-    let (_, allocations) = crate::alloc_count::count_allocations(|| {
-        for _ in 0..32 {
-            classified.clear();
-            compose_classified(&mut classified, &copies, &sources);
-        }
-    });
-    assert_eq!(allocations, 0);
-}
-
-#[test]
 fn reference_math_tail_and_prepared_markdown_keep_exact_content_proof() {
-    use crate::{
-        document::OutlineDocument,
-        folds::Folds,
-        mode::{MARKDOWN_MODE, ORG_MODE},
-        render::*,
-    };
-    use Kind;
     for (original, mode, word) in [
         ("$$x\n$$ tailword\nnextword\n", &ORG_MODE, "tailword"),
         ("$$x\n$$ x\n", &ORG_MODE, "x"),
@@ -161,8 +93,7 @@ fn reference_math_tail_and_prepared_markdown_keep_exact_content_proof() {
             "literal",
         ),
     ] {
-        let document =
-            OutlineDocument::from_source(mode, original, std::path::Path::new("fragment.org"));
+        let document = OutlineDocument::from_source(mode, original, Path::new("fragment.org"));
         let source: &str = &document;
         let folds = Folds::new();
         for color in [false, true] {
@@ -174,7 +105,7 @@ fn reference_math_tail_and_prepared_markdown_keep_exact_content_proof() {
                 color,
                 &folds,
             );
-            let output = super::render_reference_with_policy::<true, false>(
+            let output = render_reference_with_policy::<true, false>(
                 &input,
                 Some((document.conversion_facts(), 0)),
             );
@@ -199,10 +130,8 @@ fn reference_math_tail_and_prepared_markdown_keep_exact_content_proof() {
 
 #[test]
 fn actual_heading_and_drawer_rows_have_complete_classification() {
-    use crate::{document::OutlineDocument, folds::Folds, mode::ORG_MODE, render::*};
     let source = "* TODO [#A] Heading *styled title with many words wrapping across narrow rows*\t tail :tag:\n:PROPERTIES:\n:VALUE: property-value [[file:x][linked-value]]\n:END:\n** COMMENT Comment-title\n* [#λ] Unicode-priority\n";
-    let document =
-        OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("structured.org"));
+    let document = OutlineDocument::from_source(&ORG_MODE, source, Path::new("structured.org"));
     for width in [100, 54, 18] {
         for color in [false, true] {
             let mut layout = ParagraphLayout::for_mode(&ORG_MODE);
@@ -211,7 +140,7 @@ fn actual_heading_and_drawer_rows_have_complete_classification() {
             layout.headings.keyword_markers = KeywordMarkers::Complement;
             let folds = Folds::new();
             let input = RenderInput {
-                theme: crate::faces::current(),
+                theme: faces::current(),
                 source,
                 width,
                 color,
@@ -227,7 +156,7 @@ fn actual_heading_and_drawer_rows_have_complete_classification() {
             renderer.set_conversion_facts(document.conversion_facts(), 0);
             let mut fused = RenderOutput::default();
             renderer.render(&input, &mut fused);
-            let reference = super::render_reference_with_policy::<true, true>(
+            let reference = render_reference_with_policy::<true, true>(
                 &input,
                 Some((document.conversion_facts(), 0)),
             );
@@ -236,7 +165,7 @@ fn actual_heading_and_drawer_rows_have_complete_classification() {
             let mut production = RenderOutput::default();
             production_renderer.render(&input, &mut production);
             audit_publication_parity(&fused, &production);
-            let production_reference = super::render_reference_with_policy::<true, false>(
+            let production_reference = render_reference_with_policy::<true, false>(
                 &input,
                 Some((document.conversion_facts(), 0)),
             );
@@ -249,7 +178,7 @@ fn actual_heading_and_drawer_rows_have_complete_classification() {
                     let end = start + text.len();
                     if !output.plain_row(row).trim().is_empty() {
                         assert!(
-                            crate::render::conversion::Conversion::validates_window(
+                            conversion::Conversion::validates_window(
                                 &output.text,
                                 &output.provenance,
                                 start..end,
@@ -271,9 +200,7 @@ fn actual_heading_and_drawer_rows_have_complete_classification() {
                 ] {
                     let start = source.find(word).unwrap();
                     for byte in start..start + word.len() {
-                        let point = document
-                            .position(byte, crate::document::Affinity::Before)
-                            .unwrap();
+                        let point = document.position(byte, Affinity::Before).unwrap();
                         assert!(
                             output.row_for_position(&document, 0, &point).is_some(),
                             "unmapped byte {byte}: {name}, width={width}, color={color}"
@@ -294,10 +221,8 @@ fn actual_heading_and_drawer_rows_have_complete_classification() {
 
 #[test]
 fn actual_table_and_block_rows_require_complete_emission_proof() {
-    use crate::{document::OutlineDocument, folds::Folds, mode::ORG_MODE, render::*};
     let source = "* TODO Structured rows\n| left *styled* words [[file:x][visible-label]] with a long continuation | 123 |\n|-----+-----|\n| tablebefore\ttableafter café 界 | |\n#+begin_example\n,* quoted heading\n[[file:x][block-label]]\nwide 界 café\t words long enough to wrap at phone width with a final token\n\n#+end_example\n#+begin_src rust\nlet text = \"café 界\";\n\tlet next = text;\n#+end_src\n";
-    let document =
-        OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("frames.org"));
+    let document = OutlineDocument::from_source(&ORG_MODE, source, Path::new("frames.org"));
     for width in [100, 54, 18] {
         for color in [false, true] {
             for plain in [false, true] {
@@ -305,7 +230,7 @@ fn actual_table_and_block_rows_require_complete_emission_proof() {
                     let mut folds = Folds::new();
                     if folded {
                         for (at, _) in source.match_indices("#+begin_") {
-                            folds.set(at, Some(crate::folds::Fold::Block));
+                            folds.set(at, Some(Fold::Block));
                         }
                     }
                     let mut layout = ParagraphLayout::for_mode(&ORG_MODE);
@@ -319,7 +244,7 @@ fn actual_table_and_block_rows_require_complete_emission_proof() {
                     renderer.set_conversion_facts(document.conversion_facts(), 0);
                     let mut fused = RenderOutput::default();
                     renderer.render(&input, &mut fused);
-                    let reference = super::render_reference_with_policy::<true, true>(
+                    let reference = render_reference_with_policy::<true, true>(
                         &input,
                         Some((document.conversion_facts(), 0)),
                     );
@@ -328,7 +253,7 @@ fn actual_table_and_block_rows_require_complete_emission_proof() {
                     let mut production = RenderOutput::default();
                     production_renderer.render(&input, &mut production);
                     audit_publication_parity(&fused, &production);
-                    let production_reference = super::render_reference_with_policy::<true, false>(
+                    let production_reference = render_reference_with_policy::<true, false>(
                         &input,
                         Some((document.conversion_facts(), 0)),
                     );
@@ -340,7 +265,7 @@ fn actual_table_and_block_rows_require_complete_emission_proof() {
                             let end = start + text.len();
                             if !pere_text::strip_ansi(text).trim().is_empty() {
                                 assert!(
-                                    crate::render::conversion::Conversion::validates_window(
+                                    conversion::Conversion::validates_window(
                                         &output.text,
                                         &output.provenance,
                                         start..end,
@@ -362,15 +287,13 @@ fn actual_table_and_block_rows_require_complete_emission_proof() {
                                 for omitted in 0..addressed.len() {
                                     let mut proof = addressed.clone();
                                     proof.remove(omitted);
-                                    assert!(
-                                        !crate::render::conversion::Conversion::validates_window(
-                                            &output.text,
-                                            &proof,
-                                            start..end,
-                                            source,
-                                            0,
-                                        )
-                                    );
+                                    assert!(!conversion::Conversion::validates_window(
+                                        &output.text,
+                                        &proof,
+                                        start..end,
+                                        source,
+                                        0,
+                                    ));
                                 }
                             }
                             start = end;
@@ -384,7 +307,6 @@ fn actual_table_and_block_rows_require_complete_emission_proof() {
 
 #[test]
 fn shared_formatted_writer_rejects_missing_classification_before_wrapping() {
-    use crate::render::{WrapArena, push_formatted};
     let source = "long word";
     for missing in [false, true] {
         let proof = [Run {
@@ -392,23 +314,21 @@ fn shared_formatted_writer_rejects_missing_classification_before_wrapping() {
             rendered: 0..source.len(),
             source: 0..source.len(),
         }];
-        let mut rows = WrapArena::<true>::with_theme(crate::faces::current());
+        let mut rows = WrapArena::<true>::with_theme(faces::current());
         let mut output = String::new();
         let mut mapped = Vec::new();
-        let mut joined = crate::render::conversion::Joined::default();
+        let mut joined = conversion::Joined::default();
         joined.configure(
-            Some(std::sync::Arc::new(
-                crate::render::conversion::Facts::default(),
-            )),
+            Some(Arc::new(conversion::Facts::default())),
             23,
-            crate::render::conversion::Policy {
+            conversion::Policy {
                 theme: 0,
                 plain: false,
                 color: true,
                 markers: false,
             },
         );
-        let mut layout = crate::render::conversion::Layout::default();
+        let mut layout = conversion::Layout::default();
         let checkpoint = layout.checkpoint();
         push_formatted::<true, true>(
             &mut output,
@@ -419,12 +339,12 @@ fn shared_formatted_writer_rejects_missing_classification_before_wrapping() {
             true,
             "\x1b[1m",
             None,
-            crate::render::FormattedPlacement::Left,
+            FormattedPlacement::Left,
             Some((
                 source,
                 if missing { &[] } else { &proof },
                 &mut mapped,
-                Some(crate::render::FormattedRecipe {
+                Some(FormattedRecipe {
                     joined: &mut joined,
                     layout: &mut layout,
                     prefix: 0,
@@ -442,7 +362,7 @@ fn shared_formatted_writer_rejects_missing_classification_before_wrapping() {
             );
             assert!(!output.is_empty(), "rejection preserves display");
         } else {
-            assert!(crate::render::conversion::Conversion::validates(
+            assert!(conversion::Conversion::validates(
                 &output, &mapped, source, 0
             ));
             for omitted in 0..mapped.len() {
@@ -451,7 +371,7 @@ fn shared_formatted_writer_rejects_missing_classification_before_wrapping() {
                 }
                 let mut incomplete = mapped.clone();
                 incomplete.remove(omitted);
-                assert!(!crate::render::conversion::Conversion::validates(
+                assert!(!conversion::Conversion::validates(
                     &output,
                     &incomplete,
                     source,
@@ -485,18 +405,14 @@ fn shared_formatted_writer_rejects_missing_classification_before_wrapping() {
 
 #[test]
 fn actual_wrapped_paragraph_separators_keep_consumed_source_endpoints() {
-    use crate::{document::OutlineDocument, folds::Folds, mode::ORG_MODE, render::*};
     for width in [54usize, 18] {
         for separator in ["\t", "\u{2003}\u{2003}"] {
             let source = format!(
                 "* Heading\n{} alpha{separator}beta\n",
                 "p".repeat(width - 4)
             );
-            let document = OutlineDocument::from_source(
-                &ORG_MODE,
-                &source,
-                std::path::Path::new("separators.org"),
-            );
+            let document =
+                OutlineDocument::from_source(&ORG_MODE, &source, Path::new("separators.org"));
             let alpha = source.find("alpha").unwrap();
             let beta = source.find("beta").unwrap();
             let mut layout = ParagraphLayout::for_mode(&ORG_MODE);
@@ -507,7 +423,7 @@ fn actual_wrapped_paragraph_separators_keep_consumed_source_endpoints() {
             renderer.set_conversion_facts(document.conversion_facts(), 0);
             let mut canonical = RenderOutput::default();
             renderer.render(&input, &mut canonical);
-            let direct = super::render_reference_impl::<true>(&input);
+            let direct = render_reference_impl::<true>(&input);
             assert_eq!(canonical.text, direct.text);
             for mut output in [canonical, direct] {
                 output.index_rows();
@@ -559,115 +475,9 @@ fn actual_wrapped_paragraph_separators_keep_consumed_source_endpoints() {
 }
 
 #[test]
-fn transformed_chrome_keeps_classification_without_source_authority() {
-    let sources = [Run {
-        kind: Kind::Decoration,
-        rendered: 0..1,
-        source: 0..0,
-    }];
-    let layout = [Run {
-        kind: Kind::Replacement,
-        rendered: 0..4,
-        source: 0..1,
-    }];
-    let mut classified = Vec::new();
-    compose_classified(&mut classified, &layout, &sources);
-    assert_eq!(
-        classified,
-        vec![Run {
-            kind: Kind::Decoration,
-            rendered: 0..4,
-            source: 0..0
-        }]
-    );
-    assert!(crate::render::conversion::Conversion::validates(
-        "    ",
-        &classified,
-        "",
-        0
-    ));
-    let mut authority = Vec::new();
-    compose(&mut authority, &layout, &sources);
-    assert!(authority.is_empty());
-    let appearance = [Run {
-        kind: Kind::Appearance,
-        rendered: 0..4,
-        source: 0..0,
-    }];
-    let transformed = [Run {
-        kind: Kind::Replacement,
-        rendered: 0..1,
-        source: 0..4,
-    }];
-    classified.clear();
-    compose_classified(&mut classified, &transformed, &appearance);
-    assert_eq!(classified[0].kind, Kind::Appearance);
-    assert!(!crate::render::conversion::Conversion::validates(
-        "x",
-        &classified,
-        "",
-        0
-    ));
-}
-
-#[test]
-fn repeated_classified_chrome_uses_one_run_without_temporary_values() {
-    let mut text = String::with_capacity(128);
-    let mut runs = Vec::with_capacity(4);
-    let (_, allocations) = crate::alloc_count::count_allocations(|| {
-        decoration_spaces_if::<true>(&mut text, &mut runs, 3);
-        decoration_repeat_if::<true>(&mut text, &mut runs, "─", 7);
-    });
-    assert_eq!(allocations, 0);
-    assert_eq!(text, "   ───────");
-    assert_eq!(runs.len(), 2);
-    assert!(
-        runs.iter()
-            .all(|run| run.kind == Kind::Decoration && run.source.is_empty())
-    );
-    decoration_repeat_if::<true>(&mut text, &mut runs, "", 8);
-    decoration_spaces_if::<true>(&mut text, &mut runs, 0);
-    assert_eq!(runs.len(), 2);
-}
-
-#[test]
-fn unaddressable_classification_cannot_manufacture_source_zero() {
-    use crate::{document::OutlineDocument, mode::ORG_MODE, render::RenderOutput};
-    let document =
-        OutlineDocument::from_source(&ORG_MODE, "source", std::path::Path::new("proof.org"));
-    for kind in [Kind::Decoration, Kind::Appearance] {
-        let mut output = RenderOutput {
-            text: "chrome\n".into(),
-            ..RenderOutput::default()
-        };
-        output.provenance.push(Run {
-            kind,
-            rendered: 0..6,
-            source: 0..0,
-        });
-        output.index_rows();
-        output.bind_positions(&document, 0);
-        assert!(output.position_at_plain_byte(&document, 0, 0, 0).is_none());
-        assert!(output.position_at_plain_byte(&document, 0, 0, 6).is_none());
-        assert!(
-            output
-                .row_boundary_position(&document, 0, 0, false)
-                .is_none()
-        );
-    }
-}
-
-#[test]
 fn c307_tables_tabs_blocks_and_hidden_syntax_share_correspondence() {
-    use crate::{
-        document::{Affinity, OutlineDocument},
-        folds::Folds,
-        mode::ORG_MODE,
-        render::*,
-    };
     let source = "* Heading\tλ界\nText *hiddenword* suffix.\n| leftone lefttwo leftthree leftfour leftfive leftsix leftseven leftfinal | rightone righttwo rightthree rightfour rightfive rightsix rightseven rightfinal |\n| tablebefore\ttableafter | othercell |\n#+begin_example\n,* commaword λ界\tblockafter and long block content extending to later rows for the copied ending token.\nblockfinal independently addressable.\n[[file:else.org][blocklabel]]\n#+end_example\n";
-    let document =
-        OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("all-producers.org"));
+    let document = OutlineDocument::from_source(&ORG_MODE, source, Path::new("all-producers.org"));
     for width in [100, 54] {
         let no_folds = Folds::new();
         let input = document_input(
@@ -734,9 +544,9 @@ fn c307_tables_tabs_blocks_and_hidden_syntax_share_correspondence() {
                     .any(|run| run.kind == Kind::Replacement
                         && source[run.source.clone()].contains('\t'))
             );
-            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            let (_, allocations) = count_allocations(|| {
                 for _ in 0..128 {
-                    std::hint::black_box(output.row_for_position(&document, 0, &hidden));
+                    black_box(output.row_for_position(&document, 0, &hidden));
                 }
             });
             assert_eq!(allocations, 0);
@@ -749,10 +559,8 @@ fn c307_tables_tabs_blocks_and_hidden_syntax_share_correspondence() {
 
 #[test]
 fn c307_fused_tables_and_literal_blocks_keep_reordered_source_positions() {
-    use crate::{document::OutlineDocument, folds::Folds, mode::ORG_MODE, render::*};
     let source = "* Heading\n| leftone lefttwo leftthree leftfour leftfive leftsix leftseven leftfinal | rightone righttwo rightthree rightfour rightfive rightsix rightseven rightfinal |\n#+begin_example\n  ,* commaword λ界 and long example content across several wrapped output rows.\nblockfinal independently addressable.\n#+end_example\n";
-    let document =
-        OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("fused.org"));
+    let document = OutlineDocument::from_source(&ORG_MODE, source, Path::new("fused.org"));
     for width in [100, 54] {
         let folds = Folds::new();
         let input = document_input(
@@ -789,9 +597,7 @@ fn c307_fused_tables_and_literal_blocks_keep_reordered_source_positions() {
         let headless = render_reference_impl::<false>(&input);
         assert_eq!(headless.text, output.text);
         let first = source.find("leftfinal").unwrap();
-        let position = document
-            .position(first, crate::document::Affinity::Before)
-            .unwrap();
+        let position = document.position(first, Affinity::Before).unwrap();
         let row = output.row_for_position(&document, 0, &position).unwrap();
         // Inserting a row rebuilds row/source indices, rather than reusing
         // indices that describe the previous emitted image. The row is
@@ -809,25 +615,20 @@ fn c307_fused_tables_and_literal_blocks_keep_reordered_source_positions() {
             Some(row + 1)
         );
         let canonical_source = format!("preamble\n{source}");
-        let canonical = OutlineDocument::from_source(
-            &ORG_MODE,
-            &canonical_source,
-            std::path::Path::new("canonical.org"),
-        );
+        let canonical =
+            OutlineDocument::from_source(&ORG_MODE, &canonical_source, Path::new("canonical.org"));
         let base = "preamble\n".len();
         output.bind_positions(&canonical, base);
         assert!(output.row_for_position(&document, 0, &position).is_none());
-        let position = canonical
-            .position(base + first, crate::document::Affinity::Before)
-            .unwrap();
+        let position = canonical.position(base + first, Affinity::Before).unwrap();
         assert_eq!(
             output.row_for_position(&canonical, base, &position),
             Some(row + 1)
         );
         assert!(output.row_for_position(&canonical, 0, &position).is_none());
-        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        let (_, allocations) = count_allocations(|| {
             for _ in 0..128 {
-                std::hint::black_box(output.row_for_position(&canonical, base, &position));
+                black_box(output.row_for_position(&canonical, base, &position));
             }
         });
         assert_eq!(allocations, 0);
@@ -835,45 +636,9 @@ fn c307_fused_tables_and_literal_blocks_keep_reordered_source_positions() {
 }
 
 #[test]
-fn c307_replacement_composes_only_syntax_boundaries() {
-    let source = Run {
-        kind: Kind::Replacement,
-        rendered: 0..6,
-        source: 12..20,
-    };
-    let copy = Run {
-        kind: Kind::Copied,
-        rendered: 4..7,
-        source: 2..5,
-    };
-    let mut output = Vec::new();
-    compose(&mut output, &[copy], &[source]);
-    assert_eq!(
-        output,
-        vec![Run {
-            kind: Kind::Replacement,
-            rendered: 4..7,
-            source: 12..20
-        }]
-    );
-    let run = &output[0];
-    assert_eq!(run.boundary(5, false), 12);
-    assert_eq!(run.boundary(5, true), 20);
-    let (_, allocations) = crate::alloc_count::count_allocations(|| {
-        for _ in 0..1024 {
-            std::hint::black_box(run.boundary(5, false));
-            std::hint::black_box(run.boundary(6, true));
-        }
-    });
-    assert_eq!(allocations, 0);
-}
-
-#[test]
 fn c307_multiline_labels_and_replacements_share_the_selected_renderer_map() {
-    use crate::{document::OutlineDocument, folds::Folds, mode::ORG_MODE, render::*};
     let source = "* Heading\n:PROPERTIES:\n:CUSTOM_ID: target\n:END:\nBefore [[file:else.org][first λ界\n  second *bold* label]] after \\alpha x^{12} [[#target]].\n";
-    let document =
-        OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("mapped.org"));
+    let document = OutlineDocument::from_source(&ORG_MODE, source, Path::new("mapped.org"));
     for width in [100, 54, 18] {
         let no_folds = Folds::new();
         let input = document_input(
@@ -927,14 +692,11 @@ fn c307_multiline_labels_and_replacements_share_the_selected_renderer_map() {
                 );
             }
             let before = document
-                .position(
-                    source.find("^{12}").unwrap(),
-                    crate::document::Affinity::Before,
-                )
+                .position(source.find("^{12}").unwrap(), Affinity::Before)
                 .unwrap();
             assert!(output.row_for_position(&document, 0, &before).is_some());
             let interior = document
-                .position(before.byte() + 2, crate::document::Affinity::Before)
+                .position(before.byte() + 2, Affinity::Before)
                 .unwrap();
             assert!(
                 output.row_for_position(&document, 0, &interior).is_none(),
@@ -950,15 +712,8 @@ fn c307_multiline_labels_and_replacements_share_the_selected_renderer_map() {
 
 #[test]
 fn c307_expanded_label_endpoints_choose_first_and_last_wrapped_fragments() {
-    use crate::{
-        document::{Affinity, OutlineDocument},
-        folds::Folds,
-        mode::ORG_MODE,
-        render::*,
-    };
     let source = "* Long descriptive heading whose inferred label wraps across several visible rows\n:PROPERTIES:\n:CUSTOM_ID: x\n:END:\n[[#x]]\n";
-    let document =
-        OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("inferred.org"));
+    let document = OutlineDocument::from_source(&ORG_MODE, source, Path::new("inferred.org"));
     let no_folds = Folds::new();
     let input = document_input(
         source,
@@ -1004,8 +759,8 @@ fn c307_expanded_label_endpoints_choose_first_and_last_wrapped_fragments() {
 #[test]
 fn c307_wrapped_heading_composition_visits_only_its_row() {
     let text = "word ".repeat(4096);
-    let mut rows = super::WrapArena::<true>::with_theme(crate::faces::current());
-    rows.wrap(&text, 18, false, crate::render::Hang::Marker, false);
+    let mut rows = WrapArena::<true>::with_theme(faces::current());
+    rows.wrap(&text, 18, false, Hang::Marker, false);
     let &(from, to) = rows.ranges.last().unwrap();
     let source = Run {
         kind: provenance::Kind::Copied,
@@ -1038,7 +793,6 @@ fn c307_wrapped_heading_composition_visits_only_its_row() {
 
 #[test]
 fn block_frame_labels_prove_visible_source_bytes() {
-    use crate::{document::OutlineDocument, folds::Folds, mode::ORG_MODE, render::*};
     for opener in ["#+begin_example", "#+begin_src rust"] {
         let source = format!(
             "* Heading\n{opener}\ncontent\n#+end_{}\n",
@@ -1048,8 +802,7 @@ fn block_frame_labels_prove_visible_source_bytes() {
                 "example"
             }
         );
-        let document =
-            OutlineDocument::from_source(&ORG_MODE, &source, std::path::Path::new("blocks.org"));
+        let document = OutlineDocument::from_source(&ORG_MODE, &source, Path::new("blocks.org"));
         let begin = source.find("#+").unwrap();
         let word = if opener.contains("src") {
             "rust"
@@ -1065,7 +818,7 @@ fn block_frame_labels_prove_visible_source_bytes() {
         for folded in [false, true] {
             let mut folds = Folds::new();
             if folded {
-                folds.set(begin, Some(crate::folds::Fold::Block));
+                folds.set(begin, Some(Fold::Block));
             }
             let mut layout = ParagraphLayout::for_mode(&ORG_MODE);
             layout.decorations = Decorations::Terminal;
@@ -1074,7 +827,7 @@ fn block_frame_labels_prove_visible_source_bytes() {
             renderer.set_conversion_facts(document.conversion_facts(), 0);
             let mut fused = RenderOutput::default();
             renderer.render(&input, &mut fused);
-            let reference = super::render_reference_with_conversions::<true>(
+            let reference = render_reference_with_conversions::<true>(
                 &input,
                 Some((document.conversion_facts(), 0)),
             );
@@ -1100,10 +853,8 @@ fn block_frame_labels_prove_visible_source_bytes() {
 
 #[test]
 fn c307_labels_markers_and_heading_titles_keep_written_source_bytes() {
-    use crate::{document::OutlineDocument, folds::Folds, mode::ORG_MODE, render::*};
     let source = "* TODO Heading *boldtitle* [[file:else.org][λ界 label]]\nBody *boldword* and [[file:else.org][described text]] finish.\n";
-    let document =
-        OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("labels.org"));
+    let document = OutlineDocument::from_source(&ORG_MODE, source, Path::new("labels.org"));
     for (width, decorations) in [100, 54, 18].into_iter().flat_map(|width| {
         [Decorations::Terminal, Decorations::Plain].map(|decorations| (width, decorations))
     }) {
@@ -1176,7 +927,7 @@ fn c307_labels_markers_and_heading_titles_keep_written_source_bytes() {
                     source.find("*boldword*").unwrap()
                 );
             }
-            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            let (_, allocations) = count_allocations(|| {
                 for row in 0..output.row_count() {
                     let _ = output.position_at_plain_byte(&document, 0, row, 0);
                 }
@@ -1191,19 +942,12 @@ fn c307_labels_markers_and_heading_titles_keep_written_source_bytes() {
 
 #[test]
 fn c307_hidden_link_syntax_and_line_end_keep_display_boundaries() {
-    use crate::{
-        document::{Affinity, OutlineDocument},
-        folds::Folds,
-        mode::ORG_MODE,
-        render::*,
-    };
     for source in [
         "Lead [[target][λ label]] suffix.\n",
         "[[target][λ label]]\n",
         "[[target]]\n",
     ] {
-        let document =
-            OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("link-point.org"));
+        let document = OutlineDocument::from_source(&ORG_MODE, source, Path::new("link-point.org"));
         let folds = Folds::new();
         for color in [false, true] {
             for reference in [false, true] {
@@ -1256,15 +1000,8 @@ fn c307_hidden_link_syntax_and_line_end_keep_display_boundaries() {
 
 #[test]
 fn c307_preserved_blank_rows_have_explicit_source_boundaries() {
-    use crate::{
-        document::{Affinity, OutlineDocument},
-        folds::Folds,
-        mode::ORG_MODE,
-        render::*,
-    };
     let source = "First.\n\nSecond.\n";
-    let document =
-        OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("blank.org"));
+    let document = OutlineDocument::from_source(&ORG_MODE, source, Path::new("blank.org"));
     let folds = Folds::new();
     for color in [false, true] {
         for reference in [false, true] {
@@ -1309,7 +1046,7 @@ fn c307_preserved_blank_rows_have_explicit_source_boundaries() {
                     .byte(),
                 7
             );
-            let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            let ((), allocations) = count_allocations(|| {
                 for _ in 0..100 {
                     output.row_position_runs(&document, 1, 0, &mut runs);
                 }
@@ -1321,19 +1058,12 @@ fn c307_preserved_blank_rows_have_explicit_source_boundaries() {
 
 #[test]
 fn c307_heading_prefix_and_tags_keep_requested_source_positions() {
-    use crate::{
-        document::{Affinity, OutlineDocument},
-        folds::Folds,
-        mode::ORG_MODE,
-        render::*,
-    };
     for source in [
         "* H\nBody\n",
         "Body\n* TODO [#A] λ heading :tag:other:\n",
         "* TODO\n",
     ] {
-        let document =
-            OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("heading.org"));
+        let document = OutlineDocument::from_source(&ORG_MODE, source, Path::new("heading.org"));
         let folds = Folds::new();
         for color in [false, true] {
             for reference in [false, true] {
@@ -1391,15 +1121,8 @@ fn c307_heading_prefix_and_tags_keep_requested_source_positions() {
 
 #[test]
 fn explicit_display_boundaries_use_indexed_style_spans() {
-    use crate::{
-        document::{Affinity, OutlineDocument},
-        folds::Folds,
-        mode::ORG_MODE,
-        render::*,
-    };
     let source = "Lead *marked* and \\alpha end.\n";
-    let document =
-        OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("display.org"));
+    let document = OutlineDocument::from_source(&ORG_MODE, source, Path::new("display.org"));
     let folds = Folds::new();
     let input = document_input(
         source,
@@ -1450,7 +1173,7 @@ fn explicit_display_boundaries_use_indexed_style_spans() {
                 .display_boundary_for_position(&document, 0, &copied)
                 .is_none()
         );
-        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+        let ((), allocations) = count_allocations(|| {
             for _ in 0..100 {
                 assert_eq!(
                     output.display_boundary_for_position(&document, 0, &marker),
@@ -1464,13 +1187,8 @@ fn explicit_display_boundaries_use_indexed_style_spans() {
 
 #[test]
 fn c307_coalesced_run_is_contained_in_its_addressed_row() {
-    use crate::document::{Affinity, OutlineDocument};
-    let document = OutlineDocument::from_source(
-        &crate::mode::ORG_MODE,
-        "a\nb\n",
-        std::path::Path::new("rows.org"),
-    );
-    let mut output = super::RenderOutput {
+    let document = OutlineDocument::from_source(&ORG_MODE, "a\nb\n", Path::new("rows.org"));
+    let mut output = RenderOutput {
         text: "a\nb\n".to_owned(),
         provenance: vec![Run {
             kind: provenance::Kind::Copied,
@@ -1493,15 +1211,8 @@ fn c307_coalesced_run_is_contained_in_its_addressed_row() {
 
 #[test]
 fn c307_actual_renderers_keep_repeated_joined_words_and_unicode_bytes() {
-    use crate::{
-        document::{Affinity, OutlineDocument},
-        folds::Folds,
-        mode::ORG_MODE,
-        render::*,
-    };
     let source = "* Heading\nrepeat first line\nrepeat λ界 selected text\nrepeat final line\n";
-    let document =
-        OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("joined.org"));
+    let document = OutlineDocument::from_source(&ORG_MODE, source, Path::new("joined.org"));
     for width in [100, 54, 20] {
         let no_folds = Folds::new();
         let input = document_input(
@@ -1540,8 +1251,7 @@ fn c307_actual_renderers_keep_repeated_joined_words_and_unicode_bytes() {
                 document.resolve_position(&position).unwrap().line_column(),
                 (3, 11)
             );
-            let other =
-                OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("joined.org"));
+            let other = OutlineDocument::from_source(&ORG_MODE, source, Path::new("joined.org"));
             assert!(
                 output
                     .position_at_plain_byte(&other, 0, row, byte)
@@ -1558,9 +1268,9 @@ fn c307_actual_renderers_keep_repeated_joined_words_and_unicode_bytes() {
                     .unwrap(),
                 position
             );
-            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            let (_, allocations) = count_allocations(|| {
                 for _ in 0..100 {
-                    std::hint::black_box(output.position_at_plain_byte(&document, 0, row, byte));
+                    black_box(output.position_at_plain_byte(&document, 0, row, byte));
                 }
             });
             assert_eq!(allocations, 0);
@@ -1569,12 +1279,6 @@ fn c307_actual_renderers_keep_repeated_joined_words_and_unicode_bytes() {
 }
 #[test]
 fn c307_literal_runs_and_retained_map_growth_are_bounded() {
-    use crate::{
-        document::{Affinity, LiteralKind, LiteralSpan, Literals, OutlineDocument, Projection},
-        folds::Folds,
-        mode::ORG_MODE,
-        render::*,
-    };
     let source = "* Heading\nliteral **typed** code and λ界 remain unchanged\n";
     let start = source.find("literal").unwrap();
     let document = OutlineDocument::from_projection(
@@ -1582,7 +1286,7 @@ fn c307_literal_runs_and_retained_map_growth_are_bounded() {
         Projection {
             appearance: Vec::new(),
             actions: Default::default(),
-            text: std::borrow::Cow::Borrowed(source),
+            text: Cow::Borrowed(source),
             origins: None,
             literals: Literals::new(vec![LiteralSpan {
                 start,
@@ -1620,8 +1324,7 @@ fn c307_literal_runs_and_retained_map_growth_are_bounded() {
         "* Heading\n{}",
         "several ordinary words with repeated spaces in this physical line\n".repeat(1024)
     );
-    let document =
-        OutlineDocument::from_source(&ORG_MODE, &large, std::path::Path::new("large.org"));
+    let document = OutlineDocument::from_source(&ORG_MODE, &large, Path::new("large.org"));
     let no_folds = Folds::new();
     let input = document_input(
         &large,
@@ -1658,9 +1361,9 @@ fn c307_literal_runs_and_retained_map_growth_are_bounded() {
     // Source-bearing paragraph separators add one run per represented
     // physical join. Keep the original copied-run bound independently.
     assert!(body_runs - joins < physical_lines + output.row_count());
-    let join_storage = joins * std::mem::size_of::<Run>();
-    assert!(output.provenance.len() * std::mem::size_of::<Run>() <= 2 * large.len() + join_storage);
-    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+    let join_storage = joins * size_of::<Run>();
+    assert!(output.provenance.len() * size_of::<Run>() <= 2 * large.len() + join_storage);
+    let (_, allocations) = count_allocations(|| {
         for _ in 0..5 {
             renderer.render(&input, &mut output);
             output.index_rows();
@@ -1694,21 +1397,20 @@ fn c307_literal_runs_and_retained_map_growth_are_bounded() {
 /// bound to the document's positions, then indexed (which runs the
 /// readable-glyph guard). Each renderer form the window can reach.
 fn readable_glyph_window_rows(
-    document: &crate::document::OutlineDocument,
+    document: &OutlineDocument,
     mode: &'static pere_core::mode::MajorMode,
     width: usize,
-    folds: &crate::folds::Folds,
+    folds: &Folds,
     show_drawers: bool,
-    markers: crate::render::KeywordMarkers,
-) -> Vec<(&'static str, crate::render::RenderOutput)> {
-    use crate::render::*;
+    markers: KeywordMarkers,
+) -> Vec<(&'static str, RenderOutput)> {
     let source: &str = document;
     let mut layout = ParagraphLayout::for_mode(mode);
     layout.decorations = Decorations::Terminal;
     layout.headings.level_numbers = true;
     layout.headings.keyword_markers = markers;
     let input = RenderInput {
-        theme: crate::faces::current(),
+        theme: faces::current(),
         source,
         width,
         color: true,
@@ -1728,10 +1430,8 @@ fn readable_glyph_window_rows(
     let mut renderer = RendererImpl::<true, true>::default();
     renderer.set_conversion_facts(document.conversion_facts(), 0);
     renderer.render(&input, &mut classified);
-    let reference = super::render_reference_with_policy::<true, true>(
-        &input,
-        Some((document.conversion_facts(), 0)),
-    );
+    let reference =
+        render_reference_with_policy::<true, true>(&input, Some((document.conversion_facts(), 0)));
     let mut outputs = vec![
         ("production", production),
         ("classified", classified),
@@ -1746,25 +1446,16 @@ fn readable_glyph_window_rows(
 
 #[test]
 fn readable_glyph_guard_holds_on_card_titled_table_block_and_generated_rows() {
-    use crate::{
-        document::OutlineDocument,
-        folds::{Fold, Folds},
-        mode::{LOG_MODE, MARKDOWN_MODE, ORG_MODE},
-        render::{GlyphAllowance, KeywordMarkers},
-    };
     let card = "* COMMENT meta\n:PROPERTIES:\n:CARD_ID:  C7\n:TODO_STATE: STARTED\n:GROUPS:   C8, C9\n:DEPENDS_ON: C10 C11\tlater C12\n:END:\n#+title: C7 — Card title\n#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED\n\n* Context\nProse with [[file:../C8/index.org][a link]], =code=, *bold*, \\alpha and a <<target>> anchor.\n* TODO Task heading\n** STARTED Nested heading :tag:\n- item one\n- [ ] checkbox item\n";
     let titled = "#+title: Distinct *title* 漢字 [[https://x.org][the link]]\nPreamble paragraph long enough to wrap at phone width, with x_{sub}, a^{sup} and \\(x+y\\).\n* DONE Heading one\n** WAITING Heading two\n*** Third level\nBody words.\n";
     let table = "* Tables\n| Name | Value with a long cell that wraps at narrow widths | n |\n|------+----------------------------------------------------+---|\n| a\tb | [[file:x][label]] café 界 | 1 |\n";
     let block = "* Blocks\n#+begin_src rust\nfn main() { let text = \"café 界\"; println!(\"{text} and a long line that must wrap at phone width\"); }\n#+end_src\n#+begin_example\n,* quoted\n#+end_example\n#+begin_quote\nQuoted prose long enough to wrap at phone width with several words in it.\n#+end_quote\n:LOGBOOK:\n- note\n:END:\n\\begin{equation}\nx = y\n\\end{equation}\n";
     let markdown = "# Markdown title\n\n> quoted text long enough to wrap at phone width with many more words here and more\n\n- item\n\n```rust\nfn x() {}\n```\n\n| a | b |\n|---|---|\n| c | d |\n";
     let log = "* INFO started\nmessage body long enough to wrap at phone width, with more words\n* WARN slow frame\n| field | value |\n|-------+-------|\n| ms    | 40    |\n";
-    let path = std::path::Path::new("fixture.org");
+    let path = Path::new("fixture.org");
     let generated = |text: &'static str| {
-        OutlineDocument::from_generated(
-            &LOG_MODE,
-            crate::document::Projection::plain(std::borrow::Cow::Borrowed(text)).into(),
-        )
-        .unwrap()
+        OutlineDocument::from_generated(&LOG_MODE, Projection::plain(Cow::Borrowed(text)).into())
+            .unwrap()
     };
     let fixtures = [
         (
@@ -1790,20 +1481,16 @@ fn readable_glyph_guard_holds_on_card_titled_table_block_and_generated_rows() {
         (
             "markdown",
             &MARKDOWN_MODE,
-            OutlineDocument::from_source(
-                &MARKDOWN_MODE,
-                markdown,
-                std::path::Path::new("fixture.md"),
-            ),
+            OutlineDocument::from_source(&MARKDOWN_MODE, markdown, Path::new("fixture.md")),
         ),
         ("generated", &LOG_MODE, generated(log)),
     ];
-    let mut allowances = std::collections::BTreeSet::new();
+    let mut allowances = BTreeSet::new();
     let mut painted = String::new();
     for (name, mode, document) in &fixtures {
         let source: &str = document;
         // Unfolded, then every heading folded one way with every block folded.
-        let headings: Vec<usize> = std::iter::once(0)
+        let headings: Vec<usize> = once(0)
             .chain(source.match_indices('\n').map(|(at, _)| at + 1))
             .filter(|at| source[*at..].starts_with('*'))
             .collect();
@@ -1878,32 +1565,23 @@ fn readable_glyph_guard_holds_on_card_titled_table_block_and_generated_rows() {
 
 /// `output` with `rows` spliced above it as the TUI splices leading rows:
 /// no source line, no provenance, every run shifted below them.
-fn readable_glyph_splice(output: &mut crate::render::RenderOutput, rows: &str) {
+fn readable_glyph_splice(output: &mut RenderOutput, rows: &str) {
     let count = rows.matches('\n').count();
     for run in &mut output.provenance {
         run.rendered.start += rows.len();
         run.rendered.end += rows.len();
     }
     output.text.insert_str(0, rows);
-    output
-        .source_lines
-        .splice(0..0, std::iter::repeat_n(None, count));
+    output.source_lines.splice(0..0, repeat_n(None, count));
     output
         .source_first_lines
-        .splice(0..0, std::iter::repeat_n(None, count));
+        .splice(0..0, repeat_n(None, count));
 }
 
 #[test]
 fn readable_glyph_guard_reports_unbacked_text_and_allows_no_spliced_rows() {
-    use crate::{
-        document::OutlineDocument,
-        folds::Folds,
-        mode::ORG_MODE,
-        render::{GlyphAllowance, KeywordMarkers, RenderOutput, UnbackedGlyph},
-    };
     let source = "* Heading\nbody words\n";
-    let document =
-        OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("guard.org"));
+    let document = OutlineDocument::from_source(&ORG_MODE, source, Path::new("guard.org"));
     let fresh = || -> RenderOutput {
         let (_, mut output) = readable_glyph_window_rows(
             &document,
@@ -1966,8 +1644,7 @@ fn readable_glyph_guard_reports_unbacked_text_and_allows_no_spliced_rows() {
 
     // The unproven-frame allowance never reaches a block whose label is proven.
     let source = "#+begin_src sh\necho words\n#+end_src\n";
-    let document =
-        OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("frame.org"));
+    let document = OutlineDocument::from_source(&ORG_MODE, source, Path::new("frame.org"));
     let (_, mut output) = readable_glyph_window_rows(
         &document,
         &ORG_MODE,
@@ -1992,10 +1669,8 @@ fn readable_glyph_guard_reports_unbacked_text_and_allows_no_spliced_rows() {
 #[test]
 #[should_panic(expected = "has no copied or replacement run")]
 fn bound_window_rows_check_the_readable_glyph_invariant_when_indexed() {
-    use crate::{document::OutlineDocument, folds::Folds, mode::ORG_MODE, render::KeywordMarkers};
     let source = "* Heading\nbody words\n";
-    let document =
-        OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("guard.org"));
+    let document = OutlineDocument::from_source(&ORG_MODE, source, Path::new("guard.org"));
     let (_, mut output) = readable_glyph_window_rows(
         &document,
         &ORG_MODE,
@@ -2008,4 +1683,151 @@ fn bound_window_rows_check_the_readable_glyph_invariant_when_indexed() {
     let body = source.find("body").unwrap();
     output.provenance.retain(|run| !run.source.contains(&body));
     output.index_rows();
+}
+
+#[test]
+fn unaddressable_classification_cannot_manufacture_source_zero() {
+    let document = OutlineDocument::from_source(&ORG_MODE, "source", Path::new("proof.org"));
+    for kind in [Kind::Decoration, Kind::Appearance] {
+        let mut output = RenderOutput {
+            text: "chrome\n".into(),
+            ..RenderOutput::default()
+        };
+        output.provenance.push(Run {
+            kind,
+            rendered: 0..6,
+            source: 0..0,
+        });
+        output.index_rows();
+        output.bind_positions(&document, 0);
+        assert!(output.position_at_plain_byte(&document, 0, 0, 0).is_none());
+        assert!(output.position_at_plain_byte(&document, 0, 0, 6).is_none());
+        assert!(
+            output
+                .row_boundary_position(&document, 0, 0, false)
+                .is_none()
+        );
+    }
+}
+
+#[test]
+fn classified_composition_preserves_chrome_without_source_authority() {
+    let mut text = String::new();
+    let mut sources = Vec::new();
+    appearance_if::<true>(&mut text, &mut sources, "\x1b[1m");
+    let content = text.len();
+    copy_if::<true>(&mut text, &mut sources, "word", 20);
+    let chrome = text.len();
+    decoration_if::<true>(&mut text, &mut sources, "●");
+    let copies = [
+        Run {
+            kind: Kind::Decoration,
+            rendered: 0..2,
+            source: 0..0,
+        },
+        Run {
+            kind: Kind::Copied,
+            rendered: 2..2 + text.len(),
+            source: 0..text.len(),
+        },
+    ];
+    let mut classified = Vec::new();
+    compose_classified(&mut classified, &copies, &sources);
+    assert_eq!(classified[0].kind, Kind::Decoration);
+    assert_eq!(classified[1].kind, Kind::Appearance);
+    assert_eq!(classified[2].source, 20..24);
+    assert_eq!(classified[2].rendered, 2 + content..2 + content + 4);
+    assert_eq!(classified[3].kind, Kind::Decoration);
+    let rendered = format!("  {text}");
+    let source = format!("{}word", " ".repeat(20));
+    assert!(conversion::Conversion::validates(
+        &rendered,
+        &classified,
+        &source,
+        0
+    ));
+    for omitted in 0..classified.len() {
+        let mut incomplete = classified.clone();
+        incomplete.remove(omitted);
+        assert!(!conversion::Conversion::validates(
+            &rendered,
+            &incomplete,
+            &source,
+            0
+        ));
+    }
+    assert!(
+        classified
+            .iter()
+            .filter(|run| !run.kind.has_source())
+            .all(|run| run.source.is_empty())
+    );
+    let mut authority = Vec::new();
+    compose(&mut authority, &copies, &sources);
+    assert_eq!(authority, vec![classified[2].clone()]);
+    let mut clipped = Vec::new();
+    compose_window_classified(&mut clipped, &copies, &sources, 2 + content..2 + chrome, 0);
+    assert_eq!(
+        clipped,
+        vec![Run {
+            kind: Kind::Copied,
+            rendered: 0..4,
+            source: 20..24
+        }]
+    );
+    classified.reserve(8);
+    let (_, allocations) = count_allocations(|| {
+        for _ in 0..32 {
+            classified.clear();
+            compose_classified(&mut classified, &copies, &sources);
+        }
+    });
+    assert_eq!(allocations, 0);
+}
+
+#[test]
+fn transformed_chrome_keeps_classification_without_source_authority() {
+    let sources = [Run {
+        kind: Kind::Decoration,
+        rendered: 0..1,
+        source: 0..0,
+    }];
+    let layout = [Run {
+        kind: Kind::Replacement,
+        rendered: 0..4,
+        source: 0..1,
+    }];
+    let mut classified = Vec::new();
+    compose_classified(&mut classified, &layout, &sources);
+    assert_eq!(
+        classified,
+        vec![Run {
+            kind: Kind::Decoration,
+            rendered: 0..4,
+            source: 0..0
+        }]
+    );
+    assert!(conversion::Conversion::validates(
+        "    ",
+        &classified,
+        "",
+        0
+    ));
+    let mut authority = Vec::new();
+    compose(&mut authority, &layout, &sources);
+    assert!(authority.is_empty());
+    let appearance = [Run {
+        kind: Kind::Appearance,
+        rendered: 0..4,
+        source: 0..0,
+    }];
+    let transformed = [Run {
+        kind: Kind::Replacement,
+        rendered: 0..1,
+        source: 0..4,
+    }];
+    classified.clear();
+    compose_classified(&mut classified, &transformed, &appearance);
+    assert_eq!(classified[0].kind, Kind::Appearance);
+    assert!(!conversion::Conversion::validates("x", &classified, "", 0));
 }

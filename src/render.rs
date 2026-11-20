@@ -9657,6 +9657,3 @@ mod tests;
 
 #[cfg(test)]
 mod source_foreground_tests;
-
-#[cfg(test)]
-mod provenance_tests;

@@ -524,3 +524,6 @@ pub(crate) fn copy_if<const RECORD: bool>(
         out.push_str(text);
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -43,7 +43,7 @@ pub(crate) fn visible_width(text: &str) -> usize {
 /// The width of text that is printable ASCII and complete SGR escapes only
 /// (the shape of most rendered rows), in one pass over its bytes; `None`
 /// for anything else, which `visible_width` measures in full.
-pub(crate) fn ascii_sgr_width(bytes: &[u8]) -> Option<usize> {
+fn ascii_sgr_width(bytes: &[u8]) -> Option<usize> {
     let mut count = 0;
     let mut index = 0;
     while index < bytes.len() {
@@ -240,3 +240,6 @@ fn joins_previous(ch: char) -> bool {
 pub(crate) fn continues_glyph(previous: char, ch: char) -> bool {
     joins_previous(ch) || previous == '\u{200d}'
 }
+
+#[cfg(test)]
+mod tests;
