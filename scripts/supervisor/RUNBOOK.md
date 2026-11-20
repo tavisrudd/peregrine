@@ -766,3 +766,15 @@ commit card notes only when no worker's fast-forward is pending.
 - Narrow cards whose clean fix needs a wide change (C1313: the directory scan
   has no owner that can carry the catalog) are parked with the options on the
   card, not widened (the C1178 rule).
+- Architectural clarity epic C1351 (2026-11-19, window plan
+  `decision-architecture-first`): clarity and deduplication first, build time
+  later. It is a `c` group: keep C1351 at NEXT, never STARTED (starting it
+  drops its sequence entry and members lose their position); members carry
+  their own priority and prerequisites; plan cards (C1355, C1361, C1363, C383
+  when large) file their slices as new members. Every member names the
+  duplicate it removes or the boundary it proves and the number it holds;
+  stop a member that moves nothing (C600 rule). Crate moves (C1358, C1308)
+  wait for C1352's inlining decisions and run in a quiet window. Codex
+  workers take the epic's coding members (Tavis, 2026-11-19).
+- `c deps ID add NNN` with a bare number works as of 2026-11-19 (it writes
+  `CNNN`); still check the `:DEPENDS_ON:` property after adding.
