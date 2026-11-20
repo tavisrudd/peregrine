@@ -64,7 +64,7 @@ fn candidate_matching_visits_only_the_completed_survivors() {
 
 #[test]
 fn entry_provider_narrows_only_proved_file_queries() {
-    use crate::tui::entry_view::{EntrySearchOptions, EntrySnapshot};
+    use crate::entry_source::{EntrySearchOptions, EntrySnapshot};
     let facts = Arc::new(flat_facts(2400));
     let options = EntrySearchOptions::default();
     let permit = WorkerPermit::for_test();
@@ -140,7 +140,7 @@ fn entry_provider_narrows_only_proved_file_queries() {
                     ),
                     (full.matched, &full.selected, full.partial, full.overflow)
                 );
-                let rows = |rows: &[crate::tui::entry_view::EntryRow]| {
+                let rows = |rows: &[crate::entry_source::EntryRow]| {
                     rows.iter()
                         .map(|row| {
                             (
@@ -256,7 +256,7 @@ fn selected_late_entry_only_visits_surviving_children() {
                 20,
                 54,
                 Some(&selected),
-                &crate::test_fixtures::CATALOG,
+                &crate::test_fixtures::excerpt_syntax(&crate::test_fixtures::CATALOG),
                 &permit,
             )
             .unwrap();
@@ -852,7 +852,7 @@ fn content_hit_without_snapshot_identity_marks_partial() {
             false,
             crate::directory::Narrowing {
                 candidates: None,
-                kinds: crate::directory::EntryKinds::Mixed,
+                kinds: crate::entry_source::EntryKinds::Mixed,
             },
             Some(crate::directory::RetainedContent {
                 listing: &listing,

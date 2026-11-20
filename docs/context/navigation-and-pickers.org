@@ -1,5 +1,5 @@
 #+title: Navigation and pickers
-#+routes: crates/pere-sample-mode/* src/tui/commands/tests/sample_mode.rs src/tui/keymap/registry/extension.rs src/key_column.rs src/key_column/* src/tui/prepared_action.rs src/tui/link_activation.rs src/tui/link_resolution.rs src/tui/link_transaction.rs src/tui/frame_present.rs src/tui/bootstrap.rs src/target_selection.rs src/navigation_target.rs src/selection.rs src/tui/selection/* src/tui/selectable.rs src/tui/selectable/* crates/pere-core/* src/file_link.rs src/tui/zoxide.rs src/tui/zoxide/* src/tui/selection.rs src/tui/pick_invocation.rs src/tui/entry_pointer.rs src/directory.rs src/directory/* src/tui/entry_view.rs src/tui/entry_view/* src/tui/navigation.rs src/tui/visit_ring.rs src/tui/navigation/* src/tui/buffer_store.rs src/tui/buffer_store/* src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/link_preview* src/tui/preview_point.rs src/tui/buffer.rs src/tui/orderless.rs src/search_pattern.rs src/search_pattern/* src/tui/overlay.rs src/tui/confirm.rs src/tui/survey.rs src/tui/text_prompt.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/import_guard.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/file_picker/* src/tui/root_policy.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs src/tui/choice_list.rs src/tui/frame_state.rs src/tui/mark_ring.rs src/tui/fold_state.rs src/mode/* src/document/origins.rs src/tui/state_transfer.rs src/tui/document_view/search_transfer.rs src/tui/store_link.rs src/tui/kill.rs src/xref.rs src/xref/* src/tui/search_worker.rs
+#+routes: src/entry_source.rs src/root_policy.rs src/import_guard.rs src/import_guard/* crates/pere-sample-mode/* src/tui/commands/tests/sample_mode.rs src/tui/keymap/registry/extension.rs src/key_column.rs src/key_column/* src/tui/prepared_action.rs src/tui/link_activation.rs src/tui/link_resolution.rs src/tui/link_transaction.rs src/tui/frame_present.rs src/tui/bootstrap.rs src/target_selection.rs src/navigation_target.rs src/selection.rs src/tui/selection/* src/tui/selectable.rs src/tui/selectable/* crates/pere-core/* src/file_link.rs src/tui/zoxide.rs src/tui/zoxide/* src/tui/selection.rs src/tui/pick_invocation.rs src/tui/entry_pointer.rs src/directory.rs src/directory/* src/tui/entry_view.rs src/tui/entry_view/* src/tui/navigation.rs src/tui/visit_ring.rs src/tui/navigation/* src/tui/buffer_store.rs src/tui/buffer_store/* src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/link_preview* src/tui/preview_point.rs src/tui/buffer.rs src/tui/orderless.rs src/search_pattern.rs src/search_pattern/* src/tui/overlay.rs src/tui/confirm.rs src/tui/survey.rs src/tui/text_prompt.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/file_picker/* src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs src/tui/choice_list.rs src/tui/frame_state.rs src/tui/mark_ring.rs src/tui/fold_state.rs src/mode/* src/document/origins.rs src/tui/state_transfer.rs src/tui/document_view/search_transfer.rs src/tui/store_link.rs src/tui/kill.rs src/xref.rs src/xref/* src/tui/search_worker.rs
 
 The selected provider is borrowed through =Navigation::selected_view= and its
 mutable counterpart. Preview access reuses that selection while preserving its
@@ -324,7 +324,7 @@ window owners.
   =RowProjection=); its =capability= module holds the typed capability records
   (=Capability=, =Entry=, =capabilities!=): a mode lists what it can do as
   entries keyed by a type its owner declares beside the trait (=dyn Document=
-  in =src/mode.rs=, =dyn EntrySource= in =src/tui/entry_view.rs=,
+  in =src/mode.rs=, =dyn EntrySource= in =src/entry_source.rs=,
   =TagsGrammar= in =crates/pere-syntax/src/tags.rs=), and =MajorMode::get= scans each mode
   of the lineage comparing keys and makes one type check on the hit. The
   core-owned trait slots (=outline_presentation=, =row_projection=,
@@ -415,7 +415,10 @@ window owners.
 - [[file-rev:42da4454:src/directory.rs][src/directory.rs]] and its scan and summary modules: the directory entry capability,
   immutable raw-name facts, bounded breadth-first discovery with ignore rules
   compiled once per scan (=src/directory/ignore_rules.rs=) and worker-prepared
-  Orderless summaries. Policy excludes hidden, ignored and known junk entries;
+  Orderless summaries. The entry-source capability and its mode-facing rows,
+  query and snapshot types live in =src/entry_source.rs=. Directory excerpt
+  preparation receives the catalog and highlighter together from its caller.
+  Policy excludes hidden, ignored and known junk entries;
   summaries retain ancestor context and distinguish omission from incomplete
   discovery. Git config inputs receive a worker-side regular-file and 1 MiB
   metadata gate before the dependency discovers global excludes. Rejected
@@ -452,7 +455,7 @@ window owners.
   effects. Paste still drops terminal controls and newlines. Named invocation
   without a payload inserts nothing. Closing the palette reveals the retained
   entry prompt and query cursor.
-- =src/tui/root_policy.rs=: the immutable invocation/project endpoints shared by
+- =src/root_policy.rs=: the immutable invocation/project endpoints shared by
   file-picker initialization/toggle and directory-mode opening/reroot. Its
   resolver keeps published navigation metadata ahead of frontend roots and local
   project discovery; workers supply permit-aware discovery when required.
@@ -845,7 +848,9 @@ window owners.
   part of every checkout source except the TUI itself, =crates/pere-bin/src/main.rs=, =src/lib.rs= and
   =src/cli.rs= (the application layer that starts the TUI) and the test-only files, and compares
   the =crate::tui= items each names (use items, groups, globs, re-exports and fully
-  qualified uses) with =ALLOWED=, one entry per file and imported name. Root and
+  qualified uses) with =ALLOWED=, one entry per file and imported name.
+  The shared edge scan also catches crate aliases and relative viewer paths;
+  the directory and neutral entry owners have no viewer exceptions. Root and
   workspace-crate sources use the same scan and exemptions. The manifest guard
   rejects application dependencies in lower crates; the =pere-bin= package is
   the named application entry and may depend on the application library. A new
@@ -2497,7 +2502,7 @@ parser or preview provider. The existing summary traversal consumes those facts
 and retains its ancestor, selection and omission policies.
 
 Content matching defaults to one physical line, with CRLF terminators removed.
-The entry-kind filter (=directory::EntryKinds=, in =EntrySearchOptions=) is
+The entry-kind filter (=entry_source::EntryKinds=, in =EntrySearchOptions=) is
 applied once, in =Facts::match_entries=, for directory mode and =pere pick=
 alike; the mixed state keeps the unfiltered fast path. =C-t=
 (=core/directory-search-cycle-entry-kinds=) cycles it, the search prompt names

@@ -33,15 +33,6 @@ use crate::test_fixtures::{
 /// `crate::tui::` (`self` for the module itself). Sorted; shrinks except as
 /// the module documentation records.
 const ALLOWED: &[(&str, &str)] = &[
-    ("src/directory.rs", "entry_view::EntryLoad"),
-    ("src/directory.rs", "entry_view::EntryPolicy"),
-    ("src/directory.rs", "entry_view::EntrySnapshot"),
-    ("src/directory.rs", "entry_view::EntrySource"),
-    ("src/directory.rs", "root_policy::RootPolicy"),
-    ("src/directory.rs", "root_policy::RootPolicy::resolve"),
-    ("src/directory/scan.rs", "entry_view::EntryLoad"),
-    ("src/directory/summary.rs", "highlight_excerpt"),
-    ("src/mode.rs", "entry_view::EntrySource"),
     ("src/mode.rs", "help::HelpBuffer"),
     ("src/mode.rs", "keymap::Keymap"),
     ("src/mode.rs", "keymap::Keymap::document_defaults"),
@@ -68,24 +59,46 @@ fn is_scanned(path: &str) -> bool {
 /// qualified uses in expressions and types. A bare `crate::tui` is `self`.
 /// Limitation: after `use crate::tui;` the `tui::X` uses in that file are not
 /// tracked separately. Comment lines are ignored.
-fn tui_edges(text: &str) -> BTreeSet<String> {
+fn crate_edges(text: &str) -> BTreeSet<String> {
     let code = production_code(text);
     let mut edges = BTreeSet::new();
-    let marker = regex::Regex::new(r"\bcrate::tui\b").unwrap();
-    for found in marker.find_iter(&code) {
-        // `crate::tui_x` has no word boundary after `tui`, so it never
-        // matches here.
-        let rest = &code.as_bytes()[found.end()..];
-        match rest.strip_prefix(b"::") {
-            Some(path) => {
-                parse_tree(path, "", &mut edges);
-            }
-            None => {
-                edges.insert("self".to_owned());
+    let root = regex::Regex::new(r"\bcrate\s*::").unwrap();
+    for found in root.find_iter(&code) {
+        parse_tree(&code.as_bytes()[found.end()..], "", &mut edges);
+    }
+    // A crate alias can name any module: disallow it in guarded layers.
+    if regex::Regex::new(r"\buse\s+crate\s+as\s+\w+")
+        .unwrap()
+        .is_match(&code)
+    {
+        edges.insert("tui".to_owned());
+    }
+    // Relative paths reaching the viewer are forbidden independently of depth.
+    let relative = regex::Regex::new(r"\bsuper\s*::").unwrap();
+    for found in relative.find_iter(&code) {
+        let mut relative_edges = BTreeSet::new();
+        parse_tree(&code.as_bytes()[found.end()..], "", &mut relative_edges);
+        for edge in relative_edges {
+            let parts: Vec<_> = edge.split("::").collect();
+            if let Some(index) = parts.iter().position(|part| *part == "tui") {
+                edges.insert(parts[index..].join("::"));
             }
         }
     }
     edges
+}
+
+fn tui_edges(text: &str) -> BTreeSet<String> {
+    crate_edges(text)
+        .into_iter()
+        .filter_map(|edge| {
+            if edge == "tui" || edge == "self" {
+                Some("self".to_owned())
+            } else {
+                edge.strip_prefix("tui::").map(str::to_owned)
+            }
+        })
+        .collect()
 }
 
 fn skip_space(mut text: &[u8]) -> &[u8] {

@@ -1,11 +1,8 @@
 //! Prepared entry labels, shared by every entry host. Only preparation probes paths.
 use super::EntryRow;
+use crate::entry_source::LabelCache;
 use crate::worker::WorkerPermit;
-use std::{collections::HashMap, ffi::OsString, path::Path, sync::Mutex};
-
-/// Snapshot-owned memoization; only preparation workers acquire this lock.
-#[derive(Default)]
-pub(super) struct LabelCache(Mutex<HashMap<OsString, String>>);
+use std::path::Path;
 
 pub(super) struct EntryChrome {
     pub(super) root: String,

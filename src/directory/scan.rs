@@ -1,9 +1,10 @@
 use super::ignore_rules::{DirectoryMatcher, FrameRef, ListedNames, Rules, Verdict};
 use super::{Children, EntryKind, Facts, Limit, Limits, Node, Policy};
+use crate::entry_source::{EntryLoad, OwnedSnapshot};
 use crate::paths::excluded_listing_path;
 use crate::platform::ffi::OsStrExt;
-use crate::worker::WorkerPermit;
-use std::{collections::VecDeque, ffi::OsStr, ops::Range, path::Path};
+use crate::worker::{WorkerJob, WorkerPermit};
+use std::{collections::VecDeque, ffi::OsStr, ops::Range, path::Path, sync::Arc};
 
 /// The partial scan for the first frame reads at most this many entries of
 /// one directory. A larger directory stays unlisted until the background scan
@@ -985,14 +986,8 @@ impl StartedScan {
     /// the original traversal for completion. The node threshold is checked
     /// between directories so accepted children stay sorted and form
     /// contiguous ranges.
-    pub(super) fn finish(
-        self,
-        budget: usize,
-        permit: &WorkerPermit,
-    ) -> Result<crate::tui::entry_view::EntryLoad, String> {
+    pub(super) fn finish(self, budget: usize, permit: &WorkerPermit) -> Result<EntryLoad, String> {
         use crate::event_trace::{self as trace, AttributeValue};
-        use crate::{tui::entry_view::OwnedSnapshot, worker::WorkerJob};
-        use std::sync::Arc;
         let Self {
             mut scanner,
             mut more,
@@ -1031,7 +1026,7 @@ impl StartedScan {
         drop(prefix_stage);
         if scanner.queue.is_empty() && scanner.suspended.is_none() {
             scanner.facts.discovery_complete = true;
-            return Ok(crate::tui::entry_view::EntryLoad {
+            return Ok(EntryLoad {
                 snapshot: Arc::new(scanner.facts),
                 discovery: None,
             });
@@ -1054,7 +1049,7 @@ impl StartedScan {
             );
             Ok(OwnedSnapshot::new(Arc::new(facts)))
         });
-        Ok(crate::tui::entry_view::EntryLoad {
+        Ok(EntryLoad {
             snapshot,
             discovery: Some(discovery),
         })
@@ -1067,7 +1062,7 @@ pub(super) fn scan_navigation(
     limits: Limits,
     budget: usize,
     permit: &WorkerPermit,
-) -> Result<crate::tui::entry_view::EntryLoad, String> {
+) -> Result<EntryLoad, String> {
     start_navigation(root, policy, limits, permit)?.finish(budget, permit)
 }
 

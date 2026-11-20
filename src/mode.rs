@@ -25,11 +25,11 @@ use crate::command_name::{CommandRef, KeyBinding, Name};
 use crate::commit_outline::CommitOutline;
 use crate::document::OrgCapabilities as _;
 use crate::document::generated::GeneratedContent;
+use crate::entry_source::EntrySource;
 use crate::faces::{self, FaceId, FaceRef};
 use crate::loading::LoadedText;
 use crate::org_scan::StartupVisibility;
 use crate::query::{QueryBlocks, QueryEntries};
-use crate::tui::entry_view::EntrySource;
 use pere_core::mode::{Catalog, ClippedRows, Element, Icon, MajorMode};
 use pere_core::rules::{Pattern, git_show_location};
 use pere_syntax::definition_rules::DefinitionRules;
@@ -55,7 +55,7 @@ const fn core(local: &'static str) -> CommandRef {
 pub(crate) trait ModeCapabilities {
     fn actions(&'static self) -> Option<&'static dyn PreparedActionFacts>;
 
-    fn entries(&'static self) -> Option<&'static dyn crate::tui::entry_view::EntrySource>;
+    fn entries(&'static self) -> Option<&'static dyn EntrySource>;
 
     fn symbols(&'static self) -> Option<&'static dyn Symbols>;
 
@@ -100,7 +100,7 @@ impl ModeCapabilities for MajorMode {
         self.get::<dyn PreparedActionFacts>()
     }
 
-    fn entries(&'static self) -> Option<&'static dyn crate::tui::entry_view::EntrySource> {
+    fn entries(&'static self) -> Option<&'static dyn EntrySource> {
         self.get::<dyn EntrySource>()
     }
 

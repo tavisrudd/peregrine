@@ -14,6 +14,7 @@ mod commit_outline;
 mod context_routes;
 mod directory;
 mod document;
+mod entry_source;
 #[cfg(feature = "ext")]
 mod ext;
 mod file_link;
@@ -41,6 +42,8 @@ mod producer;
 mod query;
 mod render;
 mod resource;
+mod retirement;
+mod root_policy;
 #[cfg(test)]
 mod runtime_tests;
 mod search_pattern;

@@ -37,7 +37,7 @@ pub(super) fn prepare(
     query: &str,
     budget: usize,
     selected: Option<&Path>,
-    catalog: &pere_core::mode::Catalog,
+    syntax: &ExcerptSyntax<'_>,
     permit: &WorkerPermit,
 ) -> Result<Summary, String> {
     let query = facts.prepare_query(
@@ -45,7 +45,7 @@ pub(super) fn prepare(
         ContentScope::default(),
         permit,
     )?;
-    project(facts, &query, budget, usize::MAX, selected, catalog, permit)
+    project(facts, &query, budget, usize::MAX, selected, syntax, permit)
 }
 
 pub(super) fn project(
@@ -54,11 +54,11 @@ pub(super) fn project(
     budget: usize,
     columns: usize,
     selected: Option<&Path>,
-    catalog: &pere_core::mode::Catalog,
+    syntax: &ExcerptSyntax<'_>,
     permit: &WorkerPermit,
 ) -> Result<Summary, String> {
     let plan = plan(facts, query, budget, selected, permit)?;
-    format(facts, query, budget, columns, &plan, catalog, permit)
+    format(facts, query, budget, columns, &plan, syntax, permit)
 }
 
 /// A projection-local index over the retained source identities. The dense
@@ -291,10 +291,11 @@ pub(super) fn format(
     budget: usize,
     columns: usize,
     plan: &Plan,
-    catalog: &pere_core::mode::Catalog,
+    syntax: &ExcerptSyntax<'_>,
     permit: &WorkerPermit,
 ) -> Result<Summary, String> {
     permit.check()?;
+    let catalog = syntax.catalog;
     let Plan {
         visible,
         omitted,
@@ -627,10 +628,6 @@ pub(super) fn format(
             .unwrap_or(0);
         let excerpt_column = widest.saturating_add(4).min(columns / 2);
         let mut syntax_bytes = 0usize;
-        let syntax = ExcerptSyntax {
-            theme: crate::faces::settings().syntax_theme,
-            catalog,
-        };
         for row in &mut rows {
             permit.check()?;
             let Some(hit) = row.entry.and_then(|entry| query.content(entry)) else {
@@ -645,7 +642,7 @@ pub(super) fn format(
                 hit,
                 gap,
                 &mut syntax_bytes,
-                &syntax,
+                syntax,
                 permit,
             );
         }
@@ -1151,9 +1148,19 @@ fn omission_rows(facts: &Facts, entry: usize, shown: usize, omitted: usize) -> u
 
 /// How content excerpts are coloured: the syntax theme, and the session
 /// catalog that selects each excerpt's mode from its file.
+pub(crate) type ExcerptHighlighter = fn(
+    &str,
+    &Path,
+    Option<crate::faces::SyntaxTheme>,
+    &'static pere_core::mode::MajorMode,
+    Option<crate::faces::SyntaxColours>,
+    &WorkerPermit,
+) -> Option<String>;
+
 pub(crate) struct ExcerptSyntax<'a> {
     pub(crate) theme: Option<crate::faces::SyntaxTheme>,
     pub(crate) catalog: &'a pere_core::mode::Catalog,
+    pub(crate) highlighter: ExcerptHighlighter,
 }
 
 /// The tree and flat occurrence list share line-number faces, highlight offsets
@@ -1177,7 +1184,7 @@ pub(crate) fn append_content_excerpt(
     let styled = if syntax_bytes.saturating_add(hit.extract.len()) <= 64 * 1024 {
         *syntax_bytes += hit.extract.len();
         let mode = syntax.catalog.mode_for(&hit.path);
-        crate::tui::highlight_excerpt(&hit.extract, &hit.path, syntax.theme, mode, None, permit)
+        (syntax.highlighter)(&hit.extract, &hit.path, syntax.theme, mode, None, permit)
     } else {
         None
     };

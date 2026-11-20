@@ -1,5 +1,5 @@
 use super::*;
-use crate::tui::entry_view::EntrySnapshot;
+use crate::entry_source::EntrySnapshot;
 use pere_test_support::FixtureDir;
 use std::{
     fs,
@@ -357,7 +357,7 @@ fn staged_discovery_admits_sorted_root_children_before_descendants() {
             &WorkerPermit::for_test(),
         )
         .unwrap();
-    let targets = |projection: &crate::tui::entry_view::EntryProjection| {
+    let targets = |projection: &crate::entry_source::EntryProjection| {
         projection
             .rows
             .iter()
@@ -529,12 +529,19 @@ fn folded_directories_carry_an_inline_marker_instead_of_an_omission_row() {
             8,
             100,
             None,
-            &crate::test_fixtures::CATALOG,
+            &crate::test_fixtures::excerpt_syntax(&crate::test_fixtures::CATALOG),
             &permit,
         )
         .unwrap();
     let narrow = query
-        .project_reusing(&facts, 8, 54, None, &crate::test_fixtures::CATALOG, &permit)
+        .project_reusing(
+            &facts,
+            8,
+            54,
+            None,
+            &crate::test_fixtures::excerpt_syntax(&crate::test_fixtures::CATALOG),
+            &permit,
+        )
         .unwrap();
     assert_eq!(query.layout_calls(), 1);
     for (columns, reused) in [(100, wide), (54, narrow)] {
@@ -854,12 +861,19 @@ fn compacted_chain_elision_keeps_the_tail_and_remaps_surviving_matches() {
             1,
             100,
             None,
-            &crate::test_fixtures::CATALOG,
+            &crate::test_fixtures::excerpt_syntax(&crate::test_fixtures::CATALOG),
             &permit,
         )
         .unwrap();
     let reused_narrow = query
-        .project_reusing(&facts, 1, 54, None, &crate::test_fixtures::CATALOG, &permit)
+        .project_reusing(
+            &facts,
+            1,
+            54,
+            None,
+            &crate::test_fixtures::excerpt_syntax(&crate::test_fixtures::CATALOG),
+            &permit,
+        )
         .unwrap();
     assert_eq!(query.layout_calls(), layouts_before + 1);
     let assert_same = |a: &Summary, b: &Summary| {
@@ -891,7 +905,14 @@ fn compacted_chain_elision_keeps_the_tail_and_remaps_surviving_matches() {
     assert_same(&project(54), &reused_narrow);
     let layouts_before = query.layout_calls();
     let taller = query
-        .project_reusing(&facts, 2, 54, None, &crate::test_fixtures::CATALOG, &permit)
+        .project_reusing(
+            &facts,
+            2,
+            54,
+            None,
+            &crate::test_fixtures::excerpt_syntax(&crate::test_fixtures::CATALOG),
+            &permit,
+        )
         .unwrap();
     assert_eq!(query.layout_calls(), layouts_before + 1);
     assert_same(
@@ -906,7 +927,7 @@ fn compacted_chain_elision_keeps_the_tail_and_remaps_surviving_matches() {
             2,
             54,
             Some(&target),
-            &crate::test_fixtures::CATALOG,
+            &crate::test_fixtures::excerpt_syntax(&crate::test_fixtures::CATALOG),
             &permit,
         )
         .unwrap();
@@ -1057,14 +1078,21 @@ fn compacted_chain_elision_keeps_the_tail_and_remaps_surviving_matches() {
                 3,
                 54,
                 None,
-                &crate::test_fixtures::CATALOG,
+                &crate::test_fixtures::excerpt_syntax(&crate::test_fixtures::CATALOG),
                 permit,
             )
             .is_err()
     });
     assert_eq!(query.layout_calls(), layouts_before);
     let fresh = query
-        .project_reusing(&facts, 3, 54, None, &crate::test_fixtures::CATALOG, &permit)
+        .project_reusing(
+            &facts,
+            3,
+            54,
+            None,
+            &crate::test_fixtures::excerpt_syntax(&crate::test_fixtures::CATALOG),
+            &permit,
+        )
         .unwrap();
     assert_eq!(query.layout_calls(), layouts_before + 1);
     assert_same(
@@ -1760,7 +1788,7 @@ fn preview_scan_sized_to_its_rows_shows_the_complete_preview_rows() {
 
 #[test]
 fn preview_source_respects_hidden_policy_and_marks_the_depth_boundary() {
-    use crate::tui::entry_view::{EntryPolicy, EntrySource};
+    use crate::entry_source::{EntryPolicy, EntrySource};
     let tree = Tree::new();
     tree.file("one/two/three/four/too-deep.rs");
     tree.file(".hidden.org");
@@ -2275,7 +2303,7 @@ fn with_global_config_case(test: &str, case: &str, body: impl FnOnce(&Tree, &[Pa
         return;
     }
     let root = PathBuf::from(std::env::var_os("PERE_CONFIG_FIXTURE").unwrap());
-    crate::tui::capture_startup_environment();
+    crate::test_fixtures::capture_startup_environment();
     let candidates: Vec<_> = crate::paths::startup_paths()
         .unwrap()
         .git_config
@@ -2477,7 +2505,7 @@ fn retained_preview_uses_completed_snapshot_and_pending_subtrees_fall_back() {
 #[test]
 fn listing_icons_and_excerpt_syntax_select_through_the_session_catalog() {
     use crate::search_pattern::syntax::DirectoryQuery;
-    use crate::tui::keymap::registry::{DerivedMode, registered_catalog};
+    use crate::test_fixtures::{DerivedMode, registered_catalog};
     let tree = Tree::new();
     tree.file("a.derived");
     tree.file("named.txt");
@@ -2508,7 +2536,15 @@ fn listing_icons_and_excerpt_syntax_select_through_the_session_catalog() {
     let facts = tree.facts();
     let permit = WorkerPermit::for_test();
     let icon_rows = |catalog: &pere_core::mode::Catalog| {
-        let summary = facts.summary_in("", 20, None, catalog, &permit).unwrap();
+        let summary = facts
+            .summary_in(
+                "",
+                20,
+                None,
+                &crate::test_fixtures::excerpt_syntax(catalog),
+                &permit,
+            )
+            .unwrap();
         summary
             .rows
             .iter()
@@ -2527,8 +2563,16 @@ fn listing_icons_and_excerpt_syntax_select_through_the_session_catalog() {
         )
         .unwrap();
     let excerpt = |catalog: &pere_core::mode::Catalog| {
-        let summary =
-            super::summary::project(&facts, &query, 8, 100, None, catalog, &permit).unwrap();
+        let summary = super::summary::project(
+            &facts,
+            &query,
+            8,
+            100,
+            None,
+            &crate::test_fixtures::excerpt_syntax(catalog),
+            &permit,
+        )
+        .unwrap();
         summary
             .rows
             .into_iter()

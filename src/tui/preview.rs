@@ -152,12 +152,7 @@ impl Landing {
     }
 }
 
-/// A content query whose matches a preview highlights.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct PreviewSearchQuery {
-    pub(super) query: crate::search_pattern::syntax::Query,
-    pub(super) scope: crate::search_pattern::syntax::MatchScope,
-}
+pub(crate) use crate::entry_source::PreviewSearchQuery;
 
 /// Exact occurrences of one name in one file, such as xref results.
 #[derive(Clone, Debug, PartialEq, Eq)]

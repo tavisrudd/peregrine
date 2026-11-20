@@ -11,10 +11,18 @@ mod scan;
 mod summary;
 pub(crate) use summary::directory_prefix;
 
+use crate::document::project_root_with_permit;
+use crate::entry_source::{
+    EntryKinds, EntryLoad, EntryPolicy, EntrySnapshot, EntrySource, NavigationContinuation,
+};
+use crate::event_trace;
+use crate::resource::NavigationContext;
+use crate::root_policy::RootPolicy;
 use crate::worker::WorkerPermit;
 use std::{
     ops::Range,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 pub(crate) use content::{ContentMatch, ContentScope};
@@ -26,19 +34,9 @@ pub(crate) use summary::{RowKind, Summary};
 
 pub(crate) struct DirectorySource;
 
-/// The entry capability's continuation type, spelled with the names this
-/// module already shares with the entry controller.
-type NavigationContinuation = Box<
-    dyn FnOnce(usize, &WorkerPermit) -> Result<crate::tui::entry_view::EntryLoad, String> + Send,
->;
-
-impl crate::tui::entry_view::EntrySource for DirectorySource {
-    fn seed(
-        &self,
-        root: &Path,
-        policy: crate::tui::entry_view::EntryPolicy,
-    ) -> Option<std::sync::Arc<dyn crate::tui::entry_view::EntrySnapshot>> {
-        Some(std::sync::Arc::new(Facts::seed(
+impl EntrySource for DirectorySource {
+    fn seed(&self, root: &Path, policy: EntryPolicy) -> Option<Arc<dyn EntrySnapshot>> {
+        Some(Arc::new(Facts::seed(
             root,
             Policy {
                 hidden: policy.hidden,
@@ -55,22 +53,22 @@ impl crate::tui::entry_view::EntrySource for DirectorySource {
     fn navigation_roots(
         &self,
         file_location: &Path,
-        navigation: Option<&crate::resource::NavigationContext>,
+        navigation: Option<&NavigationContext>,
         permit: &WorkerPermit,
-    ) -> Result<Option<crate::tui::root_policy::RootPolicy>, String> {
-        let _stage = crate::event_trace::stage("directory root resolution");
-        crate::tui::root_policy::RootPolicy::resolve(file_location, navigation, |path| {
-            crate::document::project_root_with_permit(path, permit)
+    ) -> Result<Option<RootPolicy>, String> {
+        let _stage = event_trace::stage("directory root resolution");
+        RootPolicy::resolve(file_location, navigation, |path| {
+            project_root_with_permit(path, permit)
         })
         .map(Some)
     }
     fn load(
         &self,
         root: &Path,
-        policy: crate::tui::entry_view::EntryPolicy,
+        policy: EntryPolicy,
         permit: &WorkerPermit,
-    ) -> Result<std::sync::Arc<dyn crate::tui::entry_view::EntrySnapshot>, String> {
-        Ok(std::sync::Arc::new(Facts::scan(
+    ) -> Result<Arc<dyn EntrySnapshot>, String> {
+        Ok(Arc::new(Facts::scan(
             root,
             Policy {
                 hidden: policy.hidden,
@@ -83,7 +81,7 @@ impl crate::tui::entry_view::EntrySource for DirectorySource {
     fn start_navigation(
         &self,
         root: &Path,
-        policy: crate::tui::entry_view::EntryPolicy,
+        policy: EntryPolicy,
         permit: &WorkerPermit,
     ) -> Result<Option<NavigationContinuation>, String> {
         let started = scan::start_navigation(
@@ -102,10 +100,10 @@ impl crate::tui::entry_view::EntrySource for DirectorySource {
     fn load_navigation(
         &self,
         root: &Path,
-        policy: crate::tui::entry_view::EntryPolicy,
+        policy: EntryPolicy,
         budget: usize,
         permit: &WorkerPermit,
-    ) -> Result<crate::tui::entry_view::EntryLoad, String> {
+    ) -> Result<EntryLoad, String> {
         scan::scan_navigation(
             root,
             Policy {
@@ -120,11 +118,11 @@ impl crate::tui::entry_view::EntrySource for DirectorySource {
     fn load_preview(
         &self,
         root: &Path,
-        policy: crate::tui::entry_view::EntryPolicy,
+        policy: EntryPolicy,
         rows: usize,
         permit: &WorkerPermit,
-    ) -> Result<std::sync::Arc<dyn crate::tui::entry_view::EntrySnapshot>, String> {
-        Ok(std::sync::Arc::new(Facts::scan_preview(
+    ) -> Result<Arc<dyn EntrySnapshot>, String> {
+        Ok(Arc::new(Facts::scan_preview(
             root,
             Policy {
                 hidden: policy.hidden,
@@ -133,45 +131,6 @@ impl crate::tui::entry_view::EntrySource for DirectorySource {
             rows,
             permit,
         )?))
-    }
-}
-
-/// Which kinds of entries a listing offers: the one filter behind `C-t` and
-/// `pere pick --types`, shared by every directory listing.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum EntryKinds {
-    /// Files; their parent directories remain as context rows.
-    Files,
-    /// Directories only.
-    Directories,
-    /// Files and directories.
-    #[default]
-    Mixed,
-}
-
-impl EntryKinds {
-    /// The next state of the `C-t` cycle.
-    pub(crate) fn cycled(self) -> Self {
-        match self {
-            Self::Files => Self::Directories,
-            Self::Directories => Self::Mixed,
-            Self::Mixed => Self::Files,
-        }
-    }
-    pub(crate) fn admits(self, directory: bool) -> bool {
-        match self {
-            Self::Files => !directory,
-            Self::Directories => directory,
-            Self::Mixed => true,
-        }
-    }
-    /// The search prompt, which names the state.
-    pub(crate) fn prompt(self) -> &'static str {
-        match self {
-            Self::Files => "Files: ",
-            Self::Directories => "Directories: ",
-            Self::Mixed => "Search: ",
-        }
     }
 }
 
@@ -615,7 +574,7 @@ impl Facts {
             query,
             budget,
             selected,
-            &crate::test_fixtures::CATALOG,
+            &crate::test_fixtures::excerpt_syntax(&crate::test_fixtures::CATALOG),
             permit,
         )
     }
@@ -626,10 +585,10 @@ impl Facts {
         query: &str,
         budget: usize,
         selected: Option<&Path>,
-        catalog: &pere_core::mode::Catalog,
+        syntax: &ExcerptSyntax<'_>,
         permit: &WorkerPermit,
     ) -> Result<Summary, String> {
-        summary::prepare(self, query, budget, selected, catalog, permit)
+        summary::prepare(self, query, budget, selected, syntax, permit)
     }
 
     pub(crate) fn relative_label(&self, entry: usize) -> String {

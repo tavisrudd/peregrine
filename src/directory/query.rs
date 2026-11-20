@@ -238,7 +238,7 @@ impl QueryFacts {
         budget: usize,
         columns: usize,
         selected: Option<&Path>,
-        catalog: &pere_core::mode::Catalog,
+        syntax: &super::ExcerptSyntax<'_>,
         permit: &WorkerPermit,
     ) -> Result<Summary, String> {
         permit.check()?;
@@ -263,7 +263,7 @@ impl QueryFacts {
                 plan
             }
         };
-        super::summary::format(facts, self, budget, columns, &plan, catalog, permit)
+        super::summary::format(facts, self, budget, columns, &plan, syntax, permit)
     }
     /// The path a projection preferring `selected` selects, decided before
     /// any layout work so its caller can size the listing for it first.
@@ -815,7 +815,7 @@ impl Facts {
             budget,
             columns,
             selected,
-            &crate::test_fixtures::CATALOG,
+            &crate::test_fixtures::excerpt_syntax(&crate::test_fixtures::CATALOG),
             permit,
         )
     }

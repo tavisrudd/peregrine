@@ -480,7 +480,7 @@ proptest::proptest! {
     }
 }
 
-fn wait(load: crate::tui::entry_view::EntryLoad) -> crate::tui::entry_view::OwnedSnapshot {
+fn wait(load: crate::entry_source::EntryLoad) -> crate::entry_source::OwnedSnapshot {
     let discovery = load.discovery.expect("a capped prefix has a continuation");
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     loop {

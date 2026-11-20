@@ -218,12 +218,7 @@ pub(super) struct EntryPreviewLayout {
     pub preview: Rect,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum EntryPreviewPlacement {
-    #[default]
-    Responsive,
-    Above,
-}
+pub(crate) use crate::entry_source::EntryPreviewPlacement;
 
 impl ResponsivePolicy {
     pub(super) fn entry_preview(

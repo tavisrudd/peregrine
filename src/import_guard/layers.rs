@@ -8,7 +8,7 @@
 //! `pere-syntax`; the application reaches them only as development
 //! dependencies, and the binary lists their packages.
 
-use super::parse_tree;
+use super::{crate_edges, tui_edges};
 use crate::test_fixtures::{
     is_test_only_source, manifest_dependencies, manifest_package, production_code, sources,
     workspace_dependencies, workspace_manifests,
@@ -165,11 +165,7 @@ fn org_lookup_problems(path: &str, text: &str) -> Vec<String> {
         problems.push(format!("{path} names the viewer lookup"));
     }
     if path == "src/document/capabilities.rs" {
-        let mut crate_edges = BTreeSet::new();
-        let crate_root = Regex::new(r"\bcrate\s*::").unwrap();
-        for found in crate_root.find_iter(&code) {
-            parse_tree(&code.as_bytes()[found.end()..], "", &mut crate_edges);
-        }
+        let crate_edges = crate_edges(&code);
         let edges: BTreeSet<_> = crate_edges
             .into_iter()
             .filter_map(|edge| {
@@ -236,4 +232,51 @@ fn org_guard_covers_latex() {
     assert!(
         !org_lookup_problems("src/latex.rs", "use crate::mode::ModeCapabilities as _;").is_empty()
     );
+}
+
+fn directory_boundary_problems(path: &str, text: &str) -> Vec<String> {
+    if is_test_only_source(path)
+        || !(path == "src/directory.rs"
+            || path.starts_with("src/directory/")
+            || [
+                "src/entry_source.rs",
+                "src/root_policy.rs",
+                "src/retirement.rs",
+            ]
+            .contains(&path))
+    {
+        return Vec::new();
+    }
+    tui_edges(text)
+        .into_iter()
+        .map(|edge| format!("{path} names viewer {edge}"))
+        .collect()
+}
+
+#[test]
+fn directory_and_entry_sources_stay_below_viewer() {
+    let problems: Vec<_> = sources()
+        .iter()
+        .flat_map(|(path, text)| directory_boundary_problems(path, text))
+        .collect();
+    assert!(problems.is_empty(), "\n{}", problems.join("\n"));
+}
+
+#[test]
+fn directory_boundary_rejects_viewer_import_forms() {
+    for source in [
+        "use crate::tui::Thing;",
+        "use crate::{tui::Thing as Other, worker::WorkerJob};",
+        "use super::super::tui::Thing;",
+        "use crate as other;",
+        "use crate::{self as other};",
+        "pub(crate) use crate::tui::Thing;",
+    ] {
+        for path in ["src/directory/scan.rs", "src/entry_source.rs"] {
+            assert!(
+                !directory_boundary_problems(path, source).is_empty(),
+                "missed {source}"
+            );
+        }
+    }
 }

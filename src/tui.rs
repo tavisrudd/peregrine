@@ -145,7 +145,7 @@ mod orderless;
 mod outline_tree;
 mod overlay;
 mod prepared_action;
-pub(crate) mod root_policy;
+pub(crate) use crate::root_policy;
 mod segment_targets;
 use crate::panic_report;
 mod pick_invocation;

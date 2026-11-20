@@ -7137,7 +7137,7 @@ fn ended_pick_shows_its_hint_in_the_match_count_place() {
 
 #[test]
 fn entry_kinds_start_from_the_pick_types() {
-    use crate::directory::EntryKinds;
+    use crate::entry_source::EntryKinds;
     use crate::pick::Types;
     let both = Types::FILE.union(Types::DIRECTORY);
     assert_eq!(Types::DIRECTORY.entry_kinds(), EntryKinds::Directories);

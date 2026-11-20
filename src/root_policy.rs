@@ -75,4 +75,5 @@ impl RootPolicy {
 }
 
 #[cfg(test)]
+#[path = "tui/root_policy/tests.rs"]
 mod tests;

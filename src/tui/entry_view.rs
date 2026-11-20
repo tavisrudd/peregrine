@@ -1,7 +1,18 @@
 //! Generic generated entry buffers: immutable facts, window search and previews.
 mod chrome;
 mod publication;
+use crate::entry_source::SnapshotOwner;
+pub(crate) use crate::entry_source::{
+    EntryLoad, EntryPolicy, EntryProjection, EntryQuery, EntryRow, EntrySearchOptions,
+    EntrySnapshot, EntrySource, NavigationContinuation, OwnedSnapshot, QuerySession, RowSelects,
+};
 use crate::mode::ModeCapabilities as _;
+use crate::retirement::retire;
+#[cfg(test)]
+pub(crate) use crate::retirement::retirement_submission_burst;
+pub(crate) use crate::retirement::{Retired, Retirement};
+#[cfg(test)]
+use crate::retirement::{RetirementBatch, TEST_RETIREMENT_CONTENTION};
 use chrome::EntryChrome;
 use pere_core::mode::MajorMode;
 pub(super) mod speculative;
@@ -34,7 +45,7 @@ use std::{
     collections::VecDeque,
     io,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, OnceLock},
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
@@ -61,208 +72,6 @@ mod selection;
 use super::selection::{SelectionSession, SelectionSnapshot};
 use crate::selection::Candidate;
 use selection::ReviewOrigin;
-
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) struct EntryPolicy {
-    pub hidden: bool,
-    pub no_ignore: bool,
-}
-
-/// `dyn EntrySource` is the capability key of a mode whose buffers list entries
-/// ([`pere_core::mode::MajorMode::get`]).
-impl pere_core::capability::Capability for dyn EntrySource {
-    type Value = Self;
-}
-
-/// Modes supply facts; this controller owns filtering, selection and presentation.
-pub(crate) trait EntrySource: Sync {
-    fn load(
-        &self,
-        root: &Path,
-        policy: EntryPolicy,
-        permit: &WorkerPermit,
-    ) -> Result<Arc<dyn EntrySnapshot>, String>;
-    /// Admit usable facts while optional discovery continues under the buffer's
-    /// ownership. Sources without progressive discovery simply load once.
-    fn load_navigation(
-        &self,
-        root: &Path,
-        policy: EntryPolicy,
-        _budget: usize,
-        permit: &WorkerPermit,
-    ) -> Result<EntryLoad, String> {
-        Ok(EntryLoad {
-            snapshot: self.load(root, policy, permit)?,
-            discovery: None,
-        })
-    }
-    /// Begin a navigation load before the screen size is known, so a
-    /// launcher's first read overlaps terminal setup. The returned
-    /// continuation finishes it with the viewport's enumeration budget, as
-    /// [`EntrySource::load_navigation`] would. Sources without a staged
-    /// first step return `None` and load later in one call.
-    fn start_navigation(
-        &self,
-        _root: &Path,
-        _policy: EntryPolicy,
-        _permit: &WorkerPermit,
-    ) -> Result<Option<NavigationContinuation>, String> {
-        Ok(None)
-    }
-    /// A cheap immutable starting snapshot for launchers that can be shown
-    /// while the full provider is prepared in the background.
-    fn seed(&self, _root: &Path, _policy: EntryPolicy) -> Option<Arc<dyn EntrySnapshot>> {
-        None
-    }
-    /// Facts for a preview whose summary shows `rows` rows. A source may
-    /// read only what those rows show; its snapshot then says which heights
-    /// it covers ([`EntrySnapshot::covers_rows`]).
-    fn load_preview(
-        &self,
-        root: &Path,
-        policy: EntryPolicy,
-        _rows: usize,
-        permit: &WorkerPermit,
-    ) -> Result<Arc<dyn EntrySnapshot>, String> {
-        self.load(root, policy, permit)
-    }
-    /// Whether retained snapshot facts can supply this source's previews.
-    fn reuse_preview_facts(&self) -> bool {
-        false
-    }
-    /// Whether selected entries have local filesystem metadata.
-    fn selection_metadata(&self) -> bool {
-        false
-    }
-    /// Resolve the immutable endpoints for an `x d` directory opening.
-    fn navigation_roots(
-        &self,
-        _file_location: &Path,
-        _navigation: Option<&crate::resource::NavigationContext>,
-        _permit: &WorkerPermit,
-    ) -> Result<Option<super::root_policy::RootPolicy>, String> {
-        Ok(None)
-    }
-    fn buffer_path(&self, root: &Path) -> PathBuf {
-        root.join("*directory*.org")
-    }
-}
-/// The controller owns the job; workers borrow only its prepared capability.
-pub(crate) struct QuerySession {
-    _job: WorkerJob<()>,
-    data: Arc<dyn std::any::Any + Send + Sync>,
-    #[cfg(test)]
-    listing_runs: Arc<std::sync::atomic::AtomicUsize>,
-}
-
-pub(crate) struct EntryLoad {
-    pub snapshot: Arc<dyn EntrySnapshot>,
-    pub discovery: Option<WorkerJob<OwnedSnapshot>>,
-}
-/// The remainder of a started navigation load, given the enumeration budget.
-pub(crate) type NavigationContinuation =
-    Box<dyn FnOnce(usize, &WorkerPermit) -> Result<EntryLoad, String> + Send>;
-pub(crate) trait EntrySnapshot: Send + Sync + std::any::Any {
-    fn root(&self) -> &Path;
-    /// Persistent source limitation, independent of query and projection.
-    fn source_notice(&self) -> Option<&'static str> {
-        None
-    }
-    /// Ordered directory providers can narrow without replacing their facts.
-    fn narrows_directories(&self) -> bool {
-        false
-    }
-    fn prepare_scoped_query(
-        self: Arc<Self>,
-        query: &str,
-        options: EntrySearchOptions,
-        _scope: Option<&Path>,
-        permit: &WorkerPermit,
-    ) -> Result<Option<Arc<dyn EntryQuery>>, String> {
-        self.prepare_query(query, options, permit)
-    }
-    /// Start one search-session preparation independent of character jobs.
-    fn start_query_session(&self, _policy: EntryPolicy) -> Option<QuerySession> {
-        None
-    }
-    /// Prepare against a completed candidate set when the provider can prove
-    /// the new query only narrows it. Other providers use the ordinary path.
-    fn prepare_scoped_from(
-        self: Arc<Self>,
-        query: &str,
-        options: EntrySearchOptions,
-        scope: Option<&Path>,
-        _bases: &[Option<(&str, &dyn EntryQuery)>],
-        _session: Option<&(dyn std::any::Any + Send + Sync)>,
-        permit: &WorkerPermit,
-    ) -> Result<Option<Arc<dyn EntryQuery>>, String> {
-        self.prepare_scoped_query(query, options, scope, permit)
-    }
-    /// A provider may lend a complete subtree to its normal preview owner.
-    fn retained_preview(
-        self: Arc<Self>,
-        _root: &Path,
-        _rows: usize,
-        _permit: &WorkerPermit,
-    ) -> Result<Option<Arc<dyn EntrySnapshot>>, String> {
-        Ok(None)
-    }
-    fn discovery_complete(&self) -> bool {
-        true
-    }
-    /// Whether a preview summary of `rows` rows shows from these facts what
-    /// it would show from a complete load; a preview load sized to fewer rows
-    /// does not, and the preview loads again for the taller window.
-    fn covers_rows(&self, _rows: usize) -> bool {
-        true
-    }
-    /// Owned fact-storage capacity; absence disables speculative retention.
-    fn cache_retained_bytes(&self) -> Option<usize> {
-        None
-    }
-    /// Exact fact equality after a fresh policy-aware load, never a hash witness.
-    fn same_entries(
-        &self,
-        _other: &dyn EntrySnapshot,
-        _permit: &WorkerPermit,
-    ) -> Result<bool, String> {
-        Ok(false)
-    }
-    fn initial_selection(&self) -> Option<&Path> {
-        None
-    }
-    /// The entry index at raw `path`, which a listing's selection marks
-    /// and rows ([`EntryRow::entry`]) share; `None` when the provider has
-    /// no such index.
-    fn entry_at(&self, _path: &Path) -> Option<usize> {
-        None
-    }
-    /// Whether rows carry this provider's entry indices
-    /// ([`EntryRow::entry`]), so a listing can mark and count selections by
-    /// index instead of by each row's own candidate.
-    fn indexes_entries(&self) -> bool {
-        false
-    }
-    /// `catalog` is the session catalog for icons and excerpt syntax; test
-    /// snapshots may ignore it.
-    fn prepare(
-        &self,
-        query: &str,
-        budget: usize,
-        selected: Option<&Path>,
-        catalog: Option<&pere_core::mode::Catalog>,
-        permit: &WorkerPermit,
-    ) -> Result<EntryProjection, String>;
-    /// Optional expensive query facts, independent of presentation geometry.
-    fn prepare_query(
-        self: Arc<Self>,
-        _query: &str,
-        _options: EntrySearchOptions,
-        _permit: &WorkerPermit,
-    ) -> Result<Option<Arc<dyn EntryQuery>>, String> {
-        Ok(None)
-    }
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum EntryRootStart {
@@ -474,14 +283,6 @@ impl EntryLaunch {
         Opening::start_launcher(nav, self, policy, size, None)
     }
 }
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct EntrySearchOptions {
-    pub(crate) scope: crate::search_pattern::syntax::MatchScope,
-    pub(crate) occurrences: bool,
-    pub(crate) projects_only: bool,
-    /// Which kinds of entries the listing offers (`C-t`).
-    pub(crate) kinds: crate::directory::EntryKinds,
-}
 /// Choose the newest proved base using the shared parsed implication.
 pub(super) fn refining_candidates<'a>(
     query: &str,
@@ -495,73 +296,6 @@ pub(super) fn refining_candidates<'a>(
             .then(|| base.candidate_indices())
             .flatten()
     })
-}
-pub(crate) trait EntryQuery: Send + Sync + std::any::Any {
-    fn cache_retained_bytes(&self) -> Option<usize> {
-        None
-    }
-    /// Whether the query lists the entry at index `entry` of its facts
-    /// ([`EntryRow::entry`]); `None` when the provider has no entry index.
-    fn lists_entry(&self, _entry: usize) -> Option<bool> {
-        None
-    }
-    /// Query-history accounting may be stricter than speculative preparation.
-    fn narrowing_retained_bytes(&self) -> Option<usize> {
-        self.cache_retained_bytes()
-    }
-    /// Whether this result depends on file contents read when it ran. Such
-    /// a result never stands in for a later identical query, and serves as a
-    /// refinement base only within the retained-preview staleness window; a
-    /// query narrowing from it reads its files again.
-    fn reads_file_contents(&self) -> bool {
-        false
-    }
-    /// Source identities in the completed result, if the provider supports
-    /// candidate narrowing for this query.
-    fn candidate_indices(&self) -> Option<&[u32]> {
-        None
-    }
-    #[cfg(test)]
-    fn candidate_visits(&self) -> Option<usize> {
-        None
-    }
-    fn containing_file(&self, _candidate: &Candidate) -> Option<Arc<Candidate>> {
-        None
-    }
-    /// The excerpt of `entry`'s content-search hit at `byte`, which a
-    /// selection of that hit keeps as its context.
-    fn hit_excerpt(&self, _entry: usize, _byte: usize) -> Option<&str> {
-        None
-    }
-
-    fn preview_search(&self) -> Option<Arc<super::preview::PreviewSearchQuery>> {
-        None
-    }
-    fn preview_placement(&self) -> EntryPreviewPlacement {
-        EntryPreviewPlacement::Responsive
-    }
-    fn status(&self) -> &str {
-        ""
-    }
-    /// The path [`Self::project`] will select for this preference, decided
-    /// before any layout, so the controller can size the listing for that
-    /// selection and lay it out once. `None` when the provider chooses only
-    /// while laying out; its controller then adopts the size at installation.
-    fn resolved_selection(
-        &self,
-        _selected: Option<&Path>,
-        _permit: &WorkerPermit,
-    ) -> Result<Option<Option<PathBuf>>, String> {
-        Ok(None)
-    }
-    fn project(
-        &self,
-        budget: usize,
-        columns: usize,
-        selected: Option<&Path>,
-        catalog: Option<&pere_core::mode::Catalog>,
-        permit: &WorkerPermit,
-    ) -> Result<EntryProjection, String>;
 }
 struct LegacyQuery {
     snapshot: OwnedSnapshot,
@@ -581,65 +315,12 @@ impl EntryQuery for LegacyQuery {
             .prepare(&self.query, budget, selected, catalog, permit)
     }
 }
-/// What selecting a row takes. The selection record itself is built only
-/// when the row is selected ([`EntryWindow::focused_candidate`]).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum RowSelects {
-    #[default]
-    Nothing,
-    File,
-    Directory,
-    /// The row's content-search hit ([`EntryRow::location`]).
-    Location,
-}
-pub(crate) struct EntryRow {
-    /// A provider's own candidate for the row, such as a selection review
-    /// row; listing rows leave it empty and are selected from their target.
-    pub candidate: Option<Arc<Candidate>>,
-    /// The row's stable entry index in its listing's facts, which the
-    /// listing's selection marks are keyed by.
-    pub entry: Option<usize>,
-    pub selects: RowSelects,
-    /// The one-based line and column (Unicode scalar values) of the row's
-    /// content-search hit.
-    pub hit_line_column: Option<(usize, usize)>,
-    pub text: String,
-    pub highlights: Vec<(usize, usize)>,
-    pub level: usize,
-    /// A query match, independently of whether this row is selectable context.
-    pub matched: bool,
-    pub target: Option<(PathBuf, bool)>,
-    pub location: Option<SourceHint>,
-}
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::tui) struct PickAuthority {
     revision: u64,
     query: u64,
     refresh: u64,
     focus: usize,
-}
-pub(crate) struct EntryProjection {
-    /// Rows before this boundary are available only through explicit pointer selection.
-    pub keyboard_start_row: usize,
-    /// The face of match spans on rows other than the selected one, which
-    /// takes `isearch`: directory listings shade theirs.
-    pub match_face: crate::faces::FaceId,
-    pub rows: Vec<EntryRow>,
-    pub matched: usize,
-    pub partial: bool,
-    pub overflow: bool,
-    pub selected: Option<PathBuf>,
-}
-impl EntryProjection {
-    fn prefer_initial(&mut self, initial: PathBuf) {
-        if self.rows.iter().any(|row| {
-            row.target
-                .as_ref()
-                .is_some_and(|target| target.0 == initial)
-        }) {
-            self.selected = Some(initial);
-        }
-    }
 }
 impl OutlineLevels for EntryProjection {
     fn entry_count(&self) -> usize {
@@ -716,7 +397,17 @@ impl EntrySnapshot for crate::directory::Facts {
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
         let catalog = catalog.ok_or("Directory listings require the session catalog")?;
-        let summary = self.summary_in(query, budget, selected, catalog, permit)?;
+        let summary = self.summary_in(
+            query,
+            budget,
+            selected,
+            &crate::directory::ExcerptSyntax {
+                catalog,
+                theme: crate::faces::settings().syntax_theme,
+                highlighter: super::highlight_excerpt,
+            },
+            permit,
+        )?;
         project_directory(self, summary, None, permit)
     }
     fn start_query_session(&self, policy: EntryPolicy) -> Option<QuerySession> {
@@ -963,7 +654,11 @@ impl EntryQuery for DirectoryQueryProjection {
             budget,
             columns,
             selected,
-            catalog,
+            &crate::directory::ExcerptSyntax {
+                catalog,
+                theme: crate::faces::settings().syntax_theme,
+                highlighter: super::highlight_excerpt,
+            },
             permit,
         )?;
         project_directory(&self.snapshot, summary, Some(&self.facts), permit)
@@ -983,6 +678,7 @@ fn project_occurrences(
     let syntax = crate::directory::ExcerptSyntax {
         theme: crate::faces::settings().syntax_theme,
         catalog,
+        highlighter: super::highlight_excerpt,
     };
     for (entry, hits) in query.content_groups() {
         permit.check()?;
@@ -1142,285 +838,6 @@ fn project_directory(
 
 // A single drain owns all ordinary retirements. The lock covers both enqueue
 // and the transition to idle; payload destructors never run while it is held.
-const RETIRE_GROUP_LIMIT: usize = 16;
-
-#[derive(Default)]
-struct RetirementBatch {
-    state: Mutex<RetirementBatchState>,
-    #[cfg(test)]
-    before_idle: Mutex<Option<Box<dyn FnOnce() + Send>>>,
-}
-
-#[derive(Default)]
-struct RetirementBatchState {
-    running: bool,
-    values: VecDeque<Box<dyn Send>>,
-}
-
-#[cfg(test)]
-thread_local! {
-    static TEST_RETIREMENT_BATCH: std::cell::RefCell<Option<Arc<RetirementBatch>>> = const { std::cell::RefCell::new(None) };
-    static TEST_RETIREMENT_CONTENTION: std::cell::RefCell<Option<std::sync::mpsc::Sender<()>>> = const { std::cell::RefCell::new(None) };
-}
-
-impl RetirementBatch {
-    fn enqueue(self: &Arc<Self>, value: impl Send + 'static) {
-        #[cfg(test)]
-        let mut state = if let Some(sender) = TEST_RETIREMENT_CONTENTION.take() {
-            match self.state.try_lock() {
-                Ok(state) => state,
-                Err(std::sync::TryLockError::WouldBlock) => {
-                    sender.send(()).unwrap();
-                    self.state.lock().unwrap_or_else(|e| e.into_inner())
-                }
-                Err(std::sync::TryLockError::Poisoned(error)) => error.into_inner(),
-            }
-        } else {
-            self.state.lock().unwrap_or_else(|e| e.into_inner())
-        };
-        #[cfg(not(test))]
-        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        state.values.push_back(Box::new(value));
-        if state.running {
-            return;
-        }
-        state.running = true;
-        drop(state);
-        // A rejected pool submission drops its closure, and with it this
-        // guard, on the submitter, as the original retirement path did; a
-        // panicking drain drops it on the worker. Either way the guard frees
-        // the queued values and leaves later enqueues free to start a new
-        // drain. A drain that reaches idle dismisses it.
-        let drain = std::mem::DropGuard::new(Arc::clone(self), |batch| batch.abandon());
-        drop(WorkerJob::spawn("entry-retire", move |_| {
-            drain.drain();
-            std::mem::DropGuard::dismiss(drain);
-            Ok(())
-        }));
-    }
-
-    /// Releases queued values in groups until the queue is empty, then
-    /// marks the drain idle under the same lock as enqueue.
-    fn drain(&self) {
-        loop {
-            let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
-            if state.values.is_empty() {
-                #[cfg(test)]
-                if let Some(hook) = self.before_idle.lock().unwrap().take() {
-                    hook();
-                }
-                state.running = false;
-                return;
-            }
-            let count = state.values.len().min(RETIRE_GROUP_LIMIT);
-            let group: Vec<_> = state.values.drain(..count).collect();
-            drop(state);
-            drop(group);
-        }
-    }
-
-    /// Marks the drain idle and releases queued values outside the lock.
-    fn abandon(&self) {
-        let values = {
-            let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
-            state.running = false;
-            std::mem::take(&mut state.values)
-        };
-        drop(values);
-    }
-}
-
-// Retired projections and the final discovery owner release their bulk storage
-// on workers, including cancellation and stale-result paths.
-fn retire<T: Send + 'static>(value: T) {
-    if WorkerPermit::current().is_some() {
-        drop(value);
-        return;
-    }
-    #[cfg(test)]
-    if let Some(batch) = TEST_RETIREMENT_BATCH.with(|batch| batch.borrow().clone()) {
-        batch.enqueue(value);
-        return;
-    }
-    static BATCH: OnceLock<Arc<RetirementBatch>> = OnceLock::new();
-    BATCH
-        .get_or_init(|| Arc::new(RetirementBatch::default()))
-        .enqueue(value);
-}
-
-#[cfg(test)]
-pub(crate) fn retirement_submission_burst(check: impl FnOnce()) {
-    struct Probe(std::sync::mpsc::Sender<bool>);
-    impl Drop for Probe {
-        fn drop(&mut self) {
-            self.0.send(WorkerPermit::current().is_some()).unwrap();
-        }
-    }
-    struct Held {
-        entered: std::sync::mpsc::Sender<()>,
-        release: std::sync::mpsc::Receiver<()>,
-    }
-    impl Drop for Held {
-        fn drop(&mut self) {
-            self.entered.send(()).unwrap();
-            self.release.recv_timeout(Duration::from_secs(3)).unwrap();
-        }
-    }
-    let batch = Arc::new(RetirementBatch::default());
-    TEST_RETIREMENT_BATCH.set(Some(batch));
-    let _override = std::mem::DropGuard::new((), |()| {
-        TEST_RETIREMENT_BATCH.take();
-    });
-    let (entered, started) = std::sync::mpsc::channel();
-    let (release, held) = std::sync::mpsc::channel();
-    retire(Held {
-        entered,
-        release: held,
-    });
-    started.recv_timeout(Duration::from_secs(3)).unwrap();
-    let (send, received) = std::sync::mpsc::channel();
-    for _ in 0..40 {
-        retire(Probe(send.clone()));
-    }
-    retire((vec![0_u8; 1024 * 1024], Probe(send)));
-    check();
-    release.send(()).unwrap();
-    for _ in 0..41 {
-        assert!(received.recv_timeout(Duration::from_secs(3)).unwrap());
-    }
-}
-
-#[derive(Default)]
-struct RetirementOptions<'a> {
-    owner: Option<&'a mut Vec<WorkerJob<()>>>,
-    #[cfg(test)]
-    gate: Option<Box<dyn FnOnce() + Send>>,
-}
-
-fn retire_with_options<T: Send + 'static>(value: T, options: RetirementOptions<'_>) {
-    let owned = options.owner.is_some();
-    if !owned && WorkerPermit::current().is_some() {
-        drop(value);
-        return;
-    }
-    let work = move |permit: &WorkerPermit| {
-        #[cfg(test)]
-        if let Some(gate) = options.gate {
-            gate();
-        }
-        if owned && permit.cancelled() {
-            // Only an owner's shutdown skips pending destruction. Once a Rust
-            // destructor starts it runs normally; the UI never joins it.
-            std::mem::forget(value);
-        } else {
-            drop(value);
-        }
-        Ok(())
-    };
-    if let Some(owner) = options.owner {
-        // Disposal must survive any finite open deadline, including time spent
-        // waiting to run. Its owner alone decides when shutdown cancels it.
-        owner.push(WorkerJob::spawn_service("entry-retire", work));
-    } else {
-        drop(WorkerJob::spawn("entry-retire", work));
-    }
-}
-
-/// The shared retirement path with an optional successful-presentation fence.
-/// Pending values are unreachable UI state; shutdown may abandon them rather
-/// than destroy them synchronously when no replacement frame can be presented.
-#[derive(Default)]
-pub(in crate::tui) struct Retirement<T: Default + Send + 'static> {
-    pending: Option<T>,
-    jobs: Vec<WorkerJob<()>>,
-    #[cfg(test)]
-    pub(in crate::tui) gate: Option<Box<dyn FnOnce() + Send>>,
-}
-impl<T: Default + Send + 'static> Retirement<T> {
-    pub(in crate::tui) fn pending(&mut self) -> &mut T {
-        self.pending.get_or_insert_with(T::default)
-    }
-
-    pub(in crate::tui) fn after_present(&mut self) {
-        self.jobs.retain(|job| job.poll().is_none());
-        if let Some(value) = self.pending.take() {
-            retire_with_options(
-                value,
-                RetirementOptions {
-                    owner: Some(&mut self.jobs),
-                    #[cfg(test)]
-                    gate: self.gate.take(),
-                },
-            );
-        }
-    }
-}
-impl<T: Default + Send + 'static> Drop for Retirement<T> {
-    fn drop(&mut self) {
-        std::mem::forget(self.pending.take());
-        // WorkerJob Drop cancels without joining. No finite deadline owns these
-        // jobs, so ordinary presentation polling cannot discard their payloads.
-    }
-}
-/// Bulk values keep worker retirement ownership even while a ready result is
-/// queued, cancelled or rejected. Taking a value is reserved for valid adoption.
-pub(in crate::tui) struct Retired<T: Send + 'static>(Option<T>);
-impl<T: Send + 'static> Retired<T> {
-    pub(in crate::tui) fn new(value: T) -> Self {
-        Self(Some(value))
-    }
-    pub(in crate::tui) fn into_inner(mut self) -> T {
-        self.0.take().expect("live retired value")
-    }
-}
-impl<T: Send + 'static> std::ops::Deref for Retired<T> {
-    type Target = T;
-    fn deref(&self) -> &T {
-        self.0.as_ref().expect("live retired value")
-    }
-}
-/// A sole owner may update a retired value in place, as a window renders
-/// into its own unshared rows.
-impl<T: Send + 'static> std::ops::DerefMut for Retired<T> {
-    fn deref_mut(&mut self) -> &mut T {
-        self.0.as_mut().expect("live retired value")
-    }
-}
-impl<T: Send + 'static> Drop for Retired<T> {
-    fn drop(&mut self) {
-        if let Some(value) = self.0.take() {
-            retire(value);
-        }
-    }
-}
-impl Drop for EntryProjection {
-    fn drop(&mut self) {
-        if !self.rows.is_empty() {
-            retire(std::mem::take(&mut self.rows));
-        }
-    }
-}
-#[derive(Clone)]
-pub(crate) struct OwnedSnapshot(Arc<Retired<SnapshotOwner>>);
-struct SnapshotOwner {
-    snapshot: Arc<dyn EntrySnapshot>,
-    labels: chrome::LabelCache,
-}
-impl OwnedSnapshot {
-    pub(crate) fn new(snapshot: Arc<dyn EntrySnapshot>) -> Self {
-        Self(Arc::new(Retired::new(SnapshotOwner {
-            snapshot,
-            labels: Default::default(),
-        })))
-    }
-}
-impl std::ops::Deref for OwnedSnapshot {
-    type Target = Arc<dyn EntrySnapshot>;
-    fn deref(&self) -> &Self::Target {
-        &self.0.0.as_ref().expect("live entry snapshot").snapshot
-    }
-}
-
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(super) enum RefreshFailurePolicy {
     #[default]

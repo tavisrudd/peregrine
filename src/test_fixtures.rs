@@ -826,3 +826,16 @@ pub(crate) fn git_commit(directory: &Path, message: &str) {
         ],
     );
 }
+
+// The directory tests exercise the same viewer-provided excerpt capability.
+pub(crate) use crate::tui::capture_startup_environment;
+pub(crate) use crate::tui::keymap::registry::{DerivedMode, registered_catalog};
+pub(crate) fn excerpt_syntax(
+    catalog: &pere_core::mode::Catalog,
+) -> crate::directory::ExcerptSyntax<'_> {
+    crate::directory::ExcerptSyntax {
+        catalog,
+        theme: crate::faces::settings().syntax_theme,
+        highlighter: crate::tui::highlight_excerpt,
+    }
+}

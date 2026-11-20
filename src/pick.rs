@@ -1,5 +1,6 @@
 //! Typed picker acceptance and lossless result encoding, prepared on a worker.
 
+use crate::entry_source::EntryKinds;
 use crate::selection::{Candidate, Target};
 use crate::worker::WorkerPermit;
 use std::collections::{HashMap, HashSet};
@@ -46,8 +47,7 @@ impl Types {
     /// The kinds of entries a picker starts by listing: directories alone
     /// when only directories can be returned, files when directories cannot,
     /// else both.
-    pub(crate) fn entry_kinds(self) -> crate::directory::EntryKinds {
-        use crate::directory::EntryKinds;
+    pub(crate) fn entry_kinds(self) -> EntryKinds {
         match (
             self.contains(Self::DIRECTORY),
             self.contains(Self::FILE) || self.contains(Self::LOCATION),
