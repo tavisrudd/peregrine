@@ -76,6 +76,9 @@ const CHILD_POLL: Duration = Duration::from_millis(5);
 /// How long to wait for a child's pipes to close after it exits or is
 /// killed. A grandchild that inherited a pipe cannot hold the worker longer.
 const PIPE_GRACE: Duration = Duration::from_millis(200);
+/// Maximum time to collect stdout after a leader exits, even if an escaped
+/// process keeps producing output. A running callback completes before checks.
+const MAX_DRAIN: Duration = Duration::from_secs(2);
 
 static NEXT_GENERATION: AtomicU64 = AtomicU64::new(1);
 
@@ -1094,6 +1097,7 @@ fn run_command_with_policy(
     };
     let mut stdout_open = stdout.is_some();
     let mut exited: Option<(ExitStatus, Instant)> = None;
+    let mut drain_until = None;
     let mut complete = true;
     let ended = loop {
         if let Some(receive) = &stderr {
@@ -1111,26 +1115,29 @@ fn run_command_with_policy(
             let status = child
                 .finish()
                 .ok_or_else(|| io::Error::other("lost the child"))?;
-            exited = Some((status, Instant::now()));
+            let now = Instant::now();
+            exited = Some((status, now));
+            drain_until = Some(now + MAX_DRAIN);
         }
         if let Some((status, _)) = exited
             && !stdout_open
         {
             break Ended::Exited(status);
         }
-        if cancelled() || deadline.is_some_and(|due| Instant::now() >= due) {
+        if cancelled() || (exited.is_none() && deadline.is_some_and(|due| Instant::now() >= due)) {
             // Reap a leader that already exited before deciding how to stop.
             if exited.is_none() && child.leader_exited() {
                 continue;
             }
-            break if deadline.is_some_and(|due| Instant::now() >= due) {
-                Ended::TimedOut
-            } else {
+            break if cancelled() {
                 Ended::Cancelled
+            } else {
+                Ended::TimedOut
             };
         }
         if let Some((status, at)) = exited
-            && at.elapsed() >= PIPE_GRACE
+            && (at.elapsed() >= PIPE_GRACE
+                || drain_until.is_some_and(|until| Instant::now() >= until))
         {
             complete = false;
             break Ended::Exited(status);
@@ -1152,22 +1159,17 @@ fn run_command_with_policy(
         }
     };
     child.finish();
-    let now = Instant::now();
-    let grace = if cancelled() {
-        now
-    } else {
-        deadline.map_or(now + PIPE_GRACE, |due| due.min(now + PIPE_GRACE))
-    };
     if let Some(receive) = &stderr {
         // Diagnostic incompleteness never turns a successful exit into failure.
-        let drained = drain_pipe(receive, &mut errors, grace, Some(policy.stderr));
-        if !drained {
-            stderr_state.exceeded.store(true, Ordering::Relaxed);
-        }
+        drain_pipe(
+            receive,
+            &mut errors,
+            Instant::now() + PIPE_GRACE,
+            Some(policy.stderr),
+        );
     }
     check_stdout_capture(&stdout_state, policy.stdout, complete, ended)?;
-    if stderr_state.exceeded.load(Ordering::Relaxed) || stderr_state.failed.load(Ordering::Relaxed)
-    {
+    if stderr_state.exceeded.load(Ordering::Relaxed) {
         errors.extend_from_slice(
             format!("\n[stderr truncated after {} bytes]", policy.stderr).as_bytes(),
         );

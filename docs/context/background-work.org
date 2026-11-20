@@ -956,9 +956,11 @@ remain effective. Diagnostic truncation does not change the exit status.
 Dropping receivers releases blocked sends; cancellation and process-group
 teardown close owned pipes, and a reader stop token also ends discard loops.
 After the leader exits, stdout capture waits at most one pipe grace interval
-without a chunk; callback processing does not consume that interval. The run's
-deadline and cancellation continue to apply during collection. An escaped
-pipe holder cannot keep the runner waiting indefinitely.
+without a chunk; callback processing does not consume that interval. A total
+drain limit also bounds an escaped process that keeps writing. A callback in
+progress finishes before that limit or cancellation can be checked. The run's
+deadline applies while the leader runs; an observed exit takes precedence over
+the deadline, and cancellation still stops collection after exit.
 
 Directory content queries run their rg listing and prefilter batches serially,
 with at most one owned child group per query generation and two I/O readers

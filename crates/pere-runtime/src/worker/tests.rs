@@ -1,4 +1,6 @@
 use super::*;
+use libc::{SIGKILL, kill};
+use std::fs::read_to_string;
 
 #[test]
 fn result_progress_handles_early_receipt_empty_probes_and_wrap() {
@@ -800,19 +802,52 @@ fn slow_stream_callback_receives_all_output_after_child_exit() {
 }
 
 #[test]
-fn deadline_and_cancellation_apply_while_draining_exited_child() {
+fn exit_before_deadline_wins_even_when_callback_finishes_late() {
+    let mut command = Command::new("sh");
+    command.args(["-c", "echo $$"]);
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let output = run_command(
+        &mut command,
+        None,
+        deadline,
+        None,
+        CapturePolicy::streaming(),
+        |chunk| {
+            let pid = String::from_utf8_lossy(chunk).trim().to_owned();
+            let until = Instant::now() + Duration::from_secs(2);
+            loop {
+                match read_to_string(format!("/proc/{pid}/stat")) {
+                    Ok(stat) if stat.contains(") Z ") => break,
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => break,
+                    Err(error) => panic!("cannot inspect child: {error}"),
+                    Ok(_) => {
+                        assert!(Instant::now() < until);
+                        thread::yield_now();
+                    }
+                }
+            }
+            assert!(Instant::now() < deadline);
+            thread::sleep(deadline.saturating_duration_since(Instant::now()) + CHILD_POLL);
+            true
+        },
+    )
+    .unwrap();
+    assert!(output.success());
+}
+
+#[test]
+fn timeout_and_cancel_keep_complete_stderr_without_truncation_marker() {
     for cancel_run in [false, true] {
         let cancelled = AtomicBool::new(false);
         let mut command = Command::new("sh");
-        command.args(["-c", "printf output"]);
+        command.args(["-c", "echo err >&2; echo ready; exec sleep 30"]);
         let output = run_command(
             &mut command,
             None,
-            Instant::now() + Duration::from_millis(if cancel_run { 5000 } else { 100 }),
+            Instant::now() + Duration::from_millis(300),
             Some(&cancelled),
             CapturePolicy::streaming(),
             |_| {
-                thread::sleep(Duration::from_millis(300));
                 if cancel_run {
                     cancelled.store(true, Ordering::Relaxed);
                 }
@@ -828,7 +863,68 @@ fn deadline_and_cancellation_apply_while_draining_exited_child() {
                 Ended::TimedOut
             }
         );
+        assert_eq!(output.stderr, b"err\n");
     }
+}
+
+#[test]
+fn cancellation_stops_collection_after_child_exit() {
+    let cancelled = AtomicBool::new(false);
+    let mut command = Command::new("sh");
+    command.args(["-c", "printf output"]);
+    let output = run_command(
+        &mut command,
+        None,
+        Instant::now() + Duration::from_secs(5),
+        Some(&cancelled),
+        CapturePolicy::streaming(),
+        |_| {
+            thread::sleep(Duration::from_millis(100));
+            cancelled.store(true, Ordering::Relaxed);
+            true
+        },
+    )
+    .unwrap();
+    assert_eq!(output.ended, Ended::Cancelled);
+}
+
+#[test]
+fn escaped_writer_cannot_extend_unbounded_post_exit_drain() {
+    let mut command = Command::new("sh");
+    command.args([
+        "-c",
+        "setsid sh -c 'echo $$; while :; do printf x; sleep 0.1; done' & sleep 0.1",
+    ]);
+    let mut bytes = Vec::new();
+    let start = Instant::now();
+    let result = run_command_with_policy(
+        &mut command,
+        None,
+        None,
+        None,
+        |chunk| {
+            bytes.extend_from_slice(chunk);
+            true
+        },
+        CapturePolicy::streaming(),
+    );
+    let elapsed = start.elapsed();
+    let pid: i32 = String::from_utf8_lossy(&bytes)
+        .lines()
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
+    // SAFETY: this PID was emitted by the escaped process started above.
+    unsafe { kill(-pid, SIGKILL) };
+    let error = result
+        .err()
+        .expect("an active escaped writer must be bounded");
+    assert_eq!(
+        error.to_string(),
+        "stdout capture incomplete after child exit"
+    );
+    assert!(elapsed < Duration::from_secs(4));
 }
 
 #[test]
@@ -849,7 +945,7 @@ fn escaped_pipe_holder_has_bounded_exit_wait() {
         .parse()
         .unwrap();
     // SAFETY: this PID was emitted by the escaped process started above.
-    unsafe { libc::kill(pid, libc::SIGKILL) };
+    unsafe { kill(pid, SIGKILL) };
     let error = result
         .err()
         .expect("an escaped writer must not leave capture waiting indefinitely");
