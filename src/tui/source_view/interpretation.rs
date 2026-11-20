@@ -36,7 +36,7 @@ pub(in crate::tui) struct SourceInterpretation {
     pub(super) outline: Arc<Vec<Symbol>>,
     pub(super) outline_parents: Arc<Vec<usize>>,
     pub(super) outline_at_line: Arc<Vec<usize>>,
-    pub(super) visibility: Arc<super::visibility::SourceVisibility>,
+    pub(super) visibility: Arc<super::SharedFoldState<super::SourceFoldKey>>,
 }
 
 impl SourceInterpretation {

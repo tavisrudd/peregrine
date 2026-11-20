@@ -5,7 +5,7 @@ fn shared_snapshots_are_cheap_and_mutations_stay_independent() {
     let (mut snapshot, allocations) = crate::alloc_count::count_allocations(|| original.clone());
     assert_eq!(allocations, 0);
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
-        snapshot.merge(&super::Folds::new(), |_| true);
+        snapshot.merge(&super::Folds::<usize>::new(), |_| true);
         snapshot.extend(std::iter::empty());
     });
     assert_eq!(allocations, 0);
@@ -14,9 +14,9 @@ fn shared_snapshots_are_cheap_and_mutations_stay_independent() {
     assert!(original.contains(&3));
     assert!(!snapshot.contains(&3));
     assert!(snapshot.contains(&19));
-    let (_, allocations) = crate::alloc_count::count_allocations(super::Folds::new);
+    let (_, allocations) = crate::alloc_count::count_allocations(super::Folds::<usize>::new);
     assert_eq!(allocations, 0);
-    assert_eq!(super::Folds::new(), super::Folds::default());
+    assert_eq!(super::Folds::<usize>::new(), super::Folds::default());
 }
 
 #[test]

@@ -348,11 +348,11 @@ document facade. Resize continues to retain source caches and native owners.
   literal source and syntax remain usable. Reload stops at the observed failure.
   A colour fallback guard is owned before submission and resolves the whole-parse
   promise on early return, unwinding or failed start, making window rows exact.
-  =src/tui/source_view/visibility.rs=: buffer-wide source folds, merged from
-  window-local edits before visibility is rebuilt. Search workers acquire an
-  immutable canonical set handle under the shared lock and copy its contents
-  after releasing the lock. Eligible search results swap a worker-prepared set
-  and visibility map into the window; displaced bulk data retires on a worker.
+  =src/tui/source_view/visibility.rs=: source projection of the buffer-wide
+  fold authority shared with document views through =fold_state.rs=. Window
+  edits merge there before visibility is rebuilt. Search workers capture an
+  immutable copy-on-write snapshot; eligible results install a prepared fold
+  set and visibility map together. Displaced bulk data retires on a worker.
   Existing ordinary fold merges still have synchronous work recorded on C569.
   =src/tui/source_view/projection.rs=: literal-line geometry and source-column
   adaptation for the shared =buffer::LiteralLine= projector. Its

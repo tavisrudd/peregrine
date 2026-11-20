@@ -1887,7 +1887,7 @@ fn child_folds_outside_entries_cover_the_outline_at_both_widths() {
     for width in [100, 54] {
         let (mut view, path) = open_ready("outside-child-folds", "rs", source, Some(1));
         view.resize(width, 30);
-        let every: HashSet<_> = view
+        let every: Folds<_> = view
             .outline
             .iter()
             .enumerate()
@@ -1966,7 +1966,7 @@ fn named_fold_children_preserves_source_depth_and_zoom_scope_rules() {
     assert!(view.named_input_command(Command::UnfoldChildren));
     assert_eq!(
         view.folded,
-        HashSet::from([root, nested, branch].map(|index| fold_key(&view.outline[index])))
+        Folds::from([root, nested, branch].map(|index| fold_key(&view.outline[index])))
     );
     assert_eq!(view.zoom, Some(top_leaf));
     std::fs::remove_file(path).unwrap();
@@ -3394,6 +3394,12 @@ fn managed_source_peer_retains_its_mode_view_and_rebases_reload_window_state() {
         .position(|symbol| symbol.name == "gamma")
         .unwrap();
     view.set_fold(gamma, Some(true));
+    let unmatched = SourceFoldKey {
+        byte: usize::MAX - 1,
+        depth: 99,
+    };
+    view.folded.insert(unmatched);
+    view.rebuild_visibility(0);
     let reload_point = view.mark();
     assert!(
         !nav.source_view
@@ -3402,19 +3408,25 @@ fn managed_source_peer_retains_its_mode_view_and_rebases_reload_window_state() {
             .folded
             .contains(&fold_key(&nav.source_view.as_ref().unwrap().outline[gamma]))
     );
-    fs::write(&path, format!("// inserted\n{source}")).unwrap();
+    fs::write(
+        &path,
+        format!("fn inserted() {{\n    let x = 0;\n}}\n{source}"),
+    )
+    .unwrap();
     let Some(Visit::Pending(pending)) = nav.reload(100, 30) else {
         panic!("reload");
     };
     let opened = pending.job.wait_result().unwrap();
     assert!(nav.finish_reload(*pending.reload.unwrap(), opened));
     let visibility = nav.source_view.as_ref().unwrap().buffer.visibility.clone();
+    let (_, canonical, _, _) = visibility.search_snapshot();
+    assert!(!canonical.contains(&unmatched));
     let marks = nav.source_view.as_ref().unwrap().marks.clone();
     let peer = nav.attached_window_mut(reference).unwrap();
     let Buffer::Source(view) = &mut peer.view else {
         panic!("reloaded source peer");
     };
-    assert_eq!(view.mark().line, reload_point.line + 1);
+    assert_eq!(view.mark().line, reload_point.line + 3);
     assert_eq!(view.mark().column, reload_point.column);
     let beta = view
         .outline
@@ -3429,7 +3441,10 @@ fn managed_source_peer_retains_its_mode_view_and_rebases_reload_window_state() {
     assert_eq!(view.zoom, Some(beta));
     assert!(view.search().is_none());
     assert!(view.tree.shown);
-    assert!(view.folded.contains(&fold_key(&view.outline[gamma])));
+    let gamma_key = fold_key(&view.outline[gamma]);
+    assert!(view.folded.contains(&gamma_key));
+    assert!(canonical.contains(&gamma_key));
+    assert!(!view.folded.contains(&unmatched));
     assert!(Arc::ptr_eq(&view.buffer.visibility, &visibility));
     assert_eq!(view.marks, marks);
     drop(nav);
@@ -4740,11 +4755,11 @@ fn equal_source_fold_keys_share_one_fold_but_depth_distinguishes_nesting() {
     let nested = fold_key(&symbols[2]);
     assert_eq!(sibling, fold_key(&symbols[1]));
     assert_ne!(sibling, nested);
-    let folded = HashSet::from([sibling]);
+    let folded = Folds::from([sibling]);
     let visible = VisibleLines::rebuild(5, &symbols, &folded, None);
     assert_eq!(visible.line_at(0), Some(1));
     assert_eq!(visible.line_at(1), Some(5));
-    let nested_only = VisibleLines::rebuild(5, &symbols, &HashSet::from([nested]), None);
+    let nested_only = VisibleLines::rebuild(5, &symbols, &Folds::from([nested]), None);
     assert_eq!(nested_only.line_at(1), Some(4));
 }
 
@@ -4768,7 +4783,7 @@ fn visible_lines_skip_nested_folds_without_allocating_per_line() {
             ..Symbol::default()
         },
     ];
-    let folded = HashSet::from([fold_key(&symbols[0]), fold_key(&symbols[1])]);
+    let folded = Folds::from([fold_key(&symbols[0]), fold_key(&symbols[1])]);
     let visible = VisibleLines::rebuild(100_010, &symbols, &folded, None);
     assert_eq!(visible.spans.len(), 2);
     assert_eq!(visible.len, 12);
@@ -4777,7 +4792,7 @@ fn visible_lines_skip_nested_folds_without_allocating_per_line() {
     assert_eq!(visible.line_at(2), Some(100_001));
     assert_eq!(visible.row_of(50), None);
     assert_eq!(visible.nearest(50), Some(2));
-    let zoomed = VisibleLines::rebuild(100_010, &symbols, &HashSet::new(), Some(1));
+    let zoomed = VisibleLines::rebuild(100_010, &symbols, &Folds::new(), Some(1));
     assert_eq!(zoomed.line_at(0), Some(50));
     assert_eq!(zoomed.line_at(30), Some(80));
     assert_eq!(zoomed.line_at(31), None);
@@ -5852,7 +5867,7 @@ fn alt_arrows_fold_and_unfold_every_nested_symbol() {
     key(&mut view, KeyCode::Right, KeyModifiers::ALT);
     assert_eq!(
         view.folded,
-        HashSet::from([1, 2].map(|index| fold_key(&view.outline[index])))
+        Folds::from([1, 2].map(|index| fold_key(&view.outline[index])))
     );
     assert_eq!(visible(&view), [1, 2, 5, 8, 9, 10, 11]);
     key(&mut view, KeyCode::Left, KeyModifiers::ALT);
@@ -5867,7 +5882,7 @@ fn alt_arrows_fold_and_unfold_every_nested_symbol() {
     key(&mut view, KeyCode::Right, KeyModifiers::ALT);
     assert_eq!(
         view.folded,
-        HashSet::from([0, 1, 2, 3].map(|index| fold_key(&view.outline[index])))
+        Folds::from([0, 1, 2, 3].map(|index| fold_key(&view.outline[index])))
     );
     assert_eq!(visible(&view), [1, 9]);
     assert_eq!(view.point, 9);
@@ -5877,7 +5892,7 @@ fn alt_arrows_fold_and_unfold_every_nested_symbol() {
     key(&mut view, KeyCode::Left, KeyModifiers::NONE);
     assert_eq!(
         view.folded,
-        HashSet::from([3].map(|index| fold_key(&view.outline[index])))
+        Folds::from([3].map(|index| fold_key(&view.outline[index])))
     );
     std::fs::remove_file(path).unwrap();
 }
@@ -5900,7 +5915,7 @@ fn folding_an_ancestor_of_the_zoom_keeps_the_zoomed_lines() {
     let visible = VisibleLines::rebuild(
         100,
         &symbols,
-        &HashSet::from([fold_key(&symbols[0])]),
+        &Folds::from([fold_key(&symbols[0])]),
         Some(1),
     );
     assert_eq!(visible.len, 11);

@@ -1,5 +1,6 @@
 //! Typed logical window layout, independent of document/source projections.
-use super::{current_line::CurrentLineHighlight, fold_state::FoldSnapshot};
+use super::{current_line::CurrentLineHighlight, fold_state::FoldCoordinate};
+use crate::folds::Folds;
 use crate::worker::WorkerPermit;
 
 #[derive(Clone)]
@@ -166,16 +167,16 @@ pub(super) struct BufferLayout<F, P> {
     pub folds: F,
     pub marks: Vec<P>,
 }
-pub(super) fn mapped_folds<F: FoldSnapshot + Default>(
-    folds: &F,
-    mut key: impl FnMut(F::Key) -> Option<F::Key>,
+pub(super) fn mapped_folds<K: FoldCoordinate>(
+    folds: &Folds<K>,
+    mut key: impl FnMut(K) -> Option<K>,
     permit: &WorkerPermit,
-) -> Result<F, String> {
-    let mut mapped = F::default();
+) -> Result<Folds<K>, String> {
+    let mut mapped = Folds::default();
     folds.try_visit(|old, value| {
         permit.check()?;
         if let Some(key) = key(old) {
-            mapped.assign(key, Some(value));
+            mapped.set(key, Some(value));
         }
         Ok::<(), String>(())
     })?;

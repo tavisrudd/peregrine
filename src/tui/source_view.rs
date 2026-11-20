@@ -17,7 +17,7 @@ use service::SourceDemand;
 mod typed_syntax;
 use super::buffer;
 use super::canvas::{self, Canvas, Patch, Style};
-use super::fold_state::SourceFoldKey;
+use super::fold_state::{FoldUndo, SharedFoldState, SourceFoldKey};
 use super::frame_state::{SOURCE_DEMAND_DIRTY, SOURCE_RESULTS_DIRTY};
 use super::header_line::{HeaderAnchor, HeaderLine, HeaderOutline, HeaderVisibility, WithHeader};
 use super::message_log::{Echo, EchoKind};
@@ -40,6 +40,7 @@ use super::{
     LinkHit, Orderless, SEARCH_PROMPT_STYLE, first_visible_match, search_line_in_bytes,
 };
 use crate::faces::{self, FaceId, SyntaxColours};
+use crate::folds::Folds;
 #[cfg(test)]
 use crate::mode::mode_for;
 use crate::source_outline;
@@ -108,7 +109,7 @@ impl VisibleLines {
     fn rebuild(
         total: usize,
         outline: &[Symbol],
-        folded: &HashSet<SourceFoldKey>,
+        folded: &Folds<SourceFoldKey>,
         zoom: Option<usize>,
     ) -> Self {
         let zoom = zoom
@@ -121,7 +122,7 @@ impl VisibleLines {
     fn rebuild_within(
         total: usize,
         outline: &[Symbol],
-        folded: &HashSet<SourceFoldKey>,
+        folded: &Folds<SourceFoldKey>,
         zoom: Option<(usize, usize)>,
     ) -> Self {
         let (start, end) = zoom.map_or((1, total), |(start, end)| (start, end.min(total)));
@@ -129,7 +130,7 @@ impl VisibleLines {
             return Self::default();
         }
         let mut hidden: Vec<_> = folded
-            .iter()
+            .keys()
             .flat_map(|key| fold_symbols(outline, *key).map(|(_, symbol)| symbol))
             .filter(|symbol| symbol.line < symbol.end_line)
             .map(|symbol| (symbol.line + 1, symbol.end_line.min(total)))
@@ -230,7 +231,7 @@ impl VisibleLines {
 #[derive(Clone, PartialEq, Eq)]
 struct FoldLayout {
     top: SourceMark,
-    undo: super::fold_state::FoldUndo<(), SourceFoldKey>,
+    undo: FoldUndo<SourceFoldKey>,
     zoom: Option<usize>,
 }
 
@@ -2003,8 +2004,8 @@ pub(super) struct SourceView {
     pub(super) frame_id: super::window::FrameId,
     pub(super) window_id: super::window::WindowId,
     pub(super) buffer: SourceInterpretation,
-    pub(in crate::tui) folded: HashSet<SourceFoldKey>,
-    fold_snapshot: HashSet<SourceFoldKey>,
+    pub(in crate::tui) folded: Folds<SourceFoldKey>,
+    fold_snapshot: Folds<SourceFoldKey>,
     fold_generation: u64,
     publish_folds: bool,
     pub(in crate::tui) resume_origin: Option<super::entry_view::Retired<Box<reload::ResumeState>>>,
@@ -2587,7 +2588,7 @@ impl SourceView {
     pub(super) fn view_state(&self) -> (usize, usize, Vec<usize>, Option<usize>) {
         let mut folded: Vec<_> = self
             .folded
-            .iter()
+            .keys()
             .flat_map(|key| fold_symbols(&self.buffer.outline, *key).map(|(index, _)| index))
             .collect();
         folded.sort_unstable();
@@ -2978,7 +2979,7 @@ impl SourceView {
             outline: Arc::new(Vec::new()),
             outline_parents: Arc::new(Vec::new()),
             outline_at_line: Arc::new(Vec::new()),
-            visibility: visibility::SourceVisibility::new(),
+            visibility: SharedFoldState::new(Folds::new(), false),
         };
         let mut view = Self::new_window(
             SourceWindowStart {
@@ -3047,8 +3048,8 @@ impl SourceView {
             frame_id: super::window::FrameId(0),
             window_id: super::window::WindowId::FIRST,
             buffer,
-            folded: HashSet::new(),
-            fold_snapshot: HashSet::new(),
+            folded: Folds::new(),
+            fold_snapshot: Folds::new(),
             fold_generation: u64::MAX,
             publish_folds: true,
             resume_origin: None,
@@ -3112,7 +3113,7 @@ impl SourceView {
             outline_generation: 0,
             zoom: None,
             zoom_pending: None,
-            visible: VisibleLines::rebuild(total, &[], &HashSet::new(), None),
+            visible: VisibleLines::rebuild(total, &[], &Folds::new(), None),
             literal_lines: ProjectionLines::default(),
             search_projection_cache: None,
             projection_counts: Arc::new(Vec::new()),
@@ -3981,7 +3982,7 @@ impl SourceView {
             permit.check()?;
             let (folds, folded) = match local_folds {
                 Some(local) => local,
-                None => visibility.snapshot(permit)?,
+                None => visibility.fold_snapshot(permit)?,
             };
             let prepared = LiteralProjection::prepare_window(
                 &source, &raw, width, wrapped, options, syntax, &starts, window, opening,
@@ -4189,10 +4190,10 @@ impl SourceView {
                     affinity: point.affinity(),
                 });
         }
-        self.synchronize_folds();
+        self.adopt_buffer_folds();
         self.fold_markers = self
             .folded
-            .iter()
+            .keys()
             .filter_map(|key| {
                 fold_symbols(&self.buffer.outline, *key)
                     .next()
@@ -4397,7 +4398,7 @@ impl SourceView {
             let point = self.point;
             if let Some(symbol) = self
                 .folded
-                .iter()
+                .keys()
                 .flat_map(|key| fold_symbols(&self.buffer.outline, *key).map(|(_, symbol)| symbol))
                 .filter(|symbol| point > symbol.line && point <= symbol.end_line)
                 .min_by_key(|symbol| symbol.line)
@@ -9515,7 +9516,7 @@ struct SourceTreeEntries<'a> {
     lines: &'a [String],
     labels: &'a [String],
     ready: bool,
-    folded: &'a HashSet<SourceFoldKey>,
+    folded: &'a Folds<SourceFoldKey>,
 }
 impl super::outline_tree::OutlineFoldEntries for Vec<pere_syntax::outline::Symbol> {
     fn fold_key(&self, entry: usize) -> usize {
@@ -9705,7 +9706,7 @@ impl buffer::CommandEffects for SourceView {
     fn command_fold_keys(&self) -> Vec<usize> {
         let mut keys: Vec<_> = self
             .folded
-            .iter()
+            .keys()
             .flat_map(|key| fold_symbols(&self.buffer.outline, *key).map(|(index, _)| index))
             .collect();
         keys.sort_unstable();

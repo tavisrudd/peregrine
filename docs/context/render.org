@@ -869,6 +869,8 @@ inputs count toward the query byte budget.
   adjacent even when their bodies contain only blank lines. An item may have a
   subtree fold, and a block or drawer may have a block or drawer fold (first line
   shown). The renderer, fold keys and search reveal read this shared state.
+  =Folds= also holds source keys, which pair a byte and outline depth; block
+  and drawer kinds remain in the shared set for document visibility.
   =org_scan::fold_hides= is what an item, block or drawer fold hides; =Folds::cycle= (headings and
   items alike) and =Folds::global_cycle= are =TAB= and =S-TAB=, reading the state from
   the folds.

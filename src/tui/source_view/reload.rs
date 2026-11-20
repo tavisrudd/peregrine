@@ -17,7 +17,7 @@ pub(in crate::tui) struct State {
     /// outline was ready without failure. A view's resource, mode and outline
     /// never change after construction, so they belong to `resource`.
     outline: Option<PreparedOutline>,
-    buffer: Arc<super::super::state_transfer::BufferLayout<HashSet<SourceFoldKey>, SourceMark>>,
+    buffer: Arc<super::super::state_transfer::BufferLayout<Folds<SourceFoldKey>, SourceMark>>,
     layout: super::super::state_transfer::Layout<SourceMark>,
 }
 #[derive(Clone)]
@@ -139,7 +139,7 @@ impl State {
     fn capture_with(
         view: &mut SourceView,
         shared: Option<
-            Arc<super::super::state_transfer::BufferLayout<HashSet<SourceFoldKey>, SourceMark>>,
+            Arc<super::super::state_transfer::BufferLayout<Folds<SourceFoldKey>, SourceMark>>,
         >,
     ) -> Self {
         view.refresh_buffer_state();
@@ -689,7 +689,7 @@ impl SourceView {
         };
         let result = (|| {
             permit.check()?;
-            let (generation, folded) = self.buffer.visibility.snapshot(permit)?;
+            let (generation, folded) = self.buffer.visibility.fold_snapshot(permit)?;
             self.folded = folded.clone();
             self.fold_snapshot = folded;
             self.fold_generation = generation;

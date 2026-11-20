@@ -1,9 +1,6 @@
 //! Buffer-wide fold authority; projections retain only window-local snapshots.
+pub(in crate::tui) use super::super::fold_state::SharedFoldState as SharedDocumentState;
 use super::*;
-use std::sync::{
-    Mutex,
-    atomic::{AtomicU64, Ordering},
-};
 
 impl super::super::buffer::SharedFreshness for App {
     fn shared_fresh(&self) -> bool {
@@ -11,79 +8,6 @@ impl super::super::buffer::SharedFreshness for App {
     }
 }
 
-pub(in crate::tui) struct SharedDocumentState {
-    generation: AtomicU64,
-    state: Mutex<FoldState>,
-}
-struct FoldState {
-    folded: Folds,
-    show_drawers: bool,
-    /// The buffer's own fill column; `None` keeps its mode's default. Every
-    /// window of the buffer reflows to it when next fitted.
-    fill_column: Option<usize>,
-}
-impl SharedDocumentState {
-    pub(in crate::tui) fn new(folded: Folds, show_drawers: bool) -> Arc<Self> {
-        Self::with_fill_column(folded, show_drawers, None)
-    }
-
-    pub(in crate::tui) fn with_fill_column(
-        folded: Folds,
-        show_drawers: bool,
-        fill_column: Option<usize>,
-    ) -> Arc<Self> {
-        Arc::new(Self {
-            generation: AtomicU64::new(0),
-            state: Mutex::new(FoldState {
-                folded,
-                show_drawers,
-                fill_column,
-            }),
-        })
-    }
-
-    /// Cheap immutable input capture; section projection and edit merging run on workers.
-    pub(in crate::tui) fn search_snapshot(&self) -> (u64, Folds, bool, Option<usize>) {
-        let state = self.state.lock().expect("UI fold state is not poisoned");
-        (
-            self.layout_generation(),
-            state.folded.clone(),
-            state.show_drawers,
-            state.fill_column,
-        )
-    }
-
-    /// Explicit fold, drawer and fill changes, independent of projection geometry.
-    pub(in crate::tui) fn layout_generation(&self) -> u64 {
-        self.generation.load(Ordering::Acquire)
-    }
-
-    /// The buffer's fill column override, if it has one.
-    pub(in crate::tui) fn fill_column(&self) -> Option<usize> {
-        self.state
-            .lock()
-            .expect("UI fold state is not poisoned")
-            .fill_column
-    }
-
-    /// Sets or clears the buffer's fill column override. Windows pick it up
-    /// through the generation, as they do a fold edit.
-    pub(in crate::tui) fn set_fill_column(&self, fill_column: Option<usize>) {
-        let mut state = self.state.lock().expect("UI fold state is not poisoned");
-        if state.fill_column != fill_column {
-            state.fill_column = fill_column;
-            self.generation.fetch_add(1, Ordering::Release);
-        }
-    }
-
-    pub(in crate::tui) fn contains_fold(&self, offset: usize) -> bool {
-        self.state
-            .lock()
-            .expect("UI fold state is not poisoned")
-            .folded
-            .contains(&offset)
-    }
-}
 impl App {
     pub(in crate::tui) fn position_witness(
         &self,
@@ -120,67 +44,39 @@ impl App {
     pub(in crate::tui) fn synchronize_buffer_state(&mut self) -> bool {
         let range = self.source_byte_base..self.source_byte_base.saturating_add(self.source.len());
         let edited = self.folded != self.fold_snapshot || self.show_drawers != self.drawer_snapshot;
-        let generation = self
-            .buffer
-            .shared_state()
-            .generation
-            .load(Ordering::Acquire);
+        let generation = self.buffer.shared_state().layout_generation();
         if !edited && generation == self.fold_generation && range == self.fold_range {
             return false;
         }
-        let mut state = self
-            .buffer
-            .shared_state()
-            .state
-            .lock()
-            .expect("UI fold state is not poisoned");
-        if edited {
-            super::super::fold_state::merge_edits(
-                &mut state.folded,
+        let drawers = (self.show_drawers != self.drawer_snapshot).then_some(self.show_drawers);
+        let (generation, folded, _, show_drawers, fill_column) =
+            self.buffer.shared_state().synchronize(
                 &self.fold_snapshot,
                 &self.folded,
                 range.start,
+                true,
+                drawers,
             );
-            if self.show_drawers != self.drawer_snapshot {
-                state.folded.open_drawers();
-                state.show_drawers = self.show_drawers;
-            }
-            self.buffer
-                .shared_state()
-                .generation
-                .fetch_add(1, Ordering::Release);
-        }
-        let folded = state.folded.window(range.clone());
-        let fill_column = state
-            .fill_column
-            .unwrap_or_else(|| self.buffer.document.fill_column());
+        let folded = folded.window(range.clone());
+        let fill_column = fill_column.unwrap_or_else(|| self.buffer.document.fill_column());
         let filled = fill_column != self.paragraph_layout.fill_column();
         if filled {
             self.paragraph_layout = self.paragraph_layout.with_fill_column(fill_column);
             self.full_plain_lines.clear();
             self.viewport_preview = None;
         }
-        let changed = folded != self.folded || state.show_drawers != self.show_drawers || filled;
+        let changed = folded != self.folded || show_drawers != self.show_drawers || filled;
         self.folded = folded;
-        self.show_drawers = state.show_drawers;
+        self.show_drawers = show_drawers;
         self.fold_snapshot = self.folded.clone();
         self.drawer_snapshot = self.show_drawers;
-        self.fold_generation = self
-            .buffer
-            .shared_state()
-            .generation
-            .load(Ordering::Acquire);
+        self.fold_generation = generation;
         self.fold_range = range;
         changed
     }
 
     pub(in crate::tui) fn refresh_buffer_state(&mut self) {
-        if self
-            .buffer
-            .shared_state()
-            .generation
-            .load(Ordering::Acquire)
-            != self.fold_generation
+        if self.buffer.shared_state().layout_generation() != self.fold_generation
             && self.synchronize_buffer_state()
         {
             self.reflow(self.width, self.height);
@@ -293,13 +189,8 @@ impl App {
 
 impl App {
     pub(in crate::tui) fn reload_fold_snapshot(&self) -> (Folds, bool) {
-        let state = self
-            .buffer
-            .shared_state()
-            .state
-            .lock()
-            .expect("UI fold state is not poisoned");
-        (state.folded.clone(), state.show_drawers)
+        let (_, folded, drawers, _) = self.buffer.shared_state().search_snapshot();
+        (folded, drawers)
     }
 }
 

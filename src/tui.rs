@@ -1,5 +1,6 @@
 //! Read-only outline browser over the same renderer used by fzf previews.
 
+use self::fold_state::FoldUndo;
 use crate::command_name::NameDisplay;
 use crate::document::OrgCapabilities as _;
 use crate::document::OutlineDocument;
@@ -297,7 +298,7 @@ struct Search {
     origin_candidate: usize,
     line_anchor: usize,
     origin_folded: Option<Folds>,
-    fold_undo: fold_state::FoldUndo<crate::folds::Fold>,
+    fold_undo: FoldUndo,
     matches: Vec<usize>,
     selected: usize,
     wrap_start: usize,

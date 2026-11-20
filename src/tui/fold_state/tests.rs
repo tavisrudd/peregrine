@@ -2,9 +2,9 @@ use super::*;
 
 #[test]
 fn fold_undo_capture_shares_an_immutable_snapshot_without_allocating() {
-    let before = (0..100_000).collect::<HashSet<_>>();
+    let before = (0..100_000).collect::<Folds>();
     let mut undo = FoldUndo::default();
-    undo.record(&before, &HashSet::new(), 0);
+    undo.record(&before, &Folds::new(), 0);
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..1024 {
             let snapshot = undo.clone();
@@ -13,17 +13,17 @@ fn fold_undo_capture_shares_an_immutable_snapshot_without_allocating() {
     });
     assert_eq!(allocations, 0);
     let mut snapshot = undo.clone();
-    undo.record(&HashSet::from([100_001]), &HashSet::new(), 0);
+    undo.record(&Folds::from([100_001]), &Folds::new(), 0);
     assert!(!undo.same_snapshot(&snapshot));
-    let mut restored = HashSet::new();
+    let mut restored = Folds::new();
     snapshot.undo(&mut restored, 0);
     assert_eq!(restored, before);
 }
 
 #[test]
 fn mapped_fold_undo_keeps_conditional_values_and_drops_colliding_keys() {
-    let before = (0..4).collect::<HashSet<_>>();
-    let after = HashSet::new();
+    let before = (0..4).collect::<Folds>();
+    let after = Folds::new();
     let mut undo = FoldUndo::default();
     undo.record(&before, &after, 0);
     let permit = crate::worker::WorkerPermit::for_test();
@@ -39,20 +39,20 @@ fn mapped_fold_undo_keeps_conditional_values_and_drops_colliding_keys() {
             &permit,
         )
         .unwrap();
-    let mut current = HashSet::from([99]);
+    let mut current = Folds::from([99]);
     mapped.undo(&mut current, 0);
-    assert_eq!(current, HashSet::from([10, 99]));
+    assert_eq!(current, Folds::from([10, 99]));
     let mut undo = undo
         .mapped(|key| Ok((key == 0).then_some(10)), &permit)
         .unwrap();
-    let mut conflicting = HashSet::from([10, 99]);
+    let mut conflicting = Folds::from([10, 99]);
     undo.undo(&mut conflicting, 0);
-    assert_eq!(conflicting, HashSet::from([10, 99]));
+    assert_eq!(conflicting, Folds::from([10, 99]));
 }
 
 #[test]
 fn fallible_fold_visitors_stop_at_the_first_error() {
-    fn stopped<S: FoldSnapshot>(snapshot: &S) {
+    fn stopped(snapshot: &Folds) {
         let mut visited = 0;
         let result = snapshot.try_visit(|_, _| {
             visited += 1;
@@ -64,15 +64,11 @@ fn fallible_fold_visitors_stop_at_the_first_error() {
         });
         assert_eq!(result, Err("cancelled"));
         assert_eq!(visited, 3);
-        let mut total = 0;
-        snapshot.visit(|_, _| total += 1);
-        assert_eq!(total, 1024);
+        assert_eq!(snapshot.iter().count(), 1024);
     }
-    let keys = (0..1024).collect::<HashSet<_>>();
-    stopped(&keys);
     let mut folds = Folds::default();
     for key in 0..1024 {
-        folds.assign(key, Some(Fold::Subtree));
+        folds.set(key, Some(Fold::Subtree));
     }
     stopped(&folds);
 }

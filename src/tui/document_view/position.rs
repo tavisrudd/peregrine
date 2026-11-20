@@ -2,6 +2,7 @@
 //! Shared movement and mark commands retain their existing behavior owners.
 
 use super::App;
+use crate::tui::fold_state::FoldUndo;
 use crate::tui::{
     CurrentLine, CurrentLineHighlight, FileMark, LineContext, Mark, MotionOptions, Moved,
     OutlineMotion, PointMotion, RecenterCycle, WindowRows, buffer, cell_map, cursor_visibility,
@@ -807,7 +808,7 @@ struct MarkVisibilityBefore {
 }
 struct MarkVisibilityUndo {
     revision: crate::document::PreparedRevision,
-    folds: crate::tui::fold_state::FoldUndo<crate::folds::Fold>,
+    folds: FoldUndo,
     drawers: Option<(bool, bool)>,
     narrowing: Option<(Option<usize>, Option<usize>)>,
 }

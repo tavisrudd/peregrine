@@ -415,11 +415,10 @@ impl State {
         )?;
         let mut folded = baseline.clone();
         let old_end = self.source.len();
-        use crate::tui::fold_state::FoldSnapshot;
         app.folded.try_visit(|offset, value| {
             permit.check()?;
             if base + offset >= old_end {
-                folded.assign(offset, Some(value));
+                folded.set(offset, Some(value));
             }
             Ok::<(), String>(())
         })?;

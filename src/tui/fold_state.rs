@@ -1,7 +1,12 @@
 //! Shared edit reconciliation for canonical buffer folds and window snapshots.
 use crate::folds::{Fold, Folds};
+use crate::worker::WorkerPermit;
 use std::collections::HashSet;
 use std::hash::Hash;
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicU64, Ordering},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(super) struct SourceFoldKey {
@@ -36,104 +41,163 @@ impl FoldCoordinate for SourceFoldKey {
     }
 }
 
-pub(super) trait FoldSnapshot {
-    type Value: Copy + Eq;
-    type Key: FoldCoordinate;
-    fn try_visit<E>(&self, f: impl FnMut(Self::Key, Self::Value) -> Result<(), E>)
-    -> Result<(), E>;
-    fn visit(&self, mut f: impl FnMut(Self::Key, Self::Value)) {
-        let result = self.try_visit(|key, value| {
-            f(key, value);
-            Ok::<(), !>(())
-        });
-        match result {
-            Ok(()) => (),
-            Err(impossible) => match impossible {},
-        }
-    }
-    fn value(&self, key: Self::Key) -> Option<Self::Value>;
-    fn assign(&mut self, key: Self::Key, value: Option<Self::Value>);
+/// Buffer fold authority shared by every projection of its text.
+pub(in crate::tui) struct SharedFoldState<K: FoldCoordinate = usize> {
+    generation: AtomicU64,
+    state: Mutex<FoldState<K>>,
 }
-impl FoldSnapshot for Folds {
-    type Value = Fold;
-    type Key = usize;
-    fn try_visit<E>(&self, mut f: impl FnMut(usize, Fold) -> Result<(), E>) -> Result<(), E> {
-        for (key, value) in self.iter() {
-            f(key, value)?;
+struct FoldState<K> {
+    folded: Folds<K>,
+    show_drawers: bool,
+    fill_column: Option<usize>,
+}
+impl<K: FoldCoordinate> SharedFoldState<K> {
+    pub(in crate::tui) fn new(folded: Folds<K>, show_drawers: bool) -> Arc<Self> {
+        Self::with_fill_column(folded, show_drawers, None)
+    }
+    pub(in crate::tui) fn with_fill_column(
+        folded: Folds<K>,
+        show_drawers: bool,
+        fill_column: Option<usize>,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            generation: AtomicU64::new(0),
+            state: Mutex::new(FoldState {
+                folded,
+                show_drawers,
+                fill_column,
+            }),
+        })
+    }
+    pub(in crate::tui) fn search_snapshot(&self) -> (u64, Folds<K>, bool, Option<usize>) {
+        let state = self.state.lock().expect("UI fold state is not poisoned");
+        (
+            self.layout_generation(),
+            state.folded.clone(),
+            state.show_drawers,
+            state.fill_column,
+        )
+    }
+    pub(in crate::tui) fn fold_snapshot(
+        &self,
+        permit: &WorkerPermit,
+    ) -> Result<(u64, Folds<K>), String> {
+        permit.check()?;
+        let (generation, folded, _, _) = self.search_snapshot();
+        permit.check()?;
+        Ok((generation, folded))
+    }
+    pub(in crate::tui) fn layout_generation(&self) -> u64 {
+        self.generation.load(Ordering::Acquire)
+    }
+    pub(in crate::tui) fn fill_column(&self) -> Option<usize> {
+        self.state
+            .lock()
+            .expect("UI fold state is not poisoned")
+            .fill_column
+    }
+    pub(in crate::tui) fn set_fill_column(&self, fill_column: Option<usize>) {
+        let mut state = self.state.lock().expect("UI fold state is not poisoned");
+        if state.fill_column != fill_column {
+            state.fill_column = fill_column;
+            self.generation.fetch_add(1, Ordering::Release);
         }
-        Ok(())
     }
-    fn value(&self, key: usize) -> Option<Fold> {
-        self.get(key)
+    pub(in crate::tui) fn contains_fold(&self, key: K) -> bool {
+        self.state
+            .lock()
+            .expect("UI fold state is not poisoned")
+            .folded
+            .contains(&key)
     }
-    fn assign(&mut self, key: usize, value: Option<Fold>) {
-        self.set(key, value);
+    pub(in crate::tui) fn install(
+        &self,
+        expected: u64,
+        proposed: &Folds<K>,
+    ) -> Option<(u64, Folds<K>)> {
+        let mut state = self.state.lock().expect("UI fold state is not poisoned");
+        if self.layout_generation() != expected {
+            return None;
+        }
+        let previous = std::mem::replace(&mut state.folded, proposed.clone());
+        let generation = self
+            .generation
+            .fetch_add(1, Ordering::AcqRel)
+            .wrapping_add(1);
+        Some((generation, previous))
+    }
+    pub(in crate::tui) fn synchronize(
+        &self,
+        before: &Folds<K>,
+        after: &Folds<K>,
+        origin: usize,
+        publish: bool,
+        drawers: Option<bool>,
+    ) -> (u64, Folds<K>, Folds<K>, bool, Option<usize>) {
+        let mut state = self.state.lock().expect("UI fold state is not poisoned");
+        let edited = before != after;
+        let canonical = state.folded.clone();
+        let mut prepared = canonical.clone();
+        if edited {
+            merge_edits(&mut prepared, before, after, origin);
+        }
+        if publish && (edited || drawers.is_some()) {
+            if let Some(show) = drawers {
+                prepared.open_drawers();
+                state.show_drawers = show;
+            }
+            state.folded = prepared.clone();
+            self.generation.fetch_add(1, Ordering::Release);
+        }
+        (
+            self.layout_generation(),
+            prepared,
+            canonical,
+            state.show_drawers,
+            state.fill_column,
+        )
     }
 }
-impl<K: FoldCoordinate> FoldSnapshot for HashSet<K> {
-    type Value = ();
-    type Key = K;
-    fn try_visit<E>(&self, mut f: impl FnMut(K, ()) -> Result<(), E>) -> Result<(), E> {
-        for &key in self {
-            f(key, ())?;
-        }
-        Ok(())
-    }
-    fn value(&self, key: K) -> Option<()> {
-        self.contains(&key).then_some(())
-    }
-    fn assign(&mut self, key: K, value: Option<()>) {
-        if value.is_some() {
-            self.insert(key);
-        } else {
-            self.remove(&key);
-        }
-    }
-}
+
 /// Merge actual local edits, preserving unrelated changes from another view.
 /// The mode's snapshot supplies fold values; byte/symbol origin is explicit.
-pub(super) fn merge_edits<S: FoldSnapshot>(
-    canonical: &mut S,
-    before: &S,
-    after: &S,
+pub(super) fn merge_edits<K: FoldCoordinate>(
+    canonical: &mut Folds<K>,
+    before: &Folds<K>,
+    after: &Folds<K>,
     origin: usize,
 ) {
-    before.visit(|key, value| {
-        let next = after.value(key);
+    for (key, value) in before.iter() {
+        let next = after.get(key);
         if next != Some(value)
             && let Some(key) = key.checked_add(origin)
         {
-            canonical.assign(key, next);
+            canonical.set(key, next);
         }
-    });
-    after.visit(|key, value| {
-        if before.value(key).is_none()
+    }
+    for (key, value) in after.iter() {
+        if before.get(key).is_none()
             && let Some(key) = key.checked_add(origin)
         {
-            canonical.assign(key, Some(value));
+            canonical.set(key, Some(value));
         }
-    });
+    }
 }
 
 /// Reversible preview edits, expressed in canonical coordinates. Undo does not
 /// overwrite unrelated edits or a newer conflicting value from another window.
 #[derive(Clone, PartialEq, Eq)]
-pub(super) struct FoldUndo<V: Copy + Eq, K: FoldCoordinate = usize> {
-    changes: Option<std::sync::Arc<UndoChanges<V, K>>>,
+pub(super) struct FoldUndo<K: FoldCoordinate = usize> {
+    changes: Option<std::sync::Arc<UndoChanges<K>>>,
 }
-type UndoChanges<V, K> = std::collections::HashMap<K, (Option<V>, Option<V>)>;
-impl<V: Copy + Eq, K: FoldCoordinate> Default for FoldUndo<V, K> {
+type UndoChanges<K> = std::collections::HashMap<K, (Option<Fold>, Option<Fold>)>;
+impl<K: FoldCoordinate> Default for FoldUndo<K> {
     fn default() -> Self {
         Self { changes: None }
     }
 }
-impl<V: Copy + Eq, K: FoldCoordinate> FoldUndo<V, K> {
-    pub(super) fn record<S: FoldSnapshot<Value = V, Key = K>>(
-        &mut self,
-        before: &S,
-        after: &S,
-        origin: usize,
-    ) {
+impl<K: FoldCoordinate> FoldUndo<K> {
+    pub(super) fn record(&mut self, before: &Folds<K>, after: &Folds<K>, origin: usize) {
         let mut record = |key: K, old, new| {
             if old == new {
                 return;
@@ -152,12 +216,14 @@ impl<V: Copy + Eq, K: FoldCoordinate> FoldUndo<V, K> {
             }
             change.1 = new;
         };
-        before.visit(|key, value| record(key, Some(value), after.value(key)));
-        after.visit(|key, value| {
-            if before.value(key).is_none() {
+        for (key, value) in before.iter() {
+            record(key, Some(value), after.get(key));
+        }
+        for (key, value) in after.iter() {
+            if before.get(key).is_none() {
                 record(key, None, Some(value));
             }
-        });
+        }
     }
     /// Remap attributable changes only through unique canonical keys. Before and
     /// produced values survive; undo still checks the current value on return.
@@ -171,7 +237,7 @@ impl<V: Copy + Eq, K: FoldCoordinate> FoldUndo<V, K> {
     pub(super) fn mapped(
         &self,
         mut key: impl FnMut(K) -> Result<Option<K>, String>,
-        permit: &crate::worker::WorkerPermit,
+        permit: &WorkerPermit,
     ) -> Result<Self, String> {
         let Some(changes) = &self.changes else {
             return Ok(Self::default());
@@ -195,35 +261,27 @@ impl<V: Copy + Eq, K: FoldCoordinate> FoldUndo<V, K> {
         })
     }
 
-    pub(super) fn apply<S: FoldSnapshot<Value = V, Key = K>>(
-        &self,
-        current: &mut S,
-        origin: usize,
-    ) {
+    pub(super) fn apply(&self, current: &mut Folds<K>, origin: usize) {
         let Some(changes) = &self.changes else {
             return;
         };
         for (&key, &(before, produced)) in &**changes {
             if let Some(local) = key.checked_sub(origin)
-                && current.value(local) == before
+                && current.get(local) == before
             {
-                current.assign(local, produced);
+                current.set(local, produced);
             }
         }
     }
-    pub(super) fn undo<S: FoldSnapshot<Value = V, Key = K>>(
-        &mut self,
-        current: &mut S,
-        origin: usize,
-    ) {
+    pub(super) fn undo(&mut self, current: &mut Folds<K>, origin: usize) {
         let Some(changes) = self.changes.take() else {
             return;
         };
         for (&key, &(before, produced)) in &*changes {
             if let Some(local) = key.checked_sub(origin)
-                && current.value(local) == produced
+                && current.get(local) == produced
             {
-                current.assign(local, before);
+                current.set(local, before);
             }
         }
     }

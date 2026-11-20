@@ -5,7 +5,7 @@
 //! them, and they are a key of its render cache.
 
 use std::collections::HashMap;
-use std::hash::{BuildHasherDefault, DefaultHasher};
+use std::hash::{BuildHasherDefault, DefaultHasher, Hash};
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -156,11 +156,17 @@ impl Fold {
 
 /// The fold of each folded element. Fixed hash keys, so instruction counts
 /// repeat from run to run (see `StableHashMap` in the renderer).
-type FoldMap = HashMap<usize, Fold, BuildHasherDefault<DefaultHasher>>;
-#[derive(Clone, Default, Debug)]
-pub(crate) struct Folds(Option<Arc<FoldMap>>);
+type FoldMap<K> = HashMap<K, Fold, BuildHasherDefault<DefaultHasher>>;
+#[derive(Clone, Debug)]
+pub(crate) struct Folds<K = usize>(Option<Arc<FoldMap<K>>>);
 
-impl PartialEq for Folds {
+impl<K> Default for Folds<K> {
+    fn default() -> Self {
+        Self(None)
+    }
+}
+
+impl<K: Copy + Eq + Hash> PartialEq for Folds<K> {
     fn eq(&self, other: &Self) -> bool {
         match (&self.0, &other.0) {
             (Some(left), Some(right)) => Arc::ptr_eq(left, right) || left == right,
@@ -168,9 +174,9 @@ impl PartialEq for Folds {
         }
     }
 }
-impl Eq for Folds {}
+impl<K: Copy + Eq + Hash> Eq for Folds<K> {}
 
-impl Folds {
+impl<K: Copy + Eq + Hash> Folds<K> {
     /// Immutable snapshot identity, for bounded applicability checks.
     pub(crate) fn same_snapshot(&self, other: &Self) -> bool {
         match (&self.0, &other.0) {
@@ -179,22 +185,22 @@ impl Folds {
             _ => false,
         }
     }
-    fn from_map(map: FoldMap) -> Self {
+    fn from_map(map: FoldMap<K>) -> Self {
         Self((!map.is_empty()).then(|| Arc::new(map)))
     }
-    fn map_mut(&mut self) -> &mut FoldMap {
+    fn map_mut(&mut self) -> &mut FoldMap<K> {
         Arc::make_mut(self.0.get_or_insert_with(|| Arc::new(FoldMap::default())))
     }
     pub(crate) fn new() -> Self {
         Self::default()
     }
 
-    pub(crate) fn get(&self, offset: usize) -> Option<Fold> {
+    pub(crate) fn get(&self, offset: K) -> Option<Fold> {
         self.0.as_ref()?.get(&offset).copied()
     }
 
     /// Whether the heading at `offset` has a fold of any kind.
-    pub(crate) fn contains(&self, offset: &usize) -> bool {
+    pub(crate) fn contains(&self, offset: &K) -> bool {
         self.0.as_ref().is_some_and(|map| map.contains_key(offset))
     }
 
@@ -203,18 +209,67 @@ impl Folds {
     }
 
     /// Fold the heading's whole subtree; whether that changed anything.
-    pub(crate) fn insert(&mut self, offset: usize) -> bool {
+    pub(crate) fn insert(&mut self, offset: K) -> bool {
         self.set(offset, Some(Fold::Subtree))
     }
 
     /// Open the heading, whatever its fold; whether it had one.
-    pub(crate) fn remove(&mut self, offset: &usize) -> bool {
+    pub(crate) fn remove(&mut self, offset: &K) -> bool {
         if !self.contains(offset) {
             return false;
         }
         self.map_mut().remove(offset).is_some()
     }
 
+    /// Set the heading's fold, `None` to open it; whether that changed it.
+    pub(crate) fn set(&mut self, offset: K, fold: Option<Fold>) -> bool {
+        if self.get(offset) == fold {
+            return false;
+        }
+        let old = match fold {
+            Some(fold) => self.map_mut().insert(offset, fold),
+            None => self.map_mut().remove(&offset),
+        };
+        old != fold
+    }
+
+    /// Open every drawer fold.
+    pub(crate) fn open_drawers(&mut self) -> bool {
+        let before = self.0.as_ref().map_or(0, |map| map.len());
+        if before == 0 {
+            return false;
+        }
+        self.map_mut().retain(|_, fold| *fold != Fold::Drawer);
+        self.0.as_ref().map_or(0, |map| map.len()) != before
+    }
+
+    /// The folded keys and their values, in no particular order.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (K, Fold)> + '_ {
+        self.0
+            .iter()
+            .flat_map(|map| map.iter())
+            .map(|(key, fold)| (*key, *fold))
+    }
+    pub(crate) fn try_visit<E>(
+        &self,
+        mut visit: impl FnMut(K, Fold) -> Result<(), E>,
+    ) -> Result<(), E> {
+        for (key, fold) in self.iter() {
+            visit(key, fold)?;
+        }
+        Ok(())
+    }
+    pub(crate) fn keys(&self) -> impl Iterator<Item = &K> {
+        self.0.iter().flat_map(|map| map.keys())
+    }
+    pub(crate) fn retain(&mut self, mut keep: impl FnMut(&K) -> bool) {
+        if !self.is_empty() {
+            self.map_mut().retain(|key, _| keep(key));
+        }
+    }
+}
+
+impl Folds {
     /// Open every element whose first line starts in `range` and whose
     /// fold `opens` accepts; whether any was folded.
     pub(crate) fn open_within(
@@ -229,24 +284,6 @@ impl Folds {
         self.map_mut()
             .retain(|offset, fold| !(range.contains(offset) && opens(*fold)));
         self.0.as_ref().map_or_default(|map| map.len()) != before
-    }
-
-    /// Open every drawer: what `d` does to each drawer's own fold, as it
-    /// shows or hides them all. Whether any was folded.
-    pub(crate) fn open_drawers(&mut self) -> bool {
-        self.open_within(0..usize::MAX, |fold| fold == Fold::Drawer)
-    }
-
-    /// Set the heading's fold, `None` to open it; whether that changed it.
-    pub(crate) fn set(&mut self, offset: usize, fold: Option<Fold>) -> bool {
-        if self.get(offset) == fold {
-            return false;
-        }
-        let old = match fold {
-            Some(fold) => self.map_mut().insert(offset, fold),
-            None => self.map_mut().remove(&offset),
-        };
-        old != fold
     }
 
     /// The folds that show exactly levels 1 to `shown` of `headings`, each
@@ -432,14 +469,6 @@ impl Folds {
         }
     }
 
-    /// The folded headings' offsets and folds, in no particular order.
-    pub(crate) fn iter(&self) -> impl Iterator<Item = (usize, Fold)> + '_ {
-        self.0
-            .iter()
-            .flat_map(|map| map.iter())
-            .map(|(offset, fold)| (*offset, *fold))
-    }
-
     /// The folds with each offset moved by `map`; a `None` drops the fold.
     pub(crate) fn rebased(&self, mut map: impl FnMut(usize) -> Option<usize>) -> Self {
         Self::from_map(
@@ -486,8 +515,8 @@ impl Folds {
 }
 
 /// Subtree folds of the headings at these offsets.
-impl FromIterator<usize> for Folds {
-    fn from_iter<I: IntoIterator<Item = usize>>(offsets: I) -> Self {
+impl<K: Copy + Eq + Hash> FromIterator<K> for Folds<K> {
+    fn from_iter<I: IntoIterator<Item = K>>(offsets: I) -> Self {
         Self::from_map(
             offsets
                 .into_iter()
@@ -497,15 +526,15 @@ impl FromIterator<usize> for Folds {
     }
 }
 
-impl<const N: usize> From<[usize; N]> for Folds {
-    fn from(offsets: [usize; N]) -> Self {
+impl<K: Copy + Eq + Hash, const N: usize> From<[K; N]> for Folds<K> {
+    fn from(offsets: [K; N]) -> Self {
         offsets.into_iter().collect()
     }
 }
 
 /// Fold the subtrees of the headings at these offsets.
-impl Extend<usize> for Folds {
-    fn extend<I: IntoIterator<Item = usize>>(&mut self, offsets: I) {
+impl<K: Copy + Eq + Hash> Extend<K> for Folds<K> {
+    fn extend<I: IntoIterator<Item = K>>(&mut self, offsets: I) {
         let mut offsets = offsets.into_iter();
         let Some(first) = offsets.next() else {
             return;

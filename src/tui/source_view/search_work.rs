@@ -18,7 +18,7 @@ pub(super) struct Capture {
     starts: Arc<Vec<usize>>,
     syntax: Option<&'static dyn pere_core::mode::CommentLinks>,
     runtime: crate::mode::runtime::Runtime,
-    visibility: Arc<visibility::SourceVisibility>,
+    visibility: Arc<SharedFoldState<SourceFoldKey>>,
     outline: Arc<Vec<Symbol>>,
     counts: Arc<Vec<usize>>,
     wrapped: bool,
@@ -30,7 +30,7 @@ pub(super) struct Capture {
     projection: u64,
     size: (usize, usize),
     zoom: Option<usize>,
-    undo: super::super::fold_state::FoldUndo<(), SourceFoldKey>,
+    undo: FoldUndo<SourceFoldKey>,
     anchor: Option<crate::position::LiteralPosition>,
     query_anchor: Option<crate::position::LiteralPosition>,
 }
@@ -140,13 +140,13 @@ impl super::super::search_ui::SearchRows for Rows<'_> {
 
 pub(super) struct Reveal {
     pub before_generation: u64,
-    pub original: HashSet<SourceFoldKey>,
-    pub folded: HashSet<SourceFoldKey>,
-    pub snapshot: HashSet<SourceFoldKey>,
-    pub canonical: Arc<HashSet<SourceFoldKey>>,
+    pub original: Folds<SourceFoldKey>,
+    pub folded: Folds<SourceFoldKey>,
+    pub snapshot: Folds<SourceFoldKey>,
+    pub canonical: Folds<SourceFoldKey>,
     pub markers: HashSet<usize>,
     pub visible: VisibleLines,
-    pub undo: super::super::fold_state::FoldUndo<(), SourceFoldKey>,
+    pub undo: FoldUndo<SourceFoldKey>,
     pub zoom: Option<usize>,
 }
 
@@ -163,7 +163,7 @@ pub(super) struct Publication {
 
 impl Capture {
     fn reveal(&self, line: usize, permit: &WorkerPermit) -> Result<Option<Reveal>, String> {
-        let (generation, before) = self.visibility.snapshot(permit)?;
+        let (generation, before) = self.visibility.fold_snapshot(permit)?;
         let mut folded = before.clone();
         if let Some(restore) = &self.restore {
             restore.layout.undo.clone().undo(&mut folded, 0);
@@ -188,7 +188,7 @@ impl Capture {
             visible.project_counts(&self.counts);
         }
         let markers = folded
-            .iter()
+            .keys()
             .filter_map(|key| {
                 fold_symbols(&self.outline, *key)
                     .next()
@@ -200,7 +200,7 @@ impl Capture {
             before_generation: generation,
             original: before,
             snapshot: folded.clone(),
-            canonical: Arc::new(folded.clone()),
+            canonical: folded.clone(),
             folded,
             markers,
             visible,
@@ -218,7 +218,7 @@ impl Capture {
             && self.runtime.same(&view.buffer.runtime)
             && self.frame == view.frame_id
             && self.window == view.window_id
-            && self.folds == view.buffer.visibility.version()
+            && self.folds == view.buffer.visibility.layout_generation()
             && self.projection == view.projection_generation
             && self.size == (view.width, view.height)
             && self.zoom == view.zoom
@@ -347,7 +347,7 @@ impl SourceView {
             };
             (generation, Some(previous))
         } else {
-            if self.buffer.visibility.version() != reveal.before_generation {
+            if self.buffer.visibility.layout_generation() != reveal.before_generation {
                 return false;
             }
             (reveal.before_generation, None)
@@ -409,7 +409,7 @@ impl SourceView {
             frame: self.frame_id,
             window: self.window_id,
             generation: self.search_generation,
-            folds: self.buffer.visibility.version(),
+            folds: self.buffer.visibility.layout_generation(),
             projection: self.projection_generation,
             size: (self.width, self.height),
             zoom: self.zoom,

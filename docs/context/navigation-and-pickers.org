@@ -625,7 +625,8 @@ window owners.
   refused while the selected view waits for a stage; a parked window's reload,
   mode updates and visible-file freshness wait until it is selected again.
   Generic visibility planning refreshes shared folds before depth/cycle/viewport
-  queries. =fold_state.rs= merges real edits and undoes only preview-touched folds;
+  queries. =fold_state.rs= owns the common buffer fold authority, merges real
+  edits and undoes only preview-touched folds;
   cancellation preserves unrelated peer edits, including pending search stages.
   The buffer list (C387): =navigation/buffer_list.rs= builds the read-only
   snapshot =x b= lists, =Navigation::buffer_list=, from the frame's windows

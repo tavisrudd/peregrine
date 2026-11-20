@@ -234,13 +234,12 @@ impl Capture {
         native.fold_undo = native.fold_undo.mapped(&mut key, permit)?;
         if let Some(before) = &native.origin_folded {
             let mut folded = Folds::default();
-            use crate::tui::fold_state::FoldSnapshot;
             before.try_visit(|offset, value| {
                 permit.check()?;
                 if let Some(local) = key(offset + self.byte_base)?
                     .and_then(|offset| offset.checked_sub(app.source_byte_base))
                 {
-                    folded.assign(local, Some(value));
+                    folded.set(local, Some(value));
                 }
                 Ok::<(), String>(())
             })?;
