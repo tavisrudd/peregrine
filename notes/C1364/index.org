@@ -10,7 +10,7 @@
 :ID: org:01a1f6c4-6026-722d-826e-a2bf550f9a7f
 :ADDED: [2026-11-19 Thu 19:23]
 :GROUPS: C1351
-:DEPENDS_ON: C1355
+:DEPENDS_ON: C1355 C1392 C1393 C1394
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:25]
@@ -19,6 +19,9 @@
 - DEPENDS_ON (none) → C1355 [2026-11-19 Thu 19:25]
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON C1355 → C1355 C1392 C1393 C1394 [2026-11-20 Fri 07:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f94e-2b48-7f63-a49e-110ada336f59
 :END:
 #+title: C1364 — Position types stop naming the prepared document
 #+date: 2026-11-19

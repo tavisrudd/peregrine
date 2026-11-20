@@ -1,0 +1,104 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1393
+:LANE:     peregrine
+:TODO_STATE: TODO
+:CARD_PRIORITY: A
+:MODE:     CONTRACT
+:ORIGIN:   C1355 plan, approved by Tavis 2026-11-20
+:CREATED_BY: gpt-6.1-terra-high
+:SESSION_ID: 01a1f94e-2b48-7f63-a49e-110ada336f59
+:ID: org:01a1f975-3ab5-72ae-b3f6-10e561a6f0a6
+:ADDED: [2026-11-20 Fri 07:56]
+:GROUPS: C1351
+:DEPENDS_ON: C1392
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1392 [2026-11-20 Fri 07:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f94e-2b48-7f63-a49e-110ada336f59
+:END:
+#+title: C1393 — Line and syntax index boundary
+#+date: 2026-11-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f976-77d6-7265-844f-e9f8ab4f84e1
+:ADDED: [2026-11-20 Fri 07:57]
+:END:
+Where: global, the prepared document's line and block index used by movement,
+preview and link operations. The generic =DocumentFacts= index holds line
+and block ranges, but its constructor calls an Org scanner even for other
+modes. This gives Markdown and default providers the wrong block facts and
+couples generic reads to Org. The target is one range-local generic index
+whose blocks come from the actual mode at publication, with no per-key mode
+lookup. Reuse
+[[file-rev:7cde1c224:src/document.rs][DocumentFacts and its lazy range cell]],
+[[file-rev:7cde1c224:src/mode.rs][the document block-range capability]] and
+[[file-rev:7cde1c224:src/tui/document_view.rs][the literal-shell writer]].
+Tavis approved the prepared split on 2026-11-20: an interim typed Org
+attachment precedes a neutral capability, generated rows use integer keys,
+and each section's mode-produced block list corrects Markdown detection.
+This slice implements that producer decision from
+[[file-rev:df127b941:notes/C1355/report--plan.org][the approved plan]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f976-77d6-7265-844f-e9f786932873
+:ADDED: [2026-11-20 Fri 07:57]
+:END:
+Allowed paths: =src/document.rs=, the document mode capability adapter and
+neutral index module; document-view construction, position and projection;
+mark consumers, visibility dispatch, link activation, =src/render/backlinks.rs=,
+line-index consumers in =src/tui.rs=; other callers' mechanical index/import
+repoints; the existing shared-scanner guard and tests; affected context docs
+and this card.
+Out of scope: a second Org block cell, clipping a whole-document scan for a
+section, crate moves, viewer inversion or mode dispatch in generic readers.
+
+Done when:
+- One combined line and block index remains per existing range cell. The
+  literal-shell writer and shared cold preparation adapter ask the mode once
+  for the exact prepared range; the constructor accepts its result, makes no
+  Org call and performs no mode lookup. Sections retain independent lazy
+  cells; clones share them and whole restores canonical range and cell.
+- Test Org, projected Markdown fences, default empty and nonempty custom
+  providers, including a section beginning inside a block and prepared-range
+  input rather than raw resource bytes. Markdown and default behavior changes
+  from the old Org-only producer are explicitly covered.
+- Widen the first slice's shared-scanner guard to the index module and prove
+  a planted forbidden edge fails. No per-key capability lookup is added.
+- Cover the position, generated-row, section, reload and render-cache paths,
+  all affected line readers including backlinks, and allocations on changed
+  hot paths. Run the fast instruction guard once with its A/A null; a failure
+  needs a supervisor decision. Run applicable checks, update context maps and
+  record the net production-line delta.
+
+Stop and record if the range domain cannot be preserved, the shared cell
+requires a new hot lookup, the scope requires another producer, or the fast
+guard fails.
+
+* TODO Publish mode-produced blocks
+:PROPERTIES:
+:ID: org:01a1f976-77d6-7265-844f-e9f6e36e7b30
+:ADDED: [2026-11-20 Fri 07:57]
+:END:
+Adapt the writer and cold preparation adapter to publish mode block ranges
+with line offsets in the existing range cell.
+
+* TODO Cover range semantics
+:PROPERTIES:
+:ID: org:01a1f976-77d6-7265-844f-e9f522e9d61d
+:ADDED: [2026-11-20 Fri 07:57]
+:END:
+Verify provider dispatch, section-local scans and affected line readers,
+including the deliberate Markdown and default-provider corrections.
+
+* TODO Widen guard and verify
+:PROPERTIES:
+:ID: org:01a1f976-77d6-7265-844f-e9f4daaf2c28
+:ADDED: [2026-11-20 Fri 07:57]
+:END:
+Extend and challenge the existing guard, run covering tests and one fast
+comparison, and record its conclusion and line delta.

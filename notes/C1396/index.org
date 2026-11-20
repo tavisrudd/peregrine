@@ -1,0 +1,54 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1396
+:LANE:     peregrine
+:TODO_STATE: TODO
+:CARD_PRIORITY: C
+:MODE:     CONTRACT
+:ORIGIN:   C1335 rebased checker run, 2026-11-20
+:CREATED_BY: gpt-6.1-terra-high
+:SESSION_ID: 01a1f94e-2b48-7f63-a49e-110ada336f59
+:ID: org:01a1f975-3b92-759d-a200-591c3df65c25
+:ADDED: [2026-11-20 Fri 07:56]
+:END:
+#+title: C1396 — pick_cli_check phone-width run times out once then passes
+#+date: 2026-11-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f976-7812-7026-b37d-5fdde44ee7cc
+:ADDED: [2026-11-20 Fri 07:57]
+:END:
+Where: the standalone =pere pick= acceptance checker at phone width. During
+the rebased C1335 run, the 100-column run passed, but the 54-column run timed
+out waiting for directory acceptance with existing marks. A full retry passed
+at both widths. An intermittent wait can hide a real picker or observer
+failure and makes the acceptance gate unreliable. The target is a stable
+phone-width check, or a correction to the wait when evidence identifies it.
+Reuse [[file-rev:30239ee11:scripts/pick_cli_check.py][the checker]] and its
+completed-frame observer; this arose in the C1335 handoff on 2026-11-20.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f976-7812-7026-b37d-5fdcc9084439
+:ADDED: [2026-11-20 Fri 07:57]
+:END:
+Allowed paths: =scripts/pick_cli_check.py=, its existing observer only if the
+wait's owner is there, related tests and affected context docs and this card.
+Out of scope: unrelated picker changes or relaxing expected results.
+
+Done when: ten consecutive complete phone-width runs pass, or the faulty
+wait is identified and fixed with a meaningful verification of the fix.
+Record which condition was met and the observed failure or its absence.
+
+Stop and record if the failure proves to be picker behavior outside this
+scope, or the wait cannot be fixed at its existing owner.
+
+* TODO Verify phone-width stability
+:PROPERTIES:
+:ID: org:01a1f976-7812-7026-b37d-5fdbb7624382
+:ADDED: [2026-11-20 Fri 07:57]
+:END:
+Run ten consecutive phone-width cases, or diagnose and fix the existing wait
+and verify that correction without weakening the selection assertion.

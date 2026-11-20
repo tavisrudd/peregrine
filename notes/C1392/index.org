@@ -1,0 +1,98 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1392
+:LANE:     peregrine
+:TODO_STATE: TODO
+:CARD_PRIORITY: A
+:MODE:     CONTRACT
+:ORIGIN:   C1355 plan, approved by Tavis 2026-11-20
+:CREATED_BY: gpt-6.1-terra-high
+:SESSION_ID: 01a1f94e-2b48-7f63-a49e-110ada336f59
+:ID: org:01a1f975-3a66-77b9-92c0-7058297cf976
+:ADDED: [2026-11-20 Fri 07:56]
+:GROUPS: C1351
+:END:
+#+title: C1392 — Generic annotation and generated records
+#+date: 2026-11-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f976-77c3-7700-894c-36096bf11798
+:ADDED: [2026-11-20 Fri 07:57]
+:END:
+Where: global, prepared document text and saved positions. Literal spans,
+prepared actions and generated metadata currently share document code with Org
+row construction. Generic position code therefore cannot own these facts
+without carrying Org-specific types, and saved positions must retain generated
+copy information after a facade is dropped. The target is neutral annotation
+and generated-copy records with Org authoring kept at its adapter. Reuse the
+existing range operations and action lookup in
+[[file-rev:7cde1c224:src/document.rs][the document]], the generated region's
+slot/place algorithm in
+[[file-rev:7cde1c224:src/document/generated.rs][generated text]],
+[[file-rev:7cde1c224:src/render/meta_rows.rs][metadata rows]] and
+[[file-rev:7cde1c224:src/tui/document_view/reload.rs][reload recovery]].
+Tavis approved the prepared split on 2026-11-20: a typed Org attachment is an
+interim boundary, with a neutral capability before viewer inversion; generated
+rows use an integer key, and section blocks come from the mode. This slice
+implements the generated-record part of
+[[file-rev:df127b941:notes/C1355/report--plan.org][the approved plan]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f976-77c3-7700-894c-36088957b10a
+:ADDED: [2026-11-20 Fri 07:57]
+:END:
+Allowed paths: document literal, action and generated modules and their
+callers in =src/document.rs=, =src/render/meta_rows.rs= and
+=src/tui/document_view/reload.rs=; mechanical repoints in other consumers;
+shared-scanner import guard and tests; affected context docs and this card.
+Out of scope: crate moves, viewer inversion, a second literal vocabulary or
+metadata map, and changes to public facade accessors or UI behavior.
+
+Done when:
+- Existing literal range operations and prepared-action lookup reside in
+  neutral modules. One generated-copy record list retains prepared/body
+  ranges, key/value cuts and =GeneratedRowKey(u8)=; its value is the existing
+  row discriminant and ordered fallback rank. Org owns row construction and
+  interpretation and borrows those same records.
+- One producer and one slot/place implementation preserve nearest-row, tie
+  order, clamping, UTF-8 boundary and origin behavior, including the newline
+  before the generated region. Old saved positions retain their records.
+- Install the shared-scanner import guard for the neutral modules, forbidding
+  Org renderer/scanner, viewer and mode-runtime imports. Plant a forbidden
+  edge and prove the guard fails, then remove it.
+- Cover generated missing-row, tie and UTF-8 fallback, origin proofs,
+  position, section, reload and render-cache behavior; add allocation coverage
+  for changed hot paths. Run the fast instruction guard once with its A/A null
+  under the measurement recipe; a failure needs a supervisor decision. Run
+  the applicable checks and update affected context maps. Record the net
+  production-line delta.
+
+Stop and record if opaque row keys require new UI behavior, a shared owner
+cannot preserve the existing algorithms, or the fast guard fails.
+
+* TODO Extract neutral annotation
+:PROPERTIES:
+:ID: org:01a1f976-77c3-7700-894c-36076176e0b0
+:ADDED: [2026-11-20 Fri 07:57]
+:END:
+Move the existing literal operations and action lookup into neutral owners,
+keeping the facade accessors and one representation.
+
+* TODO Separate generated records
+:PROPERTIES:
+:ID: org:01a1f976-77c3-7700-894c-36068a8d4839
+:ADDED: [2026-11-20 Fri 07:57]
+:END:
+Move coordinate records and slot/place behavior without duplicating the Org
+producer or fallback, then cover saved positions and origin proofs.
+
+* TODO Guard and verify
+:PROPERTIES:
+:ID: org:01a1f976-77c3-7700-894c-3605f5396771
+:ADDED: [2026-11-20 Fri 07:57]
+:END:
+Install and challenge the import guard, run the covering tests and one fast
+comparison, and record its conclusion and line delta.

@@ -1177,6 +1177,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-20 Fri 07:24] [[file:../C1373/index.org][C1373]] — Landed: one tree-search lifecycle (-136 lines); no-movement step keeps the C-l screen (decision-tree-search-recenter)
 - [2026-11-20 Fri 07:28] [[file:../C172/index.org][C172]] — Landed: M-x matcher compiled once per query change, warm frames allocate nothing; ~0.1% motion cost accepted (decision-palette-matcher-cost); C808 follows
 - [2026-11-20 Fri 07:50] [[file:../C1335/index.org][C1335]] — 30239ee11 checker restored; both widths pass
+- [2026-11-20 Fri 07:58] [[file:../C1355/index.org][C1355]] — Plan approved by Tavis; slices filed as C1392-C1394, follow-up C1395
 * meta
 :PROPERTIES:
 :LANE:     peregrine

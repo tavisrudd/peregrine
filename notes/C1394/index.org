@@ -1,0 +1,108 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1394
+:LANE:     peregrine
+:TODO_STATE: TODO
+:CARD_PRIORITY: A
+:MODE:     CONTRACT
+:ORIGIN:   C1355 plan, approved by Tavis 2026-11-20
+:CREATED_BY: gpt-6.1-terra-high
+:SESSION_ID: 01a1f94e-2b48-7f63-a49e-110ada336f59
+:ID: org:01a1f975-3afd-7128-87de-6b4871b44ab2
+:ADDED: [2026-11-20 Fri 07:56]
+:GROUPS: C1351
+:DEPENDS_ON: C1393
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1393 [2026-11-20 Fri 07:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f94e-2b48-7f63-a49e-110ada336f59
+:END:
+#+title: C1394 — Canonical prepared text and typed Org attachment
+#+date: 2026-11-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f976-77ea-77f7-9c97-ae90ca1efa71
+:ADDED: [2026-11-20 Fri 07:57]
+:END:
+Where: global, the document facade and the prepared revision behind saved
+positions. The canonical prepared document currently retains generic text
+alongside Org structure, TODO facts and conversion cache; generic positions
+therefore keep Org facts alive. Range views and startup visibility also need
+clear ownership without extra hot-path indirection. The target is generic
+=PreparedText= and a directly held typed =OrgPreparedFacts= attachment, with
+one =TextView= grouping the existing range fields. Reuse the preparation and
+section/whole owners in
+[[file-rev:7cde1c224:src/document.rs][the document facade]],
+[[file-rev:7cde1c224:src/document/structure.rs][Org source facts]] and
+[[file-rev:7cde1c224:src/render/conversion.rs][the conversion cache]].
+Tavis approved this typed attachment as interim until a neutral capability
+before viewer inversion, integer generated row keys, and mode-produced
+section block lists that fix Markdown detection. The ownership contract is in
+[[file-rev:df127b941:notes/C1355/report--plan.org][the approved plan]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f976-77ea-77f7-9c97-ae8f423c80aa
+:ADDED: [2026-11-20 Fri 07:57]
+:END:
+Allowed paths: =src/document.rs=, neutral prepared-text/index modules, typed
+Org attachment, existing preparation and renderer entry adapters, generic
+startup-visibility value and its imports, diagnostics definition if needed,
+necessary consumer field/import repoints, shared-scanner guard and tests,
+affected context docs and this card.
+Out of scope: moving =PreparedRevision= or =PreparedPosition= (C1364), moving
+=Affinity= (C1356), unrelated position/navigation imports, crate moves, viewer
+inversion, new row arenas or another mutable fold authority.
+
+Done when:
+- Generic fields and mode-produced startup visibility live in =PreparedText=;
+  structure, TODO and conversion slots live in =OrgPreparedFacts=. The facade
+  holds a =TextView= and sibling Org handle directly. Group existing range
+  fields without another allocation or index; retain diagnostics sharing,
+  captured fill column, runtime handoff and renderer binding APIs.
+- Retarget the existing revision wrapper in place to the generic allocation;
+  pointer equality remains its only identity. Pair facets during exclusive
+  unpublished assembly, append generated text before sharing, and never swap
+  an attachment underneath existing rows. Clones, sections and whole retain
+  identity; fresh preparation differs and old saved positions remain usable
+  after the old facade drops. No Org types are reachable through generic fields.
+- Keep one whole-open startup scan, two section-open scans, the existing lazy
+  publication and cold fallbacks, and one shared mutable fold authority. Hot
+  generic text and row reads gain no dependent dereference or Org attachment
+  query; drawing reads published conversion leases, not its mutex.
+- Widen the shared-scanner guard to these neutral owners and prove planted
+  forbidden edges fail. Cover identity, section/whole, startup, generated
+  positions, reload, render cache and changed hot-path allocations. Run the
+  fast instruction guard once with its A/A null; a failure needs a supervisor
+  decision. Run applicable checks, update context maps and record the net
+  production-line delta.
+
+Stop and record if a hot read needs rebuilt context, a mode lookup or extra
+indirection, if paired identity cannot be preserved, or if the fast guard fails.
+
+* TODO Split canonical ownership
+:PROPERTIES:
+:ID: org:01a1f976-77ea-77f7-9c97-ae8e7c511eae
+:ADDED: [2026-11-20 Fri 07:57]
+:END:
+Group the existing range view, establish paired generic and typed Org owners,
+and retain exclusive assembly, revision identity and facade accessors.
+
+* TODO Preserve startup and cache lifetimes
+:PROPERTIES:
+:ID: org:01a1f976-77ea-77f7-9c97-ae8d74d12695
+:ADDED: [2026-11-20 Fri 07:57]
+:END:
+Move the generic startup value and keep the existing scan, diagnostics,
+conversion lease, fold and saved-position lifetimes.
+
+* TODO Widen guard and verify
+:PROPERTIES:
+:ID: org:01a1f976-77ea-77f7-9c97-ae8c35b99255
+:ADDED: [2026-11-20 Fri 07:57]
+:END:
+Extend and challenge the guard, run covering tests and one fast comparison,
+and record its conclusion and line delta.

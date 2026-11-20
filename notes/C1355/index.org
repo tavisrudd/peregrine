@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1355
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-19: architectural clarity and deduplication epic from C1308's plan and the Fable end-state review
 :CREATED_BY: opus-5.5-medium
@@ -45,6 +45,10 @@ CLOCK: [2026-11-20 Fri 04:16]--[2026-11-20 Fri 04:16] => 0:00
 - Clock-out [2026-11-20 Fri 04:16]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+- Card state STARTED → DONE [2026-11-20 Fri 07:58]
+  Note: Plan approved by Tavis; slices filed as C1392-C1394, follow-up C1395
+  Agent: opus-5.5-medium
+  Session-ID: 93d81b8b-2edb-4705-b7b4-bed94dd9b638
 :END:
 #+title: C1355 — Split the prepared document into generic text and Org facts
 #+date: 2026-11-19
@@ -91,10 +95,15 @@ Gate for the change: no behaviour change; position, reload and render-cache
 tests; the fast benchmark guard; stop if the split needs an indirection on a
 per-frame path.
 
-* TODO Plan the split
+* DONE Plan the split
 :PROPERTIES:
 :ID: org:01a1f6b4-8b41-70d3-baa5-db5bdb888510
 :ADDED: [2026-11-19 Thu 19:06]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-20 Fri 07:58] \\
+  Agent: opus-5.5-medium
+  Session-ID: 93d81b8b-2edb-4705-b7b4-bed94dd9b638
 :END:
 
 Inventory every field of =PreparedDocument= (=src/document.rs= around
@@ -115,10 +124,16 @@ indexes and startup values, the early guard, three implementation slices,
 position-card boundaries and explicit facade debt. Its final section gives
 recommendations for Tavis's three decisions.
 
-* TODO Split the prepared document
+* CANCELLED Split the prepared document
 :PROPERTIES:
 :ID: org:01a1f6c6-0e56-771f-ba30-264677da88a0
 :ADDED: [2026-11-19 Thu 19:25]
+:END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-11-20 Fri 07:58] \\
+  Filed as slices C1392, C1393, C1394 and follow-up C1395
+  Agent: opus-5.5-medium
+  Session-ID: 93d81b8b-2edb-4705-b7b4-bed94dd9b638
 :END:
 
 After approval: land the split as planned, one commit per step.

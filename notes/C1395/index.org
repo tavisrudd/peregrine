@@ -1,0 +1,94 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1395
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1355 plan, approved by Tavis 2026-11-20
+:CREATED_BY: gpt-6.1-terra-high
+:SESSION_ID: 01a1f94e-2b48-7f63-a49e-110ada336f59
+:ID: org:01a1f975-3b47-76f6-aa11-652852d5d173
+:ADDED: [2026-11-20 Fri 07:56]
+:GROUPS: C1351
+:DEPENDS_ON: C1394
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1394 [2026-11-20 Fri 07:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f94e-2b48-7f63-a49e-110ada336f59
+:END:
+#+title: C1395 — Neutral document-facts capability
+#+date: 2026-11-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f976-77fd-76e7-9df8-d5efc61c6beb
+:ADDED: [2026-11-20 Fri 07:57]
+:END:
+Where: global, the viewer's document outline, folds and link facts. After the
+prepared-text split, =OutlineDocument= and its typed Org attachment remain
+an interim facade: the viewer still names Org structure and fold facts. This
+blocks viewer inversion even though generic text ownership has been separated.
+The target is small neutral fact answers and coarse preparation/render-region
+capabilities, published before input or drawing. Reuse the generic owner and
+mode capabilities, the existing facade's outline, fold and link producers,
+and [[file-rev:7cde1c224:src/document.rs][the document facade]] rather than
+copying behavior.
+Tavis approved the typed attachment as interim, with this capability required
+before viewer inversion; he also approved integer generated row keys and
+mode-produced section block lists correcting Markdown. This follow-up is named
+in [[file-rev:df127b941:notes/C1355/report--plan.org][the approved plan]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f976-77fd-76e7-9df8-d5ee45a82af4
+:ADDED: [2026-11-20 Fri 07:57]
+:END:
+Allowed paths: generic document/buffer capability definitions, document and
+Org adapters, viewer consumers of outline, fold, link and preparation/render
+region facts, their tests and import guard, affected context docs and this
+card. Out of scope: crate moves, duplicated per-view behavior, per-row
+callbacks or attachment discovery, and new user-facing behavior.
+
+Done when:
+- Org implements small neutral outline, fold and link answers and coarse
+  preparation/render-region capabilities. Their concrete answers publish at
+  preparation or reflow; production viewer code has zero references to
+  =OutlineDocument=, =OrgPreparedFacts= or =org_scan::FoldFacts=.
+- Existing bounded hot reads remain bounded; no per-row capability callbacks,
+  attachment discovery, mode branches or duplicated behavior are introduced.
+  Extend the existing boundary guard and planted forbidden-edge cases to the
+  new neutral interface and affected viewer boundary.
+- Cover the affected outline, fold, link, preparation and render behavior and
+  changed hot-path allocations. Run the affected instruction/allocation
+  comparison once with its A/A null under the measurement recipe; stop for a
+  supervisor decision on a failed instruction guard. Run applicable checks
+  and update the affected context maps.
+
+Stop and record if a neutral capability cannot express the facts without a
+per-row lookup or duplicate owner, if behavior must change, or if the guard or
+comparison fails.
+
+* TODO Publish neutral facts
+:PROPERTIES:
+:ID: org:01a1f976-77fd-76e7-9df8-d5ed77f23986
+:ADDED: [2026-11-20 Fri 07:57]
+:END:
+Define small capabilities over the existing owners and publish concrete
+answers during preparation or reflow.
+
+* TODO Remove viewer Org dependencies
+:PROPERTIES:
+:ID: org:01a1f976-77fd-76e7-9df8-d5ecd3c27b0c
+:ADDED: [2026-11-20 Fri 07:57]
+:END:
+Route the viewer through those answers and extend the boundary guard.
+
+* TODO Verify bounded reads
+:PROPERTIES:
+:ID: org:01a1f976-77fd-76e7-9df8-d5eb70c46ffc
+:ADDED: [2026-11-20 Fri 07:57]
+:END:
+Run covering tests and the affected instruction/allocation comparison and
+record the result.
