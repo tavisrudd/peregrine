@@ -1,16 +1,17 @@
 //! Source-state restoration for an explicit disk refresh.
 use super::*;
 use crate::position::{LineMap, unique_matches};
-use crate::tui::state_transfer::{BufferLayout, mapped_folds};
+use crate::tui::line_wrap::Settings as LineWrapSettings;
+use crate::tui::state_transfer::{BufferLayout, Layout, TreeSearchCapture, mapped_folds};
 
 #[derive(Clone)]
 pub(in crate::tui) struct State {
     fold_revision: u64,
-    line_wrap: super::super::line_wrap::Settings,
+    line_wrap: LineWrapSettings,
     horizontal_offset: usize,
     size: (usize, usize),
     search: Option<SearchCapture>,
-    tree_search: Option<super::super::state_transfer::TreeSearchCapture>,
+    tree_search: Option<TreeSearchCapture>,
     picker: Option<PickerCapture>,
     pub(in crate::tui) resource: Arc<crate::resource::ResourceData>,
     mode: &'static MajorMode,
@@ -19,7 +20,7 @@ pub(in crate::tui) struct State {
     /// never change after construction, so they belong to `resource`.
     outline: Option<PreparedOutline>,
     buffer: Arc<BufferLayout<Folds<SourceFoldKey>, SourceMark>>,
-    layout: super::super::state_transfer::Layout<SourceMark>,
+    layout: Layout<SourceMark>,
 }
 #[derive(Clone)]
 struct SearchCapture {
@@ -158,11 +159,9 @@ impl State {
             horizontal_offset: view.horizontal_offset,
             size: (view.width, view.height),
             search: search_capture,
-            tree_search: view.tree_search().map(|search| {
-                super::super::state_transfer::TreeSearchCapture::new(search, |row| {
-                    view.tree_projection.node(row)
-                })
-            }),
+            tree_search: view
+                .tree_search()
+                .map(|search| TreeSearchCapture::new(search, |row| view.tree_projection.node(row))),
             picker: view.picker.as_ref().map(PickerCapture::new),
             resource: view.resource.clone(),
             mode: view.major_mode,
@@ -626,10 +625,8 @@ fn document_mark(mark: SourceMark) -> crate::tui::Mark {
         screen_offset: mark.screen_offset,
     }
 }
-pub(super) fn capture_layout(
-    view: &SourceView,
-) -> super::super::state_transfer::Layout<SourceMark> {
-    use super::super::state_transfer::{Companion, Layout, Viewport};
+pub(super) fn capture_layout(view: &SourceView) -> Layout<SourceMark> {
+    use super::super::state_transfer::{Companion, Viewport};
     let point = view.mark();
     let viewport = view
         .top_mark()
