@@ -147,6 +147,23 @@ those traced timings are discarded and the counts include observer and tracer
 boundary effects. Parent receipt includes process creation and terminal
 transport but not physical display or SSH delivery.
 
+The =--viewport-baseline= campaign generates pinned fixture pairs in the
+fixture cache and checks complete body cells at 100 and 54 columns. It counts
+=instructions:u= on the selected CPU (20 by default) from interactive process launch until the observer
+disables the counter after receipt of the first frame; this includes observer
+and scheduling lag and is not an exact flush boundary or a latency measure.
+The trace proves document preparation, structure and view construction precede
+the first flush. README, Org, card metadata, C618 Rust, large block, table and
+list inputs have fixed sizes and digests. Org and Rust include deep targets;
+Rust also retains the C618 four-copy case. =--viewport-cases= selects names.
+The source check compares text only because provisional syntax may differ.
+The synthetic Org, overview and ten-times source block reproduce the existing
+first-frame text change in [[file:../../notes/C1370/index.org][C1370]];
+the observer rejects a changed or unexpectedly passing known failure, and
+rejects any parity failure in the other cases. Its later settled frame is an
+observation, not proof that source syntax is exact. =--viewport-stages= emits
+wall-time startup spans and requires a quiet-host measurement approval.
+
 The startup observer joins raw synchronized-frame ordinals to successful
 startup presentation serials, rejects trace transport or retention loss, and
 checks required instrumented stages finished before the first flush. Its

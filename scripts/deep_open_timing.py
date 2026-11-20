@@ -50,6 +50,8 @@ import sys
 import tempfile
 import time
 
+from bench_motion import perf_control, counter_value
+
 import fixture_cache
 from interaction_latency_check import TimingViewer, drain_until
 from interaction_stats_check import wait_dump
@@ -113,6 +115,147 @@ def startup_fixtures(root: Path) -> None:
                 ["git", "-C", str(repo), "show", f"{STARTUP_REV}:{path}"],
                 check=True, capture_output=True).stdout)
         assert hashlib.sha256(fixture.read_bytes()).hexdigest() == expected, fixture
+
+
+def viewport_fixtures(root: Path) -> dict[str, dict]:
+    """Build the fixed viewport campaign from pinned inputs in the fixture cache."""
+    startup_fixtures(root)
+    fixtures(root)
+    repo = Path(__file__).resolve().parent.parent
+    readme = subprocess.run(["git", "-C", str(repo), "show", "cde932b7f:README.md"],
+                            check=True, capture_output=True).stdout
+    assert hashlib.sha256(readme).hexdigest() == (
+        "522d54052c56afe3c1e4fc95bea23f6613753b4449208d375ceff17391c993ba")
+    org = (root / "synthetic.org").read_bytes()
+    small_org = org.split(b"* TODO Item 38\n", 1)[0]
+    card = (root / "large.org").read_bytes()
+    rust = (root / "big.rs").read_bytes()
+    assert hashlib.sha256(rust).hexdigest() == (
+        "d8b342841a2b542f15f761aa37dd396729db7c4efc429902d6c0dbe9a8dd3634")
+    sources = {
+        "readme": (readme, "md"),
+        "org": (small_org, "org"),
+        "overview": (b"#+startup: overview\n" + small_org, "org"),
+        "card": (card, "org"),
+        "rust": (rust, "rs"),
+        "block": (b"* Block\n#+begin_src text\n" + b"long literal line for the viewport\n" * 1000
+                  + b"#+end_src\n", "org"),
+        "table": (b"* Table\n" + b"| field | another table cell |\n" * 1000, "org"),
+        "list": (b"# List\n" + b"- a long markdown list item with content\n" * 1000, "md"),
+    }
+    cases = {}
+    for family, (data, suffix) in sources.items():
+        for scale in ((1, 4, 10) if family == "rust" else (1, 10)):
+            # Org's deep target must remain near the end at both sizes.
+            if family in ("org", "overview"):
+                body = small_org if scale == 1 else org
+                contents = (b"#+startup: overview\n" if family == "overview" else b"") + body
+            elif family == "block":
+                contents = (b"* Block\n#+begin_src text\n"
+                            + b"long literal line for the viewport\n" * (1000 * scale)
+                            + b"#+end_src\n")
+            elif family == "table":
+                contents = b"* Table\n" + b"| field | another table cell |\n" * (1000 * scale)
+            elif family == "list":
+                contents = b"# List\n" + b"- a long markdown list item with content\n" * (1000 * scale)
+            else:
+                contents = data * scale
+            name = f"viewport-{family}-{scale}.{suffix}"
+            path = root / name
+            if not path.exists() or path.read_bytes() != contents:
+                path.write_bytes(contents)
+            cases[name] = {"family": family, "scale": scale, "bytes": len(contents),
+                           "sha256": hashlib.sha256(contents).hexdigest()}
+    return cases
+
+
+def frame_cells(view: TimingViewer) -> tuple:
+    """Capture body cells, including every style attribute, in display order."""
+    return tuple(tuple(view.screen.buffer[row][col] for col in range(view.width))
+                 for row in range(1, view.height - 2))
+
+
+def frame_text(cells: tuple) -> tuple:
+    return tuple(tuple(cell.data for cell in row) for row in cells)
+
+
+def check_viewport_parity(first: tuple, exact: tuple, source: bool) -> None:
+    assert frame_text(first) == frame_text(exact), "first/exact text differs"
+    if not source:
+        assert first == exact, "first/exact cell styling differs"
+
+
+def expected_viewport_parity(info: dict, parity: str) -> None:
+    """C1370 records the exact document cases whose first frame changes."""
+    known = info["family"] in ("org", "overview") or (
+        info["family"] == "block" and info["scale"] == 10)
+    if known:
+        assert parity == "first/exact text differs", (
+            "C1370 known failure changed or passed; update its parity expectation", info, parity)
+    else:
+        assert parity == "pass", ("unexpected first-frame parity failure", info, parity)
+
+
+def viewport_case(binary: Path, root: Path, home: Path, name: str, info: dict,
+                  width: int, deep: bool, stages: bool = False, cpu: int = 20) -> dict:
+    """Count interactive startup through first completed frame and check parity."""
+    path = root / name
+    args = [str(path)]
+    if deep and info["family"] == "org":
+        args = ["--jump", f"org:bench-{37 if info['scale'] == 1 else 379}", str(path)]
+    elif deep:
+        line = 15103 + (info["scale"] - 1) * 15263
+        args = [f"{path}:{line}"]
+    control_read, control_write = os.pipe()
+    ack_read, ack_write = os.pipe()
+    counts = home / "instructions.csv"
+    perf = ["taskset", "-c", str(cpu), "perf", "stat", "-x,", "-e", "instructions:u",
+            "--control", f"fd:{control_read},{ack_write}", "-o", str(counts), "--"]
+    prefix = ["sh", "-c", 'exec 2>/dev/null; exec "$@"', "sh", *perf]
+    try:
+        with TimingViewer(binary, [], width, home, command_prefix=prefix,
+                          pass_fds=(control_read, ack_write), arguments=args,
+                          extra_env={"XDG_STATE_HOME": str(home / "state"),
+                                     "PERE_INTERACTION_USAGE": "full"}) as view:
+            assert view._read_frame(time.monotonic() + 60), "no completed first frame"
+            perf_control(control_write, ack_read, "disable")
+            first = frame_cells(view)
+            text = "\n".join(view.rows()[:-2])
+            assert text.strip() and "Loading" not in text, text
+            marker = {"readme": "peregrine", "org": "Item", "overview": "Item",
+                      "card": "Context", "rust": "use", "block": "Block",
+                      "table": "Table", "list": "List"}[info["family"]]
+            assert deep or marker.lower() in text.lower(), text
+            if deep and info["family"] == "org":
+                assert f"Item {37 if info['scale'] == 1 else 379}" in text, text
+            elif deep:
+                assert DEEP_NAME[:12] in text, text
+            view.settle(quiet=.3, timeout=60)
+            exact = frame_cells(view)
+            try:
+                check_viewport_parity(first, exact, info["family"] == "rust")
+                parity = "pass"
+            except AssertionError as error:
+                parity = str(error)
+            expected_viewport_parity(info, parity)
+            view.execute("interaction-stats-dump")
+            _, report = wait_dump(view, home / "state", set())
+            sample, records = startup_attribution(report, args[1] if deep and info["family"] == "org" else "")
+            witness = frame_witness(report, records, 1)
+            if info["family"] != "rust":
+                require_stages_before_first(report, sample["event_id"], witness["first_flush_ns"],
+                    {"initial document preparation", "document structure",
+                     "document view construction and styling"})
+            spans = stage_spans(report, sample["event_id"]) if stages else None
+            view.send(b"q")
+            view.process.wait(timeout=30)
+        return {**info, "case": name, "width": width, "deep": deep,
+                "instructions": counter_value(counts.read_text()), "parity": parity,
+                "source_style_exception": info["family"] == "rust", "stages": spans,
+                "command": [*perf, str(binary), "--tui", *args]}
+    finally:
+        for fd in (control_read, control_write, ack_read, ack_write):
+            os.close(fd)
 
 
 def startup_content(view: TimingViewer, case: tuple) -> tuple[bool, bool]:
@@ -492,6 +635,13 @@ def main() -> None:
                         help="dump the trace after each run and report its startup stages")
     parser.add_argument("--syscall-diagnostic", action="store_true",
                         help="after the campaign trace one launch per case; discard traced latency")
+    parser.add_argument("--viewport-cpu", type=int, default=20,
+                        help="CPU for viewport instruction counts")
+    parser.add_argument("--viewport-stages", action="store_true",
+                        help="include startup wall-time stage spans (quiet host required)")
+    parser.add_argument("--viewport-cases", help="comma-separated viewport fixture names")
+    parser.add_argument("--viewport-baseline", action="store_true",
+                        help="count interactive startup and check first-frame parity")
     parser.add_argument("--startup-campaign", action="store_true",
                         help="use pinned large-file startup fixtures at 100/54 columns")
     parser.add_argument("--startup-cases", default=",".join(STARTUP_CASES),
@@ -510,6 +660,29 @@ def main() -> None:
         parser.error("arm indices must refer to a supplied binary")
     args.root = args.root.resolve()
     wanted = args.cases.split(",")
+    if args.viewport_baseline:
+        if len(args.binary) != 1:
+            parser.error("viewport baseline accepts one binary")
+        matrix = viewport_fixtures(args.root)
+        if args.viewport_cases:
+            wanted_viewport = args.viewport_cases.split(",")
+            if any(name not in matrix for name in wanted_viewport):
+                parser.error("unknown viewport fixture")
+            matrix = {name: matrix[name] for name in wanted_viewport}
+        scratch = Path(os.environ.get("PERE_PERF_CACHE", Path.home() / ".cache/peregrine")) / "tmp"
+        scratch.mkdir(parents=True, exist_ok=True)
+        for name, info in matrix.items():
+            for width in (100, 54):
+                for deep in ((False, True) if info["family"] in ("org", "rust") else (False,)):
+                    with tempfile.TemporaryDirectory(prefix="viewport-", dir=scratch) as directory:
+                        result = viewport_case(args.binary[0].resolve(), args.root,
+                                               Path(directory), name, info, width, deep,
+                                               args.viewport_stages, args.viewport_cpu)
+                        if args.jsonl:
+                            with args.jsonl.open("a") as out:
+                                out.write(json.dumps(result) + "\n")
+                        print(json.dumps(result), flush=True)
+        return
     if args.startup_campaign:
         wanted_startup = args.startup_cases.split(",")
         if not wanted_startup or any(name not in STARTUP_CASES for name in wanted_startup):

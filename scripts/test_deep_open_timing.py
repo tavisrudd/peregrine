@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pyte
 
-from deep_open_timing import (STARTUP_CASES, frame_witness, require_stages_before_first,
+from deep_open_timing import (STARTUP_CASES, check_viewport_parity, expected_viewport_parity, frame_witness, require_stages_before_first,
                               stage_spans, startup_content, syscall_stage_counts,
                               validate_startup)
 
@@ -36,6 +36,32 @@ def span(name, trace, event_id=1, attribute=None):
 
 
 class StartupObserverTest(unittest.TestCase):
+    def test_viewport_parity_rejects_text_and_document_style_changes(self):
+        original = ((SimpleNamespace(data="a", fg="red"),),)
+        other_text = ((SimpleNamespace(data="b", fg="red"),),)
+        other_style = ((SimpleNamespace(data="a", fg="blue"),),)
+        check_viewport_parity(original, original, False)
+        check_viewport_parity(original, other_style, True)
+        with self.assertRaises(AssertionError):
+            check_viewport_parity(original, other_style, False)
+        with self.assertRaises(AssertionError):
+            check_viewport_parity(original, other_text, True)
+
+    def test_known_parity_failure_must_stay_specific_until_fixed(self):
+        for info in ({"family": "org", "scale": 1},
+                     {"family": "overview", "scale": 10},
+                     {"family": "block", "scale": 10}):
+            expected_viewport_parity(info, "first/exact text differs")
+            with self.assertRaises(AssertionError):
+                expected_viewport_parity(info, "pass")
+            with self.assertRaises(AssertionError):
+                expected_viewport_parity(info, "first/exact cell styling differs")
+        for info in ({"family": "readme", "scale": 10},
+                     {"family": "block", "scale": 1}):
+            expected_viewport_parity(info, "pass")
+            with self.assertRaises(AssertionError):
+                expected_viewport_parity(info, "first/exact text differs")
+
     def test_content_rejects_missing_wrong_or_unstyled_body(self):
         screen = pyte.Screen(100, 30)
         stream = pyte.Stream(screen)
