@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1331
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1321 zoxide task agent, 2026-11-17 (not investigated)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a1ec81-bc21-7039-adce-4a72a25c0686
 :ADDED: [2026-11-17 Tue 19:34]
 :END:
+:CLOCK:
+CLOCK: [2026-11-20 Fri 06:01]--[2026-11-20 Fri 06:28] => 0:27
+CLOCK: [2026-11-20 Fri 06:29]--[2026-11-20 Fri 06:36] => 0:07
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-20 Fri 06:01]
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+- Clock-in [2026-11-20 Fri 06:01]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f90c-254d-7633-a66a-786bff53b92b
+- Clock-out [2026-11-20 Fri 06:28]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f90c-254d-7633-a66a-786bff53b92b
+- Clock-in [2026-11-20 Fri 06:29]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f90c-254d-7633-a66a-786bff53b92b
+- Clock-out [2026-11-20 Fri 06:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f90c-254d-7633-a66a-786bff53b92b
+- Card state STARTED → DONE [2026-11-20 Fri 06:37]
+  Note: Landed 25ce5f360: overlays no longer show the host window's notice
   Agent: opus-5.5-medium
   Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :END:
@@ -55,9 +75,40 @@ Origin: C1321 zoxide task agent, 2026-11-17.
 Gate: reproduce on main first; then a test that the menu opened over a
 listing with a query shows its own count, and a tmux check.
 
-* TODO Reproduce and fix the stale count
+* DONE Reproduce and fix the stale count
 :PROPERTIES:
 :ID: org:01a1ec81-bc20-7511-aebc-bde2049b6302
 :ADDED: [2026-11-17 Tue 19:34]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-20 Fri 06:28] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f90c-254d-7633-a66a-786bff53b92b
+:END:
 
+
+The zoxide prompt now receives only its own notice; the listing retains its
+query and count when the menu closes. The shared frame presenter previously
+paired the menu prompt with the host window notice. This overlaps C172, which
+changes the shared prompt writer and selection counter.
+
+The Rust loop regression drives =x d=, a settled listing query and =M-z= at
+100 and 54 columns. It failed on main at 100 columns with the listing count
+and passed at both widths with the fix. It also checks the command palette counter and listing restoration. Private terminal screenshots
+at both widths showed the empty menu prompt without the stale count; cancelling
+restored the listing query and its count. The zoxide checker, workspace tests,
+clippy and formatting passed. The core 18 instruction guard passed, with mean
+changes within 0.025% on its untouched paths. Commit =25ce5f360= contains the fix and regressions.
+
+The remaining overlay cases do not consume the window fallback notice:
+
+- File information replaces the frame and has no window minibuffer prompt.
+- File picker, mark picker and xref draw their own prompts and use their own
+  echo notices, including errors.
+- Command palette and choice list draw their own prompts and counters.
+- Confirmation and text prompt draw their own interaction and use exclusive
+  echo handling.
+
+The presenter passes no window prompt for any of these cases, so the shared
+frame echo painter never displays their former fallback notice. The palette
+regression checks its counter while the listing has a match count.

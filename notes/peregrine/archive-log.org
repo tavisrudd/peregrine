@@ -1172,6 +1172,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-20 Fri 05:35] [[file:../C1382/index.org][C1382]] — Landed 06c5b6efa..caf798e4d: Markdown anchors from the projection, GitHub-compatible multiline slugs, no second parse
 - [2026-11-20 Fri 05:53] [[file:../C1350/index.org][C1350]] — Already blank on main; regression 5f0c07685 pins blank pending frames and the exact breadcrumb at 100/54
 - [2026-11-20 Fri 06:08] [[file:../C1347/index.org][C1347]] — Landed: post-exit capture grace counts only reader waiting; bounded drain, honest stderr, exit precedence
+- [2026-11-20 Fri 06:37] [[file:../C1331/index.org][C1331]] — Landed 25ce5f360: overlays no longer show the host window's notice
 * meta
 :PROPERTIES:
 :LANE:     peregrine
