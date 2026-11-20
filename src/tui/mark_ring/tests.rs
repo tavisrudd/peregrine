@@ -1,4 +1,5 @@
 use super::*;
+use crate::position::Affinity;
 
 #[test]
 fn recent_files_allocate_only_when_the_borrowed_location_path_changes() {
@@ -203,7 +204,7 @@ fn line_mark_after_an_include_hands_the_file_line() {
     let position = app
         .buffer
         .prepared_document()
-        .position(byte, crate::document::Affinity::Before)
+        .position(byte, Affinity::Before)
         .unwrap();
     app.cursor = app
         .view

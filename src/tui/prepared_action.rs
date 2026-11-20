@@ -5,6 +5,7 @@ use super::{
     preview::{Landing, PreparationIdentity, Request, Target, TargetPreparation},
 };
 use crate::mode::ModeCapabilities as _;
+use crate::position::Affinity;
 use crate::{
     document::actions::{ActionId, ActionProvider},
     worker::WorkerPermit,
@@ -191,7 +192,7 @@ impl App {
             return;
         };
         let Some(row) = document
-            .position(span.start, crate::document::Affinity::After)
+            .position(span.start, Affinity::After)
             .and_then(|position| {
                 self.view
                     .row_for_position(document, self.source_byte_base, &position)

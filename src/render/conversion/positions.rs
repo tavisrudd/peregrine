@@ -2,7 +2,8 @@
 //! source ranges are derived from their owners, never retained as another map.
 
 use super::{Kind, Layout, Operation};
-use crate::document::Affinity;
+use crate::position::Affinity;
+
 use std::ops::Range;
 
 #[derive(Clone, Copy)]

@@ -2,6 +2,7 @@ mod display_runs;
 
 use super::conversion::{Facts, Joined, Policy};
 use crate::glyph_width::visible_width;
+use crate::position::Affinity;
 use crate::provenance::{self, Kind, Run};
 
 use std::sync::Arc;
@@ -3825,9 +3826,7 @@ fn visible_heading_keywords_have_exact_copied_source_bytes() {
                     );
                     if visible {
                         for byte in range.clone() {
-                            let point = document
-                                .position(byte, crate::document::Affinity::Before)
-                                .unwrap();
+                            let point = document.position(byte, Affinity::Before).unwrap();
                             assert!(output.row_for_position(&document, 0, &point).is_some());
                         }
                         assert!(!output.provenance.iter().any(|run| {
@@ -3845,7 +3844,7 @@ fn visible_heading_keywords_have_exact_copied_source_bytes() {
 #[test]
 fn hidden_drawer_point_reconciles_to_a_visible_producer_boundary() {
     use super::{PositionRenderer, RenderOutput};
-    use crate::document::{Affinity, OutlineDocument};
+    use crate::document::OutlineDocument;
     let source = "* Heading\n:PROPERTIES:\n:ID: hidden-value\n:END:\nBody text\n";
     let path = Path::new("visibility.org");
     let document = OutlineDocument::from_source(crate::mode::mode_for(path), source, path);
@@ -3911,7 +3910,7 @@ fn hidden_drawer_point_reconciles_to_a_visible_producer_boundary() {
 #[test]
 fn plain_search_endpoint_resolves_after_hidden_markdown_markup() {
     use super::{PositionRenderer, RenderOutput};
-    use crate::document::{Affinity, OutlineDocument};
+    use crate::document::OutlineDocument;
     let source = "- needle **needle** [needle](https://example.com)\n";
     let path = Path::new("matches.md");
     let document = OutlineDocument::from_source(crate::mode::mode_for(path), source, path);
@@ -3974,7 +3973,7 @@ fn plain_search_endpoint_resolves_after_hidden_markdown_markup() {
 #[test]
 fn nearest_visible_position_uses_replacement_endpoints_and_blank_proofs() {
     use super::RenderOutput;
-    use crate::document::{Affinity, OutlineDocument};
+    use crate::document::OutlineDocument;
 
     let source = "aSECRET!!z\n";
     let path = Path::new("visibility.org");

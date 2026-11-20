@@ -1,6 +1,7 @@
 //! Shared document window restoration for content and geometry workers.
 use super::*;
 use crate::faces;
+use crate::position::Affinity;
 use crate::position::{LineMap, unique_matches};
 use crate::tui::async_open::WorkerPermit;
 
@@ -647,7 +648,7 @@ pub(in crate::tui) struct Map<'a> {
     source: &'a OutlineDocument,
     target: &'a OutlineDocument,
     origins: std::collections::HashMap<usize, Option<usize>>,
-    exact: std::collections::HashMap<(usize, crate::document::Affinity), Option<usize>>,
+    exact: std::collections::HashMap<(usize, Affinity), Option<usize>>,
     lines: LineMap<'a>,
     nodes: crate::position::NodeMap,
     new_outline: Vec<OutlineItem>,
@@ -866,7 +867,7 @@ fn locate_in(
 fn saved_origin(
     exact: &crate::position::SnapshotPosition,
     path: &std::path::Path,
-) -> Option<(crate::document::origins::Origin, crate::document::Affinity)> {
+) -> Option<(crate::document::origins::Origin, Affinity)> {
     match exact {
         crate::position::SnapshotPosition::Prepared(position) => {
             Some((position.origin()?, position.affinity()))

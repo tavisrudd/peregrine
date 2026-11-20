@@ -15,6 +15,7 @@ use super::visibility_dispatch::FoldDepth;
 use super::{FileMark, Mark};
 use crate::glyph_width::continues_glyph;
 use crate::glyph_width::visible_width;
+use crate::position::Affinity;
 use crate::provenance::{self, Kind, Run};
 use crate::resource::ResourceData;
 use pere_core::mode::MajorMode;
@@ -1336,12 +1337,7 @@ impl LiteralLine {
 
     /// Map a projected byte boundary to source only when a visible producer
     /// run proves it. Hidden syntax never supplies a landing point.
-    pub(super) fn source_boundary(
-        &self,
-        byte: usize,
-        affinity: crate::document::Affinity,
-    ) -> Option<usize> {
-        use crate::document::Affinity;
+    pub(super) fn source_boundary(&self, byte: usize, affinity: Affinity) -> Option<usize> {
         if !self.plain.is_char_boundary(byte) {
             return None;
         }
@@ -1416,9 +1412,8 @@ impl LiteralLine {
     pub(super) fn plain_boundary_for_source(
         &self,
         byte: usize,
-        affinity: crate::document::Affinity,
+        affinity: Affinity,
     ) -> Option<usize> {
-        use crate::document::Affinity;
         let row = self.rows.get(self.row_for_raw_byte(byte, affinity)?)?;
         let run = match affinity {
             Affinity::Before => row.positions.iter().find(|run| {
@@ -2035,11 +2030,7 @@ impl LiteralLine {
 
     /// Resolve an exact raw byte through cached producer records and glyph
     /// geometry; no source-line prefix is decoded during cursor reveal.
-    pub(super) fn column_for_raw_byte(
-        &self,
-        byte: usize,
-        affinity: crate::document::Affinity,
-    ) -> Option<usize> {
+    pub(super) fn column_for_raw_byte(&self, byte: usize, affinity: Affinity) -> Option<usize> {
         if self
             .rows
             .last()
@@ -2264,12 +2255,7 @@ impl LiteralLine {
 
     /// Resolve against producer records, without scanning literal source text.
     /// Repeated substitution endpoints select the first/last wrapped fragment.
-    pub(super) fn row_for_raw_byte(
-        &self,
-        byte: usize,
-        affinity: crate::document::Affinity,
-    ) -> Option<usize> {
-        use crate::document::Affinity;
+    pub(super) fn row_for_raw_byte(&self, byte: usize, affinity: Affinity) -> Option<usize> {
         let row = match affinity {
             Affinity::Before => self
                 .source_ends

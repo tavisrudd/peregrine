@@ -1,5 +1,6 @@
 use super::*;
 use crate::mode::SourceFace;
+use crate::position::Affinity;
 
 use std::sync::{
     Condvar, Mutex,
@@ -532,10 +533,7 @@ fn tree_show_joins_an_inflight_tree_width_render() {
         if !source.is_char_boundary(byte) {
             continue;
         }
-        for affinity in [
-            crate::document::Affinity::Before,
-            crate::document::Affinity::After,
-        ] {
+        for affinity in [Affinity::Before, Affinity::After] {
             let Some(point) = document.position(byte, affinity) else {
                 continue;
             };

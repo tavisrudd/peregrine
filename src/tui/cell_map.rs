@@ -1,11 +1,9 @@
 //! Bounded byte authority for the successfully presented body cells.
 use super::{buffer_store::BufferId, canvas::Rect, window::WindowRef};
+use crate::position::Affinity;
 use crate::provenance;
 
-use crate::{
-    document::{Affinity, PreparedRevision},
-    resource::ResourceBytes,
-};
+use crate::{document::PreparedRevision, resource::ResourceBytes};
 use std::{
     num::{NonZeroU16, NonZeroUsize},
     ops::Range,

@@ -1,6 +1,6 @@
 use super::*;
 use crate::mode::ModeCapabilities as _;
-use crate::{document::Affinity, resource::ResourceData, tui::App};
+use crate::{position::Affinity, resource::ResourceData, tui::App};
 
 fn navigation() -> Navigation {
     let path = Path::new("point-information.org");

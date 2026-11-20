@@ -2,6 +2,7 @@
 //! The unresolved target grants no position authority; a loading worker
 //! resolves source coordinates against its immutable resource.
 
+use crate::position::Affinity;
 pub(crate) enum InitialTarget {
     Jump(JumpTarget),
     Search(String),
@@ -28,16 +29,13 @@ impl ResolvedSource {
             return Ok(None);
         };
         Ok(
-            crate::position::LiteralPosition::new(
-                resource,
-                byte,
-                crate::document::Affinity::Before,
-            )
-            .map(|exact| Self {
-                exact,
-                line,
-                column,
-                prepared: None,
+            crate::position::LiteralPosition::new(resource, byte, Affinity::Before).map(|exact| {
+                Self {
+                    exact,
+                    line,
+                    column,
+                    prepared: None,
+                }
             }),
         )
     }
@@ -70,8 +68,7 @@ impl ResolvedSource {
                 })
                 .map(|_| document.len())
         });
-        source.prepared =
-            rebased.and_then(|byte| document.position(byte, crate::document::Affinity::Before));
+        source.prepared = rebased.and_then(|byte| document.position(byte, Affinity::Before));
         if source.prepared.is_none() {
             return Err("source position has no prepared-text correspondence".to_owned());
         }

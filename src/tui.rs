@@ -15,6 +15,7 @@ use crate::mode::runtime::Runtime;
 use crate::navigation_target::{InitialTarget, JumpTarget, ResolvedSource};
 use crate::org_scan::list_item_indent;
 use crate::paths::display_home_path;
+use crate::position::Affinity;
 use crate::render::{
     CodeHighlightCache, HeadingRow, RenderOutput, document_title, heading_style, visible_source,
 };
@@ -1124,10 +1125,7 @@ impl App {
                 } else if let Some((_, row)) = self
                     .buffer
                     .prepared_document()
-                    .position(
-                        self.source_byte_base + offset,
-                        crate::document::Affinity::Before,
-                    )
+                    .position(self.source_byte_base + offset, Affinity::Before)
                     .and_then(|position| self.shown_twin(&position))
                 {
                     // A hidden line a generated row repeats lands on that
@@ -1144,10 +1142,10 @@ impl App {
                 }
                 // The visible landing policy may choose a heading or nearby body
                 // row; the requested source position remains the exact target.
-                self.point = self.buffer.prepared_document().position(
-                    self.source_byte_base + offset,
-                    crate::document::Affinity::Before,
-                );
+                self.point = self
+                    .buffer
+                    .prepared_document()
+                    .position(self.source_byte_base + offset, Affinity::Before);
                 self.place_jump();
             }
             InitialTarget::Jump(JumpTarget::Id(id)) => {
@@ -2530,7 +2528,7 @@ impl App {
             position,
             self.cursor,
         );
-        let after = position.affinity() == crate::document::Affinity::After;
+        let after = position.affinity() == Affinity::After;
         let local = position.byte().checked_sub(self.source_byte_base)?;
         let links = self.view.links_on(self.cursor);
         let byte = boundary
@@ -4495,7 +4493,7 @@ fn start_anchor_backlinks(runtime: &mut frame_state::SessionRuntime, link: buffe
     if document.get(start..end) != Some(name) {
         return;
     }
-    let Some(position) = document.position(start, crate::document::Affinity::Before) else {
+    let Some(position) = document.position(start, Affinity::Before) else {
         return;
     };
     if let Err(error) = link_activation::activate_prepared_position(

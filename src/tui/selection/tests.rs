@@ -1,4 +1,5 @@
 use super::*;
+use crate::position::Affinity;
 use std::path::PathBuf;
 
 impl Captured {
@@ -59,9 +60,7 @@ fn preview_locations_keep_literal_proof_and_raw_lookup_spelling() {
     let loaded_path = fixture.path().join("source");
     let resource =
         crate::resource::ResourceData::from_file(text.as_bytes().to_vec(), None, &loaded_path);
-    let position =
-        crate::position::LiteralPosition::new(&resource, 4, crate::document::Affinity::Before)
-            .unwrap();
+    let position = crate::position::LiteralPosition::new(&resource, 4, Affinity::Before).unwrap();
     let lookup = fixture.path().join("alias/../source");
     let candidate = Candidate::from_literal(&lookup, &position).unwrap();
     assert_eq!(candidate.id.producer, "core/picker-mode");
@@ -84,9 +83,7 @@ fn preview_locations_keep_literal_proof_and_raw_lookup_spelling() {
     alias.id.key = Arc::from(b"opaque-search-key".as_slice());
     assert!(!session.collect(Arc::new(alias), Captured::bare()).unwrap());
     assert!(!session.collect(candidate, Captured::bare()).unwrap());
-    let second =
-        crate::position::LiteralPosition::new(&resource, 6, crate::document::Affinity::Before)
-            .unwrap();
+    let second = crate::position::LiteralPosition::new(&resource, 6, Affinity::Before).unwrap();
     assert!(
         session
             .collect(
@@ -107,8 +104,7 @@ fn preview_locations_refuse_unstamped_and_pinned_snapshots() {
         crate::resource::ResourceData::from_file(b"text".to_vec(), Some("HEAD".to_owned()), &path),
     ] {
         let position =
-            crate::position::LiteralPosition::new(&resource, 0, crate::document::Affinity::Before)
-                .unwrap();
+            crate::position::LiteralPosition::new(&resource, 0, Affinity::Before).unwrap();
         assert!(Candidate::from_literal(&path, &position).is_none());
     }
 }

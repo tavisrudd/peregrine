@@ -2,6 +2,7 @@
 
 use super::support::finish_classified_link_job;
 use crate::navigation_target::{InitialTarget, JumpTarget};
+use crate::position::Affinity;
 use crate::tui::App;
 use crate::tui::buffer::SelectedView;
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
@@ -9,7 +10,7 @@ use std::{path::Path, time::Duration};
 
 #[test]
 fn prepared_backlink_choices_land_on_bare_and_described_links_and_return_to_anchor() {
-    use crate::document::{Affinity, OutlineDocument};
+    use crate::document::OutlineDocument;
     use crate::mode::ORG_MODE;
     use crate::tui::{Navigation, ScreenSize, link_activation::activate_prepared_position};
 
@@ -50,7 +51,7 @@ fn prepared_backlink_choices_land_on_bare_and_described_links_and_return_to_anch
 
 #[test]
 fn older_prepared_backlink_position_cannot_move_a_replaced_document() {
-    use crate::document::{Affinity, OutlineDocument};
+    use crate::document::OutlineDocument;
     use crate::mode::ORG_MODE;
     use crate::tui::{Navigation, ScreenSize, link_activation::activate_prepared_position};
 
@@ -82,7 +83,7 @@ fn older_prepared_backlink_position_cannot_move_a_replaced_document() {
 
 #[test]
 fn prepared_backlink_landing_from_a_section_uses_the_full_document_point() {
-    use crate::document::{Affinity, OutlineDocument};
+    use crate::document::OutlineDocument;
     use crate::mode::ORG_MODE;
     use crate::tui::{Navigation, ScreenSize, link_activation::activate_prepared_position};
 

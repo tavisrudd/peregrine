@@ -26,6 +26,7 @@
 
 use super::buffer_store::Provider;
 use crate::entry_source::PreviewSearchQuery;
+use crate::position::Affinity;
 use crate::retirement::Retired;
 
 use super::navigation::{IntoOwnedBuffer, OwnedBuffer};
@@ -120,12 +121,8 @@ impl SourceHint {
         if resource.file_stamp.as_ref() != Some(&self.stamp) {
             return Err("File changed since search; refresh the search".to_owned());
         }
-        let exact = crate::position::LiteralPosition::new(
-            resource,
-            self.byte,
-            crate::document::Affinity::Before,
-        )
-        .ok_or_else(|| "Search position is outside the loaded text".to_owned())?;
+        let exact = crate::position::LiteralPosition::new(resource, self.byte, Affinity::Before)
+            .ok_or_else(|| "Search position is outside the loaded text".to_owned())?;
         let (line, column) = resource
             .line_column(self.byte)
             .ok_or_else(|| "Search position has no physical coordinates".to_owned())?;

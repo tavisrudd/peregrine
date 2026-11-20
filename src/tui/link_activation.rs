@@ -1,6 +1,7 @@
 //! Shared link action classification and execution for document and source buffers.
 
 use super::*;
+use crate::position::Affinity;
 use crate::resource::OriginDescriptor;
 use crate::target_selection::{InternalLink, internal_link, lexical_file_selector};
 
@@ -691,7 +692,7 @@ fn host_occurrence(
         source: member.source.clone(),
         offset,
     })?;
-    let position = host.position(byte, crate::document::Affinity::After)?;
+    let position = host.position(byte, Affinity::After)?;
     let host_line = host
         .facts()
         .source_line_offsets
@@ -776,7 +777,7 @@ fn execute_prepared_here(
                 // Hidden link targets land at the next producer-proved visible
                 // boundary; bare targets retain their exact copied bytes.
                 let visible = document
-                    .position(point.byte(), crate::document::Affinity::After)
+                    .position(point.byte(), Affinity::After)
                     .and_then(|point| {
                         app.view
                             .nearest_visible_position(document, app.source_byte_base, &point)

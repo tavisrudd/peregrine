@@ -32,6 +32,7 @@ fn source_line_motion_preserves_utf8_without_allocation() {
 }
 
 use super::*;
+use crate::position::Affinity;
 
 fn rows(point: usize, top: isize, end: usize, height: usize) -> WindowRows {
     WindowRows {
@@ -475,7 +476,7 @@ impl super::CursorWindow for Refusing<'_> {
     fn character_hit(&self) -> Option<crate::tui::cell_map::Hit> {
         Some(crate::tui::cell_map::Hit {
             byte: self.point,
-            affinity: crate::document::Affinity::Before,
+            affinity: Affinity::Before,
         })
     }
     fn character_point(&self) -> Option<(&str, usize)> {

@@ -11,7 +11,8 @@ use super::{
     presenter::ScreenPresenter,
     window::WindowPaint,
 };
-use crate::document::Affinity;
+use crate::position::Affinity;
+
 use crate::resource::ResourceData;
 use pere_core::mode::MajorMode;
 use std::{io, path::Path, sync::Arc};

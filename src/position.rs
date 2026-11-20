@@ -1,27 +1,36 @@
 //! Immutable positional maps shared by content preparation and view transfer.
+use crate::document::PreparedPosition;
+use crate::resource::{FileStamp, ResourceData};
 use crate::worker::WorkerPermit;
 use std::collections::HashMap;
+use std::sync::Arc;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Affinity {
+    Before,
+    After,
+}
 
 /// Worker-produced byte hint whose stamp must match the destination snapshot.
 /// This value alone grants no landing or source-coordinate authority.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct SourceHint {
-    pub(crate) stamp: crate::resource::FileStamp,
+    pub(crate) stamp: FileStamp,
     pub(crate) byte: usize,
 }
 /// Validated byte in an immutable literal source snapshot. Display sanitation
 /// does not change the raw source authority or invent interior control bytes.
 #[derive(Clone)]
 pub(crate) struct LiteralPosition {
-    resource: std::sync::Arc<crate::resource::ResourceData>,
+    resource: Arc<ResourceData>,
     byte: usize,
-    affinity: crate::document::Affinity,
+    affinity: Affinity,
 }
 impl LiteralPosition {
     pub(crate) fn new(
-        resource: &std::sync::Arc<crate::resource::ResourceData>,
+        resource: &Arc<ResourceData>,
         byte: usize,
-        affinity: crate::document::Affinity,
+        affinity: Affinity,
     ) -> Option<Self> {
         let text = resource.text().ok()?;
         (byte <= text.len() && text.is_char_boundary(byte)).then(|| Self {
@@ -33,16 +42,13 @@ impl LiteralPosition {
     pub(crate) fn byte(&self) -> usize {
         self.byte
     }
-    pub(crate) fn affinity(&self) -> crate::document::Affinity {
+    pub(crate) fn affinity(&self) -> Affinity {
         self.affinity
     }
-    pub(crate) fn belongs_to(
-        &self,
-        resource: &std::sync::Arc<crate::resource::ResourceData>,
-    ) -> bool {
-        std::sync::Arc::ptr_eq(&self.resource, resource)
+    pub(crate) fn belongs_to(&self, resource: &Arc<ResourceData>) -> bool {
+        Arc::ptr_eq(&self.resource, resource)
     }
-    pub(crate) fn resource(&self) -> &std::sync::Arc<crate::resource::ResourceData> {
+    pub(crate) fn resource(&self) -> &Arc<ResourceData> {
         &self.resource
     }
 }
@@ -66,11 +72,11 @@ impl std::fmt::Debug for LiteralPosition {
 /// remain external; neither variant introduces a registry or fake document.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum SnapshotPosition {
-    Prepared(crate::document::PreparedPosition),
+    Prepared(PreparedPosition),
     Literal(LiteralPosition),
 }
 impl SnapshotPosition {
-    pub(crate) fn prepared(&self) -> Option<&crate::document::PreparedPosition> {
+    pub(crate) fn prepared(&self) -> Option<&PreparedPosition> {
         if let Self::Prepared(position) = self {
             Some(position)
         } else {

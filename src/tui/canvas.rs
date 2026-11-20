@@ -15,6 +15,7 @@ use super::window::FrameLayout;
 use crate::faces::FaceSpec;
 use crate::glyph_width::GlyphAdvance;
 use crate::glyph_width::GlyphColumns;
+use crate::position::Affinity;
 use crate::provenance::{self, Kind};
 
 use pere_render::{Face, GlyphArenaId, StyledCell, WindowSurface};
@@ -243,7 +244,7 @@ pub(super) struct CursorRequest {
 pub(super) enum CursorBoundary {
     Source {
         byte: usize,
-        affinity: crate::document::Affinity,
+        affinity: Affinity,
     },
     /// A producer-proven visible proxy for hidden source syntax.
     Display(usize),
@@ -1936,7 +1937,6 @@ impl Canvas {
         run: &provenance::Run,
         plain_len: usize,
     ) -> Option<(usize, usize)> {
-        use crate::document::Affinity;
         let request = request?;
         let final_boundary = bytes.end == plain_len;
         let column = match request.boundary {
@@ -2462,7 +2462,7 @@ impl Canvas {
                         end,
                         super::cell_map::Hit {
                             byte: run.boundary(to, true),
-                            affinity: crate::document::Affinity::After,
+                            affinity: Affinity::After,
                         },
                         run.kind == provenance::Kind::Copied,
                     );
@@ -2580,7 +2580,7 @@ impl Canvas {
             }
             let hit = super::cell_map::Hit {
                 byte: run.source.start,
-                affinity: crate::document::Affinity::Before,
+                affinity: Affinity::Before,
             };
             self.positions.boundary(owner, row, column, hit);
             if cursor.is_none()

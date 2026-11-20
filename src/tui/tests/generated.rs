@@ -2,6 +2,7 @@
 
 use crate::document::generated::GeneratedContent;
 use crate::mode::ModeCapabilities as _;
+use crate::position::Affinity;
 use crate::tui::App;
 use crate::tui::motion::PointMotion;
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
@@ -94,10 +95,11 @@ fn generated_help_links_land_in_the_same_snapshot_for_enter_and_pointer() {
                     let revision = nav.app.buffer.prepared_document().revision();
                     let id = nav.selected_id;
                     nav.app.set_point_row(hit.row);
-                    nav.app.point = nav.app.buffer.prepared_document().position(
-                        hit.prepared_offset.unwrap(),
-                        crate::document::Affinity::Before,
-                    );
+                    nav.app.point = nav
+                        .app
+                        .buffer
+                        .prepared_document()
+                        .position(hit.prepared_offset.unwrap(), Affinity::Before);
                     nav.app.top = hit.row;
                     nav.app.keep_point_visible();
                     let layout = nav.app.frame_layout();

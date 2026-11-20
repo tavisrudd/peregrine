@@ -1,10 +1,11 @@
 use super::super::*;
 use super::document_input;
 use crate::alloc_count::count_allocations;
-use crate::document::{Affinity, LiteralKind, LiteralSpan, Literals, OutlineDocument, Projection};
+use crate::document::{LiteralKind, LiteralSpan, Literals, OutlineDocument, Projection};
 use crate::faces;
 use crate::folds::{Fold, Folds};
 use crate::mode::{LOG_MODE, MARKDOWN_MODE, ORG_MODE};
+use crate::position::Affinity;
 use crate::provenance::{
     self, Kind, Run, appearance_if, compose, compose_classified, compose_window_classified,
     compose_window_visit, copy_if, decoration_if,

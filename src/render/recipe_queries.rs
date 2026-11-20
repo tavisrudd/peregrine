@@ -4,8 +4,9 @@
 mod tests {
 
     use super::super::*;
-    use crate::document::{Affinity, OutlineDocument};
+    use crate::document::OutlineDocument;
     use crate::mode::ORG_MODE;
+    use crate::position::Affinity;
     use std::path::Path;
 
     #[test]

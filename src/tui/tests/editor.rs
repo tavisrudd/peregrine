@@ -1,6 +1,7 @@
 //! Click-to-source editor coordinates.
 
 use super::support::app;
+use crate::position::Affinity;
 use crate::tui::App;
 use std::path::Path;
 
@@ -104,9 +105,7 @@ fn search_to(app: &mut App, needle: &str) {
 /// Put point exactly on prepared `byte`, and the cursor on its row.
 fn point_at(app: &mut App, byte: usize) -> crate::document::PreparedPosition {
     let document = app.buffer.prepared_document().clone();
-    let position = document
-        .position(byte, crate::document::Affinity::Before)
-        .unwrap();
+    let position = document.position(byte, Affinity::Before).unwrap();
     app.cursor = app
         .view
         .row_for_position(&document, app.source_byte_base, &position)

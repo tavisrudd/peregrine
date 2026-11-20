@@ -2,6 +2,7 @@
 
 use crate::document::OrgCapabilities as _;
 use crate::glyph_width::visible_width;
+use crate::position::Affinity;
 use crate::tui::{App, SearchMode};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
@@ -70,12 +71,7 @@ fn c307_included_occurrences_keep_member_snapshot_and_do_not_leak_to_another_wra
         assert_eq!(origin.line_column(), (2, 16));
         let point = app.exact_point().unwrap();
         assert_eq!(point.byte(), first + "member-selected".len());
-        assert_ne!(
-            point,
-            &document
-                .position(second, crate::document::Affinity::Before)
-                .unwrap()
-        );
+        assert_ne!(point, &document.position(second, Affinity::Before).unwrap());
     }
     let mut app = App::new(
         "* H\naaaaa bbbbb ccccc selected ddddd eeeee fffff ggggg hhhhh iiiii jjjjj\n",
@@ -135,7 +131,7 @@ fn c307_persistent_point_survives_search_cancel_fold_return_and_reflow() {
             returned.byte(),
             original.exact.as_ref().unwrap().prepared().unwrap().byte()
         );
-        assert_eq!(returned.affinity(), crate::document::Affinity::Before);
+        assert_eq!(returned.affinity(), Affinity::Before);
     }
 }
 
@@ -146,7 +142,7 @@ fn c307_character_motion_and_projection_use_validated_unicode_point() {
     app.point = app
         .buffer
         .prepared_document()
-        .position("* H\n".len(), crate::document::Affinity::Before);
+        .position("* H\n".len(), Affinity::Before);
     app.set_point_row(
         app.view
             .row_for_position(
@@ -448,10 +444,7 @@ fn copied_unicode_editor_position_accepts_the_unterminated_final_line_end() {
     app.point = Some(
         app.buffer
             .prepared_document()
-            .position(
-                app.buffer.prepared_document().len(),
-                crate::document::Affinity::After,
-            )
+            .position(app.buffer.prepared_document().len(), Affinity::After)
             .unwrap(),
     );
     assert_eq!(app.editor_origin().unwrap().line_column(), (2, 3));

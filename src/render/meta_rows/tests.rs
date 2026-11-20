@@ -5,6 +5,7 @@ use super::super::{
 use super::MetaRows;
 use crate::folds::Folds;
 use crate::glyph_width::visible_width;
+use crate::position::Affinity;
 
 /// A card whose title the first heading already holds: card rows only.
 const CARD: &str = "* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C1\n:GROUPS: C2, C3\n:DEPENDS_ON: C4 C5\n:END:\n#+title: Body\n\n* Body\ntext\n";
@@ -313,9 +314,9 @@ fn shown_drawer_bytes_and_their_copies_resolve_to_their_own_rows() {
         let copy = CARD.len() + text[CARD.len()..].find(id).unwrap();
         for (at, row) in [(raw, raw_row), (copy, card_row)] {
             for (byte, affinity) in [
-                (at, crate::document::Affinity::Before),
-                (at + 1, crate::document::Affinity::Before),
-                (at + 2, crate::document::Affinity::After),
+                (at, Affinity::Before),
+                (at + 1, Affinity::Before),
+                (at + 2, Affinity::After),
             ] {
                 let position = document.position(byte, affinity).unwrap();
                 assert_eq!(

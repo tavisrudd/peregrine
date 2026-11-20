@@ -14,6 +14,7 @@ pub(crate) mod singular_syntax;
 mod table;
 
 use crate::document::OrgCapabilities as _;
+use crate::position::Affinity;
 use crate::provenance::{self, Kind};
 pub(crate) use backlinks::backlinks;
 use code::CodeBlock;
@@ -1092,13 +1093,9 @@ impl RenderOutput {
         self.row_at_boundary(boundary.rendered, position.affinity())
     }
 
-    fn row_at_boundary(
-        &self,
-        rendered: usize,
-        affinity: crate::document::Affinity,
-    ) -> Option<usize> {
+    fn row_at_boundary(&self, rendered: usize, affinity: Affinity) -> Option<usize> {
         let row = self.index.rows.partition_point(|(_, end)| {
-            if affinity == crate::document::Affinity::After {
+            if affinity == Affinity::After {
                 *end < rendered
             } else {
                 *end <= rendered
@@ -1263,7 +1260,6 @@ impl RenderOutput {
         base: usize,
         position: &crate::document::PreparedPosition,
     ) -> Option<crate::document::PreparedPosition> {
-        use crate::document::Affinity;
         let (revision, map_base) = self.map_revision.as_ref()?;
         if revision != position.revision() || *revision != document.revision() || *map_base != base
         {
@@ -1466,9 +1462,9 @@ impl RenderOutput {
             return document.position(
                 base + run.source.start,
                 if after {
-                    crate::document::Affinity::After
+                    Affinity::After
                 } else {
-                    crate::document::Affinity::Before
+                    Affinity::Before
                 },
             );
         }
@@ -1491,9 +1487,9 @@ impl RenderOutput {
             selected = document.position(
                 base + run.boundary(offset, after),
                 if after {
-                    crate::document::Affinity::After
+                    Affinity::After
                 } else {
-                    crate::document::Affinity::Before
+                    Affinity::Before
                 },
             );
             if !after && selected.is_some() {
@@ -1533,7 +1529,7 @@ impl RenderOutput {
             .and_then(at)
             .filter(|run| run.source.end == byte);
         let following = at(index).filter(|run| run.source.contains(&byte));
-        let run = if position.affinity() == crate::document::Affinity::After {
+        let run = if position.affinity() == Affinity::After {
             previous.or(following)
         } else {
             following.or(previous)
@@ -1638,12 +1634,10 @@ impl RenderOutput {
             .take_while(|run| run.rendered.start < end)
             .find(|run| {
                 run.kind == provenance::Kind::Replacement
-                    && ((position.affinity() == crate::document::Affinity::Before
-                        && byte == run.source.start)
-                        || (position.affinity() == crate::document::Affinity::After
-                            && byte == run.source.end))
+                    && ((position.affinity() == Affinity::Before && byte == run.source.start)
+                        || (position.affinity() == Affinity::After && byte == run.source.end))
             })?;
-        let rendered = if position.affinity() == crate::document::Affinity::Before {
+        let rendered = if position.affinity() == Affinity::Before {
             run.rendered.start.max(start)
         } else {
             run.rendered.end.min(end)
@@ -1720,10 +1714,8 @@ impl RenderOutput {
             .take_while(|run| run.rendered.start < end)
             .any(|run| {
                 run.kind == provenance::Kind::Replacement
-                    && ((position.affinity() == crate::document::Affinity::Before
-                        && byte == run.source.start)
-                        || (position.affinity() == crate::document::Affinity::After
-                            && byte == run.source.end))
+                    && ((position.affinity() == Affinity::Before && byte == run.source.start)
+                        || (position.affinity() == Affinity::After && byte == run.source.end))
             })
     }
     /// Read a producer-emitted source byte. ANSI faces consume no text bytes;
@@ -1743,9 +1735,9 @@ impl RenderOutput {
             row,
             byte,
             if self.index.plain_rows.get(row)?.0.checked_add(byte)? == plain_end {
-                crate::document::Affinity::After
+                Affinity::After
             } else {
-                crate::document::Affinity::Before
+                Affinity::Before
             },
         )
     }
@@ -1756,7 +1748,7 @@ impl RenderOutput {
         base: usize,
         row: usize,
         byte: usize,
-        affinity: crate::document::Affinity,
+        affinity: Affinity,
     ) -> Option<crate::document::PreparedPosition> {
         let (revision, map_base) = self.map_revision.as_ref()?;
         if *revision != document.revision() || *map_base != base {
@@ -1778,8 +1770,8 @@ impl RenderOutput {
                 *from >= start && *to <= end && *at <= plain && plain <= *at + (*to - *from)
             });
         let segment = match affinity {
-            crate::document::Affinity::After => candidates.next(),
-            crate::document::Affinity::Before => candidates.last(),
+            Affinity::After => candidates.next(),
+            Affinity::Before => candidates.last(),
         }?;
         let (from, to, at) = *segment;
         if from < start || to > end {
@@ -1797,11 +1789,11 @@ impl RenderOutput {
         });
         if let Some(run) = containing {
             return document.position(
-                base + run.boundary(rendered, affinity == crate::document::Affinity::After),
+                base + run.boundary(rendered, affinity == Affinity::After),
                 affinity,
             );
         }
-        use crate::document::Affinity;
+
         let index = self
             .provenance
             .partition_point(|run| run.rendered.end <= rendered);
@@ -1850,7 +1842,7 @@ impl RenderOutput {
             return None;
         }
         document.position(
-            base + run.boundary(rendered, affinity == crate::document::Affinity::After),
+            base + run.boundary(rendered, affinity == Affinity::After),
             affinity,
         )
     }

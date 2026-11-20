@@ -19,6 +19,7 @@ use crate::mode::{Document, SourceFace};
 pub(crate) use capabilities::OrgCapabilities;
 
 use crate::org_scan::StartupVisibility;
+use crate::position::Affinity;
 use crate::render::StableHashMap;
 use crate::worker::WorkerPermit;
 use pere_core::mode::MajorMode;
@@ -412,11 +413,6 @@ impl std::fmt::Debug for PreparedRevision {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("PreparedRevision")
     }
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum Affinity {
-    Before,
-    After,
 }
 /// A position in canonical prepared text, preserving an included occurrence.
 /// Physical source coordinates are resolved independently through Origins.

@@ -1,6 +1,7 @@
 //! Buffer-local mark storage and session-wide file history.
 //! Storage and navigation adapters retain their existing owners.
 use super::{App, Mark, SourceMark, SourceView};
+use crate::position::Affinity;
 use crate::position::literal_verdict;
 use std::{
     path::{Path, PathBuf},
@@ -269,7 +270,7 @@ fn line_start(app: &App, line: usize) -> Option<crate::position::SnapshotPositio
         .source_line_offsets
         .get(line.checked_sub(1)?)?;
     document
-        .position(start, crate::document::Affinity::Before)
+        .position(start, Affinity::Before)
         .map(crate::position::SnapshotPosition::Prepared)
 }
 

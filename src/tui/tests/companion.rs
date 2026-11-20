@@ -1,5 +1,6 @@
 //! Tree lifecycle, stages, geometry, input and allocation guarantees.
 
+use crate::position::Affinity;
 use crate::tui::keymap::Command as ViewCommand;
 use crate::tui::motion::PointMotion;
 use crate::tui::{App, Canvas, SearchMode};
@@ -1670,7 +1671,7 @@ fn generated_tree_refresh_uses_ids_and_preamble_identity() {
 
 #[test]
 fn partial_link_rebuild_maps_hidden_tree_nodes_to_visible_ancestors() {
-    use crate::document::{Affinity, OutlineDocument};
+    use crate::document::OutlineDocument;
     use crate::mode::ORG_MODE;
     use crate::tui::{Navigation, ScreenSize, link_activation::activate_prepared_position};
     let source =

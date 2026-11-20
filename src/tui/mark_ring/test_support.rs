@@ -1,4 +1,5 @@
 use super::*;
+use crate::position::Affinity;
 
 /// A document whose second line wraps, with the marks of two distinct
 /// bytes on its first displayed row.
@@ -17,7 +18,7 @@ pub(in crate::tui) fn same_row_marks(path: &str) -> (App, Mark, Mark) {
         app.point = app
             .buffer
             .prepared_document()
-            .position(start + offset, crate::document::Affinity::Before);
+            .position(start + offset, Affinity::Before);
         app.current_mark().unwrap()
     };
     let (first, second) = (at(0), at(6));

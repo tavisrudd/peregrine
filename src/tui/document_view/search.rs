@@ -2,6 +2,7 @@
 //! Fields, callers and control flow retain their existing owners.
 
 use crate::faces;
+use crate::position::Affinity;
 use crate::tui::motion::{OutlineMotion, PointMotion};
 use crate::tui::{
     App, Folds, HeadingRow, MatchedRows, Orderless, Search, SearchMode, SearchSelection, ViewMode,
@@ -39,7 +40,7 @@ impl crate::tui::search_ui::SearchTextProducer for DocumentSearchProducer<'_> {
     fn proved_boundary(
         &self,
         byte: usize,
-        affinity: crate::document::Affinity,
+        affinity: Affinity,
     ) -> Option<crate::position::SnapshotPosition> {
         self.view
             .position_at_plain_byte_with_affinity(

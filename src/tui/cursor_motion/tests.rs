@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    document::Affinity,
+    position::Affinity,
     tui::{App, Navigation, canvas::Rect},
 };
 use std::path::Path;

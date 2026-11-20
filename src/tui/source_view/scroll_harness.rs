@@ -7,6 +7,7 @@
 //! finish every case.
 
 use super::*;
+use crate::position::Affinity;
 use crate::tui::frame_timing::FRAME_BUDGET;
 use crate::tui::presenter::ScreenPresenter;
 use std::hash::{DefaultHasher, Hasher};
@@ -372,8 +373,8 @@ fn run_scroll(
                 (
                     position.byte(),
                     match position.affinity() {
-                        crate::document::Affinity::Before => 0,
-                        crate::document::Affinity::After => 1,
+                        Affinity::Before => 0,
+                        Affinity::After => 1,
                     },
                 )
             }),

@@ -2,6 +2,7 @@
 
 mod editing;
 use crate::glyph_width::visible_width;
+use crate::position::Affinity;
 pub(super) use editing::char_to_byte;
 use editing::complete_search_word_at;
 pub(super) use editing::{QueryEdit, edit_query, edit_query_command, insert_paste};
@@ -28,7 +29,7 @@ pub(super) const PROMPT_STYLE: faces::FaceId = faces::SEARCH_PROMPT;
 pub(super) struct SelectedBoundary {
     pub row: usize,
     pub byte: usize,
-    pub affinity: crate::document::Affinity,
+    pub affinity: Affinity,
 }
 
 pub(super) enum SearchFinish {
@@ -279,11 +280,7 @@ pub(super) fn interpret_search_key(
 pub(super) trait SearchTextProducer {
     fn displayed_text(&self) -> &str;
     fn proved_row_start(&self) -> Option<SnapshotPosition>;
-    fn proved_boundary(
-        &self,
-        byte: usize,
-        affinity: crate::document::Affinity,
-    ) -> Option<SnapshotPosition>;
+    fn proved_boundary(&self, byte: usize, affinity: Affinity) -> Option<SnapshotPosition>;
 }
 
 /// A bounded corpus view. It lends producer facts only; window effects stay
@@ -328,8 +325,8 @@ pub(super) fn prove_text_occurrence(
             .map(|position| (position.clone(), position));
     }
     producer
-        .proved_boundary(occurrence.start, crate::document::Affinity::Before)
-        .zip(producer.proved_boundary(occurrence.end, crate::document::Affinity::After))
+        .proved_boundary(occurrence.start, Affinity::Before)
+        .zip(producer.proved_boundary(occurrence.end, Affinity::After))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -623,19 +620,19 @@ impl SearchSession {
             SelectedBoundary {
                 row: occurrence.row,
                 byte: 0,
-                affinity: crate::document::Affinity::Before,
+                affinity: Affinity::Before,
             }
         } else if self.direction < 0 {
             SelectedBoundary {
                 row: occurrence.row,
                 byte: occurrence.start,
-                affinity: crate::document::Affinity::Before,
+                affinity: Affinity::Before,
             }
         } else {
             SelectedBoundary {
                 row: occurrence.row,
                 byte: occurrence.end,
-                affinity: crate::document::Affinity::After,
+                affinity: Affinity::After,
             }
         })
     }

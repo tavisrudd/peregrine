@@ -1,5 +1,6 @@
 use super::*;
 use crate::navigation_target::{InitialTarget, JumpTarget};
+use crate::position::Affinity;
 use crate::position::LineMap;
 use crate::tui::outline_tree::TreeEntries;
 use crate::tui::tests::support::file_link;
@@ -1713,7 +1714,7 @@ fn included_member_navigation_uses_immutable_snapshots_and_member_coordinates() 
                     .facts()
                     .source_line_offsets[6]
                     + "αβ".len(),
-                crate::document::Affinity::Before,
+                Affinity::Before,
             )
             .unwrap(),
     );

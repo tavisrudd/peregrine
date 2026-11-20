@@ -1,4 +1,5 @@
 use super::*;
+use crate::position::Affinity;
 use crate::tui::async_open::WorkerJob;
 use crate::tui::source_view::tests::search_for;
 use crate::tui::tests::support::{file_link, view_from_resource, view_from_text};
@@ -28,7 +29,7 @@ fn restored_source_isearch_line_faces_follow_mapped_interior_origin() {
         mark.exact = crate::position::LiteralPosition::new(
             &resource,
             old.find("ORIGIN").unwrap(),
-            crate::document::Affinity::After,
+            Affinity::After,
         );
         mark.column = 11;
         previous.restore_mark(mark);
@@ -71,11 +72,7 @@ fn c307_literal_reload_rebases_only_unique_raw_snapshot_positions() {
     let mut previous = view_from_resource(&link, &pere_lang::modes::RUST_MODE, 54, 30, &resource);
     let byte = old.find("target").unwrap();
     let saved = SourceMark {
-        exact: crate::position::LiteralPosition::new(
-            &resource,
-            byte,
-            crate::document::Affinity::After,
-        ),
+        exact: crate::position::LiteralPosition::new(&resource, byte, Affinity::After),
         line: 2,
         column: 10,
         screen_offset: 1,
@@ -91,20 +88,14 @@ fn c307_literal_reload_rebases_only_unique_raw_snapshot_positions() {
     assert!(position.belongs_to(&target));
     assert_eq!(
         (position.byte(), position.affinity()),
-        (
-            new.find("target").unwrap(),
-            crate::document::Affinity::After
-        )
+        (new.find("target").unwrap(), Affinity::After)
     );
     let ambiguous = "unique 界 target\nunique 界 target\n";
     let target = crate::resource::ResourceData::new(ambiguous.as_bytes().to_vec(), None);
     let view = view_from_resource(&link, &pere_lang::modes::RUST_MODE, 54, 30, &target);
     let map = Map::new(&state, &view, old, ambiguous, &permit).unwrap();
     assert!(map.mark(saved, &permit).unwrap().exact.is_none());
-    assert!(
-        crate::position::LiteralPosition::new(&resource, 1, crate::document::Affinity::Before)
-            .is_none()
-    );
+    assert!(crate::position::LiteralPosition::new(&resource, 1, Affinity::Before).is_none());
 }
 
 #[test]

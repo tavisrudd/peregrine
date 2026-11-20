@@ -14,8 +14,9 @@ use super::{
     selection_counter,
     window::FrameLayout,
 };
-use crate::document::{Affinity, OutlineDocument, PreparedPosition, project_root_with_permit};
+use crate::document::{OutlineDocument, PreparedPosition, project_root_with_permit};
 use crate::paths::display_home_path;
+use crate::position::Affinity;
 use crate::resource::ResourceBytes;
 use crate::xref::{Location, SEARCH_DEADLINE, Search, XrefQuery, location_in, resource_index};
 use crossterm::event::{Event, KeyEventKind};

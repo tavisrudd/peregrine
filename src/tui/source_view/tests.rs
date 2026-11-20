@@ -1,7 +1,8 @@
 use super::super::motion::half_page;
 use super::super::preview::PreviewOptions;
 use crate::alloc_count::count_allocations;
-use crate::document::Affinity;
+use crate::position::Affinity;
+
 use crate::folds::Fold;
 use crate::position::LiteralPosition;
 use crate::provenance;
@@ -36,7 +37,7 @@ fn tabs_match_org_code_block_with_wide_characters() {
         buffer::LiteralLine::project_source_for_slicing_checked(line, source, || Ok(())).unwrap();
     let word_byte = line.find("word").unwrap();
     assert_eq!(
-        sliced.column_for_raw_byte(word_byte, crate::document::Affinity::Before),
+        sliced.column_for_raw_byte(word_byte, Affinity::Before),
         Some(8)
     );
     let viewport = sliced.slice_columns(8, 8);
@@ -349,7 +350,7 @@ fn cursor_install_uses_prepared_column_at_a_long_lines_wrapped_tail() {
     view.show_line(2);
     let hit = super::super::cell_map::Hit {
         byte,
-        affinity: crate::document::Affinity::Before,
+        affinity: Affinity::Before,
     };
     assert_eq!(
         view.bounded_source_column(1, byte, hit.affinity),
@@ -384,7 +385,7 @@ fn cursor_install_defers_unindexed_sanitized_scalar_columns() {
     let link = file_link("cursor-sanitized.txt");
     let mut view = view_from_text(&link, &pere_syntax::prog::FUNDAMENTAL_MODE, text, 54, 30);
     view.show_line(2);
-    let affinity = crate::document::Affinity::Before;
+    let affinity = Affinity::Before;
     assert!(!Arc::ptr_eq(
         &view.buffer.source,
         &view.buffer.resource.bytes
@@ -6564,7 +6565,7 @@ fn source_isearch_line_faces_keep_origin_through_repeat_wrap_resize_and_directio
             mark.exact = crate::position::LiteralPosition::new(
                 &view.resource,
                 text.find("ORIGIN").unwrap(),
-                crate::document::Affinity::After,
+                Affinity::After,
             );
             mark.column = 11;
             view.restore_mark(mark);
@@ -6991,14 +6992,13 @@ fn c307_sanitized_literal_point_uses_raw_wrap_map_after_resize() {
         view.resize(width, 30);
         assert_eq!(view.current_mark().exact, saved.exact);
         let part = view.literal_lines[0]
-            .row_for_raw_byte(byte, crate::document::Affinity::Before)
+            .row_for_raw_byte(byte, Affinity::Before)
             .unwrap();
         assert_eq!(view.point_part, Some((1, part)));
         assert_eq!(view.row_for_source_mark(saved.clone()), Some(part));
     }
     let state = reload::State::capture(&mut view);
-    view.point_position =
-        crate::position::LiteralPosition::new(&resource, byte, crate::document::Affinity::After);
+    view.point_position = crate::position::LiteralPosition::new(&resource, byte, Affinity::After);
     assert!(!state.still_current(&mut view, false));
 }
 
@@ -7070,10 +7070,7 @@ fn c307_source_terminator_commands_present_exact_points() {
                 view.put_character_point(0);
                 for byte in raw.char_indices().map(|(byte, _)| byte).chain([raw.len()]) {
                     assert_eq!(view.source_point().unwrap().byte(), byte);
-                    for affinity in [
-                        crate::document::Affinity::Before,
-                        crate::document::Affinity::After,
-                    ] {
+                    for affinity in [Affinity::Before, Affinity::After] {
                         view.point_position =
                             crate::position::LiteralPosition::new(&resource, byte, affinity);
                         view.sync_point_part();
@@ -7084,7 +7081,7 @@ fn c307_source_terminator_commands_present_exact_points() {
                         // Terminator boundaries prove either affinity.
                         let replacement_start = view.projection_wrapped
                             && raw.as_bytes().get(byte) == Some(&b'\t')
-                            && affinity == crate::document::Affinity::After;
+                            && affinity == Affinity::After;
                         assert_eq!(
                             canvas.cursor().is_some(),
                             !replacement_start,
@@ -8302,11 +8299,7 @@ fn linked_header_keeps_accepted_cells_after_projection_and_styling() {
             }
             view.put_character_point(0);
             let search = view.search_projection(1);
-            assert!(
-                search
-                    .row_for_raw_byte(0, crate::document::Affinity::Before)
-                    .is_some()
-            );
+            assert!(search.row_for_raw_byte(0, Affinity::Before).is_some());
         }
         for _ in 0..3 {
             canvas.begin_frame(width, 30);

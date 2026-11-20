@@ -3,6 +3,7 @@ use crate::document::OrgCapabilities as _;
 use crate::glyph_width::visible_width;
 use crate::mode::ModeCapabilities as _;
 use crate::mode::runtime::Runtime;
+use crate::position::Affinity;
 use crate::provenance;
 use crate::resource::ResourceData;
 
@@ -323,13 +324,13 @@ impl super::search_ui::SearchTextProducer for SourceSearchProducer<'_> {
     }
 
     fn proved_row_start(&self) -> Option<crate::position::SnapshotPosition> {
-        self.proved_boundary(0, crate::document::Affinity::Before)
+        self.proved_boundary(0, Affinity::Before)
     }
 
     fn proved_boundary(
         &self,
         byte: usize,
-        affinity: crate::document::Affinity,
+        affinity: Affinity,
     ) -> Option<crate::position::SnapshotPosition> {
         let source = if self.identity && self.text.is_char_boundary(byte) {
             byte
@@ -3472,11 +3473,7 @@ impl SourceView {
                 )
             });
         self.point_position = byte.and_then(|byte| {
-            crate::position::LiteralPosition::new(
-                &self.buffer.resource,
-                byte,
-                crate::document::Affinity::Before,
-            )
+            crate::position::LiteralPosition::new(&self.buffer.resource, byte, Affinity::Before)
         });
     }
     fn source_point(&self) -> Option<crate::position::LiteralPosition> {
@@ -3501,7 +3498,7 @@ impl SourceView {
                         crate::position::LiteralPosition::new(
                             &self.buffer.resource,
                             byte,
-                            crate::document::Affinity::Before,
+                            Affinity::Before,
                         )
                     })
             })
@@ -3527,12 +3524,7 @@ impl SourceView {
     /// bases and the previous exact column permit a bounded local calculation.
     /// When no such base applies, editor/mark consumers resolve the scalar
     /// column lazily from the retained exact byte.
-    fn bounded_source_column(
-        &self,
-        line: usize,
-        byte: usize,
-        affinity: crate::document::Affinity,
-    ) -> Option<usize> {
+    fn bounded_source_column(&self, line: usize, byte: usize, affinity: Affinity) -> Option<usize> {
         const MAX_COLUMN_BYTES: usize = 4096;
         let text = self.buffer.resource.text().ok()?;
         let count_from = |base: usize, column: usize| {
@@ -8590,7 +8582,7 @@ impl buffer::LineLinks for SourceView {
             &links.links,
             Some(byte),
             byte,
-            point.affinity() == crate::document::Affinity::After,
+            point.affinity() == Affinity::After,
             |link| {
                 (
                     (link.shown.start, link.shown.end),
@@ -8757,7 +8749,7 @@ impl super::selectable::Selectable for SourceView {
             let position = crate::position::LiteralPosition::new(
                 &self.buffer.resource,
                 start,
-                crate::document::Affinity::Before,
+                Affinity::Before,
             );
             (line, position)
         } else {
@@ -9033,7 +9025,7 @@ impl super::motion::CursorWindow for SourceView {
                 proxy: ProjectedPoint {
                     hit: super::cell_map::Hit {
                         byte: *byte,
-                        affinity: crate::document::Affinity::Before,
+                        affinity: Affinity::Before,
                     },
                     cell: None,
                 },
@@ -9113,7 +9105,7 @@ impl super::motion::CursorWindow for SourceView {
     fn put_character_point(&mut self, byte: usize) {
         self.install_source_anchor(super::cell_map::Hit {
             byte,
-            affinity: crate::document::Affinity::Before,
+            affinity: Affinity::Before,
         });
     }
 }
@@ -9755,16 +9747,12 @@ impl buffer::CommandEffects for SourceView {
         Some((
             self.buffer.resource.text().ok()?,
             point.byte(),
-            point.affinity() == crate::document::Affinity::After,
+            point.affinity() == Affinity::After,
         ))
     }
     fn command_accepts_byte(&self, byte: usize) -> bool {
-        crate::position::LiteralPosition::new(
-            &self.buffer.resource,
-            byte,
-            crate::document::Affinity::Before,
-        )
-        .is_some()
+        crate::position::LiteralPosition::new(&self.buffer.resource, byte, Affinity::Before)
+            .is_some()
     }
     #[cfg(feature = "ext")]
     fn command_input(
@@ -9783,7 +9771,7 @@ impl buffer::CommandEffects for SourceView {
             .source_point()
             .ok_or("No source point for extension command")?;
         let byte = point.byte() as u32;
-        let after = point.affinity() == crate::document::Affinity::After;
+        let after = point.affinity() == Affinity::After;
         let source = self.buffer.resource.clone();
         let outline = self.buffer.outline.clone();
         let starts = self.buffer.line_starts.clone();
@@ -9840,9 +9828,9 @@ impl buffer::CommandEffects for SourceView {
     }
     fn command_move(&mut self, byte: usize, after: bool) {
         let affinity = if after {
-            crate::document::Affinity::After
+            Affinity::After
         } else {
-            crate::document::Affinity::Before
+            Affinity::Before
         };
         let Some(exact) =
             crate::position::LiteralPosition::new(&self.buffer.resource, byte, affinity)

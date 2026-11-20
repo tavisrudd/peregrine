@@ -1,5 +1,5 @@
 use super::*;
-use crate::document::Affinity;
+use crate::position::Affinity;
 
 fn hit(byte: usize) -> Hit {
     Hit {

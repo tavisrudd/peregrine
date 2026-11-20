@@ -13,6 +13,7 @@ use super::frame_state::{SessionRuntime, Turn};
 use super::modeline::buffer_label;
 use super::selection::{Captured, SelectionSession};
 use crate::mode::ModeCapabilities as _;
+use crate::position::Affinity;
 use crate::position::LiteralPosition;
 use crate::selection::Candidate;
 use pere_core::mode::MajorMode;
@@ -231,7 +232,7 @@ impl Selectable for App {
                 let start = *resource
                     .line_starts
                     .get(origin.line_column().0.checked_sub(1)?)?;
-                LiteralPosition::new(resource, start, crate::document::Affinity::Before)
+                LiteralPosition::new(resource, start, Affinity::Before)
             })
         } else {
             location.source_mark().exact

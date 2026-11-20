@@ -1,5 +1,6 @@
 use super::*;
 use crate::glyph_width::visible_width;
+use crate::position::Affinity;
 use crate::provenance::{self, Kind};
 
 #[test]
@@ -210,10 +211,7 @@ fn word_wrapping_keeps_indentation_separate_from_source_proof() {
     assert_eq!(original, raw);
     assert_eq!(line.rows[1].local_column(15), 5);
     assert_eq!(line.pulse_columns(1, "gamma", None), Some((5, 10)));
-    assert_eq!(
-        line.source_boundary(15, crate::document::Affinity::Before),
-        Some(15)
-    );
+    assert_eq!(line.source_boundary(15, Affinity::Before), Some(15));
 }
 
 #[test]
@@ -273,7 +271,6 @@ fn wrapped_indentation_is_capped_and_long_words_make_progress() {
 
 #[test]
 fn horizontal_slices_preserve_styles_unicode_tabs_and_proof() {
-    use crate::document::Affinity;
     let raw = format!("{}\t界e\u{301}tail\r\n", "0123456789".repeat(30));
     let styled = format!("\x1b[31m{}\x1b[0m", raw.trim_end_matches(['\r', '\n']));
     let line = LiteralLine::project_for_slicing_checked(&styled, &raw, &raw, || Ok(())).unwrap();
@@ -360,10 +357,7 @@ fn horizontal_slices_replay_style_changes_across_chunk_boundaries() {
     }
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for byte in [0, 126, 127, 128, 254, 255, 256, 390] {
-            assert_eq!(
-                line.column_for_raw_byte(byte, crate::document::Affinity::Before),
-                Some(byte)
-            );
+            assert_eq!(line.column_for_raw_byte(byte, Affinity::Before), Some(byte));
         }
     });
     assert_eq!(allocations, 0);
@@ -408,7 +402,6 @@ fn literal_positions_prove_wrapped_unicode_tabs_and_sanitized_controls() {
 
 #[test]
 fn literal_search_boundaries_choose_visible_runs_around_hidden_syntax_and_wraps() {
-    use crate::document::Affinity;
     let hidden = LiteralLine {
         rows: vec![LiteralRow {
             text: "ab".to_owned(),
@@ -495,7 +488,6 @@ fn literal_evidence_refuses_transformed_labels_and_proves_blank_lines() {
 
 #[test]
 fn literal_hidden_source_preserves_copied_unicode_tabs_and_terminators() {
-    use crate::document::Affinity;
     let raw = "* prefix [[file:other][λ\t界]] suffix\r\n";
     let start = raw.find("[[").unwrap();
     let label = raw.find('λ').unwrap();

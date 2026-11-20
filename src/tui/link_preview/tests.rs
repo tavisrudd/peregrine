@@ -1,4 +1,5 @@
 use super::*;
+use crate::position::Affinity;
 use crate::tui::canvas::Canvas;
 
 fn linked() -> App {
@@ -1363,7 +1364,7 @@ fn point_precedes_first_displayed_link_without_hover() {
     app.point = app
         .buffer
         .prepared_document()
-        .position(byte, crate::document::Affinity::Before);
+        .position(byte, Affinity::Before);
     assert_eq!(app.preview_link(false).unwrap().target, "*Beta");
     let hit = app.view.links_on(row).first().unwrap();
     app.hovered_link = Some((row, hit.start, hit.end));
@@ -1382,7 +1383,7 @@ fn hover_retains_selection_until_same_row_point_movement() {
     app.point = app
         .buffer
         .prepared_document()
-        .position(byte, crate::document::Affinity::Before);
+        .position(byte, Affinity::Before);
     app.poll_link_preview(false, Duration::ZERO);
     let point = app.source_point().cloned();
     let beta = app.link_preview.as_ref().unwrap().offset.clone();
@@ -1400,7 +1401,7 @@ fn hover_retains_selection_until_same_row_point_movement() {
         app.point = app
             .buffer
             .prepared_document()
-            .position(byte + 1, crate::document::Affinity::Before);
+            .position(byte + 1, Affinity::Before);
     });
     app.poll_link_preview(false, Duration::ZERO);
     assert_eq!(app.link_preview.as_ref().unwrap().offset, beta);
@@ -1463,7 +1464,7 @@ fn retained_hover_survives_unlinked_row_reflow_and_releases_on_linked_row() {
         app.point = app
             .buffer
             .prepared_document()
-            .position(beta, crate::document::Affinity::Before);
+            .position(beta, Affinity::Before);
         app.poll_link_preview(false, Duration::ZERO);
         hover_first_link(&mut app, 0);
         let alpha = app.link_preview.as_ref().unwrap().offset.clone();
@@ -1512,7 +1513,7 @@ fn wrapped_unlinked_row_retains_hover_until_movement_within_that_row() {
             app.point = app
                 .buffer
                 .prepared_document()
-                .position(byte + 1, crate::document::Affinity::Before);
+                .position(byte + 1, Affinity::Before);
         });
         app.poll_link_preview(false, Duration::ZERO);
         assert!(app.link_preview.as_ref().unwrap().retained_hover.is_none());
@@ -1578,10 +1579,11 @@ fn same_source_byte_cell_movement_releases_retained_hover() {
         path.to_owned(),
     );
     nav.app.set_point_row(nav.app.link_hits()[0].row);
-    nav.app.point = nav.app.buffer.prepared_document().position(
-        source.find('界').unwrap(),
-        crate::document::Affinity::Before,
-    );
+    nav.app.point = nav
+        .app
+        .buffer
+        .prepared_document()
+        .position(source.find('界').unwrap(), Affinity::Before);
     nav.app.toggle_link_preview();
     nav.app.poll_link_preview(false, Duration::ZERO);
     nav.app.reflow(100, 30);
@@ -1811,7 +1813,7 @@ fn same_origin_links_reuse_preparation_identity_and_cached_provider() {
     app.point = app
         .buffer
         .prepared_document()
-        .position(byte, crate::document::Affinity::Before);
+        .position(byte, Affinity::Before);
     app.poll_link_preview(false, Duration::ZERO);
     assert_eq!(
         app.link_preview
@@ -2312,14 +2314,11 @@ fn touching_links_resolve_by_the_glyph_point_stands_on() {
     let document = OutlineDocument::from_source(crate::mode::mode_for(path), source, path);
     let mut app = App::from_test_document(&document, path, 100, 30);
     search_and_accept(&mut app, "x");
-    assert_eq!(
-        app.source_point().unwrap().affinity(),
-        crate::document::Affinity::After
-    );
+    assert_eq!(app.source_point().unwrap().affinity(), Affinity::After);
     assert_eq!(enter_target(&app), "file:a.org");
     // The glyph at the shared boundary, with before affinity, is `y`'s.
     let y = document.find("y]]").unwrap();
-    app.point = document.position(y, crate::document::Affinity::Before);
+    app.point = document.position(y, Affinity::Before);
     assert_eq!(enter_target(&app), "file:b.org");
     search_and_accept(&mut app, "y");
     assert_eq!(enter_target(&app), "file:b.org");

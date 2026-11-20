@@ -648,6 +648,10 @@ mod tests {
 mod layers;
 
 #[cfg(test)]
+#[path = "import_guard/generic_edges.rs"]
+mod generic_edges;
+
+#[cfg(test)]
 #[path = "import_guard/regression_tests.rs"]
 mod regression_tests;
 

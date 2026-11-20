@@ -2,6 +2,7 @@
 //! Shared movement and mark commands retain their existing behavior owners.
 
 use super::App;
+use crate::position::Affinity;
 use crate::tui::fold_state::FoldUndo;
 use crate::tui::{
     CurrentLine, CurrentLineHighlight, FileMark, LineContext, Mark, MotionOptions, Moved,
@@ -237,7 +238,7 @@ impl App {
                 .char_indices()
                 .nth(mark.source_column.saturating_sub(1))
                 .map_or(line.len(), |(byte, _)| byte);
-        let Some(position) = document.position(byte, crate::document::Affinity::Before) else {
+        let Some(position) = document.position(byte, Affinity::Before) else {
             return;
         };
         if let Some(row) = self
@@ -380,9 +381,7 @@ impl App {
             .facts()
             .source_line_offsets
             .get(line.checked_sub(1)?)?;
-        document
-            .position(start, crate::document::Affinity::Before)?
-            .origin()
+        document.position(start, Affinity::Before)?.origin()
     }
 
     /// The file position editor handoff opens: the origin of point, or of
@@ -427,13 +426,13 @@ impl buffer::CommandEffects for App {
         Some((
             self.buffer.prepared_document().body_text(),
             point.byte(),
-            point.affinity() == crate::document::Affinity::After,
+            point.affinity() == Affinity::After,
         ))
     }
     fn command_accepts_byte(&self, byte: usize) -> bool {
         self.buffer
             .prepared_document()
-            .position(byte, crate::document::Affinity::Before)
+            .position(byte, Affinity::Before)
             .is_some()
             && (self.source_byte_base..=self.source_byte_base + self.source.len()).contains(&byte)
     }
@@ -453,7 +452,7 @@ impl buffer::CommandEffects for App {
             return Err("Extension command snapshot exceeds its bound");
         }
         let byte = point.byte() as u32;
-        let after = point.affinity() == crate::document::Affinity::After;
+        let after = point.affinity() == Affinity::After;
         let outline = self.outline.clone();
         let generation = self.outline_generation;
         let base = self.source_byte_base;
@@ -496,9 +495,9 @@ impl buffer::CommandEffects for App {
     }
     fn command_move(&mut self, byte: usize, after: bool) {
         let affinity = if after {
-            crate::document::Affinity::After
+            Affinity::After
         } else {
-            crate::document::Affinity::Before
+            Affinity::Before
         };
         let Some(position) = self.buffer.prepared_document().position(byte, affinity) else {
             return;
@@ -778,7 +777,7 @@ impl motion::CursorWindow for App {
         let Some(position) = self
             .buffer
             .prepared_document()
-            .position(byte, crate::document::Affinity::Before)
+            .position(byte, Affinity::Before)
         else {
             return;
         };

@@ -1,6 +1,7 @@
 //! Typed picker acceptance and lossless result encoding, prepared on a worker.
 
 use crate::entry_source::EntryKinds;
+use crate::position::Affinity;
 use crate::selection::{Candidate, Target};
 use crate::worker::WorkerPermit;
 use std::collections::{HashMap, HashSet};
@@ -260,14 +261,10 @@ pub(crate) fn validate_and_encode(
                             "file changed since search; remove the selection and refresh",
                         ));
                     }
-                    crate::position::LiteralPosition::new(
-                        resource,
-                        hint.byte,
-                        crate::document::Affinity::Before,
-                    )
-                    .ok_or_else(|| {
-                        member_error(&path, "search position is outside the UTF-8 text")
-                    })?;
+                    crate::position::LiteralPosition::new(resource, hint.byte, Affinity::Before)
+                        .ok_or_else(|| {
+                            member_error(&path, "search position is outside the UTF-8 text")
+                        })?;
                     let (line, column) = resource.line_column(hint.byte).ok_or_else(|| {
                         member_error(&path, "search position has no physical coordinates")
                     })?;

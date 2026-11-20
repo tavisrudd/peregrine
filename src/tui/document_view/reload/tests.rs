@@ -1,4 +1,5 @@
 use super::*;
+use crate::position::Affinity;
 use crate::worker::WorkerJob;
 
 #[test]
@@ -12,8 +13,8 @@ fn c307_content_capture_rejects_same_byte_changed_affinity() {
     let position = app.source_point().unwrap();
     let byte = position.byte();
     let changed_affinity = match position.affinity() {
-        crate::document::Affinity::Before => crate::document::Affinity::After,
-        crate::document::Affinity::After => crate::document::Affinity::Before,
+        Affinity::Before => Affinity::After,
+        Affinity::After => Affinity::Before,
     };
     let state = State::capture(&mut app, false);
     assert!(state.still_current(&mut app, false, false));
@@ -86,7 +87,7 @@ fn mark_at(app: &mut App, byte: usize) -> Mark {
     app.point = app
         .buffer
         .prepared_document()
-        .position(byte, crate::document::Affinity::Before);
+        .position(byte, Affinity::Before);
     app.current_mark().unwrap()
 }
 
