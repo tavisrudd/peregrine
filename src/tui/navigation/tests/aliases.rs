@@ -2,6 +2,7 @@
 //! (window plan, =decision-resource-alias-identity=).
 use super::*;
 use crate::retirement::Retired;
+use std::os::unix::fs::symlink;
 
 /// `b.org` reached through `alias/b.org`, a symlink in its own directory
 /// beside a distinct `alias/a.org` sentinel, and through `b-alias.txt`, a
@@ -603,7 +604,7 @@ fn warm_bind_window_visits_allocates_nothing() {
 fn selected_source_receives_window_visit_without_changing_document_shell() {
     let files = Files::new("alias-source-bind");
     let alias = files.root.join("source-alias.rs");
-    std::os::unix::fs::symlink(&files.rust, &alias).unwrap();
+    symlink(&files.rust, &alias).unwrap();
     let mut nav = navigation_at(&files.a);
     match nav
         .follow_source_link(link_to(&files.rust, None), WIDTH, HEIGHT)
