@@ -10,6 +10,7 @@
 //! `preview.rs`, is written once against these traits.
 
 use super::header_line::HeaderAccess;
+use super::keymap::Mode;
 use super::line_wrap::LineWrapOwner;
 use super::visibility_dispatch::FoldDepth;
 use super::{FileMark, Mark};
@@ -650,9 +651,9 @@ pub(super) trait SelectedView:
     fn visit_as(&mut self, visit: &Path);
     /// Whether this window is narrowed; partial zoom belongs to navigation.
     fn window_narrowed(&self, partial_zoom: bool) -> bool;
-    fn selected_input_mode(&self) -> Option<super::keymap::Mode>;
+    fn selected_input_mode(&self) -> Option<Mode>;
     /// The window keymap mode, including tree and entry focus.
-    fn window_key_mode(&self) -> Option<super::keymap::Mode> {
+    fn window_key_mode(&self) -> Option<Mode> {
         self.selected_input_mode()
     }
     fn selected_search_command(

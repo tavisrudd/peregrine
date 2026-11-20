@@ -1,11 +1,12 @@
 use super::*;
+use crate::frontend::Connection;
 use crate::tui::frame_state::{Fixture, rust_session};
 use crate::tui::window::CompanionView;
 use std::os::unix::net::UnixStream;
 #[test]
 fn readiness_facts_are_idle_without_allocation_and_retain_shutdown_deadline() {
     let (socket, _peer) = UnixStream::pair().unwrap();
-    let connection = crate::frontend::Connection::from_socket(socket).unwrap();
+    let connection = Connection::from_socket(socket).unwrap();
     let mut service = Service::new(connection.client.clone());
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..100 {
@@ -31,7 +32,7 @@ fn readiness_facts_are_idle_without_allocation_and_retain_shutdown_deadline() {
 #[test]
 fn snapshot_target_uses_live_session_connection_and_registry_identity() {
     let (socket, _peer) = UnixStream::pair().unwrap();
-    let connection = crate::frontend::Connection::from_socket(socket).unwrap();
+    let connection = Connection::from_socket(socket).unwrap();
     let service = Service::new(connection.client.clone());
     let path = PathBuf::from("session-test.org");
     let app = App::new("* A\n", &path, 100, 30);
@@ -61,7 +62,7 @@ fn snapshot_target_uses_live_session_connection_and_registry_identity() {
 #[test]
 fn pending_completion_rejects_uninstalled_open_and_resets_cancelled_state() {
     let (socket, _peer) = UnixStream::pair().unwrap();
-    let connection = crate::frontend::Connection::from_socket(socket).unwrap();
+    let connection = Connection::from_socket(socket).unwrap();
     let mut service = Service::new(connection.client.clone());
     let path = PathBuf::from("pending.org");
     let nav = Navigation::new(
@@ -96,7 +97,7 @@ fn pending_completion_rejects_uninstalled_open_and_resets_cancelled_state() {
 #[test]
 fn loop_observers_settle_only_a_pending_request_and_idle_without_allocation() {
     let (socket, _peer) = UnixStream::pair().unwrap();
-    let connection = crate::frontend::Connection::from_socket(socket).unwrap();
+    let connection = Connection::from_socket(socket).unwrap();
     let mut service = Service::new(connection.client.clone());
     let surface = ScreenSize {
         width: 100,
@@ -158,7 +159,7 @@ fn loop_observers_settle_only_a_pending_request_and_idle_without_allocation() {
 #[test]
 fn snapshot_tree_focus_follows_selected_source_not_document_shell() {
     let (socket, _peer) = UnixStream::pair().unwrap();
-    let connection = crate::frontend::Connection::from_socket(socket).unwrap();
+    let connection = Connection::from_socket(socket).unwrap();
     let service = Service::new(connection.client.clone());
     let fixture = Fixture::new("frontend-source-tree-focus");
     let mut runtime = rust_session(&fixture, 100);
