@@ -193,8 +193,19 @@ pub(super) fn decode(
         return Err(MALFORMED.into());
     }
     let mut symbols: Vec<Symbol> = budget.vector(count)?;
+    let (mut line, mut start_byte) = (1, 0);
     for (i, fact) in facts.iter().enumerate() {
         tick(permit, i)?;
+        while line < fact.line {
+            permit.check()?;
+            let chunk = &source[start_byte..source.len().min(start_byte + (64 << 10))];
+            if let Some(end) = chunk.iter().position(|byte| *byte == b'\n') {
+                start_byte += end + 1;
+                line += 1;
+            } else {
+                start_byte += chunk.len();
+            }
+        }
         let mut aliases = budget.vector(fact.aliases.len() / 3)?;
         for (i, range) in fact.aliases.as_chunks::<3>().0.iter().enumerate() {
             tick(permit, i)?;
@@ -232,6 +243,7 @@ pub(super) fn decode(
         )?;
         symbols.push(Symbol {
             preamble: fact.flags & 1 != 0,
+            start_byte,
             line: fact.line,
             end_line: fact.end,
             depth: fact.depth,

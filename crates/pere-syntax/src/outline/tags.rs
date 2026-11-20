@@ -160,6 +160,7 @@ pub(crate) fn build_symbols(
         let (qualified, qualified_spans) = super::qualify(parent, &label, &label_spans);
         symbols.push(Symbol {
             preamble: false,
+            start_byte: definition.bytes.start,
             line: source_index.line(definition.bytes.start),
             end_line: source_index.end_line(definition.bytes.end),
             depth,

@@ -100,6 +100,7 @@ impl<'tree> Children<'tree> {
 fn push(node: Node<'_>, label: String, name: String, result: &mut Vec<Symbol>) {
     result.push(Symbol {
         preamble: false,
+        start_byte: node.start_byte(),
         label_spans: Vec::new(),
         qualified_spans: Vec::new(),
         line: node.start_position().row + 1,

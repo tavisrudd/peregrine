@@ -86,6 +86,8 @@ pub struct LabelSpan {
 pub struct Symbol {
     /// A buffer preamble, rather than a declaration from its parser.
     pub preamble: bool,
+    /// Byte offset of the declaration in the input snapshot.
+    pub start_byte: usize,
     pub line: usize,
     pub end_line: usize,
     pub depth: usize,
@@ -233,6 +235,7 @@ impl TreeOutline {
                 if last || !root.has_error() {
                     let mut symbols = (self.outline)(root, &source[start..end]);
                     for symbol in &mut symbols {
+                        symbol.start_byte += start;
                         symbol.line += rows_before;
                         symbol.end_line += rows_before;
                     }

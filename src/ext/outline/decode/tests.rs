@@ -51,6 +51,34 @@ fn ranges_framing_and_utf8_are_checked() {
     assert!(read(&words, &heap, b"\xff").is_err());
 }
 #[test]
+fn guest_line_coordinates_supply_source_byte_offsets() {
+    let (mut words, heap) = packed();
+    words[7] = 2;
+    words[8] = 2;
+    words[12] = 3;
+    let symbols = read(&words, &heap, "é\nx".as_bytes()).unwrap();
+    assert_eq!(symbols[0].start_byte, 3);
+}
+
+#[test]
+fn guest_same_line_nested_entries_share_the_line_fallback() {
+    let (mut words, heap) = packed();
+    words[2] = 2;
+    words[8] = 2;
+    words.extend_from_slice(&[16, 1, 2, 1, 0, 0, 1, 1, 2, 0, 0, 2, 0, 0, 0, 0]);
+    let symbols = read(&words, &heap, b"xy\nx").unwrap();
+    assert_eq!(
+        symbols
+            .iter()
+            .map(|symbol| symbol.name.as_str())
+            .collect::<Vec<_>>(),
+        ["x", "y"]
+    );
+    assert_eq!(symbols[0].start_byte, symbols[1].start_byte);
+    assert!(symbols.iter().all(|symbol| symbol.end_line > symbol.line));
+}
+
+#[test]
 fn metadata_and_strings_are_charged_and_cancellation_is_observed() {
     let mut budget = Budget(24);
     assert!(

@@ -873,7 +873,8 @@ inputs count toward the query byte budget.
   items alike) and =Folds::global_cycle= are =TAB= and =S-TAB=, reading the state from
   the folds.
 - =src/commit_outline.rs=: the commit mode's =Symbols=: Summary, Stats and Files > file > hunk
-  parsed from =git show --stat --patch= text, git's own or delta's rows.
+  parsed from =git show --stat --patch= text, git's own or delta's rows. Symbol
+  byte starts are the starts of their corresponding physical lines.
 
 Org document link targets obtain authored context through =Document::link_base=.
 =SourceFacts= prepares disjoint effective scopes over the canonical source, so

@@ -78,6 +78,7 @@ pub fn push(
     let (qualified, qualified_spans) = super::qualify(parent, &label, &[]);
     result.push(Symbol {
         preamble: false,
+        start_byte: node.start_byte(),
         label_spans: Vec::new(),
         qualified_spans,
         line: node.start_position().row + 1,

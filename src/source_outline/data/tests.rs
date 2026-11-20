@@ -64,11 +64,25 @@ fn flat_table_parent_work_grows_linearly() {
     }
 }
 
+fn toml_facts(source: &str) -> Vec<Symbol> {
+    let mut symbols = toml(tree(source).root_node(), source.as_bytes());
+    for symbol in &mut symbols {
+        let line_start: usize = source
+            .split_inclusive('\n')
+            .take(symbol.line - 1)
+            .map(str::len)
+            .sum();
+        assert_eq!(symbol.start_byte, line_start);
+        symbol.start_byte = 0;
+    }
+    symbols
+}
+
 #[test]
 fn flat_and_reopened_table_fixtures_preserve_all_symbol_facts() {
     let flat = "[a]\nx = 1\n[b]\ny = 2\n";
     assert_eq!(
-        toml(tree(flat).root_node(), flat.as_bytes()),
+        toml_facts(flat),
         [
             expected("table a", "a", "", &[], 0, 1..=2),
             expected("x", "x", "table a", &[], 1, 2..=2),
@@ -79,7 +93,7 @@ fn flat_and_reopened_table_fixtures_preserve_all_symbol_facts() {
     let nested =
         "[a.b]\nv = 1\n[a]\nroot = 2\n[a.b.c]\nleaf = 3\n[other]\nkey = 4\n[a.d]\nlast = 5\n";
     assert_eq!(
-        toml(tree(nested).root_node(), nested.as_bytes()),
+        toml_facts(nested),
         [
             expected("table a.b", "a.b", "", &[], 0, 1..=2),
             expected("v", "v", "table a.b", &[], 1, 2..=2),
@@ -99,7 +113,7 @@ fn flat_and_reopened_table_fixtures_preserve_all_symbol_facts() {
 fn quoted_paths_and_array_elements_preserve_all_symbol_facts() {
     let distinct = "[\"a.b\"]\nquoted = 1\n[a.b]\nnested = 2\n[\"a.b\".child]\nleaf = 3\n[a.b.child]\nleaf = 4\n";
     assert_eq!(
-        toml(tree(distinct).root_node(), distinct.as_bytes()),
+        toml_facts(distinct),
         [
             expected("table a.b", "a.b", "", &[], 0, 1..=6),
             expected("quoted", "quoted", "table a.b", &[], 1, 2..=2),
@@ -113,7 +127,7 @@ fn quoted_paths_and_array_elements_preserve_all_symbol_facts() {
     );
     let source = "[\"host.name\"]\nv = 1\n[\"host.name\".child]\nactive = true\n[[items]]\nname = \"first\"\n[items.sub]\nx = 1\n[[items]]\nname = \"second\"\n[items.sub.deep]\ny = 2\n";
     assert_eq!(
-        toml(tree(source).root_node(), source.as_bytes()),
+        toml_facts(source),
         [
             expected("table host.name", "host.name", "", &[], 0, 1..=4),
             expected("v", "v", "table host.name", &[], 1, 2..=2),

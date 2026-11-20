@@ -517,7 +517,9 @@ depth, UTF-8 range and span boundaries, at most source bytes plus one entries,
 1 KiB strings and a separator of at most 64 bytes. Reserved values must be
 zero. Line bounds use the resource's physical index: empty input has no
 lines, and a trailing newline adds no virtual outline line. It polls the
-worker permit while validating and materializing; epochs
+worker permit while validating and materializing. The guest contract supplies
+lines rather than declaration bytes, so the host uses the physical line start
+as the symbol start byte; same-line guest symbols can share that fallback. Epochs
 do not interrupt host Rust decoding. Failure refuses the whole answer.
 
 The allocation allowance is the smaller of 256 MiB and 64 KiB plus 32 times

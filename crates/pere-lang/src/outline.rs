@@ -300,6 +300,7 @@ fn declaration_labels(
             ancestors.push(result.len());
             result.push(Symbol {
                 preamble: false,
+                start_byte: node.start_byte(),
                 line: node.start_position().row + 1,
                 end_line: node.end_position().row + usize::from(node.end_position().column > 0),
                 depth,

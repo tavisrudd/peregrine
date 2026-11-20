@@ -231,7 +231,10 @@ document facade. Resize continues to retain source caches and native owners.
   the =Symbols= capability, the symbol values and the two stock outlines
   (=TreeOutline= over a whole or piecewise parse, with =outline/bounded.rs=
   and the =Nesting= facts of =outline/nesting.rs=; =TagsOutline= in
-  =outline/tags.rs=); =highlight.rs= the =Highlight= capability and its stock
+  =outline/tags.rs=). Each =Symbol= carries its declaration start byte;
+  piecewise parsing rebases it to the input snapshot. Tree-sitter and tags
+  producers supply declaration offsets. =highlight.rs= holds the =Highlight=
+  capability and its stock
   values; =ts_highlight.rs= the =TreeSitterColour= data and the generated
   matchers' runtime; =tags.rs=, =locals.rs=, =definition_rules.rs= and
   =language_server.rs= what each xref backend needs from a language;

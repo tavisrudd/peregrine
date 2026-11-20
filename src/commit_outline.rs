@@ -83,6 +83,20 @@ fn outline(text: &str) -> Vec<Symbol> {
         symbols.push(symbol(first.line, 0, "Files".to_owned(), "Files", ""));
         symbols.extend(files);
     }
+    let mut starts = text.split_inclusive('\n').scan(0, |offset, line| {
+        let start = *offset;
+        *offset += line.len();
+        Some(start)
+    });
+    let mut line = 0;
+    let mut start = 0;
+    for symbol in &mut symbols {
+        while line < symbol.line {
+            start = starts.next().unwrap_or(text.len());
+            line += 1;
+        }
+        symbol.start_byte = start;
+    }
     close_ranges(&mut symbols, lines.len());
     symbols
 }

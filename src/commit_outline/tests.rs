@@ -63,6 +63,24 @@ fn lines_are_one_based_and_ranges_tile_the_buffer() {
 }
 
 #[test]
+fn commit_outline_starts_point_at_their_lines() {
+    let source = fixture!("tests/fixtures/commit/real.plain.txt").1;
+    let symbols = CommitOutline.symbols(source).unwrap();
+    let files = &symbols[2];
+    let first_file = &symbols[3];
+    assert_eq!(files.start_byte, first_file.start_byte);
+    assert!(files.end_line > files.line && first_file.end_line > first_file.line);
+    for symbol in symbols {
+        let line_start = source
+            .split_inclusive(|byte| *byte == b'\n')
+            .take(symbol.line - 1)
+            .map(<[u8]>::len)
+            .sum::<usize>();
+        assert_eq!(symbol.start_byte, line_start);
+    }
+}
+
+#[test]
 fn qualified_names_join_file_and_hunk() {
     let symbols = CommitOutline
         .symbols(fixture!("tests/fixtures/commit/real.plain.txt").1)

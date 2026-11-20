@@ -60,6 +60,16 @@ fn rust_declaration_roles_cover_nested_and_unicode_labels() {
 }
 
 #[test]
+fn declaration_start_bytes_distinguish_same_line_and_piece_offsets() {
+    let source = b"// header\nmod a { mod b {\n fn inside() {}\n} }\nfn tail() {}\n";
+    let (whole, pieces) = whole_and_by_piece(&declaration_grammar(&RUST), source, 18);
+    assert_eq!(whole, pieces);
+    let starts: Vec<_> = whole.iter().map(|symbol| symbol.start_byte).collect();
+    assert_eq!(starts, [10, 18, 27, 46]);
+    assert_eq!(&source[starts[1]..starts[1] + 5], b"mod b");
+}
+
+#[test]
 fn tree_rows_use_stars_for_depth_and_no_glyphs() {
     let source = b"mod api {\n struct Item;\n impl Item {\n  fn go(&self) {}\n }\n}\n";
     let rows: Vec<String> = parse(Path::new("x.rs"), source)
