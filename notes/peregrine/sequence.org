@@ -77,7 +77,9 @@ Tavis set up the architectural clarity epic on 2026-11-19 (window plan
 Org below the viewer, the document and source view split removed one
 duplicate at a time. Clarity and deduplication come first; build time is
 revisited later. Members run in their dependency order (=c 1351 members=);
-C1308, C1309 and C1348 are members. The group stays NEXT so its members
+C1308 and C1348 are members; C1348's first two slices run early as C1369.
+C1309 (pere-directory) is parked outside the epic behind C1363 (Tavis,
+2026-11-19). The group stays NEXT so its members
 nest under it; the first wave carries priority A.
 
 - [[file:../C1351/index.org][C1351]] — Architectural clarity epic: one buffer model, Org below the viewer (Tavis, 2026-11-19).

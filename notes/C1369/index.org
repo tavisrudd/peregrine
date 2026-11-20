@@ -1,0 +1,91 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1369
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1348 slices 0 and 1, run before the crate moves (Tavis left the timing to the agent, 2026-11-19)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+:ID: org:01a1f6d2-ec1f-77c4-868b-87ba2d8bfef9
+:ADDED: [2026-11-19 Thu 19:39]
+:GROUPS: C1351
+:CARD_PRIORITY: A
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1351 [2026-11-19 Thu 19:39]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- CARD_PRIORITY (none) → A [2026-11-19 Thu 19:39]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+:END:
+#+title: C1369 — Viewport-first fixtures, baseline and direct document cuts
+#+date: 2026-11-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f6d2-ec1f-77c4-868b-87b998da50ac
+:ADDED: [2026-11-19 Thu 19:39]
+:END:
+
+Where: global, the first frame of Org and Markdown documents at startup
+and on opens, measured at 100 and 54 columns.
+
+Today: document preparation runs whole-file passes before the first frame
+that do not need any new interface to remove: each document view
+construction rescans the text twice for its startup folds and again for the
+title, although the structure facts already hold both; Markdown's walk up the
+parents for =.git= ignores the worker permit; Markdown's structure stage runs
+the reference parser a second time. There are no fixture pairs yet to show
+how first-frame time grows with file size.
+
+Why it matters: these are slices 0 and 1 of C1348's viewport-first plan
+([[file:../C1348/index.org][C1348]], [[file:../C1348/report--viewport-first-plan.org][the plan]]). They
+touch nothing the crate split redesigns, so they run before the moves and
+give the epic ([[file:../C1351/index.org][the architectural clarity epic (C1351)]]) its first-frame baseline early.
+
+Target: fixture pairs per family (each with one ten times its size: README,
+synthetic Org at the top, at a deep target and under =#+startup: overview=, a
+card with its =meta= heading, the C618 Rust pair, a large =*log*=, and the
+fallback cases: one large src block, one large table, a long Markdown list),
+with startup spans at 100 and 54 columns and a first-frame versus exact-frame
+parity check; then the three direct removals, each measured.
+
+Reuse: =scripts/deep_open_timing.py=, =scripts/startup_interaction_check.py=,
+the startup stage spans in =src/tui/startup_timing.rs=; C601's guards land
+here.
+
+Origin: C1348's plan; filed as its own card so it can run before the crate
+moves, 2026-11-19.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f6d2-ec1f-77c4-868b-87b8cddf0111
+:ADDED: [2026-11-19 Thu 19:39]
+:END:
+
+Allowed paths: fixtures and scripts for the baseline; =src/tui/document_view.rs=
+(startup folds and title), the Markdown projection and structure code in
+=src/document.rs= and =src/document/structure.rs=, their tests and the docs
+they change. Gate: the baseline numbers recorded on the card; each removal
+lands with its number before and after; no first-frame text or styling
+change.
+
+* TODO Fixture pairs and baseline
+:PROPERTIES:
+:ID: org:01a1f6d2-ec1f-77c4-868b-87b7855845e8
+:ADDED: [2026-11-19 Thu 19:39]
+:END:
+
+Build the fixtures, record the startup spans and the parity check.
+
+* TODO Direct document removals
+:PROPERTIES:
+:ID: org:01a1f6d3-1755-775f-aa2d-07a8e712f728
+:ADDED: [2026-11-19 Thu 19:39]
+:END:
+
+Startup folds and title from the structure facts; the =.git= walk under the permit; Markdown headings from the projection.
+

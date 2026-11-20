@@ -247,8 +247,8 @@ says so on the card and stops.
 
 | Order | Slice                                           | Moves                                                |
 |-------+-------------------------------------------------+------------------------------------------------------|
-|     0 | Fixtures and baseline                           | records numbers                                      |
-|     1 | Direct document removals                        | Org and Markdown first frame                         |
+|     0 | Fixtures and baseline (C1369)                   | records numbers                                      |
+|     1 | Direct document removals (C1369)                | Org and Markdown first frame                         |
 |     2 | One startup path for both view kinds (C1366)    | document first frame (terminal setup overlaps)       |
 |     3 | Org skeleton and section first frame            | Org first frame and deep jumps at ten times size     |
 |     4 | Markdown classifier and slice projection        | Markdown first frame at ten times size               |
@@ -279,8 +279,10 @@ says so on the card and stops.
   selected-view accessors already exist), and the =stage_wait= rule for
   structure-dependent commands. It lives in the Org scan and document layer, which C1308 moves as a
   unit; C1308's plan accounts for the new module.
-- Every slice follows C1308's move, per the lane order Tavis set on
-  2026-11-19. Before slice 0, the plan is checked again against the split
+- Slices 0 and 1 run before the crate moves as
+  [[file:../C1369/index.org][C1369]]: they touch nothing the split redesigns
+  (Tavis left their timing to the agent, 2026-11-19). Slices 3 and 4 follow
+  C1308's move, per the lane order Tavis set on 2026-11-19. Before slice 0, the plan is checked again against the split
   layout: where the Org skeleton, the Markdown classifier and the shared
   readiness pieces sit relative to =pere-org=, =pere-core= and the library.
   That check also weighs the epic's suggestion

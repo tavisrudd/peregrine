@@ -10,7 +10,7 @@
 :ID: org:01a1f5f0-c2db-764e-9b0f-b8ef2c82874e
 :ADDED: [2026-11-19 Thu 15:32]
 :GROUPS: C1351
-:DEPENDS_ON: C1308
+:DEPENDS_ON: C1308 C1369
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-19 Thu 16:18]
@@ -28,6 +28,9 @@
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 - DEPENDS_ON (none) → C1308 [2026-11-19 Thu 19:08]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON C1308 → C1308 C1369 [2026-11-19 Thu 19:39]
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 :END:
@@ -267,10 +270,15 @@ accessor; the source breadcrumb stays blank until ready on deep links
 the lane order; the re-review and approval ran before C1308's plan, so the plan
 is checked again against the split layout before its first slice.
 
-* TODO Slices 0 and 1: fixtures and direct document removals
+* CANCELLED Slices 0 and 1: fixtures and direct document removals
 :PROPERTIES:
 :ID: org:01a1f6c6-41a0-77b3-903f-4ece59c4c0f2
 :ADDED: [2026-11-19 Thu 19:25]
+:END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-11-19 Thu 19:39] \\
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 :END:
 
 Per the plan; slices 2 and 5 are C1366 and C1367.
