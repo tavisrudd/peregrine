@@ -27,7 +27,7 @@ const CEILINGS: &[(&str, Counts)] = &[
     ("src/tui/frame_present.rs", [0, 0, 4, 4, 4, 7, 4, 0]),
     ("src/tui/frame_state.rs", [0, 0, 5, 5, 5, 12, 5, 0]),
     ("src/tui/frontend.rs", [0, 0, 0, 0, 0, 0, 0, 0]),
-    ("src/tui/input_orchestration.rs", [0, 0, 3, 2, 3, 12, 3, 0]),
+    ("src/tui/input_orchestration.rs", [0, 0, 0, 0, 0, 6, 0, 0]),
     (
         "src/tui/interaction_diagnostics.rs",
         [0, 0, 1, 1, 1, 0, 1, 0],

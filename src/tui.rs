@@ -3144,6 +3144,21 @@ impl buffer::SelectedView for App {
         (self.search().is_some() || self.tree_search().is_some())
             .then_some(keymap::Mode::Minibuffer)
     }
+    fn window_key_mode(&self) -> Option<keymap::Mode> {
+        if self.entries.is_some() {
+            Some(KeyMode::EntrySearch)
+        } else if self.tree_search().is_some() {
+            Some(KeyMode::TreeSearch)
+        } else if let Some(search) = self.search() {
+            Some(if search.mode == SearchMode::Lines {
+                KeyMode::Isearch
+            } else {
+                KeyMode::HeadingSearch
+            })
+        } else {
+            self.tree_only().then_some(KeyMode::Tree)
+        }
+    }
     fn selected_search_command(
         &mut self,
         command: Option<keymap::Command>,

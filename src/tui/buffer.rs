@@ -651,6 +651,10 @@ pub(super) trait SelectedView:
     /// Whether this window is narrowed; partial zoom belongs to navigation.
     fn window_narrowed(&self, partial_zoom: bool) -> bool;
     fn selected_input_mode(&self) -> Option<super::keymap::Mode>;
+    /// The window keymap mode, including tree and entry focus.
+    fn window_key_mode(&self) -> Option<super::keymap::Mode> {
+        self.selected_input_mode()
+    }
     fn selected_search_command(
         &mut self,
         command: Option<super::keymap::Command>,

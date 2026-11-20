@@ -7,7 +7,9 @@ use crate::test_fixtures::catalog;
 use crate::tui::buffer::LineLinks;
 use crate::tui::command_context;
 use crate::tui::file_info::FileInfo;
+use crate::tui::input_orchestration::window_minor_mode;
 use crate::tui::narrowing::Narrowing;
+use crate::tui::window::CompanionView;
 use pere_syntax::prog::FUNDAMENTAL_MODE;
 mod registration;
 
@@ -294,6 +296,11 @@ fn native_search_command_context_keeps_the_invoking_owner() {
             }
             _ => unreachable!(),
         }
+        assert_eq!(window_minor_mode(&session.navigation), Some(mode));
+        assert_eq!(
+            session.navigation.selected_view().selected_input_mode(),
+            Some(KeyMode::Minibuffer)
+        );
         for palette in [false, true, false] {
             session.frame.input.overlay = if palette {
                 Overlay::CommandPalette(CommandPalette::new(
@@ -313,6 +320,45 @@ fn native_search_command_context_keeps_the_invoking_owner() {
             );
         }
     }
+}
+
+#[test]
+fn window_key_mode_keeps_entry_and_source_priorities() {
+    let fixture = Fixture::new("window-key-mode");
+    let mut entries = entry_session(&fixture, 100);
+    entries.navigation.app.start_search(1);
+    assert_eq!(
+        entries.navigation.selected_view().selected_input_mode(),
+        Some(KeyMode::Minibuffer)
+    );
+    assert_eq!(
+        window_minor_mode(&entries.navigation),
+        Some(KeyMode::EntrySearch)
+    );
+
+    let mut document = session(&fixture, 100);
+    assert_eq!(window_minor_mode(&document.navigation), None);
+    document.navigation.app.enter_tree();
+    assert_eq!(window_minor_mode(&document.navigation), Some(KeyMode::Tree));
+    assert_eq!(
+        document.navigation.selected_view().selected_input_mode(),
+        None
+    );
+
+    let mut source = rust_session(&fixture, 100);
+    source.navigation.app.enter_tree();
+    assert_eq!(window_minor_mode(&source.navigation), None);
+    source
+        .navigation
+        .source_view
+        .as_mut()
+        .unwrap()
+        .set_tree_focus(true);
+    assert_eq!(window_minor_mode(&source.navigation), Some(KeyMode::Tree));
+    assert_eq!(
+        source.navigation.selected_view().selected_input_mode(),
+        Some(KeyMode::Tree)
+    );
 }
 
 #[test]

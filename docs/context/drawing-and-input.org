@@ -1277,7 +1277,8 @@ Tree-only views and viewport previews answer with their selected position.
   command listing from one =MinorModeFacts= value (the overlay, the window's
   search or entries, the selection, tree focus, survey, card and companion
   preview), which =CommandContext= holds as =minor=; =CommandContext::active=
-  asks it. Its =ActiveFor= option states the two differences: keys go to an
+  asks it. The selected view's =window_key_mode= retains entry, search and tree
+  priority; its separate =selected_input_mode= keeps its existing prompt policy. Its =ActiveFor= option states the two differences: keys go to an
   overlay alone, while =M-x= lists a hosting overlay's commands with the
   window's; and the tree and buffer-local maps take keys only when no input
   owner does, while their commands count whenever they are on, independent

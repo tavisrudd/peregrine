@@ -735,21 +735,7 @@ fn resolved_scroll_command(keymap: &Keymap, event: &Event) -> Option<ViewCommand
 
 /// The live contents window's interaction mode, supplied to frame dispatch.
 pub(super) fn window_minor_mode(nav: &Navigation) -> Option<KeyMode> {
-    if let Some(view) = &nav.source_view {
-        view.input_mode()
-    } else if nav.app.entries.is_some() {
-        Some(KeyMode::EntrySearch)
-    } else if nav.app.tree_search().is_some() {
-        Some(KeyMode::TreeSearch)
-    } else if let Some(search) = nav.app.search() {
-        Some(if search.mode == SearchMode::Lines {
-            KeyMode::Isearch
-        } else {
-            KeyMode::HeadingSearch
-        })
-    } else {
-        nav.app.tree_only().then_some(KeyMode::Tree)
-    }
+    nav.selected_view().window_key_mode()
 }
 
 /// What decides the selected window's active minor modes: the frame
@@ -784,10 +770,7 @@ impl MinorModeFacts {
             overlay: overlay.key_mode(),
             overlay_hosts: overlay.entry_capabilities().is_some(),
             window: window_minor_mode(nav).filter(|mode| *mode != KeyMode::Tree),
-            tree_focused: nav.source_view.as_ref().map_or_else(
-                || window::CompanionView::tree_focused(&nav.app),
-                window::CompanionView::tree_focused,
-            ),
+            tree_focused: nav.selected_view().tree_focused(),
             picker: nav
                 .primary
                 .pick_invocation
@@ -796,7 +779,7 @@ impl MinorModeFacts {
                 && !nav.primary.picker_mode_off,
             card: nav.card_metadata().is_some(),
             buffer: nav.buffer_minor_modes(),
-            companion: nav.source_view.is_none() && nav.app.explicit_preview(),
+            companion: nav.selected_view().explicit_preview(),
             enabled: keymap.enabled_minor_modes(),
         }
     }
