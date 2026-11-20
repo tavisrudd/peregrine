@@ -175,10 +175,15 @@ document-wide declarations scan, a shared window owner, a per-window
 provisional or exact answer, a progressive worker result, one open entry
 point) and the questions the plan must decide.
 
-* TODO Plan
+* DONE Plan
 :PROPERTIES:
 :ID: org:01a1f5f5-7af0-77d2-b8b7-7b734c4f0a76
 :ADDED: [2026-11-19 Thu 15:37]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-19 Thu 17:40] \\
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 :END:
 
 From the review, a plan for one universal viewport-first design. It names
@@ -187,6 +192,15 @@ mode answers, the generic owner of provisional and exact results, how today's
 copies (C618's source-view code first) move onto it, and the order of
 measured slices. Keep it small: C600 failed by adding machinery without moving
 the number.
+
+Result: [[file:report--viewport-first-plan.org][the viewport-first plan]]. One
+mode capability (=ViewportRules=: restart point, construct close, file-wide
+declarations), one optional ranged prepare on =dyn Document=, and a window
+owner moved out of the source view; the exact result is an ordinary second
+=WorkerJob=. Eight measured slices, the source view moving first with C618's
+numbers as the regression guard. Open for Tavis: the gate's reading
+(byte-speed whole-file passes allowed and recorded) and keeping the
+=app= / =source_view= split.
 
 * TODO Re-review from a global perspective
 :PROPERTIES:

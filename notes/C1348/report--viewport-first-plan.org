@@ -1,0 +1,282 @@
+#+title: C1348 — Viewport-first preparation plan
+
+* Summary
+:PROPERTIES:
+:ID: org:01a1f665-6fe1-7574-a9e2-1a3fd2314900
+:ADDED: [2026-11-19 Thu 17:40]
+:END:
+
+One shared path prepares the first screenful of every buffer: at startup, on
+a link follow or find-file, on a return to a closed buffer, on reload, for a
+generated buffer, a split or a preview. A mode answers three small questions
+about its text (where preparation may restart above a position, where the
+construct open at a position closes below it, and which few lines declare
+file-wide settings), and may prepare a slice of its text instead of the whole.
+Shared code chooses the slice, prepares it as a provisional result, shows it,
+prepares the exact whole-file result on a worker and swaps it in keeping the
+viewport's source lines and point's screen row.
+
+The plan adds three things: one mode capability, one optional ranged method
+on the existing =dyn Document= capability, and one window-level owner moved
+out of the source view. It adds no admission, lease or ownership types and no
+progressive worker result type: the provisional result is the open job's
+result and the exact result is a second, ordinary =WorkerJob=. Each slice of
+work lands with a number measured before and after
+([[file:report--preparation-architecture.org][the architecture review]] has
+the evidence behind each choice).
+
+* Contract
+:PROPERTIES:
+:ID: org:01a1f665-6fe1-7574-a9e2-1a3e8a9b3c07
+:ADDED: [2026-11-19 Thu 17:40]
+:END:
+
+- Provisional results may differ from the exact result only in appearance:
+  syntax colours inside a construct that starts far above the window (C618's
+  decision of 2026-10-18), and the estimated row count above the window
+  (scroll position and percentage). Source positions, point, links, folds,
+  outline targets and the revision are exact in the first frame.
+- A first frame never shows a placeholder, blank or partial pane
+  (=decision-no-loading-states=). When a mode cannot answer the restart
+  questions within the caps, the window waits for the exact result, as the
+  source view does today for lines over 64 KiB.
+- Passes that run at byte speed over the whole file stay allowed and are
+  recorded as debt: the read, UTF-8 validation, the line index, sanitation
+  and the declaration scan below. Passes that run at parse speed (Org
+  structure, Markdown parsing, layout of every line, syntax from line 1,
+  outline parses) leave the first-frame path. This is how the gate reads
+  "first-frame time no longer grows with file size"; it needs Tavis's
+  confirmation.
+
+* Interfaces
+:PROPERTIES:
+:ID: org:01a1f665-6fe1-7574-a9e2-1a3da04e8484
+:ADDED: [2026-11-19 Thu 17:40]
+:END:
+
+** Mode capability: viewport rules
+:PROPERTIES:
+:ID: org:01a1f665-6fe1-7574-a9e2-1a3c926572ba
+:ADDED: [2026-11-19 Thu 17:40]
+:END:
+
+A new plain-valued capability in =pere-core=, next to the others in
+=MajorMode::capabilities=, so that =pere-org= (C1308), =pere-lang= and
+=pere-modes= implement it without the application:
+
+#+begin_src rust
+pub trait ViewportRules: Send + Sync {
+    /// A byte offset at or before `at` where preparation of a slice may start
+    /// with no state from above it, searching at most `limit` bytes back.
+    fn restart_before(&self, text: &str, at: usize, limit: usize) -> Option<usize>;
+    /// The end of the construct open at `at` (a block, drawer, table, list,
+    /// paragraph or folded subtree), searching at most `limit` bytes forward.
+    fn close_after(&self, text: &str, at: usize, limit: usize) -> Option<usize>;
+    /// The lines anywhere in the file that change how any other line renders.
+    fn declarations(&self, text: &str) -> Declarations { Declarations::NONE }
+}
+#+end_src
+
+=None= means "not within the limit"; shared code then widens once and
+otherwise waits for the exact result. A mode without the capability gets the
+whole file as its slice, so generated buffers and special modes keep working
+unchanged and still gain the bounded layout below.
+
+Answers per family:
+
+| Family                | =restart_before=                                       | =close_after=                                                  | =declarations=                                                  |
+|-----------------------+--------------------------------------------------------+----------------------------------------------------------------+-----------------------------------------------------------------|
+| Source (tree-sitter)  | nearest =starts_item= line, else least-indented line   | the item's end (today's tree window rule)                      | none                                                            |
+| Source (syntect)      | least-indented non-blank line                          | the line's end                                                 | none                                                            |
+| Org                   | a heading, else a blank line outside any block, drawer, table or list | =#+end_= of a block, =:END:= of a drawer, a table's last row, a list's end, a paragraph's end, a folded subtree's end | =#+startup=, =#+TODO= / =#+SEQ_TODO=, =#+title=, =:VISIBILITY:= and =CUSTOM_ID= lines |
+| Markdown              | a heading, else a blank line outside fenced code or a list | a fence's close, a list's end, a paragraph's end           | reference link definitions, heading titles (for duplicate counts) |
+| Generated, special    | not implemented: whole file                            | —                                                              | —                                                               |
+
+The source view's restart constants and its two hard-coded restart rules move
+into the source modes' implementations; the syntax engines in =pere-syntax=
+call the capability instead of their own rule.
+
+** Ranged preparation on =dyn Document=
+:PROPERTIES:
+:ID: org:01a1f665-6fe1-7574-a9e2-1a3bb69ce70b
+:ADDED: [2026-11-19 Thu 17:40]
+:END:
+
+=Document::prepare_with= gains a sibling with a default:
+
+#+begin_src rust
+fn prepare_range<'a>(&self, source: &'a str, range: Range<usize>,
+                     declarations: &Declarations, path: Option<&Path>,
+                     escapes: Escapes) -> Option<Projection<'a>> { None }
+#+end_src
+
+Org's projection is the identity, so its range preparation is the existing
+validation and structure scan over the slice, seeded with the declarations
+(startup folds, TODO keywords, title). Markdown runs pulldown-cmark over the
+slice from a block boundary, with the reference definitions from the
+declarations. =None= means the mode prepares only whole files.
+
+A provisional =PreparedDocument= built from a slice is an ordinary prepared
+document whose text is the slice at a canonical base offset; the existing
+=OutlineDocument::section= machinery already renders a section at a base.
+
+** Window owner
+:PROPERTIES:
+:ID: org:01a1f665-6fe1-7574-a9e2-1a3a361cebf9
+:ADDED: [2026-11-19 Thu 17:40]
+:END:
+
+One module in the application, moved out of the source view, owns the
+behaviour for every view:
+
+- Choose the slice: from the target offset, =restart_before= with a limit,
+  then forward until the slice yields the window's rows (four viewports below
+  and two above by default, capped at 256 KiB), extending each edge with
+  =close_after=. Closed folds are skipped by asking =close_after= at the
+  folded heading, so an overview at the top of a large Org file reads only
+  heading lines.
+- Prepare it: ask the view to prepare the slice (=prepare_range= for
+  documents; the existing partial projection and approximate rows for source
+  views), mark the window provisional, and start the exact job.
+- Swap: when the exact result lands for the same revision, window and
+  generation, install it keeping the viewport's first source line and point's
+  screen row. This is the source view's =adopt_projection_rows= rule, made
+  generic.
+- Answer readiness: =RowReadiness= gains a =provisional= flag. The frame hold,
+  the presenter and the input hold read it through the existing =StyledRows=
+  trait; a provisional window counts as ready for the first frame and never
+  as shared readiness, as the source view's approximate rows do now.
+
+Views implement a small trait for the mechanics: prepare a slice, adopt an
+exact result, report the anchor. =App= (the document view) and =SourceView=
+are its two implementations.
+
+** One open entry point
+:PROPERTIES:
+:ID: org:01a1f665-6fe1-7574-a9e2-1a39225c17f5
+:ADDED: [2026-11-19 Thu 17:40]
+:END:
+
+Every route opens through one worker function: load, choose the view by the
+mode's capabilities (the loader is the only place that does), choose the
+slice, prepare, place the target, return a first screenful. The route chooses
+only the target and the demand (selected window, attached window, preview,
+background). This replaces the seven source-view closures in
+=async_open.rs=, their copies in navigation and reload, and the document
+paths (=prepare_document=, =prepare_generated_open=, =open_return_document=,
+the mode-switch job, the startup document job). Startup uses the same
+function and the same pending slot for both view kinds, so the terminal is
+set up while any file prepares.
+
+** Targets
+:PROPERTIES:
+:ID: org:01a1f665-6fe1-7574-a9e2-1a3850439577
+:ADDED: [2026-11-19 Thu 17:40]
+:END:
+
+- Line and byte targets need only the restart point.
+- Heading, ID and structural targets use a bounded resolver: a byte-speed
+  search for the heading line or =:ID:= line (Org, Markdown), or the bounded
+  symbol resolver that source views already have, before the restart point.
+  The whole-outline fallbacks go: the structural link into a new source file,
+  the shown-file reopen when the outline is pending, and the buried-buffer
+  return that waits for the whole outline even for a line target.
+
+* What moves onto it
+:PROPERTIES:
+:ID: org:01a1f665-6fe1-7574-a9e2-1a37153e1450
+:ADDED: [2026-11-19 Thu 17:40]
+:END:
+
+| Today                                                     | After                                    |
+|-----------------------------------------------------------+------------------------------------------|
+| Source view partial layout and approximate-row bookkeeping | the window owner; source view is its first user |
+| Syntect and tree-sitter restart rules, distance constants  | source modes' =ViewportRules=            |
+| Startup prefix stages (=stage_ends=)                        | the window owner and the exact job       |
+| Startup large-file and =--zoom= section                     | a target with a bounded resolver         |
+| Picker 64 KiB prefix (=preview_end= in navigation)          | the window owner with preview demand     |
+| Mark-picker section (=preview_end= in mark_picker)          | the window owner with a mark target      |
+| =ViewportPreview= for fold and drawer changes               | the window owner; its rules move into Org's =ViewportRules= |
+| Raw-thread stage producers (startup, mark-view completion)  | the exact =WorkerJob=                     |
+| =startup_visibility= rescans, =document_title= rescans       | the declarations and the slice's structure |
+| Whole-document renders on the UI thread (splits, in-place link follows, widening a zoom) | the window owner on the attached window |
+| Selected-window branches on =source_view= in frame hold and presenter | =StyledRows= on the selected view through one accessor |
+
+The =Navigation.app= / =Navigation.source_view= split stays; one accessor
+returns the selected view as the shared traits, which removes the branches
+this work touches. Replacing the split is a separate card if wanted.
+
+* Slices
+:PROPERTIES:
+:ID: org:01a1f665-6fe1-7574-a9e2-1a368072d042
+:ADDED: [2026-11-19 Thu 17:40]
+:END:
+
+Each slice lands on its own, with fmt, clippy, the covering tests, the
+instruction guard of =docs/context/measurement.org= for changed hot paths, and
+the acceptance numbers below measured before and after. A slice that does not
+move its number says so on the card and stops.
+
+| Order | Slice                                               | Moves                                             | Guard                          |
+|-------+-----------------------------------------------------+---------------------------------------------------+--------------------------------|
+|     0 | Fixture pairs and baseline                          | records numbers                                   | —                              |
+|     1 | Direct document removals                            | Org and Markdown first frame                      | C618 numbers                   |
+|     2 | One startup path for both view kinds                | document first frame (terminal setup overlaps)    | source startup                 |
+|     3 | Window owner and =ViewportRules=, source view moved | nothing; refactor                                 | C618 numbers must not regress  |
+|     4 | Org on the window owner                             | Org first frame and deep jumps at ten times size  | small-file Org, folds, links   |
+|     5 | Markdown on the window owner                        | Markdown first frame at ten times size            | small-file Markdown            |
+|     6 | One open entry point for every route                | link follows, returns, reloads, generated, previews | all routes                   |
+|     7 | Splits and in-place follows off the UI thread       | split and follow latency                          | frame budget                   |
+
+Slice 0: fixture pairs per family, each with one ten times its size: README
+(290 KB and 2.9 MB), synthetic Org (226 KB and 2.26 MB), the C618 Rust pair, a
+large =*log*=, and a directory preview. Startup spans at 100 and 54 columns,
+top and deep target, through =scripts/deep_open_timing.py= and
+=scripts/startup_interaction_check.py=.
+
+Slice 1, in order of measured cost, with no new interface (C618's first
+steps were of this kind): read startup folds and the title from the structure
+facts instead of rescanning (twice per view today); resolve Markdown
+code-span file checks only when a row containing the span is rendered, cached
+per label, with the walk for =.git= under the worker permit; take Markdown
+headings from the projection instead of the second reference parse.
+
+Slices 4 and 5 replace the document partial-first mechanisms as each route
+moves; nothing is deleted before its replacement covers it, and the retained
+render cache stays (C600 deleted a cache while porting).
+
+* Acceptance
+:PROPERTIES:
+:ID: org:01a1f665-6fe1-7574-a9e2-1a35988a0372
+:ADDED: [2026-11-19 Thu 17:40]
+:END:
+
+From the card's gate: first-frame time at 100 and 54 columns does not grow
+with file size beyond the recorded byte-speed passes, for source, Org,
+Markdown, generated buffers and previews, at the top and at a deep target;
+C618's source numbers do not regress; first-frame text and styling match
+today's except where C618's decision allows provisional colours, checked by
+comparing the first frame with the exact frame for each fixture.
+
+* Risks and open questions
+:PROPERTIES:
+:ID: org:01a1f665-6fe1-7574-a9e2-1a34cd3368df
+:ADDED: [2026-11-19 Thu 17:40]
+:END:
+
+- Org constructs whose rendering depends on facts outside a slice but not in
+  the declarations: footnote definitions far from their references, radio
+  targets, link abbreviations. The plan's answer is to add each to Org's
+  declarations when found; a parity test (first frame against exact frame)
+  over the corpus finds them.
+- The fused renderer refuses Markdown and many Org constructs and falls back
+  to the reference renderer. Over a slice that is bounded by the slice cap, so
+  it is acceptable for the first frame; making the fused pass cover more is a
+  separate performance card, not part of this plan.
+- Estimated rows above the window make the scroll position and percentage
+  approximate until the exact result; the source view already accepts this.
+- Tavis's confirmation is needed on the reading of the gate (byte-speed passes
+  allowed and recorded) and on keeping the =app= / =source_view= split.
+- C1308 moves the Org renderer and package into =pere-org=. =ViewportRules= and
+  =Declarations= belong in =pere-core= so =pere-org= implements them; slices 4
+  and 5 land after C1308 on the split layout.
