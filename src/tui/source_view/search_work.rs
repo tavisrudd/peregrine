@@ -187,14 +187,7 @@ impl Capture {
         if self.wrapped && self.counts.len() == self.starts.len() {
             visible.project_counts(&self.counts);
         }
-        let markers = folded
-            .keys()
-            .filter_map(|key| {
-                fold_symbols(&self.outline, *key)
-                    .next()
-                    .map(|(_, symbol)| symbol.line)
-            })
-            .collect();
+        let markers = fold_marker_lines(&self.outline, &folded);
         permit.check()?;
         Ok(Some(Reveal {
             before_generation: generation,

@@ -3562,10 +3562,21 @@ fn attached_source_folds_merge_stale_edits_without_sharing_zoom() {
     assert_eq!(first.folded, stale.folded);
     assert!(first.visible.row_of(2).is_none());
     assert!(stale.visible.row_of(5).is_none());
-    stale.zoom = Some(beta);
-    stale.rebuild_visibility(0);
+    let marker = stale.fold_markers.iter().next().unwrap() as *const usize;
+    stale.narrow_to_symbol(beta);
     assert!(first.zoom.is_none());
     assert_eq!(stale.zoom, Some(beta));
+    assert_eq!(
+        marker,
+        stale.fold_markers.iter().next().unwrap() as *const usize
+    );
+    stale.widen_zoom();
+    assert_eq!(
+        marker,
+        stale.fold_markers.iter().next().unwrap() as *const usize
+    );
+    assert!(stale.fold_markers.contains(&stale.outline[alpha].line));
+    assert!(stale.fold_markers.contains(&stale.outline[beta].line));
     drop(first);
     stale.set_fold(beta, Some(false));
     assert!(!stale.folded.contains(&fold_key(&stale.outline[beta])));

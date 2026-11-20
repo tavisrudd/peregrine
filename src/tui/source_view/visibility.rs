@@ -33,6 +33,9 @@ impl SourceView {
         );
         let changed = folded != self.folded;
         self.folded = folded;
+        if edited || changed {
+            self.fold_markers = fold_marker_lines(&self.buffer.outline, &self.folded);
+        }
         self.fold_snapshot = if self.publish_folds {
             self.folded.clone()
         } else {

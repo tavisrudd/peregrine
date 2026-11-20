@@ -692,6 +692,7 @@ impl SourceView {
             let (generation, folded) = self.buffer.visibility.fold_snapshot(permit)?;
             self.folded = folded.clone();
             self.fold_snapshot = folded;
+            self.fold_markers = fold_marker_lines(&self.buffer.outline, &self.folded);
             self.fold_generation = generation;
             ready_outline(self, permit)?;
             let resource = self.buffer.resource.clone();

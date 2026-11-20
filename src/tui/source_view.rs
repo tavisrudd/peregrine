@@ -88,6 +88,17 @@ fn fold_symbols(outline: &[Symbol], key: SourceFoldKey) -> impl Iterator<Item = 
         .map(move |(offset, symbol)| (index + offset, symbol))
 }
 
+fn fold_marker_lines(outline: &[Symbol], folds: &Folds<SourceFoldKey>) -> HashSet<usize> {
+    folds
+        .keys()
+        .filter_map(|key| {
+            fold_symbols(outline, *key)
+                .next()
+                .map(|(_, symbol)| symbol.line)
+        })
+        .collect()
+}
+
 const CHUNK: usize = 128;
 /// Worker results one poll installs at most.
 const MAX_RESULTS_PER_POLL: usize = 64;
@@ -4193,15 +4204,6 @@ impl SourceView {
                 });
         }
         self.adopt_buffer_folds();
-        self.fold_markers = self
-            .folded
-            .keys()
-            .filter_map(|key| {
-                fold_symbols(&self.buffer.outline, *key)
-                    .next()
-                    .map(|(_, symbol)| symbol.line)
-            })
-            .collect();
         self.visible = VisibleLines::rebuild_within(
             self.buffer.total,
             self.buffer.outline.as_ref(),
@@ -6374,6 +6376,7 @@ impl SourceView {
         // have while the outline was pending.
         let before = self.window_rows();
         self.buffer.outline = outline.symbols;
+        self.fold_markers = fold_marker_lines(&self.buffer.outline, &self.folded);
         self.tree_projection = super::outline_tree::TreeProjection::default();
         self.tree_levels.clear();
         self.tree_levels
