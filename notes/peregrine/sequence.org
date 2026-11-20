@@ -144,7 +144,6 @@ Cross-checkout fixture contamination follows the viewer-facing defects.
 - [[file:../C1331/index.org][C1331]] — Zoxide menu shows a stale match count (reproduce first).
 - [[file:../C1335/index.org][C1335]] — Standalone picker PTY checker fails at its first case (developer guard).
 - [[file:../C1347/index.org][C1347]] — =M-.= dumb-jump fails: rg stdout capture incomplete (Tavis, 2026-11-19).
-- [[file:../C1349/index.org][C1349]] — Source tree companion shows a "Parsing outline…" loading text (found by C1348's review).
 - [[file:../C1350/index.org][C1350]] — Source header breadcrumb stays blank until the outline is ready on deep links (Tavis, 2026-11-19).
 
 ** 2. Small fixes
