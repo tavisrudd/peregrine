@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1327
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1321 result-file agent, 2026-11-17 (pre-existing on the branch's base)
 :CREATED_BY: opus-5.5-medium
@@ -10,10 +10,44 @@
 :ID: org:01a1ebb4-f25a-7195-b8b0-e6d0299a6c78
 :ADDED: [2026-11-17 Tue 15:51]
 :END:
+:CLOCK:
+CLOCK: [2026-11-20 Fri 06:43]--[2026-11-20 Fri 06:45] => 0:02
+CLOCK: [2026-11-20 Fri 06:48]--[2026-11-20 Fri 07:03] => 0:15
+CLOCK: [2026-11-20 Fri 07:04]--[2026-11-20 Fri 07:39] => 0:35
+CLOCK: [2026-11-20 Fri 08:01]--[2026-11-20 Fri 08:24] => 0:23
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-20 Fri 06:43]
   Agent: opus-5.5-medium
   Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+- Clock-in [2026-11-20 Fri 06:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f932-a61b-7931-9de1-ff031b9ecf69
+- Clock-out [2026-11-20 Fri 06:45]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f932-a61b-7931-9de1-ff031b9ecf69
+- Clock-in [2026-11-20 Fri 06:48]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f932-a61b-7931-9de1-ff031b9ecf69
+- Clock-out [2026-11-20 Fri 07:03]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f932-a61b-7931-9de1-ff031b9ecf69
+- Clock-in [2026-11-20 Fri 07:04]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f932-a61b-7931-9de1-ff031b9ecf69
+- Clock-out [2026-11-20 Fri 07:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f932-a61b-7931-9de1-ff031b9ecf69
+- Clock-in [2026-11-20 Fri 08:01]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f932-a61b-7931-9de1-ff031b9ecf69
+- Clock-out [2026-11-20 Fri 08:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f932-a61b-7931-9de1-ff031b9ecf69
+- Card state STARTED → DONE [2026-11-20 Fri 08:43]
+  Note: a313b094e 0f57fd6b7 exact Markdown heading positions
+  Agent: opus-5.5-medium
+  Session-ID: 93d81b8b-2edb-4705-b7b4-bed94dd9b638
 :END:
 #+title: C1327 — Markdown heading rows refuse selection
 #+date: 2026-11-17
@@ -38,7 +72,7 @@ Why it matters: headings are the natural places to select in a Markdown
 document; a refusal there looks like a broken key.
 
 Target: =S= on a Markdown heading row selects the heading's source position
-(line and column of the heading text), as it does for Org headings.
+(the same line and column as an equivalent Org heading).
 
 Reuse: =Candidate::from_literal= in
 [[file-rev:cb9f93fc:src/tui/selection.rs][selection.rs]] (exact position to
@@ -56,9 +90,187 @@ Origin: found by the C1321 result-file agent, 2026-11-17.
 Gate: a test that =S= on a rendered Markdown heading selects its source line
 and column; tmux check in a Markdown file. Lands after C1321 merges.
 
-* TODO Exact position for Markdown heading rows
+* DONE Exact position for Markdown heading rows
 :PROPERTIES:
 :ID: org:01a1ebb4-f25a-7195-b8b0-e6cda4ace235
 :ADDED: [2026-11-17 Tue 15:51]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-20 Fri 07:39] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f932-a61b-7931-9de1-ff031b9ecf69
+- State "TODO"       from "DONE" [2026-11-20 Fri 08:02] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f932-a61b-7931-9de1-ff031b9ecf69
+- State "DONE"       from "TODO" [2026-11-20 Fri 08:24] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f932-a61b-7931-9de1-ff031b9ecf69
+:END:
 
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1f934-3c36-729e-b564-406d9daa4aca
+:ADDED: [2026-11-20 Fri 06:45]
+:END:
+The supervisor chose a same-length byte correspondence in the existing
+origin owner. A single same-length changed span maps linearly only when
+source and prepared character boundaries agree and the span does not retain
+source characters at shifted offsets. Multiple changed spans and sanitized
+controls remain anchors. Selection, marks and
+point handling stay shared and unchanged. Heading selection uses the same
+source column as an equivalent Org heading.
+The supervisor confirmed that parity with Org is the acceptance rule; a
+level-two row landing currently uses column 1 in both modes.
+
+Closing-hash and setext headings can change line length, so their exact
+positions remain a separate issue to track on a card. This task does not
+expand to those headings.
+
+** Outcome
+:PROPERTIES:
+:ID: org:01a1f944-bf7a-73e9-8808-e8c23bd4b34a
+:ADDED: [2026-11-20 Fri 07:03]
+:END:
+The README heading selects its source position through =S=; the same key
+refused on the original revision. A level-two Markdown heading and its Org
+equivalent select the same column. Marks retain exact positions on Markdown
+headings and rewritten list bullets; sanitized control bytes remain anchors.
+At desktop and phone widths the terminal displayed the selected README
+position with the heading and surrounding content intact. Selection toggled
+off, and a body row selected its own source position at both widths.
+The pinned fast instruction guard passed, with paired changes within
+0.018% on the measured untouched paths for the original implementation. The shared row landing and Org
+selection remain unchanged.
+
+The original implementation's checks and guard passed before review.
+
+** Review 2026-11-20
+:PROPERTIES:
+:ID: org:01a1f978-f123-7195-b305-0f87a17242b3
+:ADDED: [2026-11-20 Fri 08:00]
+:END:
+
+Fix first: =29f23d6dc=. One P3 import-rule finding; no correctness findings.
+
+1. P3: new code names other modules inline instead of importing their items
+   at module top. In
+   [[file-rev:29f23d6dc:src/document/origins.rs][identity]], line 595,
+   the new control check uses =pere_text::unsafe_control= inline. In
+   [[file-rev:29f23d6dc:src/tui/tests/loop_harness.rs][the selection regression]],
+   lines 4453–4500, the new function adds local imports and inline paths for
+   modes, documents, filesystem operations and bootstrap types. The new
+   [[file-rev:29f23d6dc:src/tui/tests/editor.rs][mark regression]], line 277,
+   likewise names =SnapshotPosition= inline. This violates the explicit
+   imports rule even though the tests pass. Import the touched items at the
+   top of their modules, using aliases where existing names conflict.
+
+Both production callers of =Origins::identity= are in
+[[file-rev:29f23d6dc:src/document.rs][prepared-document construction]],
+lines 635 and 1031: initial runtime preparation and prepared content updates.
+They retain explicit provider origins when supplied. The caller audit finds:
+
+- Org's unchanged text retains the copied fast path. Sanitized controls stay
+  anchored, including same-length replacements; their physical coordinates
+  remain available without exact copied authority.
+- Markdown's same-length heading markers and list bullets gain exact,
+  byte-aligned origins, reverse lookup and endpoint handling. The visible
+  landing and editor coordinates stay the same; selection and saved marks
+  now retain exact source proof there. Level-two Markdown and Org both use
+  column 1, as the supervisor specified. Length-changing projections retain
+  their old anchors and remain outside this card's heading fix.
+- Raw source views retain their literal-position path. Plain source prepared
+  as a document still takes the unchanged-text fast path; converting an
+  exact Markdown mark to source now preserves its validated literal byte.
+- Generated metadata still uses =copied_run=, which accepts only unchanged
+  bytes. =copies_whole= and =copied_range= also remain strict; substituted
+  text does not acquire a whole-file or copied-glyph proof. Generated ends
+  and reverse-lookup exclusions are unchanged. Resources with authority but
+  no physical origin still yield no file-origin map.
+
+The distinction between =Copied= and =Substituted= preserves validation of
+actual copied bytes. UTF-8 source boundaries are checked on resolution;
+run endpoints are validated in both texts. There is no mode branch or new
+per-frame work. The extra control check runs while preparing a changed span.
+
+Restoring all production files from the supplied base makes the real S-key
+loop regression fail waiting for =1 selected=. Only the changed Unicode
+mapping-variant assertion is adapted to compile against the old enum; the
+selection regression itself is unchanged. Restored fixed production passes
+the origin, editor/mark, generated-row and real-loop selection checks. All
+temporary source edits are restored.
+
+Private terminal sessions at 100 and 54 columns select the README heading
+and level-two Markdown and Org headings. Accepting each session writes one
+non-stale location at line 1, column 1, byte 0, with exit status zero. The
+opened Markdown screenshots show the heading, intact surrounding content,
+and the selected source coordinate. Viewed files retain their hashes. The
+private server and viewers are stopped.
+
+The source tree has a full workspace ledger pass. The recorded fast guard
+passes all six cases with its control null. The largest paired median is
++0.0175%, so the Outcome's 0.01% rounding should read 0.018%. The measured
+production patch is unchanged after rebasing; final differences only correct
+editor test assertions and their comment. This does not establish latency.
+
+*** Narrow re-review
+:PROPERTIES:
+:ID: org:01a1f99d-7acb-7134-90dc-91b39bfbbd57
+:ADDED: [2026-11-20 Fri 08:40]
+:END:
+
+Land: =2ead795b1= on =ba46570b4=. The ambiguous-correspondence and boundary
+items are closed, as is the earlier P3. No new findings.
+
+The identity writer anchors a rewritten middle unless it is one safe,
+byte-aligned substitution. An unchanged interior span makes the disjoint
+character test fail, so cancelling Markdown rewrites cannot retain exact
+interior authority merely because their total lengths match. Prefixes and
+suffixes retain their independently established copied ranges. The heading
+and list-marker substitutions still satisfy the exact-position contract.
+This supersedes the earlier review's broad conclusion for balanced rewrites.
+
+Prepared-side boundary safety is established at admission:
+[[file-rev:0f57fd6b7:src/document/origins.rs][same_boundaries and validation]]
+require the substituted run's character-boundary sets to agree. The source
+boundary check in =locate_with= then guarantees a prepared boundary too.
+Malformed substituted runs are rejected, and a source offset inside a UTF-8
+character cannot reverse-map. This keeps the character walk at the writer;
+the lookup adds a constant-time boundary check to its existing run walk.
+
+With the production origin module restored from =29f23d6dc=, both reported
+Markdown cases falsely retain exact authority. Admission of the mismatched
+UTF-8 run, reverse lookup into the prepared character, and reverse lookup
+from an invalid source boundary each fail independently. Temporary fixture
+splits prevent the first failed assertion from masking later checks. The
+fixed official origin, editor/mark and real S-key tests pass. All temporary
+source edits are restored, and the exact tree has a workspace ledger pass.
+
+The cited control helper, editor position type and new loop-test imports
+are now declared at module top. The scoped P3 is closed.
+
+At 100 and 54 columns, private terminal sessions select a level-two heading,
+then search for the interior word in each reported rewrite. S refuses that
+ambiguous position and keeps only the valid heading selection. Opened
+screenshots show the refusal with intact rendered text and selection count.
+Each successful exit returns only line 1, column 1; the viewed files retain
+their hashes. The private server and viewers are stopped.
+
+** Review fixes
+:PROPERTIES:
+:ID: org:01a1f983-b659-70a7-b0ad-7882be23c0ad
+:ADDED: [2026-11-20 Fri 08:12]
+:END:
+Balanced Markdown rewrites can have equal total length while moving interior
+text. Multiple changed spans now retain anchors, while one changed span is
+exact only with matching character boundaries and no retained characters at
+shifted offsets; longer non-ASCII changed spans remain anchored. Validation
+rejects a mapping whose interior UTF-8 boundaries differ, and reverse lookup rejects invalid
+source boundaries; together these preserve prepared boundaries. Both reported
+Markdown cases and the UTF-8 reverse-lookup case failed before this correction.
+At 100 and 54 columns, a private terminal selected the Markdown heading at
+line 1, column 1 and the rewritten list item at line 3, column 1. The
+session result contained both exact locations; the opened screenshots showed
+the heading, list item and selection count intact.
+The rebased commits =ba46570b4= and =2ead795b1= pass formatting,
+dependency policy, clippy, focused regressions and the full workspace ledger.
