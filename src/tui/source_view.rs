@@ -4,7 +4,7 @@ use crate::file_link::{bare_url_len, org_link_close};
 use crate::glyph_width::visible_width;
 use crate::mode::ModeCapabilities as _;
 use crate::mode::runtime::Runtime;
-use crate::position::Affinity;
+use crate::position::{Affinity, LiteralPosition};
 use crate::provenance;
 use crate::resource::ResourceData;
 
@@ -272,7 +272,7 @@ struct SymbolPicker {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct SourceMark {
-    pub(super) exact: Option<crate::position::LiteralPosition>,
+    pub(super) exact: Option<LiteralPosition>,
     pub(super) line: usize,
     pub(super) column: usize,
     pub(super) screen_offset: usize,
@@ -339,7 +339,7 @@ impl super::search_ui::SearchTextProducer for SourceSearchProducer<'_> {
         } else {
             self.literal?.source_boundary(byte, affinity)?
         };
-        let position = crate::position::LiteralPosition::new(
+        let position = LiteralPosition::new(
             self.resource,
             self.source_start.checked_add(source)?,
             affinity,
@@ -2037,7 +2037,7 @@ pub(super) struct SourceView {
     point: usize,
     current_line_highlight: CurrentLineHighlight,
     /// The raw snapshot byte owns point; scalar columns are projection hints.
-    point_position: Option<crate::position::LiteralPosition>,
+    point_position: Option<LiteralPosition>,
     visual_point: Option<super::motion::VisualPoint>,
     cursor_visibility: super::cursor_visibility::CursorVisibility,
     point_column: Option<(usize, usize)>,
@@ -3439,8 +3439,7 @@ impl SourceView {
         let line = self.point;
         let column = self.bounded_source_column(line, hit.byte, hit.affinity);
         self.cursor_visibility.explicit_motion();
-        self.point_position =
-            crate::position::LiteralPosition::new(&self.buffer.resource, hit.byte, hit.affinity);
+        self.point_position = LiteralPosition::new(&self.buffer.resource, hit.byte, hit.affinity);
         self.point_column = column.map(|column| (line, column));
     }
 
@@ -3472,11 +3471,10 @@ impl SourceView {
                             .map_or(text.len(), |(byte, _)| byte),
                 )
             });
-        self.point_position = byte.and_then(|byte| {
-            crate::position::LiteralPosition::new(&self.buffer.resource, byte, Affinity::Before)
-        });
+        self.point_position = byte
+            .and_then(|byte| LiteralPosition::new(&self.buffer.resource, byte, Affinity::Before));
     }
-    fn source_point(&self) -> Option<crate::position::LiteralPosition> {
+    fn source_point(&self) -> Option<LiteralPosition> {
         self.point_position
             .as_ref()
             .filter(|position| {
@@ -3495,11 +3493,7 @@ impl SourceView {
                     .get(self.point.saturating_sub(1))
                     .copied()
                     .and_then(|byte| {
-                        crate::position::LiteralPosition::new(
-                            &self.buffer.resource,
-                            byte,
-                            Affinity::Before,
-                        )
+                        LiteralPosition::new(&self.buffer.resource, byte, Affinity::Before)
                     })
             })
     }
@@ -3567,8 +3561,7 @@ impl SourceView {
     /// Visibility reconciliation and deliberate cursor commands share this
     /// adapter; their caller owns the explicit-movement policy.
     fn install_source_anchor(&mut self, hit: super::cell_map::Hit) -> bool {
-        let Some(position) =
-            crate::position::LiteralPosition::new(&self.buffer.resource, hit.byte, hit.affinity)
+        let Some(position) = LiteralPosition::new(&self.buffer.resource, hit.byte, hit.affinity)
         else {
             return false;
         };
@@ -8743,11 +8736,7 @@ impl super::selectable::Selectable for SourceView {
                 .and_then(|index| self.buffer.line_starts.get(index))
                 .copied()
                 .ok_or(super::selectable::NOTHING_HERE)?;
-            let position = crate::position::LiteralPosition::new(
-                &self.buffer.resource,
-                start,
-                Affinity::Before,
-            );
+            let position = LiteralPosition::new(&self.buffer.resource, start, Affinity::Before);
             (line, position)
         } else {
             (self.point, self.source_point())
@@ -9058,7 +9047,7 @@ impl super::motion::CursorWindow for SourceView {
         if !self.cell_point_valid(&point) {
             return;
         }
-        let Some(position) = crate::position::LiteralPosition::new(
+        let Some(position) = LiteralPosition::new(
             &self.buffer.resource,
             point.target.hit.byte,
             point.target.hit.affinity,
@@ -9748,8 +9737,7 @@ impl buffer::CommandEffects for SourceView {
         ))
     }
     fn command_accepts_byte(&self, byte: usize) -> bool {
-        crate::position::LiteralPosition::new(&self.buffer.resource, byte, Affinity::Before)
-            .is_some()
+        LiteralPosition::new(&self.buffer.resource, byte, Affinity::Before).is_some()
     }
     #[cfg(feature = "ext")]
     fn command_input(
@@ -9829,9 +9817,7 @@ impl buffer::CommandEffects for SourceView {
         } else {
             Affinity::Before
         };
-        let Some(exact) =
-            crate::position::LiteralPosition::new(&self.buffer.resource, byte, affinity)
-        else {
+        let Some(exact) = LiteralPosition::new(&self.buffer.resource, byte, affinity) else {
             return;
         };
         let Some((line, column)) = self.buffer.resource.line_column(byte) else {

@@ -2,8 +2,14 @@
 //! The unresolved target grants no position authority; a loading worker
 //! resolves source coordinates against its immutable resource.
 
-use crate::position::Affinity;
-use crate::position::{Origin, Snapshot};
+use crate::document::{OutlineDocument, PreparedPosition};
+use crate::position::{Affinity, LiteralPosition, Origin, Snapshot};
+use crate::resource::ResourceData;
+use crate::worker::WorkerPermit;
+use std::ffi::OsStr;
+use std::os::unix::ffi::OsStrExt;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 pub(crate) enum InitialTarget {
     Jump(JumpTarget),
     Search(String),
@@ -13,47 +19,45 @@ pub(crate) enum InitialTarget {
 /// A physical source point resolved against the immutable resource being opened.
 #[derive(Clone)]
 pub(crate) struct ResolvedSource {
-    pub(crate) exact: crate::position::LiteralPosition,
+    pub(crate) exact: LiteralPosition,
     pub(crate) line: usize,
     pub(crate) column: usize,
-    pub(crate) prepared: Option<crate::document::PreparedPosition>,
+    pub(crate) prepared: Option<PreparedPosition>,
 }
 
 impl ResolvedSource {
     pub(crate) fn at(
-        resource: &std::sync::Arc<crate::resource::ResourceData>,
+        resource: &Arc<ResourceData>,
         line: usize,
         column: usize,
-        permit: &crate::worker::WorkerPermit,
+        permit: &WorkerPermit,
     ) -> Result<Option<Self>, String> {
         let Some((byte, line, column)) = resource.checked_line_column(line, column, permit)? else {
             return Ok(None);
         };
         Ok(
-            crate::position::LiteralPosition::new(resource, byte, Affinity::Before).map(|exact| {
-                Self {
-                    exact,
-                    line,
-                    column,
-                    prepared: None,
-                }
+            LiteralPosition::new(resource, byte, Affinity::Before).map(|exact| Self {
+                exact,
+                line,
+                column,
+                prepared: None,
             }),
         )
     }
 
     pub(crate) fn in_document(
-        document: &crate::document::OutlineDocument,
-        path: &std::path::Path,
+        document: &OutlineDocument,
+        path: &Path,
         line: usize,
         column: usize,
-        permit: &crate::worker::WorkerPermit,
+        permit: &WorkerPermit,
     ) -> Result<Option<Self>, String> {
         let mut source = match Self::at(document.resource(), line, column, permit)? {
             Some(source) => source,
             None => return Ok(None),
         };
         let origin = Origin {
-            source: std::sync::Arc::new(Snapshot {
+            source: Arc::new(Snapshot {
                 path: path.to_owned(),
                 resource: document.resource().clone(),
             }),
@@ -65,7 +69,7 @@ impl ResolvedSource {
                 .end_position(document.len())
                 .filter(|end| {
                     end.offset == origin.offset
-                        && std::sync::Arc::ptr_eq(&end.source.resource, &origin.source.resource)
+                        && Arc::ptr_eq(&end.source.resource, &origin.source.resource)
                 })
                 .map(|_| document.len())
         });
@@ -135,15 +139,14 @@ pub(crate) fn parse_jump(input: &str) -> Result<JumpTarget, String> {
 /// Unicode scalar values, as picker text and JSONL results do.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct PathLocation {
-    pub(crate) path: std::path::PathBuf,
+    pub(crate) path: PathBuf,
     pub(crate) line: usize,
     pub(crate) column: usize,
 }
 
 /// An existing literal filename always wins over numeric suffix syntax.
 /// A missing or incomplete seed is ordinary picker query text.
-pub(crate) fn path_location(seed: &std::path::Path) -> Option<PathLocation> {
-    use std::os::unix::ffi::OsStrExt;
+pub(crate) fn path_location(seed: &Path) -> Option<PathLocation> {
     let raw = seed.as_os_str().as_bytes();
     let last = raw.iter().rposition(|byte| *byte == b':')?;
     let number = |bytes: &[u8]| -> Option<usize> {
@@ -156,7 +159,7 @@ pub(crate) fn path_location(seed: &std::path::Path) -> Option<PathLocation> {
     if seed.is_file() {
         return None;
     }
-    let prefix = std::path::Path::new(std::ffi::OsStr::from_bytes(&raw[..last]));
+    let prefix = Path::new(OsStr::from_bytes(&raw[..last]));
     if prefix.is_file() {
         return Some(PathLocation {
             path: prefix.to_owned(),
@@ -166,7 +169,7 @@ pub(crate) fn path_location(seed: &std::path::Path) -> Option<PathLocation> {
     }
     let middle = raw[..last].iter().rposition(|byte| *byte == b':')?;
     let line = number(&raw[middle + 1..last])?;
-    let path = std::path::Path::new(std::ffi::OsStr::from_bytes(&raw[..middle]));
+    let path = Path::new(OsStr::from_bytes(&raw[..middle]));
     path.is_file().then(|| PathLocation {
         path: path.to_owned(),
         line,

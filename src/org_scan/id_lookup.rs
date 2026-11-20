@@ -2,15 +2,19 @@
 
 use super::org_id_in_file;
 use crate::document::OrgCapabilities as _;
+use crate::loading::read_file_snapshot;
+use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::paths::{absolute_path, display_home_path};
 use crate::platform::ffi::OsStringExt;
-use crate::worker::run_command;
+use crate::resource::ResourceBytes;
+use crate::worker::{CapturePolicy, ProcessOutput, WorkerPermit, git_command, run_command};
 use pere_core::mode::Catalog;
 use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// The file to view, as an absolute path so link, editor and Git lookups do
@@ -24,8 +28,8 @@ use std::time::{Duration, Instant};
 /// mode catalog: a file counts only when it selects an Org-source mode there.
 pub(crate) fn resolve_input_path(
     path: &Path,
-    target: Option<&crate::navigation_target::InitialTarget>,
-    catalog: &pere_core::mode::Catalog,
+    target: Option<&InitialTarget>,
+    catalog: &Catalog,
 ) -> io::Result<Resolved> {
     let path = &absolute_path(path)?;
     if !path.is_dir() {
@@ -34,10 +38,7 @@ pub(crate) fn resolve_input_path(
             duplicate: None,
         });
     }
-    let Some(crate::navigation_target::InitialTarget::Jump(
-        crate::navigation_target::JumpTarget::Id(id),
-    )) = target
-    else {
+    let Some(InitialTarget::Jump(JumpTarget::Id(id))) = target else {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "a directory needs --jump id:ORG-ID",
@@ -70,7 +71,7 @@ pub(crate) fn resolve_input_path(
         None,
         Instant::now() + RG_DEADLINE,
         None,
-        crate::worker::CapturePolicy::stdout(64 * 1024 * 1024),
+        CapturePolicy::stdout(64 * 1024 * 1024),
         |_| true,
     )
     .map_err(|error| io::Error::new(error.kind(), format!("directory lookup needs rg: {error}")))?;
@@ -94,7 +95,7 @@ pub(crate) fn resolve_input_path(
             pere_text::external_message(&output.stderr)
         )));
     }
-    let permit = crate::worker::WorkerPermit::current();
+    let permit = WorkerPermit::current();
     let check = || match &permit {
         Some(permit) => permit.check().map_err(io::Error::other),
         None => Ok(()),
@@ -112,10 +113,10 @@ pub(crate) fn resolve_input_path(
             continue;
         }
         let bytes = match &permit {
-            Some(permit) => crate::loading::read_file_snapshot(&candidate, permit)
-                .map(|resource| resource.bytes.clone()),
-            None => fs::read(&candidate)
-                .map(|bytes| std::sync::Arc::new(crate::resource::ResourceBytes::new(bytes))),
+            Some(permit) => {
+                read_file_snapshot(&candidate, permit).map(|resource| resource.bytes.clone())
+            }
+            None => fs::read(&candidate).map(|bytes| Arc::new(ResourceBytes::new(bytes))),
         }
         .map_err(|error| {
             io::Error::new(
@@ -218,18 +219,18 @@ const GIT_TRACKED_DEADLINE: Duration = Duration::from_secs(3);
 /// Without Git, outside a repository or on an unsuccessful exit, none are.
 /// Capture failures propagate instead of admitting an empty tracked set.
 fn git_tracked(root: &Path, files: &[PathBuf]) -> io::Result<Vec<PathBuf>> {
-    let mut command = crate::worker::git_command();
+    let mut command = git_command();
     command
         .arg("-C")
         .arg(root)
         .args(["ls-files", "-z", "--"])
         .args(files);
-    let Some(output) = crate::worker::ProcessOutput::optional(run_command(
+    let Some(output) = ProcessOutput::optional(run_command(
         &mut command,
         None,
         Instant::now() + GIT_TRACKED_DEADLINE,
         None,
-        crate::worker::CapturePolicy::stdout(64 * 1024 * 1024),
+        CapturePolicy::stdout(64 * 1024 * 1024),
         |_| true,
     ))?
     else {
