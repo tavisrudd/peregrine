@@ -139,7 +139,6 @@ Cross-checkout fixture contamination follows the viewer-facing defects.
 
 
 - [[file:../C1319/index.org][C1319]] — Survey N after S-TAB overview leaves point off the revealed question (after C1262).
-- [[file:../C1335/index.org][C1335]] — Standalone picker PTY checker fails at its first case (developer guard).
 
 ** 2. Small fixes
 :PROPERTIES:
