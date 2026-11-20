@@ -12,6 +12,17 @@
 :GROUPS: C1351
 :CARD_PRIORITY: A
 :END:
+:CLOCK:
+CLOCK: [2026-11-19 Thu 21:05]--[2026-11-19 Thu 21:06] => 0:01
+CLOCK: [2026-11-19 Thu 21:08]--[2026-11-19 Thu 21:18] => 0:10
+CLOCK: [2026-11-19 Thu 21:19]--[2026-11-19 Thu 21:23] => 0:04
+CLOCK: [2026-11-19 Thu 21:24]--[2026-11-19 Thu 21:35] => 0:11
+CLOCK: [2026-11-19 Thu 21:35]--[2026-11-19 Thu 21:44] => 0:09
+CLOCK: [2026-11-19 Thu 21:45]--[2026-11-19 Thu 21:59] => 0:14
+CLOCK: [2026-11-19 Thu 22:10]--[2026-11-19 Thu 22:20] => 0:10
+CLOCK: [2026-11-19 Thu 22:23]--[2026-11-19 Thu 22:51] => 0:28
+CLOCK: [2026-11-19 Thu 23:02]--[2026-11-19 Thu 23:19] => 0:17
+:END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:08]
   Agent: opus-5.5-medium
@@ -28,6 +39,60 @@
 - Card state TODO → STARTED [2026-11-19 Thu 21:04]
   Agent: opus-5.5-medium
   Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+- Clock-in [2026-11-19 Thu 21:05]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-7594-7d00-8d52-c2a7e3142738
+- Clock-out [2026-11-19 Thu 21:06]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-7594-7d00-8d52-c2a7e3142738
+- Clock-in [2026-11-19 Thu 21:08]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-7594-7d00-8d52-c2a7e3142738
+- Clock-out [2026-11-19 Thu 21:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-7594-7d00-8d52-c2a7e3142738
+- Clock-in [2026-11-19 Thu 21:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-7594-7d00-8d52-c2a7e3142738
+- Clock-out [2026-11-19 Thu 21:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-7594-7d00-8d52-c2a7e3142738
+- Clock-in [2026-11-19 Thu 21:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-7594-7d00-8d52-c2a7e3142738
+- Clock-out [2026-11-19 Thu 21:35]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-7594-7d00-8d52-c2a7e3142738
+- Clock-in [2026-11-19 Thu 21:35]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-7594-7d00-8d52-c2a7e3142738
+- Clock-out [2026-11-19 Thu 21:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-7594-7d00-8d52-c2a7e3142738
+- Clock-in [2026-11-19 Thu 21:45]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-7594-7d00-8d52-c2a7e3142738
+- Clock-out [2026-11-19 Thu 21:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-7594-7d00-8d52-c2a7e3142738
+- Clock-in [2026-11-19 Thu 22:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-7594-7d00-8d52-c2a7e3142738
+- Clock-out [2026-11-19 Thu 22:20]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-7594-7d00-8d52-c2a7e3142738
+- Clock-in [2026-11-19 Thu 22:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-7594-7d00-8d52-c2a7e3142738
+- Clock-out [2026-11-19 Thu 22:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-7594-7d00-8d52-c2a7e3142738
+- Clock-in [2026-11-19 Thu 23:02]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-7594-7d00-8d52-c2a7e3142738
+- Clock-out [2026-11-19 Thu 23:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-7594-7d00-8d52-c2a7e3142738
 :END:
 #+title: C1360 — One fold set for source and document views
 #+date: 2026-11-19
@@ -97,14 +162,339 @@ survive a reload inserting a symbol above them; the fast benchmark guard on
 fold toggles and a source scroll; lines removed recorded. The source-body key
 binding is a separate, user-visible task.
 
-* TODO Source views use Folds
+* DONE Source views use Folds
 :PROPERTIES:
 :ID: org:01a1f6b4-8c8b-7608-92ea-22846f1f685e
 :ADDED: [2026-11-19 Thu 19:06]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-19 Thu 22:51] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-7594-7d00-8d52-c2a7e3142738
+:END:
 
 Key source folds by symbol start, switch the source view to =Folds=,
 delete the duplicate state.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1f724-b27e-7387-8f7a-5e42a444e110
+:ADDED: [2026-11-19 Thu 21:08]
+:END:
+
+- Allowed paths :: =src/folds.rs=, =src/tui/source_view.rs= and its
+  fold, visibility, search and reload modules and tests;
+  =src/tui/fold_state.rs=, =src/tui/state_transfer.rs=,
+  =src/tui/visibility_dispatch.rs=, =src/tui/outline_tree.rs=,
+  =src/tui/buffer.rs=, =src/tui/document_view/shared.rs= and their tests;
+  =src/tui/navigation/tests.rs= only to adapt existing source-fold
+  assertions to the new keys; =src/tui/document_view/reload.rs=,
+  =src/tui/document_view/search_transfer.rs=,
+  =src/tui/document_view/position.rs= and
+  =src/tui/source_view/interpretation.rs= for the approved mechanical
+  call-site and owner-field changes;
+  =crates/pere-syntax/src/outline.rs= and its outline producers and tests;
+  =crates/pere-lang/src/outline.rs= and its outline producers and tests;
+  =src/commit_outline.rs=, =src/ext/outline/decode.rs=, affected source
+  outline fixtures and tests, and routed context docs. C1353 changes only
+  use and mod headers in =source_view.rs= and =buffer.rs= and lands first;
+  rebase on it. The separate key binding task is outside this first slice.
+- Out of scope :: =src/tui/document_view.rs= and C1369's viewport-first
+  fixtures and direct document cuts; =src/mode.rs=, =crates/pere-core=
+  capability traits and =src/document/capabilities.rs= owned by C1353;
+  extension guest interface changes, new fold policy and dependencies.
+- Done when :: Source and document views use the document buffer's shared
+  =Folds= and generation owner; =SourceVisibility=, source fold
+  synchronization and the second =FoldSnapshot= implementation are gone.
+  Collapse the trait if only =Folds= implements it. =run_fold_depth= uses a
+  named generic call and large documents still stage changes. Source depth
+  commands retain =Fold::Subtree= and tests cover =f 1=, =f 2=, =f += and
+  =f -=. Preserve fold kinds through any assignment interface. Record whether
+  block and drawer kinds stay in =Folds=.
+
+  Source fold keys pair start byte and outline depth. Same-byte, same-depth
+  siblings share a fold and a test pins that rule. Guest symbols use their
+  host-derived line start and depth without a guest protocol change. Reload
+  maps old bytes to new ones once in the owner through symbol matching, never text
+  diffs. Test two windows, a symbol inserted above a fold and an unmatched
+  key dropped. Cover shared windows, search undo, both views and same-line
+  foldable symbols. Fold markers remain a line set rebuilt on fold changes;
+  byte-to-index lookup uses binary search over the ordered outline, not a
+  per-frame map. Record duplicate owners removed and net production lines.
+
+  Run the existing fast motion guard and a release source-scroll comparison
+  on core 18, each with its A/A null; accept untouched-path instruction
+  changes within 0.05% as layout. Fold toggles are not benchmarked. Run
+  focused tests, formatting, clippy, full test ledger and docs
+  check. Exercise both views and adjacent folding behavior in private tmux at
+  100 and 54 columns, inspect screen text and open each screenshot.
+- Stop and record if :: Exact keys cannot preserve foldable units; guest
+  decode cannot derive or default its start byte without an interface change;
+  a shared owner or command needs a per-view duplicate; the slice removes no
+  duplicate or moves no number; no existing tool can check the change; or a
+  change needs an in-flight path or an outside merge. Ask only
+  for user-visible policy or such a merge.
+- Steps ::
+  1. Add exact declaration start bytes to every outline producer and derive
+     or default guest values on host decode, without changing behavior. Commit.
+  2. Key source folds by byte and preserve behavior. Commit.
+  3. Move source views to the document fold owner and delete duplicate owners
+     and snapshot implementation. Commit.
+  4. Replace the fold-depth branch with a named generic call while preserving
+     staged document changes and source fold kinds. Commit.
+  5. Verify the gate, document the outcome and report for review.
+
+** Key decision
+:PROPERTIES:
+:ID: org:01a1f72e-1fd5-7149-9bc8-38093de4183a
+:ADDED: [2026-11-19 Thu 21:19]
+:END:
+
+The supervisor directs source fold keys to pair the start byte with outline
+depth. Nested entries with a shared start have different depths. Same-byte,
+same-depth siblings share a fold; a regression test pins that degenerate
+producer case. Guest outlines keep the host-derived line start and the guest
+protocol stays unchanged. Reload maps the pair through symbol matching.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1f72d-a4f1-741b-b7f0-d9ffda237f9e
+:ADDED: [2026-11-19 Thu 21:18]
+:END:
+The shared =Folds= authority now serves source and document buffers. The
+source index set, its separate owner and the snapshot trait are removed. Source
+keys use start byte and outline depth; reload maps them through matched
+symbols. Block and drawer fold kinds remain in the shared set. Source depth
+changes retain subtree folds; document depth changes retain staged rendering.
+The depth plan carries fold values directly; it does not pass through the
+boolean-only extension fold assignment.
+The duplicate source fold authority is removed; the branch adds 61 net
+production lines against the rebased main.
+
+The source and document fold suites, two-window reload regression, focused
+navigation checks, formatting, workspace clippy and the final rebased
+workspace test ledger pass. A private terminal
+check at 100 and 54 columns verified Org depth changes, distinct same-line
+source folds, restoring open content and sharing one fold between split source
+windows. The four screenshots were opened: text, markers and pane layout were
+aligned at both widths. The fast motion guard passed on core 18 with its interleaved A/A null.
+Median instruction changes ranged from a 0.014% decrease to a 0.028%
+increase. The retained release comparison matched source movement and settled
+paint at 100 and 54 columns across the control, candidate and A/A null. Cold
+paint is unverified because syntax arrives asynchronously. The source-scroll
+harness does not count instructions; the fast guard supplies the source-motion
+instruction check. Fold toggles are not benchmarked. The larger documented
+fixture exceeded the full-cache limit, so settled paint was unsupported there;
+the complete comparison used the smaller live source-view file. Synthetic
+source-heavy Org results are excluded at the supervisor's direction.
+
+The frame observer passed the Rust and Org cases. Its Markdown fold marker
+case failed at the same frames on the retained main control; C580 already
+tracks that marker issue. Its Markdown narrowing case had no eligible
+heading. Wrapped source rows at 54 columns were outside some observer checks.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1f732-3827-731b-b15f-b6d24ac98a11
+:ADDED: [2026-11-19 Thu 21:23]
+:END:
+
+The supervisor approved updating =src/tui/navigation/tests.rs= only to
+express its existing source-fold assertions with the new keys. Every behavior
+check stays; the change adds none and drops none.
+
+** Scope decision
+:PROPERTIES:
+:ID: org:01a1f73d-6168-7672-9a52-98944ea86034
+:ADDED: [2026-11-19 Thu 21:35]
+:END:
+
+The supervisor approved the four call-site files named in the plan for the
+mechanical trait collapse and owner-field changes. Further call sites whose
+only change follows mechanically from the trait collapse or key type are
+approved and will be recorded here. A behavior or staging change still needs
+a decision. =src/tui.rs= drops the obsolete =FoldUndo= value type argument.
+=src/tui/document_outline.rs= declares the existing document key type for
+the generic outline fold capability.
+
+** Measurement boundary
+:PROPERTIES:
+:ID: org:01a1f745-37dd-764e-9493-ed61dc7ed83f
+:ADDED: [2026-11-19 Thu 21:44]
+:END:
+The fast guard's motion cases do not toggle folds. The release scroll harness
+covers source scrolling and emits wall-time distributions as well as parity;
+fold toggles are not benchmarked.
+
+** Measurement decision
+:PROPERTIES:
+:ID: org:01a1f745-d38c-7562-be95-c4e7d36885cf
+:ADDED: [2026-11-19 Thu 21:45]
+:END:
+
+The supervisor directs the existing fast motion guard and a release-tier
+source-scroll harness comparison, each pinned to core 18 with its A/A null.
+The fast guard covers motion that reads fold markers; the source-scroll
+comparison uses retained release test executables. Fold toggles are not
+benchmarked. No new harness is needed. Existing observers may be used with
+their coverage limits recorded; only the absence of any suitable tool stops
+work. The supervisor excludes synthetic source-heavy Org results. The
+comparison was already running when directed to use a merge-base source
+fixture, so its scroll input is the live branch source-view file.
+
+** Measurement request
+:PROPERTIES:
+:ID: org:01a1f752-9688-721d-9d32-f454dfa654eb
+:ADDED: [2026-11-19 Thu 21:59]
+:END:
+
+The supervisor authorized the source-scroll comparison without GO, with
+wall-time output ignored. C1353 landed before the comparison; the branch was
+rebased again after later main changes to cards and the supervisor runbook.
+
+** Review 2026-11-19
+:PROPERTIES:
+:ID: org:01a1f78c-43ac-76ea-bfc6-5469c83125b7
+:ADDED: [2026-11-19 Thu 23:02]
+:END:
+
+Base =04454d1d1=; tip =198e73390=. Fix first: three defects.
+
+| Commit    | Verdict   | Net production |
+|-----------+-----------+----------------|
+| 1d7d06db4 | land      |            +33 |
+| 22d020949 | fix first |            +98 |
+| 2b09b3fe5 | fix first |            -91 |
+| 198e73390 | land      |            +21 |
+
+1. P2, =src/tui/source_view/reload.rs:579-582=. A shared byte/depth key is
+   remapped through only its first old symbol. With guest line-start keys,
+   put =a= and multiline =b= on one line at depth zero, fold =b=, delete
+   =a= and reload. =b= still matches uniquely, but the first symbol does not;
+   the fold is dropped and its body opens. A temporary regression using the
+   existing view_from_text/reload fixture fails at this tip. Map the key's
+   whole symbol class, retaining surviving unambiguous targets rather than
+   requiring its first member to survive. Cover deletion of the first member
+   and separation of formerly shared members onto distinct keys.
+2. P2, =src/tui/source_view.rs:4196-4204= and
+   =src/tui/source_view/search_work.rs:190-197=. Both sites rewrite the same
+   fold-key-to-marker projection. The UI also rebuilds its HashSet on every
+   rebuild_visibility, including narrowing/widening with unchanged folds.
+   Fold =other=, narrow to a different entry and widen: the same marker facts
+   are looked up and allocated again. This misses the approved writer-only
+   marker gate and edits duplicated logic in both owners. Use one projection
+   producer at fold/outline publication and reuse its markers for zoom-only
+   visibility changes; extend the existing allocation/visibility fixtures.
+3. P3, =src/tui/source_view/interpretation.rs:39= and
+   =src/tui/fold_state.rs:189-191=. Repointed/new declarations retain inline
+   =super::SharedFoldState=, =super::SourceFoldKey=, =std::sync::Arc= and
+   =std::collections::HashMap= instead of module-top imports. Use the imported
+   names; the parent types and Arc are already available in these modules.
+
+[[file-rev:198e73390:src/tui/source_view/reload.rs][Reload mapping]]
+[[file-rev:198e73390:src/tui/source_view.rs][Marker publication]]
+[[file-rev:198e73390:src/tui/source_view/search_work.rs][Worker markers]]
+[[file-rev:198e73390:src/tui/fold_state.rs][Shared fold state]]
+
+SourceVisibility, synchronize_folds and FoldSnapshot are deleted. Both views
+use SharedFoldState; remaining local snapshots are window projections, not a
+second canonical authority. run_fold_depth uses SelectedView dispatch, with
+no moved view-kind branch. Its existing publication adapters preserve source
+subtree folds and document staging. Guest record layout is unchanged. The
+approved extra call sites are mechanical type/key repoints. Warm body rows
+continue reading the stored marker set; issue 2 concerns its writers.
+
+Validation: exact-tip workspace ledger verified. Four existing regressions
+passed for depth changes, same-line nesting, two-window reload with a dropped
+key, and search undo preserving peer folds. The added shared-key reload
+regression failed as described and was removed; the worktree is clean.
+Private-terminal checks exercised source tree depth, document depth and
+reopening at 100 and 54 columns. All four screenshots were opened; folds,
+markers, colors and narrow tree layout were aligned. Viewers were stopped.
+
+The recorded core-18 fast comparison passes equivalence in all six cases.
+The retained release scroll comparison has movement parity in all cases
+and settled-paint parity at both widths. Cold paint remains unverified due
+to asynchronous syntax; wall times are not acceptance evidence. Measured Rust
+trees match the rebased control and tip. No measurement was rerun.
+
+
+*** Fix round
+:PROPERTIES:
+:ID: org:01a1f7a1-434a-71df-b640-cf4c0a822a20
+:ADDED: [2026-11-19 Thu 23:25]
+:END:
+Narrow re-review through =6675b41a9=: land, zero remaining defects in
+findings 1-3 and the skeptical review's commit-outline byte-offset item.
+Range-diff confirms the first four commits are unchanged.
+
+| Commit    | Verdict | Net production |
+|-----------+---------+----------------|
+| d226934fc | land    |             +1 |
+| e526248ea | land    |             -1 |
+| e27deda8e | land    |             +2 |
+| 6675b41a9 | land    |             -4 |
+
+1. Shared-key reload maps every matching member, preserving a surviving
+   member when the first disappears and all targets when members separate.
+   Fold restoration and search undo consume the same one-to-many mapping;
+   undo deduplicates a shared old key's repeated targets before checking
+   collisions between different old keys.
+2. There is one marker projection body, fold_marker_lines. The search worker
+   calls it instead of keeping a second copy. rebuild_visibility no longer
+   projects markers; fold adoption and outline publication write them.
+   The extended shared-window visibility fixture retains the same marker
+   storage through narrow and widen and checks both marker values. This
+   directly catches the old replacement allocation. The -1 production-line
+   claim holds after excluding blanks: a duplicate body and the unconditional
+   zoom rebuild are removed, with calls at the appropriate writers.
+3. Commit outline labels still use decoded text, while start bytes come
+   from newline boundaries in the raw source. The invalid-UTF-8 patch
+   regression identifies the later hunk at its actual byte offset.
+4. The declarations cited in finding 3 now use module-imported names.
+   FoldUndo uses the existing Arc import and the added HashMap import;
+   reload's moved helper import is also at module scope.
+
+Validation: all three targeted regressions fail on =198e73390= with only
+those test additions applied: surviving fold lost, marker storage replaced,
+and raw patch offset shifted. All three pass on =6675b41a9=. Temporary test
+changes were removed; tracked review files are clean. The final tip has a
+recorded full workspace pass. This pass did not repeat measurements or
+broaden the review beyond the requested fixes.
+
+[[file-rev:6675b41a9:src/tui/source_view/reload.rs][Shared-key mapping]]
+[[file-rev:6675b41a9:src/tui/source_view/visibility.rs][Marker publication]]
+[[file-rev:6675b41a9:src/commit_outline.rs][Raw outline offsets]]
+
+** Review fixes
+:PROPERTIES:
+:ID: org:01a1f795-96f4-7704-a874-2e2e47fff1fc
+:ADDED: [2026-11-19 Thu 23:12]
+:END:
+Reload maps every symbol sharing an old fold key through unique symbol
+matching. A surviving member retains its fold, and members that separate
+retain folds at their separate keys. The regression failed at the reviewed
+tip before the fix. Search undo uses the same one-to-many mapping.
+
+Fold markers have one projection producer for the UI and search worker.
+They are published when folds or the outline change and reused for zoom-only
+visibility rebuilds. The shared-window visibility fixture checks the marker
+allocation across narrowing and widening. Commit outlines count line starts
+from raw patch bytes, including invalid UTF-8 before a later hunk. The named
+fold-state imports are at module scope.
+
+The four review commits change production lines by +1, -1, +2 and -4,
+respectively. A private terminal check folded one source symbol, narrowed to
+another and widened again at 100 and 54 columns. The opened screenshots show
+the retained fold marker and aligned text at both widths.
+
+The core-18 fast guard reported a statistical regression for source motion
+at 54 columns: median instructions rose 0.011%. All six median changes
+were between +0.011% and +0.024%, within the approved 0.05% layout
+allowance for unchanged motion paths. The comparison used the existing
+quick motion cases and no synthetic corpus; the fold-marker row read is
+unchanged. The interleaved A/A null was included. Formatting, focused
+tests, workspace clippy and the rebased workspace test ledger pass.
 
 * TODO Fold-depth keys in the source body
 :PROPERTIES:
