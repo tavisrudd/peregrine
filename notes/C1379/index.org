@@ -1,0 +1,87 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1379
+:LANE:     peregrine
+:TODO_STATE: TODO
+:CARD_PRIORITY: A
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-19: fixtures must be realistic (realism audit of C1360/C1365/C1369 inputs)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+:ID: org:01a1f77a-c60f-7176-be48-16f8f451031f
+:ADDED: [2026-11-19 Thu 22:43]
+:DEPENDS_ON: C1369
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1369 [2026-11-19 Thu 22:43]
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+:END:
+#+title: C1379 — Benchmark corpora use real pinned files instead of synthetic content
+#+date: 2026-11-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f77a-c60f-7176-be48-16f765091dd1
+:ADDED: [2026-11-19 Thu 22:43]
+:END:
+
+Where: global, the measurement scripts under =scripts/= that gate
+performance changes: the release A/B comparison (=scripts/bench_ab.py=), the
+quick motion preset behind the fast guard (=scripts/bench_motion.py=) and the
+startup campaign (=scripts/deep_open_timing.py= =STARTUP_CASES=).
+
+Today: several inputs are synthetic shapes no user opens.
+=bench.py='s =source_heavy_fixture= writes an Org file whose every eighth
+section holds a 200-line source block of near-identical 115-byte lines; it is
+in every =bench_ab.py= corpus by default (=--synthetic-blocks 400=) and is the
+startup campaign's =synthetic.org= case. The picker corpus is 200 files of
+one repeated sentence. The source-scroll input and the motion surfaces are
+read from the live checkout, unpinned, so receipts drift as those files
+change (a branch that edits =src/tui/source_view.rs= changes its own scroll
+input).
+
+Why it matters: decisions follow these numbers. On 2026-11-19 the synthetic
+source blocks produced a first-frame "bug" (C1370) and a 1.8-2.6x cost
+question for a case real files never hit; Tavis called it "an extremely
+bullshit fixture". Real Org files in this repository have source blocks of at
+most about fourteen lines.
+
+Target: every default benchmark input is a real file (this repository's
+largest Org cards and docs, the README, real source files, a pinned
+=git archive= of =notes/= for pickers) read from a pinned revision with its
+digest checked; stress sizes join copies of real files rather than growing
+one synthetic element. The synthetic generator leaves the defaults (kept only
+behind an explicit flag if any test still needs it). Receipt comparability:
+record the corpus change in =docs/context/measurement.org= so old and new
+receipts are not compared directly.
+
+Reuse: the pinned, digest-checked real-file families C1369 adds to
+=deep_open_timing.py= (=git show SHA:PATH= into the fixture cache) and
+=prepare_content_tree= in =bench_ab.py=, which already archives a tree.
+
+Origin: Tavis, 2026-11-19, from a realism audit of the in-flight workers'
+fixtures run by the supervisor.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f77a-c60f-7176-be48-16f6f015fb1c
+:ADDED: [2026-11-19 Thu 22:43]
+:END:
+
+Allowed paths: =scripts/bench_ab.py=, =bench.py=, =scripts/bench_motion.py=,
+=scripts/deep_open_timing.py= (startup cases only), =scripts/fixture_cache.py=,
+their script tests and =docs/context/measurement.org=. Gate: script tests
+pass; one A/A null on the new corpus recorded; no product code.
+
+* TODO Benchmark corpora use real pinned files instead of synthetic content
+:PROPERTIES:
+:ID: org:01a1f77a-c60f-7176-be48-16f5547adbba
+:ADDED: [2026-11-19 Thu 22:43]
+:END:
+
+Replace the synthetic Org, picker and unpinned inputs with pinned real files,
+reusing C1369's real-file family code, record the corpus change in the
+measurement doc, and run one A/A null. Stop and record if a gate's existing
+calibration cannot be redone on the new corpus within one quiet window.

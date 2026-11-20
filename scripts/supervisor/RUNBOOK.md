@@ -801,3 +801,9 @@ commit card notes only when no worker's fast-forward is pending.
   (`claude-briefs/plan-review-1351.md`). Branch reviews by codex-3 are a
   second Codex opinion, so the supervisor still reads the diff and evidence
   for anything beyond a repoint.
+- Hostile reviews (Tavis, 2026-11-19): every Codex branch gets a hostile review
+  by a Claude sub-agent (Opus) before landing, in addition to codex-3's
+  review, with the brief `claude-briefs/hostile-review.md` (assume wrong until
+  proven; hidden behaviour changes in moves, tests that pass on old code,
+  unrealistic fixtures, unsupported claims). A fix round's production changes
+  get a narrow hostile re-review. The supervisor still reads the diff.

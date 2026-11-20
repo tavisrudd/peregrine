@@ -3,13 +3,21 @@
 :CARD_ID:  C1370
 :LANE:     peregrine
 :TODO_STATE: STARTED
-:CARD_PRIORITY: A
+:CARD_PRIORITY: C
 :MODE:     CONTRACT
 :ORIGIN:   Found by C1369's first-frame parity baseline (codex-4, 2026-11-19)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :ID: org:01a1f72b-5701-73d7-8a0a-2c95411cb24b
 :ADDED: [2026-11-19 Thu 21:16]
+:END:
+:CLOCK:
+CLOCK: [2026-11-19 Thu 21:27]--[2026-11-19 Thu 21:29] => 0:02
+CLOCK: [2026-11-19 Thu 21:30]--[2026-11-19 Thu 21:37] => 0:07
+CLOCK: [2026-11-19 Thu 21:37]--[2026-11-19 Thu 21:38] => 0:01
+CLOCK: [2026-11-19 Thu 21:38]--[2026-11-19 Thu 22:02] => 0:24
+CLOCK: [2026-11-19 Thu 22:03]--[2026-11-19 Thu 22:18] => 0:15
+CLOCK: [2026-11-19 Thu 22:23]--[2026-11-19 Thu 22:38] => 0:15
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1369 [2026-11-19 Thu 21:16]
@@ -21,6 +29,42 @@
 - Card state TODO → STARTED [2026-11-19 Thu 21:27]
   Agent: opus-5.5-medium
   Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+- Clock-in [2026-11-19 Thu 21:27]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- Clock-out [2026-11-19 Thu 21:29]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- Clock-in [2026-11-19 Thu 21:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- Clock-out [2026-11-19 Thu 21:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- Clock-in [2026-11-19 Thu 21:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- Clock-out [2026-11-19 Thu 21:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- Clock-in [2026-11-19 Thu 21:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- Clock-out [2026-11-19 Thu 22:02]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- Clock-in [2026-11-19 Thu 22:03]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- Clock-out [2026-11-19 Thu 22:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- Clock-in [2026-11-19 Thu 22:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- Clock-out [2026-11-19 Thu 22:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
 :END:
 #+title: C1370 — Org first frame redraws source blocks and wraps after startup
 #+date: 2026-11-19
@@ -82,3 +126,360 @@ Reproduce with C1369's parity observer, record the failing case on main, find
 the stage that draws the provisional layout, and fix it in its owner so the
 first frame is exact. Stop and record if the fix needs a new preparation stage
 or a loading-state trade-off.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1f737-0130-7635-9c09-8f73215a5dbb
+:ADDED: [2026-11-19 Thu 21:28]
+:END:
+Allowed paths: =src/render.rs=, =src/render/fused.rs= and their test modules; =src/org_scan.rs= and
+its test modules if the existing scan must expose a boundary;
+=src/tui/bootstrap.rs=, =src/tui.rs= and their test modules;
+=src/tui/document_view/projection.rs= and its tests for the existing bounded
+render path; =scripts/deep_open_timing.py= and its tests to flip C1370's
+expectations; affected context docs and this card. This worktree uses its own
+=codex-4b/target=, including for retained and guarded builds.
+
+Out of scope: =src/mode.rs=, =src/document.rs=,
+=src/document/capabilities.rs=, header-line owners, source-view fold owners,
+=document_view/shared.rs= and =fold_state.rs= owned by C1353 or C1360; the
+C1369 direct cuts; C1348's later viewport-first slices; a new preparation
+stage, a loading state or a deferred first frame. If the fix needs any
+in-flight file, stop and report the overlap before editing it.
+
+Existing owners and traced causes: for large no-target opens,
+=stage_ends= cuts at the last newline before 8 KiB. Startup renders that
+prefix through =OutlineDocument::section=, whose fresh facts see an unclosed
+block; the renderer's =scan_org= requires both block delimiters, so it draws
+without the block border until a larger section arrives. The 35 KiB block
+fits one stage and passes; the 350 KiB block crosses the cut. For deep
+=overview=, =large_file_section= and =zoom_source_section= select only the
+target subtree, losing file-level =#+startup= and changing folds. Confirm both
+independently with the real observer before editing.
+
+Prefer a small initial section whose cut edge is represented through an
+existing generic mode contract, so an open construct continues at the edge.
+Do not extend the initial section to an arbitrarily distant block end. Reuse
+the single section and renderer owners; do not add a second scanner, per-mode
+renderer, mirrored facts record or restating helper. If facts or settings
+must be carried through =OutlineDocument::section=, stop and report a question:
+=src/document.rs= belongs to C1353 and C1369 and is outside this contract.
+
+Done when:
+- [ ] On the assigned main revision, the C1369 observer reproduces the
+  existing failure at 100 and 54 columns for the top, deep, overview and
+  large-block cases; record the observed frames and stage/owner cause.
+- [ ] A regression at the actual shared boundary fails before the fix and
+  proves the first completed document frame has the same text and cell styles
+  as the exact frame, including both Org and Markdown fenced blocks crossing
+  the section edge. The deep-target file-settings case is deferred below. Flip the C1370 known-failure expectations in the existing
+  observer; the block-cut cases pass at both widths, while only the individual
+  deep-overview cases remain known failures and C618's source-colour exception
+  remains. Record each deep and non-deep case. No loading or deferred frame.
+- [ ] The retained boundary is the number held: zero block-cut parity failures
+  in the C1369 matrix, with the crossing-block regression proving why. Record
+  net production lines and any branch or duplicate removed; do not count a
+  restating helper as a removal.
+- [ ] Run the core 20 fast instruction guard with its A/A null on the affected
+  paths; treat untouched-path variation within 0.05% as layout. Record the
+  before/after affected fixture instruction counts and their limits. In
+  addition retain release control and candidate binaries with =--tests= and
+  run =scripts/bench_ab.py= with its A/A null pinned to core 20. Scale-10 Org
+  and block first-frame instruction counts may rise by at most 5%; larger
+  increases stop for Tavis with numbers. Compare against the fixed main revision
+  and keep the latency constraint below as a separate stop.
+- [ ] Cover the changed owner with tests, run formatting, workspace clippy,
+  the final workspace ledger and docs check. Check the real UI at 100 and 54
+  columns by terminal text and opened screenshots, exercising top, deep and
+  folds around the fix, using the private-server recipe.
+
+Stop and record if exactness requires a new preparation stage, a deferred first
+frame or a first-frame latency tradeoff; provide the available before/after
+numbers and request the user's decision rather than choosing. Also stop if the
+shared boundary cannot represent the existing block facts without duplicating
+work or requiring an in-flight file, the observer cannot establish document
+parity, or a second independent cause needs paths outside this contract. A
+wall-time run needs =state=measure= and supervisor go-ahead.
+
+Steps:
+1. Retain the assigned revision with =--tests=, reproduce the known failures
+   using the existing observer, and record both causes before any fix.
+2. Add the smallest failing boundary regression, then fix that shared owner
+   without widening the preparation stage or adding a mode-specific path.
+   Flip the observer expectations and run the full fixture matrix.
+3. Run the specified instruction guard, functional and real-terminal checks;
+   update affected docs, record evidence and commit the green fix. Rebase only
+   when the supervisor's protocol permits; report any conflict outside scope.
+
+** Control reproduction
+:PROPERTIES:
+:ID: org:01a1f73e-cffd-77ca-b3da-a8417b9e08e3
+:ADDED: [2026-11-19 Thu 21:37]
+:END:
+The retained release control at =f114e1a6d= reproduced the known prefix
+failures with the existing parity observer. Each cell is the parity result
+and one =instructions:u= count through first-frame receipt on CPU 20. Counts
+include the observer-to-disable lag and are not latency. The small block fits
+one stage and passes; the ten-times block crosses the cut and differs.
+
+| Case         | 100 columns    | 54 columns     |
+|--------------+----------------+----------------|
+| org 1x       | diff 63042237  | diff 60170520  |
+| org deep 1x  | diff 189241419 | diff 173961193 |
+| org 10x      | diff 239856172 | diff 227935142 |
+| org deep 10x | diff 434778174 | diff 384432430 |
+| overview 1x  | diff 37281720  | diff 36463552  |
+| overview 10x | diff 217422594 | diff 219028954 |
+| block 1x     | pass 86594424  | pass 62916001  |
+| block 10x    | diff 79329933  | diff 77244450  |
+
+A separate deep-overview run at the same revision used the generated overview
+fixtures and their last heading ID. At 100 columns the ten-times fixture's
+first frame showed the target's body and table, then the later frame showed
+folded headings. At 54 columns that run's first and later frames matched;
+the worker can replace the subtree before the observer receives the first
+frame. Both widths of the smaller fixture matched in that run. A single match
+there does not prove the subtree retained the file's startup setting.
+
+The no-target path selects the prefix in =stage_ends= and
+=OutlineDocument::section= gives it fresh facts. The shared renderer requires
+a closed block, so the truncated opener is drawn without the later block
+layout. Deep target selection omits the file-level startup line; the initial
+view asks for visibility on the section before the whole-file stage replaces
+it. These are separate owners and must both be covered.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1f73e-cffd-77ca-b3da-a840010495a9
+:ADDED: [2026-11-19 Thu 21:37]
+:END:
+The approved path list includes =src/render.rs= but not its production child
+=src/render/fused.rs=. The active =PositionRenderer= delegates first to that
+fused renderer, whose =block_close= and =render_block= own the actual block
+path; the reference renderer in =src/render.rs= is its fallback. Keeping the
+normal shared block path and covering both requires changing that existing
+fused owner and its tests, in addition to the approved paths. May I add
+=src/render/fused.rs= and its existing test modules to the allowed paths?
+
+The supervisor approved adding =src/render/fused.rs= and its existing tests.
+The cut-edge block decision must live once in a shared field or helper used by
+both fused and reference renderers. Stop with a question if sharing it requires
+a wider merge. The separate rule to stop if settings or facts must be carried into
+=OutlineDocument::section= still applies.
+
+** Question for supervisor: section settings
+:PROPERTIES:
+:ID: org:01a1f73f-c104-75b6-98d9-42ff584d5e60
+:ADDED: [2026-11-19 Thu 21:38]
+:END:
+The deep-overview fix reaches the approved stop condition. Startup passes a
+subtree to =App::from_document_with_runtime=; that constructor computes the
+initial folds and drawer visibility from the subtree and renders immediately.
+It obtains whole-document startup visibility only after that initial render,
+for the shared buffer state. The file-level setting therefore has to reach
+the section's first render, with whole-document fold offsets mapped to the
+section; =Folds::window= already owns that mapping.
+
+A direct shared-owner fix would extend the existing document-view constructor
+to accept the whole document's mode-derived startup visibility for its
+section, while keeping one constructor and one fold projection. That changes
+=src/tui/document_view.rs=, which C1369 owns and this plan excludes. Changing
+=OutlineDocument::section= to carry the settings instead would touch the
+explicitly excluded =src/document.rs=. Re-rendering after construction would
+add work before the first frame and would not establish the required latency
+budget. Neither path has been changed or measured.
+
+Should this task wait for C1369's constructor work to land and then extend its
+shared constructor, or should the supervisor assign a different shared-owner
+boundary? The supervisor split the causes: the block cut is this task; the deep-target
+file settings wait for C1369's cuts, under the separate task below.
+
+** Top-level overview boundary
+:PROPERTIES:
+:ID: org:01a1f753-a800-75b0-b840-dda274196e85
+:ADDED: [2026-11-19 Thu 22:00]
+:END:
+After the block-cut change, the existing overview fixture still changes at both
+widths and both sizes. Its first frame shows only the folded first heading and
+blank remaining rows; the later frame shows subsequent folded headings. The
+8 KiB prefix ends within the first heading's source block, so recognizing that
+block cannot provide the later headings. This differs from both the block
+border and deep-target file-settings causes. The approved plan forbids an
+unbounded extension of the initial cut or a new preparation stage; this case
+therefore needs a separate bounded range strategy or an explicit cost and
+scope decision. The observer cannot mark it as passing based on the block fix.
+
+** Instruction budget stop
+:PROPERTIES:
+:ID: org:01a1f755-dde5-75b7-ad97-82730689229b
+:ADDED: [2026-11-19 Thu 22:02]
+:END:
+The staged-cut prototype exceeds the approved 5% first-frame instruction
+budget. Six rotating control / candidate / control-null rounds used retained
+native release binaries at =f114e1a6d= and the uncommitted candidate, CPU 20,
+at the same fixture paths. Counts cover process start through the observer's
+first-frame receipt and counter disable, including observer lag and racing
+worker activity; they are not latency. The table gives median counts and the
+median of paired ratios. The null shows the comparison's variation.
+
+| Fixture     | Width | Control | Candidate | Candidate/control | Null/control |
+|-------------+-------+---------+-----------+-------------------+--------------|
+| Block 10x   |   100 | 101.79M |   182.33M |             1.874 |        0.972 |
+| Block 10x   |    54 |  76.93M |   139.92M |             1.835 |        1.030 |
+| Org 10x     |   100 | 235.71M |   593.08M |             2.560 |        0.995 |
+| Org 10x     |    54 | 232.48M |   590.76M |             2.560 |        0.991 |
+
+For all six rounds the candidate's top-of-file cells matched its later frame
+and the control's differed. The change makes the cut-edge block recognizable
+before the first frame, which also makes block styling work eligible there;
+the measurements do not isolate that work as the cause of the increase.
+The retained release motion comparison has not run because the explicit
+first-frame budget stop applies. The later wall-time and fast guard results
+are recorded below.
+
+The prototype is retained in WIP commit =081581de4=. A focused regression passes for Org and Markdown,
+including both renderer paths and markup-looking block contents; the fused and
+reference renderer test suites passed. At 100 and 54 columns the private terminal
+showed the framed block, and heading fold and reopen worked. The initial
+candidate observer also found a remaining deep Org text mismatch; top-level
+overview has the separate missing-heading issue recorded above. The deep
+file-settings task remains deferred to C1369.
+
+*** Thread attribution
+:PROPERTIES:
+:ID: org:01a1f75b-5ffb-764f-9b2d-d40d43eba91e
+:ADDED: [2026-11-19 Thu 22:08]
+:END:
+One =perf record -s= sample per arm and fixture, on CPU 20 at 100 columns,
+covered process start through the observer's first-frame receipt and counter
+disable. Main-thread counts below are the recorded per-thread reads; worker
+counts are the sum of available per-thread reads, not a complete process
+count. Some still-running highlight and resource threads had samples but no
+final read. Sampling was throttled, so sampled periods are lower-bound clues,
+not exact worker totals; these runs cannot be directly subtracted from the
+previous uninstrumented totals.
+
+| Fixture | Arm       | Main instructions | Available worker reads |
+|---------+-----------+-------------------+------------------------|
+| Block   | control   |            15.40M |                 28.73M |
+| Block   | candidate |            19.31M |                 40.69M |
+| Org     | control   |            26.18M |                 51.35M |
+| Org     | candidate |            23.91M |                104.86M |
+
+The candidate's Org stage-render worker sampled 20.0M instructions in block
+content rendering, versus 2.2M in the control's same worker; a candidate
+highlight worker sampled another 48.0M, including syntax matching, with no
+final per-thread read. The block candidate had two highlight workers sampling
+7.1M and 4.2M. Thread-pool reuse changes names within a thread, and background
+work can race the first flush. The cut lookup itself was not a leading sampled
+symbol. The evidence points to rendering and styling work made eligible before
+first frame, not a large increase on the UI thread; it does not establish a
+precise attribution of every instruction in the earlier total.
+
+*** Bounded initial styling
+:PROPERTIES:
+:ID: org:01a1f760-e05f-7170-a95d-b1e3b7a926ee
+:ADDED: [2026-11-19 Thu 22:14]
+:END:
+The staged initial document now reuses bounded reflow when its first viewport
+contains a code block and there is no explicit source-position landing. The
+existing complete stage remains responsible for later rows. This limits the
+initial code span and its highlighting demand to the visible body; it does
+not add a preparation stage or a loading frame. The focused regression checks
+that visible rows stay the same while code demand becomes viewport-bounded.
+A debug PTY observation matched first and later cells for the two large
+fixtures at both widths. Private terminal checks at both widths showed the
+block frame and successful heading fold and reopen. These are functional
+checks, not measurements of the instruction budget or latency. The bounded
+change is in commit =fb455da8f=; formatting, workspace clippy, and the focused
+workspace regression passed.
+
+The requested quiet-host comparison uses retained control and bounded candidate
+binaries on CPU 20, with Block 10x and Org 10x at 100 and 54 columns. Six
+rotating control / candidate / control-null rounds use the existing viewport
+observer's first successful flush timestamp. The control's known first-frame
+parity failure is recorded for each case while the candidate must match its
+later frame. This timestamp measures application flush, not terminal display or
+SSH delivery. No wall-time comparison has run yet.
+
+*** First-flush wall time
+:PROPERTIES:
+:ID: org:01a1f769-5164-704a-b739-7fb59ad0e4bd
+:ADDED: [2026-11-19 Thu 22:23]
+:END:
+
+A quiet-host CPU 20 comparison used six rotating control / candidate /
+control-null rounds per case. The candidate is =fb455da8f= and the control
+is =f114e1a6d=. Times are milliseconds from process start to the application's
+first successful flush, not terminal display or SSH delivery. P95 uses the
+nearest-rank maximum of six observations, so it is sensitive to individual
+outliers and is not a stable tail estimate. The initial Org control attempt
+timed out during viewer shutdown after the frame; that case was rerun as part
+of the Org comparison. The observer checks exact text and cell styling.
+
+| Fixture   | Width | Control median / p95 | Candidate median / p95 | Null median / p95 | Control / candidate parity |
+|-----------+-------+----------------------+------------------------+-------------------+----------------------------|
+| Block 10x |   100 |        11.53 / 36.73 |          13.44 / 31.25 |     11.63 / 11.82 | text differs / pass        |
+| Block 10x |    54 |        11.62 / 11.74 |          13.46 / 13.64 |     11.60 / 11.72 | text differs / pass        |
+| Org 10x   |   100 |        20.86 / 21.32 |          50.92 / 51.79 |     20.95 / 21.21 | text differs / pass        |
+| Org 10x   |    54 |        21.00 / 21.12 |          50.69 / 51.13 |     21.03 / 21.14 | text differs / pass        |
+
+The null uses the control binary and had the same parity mismatch in every
+case. Candidate parity passed for every recorded case and round. The Org
+candidate's median first flush is about 30 ms later at both widths; the block
+candidate's median is about 1.9 ms later.
+
+*** Fast instruction guard
+:PROPERTIES:
+:ID: org:01a1f776-bad7-71a2-86cd-ba0923991675
+:ADDED: [2026-11-19 Thu 22:38]
+:END:
+
+The CPU 20 fast guard passed for =fb455da8f= against =f114e1a6d=, with an
+interleaved control null. Median candidate/control instruction ratios for the
+six motion cases ranged from 0.999950 to 1.000166; median null/control ratios
+ranged from 0.999981 to 1.000199. These movement paths do not measure the
+startup instruction budget above. Latency side output was not used.
+
+** Question for supervisor: cost and remaining parity
+:PROPERTIES:
+:ID: org:01a1f755-dde5-75b7-ad97-827262bf2dfc
+:ADDED: [2026-11-19 Thu 22:02]
+:END:
+Recommendation: hold the prototype and seek a lower-cost shared cut-edge
+strategy before landing, unless the measured Org latency is accepted.
+
+The prototype fixes the block parity cases but exceeds the instruction budget;
+the bounded candidate also adds about 30 ms to median Org first flush. Should
+the task pursue another approach or accept this cost? Top-level overview and
+deep file settings remain separate deferred tasks.
+
+* TODO Overview first screen past the 8 KiB prefix
+:PROPERTIES:
+:ID: org:01a1f756-c1cd-70e5-a39a-301cb9cc038b
+:ADDED: [2026-11-19 Thu 22:03]
+:END:
+At startup under =#+startup: overview=, a long folded first section can
+consume the complete staged prefix. The first frame shows only its heading,
+while the whole-document replacement shows further headings. This occurs at
+both fixture sizes and widths even after the block-cut rendering prototype.
+The prefix cannot supply later headings without another bounded-range strategy
+or a cost decision. Keep these exact top-overview cases as known failures in
+the parity observer; this task is separate from the current block-cut work.
+
+* TODO File settings in deep-target sections
+:PROPERTIES:
+:ID: org:01a1f740-16eb-71b5-9296-937e0848a701
+:ADDED: [2026-11-19 Thu 21:38]
+:END:
+The first view of a deep target is built from its selected subtree. Its startup
+visibility is derived from that subtree, so file-level =#+startup: overview=
+and other settings can be absent until the whole-document view replaces it.
+The first screen can show the target's body before folded headings appear.
+The ten-times overview fixture reproduced that change at 100 columns; at 54
+columns a replacement won the first-frame race in the observed run.
+
+This task waits for [[file:../C1369/index.org][C1369]]'s direct cuts, which
+will put startup visibility in structure facts and provide the natural owner
+for carrying file settings into sections. Keep the individual deep-overview
+cases as C1370 known failures in the observer until this task fixes them.
