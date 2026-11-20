@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1390
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :CARD_PRIORITY: B
 :MODE:     CONTRACT
 :ORIGIN:   C1356 plan review (2026-11-20)
@@ -11,10 +11,51 @@
 :ID: org:01a1f864-1775-7137-8cc1-3b62e7def956
 :ADDED: [2026-11-20 Fri 02:57]
 :END:
+:CLOCK:
+CLOCK: [2026-11-20 Fri 07:45]--[2026-11-20 Fri 07:48] => 0:03
+CLOCK: [2026-11-20 Fri 07:48]--[2026-11-20 Fri 07:58] => 0:10
+CLOCK: [2026-11-20 Fri 08:16]--[2026-11-20 Fri 08:36] => 0:20
+CLOCK: [2026-11-20 Fri 08:36]--[2026-11-20 Fri 08:49] => 0:13
+CLOCK: [2026-11-20 Fri 14:35]--[2026-11-20 Fri 14:38] => 0:03
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-20 Fri 07:45]
   Agent: opus-5.5-medium
   Session-ID: 93d81b8b-2edb-4705-b7b4-bed94dd9b638
+- Clock-in [2026-11-20 Fri 07:45]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f91b-cc8f-7221-9898-5896abce7382
+- Clock-out [2026-11-20 Fri 07:48]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f91b-cc8f-7221-9898-5896abce7382
+- Clock-in [2026-11-20 Fri 07:48]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f91b-cc8f-7221-9898-5896abce7382
+- Clock-out [2026-11-20 Fri 07:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f91b-cc8f-7221-9898-5896abce7382
+- Clock-in [2026-11-20 Fri 08:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f91b-cc8f-7221-9898-5896abce7382
+- Clock-out [2026-11-20 Fri 08:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f91b-cc8f-7221-9898-5896abce7382
+- Clock-in [2026-11-20 Fri 08:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f91b-cc8f-7221-9898-5896abce7382
+- Clock-out [2026-11-20 Fri 08:49]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f91b-cc8f-7221-9898-5896abce7382
+- Clock-in [2026-11-20 Fri 14:35]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f91b-cc8f-7221-9898-5896abce7382
+- Clock-out [2026-11-20 Fri 14:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f91b-cc8f-7221-9898-5896abce7382
+- Card state STARTED → DONE [2026-11-20 Fri 14:39]
+  Note: Landed a554a9f16
+  Agent: opus-5.5-medium
+  Session-ID: caa5a9d6-e92b-490f-aa8c-003ba80a88ac
 :END:
 #+title: C1390 — Two default syntax-theme fallbacks disagree
 #+date: 2026-11-20
@@ -53,14 +94,74 @@ Origin: C1356's plan review, 2026-11-20.
 :ADDED: [2026-11-20 Fri 02:57]
 :END:
 
-Allowed paths: the two fallback sites and the theme settings owner. Gate:
+Allowed paths: the two fallback sites and the theme settings owner.
+The supervisor also approved
+[[file-rev:17580ed2:src/syntax_assets.rs][the shared syntax asset loader]] for the syntect default, and
+[[file-rev:17580ed2:src/tui/source_view/typed_syntax/tests.rs][the typed-syntax test module]] for its bat reference. Gate:
 one default; a test that both paths resolve to it; a terminal check of an Org
 code block and a source file. Tavis chose =base16-ocean.dark=.
 
-* TODO Two default syntax-theme fallbacks disagree
+* DONE Two default syntax-theme fallbacks disagree
 :PROPERTIES:
 :ID: org:01a1f864-1775-7137-8cc1-3b5f128c11ac
 :ADDED: [2026-11-20 Fri 02:57]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-20 Fri 14:38] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f91b-cc8f-7221-9898-5896abce7382
+:END:
 
 Make both sites read one default answer, =base16-ocean.dark=.
+
+The settings owner names =base16-ocean.dark= as the default. Document blocks
+and source views share the same lazily loaded syntect theme set; configured
+bat themes and unknown-name fallback keep their existing loader. The cross-path
+regression fails on the original source fallback and passes with the shared
+default. Additional coverage checks shared identity and configured lookup.
+
+At 100 and 54 columns, private terminals with empty theme configuration showed
+the same default palette in an Org Rust block and a Rust source file. Opened
+screenshots showed the expected keyword, type and number colours in both.
+
+The source-view restyle test has a comment naming bat's default in
+[[file-rev:17580ed2:src/tui/source_view/tests.rs][its test module]], outside this card's allowed paths.
+
+Commit =a554a9f16= includes the approved typed-syntax fixture update. The
+rebased tree passed formatting, clippy and the full workspace ledger.
+
+Printed source that bat highlights still uses bat's default theme when none is
+configured; that third fallback is filed as
+[[file:../C1398/index.org][C1398]].
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1f96e-0e25-7292-a63a-705a3301e734
+:ADDED: [2026-11-20 Fri 07:48]
+:END:
+The bundled bat theme set does not contain =base16-ocean.dark=. Its
+=get_theme= falls back silently to bat's default for an unknown name, so
+passing the desired default through the existing loader would retain the
+source-view bug. The document fallback gets this theme from syntect's
+default theme set.
+
+May the allowed paths include
+[[file-rev:17580ed2:src/syntax_assets.rs][the shared syntax asset loader]]? It can load syntect's default theme for
+the one default name and continue loading configured bat themes as before.
+Both existing call sites can then use the same settings-owned name and loader.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1f999-d674-77e9-add1-884e7252d82b
+:ADDED: [2026-11-20 Fri 08:36]
+:END:
+The full workspace gate found seven comparisons against bat's former default.
+Six live in the allowed highlight test module and now pass with an explicit
+Nord theme on both the viewer and bat reference. The remaining comparison is
+in [[file-rev:17580ed2:src/tui/source_view/typed_syntax/tests.rs][the typed-syntax test module]], outside the allowed paths.
+
+May the card include that test module? The typed-row test can select the same
+explicit bat theme for both reference and highlighter, preserving its colour
+equivalence check while the new default regression separately covers the
+unconfigured case. The existing test-only highlight adapter is already in an
+allowed path.

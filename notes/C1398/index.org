@@ -1,0 +1,67 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1398
+:LANE:     peregrine
+:TODO_STATE: TODO
+:CARD_PRIORITY: C
+:MODE:     CONTRACT
+:ORIGIN:   C1390 landing review, 2026-11-20
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: caa5a9d6-e92b-490f-aa8c-003ba80a88ac
+:ID: org:01a1fae6-7787-7472-9f88-6eeb5ce72151
+:ADDED: [2026-11-20 Fri 14:39]
+:END:
+#+title: C1398 — Printed bat source keeps bat's default syntax theme
+#+date: 2026-11-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1fae6-7787-7472-9f88-6eea4585b233
+:ADDED: [2026-11-20 Fri 14:39]
+:END:
+
+Where: =--print= output of a source file that bat highlights (a language with
+no tree-sitter mode), with no =syntax-theme= configured.
+
+Today the viewer draws Org source blocks and source files with one default
+syntax theme, =base16-ocean.dark= (C1390). The printed path in
+[[file-rev:a554a9f16:src/headless.rs][the headless printer]] passes a theme
+name to bat's =PrettyPrinter= only when one is configured, so an unconfigured
+print uses bat's own default theme. bat's bundled theme set does not contain
+=base16-ocean.dark= either, so passing that name would fall back silently.
+
+Why it matters: the same file prints in different colours from the ones the
+viewer draws, which is the inconsistency C1390 removed from the viewer.
+
+Target: unconfigured printed bat source uses =DEFAULT_SYNTAX_THEME=.
+
+Reuse: =DEFAULT_SYNTAX_THEME= in =pere-core= faces and
+=default_syntax_theme= in [[file-rev:a554a9f16:src/syntax_assets.rs][the
+shared syntax asset loader]], which loads that theme from syntect's default
+set.
+
+Origin: the supervisor's landing review of C1390, 2026-11-20; the README
+already states the remaining difference.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1fae6-7787-7472-9f88-6ee9241fcac0
+:ADDED: [2026-11-20 Fri 14:39]
+:END:
+
+Allowed paths: =src/headless.rs=, =src/syntax_assets.rs=, their tests, and the
+README syntax-theme paragraph. Done when an unconfigured =--print= of a
+bat-highlighted file uses the shared default (a test compares its colours
+with the viewer's), and the README paragraph no longer names bat's default.
+Stop and record if bat's printer cannot take a syntect =Theme= value without
+copying its printer.
+
+* TODO Printed bat source keeps bat's default syntax theme
+:PROPERTIES:
+:ID: org:01a1fae6-7787-7472-9f88-6ee8a580369c
+:ADDED: [2026-11-20 Fri 14:39]
+:END:
+
+Give bat's printer the shared default theme when none is configured, or
+record why its API cannot take one.
