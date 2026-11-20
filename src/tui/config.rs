@@ -73,8 +73,7 @@ pub(crate) struct Config {
     pub(super) source_line_wrap_style: super::line_wrap::Style,
     /// In-memory trace capture and retention limits, resolved once.
     pub(super) telemetry: Telemetry,
-    /// `fill.column`: the fill column of every filled buffer, below
-    /// `--fill-column`; the command line applies it before any render.
+    /// `fill.column`: the default fill column, applied before any render.
     pub(crate) fill_column: Option<usize>,
     /// Problems found reading the file, for `*log*`.
     pub(super) problems: Vec<String>,

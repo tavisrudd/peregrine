@@ -164,7 +164,6 @@ An Org file opens interactively. These flags change what `pere` does:
 | `--bench [N]`                                       | Times N plain renders (default: 1000); prints timing to stderr  |
 | `--zoom --print`                                    | Renders only the matching subtree                               |
 | `--tree --zoom --jump TARGET`                       | Prints only the target's subtree                                |
-| `--fill-column N`                                   | Sets the reflow width of Org and Markdown (see Reflow below)    |
 | `--stdin`, `--cwd`, `--mime`, `--name`, `--as`      | Read standard input as a buffer (see Standard input)            |
 | `--result-file PATH`                                | Writes the session's result to PATH at exit (Session results)   |
 | `--result-format nul\|jsonl`                        | Encoding of the result file (default: `nul`)                    |
@@ -882,7 +881,7 @@ bullet remains in the item, including paragraphs after a blank line or nested
 element. Tabs in indentation advance to four-column stops. A `\\` line break
 starts a new row.
 Set another default in `config.toml` (the file described under Source wrapping
-settings), from 20 to 500; `--fill-column N` overrides it for one run:
+settings), from 20 to 500:
 
 ```toml
 [fill]
@@ -929,7 +928,7 @@ The commands have no key; run them with `M-x`:
 | Command                  | Effect                                                                                               |
 |--------------------------|------------------------------------------------------------------------------------------------------|
 | `core/set-fill-column`   | Ask for the column in the minibuffer, starting from the current one (20 to 500, clamped with a note) |
-| `core/fill-column-reset` | Back to the file's own column, else the default (80, `fill.column` or `--fill-column`)               |
+| `core/fill-column-reset` | Back to the file's own column, else the default (80 or `fill.column`)                               |
 
 Org paragraph reflow keeps an incidental numbered marker such as `1.` with its
 preceding word when they fit, so a continuation does not look like a new list

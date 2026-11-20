@@ -2714,8 +2714,7 @@ impl ParagraphLayout {
     }
 }
 
-/// The fill column when neither `[fill]` in `config.toml` nor
-/// `--fill-column` sets one.
+/// The fill column when `[fill]` in `config.toml` does not set one.
 pub(crate) const DEFAULT_FILL_COLUMN: usize = 80;
 
 /// The fill column every filled buffer starts with, set once at start-up.

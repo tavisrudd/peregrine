@@ -154,9 +154,6 @@ struct Cli {
     /// Static preview width in terminal columns
     #[arg(long, value_name = "COLUMNS", help_heading = "Layout")]
     width: Option<usize>,
-    /// Preferred paragraph width for Org and Markdown (capped at the viewport)
-    #[arg(long, value_name = "COLUMNS", value_parser = parse_fill_column, help_heading = "Layout")]
-    fill_column: Option<usize>,
     /// Directory that relative links resolve against for `-` (default: the current directory)
     #[arg(long, value_name = "DIR", help_heading = "Standard input")]
     cwd: Option<PathBuf>,
@@ -196,7 +193,7 @@ struct Cli {
     )]
     result_format: Option<crate::session_result::Format>,
     /// Inherited duplex JSONL controller socket; terminal input remains separate
-    #[arg(long, value_name = "FD", conflicts_with_all = ["tree", "bench", "stdin", "jump", "search", "zoom", "cwd", "mime", "name", "as_path", "source_context", "width", "fill_column"], help_heading = "Internal / developer")]
+    #[arg(long, value_name = "FD", conflicts_with_all = ["tree", "bench", "stdin", "jump", "search", "zoom", "cwd", "mime", "name", "as_path", "source_context", "width"], help_heading = "Internal / developer")]
     frontend_fd: Option<i32>,
 }
 
@@ -698,13 +695,6 @@ fn color_forced() -> bool {
     env::var_os("CLICOLOR_FORCE").is_some_and(|value| !value.is_empty() && value != "0")
 }
 
-fn parse_fill_column(value: &str) -> Result<usize, String> {
-    let column = value.parse::<usize>().map_err(|error| error.to_string())?;
-    (column >= 20)
-        .then_some(column)
-        .ok_or_else(|| "fill column must be at least 20".to_owned())
-}
-
 /// What the options that only make sense with standard input say about it.
 struct StdinOptions<'a> {
     cwd: Option<&'a Path>,
@@ -926,8 +916,8 @@ fn run_arguments(
     // Faces resolve once, before anything renders.
     tui::theme::load_user_faces(&catalog);
     let _ = FILL_COLUMN.set(
-        args.fill_column
-            .or(tui::config::startup().fill_column)
+        tui::config::startup()
+            .fill_column
             .unwrap_or(DEFAULT_FILL_COLUMN),
     );
     if let Err(error) = args.multiple_files_error() {
