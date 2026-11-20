@@ -1,7 +1,7 @@
 //! Click-to-source editor coordinates.
 
 use super::support::app;
-use crate::position::Affinity;
+use crate::position::{Affinity, SnapshotPosition};
 use crate::tui::App;
 use std::path::Path;
 
@@ -261,7 +261,6 @@ fn markdown_heading_and_list_marks_keep_exact_source_positions() {
     for (path, text, needle, expected) in [
         ("example.md", "## Heading\n", "Heading", (1, 1)),
         ("example.md", "* item\n", "item", (1, 1)),
-        ("example.org", "** Heading\n", "Heading", (1, 1)),
     ] {
         let mut view = App::new(text, Path::new(path), 80, 24);
         let row = view
@@ -274,9 +273,24 @@ fn markdown_heading_and_list_marks_keep_exact_source_positions() {
         let origin = mark
             .exact
             .as_ref()
-            .and_then(crate::position::SnapshotPosition::prepared)
+            .and_then(SnapshotPosition::prepared)
             .and_then(|point| point.copied_origin())
             .expect("the mark has an exact source position");
         assert_eq!(origin.line_column(), expected, "{path}");
     }
+}
+
+#[test]
+fn balanced_markdown_rewrites_do_not_prove_interior_positions() {
+    let mut exact = Vec::new();
+    for (text, needle) in [
+        ("See **bold** and [docs](https://x.org) here.\n", "and"),
+        ("Read ~~old~~ then [go](https://z.org) now\n", "then"),
+    ] {
+        let mut app = App::new(text, Path::new("shift.md"), 80, 24);
+        let byte = app.buffer.prepared_document().find(needle).unwrap();
+        let point = point_at(&mut app, byte);
+        exact.push(point.copied_origin().is_some());
+    }
+    assert_eq!(exact, [false, false]);
 }

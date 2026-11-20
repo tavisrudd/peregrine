@@ -1,7 +1,16 @@
 //! Source identity for prepared text, including copied and generated portions.
 use crate::position::{Origin, Snapshot};
 use crate::resource::ResourceData;
+use pere_text::unsafe_control;
 use std::{ops::Range, sync::Arc};
+/// A byte-linear mapping can only expose boundaries present in both texts.
+fn same_boundaries(prepared: &str, source: &str) -> bool {
+    prepared
+        .char_indices()
+        .map(|(offset, _)| offset)
+        .eq(source.char_indices().map(|(offset, _)| offset))
+}
+
 #[derive(Clone)]
 pub(crate) enum Mapping {
     /// Bytes copied unchanged from the snapshot.
@@ -182,6 +191,11 @@ impl Origins {
                 && text[run.prepared.clone()] != source[start..end]
             {
                 return Err("copied source range differs".into());
+            }
+            if matches!(run.mapping, Mapping::Substituted { .. })
+                && !same_boundaries(&text[run.prepared.clone()], &source[start..end])
+            {
+                return Err("substituted source boundaries differ".into());
             }
             previous = run.prepared.end;
         }
@@ -457,6 +471,14 @@ impl Origins {
         origin: &Origin,
         mut check: impl FnMut() -> Result<(), String>,
     ) -> Result<Option<usize>, String> {
+        if !origin
+            .source
+            .resource
+            .text()
+            .is_ok_and(|source| source.is_char_boundary(origin.offset))
+        {
+            return Ok(None);
+        }
         let mut found = None;
         for run in self.body() {
             check()?;
@@ -465,6 +487,8 @@ impl Origins {
             {
                 continue;
             }
+            // Validation proves copied bytes match and substituted runs share
+            // character boundaries; an origin boundary is therefore prepared too.
             let offset = match run.mapping {
                 Mapping::Copied { start } | Mapping::Substituted { start }
                     if (start..start + run.prepared.len()).contains(&origin.offset) =>
@@ -527,8 +551,8 @@ impl Origins {
             } else {
                 // Equal text at either end of a rewritten line keeps its
                 // precise byte/column identity, including Unicode characters.
-                // A same-length middle maps each changed span to its own source
-                // byte; a length-changing middle anchors at its start.
+                // A single byte-aligned substitution maps to its source. Multiple
+                // edits can cancel in length, so their middle stays anchored.
                 let (line_bytes, raw_bytes) = (line.as_bytes(), raw_line.as_bytes());
                 let boundary =
                     |at: usize| line.is_char_boundary(at) && raw_line.is_char_boundary(at);
@@ -564,6 +588,24 @@ impl Origins {
                 };
                 push(0..head, Mapping::Copied { start: raw_offset });
                 if line.len() == raw_line.len() {
+                    let projected = &line[head..middle_end];
+                    let original = &raw_line[head..middle_end];
+                    // A shifted unchanged substring can make two edits look
+                    // like one aligned span. Accept a multi-character span
+                    // only when no ASCII character survives elsewhere in it;
+                    // non-ASCII spans need a producer proof we do not have.
+                    let disjoint = if projected.chars().count() == 1 {
+                        projected != original
+                    } else if projected.is_ascii() && original.is_ascii() {
+                        let mut seen = [false; 128];
+                        for byte in original.bytes() {
+                            seen[usize::from(byte)] = true;
+                        }
+                        projected.bytes().all(|byte| !seen[usize::from(byte)])
+                    } else {
+                        false
+                    };
+                    let exact = disjoint && same_boundaries(projected, original);
                     let mut at = head;
                     while at < middle_end {
                         let mut changed = at;
@@ -575,8 +617,14 @@ impl Origins {
                         }
                         push(
                             at..changed,
-                            Mapping::Copied {
-                                start: raw_offset + at,
+                            if exact {
+                                Mapping::Copied {
+                                    start: raw_offset + at,
+                                }
+                            } else {
+                                Mapping::Anchor {
+                                    offset: raw_offset + at,
+                                }
                             },
                         );
                         if changed == middle_end {
@@ -590,11 +638,10 @@ impl Origins {
                             end += 1;
                         }
                         let start = raw_offset + changed;
-                        let unsafe_source =
-                            raw_line[changed..end].char_indices().any(|(index, _)| {
-                                pere_text::unsafe_control(raw_bytes, changed + index) != 0
-                            });
-                        let mapping = if unsafe_source {
+                        let unsafe_source = raw_line[changed..end]
+                            .char_indices()
+                            .any(|(index, _)| unsafe_control(raw_bytes, changed + index) != 0);
+                        let mapping = if unsafe_source || !exact {
                             Mapping::Anchor { offset: start }
                         } else {
                             Mapping::Substituted { start }

@@ -1,17 +1,26 @@
 //! Drive the real loop through typed input and completed-frame barriers.
 
-use super::support::{TestFrame, TestOutput};
+use super::support::{TestFrame, TestOutput, isolated};
+use crate::document::OutlineDocument;
 use crate::glyph_width::visible_width;
+use crate::mode::{MARKDOWN_MODE, ORG_MODE};
+use crate::tui::bootstrap::Initialized;
+use crate::tui::frame_state::{Fixture, session};
+use crate::tui::navigation::{Buffer, DocumentBuffer, Leave};
+use crate::tui::presenter::UiOutput;
+use crate::tui::resize_events::WinchFlag;
 use crate::tui::{
     self,
     key_input::{self, PollResult, Source},
 };
+use crate::tui::{App, run_core_loop};
 use crossterm::event::{
     Event, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
 use std::{
     cell::{Cell, RefCell},
     collections::VecDeque,
+    fs::write,
     io,
     rc::Rc,
     sync::{Arc, Mutex},
@@ -4450,9 +4459,7 @@ fn zoxide_unindexed_case(route: &str, width: u16, name: &str) {
 /// The real README heading selects its source marker through the S key.
 #[test]
 fn readme_heading_selection_uses_the_marker() {
-    use crate::tui::frame_state::{Fixture, session};
-    use crate::tui::navigation::{Buffer, DocumentBuffer, Leave};
-    if !super::support::isolated(module_path!(), "readme_heading_selection_uses_the_marker").0 {
+    if !isolated(module_path!(), "readme_heading_selection_uses_the_marker").0 {
         return;
     }
     let fixture = Fixture::new("readme-heading-selection");
@@ -4464,30 +4471,30 @@ fn readme_heading_selection_uses_the_marker() {
         (
             "README.md",
             readme,
-            &crate::mode::MARKDOWN_MODE,
+            &MARKDOWN_MODE,
             "peregrine",
             Some("README.md:1:1"),
         ),
         (
             "heading.md",
             "## Markdown heading\n",
-            &crate::mode::MARKDOWN_MODE,
+            &MARKDOWN_MODE,
             "Markdown heading",
             None,
         ),
         (
             "heading.org",
             "** Org heading\n",
-            &crate::mode::ORG_MODE,
+            &ORG_MODE,
             "Org heading",
             None,
         ),
     ] {
         let path = fixture.path(name);
-        std::fs::write(&path, raw).unwrap();
-        let source = crate::document::OutlineDocument::from_source(mode, raw, &path);
+        write(&path, raw).unwrap();
+        let source = OutlineDocument::from_source(mode, raw, &path);
         let mut runtime = session(&fixture, 100);
-        let app = tui::App::from_document(&source, &path, 100, 30);
+        let app = App::from_document(&source, &path, 100, 30);
         runtime.navigation.switch_buffer(
             (path.clone(), None),
             Buffer::Document(Box::new(DocumentBuffer::new(app, source.clone()))),
@@ -4505,11 +4512,11 @@ fn readme_heading_selection_uses_the_marker() {
             ],
         );
         let _script = key_input::ScriptSession::start(script).unwrap();
-        let mut transport = tui::presenter::UiOutput::memory(output);
-        let mut initialized = tui::bootstrap::Initialized {
+        let mut transport = UiOutput::memory(output);
+        let mut initialized = Initialized {
             runtime,
             frame_scratch: Default::default(),
-            winch: tui::resize_events::WinchFlag::register(),
+            winch: WinchFlag::register(),
             start_path: path.clone(),
             root_path: fixture.path(""),
             recent_files: vec![path],
@@ -4518,7 +4525,7 @@ fn readme_heading_selection_uses_the_marker() {
             frontend_uri: None,
             extras: Default::default(),
         };
-        tui::run_core_loop(&source, None, &mut transport, &mut initialized).unwrap();
+        run_core_loop(&source, None, &mut transport, &mut initialized).unwrap();
         let selected = initialized.runtime.navigation.selections.members();
         assert_eq!(selected.len(), 1);
         let label = &selected[0].label;

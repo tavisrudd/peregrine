@@ -301,3 +301,33 @@ fn substitutions_keep_exact_source_boundaries_and_reverse_lookup() {
     );
     assert!(unicode.resolve(1).is_none());
 }
+
+#[test]
+fn substitution_reverse_lookup_rejects_a_non_boundary() {
+    let raw = "ab\n";
+    let origins = Origins::identity(
+        "é\n",
+        Path::new("unicode.md"),
+        ResourceData::new(raw.as_bytes().to_vec(), None),
+    );
+    let source = origins.0[0].source.clone();
+    let invalid = Run {
+        prepared: 0.."é".len(),
+        source: source.clone(),
+        mapping: Mapping::Substituted { start: 0 },
+    };
+    assert!(Origins::new("é\n", vec![invalid]).is_err());
+    let interior = Origin { source, offset: 1 };
+    assert!(origins.locate(&interior).is_none());
+
+    let unicode = Origins::identity(
+        "Ω\n",
+        Path::new("unicode.md"),
+        ResourceData::new("é\n".as_bytes().to_vec(), None),
+    );
+    let invalid_source = Origin {
+        source: unicode.0[0].source.clone(),
+        offset: 1,
+    };
+    assert!(unicode.locate(&invalid_source).is_none());
+}

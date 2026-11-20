@@ -819,9 +819,11 @@ inputs count toward the query byte budget.
   resource snapshot and source path. Copied runs map matching bytes; generated
   runs anchor to an explicit source position. A file's own prepared text
   (=Origins::identity=) keeps equal text at both ends of a rewritten line
-  copied; a same-length middle maps each changed span byte for byte to its
-  source. Sanitized control characters and a length-changing middle remain
-  anchored. Lookup checks range membership,
+  copied. One same-length changed span maps byte for byte only when character
+  boundaries agree and no source character survives at another offset. Longer
+  non-ASCII changed spans, multiple edits, sanitized controls and
+  length-changing middles stay anchored. Reverse lookup cannot
+  return a position inside a prepared character. Lookup checks range membership,
   and reverse lookup rejects repeated ambiguous occurrences. Generated runs
   (=Origins::with_generated=) come after the file's runs; reverse lookups,
   =copies_whole= and the end-of-text rule ignore them, so a file position
