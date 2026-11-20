@@ -1173,6 +1173,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-20 Fri 05:53] [[file:../C1350/index.org][C1350]] — Already blank on main; regression 5f0c07685 pins blank pending frames and the exact breadcrumb at 100/54
 - [2026-11-20 Fri 06:08] [[file:../C1347/index.org][C1347]] — Landed: post-exit capture grace counts only reader waiting; bounded drain, honest stderr, exit precedence
 - [2026-11-20 Fri 06:37] [[file:../C1331/index.org][C1331]] — Landed 25ce5f360: overlays no longer show the host window's notice
+- [2026-11-20 Fri 06:59] [[file:../C1349/index.org][C1349]] — Landed: tree summons defer until the outline lands (no loading echo), only when the window is selected and the frame idle
 * meta
 :PROPERTIES:
 :LANE:     peregrine

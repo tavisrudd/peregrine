@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1349
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1348 preparation architecture review, 2026-11-19: src/tui/source_view.rs paints 'Parsing outline…' in the tree companion while the outline is pending, against decision-no-loading-states
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,63 @@
 :ID: org:01a1f622-5d33-75b5-a709-468700a01c38
 :ADDED: [2026-11-19 Thu 16:26]
 :END:
+:CLOCK:
+CLOCK: [2026-11-20 Fri 05:04]--[2026-11-20 Fri 05:04] => 0:00
+CLOCK: [2026-11-20 Fri 05:06]--[2026-11-20 Fri 05:07] => 0:01
+CLOCK: [2026-11-20 Fri 05:21]--[2026-11-20 Fri 05:23] => 0:02
+CLOCK: [2026-11-20 Fri 05:24]--[2026-11-20 Fri 05:24] => 0:00
+CLOCK: [2026-11-20 Fri 05:25]--[2026-11-20 Fri 06:00] => 0:35
+CLOCK: [2026-11-20 Fri 06:13]--[2026-11-20 Fri 06:35] => 0:22
+CLOCK: [2026-11-20 Fri 06:45]--[2026-11-20 Fri 06:59] => 0:14
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-20 Fri 05:03]
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+- Clock-in [2026-11-20 Fri 05:04]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8d7-7fbc-79c2-a346-95cb997c61d7
+- Clock-out [2026-11-20 Fri 05:04]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8d7-7fbc-79c2-a346-95cb997c61d7
+- Clock-in [2026-11-20 Fri 05:06]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8d7-7fbc-79c2-a346-95cb997c61d7
+- Clock-out [2026-11-20 Fri 05:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8d7-7fbc-79c2-a346-95cb997c61d7
+- Clock-in [2026-11-20 Fri 05:21]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8d7-7fbc-79c2-a346-95cb997c61d7
+- Clock-out [2026-11-20 Fri 05:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8d7-7fbc-79c2-a346-95cb997c61d7
+- Clock-in [2026-11-20 Fri 05:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8d7-7fbc-79c2-a346-95cb997c61d7
+- Clock-out [2026-11-20 Fri 05:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8d7-7fbc-79c2-a346-95cb997c61d7
+- Clock-in [2026-11-20 Fri 05:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8d7-7fbc-79c2-a346-95cb997c61d7
+- Clock-out [2026-11-20 Fri 06:00]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8d7-7fbc-79c2-a346-95cb997c61d7
+- Clock-in [2026-11-20 Fri 06:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8d7-7fbc-79c2-a346-95cb997c61d7
+- Clock-out [2026-11-20 Fri 06:35]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8d7-7fbc-79c2-a346-95cb997c61d7
+- Clock-in [2026-11-20 Fri 06:45]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8d7-7fbc-79c2-a346-95cb997c61d7
+- Clock-out [2026-11-20 Fri 06:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8d7-7fbc-79c2-a346-95cb997c61d7
+- Card state STARTED → DONE [2026-11-20 Fri 06:59]
+  Note: Landed: tree summons defer until the outline lands (no loading echo), only when the window is selected and the frame idle
   Agent: opus-5.5-medium
   Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :END:
@@ -63,11 +118,300 @@ Allowed paths: the source view's tree drawing and its tests. Gate: no frame
 shows "Parsing outline…"; checked by a unit test on the drawn tree pane and in
 a real terminal on a large source file with the tree shown.
 
-* TODO Remove the outline loading text
+* DONE Remove the outline loading text
 :PROPERTIES:
 :ID: org:01a1f622-5d33-75b5-a709-468496252438
 :ADDED: [2026-11-19 Thu 16:26]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-20 Fri 06:00] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8d7-7fbc-79c2-a346-95cb997c61d7
+:END:
 
 Decide the pending-tree behaviour against =decision-no-loading-states=,
 remove the text, add the regression test.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1f8da-6187-7112-ba9a-59d0269ee14c
+:ADDED: [2026-11-20 Fri 05:07]
+:END:
+Reproduce the pending summon and trace whether any reachable frame paints the
+outline parsing label. Every summon passes through =can_summon=, which refuses
+while the outline is pending. Reload and return-window restoration wait for
+the new outline; split clones copy its readiness. If the label is unreachable,
+remove that branch without building retention machinery. Keep the completed
+empty-outline result behind =outline_ready=.
+
+Defer a pending summon at the shared =CompanionView::can_summon= owner for
+document and source companions. Apply it at the next selection-aware poll only if the
+window is selected; a second toggle cancels it. Point movement does not cancel
+a window's summon. Do not echo pending work before its deadline. The shared
+summon deferral and the outline
+draw guard own tree companion readiness; C1350 owns the header breadcrumb.
+
+Add an ANSI-stripped screen regression at 100 and 54 columns that fails on
+main: pending frames contain neither parsing nor loading text, the first frame
+after publication shows the tree, and a completed empty outline shows its
+result. Check the real terminal at both widths and run the fast instruction
+guard on core 20. The supervisor added =src/tui/window.rs= to allowed paths.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1f8e9-d244-7486-96cb-ce459619240d
+:ADDED: [2026-11-20 Fri 05:23]
+:END:
+The pending-summon regression fails on the base: the named toggle puts
+=Outline is still loading= in the echo slot. The parsing row is guarded by
+summon readiness, and reload and return restoration wait for the outline.
+The regression holds a completed outline back and checks
+the pending and published states at both requested widths.
+
+The requested cancellation on a window change needs the frame focus
+transition. [[file-rev:512b84621:src/tui/frame_state.rs][select_window]] parks the departing view through
+[[file-rev:512b84621:src/tui/navigation/windows.rs][select_parked]]; neither transition calls the shared companion owner.
+A point comparison at publication alone also cannot detect movement away and
+back. May this task extend the shared window transition and point-mutation
+paths, with their existing tests, to revoke the pending summon? Which bounded
+paths should own those hooks? The current allowed paths do not include them.
+
+** Supervisor decision
+:PROPERTIES:
+:ID: org:01a1f8ea-1b8d-73e5-9a76-d7d675d86fb2
+:ADDED: [2026-11-20 Fri 05:24]
+:END:
+Point movement does not cancel a tree summon: the tree belongs to its window,
+not to a target at point. Apply a pending summon only if its view is selected at the next
+selection-aware poll; otherwise drop it. A second
+toggle while pending cancels the request. No transition hooks are needed.
+Cover publication, a window switch and a second toggle at both widths.
+
+** Publication ownership
+:PROPERTIES:
+:ID: org:01a1f8ea-94ad-732f-9bdd-29565fb24eb6
+:ADDED: [2026-11-20 Fri 05:24]
+:END:
+The outline is admitted inside =SourceView::poll_preparation=, which has no
+selected-window input. Both selected and parked windows call it: the selected
+work owner in [[file-rev:512b84621:src/tui.rs][update_optional_work]], and the parked-window
+poll and geometry paths in [[file-rev:512b84621:src/tui/navigation.rs][Buffer]]. Styling admission also calls it.
+The local =frame_layout= always describes a view as active and cannot prove
+selection. Checking selection only at a later draw can accept a window that
+was parked when publication happened.
+
+May C1349 extend these existing publication callers and their tests to pass
+the selected-window fact into shared companion readiness? This is not a
+window-transition hook, but =src/tui.rs=, =src/tui/navigation.rs= and their
+tests are outside the current allowed paths.
+
+** Publication caller decision
+:PROPERTIES:
+:ID: org:01a1f8ea-e486-7742-8330-810a2afadf20
+:ADDED: [2026-11-20 Fri 05:25]
+:END:
+The supervisor approved passing the selected-window fact through the existing
+publication callers and updating their tests. The selected source poll in
+[[file-rev:512b84621:src/tui.rs][update_optional_work]] and parked background and geometry polls in
+[[file-rev:512b84621:src/tui/navigation.rs][Buffer]] reach outline admission. The styling-only
+admission in [[file-rev:512b84621:src/tui/source_view.rs][SourceView]] also reaches preparation. No global state or
+new window-transition hooks are added.
+
+** Evidence and remaining duplication
+:PROPERTIES:
+:ID: org:01a1f8f5-63c5-7122-a049-817ff0b3f4f9
+:ADDED: [2026-11-20 Fri 05:36]
+:END:
+The pending summon regression against the base produced the loading echo at
+both 100 and 54 columns. Normal summon paths refuse before the parsing-row
+branch; reload and return-window preparation install the outline before
+restoring the tree. The implementation therefore removes that branch rather
+than adding retained-tree machinery. A private terminal showed complete
+outline rows beside contents at 100 columns and full width at 54; both
+screenshots were inspected.
+
+The existing source and document =can_summon= adapters both forward an
+unavailable-outline notice into an echo slot. The shared companion controller
+now owns pending summon handling; those pre-existing notice adapters remain
+duplicated and should be merged with the common echo capability in a later
+bounded card.
+
+** Instruction guard
+:PROPERTIES:
+:ID: org:01a1f902-a26a-759b-aa99-899cfe30e26a
+:ADDED: [2026-11-20 Fri 05:51]
+:END:
+The core 20 fast comparison passed with its interleaved null. Median changes
+on the six untouched motion paths stayed within the supervisor's 0.05 percent
+layout allowance. This is an instruction-count comparison; it makes no latency
+claim.
+
+** Frame consistency
+:PROPERTIES:
+:ID: org:01a1f90a-1674-7044-bb8a-8314d7b27bff
+:ADDED: [2026-11-20 Fri 05:59]
+:END:
+The source frame observer found no scroll, fold or jump inconsistencies at
+100 or 54 columns. At 54 columns its truncated-line reference cannot check
+scroll offset, header or colour on wrapped rows; current-line checks still run.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a1f90b-5f3c-71c2-95c2-601fe6efaf90
+:ADDED: [2026-11-20 Fri 06:00]
+:END:
+The rebased branch passes formatting, workspace clippy, the focused companion
+and outline-failure tests, dependency policy checks and the full workspace
+ledger. The rebased initial fix is in =62ad7144d=, =7cacd2a1b= and
+=0024a091c=; the first review fix is in =cae8423f7=.
+
+** Review 2026-11-20
+:PROPERTIES:
+:ID: org:01a1f91e-430c-721e-9e22-08e3aa1f3a5c
+:ADDED: [2026-11-20 Fri 06:21]
+:END:
+
+Land: =a11661e22=, =00d9d4101= and =99fb8cd70=. No defects found.
+
+The shared companion controller owns deferral and resolution. Source views
+supply their stored readiness and one pending request; document companions
+retain the ready default. A second toggle clears the request. Resolution
+consumes it once, opens only for selected publication, and discards it for
+a parked view. No point comparison, global selection state or window-change
+hook is introduced.
+
+Selected polling supplies true, while both parked background and geometry
+polls supply false. Styling-only preparation supplies no selection fact and
+cannot adopt the outline. A temporary extension of the existing summon
+fixture confirms that styling preserves both pending readiness and the
+request. The outstanding preparation bit keeps authoritative adoption live
+after styling has consumed other publications.
+
+The pending, second-toggle and parked-publication fixtures pass at both
+widths. Restoring base production, with only test API adapters, makes the
+pending regression fail on the old loading echo. The existing terminal
+outline-failure fixture also passes. The capability assertion change
+correctly distinguishes pending preparation from a terminal unavailable
+outline; error and completed-empty results remain covered.
+
+The parsing-row branch is unreachable through normal summon and prepared
+reload/return paths. Its removal leaves the completed-empty result guarded
+by readiness. Existing synchronous document behaviour is unchanged. The
+remaining duplicated notice adapters are already recorded on this card;
+this change does not introduce another copy of companion behaviour.
+
+A private terminal opened a large Rust source file and summoned its tree.
+The opened screenshots show complete rows beside contents at 100 columns
+and a full-width focused tree at 54 columns. Captured terminal output
+contains neither parsing nor loading labels. Deterministic pending timing
+comes from the unit fixture rather than a promised parser delay in the
+terminal. The file's hash is unchanged, and the server and viewers are
+stopped. All temporary source edits are restored.
+
+The core 20 fast comparison passes all six cases. Paired median changes are
+within 0.019%, inside the supervisor's 0.05% allowance; the largest null
+deviation is below 0.058%. The measured patch is range-diff equivalent to
+=a11661e22= before rebasing; the remaining commits change an assertion and
+imports. This does not establish latency or independently measure the final
+combined tree. The worker's frame-observer limitations at narrow wrapped
+rows remain as recorded above.
+
+The exact final tree has a full-workspace ledger pass. The worker records
+formatting, clippy and dependency checks passing. No new per-row work,
+allocation or mode dispatch was added, and the new imports are at module
+top. No measurements were repeated.
+
+*** Narrow re-review
+:PROPERTIES:
+:ID: org:01a1f934-162b-7417-bb1c-886b641024a4
+:ADDED: [2026-11-20 Fri 06:45]
+:END:
+
+Fix first: =c724a986a=. One remaining P2 in the prompt part of finding 1.
+The search case and findings 2 and 3 are fixed.
+
+1. P2: frame prompts do not suppress a pending summon.
+   [[file-rev:c724a986a:src/tui/window.rs][Deferred resolution]], lines 1967–1970,
+   checks only =selected_input_mode=. The source implementation at
+   [[file-rev:c724a986a:src/tui/source_view.rs][input mode]], line 2572,
+   sees its local picker and searches, not the frame's prompt. In particular,
+   [[file-rev:c724a986a:src/tui/command_palette.rs][M-x viewport setup]], lines 282–287,
+   installs external picker rows without changing that input mode.
+   Reproduction: request the tree while its outline is pending, open M-x,
+   then admit the outline. The request opens the tree instead of being
+   discarded. A temporary extension of the existing source fixture installs
+   precisely the palette's =PickerRows= through the production setter;
+   it fails at both 100 and 54 columns because the tree becomes shown.
+   Carry frame input ownership into selection-aware resolution and discard
+   the request while a prompt owns input; keep styling adoption independent.
+
+The new search regression passes at both widths. Show followed by focus
+upgrades to focus; the equality check cancels two requests of the same kind.
+The existing second-toggle assertion remains green. Styling installs the
+outline before collecting highlight results, leaves the request intact, and
+keeps the results bit armed. The next selected poll resolves it; a parked
+poll discards it. The styling fixture covers both widths and both selection
+states. This supersedes the earlier review's endorsement of deferring
+outline adoption during styling, following the revised supervisor decision.
+
+Restoring the previous production files makes the search, focus-upgrade and
+styling regressions fail independently. Only the outline argument adapter
+and a split of the combined search/focus fixture are needed for that negative
+check. With fixed production, all five companion fixtures pass; only the
+additional frame-prompt probe fails. All temporary source edits are restored.
+The changes preserve module-top imports and add no per-row work.
+
+The exact-tip core 20 fast comparison passes all six cases, with paired
+median changes within 0.020%, inside the stated 0.05% allowance. Its null
+uses the control binary. The exact source tree has a full workspace ledger
+pass. These checks do not establish latency. The worker's terminal search
+check at both widths remains recorded on this card.
+
+** Review fixes
+:PROPERTIES:
+:ID: org:01a1f923-97e4-75bc-8bd8-21297c58075b
+:ADDED: [2026-11-20 Fri 06:27]
+:END:
+A pending summon is dropped if an incremental search or another input mode
+is active when selection-aware polling resolves it. A focus request upgrades a
+pending show request; only a repeated request of the same kind cancels it.
+Styling again adopts a completed outline before highlight admission while
+leaving the pending summon for a selection-aware poll. That request keeps the
+existing results bit armed. The regression covers both terminal widths and
+both selected and parked resolution.
+
+The private terminal search check kept source contents visible with an active
+incremental search at 100 and 54 columns; both screenshots were inspected.
+
+The review-fix core 20 instruction guard passed with its interleaved null;
+all six median changes stayed within the 0.05 percent allowance. This does
+not measure latency.
+
+The rebased review-fix branch passes formatting, workspace clippy, focused
+regressions and the full workspace ledger. The source frame observer again
+reported no findings at both widths, with the same wrapped-row limitation.
+
+** Frame input review
+:PROPERTIES:
+:ID: org:01a1f938-e0e9-723a-9509-62ef99617235
+:ADDED: [2026-11-20 Fri 06:50]
+:END:
+A frame overlay or minibuffer prompt also owns input while the selected view
+may report no local input mode. The supervisor directed the selected poll to
+pass the frame's idle fact to the same pending-summon resolver. The view's
+local search check remains in that resolver; a non-idle poll drops the request.
+The production overlay fixtures cover M-x and the file picker at both widths.
+
+The private terminal kept source contents visible under both M-x and the
+=x b= buffer picker at 100 and 54 columns. All four screenshots were inspected.
+The deterministic publication timing is covered by the regression fixture.
+
+The core 20 fast guard classified the 54-column statistics case as a
+regression. All six median changes were at most +0.0262 percent, within the
+supervisor's 0.05 percent layout allowance; its paired null median for that
+case was +0.0359 percent. The result does not measure latency.
+
+The frame-input fix is in =f1bc8830a=. The rebased branch passes formatting,
+workspace clippy, focused regressions and the full workspace ledger. The
+source frame observer reported no findings at both widths, with the same
+wrapped-row reference limitation recorded above.
