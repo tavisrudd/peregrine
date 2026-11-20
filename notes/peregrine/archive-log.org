@@ -1178,6 +1178,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-20 Fri 07:28] [[file:../C172/index.org][C172]] — Landed: M-x matcher compiled once per query change, warm frames allocate nothing; ~0.1% motion cost accepted (decision-palette-matcher-cost); C808 follows
 - [2026-11-20 Fri 07:50] [[file:../C1335/index.org][C1335]] — 30239ee11 checker restored; both widths pass
 - [2026-11-20 Fri 07:58] [[file:../C1355/index.org][C1355]] — Plan approved by Tavis; slices filed as C1392-C1394, follow-up C1395
+- [2026-11-20 Fri 08:13] [[file:../C1396/index.org][C1396]] — 650efb02c waits for full query and focused folder; 10 phone runs pass
 * meta
 :PROPERTIES:
 :LANE:     peregrine

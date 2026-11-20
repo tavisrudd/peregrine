@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1396
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :CARD_PRIORITY: C
 :MODE:     CONTRACT
 :ORIGIN:   C1335 rebased checker run, 2026-11-20
@@ -11,8 +11,21 @@
 :ID: org:01a1f975-3b92-759d-a200-591c3df65c25
 :ADDED: [2026-11-20 Fri 07:56]
 :END:
+:CLOCK:
+CLOCK: [2026-11-20 Fri 08:01]--[2026-11-20 Fri 08:13] => 0:12
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-20 Fri 08:01]
+  Agent: opus-5.5-medium
+  Session-ID: 93d81b8b-2edb-4705-b7b4-bed94dd9b638
+- Clock-in [2026-11-20 Fri 08:01]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f94e-2b48-7f63-a49e-110ada336f59
+- Clock-out [2026-11-20 Fri 08:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f94e-2b48-7f63-a49e-110ada336f59
+- Card state STARTED → DONE [2026-11-20 Fri 08:13]
+  Note: 650efb02c waits for full query and focused folder; 10 phone runs pass
   Agent: opus-5.5-medium
   Session-ID: 93d81b8b-2edb-4705-b7b4-bed94dd9b638
 :END:
@@ -50,10 +63,25 @@ Record which condition was met and the observed failure or its absence.
 Stop and record if the failure proves to be picker behavior outside this
 scope, or the wait cannot be fixed at its existing owner.
 
-* TODO Verify phone-width stability
+* DONE Verify phone-width stability
 :PROPERTIES:
 :ID: org:01a1f976-7812-7026-b37d-5fdbb7624382
 :ADDED: [2026-11-20 Fri 07:57]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-20 Fri 08:12] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f94e-2b48-7f63-a49e-110ada336f59
+:END:
 Run ten consecutive phone-width cases, or diagnose and fix the existing wait
 and verify that correction without weakening the selection assertion.
+
+The timeout recurred on the second phone-width run. A traced recurrence
+showed =Search: fo= with the folder row selected when the old wait accepted
+the screen. Its absence of =Search: folder= also satisfied the later descent
+wait, so both Enter keys were sent before the full query and root focus.
+
+The checker now waits for the complete query and focused folder, then for
+the focused root and its child after descent. Ten consecutive complete
+phone-width runs passed with the file-and-directory output assertion intact.
+The filesystem rejected invalid UTF-8 names, so those PTY cases were skipped.
