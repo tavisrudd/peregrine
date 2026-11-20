@@ -148,10 +148,11 @@ class FixtureWriteOnceTests(unittest.TestCase):
         self.assertEqual(sorted(path.name for path in root.iterdir()),
                          ["big.rs", "fixtures.json", "huge-mixed.rs", "huge.rs", "mode.rs"])
         mixed = (root / "huge-mixed.rs").read_bytes()
-        self.assertIn((root / "mode.rs").read_bytes(), mixed)
         self.assertIn(fixture_cache.pinned(fixture_cache.REV, "src/tui.rs",
                                            fixture_cache.FILES["src/tui.rs"]).read_bytes(), mixed)
-        self.assertEqual(mixed.count(("fn " + deep_open_timing.DEEP_NAME).encode()), 2)
+        target = ("fn " + deep_open_timing.DEEP_NAME).encode()
+        self.assertEqual(mixed.count(target), 1)
+        self.assertLessEqual(abs(mixed[:mixed.index(target)].count(b"\n") + 1 - 60892), 32)
         (root / "fixtures.json").write_text("{}")  # a stale stamp regenerates
         deep_open_timing.fixtures(root)
         self.assertIn("FIXTURE_REV", (root / "fixtures.json").read_text())

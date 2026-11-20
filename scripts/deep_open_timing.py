@@ -20,8 +20,8 @@ fresh state directory, so every launch is cold.
 Fixtures come from Git, written under --root (default: deep-open-timing in the
 fixture directory, ~/.cache/peregrine-fixtures or PERE_FIXTURE_CACHE): big.rs is
 src/tui/source_view.rs at FIXTURE_REV, huge-mixed.rs joins distinct pinned
-source files, and mode.rs is src/mode.rs at MODE_REV, a small file whose startup should be near the
-non-TTY peek time. They are written only when their verified content or the fixtures.json stamp
+source files and places the target near line 60,892. Mode.rs is src/mode.rs
+at MODE_REV, a small file whose startup should be near the non-TTY peek time. They are written only when their verified content or the fixtures.json stamp
 is missing or stale; a run that finds them writes nothing there. Per-run home directories go under PERE_PERF_CACHE (default
 ~/.cache/peregrine) in tmp/ and are removed after each run.
 
@@ -293,11 +293,13 @@ def fixtures(root: Path) -> None:
     mode = fixture_cache.pinned(MODE_REV, "src/mode.rs",
         "11327da12e864ab927facdbb0612f63aa6f7bc090e4a37e7c62d76b94cecc26a").read_bytes()
     root.mkdir(parents=True, exist_ok=True)
-    tui_path = "src/tui.rs"
-    tui = fixture_cache.pinned(fixture_cache.REV, tui_path,
-                               fixture_cache.FILES[tui_path]).read_bytes()
+    prefix = ("src/render.rs", "src/tui.rs", "src/tui/entry_view.rs", "src/render/fused.rs",
+              "src/tui/keymap.rs", "src/tui/preview.rs", "src/tui/frame_state.rs",
+              "src/tui/canvas.rs", "src/tui/window.rs")
+    parts = [fixture_cache.pinned(fixture_cache.REV, path, fixture_cache.FILES[path]).read_bytes()
+             for path in prefix]
     contents = {"big.rs": text, "huge.rs": text * 4,
-                "huge-mixed.rs": b"\n".join((text, tui, mode, text)), "mode.rs": mode,
+                "huge-mixed.rs": b"\n".join((*parts, text)), "mode.rs": mode,
                 STAMP_NAME: (json.dumps(stamp, indent=2) + "\n").encode()}
     if found and all((root / name).is_file() and (root / name).read_bytes() == data
                      for name, data in contents.items()):

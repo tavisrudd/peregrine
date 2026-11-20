@@ -111,8 +111,8 @@ receipt timestamp. This is a correctness observer, not an 8 ms acceptance claim.
 first completed frame whose target line shows its keyword and name in different
 syntax colours, and separately to the first frame showing the target text. Cases
 open line 15,103 of =src/tui/source_view.rs= at a pinned revision (desktop and
-phone widths), the same deep target after a join of distinct pinned source
-files (the historical =deep61k= case), a mid-file line, and a TTY =peek= of
+phone widths), the same deep target near line 60,892 after a join of distinct
+pinned source files (=deep61k=), a mid-file line, and a TTY =peek= of
 a small =src/mode.rs=. Fixtures are written from Git under
 =deep-open-timing/= in the fixture directory (=~/.cache/peregrine-fixtures=, a
 real directory on the main disk; =PERE_FIXTURE_CACHE= overrides it) and only when

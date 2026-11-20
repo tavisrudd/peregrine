@@ -33,6 +33,14 @@ FILES = {
     "docs/context/render.org": "b66b4ae085ad1f45149d5b55ea2988a98bce9dd0ac8d4f26d4ada2a6ecb24ff7",
     "src/tui.rs": "e5125ce182f8c4a9857138749f0683692bff26031e899e09895ff87e27b65427",
     "src/tui/source_view.rs": "672faed3340cae3896fef29b08adaf41097d8aec2a8a4f7029b40ba360bdd0e1",
+    "src/render.rs": "8509a74babdcfe3e18d95e672defc8dd929dec50f1f669acf0221d47328d3b98",
+    "src/tui/entry_view.rs": "0226384ec34791d7f6983d9383eab7eb53d9df29cb8da8b567dd55cf0b282e38",
+    "src/render/fused.rs": "9f79f9448a4d41bffa38c995ab61053fe203e479400774191a7ce15f0d7f6421",
+    "src/tui/keymap.rs": "2d6d37a28003accb4ec9e91f7b5cd15406da72a235980f2e33d58b048a95f700",
+    "src/tui/preview.rs": "9c97ae076631e2f11c25f34c4c95e4c7cde05e546c7ef30928a33e39e12815a2",
+    "src/tui/frame_state.rs": "4dccd45f41078e98a4f012c6057c9dd9562369b888712a8ad65315694999bdb3",
+    "src/tui/canvas.rs": "9181c895b623248ecf9e0914dd18b84ab713515ade7126a4bbc98c3954ab6cfb",
+    "src/tui/window.rs": "bf1971f27f0c2f0640f2834c595746bfd22ccbf4298948a103da3603465d8666",
 }
 
 
