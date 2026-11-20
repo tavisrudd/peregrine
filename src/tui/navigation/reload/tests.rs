@@ -4,6 +4,7 @@ use crate::position::Affinity;
 use crate::position::LineMap;
 use crate::position::Snapshot;
 use crate::tui::outline_tree::TreeEntries;
+use crate::tui::outline_tree::TreeSearchOwner;
 use crate::tui::tests::support::file_link;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::borrow::Cow;

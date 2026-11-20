@@ -247,7 +247,8 @@ pub(crate) use orderless::Orderless;
 #[cfg(test)]
 use outline_tree::SearchAction;
 use outline_tree::{
-    Companion, OutlineTree, TreeEntries, TreeRows, TreeSearch, TreeViewport, TreeWindow,
+    Companion, OutlineTree, TreeEntries, TreeRows, TreeSearch, TreeSearchOwner, TreeViewport,
+    TreeWindow,
 };
 use overlay::{Overlay, command_overlay};
 use position_notice::{NoticeFade, PositionData, PositionNotice};
@@ -1441,30 +1442,7 @@ impl App {
     pub(super) fn named_input_command(&mut self, command: keymap::Command) -> bool {
         use keymap::Command as C;
         if self.tree_only() {
-            if matches!(command, C::IsearchForward | C::IsearchReverse) {
-                if let Some(tree) = self.tree_cache.as_mut() {
-                    tree.recenter.reset();
-                }
-                let direction = if command == C::IsearchReverse { -1 } else { 1 };
-                if self.tree_search().is_some() {
-                    if let Some(search) = self.tree_search_mut() {
-                        search.direction = direction;
-                    }
-                    self.tree_search_step(direction, false);
-                } else {
-                    self.start_tree_search(direction < 0);
-                }
-                window::synchronize_companion(self);
-                return true;
-            }
-            if self.tree_search().is_some()
-                && matches!(command, C::PageDown | C::HalfPageDown | C::HalfPageUp)
-            {
-                if let Some(tree) = self.tree_cache.as_mut() {
-                    tree.recenter.reset();
-                }
-                let direction = if command == C::HalfPageUp { -1 } else { 1 };
-                self.page_tree_search(direction);
+            if self.tree_search_named_command(command) {
                 window::synchronize_companion(self);
                 return true;
             }
@@ -1538,46 +1516,6 @@ impl App {
             }
         }
         true
-    }
-
-    fn start_tree_search(&mut self, reverse: bool) {
-        let Some(tree) = self.tree_cache.as_ref() else {
-            return;
-        };
-        self.set_tree_search(Some(TreeSearch {
-            query: String::new(),
-            input_cursor: 0,
-            matches: Vec::new(),
-            selected: 0,
-            origin_cursor: tree.state.cursor,
-            origin_top: tree.state.top,
-            direction: if reverse { -1 } else { 1 },
-        }));
-    }
-
-    fn page_tree_search(&mut self, direction: isize) {
-        if self
-            .tree_cache
-            .as_ref()
-            .is_some_and(|tree| !tree.search_ready())
-        {
-            return;
-        }
-        let Some(rows) = self.tree_window().map(|tree| tree.height) else {
-            return;
-        };
-        let row = {
-            let Some(search) = self.tree_search_mut() else {
-                return;
-            };
-            if !search.page(direction, rows) {
-                return;
-            }
-            search.matches.get(search.selected).copied()
-        };
-        if let Some(row) = row {
-            self.select_tree_match(row);
-        }
     }
 
     fn toggle_drawers(&mut self) {

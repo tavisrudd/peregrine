@@ -495,6 +495,12 @@ window owners.
   query editing, matching, selection and completion policy.
   =interpret_search_command= consumes resolved command identities; window adapters
   apply those actions through their existing selection, editing and finish owners.
+  The summoned outline tree uses =TreeSearchOwner= for query startup, label
+  work transitions, matching, actions and completion. Producers supply label
+  identity and row correspondence; document selection starts at the current
+  tree row and wraps, while source selection starts at the opening row and
+  clamps. A step that cannot move preserves the current tree viewport. Pending
+  or failed labels cannot be accepted; cancel restores the opening viewport.
   Native contents, heading and tree searches resolve printable characters as
   =core/minibuffer-self-insert=. Its original key payload reaches the shared
   Unicode editor; each edit retains its own admitted command and EventId.

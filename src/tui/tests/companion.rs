@@ -3,6 +3,7 @@
 use crate::position::Affinity;
 use crate::tui::keymap::Command as ViewCommand;
 use crate::tui::motion::PointMotion;
+use crate::tui::outline_tree::TreeSearchOwner;
 use crate::tui::{App, Canvas, SearchMode};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::path::Path;

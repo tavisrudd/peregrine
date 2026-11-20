@@ -1,5 +1,7 @@
 //! Tree search, viewport entry and pulse.
 
+use crate::tui::outline_tree::TreeSearchOwner;
+
 use super::support::{app, narrowing_command};
 use crate::headless::{print_tree, print_zoomed_contents};
 use crate::navigation_target::{InitialTarget, JumpTarget};
@@ -854,4 +856,68 @@ fn cut_heading_rows_end_with_an_ellipsis_and_fitting_rows_do_not() {
         let short = rows.iter().find(|row| row.contains("Short")).unwrap();
         assert!(!short.contains('…'), "{short}");
     }
+}
+
+#[test]
+fn no_movement_tree_step_keeps_recentered_document_screen() {
+    let text = (0..80)
+        .map(|i| {
+            format!(
+                "* Heading {i}{}\n",
+                if i == 40 { " unique_target" } else { "" }
+            )
+        })
+        .collect::<String>();
+    let mut app = App::new(&text, Path::new("step.org"), 100, 20);
+    app.enter_tree();
+    app.tree_key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::NONE));
+    for ch in "unique_target".chars() {
+        app.tree_search_input_command(
+            None,
+            Some(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE)),
+        );
+    }
+    app.wait_tree_labels();
+    assert_eq!(app.tree_search().unwrap().matches, [40]);
+    app.tree_search_input_command(Some(ViewCommand::Recenter), None);
+    app.tree_search_input_command(Some(ViewCommand::Recenter), None);
+    let before_top = app.tree_cache.as_ref().unwrap().top;
+    let mut before = Canvas::new(100, 20);
+    before.begin_frame(100, 20);
+    app.draw(&mut before).unwrap();
+    let before_rows: Vec<_> = (0..20)
+        .map(|row| pere_text::strip_ansi(&before.row_text(row)))
+        .collect();
+    app.tree_search_input_command(Some(ViewCommand::MenuNext), None);
+    let after_top = app.tree_cache.as_ref().unwrap().top;
+    let mut after = Canvas::new(100, 20);
+    after.begin_frame(100, 20);
+    app.draw(&mut after).unwrap();
+    let after_rows: Vec<_> = (0..20)
+        .map(|row| pere_text::strip_ansi(&after.row_text(row)))
+        .collect();
+    assert_eq!(before_top, after_top);
+    assert_eq!(before_rows, after_rows);
+}
+
+#[test]
+fn warm_tree_search_steps_allocate_nothing() {
+    let mut app = App::new(
+        "* target one\n* target two\n",
+        Path::new("steps.org"),
+        100,
+        20,
+    );
+    app.enter_tree();
+    app.start_tree_search(false);
+    app.tree_search_mut().unwrap().query = "target".into();
+    app.refresh_tree_search();
+    app.wait_tree_labels();
+    app.tree_search_step(1, false);
+    app.tree_search_step(-1, false);
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        app.tree_search_step(1, false);
+        app.tree_search_step(-1, false);
+    });
+    assert_eq!(allocations, 0);
 }

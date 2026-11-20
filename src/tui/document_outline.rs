@@ -252,7 +252,7 @@ impl TreeEntries for TreeOutline {
 }
 
 #[derive(Clone)]
-struct DocumentLabelKey {
+pub(super) struct DocumentLabelKey {
     frame: window::FrameId,
     window: window::WindowId,
     revision: crate::document::PreparedRevision,
@@ -286,7 +286,7 @@ impl PartialEq for DocumentLabelKey {
     }
 }
 
-struct DocumentLabelSnapshot {
+pub(super) struct DocumentLabelSnapshot {
     key: DocumentLabelKey,
     outline: Arc<Vec<OutlineItem>>,
     document: OutlineDocument,
@@ -1106,23 +1106,6 @@ impl App {
     pub(super) fn tree_search_mut(&mut self) -> Option<&mut TreeSearch> {
         self.tree_cache.as_mut()?.state.search.as_mut()
     }
-    pub(super) fn set_tree_search(&mut self, search: Option<TreeSearch>) {
-        if let Some(tree) = &mut self.tree_cache {
-            if search.is_none() {
-                tree.label_work.cancel();
-            }
-            tree.state.query_ready();
-            tree.state.search = search;
-        } else {
-            debug_assert!(search.is_none());
-        }
-    }
-    pub(super) fn take_tree_search(&mut self) -> Option<TreeSearch> {
-        let tree = self.tree_cache.as_mut()?;
-        tree.label_work.cancel();
-        tree.state.query_ready();
-        tree.state.search.take()
-    }
 }
 
 impl App {
@@ -1498,35 +1481,6 @@ impl App {
         (key.generation, key.width, key.theme, Some(key.headings))
     }
 
-    fn request_tree_labels(&mut self) -> bool {
-        let Some(key) = self.tree_label_key() else {
-            return false;
-        };
-        let Some(tree) = self.tree_cache.as_mut() else {
-            return false;
-        };
-        if tree.label_identity.as_ref().is_some_and(|identity| {
-            identity.same_labels(&key) && (tree.labels_cover_all || identity == &key)
-        }) && tree
-            .labels
-            .complete_for(Self::tree_rows_key(&key), self.outline.len())
-        {
-            return true;
-        }
-        if !tree.label_work.request(DocumentLabelSnapshot {
-            key,
-            outline: self.outline.clone(),
-            document: self.buffer.prepared_document().clone(),
-            source: self.source.clone(),
-            literals: self.literals.clone(),
-            #[cfg(test)]
-            gate: tree.label_gate.clone(),
-        }) {
-            tree.state.query_failed();
-        }
-        false
-    }
-
     pub(super) fn tree_label_result_ready(&self) -> bool {
         self.tree_cache
             .as_ref()
@@ -1534,40 +1488,7 @@ impl App {
     }
 
     pub(super) fn poll_tree_labels(&mut self) -> bool {
-        if self
-            .tree_cache
-            .as_ref()
-            .is_none_or(|tree| !tree.label_work.pending())
-        {
-            return false;
-        }
-        let Some(key) = self.tree_label_key() else {
-            return false;
-        };
-        let Some(tree) = self.tree_cache.as_mut() else {
-            return false;
-        };
-        match tree.label_work.poll(&key) {
-            outline_tree::TreeLabelResult::Pending => false,
-            outline_tree::TreeLabelResult::Ready(labels) => {
-                tree.labels
-                    .install_complete(Self::tree_rows_key(&key), labels.into_inner());
-                tree.label_identity = Some(key);
-                tree.labels_cover_all = true;
-                self.refresh_tree_search_matches(true, None)
-                    .expect("interactive tree search cannot be cancelled");
-                true
-            }
-            outline_tree::TreeLabelResult::Failed(error) => {
-                tree.state.query_failed();
-                self.echo_message = Some(format!("Tree search: {error}").into());
-                true
-            }
-            outline_tree::TreeLabelResult::Stale => {
-                self.refresh_tree_search();
-                true
-            }
-        }
+        self.poll_search_labels()
     }
 
     #[cfg(test)]
@@ -1579,127 +1500,6 @@ impl App {
             self.poll_tree_labels();
         }
     }
-
-    pub(super) fn refresh_tree_search(&mut self) {
-        if let Some(tree) = self.tree_cache.as_mut() {
-            tree.state.query_changed();
-        }
-        if self.tree_search().is_some() && self.request_tree_labels() {
-            self.refresh_tree_search_matches(true, None)
-                .expect("interactive tree search cannot be cancelled");
-        }
-    }
-
-    pub(in crate::tui) fn refresh_tree_search_matches(
-        &mut self,
-        preview: bool,
-        permit: Option<&super::async_open::WorkerPermit>,
-    ) -> Result<(), String> {
-        if self.tree_search().is_none() {
-            return Ok(());
-        }
-        if permit.is_some() {
-            self.prepare_tree_labels(permit)?;
-            let identity = self.tree_label_key();
-            if let Some(tree) = self.tree_cache.as_mut() {
-                tree.labels.mark_complete();
-                tree.label_identity = identity;
-                tree.labels_cover_all = false;
-            }
-        }
-        // Take the search while the companion supplies its entry labels.
-        let Some(search) = self
-            .tree_cache
-            .as_mut()
-            .and_then(|tree| tree.state.search.take())
-        else {
-            return Ok(());
-        };
-        let Some(tree) = self.tree_cache.as_mut() else {
-            return Ok(());
-        };
-        let mut search = search;
-        let entries = DocumentTreeLabels {
-            tree,
-            outline: &self.outline,
-        };
-        let range = tree.range_start..tree.range_end;
-        if let Some(permit) = permit {
-            search.refresh_checked(&entries, range, tree.cursor, false, || permit.check())?;
-        } else {
-            search.refresh(&entries, range, tree.cursor, false);
-        }
-        tree.state.search = Some(search);
-        self.publish_tree_search(preview, false);
-        Ok(())
-    }
-    /// Complete a query using its prepared matches and the shared jump rule.
-    pub(in crate::tui) fn publish_tree_search(&mut self, preview: bool, select_origin: bool) {
-        let Some(tree) = self.tree_cache.as_mut() else {
-            return;
-        };
-        let cursor = tree.cursor;
-        let Some(search) = tree.state.search.as_mut() else {
-            return;
-        };
-        if select_origin {
-            search.select_from_origin(cursor, false);
-        }
-        let row = search.matches.get(search.selected).copied();
-        tree.state.query_ready();
-        if preview && let Some(row) = row {
-            self.select_tree_match(row);
-        }
-    }
-}
-
-impl App {
-    pub(super) fn tree_search_step(&mut self, amount: isize, wrap: bool) {
-        if self
-            .tree_cache
-            .as_ref()
-            .is_some_and(|tree| !tree.state.search_ready())
-        {
-            return;
-        }
-        let Some(search) = self.tree_search_mut() else {
-            return;
-        };
-        search.step(amount, wrap);
-        if let Some(row) = search.matches.get(search.selected).copied() {
-            self.select_tree_match(row);
-        }
-    }
-
-    pub(super) fn tree_search_endpoint(&mut self, last: bool) {
-        if self
-            .tree_cache
-            .as_ref()
-            .is_some_and(|tree| !tree.state.search_ready())
-        {
-            return;
-        }
-        let Some(search) = self.tree_search_mut() else {
-            return;
-        };
-        if !search.select_endpoint(last) {
-            return;
-        }
-        if let Some(row) = search.matches.get(search.selected).copied() {
-            self.select_tree_match(row);
-        }
-    }
-}
-
-impl App {
-    /// A tree search match, selected and placed by the shared jump rule.
-    pub(super) fn select_tree_match(&mut self, row: usize) {
-        if let Some(mut window) = self.tree_window() {
-            window.tree.cursor = row;
-            window.place_jump();
-        }
-        self.prepare_tree_rows();
-    }
 }
 
 impl App {
@@ -1707,7 +1507,7 @@ impl App {
     pub(super) fn tree_search_key(&mut self, key: KeyEvent) -> bool {
         match self.tree_search_mut().unwrap().key(key, false) {
             SearchAction::Cancel => {
-                if let Some(search) = self.take_tree_search() {
+                if let Some(search) = self.clear_tree_search() {
                     let tree = self.tree_cache.as_mut().unwrap();
                     tree.cursor = search.origin_cursor;
                     tree.top = search.origin_top;
@@ -1750,72 +1550,7 @@ impl App {
         crate::tui::interaction_context::implementation(
             crate::tui::keymap::Mode::TreeSearch.name(),
         );
-        match action {
-            crate::tui::search_ui::SearchKeyAction::Cancel => {
-                if let Some(search) = self.take_tree_search() {
-                    let tree = self.tree_cache.as_mut().unwrap();
-                    tree.cursor = search.origin_cursor;
-                    tree.top = search.origin_top;
-                }
-            }
-            crate::tui::search_ui::SearchKeyAction::Accept => {
-                if self
-                    .tree_cache
-                    .as_ref()
-                    .is_some_and(|tree| tree.state.search_ready())
-                {
-                    self.set_tree_search(None);
-                }
-            }
-            crate::tui::search_ui::SearchKeyAction::Direction(direction) => {
-                if let Some(search) = self.tree_search_mut() {
-                    search.direction = direction as isize;
-                }
-                self.tree_search_step(direction as isize, false);
-            }
-            crate::tui::search_ui::SearchKeyAction::Endpoint(last) => {
-                self.tree_search_endpoint(last)
-            }
-            crate::tui::search_ui::SearchKeyAction::Step { amount, wrap } => {
-                self.tree_search_step(amount, wrap)
-            }
-            crate::tui::search_ui::SearchKeyAction::Page(amount) => {
-                self.tree_search_step(amount, false)
-            }
-            crate::tui::search_ui::SearchKeyAction::Edit => {
-                if let Some(key) = key
-                    && self.tree_search_mut().is_some_and(|search| {
-                        crate::tui::search_ui::edit_query(
-                            &mut search.query,
-                            &mut search.input_cursor,
-                            key,
-                        ) == crate::tui::search_ui::QueryEdit::Changed
-                    })
-                {
-                    self.refresh_tree_search();
-                }
-            }
-            crate::tui::search_ui::SearchKeyAction::EditCommand(_) => {
-                let changed = self.tree_search_mut().is_some_and(|search| {
-                    crate::tui::search_ui::edit_search_query(
-                        &mut search.query,
-                        &mut search.input_cursor,
-                        command,
-                        key,
-                    ) == crate::tui::search_ui::QueryEdit::Changed
-                });
-                if changed {
-                    self.refresh_tree_search();
-                }
-            }
-            crate::tui::search_ui::SearchKeyAction::Recenter => {
-                if let Some(mut tree) = self.tree_window() {
-                    tree.recenter();
-                }
-            }
-            crate::tui::search_ui::SearchKeyAction::Complete
-            | crate::tui::search_ui::SearchKeyAction::Ignore => {}
-        }
+        self.apply_tree_search_action(action, command, key);
         window::synchronize_companion(self);
         true
     }
@@ -2039,3 +1774,88 @@ pub(super) fn colored_outline_path(item: &OutlineItem, max_width: usize) -> Stri
 
 #[cfg(test)]
 mod tests;
+
+impl TreeSearchOwner for App {
+    type Snapshot = DocumentLabelSnapshot;
+    fn search_companion(&mut self) -> Option<&mut Companion> {
+        self.tree_cache.as_mut().map(|tree| &mut tree.state)
+    }
+    fn search_window(&mut self) -> Option<TreeWindow<'_>> {
+        self.tree_window()
+    }
+    fn label_work(&mut self) -> Option<&mut outline_tree::TreeLabelWork<Self::Snapshot>> {
+        self.tree_cache.as_mut().map(|tree| &mut tree.label_work)
+    }
+    fn label_key(&self) -> Option<DocumentLabelKey> {
+        self.tree_label_key()
+    }
+    fn label_snapshot(&self, key: DocumentLabelKey) -> DocumentLabelSnapshot {
+        DocumentLabelSnapshot {
+            key,
+            outline: self.outline.clone(),
+            document: self.buffer.prepared_document().clone(),
+            source: self.source.clone(),
+            literals: self.literals.clone(),
+            #[cfg(test)]
+            gate: self
+                .tree_cache
+                .as_ref()
+                .and_then(|tree| tree.label_gate.clone()),
+        }
+    }
+    fn labels_complete(&self, key: &DocumentLabelKey) -> bool {
+        self.tree_cache.as_ref().is_some_and(|tree| {
+            tree.label_identity.as_ref().is_some_and(|identity| {
+                identity.same_labels(key) && (tree.labels_cover_all || identity == key)
+            }) && tree
+                .labels
+                .complete_for(Self::tree_rows_key(key), self.outline.len())
+        })
+    }
+    fn install_labels(&mut self, key: DocumentLabelKey, labels: Retired<Vec<String>>) {
+        if let Some(tree) = &mut self.tree_cache {
+            tree.labels
+                .install_complete(Self::tree_rows_key(&key), labels.into_inner());
+            tree.label_identity = Some(key);
+            tree.labels_cover_all = true;
+        }
+    }
+    fn prepare_labels_checked(
+        &mut self,
+        permit: &super::async_open::WorkerPermit,
+    ) -> Result<(), String> {
+        self.prepare_tree_labels(Some(permit))?;
+        let identity = self.tree_label_key();
+        if let Some(tree) = &mut self.tree_cache {
+            tree.labels.mark_complete();
+            tree.label_identity = identity;
+            tree.labels_cover_all = false;
+        }
+        Ok(())
+    }
+    fn with_search_entries<R>(
+        &self,
+        f: impl FnOnce(&dyn TreeEntries, std::ops::Range<usize>) -> R,
+    ) -> R {
+        let tree = self.tree_cache.as_ref().expect("search has a tree");
+        f(
+            &DocumentTreeLabels {
+                tree,
+                outline: &self.outline,
+            },
+            tree.range_start..tree.range_end,
+        )
+    }
+    fn search_origin(&self, _search: &TreeSearch) -> usize {
+        self.tree_cache.as_ref().unwrap().cursor
+    }
+    fn search_clamps(&self) -> bool {
+        false
+    }
+    fn search_echo(&mut self) -> &mut Option<Echo> {
+        &mut self.echo_message
+    }
+    fn after_search_jump(&mut self) {
+        self.prepare_tree_rows();
+    }
+}

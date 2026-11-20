@@ -9228,6 +9228,12 @@ fn source_tree_search_keeps_rows_and_input_while_labels_are_held() {
     )));
     assert_eq!(view.tree_search().unwrap().query, "ta");
     assert!(!view.tree.search_ready());
+    view.handle(Event::Key(KeyEvent::new(
+        KeyCode::Enter,
+        KeyModifiers::NONE,
+    )));
+    assert_eq!(view.tree_search().unwrap().query, "ta");
+    assert!(!view.tree.search_ready());
     assert_eq!(view.tree_lines.lines, previous);
     frame.begin_frame(100, 30);
     view.draw(&mut frame).unwrap();

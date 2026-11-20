@@ -1,5 +1,7 @@
 //! Theme and heading-display invalidation across retained views.
 
+use crate::tui::outline_tree::TreeSearchOwner;
+
 use crate::tui::App;
 use crate::tui::keymap::Command as ViewCommand;
 use std::path::Path;

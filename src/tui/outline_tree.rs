@@ -904,20 +904,7 @@ impl SearchSelection for TreeSearch {
     }
 }
 impl TreeSearch {
-    /// Search the tree's row text. Documents wrap at an edge; sources clamp
-    /// at an edge and keep their opening point as the search origin.
-    pub fn refresh<E: TreeEntries>(
-        &mut self,
-        entries: &E,
-        range: Range<usize>,
-        origin: usize,
-        clamp: bool,
-    ) {
-        self.refresh_checked(entries, range, origin, clamp, || Ok(()))
-            .expect("interactive tree search cannot be cancelled");
-    }
-
-    pub(super) fn refresh_checked<E: TreeEntries>(
+    pub(super) fn refresh_checked<E: TreeEntries + ?Sized>(
         &mut self,
         entries: &E,
         range: Range<usize>,
@@ -959,6 +946,339 @@ impl TreeSearch {
                 0
             }
         };
+    }
+}
+
+/// Shared lifecycle for search in a summoned outline tree.
+pub(super) trait TreeSearchOwner {
+    fn search_companion(&mut self) -> Option<&mut Companion>;
+    fn search_window(&mut self) -> Option<TreeWindow<'_>>;
+    type Snapshot: TreeLabelSnapshot;
+    fn label_work(&mut self) -> Option<&mut TreeLabelWork<Self::Snapshot>>;
+    fn label_key(&self) -> Option<<Self::Snapshot as TreeLabelSnapshot>::Key>;
+    fn label_snapshot(&self, key: <Self::Snapshot as TreeLabelSnapshot>::Key) -> Self::Snapshot;
+    fn labels_complete(&self, key: &<Self::Snapshot as TreeLabelSnapshot>::Key) -> bool;
+    fn install_labels(
+        &mut self,
+        key: <Self::Snapshot as TreeLabelSnapshot>::Key,
+        labels: <Self::Snapshot as TreeLabelSnapshot>::Labels,
+    );
+    fn prepare_labels_checked(
+        &mut self,
+        permit: &crate::worker::WorkerPermit,
+    ) -> Result<(), String>;
+    fn with_search_entries<R>(&self, f: impl FnOnce(&dyn TreeEntries, Range<usize>) -> R) -> R;
+    fn search_origin(&self, search: &TreeSearch) -> usize;
+    fn search_clamps(&self) -> bool;
+    fn search_echo(&mut self) -> &mut Option<super::message_log::Echo>;
+
+    fn cancel_label_work(&mut self) {
+        if let Some(work) = self.label_work() {
+            work.cancel();
+        }
+    }
+
+    fn refresh_tree_search(&mut self) {
+        let Some(companion) = self.search_companion() else {
+            return;
+        };
+        if companion.search.is_none() {
+            self.cancel_label_work();
+            return;
+        }
+        companion.query_changed();
+        let Some(key) = self.label_key() else { return };
+        if self.labels_complete(&key) {
+            self.refresh_tree_search_matches(true, None)
+                .expect("interactive tree search cannot be cancelled");
+        } else {
+            let snapshot = self.label_snapshot(key);
+            if self
+                .label_work()
+                .is_some_and(|work| !work.request(snapshot))
+                && let Some(companion) = self.search_companion()
+            {
+                companion.query_failed();
+            }
+        }
+    }
+
+    fn poll_search_labels(&mut self) -> bool {
+        if self.label_work().is_none_or(|work| !work.pending()) {
+            return false;
+        }
+        let Some(key) = self.label_key() else {
+            return false;
+        };
+        let Some(work) = self.label_work() else {
+            return false;
+        };
+        match work.poll(&key) {
+            TreeLabelResult::Pending => false,
+            TreeLabelResult::Ready(labels) => {
+                self.install_labels(key, labels);
+                self.refresh_tree_search_matches(true, None)
+                    .expect("interactive tree search cannot be cancelled");
+                true
+            }
+            TreeLabelResult::Stale => {
+                self.refresh_tree_search();
+                true
+            }
+            TreeLabelResult::Failed(error) => {
+                if let Some(companion) = self.search_companion() {
+                    companion.query_failed();
+                }
+                *self.search_echo() = Some(format!("Tree search: {error}").into());
+                true
+            }
+        }
+    }
+
+    fn refresh_tree_search_matches(
+        &mut self,
+        preview: bool,
+        permit: Option<&crate::worker::WorkerPermit>,
+    ) -> Result<(), String> {
+        if self
+            .search_companion()
+            .is_none_or(|tree| tree.search.is_none())
+        {
+            return Ok(());
+        }
+        if let Some(permit) = permit {
+            self.prepare_labels_checked(permit)?;
+        }
+        let Some(mut search) = self.search_companion().and_then(|tree| tree.search.take()) else {
+            return Ok(());
+        };
+        let origin = self.search_origin(&search);
+        let clamp = self.search_clamps();
+        let result = self.with_search_entries(|entries, range| {
+            search.refresh_checked(entries, range, origin, clamp, || {
+                if let Some(permit) = permit {
+                    permit.check()
+                } else {
+                    Ok(())
+                }
+            })
+        });
+        if let Some(companion) = self.search_companion() {
+            companion.search = Some(search);
+        }
+        result?;
+        self.publish_tree_search(preview, false);
+        Ok(())
+    }
+
+    fn publish_tree_search(&mut self, preview: bool, select_origin: bool) {
+        if select_origin {
+            let Some(search) = self.search_companion().and_then(|tree| tree.search.take()) else {
+                return;
+            };
+            let origin = self.search_origin(&search);
+            let clamp = self.search_clamps();
+            let mut search = search;
+            search.select_from_origin(origin, clamp);
+            if let Some(companion) = self.search_companion() {
+                companion.search = Some(search);
+            }
+        }
+        let Some(companion) = self.search_companion() else {
+            return;
+        };
+        let row = companion
+            .search
+            .as_ref()
+            .and_then(|search| search.matches.get(search.selected))
+            .copied();
+        companion.query_ready();
+        if preview && let Some(row) = row {
+            self.place_tree_search_match(row);
+        }
+    }
+    fn after_search_jump(&mut self) {}
+    fn after_search_start(&mut self) {}
+
+    fn start_tree_search(&mut self, reverse: bool) {
+        let Some(companion) = self.search_companion() else {
+            return;
+        };
+        companion.query_ready();
+        companion.search = Some(TreeSearch {
+            query: String::new(),
+            input_cursor: 0,
+            matches: Vec::new(),
+            selected: 0,
+            origin_cursor: companion.tree.cursor,
+            origin_top: companion.tree.top,
+            direction: if reverse { -1 } else { 1 },
+        });
+        self.after_search_start();
+    }
+
+    fn set_tree_search(&mut self, search: Option<TreeSearch>) {
+        if search.is_none() {
+            self.cancel_label_work();
+        }
+        if let Some(companion) = self.search_companion() {
+            companion.query_ready();
+            companion.search = search;
+        } else {
+            debug_assert!(search.is_none());
+        }
+    }
+
+    fn clear_tree_search(&mut self) -> Option<TreeSearch> {
+        self.cancel_label_work();
+        let companion = self.search_companion()?;
+        companion.query_ready();
+        companion.search.take()
+    }
+
+    fn place_tree_search_match(&mut self, row: usize) {
+        if let Some(mut window) = self.search_window() {
+            window.tree.cursor = row;
+            window.place_jump();
+        }
+        self.after_search_jump();
+    }
+
+    fn tree_search_step(&mut self, amount: isize, wrap: bool) {
+        let Some(companion) = self.search_companion() else {
+            return;
+        };
+        if !companion.search_ready() {
+            return;
+        }
+        let Some(search) = companion.search.as_mut() else {
+            return;
+        };
+        if search.step(amount, wrap) {
+            let row = search.matches[search.selected];
+            self.place_tree_search_match(row);
+        }
+    }
+
+    fn tree_search_endpoint(&mut self, last: bool) {
+        let Some(companion) = self.search_companion() else {
+            return;
+        };
+        if !companion.search_ready() {
+            return;
+        }
+        let Some(search) = companion.search.as_mut() else {
+            return;
+        };
+        if search.select_endpoint(last) {
+            let row = search.matches[search.selected];
+            self.place_tree_search_match(row);
+        }
+    }
+
+    fn page_tree_search(&mut self, direction: isize) {
+        let Some(rows) = self.search_window().map(|window| window.height) else {
+            return;
+        };
+        self.tree_search_step(direction * super::half_page(rows) as isize, false);
+    }
+
+    fn tree_search_named_command(&mut self, command: Command) -> bool {
+        use Command as C;
+        let Some(companion) = self.search_companion() else {
+            return false;
+        };
+        let direction = match command {
+            C::IsearchForward | C::IsearchReverse => {
+                companion.tree.recenter.reset();
+                let direction = if command == C::IsearchReverse { -1 } else { 1 };
+                if let Some(search) = &mut companion.search {
+                    search.direction = direction;
+                    self.tree_search_step(direction, false);
+                } else {
+                    self.start_tree_search(direction < 0);
+                }
+                return true;
+            }
+            C::PageDown | C::HalfPageDown | C::HalfPageUp if companion.search.is_some() => {
+                companion.tree.recenter.reset();
+                if command == C::HalfPageUp { -1 } else { 1 }
+            }
+            _ => return false,
+        };
+        self.page_tree_search(direction);
+        true
+    }
+
+    fn apply_tree_search_action(
+        &mut self,
+        action: super::search_ui::SearchKeyAction,
+        command: Option<Command>,
+        key: Option<crossterm::event::KeyEvent>,
+    ) {
+        use super::search_ui::{self, QueryEdit, SearchKeyAction as A};
+        match action {
+            A::Recenter => {
+                if let Some(mut tree) = self.search_window() {
+                    tree.recenter();
+                }
+            }
+            A::Cancel => {
+                if let Some(search) = self.clear_tree_search()
+                    && let Some(companion) = self.search_companion()
+                {
+                    companion.tree.cursor = search.origin_cursor;
+                    companion.tree.top = search.origin_top;
+                }
+            }
+            A::Accept => {
+                if self
+                    .search_companion()
+                    .is_some_and(|tree| tree.search_ready())
+                {
+                    self.clear_tree_search();
+                }
+            }
+            A::Direction(direction) => {
+                if let Some(search) = self
+                    .search_companion()
+                    .and_then(|tree| tree.search.as_mut())
+                {
+                    search.direction = direction as isize;
+                }
+                self.tree_search_step(direction as isize, false);
+            }
+            A::Endpoint(last) => self.tree_search_endpoint(last),
+            A::Step { amount, wrap } => self.tree_search_step(amount, wrap),
+            A::Page(amount) => self.tree_search_step(amount, false),
+            A::Edit | A::EditCommand(_) => {
+                let changed = self
+                    .search_companion()
+                    .and_then(|tree| tree.search.as_mut())
+                    .is_some_and(|search| {
+                        if matches!(action, A::Edit) {
+                            key.is_some_and(|key| {
+                                search_ui::edit_query(
+                                    &mut search.query,
+                                    &mut search.input_cursor,
+                                    key,
+                                ) == QueryEdit::Changed
+                            })
+                        } else {
+                            search_ui::edit_search_query(
+                                &mut search.query,
+                                &mut search.input_cursor,
+                                command,
+                                key,
+                            ) == QueryEdit::Changed
+                        }
+                    });
+                if changed {
+                    self.refresh_tree_search();
+                }
+            }
+            A::Complete | A::Ignore => {}
+        }
     }
 }
 

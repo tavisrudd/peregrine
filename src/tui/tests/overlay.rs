@@ -1,5 +1,7 @@
 //! Mode exclusion and panel ownership during rendering.
 
+use crate::tui::outline_tree::TreeSearchOwner;
+
 use crate::tui::{App, Canvas};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;

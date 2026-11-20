@@ -40,7 +40,7 @@ use super::motion::{
 use super::narrowing::Narrowing;
 use super::outline_tree::{
     Companion, OutlineFoldEntries, TreeEntries, TreeRows, TreeSearch as SourceTreeSearch,
-    TreeViewport, TreeWindow, fold_children, fold_depth_plan,
+    TreeSearchOwner, TreeViewport, TreeWindow, fold_children, fold_depth_plan,
 };
 pub(super) use super::search_ui::{QueryEdit, edit_query};
 use super::search_ui::{
@@ -1906,7 +1906,7 @@ struct PreparedOutline {
 }
 
 #[derive(Clone)]
-struct SourceLabelKey(std::sync::Weak<Vec<Symbol>>);
+pub(super) struct SourceLabelKey(std::sync::Weak<Vec<Symbol>>);
 
 impl PartialEq for SourceLabelKey {
     fn eq(&self, other: &Self) -> bool {
@@ -1914,7 +1914,7 @@ impl PartialEq for SourceLabelKey {
     }
 }
 
-struct SourceLabelSnapshot {
+pub(super) struct SourceLabelSnapshot {
     key: SourceLabelKey,
     symbols: Arc<Vec<Symbol>>,
     #[cfg(test)]
@@ -2411,21 +2411,10 @@ impl SourceView {
     fn tree_search(&self) -> Option<&SourceTreeSearch> {
         self.tree.search.as_ref()
     }
+    #[cfg(test)]
     fn tree_search_mut(&mut self) -> Option<&mut SourceTreeSearch> {
         self.tree.search.as_mut()
     }
-    fn set_tree_search(&mut self, search: Option<SourceTreeSearch>) {
-        debug_assert!(self.tree_visible || search.is_none());
-        if search.is_none() {
-            self.tree_label_work.cancel();
-        }
-        self.tree.search = search;
-    }
-    fn take_tree_search(&mut self) -> Option<SourceTreeSearch> {
-        self.tree_label_work.cancel();
-        self.tree.search.take()
-    }
-
     pub(super) fn mark_key(&self) -> (PathBuf, Option<String>) {
         (
             self.buffer.path.clone(),
@@ -4498,70 +4487,8 @@ impl SourceView {
             .map_or(layout.rects.body.height, |tree| tree.body.height)
     }
 
-    fn start_tree_search(&mut self, reverse: bool) {
-        self.tree.query_ready();
-        self.set_tree_search(Some(SourceTreeSearch {
-            query: String::new(),
-            input_cursor: 0,
-            matches: Vec::new(),
-            selected: 0,
-            origin_cursor: self.tree.cursor,
-            origin_top: self.tree.top,
-            direction: if reverse { -1 } else { 1 },
-        }));
-        self.symbol_tree().keep_point_visible();
-    }
-
-    fn refresh_tree_search(&mut self) {
-        if self.tree_search().is_none() {
-            self.tree_label_work.cancel();
-            return;
-        }
-        self.tree.query_changed();
-        let key = SourceLabelKey(Arc::downgrade(&self.buffer.outline));
-        if self.tree_label_identity.as_ref() == Some(&key)
-            && self
-                .tree_labels
-                .complete_for((0, 0, 0, None), self.buffer.outline.len())
-        {
-            self.refresh_tree_search_matches(true, None)
-                .expect("interactive tree search cannot be cancelled");
-        } else if !self.tree_label_work.request(SourceLabelSnapshot {
-            key,
-            symbols: self.buffer.outline.clone(),
-            #[cfg(test)]
-            gate: self.tree_label_gate.clone(),
-        }) {
-            self.tree.query_failed();
-        }
-    }
-
     fn poll_tree_labels(&mut self) -> bool {
-        use super::outline_tree::TreeLabelResult;
-        if !self.tree_label_work.pending() {
-            return false;
-        }
-        let key = SourceLabelKey(Arc::downgrade(&self.buffer.outline));
-        match self.tree_label_work.poll(&key) {
-            TreeLabelResult::Pending => false,
-            TreeLabelResult::Ready(labels) => {
-                self.install_tree_labels(key, labels);
-                if self.tree_search().is_some() {
-                    self.refresh_tree_search_matches(true, None)
-                        .expect("interactive tree search cannot be cancelled");
-                }
-                true
-            }
-            TreeLabelResult::Stale => {
-                self.refresh_tree_search();
-                true
-            }
-            TreeLabelResult::Failed(error) => {
-                self.tree.query_failed();
-                self.echo_message = Some(format!("Tree search: {error}").into());
-                true
-            }
-        }
+        self.poll_search_labels()
     }
 
     fn install_tree_labels(&mut self, key: SourceLabelKey, labels: Retired<Vec<String>>) {
@@ -4576,98 +4503,6 @@ impl SourceView {
             self.tree_label_work.wait_ready();
             self.poll_tree_labels();
         }
-    }
-
-    fn refresh_tree_search_matches(
-        &mut self,
-        preview: bool,
-        permit: Option<&super::async_open::WorkerPermit>,
-    ) -> Result<(), String> {
-        if self.tree_search().is_none() {
-            return Ok(());
-        }
-        if let Some(permit) = permit {
-            let key = SourceLabelKey(Arc::downgrade(&self.buffer.outline));
-            if self.tree_label_identity.as_ref() != Some(&key)
-                || !self
-                    .tree_labels
-                    .complete_for((0, 0, 0, None), self.buffer.outline.len())
-            {
-                let snapshot = SourceLabelSnapshot {
-                    key: key.clone(),
-                    symbols: self.buffer.outline.clone(),
-                    #[cfg(test)]
-                    gate: self.tree_label_gate.clone(),
-                };
-                let labels = super::outline_tree::TreeLabelSnapshot::prepare(snapshot, permit)?;
-                self.tree_label_work.cancel();
-                self.install_tree_labels(key, labels);
-            }
-        }
-        let Some(search) = self.tree_search() else {
-            return Ok(());
-        };
-        let origin = search.origin_cursor;
-        let range = 0..self.tree_levels.len();
-        let ready = self.tree.search_ready();
-        let Some(search) = &mut self.tree.search else {
-            return Ok(());
-        };
-        let entries = SourceTreeEntries {
-            symbols: self.buffer.outline.as_ref(),
-            projection: &self.tree_projection,
-            lines: &self.tree_lines,
-            labels: &self.tree_labels,
-            ready,
-            folded: &self.folded,
-        };
-        if let Some(permit) = permit {
-            search.refresh_checked(&entries, range, origin, true, || permit.check())?;
-        } else {
-            search.refresh(&entries, range, origin, true);
-        }
-        let selected = search.matches.get(search.selected).copied();
-        self.tree.query_ready();
-        if preview && let Some(index) = selected {
-            self.select_tree_match(index);
-        }
-        Ok(())
-    }
-
-    fn step_tree_search(&mut self, amount: isize, wrap: bool) {
-        if !self.tree.search_ready() {
-            return;
-        }
-        if let Some(search) = self.tree_search_mut()
-            && search.step(amount, wrap)
-        {
-            let index = search.matches[search.selected];
-            self.select_tree_match(index);
-        }
-    }
-
-    fn tree_search_endpoint(&mut self, last: bool) {
-        if !self.tree.search_ready() {
-            return;
-        }
-        let index = {
-            let Some(search) = self.tree_search_mut() else {
-                return;
-            };
-            if !search.select_endpoint(last) {
-                return;
-            }
-            search.matches.get(search.selected).copied()
-        };
-        if let Some(index) = index {
-            self.select_tree_match(index);
-        }
-    }
-
-    /// A tree search's match: selected, and placed as a jump places it.
-    fn select_tree_match(&mut self, index: usize) {
-        self.tree.cursor = index;
-        self.symbol_tree().place_jump();
     }
 
     /// The header's breadcrumb as it would be drawn now.
@@ -5755,58 +5590,6 @@ impl SourceView {
         }
     }
 
-    fn apply_tree_search_action(
-        &mut self,
-        action: super::search_ui::SearchKeyAction,
-        command: Option<super::keymap::Command>,
-        key: Option<KeyEvent>,
-    ) {
-        use super::search_ui::SearchKeyAction as A;
-        match action {
-            A::Recenter => self.symbol_tree().recenter(),
-            A::Cancel => {
-                if let Some(search) = self.take_tree_search() {
-                    self.tree.cursor = search.origin_cursor;
-                    self.tree.top = search.origin_top;
-                }
-            }
-            A::Accept if self.tree.search_ready() => self.set_tree_search(None),
-            A::Accept => {}
-            A::Direction(direction) => {
-                if let Some(search) = self.tree_search_mut() {
-                    search.direction = direction as isize;
-                }
-                self.step_tree_search(direction as isize, false);
-            }
-            A::Endpoint(last) => self.tree_search_endpoint(last),
-            A::Step { amount, wrap } => self.step_tree_search(amount, wrap),
-            A::Page(amount) => self.step_tree_search(amount, false),
-            A::Edit => {
-                if let Some(key) = key
-                    && let Some(search) = self.tree_search_mut()
-                    && edit_query(&mut search.query, &mut search.input_cursor, key)
-                        == QueryEdit::Changed
-                {
-                    self.refresh_tree_search();
-                }
-            }
-            A::EditCommand(_) => {
-                let changed = self.tree_search_mut().is_some_and(|search| {
-                    super::search_ui::edit_search_query(
-                        &mut search.query,
-                        &mut search.input_cursor,
-                        command,
-                        key,
-                    ) == QueryEdit::Changed
-                });
-                if changed {
-                    self.refresh_tree_search();
-                }
-            }
-            A::Complete | A::Ignore => {}
-        }
-    }
-
     fn start_symbol_picker(&mut self) {
         if let Some(message) = self.no_outline_message() {
             self.echo_message = Some(message.to_owned().into());
@@ -5832,40 +5615,7 @@ impl SourceView {
             C::ToggleTree | C::CancelTree | C::AcceptTree | C::SelectAndHideTree | C::HideTree => {
                 return super::window::companion_command(self, command);
             }
-            C::IsearchForward | C::IsearchReverse if self.tree_only() => {
-                self.tree.recenter.reset();
-                let direction = if command == C::IsearchReverse { -1 } else { 1 };
-                if self.tree_search().is_some() {
-                    if let Some(search) = self.tree_search_mut() {
-                        search.direction = direction;
-                    }
-                    self.step_tree_search(direction, false);
-                } else {
-                    self.start_tree_search(direction < 0);
-                }
-                super::window::synchronize_companion(self);
-                return true;
-            }
-            C::PageDown | C::HalfPageDown | C::HalfPageUp
-                if self.tree_only() && self.tree_search().is_some() =>
-            {
-                self.tree.recenter.reset();
-                let direction = if command == C::HalfPageUp { -1 } else { 1 };
-                if !self.tree.search_ready() {
-                    return true;
-                }
-                let rows = self.tree_rows();
-                let index = {
-                    let search = self.tree_search_mut().unwrap();
-                    if !search.page(direction, rows) {
-                        None
-                    } else {
-                        search.matches.get(search.selected).copied()
-                    }
-                };
-                if let Some(index) = index {
-                    self.select_tree_match(index);
-                }
+            _ if self.tree_only() && self.tree_search_named_command(command) => {
                 super::window::synchronize_companion(self);
                 return true;
             }
@@ -7045,7 +6795,7 @@ impl SourceView {
                     }
                     Event::Mouse(mouse) => {
                         if let Some(direction) = wheel_direction(mouse.kind) {
-                            self.step_tree_search(direction, false);
+                            self.tree_search_step(direction, false);
                         }
                     }
                     Event::Resize(width, height) => self.resize(width as usize, height as usize),
@@ -9852,5 +9602,76 @@ impl buffer::CommandEffects for SourceView {
                 .iter()
                 .map(|assignment| (assignment.node as usize, assignment.folded)),
         );
+    }
+}
+
+impl TreeSearchOwner for SourceView {
+    type Snapshot = SourceLabelSnapshot;
+    fn search_companion(&mut self) -> Option<&mut Companion> {
+        Some(&mut self.tree)
+    }
+    fn search_window(&mut self) -> Option<TreeWindow<'_>> {
+        Some(self.symbol_tree())
+    }
+    fn label_work(&mut self) -> Option<&mut super::outline_tree::TreeLabelWork<Self::Snapshot>> {
+        Some(&mut self.tree_label_work)
+    }
+    fn label_key(&self) -> Option<SourceLabelKey> {
+        Some(SourceLabelKey(Arc::downgrade(&self.buffer.outline)))
+    }
+    fn label_snapshot(&self, key: SourceLabelKey) -> SourceLabelSnapshot {
+        SourceLabelSnapshot {
+            key,
+            symbols: self.buffer.outline.clone(),
+            #[cfg(test)]
+            gate: self.tree_label_gate.clone(),
+        }
+    }
+    fn labels_complete(&self, key: &SourceLabelKey) -> bool {
+        self.tree_label_identity.as_ref() == Some(key)
+            && self
+                .tree_labels
+                .complete_for((0, 0, 0, None), self.buffer.outline.len())
+    }
+    fn install_labels(&mut self, key: SourceLabelKey, labels: Retired<Vec<String>>) {
+        self.install_tree_labels(key, labels);
+    }
+    fn prepare_labels_checked(&mut self, permit: &WorkerPermit) -> Result<(), String> {
+        let key = self.label_key().unwrap();
+        if !self.labels_complete(&key) {
+            let labels = super::outline_tree::TreeLabelSnapshot::prepare(
+                self.label_snapshot(key.clone()),
+                permit,
+            )?;
+            self.tree_label_work.cancel();
+            self.install_tree_labels(key, labels);
+        }
+        Ok(())
+    }
+    fn with_search_entries<R>(
+        &self,
+        f: impl FnOnce(&dyn TreeEntries, std::ops::Range<usize>) -> R,
+    ) -> R {
+        let entries = SourceTreeEntries {
+            symbols: self.buffer.outline.as_ref(),
+            projection: &self.tree_projection,
+            lines: &self.tree_lines,
+            labels: &self.tree_labels,
+            ready: self.tree.search_ready(),
+            folded: &self.folded,
+        };
+        f(&entries, 0..self.tree_levels.len())
+    }
+    fn search_origin(&self, search: &SourceTreeSearch) -> usize {
+        search.origin_cursor
+    }
+    fn search_clamps(&self) -> bool {
+        true
+    }
+    fn search_echo(&mut self) -> &mut Option<Echo> {
+        &mut self.echo_message
+    }
+    fn after_search_start(&mut self) {
+        self.symbol_tree().keep_point_visible();
     }
 }

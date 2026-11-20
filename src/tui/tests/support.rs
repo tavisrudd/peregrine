@@ -1,5 +1,7 @@
 //! Construction, inspection and worker settlement helpers shared by several suites.
 
+use crate::tui::outline_tree::TreeSearchOwner;
+
 use crate::folds::Folds;
 use crate::tui::keymap::Command as ViewCommand;
 use crate::tui::{App, Canvas, FileLink, SourceView};
