@@ -380,8 +380,8 @@ pub(super) fn write_preamble(label: &str, text: &mut String) {
     text.push_str("\x1b[0m");
 }
 
-pub(super) use crate::target_selection::OutlineExtents;
-use crate::target_selection::entries_started_by;
+pub(super) use crate::source_outline::OutlineExtents;
+use crate::source_outline::entries_started_by;
 
 /// In an uncontained gap, select the following entry. Within an enclosing
 /// parent, only a following child takes precedence over that parent.

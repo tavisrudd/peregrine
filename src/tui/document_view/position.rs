@@ -4,6 +4,8 @@
 use super::App;
 use crate::position::Affinity;
 use crate::position::Origin;
+#[cfg(feature = "ext")]
+use crate::source_outline::OutlineLevels;
 use crate::tui::fold_state::FoldUndo;
 use crate::tui::{
     CurrentLine, CurrentLineHighlight, FileMark, LineContext, Mark, MotionOptions, Moved,
@@ -441,7 +443,6 @@ impl buffer::CommandEffects for App {
         prefix: i32,
     ) -> Result<buffer::CommandInput, &'static str> {
         use crate::ext::command::{NODE_LIMIT, Node, Snapshot, TEXT_LIMIT};
-        use crate::target_selection::OutlineLevels;
         let point = self
             .source_point()
             .ok_or("No source point for extension command")?;

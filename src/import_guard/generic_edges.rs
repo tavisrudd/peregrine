@@ -100,3 +100,30 @@ fn source_view_does_not_name_renderer_link_syntax() {
         assert!(crate_edges("src/tui/source_view.rs", &format!("crate::{edge}")).contains(&edge));
     }
 }
+
+#[test]
+fn source_selection_does_not_name_org_target_selection() {
+    let files = sources();
+    let view = files
+        .iter()
+        .find(|(path, _)| *path == "src/tui/source_view.rs")
+        .unwrap();
+    let edges = crate_edges(view.0, view.1);
+    for name in ["select_symbol", "select_bounded_symbol"] {
+        let edge = format!("target_selection::{name}");
+        assert!(!edges.contains(&edge));
+        assert!(crate_edges("src/tui/source_view.rs", &format!("crate::{edge}")).contains(&edge));
+    }
+    let outline = files
+        .iter()
+        .find(|(path, _)| *path == "src/source_outline.rs")
+        .unwrap();
+    let edges = crate_edges(outline.0, outline.1);
+    for root in ["target_selection", "org_scan", "render"] {
+        assert!(
+            !edges
+                .iter()
+                .any(|edge| edge == root || edge.starts_with(&format!("{root}::")))
+        );
+    }
+}

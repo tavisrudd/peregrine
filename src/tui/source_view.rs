@@ -57,6 +57,7 @@ use crate::folds::Folds;
 #[cfg(test)]
 use crate::mode::mode_for;
 use crate::source_outline;
+use crate::source_outline::{select_bounded_symbol, select_symbol};
 use crossterm::event::KeyEvent;
 use crossterm::event::{
     Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
@@ -1896,8 +1897,6 @@ impl super::outline_tree::PreambleEntry for Symbol {
         }
     }
 }
-
-use crate::target_selection::select_symbol;
 
 #[derive(Clone)]
 struct PreparedOutline {
@@ -4454,11 +4453,8 @@ impl SourceView {
             // not wait for the whole outline, which still arrives for the
             // header and tree.
             let stage = crate::event_trace::stage("bounded target");
-            let bounded = crate::target_selection::select_bounded_symbol(
-                self.buffer.major_mode,
-                &self.buffer.source,
-                target,
-            );
+            let bounded =
+                select_bounded_symbol(self.buffer.major_mode, &self.buffer.source, target);
             drop(stage);
             if let Some(selected) = bounded {
                 let (mut symbols, index) = selected?;

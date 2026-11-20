@@ -306,15 +306,15 @@ line number. Position, marks, history and needle selection keep their existing
 window owners.
 
 - [[file-rev:dea493ad:src/target_selection.rs][src/target_selection.rs]]: shared immutable heading, ID, anchor, code-reference
-  and source-symbol queries. =HeadingQuery= owns the depth and orderless predicate;
+  queries. =HeadingQuery= owns the depth and orderless predicate;
   callers retain their existing visibility and path facts. =PreparedSelection=
   retains a prepared revision and canonical byte range; application validates
   that identity and translates into the current section's local range. These
   facts supply no physical coordinates without producer correspondence. Raw
   section lookup remains streaming for initial targeted loading. Filesystem
   resolution policy is unchanged. Window adapters retain point, folds and zoom.
-  =OutlineLevels=, =OutlineExtents= and =containing_entry= are the shared neutral
-  structural contract used by source narrowing and interactive tree motion.
+  =source_outline= owns source-symbol selection and the shared =OutlineLevels=,
+  =OutlineExtents= and =containing_entry= structural contract used by tree motion.
 - [[file-rev:09400925:src/navigation_target.rs][src/navigation_target.rs]]: initial jump/search/source intents shared by CLI, paths
   and viewer consumers, including the shared =parse_jump= grammar. Raw Org ID
   lookup uses the canonical =org_scan= property query; filesystem resolution,

@@ -1,6 +1,6 @@
 use super::super::{App, ScreenPresenter};
 use super::*;
-use crate::target_selection::containing_entry;
+use crate::source_outline::containing_entry;
 use std::path::Path;
 
 pub(in crate::tui) struct LabelGate {

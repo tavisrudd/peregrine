@@ -558,8 +558,8 @@ separate allocation cost. Source-worker lifecycle regressions live in
   request a redraw and invalidate literal styling. The mode runtime and parser
   remain shared, while styled presentation caches stay window-local.
 - =--zoom= and =pere peek= on a source file select through
-  =target_selection::select_symbol=: a line takes the innermost symbol containing
-  it (=target_selection::containing_entry=), a name goes to
+  =source_outline::select_symbol=: a line takes the innermost symbol containing
+  it (=source_outline::containing_entry=), a name goes to
   =source_outline::resolve_symbol=, and the extent is the symbol's own
   =line..=end_line=. A line in no symbol, the Front Matter preamble included,
   is an error naming the line; a mode without =MajorMode::symbols= reports that
@@ -568,7 +568,7 @@ separate allocation cost. Source-worker lifecycle regressions live in
   (=run_source= passes the target to =prepare_initial_source=, whose worker
   narrows with =SourceView::zoom_to_target=) share that selection.
 - A name target resolves without the whole outline where the mode can bound it
-  (=source_outline::resolve_bounded=, =target_selection::select_bounded_symbol=):
+  (=source_outline::resolve_bounded=, =source_outline::select_bounded_symbol=):
   every symbol a plain name (letters, digits, =_=, optionally a =/= path) can
   match holds that name in its declaration, so a case-insensitive byte search
   finds every candidate. The mode's lexical =Nesting= scan

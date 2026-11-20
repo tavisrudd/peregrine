@@ -610,7 +610,7 @@ the gap.
   Unchanged active-hover reconciliation and warm echo borrowing allocate
   nothing.
 
-The neutral =target_selection::OutlineLevels= and =OutlineExtents= contracts
+The neutral =source_outline::OutlineLevels= and =OutlineExtents= contracts
 supply structural queries to motion and tree adapters. Window state application
 stays in those adapters. =render::outline_rows= owns heading row formatting for
 both interactive companions and CLI tree output; callers supply immutable rows,
@@ -2022,7 +2022,7 @@ Tree-only views and viewport previews answer with their selected position.
   =MajorMode::outline_presentation=. Tree isearch and =M-t= read that entry with
   its source anchor. =TreeProjection= only projects fold visibility. Source
   extents answer =following_entry= for gaps, including gaps between children
-  within a parent. =target_selection::containing_entry= is the one line-target selection for
+  within a parent. =source_outline::containing_entry= is the one line-target selection for
   narrowing: the innermost entry whose =entry_start..=entry_end= contains the
   line, or none in a gap. Source symbols and the Org heading scan of
   =target_selection::zoom_source_section= both supply =OutlineExtents= for it. =write_preamble= supplies the shared =outline-front-matter=

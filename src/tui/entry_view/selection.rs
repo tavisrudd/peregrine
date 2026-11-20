@@ -3,6 +3,7 @@ use super::*;
 use crate::faces;
 
 use crate::selection::{CandidateId, Target as SelectionTarget};
+use crate::source_outline::OutlineLevels;
 use std::collections::HashMap;
 
 /// The listing's modeline details while the session has selections; empty
@@ -116,7 +117,7 @@ pub(super) struct MarkedRows<'a> {
     pub(super) marks: &'a SelectionMarks,
     pub(super) collection: Option<&'a SelectionSnapshot>,
 }
-impl crate::target_selection::OutlineLevels for MarkedRows<'_> {
+impl OutlineLevels for MarkedRows<'_> {
     fn entry_count(&self) -> usize {
         self.rows.entry_count()
     }

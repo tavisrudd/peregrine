@@ -955,7 +955,7 @@ pub(super) trait PointMotion {
     }
 }
 
-pub(super) use crate::target_selection::OutlineLevels;
+pub(super) use crate::source_outline::OutlineLevels;
 
 /// The index of the first entry whose row is after `point` (or, going
 /// back, the last whose row is before it), for entries `count` long whose

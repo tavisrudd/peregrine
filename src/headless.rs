@@ -3,7 +3,8 @@ use crate::document::OutlineDocument;
 use crate::folds::Folds;
 use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::render::render_view_with_source_highlighting;
-use crate::target_selection::{OutlineLevels, select_prepared_section};
+use crate::source_outline::{OutlineLevels, select_source_symbol};
+use crate::target_selection::select_prepared_section;
 use std::io;
 
 /// The heading tree for `--tree`, optionally narrowed (`--zoom`) to the
@@ -158,7 +159,7 @@ pub(crate) fn print_source_pretty(
 /// Printed `--tree` and `--zoom` output of a source buffer: its symbol tree,
 /// or the subtree of the symbol the target selects, or (`--zoom` alone) that
 /// symbol's own lines `line..=end_line`. The selection is the viewer's
-/// ([`crate::target_selection::select_symbol`]).
+/// ([`crate::source_outline::select_symbol`]).
 pub(crate) fn print_source_outline(
     mode: &'static pere_core::mode::MajorMode,
     bytes: &[u8],
@@ -171,8 +172,7 @@ pub(crate) fn print_source_outline(
         let target = target.ok_or("--zoom needs --jump")?;
         // The selected symbol's subtree is all that is printed, so a name
         // need not parse the whole source.
-        let (symbols, index) =
-            crate::target_selection::select_source_symbol(mode, bytes, target, lines.len())?;
+        let (symbols, index) = select_source_symbol(mode, bytes, target, lines.len())?;
         (symbols, Some(index))
     } else {
         (crate::source_outline::parse(mode, bytes)?, None)

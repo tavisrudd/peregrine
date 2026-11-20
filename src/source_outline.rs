@@ -5,10 +5,190 @@
 //! `pere_lang::outline`.
 
 use crate::mode::ModeCapabilities as _;
+use crate::navigation_target::JumpTarget;
+use std::ops::Range;
 
 use pere_core::mode::MajorMode;
-use pere_syntax::outline::{Outcome, Symbol, bounded};
+use pere_syntax::outline::{Outcome, Symbol, Symbols, bounded};
 use tree_sitter::Node;
+
+/// The outline a major mode found in its text, as structural motion asks
+/// for it: entries in text order, each with a level (1 at the top).
+pub(crate) trait OutlineLevels {
+    fn entry_count(&self) -> usize;
+    fn entry_level(&self, entry: usize) -> usize;
+
+    /// The next (or previous) entry of `entry`'s level before an entry of
+    /// a lower level ends its parent, within `within`.
+    fn sibling(&self, entry: usize, forward: bool, within: Range<usize>) -> Option<usize> {
+        let level = self.entry_level(entry);
+        let is_sibling = |&index: &usize| self.entry_level(index) == level;
+        let in_parent = |&index: &usize| self.entry_level(index) >= level;
+        if forward {
+            (entry + 1..within.end.min(self.entry_count()))
+                .take_while(in_parent)
+                .find(is_sibling)
+        } else {
+            (within.start..entry)
+                .rev()
+                .take_while(in_parent)
+                .find(is_sibling)
+        }
+    }
+
+    /// The index after `entry`'s subtree: the next entry whose level is
+    /// not deeper, or the entry count.
+    fn subtree_end(&self, entry: usize) -> usize {
+        let level = self.entry_level(entry);
+        (entry + 1..self.entry_count())
+            .find(|&index| self.entry_level(index) <= level)
+            .unwrap_or(self.entry_count())
+    }
+
+    /// The nearest entry before `entry` with a lower level, within
+    /// `within`.
+    fn parent(&self, entry: usize, within: Range<usize>) -> Option<usize> {
+        let level = self.entry_level(entry);
+        (within.start..entry)
+            .rev()
+            .find(|&index| self.entry_level(index) < level)
+    }
+}
+
+impl OutlineLevels for Vec<usize> {
+    fn entry_count(&self) -> usize {
+        self.len()
+    }
+    fn entry_level(&self, entry: usize) -> usize {
+        self[entry]
+    }
+}
+
+impl OutlineLevels for Vec<Symbol> {
+    fn entry_count(&self) -> usize {
+        self.len()
+    }
+    fn entry_level(&self, entry: usize) -> usize {
+        self[entry].depth
+    }
+}
+
+/// Outline extents, supplied by a mode rather than inferred by the companion.
+pub(crate) trait OutlineExtents: OutlineLevels {
+    fn entry_start(&self, entry: usize) -> usize;
+    fn entry_end(&self, entry: usize) -> usize;
+}
+impl OutlineExtents for Vec<Symbol> {
+    fn entry_start(&self, entry: usize) -> usize {
+        self[entry].line
+    }
+    fn entry_end(&self, entry: usize) -> usize {
+        self[entry].end_line
+    }
+}
+
+/// The number of entries that start at or before `point`; entries ascend.
+pub(crate) fn entries_started_by(outline: &dyn OutlineExtents, point: usize) -> usize {
+    let mut low = 0;
+    let mut high = outline.entry_count();
+    while low < high {
+        let mid = low + (high - low) / 2;
+        if outline.entry_start(mid) <= point {
+            low = mid + 1;
+        } else {
+            high = mid;
+        }
+    }
+    low
+}
+
+/// The innermost entry whose extent `entry_start..=entry_end` contains
+/// `line`, the one selection every narrowing to a line target uses. Entries
+/// nest, so only the last entry starting by the line and its ancestors can
+/// contain it.
+pub(crate) fn containing_entry(outline: &dyn OutlineExtents, line: usize) -> Option<usize> {
+    let mut entry = entries_started_by(outline, line).checked_sub(1)?;
+    loop {
+        if outline.entry_end(entry) >= line {
+            return Some(entry);
+        }
+        entry = outline.parent(entry, 0..entry)?;
+    }
+}
+
+/// The symbol a `--zoom` target narrows to, for printed output and the
+/// viewer alike. A line selects the innermost symbol containing it
+/// ([`containing_entry`]); a name
+/// goes to the outline's resolver. Either way the extent is the symbol's own
+/// `line..=end_line`. The buffer preamble is not a symbol, so a line before
+/// the first one is outside every symbol, as a line before the first heading
+/// is in a document.
+pub(crate) fn select_symbol(
+    mode: &'static MajorMode,
+    symbols: &Vec<Symbol>,
+    target: &JumpTarget,
+    total_lines: usize,
+) -> Result<usize, String> {
+    if mode.get::<dyn Symbols>().is_none() {
+        return Err("source narrowing is unavailable: this file type has no outline".to_owned());
+    }
+    let selected = match target {
+        JumpTarget::Line(line) => {
+            if *line > total_lines {
+                return Err(format!("raw line {line} is outside the file"));
+            }
+            containing_entry(symbols, *line)
+                .filter(|index| !symbols[*index].preamble)
+                .ok_or_else(|| format!("line {line} is inside no source symbol"))?
+        }
+        JumpTarget::Heading(name) => resolve_symbol(symbols, &format!("heading:{name}"))?
+            .filter(|index| !symbols[*index].preamble)
+            .ok_or_else(|| format!("source symbol {name:?} not found"))?,
+        JumpTarget::Id(_) | JumpTarget::Anchor(_) => {
+            return Err("source files support line and heading jump targets".to_owned());
+        }
+    };
+    Ok(selected)
+}
+
+/// [`select_symbol`] for a target in `source` whose outline is not parsed,
+/// from only the items around a heading target's name
+/// ([`resolve_bounded`]): the symbols read and the selected
+/// index among them, with the selection and errors the whole outline gives.
+/// None when the target or the mode cannot be bounded.
+pub(crate) fn select_bounded_symbol(
+    mode: &'static MajorMode,
+    source: &[u8],
+    target: &JumpTarget,
+) -> Option<Result<(Vec<Symbol>, usize), String>> {
+    let JumpTarget::Heading(name) = target else {
+        return None;
+    };
+    let BoundedTarget { symbols, resolved } =
+        resolve_bounded(mode, source, &format!("heading:{name}"))?;
+    Some(
+        resolved
+            .and_then(|index| index.ok_or_else(|| format!("source symbol {name:?} not found")))
+            .map(|index| (symbols, index)),
+    )
+}
+
+/// [`select_symbol`] for a target in `source`, bounded where it can be
+/// ([`select_bounded_symbol`]) and otherwise over the whole outline: the
+/// symbols read and the selected index among them.
+pub(crate) fn select_source_symbol(
+    mode: &'static MajorMode,
+    source: &[u8],
+    target: &JumpTarget,
+    total_lines: usize,
+) -> Result<(Vec<Symbol>, usize), String> {
+    if let Some(selected) = select_bounded_symbol(mode, source, target) {
+        return selected;
+    }
+    let symbols = parse(mode, source)?;
+    let index = select_symbol(mode, &symbols, target, total_lines)?;
+    Ok((symbols, index))
+}
 
 #[cfg(test)]
 pub(crate) mod parse_probe;

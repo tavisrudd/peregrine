@@ -1,5 +1,5 @@
 use super::{BoundedTarget, parse, resolve_bounded, resolve_symbol};
-use crate::target_selection::OutlineLevels;
+use crate::source_outline::OutlineLevels;
 use pere_lang::modes::RUST_MODE;
 use pere_syntax::outline::Symbol;
 use pere_syntax::outline::bounded::*;
