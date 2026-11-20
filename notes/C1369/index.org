@@ -12,6 +12,14 @@
 :GROUPS: C1351
 :CARD_PRIORITY: A
 :END:
+:CLOCK:
+CLOCK: [2026-11-19 Thu 21:05]--[2026-11-19 Thu 21:06] => 0:01
+CLOCK: [2026-11-19 Thu 21:08]--[2026-11-19 Thu 21:09] => 0:01
+CLOCK: [2026-11-19 Thu 21:09]--[2026-11-19 Thu 21:10] => 0:01
+CLOCK: [2026-11-19 Thu 21:10]--[2026-11-19 Thu 21:15] => 0:05
+CLOCK: [2026-11-19 Thu 21:16]--[2026-11-19 Thu 21:22] => 0:06
+CLOCK: [2026-11-19 Thu 21:23]--[2026-11-19 Thu 21:24] => 0:01
+:END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:39]
   Agent: opus-5.5-medium
@@ -22,6 +30,42 @@
 - Card state TODO → STARTED [2026-11-19 Thu 21:04]
   Agent: opus-5.5-medium
   Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+- Clock-in [2026-11-19 Thu 21:05]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- Clock-out [2026-11-19 Thu 21:06]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- Clock-in [2026-11-19 Thu 21:08]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- Clock-out [2026-11-19 Thu 21:09]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- Clock-in [2026-11-19 Thu 21:09]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- Clock-out [2026-11-19 Thu 21:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- Clock-in [2026-11-19 Thu 21:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- Clock-out [2026-11-19 Thu 21:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- Clock-in [2026-11-19 Thu 21:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- Clock-out [2026-11-19 Thu 21:22]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- Clock-in [2026-11-19 Thu 21:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- Clock-out [2026-11-19 Thu 21:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
 :END:
 #+title: C1369 — Viewport-first fixtures, baseline and direct document cuts
 #+date: 2026-11-19
@@ -83,6 +127,266 @@ change.
 :END:
 
 Build the fixtures, record the startup spans and the parity check.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1f721-fa3d-7590-a990-9606815fe9df
+:ADDED: [2026-11-19 Thu 21:06]
+:END:
+Allowed paths: =scripts/deep_open_timing.py= and its existing script tests,
+=scripts/startup_interaction_check.py= and its existing script tests; fixture
+generators under =scripts/= as needed;
+=src/tui/document_view.rs=, =src/document.rs=,
+=src/document/structure.rs= and their test modules; affected context docs and
+this card. The first task changes only the fixture and observer paths and
+measurement documentation. The direct cuts use the named document paths.
+The direct-cuts task waits for C1353 and C1360 to land and for a rebase;
+their allowed paths overlap =src/document.rs= and =src/tui/document_view.rs=.
+Do not start that task until the supervisor releases it.
+
+Out of scope: C1348 slices 2 onward, a new viewport preparation architecture,
+changes to user-visible policy, loading states, unrelated mode or fold work,
+and any new per-mode preparation path. This plan does not authorize a merge
+outside the paths above.
+
+Existing owners: =deep_open_timing.py= already materializes pinned startup and
+C618 source fixtures, observes frames and attributes startup stages;
+=startup_interaction_check.py= validates the startup event. Extend those
+owners for the fixture matrix and parity, rather than add another observer.
+=SourceFacts= owns document structure; =org_scan::startup_visibility=
+currently scans separately through the mode. Record =StartupVisibility= in
+its existing structure scan and retrieve it through the mode; generic code
+must not read Org facts. Stop with a question if the =mode.rs= signature must
+change. The Markdown projection owns parsed slug targets; use them to answer
+heading anchors instead of =markdown_anchor_line= on link follow. This is not
+a startup cut. Code-span resolution uses =project_root=; use the existing
+=project_root_with_permit= with =WorkerPermit::current()= and test cancellation.
+No duplicate facts structure or generic mode dispatch is added.
+
+Done when:
+- [X] Reproducible fixed fixture pairs cover the card's README, Org top, deep,
+  overview and card metadata, C618 Rust, and large block,
+  table and Markdown list cases at both widths. Verify sizes and targets.
+  Generate large files from pinned revisions in the fixture cache, not the repo.
+- [X] The existing observer proves completed first-frame text and cell styling
+  equal the settled frame at the same target, including absence of a placeholder;
+  tests reject altered frames and unexpected changes to the C1370 failures.
+  C618 source styling has the recorded provisional-colour exception. This is
+  the slice 0 boundary held, with C1370 as the document exception.
+- [ ] Record pinned core 20 instruction counts for the baseline and, after
+  supervisor approval for wall time, startup stage spans at 100 and 54 columns.
+  Name the exact =perf stat -e instructions:u= command per fixture and prove
+  the measured interactive path reaches structure preparation and document
+  view construction, not print mode. Identify boundaries and limitations;
+  instructions are not latency. The baseline is held for later slices.
+- [ ] Each direct cut has regression coverage for its existing semantics,
+  including title equivalence for Markdown and edge title lines, folds, slug
+  anchors and a cancelled Git-root walk. Record the two startup visibility
+  scans per view removed, before/after pinned instruction counts, and net
+  production lines or removed scan sites. Measure anchor lookup on link follow
+  or record that it does not move first-frame work. Stop if a cut moves no
+  number or proves no boundary.
+- [ ] Run the core 20 fast instruction guard for each changed hot path, with
+  A/A null and untouched-path variation within 0.05% treated as layout. Run
+  covering tests, fmt, clippy and the final workspace ledger; check docs. Use
+  the UI testing recipe if a change affects visible behaviour.
+
+Stop and record if the parity oracle cannot observe a real exact frame, a
+fixture family cannot reach the real startup path, the facts do not preserve
+existing semantics without a new shared interface, the permit cannot bound the
+walk, an in-flight path is required, or a slice fails to move its number.
+Request a decision only for user-visible policy or a merge outside these paths.
+Before any wall-time run report =state=measure= and wait for approval.
+
+Steps:
+1. Check the approved plan against the proposed crate boundaries and inventory
+   existing fixture, startup observer, parity and preparation guards; extend
+   their single owners. Add only C601 guards that prove this slice's actual
+   completed-frame boundary; leave future ownership guards to their slices.
+2. Make and verify deterministic pairs and frame-parity cases; run their tests.
+   Record the pinned instruction baseline and commit the fixture slice. Obtain
+   approval for and record the required startup spans afterward.
+3. After C1353 and C1360 land and rebase, with supervisor release, make the
+   three direct cuts individually, each with
+   semantic regressions, before/after counts and a small green commit. Reuse
+   structure facts and the existing permit and projection; do not start later
+   slices. Update affected documentation and run the final branch gate.
+
+** Startup path boundary
+:PROPERTIES:
+:ID: org:01a1f724-c8a4-7602-818e-c5c54af4d2d8
+:ADDED: [2026-11-19 Thu 21:09]
+:END:
+The generated =*log*= cannot be a fixture on the initial file startup path.
+Its generator snapshots the live session's bounded message ring and opens
+through generated-buffer navigation. The existing startup observer validates a
+file destination and an initial startup event; feeding it serialized log text
+as an Org file would measure a different mode and path. The approved plan's
+stop condition for a fixture family unable to reach the real startup path
+therefore applies to that family. The supervisor assigns generated-open
+measurement to C1366, which gives generated buffers a startup slot; the
+remaining fixture families continue here.
+
+** Exact-frame parity boundary
+:PROPERTIES:
+:ID: org:01a1f726-165a-7743-b4ec-3e2da25ba8d5
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+The source fixture reaches interactive startup, but the terminal observer does
+not establish when its exact syntax rows have arrived. The source service
+publishes provisional chunks before exact coverage; the tree highlighter also
+holds whole-parse readiness internally. The existing observer's fixed settling
+interval and recolouring count do not prove exact readiness. A screen that has
+not changed by a deadline is not evidence that the exact result arrived. The
+source readiness boundary is outside this plan's allowed paths. The
+supervisor directs text-only parity for the C618 source fixtures and records
+their styling under the C618 provisional-colour exception; document fixtures
+still require text and styling parity.
+
+** Preliminary instruction observations
+:PROPERTIES:
+:ID: org:01a1f72b-18c6-76fb-9110-1d99c0607702
+:ADDED: [2026-11-19 Thu 21:15]
+:END:
+The real interactive startup campaign at core 20 counted user instructions
+from process start until the observer disabled the counter after receiving the
+first completed frame. This includes worker activity and observer-to-disable
+lag, so it is not an exact flush-boundary count or latency. Full interaction
+tracing was enabled to prove document structure preparation and view
+construction finished before the first flush. These are individual samples,
+not a statistical comparison. The command for each fixture is:
+
+#+begin_example
+ taskset -c 20 perf stat -x, -e instructions:u \
+   --control fd:READ,ACK -o COUNTS -- pere --tui [TARGET] FILE
+#+end_example
+
+The observer supplies the control descriptors and disables after that first
+frame. Each named fixture has a 100- and 54-column run. Source parity checks
+text only under the C618 provisional-colour exception. The later frame is an
+observed settled frame, not a source exact-readiness witness. Counts are single samples; the known document failures are tracked by
+[[file:../C1370/index.org][C1370]].
+
+| Fixture | Bytes | 100 columns | 54 columns | Parity |
+|---------+-------+-------------+------------+--------|
+| readme 1x | 289996 | 144826314 | 140408126 | pass |
+| readme 10x | 2899960 | 703292540 | 699704596 | pass |
+| org 1x | 228786 | 96501069 | 60783734 | text differs |
+| org deep 1x | 228786 | 218735983 | 155781026 | text differs |
+| org 10x | 2262006 | 248673093 | 245841468 | text differs |
+| org deep 10x | 2262006 | 440590482 | 424461137 | text differs |
+| overview 1x | 228806 | 40693004 | 41407796 | text differs |
+| overview 10x | 2262026 | 238313132 | 240423933 | text differs |
+| card 1x | 308327 | 56104112 | 82024638 | pass |
+| card 10x | 3083270 | 284145891 | 284546951 | pass |
+| rust 1x | 597724 | 171660411 | 203595699 | pass |
+| rust deep 1x | 597724 | 236653282 | 218241270 | pass |
+| rust 4x | 2390896 | 211330839 | 211508464 | pass |
+| rust deep 4x | 2390896 | 259286708 | 292460106 | pass |
+| rust 10x | 5977240 | 404629718 | 360679866 | pass |
+| rust deep 10x | 5977240 | 427654336 | 457089512 | pass |
+| block 1x | 35035 | 89331350 | 65356363 | pass |
+| block 10x | 350035 | 117033529 | 120523017 | text differs |
+| table 1x | 31008 | 49298060 | 36200349 | pass |
+| table 10x | 310008 | 95044901 | 102159981 | pass |
+| list 1x | 41007 | 47744795 | 36762144 | pass |
+| list 10x | 410007 | 147753379 | 106958259 | pass |
+
+README, card, table and list cases passed the cell-parity comparison.
+The synthetic Org and overview fixtures and the large source block changed
+text after the first completed frame at both widths. In one top-of-file case,
+the first frame showed the source block without a border and wrapped its text
+differently; a later frame added the border and changed wrapping. This is a
+visible document change, not the permitted C618 source-colour exception. The
+first and later frames were checked without changing point. No wall-time
+startup spans have been collected; those require a separate measurement go.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1f72b-18c5-7648-b339-0db8450aba63
+:ADDED: [2026-11-19 Thu 21:15]
+:END:
+The document first-frame parity gate fails on the existing synthetic Org and
+large source-block fixtures, while other document families pass. The fix is
+outside the approved fixture and direct-cut scope. Should this baseline record
+the mismatch as existing behaviour for a separately scoped fix, or should the
+parity defect be addressed before the baseline task can pass?
+
+The supervisor directs the baseline to retain these as known failures tracked
+by [[file:../C1370/index.org][C1370]], without a fix in this slice. The guard
+must reject both a regression in a passing family and an unexpected pass in a
+known-failing case. The small source-block fixture passes; its ten-times case
+fails. Wall-time startup spans remain pending quiet-host approval.
+
+** Measurement request
+:PROPERTIES:
+:ID: org:01a1f730-dff3-73a4-bfaf-8f7dbbc37532
+:ADDED: [2026-11-19 Thu 21:22]
+:END:
+The fixture and observer slice is committed as =09f7bdc54= (net +216 lines).
+The complete workspace ledger, clippy, formatting and focused observer tests
+passed; the 44-case instruction and parity campaign passed with C1370's
+known-failure expectations. The instruction table above retains the earlier
+single-run samples and their observer-lag limitation.
+
+Request a quiet host for one wall-time startup-stage campaign on CPU 20 at
+100 and 54 columns across the file-backed fixture matrix, including deep
+cases. It uses the same interactive observer and full tracing with
+=--viewport-baseline --viewport-stages --viewport-cpu 20=; the spans include
+instrumentation and terminal-observation costs and do not measure SSH or
+physical display latency. The generated-log case remains assigned to C1366.
+
+** Startup stage spans
+:PROPERTIES:
+:ID: org:01a1f733-38e0-7063-82fb-a985720420cc
+:ADDED: [2026-11-19 Thu 21:24]
+:END:
+One quiet-host campaign on CPU 20 recorded all 44 interactive cases at the
+committed baseline. The values are single observed elapsed milliseconds under
+full tracing and =perf=, so they are not distributions or physical display/SSH
+latency. Stages can overlap, and their durations must not be added to infer
+first-frame time. The observer retained completed startup events and proved the
+document preparation and construction stages finished before the first flush.
+
+For document cases each cell is preparation / projection / structure / view
+construction, in milliseconds:
+
+| Fixture      | 100 columns            | 54 columns             |
+|--------------+------------------------+------------------------|
+| readme 1x    | 9.29/4.93/3.83/2.96    | 8.70/4.62/3.55/1.61    |
+| readme 10x   | 74.27/33.62/36.42/1.47 | 74.23/33.96/36.04/1.55 |
+| org 1x       | 0.80/0.01/0.65/0.54    | 0.77/0.02/0.62/0.59    |
+| org deep 1x  | 0.95/0.02/0.81/0.48    | 0.78/0.01/0.63/0.48    |
+| org 10x      | 7.16/0.04/5.81/1.42    | 7.23/0.05/5.84/1.41    |
+| org deep 10x | 7.88/0.04/6.52/1.51    | 7.19/0.04/5.78/1.34    |
+| overview 1x  | 0.79/0.02/0.63/0.30    | 0.81/0.01/0.65/0.28    |
+| overview 10x | 7.30/0.04/5.89/1.19    | 7.27/0.04/5.72/1.16    |
+| card 1x      | 1.25/0.01/1.02/0.69    | 1.25/0.01/1.01/0.71    |
+| card 10x     | 11.36/0.04/9.45/2.55   | 11.32/0.05/9.44/2.68   |
+| block 1x     | 0.27/0.01/0.22/1.89    | 0.27/0.01/0.22/1.83    |
+| block 10x    | 2.04/0.01/1.87/1.11    | 2.08/0.02/1.92/0.82    |
+| table 1x     | 0.26/0.01/0.21/2.62    | 0.26/0.01/0.21/2.56    |
+| table 10x    | 1.87/0.01/1.73/1.05    | 1.86/0.01/1.72/1.05    |
+| list 1x      | 0.78/0.40/0.26/1.96    | 0.76/0.40/0.26/1.98    |
+| list 10x     | 6.38/3.52/2.19/0.55    | 6.90/3.80/2.41/0.56    |
+
+For C618 source cases each cell is source view construction / first viewport
+wait, in milliseconds. These stages can overlap with the outline and reflow:
+
+| Fixture       | 100 columns | 54 columns  |
+|---------------+-------------+-------------|
+| rust 1x       | 1.80/12.97  | 1.85/11.38  |
+| rust deep 1x  | 1.77/13.39  | 1.75/13.27  |
+| rust 4x       | 12.06/3.21  | 10.48/3.60  |
+| rust deep 4x  | 11.91/7.53  | 11.92/6.67  |
+| rust 10x      | 20.82/5.13  | 22.31/3.57  |
+| rust deep 10x | 23.21/12.29 | 20.31/13.80 |
+
+The source text-only parity exception and C1370's known document mismatches
+remain as described above. Generated-log opening is outside this startup
+campaign and is assigned to C1366. The fixture and observer commit is
+=09f7bdc54=; the earlier instruction table is a separate, non-quiet single-run
+baseline with the observer-lag limitation stated above.
 
 * TODO Direct document removals
 :PROPERTIES:

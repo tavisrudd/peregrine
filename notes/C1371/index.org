@@ -1,0 +1,90 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1371
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1362 inventory; supervisor-vetted filing, 2026-11-19
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a1f720-7256-75e3-91a2-c6d134326837
+:ID: org:01a1f72c-a41a-768c-bf00-1bea8a860b7d
+:ADDED: [2026-11-19 Thu 21:17]
+:DEPENDS_ON: C1360
+:GROUPS: C1351
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1360 [2026-11-19 Thu 21:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+- GROUPS (none) → C1351 [2026-11-19 Thu 21:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+:END:
+#+title: C1371 — One bounded local-mark insertion policy
+#+date: 2026-11-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f72c-a41a-768c-bf00-1be90ab38218
+:ADDED: [2026-11-19 Thu 21:17]
+:END:
+
+Global, the local mark ring in document and source contents windows.
+Today both windows suppress repeated marks and cap the ring at 64 through
+separate insertion methods. Documents compare saved locations; source
+windows compare the entire SourceMark, including its screen offset.
+Repeated pop-mark can therefore land on the same source point twice after
+the viewport changes independently.
+
+Target: one bounded insertion policy on the shared ring, with location
+equivalence independent of the saved viewport. Reuse MarkRing, which owns
+buffer-local storage, and exact_verdict in
+[[file-rev:cde932b7:src/position.rs][position.rs]], which compares validated
+bytes and affinity when both marks belong to one snapshot. Keep physical
+line/column fallback when exact comparison has no proof.
+
+Evidence: document insertion and comparison at =src/tui.rs:1316-1330= and
+=353-370=; source insertion and whole-record equality at
+=src/tui/source_view.rs:4790-4797= and =228-234=.
+[[file-rev:cde932b7:src/tui.rs][Document policy]]
+[[file-rev:cde932b7:src/tui/source_view.rs][Source policy]]
+
+Origin: [[id:org:01a1f726-4780-7366-bf37-8b3b5095eda4][C1362 inventory]],
+vetted by the supervisor on 2026-11-19.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f72c-a41a-768c-bf00-1be8c13a48be
+:ADDED: [2026-11-19 Thu 21:17]
+:END:
+
+Allowed paths: =src/tui/mark_ring.rs=, local-mark insertion/comparison in
+=src/tui.rs= and =src/tui/source_view.rs=, their existing tests and the
+navigation context doc. Follow C1360; exclude its fold logic.
+
+Gate: two facade eviction policies become one shared bounded insertion
+operation; capacity stays 64. Regressions cover the same point at different
+screen offsets, byte affinity, snapshot mismatch, physical fallback and
+oldest-mark eviction. Preserve existing ring sharing and locking. Record
+net lines removed; run the fast instruction guard if an existing per-key
+path changes, with no new warm insertion allocations.
+
+Out of scope: position-type unification, mark landing and ring storage
+replacement.
+
+* TODO One bounded local-mark insertion policy
+:PROPERTIES:
+:ID: org:01a1f72c-a41a-768c-bf00-1be706d629da
+:ADDED: [2026-11-19 Thu 21:17]
+:END:
+
+Extend the existing mark fixture to show source insertion retaining two
+marks for one location with different screen offsets. Move equivalence,
+eviction and insertion into the existing ring owner, then replace both
+facade policies with calls. Use exact_verdict rather than inventing another
+snapshot comparison. Preserve each retained mark's viewport for landing.
+
+Stop and record if one shared operation requires a second storage owner or
+changes point/viewport landing semantics. Record the deleted policies and
+covering checks under this task.

@@ -1,0 +1,97 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1375
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1362 inventory; supervisor-vetted filing, 2026-11-19
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a1f720-7256-75e3-91a2-c6d134326837
+:ID: org:01a1f72c-c39f-7373-8eb5-61f414c15daf
+:ADDED: [2026-11-19 Thu 21:17]
+:DEPENDS_ON: C172 C1360
+:GROUPS: C1351
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C172 C1360 [2026-11-19 Thu 21:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+- GROUPS (none) → C1351 [2026-11-19 Thu 21:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+:END:
+#+title: C1375 — One contents-search lifecycle
+#+date: 2026-11-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f72c-c39f-7373-8eb5-61f32960f8e9
+:ADDED: [2026-11-19 Thu 21:17]
+:END:
+
+Global, contents incremental search and outline candidate search in
+document and source windows. Today query editing, occurrence matching and
+latest-request execution are shared, but each facade separately owns start,
+refresh, selection, publication, cancellation and fold/viewport checkpoints.
+Stale-query and cancellation fixes must be repeated, risking lost selection
+or an incorrect restored viewport in one view.
+
+Target: one shared search lifecycle; producers supply searchable rows,
+boundary proofs and prepared reveal operations. Reuse SearchSession, which
+owns accepted query/occurrence state; SearchWork, which runs latest-request
+search preparation; and conditional fold undo, which restores only the
+search's own edits. Follow C1360's fold representation and C172's compiled
+query/prompt foundation. Coordinate with C808's migration of remaining
+search clients so this card does not create a second query cache or painter.
+
+Evidence: =Search= at =src/tui.rs:289= and =SourceSearch= at
+=src/tui/source_view.rs:237= wrap the same SearchSession; their lifecycle
+clusters remain in document search modules and the source facade.
+[[file-rev:cde932b7:src/tui/document_view/search.rs][Document search]]
+[[file-rev:cde932b7:src/tui/source_view.rs][Source search]]
+[[file-rev:cde932b7:src/tui/search_worker.rs][Shared search runner]]
+
+Origin: [[id:org:01a1f726-4780-7366-bf37-8b3b5095eda4][C1362 inventory]],
+vetted by the supervisor on 2026-11-19.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f72c-c39f-7373-8eb5-61f22f81328b
+:ADDED: [2026-11-19 Thu 21:17]
+:END:
+
+Allowed paths: =src/tui/search_ui.rs= and submodules,
+=src/tui/search_worker.rs=, =src/tui/document_view/search.rs=,
+=document_view/search_worker.rs=, =source_view/search_work.rs= and the two
+facades' search-state/lifecycle sections, existing tests and navigation,
+render and source-view context docs. Follow C1360 and C172; agree with C808
+on query cache, prompt and painting ownership before editing those clients.
+
+Gate: one lifecycle controller replaces the second query/selection and
+cancellation policy, removing redundant wrapper fields. Cover fresh-session
+selection, coalesced query edits, stale query/geometry rejection, asynchronous
+cancel, peer-fold preservation and exact endpoints for both producers.
+Retain all good cases on shared fixtures. Hold warm-selection allocation
+ceilings and the fast search-selection instruction guard; terminal checks
+at 100 and 54 columns. Record deleted policy and net lines.
+
+Out of scope: a new matcher, query compiler, prompt writer or open route;
+C808 keeps its migration scope unless the supervisor transfers it.
+
+* TODO One contents-search lifecycle
+:PROPERTIES:
+:ID: org:01a1f72c-c39f-7373-8eb5-61f11bb18104
+:ADDED: [2026-11-19 Thu 21:17]
+:END:
+
+Read the landed C172 and C1360 contracts, then record the boundary with
+C808 before extraction. Map both lifecycle wrappers onto the shared search
+session and runner. Extend the existing search fixtures for cancellation,
+stale publication and peer folds; move lifecycle transitions into one owner
+while keeping row preparation and boundary proof with the producers.
+
+Accepted query/options own compiled facts; stale worker publications cannot
+replace them. Stop and record if the merge requires duplicated caches,
+synchronous query preparation on input, or changes beyond the agreed C808
+boundary.

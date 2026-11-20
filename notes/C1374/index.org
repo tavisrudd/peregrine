@@ -1,0 +1,96 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1374
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1362 inventory; supervisor-vetted filing, 2026-11-19
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a1f720-7256-75e3-91a2-c6d134326837
+:ID: org:01a1f72c-c350-77e1-9410-8f0729279838
+:ADDED: [2026-11-19 Thu 21:17]
+:DEPENDS_ON: C1361 C1373
+:GROUPS: C1351
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1361 C1373 [2026-11-19 Thu 21:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+- GROUPS (none) → C1351 [2026-11-19 Thu 21:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+:END:
+#+title: C1374 — One ordinary window command dispatcher
+#+date: 2026-11-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f72c-c350-77e1-9410-8f060abe20cf
+:ADDED: [2026-11-19 Thu 21:17]
+:END:
+
+Global, the contents window and the summoned tree in document and
+source views. Today SelectedView delegates ordinary named commands to two
+switches that repeat search direction, tree motion, paging, marks, outline
+movement and recenter reset. Pop-mark pulses in documents but not source;
+SearchHeadings toggles outline search in documents but opens the symbol
+picker in source; only source echoes "No nested symbols". Repeated policy
+makes command behavior drift between those screens.
+
+Target: one ordinary window command controller over shared capabilities.
+Heading versus symbol candidates and missing-child wording are legitimate
+mode facts. Pulse, search restart/toggle, ordering and recenter behavior
+belong to the shared controller; preserve current differences through
+explicit documented options until a product decision changes them. Reuse
+SelectedView, which lends the active window capabilities; PointMotion,
+which supplies shared movement; OutlineMotion, which asks structural
+questions; and companion commands, which own focus and tree synchronization.
+
+Evidence: =src/tui.rs:1446-1546= versus
+=src/tui/source_view.rs:5814-5987=.
+[[file-rev:cde932b7:src/tui.rs][Document named commands]]
+[[file-rev:cde932b7:src/tui/source_view.rs][Source named commands]]
+
+Origin: [[id:org:01a1f726-4780-7366-bf37-8b3b5095eda4][C1362 inventory]],
+vetted by the supervisor on 2026-11-19.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f72c-c350-77e1-9410-8f05b99a8ca3
+:ADDED: [2026-11-19 Thu 21:17]
+:END:
+
+Allowed paths: a shared command controller under =src/tui/=, its wiring in
+=src/tui.rs=, ordinary named-command handling in =src/tui/source_view.rs=,
+the shared capability declarations those commands require, existing tests,
+and drawing/input and navigation context docs. Follow C1373's tree-search
+controller and C1361's accessor routing; coordinate their exact boundaries.
+
+Gate: two ordinary-command policy switches become one controller; no
+view-kind switch moves into it. Keyboard and named invocation agree in the
+contents window and focused tree; bindings/help goldens stay unchanged.
+Preserve command consumption, recenter reset, marks and the explicit mode
+options. Hold warm dispatch allocation ceilings and the fast point/paging
+instruction guard; check both screens at 100 and 54 columns. Record net
+lines removed.
+
+Out of scope: query-action handling owned by C1373, fake key generation,
+and unapproved changes to pulse or search semantics.
+
+* TODO One ordinary window command dispatcher
+:PROPERTIES:
+:ID: org:01a1f72c-c350-77e1-9410-8f04b221617b
+:ADDED: [2026-11-19 Thu 21:17]
+:END:
+
+Inventory the common sequences and the named mode options before changing
+routing. Use C1373 for tree-query actions and C1361's shared accessors for
+selected-window dispatch. Extend existing named-command fixtures to compare
+keyboard and named execution, including the three documented divergences.
+Extract the ordinary policy once; mode adapters answer only the structural
+or supported-operation questions it needs.
+
+Stop and record if preserving a difference needs copied behavior instead of
+an option or if a product decision is required. Do not add another input
+interpreter or move query lifecycle policy back out of its shared owner.

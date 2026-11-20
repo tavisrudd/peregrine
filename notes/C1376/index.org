@@ -1,0 +1,95 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1376
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1362 inventory; supervisor-vetted filing, 2026-11-19
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a1f720-7256-75e3-91a2-c6d134326837
+:ID: org:01a1f72c-c3ea-7545-ba2d-5d4c5b279610
+:ADDED: [2026-11-19 Thu 21:17]
+:DEPENDS_ON: C1360 C1367 C1375
+:GROUPS: C1351
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1360 C1367 C1375 [2026-11-19 Thu 21:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+- GROUPS (none) → C1351 [2026-11-19 Thu 21:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+:END:
+#+title: C1376 — One reload restoration transaction
+#+date: 2026-11-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f72c-c3ea-7545-ba2d-5d4b7beefd9f
+:ADDED: [2026-11-19 Thu 21:17]
+:END:
+
+Global, reload restoration for document and source windows, including
+geometry rebuilds and returning windows. Today both views capture native
+state, test applicability, map points and reconstruct search/companion state
+through separate transactions. Common layout mapping and fold transfer are
+already shared. Repeated orchestration risks restoring a stale viewport or
+publishing shared folds before a replacement is accepted.
+
+Target: one capture/applicability and ordered restoration transaction with
+producer adapters for structural keys and row reconstruction. Reuse Layout,
+which maps point and viewport independently; BufferLayout, which transfers
+buffer-local folds and marks; TreeSearchCapture, which retains logical tree
+selection; LineMap, which maps uniquely matched physical lines on workers;
+and mapped_folds, which transfers proven fold keys. Follow C1375's unified
+search lifecycle, C1360's fold authority and C1367's opening entry point.
+
+Evidence: =src/tui/document_view/reload.rs= versus
+=src/tui/source_view/reload.rs=, with two native state/map variants at
+=src/tui/navigation/reload.rs:78-104=.
+[[file-rev:cde932b7:src/tui/document_view/reload.rs][Document restore]]
+[[file-rev:cde932b7:src/tui/source_view/reload.rs][Source restore]]
+[[file-rev:cde932b7:src/tui/state_transfer.rs][Shared transfer owner]]
+
+Origin: [[id:org:01a1f726-4780-7366-bf37-8b3b5095eda4][C1362 inventory]],
+vetted by the supervisor on 2026-11-19.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f72c-c3ea-7545-ba2d-5d4a6e459eb2
+:ADDED: [2026-11-19 Thu 21:17]
+:END:
+
+Allowed paths: =src/tui/state_transfer.rs=, both view reload modules,
+=src/tui/document_view/search_transfer.rs=, native-state restoration routing
+in =src/tui/navigation/reload.rs=, their tests and navigation/source/render
+context docs. Follow C1375, C1360 and C1367. Opening the replacement stays
+with C1367's shared entry point.
+
+Gate: delete the second restoration transaction and capture/applicability
+protocol. One shared sequence transfers buffer state and restores each
+window. Cover inserted/deleted/ambiguous lines, independent wheel viewport,
+multiple windows, pending searches and cancelled return. Reuse captured old
+outline facts without reparsing and keep maps worker-owned. Hold reload and
+resize fast instruction guards; check reload/resize at 100 and 54 columns.
+Record net lines removed and the obsolete native variants deleted.
+
+Out of scope: another open worker, source parser, position representation or
+provider lease protocol.
+
+* TODO One reload restoration transaction
+:PROPERTIES:
+:ID: org:01a1f72c-c3ea-7545-ba2d-5d49825ae3bf
+:ADDED: [2026-11-19 Thu 21:17]
+:END:
+
+Start from the three landed prerequisites and map each restoration step to
+state_transfer or a producer fact. Extend existing reload fixtures for peer
+windows, independently scrolled viewport and cancelled borrowed preparation.
+Extract one applicability/capture and restoration order, retaining raw line
+and structural key mapping on the existing workers.
+
+Preparation cannot publish folds, replace peer marks or consume a provider
+before accepted placement. Stop and record if the transaction cannot keep
+those existing authorities without changes outside the allowed paths.

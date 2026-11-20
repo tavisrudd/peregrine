@@ -301,3 +301,22 @@ and slice 0.
 :ADDED: [2026-11-19 Thu 19:25]
 :END:
 
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1f72f-ac8f-761d-bddf-63fd1c98c8d4
+:ADDED: [2026-11-19 Thu 21:20]
+:END:
+
+2026-11-19 — Supervisor-vetted C1362 inventory: row publication belongs
+with this card's per-region preparation contract, not a separate epic member.
+The end-state review already describes the Org and literal producers as two
+implementations of one mode capability. Keep one immutable row publication
+and retention contract, with mode-owned decoration and restart facts; do not
+add another generic row container or publication lifecycle for source views.
+
+The separate body-row compositor member is parked behind this card and the
+syntax-run work. Parked C617 concerns packed retained rows; coordinate its
+storage boundary when this contract is designed, without resuming its work.
+This is a contract refinement for the supervisor's next plan pass, not an
+additional execution queue or permission to widen the current slices.

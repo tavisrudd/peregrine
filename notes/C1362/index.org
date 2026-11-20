@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1362
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-19: architectural clarity and deduplication epic from C1308's plan and the Fable end-state review
 :CREATED_BY: opus-5.5-medium
@@ -11,6 +11,10 @@
 :ADDED: [2026-11-19 Thu 19:06]
 :GROUPS: C1351
 :CARD_PRIORITY: A
+:END:
+:CLOCK:
+CLOCK: [2026-11-19 Thu 21:05]--[2026-11-19 Thu 21:14] => 0:09
+CLOCK: [2026-11-19 Thu 21:17]--[2026-11-19 Thu 21:23] => 0:06
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:08]
@@ -32,6 +36,22 @@
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 - Card state TODO → STARTED [2026-11-19 Thu 21:04]
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+- Clock-in [2026-11-19 Thu 21:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+- Clock-out [2026-11-19 Thu 21:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+- Clock-in [2026-11-19 Thu 21:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+- Clock-out [2026-11-19 Thu 21:23]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+- Card state STARTED → DONE [2026-11-19 Thu 21:27]
+  Note: Inventory notes/C1362/report--duplicates.org; members C1371-C1378 filed; C1370 from C1369's baseline
   Agent: opus-5.5-medium
   Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :END:
@@ -84,10 +104,33 @@ Read-only research. Output: the list here and one card per duplicate,
 grouped under C1351. Gate: every listed duplicate has a card with a named
 deletion and gate.
 
-* TODO List and file the duplicates
+* DONE List and file the duplicates
 :PROPERTIES:
 :ID: org:01a1f6b4-8d0f-761d-87a6-5f297353c045
 :ADDED: [2026-11-19 Thu 19:06]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-19 Thu 21:21] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+:END:
 
 Compare the two views trait by trait and file a card per duplicate.
+
+** Research result
+:PROPERTIES:
+:ID: org:01a1f727-d17a-7337-8c6a-712f49456642
+:ADDED: [2026-11-19 Thu 21:12]
+:END:
+
+The ranked inventory and proposed member stubs are ready in
+[[id:org:01a1f726-4780-7366-bf37-8b3b5095eda4][the duplicate report]].
+The supervisor-vetted stubs are filed as C1371-C1378, all C1351 members
+with the approved dependencies and sequence order. C1378 is parked.
+Row publication is recorded in C1348's grooming note, and the report's
+fold/proxy citations are corrected. The supervisor retains card closeout.
+
+Source was inspected at =cde932b7=. No builds, source edits or commits.
+The existing test executable passed the plain-render corpus assertions
+against the live main checkout, including this report. Heading stamps,
+80-column prose, pinned source targets and =c check= also pass.

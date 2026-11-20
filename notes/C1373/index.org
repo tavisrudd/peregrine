@@ -1,0 +1,91 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1373
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1362 inventory; supervisor-vetted filing, 2026-11-19
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a1f720-7256-75e3-91a2-c6d134326837
+:ID: org:01a1f72c-c304-7122-8b11-4459a1820a30
+:ADDED: [2026-11-19 Thu 21:17]
+:DEPENDS_ON: C1360
+:GROUPS: C1351
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1360 [2026-11-19 Thu 21:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+- GROUPS (none) → C1351 [2026-11-19 Thu 21:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+:END:
+#+title: C1373 — One tree-search lifecycle
+#+date: 2026-11-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f72c-c304-7122-8b11-4458f2f4c1e2
+:ADDED: [2026-11-19 Thu 21:17]
+:END:
+
+Global, the summoned outline tree in document and source windows.
+Today each window owns query startup, label preparation, pending/ready/failed
+transitions, match publication, stepping and cancellation around the same
+shared tree types. Stale-label or acceptance fixes must be repeated, risking
+acceptance of an obsolete tree match in one view.
+
+Target: one tree-search lifecycle in the shared outline controller. Adapters
+supply labels, row/node correspondence and explicit selection options;
+mode-specific label formatting remains in the producer. Reuse TreeSearch,
+which stores the query and selects matches; TreeLabelWork, which prepares
+labels on a guarded worker; Companion, which owns tree interaction state;
+and TreeWindow, which supplies shared tree movement and visibility.
+
+Evidence: =src/tui/document_outline.rs:1533-1700= versus
+=src/tui/source_view.rs:4515-4653=, with duplicated query actions nearby.
+[[file-rev:cde932b7:src/tui/document_outline.rs][Document tree lifecycle]]
+[[file-rev:cde932b7:src/tui/source_view.rs][Source tree lifecycle]]
+[[file-rev:cde932b7:src/tui/outline_tree.rs][Shared tree owner]]
+
+Origin: [[id:org:01a1f726-4780-7366-bf37-8b3b5095eda4][C1362 inventory]],
+vetted by the supervisor on 2026-11-19.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f72c-c304-7122-8b11-445797cf0dde
+:ADDED: [2026-11-19 Thu 21:17]
+:END:
+
+Allowed paths: =src/tui/outline_tree.rs= and its submodules,
+=src/tui/document_outline.rs=, tree-search startup and action handling in
+=src/tui.rs= and =src/tui/source_view.rs=, their tests and the navigation and
+source-view context docs. Follow C1360 and use its fold-key facts unchanged.
+
+Gate: one start/edit/step/accept/cancel controller and one label-result
+transition switch replace the paired lifecycle clusters and query-action
+switches. Retain the two selection-origin policies as explicit options.
+Cover stale and failed labels, cancel, reload, pending acceptance and narrow
+windows through existing fixtures. Warm stepping adds zero allocations;
+run the fast instruction guard on tree selection and terminal checks at
+100 and 54 columns. Record the policies and net lines deleted.
+
+Out of scope: another matcher or label worker, ordinary command routing,
+and mode-specific title parsing.
+
+* TODO One tree-search lifecycle
+:PROPERTIES:
+:ID: org:01a1f72c-c304-7122-8b11-4456a221e53b
+:ADDED: [2026-11-19 Thu 21:17]
+:END:
+
+Map both lifecycle clusters onto TreeSearch, TreeLabelWork, Companion and
+TreeWindow before editing. Extend shared tree fixtures for each producer's
+origin option and pending-query acceptance. Move query actions and label
+result transitions into the one shared controller, then delete the old
+lifecycle methods that only repeat that policy.
+
+Store label identity when labels install; a key or frame must not rebuild
+it through a side table. Stop and record if mode-specific label facts cannot
+fit the existing producer contract without widening the allowed paths.

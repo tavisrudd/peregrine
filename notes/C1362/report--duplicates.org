@@ -1,0 +1,737 @@
+#+title: C1362 — Remaining document and source view duplicates
+
+* Result
+:PROPERTIES:
+:ID: org:01a1f726-4780-7366-bf37-8b3b5095eda4
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+The remaining duplication is chiefly window policy around shared engines.
+Merge the bounded mark and tree-search policies first, then contents-search
+and reload lifecycles. Exact positions and row publication are the larger
+prerequisites for deleting both body painters. Do not replace the two mode
+parsers with a parser that knows both modes.
+
+This is a source inventory at =cde932b7=, recorded below with a revision pin.
+The main checkout's live cards were read on 2026-11-19. Active workers may
+already have changed the evidence; recheck the named sites before dispatch.
+No source was changed and no build or measurement was started. Counts below
+are structural baselines and proposed gates, not measured speedups or
+promised line savings. The ranking expresses merge value and dependency
+cost; live scheduling remains with =c=.
+
+The supervisor vetted the inventory on 2026-11-19. The approved stubs are
+filed as C1371-C1378 under C1351, with dependencies and sequence entries;
+C1378 is parked. Row publication is a grooming refinement on C1348, not a
+new member. Existing cards outside the epic retain their named scope.
+
+Filed cards:
+
+- [[file:../C1371/index.org][Bounded local-mark insertion]]
+- [[file:../C1372/index.org][Extension snapshot builder]]
+- [[file:../C1373/index.org][Tree-search lifecycle]]
+- [[file:../C1374/index.org][Ordinary window command dispatcher]]
+- [[file:../C1375/index.org][Contents-search lifecycle]]
+- [[file:../C1376/index.org][Reload restoration]]
+- [[file:../C1377/index.org][Exact position and mark]]
+- [[file:../C1378/index.org][Parked body-row compositor]]
+
+** Evidence revision
+:PROPERTIES:
+:ID: org:01a1f726-477f-7620-b7f1-daaa3f95a5b9
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+The inspected source revision is =cde932b7=.
+
+** Ranked deletions
+:PROPERTIES:
+:ID: org:01a1f726-477f-7620-b7f1-daa9f2078e8d
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+1. One bounded local-mark insertion policy: C1371.
+2. One tree-search lifecycle: C1373.
+3. One ordinary window command dispatcher: C1374.
+4. One contents-search lifecycle: C1375.
+5. One reload restoration transaction: C1376.
+6. One exact buffer position and mark representation: C1377.
+7. One hidden-point proxy rule: existing C516; add to the epic.
+8. One row publication and retention path: C1348 grooming refinement.
+9. One body-row compositor: parked C1378.
+10. One extension snapshot builder: C1372.
+11. One syntax asset owner and face-run painter: C368, C59 and C974.
+12. One adjacent-styling admission policy: existing C762.
+13. One fold set and authority protocol: C1360, including SourceVisibility.
+14. One window/open/startup route: C1361, C383 and C1366-C1368.
+
+* Vetted member contracts
+:PROPERTIES:
+:ID: org:01a1f726-477f-7620-b7f1-daa82d775dbc
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+The filed cards carry the supervisor's dependency and Context refinements.
+These inventory contracts retain the evidence behind them. Implementation
+plans still need supervisor review. Row publication stays with C1348.
+File evidence is against the revision above.
+
+** One bounded local-mark insertion policy
+:PROPERTIES:
+:ID: org:01a1f726-477f-7620-b7f1-daa75a095f51
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+*** Context
+:PROPERTIES:
+:ID: org:01a1f726-477f-7620-b7f1-daa69c3204a5
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+Global, local mark rings in document and source windows. Both windows
+suppress a repeated mark and cap the ring at 64, through separate methods.
+The document compares location; the source compares the complete mark,
+including screen offset. Saving one source position after independent
+viewport scrolling can therefore retain another mark for the same point.
+One insertion operation on the existing shared ring should own equivalence,
+eviction and insertion, with the location comparison supplied by the mark.
+Reuse the shared ring and exact-position comparison. Origin: this inventory.
+
+*** Evidence and contract
+:PROPERTIES:
+:ID: org:01a1f726-477f-7620-b7f1-daa54cb24f71
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+[[file-rev:cde932b7:src/tui/mark_ring.rs][Shared ring]]
+[[file-rev:cde932b7:src/tui.rs][Document mark policy]]
+[[file-rev:cde932b7:src/tui/source_view.rs][Source mark policy]]
+
+Evidence: =src/tui.rs:1316-1330= and
+=src/tui/source_view.rs:4790-4798=. =SourceMark= derives whole-record equality
+at =source_view.rs:228-234=; =Mark::same_location= excludes screen offset at
+=tui.rs:353-370=. Storage already has one owner at =mark_ring.rs:9-119=.
+
+Size: two short insertion methods, approximately 24 lines together. Risk:
+low; a saved viewport is presentation state, distinct from location.
+
+Delete both facade eviction policies. Hold one bounded insertion method,
+two thin call sites, capacity 64, and regressions for identical point with
+different screen offsets, byte affinity, snapshot identity and eviction.
+Do not replace the existing ring storage or duplicate its locking.
+
+Allowed-path candidate: =src/tui/mark_ring.rs= and the two insertion methods
+in =src/tui.rs= and =src/tui/source_view.rs=, their tests and area docs.
+This can land without position unification; normalize source comparison
+through existing exact-position semantics. Avoid C1360's fold sections.
+
+** One tree-search lifecycle
+:PROPERTIES:
+:ID: org:01a1f726-477f-7620-b7f1-daa421dbffb9
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+*** Context
+:PROPERTIES:
+:ID: org:01a1f726-477f-7620-b7f1-daa355015466
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+Global, the summoned document and source outline trees. Each owns query
+startup, label preparation, pending/ready/failed transitions, match
+publication, stepping and cancellation around the same shared tree-search
+and label-worker types. A fix to stale labels or acceptance must be made
+twice. Move this lifecycle into the shared outline-tree controller; adapters
+supply labels, row/node correspondence and explicit selection options.
+Reuse TreeSearch, TreeLabelWork, Companion and TreeWindow. Origin: this
+inventory; the existing shared matching engine is already the right owner.
+
+*** Evidence and contract
+:PROPERTIES:
+:ID: org:01a1f726-477f-7620-b7f1-daa2a6e44097
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+[[file-rev:cde932b7:src/tui/document_outline.rs][Document tree lifecycle]]
+[[file-rev:cde932b7:src/tui/source_view.rs][Source tree lifecycle]]
+[[file-rev:cde932b7:src/tui/outline_tree.rs][Shared controller]]
+
+Evidence: =document_outline.rs:1533-1700,1730-1815= and
+=source_view.rs:4477-4656,5748-5805=, plus tree startup at =tui.rs:1548=.
+The existing shared worker is =outline_tree.rs:TreeLabelWork=; query state
+and matching are =TreeSearch=, not a new search engine to be written.
+
+Size: two lifecycle clusters, several hundred lines including adapters.
+Risk: medium; document and source matching deliberately pass different
+selection-origin options, and a pending query cannot accept stale matches.
+
+Delete the second lifecycle and tree SearchKeyAction switch. Hold one
+start/edit/step/accept/cancel controller and one label-result transition
+switch. Preserve both origin policies as options; retain stale-result,
+failed-label, cancel, reload and narrow-window tests. A warm step must add
+zero allocations. Use the fast instruction guard on tree selection.
+
+Allowed-path candidate: =src/tui/outline_tree.rs=,
+=src/tui/document_outline.rs=, tree-search sections of =src/tui.rs= and
+=src/tui/source_view.rs=, tests and area docs. Start after the active fold
+slice, or keep its fold-key and tree-entry code excluded explicitly.
+
+** One ordinary window command dispatcher
+:PROPERTIES:
+:ID: org:01a1f726-477e-7748-842f-ef051c03730f
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+*** Context
+:PROPERTIES:
+:ID: org:01a1f726-477e-7748-842f-ef047936b5c8
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+Global, ordinary contents and focused-tree commands. The selected-view
+trait delegates to two named-input switches that repeat search direction,
+tree motion, paging, mark, outline and recenter policy. Named command
+identity is shared, but its window policy is still duplicated. Move the
+common sequence into one command controller over window capabilities; a
+mode supplies outline/list/fold facts and unsupported operations explicitly.
+Reuse SelectedView, PointMotion, OutlineMotion and companion commands.
+Origin: this inventory; this is distinct from the caller branch ratchet.
+
+*** Evidence and contract
+:PROPERTIES:
+:ID: org:01a1f726-477e-7748-842f-ef03cf9a1aad
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+[[file-rev:cde932b7:src/tui.rs][Document named commands]]
+[[file-rev:cde932b7:src/tui/source_view.rs][Source named commands]]
+[[file-rev:cde932b7:src/tui/motion.rs][Shared movement]]
+
+Evidence: =src/tui.rs:1446-1546= and
+=src/tui/source_view.rs:5814-5987=. Both special-case tree search before
+calling the same =named_tree_motion= and companion synchronization.
+
+Size: two dispatchers, roughly 275 lines before called methods. Risk:
+medium; command consumption, recenter reset, mark creation and body/tree
+focus must keep their order. Do not route named commands through fake keys.
+
+Delete the second ordinary-command policy switch. Hold one dispatcher,
+existing keymap/help goldens and tests that keyboard and named invocation
+agree in contents and tree. Keep document-only drawer/action behavior as
+capabilities; do not add a view-kind switch in the controller. Fast guard:
+point movement and paging; warm dispatch allocation ceiling unchanged.
+
+Allowed-path candidate: a shared command-owner module, =src/tui.rs=,
+=src/tui/source_view.rs= and the capability declarations they extend, with
+tests/docs. Coordinate ownership with C1361 and the tree lifecycle member;
+the latter owns query actions, this member owns ordinary command routing.
+
+** One contents-search lifecycle
+:PROPERTIES:
+:ID: org:01a1f726-477e-7748-842f-ef027c8cb719
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+*** Context
+:PROPERTIES:
+:ID: org:01a1f726-477e-7748-842f-ef0108fb500a
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+Global, contents incremental search and outline candidate search in both
+windows. Query editing, occurrence matching and latest-request execution
+are shared already. Each facade still owns start, refresh, selection,
+publication, cancellation and fold/viewport checkpoint policy separately.
+That creates two places to fix stale selections and cancellation effects.
+Extend the shared search controller to own these transitions, while producers
+supply searchable rows, boundary proofs and prepared reveal operations.
+Reuse SearchSession, SearchWork and the existing fold undo. Origin: this
+inventory and the search duplicate identified by the epic review.
+
+*** Evidence and contract
+:PROPERTIES:
+:ID: org:01a1f726-477e-7748-842f-ef00a7a4ac7c
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+[[file-rev:cde932b7:src/tui/document_view/search.rs][Document search]]
+[[file-rev:cde932b7:src/tui/document_view/search_worker.rs][Document worker]]
+[[file-rev:cde932b7:src/tui/source_view/search_work.rs][Source worker]]
+[[file-rev:cde932b7:src/tui/search_worker.rs][Shared search runner]]
+
+Evidence: =document_view/search.rs:269-980=,
+=document_view/search_worker.rs:385-423= onward, and
+=source_view.rs:5201-5747=. Separate facade records are =Search= at
+=tui.rs:289= and =SourceSearch= at =source_view.rs:237=. Both contain the
+same SearchSession; copying that engine again would be a defect.
+
+Size: two large lifecycle clusters, with producer preparation mixed in.
+Risk: high; coalesced queries, peer folds, exact selected endpoints and
+cancelled viewport restoration all have independent guards today.
+
+Delete the second query/selection lifecycle and duplicate session wrapper
+fields that the shared controller can own. Hold one lifecycle controller,
+with fresh-session selection, stale query/geometry rejection, asynchronous
+cancel, peer-fold preservation and exact-endpoint regressions for both
+producers. Keep all good existing cases on a shared fixture. Hold zero new
+warm-selection allocations and the fast search-selection instruction guard.
+
+Allowed-path candidate: =search_ui.rs=, =search_worker.rs=, both view search
+clusters and their search-state fields, tests/docs. Wait for C1360's search
+fold conversion. C569's broader command/effect architecture is related but
+neither its existence nor C1361's branch ratchet deletes this lifecycle.
+
+** One reload restoration transaction
+:PROPERTIES:
+:ID: org:01a1f726-477e-7748-842f-eeff876e3b76
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+*** Context
+:PROPERTIES:
+:ID: org:01a1f726-477e-7748-842f-eefe61a4770c
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+Global, explicit reload, geometry rebuild and returning windows. Documents
+and source windows each capture native state, compare applicability, map
+saved points and rebuild search/companion state. The common layout mapping
+and fold transfer are already shared, but the orchestration and capture
+protocol are repeated. Make state_transfer own capture/applicability and
+ordered restoration, with producer adapters for structure keys and row
+reconstruction. Reuse Layout, BufferLayout, TreeSearchCapture, LineMap and
+mapped_folds. Origin: this inventory and the epic review's reload entry.
+
+*** Evidence and contract
+:PROPERTIES:
+:ID: org:01a1f726-477e-7748-842f-eefd2726aa7c
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+[[file-rev:cde932b7:src/tui/document_view/reload.rs][Document reload]]
+[[file-rev:cde932b7:src/tui/source_view/reload.rs][Source reload]]
+[[file-rev:cde932b7:src/tui/state_transfer.rs][Shared restoration]]
+[[file-rev:cde932b7:src/tui/navigation/reload.rs][Reload routing]]
+
+Evidence: document =State= at =document_view/reload.rs:33=,
+=restore_with_map= at 240, and =capture_layout= at 1059; source =State= at
+=source_view/reload.rs:6=, =restore_with_map= at 262, and =capture_layout=
+at 620. Native search captures also repeat at
+=document_view/search_transfer.rs:13= and =source_view/reload.rs:24=.
+Navigation retains two state/map variants at =navigation/reload.rs:78-104=.
+
+Size: two reload modules, about 1,100 and 700 lines; these are inspected
+surfaces, not removable-line estimates. Risk: high; borrowed preparation
+must not publish folds, overwrite peer marks or consume a provider early.
+
+Delete one restoration transaction and duplicate capture/applicability
+protocol. Hold one order for shared-buffer transfer and per-window restore,
+with insertion/deletion/ambiguity, independent wheel viewport, multiple
+windows, pending searches and cancelled-return coverage. Keep old outline
+facts captured once and line/name maps worker-owned. Fast guard on reload
+and resize. C1367 owns opening the replacement, not this native-state map.
+
+Allowed-path candidate: =state_transfer.rs=, both reload modules,
+=document_view/search_transfer.rs=, and reload routing, with tests/docs.
+Follow C1360 and the search lifecycle merge; coordinate with C1367 rather
+than creating another open worker.
+
+** One exact buffer position and mark representation
+:PROPERTIES:
+:ID: org:01a1f726-477d-7690-8442-449f2a8141e9
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+*** Context
+:PROPERTIES:
+:ID: org:01a1f726-477d-7690-8442-449e0d91345e
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+Global, exact point, marks, search endpoints and cell witnesses. Source
+windows retain LiteralPosition over a raw resource; documents retain
+PreparedPosition over prepared text. SnapshotPosition wraps both, and
+source marks convert to the richer document-shaped mark. This duplicates
+identity, byte/affinity validation and conversion at generic boundaries.
+Use the generic prepared-text snapshot for both, with a literal identity
+projection that still retains raw source and sanitation proof. Reuse the
+position/origin model split by C1355 and C1364. Origin: this inventory and
+the epic's one-buffer end state.
+
+*** Evidence and contract
+:PROPERTIES:
+:ID: org:01a1f726-477d-7690-8442-449d4da04dd4
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+[[file-rev:cde932b7:src/position.rs][Literal and sum positions]]
+[[file-rev:cde932b7:src/document.rs][Prepared positions]]
+[[file-rev:cde932b7:src/tui/document_view/position.rs][Document cursor]]
+[[file-rev:cde932b7:src/tui/source_view.rs][Source cursor and marks]]
+
+Evidence: =position.rs:15-113= versus =document.rs:418-464=;
+=tui.rs:342-385= versus =source_view.rs:229-234=. Window fields are
+=document_view.rs:201-203= and =source_view.rs:1994-1999=; CursorWindow
+implementations start at =document_view/position.rs:619= and
+=source_view.rs:8919=. Both already use VisualPoint and CursorVisibility.
+
+Size: two exact-position representations and two local-mark records,
+plus conversions; cursor adapters span hundreds of lines. Risk: high.
+Generated/include occurrences must remain distinct from physical bytes;
+control sanitation cannot grant source authority by byte coincidence.
+
+Delete LiteralPosition, the Prepared/Literal sum and SourceMark after source
+identity preparation uses the same generic snapshot. Hold one exact point
+type and one saved mark type; cross-snapshot refusal, UTF-8, affinity,
+include duplicates, generated rows, wrapped links and sanitized controls
+retain coverage. Hold point-motion allocation and instruction guards.
+
+C1364 relocates PreparedPosition and preserves identity; it does not promise
+to delete LiteralPosition. Completed C357 and parked C359 concern saved
+marks and bounded maps, not this representation merge. C359 needs user
+authorization to resume; this proposal does not resume it. C1330 shows why
+buffer/display position distinctions must survive, not a reason to drop
+generated points.
+
+Allowed-path candidate: generic prepared-text/position modules after
+C1355/C1364, point and mark adapters, cell witnesses and their consumers,
+tests/docs. Plan slices before granting this broad surface. Do not merge
+unrelated movement policies simply because their adapters share a trait.
+
+** One row publication and retention path
+:PROPERTIES:
+:ID: org:01a1f726-477d-7690-8442-449c3e3604bc
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+*** Context
+:PROPERTIES:
+:ID: org:01a1f726-477d-7690-8442-449b72a95792
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+Global, buffer text becoming window rows. Documents use PositionRenderer
+and RenderOutput retained by RenderKey; source windows use LiteralProjector
+and LiteralProjection with a separate projection cache and request/adoption
+protocol. Both produce provenance-bearing rows, but generic consumers still
+need two row containers and two geometry lifecycles. Establish one per-region
+row capability and immutable row publication/retention owner; let Org and
+literal syntax remain different mode producers. Reuse provenance runs,
+retained-cache machinery and C1348's restart contract. Origin: this inventory
+and the epic review's explicitly required two-engine entry.
+
+*** Evidence and contract
+:PROPERTIES:
+:ID: org:01a1f726-477d-7690-8442-449aa4f9159b
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+[[file-rev:cde932b7:src/tui/buffer.rs][Literal projector and rows]]
+[[file-rev:cde932b7:src/render.rs][Document output and renderer]]
+[[file-rev:cde932b7:src/tui/source_view/projection.rs][Literal projection]]
+[[file-rev:cde932b7:src/tui/document_view/projection.rs][Document projection]]
+
+Evidence: =buffer.rs:775= LiteralRow, =1007= LiteralProjector and
+=1798-2006= row emission; =render.rs:852= RenderOutput;
+=document_view/projection.rs:27= RenderKey and =1002= reflow;
+=source_view/projection.rs:17= Key and =246= LiteralProjection.
+Window retention is =document_view.rs:25-44= versus
+=source_view/interpretation.rs:15-16=.
+
+Size: two row families and two publication/cache lifecycles. The literal
+projector alone occupies much of =buffer.rs:775-2310=; not all of it is a
+copy. Risk: very high; wrapping, hidden markup, tables, source controls,
+readiness, stale work and geometry identity meet here.
+
+Delete one row-output/cache/adoption protocol and view-kind producer
+selection outside the loader. Hold one region publication interface and
+one immutable row container; two mode algorithms remain legitimate.
+Compare first/exact-frame parity at 100 and 54 columns, plain/decorated
+output goldens, C618 and C1348 fixtures, source scrolling and allocation
+ceilings. A shared path must match the old path's retained release cost
+with an A/A null before routing source rows through it.
+
+C1348 covers restart/bounded preparation; C1363 covers Org inversion. Neither
+alone deletes the literal row family and its cache lifecycle. The supervisor
+places this
+publication refinement in C1348's grooming note, coordinated with parked
+C617's retained-row storage boundary; no separate member is filed.
+
+Allowed-path candidate: generic row/provenance types, both projection owners,
+mode producer adapters and retained preparation, tests/docs. This needs its
+own reviewed slices and excludes C1369's current baseline/document cuts.
+
+** One body-row compositor
+:PROPERTIES:
+:ID: org:01a1f726-477d-7690-8442-4499bdf87cd2
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+*** Context
+:PROPERTIES:
+:ID: org:01a1f726-477d-7690-8442-449838bc1895
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+Global, ordinary document and source contents painting. Both windows run a
+body-row loop, skip retained cells, compose syntax/search/current-line/pulse
+layers, record position witnesses and draw query/result chrome. Canvas and
+outer window composition are shared, but the ordering inside a body row is
+implemented twice. One body painter should consume common row and overlay
+facts with explicit gutter, clipping and preview options. Reuse Canvas,
+draw_windows, CurrentLine, LinkPulse and the existing result-row painter.
+Origin: this inventory and the epic review's paint duplicate.
+
+*** Evidence and contract
+:PROPERTIES:
+:ID: org:01a1f726-477d-7690-8442-4497d71f50b5
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+[[file-rev:cde932b7:src/tui/document_view/paint.rs][Document painter]]
+[[file-rev:cde932b7:src/tui/source_view.rs][Source painter]]
+[[file-rev:cde932b7:src/tui/window.rs][Outer compositor]]
+
+Evidence: =document_view/paint.rs:53-465= versus
+=source_view.rs:7478-8230=. Both call =window::draw_windows=, so that outer
+loop is not the missing merge. Source uses visible physical-line parts;
+document uses RenderOutput row indexes. Their search/result panels also
+compose the same shared =draw_line_result_occurrence= primitive separately.
+
+Size: two body/chrome clusters, roughly 1,100 lines combined including
+producer-specific branches. Risk: very high; overlay order and accepted
+cell proofs must refer to the same successfully presented snapshot.
+
+Delete the second body-row policy loop after the shared row publication
+slice. Hold one compositor, existing frame-check behavior and source-scroll
+harness, Unicode/link hit parity, retained-cell witnesses and overlay-order
+regressions. New warm per-row loops allocate zero. Use a retained release
+comparison, not only output parity. Adapter facts belong at row publication,
+not in a per-frame side-table reconstruction.
+
+Allowed-path candidate: one shared window painter, both body-paint clusters,
+row facts and canvas consumers, tests/docs. Keep specialized mode decoration
+in producers and ordinary policy out of mode adapters. C59/C974 own the
+syntax-run layer; coordinate rather than writing another face painter.
+
+** One extension snapshot builder
+:PROPERTIES:
+:ID: org:01a1f726-477d-7690-8442-44966fb3c53f
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+*** Context
+:PROPERTIES:
+:ID: org:01a1f726-477c-7068-89ca-c8edd42720f0
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+Global, extension commands invoked from document or source windows. Both
+CommandEffects implementations independently enforce text/node limits,
+reserve node storage, build the command envelope and copy text on a worker.
+Only the producer's outline-to-byte mapping and readiness differ. One worker
+snapshot builder should own limits, cancellation and envelope construction;
+mode adapters supply bounded text and structural ranges. Reuse Snapshot,
+Node and CommandEffects. Origin: this inventory.
+
+*** Evidence and contract
+:PROPERTIES:
+:ID: org:01a1f726-477c-7068-89ca-c8ecd787f412
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+[[file-rev:cde932b7:src/tui/document_view/position.rs][Command capture]]
+[[file-rev:cde932b7:src/tui/source_view.rs][Source command capture]]
+[[file-rev:cde932b7:src/tui/buffer.rs][Shared effects application]]
+
+Evidence: =document_view/position.rs:444-489= and
+=source_view.rs:9708-9760=. Both build the same Snapshot literal and perform
+the same reservation/error/cancellation sequence. =buffer.rs:742= already
+owns effects application; do not copy that reducer.
+
+Size: two roughly 50-line worker builders. Risk: medium; text limits refer
+to actual captured bytes, not sanitized display length, and an unfinished
+outline must keep its explicit rejection.
+
+Delete the second snapshot-envelope builder. Hold one builder, limit and
+allocation-refusal tests, cancellation during a large outline, unchanged
+extension results and no full-context build on ordinary key dispatch.
+Fast guard only if ordinary invocation paths change; a cold worker-only
+extraction still retains covering tests and documented bounds.
+
+Allowed-path candidate: =src/ext/command.rs=, CommandEffects' input contract
+and the two capture methods, tests/docs. C1353's lookup split and C1360's
+fold-assignment conversion are outside this slice.
+
+* Existing owners and residual gates
+:PROPERTIES:
+:ID: org:01a1f726-477c-7068-89ca-c8ebf6aa9d8b
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+** Hidden-point proxy
+:PROPERTIES:
+:ID: org:01a1f726-477c-7068-89ca-c8ea9b319a8a
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+[[file:../C516/index.org][C516]] already owns the policy merge.
+Evidence: =document_view/position.rs:672= calls the renderer's geometric
+nearest position; =source_view.rs:8960= independently chooses
+=visible.nearest=. Two proxy policies remain behind one CursorVisibility
+reducer. Hold one containing-visible-heading choice and exact hidden-point
+restoration, including nested folds at 100 and 54 columns. Add this existing
+card to C1351; do not redefine the renderer query for link landing globally.
+Risk: medium. Size: two short projection adapters and their fact queries.
+
+** Syntax assets and face runs
+:PROPERTIES:
+:ID: org:01a1f726-477c-7068-89ca-c8e9c15b7c9c
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+[[file:../C368/index.org][C368]] owns the two syntax sets:
+=render/code.rs:19-21= loads syntect defaults, while
+=source_view/highlight.rs:187-190= holds bat's syntax set. Hold one asset
+owner and same-language parity. This does not require forcing tree-sitter
+and syntect to become the same highlighting algorithm.
+
+[[file:../C59/index.org][C59]] owns document ANSI code rows becoming typed
+runs; [[file:../C974/index.org][C974]] owns replacing source styled overlays
+with face runs over geometry. Evidence: =render/code.rs:CodeHighlightCache=,
+=source_view/typed_syntax.rs:12-49= and
+=source_view.rs:8262-8324=. Hold one run vocabulary and one geometry-aware
+face painter, including non-ASCII fallback removal where the contract names
+it. Asset sharing, typed output and projection-aware painting are distinct
+slices; adopting all three cards must not schedule three competing painters.
+Risk: high. Size: two asset owners and parallel retained ANSI/typed rows;
+C59/C974 already state parity, allocation and scroll-performance gates.
+
+** Adjacent styling and readiness
+:PROPERTIES:
+:ID: org:01a1f726-477c-7068-89ca-c8e8b286225c
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+[[file:../C762/index.org][C762]] owns the two admission policies.
+Evidence: =document_view/highlighting.rs:339-382= prepares one nearby code
+row, two viewports ahead and a quarter behind; =source_view.rs:6177-6199=
+adds 8-32 nearby display rows to chunk demand. Hold one byte-budgeted window
+policy over both producers, with the existing 8 MB budget, cancellation,
+idle allocation guard and first-page-after-idle acceptance. Risk: medium.
+
+InteractionReadiness and StyledRows have two adapters at
+=document_view/highlighting.rs:384-450= and =source_view.rs:8838-8865=.
+Their producer predicates differ legitimately. The shared readiness reducer
+in =buffer.rs:311-377= is already present. Share admission policy and row
+publication facts; do not invent another readiness cache or new polling loop.
+
+** Fold state
+:PROPERTIES:
+:ID: org:01a1f726-477c-7068-89ca-c8e7def1a841
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+[[file:../C1360/index.org][C1360]] covers the two key spaces and fold sets.
+Evidence: =document_view.rs:71=, =source_view.rs:1987-1992= and
+=fold_state.rs= contain Folds versus index HashSet snapshots. Existing
+=mapped_folds= and conditional undo are shared already. Hold one set type,
+byte keys that distinguish foldable symbols on the same line, one snapshot
+trait implementation and no fold-depth view branch. Risk: medium/high.
+
+C1360's own deletion gate includes SourceVisibility, the source fold
+authority at =source_view/visibility.rs:14-17=. Its publication/generation
+protocol is part of that existing scope; no residual member stub is needed.
+
+** View routing and opening
+:PROPERTIES:
+:ID: org:01a1f726-477c-7068-89ca-c8e62a025a4c
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+[[file:../C1361/index.org][C1361]] owns the branch-site ratchet;
+[[file:../C383/index.org][C383]] owns equal window records;
+[[file:../C1366/index.org][C1366]] owns startup;
+[[file:../C1367/index.org][C1367]] owns the open entry point; and
+[[file:../C1368/index.org][C1368]] owns retiring the Buffer enum.
+
+Evidence: =navigation.rs:203= Buffer, =1037= Navigation,
+=1050= pending_initial_source, =1332= prepare_generated_open,
+=5152= open_return_document and =5194= prepare_document;
+=async_open.rs= retains the source opening closures. Source/document
+branches also survive in =navigation/reload.rs:78-145=.
+
+These are existing epic members, with their own branch-count, deletion,
+first-frame and C618 gates. Size: distributed routing, not another body
+engine. Risk: high for ownership changes. Moving branches behind an accessor
+lowers a routing count but does not delete the paired implementations above.
+
+* Trait coverage and exclusions
+:PROPERTIES:
+:ID: org:01a1f726-477c-7068-89ca-c8e52674b24e
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+- LinkHover and PresentedLinks: HoverState already owns highlight/echo
+  transitions at =buffer.rs:77-176=. Document hover at
+  =document_outline.rs:725= and =tui.rs:2563= adds action/tree witnesses;
+  source hover at =source_view.rs:4691,9315= supplies painted literal hits.
+  These are fact adapters plus explicit HoverMiss options, not evidence of
+  two independent hover engines. Shared row/painter work can remove the two
+  hit stores later. Do not file another hover reducer merely from two impls.
+- LineLinks and StorePoint: link activation/placement is shared; producer
+  target and physical-origin questions remain legitimate mode answers.
+  The exact-position member removes conversion branches, not link syntax.
+- PointMotion, CursorWindow, CurrentLine and OutlineMotion: ordinary
+  movement, cell motion and highlight composition are already shared in
+  =motion.rs=, =cursor_motion.rs= and =current_line.rs=. The named-command,
+  exact-position and hidden-proxy entries identify the remaining policy.
+- LandOnMark, BufferMarks and WindowRestore: ring storage and exact verdict
+  are shared. Insertion policy, native mark records and restoration remain
+  covered by the mark, point and reload entries above.
+- Fit, WindowPaint, CompanionView, HeaderOutline, ModelineData and
+  PositionData: outer layout/header/modeline/companion controllers are
+  shared. Geometry/outline fact implementations are not duplicate algorithms
+  just because both facades implement them. Row publication and body paint
+  are the remaining large policy owners.
+- Highlighting, PreviewDemand and ModeRuntimeOwner: runtime lifecycle
+  defaults already live in =buffer.rs:464-491=. Window syntax demand and
+  document embedded-code work differ; C762 merges admission, while producer
+  preparation remains a mode concern.
+- SelectedView and CommandEffects: accessors/effects application are shared;
+  ordinary-command and snapshot-builder entries cover repeated policy.
+  C1361 must not claim those implementations disappear with caller branches.
+- Narrowing: scope facts differ between a prepared section and a symbol
+  extent. The position and reload entries must preserve those facts; this
+  inventory found no separate copied generic narrowing reducer to file.
+
+[[file:../C1047/index.org][C1047]] is a product choice about an option in an
+already shared no-outline notice; it is not another duplicate merge.
+[[file:../C379/index.org][C379]] has a stale, unproven wrapped-link claim;
+current LineLinks intersects wrapped rows. Reproduce before planning work.
+[[file:../C1349/index.org][C1349]] is the separate source loading-text fix;
+loading policy must not wait for a view merge.
+
+* Writer ownership and validation
+:PROPERTIES:
+:ID: org:01a1f726-477b-7060-994b-915e3c78e043
+:ADDED: [2026-11-19 Thu 21:10]
+:END:
+
+The contracts above must store facts where they change: snapshot identity
+and source correspondence at buffer preparation; outline byte keys at
+outline publication; row geometry and face spans at row publication; label
+identity at label installation; viewport/budget progress at window mutation;
+mode command facts at mode/runtime admission. Per-key or per-frame readers
+borrow those facts. A side table looked up on every dispatch, or a cache
+with a second invalidation protocol, does not discharge this requirement.
+
+No custom per-view behavior or new mode branch is authorized by a stub.
+Each member needs allowed paths that avoid the active cards' actual slices.
+C1353 owns lookup/helper cuts; C1360 owns source folds/search/reload sections;
+C1369 owns baseline fixtures and document startup/Markdown cuts. The broad
+row and point surfaces above must be split before assignment.
+
+Validation of this research is documentation-only. The report requires
+heading stamps, link/width checks and the existing Org corpus assertions.
+No application behavior, UI result or performance improvement is claimed.

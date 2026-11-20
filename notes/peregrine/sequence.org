@@ -83,6 +83,14 @@ C1309 (pere-directory) is parked outside the epic behind C1363 (Tavis,
 nest under it; the first wave carries priority A.
 
 - [[file:../C1351/index.org][C1351]] — Architectural clarity epic: one buffer model, Org below the viewer (Tavis, 2026-11-19).
+- [[file:../C1371/index.org][C1371]] — One bounded local-mark insertion policy (after C1360).
+- [[file:../C1372/index.org][C1372]] — One extension snapshot builder (after C1360).
+- [[file:../C1373/index.org][C1373]] — One tree-search lifecycle (after C1360).
+- [[file:../C1374/index.org][C1374]] — One ordinary window command dispatcher (after C1373 and C1361).
+- [[file:../C1375/index.org][C1375]] — One contents-search lifecycle (after C1360 and C172; coordinate C808).
+- [[file:../C1376/index.org][C1376]] — One reload restoration transaction (after C1375, C1360 and C1367).
+- [[file:../C1377/index.org][C1377]] — One exact buffer position and mark representation (after C1364, C1371 and C1369).
+- [[file:../C1378/index.org][C1378]] — One body-row compositor (parked; after C1348, C59 and C974).
 
 The user promoted the extension host slices (2026-11-09), in this order after
 C1105.
@@ -136,6 +144,7 @@ Cross-checkout fixture contamination follows the viewer-facing defects.
 - [[file:../C1347/index.org][C1347]] — =M-.= dumb-jump fails: rg stdout capture incomplete (Tavis, 2026-11-19).
 - [[file:../C1349/index.org][C1349]] — Source tree companion shows a "Parsing outline…" loading text (found by C1348's review).
 - [[file:../C1350/index.org][C1350]] — Source header breadcrumb stays blank until the outline is ready on deep links (Tavis, 2026-11-19).
+- [[file:../C1370/index.org][C1370]] — Org first frame redraws source blocks and wraps after startup (after C1369; found by its parity baseline).
 
 ** 2. Small fixes
 :PROPERTIES:

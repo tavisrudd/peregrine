@@ -1,0 +1,96 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1377
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1362 inventory; supervisor-vetted filing, 2026-11-19
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a1f720-7256-75e3-91a2-c6d134326837
+:ID: org:01a1f72c-c433-7176-9c7c-0f03a1751913
+:ADDED: [2026-11-19 Thu 21:17]
+:DEPENDS_ON: C1364 C1369 C1371
+:GROUPS: C1351
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1364 C1369 C1371 [2026-11-19 Thu 21:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+- GROUPS (none) → C1351 [2026-11-19 Thu 21:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+:END:
+#+title: C1377 — One exact buffer position and mark representation
+#+date: 2026-11-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f72c-c433-7176-9c7c-0f023121deb5
+:ADDED: [2026-11-19 Thu 21:17]
+:END:
+
+Global, exact point, saved marks, search endpoints and cell witnesses in
+document and source windows. Today source views retain LiteralPosition over
+a raw resource; documents retain PreparedPosition over prepared text.
+SnapshotPosition wraps both, and SourceMark converts to the richer common
+mark. Generic readers repeat snapshot/byte/affinity validation and conversion,
+making consistent point and mark behavior harder to maintain.
+
+Target, after C1355/C1364 land: one exact buffer position and one saved mark
+representation, with literal source as an identity prepared projection that
+retains raw-source and sanitation proof. Reuse the generic prepared-text
+owner those cards establish, which retains immutable text and origins;
+PreparedPosition, which identifies a byte and affinity in that snapshot;
+and exact_verdict, which compares positions only with snapshot proof.
+C1371 first centralizes insertion; C1369 supplies the document parity baseline.
+
+Evidence: =src/position.rs:15,68= versus =src/document.rs:418=;
+window fields =src/tui/document_view.rs:201= and
+=src/tui/source_view.rs:1997= retain separate point types.
+[[file-rev:cde932b7:src/position.rs][Literal and sum positions]]
+[[file-rev:cde932b7:src/document.rs][Prepared positions]]
+[[file-rev:cde932b7:src/tui/source_view.rs][Source point and marks]]
+
+Origin: [[id:org:01a1f726-4780-7366-bf37-8b3b5095eda4][C1362 inventory]],
+vetted by the supervisor on 2026-11-19.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f72c-c433-7176-9c7c-0f01f5726573
+:ADDED: [2026-11-19 Thu 21:17]
+:END:
+
+Allowed-path planning surface: generic prepared-text/position modules after
+C1355/C1364, point/mark adapters in both view facades, cell witness consumers
+and their tests/docs. Before implementation, name bounded slices and their
+exact paths against the landed prerequisites. C1371 owns insertion policy;
+this card owns representations and conversion removal.
+
+Gate: delete LiteralPosition, the Prepared/Literal position sum and
+SourceMark once both producers use the same generic snapshot. Hold one exact
+point type and one mark type, with cross-snapshot refusal, UTF-8, affinity,
+include occurrences, generated rows, wrapped links and sanitized-control
+coverage. Hold existing point-motion allocation ceilings and fast instruction
+numbers, and C1369's first/exact-frame parity at 100 and 54 columns.
+
+Out of scope: resuming parked C359's bounded-map experiments, changing C357's
+saved-position contract, or erasing generated/include origin distinctions.
+
+* TODO One exact buffer position and mark representation
+:PROPERTIES:
+:ID: org:01a1f72c-c433-7176-9c7c-0f001bf41e89
+:ADDED: [2026-11-19 Thu 21:17]
+:END:
+
+Read the landed prepared-text split and position relocation before writing
+the implementation plan. Trace literal identity preparation into the same
+snapshot model without treating sanitized display bytes as raw proof.
+Inventory and bound the conversion sites, extend the existing point/mark
+fixture cases, then propose slices that each delete a named representation
+or conversion family and hold its number.
+
+Stop and record if the merge needs a per-key side-table lookup, changes
+revision identity, loses distinct include/generated occurrences or resumes
+C359 without the user's authorization. Do not widen this into a new motion
+engine or renderer rewrite.

@@ -1,0 +1,99 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1378
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1362 inventory; supervisor-vetted filing, 2026-11-19
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a1f720-7256-75e3-91a2-c6d134326837
+:ID: org:01a1f72c-c47e-74a1-a733-f7bf97e63a5e
+:ADDED: [2026-11-19 Thu 21:17]
+:DEPENDS_ON: C59 C974 C1348
+:GROUPS: C1351
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C59 C974 C1348 [2026-11-19 Thu 21:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+- GROUPS (none) → C1351 [2026-11-19 Thu 21:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+- Card tag +parked [2026-11-19 Thu 21:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+:END:
+#+title: C1378 — One body-row compositor
+#+filetags: :parked:
+#+date: 2026-11-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f72c-c47e-74a1-a733-f7be3b3f2dc8
+:ADDED: [2026-11-19 Thu 21:17]
+:END:
+
+Global, ordinary body-row painting in document and source contents
+windows. Today each window loops over visible rows, skips retained cells,
+composes syntax/search/current-line/pulse layers, records position witnesses
+and draws query/result chrome. Outer window composition and Canvas are
+shared, but body-row ordering is implemented twice; overlay or hit-proof
+fixes can diverge between views.
+
+Target: one body-row compositor consuming shared row/overlay facts with
+explicit gutter, clipping and preview options. C1348 is a prerequisite: its
+per-region preparation and restart capability must establish the row
+publication boundary before a painter merge. Reuse Canvas, which paints
+accepted cell geometry; draw_windows, which composes outer window regions;
+CurrentLine, which resolves the current-line layer; LinkPulse, which supplies
+landing effects; and the result-row painter, which already draws occurrence
+rows. C59/C974 supply the shared syntax-run vocabulary and geometry painter.
+
+Evidence: =src/tui/document_view/paint.rs:53-465= versus
+=src/tui/source_view.rs:7478-8204=.
+[[file-rev:cde932b7:src/tui/document_view/paint.rs][Document painter]]
+[[file-rev:cde932b7:src/tui/source_view.rs][Source painter]]
+[[file-rev:cde932b7:src/tui/window.rs][Outer compositor]]
+
+Origin: [[id:org:01a1f726-4780-7366-bf37-8b3b5095eda4][C1362 inventory]],
+vetted by the supervisor on 2026-11-19.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f72c-c47e-74a1-a733-f7bd78f106aa
+:ADDED: [2026-11-19 Thu 21:17]
+:END:
+
+Parked pending the prerequisites and a bounded implementation plan.
+Allowed-path planning surface: one shared body painter under =src/tui/=,
+the two body-paint clusters, shared row facts and Canvas consumers, with
+existing tests and render/drawing/source context docs. Refine exact slices
+before dispatch after C1348, C59 and C974 land.
+
+Gate: delete the second body-row policy loop. Hold one compositor with
+unchanged first/exact-frame, link-hit, retained-cell witness and overlay-order
+behavior at 100 and 54 columns. New warm per-row loops allocate zero. Run
+frame_check and a retained release comparison with an A/A null, output parity
+and source_scroll_harness; the generic path must match the old path's cost
+before routing existing views through it. Record net lines removed.
+
+Out of scope: replacing mode parsers, another syntax painter, speculative
+row scaffolding, or moving producer preparation into the draw loop.
+
+* TODO One body-row compositor
+:PROPERTIES:
+:ID: org:01a1f72c-c47e-74a1-a733-f7bc9d175947
+:ADDED: [2026-11-19 Thu 21:17]
+:END:
+
+When the supervisor resumes this parked card, first read the landed C1348
+row publication contract and C59/C974 face-run owner. Inventory the two
+body loops and separate producer facts from composition policy. Propose a
+bounded slice that removes one duplicated layer or loop while preserving
+accepted snapshot witnesses; extend existing overlay/frame fixtures.
+
+Store geometry and face facts at their publication writers, never rebuild a
+whole context per row or frame. Stop and record if the shared row boundary
+is not ready, the merge adds per-frame indirection, or the retained comparison
+cannot hold the old path's cost.

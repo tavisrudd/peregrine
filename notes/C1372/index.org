@@ -1,0 +1,92 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1372
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1362 inventory; supervisor-vetted filing, 2026-11-19
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a1f720-7256-75e3-91a2-c6d134326837
+:ID: org:01a1f72c-c2b7-7436-a47c-a02ed60ec503
+:ADDED: [2026-11-19 Thu 21:17]
+:DEPENDS_ON: C1360
+:GROUPS: C1351
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1360 [2026-11-19 Thu 21:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+- GROUPS (none) → C1351 [2026-11-19 Thu 21:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+:END:
+#+title: C1372 — One extension snapshot builder
+#+date: 2026-11-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f72c-c2b6-773f-90ea-8dd58db2aea3
+:ADDED: [2026-11-19 Thu 21:17]
+:END:
+
+Global, extension commands invoked from document and source windows.
+Today each CommandEffects implementation independently enforces text/node
+limits, reserves node storage, checks cancellation and builds the same
+command snapshot envelope. Limit or cancellation fixes must be made twice,
+so an extension can receive different refusal or cancellation behavior
+from the two views.
+
+Target: one worker snapshot builder; adapters supply text, structural byte
+ranges and outline readiness. Reuse Snapshot, which carries the bounded
+command envelope, Node, which describes an outline byte range, and
+CommandEffects, which already applies accepted effects through one reducer.
+C1360 gives source outline entries byte starts and changes the mapping at
+=src/tui/source_view.rs:9732-9740=; consume its landed representation.
+
+Evidence: =src/tui/document_view/position.rs:440-489= versus
+=src/tui/source_view.rs:9705-9760=.
+[[file-rev:cde932b7:src/tui/document_view/position.rs][Command capture]]
+[[file-rev:cde932b7:src/tui/source_view.rs][Source capture]]
+
+Origin: [[id:org:01a1f726-4780-7366-bf37-8b3b5095eda4][C1362 inventory]],
+vetted by the supervisor on 2026-11-19.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f72c-c2b6-773f-90ea-8dd4d739c6e5
+:ADDED: [2026-11-19 Thu 21:17]
+:END:
+
+Allowed paths: =src/ext/command.rs= and its submodules, the CommandEffects
+input contract in =src/tui/buffer.rs=, the two command_input implementations
+in =src/tui/document_view/position.rs= and =src/tui/source_view.rs=, their
+tests and the extensions context doc. Follow C1360; exclude fold assignment
+and mode capability lookup.
+
+Gate: two snapshot-envelope builders become one; producer adapters retain
+only text/range/readiness facts. Cover text/node bounds, reservation refusal,
+cancellation through a large outline, unfinished-outline refusal and
+unchanged extension command results. Charge limits to the bytes actually
+captured, retain worker ownership, and add no ordinary-key context build.
+Record net lines removed and run covering tests. An extraction confined to
+cold worker construction needs no benchmark; measure any changed hot path.
+
+Out of scope: another effects reducer, a replacement command registry, or
+changes to extension command semantics.
+
+* TODO One extension snapshot builder
+:PROPERTIES:
+:ID: org:01a1f72c-c2b6-773f-90ea-8dd3b8ec0aad
+:ADDED: [2026-11-19 Thu 21:17]
+:END:
+
+Read C1360's landed source outline byte mapping before extracting the
+builder. Extend the existing extension fixture for both producers, including
+limit and cancellation behavior. Centralize reservation, bounds, worker
+checks, envelope fields and text capture, leaving byte-range production
+with the mode's outline adapter.
+
+Stop and record if adapters would retain full copied text or duplicate
+outline traversal solely to call the new builder. Keep the shared effects
+application unchanged and record the two builders replaced.
