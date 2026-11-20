@@ -5246,13 +5246,7 @@ fn prepare_document(
                 should_pulse,
             );
         }
-        match land_buried(
-            &mut document,
-            &link,
-            wanted,
-            pulse.as_deref(),
-            &context.modes,
-        ) {
+        match land_buried(&mut document, &link, wanted, pulse.as_deref()) {
             Ok(true) => {
                 return Ok(Opened::Document(Box::new(OpenedDocument {
                     key,
@@ -5309,14 +5303,12 @@ fn prepare_document(
     })))
 }
 
-/// Land a link in a buried document buffer. The file is read only for a
-/// search target, whose anchors are found in the prepared document.
+/// Land a link in a buried document buffer using its retained preparation.
 fn land_buried(
     document: &mut DocumentBuffer,
     link: &FileLink,
     id: Option<&str>,
     pulse: Option<&str>,
-    catalog: &Arc<pere_core::mode::Catalog>,
 ) -> io::Result<bool> {
     let DocumentBuffer {
         app,
@@ -5331,31 +5323,10 @@ fn land_buried(
         .map_or(!*partial_zoom, |source| !holds_part(app, source));
     let target = match (id, &link.search) {
         (Some(id), _) => Some(InitialTarget::Jump(JumpTarget::Id(id.to_owned()))),
-        (None, _) if link.line.is_some() || link.search.is_some() => {
-            let raw = app
-                .buffer
-                .resource()
-                .text()
-                .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-            match source {
-                Some(source) => link_target(link, source)?,
-                None => {
-                    let source = OutlineDocument::from_resource_with(
-                        app.buffer.major_mode(),
-                        crate::resource::ResourceData::from_file(
-                            raw.as_bytes().to_vec(),
-                            None,
-                            &link.path,
-                        ),
-                        &link.path,
-                        crate::document::Escapes::Dropped,
-                        catalog,
-                    )
-                    .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-                    link_target(link, &source)?
-                }
-            }
-        }
+        (None, _) if link.line.is_some() || link.search.is_some() => match source {
+            Some(source) => link_target(link, source)?,
+            None => link_target(link, &app.buffer.prepared_document().whole())?,
+        },
         (None, _) => None,
     };
     land_on_link(app, target.as_ref().map(|t| (t, whole)), pulse)

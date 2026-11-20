@@ -567,6 +567,7 @@ impl OutlineDocument {
         )
     }
 
+    #[cfg(test)]
     pub(crate) fn from_resource_with(
         mode: &'static MajorMode,
         resource: Arc<crate::resource::ResourceData>,

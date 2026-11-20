@@ -1,6 +1,9 @@
 use super::super::mark_picker::spawn_full_mark_view;
+use crate::document::{Escapes, MarkdownDocument, Projection};
+use crate::mode::{Document, MARKDOWN_MODE};
 use crate::test_fixtures::{key as press, poll_until, replace_preserving_mtime};
 use crate::tui::buffer::SelectedView;
+use crate::tui::keymap::registry::{DerivedMode, registered_mode_keymap_with};
 use crate::tui::tests::support as appearance;
 use crate::tui::tests::support::file_link;
 fn test_panel_layout(screen: crate::tui::ScreenSize) -> crate::tui::window::FrameLayout {
@@ -27,6 +30,7 @@ use crate::tui::{
 };
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use std::ptr;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 const WIDTH: usize = 80;
@@ -3053,12 +3057,37 @@ fn following_a_link_back_keeps_the_buried_folds_and_drawers() {
 
 #[test]
 fn registered_markdown_links_and_buried_returns_keep_mode_anchors() {
+    static PROJECTIONS: AtomicUsize = AtomicUsize::new(0);
+    struct CountingMarkdown;
+    impl Document for CountingMarkdown {
+        fn prepare_with<'a>(
+            &self,
+            source: &'a str,
+            path: Option<&Path>,
+            escapes: Escapes,
+        ) -> Projection<'a> {
+            PROJECTIONS.fetch_add(1, Ordering::Relaxed);
+            MarkdownDocument.prepare_with(source, path, escapes)
+        }
+
+        fn markdown_dialect(&self) -> bool {
+            true
+        }
+    }
+    static CAPABILITIES: &[pere_core::capability::Entry] =
+        pere_core::capabilities![dyn Document => &CountingMarkdown];
+    fn count_projections(mode: &mut MajorMode) {
+        mode.capabilities = CAPABILITIES;
+    }
+    PROJECTIONS.store(0, Ordering::Relaxed);
     let files = Files::new("registered-markdown-link");
     let path = files.root.join("target.derived");
     let raw = "# First\nFirst body.\n# Remote Heading\nRemote body.\n";
     fs::write(&path, raw).unwrap();
-    let (keymap, _, mode) =
-        super::super::keymap::registry::registered_mode_keymap_for(&crate::mode::MARKDOWN_MODE);
+    let (keymap, _, mode) = registered_mode_keymap_with(DerivedMode {
+        adjust: count_projections,
+        ..DerivedMode::of(&MARKDOWN_MODE)
+    });
     let registry = keymap.registry().clone();
     let mut nav = navigation_at(&files.a);
     nav.registry = registry.clone();
@@ -3088,6 +3117,7 @@ fn registered_markdown_links_and_buried_returns_keep_mode_anchors() {
     nav.follow_now(&link).unwrap();
     assert!(std::ptr::eq(nav.major_mode(), mode));
     assert_eq!(nav.app.cursor, heading_row(&nav.app, "Remote Heading"));
+    assert_eq!(PROJECTIONS.load(Ordering::Relaxed), 2);
 }
 
 #[test]

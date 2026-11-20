@@ -834,7 +834,9 @@ window owners.
   companions, navigation and mark selection use their session snapshot or the
   prepared document's actual mode. Included-member local previews select their mode at
   the request-aware load boundary; anchor lookup uses mode-produced data on the
-  prepared document through fresh and buried returns.
+  prepared document through fresh and buried returns. A startup buffer's
+  buried return searches its retained whole preparation, avoiding a second
+  projection even when the window displays a section.
   Transient classification reuses the displayed mode when its runtime is
   the selected window's retained origin. A picker displaying another runtime
   classifies that parked origin through the same session snapshot.
