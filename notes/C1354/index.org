@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1354
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-19: architectural clarity and deduplication epic from C1308's plan and the Fable end-state review
 :CREATED_BY: opus-5.5-medium
@@ -10,6 +10,11 @@
 :ID: org:01a1f6b4-8afa-773d-99b9-f86c94650dd1
 :ADDED: [2026-11-19 Thu 19:06]
 :GROUPS: C1351
+:END:
+:CLOCK:
+CLOCK: [2026-11-20 Fri 01:09]--[2026-11-20 Fri 01:11] => 0:02
+CLOCK: [2026-11-20 Fri 01:11]--[2026-11-20 Fri 01:30] => 0:19
+CLOCK: [2026-11-20 Fri 01:43]--[2026-11-20 Fri 01:56] => 0:13
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:08]
@@ -22,6 +27,28 @@
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 - Card state TODO → STARTED [2026-11-20 Fri 01:08]
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+- Clock-in [2026-11-20 Fri 01:09]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f800-2448-7be1-9aa4-f969a648bcc6
+- Clock-out [2026-11-20 Fri 01:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f800-2448-7be1-9aa4-f969a648bcc6
+- Clock-in [2026-11-20 Fri 01:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f800-2448-7be1-9aa4-f969a648bcc6
+- Clock-out [2026-11-20 Fri 01:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f800-2448-7be1-9aa4-f969a648bcc6
+- Clock-in [2026-11-20 Fri 01:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f800-2448-7be1-9aa4-f969a648bcc6
+- Clock-out [2026-11-20 Fri 01:56]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f800-2448-7be1-9aa4-f969a648bcc6
+- Card state STARTED → DONE [2026-11-20 Fri 01:56]
+  Note: Landed aea09acc0..75c30f41b; display runs and glyph widths are top-level modules, render no longer owns them
   Agent: opus-5.5-medium
   Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :END:
@@ -64,11 +91,93 @@ Allowed paths: =src/render.rs=, =src/render/provenance.rs=, the new
 modules, their callers' imports, and the docs that route these files. Gate: no
 output change; fmt, clippy, covering tests; the fast benchmark guard.
 
-* TODO Relocate display runs and glyph widths
+* DONE Relocate display runs and glyph widths
 :PROPERTIES:
 :ID: org:01a1f6b4-8afa-773d-99b9-f86907d1439c
 :ADDED: [2026-11-19 Thu 19:06]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-20 Fri 01:29] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f800-2448-7be1-9aa4-f969a648bcc6
+- State "TODO"       from "DONE" [2026-11-20 Fri 01:47] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f800-2448-7be1-9aa4-f969a648bcc6
+- State "DONE"       from "TODO" [2026-11-20 Fri 01:55] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f800-2448-7be1-9aa4-f969a648bcc6
+:END:
 
-Move each into its own module, import it at the top of each caller.
+Display runs and glyph widths now live in root library modules. Callers
+import them directly, with no renderer re-exports. The moved function bodies
+remain unchanged.
 
+The fast instruction guard passed every case on core 20 against =3709d2ba5=,
+with its interleaved A/A null. It measures instructions, not latency.
+Formatting, both clippy configurations and covering tests passed at
+=aea09acc0=.
+
+
+The standalone display-run tests now live beside their module. Renderer
+integration tests remain under =render/tests/= because they use private
+renderer internals and fixtures. The row-visit test needs the test-only
+=compose_window_visit= bridge to remain crate-visible. Glyph-width tests
+now live beside their module, and the ASCII fast-path helper is private.
+Formatting, both clippy configurations, focused tests and the workspace
+ledger pass at =75c30f41b=.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1f802-caa2-71e3-bebf-1ab17d15c006
+:ADDED: [2026-11-20 Fri 01:11]
+:END:
+The existing calls in
+[[file-rev:62ed13520:src/tui/source_view.rs][source_view.rs]] and
+[[file-rev:62ed13520:src/tui/outline_tree.rs][outline_tree.rs]] name
+=crate::render::= paths inside function bodies. Removing the renderer
+exports requires changing these call sites, while the assignment allows only
+import-line edits in those files during C1373. May this card update those
+call sites as well?
+
+The supervisor confirmed that C1373 has not started and will start after
+this card lands. Repointing imports and inline call sites in its named files
+is approved; changes beyond that remain outside this card.
+
+** Review 2026-11-20
+:PROPERTIES:
+:ID: org:01a1f81a-f544-77f9-8449-9dda8fa95cf9
+:ADDED: [2026-11-20 Fri 01:37]
+:END:
+
+Verdict: =aea09acc0= fix first; two P3 rule defects. The production
+move preserves behaviour.
+
+1. P3: [[file-rev:aea09acc0:src/render.rs][renderer test declaration]]
+   and [[file-rev:aea09acc0:src/render/provenance_tests.rs][relocated tests]]
+   introduce a separate =provenance_tests= module beside =tests=.
+   The test-layout rule requires =foo/tests.rs= or =foo/tests/*.rs=.
+   Put these renderer integration tests beneath the existing renderer
+   tests module, for example =src/render/tests/provenance.rs=, preserving
+   their access to the renderer fixtures and private implementation.
+2. P3: [[file-rev:aea09acc0:src/render/provenance_tests.rs][test imports]]
+   still imports renderer items inside a function and adds =use Kind;=
+   there. The relocated module also retains inline external-module paths,
+   for example =crate::render::conversion::Conversion= at line 95.
+   Consolidate its imports at module top, including the touched paths.
+
+The width block is byte-identical after its test helper's visibility
+change. The display-run module is byte-identical after visibility changes,
+its local =Kind= repoint and removal of its old test declaration. Caller
+token differences reduce to imports, equivalent qualified names and
+rustfmt reflow; no assertions or test cases were removed. The large line
+reduction contains no deleted algorithm. The commit's raw diff is net
+-159 lines; =loc_split.py= separately reports production -140 and tests
+-39 code lines.
+
+Both new modules have context routes and module-map entries. No renderer
+re-export remains. The exact-tip workspace ledger records a pass. The fast
+receipt uses core 20, the recorded control, an identical candidate tree,
+and the interleaved control null; every quick-gate case passes. The card
+records default and =ext= clippy passes; the saved clippy output confirms
+the default run, without separately identifying the feature invocation.
+No measurements or builds were repeated for this pure move review.
