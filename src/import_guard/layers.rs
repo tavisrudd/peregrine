@@ -8,10 +8,12 @@
 //! `pere-syntax`; the application reaches them only as development
 //! dependencies, and the binary lists their packages.
 
+use super::parse_tree;
 use crate::test_fixtures::{
     is_test_only_source, manifest_dependencies, manifest_package, production_code, sources,
     workspace_dependencies, workspace_manifests,
 };
+use regex::Regex;
 use std::collections::BTreeSet;
 
 /// The workspace packages, lowest layer first. A package's dependencies of
@@ -129,6 +131,7 @@ const ORG_MODULES: &[&str] = &[
     "src/document.rs",
     "src/document/",
     "src/folds.rs",
+    "src/latex.rs",
     "src/mode/runtime.rs",
     "src/org_node.rs",
     "src/org_scan.rs",
@@ -158,21 +161,25 @@ fn org_lookup_problems(path: &str, text: &str) -> Vec<String> {
     }
     let code = production_code(text);
     let mut problems = Vec::new();
-    if regex::Regex::new(r"\bModeCapabilities\b")
-        .unwrap()
-        .is_match(&code)
-    {
+    if Regex::new(r"\bModeCapabilities\b").unwrap().is_match(&code) {
         problems.push(format!("{path} names the viewer lookup"));
     }
     if path == "src/document/capabilities.rs" {
-        let mut edges = BTreeSet::new();
-        for (index, _) in code.match_indices("crate::mode::") {
-            super::parse_tree(
-                &code.as_bytes()[index + "crate::mode::".len()..],
-                "",
-                &mut edges,
-            );
+        let mut crate_edges = BTreeSet::new();
+        let crate_root = Regex::new(r"\bcrate\s*::").unwrap();
+        for found in crate_root.find_iter(&code) {
+            parse_tree(&code.as_bytes()[found.end()..], "", &mut crate_edges);
         }
+        let edges: BTreeSet<_> = crate_edges
+            .into_iter()
+            .filter_map(|edge| {
+                if edge == "mode" {
+                    Some("self".to_owned())
+                } else {
+                    edge.strip_prefix("mode::").map(str::to_owned)
+                }
+            })
+            .collect();
         let allowed: BTreeSet<_> = ORG_LOOKUP_MODE_DEBT
             .iter()
             .map(|item| (*item).to_owned())
@@ -203,5 +210,30 @@ fn org_guard_rejects_a_planted_viewer_lookup() {
             "use crate::mode::ModeCapabilities as _;"
         )
         .is_empty()
+    );
+}
+
+#[test]
+fn org_guard_rejects_grouped_and_aliased_mode_imports() {
+    let original = include_str!("../document/capabilities.rs");
+    assert!(org_lookup_problems("src/document/capabilities.rs", original).is_empty());
+    for extra in [
+        "use crate::{mode::Special};",
+        "use crate::{mode as viewer_mode};",
+        "use crate::mode as viewer_mode;",
+        "use crate::{mode::{Special as Other}};",
+    ] {
+        let source = format!("{original}\n{extra}\n");
+        assert!(
+            !org_lookup_problems("src/document/capabilities.rs", &source).is_empty(),
+            "missed {extra}"
+        );
+    }
+}
+
+#[test]
+fn org_guard_covers_latex() {
+    assert!(
+        !org_lookup_problems("src/latex.rs", "use crate::mode::ModeCapabilities as _;").is_empty()
     );
 }

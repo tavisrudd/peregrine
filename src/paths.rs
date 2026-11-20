@@ -9,6 +9,7 @@ use crate::platform::ffi::OsStringExt;
 use crate::test_fixtures::CATALOG;
 use crate::worker::run_command;
 use pere_core::mode::Catalog;
+use pere_text::looks_binary;
 use std::ffi::{OsStr, OsString};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
@@ -77,7 +78,7 @@ fn sniffed_binary(path: &Path) -> bool {
     let Ok(read) = file.read(&mut sample) else {
         return false;
     };
-    pere_text::looks_binary(&sample[..read])
+    looks_binary(&sample[..read])
 }
 
 /// One immutable startup path capture, shared with the environment owner.
