@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1373
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1362 inventory; supervisor-vetted filing, 2026-11-19
 :CREATED_BY: gpt-6.1-sol-medium
@@ -73,6 +73,10 @@ CLOCK: [2026-11-20 Fri 03:37]--[2026-11-20 Fri 03:40] => 0:03
 - Clock-out [2026-11-20 Fri 03:40]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a1f837-508f-7f73-b4ce-48ffb1c0187a
+- Card state STARTED → DONE [2026-11-20 Fri 07:24]
+  Note: Landed: one tree-search lifecycle (-136 lines); no-movement step keeps the C-l screen (decision-tree-search-recenter)
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :END:
 #+title: C1373 — One tree-search lifecycle
 #+date: 2026-11-19
