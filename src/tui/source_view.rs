@@ -47,7 +47,7 @@ use super::search_ui::{
     SearchSelection, draw_line_result_occurrence, draw_result, line_indicator, match_patch,
     selection_counter, wheel_direction,
 };
-use super::window::{FrameLayout, MouseTarget};
+use super::window::{FrameLayout, MouseTarget, PendingCompanion, resolve_pending_companion};
 use super::{
     CurrentLine, CurrentLineHighlight, CurrentLineOptions, FileLink, FileMark, LineContext,
     LinkHit, Orderless, SEARCH_PROMPT_STYLE, first_visible_match, search_line_in_bytes,
@@ -2113,7 +2113,7 @@ pub(super) struct SourceView {
     outline_started: bool,
     /// Terminal outline state, including a retained failure diagnostic.
     outline_ready: bool,
-    pending_companion: Option<super::window::PendingCompanion>,
+    pending_companion: Option<PendingCompanion>,
     outline_failure: Option<Arc<str>>,
     outline_generation: u64,
     zoom: Option<usize>,
@@ -6330,7 +6330,7 @@ impl SourceView {
                 self.jump_awaiting_outline = None;
             }
         }
-        super::window::resolve_pending_companion(self, selected);
+        resolve_pending_companion(self, selected);
     }
 
     /// The installed outline's shared arrays, when it is ready without failure.
@@ -9275,7 +9275,7 @@ impl super::window::CompanionView for SourceView {
     fn outline_pending(&self) -> bool {
         !self.outline_ready
     }
-    fn pending_companion(&mut self) -> Option<&mut Option<super::window::PendingCompanion>> {
+    fn pending_companion(&mut self) -> Option<&mut Option<PendingCompanion>> {
         Some(&mut self.pending_companion)
     }
     fn can_summon(&mut self) -> bool {

@@ -1,3 +1,4 @@
+use super::super::frame_state::tests::{Fixture, rust_session};
 use super::super::header_line::WithHeader;
 use super::super::motion::half_page;
 use super::super::preview::PreviewOptions;
@@ -12,6 +13,7 @@ use crate::retirement::Retired;
 use crate::tui::buffer::SelectedView;
 use crate::tui::tests::support as appearance;
 use crate::tui::tests::support::{file_link, view_from_resource, view_from_text};
+use std::mem::take;
 
 use super::*;
 use crate::tui::{
@@ -5919,9 +5921,9 @@ fn pending_companion_summon_waits_for_complete_outline() {
         );
         view.resize(width, 30);
         let outline = PreparedOutline {
-            symbols: std::mem::take(&mut view.outline),
-            parents: std::mem::take(&mut view.outline_parents),
-            at_line: std::mem::take(&mut view.outline_at_line),
+            symbols: take(&mut view.outline),
+            parents: take(&mut view.outline_parents),
+            at_line: take(&mut view.outline_at_line),
         };
         view.outline_ready = false;
         view.named_input_command(Command::ToggleTree);
@@ -5949,9 +5951,9 @@ fn pending_companion_summon_waits_for_complete_outline() {
         assert!(view.tree.shown);
         view.named_input_command(Command::HideTree);
         let outline = PreparedOutline {
-            symbols: std::mem::take(&mut view.outline),
-            parents: std::mem::take(&mut view.outline_parents),
-            at_line: std::mem::take(&mut view.outline_at_line),
+            symbols: take(&mut view.outline),
+            parents: take(&mut view.outline_parents),
+            at_line: take(&mut view.outline_at_line),
         };
         view.outline_ready = false;
         view.named_input_command(Command::ToggleTree);
@@ -5967,13 +5969,12 @@ fn pending_companion_summon_waits_for_complete_outline() {
             .collect::<Vec<_>>()
             .join("\n");
         assert!(screen.contains("No symbols found"), "{screen}");
-        std::fs::remove_file(path).unwrap();
+        fs::remove_file(path).unwrap();
     }
 }
 
 #[test]
 fn pending_companion_is_dropped_when_another_window_is_selected() {
-    use super::super::frame_state::tests::{Fixture, rust_session};
     for width in [100, 54] {
         let fixture = Fixture::new("pending-companion-window");
         let mut session = rust_session(&fixture, width);
