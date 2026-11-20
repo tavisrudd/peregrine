@@ -24,6 +24,8 @@
 //! production source scan also checks lower crates for TUI imports.
 
 use std::collections::BTreeSet;
+use tree_sitter::Parser;
+use tree_sitter_rust::LANGUAGE;
 
 use crate::test_fixtures::{
     is_test_only_source, manifest_dependencies, manifest_package, production_code, sources,
@@ -107,9 +109,9 @@ fn crate_edges(path: &str, text: &str) -> BTreeSet<String> {
 /// Guarded modules use explicit imports so aliases and globs cannot hide edges.
 fn import_form_problems(path: &str, text: &str) -> Vec<String> {
     let code = production_code(text);
-    let mut parser = tree_sitter::Parser::new();
+    let mut parser = Parser::new();
     parser
-        .set_language(&tree_sitter_rust::LANGUAGE.into())
+        .set_language(&LANGUAGE.into())
         .expect("Rust grammar loads");
     let tree = parser.parse(&code, None).expect("Rust source parses");
     let mut pending = vec![tree.root_node()];
