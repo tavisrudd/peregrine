@@ -332,9 +332,13 @@ def directories(binary, fixture, width, scratch):
         view.send(b"\t")
         view.wait_text("1 selected")
         view.send(b"\x15folder")
-        view.wait_text("folder")
+        view.wait_for(lambda screen: "Search: folder" in screen and
+                      any(row.startswith("›") and "folder/" in row
+                          for row in screen.splitlines()),
+                      "focused folder for complete query")
         view.send(b"\r")
-        view.wait_for(lambda screen: "Search: folder" not in screen and "nested.txt" in screen,
+        view.wait_for(lambda screen: screen.splitlines()[0].startswith("› ") and
+                      "nested.txt" in screen and "Search: folder" not in screen,
                       "narrowed directory root")
         view.send(b"\r")
         records = [json.loads(line) for line in view.finish().splitlines()]
