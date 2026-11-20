@@ -3587,6 +3587,24 @@ fn hosted_zoxide_commands_and_the_jump_run_through_the_executor() {
             Step::Frame("Zoxide:"),
             press(KeyCode::Char('g'), KeyModifiers::CONTROL),
             Step::FrameWithout("Zoxide:"),
+            // Return to the document and open the listing by its real key.
+            press(KeyCode::Char('g'), KeyModifiers::CONTROL),
+            Step::FrameWithout("Search:"),
+            press(KeyCode::Char('x'), KeyModifiers::NONE),
+            press(KeyCode::Char('d'), KeyModifiers::NONE),
+            Step::Frame("b.org"),
+        ]);
+        steps.extend(typed("b.org"));
+        steps.extend([
+            Step::Frame("1 matches"),
+            press(KeyCode::Char('x'), KeyModifiers::ALT),
+            Step::Frame("M-x:"),
+            press(KeyCode::Char('g'), KeyModifiers::CONTROL),
+            Step::Frame("Search: b.org"),
+            press(KeyCode::Char('z'), KeyModifiers::ALT),
+            Step::Frame("Zoxide:"),
+            press(KeyCode::Char('g'), KeyModifiers::CONTROL),
+            Step::Frame("Search: b.org"),
             press(KeyCode::Char('-'), KeyModifiers::ALT),
         ]);
         let checkpoints = Rc::new(RefCell::new(Vec::new()));
@@ -3629,11 +3647,37 @@ fn hosted_zoxide_commands_and_the_jump_run_through_the_executor() {
             shows(13, "choice-beta"),
             "listing after cancel at width {width}"
         );
+        let palette = &frames.frames[checkpoints[17]];
+        let palette_row = palette
+            .rows
+            .iter()
+            .find(|row| row.contains("M-x:"))
+            .unwrap();
+        assert!(
+            palette_row.contains('/'),
+            "palette counter: {palette_row:?}"
+        );
+        assert!(
+            !palette.rows.iter().any(|row| row.contains("1 matches")),
+            "listing count in palette at width {width}"
+        );
+        let menu = &frames.frames[checkpoints[19]];
+        let row = menu
+            .rows
+            .iter()
+            .find(|row| row.contains("Zoxide:"))
+            .unwrap();
+        assert_eq!(
+            row.split_once("Zoxide:").unwrap().1.trim(),
+            "",
+            "width {width}"
+        );
+        assert!(shows(20, "1 matches"), "listing restored at width {width}");
         let records = trace_capture.records();
         for (command, admissions) in [
-            (tui::ViewCommand::ZoxideJump, 4),
+            (tui::ViewCommand::ZoxideJump, 5),
             (tui::ViewCommand::InputDeleteBackward, 2),
-            (tui::ViewCommand::MenuCancel, 2),
+            (tui::ViewCommand::MenuCancel, 4),
         ] {
             let identity = command.identity();
             let ids: Vec<_> = records

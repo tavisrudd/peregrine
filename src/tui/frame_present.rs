@@ -519,10 +519,13 @@ fn compose_once(
         Overlay::Confirm(_) | Overlay::TextPrompt(_) => frame_echo::OverlayEcho::Exclusive(None),
         Overlay::None | Overlay::FileInfo(_) => frame_echo::OverlayEcho::Ordinary,
     };
-    let prompt = match &frame.input.overlay {
-        Overlay::Zoxide(menu) => menu.minibuffer_prompt(),
-        Overlay::None => navigation.window().minibuffer_prompt(),
-        _ => None,
+    let (prompt, fallback_notice) = match &frame.input.overlay {
+        Overlay::Zoxide(menu) => (menu.minibuffer_prompt(), None),
+        Overlay::None => (
+            navigation.window().minibuffer_prompt(),
+            navigation.window().minibuffer_notice(),
+        ),
+        _ => (None, None),
     };
     let other_hover = frame_state::other_hover_echo(navigation, frame);
     let hover_echo = if frame.hover_title.needs_poll() {
@@ -547,7 +550,7 @@ fn compose_once(
     .with_hover(hover_echo);
     let prompt = frame_echo::PromptDisplay {
         prompt,
-        fallback_notice: navigation.window().minibuffer_notice(),
+        fallback_notice,
         prefix_footer: frame.display.prefix_menu.footer(),
     };
     frame.echo.paint(

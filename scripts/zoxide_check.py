@@ -210,6 +210,8 @@ def directory_menu(binary: Path, start: Path, width: int, scratch: Path,
         before = prompt_state(view)
         view.send(JUMP)
         wait_menu(view)
+        prompt = next(row for row in view.rows() if "Zoxide:" in row)
+        assert prompt.partition("Zoxide:")[2].strip() == "", prompt
         menu_query(view, "space target")
         view.send(CANCEL)
         view.wait_for(lambda text: not menu_open(text) and prompt_state(view) == before,
