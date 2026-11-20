@@ -1270,6 +1270,8 @@ fn markdown_backticks_link_only_existing_files() {
 #[test]
 fn markdown_backtick_commit_resolves_once_to_embedded_target() {
     use crate::test_fixtures::{git, git_commit};
+    use crate::worker::WorkerJob;
+    use std::{sync::mpsc, time::Duration};
     let root = std::env::temp_dir().join(format!("pere-md-commit-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
     git(&root, &["init", "-q"]);
@@ -1298,6 +1300,25 @@ fn markdown_backtick_commit_resolves_once_to_embedded_target() {
     assert!(view.contains("`not-a-sha`"));
     assert!(view.contains("`20260928`"));
     assert!(!super::looks_like_commit("deadbeef"));
+    let path = root.join("note.md");
+    let cancelled_source = format!("`{sha}`\n");
+    let marker = format!("peregrine-commit/{sha}");
+    let (ready, started) = mpsc::channel();
+    let (resume, wait) = mpsc::channel();
+    let (done, result) = mpsc::channel();
+    let job = WorkerJob::spawn("Markdown root cancellation", move |_| {
+        ready.send(()).unwrap();
+        wait.recv().unwrap();
+        let (projected, _) =
+            super::markdown_outline_source_with_path(&cancelled_source, Some(&path));
+        done.send(projected).unwrap();
+        Ok(())
+    });
+    started.recv_timeout(Duration::from_secs(5)).unwrap();
+    job.cancel();
+    resume.send(()).unwrap();
+    let projected = result.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert!(!projected.contains(&marker));
     std::fs::remove_dir_all(root).unwrap();
 }
 

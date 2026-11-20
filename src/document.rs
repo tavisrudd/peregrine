@@ -18,6 +18,7 @@ pub(crate) use capabilities::OrgCapabilities;
 
 use crate::org_scan::StartupVisibility;
 use crate::render::StableHashMap;
+use crate::worker::WorkerPermit;
 use pere_core::mode::MajorMode;
 use pulldown_cmark::{CodeBlockKind, Event, MetadataBlockKind, Options, Parser, Tag, TagEnd};
 use std::{
@@ -1989,7 +1990,13 @@ fn markdown_projection(
     }
     let code_stage = crate::event_trace::startup_stage("markdown code-span resolution");
     let mut resolved = StableHashMap::default();
-    let commit_root = path.and_then(project_root);
+    let permit = WorkerPermit::current();
+    let commit_root = path.and_then(|path| {
+        permit.as_ref().map_or_else(
+            || project_root(path),
+            |permit| project_root_with_permit(path, permit).ok().flatten(),
+        )
+    });
     let mut edits: Vec<Edit> =
         Vec::with_capacity(links.len() + code_spans.len() + escapes.len() + markup.len());
     edits.append(&mut markup);

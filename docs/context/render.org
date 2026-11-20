@@ -214,6 +214,8 @@ preparation, plus the shared initial view construction and styling. Markdown's
 lazy parsing and projection share one stage; its existing code-span and file
 resolution loop has a separate aggregate stage. These boundaries do not add
 per-row or per-link records and emit nothing when tracing is off.
+Markdown code-span resolution checks the current worker permit while walking
+parent directories for a Git root; non-worker callers retain the ordinary walk.
 
 Canonical =PreparedDocument= owns one immutable =SourceFacts= cell. Whole and
 section documents share it independently of their local =DocumentFacts= line
