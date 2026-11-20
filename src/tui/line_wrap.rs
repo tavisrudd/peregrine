@@ -160,17 +160,12 @@ impl super::App {
 }
 
 pub(super) fn dispatch(nav: &mut Navigation, command: Command) {
-    let Some(view) = nav.source_view.as_mut() else {
-        return;
-    };
-    if !view
-        .buffer
-        .major_mode()
-        .row_projection()
-        .configurable_wrap()
-    {
+    if !nav.major_mode().row_projection().configurable_wrap() {
         return;
     }
+    let Some(view) = nav.selected_view_mut().line_wrap_owner() else {
+        return;
+    };
     match command {
         Command::ToggleLineWrap => view.line_wrap_settings().toggle(),
         Command::LineWrapReset => view.line_wrap_settings().reset(),

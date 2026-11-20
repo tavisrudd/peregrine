@@ -9,6 +9,7 @@
 //! lands. The behaviour built on them, such as the picker preview in
 //! `preview.rs`, is written once against these traits.
 
+use super::line_wrap::LineWrapOwner;
 use super::visibility_dispatch::FoldDepth;
 use super::{FileMark, Mark};
 use crate::glyph_width::continues_glyph;
@@ -616,6 +617,11 @@ pub(super) trait SelectedView:
     + CommandEffects
     + FoldDepth
 {
+    /// Optional buffer-local literal wrapping policy; rendered documents have none.
+    fn line_wrap_owner(&mut self) -> Option<&mut dyn LineWrapOwner> {
+        None
+    }
+
     fn embedded_code_work(&mut self) -> Option<&mut dyn EmbeddedCodeWork> {
         None
     }

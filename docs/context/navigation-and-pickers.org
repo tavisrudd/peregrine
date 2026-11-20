@@ -114,6 +114,10 @@ window link + source witness -> typed request -----+
                          destination or captured-snapshot landing
 #+end_example
 
+Attached-window size queries and passive mark restoration borrow the retained
+Buffer's shared view accessor and its Fit and LandOnMark capabilities. They do
+not refresh shared state or change provider ownership.
+
 Passive window restoration uses the shared =LandOnMark= contract. A saved
 position already visible in the current projection is placed without opening
 its folded heading; an explicit mark jump still reveals its target. Buffer

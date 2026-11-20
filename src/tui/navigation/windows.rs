@@ -1,6 +1,5 @@
 //! Session-managed window references; each window owns its history and projection.
 use super::*;
-use crate::tui::buffer::{Fit, LandOnMark};
 use crate::tui::buffer_store::{IdentityError, RuntimeId, WindowAttachment};
 use crate::tui::window::WindowRef;
 
@@ -111,20 +110,10 @@ impl AttachedWindow {
         self.parked.take().map(|parked| parked.view)
     }
     pub(super) fn fitted(&self) -> (usize, usize) {
-        match &self.view {
-            Buffer::Document(doc) => doc.app.fitted(),
-            Buffer::Source(view) => view.fitted(),
-        }
+        self.view.view().fitted()
     }
     fn restore(&mut self, mark: &FileMark) {
-        match &mut self.view {
-            Buffer::Document(doc) => {
-                doc.app.restore_on_mark(mark);
-            }
-            Buffer::Source(view) => {
-                view.restore_on_mark(mark);
-            }
-        }
+        self.view.view_mut().restore_on_mark(mark);
     }
 }
 impl Navigation {

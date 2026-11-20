@@ -25,6 +25,7 @@ use super::fold_state::{FoldUndo, SharedFoldState, SourceFoldKey};
 use super::frame_state::{SOURCE_DEMAND_DIRTY, SOURCE_RESULTS_DIRTY};
 use super::header_line::{HeaderAnchor, HeaderLine, HeaderOutline, HeaderVisibility, WithHeader};
 use super::keymap::Command as ViewCommand;
+use super::line_wrap::LineWrapOwner;
 use super::message_log::{Echo, EchoKind};
 use super::motion::{
     MotionOptions, Move, Moved, OutlineLevels, OutlineMotion, PointMotion, RecenterCycle,
@@ -8820,6 +8821,10 @@ impl buffer::TreeLabelReadiness for SourceView {
 }
 
 impl buffer::SelectedView for SourceView {
+    fn line_wrap_owner(&mut self) -> Option<&mut dyn LineWrapOwner> {
+        Some(self)
+    }
+
     fn outline_unavailable(&self) -> Option<&str> {
         self.tree_unavailable_message()
     }

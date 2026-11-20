@@ -24,6 +24,11 @@ be selected on any displayed row they cross; clipped modes bound fallback to
 the body width. Ordinary wheel remains unrestricted; only native-picker body
 fallback is bounded.
 
+The selected-view capability exposes an optional LineWrapOwner loan for literal
+wrapping commands. Source windows supply it; rendered document windows retain
+its unsupported default. The command still checks the major mode's configurable
+row-projection capability before changing the existing shared override.
+
 Source loading entry points are methods on the session's immutable registry
 snapshot. Automatic mode selection uses its mode catalog; explicit-mode loading
 uses the same resource transaction. Source return receipts retain the snapshot
