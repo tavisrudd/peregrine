@@ -85,7 +85,10 @@ retries retain the same recovery contract.
 Source child-fold commands use the shared outline operation. Symbol facts
 supply fold indices and multiline eligibility; fallback from a top-level leaf
 or outside every symbol addresses the current narrowed entry range. Folds
-outside that range remain unchanged.
+outside that range remain unchanged. Source fold keys pair a declaration's
+start byte with outline depth. Nested same-line entries remain distinct;
+same-byte, same-depth siblings share a fold. Guest outlines use the host
+line-start fallback. Reload maps keys through matched outline symbols.
 SourceView keeps projection capture, canonical fold mutation, point clamping
 and visibility rebuilding in its existing UI owner.
 

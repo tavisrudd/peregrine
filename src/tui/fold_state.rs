@@ -1,11 +1,47 @@
 //! Shared edit reconciliation for canonical buffer folds and window snapshots.
 use crate::folds::{Fold, Folds};
 use std::collections::HashSet;
+use std::hash::Hash;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub(super) struct SourceFoldKey {
+    pub byte: usize,
+    pub depth: usize,
+}
+
+pub(super) trait FoldCoordinate: Copy + Eq + Hash {
+    fn checked_add(self, offset: usize) -> Option<Self>;
+    fn checked_sub(self, offset: usize) -> Option<Self>;
+}
+impl FoldCoordinate for usize {
+    fn checked_add(self, offset: usize) -> Option<Self> {
+        self.checked_add(offset)
+    }
+    fn checked_sub(self, offset: usize) -> Option<Self> {
+        self.checked_sub(offset)
+    }
+}
+impl FoldCoordinate for SourceFoldKey {
+    fn checked_add(self, offset: usize) -> Option<Self> {
+        Some(Self {
+            byte: self.byte.checked_add(offset)?,
+            ..self
+        })
+    }
+    fn checked_sub(self, offset: usize) -> Option<Self> {
+        Some(Self {
+            byte: self.byte.checked_sub(offset)?,
+            ..self
+        })
+    }
+}
 
 pub(super) trait FoldSnapshot {
     type Value: Copy + Eq;
-    fn try_visit<E>(&self, f: impl FnMut(usize, Self::Value) -> Result<(), E>) -> Result<(), E>;
-    fn visit(&self, mut f: impl FnMut(usize, Self::Value)) {
+    type Key: FoldCoordinate;
+    fn try_visit<E>(&self, f: impl FnMut(Self::Key, Self::Value) -> Result<(), E>)
+    -> Result<(), E>;
+    fn visit(&self, mut f: impl FnMut(Self::Key, Self::Value)) {
         let result = self.try_visit(|key, value| {
             f(key, value);
             Ok::<(), !>(())
@@ -15,11 +51,12 @@ pub(super) trait FoldSnapshot {
             Err(impossible) => match impossible {},
         }
     }
-    fn value(&self, key: usize) -> Option<Self::Value>;
-    fn assign(&mut self, key: usize, value: Option<Self::Value>);
+    fn value(&self, key: Self::Key) -> Option<Self::Value>;
+    fn assign(&mut self, key: Self::Key, value: Option<Self::Value>);
 }
 impl FoldSnapshot for Folds {
     type Value = Fold;
+    type Key = usize;
     fn try_visit<E>(&self, mut f: impl FnMut(usize, Fold) -> Result<(), E>) -> Result<(), E> {
         for (key, value) in self.iter() {
             f(key, value)?;
@@ -33,18 +70,19 @@ impl FoldSnapshot for Folds {
         self.set(key, value);
     }
 }
-impl FoldSnapshot for HashSet<usize> {
+impl<K: FoldCoordinate> FoldSnapshot for HashSet<K> {
     type Value = ();
-    fn try_visit<E>(&self, mut f: impl FnMut(usize, ()) -> Result<(), E>) -> Result<(), E> {
+    type Key = K;
+    fn try_visit<E>(&self, mut f: impl FnMut(K, ()) -> Result<(), E>) -> Result<(), E> {
         for &key in self {
             f(key, ())?;
         }
         Ok(())
     }
-    fn value(&self, key: usize) -> Option<()> {
+    fn value(&self, key: K) -> Option<()> {
         self.contains(&key).then_some(())
     }
-    fn assign(&mut self, key: usize, value: Option<()>) {
+    fn assign(&mut self, key: K, value: Option<()>) {
         if value.is_some() {
             self.insert(key);
         } else {
@@ -80,23 +118,23 @@ pub(super) fn merge_edits<S: FoldSnapshot>(
 /// Reversible preview edits, expressed in canonical coordinates. Undo does not
 /// overwrite unrelated edits or a newer conflicting value from another window.
 #[derive(Clone, PartialEq, Eq)]
-pub(super) struct FoldUndo<V: Copy + Eq> {
-    changes: Option<std::sync::Arc<UndoChanges<V>>>,
+pub(super) struct FoldUndo<V: Copy + Eq, K: FoldCoordinate = usize> {
+    changes: Option<std::sync::Arc<UndoChanges<V, K>>>,
 }
-type UndoChanges<V> = std::collections::HashMap<usize, (Option<V>, Option<V>)>;
-impl<V: Copy + Eq> Default for FoldUndo<V> {
+type UndoChanges<V, K> = std::collections::HashMap<K, (Option<V>, Option<V>)>;
+impl<V: Copy + Eq, K: FoldCoordinate> Default for FoldUndo<V, K> {
     fn default() -> Self {
         Self { changes: None }
     }
 }
-impl<V: Copy + Eq> FoldUndo<V> {
-    pub(super) fn record<S: FoldSnapshot<Value = V>>(
+impl<V: Copy + Eq, K: FoldCoordinate> FoldUndo<V, K> {
+    pub(super) fn record<S: FoldSnapshot<Value = V, Key = K>>(
         &mut self,
         before: &S,
         after: &S,
         origin: usize,
     ) {
-        let mut record = |key: usize, old, new| {
+        let mut record = |key: K, old, new| {
             if old == new {
                 return;
             }
@@ -132,7 +170,7 @@ impl<V: Copy + Eq> FoldUndo<V> {
     }
     pub(super) fn mapped(
         &self,
-        mut key: impl FnMut(usize) -> Result<Option<usize>, String>,
+        mut key: impl FnMut(K) -> Result<Option<K>, String>,
         permit: &crate::worker::WorkerPermit,
     ) -> Result<Self, String> {
         let Some(changes) = &self.changes else {
@@ -157,7 +195,11 @@ impl<V: Copy + Eq> FoldUndo<V> {
         })
     }
 
-    pub(super) fn apply<S: FoldSnapshot<Value = V>>(&self, current: &mut S, origin: usize) {
+    pub(super) fn apply<S: FoldSnapshot<Value = V, Key = K>>(
+        &self,
+        current: &mut S,
+        origin: usize,
+    ) {
         let Some(changes) = &self.changes else {
             return;
         };
@@ -169,7 +211,11 @@ impl<V: Copy + Eq> FoldUndo<V> {
             }
         }
     }
-    pub(super) fn undo<S: FoldSnapshot<Value = V>>(&mut self, current: &mut S, origin: usize) {
+    pub(super) fn undo<S: FoldSnapshot<Value = V, Key = K>>(
+        &mut self,
+        current: &mut S,
+        origin: usize,
+    ) {
         let Some(changes) = self.changes.take() else {
             return;
         };

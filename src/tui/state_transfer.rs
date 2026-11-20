@@ -168,7 +168,7 @@ pub(super) struct BufferLayout<F, P> {
 }
 pub(super) fn mapped_folds<F: FoldSnapshot + Default>(
     folds: &F,
-    mut key: impl FnMut(usize) -> Option<usize>,
+    mut key: impl FnMut(F::Key) -> Option<F::Key>,
     permit: &WorkerPermit,
 ) -> Result<F, String> {
     let mut mapped = F::default();

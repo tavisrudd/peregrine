@@ -414,7 +414,7 @@ fn resource_source_views_share_bytes_and_line_facts_but_not_workers_or_windows()
     second.point = 4;
     second.top = 2;
     second.zoom = Some(1);
-    second.folded.insert(0);
+    second.folded.insert(fold_key(&second.outline[0]));
     second.start_search(false);
     assert_eq!((first.point, first.top, first.zoom), (1, 0, None));
     assert!(first.folded.is_empty());
@@ -1892,7 +1892,7 @@ fn child_folds_outside_entries_cover_the_outline_at_both_widths() {
             .iter()
             .enumerate()
             .filter(|(_, symbol)| symbol.end_line > symbol.line)
-            .map(|(index, _)| index)
+            .map(|(_, symbol)| fold_key(symbol))
             .collect();
         for line in [1, 8, 9, 10, 14, 15] {
             view.go_to(line);
@@ -1936,14 +1936,14 @@ fn named_fold_children_preserves_source_depth_and_zoom_scope_rules() {
     );
 
     assert!(view.named_input_command(Command::FoldChildren));
-    assert!(!view.folded.contains(&root));
-    assert!(view.folded.contains(&nested));
+    assert!(!view.folded.contains(&fold_key(&view.outline[root])));
+    assert!(view.folded.contains(&fold_key(&view.outline[nested])));
     assert!(
-        !view.folded.contains(&leaf),
+        !view.folded.contains(&fold_key(&view.outline[leaf])),
         "single-line symbol is not foldable"
     );
-    assert!(view.folded.contains(&branch));
-    assert!(!view.folded.contains(&top_leaf));
+    assert!(view.folded.contains(&fold_key(&view.outline[branch])));
+    assert!(!view.folded.contains(&fold_key(&view.outline[top_leaf])));
     assert!(view.named_input_command(Command::UnfoldChildren));
     assert!(view.folded.is_empty());
 
@@ -1961,9 +1961,13 @@ fn named_fold_children_preserves_source_depth_and_zoom_scope_rules() {
     assert!(view.folded.is_empty());
     assert_eq!(view.zoom, Some(top_leaf));
     // Opening the narrowed leaf must preserve folds in other entries.
-    view.folded.extend([root, nested, branch]);
+    view.folded
+        .extend([root, nested, branch].map(|index| fold_key(&view.outline[index])));
     assert!(view.named_input_command(Command::UnfoldChildren));
-    assert_eq!(view.folded, HashSet::from([root, nested, branch]));
+    assert_eq!(
+        view.folded,
+        HashSet::from([root, nested, branch].map(|index| fold_key(&view.outline[index])))
+    );
     assert_eq!(view.zoom, Some(top_leaf));
     std::fs::remove_file(path).unwrap();
 }
@@ -1996,7 +2000,7 @@ fn source_companion_rows_survive_folds_resize_and_hidden_bury() {
         };
         assert!(!view.tree_only());
         assert_eq!((view.tree.cursor, view.tree.top), (82, 75));
-        assert!(view.folded.contains(&0));
+        assert!(view.folded.contains(&fold_key(&view.outline[0])));
         assert_eq!(view.tree_lines.builds, before);
         // A fold at unchanged width reuses both cached marker variants.
         view.resize(width, 30);
@@ -3391,7 +3395,13 @@ fn managed_source_peer_retains_its_mode_view_and_rebases_reload_window_state() {
         .unwrap();
     view.set_fold(gamma, Some(true));
     let reload_point = view.mark();
-    assert!(!nav.source_view.as_ref().unwrap().folded.contains(&gamma));
+    assert!(
+        !nav.source_view
+            .as_ref()
+            .unwrap()
+            .folded
+            .contains(&fold_key(&nav.source_view.as_ref().unwrap().outline[gamma]))
+    );
     fs::write(&path, format!("// inserted\n{source}")).unwrap();
     let Some(Visit::Pending(pending)) = nav.reload(100, 30) else {
         panic!("reload");
@@ -3419,7 +3429,7 @@ fn managed_source_peer_retains_its_mode_view_and_rebases_reload_window_state() {
     assert_eq!(view.zoom, Some(beta));
     assert!(view.search().is_none());
     assert!(view.tree.shown);
-    assert!(view.folded.contains(&gamma));
+    assert!(view.folded.contains(&fold_key(&view.outline[gamma])));
     assert!(Arc::ptr_eq(&view.buffer.visibility, &visibility));
     assert_eq!(view.marks, marks);
     drop(nav);
@@ -3497,11 +3507,11 @@ fn attached_source_folds_merge_stale_edits_without_sharing_zoom() {
     first.set_fold(alpha, Some(true));
     assert!(!buffer::SharedFreshness::shared_fresh(&stale));
     // A different edit before refreshing must not erase the first fold.
-    stale.folded.insert(beta);
+    stale.folded.insert(fold_key(&stale.outline[beta]));
     stale.rebuild_visibility(0);
     first.refresh_buffer_state();
-    assert!(first.folded.contains(&alpha));
-    assert!(first.folded.contains(&beta));
+    assert!(first.folded.contains(&fold_key(&first.outline[alpha])));
+    assert!(first.folded.contains(&fold_key(&first.outline[beta])));
     assert_eq!(first.folded, stale.folded);
     assert!(first.visible.row_of(2).is_none());
     assert!(stale.visible.row_of(5).is_none());
@@ -3511,7 +3521,7 @@ fn attached_source_folds_merge_stale_edits_without_sharing_zoom() {
     assert_eq!(stale.zoom, Some(beta));
     drop(first);
     stale.set_fold(beta, Some(false));
-    assert!(!stale.folded.contains(&beta));
+    assert!(!stale.folded.contains(&fold_key(&stale.outline[beta])));
     fs::remove_file(path).unwrap();
 }
 
@@ -3538,13 +3548,13 @@ fn attached_source_search_cancel_preserves_other_window_edits() {
     first.search_mut().unwrap().query = "needle".to_owned();
     first.refresh_search();
     first.wait_for_search_work();
-    assert!(!first.folded.contains(&alpha));
+    assert!(!first.folded.contains(&fold_key(&first.outline[alpha])));
     second.refresh_buffer_state();
     second.set_fold(beta, Some(true));
     first.handle(Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)));
     first.wait_for_search_work();
-    assert!(first.folded.contains(&alpha));
-    assert!(first.folded.contains(&beta));
+    assert!(first.folded.contains(&fold_key(&first.outline[alpha])));
+    assert!(first.folded.contains(&fold_key(&first.outline[beta])));
     drop(first);
     drop(second);
     fs::remove_file(path).unwrap();
@@ -4702,6 +4712,43 @@ fn g_m_previews_a_far_mark_with_the_current_line_once_it_is_coloured() {
 }
 
 #[test]
+fn equal_source_fold_keys_share_one_fold_but_depth_distinguishes_nesting() {
+    let symbols = vec![
+        Symbol {
+            line: 1,
+            end_line: 2,
+            start_byte: 0,
+            depth: 0,
+            ..Symbol::default()
+        },
+        Symbol {
+            line: 1,
+            end_line: 4,
+            start_byte: 0,
+            depth: 0,
+            ..Symbol::default()
+        },
+        Symbol {
+            line: 1,
+            end_line: 3,
+            start_byte: 0,
+            depth: 1,
+            ..Symbol::default()
+        },
+    ];
+    let sibling = fold_key(&symbols[0]);
+    let nested = fold_key(&symbols[2]);
+    assert_eq!(sibling, fold_key(&symbols[1]));
+    assert_ne!(sibling, nested);
+    let folded = HashSet::from([sibling]);
+    let visible = VisibleLines::rebuild(5, &symbols, &folded, None);
+    assert_eq!(visible.line_at(0), Some(1));
+    assert_eq!(visible.line_at(1), Some(5));
+    let nested_only = VisibleLines::rebuild(5, &symbols, &HashSet::from([nested]), None);
+    assert_eq!(nested_only.line_at(1), Some(4));
+}
+
+#[test]
 fn visible_lines_skip_nested_folds_without_allocating_per_line() {
     let symbols = vec![
         Symbol {
@@ -4721,7 +4768,7 @@ fn visible_lines_skip_nested_folds_without_allocating_per_line() {
             ..Symbol::default()
         },
     ];
-    let folded = HashSet::from([0, 1]);
+    let folded = HashSet::from([fold_key(&symbols[0]), fold_key(&symbols[1])]);
     let visible = VisibleLines::rebuild(100_010, &symbols, &folded, None);
     assert_eq!(visible.spans.len(), 2);
     assert_eq!(visible.len, 12);
@@ -4822,7 +4869,7 @@ fn source_enter_does_not_fold_and_zoom_still_widens_without_hidden_chunks() {
     assert!(view.folded.is_empty());
     assert_eq!(view.visible.line_at(1), Some(2));
     view.set_fold(0, None);
-    assert!(view.folded.contains(&0));
+    assert!(view.folded.contains(&fold_key(&view.outline[0])));
     assert_eq!(view.visible.line_at(1), Some(303));
     assert!(
         !view.pending.contains(&1),
@@ -5803,7 +5850,10 @@ fn alt_arrows_fold_and_unfold_every_nested_symbol() {
     };
     // On the impl: both methods fold, the impl stays open.
     key(&mut view, KeyCode::Right, KeyModifiers::ALT);
-    assert_eq!(view.folded, HashSet::from([1, 2]));
+    assert_eq!(
+        view.folded,
+        HashSet::from([1, 2].map(|index| fold_key(&view.outline[index])))
+    );
     assert_eq!(visible(&view), [1, 2, 5, 8, 9, 10, 11]);
     key(&mut view, KeyCode::Left, KeyModifiers::ALT);
     assert!(view.folded.is_empty());
@@ -5815,14 +5865,20 @@ fn alt_arrows_fold_and_unfold_every_nested_symbol() {
     // A top-level symbol with nothing nested applies to the whole file.
     view.jump_to(10);
     key(&mut view, KeyCode::Right, KeyModifiers::ALT);
-    assert_eq!(view.folded, HashSet::from([0, 1, 2, 3]));
+    assert_eq!(
+        view.folded,
+        HashSet::from([0, 1, 2, 3].map(|index| fold_key(&view.outline[index])))
+    );
     assert_eq!(visible(&view), [1, 9]);
     assert_eq!(view.point, 9);
     key(&mut view, KeyCode::Left, KeyModifiers::ALT);
     assert!(view.folded.is_empty());
     // Plain arrows still fold and unfold only the symbol at point.
     key(&mut view, KeyCode::Left, KeyModifiers::NONE);
-    assert_eq!(view.folded, HashSet::from([3]));
+    assert_eq!(
+        view.folded,
+        HashSet::from([3].map(|index| fold_key(&view.outline[index])))
+    );
     std::fs::remove_file(path).unwrap();
 }
 
@@ -5841,7 +5897,12 @@ fn folding_an_ancestor_of_the_zoom_keeps_the_zoomed_lines() {
             ..Symbol::default()
         },
     ];
-    let visible = VisibleLines::rebuild(100, &symbols, &HashSet::from([0]), Some(1));
+    let visible = VisibleLines::rebuild(
+        100,
+        &symbols,
+        &HashSet::from([fold_key(&symbols[0])]),
+        Some(1),
+    );
     assert_eq!(visible.len, 11);
     assert_eq!(visible.line_at(0), Some(10));
 }
@@ -5927,7 +5988,7 @@ fn cancelled_previews_restore_folds_and_zoom() {
     let source = "fn first() {\n    let needle = 1;\n}\nfn second() {\n    let other = 2;\n}\n";
     let (mut view, path) = open_ready("preview-folds", "rs", source, Some(4));
     view.set_fold(0, Some(true));
-    assert!(view.folded.contains(&0));
+    assert!(view.folded.contains(&fold_key(&view.outline[0])));
     let origin = (view.point, view.top);
     // Isearch into the folded body, then cancel.
     key(&mut view, KeyCode::Char('s'), KeyModifiers::CONTROL);
@@ -5935,9 +5996,9 @@ fn cancelled_previews_restore_folds_and_zoom() {
         key(&mut view, KeyCode::Char(ch), KeyModifiers::NONE);
     }
     assert_eq!(view.point, 2);
-    assert!(!view.folded.contains(&0));
+    assert!(!view.folded.contains(&fold_key(&view.outline[0])));
     key(&mut view, KeyCode::Esc, KeyModifiers::NONE);
-    assert!(view.folded.contains(&0));
+    assert!(view.folded.contains(&fold_key(&view.outline[0])));
     assert_eq!((view.point, view.top), origin);
     // Imenu out of a zoom, then cancel.
     view.zoom_to(1);
@@ -5950,7 +6011,7 @@ fn cancelled_previews_restore_folds_and_zoom() {
     assert_eq!(view.zoom, None);
     key(&mut view, KeyCode::Char('g'), KeyModifiers::CONTROL);
     assert_eq!(view.zoom, Some(1));
-    assert!(view.folded.contains(&0));
+    assert!(view.folded.contains(&fold_key(&view.outline[0])));
     assert_eq!((view.point, view.top), origin);
     std::fs::remove_file(path).unwrap();
 }
@@ -8579,7 +8640,7 @@ fn source_tree_labels_match_cached_and_undrawn_rows_across_folds() {
                     .iter()
                     .position(|symbol| symbol.name == "outer")
                     .unwrap();
-                view.folded.insert(parent);
+                view.folded.insert(fold_key(&view.outline[parent]));
                 view.tree_projection_dirty = true;
                 view.refresh_companion_projection();
                 view.wait_tree_labels();
@@ -8600,7 +8661,12 @@ fn source_tree_labels_match_cached_and_undrawn_rows_across_folds() {
                 if symbol.preamble {
                     super::super::outline_tree::write_preamble(&symbol.label, &mut oracle);
                 } else {
-                    write_source_tree_row(&mut oracle, symbol, view.folded.contains(&node), true);
+                    write_source_tree_row(
+                        &mut oracle,
+                        symbol,
+                        view.folded.contains(&fold_key(&view.outline[node])),
+                        true,
+                    );
                 }
                 let oracle = pere_text::strip_ansi(&oracle);
                 assert_eq!(entries.search_text(entry), oracle);

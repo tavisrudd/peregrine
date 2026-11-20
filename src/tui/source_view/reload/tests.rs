@@ -115,7 +115,9 @@ fn compact_source_and_symbol_captures_skip_result_vectors_and_share_undo() {
         column: 2,
         screen_offset: 1,
     };
-    let before = (0..100_000).collect::<HashSet<_>>();
+    let before = (0..100_000)
+        .map(|byte| SourceFoldKey { byte, depth: 0 })
+        .collect::<HashSet<_>>();
     let mut undo = super::super::super::fold_state::FoldUndo::default();
     undo.record(&before, &HashSet::new(), 0);
     let layout = FoldLayout {

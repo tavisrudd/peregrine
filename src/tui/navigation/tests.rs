@@ -2248,7 +2248,10 @@ fn cancelled_source_resume_keeps_managed_peer_folds_unpublished() {
         panic!("peer source");
     };
     peer.refresh_buffer_state();
-    assert!(peer.folded.contains(&0), "attempted landing stays local");
+    assert!(
+        peer.view_state().2.contains(&0),
+        "attempted landing stays local"
+    );
     peer.set_fold_for_test(1, true);
     drop(job);
     release.send(()).unwrap();
@@ -2259,8 +2262,8 @@ fn cancelled_source_resume_keeps_managed_peer_folds_unpublished() {
         panic!("peer source");
     };
     peer.refresh_buffer_state();
-    assert!(peer.folded.contains(&0));
-    assert!(peer.folded.contains(&1));
+    assert!(peer.view_state().2.contains(&0));
+    assert!(peer.view_state().2.contains(&1));
     let saved = nav
         .file_history
         .iter()
@@ -2272,8 +2275,8 @@ fn cancelled_source_resume_keeps_managed_peer_folds_unpublished() {
     finish_pending_visit(&mut nav, visit);
     assert_eq!(shown_runtime(&nav), runtime);
     let view = nav.source_view.as_ref().unwrap();
-    assert!(view.folded.contains(&0));
-    assert!(view.folded.contains(&1));
+    assert!(view.view_state().2.contains(&0));
+    assert!(view.view_state().2.contains(&1));
 }
 
 #[test]
@@ -5945,7 +5948,7 @@ fn checked_out_source_resize_publishes_fold_edits_only_after_ui_return() {
         let runtime = shown_runtime(&nav);
         let source = nav.source_view.as_mut().unwrap();
         source.handle(press(KeyCode::Left, KeyModifiers::NONE));
-        assert!(source.folded.contains(&0));
+        assert!(source.view_state().2.contains(&0));
         let reference = WindowRef {
             frame: FrameId(0),
             window: WindowId::at(2),
@@ -5978,7 +5981,7 @@ fn checked_out_source_resize_publishes_fold_edits_only_after_ui_return() {
         };
         peer.refresh_buffer_state();
         assert!(
-            peer.folded.contains(&0),
+            peer.view_state().2.contains(&0),
             "prepared reveal is not buffer authority"
         );
         if install {
@@ -5986,7 +5989,7 @@ fn checked_out_source_resize_publishes_fold_edits_only_after_ui_return() {
                 panic!("source result")
             };
             assert!(
-                !provider.folded.contains(&0),
+                !provider.view_state().2.contains(&0),
                 "local mark preparation revealed its target"
             );
             nav.show(key, provider.map(Buffer::Source));
@@ -5999,7 +6002,7 @@ fn checked_out_source_resize_publishes_fold_edits_only_after_ui_return() {
             panic!("source peer")
         };
         peer.refresh_buffer_state();
-        assert_eq!(peer.folded.contains(&0), !install);
+        assert_eq!(peer.view_state().2.contains(&0), !install);
     }
 }
 

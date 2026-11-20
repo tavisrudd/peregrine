@@ -12,7 +12,7 @@ impl super::super::buffer::SharedFreshness for SourceView {
 }
 pub(super) struct SourceVisibility {
     generation: AtomicU64,
-    folded: Mutex<Arc<HashSet<usize>>>,
+    folded: Mutex<Arc<HashSet<SourceFoldKey>>>,
 }
 impl SourceVisibility {
     pub(super) fn new() -> Arc<Self> {
@@ -24,7 +24,10 @@ impl SourceVisibility {
     pub(super) fn version(&self) -> u64 {
         self.generation.load(Ordering::Acquire)
     }
-    pub(super) fn snapshot(&self, permit: &WorkerPermit) -> Result<(u64, HashSet<usize>), String> {
+    pub(super) fn snapshot(
+        &self,
+        permit: &WorkerPermit,
+    ) -> Result<(u64, HashSet<SourceFoldKey>), String> {
         permit.check()?;
         let (generation, folded) = {
             let folded = self.folded.lock().expect("source folds are not poisoned");
@@ -37,8 +40,8 @@ impl SourceVisibility {
     pub(super) fn install(
         &self,
         expected: u64,
-        proposed: &Arc<HashSet<usize>>,
-    ) -> Option<(u64, Arc<HashSet<usize>>)> {
+        proposed: &Arc<HashSet<SourceFoldKey>>,
+    ) -> Option<(u64, Arc<HashSet<SourceFoldKey>>)> {
         let mut folded = self.folded.lock().expect("source folds are not poisoned");
         if self.version() != expected {
             return None;

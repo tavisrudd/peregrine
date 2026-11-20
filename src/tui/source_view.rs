@@ -17,6 +17,7 @@ use service::SourceDemand;
 mod typed_syntax;
 use super::buffer;
 use super::canvas::{self, Canvas, Patch, Style};
+use super::fold_state::SourceFoldKey;
 use super::frame_state::{SOURCE_DEMAND_DIRTY, SOURCE_RESULTS_DIRTY};
 use super::header_line::{HeaderAnchor, HeaderLine, HeaderOutline, HeaderVisibility, WithHeader};
 use super::message_log::{Echo, EchoKind};
@@ -67,6 +68,23 @@ use std::{
 };
 use typed_syntax::{SyntaxChunk, SyntaxRow};
 
+fn fold_key(symbol: &Symbol) -> SourceFoldKey {
+    SourceFoldKey {
+        byte: symbol.start_byte,
+        depth: symbol.depth,
+    }
+}
+
+fn fold_symbols(outline: &[Symbol], key: SourceFoldKey) -> impl Iterator<Item = (usize, &Symbol)> {
+    let index = outline.partition_point(|symbol| symbol.start_byte < key.byte);
+    outline[index..]
+        .iter()
+        .enumerate()
+        .take_while(move |(_, symbol)| symbol.start_byte == key.byte)
+        .filter(move |(_, symbol)| symbol.depth == key.depth)
+        .map(move |(offset, symbol)| (index + offset, symbol))
+}
+
 const CHUNK: usize = 128;
 /// Worker results one poll installs at most.
 const MAX_RESULTS_PER_POLL: usize = 64;
@@ -90,7 +108,7 @@ impl VisibleLines {
     fn rebuild(
         total: usize,
         outline: &[Symbol],
-        folded: &HashSet<usize>,
+        folded: &HashSet<SourceFoldKey>,
         zoom: Option<usize>,
     ) -> Self {
         let zoom = zoom
@@ -103,7 +121,7 @@ impl VisibleLines {
     fn rebuild_within(
         total: usize,
         outline: &[Symbol],
-        folded: &HashSet<usize>,
+        folded: &HashSet<SourceFoldKey>,
         zoom: Option<(usize, usize)>,
     ) -> Self {
         let (start, end) = zoom.map_or((1, total), |(start, end)| (start, end.min(total)));
@@ -112,7 +130,7 @@ impl VisibleLines {
         }
         let mut hidden: Vec<_> = folded
             .iter()
-            .filter_map(|index| outline.get(*index))
+            .flat_map(|key| fold_symbols(outline, *key).map(|(_, symbol)| symbol))
             .filter(|symbol| symbol.line < symbol.end_line)
             .map(|symbol| (symbol.line + 1, symbol.end_line.min(total)))
             .filter(|(from, to)| *from <= *to && *to >= start && *from <= end)
@@ -212,7 +230,7 @@ impl VisibleLines {
 #[derive(Clone, PartialEq, Eq)]
 struct FoldLayout {
     top: SourceMark,
-    undo: super::fold_state::FoldUndo<()>,
+    undo: super::fold_state::FoldUndo<(), SourceFoldKey>,
     zoom: Option<usize>,
 }
 
@@ -1985,8 +2003,8 @@ pub(super) struct SourceView {
     pub(super) frame_id: super::window::FrameId,
     pub(super) window_id: super::window::WindowId,
     pub(super) buffer: SourceInterpretation,
-    pub(in crate::tui) folded: HashSet<usize>,
-    fold_snapshot: HashSet<usize>,
+    pub(in crate::tui) folded: HashSet<SourceFoldKey>,
+    fold_snapshot: HashSet<SourceFoldKey>,
     fold_generation: u64,
     publish_folds: bool,
     pub(in crate::tui) resume_origin: Option<super::entry_view::Retired<Box<reload::ResumeState>>>,
@@ -2567,7 +2585,11 @@ impl SourceView {
     /// back as it was left.
     #[cfg(test)]
     pub(super) fn view_state(&self) -> (usize, usize, Vec<usize>, Option<usize>) {
-        let mut folded: Vec<_> = self.folded.iter().copied().collect();
+        let mut folded: Vec<_> = self
+            .folded
+            .iter()
+            .flat_map(|key| fold_symbols(&self.buffer.outline, *key).map(|(index, _)| index))
+            .collect();
         folded.sort_unstable();
         (self.point, self.top, folded, self.zoom)
     }
@@ -4171,7 +4193,11 @@ impl SourceView {
         self.fold_markers = self
             .folded
             .iter()
-            .filter_map(|index| self.buffer.outline.get(*index).map(|symbol| symbol.line))
+            .filter_map(|key| {
+                fold_symbols(&self.buffer.outline, *key)
+                    .next()
+                    .map(|(_, symbol)| symbol.line)
+            })
             .collect();
         self.visible = VisibleLines::rebuild_within(
             self.buffer.total,
@@ -4214,7 +4240,7 @@ impl SourceView {
         let changed = self
             .tree_projection
             .rebuild(self.buffer.outline.as_ref(), |node| {
-                self.folded.contains(&node)
+                self.folded.contains(&fold_key(&self.buffer.outline[node]))
             });
         self.tree_levels.clear();
         for entry in 0..self.tree_projection.count(self.buffer.outline.len()) {
@@ -4250,11 +4276,9 @@ impl SourceView {
             self.zoom_pending = None;
         }
         let before = self.folded.clone();
-        self.folded.retain(|index| {
-            self.buffer
-                .outline
-                .get(*index)
-                .is_none_or(|symbol| line <= symbol.line || line > symbol.end_line)
+        self.folded.retain(|key| {
+            fold_symbols(&self.buffer.outline, *key)
+                .all(|(_, symbol)| line <= symbol.line || line > symbol.end_line)
         });
         let after = self.folded.clone();
         if let Some(search) = self.search_mut() {
@@ -4267,7 +4291,10 @@ impl SourceView {
     }
 
     fn set_fold(&mut self, index: usize, fold: Option<bool>) {
-        let folded = fold.unwrap_or(!self.folded.contains(&index));
+        let Some(symbol) = self.buffer.outline.get(index) else {
+            return;
+        };
+        let folded = fold.unwrap_or(!self.folded.contains(&fold_key(symbol)));
         self.absolute_folds(std::iter::once((index, folded)));
     }
 
@@ -4280,16 +4307,17 @@ impl SourceView {
             let Some(symbol) = self.buffer.outline.get(index) else {
                 continue;
             };
-            if symbol.end_line <= symbol.line || folded == self.folded.contains(&index) {
+            let key = fold_key(symbol);
+            if symbol.end_line <= symbol.line || folded == self.folded.contains(&key) {
                 continue;
             }
             if folded {
-                self.folded.insert(index);
+                self.folded.insert(key);
                 if self.point > symbol.line && self.point <= symbol.end_line {
                     self.point = symbol.line;
                 }
             } else {
-                self.folded.remove(&index);
+                self.folded.remove(&key);
             }
             changed = true;
         }
@@ -4315,16 +4343,21 @@ impl SourceView {
             .map(|node| (node, self.buffer.outline[node].depth - top + 1))
             .collect();
         let mut current = crate::folds::Folds::new();
-        for node in &self.folded {
-            if range.contains(node) {
-                current.insert(*node);
+        for node in range.clone() {
+            if self.folded.contains(&fold_key(&self.buffer.outline[node])) {
+                current.insert(node);
             }
         }
         let folds = super::outline_tree::fold_depth_plan(&headings, &current, command);
-        self.folded.retain(|node| !range.contains(node));
-        self.folded.extend(folds.iter().filter_map(|(node, _)| {
-            (self.buffer.outline[node].end_line > self.buffer.outline[node].line).then_some(node)
-        }));
+        for node in range.clone() {
+            self.folded.remove(&fold_key(&self.buffer.outline[node]));
+        }
+        for node in range {
+            let symbol = &self.buffer.outline[node];
+            if folds.contains(&node) && symbol.end_line > symbol.line {
+                self.folded.insert(fold_key(symbol));
+            }
+        }
         self.rebuild_visibility(self.visible_row().saturating_sub(self.top));
     }
 
@@ -4346,9 +4379,9 @@ impl SourceView {
             |index| scope.contains(&index),
             |index, fold| {
                 changed |= if fold {
-                    self.folded.insert(index)
+                    self.folded.insert(fold_key(&self.buffer.outline[index]))
                 } else {
-                    self.folded.remove(&index)
+                    self.folded.remove(&fold_key(&self.buffer.outline[index]))
                 };
             },
         );
@@ -4365,7 +4398,7 @@ impl SourceView {
             if let Some(symbol) = self
                 .folded
                 .iter()
-                .map(|index| &self.buffer.outline[*index])
+                .flat_map(|key| fold_symbols(&self.buffer.outline, *key).map(|(_, symbol)| symbol))
                 .filter(|symbol| point > symbol.line && point <= symbol.end_line)
                 .min_by_key(|symbol| symbol.line)
             {
@@ -4391,11 +4424,9 @@ impl SourceView {
         self.point = line;
         self.zoom = Some(index);
         self.zoom_pending = None;
-        self.folded.retain(|folded| {
-            self.buffer
-                .outline
-                .get(*folded)
-                .is_none_or(|symbol| line <= symbol.line || line > symbol.end_line)
+        self.folded.retain(|key| {
+            fold_symbols(&self.buffer.outline, *key)
+                .all(|(_, symbol)| line <= symbol.line || line > symbol.end_line)
         });
         self.rebuild_visibility(0);
     }
@@ -9484,7 +9515,7 @@ struct SourceTreeEntries<'a> {
     lines: &'a [String],
     labels: &'a [String],
     ready: bool,
-    folded: &'a HashSet<usize>,
+    folded: &'a HashSet<SourceFoldKey>,
 }
 impl super::outline_tree::OutlineFoldEntries for Vec<pere_syntax::outline::Symbol> {
     fn fold_key(&self, entry: usize) -> usize {
@@ -9516,7 +9547,7 @@ impl TreeEntries for SourceTreeEntries<'_> {
         let folded = self
             .projection
             .node(entry)
-            .is_some_and(|node| self.folded.contains(&node));
+            .is_some_and(|node| self.folded.contains(&fold_key(&self.symbols[node])));
         &self.lines[entry * 2 + usize::from(folded)]
     }
     fn search_ready(&self) -> bool {
@@ -9526,7 +9557,7 @@ impl TreeEntries for SourceTreeEntries<'_> {
         let node = self.projection.node(entry)?;
         let symbol = &self.symbols[node];
         let text = self.labels.get(node)?.as_str();
-        let folded = !symbol.preamble && self.folded.contains(&node);
+        let folded = !symbol.preamble && self.folded.contains(&fold_key(symbol));
         Some(super::outline_tree::TreeLabelParts {
             text,
             insertion: text.len() - symbol.label.len(),
@@ -9672,7 +9703,11 @@ impl SourceView {
 impl buffer::CommandEffects for SourceView {
     #[cfg(all(feature = "ext", test))]
     fn command_fold_keys(&self) -> Vec<usize> {
-        let mut keys: Vec<_> = self.folded.iter().copied().collect();
+        let mut keys: Vec<_> = self
+            .folded
+            .iter()
+            .flat_map(|key| fold_symbols(&self.buffer.outline, *key).map(|(index, _)| index))
+            .collect();
         keys.sort_unstable();
         keys
     }

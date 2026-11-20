@@ -17,7 +17,7 @@ pub(in crate::tui) struct State {
     /// outline was ready without failure. A view's resource, mode and outline
     /// never change after construction, so they belong to `resource`.
     outline: Option<PreparedOutline>,
-    buffer: Arc<super::super::state_transfer::BufferLayout<HashSet<usize>, SourceMark>>,
+    buffer: Arc<super::super::state_transfer::BufferLayout<HashSet<SourceFoldKey>, SourceMark>>,
     layout: super::super::state_transfer::Layout<SourceMark>,
 }
 #[derive(Clone)]
@@ -138,7 +138,9 @@ impl State {
     }
     fn capture_with(
         view: &mut SourceView,
-        shared: Option<Arc<super::super::state_transfer::BufferLayout<HashSet<usize>, SourceMark>>>,
+        shared: Option<
+            Arc<super::super::state_transfer::BufferLayout<HashSet<SourceFoldKey>, SourceMark>>,
+        >,
     ) -> Self {
         view.refresh_buffer_state();
         let buffer = shared.unwrap_or_else(|| {
@@ -283,7 +285,7 @@ impl State {
             mark.column = map.lines.column(mark.line, mark.column, permit)?;
         }
         if buffer_state {
-            view.folded = mapped_folds(&self.buffer.folds, |key| map.nodes.node(key), permit)?;
+            view.folded = mapped_folds(&self.buffer.folds, |key| map.fold(key), permit)?;
         }
         view.zoom = layout.scope;
         view.tree.shown = layout.companion.shown;
@@ -327,7 +329,7 @@ impl State {
             Ok(FoldLayout {
                 top: map.mark(layout.top.clone(), permit)?,
                 zoom: layout.zoom.and_then(|key| map.nodes.scope(key)),
-                undo: layout.undo.mapped(|key| Ok(map.nodes.node(key)), permit)?,
+                undo: layout.undo.mapped(|key| Ok(map.fold(key)), permit)?,
             })
         };
         if let Some(capture) = &self.search {
@@ -520,6 +522,8 @@ pub(in crate::tui) struct Map<'a> {
     target: Arc<crate::resource::ResourceData>,
     lines: LineMap<'a>,
     nodes: crate::position::NodeMap,
+    old_outline: Arc<Vec<Symbol>>,
+    new_outline: Arc<Vec<Symbol>>,
 }
 impl<'a> Map<'a> {
     pub(in crate::tui) fn new(
@@ -568,7 +572,14 @@ impl<'a> Map<'a> {
             target: view.buffer.resource.clone(),
             lines: LineMap::new(old, new, permit)?,
             nodes,
+            old_outline: old_outline.symbols.clone(),
+            new_outline: view.buffer.outline.clone(),
         })
+    }
+    fn fold(&self, key: SourceFoldKey) -> Option<SourceFoldKey> {
+        let (old, _) = fold_symbols(&self.old_outline, key).next()?;
+        let new = self.nodes.node(old)?;
+        self.new_outline.get(new).map(fold_key)
     }
     fn mark(&self, mut mark: SourceMark, permit: &WorkerPermit) -> Result<SourceMark, String> {
         permit.check()?;

@@ -30,7 +30,7 @@ pub(super) struct Capture {
     projection: u64,
     size: (usize, usize),
     zoom: Option<usize>,
-    undo: super::super::fold_state::FoldUndo<()>,
+    undo: super::super::fold_state::FoldUndo<(), SourceFoldKey>,
     anchor: Option<crate::position::LiteralPosition>,
     query_anchor: Option<crate::position::LiteralPosition>,
 }
@@ -140,13 +140,13 @@ impl super::super::search_ui::SearchRows for Rows<'_> {
 
 pub(super) struct Reveal {
     pub before_generation: u64,
-    pub original: HashSet<usize>,
-    pub folded: HashSet<usize>,
-    pub snapshot: HashSet<usize>,
-    pub canonical: Arc<HashSet<usize>>,
+    pub original: HashSet<SourceFoldKey>,
+    pub folded: HashSet<SourceFoldKey>,
+    pub snapshot: HashSet<SourceFoldKey>,
+    pub canonical: Arc<HashSet<SourceFoldKey>>,
     pub markers: HashSet<usize>,
     pub visible: VisibleLines,
-    pub undo: super::super::fold_state::FoldUndo<()>,
+    pub undo: super::super::fold_state::FoldUndo<(), SourceFoldKey>,
     pub zoom: Option<usize>,
 }
 
@@ -168,10 +168,9 @@ impl Capture {
         if let Some(restore) = &self.restore {
             restore.layout.undo.clone().undo(&mut folded, 0);
         } else {
-            folded.retain(|index| {
-                self.outline
-                    .get(*index)
-                    .is_none_or(|symbol| line <= symbol.line || line > symbol.end_line)
+            folded.retain(|key| {
+                fold_symbols(&self.outline, *key)
+                    .all(|(_, symbol)| line <= symbol.line || line > symbol.end_line)
             });
         }
         if folded == before && self.restore.is_none() {
@@ -190,7 +189,11 @@ impl Capture {
         }
         let markers = folded
             .iter()
-            .filter_map(|index| self.outline.get(*index).map(|symbol| symbol.line))
+            .filter_map(|key| {
+                fold_symbols(&self.outline, *key)
+                    .next()
+                    .map(|(_, symbol)| symbol.line)
+            })
             .collect();
         permit.check()?;
         Ok(Some(Reveal {
