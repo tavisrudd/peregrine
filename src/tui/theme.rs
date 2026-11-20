@@ -12,7 +12,7 @@
 //! Besides faces, a theme carries display settings ([`ThemeSettings`]),
 //! each a key beside its faces (see [`SETTINGS`]): `syntax-theme`, one of
 //! bat's themes, whose colours the renderer loads
-//! ([`crate::render::syntax_theme_colours`]), and `hide-emphasis-markers`.
+//! ([`crate::syntax_assets::syntax_theme_colours`]), and `hide-emphasis-markers`.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, PoisonError};
@@ -20,6 +20,7 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 use crate::faces::{
     self, ATTRIBUTES, FaceAttributes, FaceLayout, SyntaxTheme, Theme, ThemeSettings,
 };
+use crate::syntax_assets::syntax_theme_colours;
 
 /// Reads one setting's value into a theme's settings, or says why not.
 type SettingParser =
@@ -299,7 +300,7 @@ fn activate_in(layout: &FaceLayout, overlays: &[&Theme]) -> u64 {
     let table = faces::resolve(layout, overlays);
     // The syntax theme loads now, off the frame path, not in a highlighter.
     if let Some(syntax_theme) = table.settings().syntax_theme {
-        crate::render::syntax_theme_colours(syntax_theme);
+        syntax_theme_colours(syntax_theme);
     }
     #[cfg(not(test))]
     faces::install(table);

@@ -30,6 +30,7 @@ use syntect::{
 
 use super::typed_syntax::{SyntaxChunk, TypedChunkBuilder};
 use crate::faces::{SyntaxColours, SyntaxTheme};
+use crate::syntax_assets::syntax_theme_colours;
 use pere_syntax::ts_highlight::TreeSitterColour;
 
 /// Colour one bounded excerpt on its worker using the source view's grammars.
@@ -244,7 +245,7 @@ static DEFAULT_THEME: OnceLock<Theme> = OnceLock::new();
 pub(super) fn theme(syntax: Option<SyntaxTheme>) -> &'static Theme {
     syntax.map_or_else(
         || DEFAULT_THEME.get_or_init(|| HighlightingAssets::from_binary().get_theme("").clone()),
-        crate::render::syntax_theme_colours,
+        syntax_theme_colours,
     )
 }
 

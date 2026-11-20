@@ -52,3 +52,19 @@ fn paths_do_not_name_org_owners() {
             .contains("mode::org_source_globs_in")
     );
 }
+
+#[test]
+fn source_highlighter_does_not_name_renderer_theme() {
+    let source = sources()
+        .iter()
+        .find(|(path, _)| *path == "src/tui/source_view/highlight.rs")
+        .unwrap();
+    assert!(!crate_edges(source.0, source.1).contains("render::syntax_theme_colours"));
+    assert!(
+        crate_edges(
+            "src/tui/source_view/highlight.rs",
+            "crate::render::syntax_theme_colours"
+        )
+        .contains("render::syntax_theme_colours")
+    );
+}

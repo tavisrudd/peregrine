@@ -8,6 +8,7 @@ use super::{
 use crate::faces::{self, SyntaxTheme};
 use crate::glyph_width::visible_width;
 use crate::provenance;
+use crate::syntax_assets::syntax_theme_colours;
 
 use std::borrow::Cow;
 use std::sync::{Once, OnceLock};
@@ -31,16 +32,6 @@ fn block_theme(syntax: Option<SyntaxTheme>) -> &'static Theme {
         || &THEMES.get_or_init(ThemeSet::load_defaults).themes["base16-ocean.dark"],
         syntax_theme_colours,
     )
-}
-
-/// The colours of syntax theme `theme`, loaded from bat's theme set the
-/// first time and kept with the handle.
-pub(crate) fn syntax_theme_colours(theme: SyntaxTheme) -> &'static Theme {
-    theme.colours(|name| {
-        bat::assets::HighlightingAssets::from_binary()
-            .get_theme(name)
-            .clone()
-    })
 }
 
 pub(crate) fn install_worker_panic_hook() {

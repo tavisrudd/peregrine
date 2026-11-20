@@ -18,7 +18,7 @@ use crate::position::Affinity;
 use crate::provenance::{self, Kind};
 pub(crate) use backlinks::backlinks;
 use code::CodeBlock;
-pub(crate) use code::{CodeHighlightCache, install_worker_panic_hook, syntax_theme_colours};
+pub(crate) use code::{CodeHighlightCache, install_worker_panic_hook};
 pub(crate) use fused::Unsupported;
 pub(crate) use meta_rows::MetaRows;
 pub(crate) use table::KEY_COLUMN_ATTRIBUTE;

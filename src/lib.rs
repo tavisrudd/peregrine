@@ -53,6 +53,7 @@ mod search_pattern;
 mod selection;
 mod session_result;
 mod source_outline;
+mod syntax_assets;
 mod target_selection;
 #[cfg(test)]
 mod test_fixtures;

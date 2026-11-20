@@ -2130,7 +2130,7 @@ Tree-only views and viewport previews answer with their selected position.
   typed settings that composite through the same stack (topmost wins; parsed
   from the keys in =SETTINGS=): =syntax-theme=, the bat theme of source
   files and source blocks (=SyntaxTheme=, a name handle in core whose bat
-  colours =render::syntax_theme_colours= loads once as the handle's payload),
+  colours =syntax_assets::syntax_theme_colours= loads once as the handle's payload),
   and =hide-emphasis-markers=, which
   the renderer reads through =Markup= (a layout setting: the restyle renders
   and wraps again). The viewer's =src/tui/theme.rs= reads faces files and

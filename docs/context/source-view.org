@@ -1,5 +1,5 @@
 #+title: Source view
-#+routes: crates/pere-core/src/mode/detection.rs crates/pere-syntax/* crates/pere-lang/* src/tui/source_view* src/source_outline* src/resource.rs crates/pere-modes/* src/ts_highlight* scripts/generate-highlight-matchers.sh
+#+routes: crates/pere-core/src/mode/detection.rs crates/pere-syntax/* crates/pere-lang/* src/tui/source_view* src/source_outline* src/resource.rs crates/pere-modes/* src/ts_highlight* scripts/generate-highlight-matchers.sh src/syntax_assets.rs
 
 This document covers source views, their tree-sitter outlines and the buffer
 interpretation's shared highlight service. Read it before any change under
@@ -788,6 +788,7 @@ separate allocation cost. Source-worker lifecycle regressions live in
   replaces =syntax assets= and =syntax detection=). Creating a picker's preview
   engine loads the active syntax theme on a worker unless it is loaded, so the
   first preview's =syntax theme= stage does not deserialize it on the key path.
+  =src/syntax_assets.rs= owns the theme-colour lookup shared with the renderer.
   A view under construction sends no syntax
   demand until its jump target is placed, so the worker never starts on the
   top of the file for a deep open. The chunk stays queued, so the exact rows
