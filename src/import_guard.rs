@@ -42,6 +42,8 @@ use crate::test_fixtures::{
 /// the module documentation records.
 const ALLOWED: &[(&str, &str)] = &[
     ("src/mode.rs", "help::HelpBuffer"),
+    // Temporary until C1389 (excerpt highlighter moves below the viewer).
+    ("src/mode.rs", "highlight_excerpt"),
     ("src/mode.rs", "keymap::Keymap"),
     ("src/mode.rs", "message_log::LogBuffer"),
     ("src/mode.rs", "message_log::MessageLog"),
