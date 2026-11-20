@@ -861,8 +861,10 @@ window owners.
 - =src/import_guard/view_branches.rs= (test-only): the view-branch ratchet.
   It counts explicit Buffer variants, Self variants inside Buffer, source-view
   field selection, direct navigation fields outside their owner, and optional
-  source-view parameter/field loans. Syntax masking excludes test items,
-  comments and literals. Per-file ceilings tighten with each removal; new files
+  source-view parameter/field loans. Syntax masking excludes test modules,
+  direct =#[cfg(test)]= items, comments and literals. Attribute paths and
+  identifier tokens prove test ownership; doc strings and =cfg_attr= do not.
+  Complex cfg predicates remain conservatively counted as production. Per-file ceilings tighten with each removal; new files
   start at zero. Moving source transfers ceilings without increasing totals.
   Local aliases and imported variants remain lexical limitations, not permission
   to hide concrete-view access. Scanner regressions live beside the guard.

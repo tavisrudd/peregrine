@@ -48,10 +48,12 @@ fn fixture() { nav.app; }
 mod tests { fn example() { nav.source_view.as_mut(); } }
 #[cfg(all(feature = "ext", not(test)))]
 fn live() { nav.app; }
+#[doc = "A cfg(test) example does not exclude this function."]
+fn documented() { nav.app; }
 "###;
     assert_eq!(
         inventory("src/tui/preview.rs", source, &Patterns::new()).counts,
-        [0, 0, 0, 0, 0, 1, 0, 0]
+        [0, 0, 0, 0, 0, 3, 0, 0]
     );
 }
 

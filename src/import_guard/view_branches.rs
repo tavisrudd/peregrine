@@ -57,7 +57,6 @@ const CEILINGS: &[(&str, Counts)] = &[
 
 struct Patterns {
     counted: [Regex; 7],
-    test: Regex,
 }
 impl Patterns {
     fn new() -> Self {
@@ -72,10 +71,6 @@ impl Patterns {
                 r"\bOption\s*<\s*&\s*(?:'\w+\s*)?(?:mut\s+)?(?:\w+\s*::\s*)*SourceView\s*>",
             ]
             .map(|pattern| Regex::new(pattern).unwrap()),
-            test: Regex::new(
-                r"\bcfg\s*\(\s*(?:test\s*\)|all\s*\(\s*(?:[^(),]*,\s*)*test\s*(?:,|\)))",
-            )
-            .unwrap(),
         }
     }
 }
@@ -105,6 +100,29 @@ fn erase(code: &mut [u8], node: Node<'_>) {
         }
     }
 }
+// Only a direct cfg(test) proves exclusion here. Complex predicates remain
+// production conservatively; this guard does not evaluate cfg expressions.
+fn test_only_attribute(node: Node<'_>, source: &str) -> bool {
+    if node.kind() != "attribute_item" {
+        return false;
+    }
+    let Some(attribute) = node.named_child(0) else {
+        return false;
+    };
+    let Some(path) = attribute.named_child(0) else {
+        return false;
+    };
+    if path.kind() != "identifier" || &source[path.byte_range()] != "cfg" {
+        return false;
+    }
+    let Some(arguments) = attribute.child_by_field_name("arguments") else {
+        return false;
+    };
+    arguments.named_child_count() == 1
+        && arguments.named_child(0).is_some_and(|predicate| {
+            predicate.kind() == "identifier" && &source[predicate.byte_range()] == "test"
+        })
+}
 fn inventory(path: &str, source: &str, patterns: &Patterns) -> Inventory {
     let mut parser = Parser::new();
     parser.set_language(&LANGUAGE.into()).unwrap();
@@ -114,8 +132,7 @@ fn inventory(path: &str, source: &str, patterns: &Patterns) -> Inventory {
     let mut buffer_impls = Vec::new();
     let mut scrutinees = Vec::new();
     while let Some(node) = pending.pop() {
-        let text = &source[node.byte_range()];
-        if node.kind() == "attribute_item" && patterns.test.is_match(text) {
+        if test_only_attribute(node, source) {
             erase(&mut code, node);
             let mut next = node.next_named_sibling();
             while let Some(item) = next {
