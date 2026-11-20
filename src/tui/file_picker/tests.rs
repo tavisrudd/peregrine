@@ -1,3 +1,5 @@
+use crate::paths::{hidden_extensions, is_binary};
+
 fn test_layout(screen: crate::tui::ScreenSize) -> crate::tui::window::FrameLayout {
     use crate::tui::window::{CandidateCapacity, FrameLayout, PanelRequest, ResponsivePolicy};
 
@@ -664,13 +666,13 @@ fn flat_picker_paste_filters_query_without_accepting_embedded_newline() {
 
 #[test]
 fn picker_junk_check_and_mode_binary_rule_read_one_extension_list() {
-    for extension in crate::mode::hidden_extensions() {
+    for extension in hidden_extensions() {
         for name in [
             format!("x.{extension}"),
             format!("x.{}", extension.to_uppercase()),
         ] {
             assert!(super::known_junk(Path::new(&name)), "{name}");
-            assert!(crate::mode::is_binary(Path::new(&name)), "{name}");
+            assert!(is_binary(Path::new(&name)), "{name}");
         }
     }
     // Formerly only in the picker's own list, and only in lower case.

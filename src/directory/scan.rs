@@ -1,5 +1,6 @@
 use super::ignore_rules::{DirectoryMatcher, FrameRef, ListedNames, Rules, Verdict};
 use super::{Children, EntryKind, Facts, Limit, Limits, Node, Policy};
+use crate::paths::excluded_listing_path;
 use crate::platform::ffi::OsStrExt;
 use crate::worker::WorkerPermit;
 use std::{collections::VecDeque, ffi::OsStr, ops::Range, path::Path};
@@ -509,7 +510,7 @@ fn classify(
             .iter()
             .any(|excluded| name == OsStr::new(excluded))
     } else {
-        crate::mode::excluded_listing_path(Path::new(name))
+        excluded_listing_path(Path::new(name))
     };
     (shown && !excluded).then_some(kind)
 }

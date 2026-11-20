@@ -1,4 +1,5 @@
 use super::*;
+use crate::paths::{excluded_listing_path, hidden_extensions, is_binary};
 use crate::test_fixtures::is_tui_test_suite;
 use pere_core::command_name::NameDisplay;
 use pere_core::mode::Grammar;
@@ -932,7 +933,8 @@ fn the_binary_list_guard_catches_each_kind_of_reader() {
 /// its own packages, or compares mode names or labels;
 /// `ViewKind` stays gone. Code asks the session's catalog (its roles, its
 /// modes, its globs) or a mode's capabilities instead. The exceptions are
-/// exact: the file picker's junk-file filter (a file filter, not a mode),
+/// exact: listing exclusions and the file picker's junk-file filter (file
+/// filters, not modes),
 /// the language names of code blocks, which are a block's language rather
 /// than the buffer's mode, the mode-layer constants in
 /// [`MODE_LAYER_NAMES`] and the literals in [`MODE_NAME_LITERALS`].
@@ -1099,6 +1101,14 @@ fn check_production_source(path: &str, text: &str) -> Result<(), String> {
     } else {
         0..0
     };
+    let listing_exclusion = if path == "src/paths.rs" {
+        [
+            in_function("excluded_listing_path"),
+            in_function("is_binary"),
+        ]
+    } else {
+        [0..0, 0..0]
+    };
     let block_languages = if path == "src/render/code.rs" {
         in_function("syntax_extension")
     } else {
@@ -1137,7 +1147,10 @@ fn check_production_source(path: &str, text: &str) -> Result<(), String> {
         if compares_names.is_match(line) {
             return Err(at("compares mode names"));
         }
-        if reads_extension.is_match(line) && !junk_filter.contains(&index) {
+        if reads_extension.is_match(line)
+            && !junk_filter.contains(&index)
+            && !listing_exclusion.iter().any(|range| range.contains(&index))
+        {
             return Err(at("reads an extension"));
         }
         let block_language = block_languages.contains(&index)
@@ -1227,6 +1240,12 @@ fn the_loader_guard_catches_each_kind_of_violation() {
         "producer: \"core/org-mode\","
     ));
     // The exceptions are exact.
+    assert!(check("src/paths.rs", "let found = path.extension();"));
+    for name in ["excluded_listing_path", "is_binary"] {
+        let source =
+            format!("fn {name}(path: &Path) -> bool {{\n    path.extension().is_some()\n}}");
+        assert!(!check("src/paths.rs", &source));
+    }
     assert!(check(
         "src/tui/file_picker.rs",
         "let found = path.extension();"

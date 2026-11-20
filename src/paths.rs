@@ -5,13 +5,80 @@
 use crate::document::OrgCapabilities as _;
 use crate::org_scan::org_id_in_file;
 use crate::platform::ffi::OsStringExt;
+#[cfg(test)]
+use crate::test_fixtures::CATALOG;
 use crate::worker::run_command;
-use std::ffi::OsString;
-use std::io;
+use pere_core::mode::Catalog;
+use std::ffi::{OsStr, OsString};
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+#[cfg(test)]
+use std::sync::LazyLock;
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 use std::{env, fs};
+
+/// The extensions a file listing hides, matched case-insensitively, as the
+/// mode packages declare them ([`pere_core::mode::ModePackage::hidden_extensions`]).
+/// Installed once from the session catalog; tests read the fixture catalog.
+static LISTING_HIDDEN: OnceLock<Vec<&'static str>> = OnceLock::new();
+
+/// Record the catalog's hidden extensions for every listing.
+pub(crate) fn install_listing_visibility(catalog: &Catalog) {
+    let _ = LISTING_HIDDEN.set(catalog.hidden_extensions().collect());
+}
+
+/// The files a listing hides: files the viewer cannot show (images, media,
+/// archives, fonts, office files, objects) and compiled or cache artefacts.
+/// The `rg` globs of [`crate::paths::file_listing_command`], the picker's
+/// junk check and [`is_binary`] all read it.
+pub(crate) fn hidden_extensions() -> &'static [&'static str] {
+    #[cfg(test)]
+    LazyLock::force(&CATALOG);
+    LISTING_HIDDEN
+        .get()
+        .expect("listing visibility is installed before any listing")
+}
+
+/// Name-only exclusion for discovery; content sniffing belongs to file loading.
+pub(crate) fn excluded_listing_path(path: &Path) -> bool {
+    path.extension().is_some_and(is_hidden_extension)
+}
+
+/// Whether a listing hides `extension`.
+pub(crate) fn is_hidden_extension(extension: &OsStr) -> bool {
+    hidden_extensions()
+        .iter()
+        .any(|hidden| extension.eq_ignore_ascii_case(hidden))
+}
+
+/// The one rule every file listing uses to hide binary files: a hidden
+/// extension ([`hidden_extensions`]), or, for a file with no extension, a
+/// leading sample the viewer
+/// itself would refuse ([`pere_text::looks_binary`]). A file with any other
+/// extension counts as text: sniffing those too cost about 1.5 s warm and
+/// 27 s cold over 130 000 files, against 30 ms for the extensionless ones.
+/// It reads files, so it runs in the scan's background job only.
+pub(crate) fn is_binary(path: &Path) -> bool {
+    match path.extension() {
+        None => sniffed_binary(path),
+        Some(extension) => is_hidden_extension(extension),
+    }
+}
+
+/// Whether the first bytes of the file at `path` are binary; an unreadable
+/// file is not.
+fn sniffed_binary(path: &Path) -> bool {
+    let mut sample = [0_u8; 8192];
+    let Ok(mut file) = fs::File::open(path) else {
+        return false;
+    };
+    let Ok(read) = file.read(&mut sample) else {
+        return false;
+    };
+    pere_text::looks_binary(&sample[..read])
+}
 
 /// One immutable startup path capture, shared with the environment owner.
 pub(crate) struct StartupPaths {
@@ -240,11 +307,10 @@ pub(crate) fn file_listing_command(root: &Path, no_ignore: bool, hidden: bool) -
         command.arg("-g").arg(format!("!**/{directory}/**"));
     }
     // One case-insensitive glob from the mode loader's list, so `rg` skips
-    // the files `mode::is_binary` would hide without walking them.
-    command.arg("--iglob").arg(format!(
-        "!**/*.{{{}}}",
-        crate::mode::hidden_extensions().join(",")
-    ));
+    // the files `is_binary` would hide without walking them.
+    command
+        .arg("--iglob")
+        .arg(format!("!**/*.{{{}}}", hidden_extensions().join(",")));
     command
 }
 

@@ -20,7 +20,7 @@ use crate::document::project_root;
 use crate::file_link::map_path;
 use crate::mode::ModeCapabilities as _;
 use crate::mode::SessionData;
-use crate::paths::display_home_path;
+use crate::paths::{display_home_path, is_binary, is_hidden_extension};
 use crate::platform::ffi::OsStrExt;
 use crossterm::event::{Event, KeyEventKind};
 use pere_core::mode::Catalog;
@@ -44,9 +44,7 @@ fn known_junk(path: &Path) -> bool {
         JUNK_DIRECTORIES
             .iter()
             .any(|directory| part.as_os_str() == *directory)
-    }) || path
-        .extension()
-        .is_some_and(crate::mode::is_hidden_extension)
+    }) || path.extension().is_some_and(is_hidden_extension)
 }
 
 /// Cached raw relative-path facts used to rank project candidates.
@@ -1543,7 +1541,7 @@ fn scan_project(
         }
     }
     files.retain(|path| !known_junk(path.trim_prefix(root)));
-    files.retain(|path| !crate::mode::is_binary(path));
+    files.retain(|path| !is_binary(path));
     files.sort();
     files.dedup();
     prepare_scan_result(permit, root, existing_ranks, files, notice, catalog)

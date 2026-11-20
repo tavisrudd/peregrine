@@ -7,6 +7,7 @@
 //! a fresh temporary directory that is removed when it is dropped. Source scans
 //! and the ordinary Org corpus read the checkout; retention embeds the Org snapshot.
 
+use crate::paths::install_listing_visibility;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -67,6 +68,7 @@ const FIXTURE_CATALOG: pere_core::mode::Catalog =
 pub(crate) static CATALOG: std::sync::LazyLock<pere_core::mode::Catalog> =
     std::sync::LazyLock::new(|| {
         crate::faces::install(catalog_faces_theme(&FIXTURE_CATALOG));
+        install_listing_visibility(&FIXTURE_CATALOG);
         FIXTURE_CATALOG
     });
 

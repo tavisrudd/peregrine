@@ -1,4 +1,5 @@
 use super::*;
+use crate::paths::excluded_listing_path;
 use ignore::WalkBuilder;
 
 #[test]
@@ -90,7 +91,7 @@ fn walker_scan(root: &Path, policy: Policy, limits: Limits) -> Facts {
             {
                 continue;
             }
-            if kind != EntryKind::Directory && crate::mode::excluded_listing_path(entry.path()) {
+            if kind != EntryKind::Directory && excluded_listing_path(entry.path()) {
                 continue;
             }
             if facts.nodes.len() >= limits.nodes {

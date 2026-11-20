@@ -253,6 +253,6 @@ impl Default for BuildIdentity {
 pub fn run(identity: BuildIdentity, catalog: pere_core::mode::Catalog) {
     let _ = tui::LAUNCHED.set(std::time::Instant::now());
     // Before any dispatch, so no command lists files without it.
-    mode::install_listing_visibility(&catalog);
+    paths::install_listing_visibility(&catalog);
     cli::run(identity, catalog);
 }
