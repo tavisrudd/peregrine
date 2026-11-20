@@ -1,5 +1,13 @@
+use crate::document::Escapes;
 use crate::entry_source::{EntryPolicy, EntryPreviewPlacement, EntrySource, OwnedSnapshot};
+use crate::mode::ORG_MODE;
+use crate::resource::ResourceData;
 use crate::root_policy::RootPolicy;
+use crate::test_fixtures::catalog;
+use crate::tui::buffer::LineLinks;
+use crate::tui::command_context;
+use crate::tui::file_info::FileInfo;
+use pere_syntax::prog::FUNDAMENTAL_MODE;
 mod registration;
 
 #[test]
@@ -304,6 +312,52 @@ fn native_search_command_context_keeps_the_invoking_owner() {
             );
         }
     }
+}
+
+#[test]
+fn command_context_uses_selected_source_instead_of_document_shell() {
+    let fixture = Fixture::new("selected-source-command-context");
+    let mut session = session(&fixture, 100);
+    let visit = session.navigation.toggle_fundamental_mode(100, 30);
+    session.navigation.finish_visit_for_test(visit, 100, 30);
+    assert_eq!(session.navigation.major_mode(), &FUNDAMENTAL_MODE);
+
+    // The inactive shell supplies the opposite answers, including a query
+    // provider that supports update and an anchor at point.
+    let text = "<<target>>\n* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C14\n:END:\n#+BEGIN: pere-query :scope \".\" :entries files :query \"(contains GROUPS $CARD_ID)\"\n#+END:\n";
+    let path = fixture.path("shell.org");
+    fs::write(&path, text).unwrap();
+    let resource = ResourceData::new(text.as_bytes().to_vec(), None);
+    let prepared =
+        OutlineDocument::prepare_resource(&ORG_MODE, resource, &path, Escapes::Dropped, &catalog())
+            .unwrap();
+    session.navigation.app =
+        App::from_document_with_runtime(&prepared.document, &path, 100, 30, prepared.runtime);
+    let shell = &mut session.navigation.app;
+    let anchor_row = shell.link_hits()[0].row;
+    shell.set_point_row(anchor_row);
+    assert!(shell.buffer.runtime().supports_update());
+    assert!(shell.anchor_link_span().is_some());
+    assert!(LineLinks::supports_link_preview(shell));
+    assert!(!shell.buffer.resource().can_reload());
+    assert!(!FileInfo::supported(shell.buffer.resource()));
+
+    let selected = session.navigation.selected_view();
+    let context = command_context(&session);
+    assert_eq!(
+        context.update_supported,
+        selected.mode_runtime().supports_update()
+    );
+    assert_eq!(context.anchor_supported, selected.anchor_supported());
+    assert_eq!(
+        context.link_preview_supported,
+        selected.supports_link_preview()
+    );
+    assert!(!context.update_supported);
+    assert!(!context.anchor_supported);
+    assert!(!context.link_preview_supported);
+    assert!(context.reload_supported);
+    assert!(context.info_supported);
 }
 
 #[test]

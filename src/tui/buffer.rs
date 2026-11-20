@@ -9,6 +9,7 @@
 //! lands. The behaviour built on them, such as the picker preview in
 //! `preview.rs`, is written once against these traits.
 
+use super::header_line::HeaderAccess;
 use super::line_wrap::LineWrapOwner;
 use super::visibility_dispatch::FoldDepth;
 use super::{FileMark, Mark};
@@ -620,7 +621,7 @@ pub(super) trait SelectedView:
     PreviewView
     + BufferFacts
     + ModeRuntimeOwner
-    + super::header_line::HeaderAccess
+    + HeaderAccess
     + super::motion::PointMotion
     + super::motion::CursorWindow
     + super::window::CompanionView

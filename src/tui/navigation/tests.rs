@@ -26,6 +26,7 @@ use crate::tui::{
     message_log::{self, EchoKind, MessageLog},
 };
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+use std::ptr;
 use std::time::{Duration, Instant};
 
 const WIDTH: usize = 80;
@@ -2562,7 +2563,7 @@ fn cached_mode_return_rejects_equal_mtime_replacement() {
     let files = Files::new("mode-return-stamp");
     let mut nav = navigation_at(&files.a);
     let old = nav.resource_snapshot().unwrap().0;
-    assert!(std::ptr::eq(nav.header(), &nav.app.header));
+    assert!(ptr::eq(nav.header(), &nav.app.header));
     let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
     finish_pending_visit(&mut nav, visit);
     let text = old.text().unwrap().replace("Alpha", "Other");
@@ -2570,12 +2571,12 @@ fn cached_mode_return_rejects_equal_mtime_replacement() {
     let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
     assert!(matches!(visit, Visit::Pending(_)));
     assert_eq!(nav.major_mode(), &pere_syntax::prog::FUNDAMENTAL_MODE);
-    let source_header = std::ptr::from_ref(&nav.source_view.as_ref().unwrap().header);
-    assert!(std::ptr::eq(nav.header(), source_header));
-    assert!(std::ptr::eq(nav.header_mut(), source_header));
+    let source_header = ptr::from_ref(&nav.source_view.as_ref().unwrap().header);
+    assert!(ptr::eq(nav.header(), source_header));
+    assert!(ptr::eq(nav.header_mut(), source_header));
     let selected = nav.selected_view();
     assert!(Arc::ptr_eq(selected.resource(), &old));
-    assert!(std::ptr::eq(
+    assert!(ptr::eq(
         selected.mode_runtime(),
         &nav.source_view.as_ref().unwrap().buffer.runtime
     ));
