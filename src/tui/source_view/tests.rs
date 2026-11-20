@@ -1,3 +1,4 @@
+use super::super::header_line::WithHeader;
 use super::super::motion::half_page;
 use super::super::preview::PreviewOptions;
 use crate::alloc_count::count_allocations;
@@ -1187,6 +1188,44 @@ fn a_narrowed_window_has_no_header_at_its_node() {
     let mut frame = Canvas::new(80, 24);
     view.draw(&mut frame).unwrap();
     assert!(frame.row_text(0).starts_with("fn first() {"));
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn deep_source_header_waits_for_the_exact_outline() {
+    let text = format!(
+        "mod outer {{\n    fn inner() {{\n{}    }}\n}}\n",
+        "        let value = 1;\n".repeat(500)
+    );
+    let (path, link) = temp_source("deep-header", "rs", text);
+    let link = FileLink {
+        line: Some(400),
+        ..link
+    };
+    for width in [100, 54] {
+        let mut view = SourceView::open(&link, width, 24).unwrap();
+        assert!(!view.outline_ready);
+        for _ in 0..3 {
+            let layout = view.frame_layout();
+            assert_eq!(layout.rects.header.height, 0);
+            let (breadcrumb, _) =
+                view.with_header(|header, view| header.row(view, width, Instant::now()));
+            assert_eq!(pere_text::strip_ansi(&breadcrumb), "");
+            let mut frame = Canvas::new(width, 24);
+            view.draw(&mut frame).unwrap();
+            let screen = pere_text::strip_ansi(&frame.ansi());
+            assert!(!screen.contains("outer"), "{screen}");
+            assert!(!screen.contains("inner"), "{screen}");
+            assert!(!screen.to_lowercase().contains("loading"), "{screen}");
+        }
+        view.wait_for_outline();
+        let layout = view.frame_layout();
+        assert_eq!(layout.rects.header.height, 1);
+        let mut frame = Canvas::new(width, 24);
+        view.draw(&mut frame).unwrap();
+        let header = pere_text::strip_ansi(&frame.row_ansi(0));
+        assert_eq!(header.trim(), "mod outer › fn inner");
+    }
     std::fs::remove_file(path).unwrap();
 }
 
