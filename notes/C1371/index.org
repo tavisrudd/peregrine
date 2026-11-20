@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1371
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1362 inventory; supervisor-vetted filing, 2026-11-19
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,11 @@
 :DEPENDS_ON: C1360
 :GROUPS: C1351
 :END:
+:CLOCK:
+CLOCK: [2026-11-19 Thu 23:47]--[2026-11-19 Thu 23:48] => 0:01
+CLOCK: [2026-11-19 Thu 23:50]--[2026-11-20 Fri 00:11] => 0:21
+CLOCK: [2026-11-20 Fri 00:27]--[2026-11-20 Fri 00:35] => 0:08
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1360 [2026-11-19 Thu 21:20]
   Agent: gpt-6.1-sol-medium
@@ -20,6 +25,28 @@
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
 - Card state TODO → STARTED [2026-11-19 Thu 23:47]
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+- Clock-in [2026-11-19 Thu 23:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f7b5-bf5b-7752-b5a6-205a00391748
+- Clock-out [2026-11-19 Thu 23:48]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f7b5-bf5b-7752-b5a6-205a00391748
+- Clock-in [2026-11-19 Thu 23:50]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f7b5-bf5b-7752-b5a6-205a00391748
+- Clock-out [2026-11-20 Fri 00:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f7b5-bf5b-7752-b5a6-205a00391748
+- Clock-in [2026-11-20 Fri 00:27]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f7b5-bf5b-7752-b5a6-205a00391748
+- Clock-out [2026-11-20 Fri 00:35]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f7b5-bf5b-7752-b5a6-205a00391748
+- Card state STARTED → DONE [2026-11-20 Fri 00:35]
+  Note: Landed 72c18e89b..46fcace74; one mark insertion policy for document, source and global rings
   Agent: opus-5.5-medium
   Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :END:
@@ -76,10 +103,15 @@ path changes, with no new warm insertion allocations.
 Out of scope: position-type unification, mark landing and ring storage
 replacement.
 
-* TODO One bounded local-mark insertion policy
+* DONE One bounded local-mark insertion policy
 :PROPERTIES:
 :ID: org:01a1f72c-a41a-768c-bf00-1be706d629da
 :ADDED: [2026-11-19 Thu 21:17]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-20 Fri 00:10] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f7b5-bf5b-7752-b5a6-205a00391748
 :END:
 
 Extend the existing mark fixture to show source insertion retaining two
@@ -91,3 +123,135 @@ snapshot comparison. Preserve each retained mark's viewport for landing.
 Stop and record if one shared operation requires a second storage owner or
 changes point/viewport landing semantics. Record the deleted policies and
 covering checks under this task.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1f7b6-b529-7424-8972-09d88fa865f2
+:ADDED: [2026-11-19 Thu 23:48]
+:END:
+Allowed paths: =src/tui/mark_ring.rs=, the local-mark insertion and
+comparison sites in =src/tui.rs= and =src/tui/source_view.rs=, the
+shared verdict in =src/position.rs=, their existing test modules, and
+=docs/context/navigation-and-pickers.org=.
+
+Out of scope: position-type unification, landing semantics, ring storage
+replacement, fold logic, and the paths assigned to other workers.
+
+The existing owners are =MarkRing= for shared buffer-local storage,
+=Mark::same_location= for document and global-mark comparison, and
+=exact_verdict= for snapshot-proved equality. Source insertion compares all
+of =SourceMark=; both facades and =GlobalMarkRing= separately suppress and
+evict. One function over a vector and a small same-location trait owns that
+policy and the capacity; =MarkRing= calls it under one lock and the global
+ring calls it directly. Extend the verdict for borrowed literal positions
+without rebuilding them. Keep source physical line and column fallback and
+the document-only unpositioned visual-row distinction. This aligns source
+with peregrine's document policy. A suppressed duplicate retains the older
+mark and its screen offset.
+
+Done when:
+- [X] A real repository source file reproduces the offset duplicate on
+  main through zoom, widen, recenter, zoom and repeated pop commands before
+  the fix. Both views cover offset-independent insertion and retained
+  viewport, exact byte and affinity, snapshot mismatch, physical fallback,
+  and eviction of the oldest of 64 marks.
+- [X] Both facade policies and the global policy use one operation and one
+  capacity constant; local insertion takes one lock and clones no mark.
+  Storage sharing remains intact, and warm insertion adds no allocations.
+  Hold the policy branch sites to one shared site instead of three;
+  record the net production line change.
+- [X] Run the fast instruction guard pinned to core 18 with its A/A null;
+  accept untouched paths within 0.05 percent as layout. Run applicable
+  focused tests, formatting, clippy, docs check, full workspace ledger on
+  the final rebased tip, and desktop and phone terminal checks.
+
+Stop and record if a shared operation requires another storage owner, changes
+landing semantics, fails to remove the duplicate policies, or needs a merge
+outside these paths. Ask for a user-visible policy decision if needed.
+
+Steps:
+1. Extend the existing source mark fixture with real commands on a
+   repository file and run the regression on the unmodified implementation;
+   record its failure.
+2. Move bounded insertion and location equivalence into the shared ring
+   owner, retaining the existing exact-position and fallback contracts.
+3. Cover both callers, bounds, proof and fallback cases, and warm allocation;
+   update the navigation context.
+4. Run the specified checks and measurement, record the result and net
+   production line change, then commit and report for review.
+
+The source pop link-landing check compares only line, while the document
+check uses location equality. This separate comparison is out of scope and
+should be tracked on a follow-up card.
+
+Baseline at =2a15bc2f=: the command-sequence regression fails because the
+second pop returns to the same source line (line 90).
+
+Shared insertion removes three bounded-policy copies in favor of one. The
+change adds 29 net production lines for the shared trait and position proof;
+the held number is one policy site instead of three. Duplicate insertion
+keeps the older viewport. The command regression now returns to a distinct
+mark; exact byte, affinity, fallback, eviction and warm allocation checks pass.
+
+The fast guard on core 18 passed against =2a15bc2f= with median instruction
+ratios 0.99977 to 0.99994 across the six untouched motion cases. Null medians
+were 0.99998 to 1.00004; individual noisy samples varied more. No latency
+conclusion is drawn. Formatting, dependency audit, clippy, focused tests and
+the full workspace ledger passed. Private terminal screenshots at 100 and 54
+columns showed readable source, header and modeline after the mark sequence.
+
+Implementation: =72c18e89b=; review follow-up: =46fcace74=.
+The document regression covers retained viewport, unpositioned wrapped rows
+and oldest eviction through its insertion path. The source fixture asserts
+the symbol line its command sequence needs.
+
+** Review 2026-11-20
+:PROPERTIES:
+:ID: org:01a1f7d8-6b98-724a-9284-cfdda458da58
+:ADDED: [2026-11-20 Fri 00:25]
+:END:
+Base =884262e25=; tip =8475e0808=. Fix first: one P3 defect.
+Commit =8475e0808=: fix first; +29 net production lines confirmed.
+
+1. P3, =src/tui/source_view/tests.rs:4873,4934,4948,4954-4955=.
+   The new tests use inline =std::fs::remove_file= and
+   =crate::alloc_count::count_allocations= paths. New test code also follows
+   the module-top import rule. Use the existing fs module name and import
+   count_allocations at module top, then call those imported names.
+
+[[file-rev:8475e0808:src/tui/source_view/tests.rs][Mark regressions]]
+
+The production policy is sound: insert_mark suppresses only a repeat of the
+last location, retains that older mark unchanged, and evicts the oldest mark
+before inserting beyond the shared capacity. Document and source MarkRing
+insertion and GlobalMarkRing use this one operation and one cap constant.
+Local insertion holds one mutex guard and clones no mark. Existing raw push
+operations remain restoration/storage operations, not copied bounded
+insertion policies.
+
+Source comparison uses the shared snapshot verdict over borrowed literal
+positions, preserving byte and affinity when proved and line/column fallback
+otherwise. The document-only unpositioned visual-row rule is unchanged.
+Pop and landing implementations are unchanged. No allocation or dynamic
+lookup is added to the warm insertion path; the new duplicate/full-ring
+allocation checks pass.
+
+With all four production Rust files reverted to the base, both added tests
+fail. The command-sequence test fails first on restoring offset 11 instead
+of the older offset 7, before its second-pop assertion; the policy test
+retains two marks instead of one across snapshots. Restoring the tip makes
+both pass, including the second pop reaching a distinct source line.
+The fixture is the real repository source named by its pinned revision.
+Existing document mark, global ring, sharing, wrapped-row and source back
+regressions also pass. The exact tip has a full workspace ledger pass.
+
+Private-terminal checks exercised cursor movement, zoom, widen, recenter
+and repeated mark pops in source and Org at 100 and 54 columns. All four
+screenshots were opened; text, wrapping, colors and modelines were aligned.
+The private server and viewers were stopped. Temporary production reverts
+were removed; tracked source files are clean.
+
+The recorded fast comparison is pinned to core 18 with its A/A null and
+supports the stated instruction-count result. Its control and candidate
+Rust match the rebased base and tip. No measurement was rerun and no
+latency conclusion is drawn.
