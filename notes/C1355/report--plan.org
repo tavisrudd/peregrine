@@ -1,0 +1,490 @@
+#+title: Prepared text and Org facts
+
+* Recommendation
+:PROPERTIES:
+:ID: org:01a1f866-228c-7726-b003-68b5e32696f1
+:ADDED: [2026-11-20 Fri 03:00]
+:END:
+
+Plan only; implementation requires Tavis's approval. Split the canonical
+owner into generic prepared text and a typed Org attachment. Keep generic
+positions attached directly to the generic allocation. C1355 retargets the
+existing revision in place; C1364 owns relocating its type. Keep the Org
+attachment directly on the document facade, sharing it across sections.
+Neither position lookup nor drawing should discover that attachment.
+
+The source inventory is pinned to main =7cde1c224=. The relevant document,
+structure, generated-region and renderer files are unchanged through the
+later main =bd3b5c0ba= observed during the audit. Frequency descriptions
+follow callers and loops; no code, build, test or measurement was run.
+
+This follows
+[[file-rev:7cde1c224:notes/C1351/report--crate-end-state.org][the crate end-state review]]
+and
+[[id:org:01a1f81d-252b-70b0-897e-c6fb92e0e7f3][the hot-path placement decisions]].
+The final end state is =pere-buffer= owning generic text and published rows,
+with =pere-org= owning Org preparation. This card establishes internal
+boundaries first. Creating those crates and unifying the views are separate
+work; no proposed slice below authorizes either. The concrete Org facade
+is an interim boundary, not the final viewer interface; see the explicit
+facade decision below.
+
+* Current ownership
+:PROPERTIES:
+:ID: org:01a1f866-228c-7726-b003-68b46220d03b
+:ADDED: [2026-11-20 Fri 03:00]
+:END:
+
+The authoritative field declarations and constructors are in
+[[file-rev:7cde1c224:src/document.rs][document.rs, lines 281–365 and 1102–1190]].
+The table inventories every canonical field. Preparation includes initial
+load and replacement publication; reflow includes fold and width changes.
+A lazy writer can run on first demand, so a getter is not proof that work
+already happened on a worker.
+
+| Field                | Owner after split | Writer and lifetime                           | Readers and frequency                         |
+|----------------------+-------------------+-----------------------------------------------+-----------------------------------------------|
+| =text=               | Generic           | Projection validation; generated-tail append  | Position checks per key; borrowed rendering   |
+| =origins=            | Generic           | Validated projection; generated-copy append   | Accepted position/link/editor operations      |
+| =body_len=           | Generic           | Build before generated tail                   | Body bounds, generated tests, position EOF    |
+| =literals=           | Generic data      | Mode projection, shared immutable span list   | Renderer per region and inline classification |
+| =appearance=         | Generic           | Provider projection; validated before build   | Row preparation; painting consumes row facts  |
+| Anchor index (C1382)  | Generic           | Mode projection; compact key-to-line map      | Internal link follow per command              |
+| =actions=            | Generic           | Provider projection; validated before build   | Bounded action lookup; row action preparation |
+| =diagnostics=        | Generic           | Runtime plus file-local validation            | CLI preparation; one adoption claim           |
+| =fill_column=        | Generic value     | File-local parser at build                    | Layout policy capture per reflow              |
+| =facts=              | Generic           | Range index built with mode-produced blocks   | Position commands; preview bounds; backlinks  |
+| =generated=          | Mixed today       | Org metadata producer before sharing          | Generated positions, reflow, reload transfer  |
+| =structure=          | Org               | Preparation or explicit cold fallback         | Fold/link commands; outline/metadata/reflow   |
+| =todo=               | Org               | Borrow structural table or one lazy scan      | Heading labels and render inputs              |
+| =startup_visibility= | Generic           | First whole-open mode request, once per owner | Initial construction; not ordinary draw       |
+| =conversion=         | Org renderer      | Lazy cache owner; segments interned at reflow | Reflow leases; draw reads published leases    |
+
+The anchor-index row includes
+[[file:../C1382/index.org][the Markdown anchor projection addition]].
+Like literals and appearance, it is generic prepared data produced by the
+mode projection and retained with that preparation. Link following reads
+the published map; it does not parse or rebuild it per command.
+
+Literal spans are generic annotation storage, but their present kinds
+encode the projection contract used by the Org renderer: protected pipes,
+escapes, literal lines, comments and code fences. Move the existing
+representation and range operations together; keep interpretation in the
+renderer. Do not invent a second literal vocabulary in this card.
+
+Diagnostics include a shared atomic claimed bit. They are not just a list
+that can be copied into each section. The value of =fill_column= is generic;
+file-local parsing and default layout policy are preparation concerns,
+not new dependencies of generic text on the Org renderer.
+
+** Section facade
+:PROPERTIES:
+:ID: org:01a1f866-228c-7726-b003-68b3339b4498
+:ADDED: [2026-11-20 Fri 03:00]
+:END:
+
+=OutlineDocument= has six fields: =prepared=, =resource=, =facts=, =text=,
+=mode= and =literals=. Its =prepared= handle is canonical. Its resource
+retains raw snapshot and navigation authority. Its mode identifies the
+preparing major mode; it is not selected again by file extension.
+
+The other three fields are deliberate range views. =section= shares
+canonical preparation and resource, sections the shared text and literal
+list, and creates a fresh lazy facts cell. Cloning a section shares that
+cell, even before initialization. =whole= restores the canonical body's
+range and cell. These are not three independent copies to delete.
+
+Generic range-view fields belong together in a concrete =TextView=:
+canonical handle, shared text range, literal base, and range-local line
+and block index cell. The facade adds the resource, mode and typed Org
+attachment. This grouping is part of the canonical-owner slice, not a
+separate cleanup slice.
+Preserve direct borrowing from the range view; do not implement dereference
+by walking through the Org attachment. Keep public facade methods during
+the split so callers change only when their actual dependency moves.
+
+** Generic line and block indexes
+:PROPERTIES:
+:ID: org:01a1f866-228c-7726-b003-68b28707876d
+:ADDED: [2026-11-20 Fri 03:00]
+:END:
+=DocumentFacts= holds generic line offsets and generic block extents. Its
+current constructor hard-codes =org_scan::block_ranges=, bypassing the
+existing mode capability. The boundary defect is the producer call, not
+the range representation. Retain one generic =DocumentFacts= index for
+both fields; do not add an Org-owned block cell.
+
+The current constructor and lazy accessor are in
+[[file-rev:7cde1c224:src/document.rs][document.rs, lines 285–291 and facts]].
+[[file-rev:7cde1c224:src/mode.rs][Document::block_ranges, line 221]]
+defaults to an empty range list. Org supplies Org block scanning and
+Markdown supplies fence scanning in
+[[file-rev:7cde1c224:src/document.rs][OrgDocument and MarkdownDocument, lines 1223 and 1265]].
+At the existing
+[[file-rev:7cde1c224:src/tui/document_view.rs][literal_shell writer, lines 580–598]],
+ask the document capability once for this exact text range and publish
+its returned block ranges beside the line offsets. The generic constructor
+accepts those values; it does not look up a mode. Adapt the canonical and
+section facts publication APIs to share the existing lazy cell and retain
+one producer per range, including callers that request facts before a
+view exists. Such cold callers use the same facade preparation adapter.
+No capability lookup belongs in list navigation or preview reads.
+
+Per-key line readers include position movement, marks, the mark picker,
+visibility dispatch and link activation. The previously omitted readers in
+[[file-rev:7cde1c224:src/tui.rs][tui.rs, lines 1220–3014]]
+are heading jumps, link-target reveal and pulse, ancestor reveal, list-item
+motion, cycle-at-point, pop-mark unfolding and heading source-line lookup.
+These touch lines 1220, 1250, 1370, 1615, 1727–1770, 1980, 2940 and 3014.
+[[file-rev:7cde1c224:src/render/backlinks.rs][backlinks_classified, line 60]]
+reads the whole document's line index during worker backlink preparation.
+Keep this cold reader in scope as well as the per-key readers in
+[[file-rev:7cde1c224:src/tui/document_view/position.rs][position.rs, lines 23–381]]
+and
+[[file-rev:7cde1c224:src/tui/mark_ring.rs][mark_ring.rs, line 269]].
+
+Block consumers remain list-item motion and
+[[file-rev:7cde1c224:src/tui/document_view/projection.rs][preview bounds, lines 254–267 and 522–545]].
+They borrow the generic published index. Keep range-local scanning through
+the capability: a section starting inside a block is not equivalent to a
+clipped canonical parse. Preserve section and canonical coordinate domains.
+
+Dispatching to the actual capability can change today's Markdown/default
+block results because the hard-coded Org scan bypasses those providers.
+Treat that correction as an explicit semantic change in the index slice:
+cover Org, projected Markdown fences, a default empty provider and a
+nonempty custom provider. Verify the capability input is exactly today's
+prepared range, not raw resource bytes. Do not promise blanket unchanged
+behavior for this corrected producer.
+
+** Generated text
+:PROPERTIES:
+:ID: org:01a1f866-228c-7726-b003-68b11acab91a
+:ADDED: [2026-11-20 Fri 03:00]
+:END:
+
+The current =Region= is not neutral merely because its coordinates are.
+[[file-rev:7cde1c224:src/document/generated.rs][generated.rs, lines 30–235]]
+combines copy ranges with title/state/groups/dependency row identities,
+property/title span types, Org metadata generation and reload fallback.
+=PreparedRevision::generated= exposes it to saved positions, so moving
+this type wholesale would leave a generic-to-Org edge.
+
+Separate neutral generated-copy records from Org authoring: one record
+array retains prepared/body ranges, key/value cuts and an opaque stable
+row key, =GeneratedRowKey(u8)=, deriving =Copy= and equality. Its integer
+value is also the ordered fallback rank; do not store another rank field.
+Org assigns the existing =Row= discriminant values and builds the text.
+The present enum and rank-distance fallback are at lines 33 and 207.
+Generic slot/place operations use
+those records without understanding Org property names. Org metadata
+rendering borrows the same records through its typed adapter; it must not
+retain a second copy-range array.
+
+Preserve the existing fallback exactly: missing rows choose the nearest
+remaining row by the existing rank and iteration tie order; value offsets
+clamp to the row and retreat to a UTF-8 boundary. The newline before the
+region has no invented source origin. The generic snapshot must retain
+these neutral records because old saved positions outlive the old facade.
+Moving them solely to the Org attachment would break that lifetime.
+
+The relevant saved-position reader is
+[[file-rev:7cde1c224:src/tui/document_view/reload.rs][generated_place, lines 835–851]].
+The Org-specific row consumer is
+[[file-rev:7cde1c224:src/render/meta_rows.rs][MetaRows]].
+This boundary needs explicit approval; it is the least mechanical part.
+
+** Org attachment
+:PROPERTIES:
+:ID: org:01a1f866-228c-7726-b003-68b0deafb8a7
+:ADDED: [2026-11-20 Fri 03:00]
+:END:
+
+Retain =structure=, =todo= and =conversion= together
+in a concrete =OrgPreparedFacts= owner. Existing
+[[file-rev:7cde1c224:src/document/structure.rs][SourceFacts, lines 66–80]]
+contains fold grammar, headings, TODO declarations, properties, card/title
+facts and base-directory scopes. Those remain Org-owned even where the
+viewer currently reads them. Exposing the whole struct as generic buffer
+facts would merely rename the dependency. Future capability work can
+publish small neutral answers at its writer.
+
+Interactive preparation calls =prepare_structure= before publication;
+ordinary print can leave it deferred, except Org metadata generation
+already requires it. =structure= keeps its explicit cold fallback.
+=fold_facts= and prepared link context read only the published cell; they
+must never fall back to parsing on input. The TODO cell shares the
+structural table when available, rather than copying its strings.
+
+C1369's =StartupVisibility= slot belongs in generic =PreparedText=.
+The value contains initial folds and drawer visibility; its current
+=org_scan= location does not make it an Org-only value. Relocate the value
+type and its default with generic fold data, leaving Org policy/scanning
+at its producer. The mode capability supplies the value through
+[[file-rev:7cde1c224:src/document/capabilities.rs][startup_visibility, lines 41 and 101–108]]
+and the canonical accessor at
+[[file-rev:7cde1c224:src/document.rs][startup_visibility, lines 801–805]].
+The generic owner stores the result; it never calls Org itself. The facade
+adapter initializes the slot at the existing first whole-open event.
+
+Whole opens reuse one mode-produced result at both construction sites;
+sections take two distinct mode scans, on the section and the whole body.
+Do not make startup eager, make sections read the canonical cache before
+their first render, or add an invalidation owner. Preserve the writer and
+reads in
+[[file-rev:7cde1c224:src/tui/document_view.rs][from_document_with_preview, lines 303–333]].
+
+Conversion facts are a mutable renderer cache, not immutable parsed
+structure. They own no revision/document handle; their segment mutex is
+used during preparation/reflow. Drawing reads immutable leases already
+published in output. Keep this ownership and policy invalidation at
+[[file-rev:7cde1c224:src/render/conversion.rs][Facts::intern, lines 709–757]];
+never acquire that mutex through a generic row getter.
+
+** Rows and folds outside the owner
+:PROPERTIES:
+:ID: org:01a1f866-228c-7726-b003-68af6e2b83f0
+:ADDED: [2026-11-20 Fri 03:00]
+:END:
+
+There are no rendered-row or mutable-fold fields in =PreparedDocument=.
+[[file-rev:7cde1c224:src/render.rs][RenderOutput, lines 854–879]]
+owns rows, provenance, row indexes and a revision/base binding. Its writer
+is rendering plus =bind_positions= and =index_rows_in=, per reflow; paint
+and movement read concrete published data. Split its private conversion
+layout from generic row data on its own approved boundary, not here.
+
+Mutable folds belong to buffer shared state, already shared between view
+families after C1360. Org structural fold extents and initial startup fold
+values are inputs to that owner, not another mutable fold authority.
+C1355 must hold one fold authority and leave row arenas/index producers in
+place. Future =pere-buffer= placement does not authorize moving all those
+modules in the prepared-text change.
+
+* Attachment and identity
+:PROPERTIES:
+:ID: org:01a1f866-228c-7726-b003-68aeaf28369e
+:ADDED: [2026-11-20 Fri 03:00]
+:END:
+
+Use two directly held typed handles on the document facade: a generic
+=TextView= retaining =Arc<PreparedText>= and a sibling
+=Arc<OrgPreparedFacts>=. =PreparedRevision= retains only the first Arc;
+its equality remains =Arc::ptr_eq=. These types stay in their existing
+modules during C1355; only the revision backing changes here.
+=PreparedPosition= keeps revision,
+byte and affinity with the existing UTF-8/origin validation. No registry,
+=Any= downcast, mode match or capability-table search is needed to recover
+text. The Org owner has no strong back-reference to the generic owner.
+
+All facets of one preparation are created together and shared together.
+Do not expose a constructor that pairs unrelated text and Org facts.
+Sections and =whole= reuse the same pair; reloading or accepting new
+runtime content creates a new pair, even for equal bytes. Lazy Org cache
+initialization leaves revision identity unchanged. An Org interpretation
+replacement also creates a new preparation; it must not swap a sidecar
+beneath rows retaining an old revision.
+
+Keep the current unpublished builder phase. Structure is built against the
+body, then generated text/origins are appended while preparation has sole
+ownership. Only then may positions, rows or peer windows retain it.
+=attach_generated= currently relies on =Arc::get_mut= and resets canonical
+range facts after the append. A builder or equivalent exclusive assembly
+must preserve that ordering. Do not clone a revision into the Org sidecar
+before completing the tail.
+
+The split adds a cold shared Org allocation. It removes Org cache retention
+from saved positions; renderer output retains its own conversion leases.
+It must add zero dependent dereferences to existing generic text/row reads
+and zero Org attachment queries per frame. Tiny exported identity, text and
+literal accessors follow the inlining report; actual crate crossings need
+release and fast evidence, not an assumption that ThinLTO is sufficient.
+
+* Proposed slices
+:PROPERTIES:
+:ID: org:01a1f866-228c-7726-b003-68adaa41d51c
+:ADDED: [2026-11-20 Fri 03:00]
+:END:
+
+These are approval proposals, not additional live tasks. Each slice can
+rest inside the current library; each requires one reviewable change and a
+recorded net production-line delta. The supervisor can file separate cards
+if any slice exceeds the bounded scope. No new source path is authorized
+before approval.
+
+** Generic annotation and generated records
+:PROPERTIES:
+:ID: org:01a1f866-228b-7538-a838-75c3b8753577
+:ADDED: [2026-11-20 Fri 03:00]
+:END:
+
+Extract existing literal range operations and prepared-action lookup into
+neutral modules. Separate =Region='s coordinate records and slot/place
+algorithms from Org row construction and title/property adapters. Reuse
+one record list and the existing algorithms; do not introduce a parallel
+metadata map. Keep current facade accessors until the next slice.
+
+Proposed paths: document literals/actions/generated modules and their
+callers in document.rs, meta_rows.rs and document_view/reload.rs; repoints
+in other consumers only. Hold one generated-copy record producer, one
+slot/place implementation, and zero Org imports in the neutral modules.
+Install the shared-scanner import guard with this first slice: neutral
+modules name no Org renderer/scanner, viewer or mode-runtime item. Plant a
+forbidden edge and prove failure. Later slices widen this same rule.
+Require unchanged generated-row missing/tie/UTF-8 landing behavior and
+position origin proofs. Stop if opaque row keys require new UI behavior.
+
+** Line and syntax index boundary
+:PROPERTIES:
+:ID: org:01a1f866-228b-7538-a838-75c29a6a4850
+:ADDED: [2026-11-20 Fri 03:00]
+:END:
+Keep line offsets and block ranges together in the generic index. Replace
+the hard-coded Org scan with the mode capability at the literal-shell
+writer and the shared cold preparation adapter. No mode lookup enters
+the generic constructor or an index reader. Keep section-local lazy
+sharing and whole restoration.
+
+Proposed paths: document.rs, mode capability adapter and neutral index
+module; document_view construction/position/projection; mark consumers,
+visibility_dispatch, link_activation, render/backlinks.rs and all line-index
+consumers in tui.rs, including the sites inventoried above. Other callers
+get mechanical index/import repoints only. Hold one combined index per
+existing range cell, zero new per-key capability lookups and zero direct
+Org calls in its constructor: one hard-coded producer call becomes zero.
+Require explicit provider-dispatch coverage, including the Markdown/default
+behavior correction and a section beginning inside a block. Widen the
+first slice's guard to cover the index module in this same change.
+
+** Canonical owner and typed attachment
+:PROPERTIES:
+:ID: org:01a1f866-228b-7538-a838-75c1c966a754
+:ADDED: [2026-11-20 Fri 03:00]
+:END:
+Move generic fields, including mode-produced startup visibility, into
+=PreparedText=; move the three Org slots into =OrgPreparedFacts=. Group
+existing range fields into =TextView= in this same slice, without a new
+allocation or another index. The facade holds generic and Org handles
+directly. Keep diagnostics sharing and captured fill-column values.
+Loading's =Prepared= runtime handoff remains in the preparation adapter.
+
+Do not move =PreparedRevision= or =PreparedPosition=: C1364 owns their
+relocation after C1355. Retarget the existing revision wrapper in place to
+the generic allocation so its pointer identity remains the sole identity.
+Do not move =Affinity=: C1356 owns that move and is executing it now.
+Avoid caller/import churn in position.rs and navigation_target.rs that
+belongs to those cards.
+
+Proposed paths: document.rs, neutral prepared-text/index modules, typed Org
+attachment and existing preparation/renderer entry adapters; the generic
+StartupVisibility value and its imports; diagnostics definition if its
+neutral owner must move. Other consumers change only for necessary field
+or import repoints. Preserve existing renderer binding APIs.
+
+Hold one canonical identity owner, zero Org types reachable from its
+fields, zero extra frame-path dereferences or attachment queries, and
+unchanged clone/section/whole comparisons. Fresh preparation compares
+unequal; old saved positions work after the old facade is dropped. Hold
+one whole-open startup scan, two section-open scans and one shared mutable
+fold authority. Widen the guard in this slice; stop if any hot read needs
+a rebuilt context, new mode lookup or extra indirection.
+
+** Boundary guard and acceptance
+:PROPERTIES:
+:ID: org:01a1f866-228b-7538-a838-75bfd9dda3c3
+:ADDED: [2026-11-20 Fri 03:00]
+:END:
+The first slice installs the import guard, not a later cleanup commit;
+each subsequent slice widens its module set and planted cases in the same
+change. Shared acceptance applies to every slice: covering checks, existing
+position/generated-row/section/reload/render-cache assertions, allocation
+coverage for changed hot paths, and the fast guard. Update affected maps.
+
+C1357 later integrates these guarded modules into the epic-wide layer
+list. C1355 does not wait until C1357 to enforce its new boundaries.
+For an actual crate move, apply C1352's retained release print/reflow and
+source-scroll gate, with its cold-source parity limitation explicit.
+A failed fast guard needs a supervisor decision. This plan waives no gate
+and authorizes no additional probe. C1355 makes no rebuild-time claim.
+
+* Risks
+:PROPERTIES:
+:ID: org:01a1f866-228b-7538-a838-75bedf98e925
+:ADDED: [2026-11-20 Fri 03:00]
+:END:
+The main correctness risks are pairing an old sidecar with new text,
+changing generated-position lifetime, confusing section and canonical
+coordinates, and publishing before tail assembly completes. Keep constructor
+privacy and snapshot replacement as the invalidation event. Preserve
+conversion policy invalidation without another revision mechanism.
+
+The capability-dispatch correction is a deliberate behavior boundary;
+Markdown/default providers may differ from the old hard-coded Org scan.
+Require reviewed expectations instead of calling that change mechanical.
+The main performance risks are an extra wrapper pointer hop, parsing from
+a lazy hot getter and lost body availability at a later crate boundary.
+The stated gates address each. No source probe or build was run for this
+revision; implementation and corpus validation remain outstanding.
+
+* Facade boundary and landing order
+:PROPERTIES:
+:ID: org:01a1f86a-3aa3-739f-be89-69c52a18d14f
+:ADDED: [2026-11-20 Fri 03:04]
+:END:
+
+The concrete =OutlineDocument= facade still exposes Org structure and
+=org_scan::FoldFacts=. A typed =OrgPreparedFacts= attachment makes ownership
+explicit but does not make this facade generic or remove the viewer's Org
+imports. Recommend accepting it only as interim debt in C1355, with a named
+follow-up, /Neutral document-facts capability/, filed by the supervisor
+before declaring the viewer Org-free. No new member is filed here.
+
+That follow-up declares small neutral outline/fold/link fact answers and
+coarse preparation/render-region capabilities in the generic owner; Org
+implements them and the viewer stops naming =OutlineDocument=, the concrete
+attachment and =org_scan::FoldFacts=. Publish concrete neutral answers at
+preparation/reflow; do not add callbacks or attachment discovery per row.
+Its gate is zero production viewer references to these Org types, unchanged
+bounded hot reads and the affected instruction/allocation comparisons.
+This is a proposed follow-up contract, not a capability implementation or
+permission to widen C1355. Tavis can instead choose capability design now.
+
+Landing order: finish the shared groundwork in
+[[file:../C1356/index.org][C1356 generic edges and Affinity]],
+[[file:../C1361/index.org][C1361 selected-view and cursor dispatch]]
+and
+[[file:../C1373/index.org][C1373 tree-search lifecycle]]
+before C1355 implementation. C1361 is an explicit predecessor: its commits
+touch cursor dispatch and reload. C1373 overlaps tui.rs and outline readers;
+review its fix-round tip first and adapt to the landed lifecycle rather
+than maintaining the old paths. C1356 and these two view cards can finish
+independently; do not impose an order among their own landings.
+
+Then land C1355's three implementation slices in the order above. Follow
+with
+[[file:../C1364/index.org][C1364 prepared-position type relocation]],
+then C1357's epic-wide guard integration and C1358's crate move under their
+own gates. C1364 consumes the generic backing established here and owns
+removing the remaining generic imports of document position types. The
+neutral document-facts follow-up is required before viewer inversion,
+not a claim that C1355 or C1364 already completes it.
+
+* Decisions for Tavis
+:PROPERTIES:
+:ID: org:01a1f86a-3aa3-739f-be89-69c4caffcb02
+:ADDED: [2026-11-20 Fri 03:04]
+:END:
+
+- Typed attachment interim or capability now: recommend the concrete typed
+  attachment as an interim internal boundary, with /Neutral document-facts
+  capability/ recorded as a required follow-up before viewer inversion.
+  This keeps C1355 bounded and makes its remaining Org dependency explicit.
+- Generated-record contract: recommend =GeneratedRowKey(u8)=, a small
+  =Copy= integer newtype using today's row discriminant as identity/rank,
+  one record list, and unchanged nearest-row/tie/UTF-8 fallback. Keep Org
+  row authoring and property interpretation outside the neutral module.
+- Section-local block scans: recommend keeping one capability-produced
+  block list per existing range index, rather than clipping canonical
+  blocks. Preserve the input byte domain and approve the explicit fix from
+  hard-coded Org scanning to the actual mode provider, with coverage for
+  Markdown, default and custom answers before landing.

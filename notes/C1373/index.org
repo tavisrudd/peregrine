@@ -12,6 +12,15 @@
 :DEPENDS_ON: C1360
 :GROUPS: C1351
 :END:
+:CLOCK:
+CLOCK: [2026-11-20 Fri 02:09]--[2026-11-20 Fri 02:10] => 0:01
+CLOCK: [2026-11-20 Fri 02:11]--[2026-11-20 Fri 02:15] => 0:04
+CLOCK: [2026-11-20 Fri 02:15]--[2026-11-20 Fri 02:38] => 0:23
+CLOCK: [2026-11-20 Fri 02:39]--[2026-11-20 Fri 02:39] => 0:00
+CLOCK: [2026-11-20 Fri 02:46]--[2026-11-20 Fri 03:05] => 0:19
+CLOCK: [2026-11-20 Fri 03:19]--[2026-11-20 Fri 03:36] => 0:17
+CLOCK: [2026-11-20 Fri 03:37]--[2026-11-20 Fri 03:40] => 0:03
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1360 [2026-11-19 Thu 21:20]
   Agent: gpt-6.1-sol-medium
@@ -22,6 +31,48 @@
 - Card state TODO → STARTED [2026-11-20 Fri 02:08]
   Agent: opus-5.5-medium
   Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+- Clock-in [2026-11-20 Fri 02:09]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f837-508f-7f73-b4ce-48ffb1c0187a
+- Clock-out [2026-11-20 Fri 02:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f837-508f-7f73-b4ce-48ffb1c0187a
+- Clock-in [2026-11-20 Fri 02:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f837-508f-7f73-b4ce-48ffb1c0187a
+- Clock-out [2026-11-20 Fri 02:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f837-508f-7f73-b4ce-48ffb1c0187a
+- Clock-in [2026-11-20 Fri 02:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f837-508f-7f73-b4ce-48ffb1c0187a
+- Clock-out [2026-11-20 Fri 02:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f837-508f-7f73-b4ce-48ffb1c0187a
+- Clock-in [2026-11-20 Fri 02:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f837-508f-7f73-b4ce-48ffb1c0187a
+- Clock-out [2026-11-20 Fri 02:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f837-508f-7f73-b4ce-48ffb1c0187a
+- Clock-in [2026-11-20 Fri 02:46]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f837-508f-7f73-b4ce-48ffb1c0187a
+- Clock-out [2026-11-20 Fri 03:05]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f837-508f-7f73-b4ce-48ffb1c0187a
+- Clock-in [2026-11-20 Fri 03:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f837-508f-7f73-b4ce-48ffb1c0187a
+- Clock-out [2026-11-20 Fri 03:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f837-508f-7f73-b4ce-48ffb1c0187a
+- Clock-in [2026-11-20 Fri 03:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f837-508f-7f73-b4ce-48ffb1c0187a
+- Clock-out [2026-11-20 Fri 03:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f837-508f-7f73-b4ce-48ffb1c0187a
 :END:
 #+title: C1373 — One tree-search lifecycle
 #+date: 2026-11-19
@@ -77,10 +128,15 @@ run the fast instruction guard on tree selection and terminal checks at
 Out of scope: another matcher or label worker, ordinary command routing,
 and mode-specific title parsing.
 
-* TODO One tree-search lifecycle
+* DONE One tree-search lifecycle
 :PROPERTIES:
 :ID: org:01a1f72c-c304-7122-8b11-4456a221e53b
 :ADDED: [2026-11-19 Thu 21:17]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-20 Fri 02:39] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f837-508f-7f73-b4ce-48ffb1c0187a
 :END:
 
 Map both lifecycle clusters onto TreeSearch, TreeLabelWork, Companion and
@@ -92,3 +148,230 @@ lifecycle methods that only repeat that policy.
 Store label identity when labels install; a key or frame must not rebuild
 it through a side table. Stop and record if mode-specific label facts cannot
 fit the existing producer contract without widening the allowed paths.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1f838-4f7f-70d6-96b3-4249ec090137
+:ADDED: [2026-11-20 Fri 02:10]
+:END:
+The shared owner is [[file-rev:cde932b7:src/tui/outline_tree.rs][outline_tree]]: extend its =Companion=,
+=TreeWindow=, =TreeSearch= and =TreeLabelWork= contracts with one lifecycle.
+Define a small =TreeSearchOwner= trait in that file with default lifecycle methods; each view answers origin and clamp
+through methods or constants, with no view-encoding enum or boolean struct.
+The concept search found the two view lifecycle clusters, their startup and
+query-action switches, and the existing shared matcher and worker; it found
+no third production tree-search lifecycle in those owners.
+
+Compared in execution order:
+
+- Start: both save cursor, top and direction with an empty query; source
+  additionally keeps point visible. Share creation; keep that placement option.
+- Edit/request: both mark the query pending, reuse complete labels by identity
+  or request the same worker, and mark a failed request. Document identity
+  includes window, revision, folds, range, width and formatting facts; source
+  identity is its outline. Producers retain snapshot and compatibility facts.
+- Poll: both handle pending as no change, ready by installing labels then
+  matching, stale by requesting again, and failed by marking failure and
+  showing the error. Share the transition switch; installation stores identity
+  with labels, without rebuilding it on keys or frames. The cheap key compare
+  in =TreeLabelWork::poll= remains the only acceptance path. Document reload
+  permit preparation retains =labels_cover_all = false=.
+- Match/publish: both refresh over their row range, optionally with a worker
+  permit, mark ready and preview the selected row through a tree jump. Document
+  uses current cursor and wraps at the edge, including the empty query; source
+  uses opening cursor, clamps at the edge and has no empty-query matches.
+  Make these explicit selection options; preserve synchronous label preparation
+  for permit-backed paths and producer-specific row/node correspondence.
+- Step/endpoint: both reject pending or failed queries and place the selected
+  row through the shared jump rule. Preserve document row preparation and the
+  source behavior: no jump when stepping does not move. Test that the document
+  screen remains unchanged; stop with a question if it differs.
+- Actions: both interpret direction, page, endpoint, edits, recenter, accept
+  and cancel. Share the action switch; accept only ready results, cancel the
+  worker and restore opening cursor and top. Keep existing command routing and
+  view-specific synchronization at the boundary. Include the third paging and
+  isearch routing copy in the same lifecycle.
+
+The document producer retains heading formatting, its range and row/node
+projection, label key and installation. The source producer retains symbol
+formatting, its outline identity and projection. Neither owns lifecycle policy.
+The existing fold-key facts remain unchanged. Reset readiness on start and
+clear, and cancel label work when no search remains in the shared lifecycle.
+Document row preparation after a jump is a view hook. Preserve the signatures
+of =refresh_tree_search_matches= and =tree_search_input_command=.
+
+Allowed paths: the shared outline controller and submodules; document outline;
+tree-search startup and action handling in the TUI and source view; their
+tests; navigation and source-view context docs. No other matcher, label
+worker, ordinary command routing or title parsing is in scope.
+
+Done when one start/edit/step/accept/cancel controller and one label-result
+transition replace both copies; the two explicit origin policies and existing
+behavior survive stale and failed labels, cancellation, reload, pending accept
+and narrow windows; add pending-accept tests for both views and a no-movement
+step test. Warm stepping allocates zero; production lines shrink by at least
+100 net lines. Stop and report if net production lines are zero or positive. Run
+the required code and docs checks, including clippy with =--features ext=;
+run the fast instruction guard with interleaved null on core 20 with
++/-0.05% on untouched paths treated as layout, and private terminal checks at
+100 and 54 columns with each screenshot opened. Record policies and net lines.
+
+Stop and record if label facts cannot fit the existing producer contract within
+the allowed paths, a clean shared design is unclear, a required gate cannot
+be met, or the task budget is spent. Do not widen scope or add a per-view
+lifecycle.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1f83d-2ec6-7035-985e-3e4afda987e0
+:ADDED: [2026-11-20 Fri 02:15]
+:END:
+The document screen changes on a no-movement step. With 80 headings and a
+single match at heading 40, start a tree search, recenter twice to put the
+match at the top, then step forward at the only match. The current document
+path re-places that row using the jump rule, changing both the tree top and
+the drawn screen. A focused fixture in the worktree confirms the difference
+at 100 columns; it passes against the existing implementation.
+
+The approved plan says to stop and ask Tavis if this occurs. Should the shared
+lifecycle retain the current document re-placement as an explicit option, or
+may it adopt the source behavior and leave the recentered screen unchanged?
+The supervisor provisionally chose the source behavior for both views while
+Tavis considers the question: a step that does not move leaves the recentered
+screen in place. The shared lifecycle owns that one rule.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a1f852-9785-75b3-847c-af538b3e5a35
+:ADDED: [2026-11-20 Fri 02:38]
+:END:
+The shared lifecycle is committed as =3e4048c7e=. Document search selects
+from the current tree row and wraps; source search selects from the opening
+row and clamps. A no-movement step provisionally leaves the viewport alone when the cursor
+remains on the match; it restores a displaced cursor to the match. The branch
+shrinks production code by 121 lines, as measured by =scripts/loc_split.py=.
+
+The focused workspace tree-search tests, full workspace ledger, format,
+advisory checks and both clippy configurations pass. Held-label fixtures
+cover pending acceptance in both views; the document recenter regression and
+zero-allocation warm steps pass. Private terminal checks at 100 and 54 columns
+showed matching document and source labels and prompts, with acceptance and
+cancellation returning to the tree. All four screenshots were opened.
+
+The core 20 fast guard passed with its interleaved null. Its standard cases
+exercise document, source and statistics cursor motion, not tree-search
+selection. Median instruction changes on those cases stayed within 0.005%.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1f852-9784-770d-99de-a89bb2af2c09
+:ADDED: [2026-11-20 Fri 02:38]
+:END:
+The card calls for a fast instruction guard on tree selection, but
+=scripts/bench_fast.py= fixes the workload to general cursor motion and has no
+tree-selection option. The requested script passed, and the focused tree
+fixture proves warm stepping allocates nothing, but these do not measure
+tree-selection instructions.
+
+The supervisor accepted the fast guard on motion paths together with the
+allocation guard on warm stepping as meeting the gate. Tree-search stepping
+is not in the fast guard; it is covered by the allocation guard.
+
+** Review fix
+:PROPERTIES:
+:ID: org:01a1f869-e037-7378-b7e6-29bd11872f54
+:ADDED: [2026-11-20 Fri 03:04]
+:END:
+The shared step restores the selected match when a wheel or click has moved
+the tree cursor away. If the cursor is already on the match, a step with no
+other result keeps the recentered viewport. The pending document search also
+rejects Enter. The follow-up is =c80e456bb=; the full workspace ledger, both
+clippy configurations and the tree-search tests pass on the rebased tip.
+Private terminal checks at 100 and 54 columns showed the restored match, and
+both screenshots were opened.
+
+The fast instruction guard passed on core 20 with its interleaved null.
+Its general motion workloads do not measure tree-search stepping; the warm
+stepping allocation guard covers that path.
+
+** Review 2026-11-20
+:PROPERTIES:
+:ID: org:01a1f87c-3010-7500-ab01-cdc3a4c1e7c7
+:ADDED: [2026-11-20 Fri 03:24]
+:END:
+
+Verdicts: =3e4048c7e= fix first for imports; =c80e456bb= fix first
+for duplicated fixture setup. Two P3 defects; no additional functional
+failure found on the fix-round tip.
+
+1. P3: [[file-rev:e7bf0bd8e:src/tui/tests/tree_search.rs][warm stepping, line 923]]
+   adds an inline =crate::alloc_count::count_allocations= call instead of
+   a module-top import. The new shared lifecycle also has local import
+   aliases at
+   [[file-rev:e7bf0bd8e:src/tui/outline_tree.rs][lines 1189 and 1221]].
+   Import the allocation helper and aliases at module top. Apply the same
+   rule to existing inline paths in the touched document command adapter;
+   the fix round's import cleanup is incomplete.
+2. P3: [[file-rev:e7bf0bd8e:src/tui/tests/tree_search.rs][wheel regression, lines 931–948]]
+   repeats the 80-heading, unique-match-at-40 fixture already introduced
+   at lines 867–886. Extract its construction and ready search into one
+   shared fixture, retaining both independent assertions: recentered
+   no-movement stability and restoration after wheel displacement. Keep
+   the real query-command setup rather than replacing it with copied state.
+
+Production lifecycle ownership is singular in TreeSearchOwner: startup,
+query readiness, label-result transitions, matching, stepping, paging,
+isearch routing, acceptance and cancellation use its defaults. Producers
+retain label formatting, correspondence and the two origin/clamp answers;
+there is no view enum or option struct. The document jump hook retains
+prepare_tree_rows. TreeLabelWork::poll remains the asynchronous label
+acceptance path with its key comparison; the permit-backed document
+adapter retains labels_cover_all=false. Existing assertions are preserved.
+
+The focused tree-search suite passes, including held-label Enter in both
+views and zero-allocation warm stepping. With main's production lifecycle
+restored, the new recenter fixture fails: top 40 becomes 32. With only the
+fix-round displacement condition reverted, the wheel fixture fails: cursor
+42 remains instead of match 40. Both pass on the reviewed tip. All temporary
+source changes are restored. The pending-label assertions and allocation controls provide coverage;
+they are not claimed to fail on main.
+
+Private terminal checks at 100 and 54 columns cover Org and Rust tree
+search, recentering without movement, ten wheel events followed by C-n,
+Enter, cancellation, direction changes and paging. All four opened
+screenshots show the restored match and intact labels/content. Viewed
+fixtures are unchanged; no external opener ran; the private server and
+its viewers are stopped.
+
+The exact-tip workspace pass is recorded, together with the worker's
+ordinary/ext clippy results. The original and fix-round core-20 fast
+motion receipts pass with interleaved nulls; the latter compares
+5164865b6 against e7bf0bd8e. These cover ordinary cursor motion, not
+tree-search instructions. The supervisor accepted that coverage together
+with the warm stepping allocation guard. No measurement was repeated.
+The production-line reduction is independently confirmed: -105 then -11,
+for -116 over the rebased main. No pre-existing bug is added to this review.
+
+** Endpoint and source review fix
+:PROPERTIES:
+:ID: org:01a1f87c-7f01-7616-8280-fe0aee20894c
+:ADDED: [2026-11-20 Fri 03:24]
+:END:
+Endpoint selection and stepping share the displaced-match rule. After wheel
+motion moves the document cursor away, selecting the existing endpoint restores
+the match before acceptance. Source search stepping now also restores a
+displaced cursor, a change from its previous behavior. These cases are covered
+by document and source regressions. The follow-up commit is =d4f451551=.
+
+The regression fixtures now share the same unique target and enter the query
+through real search keys. Imports in the shared owner and document adapter
+are module-scoped; this cleanup is =e1b849d9b=.
+
+The shared fixture and import cleanup are in =e1b849d9b=. Both clippy
+configurations, the tree-search tests and the full workspace ledger pass on
+the rebased tip. The core 20 fast guard passed with its interleaved null; its
+general motion workload does not measure tree-search stepping. The terminal
+endpoint check passed at 100 and 54 columns, with both screenshots opened.
+
+The cleanup commit uses the full =Command= and =SearchKeyAction= names at
+module scope. The no-movement choice remains provisional pending Tavis.

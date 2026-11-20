@@ -1,0 +1,72 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1391
+:LANE:     peregrine
+:TODO_STATE: TODO
+:CARD_PRIORITY: C
+:MODE:     CONTRACT
+:ORIGIN:   C1356 leftover edge: source_view calls render::glyph_len (2026-11-20)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+:ID: org:01a1f8a9-73e2-76cd-90db-d5b4be097041
+:ADDED: [2026-11-20 Fri 04:13]
+:GROUPS: C1351
+:DEPENDS_ON: C1356
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1351 [2026-11-20 Fri 04:13]
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+- DEPENDS_ON (none) → C1356 [2026-11-20 Fri 04:13]
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+:END:
+#+title: C1391 — glyph_len moves with glyph geometry
+#+date: 2026-11-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f8a9-73e2-76cd-90db-d5b3fe2f2046
+:ADDED: [2026-11-20 Fri 04:13]
+:END:
+
+Where: global, the glyph-geometry helpers used by the source view's row
+drawing.
+
+Today: C1354 moved =visible_width=, =GlyphColumns= and =GlyphAdvance= out of
+the Org renderer into =src/glyph_width.rs=, but =glyph_len= stayed in
+=src/render.rs=. The source view calls it once per visited glyph in
+=source_glyphs= (=src/tui/source_view.rs=), so the source view still names
+the renderer for a generic helper.
+
+Why it matters: it is the source view's last edge into the Org renderer, and
+the C1352 inlining report places =glyph_len= with glyph geometry (future
+=pere-text=).
+
+Target: =glyph_len= moves into =src/glyph_width.rs= beside the other
+geometry helpers (moved, not copied), callers import it there, and a guard
+case keeps the source view off =crate::render=. Keep or add an ordinary
+=#[inline]= only if the fast guard shows the call matters, per C1352.
+
+Reuse: =src/glyph_width.rs= and the generic-edge guard C1356 added.
+
+Origin: C1356's leftover edge, 2026-11-20.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f8a9-73e2-76cd-90db-d5b2c030f329
+:ADDED: [2026-11-20 Fri 04:13]
+:END:
+
+Allowed paths: =src/render.rs= (the helper), =src/glyph_width.rs= and its
+tests, callers' imports, the generic-edge guard. Gate: no behaviour change;
+fast guard on the source motion cases; guard case fails on main.
+
+* TODO glyph_len moves with glyph geometry
+:PROPERTIES:
+:ID: org:01a1f8a9-73e2-76cd-90db-d5b12e62292b
+:ADDED: [2026-11-20 Fri 04:13]
+:END:
+
+Move glyph_len beside the glyph geometry, repoint callers, add the guard case.

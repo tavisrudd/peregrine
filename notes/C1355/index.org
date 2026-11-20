@@ -12,6 +12,11 @@
 :GROUPS: C1351
 :CARD_PRIORITY: A
 :END:
+:CLOCK:
+CLOCK: [2026-11-20 Fri 02:53]--[2026-11-20 Fri 03:00] => 0:07
+CLOCK: [2026-11-20 Fri 03:02]--[2026-11-20 Fri 03:04] => 0:02
+CLOCK: [2026-11-20 Fri 04:16]--[2026-11-20 Fri 04:16] => 0:00
+:END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:08]
   Agent: opus-5.5-medium
@@ -22,6 +27,24 @@
 - Card state TODO → STARTED [2026-11-20 Fri 02:52]
   Agent: opus-5.5-medium
   Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+- Clock-in [2026-11-20 Fri 02:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+- Clock-out [2026-11-20 Fri 03:00]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+- Clock-in [2026-11-20 Fri 03:02]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+- Clock-out [2026-11-20 Fri 03:04]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+- Clock-in [2026-11-20 Fri 04:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+- Clock-out [2026-11-20 Fri 04:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
 :END:
 #+title: C1355 — Split the prepared document into generic text and Org facts
 #+date: 2026-11-19
@@ -80,6 +103,17 @@ appearance, actions, =fill_column=, =diagnostics= from the mode runtime, the
 lazily built =facts=, conversion facts, structure and TODO keywords) and of
 =OutlineDocument=, which repeats =facts=, =text= and =literals=. Design the
 attachment and write the plan here for approval.
+
+Plan ready for Tavis: [[id:org:01a1f866-228c-7726-b003-68b5e32696f1][the prepared-text split proposal]]
+inventories canonical and section fields, writers and hot readers,
+then proposes bounded slices and their structural gates. Approval of
+typed attachment, identity, generated records and caller scope remains
+outstanding. No source change, build, test or measurement was run.
+The revised plan
+addresses the supervisor's ownership and scope corrections: generic block
+indexes and startup values, the early guard, three implementation slices,
+position-card boundaries and explicit facade debt. Its final section gives
+recommendations for Tavis's three decisions.
 
 * TODO Split the prepared document
 :PROPERTIES:

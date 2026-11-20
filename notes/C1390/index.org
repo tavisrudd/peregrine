@@ -1,0 +1,60 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1390
+:LANE:     peregrine
+:TODO_STATE: TODO
+:CARD_PRIORITY: C
+:MODE:     CONTRACT
+:ORIGIN:   C1356 plan review (2026-11-20)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+:ID: org:01a1f864-1775-7137-8cc1-3b62e7def956
+:ADDED: [2026-11-20 Fri 02:57]
+:END:
+#+title: C1390 — Two default syntax-theme fallbacks disagree
+#+date: 2026-11-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f864-1775-7137-8cc1-3b6165dc6e95
+:ADDED: [2026-11-20 Fri 02:57]
+:END:
+
+Where: global, syntax colouring in document code blocks and in source views
+when no theme is configured.
+
+Today: there are two default-theme fallbacks with different answers. The
+document code-block colouring (=src/render/code.rs= around line 28) falls back
+to =base16-ocean.dark=, while the source view's highlighter
+(=src/tui/source_view/highlight.rs= around line 243) falls back to bat's
+default theme.
+
+Why it matters: with no configured theme, the same code can colour
+differently in an Org code block and in a source view, and two copies of one
+default can drift further.
+
+Target: one default-theme answer used by both, chosen deliberately (this
+changes colours on one side, so the choice is Tavis's).
+
+Reuse: the theme settings owner the two call sites already read.
+
+Origin: C1356's plan review, 2026-11-20.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f864-1775-7137-8cc1-3b6037df958e
+:ADDED: [2026-11-20 Fri 02:57]
+:END:
+
+Allowed paths: the two fallback sites and the theme settings owner. Gate:
+one default; a test that both paths resolve to it; a terminal check of an Org
+code block and a source file. Needs Tavis's choice of default first.
+
+* TODO Two default syntax-theme fallbacks disagree
+:PROPERTIES:
+:ID: org:01a1f864-1775-7137-8cc1-3b5f128c11ac
+:ADDED: [2026-11-20 Fri 02:57]
+:END:
+
+Ask Tavis which default wins, then make both sites read one answer.
