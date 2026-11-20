@@ -778,3 +778,10 @@ commit card notes only when no worker's fast-forward is pending.
   workers take the epic's coding members (Tavis, 2026-11-19).
 - `c deps ID add NNN` with a bare number works as of 2026-11-19 (it writes
   `CNNN`); still check the `:DEPENDS_ON:` property after adding.
+- Epic C1351 under Codex (Tavis, 2026-11-19): intent-based delegation, so
+  each worker writes its own card contract as its plan; the supervisor reviews
+  every plan in a Claude sub-agent (Opus), not the review worker, and remains
+  responsible for the high-risk refactors: read the sub's verdict against the
+  epic report, open each branch diff before landing, and run the full workspace
+  tests on main after combined landings. codex-3 keeps branch reviews and the
+  C1362 inventory.
