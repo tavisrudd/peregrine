@@ -91,7 +91,6 @@ import struct
 import subprocess
 import sys
 import tempfile
-import tarfile
 import termios
 import time
 import unittest
@@ -286,25 +285,34 @@ def prepare_content_tree(root: Path, rev: str) -> tuple[Path, str, str]:
 
 def prepare_picker_corpus() -> tuple[Path, str, list[Path], list[str]]:
     """Use the pinned notes archive and the real titles of its first choices."""
-    expected = "fc8b213391181166008b71219ea65954d4f0a6df6a7a7d0c14812a5493edb8d5"
-    archive = subprocess.run(["git", "-C", str(REPO), "archive", "--format=tar",
-                              fixture_cache.REV, "notes"], check=True, capture_output=True).stdout
-    if hashlib.sha256(archive).hexdigest() != expected:
-        raise ValueError("pinned notes archive digest mismatch")
     root, _, tree = prepare_content_tree(REPO / "notes", fixture_cache.REV)
-    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
-        for member in tar:
-            if not member.name.startswith("notes/"):
-                continue
-            cached = root / member.name.removeprefix("notes/")
-            if member.isfile():
-                entry = tar.extractfile(member)
-                if not cached.is_file() or entry is None or cached.read_bytes() != entry.read():
-                    raise ValueError(f"cached picker file mismatch: {cached}")
-            elif member.issym() and (not cached.is_symlink() or os.readlink(cached) != member.linkname):
+    if tree != "81341b0dd2debacef4a30a8b3e352036e15332d9":
+        raise ValueError("pinned notes tree mismatch")
+    entries = subprocess.run(["git", "-C", str(REPO), "ls-tree", "-rz", "--full-tree", tree],
+                             check=True, capture_output=True).stdout
+    archived = []
+    for entry in entries.split(b"\0"):
+        if not entry:
+            continue
+        metadata, name = entry.split(b"\t", 1)
+        mode, kind, expected = metadata.decode().split()
+        cached = root / os.fsdecode(name)
+        if kind != "blob":
+            continue
+        if mode == "120000":
+            if not cached.is_symlink():
                 raise ValueError(f"cached picker link mismatch: {cached}")
+            data = os.fsencode(os.readlink(cached))
+        else:
+            if not cached.is_file() or cached.is_symlink():
+                raise ValueError(f"cached picker file mismatch: {cached}")
+            data = cached.read_bytes()
+        blob = hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest()
+        if blob != expected:
+            raise ValueError(f"cached picker file mismatch: {cached}")
+        archived.append(cached)
     source = root / "file-picker-regression-2026-09-28.md"
-    files = [source, *sorted(path for path in root.rglob("*")
+    files = [source, *sorted(path for path in archived
                             if path.is_file() and path.suffix in (".org", ".md", ".py", ".patch")
                             and path != source)]
     markers = ["File picker long-list experiment"]
@@ -717,7 +725,6 @@ def run_picker(args, arms, out, env) -> dict:
                                 "coalesced_selections": summarize([row["coalesced_selections"] for row in values]),
                             } for arm, values in samples.items()}}
     return {"corpus_dir": str(root), "git_tree": digest,
-            "archive_sha256": "fc8b213391181166008b71219ea65954d4f0a6df6a7a7d0c14812a5493edb8d5",
             "files": args.picker_files, "revision": fixture_cache.REV, "keys": args.picker_keys,
             "interval_ms": args.picker_interval_ms, "query": args.picker_query, "sizes": results}
 
@@ -1821,7 +1828,6 @@ class PrintCounterTests(unittest.TestCase):
 class MotionOptionTests(unittest.TestCase):
     def test_nondefault_counter_requires_motion_before_any_workload_setup(self):
         from unittest.mock import patch
-        import io
         for mode in ([], ["--picker-only"], ["--startup-only"]):
             with self.subTest(mode=mode), \
                     patch.object(sys, "argv", ["bench_ab.py", "CONTROL", "CANDIDATE",
