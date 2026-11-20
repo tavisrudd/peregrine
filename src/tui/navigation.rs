@@ -422,7 +422,7 @@ impl Buffer {
                 let companion_changed = document.app.poll_link_preview(false, interval);
                 document.app.poll_code_highlighting() | entries_changed | companion_changed
             }
-            Buffer::Source(view) => view.poll(),
+            Buffer::Source(view) => view.poll_parked(),
         }
     }
 
@@ -511,7 +511,7 @@ impl Buffer {
                 let restyled = view.restyle();
                 theme_changed
                     | restyled
-                    | (super::buffer::StyledRows::geometry_pending(&**view) && view.poll())
+                    | (super::buffer::StyledRows::geometry_pending(&**view) && view.poll_parked())
             }
         }
     }

@@ -5744,7 +5744,7 @@ fn outline_terminal_failures_preserve_source_and_resolve_colours() {
         };
         assert!(error.contains(expected), "{error}");
         assert!(view.outline_ready);
-        assert_eq!(view.tree_unavailable_message(), Some(error.as_str()));
+        assert_eq!(view.no_outline_message(), Some(error.as_str()));
         view.named_input_command(super::super::keymap::Command::ToggleTree);
         assert_eq!(view.echo_message(), Some(error.as_str()));
         view.set_picker(None);
@@ -5755,7 +5755,7 @@ fn outline_terminal_failures_preserve_source_and_resolve_colours() {
         assert!(pere_text::strip_ansi(&view.cache[&0][0]).contains("fn preserved()"));
         let mut peer = view.attached_view(54, 30);
         peer.poll();
-        assert_eq!(peer.tree_unavailable_message(), Some(error.as_str()));
+        assert_eq!(peer.no_outline_message(), Some(error.as_str()));
     }
 }
 
@@ -5906,6 +5906,99 @@ fn sibling_motion_in_a_source_view_places_by_the_jump_rule() {
     key(&mut view, KeyCode::Char('h'), KeyModifiers::NONE);
     assert_placed(&view, short, true);
     std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn pending_companion_summon_waits_for_complete_outline() {
+    for width in [100, 54] {
+        let (mut view, path) = open_ready(
+            "pending-companion",
+            "rs",
+            "fn first() {}\nfn second() {}\n",
+            None,
+        );
+        view.resize(width, 30);
+        let outline = PreparedOutline {
+            symbols: std::mem::take(&mut view.outline),
+            parents: std::mem::take(&mut view.outline_parents),
+            at_line: std::mem::take(&mut view.outline_at_line),
+        };
+        view.outline_ready = false;
+        view.named_input_command(Command::ToggleTree);
+        let mut frame = Canvas::new(width, 30);
+        view.draw(&mut frame).unwrap();
+        let screen = (0..30)
+            .map(|row| frame.row_text(row))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(!screen.contains("Parsing outline"), "{screen}");
+        assert!(
+            !view
+                .echo_message()
+                .is_some_and(|text| text.contains("still loading"))
+        );
+        assert!(!view.tree.shown);
+        view.adopt_outline(Ok(Arc::new(outline)), true);
+        frame.begin_frame(width, 30);
+        view.draw(&mut frame).unwrap();
+        let screen = (0..30)
+            .map(|row| frame.row_text(row))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(screen.contains("first"), "{screen}");
+        assert!(view.tree.shown);
+        view.named_input_command(Command::HideTree);
+        let outline = PreparedOutline {
+            symbols: std::mem::take(&mut view.outline),
+            parents: std::mem::take(&mut view.outline_parents),
+            at_line: std::mem::take(&mut view.outline_at_line),
+        };
+        view.outline_ready = false;
+        view.named_input_command(Command::ToggleTree);
+        view.named_input_command(Command::ToggleTree);
+        view.adopt_outline(Ok(Arc::new(outline)), true);
+        assert!(!view.tree.shown, "second toggle cancels the summon");
+        view.install_outline(prepare_outline(Vec::new(), view.total, view.major_mode));
+        view.set_tree_only(true);
+        frame.begin_frame(width, 30);
+        view.draw(&mut frame).unwrap();
+        let screen = (0..30)
+            .map(|row| frame.row_text(row))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(screen.contains("No symbols found"), "{screen}");
+        std::fs::remove_file(path).unwrap();
+    }
+}
+
+#[test]
+fn pending_companion_is_dropped_when_another_window_is_selected() {
+    use super::super::frame_state::tests::{Fixture, rust_session};
+    for width in [100, 54] {
+        let fixture = Fixture::new("pending-companion-window");
+        let mut session = rust_session(&fixture, width);
+        session
+            .navigation
+            .source_view
+            .as_mut()
+            .unwrap()
+            .wait_for_frame_fixture();
+        session.run_window_command(Command::SplitWindowBelow);
+        let origin = session.navigation.selected_window_ref();
+        let view = session.navigation.source_view.as_mut().unwrap();
+        assert!(view.request.outline().is_some());
+        view.outline_ready = false;
+        view.named_input_command(Command::ToggleTree);
+        session.run_window_command(Command::OtherWindow);
+        assert_ne!(session.navigation.selected_window_ref(), origin);
+        session.poll_other_windows();
+        session.run_window_command(Command::OtherWindow);
+        assert_eq!(session.navigation.selected_window_ref(), origin);
+        let view = session.navigation.source_view.as_mut().unwrap();
+        assert!(view.outline_ready);
+        assert!(!view.tree.shown);
+        assert!(view.pending_companion.is_none());
+    }
 }
 
 #[test]

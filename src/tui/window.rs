@@ -1897,6 +1897,12 @@ fn draw_companion_header(canvas: &mut Canvas, rect: Rect, selected: bool) {
 
 /// The mode answers where an outline entry lands. Movement, synchronization,
 /// preview origins and focus transitions are shared window behaviours.
+#[derive(Clone, Copy)]
+pub(super) enum PendingCompanion {
+    Show,
+    Focus,
+}
+
 pub(super) trait CompanionView:
     OutlineMotion + super::buffer::Fit + super::buffer::LinkHover
 {
@@ -1909,6 +1915,12 @@ pub(super) trait CompanionView:
     fn set_tree_focus(&mut self, tree: bool);
     fn ensure_companion(&mut self);
     fn can_summon(&mut self) -> bool;
+    fn outline_pending(&self) -> bool {
+        false
+    }
+    fn pending_companion(&mut self) -> Option<&mut Option<PendingCompanion>> {
+        None
+    }
     fn companion_height(&self) -> usize;
     /// Whether the summoned companion fits beside contents in the current layout.
     fn companion_beside(&self) -> bool;
@@ -1936,6 +1948,33 @@ pub(super) trait CompanionView:
     fn set_tree_share(&mut self, share: Option<TreeShare>) -> bool;
 }
 
+fn defer_companion(view: &mut dyn CompanionView, action: PendingCompanion) -> bool {
+    if !view.outline_pending() {
+        return false;
+    }
+    if let Some(pending) = view.pending_companion() {
+        *pending = if pending.is_some() {
+            None
+        } else {
+            Some(action)
+        };
+        return true;
+    }
+    false
+}
+
+pub(super) fn resolve_pending_companion(view: &mut dyn CompanionView, selected: bool) {
+    let pending = view.pending_companion().and_then(Option::take);
+    if selected && let Some(action) = pending {
+        match action {
+            PendingCompanion::Show => {
+                companion_command(view, Command::ToggleTree);
+            }
+            PendingCompanion::Focus => focus_companion(view, true, false),
+        }
+    }
+}
+
 /// Fit only when a companion transition changes the contents allocation.
 fn fit_companion_transition(view: &mut dyn CompanionView, before: Rect) {
     if view.frame_layout().rects.body != before {
@@ -1955,6 +1994,9 @@ fn focus_companion_inner(view: &mut dyn CompanionView, tree: bool, cancel: bool)
         return;
     }
     if tree {
+        if defer_companion(view, PendingCompanion::Focus) {
+            return;
+        }
         if !view.can_summon() {
             return;
         }
@@ -2063,6 +2105,9 @@ pub(super) fn companion_command(view: &mut dyn CompanionView, command: Command) 
             tree.move_point(if command == Command::LineUp { -1 } else { 1 });
         }
         Command::ToggleTree => {
+            if defer_companion(view, PendingCompanion::Show) {
+                return true;
+            }
             if view.companion().is_some_and(|tree| tree.shown) {
                 let focused = view.tree_focused();
                 focus_companion_inner(view, !focused, false);

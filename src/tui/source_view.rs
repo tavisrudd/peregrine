@@ -2113,6 +2113,7 @@ pub(super) struct SourceView {
     outline_started: bool,
     /// Terminal outline state, including a retained failure diagnostic.
     outline_ready: bool,
+    pending_companion: Option<super::window::PendingCompanion>,
     outline_failure: Option<Arc<str>>,
     outline_generation: u64,
     zoom: Option<usize>,
@@ -2583,14 +2584,6 @@ impl SourceView {
         }
     }
 
-    pub(super) fn tree_unavailable_message(&self) -> Option<&str> {
-        if !self.outline_ready {
-            Some("Outline is still loading")
-        } else {
-            self.no_outline_message()
-        }
-    }
-
     /// Why no outline command can open: a terminal failure or no symbols.
     /// Imenu may still open while the parse runs, since its picker
     /// fills when the outline arrives.
@@ -2727,7 +2720,7 @@ impl SourceView {
             if !self.outline_ready && self.request.outline_started() {
                 self.request.wait_outline();
                 if let Some(outline) = self.request.outline() {
-                    self.adopt_outline(outline);
+                    self.adopt_outline(outline, true);
                 } else {
                     panic!("{what}: the outline worker ended");
                 }
@@ -3135,6 +3128,7 @@ impl SourceView {
             fully_cached: false,
             outline_started: false,
             outline_ready: false,
+            pending_companion: None,
             outline_failure: None,
             outline_generation: 0,
             zoom: None,
@@ -5835,13 +5829,7 @@ impl SourceView {
     pub(super) fn named_input_command(&mut self, command: super::keymap::Command) -> bool {
         use super::keymap::Command as C;
         match command {
-            C::ToggleTree => {
-                if !super::window::CompanionView::can_summon(self) {
-                    return true;
-                }
-                return super::window::companion_command(self, command);
-            }
-            C::CancelTree | C::AcceptTree | C::SelectAndHideTree | C::HideTree => {
+            C::ToggleTree | C::CancelTree | C::AcceptTree | C::SelectAndHideTree | C::HideTree => {
                 return super::window::companion_command(self, command);
             }
             C::IsearchForward | C::IsearchReverse if self.tree_only() => {
@@ -6332,7 +6320,7 @@ impl SourceView {
     }
 
     /// Admit the shared terminal outline outcome in this window.
-    fn adopt_outline(&mut self, outline: Result<Arc<PreparedOutline>, Arc<str>>) {
+    fn adopt_outline(&mut self, outline: Result<Arc<PreparedOutline>, Arc<str>>, selected: bool) {
         match outline {
             Ok(outline) => self.install_outline((*outline).clone()),
             Err(error) => {
@@ -6342,6 +6330,7 @@ impl SourceView {
                 self.jump_awaiting_outline = None;
             }
         }
+        super::window::resolve_pending_companion(self, selected);
     }
 
     /// The installed outline's shared arrays, when it is ready without failure.
@@ -6457,7 +6446,15 @@ impl SourceView {
     }
 
     pub(super) fn poll(&mut self) -> bool {
-        let changed = self.poll_preparation();
+        self.poll_for_window(true)
+    }
+
+    pub(super) fn poll_parked(&mut self) -> bool {
+        self.poll_for_window(false)
+    }
+
+    fn poll_for_window(&mut self, selected: bool) -> bool {
+        let changed = self.poll_preparation(Some(selected));
         let changed = self.poll_search_work() || changed;
         if changed {
             // Adoption owns paint invalidation. Offscreen cache/search progress
@@ -6469,7 +6466,7 @@ impl SourceView {
 
     // Style admission can collect geometry and syntax, but cannot install a
     // semantic search result after the frame's contents have been composed.
-    fn poll_preparation(&mut self) -> bool {
+    fn poll_preparation(&mut self, selected: Option<bool>) -> bool {
         self.refresh_buffer_state();
         if self.preparation_work() == 0 {
             return false;
@@ -6540,9 +6537,10 @@ impl SourceView {
         }
         if collect
             && !self.outline_ready
+            && let Some(selected) = selected
             && let Some(outline) = self.request.outline()
         {
-            self.adopt_outline(outline);
+            self.adopt_outline(outline, selected);
             changed = true;
         }
         // Take a bounded number of worker results per poll, so no producer
@@ -7523,13 +7521,14 @@ impl SourceView {
         let content_width = width.saturating_sub(1);
         if layout.tree {
             let rows = layout.rects.body.height;
-            if self.buffer.outline.is_empty() && rows > 0 && self.external_picker_rows.is_none() {
-                let status = if self.outline_ready {
-                    "No symbols found"
-                } else {
-                    "Parsing outline…"
-                };
-                canvas.region(layout.rects.body).text(0, 0, status, width);
+            if self.outline_ready
+                && self.buffer.outline.is_empty()
+                && rows > 0
+                && self.external_picker_rows.is_none()
+            {
+                canvas
+                    .region(layout.rects.body)
+                    .text(0, 0, "No symbols found", width);
             }
             self.tree_lines.configure(
                 self.tree_levels.len() * 2,
@@ -8826,7 +8825,7 @@ impl buffer::SelectedView for SourceView {
     }
 
     fn outline_unavailable(&self) -> Option<&str> {
-        self.tree_unavailable_message()
+        self.no_outline_message()
     }
 
     fn claim_diagnostics(&self) -> Option<&[String]> {
@@ -8889,7 +8888,7 @@ impl buffer::StyledRows for SourceView {
     }
 
     fn visible_rows_styled(&mut self) -> bool {
-        self.poll_preparation();
+        self.poll_preparation(None);
         if !self.projection_covers_viewport() {
             return false;
         }
@@ -9272,6 +9271,12 @@ impl super::window::CompanionView for SourceView {
     fn pointer_window(&mut self, tree: Option<bool>) -> bool {
         self.pointer_tree = tree;
         tree == Some(true) && buffer::LinkHover::clear_link_hover(self)
+    }
+    fn outline_pending(&self) -> bool {
+        !self.outline_ready
+    }
+    fn pending_companion(&mut self) -> Option<&mut Option<super::window::PendingCompanion>> {
+        Some(&mut self.pending_companion)
     }
     fn can_summon(&mut self) -> bool {
         let message = buffer::SelectedView::outline_unavailable(self).map(str::to_owned);
