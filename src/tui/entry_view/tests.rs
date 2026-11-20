@@ -195,7 +195,7 @@ fn prepared_entry_labels_preserve_paths_without_input_filesystem_probes() {
             let _repeated = EntryChrome::prepare(
                 worker_snapshot.root(),
                 &prepared.projection.rows,
-                &worker_snapshot.0.0.as_ref().unwrap().labels,
+                &worker_snapshot.0.labels,
                 permit,
             )?;
             assert_eq!(

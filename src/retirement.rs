@@ -229,7 +229,7 @@ impl<T: Default + Send + 'static> Drop for Retirement<T> {
 }
 /// Bulk values keep worker retirement ownership even while a ready result is
 /// queued, cancelled or rejected. Taking a value is reserved for valid adoption.
-pub(crate) struct Retired<T: Send + 'static>(pub(crate) Option<T>);
+pub(crate) struct Retired<T: Send + 'static>(Option<T>);
 impl<T: Send + 'static> Retired<T> {
     pub(crate) fn new(value: T) -> Self {
         Self(Some(value))

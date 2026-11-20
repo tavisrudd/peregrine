@@ -369,7 +369,7 @@ impl OwnedSnapshot {
 impl std::ops::Deref for OwnedSnapshot {
     type Target = Arc<dyn EntrySnapshot>;
     fn deref(&self) -> &Self::Target {
-        &self.0.0.as_ref().expect("live entry snapshot").snapshot
+        &self.0.snapshot
     }
 }
 

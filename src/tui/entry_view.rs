@@ -1000,7 +1000,7 @@ impl Prepared {
         self.chrome = Some(Arc::new(Retired::new(EntryChrome::prepare(
             snapshot.root(),
             &self.projection.rows,
-            &snapshot.0.0.as_ref().expect("live entry snapshot").labels,
+            &snapshot.0.labels,
             permit,
         )?)));
         Ok(self)
@@ -1035,34 +1035,22 @@ impl QueryKey {
 struct OwnedQuery(Arc<Retired<Arc<dyn EntryQuery>>>);
 impl OwnedQuery {
     fn query(&self) -> &dyn EntryQuery {
-        self.0.0.as_ref().expect("live entry query").as_ref()
+        &***self.0
     }
     fn cache_retained_bytes(&self) -> Option<usize> {
-        self.0
-            .0
-            .as_ref()
-            .expect("live entry query")
-            .cache_retained_bytes()
+        self.query().cache_retained_bytes()
     }
     fn narrowing_retained_bytes(&self) -> Option<usize> {
         self.query().narrowing_retained_bytes()
     }
     fn containing_file(&self, candidate: &Candidate) -> Option<Arc<Candidate>> {
-        self.0
-            .0
-            .as_ref()
-            .expect("live entry query")
-            .containing_file(candidate)
+        self.query().containing_file(candidate)
     }
     fn hit_excerpt(&self, entry: usize, byte: usize) -> Option<&str> {
         self.query().hit_excerpt(entry, byte)
     }
     fn preview_search(&self) -> Option<Arc<super::preview::PreviewSearchQuery>> {
-        self.0
-            .0
-            .as_ref()
-            .expect("live entry query")
-            .preview_search()
+        self.query().preview_search()
     }
     fn new(value: Arc<dyn EntryQuery>) -> Self {
         Self(Arc::new(Retired::new(value)))
@@ -1075,21 +1063,14 @@ impl OwnedQuery {
         catalog: Option<&pere_core::mode::Catalog>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
-        self.0
-            .0
-            .as_ref()
-            .expect("live entry query")
+        self.query()
             .project(budget, columns, selected, catalog, permit)
     }
     fn status(&self) -> &str {
-        self.0.0.as_ref().expect("live entry query").status()
+        self.query().status()
     }
     fn preview_placement(&self) -> EntryPreviewPlacement {
-        self.0
-            .0
-            .as_ref()
-            .expect("live entry query")
-            .preview_placement()
+        self.query().preview_placement()
     }
 }
 
