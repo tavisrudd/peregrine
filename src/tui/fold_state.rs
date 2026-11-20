@@ -1,7 +1,7 @@
 //! Shared edit reconciliation for canonical buffer folds and window snapshots.
 use crate::folds::{Fold, Folds};
 use crate::worker::WorkerPermit;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 use std::sync::{
     Arc, Mutex,
@@ -188,9 +188,9 @@ pub(super) fn merge_edits<K: FoldCoordinate>(
 /// overwrite unrelated edits or a newer conflicting value from another window.
 #[derive(Clone, PartialEq, Eq)]
 pub(super) struct FoldUndo<K: FoldCoordinate = usize> {
-    changes: Option<std::sync::Arc<UndoChanges<K>>>,
+    changes: Option<Arc<UndoChanges<K>>>,
 }
-type UndoChanges<K> = std::collections::HashMap<K, (Option<Fold>, Option<Fold>)>;
+type UndoChanges<K> = HashMap<K, (Option<Fold>, Option<Fold>)>;
 impl<K: FoldCoordinate> Default for FoldUndo<K> {
     fn default() -> Self {
         Self { changes: None }
@@ -207,10 +207,8 @@ impl<K: FoldCoordinate> FoldUndo<K> {
             };
             let changes = self
                 .changes
-                .get_or_insert_with(|| std::sync::Arc::new(UndoChanges::new()));
-            let change = std::sync::Arc::make_mut(changes)
-                .entry(key)
-                .or_insert((old, new));
+                .get_or_insert_with(|| Arc::new(UndoChanges::new()));
+            let change = Arc::make_mut(changes).entry(key).or_insert((old, new));
             if change.1 != old {
                 change.0 = old;
             }
@@ -230,7 +228,7 @@ impl<K: FoldCoordinate> FoldUndo<K> {
     pub(super) fn same_snapshot(&self, other: &Self) -> bool {
         match (&self.changes, &other.changes) {
             (None, None) => true,
-            (Some(left), Some(right)) => std::sync::Arc::ptr_eq(left, right),
+            (Some(left), Some(right)) => Arc::ptr_eq(left, right),
             _ => false,
         }
     }
@@ -258,7 +256,7 @@ impl<K: FoldCoordinate> FoldUndo<K> {
             }
         }
         Ok(Self {
-            changes: (!mapped.is_empty()).then(|| std::sync::Arc::new(mapped)),
+            changes: (!mapped.is_empty()).then(|| Arc::new(mapped)),
         })
     }
 

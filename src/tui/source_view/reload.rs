@@ -1,6 +1,7 @@
 //! Source-state restoration for an explicit disk refresh.
 use super::*;
 use crate::position::{LineMap, unique_matches};
+use crate::tui::state_transfer::{BufferLayout, mapped_folds};
 
 #[derive(Clone)]
 pub(in crate::tui) struct State {
@@ -17,7 +18,7 @@ pub(in crate::tui) struct State {
     /// outline was ready without failure. A view's resource, mode and outline
     /// never change after construction, so they belong to `resource`.
     outline: Option<PreparedOutline>,
-    buffer: Arc<super::super::state_transfer::BufferLayout<Folds<SourceFoldKey>, SourceMark>>,
+    buffer: Arc<BufferLayout<Folds<SourceFoldKey>, SourceMark>>,
     layout: super::super::state_transfer::Layout<SourceMark>,
 }
 #[derive(Clone)]
@@ -138,13 +139,11 @@ impl State {
     }
     fn capture_with(
         view: &mut SourceView,
-        shared: Option<
-            Arc<super::super::state_transfer::BufferLayout<Folds<SourceFoldKey>, SourceMark>>,
-        >,
+        shared: Option<Arc<BufferLayout<Folds<SourceFoldKey>, SourceMark>>>,
     ) -> Self {
         view.refresh_buffer_state();
         let buffer = shared.unwrap_or_else(|| {
-            Arc::new(super::super::state_transfer::BufferLayout {
+            Arc::new(BufferLayout {
                 folds: view.folded.clone(),
                 marks: view.marks.snapshot(),
             })
@@ -272,7 +271,6 @@ impl State {
         view.buffer.line_wrap = self.line_wrap.clone();
         view.horizontal_offset = self.horizontal_offset;
         view.project_rows(view.frame_layout().rects.body.width);
-        use super::super::state_transfer::mapped_folds;
         let layout = self.layout.mapped(
             |mark| map.mark(mark, permit),
             |key| map.nodes.node(key),
