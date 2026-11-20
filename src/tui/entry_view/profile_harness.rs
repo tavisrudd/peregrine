@@ -2,7 +2,9 @@
 //! Run the ignored test through the nested-tree benchmark driver.
 
 use super::*;
+use crate::directory::DirectorySource;
 use crate::directory::profile_harness::sample;
+use crate::tui::highlight_excerpt;
 use std::time::{Duration, Instant};
 
 #[test]
@@ -32,7 +34,9 @@ fn directory_provider_profile_harness() {
         width: columns,
         height: rows,
     };
-    let source = &crate::directory::DirectorySource;
+    let source = &DirectorySource {
+        highlighter: highlight_excerpt,
+    };
     let worker_root = root.clone();
     let job = WorkerJob::spawn("directory-profile", move |permit| {
         let (policy, roots) =

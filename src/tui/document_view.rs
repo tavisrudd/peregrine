@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::faces;
+use crate::retained::RetainedCache;
 use crate::retirement::Retired;
 
 mod adoption;
@@ -29,8 +30,7 @@ pub(in crate::tui) use projection::RenderKey;
 pub(in crate::tui) type SharedRender = Arc<Retired<RenderOutput>>;
 /// The buffer interpretation's retained renders: the current and previous
 /// render keys, so a window returning to a width adopts its rows.
-pub(in crate::tui) type RenderCache =
-    super::preparation::retained::RetainedCache<RenderKey, Retired<RenderOutput>>;
+pub(in crate::tui) type RenderCache = RetainedCache<RenderKey, Retired<RenderOutput>>;
 /// What another window of a buffer renders with besides the document: the
 /// buffer's retained renders and its render settings.
 pub(in crate::tui) struct RetainedFit {

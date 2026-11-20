@@ -1,5 +1,6 @@
 use super::*;
 use crate::paths::excluded_listing_path;
+use crate::tui::highlight_excerpt;
 use ignore::WalkBuilder;
 
 #[test]
@@ -614,10 +615,11 @@ fn capped_partial_scan_leaves_large_directories_unlisted_and_completes_identical
     let label = |facts: &Facts, entry: usize| facts.relative_label(entry);
     // A cap that fits the root but not "big": the first frame lists the
     // root and "after", and "big" shows as unscanned contents.
-    let load = start_navigation_capped(&tree.0, Policy::default(), Limits::default(), 30, &permit)
-        .unwrap()
-        .finish(30, &permit)
-        .unwrap();
+    let mut started =
+        start_navigation_capped(&tree.0, Policy::default(), Limits::default(), 30, &permit)
+            .unwrap();
+    started.set_highlighter(highlight_excerpt);
+    let load = started.finish(30, &permit).unwrap();
     {
         let any: &dyn std::any::Any = load.snapshot.as_ref();
         let prefix = any.downcast_ref::<Facts>().unwrap();

@@ -44,6 +44,7 @@ mod provenance;
 mod query;
 mod render;
 mod resource;
+mod retained;
 mod retirement;
 mod root_policy;
 #[cfg(test)]

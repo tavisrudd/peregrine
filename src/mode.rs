@@ -23,6 +23,7 @@ use pere_syntax::prog::prog_faces::*;
 
 use crate::command_name::{CommandRef, KeyBinding, Name};
 use crate::commit_outline::CommitOutline;
+use crate::directory::DirectorySource;
 use crate::document::OrgCapabilities as _;
 use crate::document::generated::GeneratedContent;
 use crate::entry_source::EntrySource;
@@ -30,6 +31,7 @@ use crate::faces::{self, FaceId, FaceRef};
 use crate::loading::LoadedText;
 use crate::org_scan::StartupVisibility;
 use crate::query::{QueryBlocks, QueryEntries};
+use crate::tui::highlight_excerpt;
 use crate::tui::keymap::Keymap;
 use pere_core::mode::{Catalog, ClippedRows, Element, Icon, MajorMode};
 use pere_core::rules::{Pattern, git_show_location};
@@ -1056,7 +1058,7 @@ pub(crate) static DIRECTORY_MODE: MajorMode = MajorMode {
     ],
     capabilities: pere_core::capabilities![
         dyn Document => &crate::document::OrgDocument,
-        dyn EntrySource => &crate::directory::DirectorySource,
+        dyn EntrySource => &DirectorySource { highlighter: highlight_excerpt },
     ],
     ..MajorMode::BASE
 };

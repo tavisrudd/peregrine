@@ -359,7 +359,7 @@ document facade. Resize continues to retain source caches and native owners.
   =src/tui/source_view/projection.rs=: literal-line geometry and source-column
   adaptation for the shared =buffer::LiteralLine= projector. Its
   =ProjectionCache= is the shared width-keyed =RetainedCache=
-  (=src/tui/preparation/retained.rs=) that document renders also use, holding
+  (=src/retained.rs=) that document renders also use, holding
   three geometry keys: a split's two adjacent widths and the width before it.
   Each retained line holds its row list, row position runs, text-to-screen
   spans and source ends at exact length: the projector builds them in reused

@@ -416,8 +416,9 @@ window owners.
   immutable raw-name facts, bounded breadth-first discovery with ignore rules
   compiled once per scan (=src/directory/ignore_rules.rs=) and worker-prepared
   Orderless summaries. The entry-source capability and its mode-facing rows,
-  query and snapshot types live in =src/entry_source.rs=. Directory excerpt
-  preparation receives the catalog and highlighter together from its caller.
+  query and snapshot types live in =src/entry_source.rs=. Directory query
+  projection and snapshot implementations live with the directory facts.
+  The source captures the excerpt highlighter; projection receives the catalog.
   Policy excludes hidden, ignored and known junk entries;
   summaries retain ancestor context and distinguish omission from incomplete
   discovery. Git config inputs receive a worker-side regular-file and 1 MiB

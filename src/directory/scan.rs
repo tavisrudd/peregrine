@@ -857,6 +857,7 @@ pub(super) fn retained_preview(
     if !plan_preview(&mut scanner, super::PREVIEW_LIMITS, rows, permit)? {
         return Ok(None);
     }
+    scanner.facts.highlighter = source.highlighter;
     Ok(Some(scanner.facts))
 }
 
@@ -983,6 +984,10 @@ fn start_navigation_capped(
 }
 
 impl StartedScan {
+    pub(super) fn set_highlighter(&mut self, highlighter: super::ExcerptHighlighter) {
+        self.scanner.facts.highlighter = Some(highlighter);
+    }
+
     /// Admit one immutable prefix after whole-directory enumerations, retaining
     /// the original traversal for completion. The node threshold is checked
     /// between directories so accepted children stay sorted and form
@@ -1056,6 +1061,7 @@ impl StartedScan {
     }
 }
 
+#[cfg(test)]
 pub(super) fn scan_navigation(
     root: &Path,
     policy: Policy,

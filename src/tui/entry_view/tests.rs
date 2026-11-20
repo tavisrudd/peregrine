@@ -1,3 +1,6 @@
+use crate::directory::DirectorySource;
+use crate::tui::highlight_excerpt;
+
 use super::super::window::PanelRequest;
 use super::*;
 use crate::alloc_count::count_allocations;
@@ -5,6 +8,10 @@ use crate::retirement::Retirement;
 use crossterm::event::{KeyCode, KeyModifiers};
 use pere_test_support::FixtureDir;
 use std::time::{Duration, Instant};
+
+const DIRECTORY_SOURCE: DirectorySource = DirectorySource {
+    highlighter: highlight_excerpt,
+};
 
 impl EntryWindow {
     fn new(
@@ -1773,7 +1780,8 @@ fn filesystem_adapter_classifies_symlinks_and_refuses_special_files() {
         crate::directory::Limits::default(),
         &permit,
     )
-    .unwrap();
+    .unwrap()
+    .with_highlighter(highlight_excerpt);
     let projection = EntrySnapshot::prepare(
         &facts,
         "",
@@ -2269,12 +2277,9 @@ impl FileFixture {
             crate::directory::Limits::default(),
             &WorkerPermit::for_test(),
         )
-        .unwrap();
-        EntryWindow::new(
-            &crate::directory::DirectorySource,
-            Arc::new(facts),
-            EntryPolicy::default(),
-        )
+        .unwrap()
+        .with_highlighter(highlight_excerpt);
+        EntryWindow::new(&DIRECTORY_SOURCE, Arc::new(facts), EntryPolicy::default())
     }
     fn target(&self) -> Target {
         Target {
@@ -2378,7 +2383,7 @@ fn compacted_file_row_supplies_its_icon_to_the_modeline() {
 #[test]
 fn directory_seed_is_unprepared_and_uses_the_complete_buffer_key() {
     let fixture = FileFixture::new();
-    let source = &crate::directory::DirectorySource;
+    let source = &DIRECTORY_SOURCE;
     let (seed_key, seed_buffer) = prepare_seed_provider(
         source,
         &crate::mode::DIRECTORY_MODE,
@@ -2438,7 +2443,7 @@ fn resumed_source_location_drives_preview_and_acceptance_until_selection_changes
         }),
     };
     let (_, buffer) = prepare_entry_provider(
-        &crate::directory::DirectorySource,
+        &DIRECTORY_SOURCE,
         &crate::mode::DIRECTORY_MODE,
         &fixture,
         EntryPolicy::default(),
@@ -2487,7 +2492,7 @@ fn resumed_source_location_drives_preview_and_acceptance_until_selection_changes
 #[test]
 fn initial_pick_query_is_admitted_with_stable_preview_geometry() {
     let fixture = FileFixture::new();
-    let source = &crate::directory::DirectorySource;
+    let source = &DIRECTORY_SOURCE;
     let startup = PickStartup {
         query: "chosen".to_owned(),
         types: crate::pick::Types::DEFAULT,
@@ -2564,7 +2569,7 @@ fn invalid_initial_pick_query_keeps_the_loaded_listing_for_recovery() {
         location: None,
     };
     let (_, buffer) = prepare_entry_provider(
-        &crate::directory::DirectorySource,
+        &DIRECTORY_SOURCE,
         &crate::mode::DIRECTORY_MODE,
         &fixture,
         EntryPolicy::default(),
@@ -2645,13 +2650,10 @@ fn incomplete_window(fixture: &FileFixture) -> EntryWindow {
         crate::directory::Limits::default(),
         &WorkerPermit::for_test(),
     )
-    .unwrap();
+    .unwrap()
+    .with_highlighter(highlight_excerpt);
     facts.discovery_complete = false;
-    let mut entries = EntryWindow::new(
-        &crate::directory::DirectorySource,
-        Arc::new(facts),
-        EntryPolicy::default(),
-    );
+    let mut entries = EntryWindow::new(&DIRECTORY_SOURCE, Arc::new(facts), EntryPolicy::default());
     entries.preferred_target = Some(EntryIdentity {
         path: fixture.path.clone(),
         location: None,
@@ -2736,7 +2738,7 @@ fn initial_directory_provider_selects_root_with_blank_preview_and_idle_poll() {
     for width in [100, 54] {
         let size = ScreenSize { width, height: 30 };
         let (_, mut buffer) = prepare_entry_provider(
-            &crate::directory::DirectorySource,
+            &DIRECTORY_SOURCE,
             &crate::mode::DIRECTORY_MODE,
             &fixture,
             EntryPolicy::default(),
@@ -2987,7 +2989,7 @@ fn discovery_completion_preserves_root_and_peer_query_after_origin_closes() {
     assert!(!query_peer.take_pending_accept());
     drop(origin);
     std::fs::write(fixture.join("later.org"), "* Later\n").unwrap();
-    let snapshot = crate::directory::DirectorySource
+    let snapshot = DIRECTORY_SOURCE
         .load(&fixture, EntryPolicy::default(), &WorkerPermit::for_test())
         .unwrap();
     root_peer.query = "chosen".to_owned();
@@ -3030,7 +3032,7 @@ fn discovery_rerun_before_first_flush_is_follow_up_work() {
     assert!(!entries.publication.initial_published());
     assert!(!entries.interaction_pending());
     let sender = hold_discovery(&mut entries);
-    let snapshot = crate::directory::DirectorySource
+    let snapshot = DIRECTORY_SOURCE
         .load(&fixture, EntryPolicy::default(), &WorkerPermit::for_test())
         .unwrap();
     sender.send(Ok(OwnedSnapshot::new(snapshot))).unwrap();
@@ -3060,7 +3062,7 @@ fn discovery_over_an_unsatisfied_query_keeps_its_interaction_pending() {
     let mut entries = incomplete_window(&fixture);
     assert!(entries.publication.has_rows());
     let sender = hold_discovery(&mut entries);
-    let snapshot = crate::directory::DirectorySource
+    let snapshot = DIRECTORY_SOURCE
         .load(&fixture, EntryPolicy::default(), &WorkerPermit::for_test())
         .unwrap();
     sender.send(Ok(OwnedSnapshot::new(snapshot))).unwrap();
@@ -3184,7 +3186,7 @@ fn entry_root_tasks_cover_prefetch_fallback_and_project_opening() {
             }
             _ => {
                 load_project_entries(
-                    &crate::directory::DirectorySource,
+                    &DIRECTORY_SOURCE,
                     &origin,
                     None,
                     None,
@@ -3574,7 +3576,7 @@ fn failed_launcher_refresh_retries_root_resolution_from_the_saved_request() {
 fn cancelled_seed_never_runs_a_query_and_explicit_refresh_retries_discovery() {
     let fixture = FileFixture::new();
     let (_, seed_buffer) = prepare_seed_provider(
-        &crate::directory::DirectorySource,
+        &DIRECTORY_SOURCE,
         &crate::mode::DIRECTORY_MODE,
         &fixture,
         EntryPolicy::default(),
@@ -3610,7 +3612,7 @@ fn cancelled_seed_never_runs_a_query_and_explicit_refresh_retries_discovery() {
 fn failed_seed_keeps_pasted_query_without_searching_seed_facts() {
     let fixture = FileFixture::new();
     let (_, seed_buffer) = prepare_seed_provider(
-        &crate::directory::DirectorySource,
+        &DIRECTORY_SOURCE,
         &crate::mode::DIRECTORY_MODE,
         &fixture,
         EntryPolicy::default(),
@@ -4760,7 +4762,7 @@ fn directory_preview_motion_uses_shared_tree_rows_and_restores_checkpoint() {
         .unwrap();
     }
     let (key, mut buffer) = prepare_entry_provider(
-        &crate::directory::DirectorySource,
+        &DIRECTORY_SOURCE,
         &crate::mode::DIRECTORY_MODE,
         &fixture,
         EntryPolicy::default(),
@@ -4814,7 +4816,7 @@ fn prepared_provider_geometry_matches_its_attached_entry_chrome() {
             permit: &WorkerPermit,
         ) -> Result<Arc<dyn EntrySnapshot>, String> {
             Ok(Arc::new(ProbeSnapshot {
-                inner: crate::directory::DirectorySource.load(root, policy, permit)?,
+                inner: DIRECTORY_SOURCE.load(root, policy, permit)?,
                 bounds: self.0.clone(),
             }))
         }
@@ -4826,8 +4828,7 @@ fn prepared_provider_geometry_matches_its_attached_entry_chrome() {
             permit: &WorkerPermit,
         ) -> Result<Arc<dyn EntrySnapshot>, String> {
             Ok(Arc::new(ProbeSnapshot {
-                inner: crate::directory::DirectorySource
-                    .load_preview(root, policy, rows, permit)?,
+                inner: DIRECTORY_SOURCE.load_preview(root, policy, rows, permit)?,
                 bounds: self.0.clone(),
             }))
         }
@@ -4944,7 +4945,7 @@ fn prepared_provider_geometry_matches_its_attached_entry_chrome() {
         // Refit the same directory from its ordinary carrier to establish
         // the independently applied final-layout oracle.
         let (_, mut oracle) = prepare_entry_provider(
-            &crate::directory::DirectorySource,
+            &DIRECTORY_SOURCE,
             &crate::mode::DIRECTORY_MODE,
             &fixture,
             EntryPolicy::default(),
@@ -4987,7 +4988,7 @@ fn prepared_provider_geometry_matches_its_attached_entry_chrome() {
                 window: super::super::window::WindowId::new(2, 4),
             };
             let (_, mut buffer) = prepare_entry_provider(
-                &crate::directory::DirectorySource,
+                &DIRECTORY_SOURCE,
                 &crate::mode::DIRECTORY_MODE,
                 &fixture,
                 EntryPolicy::default(),
@@ -5047,7 +5048,7 @@ fn a_directory_provider_reuses_the_tree_painter_and_holds_resized_projection() {
         std::fs::write(fixture.join(format!("entry{file}.rs")), "fn entry() {}\n").unwrap();
     }
     let (_, mut buffer) = prepare_entry_provider(
-        &crate::directory::DirectorySource,
+        &DIRECTORY_SOURCE,
         &crate::mode::DIRECTORY_MODE,
         &fixture,
         EntryPolicy::default(),
@@ -5128,10 +5129,10 @@ fn a_resized_directory_preview_loads_the_rows_it_shows_before_drawing() {
             policy: EntryPolicy,
             permit: &WorkerPermit,
         ) -> Result<Arc<dyn EntrySnapshot>, String> {
-            crate::directory::DirectorySource.load(root, policy, permit)
+            DIRECTORY_SOURCE.load(root, policy, permit)
         }
         fn selection_metadata(&self) -> bool {
-            crate::directory::DirectorySource.selection_metadata()
+            DIRECTORY_SOURCE.selection_metadata()
         }
         fn load_preview(
             &self,
@@ -5140,8 +5141,7 @@ fn a_resized_directory_preview_loads_the_rows_it_shows_before_drawing() {
             rows: usize,
             permit: &WorkerPermit,
         ) -> Result<Arc<dyn EntrySnapshot>, String> {
-            let snapshot =
-                crate::directory::DirectorySource.load_preview(root, policy, rows, permit)?;
+            let snapshot = DIRECTORY_SOURCE.load_preview(root, policy, rows, permit)?;
             let gate = self.gate.lock().unwrap().take();
             if let Some(gate) = gate {
                 gate.started.send(()).map_err(|error| error.to_string())?;
@@ -5205,8 +5205,8 @@ fn a_resized_directory_preview_loads_the_rows_it_shows_before_drawing() {
             buffer.poll_background(Duration::ZERO);
         }
     };
-    let mut tall = prepare(&crate::directory::DirectorySource, 40);
-    let mut short = prepare(&crate::directory::DirectorySource, 6);
+    let mut tall = prepare(&DIRECTORY_SOURCE, 40);
+    let mut short = prepare(&DIRECTORY_SOURCE, 6);
     assert_ne!(rows(&mut short), rows(&mut tall));
     for hold_across_poll in [true, false] {
         let mut buffer = prepare(source, 6);
@@ -6131,7 +6131,7 @@ fn directory_query_edits_install_the_same_rows_as_a_fresh_query() {
 
     edit(&mut window, "al");
     let sender = hold_discovery(&mut window);
-    let snapshot = crate::directory::DirectorySource
+    let snapshot = DIRECTORY_SOURCE
         .load(&fixture, EntryPolicy::default(), &WorkerPermit::for_test())
         .unwrap();
     sender.send(Ok(OwnedSnapshot::new(snapshot))).unwrap();
@@ -6902,7 +6902,7 @@ fn entry_preview_uses_retained_subtree_and_falls_back_for_other_sources() {
             policy: EntryPolicy,
             permit: &WorkerPermit,
         ) -> Result<Arc<dyn EntrySnapshot>, String> {
-            crate::directory::DirectorySource.load(root, policy, permit)
+            DIRECTORY_SOURCE.load(root, policy, permit)
         }
         fn load_preview(
             &self,
@@ -6912,7 +6912,7 @@ fn entry_preview_uses_retained_subtree_and_falls_back_for_other_sources() {
             permit: &WorkerPermit,
         ) -> Result<Arc<dyn EntrySnapshot>, String> {
             self.0.fetch_add(1, Ordering::Relaxed);
-            crate::directory::DirectorySource.load_preview(root, policy, rows, permit)
+            DIRECTORY_SOURCE.load_preview(root, policy, rows, permit)
         }
     }
     let fixture = FileFixture::new();
@@ -7168,7 +7168,8 @@ fn flat_listing(count: usize) -> (FixtureDir, EntryWindow) {
         crate::directory::Limits::default(),
         &permit,
     )
-    .unwrap();
+    .unwrap()
+    .with_highlighter(highlight_excerpt);
     let projection = EntrySnapshot::prepare(
         &facts,
         "",
@@ -7178,11 +7179,7 @@ fn flat_listing(count: usize) -> (FixtureDir, EntryWindow) {
         &permit,
     )
     .unwrap();
-    let mut window = EntryWindow::new(
-        &crate::directory::DirectorySource,
-        Arc::new(facts),
-        EntryPolicy::default(),
-    );
+    let mut window = EntryWindow::new(&DIRECTORY_SOURCE, Arc::new(facts), EntryPolicy::default());
     window.projection = projection;
     (fixture, window)
 }

@@ -1,5 +1,7 @@
 use super::super::overlay::{BackgroundWork, EntryHost};
+use crate::directory::DirectorySource;
 use crate::glyph_width::visible_width;
+use crate::tui::highlight_excerpt;
 use super::super::frame_present::{self, PresentFacets};
 use std::{io, time::Instant};
 
@@ -962,9 +964,9 @@ fn entry_preview_pointer_restores_the_owner_and_preserves_consumption() {
         let mut session = session(&fixture, width);
         let policy = EntryPolicy::default();
         let mut entries = EntryWindow::from_snapshot(
-            &crate::directory::DirectorySource,
+            &DirectorySource { highlighter: highlight_excerpt },
             &crate::mode::DIRECTORY_MODE,
-            OwnedSnapshot::new(crate::directory::DirectorySource.seed(&fixture.root, policy).unwrap()),
+            OwnedSnapshot::new(DirectorySource { highlighter: highlight_excerpt }.seed(&fixture.root, policy).unwrap()),
             policy,
             None,
         );
@@ -1162,9 +1164,9 @@ fn directory_after_a_kept_document_composes_once_and_matches_a_full_repaint() {
         let mut session = session(&fixture, width);
         let policy = EntryPolicy::default();
         session.navigation.app.entries = Some(EntryWindow::from_snapshot(
-            &crate::directory::DirectorySource,
+            &DirectorySource { highlighter: highlight_excerpt },
             &crate::mode::DIRECTORY_MODE,
-            OwnedSnapshot::new(crate::directory::DirectorySource.seed(&fixture.root, policy).unwrap()),
+            OwnedSnapshot::new(DirectorySource { highlighter: highlight_excerpt }.seed(&fixture.root, policy).unwrap()),
             policy,
             None,
         ));
@@ -2239,7 +2241,7 @@ fn entry_host_flushes_before_a_gated_preview_and_failed_flush_keeps_it_unproved(
         settle_highlighting(&mut session);
         std::fs::create_dir_all(fixture.root.join("gated-dir")).unwrap();
         std::fs::write(fixture.root.join("gated-dir/complete.org"), "* Complete").unwrap();
-        let (source, gate) = entry_view::gated_source_for_test(&crate::directory::DirectorySource);
+        let (source, gate) = entry_view::gated_source_for_test(&DirectorySource { highlighter: highlight_excerpt });
         let policy = EntryPolicy::default();
         let snapshot = source.load(&fixture.root, policy, &crate::worker::WorkerPermit::for_test()).unwrap();
         let mut entries = EntryWindow::from_snapshot(source,
@@ -3025,7 +3027,7 @@ fn opened_young_preview_after_disk_edit(entry: bool, same_buffer: Option<bool>) 
             "same-buffer acceptance must request an opening check"
         );
     } else if entry {
-        let source = &crate::directory::DirectorySource;
+        let source = &DirectorySource { highlighter: highlight_excerpt };
         let policy = EntryPolicy::default();
         let snapshot = source
             .load(

@@ -256,6 +256,7 @@ fn directory_boundary_problems(path: &str, text: &str) -> Vec<String> {
                 "src/entry_source.rs",
                 "src/root_policy.rs",
                 "src/retirement.rs",
+                "src/retained.rs",
             ]
             .contains(&path))
     {
@@ -280,6 +281,22 @@ fn directory_and_entry_sources_stay_below_viewer() {
 }
 
 #[test]
+fn directory_snapshot_implementation_stays_out_of_viewer() {
+    let source = sources()
+        .iter()
+        .find(|(path, _)| *path == "src/tui/entry_view.rs")
+        .expect("entry viewer source")
+        .1;
+    let implementation = Regex::new(
+        r"impl\s+(?:crate::entry_source::)?EntrySnapshot\s+for\s+(?:crate::)?directory::Facts\b",
+    )
+    .unwrap();
+    assert!(implementation.is_match("impl EntrySnapshot for crate::directory::Facts {"));
+    assert!(implementation.is_match("impl EntrySnapshot\nfor directory::Facts {"));
+    assert!(!implementation.is_match(&production_code(source)));
+}
+
+#[test]
 fn directory_boundary_rejects_viewer_import_forms() {
     for source in [
         "use crate::tui::Thing;",
@@ -289,7 +306,11 @@ fn directory_boundary_rejects_viewer_import_forms() {
         "use crate::{self as other};",
         "pub(crate) use crate::tui::Thing;",
     ] {
-        for path in ["src/directory/scan.rs", "src/entry_source.rs"] {
+        for path in [
+            "src/directory/scan.rs",
+            "src/entry_source.rs",
+            "src/retained.rs",
+        ] {
             assert!(
                 !directory_boundary_problems(path, source).is_empty(),
                 "missed {source}"

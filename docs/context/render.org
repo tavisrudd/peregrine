@@ -682,7 +682,7 @@ inputs count toward the query byte budget.
   theme change during production cannot change those rows under the captured key.
   Viewport previews use the same snapshot-aware renderer. The buffer
   interpretation retains the two most recently fitted renders in a =RenderCache=, the shared width-keyed
-  =RetainedCache= of =src/tui/preparation/retained.rs=; peer windows of the same
+  =RetainedCache= of =src/retained.rs=; peer windows of the same
   preparation share it, a replacement preparation never does. Only a geometry
   fit uses it: =adopt_retained_render= retains the outgoing rows, probes for the
   new key without waiting, and adopts a hit through the projection installer.

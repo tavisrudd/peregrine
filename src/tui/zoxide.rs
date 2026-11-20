@@ -1,5 +1,7 @@
 //! Native zoxide facts presented by the shared generated-entry controller.
+use crate::directory::DirectorySource;
 use crate::root_policy::RootPolicy;
+use crate::tui::highlight_excerpt;
 mod database;
 use super::ScreenSize;
 use super::canvas::Canvas;
@@ -65,7 +67,10 @@ impl EntrySource for ZoxideSource {
         permit: &WorkerPermit,
     ) -> Result<Arc<dyn EntrySnapshot>, String> {
         // Preview reads ordinary directory facts; it never queries or augments choices.
-        crate::directory::DirectorySource.load_preview(root, policy, rows, permit)
+        DirectorySource {
+            highlighter: highlight_excerpt,
+        }
+        .load_preview(root, policy, rows, permit)
     }
     fn selection_metadata(&self) -> bool {
         true

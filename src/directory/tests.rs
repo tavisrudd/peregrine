@@ -1,6 +1,7 @@
 use super::*;
 use crate::entry_source::EntrySnapshot;
 use crate::glyph_width::visible_width;
+use crate::tui::highlight_excerpt;
 use pere_test_support::FixtureDir;
 use std::{
     fs,
@@ -64,7 +65,9 @@ impl Tree {
         self.facts_with(&WorkerPermit::for_test())
     }
     pub(super) fn facts_with(&self, permit: &WorkerPermit) -> Facts {
-        Facts::scan(&self.0, Policy::default(), Limits::default(), permit).unwrap()
+        Facts::scan(&self.0, Policy::default(), Limits::default(), permit)
+            .unwrap()
+            .with_highlighter(highlight_excerpt)
     }
 }
 
@@ -290,10 +293,12 @@ fn staged_discovery_admits_sorted_root_children_before_descendants() {
     tree.file("middle.org");
     tree.file(".hidden.org");
     tree.file("target/excluded.org");
-    let load = scan::scan_navigation(
+    let load = DirectorySource {
+        highlighter: highlight_excerpt,
+    }
+    .load_navigation(
         &tree.0,
-        Policy::default(),
-        Limits::default(),
+        EntryPolicy::default(),
         1,
         &WorkerPermit::for_test(),
     )
@@ -1586,6 +1591,7 @@ fn direct_child_paths_allocate_once_and_preserve_raw_spelling() {
 fn packed_invalid_names_remain_distinct_when_display_labels_collide() {
     let mut facts = Facts {
         root: PathBuf::from("/raw-name-fixture"),
+        highlighter: None,
         discovery_complete: true,
         policy: Policy::default(),
         limit: None,
@@ -1794,9 +1800,11 @@ fn preview_source_respects_hidden_policy_and_marks_the_depth_boundary() {
     tree.file("one/two/three/four/too-deep.rs");
     tree.file(".hidden.org");
     let permit = WorkerPermit::for_test();
-    let snapshot = DirectorySource
-        .load_preview(&tree.0, EntryPolicy::default(), 30, &permit)
-        .unwrap();
+    let snapshot = DirectorySource {
+        highlighter: highlight_excerpt,
+    }
+    .load_preview(&tree.0, EntryPolicy::default(), 30, &permit)
+    .unwrap();
     let visible = snapshot
         .prepare("", 30, None, Some(&crate::test_fixtures::CATALOG), &permit)
         .unwrap();
@@ -1817,17 +1825,19 @@ fn preview_source_respects_hidden_policy_and_marks_the_depth_boundary() {
                 && row.target.is_some())
     );
     assert!(visible.rows.iter().all(|row| row.target.is_some()));
-    let snapshot = DirectorySource
-        .load_preview(
-            &tree.0,
-            EntryPolicy {
-                hidden: true,
-                no_ignore: false,
-            },
-            30,
-            &permit,
-        )
-        .unwrap();
+    let snapshot = DirectorySource {
+        highlighter: highlight_excerpt,
+    }
+    .load_preview(
+        &tree.0,
+        EntryPolicy {
+            hidden: true,
+            no_ignore: false,
+        },
+        30,
+        &permit,
+    )
+    .unwrap();
     assert!(
         snapshot
             .prepare("", 30, None, Some(&crate::test_fixtures::CATALOG), &permit)

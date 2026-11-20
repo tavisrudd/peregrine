@@ -1,4 +1,5 @@
 use super::*;
+use crate::tui::highlight_excerpt;
 use std::{ffi::OsString, os::unix::ffi::OsStringExt};
 
 fn flat_facts(entries: usize) -> Facts {
@@ -65,7 +66,7 @@ fn candidate_matching_visits_only_the_completed_survivors() {
 #[test]
 fn entry_provider_narrows_only_proved_file_queries() {
     use crate::entry_source::{EntrySearchOptions, EntrySnapshot};
-    let facts = Arc::new(flat_facts(2400));
+    let facts = Arc::new(flat_facts(2400).with_highlighter(highlight_excerpt));
     let options = EntrySearchOptions::default();
     let permit = WorkerPermit::for_test();
     for (old, new, narrows) in [

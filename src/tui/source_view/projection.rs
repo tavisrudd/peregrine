@@ -1,8 +1,8 @@
 //! Source adapter for the shared literal-row projector. Reflow owns geometry;
 //! the syntax cache remains a width-independent buffer resource.
 
-use super::super::preparation::retained::RetainedCache;
 use super::*;
+use crate::retained::RetainedCache;
 use crate::retirement::Retired;
 
 #[cfg(test)]

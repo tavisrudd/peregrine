@@ -3,6 +3,9 @@
 //! Discovery and query projections require a worker permit. Display rows are
 //! prepared once; paths retain their original bytes independently of labels.
 pub(crate) mod content;
+mod entry;
+#[cfg(test)]
+pub(crate) use entry::DirectoryQueryProjection;
 mod ignore_rules;
 #[cfg(test)]
 pub(crate) mod profile_harness;
@@ -29,20 +32,25 @@ pub(crate) use content::{ContentMatch, ContentScope};
 pub(crate) use query::{
     Narrowing, QueryFacts, RetainedContent, candidate_for, directory_candidate_for,
 };
-pub(crate) use summary::{ExcerptSyntax, append_content_excerpt};
+pub(crate) use summary::{ExcerptHighlighter, ExcerptSyntax, append_content_excerpt};
 pub(crate) use summary::{RowKind, Summary};
 
-pub(crate) struct DirectorySource;
+pub(crate) struct DirectorySource {
+    pub(crate) highlighter: ExcerptHighlighter,
+}
 
 impl EntrySource for DirectorySource {
     fn seed(&self, root: &Path, policy: EntryPolicy) -> Option<Arc<dyn EntrySnapshot>> {
-        Some(Arc::new(Facts::seed(
-            root,
-            Policy {
-                hidden: policy.hidden,
-                no_ignore: policy.no_ignore,
-            },
-        )))
+        Some(Arc::new(
+            Facts::seed(
+                root,
+                Policy {
+                    hidden: policy.hidden,
+                    no_ignore: policy.no_ignore,
+                },
+            )
+            .with_highlighter(self.highlighter),
+        ))
     }
     fn reuse_preview_facts(&self) -> bool {
         true
@@ -68,15 +76,18 @@ impl EntrySource for DirectorySource {
         policy: EntryPolicy,
         permit: &WorkerPermit,
     ) -> Result<Arc<dyn EntrySnapshot>, String> {
-        Ok(Arc::new(Facts::scan(
-            root,
-            Policy {
-                hidden: policy.hidden,
-                no_ignore: policy.no_ignore,
-            },
-            Limits::default(),
-            permit,
-        )?))
+        Ok(Arc::new(
+            Facts::scan(
+                root,
+                Policy {
+                    hidden: policy.hidden,
+                    no_ignore: policy.no_ignore,
+                },
+                Limits::default(),
+                permit,
+            )?
+            .with_highlighter(self.highlighter),
+        ))
     }
     fn start_navigation(
         &self,
@@ -84,7 +95,7 @@ impl EntrySource for DirectorySource {
         policy: EntryPolicy,
         permit: &WorkerPermit,
     ) -> Result<Option<NavigationContinuation>, String> {
-        let started = scan::start_navigation(
+        let mut started = scan::start_navigation(
             root,
             Policy {
                 hidden: policy.hidden,
@@ -93,6 +104,7 @@ impl EntrySource for DirectorySource {
             Limits::default(),
             permit,
         )?;
+        started.set_highlighter(self.highlighter);
         Ok(Some(Box::new(move |budget, permit| {
             started.finish(budget, permit)
         })))
@@ -104,16 +116,17 @@ impl EntrySource for DirectorySource {
         budget: usize,
         permit: &WorkerPermit,
     ) -> Result<EntryLoad, String> {
-        scan::scan_navigation(
+        let mut started = scan::start_navigation(
             root,
             Policy {
                 hidden: policy.hidden,
                 no_ignore: policy.no_ignore,
             },
             Limits::default(),
-            budget,
             permit,
-        )
+        )?;
+        started.set_highlighter(self.highlighter);
+        started.finish(budget, permit)
     }
     fn load_preview(
         &self,
@@ -122,15 +135,18 @@ impl EntrySource for DirectorySource {
         rows: usize,
         permit: &WorkerPermit,
     ) -> Result<Arc<dyn EntrySnapshot>, String> {
-        Ok(Arc::new(Facts::scan_preview(
-            root,
-            Policy {
-                hidden: policy.hidden,
-                no_ignore: policy.no_ignore,
-            },
-            rows,
-            permit,
-        )?))
+        Ok(Arc::new(
+            Facts::scan_preview(
+                root,
+                Policy {
+                    hidden: policy.hidden,
+                    no_ignore: policy.no_ignore,
+                },
+                rows,
+                permit,
+            )?
+            .with_highlighter(self.highlighter),
+        ))
     }
 }
 
@@ -275,6 +291,7 @@ impl Node {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Facts {
     pub(crate) root: PathBuf,
+    highlighter: Option<ExcerptHighlighter>,
     pub(crate) discovery_complete: bool,
     policy: Policy,
     pub(crate) limit: Option<Limit>,
@@ -288,6 +305,11 @@ pub(crate) struct Facts {
 }
 
 impl Facts {
+    pub(crate) fn with_highlighter(mut self, highlighter: ExcerptHighlighter) -> Self {
+        self.highlighter = Some(highlighter);
+        self
+    }
+
     pub(crate) fn reusable_retained_bytes(&self) -> Option<usize> {
         // Projection resolves symlink target kinds from live metadata. Those
         // facts are not retained here, so name/type equality cannot validate
@@ -356,6 +378,7 @@ impl Facts {
         );
         Self {
             root: root.to_owned(),
+            highlighter: None,
             discovery_complete: false,
             policy,
             limit: None,

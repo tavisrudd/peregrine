@@ -12,7 +12,7 @@ use std::{
 
 /// Retained preparations, at most `capacity` keys. Every input belongs in
 /// `K`; equal keys mean equal output.
-pub(in crate::tui) struct RetainedCache<K, V> {
+pub(crate) struct RetainedCache<K, V> {
     entries: Mutex<VecDeque<(K, Arc<Slot<V>>)>>,
     changed: Condvar,
     capacity: usize,
@@ -108,7 +108,7 @@ impl<K, V> RetainedCache<K, V> {
 impl<K: PartialEq + Send + 'static, V: Send + Sync + 'static> RetainedCache<K, V> {
     /// A cache owned by one interpretation; the last owner retires it, and
     /// every projection it still holds, on a worker.
-    pub(in crate::tui) fn with_capacity(capacity: usize) -> Arc<Retired<Self>> {
+    pub(crate) fn with_capacity(capacity: usize) -> Arc<Retired<Self>> {
         Arc::new(Retired::new(Self {
             entries: Mutex::new(VecDeque::with_capacity(capacity + 1)),
             changed: Condvar::new(),
@@ -118,7 +118,7 @@ impl<K: PartialEq + Send + 'static, V: Send + Sync + 'static> RetainedCache<K, V
 
     /// The ready projection for `key`, without waiting or allocating: a
     /// contended or in-flight key reads as absent.
-    pub(in crate::tui) fn get(&self, key: &K) -> Option<Arc<V>> {
+    pub(crate) fn get(&self, key: &K) -> Option<Arc<V>> {
         let slot = self
             .entries
             .try_lock()
@@ -136,7 +136,7 @@ impl<K: PartialEq + Send + 'static, V: Send + Sync + 'static> RetainedCache<K, V
     /// The projection for `key`, produced by `produce` unless another worker
     /// already holds or is preparing it. Worker-only: it may wait for an
     /// equal key or for capacity, polling `permit` for cancellation.
-    pub(in crate::tui) fn prepare(
+    pub(crate) fn prepare(
         &self,
         key: K,
         permit: &WorkerPermit,
@@ -227,7 +227,7 @@ impl<K: PartialEq + Send + 'static, V: Send + Sync + 'static> RetainedCache<K, V
     /// Unlike `prepare`, this never evicts and never waits; callers reserve
     /// before exposing the consumer. Both handles retain the cache until they
     /// leave, so its last drop still retires values on a worker.
-    pub(in crate::tui) fn reserve(
+    pub(crate) fn reserve(
         cache: &Arc<Retired<Self>>,
         key: K,
     ) -> Option<(ReservedProducer<K, V>, ReservedConsumer<K, V>)> {
@@ -257,7 +257,7 @@ impl<K: PartialEq + Send + 'static, V: Send + Sync + 'static> RetainedCache<K, V
     /// least recently retained ready key at capacity; a key already held
     /// becomes the most recent. Never waits: a contended cache or one full of
     /// in-flight keys keeps its entries.
-    pub(in crate::tui) fn remember(&self, key: K, ready: Arc<V>) {
+    pub(crate) fn remember(&self, key: K, ready: Arc<V>) {
         let Ok(mut entries) = self.entries.try_lock() else {
             return;
         };
@@ -287,20 +287,20 @@ impl<K: PartialEq + Send + 'static, V: Send + Sync + 'static> RetainedCache<K, V
     }
 
     #[cfg(test)]
-    pub(in crate::tui) fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         self.entries.lock().unwrap().len()
     }
 }
 
 /// A reserved producer is independent of any consumer's cancellation.
-pub(in crate::tui) struct ReservedProducer<K: Send + 'static, V: Send + Sync + 'static> {
+pub(crate) struct ReservedProducer<K: Send + 'static, V: Send + Sync + 'static> {
     slot: Arc<Retired<Arc<Slot<V>>>>,
     cache: Arc<Retired<RetainedCache<K, V>>>,
     completed: bool,
 }
 
 impl<K: Send + 'static, V: Send + Sync + 'static> ReservedProducer<K, V> {
-    pub(in crate::tui) fn finish(mut self, result: Result<V, String>) {
+    pub(crate) fn finish(mut self, result: Result<V, String>) {
         let mut state = self
             .slot
             .state
@@ -338,7 +338,7 @@ impl<K: Send + 'static, V: Send + Sync + 'static> Drop for ReservedProducer<K, V
 }
 
 /// Consumers wait for the reserved producer but never acquire its slot.
-pub(in crate::tui) struct ReservedConsumer<K: Send + 'static, V: Send + Sync + 'static> {
+pub(crate) struct ReservedConsumer<K: Send + 'static, V: Send + Sync + 'static> {
     slot: Arc<Retired<Arc<Slot<V>>>>,
     cache: Arc<Retired<RetainedCache<K, V>>>,
 }
@@ -353,7 +353,7 @@ impl<K: Send + 'static, V: Send + Sync + 'static> Clone for ReservedConsumer<K, 
 }
 
 impl<K: Send + 'static, V: Send + Sync + 'static> ReservedConsumer<K, V> {
-    pub(in crate::tui) fn wait(&self, permit: &WorkerPermit) -> Result<Arc<V>, String> {
+    pub(crate) fn wait(&self, permit: &WorkerPermit) -> Result<Arc<V>, String> {
         let mut state = self
             .slot
             .state

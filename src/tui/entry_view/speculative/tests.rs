@@ -1,6 +1,8 @@
 use super::*;
+use crate::directory::DirectorySource;
 use crate::entry_source::{EntryPolicy, EntryProjection, EntrySnapshot, OwnedSnapshot};
 use crate::tui::buffer_store::{BufferStore, Provisional, ResourceKey};
+use crate::tui::highlight_excerpt;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -62,7 +64,9 @@ fn product(dropped: Option<mpsc::Sender<(std::thread::ThreadId, bool)>>) -> (Buf
     let document = app.buffer.prepared_document().clone();
     if let Some(dropped) = dropped {
         app.entries = Some(EntryWindow::from_snapshot(
-            &crate::directory::DirectorySource,
+            &DirectorySource {
+                highlighter: highlight_excerpt,
+            },
             &crate::mode::DIRECTORY_MODE,
             OwnedSnapshot::new(Arc::new(Probe(dropped))),
             EntryPolicy::default(),

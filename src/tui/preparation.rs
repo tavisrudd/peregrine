@@ -4,7 +4,6 @@
 use super::*;
 
 mod geometry;
-pub(in crate::tui) mod retained;
 pub(super) use geometry::{StagePoll, StageSlot};
 
 /// What a worker needs to lay out a window's buffer as another window of it:
