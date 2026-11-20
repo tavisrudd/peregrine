@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1353
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-19: architectural clarity and deduplication epic from C1308's plan and the Fable end-state review
 :CREATED_BY: opus-5.5-medium
@@ -11,6 +11,13 @@
 :ADDED: [2026-11-19 Thu 19:06]
 :GROUPS: C1351
 :CARD_PRIORITY: A
+:END:
+:CLOCK:
+CLOCK: [2026-11-19 Thu 21:05]--[2026-11-19 Thu 21:06] => 0:01
+CLOCK: [2026-11-19 Thu 21:08]--[2026-11-19 Thu 21:15] => 0:07
+CLOCK: [2026-11-19 Thu 21:15]--[2026-11-19 Thu 21:54] => 0:39
+CLOCK: [2026-11-19 Thu 21:54]--[2026-11-19 Thu 21:57] => 0:03
+CLOCK: [2026-11-19 Thu 22:03]--[2026-11-19 Thu 22:06] => 0:03
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:08]
@@ -22,6 +29,40 @@
 - Card state TODO → STARTED [2026-11-19 Thu 19:45]
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- Clock-in [2026-11-19 Thu 21:05]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-74ef-7461-97e2-8739779dca16
+- Clock-out [2026-11-19 Thu 21:06]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-74ef-7461-97e2-8739779dca16
+- Clock-in [2026-11-19 Thu 21:08]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-74ef-7461-97e2-8739779dca16
+- Clock-out [2026-11-19 Thu 21:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-74ef-7461-97e2-8739779dca16
+- Clock-in [2026-11-19 Thu 21:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-74ef-7461-97e2-8739779dca16
+- Clock-out [2026-11-19 Thu 21:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-74ef-7461-97e2-8739779dca16
+- Clock-in [2026-11-19 Thu 21:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-74ef-7461-97e2-8739779dca16
+- Clock-out [2026-11-19 Thu 21:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-74ef-7461-97e2-8739779dca16
+- Clock-in [2026-11-19 Thu 22:03]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-74ef-7461-97e2-8739779dca16
+- Clock-out [2026-11-19 Thu 22:06]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-74ef-7461-97e2-8739779dca16
+- Card state STARTED → DONE [2026-11-19 Thu 22:06]
+  Note: Landed 800847720..a96847318; Org modules naming ModeCapabilities 4 -> 0, guarded
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :END:
 #+title: C1353 — Split the mode capability lookup into Org and viewer halves
 #+date: 2026-11-19
@@ -76,11 +117,188 @@ the lookup, =src/directory/ignore_rules.rs=, and imports in their callers.
 Gate: goldens (loader, bindings) unchanged; fmt, clippy, covering tests; one
 commit per cut.
 
-* TODO Split the lookup and move the helpers
+* DONE Split the lookup and move the helpers
 :PROPERTIES:
 :ID: org:01a1f6b4-8ab0-75e8-83e5-d02fb9c43728
 :ADDED: [2026-11-19 Thu 19:06]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-19 Thu 21:57] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-74ef-7461-97e2-8739779dca16
+:END:
 
 Split the trait, switch the two =special()= callers, move each helper,
 convert the =StartupPaths= method. Imports at module top per =AGENTS.md=.
+
+** Plan
+:PROPERTIES:
+:ID: org:5c0b32fc-14ad-4e8b-8c01-9cd6b21c39b2
+:ADDED: [2026-11-19 Thu 21:08]
+:END:
+
+Allowed paths: =src/mode.rs=, =src/mode/=, =src/document.rs=,
+=src/document/=, =src/loading.rs=, =src/paths.rs=,
+=src/directory/ignore_rules.rs=, =src/target_selection.rs=,
+=src/import_guard/=, =src/cli.rs=, =src/query.rs=, =src/render.rs=,
+=src/render/=, =src/xref/ctags.rs=, =src/test_fixtures.rs=, lookup callers
+in =src/tui/= and relevant caller imports and tests. In =src/tui/source_view.rs=,
+=src/tui/buffer.rs=, =src/tui/document_view.rs=, =src/document.rs= and
+=src/document/structure.rs= use and module header edits and reference
+repoints to moved code are allowed;
+C1360 and C1369 own their other changes. C1353 lands first and they rebase.
+Update routed context docs when made stale.
+
+Out of scope: Org ID resolution in =paths=, fold sets, viewport-first work,
+viewer inversion, new behaviour, user-visible policy, and other cards.
+
+Done when: the session-buffer cut stays intact; the Org lookup, including
+=org_source()=, is owned beside Org code; helper and listing ownership and
+free function match the card. The number held is zero Org modules naming
+=ModeCapabilities= (currently =document.rs=, =document/generated.rs=,
+=paths.rs= and =target_selection.rs=). A module-level guard in
+=src/import_guard/= proves this, with a planted failing case. Allowlist only
+=capabilities.rs= imports of =mode::{Document, Elements, KeywordFaces}= and
+=mode::runtime=; record that debt for C1308. Viewer calls to
+=OrgCapabilities= are permitted until the C1363 inversion. Keep loader and
+binding goldens unchanged; run focused tests, formatting, workspace clippy
+and the final workspace test ledger. Run one fast instruction-count guard on
+core 17 against the pre-split baseline, with its A/A null; accept untouched
+paths within 0.05 percent as layout. Record net production line change per
+commit.
+
+Stop and record if the boundary requires a duplicate capability, a per-view
+implementation, new behaviour, changes outside these paths, an overlap that
+cannot be reconciled within scope, or a slice moves no boundary or number.
+Ask the supervisor for user-visible policy or an out-of-scope merge.
+
+1. Retain and reshape the WIP split: its moved implementation is useful, but
+   it does not compile and has not established the Org dependency boundary.
+   Keep the session-buffer cut unchanged; squash WIP into a compiling commit.
+   Inventory lookup methods and callers; extend existing capability owners.
+2. Finish the split, move =org_source()= and add the boundary guard with a
+   planted failure; check affected tests and commit the cut.
+3. Move =GeneratedContent= to =document/generated.rs= and =LoadedText= to
+   =loading.rs=, update callers and check coverage; commit the cut.
+4. Move resource mode selection helpers to the resource loading owner, then
+   move listing visibility to =paths= and install it from fixture catalogs;
+   check loader and listing coverage and commit each cut.
+5. Replace the directory-owned inherent =StartupPaths= method with a free
+   function in its ignore-rules owner, update callers and commit. Run the
+   single fast guard and final checks on the completed branch.
+
+** Supervisor clarification
+:PROPERTIES:
+:ID: org:01a1f72a-9822-70ac-b24b-f2b2c73b64c8
+:ADDED: [2026-11-19 Thu 21:15]
+:END:
+
+The supervisor approved reference-only repoints in overlapping files, including
+using the new =GeneratedContent= location in =document.rs=. Other edits in
+those files remain outside this card's scope. The supervisor also clarified
+that the session-buffer cut must retain its diff when rebased; its commit
+identity may change.
+
+** Outcome
+:PROPERTIES:
+:ID: org:01a1f74e-37c7-7201-863b-6c241760271a
+:ADDED: [2026-11-19 Thu 21:54]
+:END:
+
+The Org lookup and =org_source()= now live in the document layer, and the
+viewer lookup stays in the mode layer. The source guard covers the Org module
+set and rejects viewer-lookup names, including a planted violation; its only
+mode-key and runtime exceptions in the Org lookup remain C1308 debt. The
+content and loading types, resource mode selection, listing exclusions and
+ignore-cache lookup now live with their owners. The loader and bindings
+goldens remain unchanged.
+
+Formatting, workspace clippy, covering tests, the full workspace test ledger
+and dependency checks pass. The fast instruction guard on core 17 passed all
+six cases with an interleaved A/A null. Median changes ranged from a 0.059
+percent decrease to a 0.028 percent increase; the largest decrease was on an
+untouched path with a null range of about 0.093 percent. The guard measures
+instructions only and does not establish a latency change.
+
+The rebased cuts are the [[file-rev:800847720:src/loading.rs][session-buffer lookup]],
+[[file-rev:80c80fd31:src/document/capabilities.rs][Org lookup]],
+[[file-rev:0e935ddea:src/document/generated.rs][content types]],
+[[file-rev:540f07b17:src/loading.rs][resource mode selection]],
+[[file-rev:068cdb3ab:src/paths.rs][listing exclusions]], and
+[[file-rev:62ed0d60b:src/directory/ignore_rules.rs][ignore-cache lookup]].
+The fast comparison used the same Rust sources before the rebase; the rebase
+added measurement documentation and scripts from main.
+
+** Review 2026-11-19
+:PROPERTIES:
+:ID: org:01a1f755-f749-763a-b858-150d0b0e47e6
+:ADDED: [2026-11-19 Thu 22:02]
+:END:
+
+Base =f114e1a6d=; tip =62ed0d60b=. Fix first: four defects.
+
+| Commit    | Verdict   | Net production |
+|-----------+-----------+----------------|
+| 800847720 | land      |             -1 |
+| 80c80fd31 | fix first |            +16 |
+| 0e935ddea | land      |             +3 |
+| 540f07b17 | fix first |            -16 |
+| 068cdb3ab | fix first |             -2 |
+| 62ed0d60b | land      |             +3 |
+
+1. P2, =src/import_guard/layers.rs:169=. The exact mode-import allowlist
+   misses grouped prefixes. Append =use crate::{mode::Special};= to
+   =src/document/capabilities.rs= without removing its current imports: the
+   real guard still passes, although Special is outside the approved debt.
+   Parse complete use trees with the shared parser, then select mode edges
+   before comparing the allowlist. Extend the planted cases for grouped and
+   aliased module imports; do not copy the parser.
+2. P2, =src/import_guard/layers.rs:125-140=. ORG_MODULES omits the renderer
+   cluster's =src/latex.rs=. Appending a ModeCapabilities import there leaves
+   the real guard green. Include this Org module in the boundary and add a
+   planted coverage case, so the promised zero applies to the whole cluster.
+3. P3, =src/import_guard/layers.rs:161,170= and =src/paths.rs:80=. New or
+   moved code uses inline =regex::Regex=, =super::parse_tree= and
+   =pere_text::looks_binary= paths. These violate the binding Imports rule.
+   Import the items at module top and call their imported names.
+4. P3, =docs/context/navigation-and-pickers.org:760,807=. The document still
+   says listing visibility installs as =mode::hidden_extensions()= and lists
+   =builtin_mode_for_resource= as a fixture selector. Both names were removed
+   by this branch. Repoint the former to paths and remove the deleted shim
+   from the fixture list; its caller now uses loading with the fixture catalog.
+
+[[file-rev:62ed0d60b:src/import_guard/layers.rs][Guard findings]]
+[[file-rev:62ed0d60b:src/paths.rs][Listing import]]
+[[file-rev:62ed0d60b:docs/context/navigation-and-pickers.org][Stale docs]]
+
+Protected overlaps satisfy the plan: source_view.rs adds one trait import;
+document.rs adds headers and repoints GeneratedContent. buffer.rs,
+document_view.rs and document/structure.rs are untouched. Other caller
+changes, including xref, pickers, previews, navigation and async_open, are
+imports or repoints. target_selection's direct Symbols lookup is identical
+to the old wrapper. Both lookup traits have one MajorMode implementation
+and retain static dispatch; no new hot-path lookup or view-specific policy
+was found. Loader and binding goldens are unchanged; commits are unsigned.
+
+Validation: exact-tip workspace ledger verified. A pinned-1.100 focused
+build passed both Org guard tests. Running that executable against planted
+live source made the generated.rs violation fail and the two bypasses pass;
+all planted edits were restored. The recorded fast comparison uses core 17,
+matching compiler/profile arms and an interleaved A/A null; all six cases
+pass equivalence. Both measured Rust trees match their rebased counterparts.
+No measurement was rerun and no latency improvement is claimed.
+
+** Review resolution
+:PROPERTIES:
+:ID: org:01a1f757-eb47-74e4-98bd-9a6df87a97b0
+:ADDED: [2026-11-19 Thu 22:04]
+:END:
+
+The [[file-rev:a96847318:src/import_guard/layers.rs][Org layer guard]] now parses complete use trees with the
+shared parser before comparing mode imports. Planted grouped and aliased
+imports fail the guard, and a planted viewer lookup in =latex.rs= is caught.
+The moved names use top-level imports; the listing and fixture descriptions
+in [[file-rev:a96847318:docs/context/navigation-and-pickers.org][navigation context]] name their current owners.
+
+Formatting, workspace clippy, the Org guard cases and the full workspace
+test ledger pass on the rebased tip.

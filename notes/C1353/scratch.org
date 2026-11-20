@@ -1,0 +1,10 @@
+#+title: Scratch
+
+* Cache artifacts
+:PROPERTIES:
+:ID: org:01a1f748-73d0-7584-898d-abd755d217dd
+:ADDED: [2026-11-19 Thu 21:48]
+:END:
+
+- /home/tavis/.cache/peregrine/bin/peregrine-tree0d2df80d8aa1-bench-fast-5a021ced3dd5-native
+- /home/tavis/.cache/peregrine/bin/peregrine-treed43125c3b302-bench-fast-5a021ced3dd5-native

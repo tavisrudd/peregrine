@@ -1156,6 +1156,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-19 Thu 19:25] [[file:../C1359/index.org][C1359]] — CANCELLED: Folded into C1358 and C1308 as their import tasks (epic review)
 - [2026-11-19 Thu 19:36] [[file:../C169/index.org][C169]] — CANCELLED: Merged into C1360 (one fold set), with C176's run_fold_depth part
 - [2026-11-19 Thu 21:27] [[file:../C1362/index.org][C1362]] — Inventory notes/C1362/report--duplicates.org; members C1371-C1378 filed; C1370 from C1369's baseline
+- [2026-11-19 Thu 22:06] [[file:../C1353/index.org][C1353]] — Landed 800847720..a96847318; Org modules naming ModeCapabilities 4 -> 0, guarded
 * meta
 :PROPERTIES:
 :LANE:     peregrine
