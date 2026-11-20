@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1356
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-19: architectural clarity and deduplication epic from C1308's plan and the Fable end-state review
 :CREATED_BY: opus-5.5-medium
@@ -10,6 +10,13 @@
 :ID: org:01a1f6b4-8b82-75f2-b4ca-49377add1a1d
 :ADDED: [2026-11-19 Thu 19:06]
 :GROUPS: C1351
+:END:
+:CLOCK:
+CLOCK: [2026-11-20 Fri 02:55]--[2026-11-20 Fri 02:55] => 0:00
+CLOCK: [2026-11-20 Fri 02:57]--[2026-11-20 Fri 02:59] => 0:02
+CLOCK: [2026-11-20 Fri 02:59]--[2026-11-20 Fri 03:15] => 0:16
+CLOCK: [2026-11-20 Fri 03:19]--[2026-11-20 Fri 03:52] => 0:33
+CLOCK: [2026-11-20 Fri 04:13]--[2026-11-20 Fri 04:37] => 0:24
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:08]
@@ -22,6 +29,40 @@
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 - Card state TODO → STARTED [2026-11-20 Fri 02:54]
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+- Clock-in [2026-11-20 Fri 02:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f861-3072-7df0-9fbc-0309da7b79ba
+- Clock-out [2026-11-20 Fri 02:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f861-3072-7df0-9fbc-0309da7b79ba
+- Clock-in [2026-11-20 Fri 02:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f861-3072-7df0-9fbc-0309da7b79ba
+- Clock-out [2026-11-20 Fri 02:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f861-3072-7df0-9fbc-0309da7b79ba
+- Clock-in [2026-11-20 Fri 02:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f861-3072-7df0-9fbc-0309da7b79ba
+- Clock-out [2026-11-20 Fri 03:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f861-3072-7df0-9fbc-0309da7b79ba
+- Clock-in [2026-11-20 Fri 03:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f861-3072-7df0-9fbc-0309da7b79ba
+- Clock-out [2026-11-20 Fri 03:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f861-3072-7df0-9fbc-0309da7b79ba
+- Clock-in [2026-11-20 Fri 04:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f861-3072-7df0-9fbc-0309da7b79ba
+- Clock-out [2026-11-20 Fri 04:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f861-3072-7df0-9fbc-0309da7b79ba
+- Card state STARTED → DONE [2026-11-20 Fri 04:37]
+  Note: Landed 0d8788d78..efb347861: generic modules stop naming Org; prefix guards; glyph_len edge filed as C1391
   Agent: opus-5.5-medium
   Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :END:
@@ -52,7 +93,8 @@ Org code apart from the prepared-position types (C1364), and the source view
 names none.
 
 Target: the Org ID resolution leaves =paths= for its Org owner, taking
-=org_source_globs_in= and =org_source()= with it; =Affinity= and
+=org_source_globs_in= with it; the Org-source capability stays in its
+existing owner. Move =Affinity= and
 =origins::Snapshot= beside =position=; syntax theme colours and extra-syntax
 lookup in the syntax layer; Org link syntax shared by source comments in the
 link code; source symbol selection with the source outline code.
@@ -73,11 +115,190 @@ Gate: no behaviour change; covering tests; one commit per edge; =rg= shows
 the generic modules import nothing from =crate::mode=, =crate::org_scan= or
 =crate::render=, and from =crate::document= only what C1364 removes.
 
-* TODO Remove each generic-to-Org edge
+* DONE Remove each generic-to-Org edge
 :PROPERTIES:
 :ID: org:01a1f6b4-8b82-75f2-b4ca-493406b88c6a
 :ADDED: [2026-11-19 Thu 19:06]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-20 Fri 03:52] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f861-3072-7df0-9fbc-0309da7b79ba
+:END:
 
 One edge per commit, in the order: position types, navigation target,
 Org ID lookup, frontend snapshot, source view uses.
+
+The moves preserve one owner for each behaviour and leave the viewer's
+stateful highlighters in place. The source view still names the generic
+=render::glyph_len= geometry helper; it is not Org link or syntax code.
+The new import guard covers each removed edge, including inline paths; each
+guard detects its edge on main. The full workspace ledger, formatting,
+dependency checks and both clippy configurations pass on the rebased tip.
+
+Before the review rebase, the core 17 fast instruction guard passed with its
+interleaved null. Median candidate/control ratios across the six cases were
+0.99916 to 0.99974; the largest observed null deviation was 0.00068. These
+are instruction counts, not latency, and do not measure the later main changes.
+
+Review fixes guard whole module prefixes and reject hidden parent imports,
+globs and module aliases. The scanner's submodules now share the Org guard.
+Moved URL tests live beside the private work-counting helper, and the named
+imports are at module scope. The full workspace ledger, focused tests,
+formatting, dependency checks and both clippy configurations pass after the
+review rebase. The supervisor will file the remaining generic glyph reference.
+
+The rebased move commits are =0d8788d78=, =4d5b05934=, =c592cd3d1=,
+=27cab0523=, =aebf12b02=, =cf353c398= and =56344aedb=. Review fixes are
+=493f09c2c=, =d1013b9a1=, =4789dc1b2= and =efb347861=.
+
+** Move plan
+:PROPERTIES:
+:ID: org:01a1f862-070c-76c4-93e8-84045eb3643a
+:ADDED: [2026-11-20 Fri 02:55]
+:END:
+- Move =Affinity= from =document= to =position=, its one owner. Update
+  document, rendering, canvas, movement, navigation and test callers.
+- Move =Snapshot= and =Origin= from =document::origins= beside =position=. Update
+  origins, navigation target, frontend transport, preview and reload callers;
+  retain the prepared-position dependency reserved for C1364.
+- Keep =resolve_input_path='s path absolutizer in =paths=. Move its
+  directory and ID branch, result types, deadline, Git tracking and sorting
+  to =org_scan=, along with =org_source_globs_in=. Keep the Org capability
+  in its existing owner. Update =cli=, =tui/navigation=,
+  =tui/link_preview/target=, =tui=, =tui/bootstrap=, =tui/message_log= and
+  the mode test helper; move the lookup tests unchanged. Preserve lookup order,
+  cancellation checks and errors exactly.
+- Move syntax theme colours and the complete extra-syntax module and tests
+  from =render= to a library syntax module. Update renderer, source
+  highlighting and theme callers. Add no dependency or viewer engine edge.
+  The renderer's default is =base16-ocean.dark=; the source view uses bat's
+  default. The supervisor will file that difference separately.
+- Move bracket-link closing, bare-URL syntax and its work-counting helper
+  from =render= to =file_link=.
+  Update renderer, source comments and link repair callers, preserving one
+  implementation and its existing tests.
+- Move the three source symbol selection functions, =containing_entry=,
+  =OutlineLevels= and =OutlineExtents= from =target_selection= to
+  =source_outline=. Keep the document heading implementation with document
+  selection. Update source view, headless, outline tree and test callers.
+
+Each removed edge gets a guard case in a new =src/import_guard/= file that
+scans inline paths and fails on main, covering tests and its own commit. Run
+the interleaved fast instruction guard on core 17 and supervised checks,
+including clippy with =--features ext=. Change no inlining annotations.
+Import-only changes in the other workers' files are coordinated.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1f865-1b24-7294-b695-403b743071c5
+:ADDED: [2026-11-20 Fri 02:58]
+:END:
+The =Affinity= move requires changing inline references in =tui/selectable.rs=
+and =tui/source_view.rs=, both assigned to other workers. The original
+instruction permits import-line edits in their files. May those inline
+references also be changed to the new imported type? The partial move is
+uncommitted in this worktree; no code checks or commits have run.
+
+The supervisor approved repoint-only edits throughout this card in files
+owned by other workers. Anything beyond a repoint still needs a decision.
+Shared files repointed so far: =src/tui/selectable.rs=,
+=src/tui/source_view.rs= and =src/tui/outline_tree.rs=.
+
+** Question on path dispatch
+:PROPERTIES:
+:ID: org:01a1f874-3548-73fc-98a6-18317ba936bb
+:ADDED: [2026-11-20 Fri 03:15]
+:END:
+The approved split keeps the file path branch of =resolve_input_path= in
+=paths= and moves its directory branch to =org_scan=. Calling that branch
+directly from =paths= leaves the prohibited =org_scan= edge. The existing
+=absolute_path= already owns path absolutization. May the Org owner keep
+the small file-versus-directory dispatch and call =absolute_path=, or is
+another neutral dispatch interface intended? A callback or new result type
+would add an interface solely to route this one lookup.
+
+The supervisor approved keeping the small file-versus-directory dispatch in
+the Org owner and calling the existing =paths::absolute_path=. Callers use
+that entry point. No callback or new result type is needed.
+
+** Review 2026-11-20
+:PROPERTIES:
+:ID: org:01a1f8a8-dcbc-758b-899b-d04d6ad75f92
+:ADDED: [2026-11-20 Fri 04:12]
+:END:
+
+Fix first: =f8648d531=, =26b068c4a=, =cc253dc18=, =a59877ff5=,
+=ef83d7ea4=, =bce91ea41= and =3fabd03dd=. The moves preserve behaviour;
+the boundary guards need two corrections, and imports need cleanup.
+
+1. P2: The item-specific checks in
+   [[file-rev:3fabd03dd:src/import_guard/generic_edges.rs][generic_edges.rs]]
+   lines 12, 24-25, 62, 79, 99 and 114 miss parent-module imports and
+   globs. With the theme function re-exported from =render=, changing the
+   highlighter to =use crate::render;= and
+   =render::syntax_theme_colours= passes all seven checks. So does
+   =use crate::render::*;= with the bare function call. The origins check
+   also passes after restoring compatibility re-exports and using
+   =use crate::document::origins;= with =origins::Origin= and
+   =origins::Snapshot=. These source plants were run against the compiled
+   guards and restored. Resolve local module bindings, or reject parent
+   and glob imports that can reach each forbidden item; add these cases.
+   Retain the explicitly allowed prepared-position dependency.
+2. P2: Moving ID lookup creates an unguarded Org production module.
+   [[file-rev:3fabd03dd:src/import_guard/layers.rs][layers.rs]]
+   lines 129-147 include =src/org_scan.rs= but omit =src/org_scan/=.
+   Adding =use crate::mode::ModeCapabilities as _;= to the new
+   [[file-rev:3fabd03dd:src/org_scan/id_lookup.rs][id_lookup.rs]]
+   leaves =org_modules_do_not_name_viewer_lookup= passing. The old owner,
+   =paths.rs=, was covered. Include the Org submodule directory and plant
+   the forbidden lookup there; retain the glob and module-alias checks.
+3. P3: New owners do not consistently use module-top imports.
+   [[file-rev:3fabd03dd:src/syntax_assets.rs][syntax_assets.rs]]
+   line 12 introduces an inline =bat::assets::HighlightingAssets= path
+   where the old owner imported the type. The moved
+   [[file-rev:3fabd03dd:src/org_scan/id_lookup.rs][ID lookup owner]]
+   lines 27-39, 73, 97 and 115-118 retain inline navigation, worker,
+   loading, resource and Arc paths; =Catalog= is already imported but its
+   signature still spells the crate path. Import these items at module
+   top and repoint the bodies without changing them.
+
+The pre-existing remaining boundary edge is
+[[file-rev:3fabd03dd:src/tui/source_view.rs][source_view.rs]]
+line 535, which calls =crate::render::glyph_len=. This remains reproducible
+with =rg 'render::glyph_len' src/tui/source_view.rs= and leaves the card's
+literal no-render-edge gate unmet. It is generic glyph geometry rather
+than Org policy. The
+[[file:../C1352/report--inlining.org][placement report]]
+puts it with glyph widths in future =pere-text=. Move it to the geometry
+owner, or record a supervisor-approved named follow-up before treating the
+card's broader edge claim as satisfied. No new copy is needed.
+
+The seven guards pass on the reviewed tip. Each fails when its original
+main source file is restored independently, including inline uses; those
+checks establish the intended edges but do not cover the bypasses above.
+All temporary source changes were restored, and the worktree is clean.
+
+The ID lookup body is byte-identical after the single helper repoint.
+Path absolutization and the file fast path precede the directory ID check;
+Org discovery, exact ID matching, cancellation, tracked-copy preference,
+hidden/depth/lexical sorting, duplicate warnings and error text retain
+exact order. Its ten moved test/helper bodies retain their assertions.
+The Org-source capability stays in its existing owner.
+
+Singular syntax and its tests move byte-identically. The theme, link and
+symbol helpers preserve their bodies after import repoints and rustfmt;
+=bare_url_len_with_work= moves with its implementation. Origin and Snapshot
+keep their fields and methods. Prepared-position ownership stays with
+[[file:../C1364/index.org][the prepared-position card]]. Other workers'
+files contain import, reference and formatting repoints only. There are no
+new hot-path lookups, allocations or inlining annotations.
+
+The core 17 comparison uses the reviewed tip and a control with the base's
+code. All six cases pass; paired median ratios range from 0.99916 to
+0.99974, with maximum null deviation 0.00068. These instruction counts do
+not establish latency. The exact source tree has a full-workspace ledger
+pass; the worker records both clippy configurations, formatting and
+dependency checks passing. Independent line classification gives a net
+production reduction of 24 lines, despite the raw diff's net increase.
+No measurements were repeated. Pure moves introduce no UI behaviour change.
