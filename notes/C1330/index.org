@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1330
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-17
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 4f3a9c04-0363-4110-9968-c39a474dae3d
 :ID: org:01a1ec70-5fc8-7137-8f91-819ee0871e62
 :ADDED: [2026-11-17 Tue 19:15]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-20 Fri 06:18]
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :END:
 #+title: C1330 — Paragraph motion from the Title row
 #+date: 2026-11-17
