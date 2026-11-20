@@ -69,6 +69,7 @@ fn inherited_base_retains_declaring_source_context_across_included_origins() {
     let document = OutlineDocument::from_projection(
         &crate::mode::ORG_MODE,
         super::Projection {
+            anchors: Default::default(),
             appearance: Vec::new(),
             actions: Default::default(),
             text: Cow::Borrowed(&text),
@@ -382,6 +383,7 @@ fn generated_navigation_and_producer_origins_remain_separate_authorities() {
         &crate::mode::HELP_MODE,
         GeneratedContent {
             projection: super::Projection {
+                anchors: Default::default(),
                 appearance: Vec::new(),
                 actions: Default::default(),
                 text: std::borrow::Cow::Borrowed(text),
@@ -511,6 +513,7 @@ fn c307_affinity_distinguishes_adjacent_member_boundaries() {
     let document = OutlineDocument::from_projection(
         &crate::mode::ORG_MODE,
         Projection {
+            anchors: Default::default(),
             appearance: Vec::new(),
             actions: Default::default(),
             text: std::borrow::Cow::Borrowed("ab"),
@@ -865,14 +868,35 @@ fn markdown_links_to_repeated_headings_name_the_numbered_copy() {
 }
 
 #[test]
+fn markdown_anchor_collisions_keep_first_projection_target() {
+    let source = "# First {#shared}\n# Second {#shared}\n# shared\n# Later {#first}\n[one](#shared) [two](#first)\n";
+    let document = OutlineDocument::from_source(&MARKDOWN_MODE, source, Path::new("test.md"));
+    assert_eq!(document.anchor_line("#shared"), Some(1));
+    assert_eq!(document.anchor_line("#first"), Some(1));
+    assert!(document.contains("[[*First][one]]"));
+    assert!(document.contains("[[*First][two]]"));
+    assert_eq!(document.anchor_line("#missing"), None);
+}
+
+#[test]
+fn markdown_multiline_heading_anchor_matches_projection() {
+    let source = "Foo\nBar\n=======\n[go](#foo-bar)\n";
+    let document = OutlineDocument::from_source(&MARKDOWN_MODE, source, Path::new("test.md"));
+    assert_eq!(document.anchor_line("#foo-bar"), Some(1));
+    assert_eq!(document.anchor_line("#foobar"), None);
+    assert!(document.contains("[[*Foo Bar][go]]"));
+}
+
+#[test]
 fn markdown_slugs_match_github() {
     assert_eq!(
         super::markdown_slug("snake_case  and -- dashes!"),
         "snake_case--and----dashes"
     );
     let source = "# Intro\n# Intro\n# Intro 1\n[a](#intro-1)\n";
-    assert_eq!(super::markdown_anchor_line(source, "#intro-1"), Some(2));
-    assert_eq!(super::markdown_anchor_line(source, "#intro-1-1"), Some(3));
+    let document = OutlineDocument::from_source(&MARKDOWN_MODE, source, Path::new("test.md"));
+    assert_eq!(document.anchor_line("#intro-1"), Some(2));
+    assert_eq!(document.anchor_line("#intro-1-1"), Some(3));
     let view = markdown_outline_source("# A_b\n[x](#a_b)\n");
     assert!(view.contains("[[*A_b][x]]"), "{view}");
 }
@@ -1027,7 +1051,7 @@ fn markdown_titles_and_labels_share_projected_literal_coordinates() {
 fn table_pipe_projection_keeps_literal_offsets_and_code_fences() {
     let source = "Form | Meaning\n---|---\n`a \\| b` | hé\\|\\|\n";
     for style in [Escapes::Typed, Escapes::Dropped] {
-        let (text, spans) = super::markdown_projection(source, None, style);
+        let (text, spans, _) = super::markdown_projection(source, None, style);
         let pieces: Vec<_> = spans
             .iter()
             .map(|span| (&text[span.start..span.end], span.kind))
@@ -1059,7 +1083,7 @@ fn table_pipe_projection_keeps_literal_offsets_and_code_fences() {
 fn table_link_destination_pipes_are_protected_without_being_literal() {
     let source = "| A | B |\n|---|---|\n| [x](https://e.invalid/a\\|b) | c |\n";
     for style in [Escapes::Typed, Escapes::Dropped] {
-        let (text, spans) = super::markdown_projection(source, None, style);
+        let (text, spans, _) = super::markdown_projection(source, None, style);
         let pieces: Vec<_> = spans
             .iter()
             .map(|span| (&text[span.start..span.end], span.kind))
@@ -1079,7 +1103,7 @@ fn table_link_destination_pipes_are_protected_without_being_literal() {
 #[test]
 fn table_pipe_normalization_preserves_padded_fences_and_prose_code() {
     let source = "Outside `a \\| b`.\n\n| Form | Meaning |\n|---|---|\n| `` a \\| b `` | end |\n";
-    let (text, spans) = super::markdown_projection(source, None, Escapes::Dropped);
+    let (text, spans, _) = super::markdown_projection(source, None, Escapes::Dropped);
     let pieces: Vec<_> = spans
         .iter()
         .map(|span| (&text[span.start..span.end], span.kind))
@@ -1110,7 +1134,7 @@ fn table_code_pipe_escapes_match_the_markdown_parser() {
             })
             .unwrap();
         for style in [Escapes::Dropped, Escapes::Typed] {
-            let (text, spans) = super::markdown_projection(&source, None, style);
+            let (text, spans, _) = super::markdown_projection(&source, None, style);
             let span = spans
                 .iter()
                 .find(|span| matches!(span.kind, LiteralKind::Code { .. }))
@@ -1158,7 +1182,8 @@ fn markdown_links_become_shared_navigation_targets() {
     assert!(view.contains("[[ab:c.md#x][uri]]"), "{view}");
     assert!(view.contains("[[file:a:b.md::#x][colon-file]]"), "{view}");
     assert_eq!(
-        super::markdown_anchor_line("# Remote Heading\n", "#remote-heading"),
+        OutlineDocument::from_source(&MARKDOWN_MODE, "# Remote Heading\n", Path::new("test.md"))
+            .anchor_line("#remote-heading"),
         Some(1)
     );
 }
@@ -1180,7 +1205,7 @@ fn markdown_heading_links_become_shared_navigation_targets() {
 fn adjacent_heading_code_labels_keep_their_literal_boundaries() {
     for style in [Escapes::Dropped, Escapes::Typed] {
         let source = "# [`a`](one)[`b`](two)\n";
-        let (text, spans) = super::markdown_projection(source, None, style);
+        let (text, spans, _) = super::markdown_projection(source, None, style);
         assert_eq!(
             text.lines().next(),
             Some("* [[file:one][a]][[file:two][b]]")
@@ -1205,7 +1230,7 @@ fn adjacent_heading_code_labels_keep_their_literal_boundaries() {
 fn adjacent_heading_escaped_labels_keep_their_literal_boundaries() {
     for style in [Escapes::Dropped, Escapes::Typed] {
         let source = "# [a](one)[\\*](two)\n";
-        let (text, spans) = super::markdown_projection(source, None, style);
+        let (text, spans, _) = super::markdown_projection(source, None, style);
         let line = text.lines().next().unwrap();
         let label = if style == Escapes::Typed { "\\*" } else { "*" };
         let label_start = line.find(&format!("][{label}]]")).unwrap() + 2;

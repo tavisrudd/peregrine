@@ -821,6 +821,7 @@ fn effect(nav: &Navigation, text: &str) -> crate::mode::runtime::Content {
     crate::mode::runtime::Content {
         resource: nav.app.buffer.resource().clone(),
         projection: crate::document::Projection {
+            anchors: Default::default(),
             appearance: Vec::new(),
             actions: Default::default(),
             text: Cow::Owned(text.to_owned()),
@@ -1677,6 +1678,7 @@ fn included_member_navigation_uses_immutable_snapshots_and_member_coordinates() 
     let content = crate::mode::runtime::Content {
         resource: nav.app.buffer.resource().clone(),
         projection: crate::document::Projection {
+            anchors: Default::default(),
             appearance: Vec::new(),
             actions: Default::default(),
             text: Cow::Owned(text),

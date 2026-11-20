@@ -19,6 +19,7 @@ fn target(name: &str) -> Target {
         landing: Landing::Start,
         text: Some(Arc::new(
             Projection {
+                anchors: Default::default(),
                 appearance: Vec::new(),
                 actions: Default::default(),
                 origins: None,
@@ -545,6 +546,7 @@ fn long_target(name: &str) -> Target {
         .collect::<String>();
     target.text = Some(Arc::new(
         Projection {
+            anchors: Default::default(),
             appearance: Vec::new(),
             actions: Default::default(),
             text: Cow::Owned(text),

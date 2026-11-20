@@ -196,6 +196,7 @@ fn c307_actual_resize_producer_retains_accepted_member_byte_and_fresh_hits() {
     let document = OutlineDocument::from_projection(
         &crate::mode::ORG_MODE,
         Projection {
+            anchors: Default::default(),
             appearance: Vec::new(),
             actions: Default::default(),
             text: Cow::Borrowed(&text),
@@ -289,6 +290,7 @@ fn replacement(app: &App) -> App {
     let content = crate::mode::runtime::Content {
         resource: app.buffer.resource().clone(),
         projection: crate::document::Projection {
+            anchors: Default::default(),
             appearance: Vec::new(),
             actions: Default::default(),
             text: Cow::Owned("* New derived result\nnew value\n".into()),

@@ -169,6 +169,7 @@ fn link_activation_uses_each_members_target_bytes_across_rows_and_sections() {
         let document = crate::document::OutlineDocument::from_projection(
             &crate::mode::ORG_MODE,
             Projection {
+                anchors: Default::default(),
                 appearance: Vec::new(),
                 actions: Default::default(),
                 text: std::borrow::Cow::Borrowed(&text),
@@ -261,6 +262,7 @@ fn link_activation_uses_each_members_target_bytes_across_rows_and_sections() {
         let gap = crate::document::OutlineDocument::from_projection(
             &crate::mode::ORG_MODE,
             Projection {
+                anchors: Default::default(),
                 appearance: Vec::new(),
                 actions: Default::default(),
                 text: std::borrow::Cow::Borrowed(&text),

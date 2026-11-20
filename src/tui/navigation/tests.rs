@@ -3091,6 +3091,23 @@ fn registered_markdown_links_and_buried_returns_keep_mode_anchors() {
 }
 
 #[test]
+fn markdown_file_links_use_first_anchor_and_projected_multiline_slug() {
+    let files = Files::new("markdown-anchor-collisions");
+    let path = files.root.join("target.md");
+    fs::write(
+        &path,
+        "# First {#shared}\n# Second {#shared}\n\nFoo\nBar\n=======\n",
+    )
+    .unwrap();
+    let mut nav = navigation_at(&files.a);
+    nav.follow_now(&link_to(&path, Some("#shared"))).unwrap();
+    assert_eq!(nav.app.cursor, heading_row(&nav.app, "First"));
+    nav.follow_now(&link_to(&files.a, None)).unwrap();
+    nav.follow_now(&link_to(&path, Some("#foo-bar"))).unwrap();
+    assert_eq!(nav.app.cursor, heading_row(&nav.app, "Foo Bar"));
+}
+
+#[test]
 fn history_keeps_one_entry_per_buffer_where_it_was_last_left() {
     let files = Files::new("history-dedup");
     let mut nav = navigation_at(&files.a);

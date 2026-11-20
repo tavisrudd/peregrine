@@ -171,6 +171,7 @@ fn evaluate(
     if blocks.is_empty() {
         return Ok((
             Projection {
+                anchors: document.anchors,
                 appearance: document.appearance,
                 actions: document.actions,
                 text: Cow::Owned(document.text.into_owned()),
@@ -348,6 +349,7 @@ fn evaluate(
     let (out, origins) = origins.sanitize(out, permit)?;
     Ok((
         Projection {
+            anchors: Default::default(),
             appearance: Vec::new(),
             actions: Default::default(),
             text: Cow::Owned(out),

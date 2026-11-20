@@ -186,6 +186,7 @@ pub(super) fn present(
     }
     Ok((
         Projection {
+            anchors: Default::default(),
             appearance: Vec::new(),
             actions: Default::default(),
             text: Cow::Owned(out),

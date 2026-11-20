@@ -1,4 +1,5 @@
 use super::*;
+use crate::document::OutlineDocument;
 use crate::paths::{excluded_listing_path, hidden_extensions, is_binary};
 use crate::test_fixtures::is_tui_test_suite;
 use pere_core::command_name::NameDisplay;
@@ -511,8 +512,8 @@ fn capabilities_are_inherited_along_the_parent_chain() {
     assert_eq!(file_globs(&TSX_MODE), file_globs(&TYPESCRIPT_MODE));
     assert_eq!(file_globs(&ORG_MODE), ["*.org", "*.org_archive"]);
     let anchor = |mode: &'static MajorMode| {
-        mode.document()?
-            .anchor_line("# Remote Heading\n", "#remote-heading")
+        OutlineDocument::from_source(mode, "# Remote Heading\n", Path::new("test.md"))
+            .anchor_line("#remote-heading")
     };
     assert_eq!(anchor(&MARKDOWN_MODE), Some(1));
     assert_eq!(anchor(&ORG_MODE), None);

@@ -38,6 +38,7 @@ fn canonical_content_diagnostics_survive_sections_and_report_once() {
     let content = crate::mode::runtime::Content {
         resource: resource.clone(),
         projection: Projection {
+            anchors: Default::default(),
             appearance: Vec::new(),
             actions: Default::default(),
             text: Cow::Owned(resource.text().unwrap().to_owned()),

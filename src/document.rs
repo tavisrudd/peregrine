@@ -221,6 +221,8 @@ pub(crate) struct Projection<'a> {
     pub(crate) origins: Option<origins::Origins>,
     pub(crate) appearance: Vec<SourceFace>,
     pub(crate) actions: actions::PreparedActions,
+    /// Mode-produced anchor names and their one-based source lines.
+    pub(crate) anchors: StableHashMap<Box<str>, usize>,
 }
 
 impl<'a> Projection<'a> {
@@ -232,6 +234,7 @@ impl<'a> Projection<'a> {
             origins: None,
             appearance: Vec::new(),
             actions: Default::default(),
+            anchors: Default::default(),
         }
     }
 
@@ -259,6 +262,7 @@ impl Projection<'static> {
             origins: None,
             appearance: Vec::new(),
             actions: Default::default(),
+            anchors: Default::default(),
         }
     }
 }
@@ -303,9 +307,10 @@ pub(crate) fn source_line_offsets(source: &str) -> Vec<usize> {
     offsets
 }
 
-/// Validated immutable annotations share the canonical prepared text's life.
+/// Mode-produced facts share the canonical prepared text's life.
 #[derive(Default)]
 struct PreparedAnnotations {
+    anchors: StableHashMap<Box<str>, usize>,
     appearance: Vec<SourceFace>,
     actions: actions::PreparedActions,
 }
@@ -314,6 +319,7 @@ struct PreparedAnnotations {
 /// shared outline renderer, with the mode that prepared it and its literal
 /// spans. A raw Markdown string cannot be passed to `App`.
 struct PreparedDocument {
+    anchors: StableHashMap<Box<str>, usize>,
     conversion: OnceLock<Arc<crate::render::conversion::Facts>>,
     structure: OnceLock<Arc<structure::SourceFacts>>,
     startup_visibility: OnceLock<StartupVisibility>,
@@ -608,6 +614,7 @@ impl OutlineDocument {
             origins,
             appearance,
             actions,
+            anchors,
         } = projection;
         let validation_stage = crate::event_trace::startup_stage("document projection validation");
         let sanitized = pere_text::sanitize_text(Cow::Borrowed(text.as_ref()));
@@ -638,6 +645,7 @@ impl OutlineDocument {
             origins,
             diagnostics,
             PreparedAnnotations {
+                anchors,
                 appearance,
                 actions,
             },
@@ -948,6 +956,7 @@ impl OutlineDocument {
             origins,
             appearance,
             actions,
+            anchors,
         } = projection;
         let mut resource = crate::resource::ResourceData::new(text.into_owned().into_bytes(), None);
         Arc::get_mut(&mut resource)
@@ -975,6 +984,7 @@ impl OutlineDocument {
             origins,
             Default::default(),
             PreparedAnnotations {
+                anchors,
                 appearance,
                 actions,
             },
@@ -1030,6 +1040,7 @@ impl OutlineDocument {
             origins,
             content.diagnostics.clone(),
             PreparedAnnotations {
+                anchors: content.projection.anchors.clone(),
                 appearance: content.projection.appearance.clone(),
                 actions: content.projection.actions.clone(),
             },
@@ -1066,6 +1077,13 @@ impl OutlineDocument {
         self.origins().copies_whole(resource, self.len())
     }
 
+    pub(crate) fn anchor_line(&self, anchor: &str) -> Option<usize> {
+        self.prepared
+            .anchors
+            .get(anchor.strip_prefix('#').unwrap_or(anchor))
+            .copied()
+    }
+
     pub(crate) fn origins(&self) -> &origins::Origins {
         &self.prepared.origins
     }
@@ -1098,6 +1116,7 @@ impl OutlineDocument {
         annotations: PreparedAnnotations,
     ) -> Self {
         let PreparedAnnotations {
+            anchors,
             appearance,
             actions,
         } = annotations;
@@ -1112,6 +1131,7 @@ impl OutlineDocument {
             None => diagnostics,
         };
         let prepared = Arc::new(PreparedDocument {
+            anchors,
             conversion: OnceLock::new(),
             structure: OnceLock::new(),
             startup_visibility: OnceLock::new(),
@@ -1245,13 +1265,14 @@ impl Document for MarkdownDocument {
         path: Option<&Path>,
         escapes: Escapes,
     ) -> Projection<'a> {
-        let (text, literals) = markdown_projection(source, path, escapes);
+        let (text, literals, anchors) = markdown_projection(source, path, escapes);
         Projection {
             appearance: Vec::new(),
             actions: Default::default(),
             text: Cow::Owned(text),
             literals: Literals::new(literals),
             origins: None,
+            anchors,
         }
     }
 
@@ -1261,10 +1282,6 @@ impl Document for MarkdownDocument {
 
     fn block_ranges(&self, text: &str) -> Vec<(usize, usize)> {
         markdown_fence_ranges(text)
-    }
-
-    fn anchor_line(&self, raw: &str, anchor: &str) -> Option<usize> {
-        markdown_anchor_line(raw, anchor)
     }
 
     fn close_block(&self, opener: &str, fragment: &mut String) {
@@ -1284,8 +1301,7 @@ fn markdown_outline_source(source: &str) -> String {
     markdown_projection(source, None, Escapes::Dropped).0
 }
 
-/// Markdown extensions the projection understands. `markdown_anchor_line`
-/// uses the same set, so both see the same headings.
+/// Markdown extensions the projection understands.
 fn markdown_options() -> Options {
     Options::ENABLE_HEADING_ATTRIBUTES
         | Options::ENABLE_STRIKETHROUGH
@@ -1530,7 +1546,8 @@ fn markdown_outline_source_with_path(
     source: &str,
     path: Option<&Path>,
 ) -> (String, Vec<LiteralSpan>) {
-    markdown_projection(source, path, Escapes::Dropped)
+    let (text, literals, _) = markdown_projection(source, path, Escapes::Dropped);
+    (text, literals)
 }
 
 /// [`markdown_outline_source_with_path`], where `style` says whether an
@@ -1539,7 +1556,7 @@ fn markdown_projection(
     source: &str,
     path: Option<&Path>,
     style: Escapes,
-) -> (String, Vec<LiteralSpan>) {
+) -> (String, Vec<LiteralSpan>, StableHashMap<Box<str>, usize>) {
     let parser_stage = crate::event_trace::startup_stage("markdown parse and projection");
     let raw_lines: Vec<_> = source.split_inclusive('\n').collect();
     let mut lines: Vec<String> = raw_lines
@@ -1975,18 +1992,26 @@ fn markdown_projection(
         *title_counts.entry(title).or_insert(0) += 1;
     }
     for (start, _, _, title, id, _, _) in &headings {
-        // A title search finds the first copy of a repeated title, so a
-        // repeated heading is linked by its own line.
-        let target = if title_counts[title.as_str()] > 1 {
-            format!("line:{}", start + 1)
-        } else {
-            format!("*{title}")
-        };
-        heading_targets.insert(unique_slug(&mut slugs, title), target.clone());
+        let line = start + 1;
+        heading_targets
+            .entry(unique_slug(&mut slugs, title).into_boxed_str())
+            .or_insert(line);
         if let Some(id) = id {
-            heading_targets.insert(id.to_owned(), target);
+            heading_targets.entry(id.as_str().into()).or_insert(line);
         }
     }
+    let target_for = |anchor: &str| {
+        let line = *heading_targets.get(anchor)?;
+        let index = headings
+            .binary_search_by_key(&(line - 1), |heading| heading.0)
+            .ok()?;
+        let title = &headings[index].3;
+        Some(if title_counts[title.as_str()] > 1 {
+            format!("line:{line}")
+        } else {
+            format!("*{title}")
+        })
+    };
     let code_stage = crate::event_trace::startup_stage("markdown code-span resolution");
     let mut resolved = StableHashMap::default();
     let permit = WorkerPermit::current();
@@ -2096,7 +2121,7 @@ fn markdown_projection(
         // A target of only dots names no file worth opening: keep the label as text.
         let mut protect_pipes = None;
         let mut label_start = 0;
-        let (text, target) = markdown_org_link(&destination, label, &heading_targets);
+        let (text, target) = markdown_org_link(&destination, label, &target_for);
         if let Some(target) = target {
             // In a table the target's pipes stay inside the link: they are
             // part of the destination, not cell boundaries.
@@ -2222,12 +2247,17 @@ fn markdown_projection(
         line_literals.sort_unstable_by_key(|span| (span.0, span.1));
     }
     let mut heading_literals = Vec::new();
-    for (start, end, level, title, _, literals, title_links) in headings {
+    for (start, end, level, title, _, literals, title_links) in &headings {
+        let (start, end, level) = (*start, *end, *level);
         if start >= lines.len() {
             continue;
         }
-        let (title, literals) =
-            project_markdown_heading_links(&title, literals, title_links, &heading_targets);
+        let (title, literals) = project_markdown_heading_links(
+            title,
+            literals.clone(),
+            title_links.clone(),
+            &target_for,
+        );
         kinds[start] = LineKind::Heading;
         lines[start] = format!("{} {title}", "*".repeat(level));
         heading_literals.extend(
@@ -2344,7 +2374,7 @@ fn markdown_projection(
         }
         prepared.push_str("#+end_src\n");
     }
-    (prepared, literals)
+    (prepared, literals, heading_targets)
 }
 
 /// The byte lengths of a Markdown code span's opening and closing fences:
@@ -2477,15 +2507,11 @@ fn unique_slug(seen: &mut StableHashMap<String, usize>, title: &str) -> String {
     result
 }
 
-/// The Org link target of a Markdown destination. `headings` maps each
-/// heading anchor to its target: a title search, or the heading's own line
-/// when the title repeats.
-fn markdown_link_target(destination: &str, headings: &StableHashMap<String, String>) -> String {
+/// The Org link target of a Markdown destination. Heading anchors resolve to
+/// a title search, or the heading's own line when the title repeats.
+fn markdown_link_target(destination: &str, target_for: &impl Fn(&str) -> Option<String>) -> String {
     if let Some(anchor) = destination.strip_prefix('#') {
-        return headings
-            .get(anchor)
-            .cloned()
-            .unwrap_or_else(|| format!("#{anchor}"));
+        return target_for(anchor).unwrap_or_else(|| format!("#{anchor}"));
     }
     if markdown_has_absolute_uri_scheme(destination) {
         return destination.to_owned();
@@ -2504,7 +2530,7 @@ fn project_markdown_heading_links(
     title: &str,
     literals: Vec<(usize, usize, LiteralKind)>,
     mut links: Vec<(usize, usize, String)>,
-    headings: &StableHashMap<String, String>,
+    target_for: &impl Fn(&str) -> Option<String>,
 ) -> (String, Vec<(usize, usize, LiteralKind)>) {
     if links.is_empty() {
         return (title.to_owned(), literals);
@@ -2527,7 +2553,7 @@ fn project_markdown_heading_links(
         projected.push_str(&title[source_cursor..start]);
         let output_start = projected.len();
         let (replacement, target) =
-            markdown_org_link(destination.as_str(), label.to_owned(), headings);
+            markdown_org_link(destination.as_str(), label.to_owned(), target_for);
         let label_prefix = target.as_ref().map_or_default(|target| target.len() + 4);
         let replacement_len = replacement.len();
         projected.push_str(&replacement);
@@ -2553,12 +2579,12 @@ fn project_markdown_heading_links(
 fn markdown_org_link(
     destination: &str,
     label: String,
-    headings: &StableHashMap<String, String>,
+    target_for: &impl Fn(&str) -> Option<String>,
 ) -> (String, Option<String>) {
     if is_dot_path(destination) {
         (label, None)
     } else {
-        let target = markdown_link_target(destination, headings);
+        let target = markdown_link_target(destination, target_for);
         (format!("[[{target}][{label}]]"), Some(target))
     }
 }
@@ -2606,43 +2632,6 @@ fn markdown_has_absolute_uri_scheme(destination: &str) -> bool {
         && scheme[1..]
             .iter()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'.' | b'-'))
-}
-
-fn markdown_anchor_line(source: &str, anchor: &str) -> Option<usize> {
-    let wanted = anchor.trim_prefix('#');
-    let mut title = String::new();
-    let mut start_line = None;
-    let mut explicit_id = None;
-    let mut slugs = StableHashMap::default();
-    // Count newlines incrementally: headings arrive in source order.
-    let mut counted = 0;
-    let mut line = 1;
-    for (event, range) in Parser::new_ext(source, markdown_options()).into_offset_iter() {
-        match event {
-            Event::Start(Tag::Heading { id, .. }) => {
-                line += source.as_bytes()[counted..range.start]
-                    .iter()
-                    .filter(|byte| **byte == b'\n')
-                    .count();
-                counted = range.start;
-                start_line = Some(line);
-                title.clear();
-                explicit_id = id.map(|id| id.into_string());
-            }
-            Event::Text(text) | Event::Code(text) if start_line.is_some() => title.push_str(&text),
-            Event::End(TagEnd::Heading(_)) => {
-                let slug = unique_slug(&mut slugs, &title);
-                if (slug == wanted || explicit_id.as_deref() == Some(wanted))
-                    && start_line.is_some()
-                {
-                    return start_line;
-                }
-                start_line = None;
-            }
-            _ => {}
-        }
-    }
-    None
 }
 
 /// Byte ranges of Markdown fenced code blocks. A fence closes only on a line

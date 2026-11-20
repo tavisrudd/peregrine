@@ -46,6 +46,7 @@ fn c307_exact_saved_marks_rebase_by_occurrence_or_refuse_ambiguity() {
         OutlineDocument::from_projection(
             &crate::mode::ORG_MODE,
             Projection {
+                anchors: Default::default(),
                 appearance: Vec::new(),
                 actions: Default::default(),
                 text: std::borrow::Cow::Borrowed(text),
@@ -154,6 +155,7 @@ fn transformed(text: &str, member: &Arc<Snapshot>) -> OutlineDocument {
     OutlineDocument::from_projection(
         &crate::mode::ORG_MODE,
         Projection {
+            anchors: Default::default(),
             appearance: Vec::new(),
             actions: Default::default(),
             text: std::borrow::Cow::Borrowed(text),

@@ -1285,6 +1285,7 @@ fn c307_literal_runs_and_retained_map_growth_are_bounded() {
     let document = OutlineDocument::from_projection(
         &ORG_MODE,
         Projection {
+            anchors: Default::default(),
             appearance: Vec::new(),
             actions: Default::default(),
             text: Cow::Borrowed(source),

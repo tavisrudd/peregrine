@@ -991,6 +991,7 @@ impl MarkPicker {
         // only the text in memory.
         let own_text = nav.is_virtual().then(|| {
             let text = Projection {
+                anchors: Default::default(),
                 appearance: Vec::new(),
                 actions: Default::default(),
                 origins: None,

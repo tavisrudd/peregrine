@@ -5007,16 +5007,9 @@ impl super::keymap::registry::Registry {
         permit.check()?;
         let initial = match initial {
             Some(initial) => Some(initial),
-            None if link.search.is_some() => link_target(
-                &link,
-                contents
-                    .document
-                    .resource()
-                    .text()
-                    .map_err(|error| error.to_string())?,
-                &contents,
-            )
-            .map_err(|error| error.to_string())?,
+            None if link.search.is_some() => {
+                link_target(&link, &contents).map_err(|error| error.to_string())?
+            }
             None => None,
         };
         let mut app = if let Some(initial) = initial {
@@ -5317,7 +5310,7 @@ fn prepare_document(
 }
 
 /// Land a link in a buried document buffer. The file is read only for a
-/// search target, whose Markdown anchors are found in the raw text.
+/// search target, whose anchors are found in the prepared document.
 fn land_buried(
     document: &mut DocumentBuffer,
     link: &FileLink,
@@ -5345,7 +5338,7 @@ fn land_buried(
                 .text()
                 .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
             match source {
-                Some(source) => link_target(link, raw, source)?,
+                Some(source) => link_target(link, source)?,
                 None => {
                     let source = OutlineDocument::from_resource_with(
                         app.buffer.major_mode(),
@@ -5359,7 +5352,7 @@ fn land_buried(
                         catalog,
                     )
                     .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-                    link_target(link, raw, &source)?
+                    link_target(link, &source)?
                 }
             }
         }
@@ -5407,34 +5400,23 @@ fn document_goal_from_envelope(
         catalog,
     )
     .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-    let raw = resource
-        .text()
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
     let target = match id {
         Some(id) => Some(InitialTarget::Jump(JumpTarget::Id(id.to_owned()))),
-        None => link_target(link, raw, &source)?,
+        None => link_target(link, &source)?,
     };
     Ok((source, target))
 }
 
-/// Resolve a link's search target in the file `raw` whose document is
-/// `source`. The mode's own anchors (Markdown heading slugs) come first,
-/// then the Org search in the projected text.
-fn link_target(
-    link: &FileLink,
-    raw: &str,
-    source: &OutlineDocument,
-) -> io::Result<Option<InitialTarget>> {
+/// Resolve a link's search target against prepared anchors first, then the
+/// Org search in the projected text.
+fn link_target(link: &FileLink, source: &OutlineDocument) -> io::Result<Option<InitialTarget>> {
     if let Some(line) = link.line {
         return Ok(Some(InitialTarget::Jump(JumpTarget::Line(line))));
     }
     let Some(search) = &link.search else {
         return Ok(None);
     };
-    let anchor = source
-        .mode()
-        .document()
-        .and_then(|document| document.anchor_line(raw, search));
+    let anchor = source.anchor_line(search);
     Ok(Some(anchor.map_or_else(
         || org_file_search_target(source, &link.path, search),
         |line| Ok(InitialTarget::Jump(JumpTarget::Line(line))),

@@ -233,13 +233,6 @@ pub(crate) trait Document: Sync {
         StartupVisibility::default()
     }
 
-    /// The line of the heading `anchor` names in the raw text, for anchors
-    /// the mode defines beyond Org's own link searches (Markdown heading
-    /// slugs and IDs).
-    fn anchor_line(&self, _raw: &str, _anchor: &str) -> Option<usize> {
-        None
-    }
-
     /// Parsed document title and the one-based source line that declares it.
     /// Modes without a document-level title leave the default empty.
     fn title_with_line(&self, _raw: &str) -> Option<(usize, String)> {

@@ -362,6 +362,7 @@ impl Runtime {
             runtime.0.context.wake();
             Ok(PreparedProjection {
                 projection: Projection {
+                    anchors: projection.projection.anchors,
                     appearance: projection.projection.appearance,
                     actions: projection.projection.actions,
                     text: std::borrow::Cow::Owned(projection.projection.text.into_owned()),
@@ -499,6 +500,7 @@ impl Runtime {
                             diagnostics,
                         } = prepared;
                         let projection = Projection {
+                            anchors: projection.anchors,
                             appearance: projection.appearance,
                             actions: projection.actions,
                             text: std::borrow::Cow::Owned(projection.text.into_owned()),

@@ -279,6 +279,7 @@ fn included_member_relative_file_uses_member_origin_and_actual_provider_key() {
         let document = OutlineDocument::from_projection(
             crate::mode::mode_for(&host),
             Projection {
+                anchors: Default::default(),
                 appearance: Vec::new(),
                 actions: Default::default(),
                 text: Cow::Owned(raw),
