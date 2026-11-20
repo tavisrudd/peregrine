@@ -834,3 +834,10 @@ commit card notes only when no worker's fast-forward is pending.
   records the limit. Reviews that find the same defect class twice (C1365
   guard bypasses, C1349 input-mode checks) get one root-cause fix, not a third
   patch.
+- `run-quiet` under `set -o pipefail` (2026-11-20): `run-quiet ... | head -1`
+  fails with a broken pipe once `head` exits, so a `&&` chain after it stops
+  silently (a C1327 close skipped its commit). Redirect `run-quiet` to a file
+  and read its first line instead of piping it into `head`.
+- Unrealistic review findings are declined by the supervisor with the reason on
+  the card (C1330: a title followed only by thousands of table rules), under
+  the realistic-fixtures rule; they do not cost another fix round.
