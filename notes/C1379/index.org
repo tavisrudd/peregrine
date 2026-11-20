@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1379
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :CARD_PRIORITY: A
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-19: fixtures must be realistic (realism audit of C1360/C1365/C1369 inputs)
@@ -10,6 +10,11 @@
 :SESSION_ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :ID: org:01a1f77a-c60f-7176-be48-16f8f451031f
 :ADDED: [2026-11-19 Thu 22:43]
+:END:
+:CLOCK:
+CLOCK: [2026-11-19 Thu 23:00]--[2026-11-19 Thu 23:00] => 0:00
+CLOCK: [2026-11-19 Thu 23:02]--[2026-11-19 Thu 23:34] => 0:32
+CLOCK: [2026-11-19 Thu 23:40]--[2026-11-19 Thu 23:51] => 0:11
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1369 [2026-11-19 Thu 22:43]
@@ -19,6 +24,28 @@
   Agent: opus-5.5-medium
   Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 - Card state TODO → STARTED [2026-11-19 Thu 22:59]
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+- Clock-in [2026-11-19 Thu 23:00]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- Clock-out [2026-11-19 Thu 23:00]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- Clock-in [2026-11-19 Thu 23:02]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- Clock-out [2026-11-19 Thu 23:34]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- Clock-in [2026-11-19 Thu 23:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- Clock-out [2026-11-19 Thu 23:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- Card state STARTED → DONE [2026-11-19 Thu 23:53]
+  Note: Landed 94c73e203..ccd7af600; default corpora real and pinned; A/A recorded
   Agent: opus-5.5-medium
   Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :END:
@@ -80,13 +107,202 @@ Allowed paths: =scripts/bench_ab.py=, =bench.py=, =scripts/bench_motion.py=,
 their script tests and =docs/context/measurement.org=. Gate: script tests
 pass; one A/A null on the new corpus recorded; no product code.
 
-* TODO Benchmark corpora use real pinned files instead of synthetic content
+* DONE Benchmark corpora use real pinned files instead of synthetic content
 :PROPERTIES:
 :ID: org:01a1f77a-c60f-7176-be48-16f5547adbba
 :ADDED: [2026-11-19 Thu 22:43]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-19 Thu 23:34] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- State "STARTED"       from "DONE" [2026-11-19 Thu 23:49] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- State "DONE"       from "STARTED" [2026-11-19 Thu 23:51] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
 :END:
 
 Replace the synthetic Org, picker and unpinned inputs with pinned real files,
 reusing C1369's real-file family code, record the corpus change in the
 measurement doc, and run one A/A null. Stop and record if a gate's existing
 calibration cannot be redone on the new corpus within one quiet window.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1f78b-1975-7188-a01a-d8ee11ca76a5
+:ADDED: [2026-11-19 Thu 23:00]
+:END:
+
+Allowed paths: =scripts/bench_ab.py=, =bench.py=,
+=scripts/bench_motion.py=, =scripts/deep_open_timing.py=,
+=scripts/fixture_cache.py=, their existing script tests and
+=docs/context/measurement.org=, and the approved rule 9 sentence in
+=performance.org=. In =deep_open_timing.py=, change the startup
+cases and move the existing viewport pinned-file loading code only as needed
+to share its owner. Card evidence stays here. No product code changes.
+
+Out of scope: product behaviour, new benchmark harnesses or dependencies,
+changes to other agents' paths, synthetic input as a default, and comparison
+of numbers across the old and new corpora. Explicit user-selected inputs and
+any synthetic generator still needed for explicit tests can remain opt-in.
+
+Existing owners and duplication inventory: =deep_open_timing.py= owns the
+C1369 pinned real-file manifest and digest checks; its startup and source-open
+loaders also read Git independently. =fixture_cache.py= owns fixture cache
+location. Move and extend the existing real-file loading logic there as the
+one shared owner, and reuse it rather than copy the manifest or make a second
+loader. =bench_ab.py= owns corpus staging, =prepare_content_tree= owns the
+pinned Git archive, and its picker observer owns readiness and preview checks.
+=bench_motion.py= owns motion surface selection; the source-scroll harness
+already accepts a file. =bench.py= owns its standalone generated cases. Keep
+one implementation per behaviour, with explicit configuration for opt-in
+inputs, and preserve the existing observers' meaningful readiness and parity
+checks against real content. Generated interaction statistics remain a live
+buffer measurement, not a file corpus.
+
+Pinned inputs: all paths below use revision =62a2537607b9= unless another
+revision is shown. Digests are SHA-256 of the pinned bytes.
+
+| Path                                      | SHA-256                                                           | Use                              |
+|-------------------------------------------+-------------------------------------------------------------------+----------------------------------|
+| =README.md=                               | =522d54052c56afe3c1e4fc95bea23f6613753b4449208d375ceff17391c993ba= | A/B default                      |
+| =tests/corpus/agents-guide.md=            | =4647d2de7b25d49796c9f72416d80f1af483445f760cd3fc3b2ce3810cb03b06= | A/B default                      |
+| =tests/corpus/performance.org=            | =31daa470e4bae12f90710e19d5dedb103be181cfe1ac83f9bdc365726aa4c6c6= | A/B default                      |
+| =notes/C1/report--code-review-2026-09-28.org= | =8f90dd3b1b470130d98e87f9f84942d32bac602d1e08dc99883af7c0dd4ccab3= | A/B default                      |
+| =docs/window-and-position-plan-2026-09-28.org= | =9ce76425a9174778428c75bb05397f764a4dcc4689f1bdfe98081ee0bf59393d= | A/B default                      |
+| =docs/adr-0001-render-system.org=         | =621f5caadbe29dae65d7bd3554caffd1865186ca839c5181fbde5bff72a321b9= | A/B default                      |
+| =notes/C600/index.org=                    | =c4ef1978940216fca33bd5a7bfbcf709bd862db6e8bf130cc8bb2d1db80dbf2c= | source-heavy replacement, bench  |
+| =docs/context/navigation-and-pickers.org= | =eb0557e59bc94c1231b34319faf3e41a2df9cf4a26097af0de03c295110cf476= | startup replacement              |
+| =docs/context/drawing-and-input.org=     | =d90153500bb562519913b079f76e52f40c5b6e47572ddd897a4842772dbfc476= | distinct stress input            |
+| =docs/context/render.org=                 | =b66b4ae085ad1f45149d5b55ea2988a98bce9dd0ac8d4f26d4ada2a6ecb24ff7= | motion Org and statistics target |
+| =src/tui.rs=                              | =e5125ce182f8c4a9857138749f0683692bff26031e899e09895ff87e27b65427= | motion source                    |
+| =src/tui/source_view.rs=                  | =672faed3340cae3896fef29b08adaf41097d8aec2a8a4f7029b40ba360bdd0e1= | source scroll                    |
+
+The picker archive is =notes/= at the same revision, identified by Git tree
+=81341b0dd2debacef4a30a8b3e352036e15332d9=. Cached files are checked against
+the tree's blob identities.
+The picker count comes from the archive; preview identity uses each real
+file's visible title or first heading, not an injected index marker. Existing
+source-open files at revisions =4a8b2f56= and =4001e96e= gain digest checks in
+the same loader: =src/tui/source_view.rs= at =4a8b2f56= has SHA-256
+=d8b342841a2b542f15f761aa37dd396729db7c4efc429902d6c0dbe9a8dd3634=;
+=src/mode.rs= at =4001e96e= has SHA-256
+=11327da12e864ab927facdbb0612f63aa6f7bc090e4a37e7c62d76b94cecc26a=.
+Default stress inputs join distinct real files rather than repeating one file. The previous viewport stress cases are outside this startup change.
+
+Use =fixture_cache.pinned(rev, path, sha256)= as the single Git-file loader,
+including every existing Git-file read in =deep_open_timing.py=. Re-derive
+=PILOT_PAIRS= on CPU 20 with the pinned surfaces, update its calibration stamp
+and run the fast guard. Preserve old recorded nulls as history with a
+supersession note pointing here. Test each default caller with the synthetic
+generator patched to fail.
+
+Done when:
+- [X] Every default file input across the named benchmark scripts comes from
+  a fixed Git revision with a checked digest; stress sizes join real files.
+  The startup and default A/B corpora no longer generate source-heavy Org;
+  the default picker uses the pinned notes archive; scroll and motion surfaces
+  do not read a changing checkout. The standalone =bench.py= default also uses
+  a real pinned input. Existing explicit inputs stay distinguishable in
+  receipts. Record revision and digest or Git tree identity for each input.
+- [X] Script regressions cover digest rejection, stable cache reuse, pinned
+  source selection despite checkout changes, real picker readiness/preview,
+  real startup markers and default corpus provenance. Run the relevant script
+  tests, formatting, clippy and the rebased-tip workspace ledger. Document the
+  new corpus and that older receipts cannot be compared directly.
+- [X] Run one A/A null with the same retained release binary in both arms on
+  CPU 20, using the new default corpus and output parity. Record the null and
+  its limits here; this is the number held by the slice. Re-derive the motion
+  pilot and exercise the fast guard on CPU 20. The supervisor specifies pinned
+  instruction counts for the pilot and A/A; no quiet-host approval is needed.
+  Wall-time comparisons still require a separate quiet-host approval.
+
+Stop and record if an existing gate's calibration cannot be redone on the new
+corpus within one quiet window, if no existing observer can establish a required
+preview or startup boundary, if the result requires product code or a merge
+outside these paths, or if the slice cannot hold an A/A number. Ask only for
+user-visible policy or an out-of-scope merge; report other stops per protocol.
+
+Steps:
+1. Trace every default input and receipt identity; choose pinned existing files
+   and archive tree, and inventory the existing selectors and tests.
+2. Consolidate the existing digest-checked Git loader into =fixture_cache.py=;
+   switch the startup, standalone, A/B, picker, scroll and motion defaults to
+   real pinned inputs while preserving explicit alternatives and observers.
+3. Add focused regressions and update measurement context. Run script and
+   workspace checks, then retain the release binary and test executable.
+4. Run the instruction-only A/A and motion pilot on CPU 20, update the pilot
+   calibration, run the fast guard, record the result, commit and verify.
+
+** Corpus evidence
+:PROPERTIES:
+:ID: org:01a1f79c-7ec7-705a-9113-4a5efa795932
+:ADDED: [2026-11-19 Thu 23:19]
+:END:
+
+The initial implementation was committed as =94c73e203= (net +186 lines).
+Its A/A below is superseded: its rows named the base file rather than the file
+added by the measured difference. The run used the same retained binary at
+=62a2537607b9= in all arms, CPU 20, six rotating rounds and six path layouts.
+All 16 document-width cases had matching output hashes. Across the cases,
+median null/control ratios for the incremental joined-file instruction count
+ranged from 0.99960 to 1.00027; individual round ratios ranged from 0.99895
+to 1.00204. These are bounds from this one run, not acceptance thresholds or
+latency. Its joined-file difference is N+M minus N with distinct files and
+cannot be compared directly with the former repeated synthetic corpus.
+
+The CPU 20 motion pilot used the same retained release binary and the newly
+pinned Org and Rust surfaces; its three control/null pairs per case are in
+=bench_motion.py=. The recalibrated fast guard passed on the same core: its
+six median null/control ratios ranged from 0.999968 to 1.000030. Pilot and
+guard count UI-thread user instructions and do not report latency.
+
+The notes archive has 1,474 picker candidates. On the existing terminal
+observer, the initial preview and the 30th moved-to preview matched real
+file titles at both 100 and 54 columns. The new startup document's text and
+styled marker were visible at both widths. The deep source benchmark joins
+pinned distinct source files; the older =huge.rs= remains a separate oracle
+fixture for the existing source-colour tests and is not the default deep
+benchmark input. The separately invoked C1369 viewport campaign retains its
+previous copied-scale fixtures so its fixed baseline remains usable; it is not
+the default corpus changed here.
+
+** Review corrections
+:PROPERTIES:
+:ID: org:01a1f7b6-f996-73c9-b7c5-2dec8d36f4e1
+:ADDED: [2026-11-19 Thu 23:48]
+:END:
+
+The deep source fixture now puts the single target-bearing source file last,
+after distinct pinned Rust files, and checks that the target remains within 32
+lines of 60,892. The additional prefix inputs all use =62a2537607b9=:
+
+| Path                    | SHA-256                                                            |
+|-------------------------+--------------------------------------------------------------------|
+| =src/render.rs=         | =8509a74babdcfe3e18d95e672defc8dd929dec50f1f669acf0221d47328d3b98= |
+| =src/tui/entry_view.rs= | =0226384ec34791d7f6983d9383eab7eb53d9df29cb8da8b567dd55cf0b282e38= |
+| =src/render/fused.rs=   | =9f79f9448a4d41bffa38c995ab61053fe203e479400774191a7ce15f0d7f6421= |
+| =src/tui/keymap.rs=     | =2d6d37a28003accb4ec9e91f7b5cd15406da72a235980f2e33d58b048a95f700= |
+| =src/tui/preview.rs=    | =9c97ae076631e2f11c25f34c4c95e4c7cde05e546c7ef30928a33e39e12815a2= |
+| =src/tui/frame_state.rs= | =4dccd45f41078e98a4f012c6057c9dd9562369b888712a8ad65315694999bdb3= |
+| =src/tui/canvas.rs=      | =9181c895b623248ecf9e0914dd18b84ab713515ade7126a4bbc98c3954ab6cfb= |
+| =src/tui/window.rs=      | =bf1971f27f0c2f0640f2834c595746bfd22ccbf4298948a103da3603465d8666= |
+
+The source file =src/tui.rs= is also part of the prefix and is listed in the
+plan above. The A/B corpus now measures a base alone and then that base with
+the row's named file appended. Its format-tagged cache rejects stale contents.
+The picker checks the pinned Git tree and its blob identities, not the byte
+hash of a Git-generated tar archive. The independent fast-build calibration
+remains historical; only the motion pilot was recalibrated in this card.
+
+The corrected fixture's target is at line 60,906, with one occurrence. The
+review fixes are =90e01f4cd=, =3062873a5=, =3e535bdcd=, =1d12f6544= and
+=ccd7af600=. The instruction-only A/A was rerun once with the committed
+script and the same retained binary =62a2537607b9= in all arms, on CPU 20,
+with six rounds and layouts. All 16 document-width outputs matched. Median
+null/control ratios ranged from 0.999923 to 1.000145; the individual-round
+range was 0.999222 to 1.000629. Each row now names the added file, and the
+receipt identifies both its source and the distinct base. This is a new
+corpus format and does not compare directly with the earlier A/A above.
