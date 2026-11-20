@@ -1164,6 +1164,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-20 Fri 00:44] [[file:../C1381/index.org][C1381]] — Landed b9f028a63; four compatibility re-exports removed, importers repointed
 - [2026-11-20 Fri 01:04] [[file:../C1369/index.org][C1369]] — Landed: real-file viewport baseline (ce0447a48), startup visibility reuse and Git-root cancellation (bc952fd89..f6e0da828); anchor cut split to C1382
 - [2026-11-20 Fri 01:56] [[file:../C1354/index.org][C1354]] — Landed aea09acc0..75c30f41b; display runs and glyph widths are top-level modules, render no longer owns them
+- [2026-11-20 Fri 02:46] [[file:../C1380/index.org][C1380]] — Landed 120a8512d..0912b7561; retained cache in src/retained.rs, directory snapshots in src/directory, guarded
 * meta
 :PROPERTIES:
 :LANE:     peregrine

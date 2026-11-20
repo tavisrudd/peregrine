@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1380
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :CARD_PRIORITY: B
 :MODE:     CONTRACT
 :ORIGIN:   C1365 follow-up (codex-1's recorded blocker, 2026-11-19)
@@ -12,11 +12,52 @@
 :ADDED: [2026-11-20 Fri 00:29]
 :GROUPS: C1351
 :END:
+:CLOCK:
+CLOCK: [2026-11-20 Fri 01:25]--[2026-11-20 Fri 01:26] => 0:01
+CLOCK: [2026-11-20 Fri 01:28]--[2026-11-20 Fri 02:05] => 0:37
+CLOCK: [2026-11-20 Fri 02:08]--[2026-11-20 Fri 02:15] => 0:07
+CLOCK: [2026-11-20 Fri 02:15]--[2026-11-20 Fri 02:18] => 0:03
+CLOCK: [2026-11-20 Fri 02:29]--[2026-11-20 Fri 02:45] => 0:16
+:END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-20 Fri 00:29]
   Agent: opus-5.5-medium
   Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 - Card state TODO → STARTED [2026-11-20 Fri 01:23]
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+- Clock-in [2026-11-20 Fri 01:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f80f-4271-7043-9524-51517fe93324
+- Clock-out [2026-11-20 Fri 01:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f80f-4271-7043-9524-51517fe93324
+- Clock-in [2026-11-20 Fri 01:28]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f80f-4271-7043-9524-51517fe93324
+- Clock-out [2026-11-20 Fri 02:05]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f80f-4271-7043-9524-51517fe93324
+- Clock-in [2026-11-20 Fri 02:08]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f80f-4271-7043-9524-51517fe93324
+- Clock-out [2026-11-20 Fri 02:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f80f-4271-7043-9524-51517fe93324
+- Clock-in [2026-11-20 Fri 02:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f80f-4271-7043-9524-51517fe93324
+- Clock-out [2026-11-20 Fri 02:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f80f-4271-7043-9524-51517fe93324
+- Clock-in [2026-11-20 Fri 02:29]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f80f-4271-7043-9524-51517fe93324
+- Clock-out [2026-11-20 Fri 02:45]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f80f-4271-7043-9524-51517fe93324
+- Card state STARTED → DONE [2026-11-20 Fri 02:46]
+  Note: Landed 120a8512d..0912b7561; retained cache in src/retained.rs, directory snapshots in src/directory, guarded
   Agent: opus-5.5-medium
   Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :END:
@@ -65,13 +106,150 @@ cache's module and its callers' imports, =src/tui/entry_view.rs=, tests and
 the routed context docs. Gate: no behaviour change; directory and entry-view
 tests; the C1365 guard passes; the fast guard.
 
-* TODO Directory snapshot trait implementations move out of the viewer
+* DONE Directory snapshot trait implementations move out of the viewer
 :PROPERTIES:
 :ID: org:01a1f7dc-1e3d-7633-9c02-7e210a024ec2
 :ADDED: [2026-11-20 Fri 00:29]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-20 Fri 02:18] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f80f-4271-7043-9524-51517fe93324
 :END:
 
 Find the retained-query cache's owner, give it a neutral home or pass it in,
 move the two implementations into =src/directory/=, and prove no behaviour
 change. Stop and record if the cache cannot leave the viewer without a new
 shared-state mechanism.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1f810-6bb7-7d53-ae91-e0cdaf65b9bb
+:ADDED: [2026-11-20 Fri 01:26]
+:END:
+
+The single =RetainedCache= is in =src/tui/preparation/retained.rs=. Its
+production users are the document render cache, literal source projection
+cache and directory search session. Move it and its tests to neutral
+=src/retained.rs= beside =src/retirement.rs=, preserving its capacity,
+worker waits and off-UI retirement. Update its users and module declarations.
+The session retains one listing and =listing_runs= remains one per session.
+
+Move the =Facts= snapshot implementation, =DirectoryQueryProjection= and its
+row projections into =src/directory/=. Preserve the existing highlighter:
+store its typed function on =DirectorySource= at the registration and copy it
+into =Facts= at seed and load. Keep =EntrySnapshot::prepare= unchanged and
+make the query projection visible for its existing downcast test. Verify moved
+bodies with =git diff --color-moved=zebra=; only imports and path qualifiers
+may differ. No additional per-row events or allocations are expected.
+
+Guard =src/retained.rs= against viewer dependencies and add a guard against
+the directory snapshot implementation remaining in =src/tui/entry_view.rs=;
+the latter must fail on main. Report that guard and net production lines
+leaving =src/tui/=. Allowed paths are =src/directory*=, =src/entry_source.rs=,
+=src/retained.rs= and its tests, cache module declarations and callers'
+imports, =src/tui/entry_view.rs= and tests, =src/import_guard*=, routed
+context docs, the =src/mode.rs= registration, and =DirectorySource=
+constructors in =src/tui/zoxide.rs=, =src/tui/tests/frame_present.rs=,
+=src/tui/entry_view/speculative/tests.rs= and
+=src/tui/entry_view/profile_harness.rs=. Respect concurrent C1354 and C1361.
+
+Done when: the moves preserve behaviour and pass the guards, directory,
+entry-view and cache tests, format, workspace clippy including =ext=, docs
+checks and full ledger. Run the fast instruction guard on core 17 with
+interleaved null; accept 0.05% on untouched paths as layout. Rebase after
+C1354 lands. Record material measurement conclusions and limitations.
+
+Stop and record if the cache needs a new shared-state mechanism, the design
+requires other paths, the single implementation or behaviour cannot be
+preserved, or the guard shows an unexplained regression. Observe the protocol's
+two-approach or two-hour budget and report blockers.
+
+** Result and boundary decision
+:PROPERTIES:
+:ID: org:01a1f83d-1e12-745f-a96f-d11f44149c58
+:ADDED: [2026-11-20 Fri 02:15]
+:END:
+
+The directory snapshot and query projections now live with directory facts,
+and the retained preparation cache has one neutral owner. The production-code
+classifier counts a net 780 code lines leaving =src/tui/=. The guard catches
+the original directory snapshot implementation on main and rejects viewer
+edges from the retained cache. The session still owns one listing and its
+cache retires values off the UI thread.
+
+The supervisor authorized the mode registration's temporary highlighter
+allowlist entry. [[file:../C1389/index.org][C1389]] removes it when the excerpt highlighter moves below
+the viewer. The existing highlighter remains in place for this card.
+
+Commits =120a8512d= and =2746a157e= pass formatting, both workspace clippy
+variants, the focused directory, entry-view and cache tests, all import guards
+and the full workspace ledger. The core 17 fast guard passes with interleaved
+nulls: median instruction ratios remain within 0.05% of control. Individual
+null variation limits precision; this result makes no latency claim.
+
+** Review 2026-11-20
+:PROPERTIES:
+:ID: org:01a1f849-9668-72f7-8d68-5978bcc31143
+:ADDED: [2026-11-20 Fri 02:28]
+:END:
+
+Verdicts: =120a8512d= fix first; =2746a157e= land as its approved
+highlighter-edge exception. Two defects remain in the move commit.
+
+1. P2: [[file-rev:2746a157e:src/import_guard/layers.rs][snapshot guard, lines 284–296]]
+   permits the old implementation with normal imports. Restoring main's
+   entry-view source makes the new guard fail, as required. Adding
+   =use crate::directory::Facts;= and changing its target to
+   =impl EntrySnapshot for Facts= makes that same guard pass with the old
+   implementation still present. Recognize imported/aliased impl targets,
+   or enforce an equivalent module-level boundary; plant this ordinary
+   import form alongside the qualified case.
+2. P3: [[file-rev:2746a157e:src/directory/scan.rs][set_highlighter, line 987]]
+   adds =super::ExcerptHighlighter= in the signature. Import that type in
+   the existing module-top =use super::{...}= declaration, per the imports
+   rule.
+
+The retained-cache body is byte-identical after visibility normalization;
+its tests move unchanged. Directory snapshot/query/projection bodies match
+once imports, visibility, rustfmt and the approved highlighter capture are
+normalized. The source supplies that typed field at registration; seed,
+full/preview loads, staged discovery and retained previews preserve it.
+No production raw-Facts caller bypasses that registration when presenting
+an EntrySnapshot. The C1389 allowlist entry names the exact temporary edge.
+
+The moved cache retains its single-key search session, worker retirement
+and existing listing producer. Covering tests pass for bounded/nonblocking
+cache reads, capacity-one reservation failure/cancellation, off-UI final
+drop, one listing across query edits, staged discovery and preview/content
+admission. The neutral-module guard fails with a planted viewer import.
+All temporary source changes were restored.
+
+The exact production/test tree has a workspace ledger pass. Formatting
+passes; the worker's default/ext clippy logs finish without warnings.
+The completed fast receipt uses matched fast arms on core 17 and the
+interleaved null; all cases pass equivalence. Its candidate differs from
+the reviewed tip only by the test-only allowlist addition. No measurements
+were repeated. Production code leaves the viewer by 780 lines; the whole
+production tree grows by 31 code lines in the move, with no further
+production growth in the exception commit.
+
+** Review fixes
+:PROPERTIES:
+:ID: org:01a1f858-ba3b-7432-99a7-8ed7be0661ac
+:ADDED: [2026-11-20 Fri 02:45]
+:END:
+
+The viewer boundary guard scans every production TUI source for the
+directory snapshot implementation and query projection definition. Planted
+imports and implementations in another file fail the guard. Every directory
+facts constructor now requires its excerpt highlighter, including direct
+scans, staged discovery and retained previews. A content-search regression
+checks that the supplied highlighter reaches full, preview and navigation
+snapshots. The obsolete setter and its inline type path are gone.
+
+Commits =b1dc926f8= and =0912b7561= pass formatting, both workspace clippy
+variants, directory, entry-view and import-guard tests, and the full workspace
+ledger. The core 17 fast guard passes with interleaved nulls; median instruction
+ratios stay within 0.05% of control. Individual samples vary more, so the
+comparison makes no latency claim.

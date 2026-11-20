@@ -1,0 +1,80 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1389
+:LANE:     peregrine
+:TODO_STATE: TODO
+:CARD_PRIORITY: B
+:MODE:     CONTRACT
+:ORIGIN:   C1380 follow-up: the mode registration names the viewer's highlight_excerpt (2026-11-20)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+:ID: org:01a1f83d-4ae9-757a-95a6-db888f090416
+:ADDED: [2026-11-20 Fri 02:15]
+:GROUPS: C1351
+:DEPENDS_ON: C1380
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1351 [2026-11-20 Fri 02:19]
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+- DEPENDS_ON (none) → C1380 [2026-11-20 Fri 02:19]
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+:END:
+#+title: C1389 — Excerpt highlighter moves below the viewer
+#+date: 2026-11-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f83d-4ae9-757a-95a6-db871e7b7f46
+:ADDED: [2026-11-20 Fri 02:15]
+:END:
+
+Where: global, the directory layer's excerpt previews and the source view's
+syntax highlighter.
+
+Today: directory previews highlight excerpts with the viewer's
+=highlight_excerpt= (=src/tui/source_view/highlight.rs=). Since C1380 the
+directory source carries it as a typed function field, set at its one
+registration in =src/mode.rs=; that registration is therefore an allowlisted
+edge from the mode catalog into the viewer, recorded in the import guard as
+temporary until this card.
+
+Why it matters: the generic buffer layer (C1358) cannot name the viewer, and
+an allowlisted edge is debt the crate split would have to carry.
+
+Target: the excerpt highlighter (the part that colours a text excerpt for a
+mode) lives below the viewer, the registration names it there, and the
+guard's allowlist entry for it is removed, with no behaviour change.
+
+Reuse: the shared highlight engines in =crates/pere-syntax= and the source
+view's existing highlighter, moved rather than copied.
+
+Two sites set it today: the registration in =src/mode.rs= and the zoxide
+preview's own =DirectorySource= in =src/tui/zoxide.rs=; the directory tests
+also import =crate::tui::highlight_excerpt=. All three move with it.
+
+Origin: C1380's highlighter boundary, 2026-11-20.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f83d-4ae9-757a-95a6-db860eac4c6d
+:ADDED: [2026-11-20 Fri 02:15]
+:END:
+
+Allowed paths: =src/tui/source_view/highlight.rs= and its new home,
+=src/mode.rs= (the registration), =src/import_guard*=, callers' imports and
+tests. Gate: no behaviour change; the allowlist entry removed; guard and
+highlight tests; fast guard. Plan first: assess what the highlighter depends
+on in the source view before moving it.
+
+* TODO Excerpt highlighter moves below the viewer
+:PROPERTIES:
+:ID: org:01a1f83d-4ae9-757a-95a6-db852600416d
+:ADDED: [2026-11-20 Fri 02:15]
+:END:
+
+Assess the highlighter's source-view dependencies, move it below the viewer,
+repoint the registration, delete the allowlist entry. Stop and record if it
+cannot move without moving source-view state.
