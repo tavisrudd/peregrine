@@ -1,0 +1,73 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1363
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-19: architectural clarity and deduplication epic from C1308's plan and the Fable end-state review
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+:ID: org:01a1f6b4-8d50-719d-a15d-644d66c504c2
+:ADDED: [2026-11-19 Thu 19:06]
+:GROUPS: C1351
+:DEPENDS_ON: C1348 C1361
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1351 [2026-11-19 Thu 19:08]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON (none) → C1361 [2026-11-19 Thu 19:08]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON C1361 → C1348 C1361 [2026-11-19 Thu 19:08]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+:END:
+#+title: C1363 — Inversion: the viewer stops naming pere-org
+#+date: 2026-11-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f6b4-8d4f-7196-9357-8c8473bb1d6a
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+
+Where: global, the dependency from the viewer library to =pere-org=.
+
+Today (after C1308): the viewer depends on =pere-org= because the document
+view calls the Org renderer, structure facts and query runtime directly.
+
+Why it matters: in the end state of [[file:../C1351/index.org][the architectural clarity epic (C1351)]] Org is a mode package like
+=pere-lang=, which only =pere-bin= names; the viewer reaches it through
+per-region capabilities in =pere-buffer=.
+
+Target: the fact structs and the =org_node= builder in =pere-buffer=; the
+render-region, structure, outline-label and link capabilities declared there
+and filled by =pere-org=; the viewer-owned modes whose parent is =org-mode=
+listed by =pere-bin=; the guard that the library names no language widened
+to =pere_org=.
+
+Reuse: the capability machinery; C1348's restart capability, if it lands in
+=pere-buffer=.
+
+Origin: the Fable end-state review, 2026-11-19.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f6b4-8d4f-7196-9357-8c83bc509fc8
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+
+Plan first, after C1348 and C1361; stop at the =pere-org= resting point
+if the fact-struct split would make most Org commits edit =pere-buffer=
+(measure from the log first). Gate: the library names no =pere_org= item;
+release tier within its A/A null on reflow workloads.
+
+* TODO Plan the inversion
+:PROPERTIES:
+:ID: org:01a1f6b4-8d4f-7196-9357-8c822b62987d
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+
+Measure where Org commits land, design the capabilities, write the plan.

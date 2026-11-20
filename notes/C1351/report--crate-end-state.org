@@ -1,0 +1,556 @@
+#+title: C1351 — Crate end state and migration review
+
+Reviewer: fable-5.2, 2026-11-19, read at main =b82ec8cb3=. Read-only: nothing built, no
+cargo run. Line counts are production lines by =find | wc= excluding =tests= files; build
+times are C1153's (=notes/C1153/report--crate-split.org=, measured on =bc9d24715=),
+scaled, not re-measured.
+
+* Verdict
+:PROPERTIES:
+:ID: org:01a1f6b4-c7e4-76a4-bfcd-439491ccdfd5
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+- End state: the *inverted graph (option C) designed as the one-view model (option D)*.
+  One generic layer (=pere-buffer=) owns buffer text, positions, rows, provenance, folds
+  and the capability traits a mode fills; =pere-org= is a mode package beside =pere-lang=;
+  the viewer stays one crate and names no Org; =pere-bin= composes. The interface is
+  stated per region (restart boundary + decorate region), the jit-lock shape, so source
+  modes can fill the same capability later.
+- Migration: *cut inside the library first, guard-enforced, then move crates, then stop
+  and measure* (steps 1-4 below; this is option A's rebuild benefit with B's layering).
+  C1348 lands on that resting point. The inversion and the view unification come after,
+  one duplicate at a time, each gated by a number; they are not a prerequisite for C1348
+  and are not justified by rebuild time alone.
+- Reject B's document-view crate above the viewer core (option B below): it has the C1250
+  test-copy hazard in its worst form and needs the viewer's internals made public.
+- Keep projected text with origins as the buffer-text model. Adopt Emacs's /interface
+  shape/ (mode answers region questions, one redisplay), not its property-walk
+  implementation (the Emacs section below).
+
+* Facts verified
+:PROPERTIES:
+:ID: org:01a1f6b4-c7e4-76a4-bfcd-43934f7bebd0
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+Sizes (production lines):
+
+| Group                                                                                        | Lines   |
+|----------------------------------------------------------------------------------------------+---------|
+| =src/tui= (viewer)                                                                           | 133,000 |
+| =render= 22.4k, =document= 4.6k, =org_scan= 1.6k, =query= 2.3k, =latex= 0.7k                 | 31,600  |
+| =org_node= 0.6k, =folds= 0.5k, =target_selection= 0.8k, =key_column=                         | 2,000   |
+| =resource=, =loading=, =paths=, =position=, =file_link=                                      | 2,400   |
+| =search_pattern= 2.4k, =navigation_target= 0.2k, =frontend= 1.9k, =producer=, =input_safety= | 4,600   |
+| =tui/document_view= 8.5k, =tui/document_outline= 2.0k, =tui/mark_picker= 1.4k                | 11,900  |
+| =tui/source_view=                                                                            | 17,600  |
+| =directory= (C1309)                                                                          | 6,000   |
+
+Edges:
+
+- The cluster names no =crate::tui=, =cli=, =directory=, =xref=, =headless= (rg over
+  production files: zero hits). Its upward edges are all into =crate::mode=: =render=
+  calls =mode_for= nine times (all in =src/render/recipe_queries.rs:15-585=) and names
+  =ORG_MODE= once; =document= uses
+  =mode::runtime::{Runtime, Diagnostics, Content, PreparedProjection}=,
+  =GeneratedContent=, =mode_for=; =paths= uses =hidden_extensions=, =org_source_globs_in=,
+  =stdin_path=; several use =ModeCapabilities= (=src/mode.rs:51-123=, one trait mixing Org
+  lookups such as =document=, =prepare_with=, =query_blocks=, =render_preview= with viewer
+  lookups such as =entries=, =special=, =generator=).
+- Generic-to-Org edges inside the cluster: =src/paths.rs:6= (=org_scan::org_id_in_file=),
+  =src/position.rs:18,69= (=document::Affinity=, =PreparedPosition=),
+  =src/navigation_target.rs:17,46,56= (=PreparedPosition=, =OutlineDocument=, =origins=),
+  =src/frontend/transport.rs:995= (=origins::Snapshot=). So the generic leaves cannot move
+  before the prepared-text model splits.
+- =PreparedDocument= (=src/document.rs:309-326=) holds generic fields (=text=, =origins=,
+  =literals=, =body_len=, =generated=, =appearance=, =actions=) and Org facts in three
+  =OnceLock=s (=conversion=, =structure=, =todo=).
+- =src/folds.rs= has no =crate::= import at all: the fold set is already generic.
+- Capability keys compare by =TypeId= (=crates/pere-core/src/capability.rs:27,37,50=).
+- The library dev-depends on =pere-lang=, =pere-modes=, =pere-sample-mode= (root
+  =Cargo.toml= =[dev-dependencies]=); the layer guard is
+  =src/import_guard/layers.rs:18-32=.
+- Dev and test profiles are incremental now (=.cargo/config.toml:4,7=), release has 16
+  codegen units (=Cargo.toml:68=); C1153's non-incremental figures overstate today's
+  per-edit cost by about 2.5 times (15 s dev -> 6.3 s, 42 s test -> 16 s on its probe).
+
+** The Org renderer is not a peer of pere-lang
+:PROPERTIES:
+:ID: org:01a1f6b4-c7e4-76a4-bfcd-4392482bb93f
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+It is the viewer's rich-text engine. =Document::prepare_with= (=src/mode.rs:289-299=)
+returns a =Projection= whose text is /Org text/ ("the Org text the outline renderer
+reads", =src/document.rs:208-217=); Markdown projects to Org; =*help*=, =*log*=,
+statistics, selections and inspection build an =org_node= tree and serialize Org (15
+viewer files name =org_node=); their modes have =parent: Some(&ORG_MODE)=
+(=src/mode.rs:1036-1233=). One renderer draws them all. That is why "only pere-bin names
+pere-org" is harder than it was for =pere-lang=, and why the right generic boundary is the
+renderer's /output model/, not the Org language.
+
+** The renderer output is already property-shaped
+:PROPERTIES:
+:ID: org:01a1f6b4-c7e4-76a4-bfcd-4391a6dde039
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+=render::provenance::Kind= (=src/render/provenance.rs:7-16=) is =Copied=, =Replacement=,
+=Hidden=, =Decoration=, =Appearance=: Emacs's plain text, =display=, =invisible=,
+before/after-string and =face=, materialized as runs over a row text. =RenderOutput=
+(=src/render.rs:852-874=) is rows + provenance + headings + code-block spans + drawn
+links, built per reflow and read by offsets per frame. The source view produces the same
+run type through =LiteralProjector= (=src/tui/buffer.rs:1012=; =buffer.rs= has 51
+references to provenance). The two views already share their output vocabulary; they
+differ in who produces it and in everything built on top.
+
+* What the viewer names from Org today (the interface option C needs)
+:PROPERTIES:
+:ID: org:01a1f6b4-c7e4-76a4-bfcd-4390c2ddcd3e
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+Extracted from
+=use crate::{render,document,org_scan,query,latex,folds,org_node,target_selection,key_column}=
+in production =src/tui= (63 files name at least one).
+
+Already generic, wrongly housed (move down, no trait):
+=provenance::{Run, Kind, compose, push}=, =GlyphAdvance=, =GlyphColumns=, =glyph_len=,
+=visible_width=, =continues_glyph=, =render_width=, =MIN_WINDOW_COLUMNS_FLOOR=,
+=UNWRAPPED_COLUMNS=, =FILL_COLUMN_RANGE=, =key_column::*=, =Affinity=, =PreparedPosition=,
+=PreparedRevision=, =origins::{Origin, Snapshot}=, =Projection=,
+=Literals=/=LiteralView=/=LiteralKind=, =Escapes=, =Prepared=,
+=actions::{ActionId, SourceAction, SelectionAppearance}=, =Fold=, =Folds=, =DepthText=,
+=project_root(_with_permit)=, =OutlineLevels=, =OutlineExtents=, =entries_started_by=,
+=same_file=, =lexical_file_selector=.
+
+Source view's stray Org uses (move to owner): =bare_url_len=, =org_link_close=,
+=singular_syntax::find_extra_syntax=, =syntax_theme_colours=, =select_symbol=,
+=select_bounded_symbol= (=src/tui/source_view.rs=, =source_view/highlight.rs=,
+=theme.rs=).
+
+Org-proper, used by =document_view/*=, =document_outline=, =mark_picker=, =header_line=,
+=link_activation=, =link_resolution=, =prepared_action=, =xref=, =store_link=:
+
+| Behaviour (would be a capability method)   | Items named today                                                                                                                                                                                                                                                                             |
+|--------------------------------------------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Prepare buffer text                        | =Document::prepare_with= (exists), =OutlineDocument::from_projection=, =Projection::plain=                                                                                                                                                                                                    |
+| Structure facts (outline, fold facts, IDs) | =OutlineDocument::{structure, facts, section, todo_keywords, card_metadata, fill_column}=, =DocumentFacts=, =structure::{Heading, CardMetadata, copy_text}=, =OrgStructure=, =TodoKeywords=, =folded_elements=, =Elements= (exists)                                                           |
+| Render a region to rows                    | =PositionRenderer=, =RenderInput=, =RenderOutput=, =ParagraphLayout::{for_document, for_mode}=, =MetaRows::of=, =HeadingRow=, =HeadingDisplay=, =heading_display=, =CodeBlockSpan=, =Decorations=, =render_view_with_source_highlighting_in=, =visible_source_with_rules=, =MarkupRules::Org= |
+| Outline labels for the tree and pickers    | =outline_rows=, =OutlineRow(s)=, =OutlineLink=, =KeywordMarkers=, =title_label=, =plain_title_text=, =heading_main_part=, =normalize_heading=, =strip_prefix_ascii_ci=, =excluded_overlaps=                                                                                                   |
+| Header and title                           | =TitleLink=, =heading_style=, =heading_style_in=                                                                                                                                                                                                                                              |
+| Links at a position, targets, backlinks    | =InternalLink=, =internal_link=, =internal_link_of=, =org_file_search_target=, =link_target=/=link_base=, =backlinks=, =card_link_target=, =CARD_LINK_PREFIX/SUFFIX=, =RowAction=                                                                                                             |
+| Embedded code colouring                    | =CodeHighlightCache=, =CodeBlockSpan=                                                                                                                                                                                                                                                         |
+| Query blocks, survey                       | =QueryBlocks=, =QueryEntries=, =Preparation= (exist as capabilities)                                                                                                                                                                                                                          |
+| Generated-buffer authoring                 | =org_node::{OrgNode, OrgBlock, OrgInline, OrgText, StyledLine, Spacing, FileSpot, write_document, write_blocks, file_link, ToOrgNode}=                                                                                                                                                        |
+
+Size of the interface: about eight behaviours (two or three methods each), but about fifty
+/data/ types cross with them, and the viewer calls roughly forty =OutlineDocument= methods
+(=position= about 100 sites, =revision= 40, =affinity= 38, =view= 23, =shares_prepared=
+14, =origins=, =section=, =structure=, ...). The cost of C is not the traits; it is
+deciding which structs are generic buffer/row data (they move to =pere-buffer= and stay
+concrete, so the per-frame path reads plain fields) and which are Org's private facts.
+=RenderOutput= has private renderer state (=conversion_layout=, =map_revision=, recipe
+indexes, =src/render.rs:853-860=) and =structure::SourceFacts= is Org-shaped; both need a
+split like =PreparedDocument='s.
+
+* Options
+:PROPERTIES:
+:ID: org:01a1f6b4-c7e4-76a4-bfcd-438fbbd36e3e
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+** A: one pere-org below the library
+:PROPERTIES:
+:ID: org:01a1f6b4-c7e4-76a4-bfcd-438eb0d414f5
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+#+begin_example
+            pere-bin
+               |
+           peregrine (viewer, all of src/tui + cli)
+               |
+            pere-org  (generic infra + Org, 40k)        pere-lang  pere-modes
+               |                                              \      /
+     pere-runtime, pere-core, pere-render, pere-text       pere-syntax
+#+end_example
+
+- Rebuild: a viewer edit stops compiling 11% of the library (C1153: 1.7 s dev, 4.8 s test,
+  2.5 s clippy non-incremental; under 1 s dev incremental). An Org edit rebuilds
+  everything, as today. But the Org /test loop/ becomes =cargo test -p pere-org=: the
+  renderer's tests and corpus run without compiling 133k viewer lines and their tests.
+  That is the largest number any option moves, and A already has it.
+- Architecture: neutral. Generic buffer code lives in a crate named for one mode family,
+  and the viewer core names =pere_org::resource=; wrong by the "nothing else branches on
+  kinds" spirit and by the new Imports rule (=AGENTS.md:401-406=), which makes the name
+  appear in about 130 files.
+- TypeId: safe. =pere-org= never depends on the library.
+- Generated buffers: unchanged, they stay in the library.
+- Cost: lowest. The only cuts are the =mode= edges (see the verified facts).
+
+** B: layered, document view as a crate above the viewer core (current draft)
+:PROPERTIES:
+:ID: org:01a1f6b4-c7e4-76a4-bfcd-438d9e1a8b6a
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+#+begin_example
+                     pere-bin
+                        |
+        application (packages, generated buffers, mode statics)
+              /                    \
+     document-view crate            |
+        /         \                 |
+   pere-org     viewer core --------+
+        \         /
+        pere-buffer
+            |
+   pere-runtime, pere-core, pere-render
+#+end_example
+
+- Rebuild: Org edit rebuilds =pere-org= + document view (12k) + application; viewer-core
+  edit (85% of commits) rebuilds viewer core + document view + application, i.e. what it
+  rebuilds today minus 11%. The gain over A is only for Org edits in =cargo build=.
+- TypeId/test copies: the decisive defect. Most of =src/tui='s tests open Org documents
+  (generated buffers, help, log, every document-view test). After the move the viewer
+  core's unit tests cannot dev-depend on the document-view crate: that crate depends on
+  the viewer core, so the test build would link the =cfg(test)= copy and the normal copy,
+  and every capability key and every =App= would exist twice, the C1250 finding
+  (=notes/C1251/index.org=, Plan, "What blocks"). The tests would have to move up into the
+  document-view or application crate (tests are about as large as production, and
+  =src/tui= tests were touched by 242 of 863 commits), or run against a fake document
+  mode.
+- Visibility: =App= holds =EntryWindow=, the link-preview =Companion=, the keymap
+  registry, header, mark ring (=src/tui/document_view.rs:114-154=) and implements about 25
+  viewer traits. A crate above needs all of those =pub=; the viewer's internal surface
+  becomes an API.
+- Architecture: step 3 (views behind traits) is right. Step 4 turns one view into a crate
+  per view kind, which is the opposite of "the behaviour is written once".
+- Generated buffers: move to the application crate with their generators; they are viewer
+  features (=*help*= reads the keymap), so the application crate grows real viewer code.
+
+** C: inverted, generic document view, pere-org as a mode package
+:PROPERTIES:
+:ID: org:01a1f6b4-c7e4-76a4-bfcd-438cee8eecb8
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+#+begin_example
+                          pere-bin   (package list; viewer-owned Org-child mode statics)
+               /       /      |       \
+      peregrine    pere-org  pere-lang  pere-modes
+      (viewer)        |          \       /
+          \           |          pere-syntax
+           \          |            /
+            +---- pere-buffer ----+     text, origins, positions, rows, provenance, folds,
+                      |                 outline/link/row facts, view capability traits
+        pere-runtime, pere-core, pere-render, pere-text
+#+end_example
+
+- Rebuild: Org edit -> =pere-org= + =pere-bin= for =cargo build=. The library's /test/
+  target dev-depends on =pere-org= (as on =pere-lang= today), so the workspace test and
+  clippy =--all-targets= gates still rebuild it; the win is the dev build and the
+  =-p pere-org= loop. An edit to a shared fact struct in =pere-buffer= rebuilds
+  everything, and Org work touches those structs often (=render= 55 and =document= 33 of
+  863 commits); expect a real share of "Org edits" to be =pere-buffer= edits until the
+  model settles.
+- Architecture: the best fit. Mode answers questions about its text; the viewer asks
+  capabilities and never names Org; same rule and same guards as =pere-lang=
+  (=the_viewer_library_names_no_language= widens).
+- TypeId: safe by the =pere-modes= argument: keys are declared in
+  =pere-buffer=/=pere-core=, shared as one copy; =pere-org= never depends on the library.
+- Generated buffers: two needs. (a) Authoring: =org_node= is a document builder that
+  happens to serialize Org; it moves to =pere-buffer= as the generated-text builder. (b)
+  Parentage: the viewer package's statics name =&ORG_MODE=. Either those statics move to
+  =pere-bin= (=application_packages.rs= already lists =packages::VIEWER=; the viewer
+  exports the capability values), or =MajorMode.parent= resolves by qualified name at
+  catalog build like key bindings. The first is smaller. The library's tests get the same
+  statics through the fixture catalog, which already includes =application_packages.rs=.
+- Hot path: the dyn calls are prepare (per load), structure (per load, on a worker),
+  render region (per reflow, fold or width change), outline labels (per tree build). None
+  is per frame or per key: per-frame code reads =RenderOutput= rows and provenance runs as
+  concrete =pere-buffer= structs by offset, as today. =performance.org:137-139= applies
+  (the generic path matches the old path's measured cost before the move lands); a
+  release-tier pinned comparison per step covers the lost cross-crate inlining, which thin
+  LTO should recover.
+- Cost: see what the viewer names from Org. High in design, moderate in lines; needs the views-behind-traits work
+  first.
+
+** D: one buffer view
+:PROPERTIES:
+:ID: org:01a1f6b4-c7e4-76a4-bfcd-438bbee6b0eb
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+Every buffer is text -> the mode's projection -> rows with positions and provenance -> one
+window implementation of layout, point, folds, outline, links, search, preview and
+readiness.
+
+What each view has that the other lacks:
+
+| Source view only                                                                                                       | Document view only                                                            |
+|------------------------------------------------------------------------------------------------------------------------+-------------------------------------------------------------------------------|
+| Approximate then exact syntax rows, partial layout (C618)                                                              | Rendered rows (wrap, tables, hidden markup, replacements)                     |
+| Tree-sitter outline through =pere_syntax::outline::Symbols=                                                            | Structure facts, startup visibility, drawers, TODO keywords                   |
+| Xref, language server, line gutters, =LineLinks=, =Fit=, =PickerPanel=, =Narrowing=, =OutlineMotion= impls in one file | Generated region and metadata rows, query blocks, survey, prepared actions    |
+| Folds as =HashSet<usize>= by outline index (=source_view.rs:1987-1990=)                                                | Folds as =Folds= by byte offset (=document_view.rs:142-147=), four fold kinds |
+| =LiteralPosition= point (=source_view.rs:1997=)                                                                        | =PreparedPosition= point, origins, reload transfer of folds/marks/search      |
+| =SourceService= + =ProjectionCache=                                                                                    | =SharedDocumentState= + retained renders, code-block colouring                |
+
+Already shared: both implement the same ~25 traits (=src/tui/buffer.rs:120-684=:
+=LinkHover=, =PresentedLinks=, =StorePoint=, =StyledRows=, =LandOnMark=, =BufferMarks=,
+=Highlighting=, =PreviewDemand=, =InteractionReadiness=, =SharedFreshness=,
+=WindowRestore=, =SelectedView=, =CommandEffects=; plus =PointMotion=, =CursorWindow=,
+=CurrentLine=, =HeaderOutline=, =ModelineData=, =PositionData=, =Selectable=,
+=CompanionView=, =WindowInput=, =WindowPaint=). So callers are largely generic; what is
+duplicated is the /implementations/ behind the traits (reload 1.1k vs 0.7k; search 1.8k vs
+0.4k plus code in =source_view.rs=; position and motion; folds; paint; marks; link hover)
+and the selection plumbing: =Buffer::{Document, Source}= (=src/tui/navigation.rs:203=),
+=Navigation.app= / =source_view= (=navigation.rs:1018-1019=), about 280 mentions in 32
+production files, 99 in =navigation.rs= alone.
+
+- Rough size: 28k lines of the two views in play, about 8-10k of parallel implementation,
+  of which a unified view might delete 5-8k. It touches the most edited and most
+  performance-sensitive code (source view: 187 commits; document/entry views: 107 each).
+  As one migration this is C600-sized (104 commits, 23k lines, no number moved; C613
+  rebuilt main).
+- Relation to C: D's projection capability /is/ C's document interface, required of every
+  mode. So C and D share one interface design; they need not share one migration. If the
+  interface is designed for Org alone and later redone for source modes, it is designed
+  twice; if the unification is made a prerequisite of the crate split, the split inherits
+  D's risk.
+- D does not need more crates than C. It changes what =pere-syntax= implements
+  (=pere-syntax= -> =pere-buffer=).
+
+* C600's lesson applied
+:PROPERTIES:
+:ID: org:01a1f6b4-c7e4-76a4-bfcd-438a928c22c5
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+The numbers each stage can move:
+
+| Stage                                | Number it moves                                                                                                                           |
+|--------------------------------------+-------------------------------------------------------------------------------------------------------------------------------------------|
+| Crates below the viewer (A or B 1-2) | Org test loop without the viewer; viewer edit minus 11% (C1153 slice table)                                                               |
+| C1348 slices                         | First-frame time on ten-times fixtures (its own gate)                                                                                     |
+| Views behind traits                  | Count of =Buffer::=/=source_view= branch sites (280 today), duplicate lines                                                               |
+| Inversion (C proper)                 | Org edit leaves =peregrine= =Fresh= in =cargo build=: about 4-6 s incremental, on about 10% of commits, and nothing on the workspace gate |
+| Document-view crate (B step 4)       | The same Org-edit number, minus 12k, at the price of 4.2's hazards                                                                        |
+
+The inversion's own number is small. Its justification is architectural and it should be
+paid for by work that needs the interface anyway (C1348's per-region preparation, the
+views-behind-traits card), not scheduled as scaffolding ahead of them.
+
+* Emacs as the reference model
+:PROPERTIES:
+:ID: org:01a1f6b4-c7e4-76a4-bfcd-43895f9ffbbf
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+Emacs: buffer = text + properties/overlays; mode = configuration; one redisplay applies
+=face=, =invisible=, =display=, before/after strings; jit-lock fontifies only displayed
+regions, and the mode extends a region to a safe start
+(=font-lock-extend-region-functions=, =syntax-ppss=, =beginning-of-defun=). Windows own
+point and start; buffers own text, marks, narrowing and folds.
+
+Judged against it:
+
+- A and B keep two view kinds and add a crate boundary around one of them; B hardens the
+  document/source split into the crate graph. Furthest from Emacs.
+- C puts Org where Emacs puts it (a package of answers), with the viewer as redisplay.
+- D is the Emacs object model. C1348's "where may preparation restart" is
+  =font-lock-extend-region-functions=; C618's source restart rules and the Org skeleton's
+  "a heading is always a safe start" are two implementations of that one question.
+
+Should rendering become properties over source text, computed lazily, in place of
+projected text with origins? Split the question in two layers, because peregrine has two:
+
+1. Source -> buffer text (=Projection=, origins, generated region). Keep it.
+   =decision-buffer-text= (window plan, line 1449) already rules that generated rows are
+   the buffer's own text with their own positions for motion, isearch and marks, and that
+   with =d= on the same file text can appear at two buffer positions. Emacs overlay
+   strings are not navigable, so the Emacs analogue of this layer is not text properties
+   but a mode that /builds its buffer/ (=org-agenda=, =magit=, =help-mode=): buffer text
+   is not file bytes. For Org and source modes the projection is the identity, so
+   =PreparedPosition= is already a plain offset plus affinity plus revision; nothing is
+   lost. Markdown is the one real rewrite. Making it properties over Markdown source would
+   need a second renderer for Markdown syntax (the current one reads Org text),
+   duplicating 20k lines of wrap, table, link and literal logic for one mode: a bad trade
+   and against "one implementation per behaviour". Keep Markdown as a derived buffer with
+   origins; C1348's slice projection and reload-transfer swap already treat it so.
+2. Buffer text -> rows. This is where Emacs's model applies, and peregrine already has the
+   data shape (the property-shaped output above). What is not Emacs-like is that the Org renderer and the
+   source projector are two engines selected by view kind. The unified form is one
+   capability, roughly =restart_before(text, facts, byte) -> byte= and `decorate(region,
+   width, folds, theme) -> rows
+   - provenance runs + faces + row facts`, called per region by one window implementation.
+     Identity-plus-syntax-colour fills it for source modes; the Org renderer fills it for
+     Org text.
+
+Where Emacs's implementation is a poor fit and the materialized row model should stay:
+
+- Wrap and width: Emacs redisplay lays out glyphs as it walks; a terminal viewer must know
+  row counts for scroll position, percentages and =M->=. Rows per region per width,
+  cached, is right (=performance.org=: a cached frame is read by offsets).
+- Tables: column widths depend on the whole table; Org in Emacs edits the text to align
+  it. A read-only viewer must compute it in the renderer, so =decorate= needs the mode to
+  extend the region to the whole table (C1348 already records "a table larger than the cap
+  waits").
+- Folds: Emacs stores them as =invisible= overlays in the buffer. =Folds= keyed by buffer
+  byte offset is the same thing as data; it should be the one fold set for source buffers
+  too.
+- Indirect buffers: already the decision for a second fold state.
+
+Consequences: positions stay =PreparedPosition= everywhere (source views'
+=LiteralPosition= becomes the identity case); folds become one type; the crate interface
+is small and per region; C1348's two producer designs become two /implementations of one
+capability/ instead of two code paths chosen by view kind, which is a wording and
+placement change to its plan, not a redesign.
+
+* Recommended end state
+:PROPERTIES:
+:ID: org:01a1f6b4-c7e4-76a4-bfcd-4388a9fd3df6
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+#+begin_example
+                               pere-bin
+          application_packages.rs: ORG, PROG, BASE, LANG, DIRECTORY, VIEWER
+          (statics of viewer-owned modes whose parent is org-mode live here)
+        /            |             |            |             \
+  peregrine      pere-org     pere-directory  pere-lang    pere-modes
+  (viewer: one   (prepare,    (C1309)            \           /
+   view, windows, structure,       |              pere-syntax
+   keymap, cli)   decorate,        |                  |
+        \         queries,         |                  |
+         \        latex)           |                  |
+          +----------+-------------+------------------+
+                     |
+                pere-buffer    resource, loading, paths, positions, links, search, frontend
+                     |         transport, prepared text + origins + generated region, Folds,
+                     |         row/outline/link fact structs, org_node builder,
+                     |         EntrySource types, the per-region view capability traits
+        pere-runtime -> pere-core -> pere-render (cells, provenance runs, glyph widths)
+        pere-text, pere-input, pere-ext unchanged
+#+end_example
+
+=peregrine= dev-depends on =pere-org=, =pere-directory=, =pere-lang=, =pere-modes= for its
+tests and fixture catalog, as it does for the mode crates today.
+
+* Migration path
+:PROPERTIES:
+:ID: org:01a1f6b4-c7e4-76a4-bfcd-43872fa29f5c
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+Each step lands alone; each ends in a state that can rest indefinitely unless noted.
+
+1. *Baseline* (C1308, small). Record with =cargo build -v= timings: dev, test and clippy
+   after a one-line edit in =src/render/table.rs=, in =src/tui/file_info.rs=, and the time
+   to run the renderer's tests alone today (it builds the whole library test target).
+   Gate: numbers on the card. No code.
+2. *Cuts in place, inside the library* (C1308). No new crate. (a) Split =ModeCapabilities=
+   into the half the cluster calls and the viewer half; =create_runtime= and the loader
+   stop using =special()=. (b) Split =PreparedDocument= into generic prepared text and
+   attached Org facts. (c) Move =Affinity=, =PreparedPosition=, =PreparedRevision=,
+   =origins=, =generated=, =actions= beside =position=; invert =paths -> org_scan= and
+   =navigation_target -> OutlineDocument=. (d) Provenance runs and glyph widths to
+   =pere-render=. (e) The source view's six stray Org uses to their owners. Proves: the
+   layering holds, before any manifest exists. Gate: a module-level layer list in
+   =src/import_guard= (generic modules name no Org module; Org modules name no =mode= item
+   outside the Org half), with planted cases; goldens unchanged; fast guard for (b) and
+   (d), which touch draw-path types. Stop if (b) needs a per-frame indirection. Resting
+   point: yes, and already useful (the guard documents the layers).
+3. *=pere-buffer=* (C1308). Mechanical move of the generic modules; explicit
+   =use pere_buffer::...= imports in the files touched (the Imports rule forbids the root
+   re-export shortcut the draft plan uses; if the diff is too large, ask Tavis for a dated
+   exception rather than leave re-exports unrecorded). Proves: viewer edits skip the
+   generic layer. Gate: viewer edit leaves =pere-buffer= =Fresh=; step 1's numbers
+   re-measured; release-tier pinned comparison with A/A null; guards (layers, manifests,
+   =flake.nix= source list, locks). Resting point: yes.
+4. *=pere-org=* (C1308 closes here). Renderer, =document= rest, =org_scan=, =query=,
+   =latex=, =target_selection=, mode runtime, survey, the Org package; the viewer depends
+   on it. Proves: the Org test loop number. Gate: =cargo test -p pere-org= runs the
+   renderer and corpus tests with =peregrine= not compiled; viewer edit leaves =pere-org=
+   =Fresh=; goldens; release tier. Stop condition for the whole split: if steps 3-4 do not
+   move step 1's numbers by about what C1153 predicted, record it and do not continue to
+   step 8 on rebuild grounds. *Resting point: the main one.* This is option A's benefit
+   with the generic layer already separate. C1308's gate wording changes from "an Org edit
+   rebuilds only pere-org and the binary" to the two measurable statements above; the
+   stronger statement belongs to step 8.
+5. *C1309 =pere-directory=* (independent of 6-8, after 4). Needs =EntrySource= and its
+   load, policy and snapshot types in =pere-buffer=. Gate as C1251's: directory edit
+   leaves the viewer =Fresh= in =cargo build=.
+6. *C1348, slices 0-4* on the step-4 layout. Skeleton pass and Markdown classifier in
+   =pere-org= (=org_scan= and the Markdown projection); =RowReadiness.provisional=
+   (=src/tui/buffer.rs:310-313=) in the viewer; the UI-thread flag in =pere-runtime=. One
+   change to its plan: declare the restart question as a capability in =pere-buffer=
+   (=restart_before=, as in the Emacs section) that the Org skeleton, the Markdown classifier and the
+   source engines' existing restart rules each implement, instead of three call sites
+   chosen by view kind. Gate: C1348's own first-frame numbers. Slice 0 (fixtures,
+   baseline) reads nothing the split moves and could run before step 2 if Tavis wants
+   numbers early.
+7. *Views behind one accessor, then one entry point* (C1348 slices 3 and 5 start it; the
+   new "views behind traits" card, C1308 draft step 3, finishes it). Order inside: the
+   selected-view accessor; one open entry point replacing the six source closures in
+   =async_open.rs= and =prepare_document=, =prepare_generated_open=,
+   =open_return_document= (=src/tui/navigation.rs:1332,5152,5194=); then
+   =Buffer::{Document, Source}= and =Navigation.app=/=source_view= behind the traits.
+   Gate: a ratchet test on the branch-site count (280 today) that only goes down;
+   first-frame and C618 numbers unchanged or better. Stop when a slice lowers no count and
+   moves no time. Resting point after each slice.
+8. *Inversion* (new card, plan first, only after 6 and 7). The viewer stops naming
+   =pere_org=: fact structs and =org_node= to =pere-buffer=; render-region, structure,
+   outline-label and link capabilities declared there and filled by =pere-org=;
+   viewer-owned Org-child statics to =pere-bin=; =the_viewer_library_names_no_language=
+   widens to =pere_org=. Gate: Org edit leaves =peregrine= =Fresh= in =cargo build -v=;
+   release-tier comparison within the A/A null on reflow workloads (=--print=, fold
+   toggle, resize) and =source_scroll_harness=. Stop and stay at step 4's graph if the
+   fact-struct split leaves more than a small share of Org-touching commits editing
+   =pere-buffer= (measure from the log first).
+9. *One view* (D), as separate duplicate-removal cards, any time after 7; none blocks 8.
+   First landable one: *one fold set.* Source views keep =HashSet<usize>= by outline index
+   with their own snapshot and generation (=src/tui/source_view.rs:1987-1990=, 60
+   references); documents keep =Folds= by byte offset with the same pattern. Put =Folds=
+   (already dependency-free) in =pere-buffer=, key source folds by symbol start byte,
+   delete the second snapshot/generation/reload-transfer code. It removes a duplicate,
+   answers C1308's open "is the fold set generic" question, makes source folds survive a
+   reload by the same transfer documents use, and is small enough to measure with the fast
+   guard. Next candidates in order of duplicate size: search (document 1.8k vs source),
+   reload transfer, point as =PreparedPosition= for both.
+
+C1348's plan otherwise stands. Its "two producer designs" remain two implementations; step
+6's capability wording keeps them from becoming two /paths/.
+
+* Risks
+:PROPERTIES:
+:ID: org:01a1f6b4-c7e4-76a4-bfcd-43860b28ff1c
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+1. =pere-buffer= becomes "Org without the parser": Org-shaped facts (=TodoKeywords=,
+   =CardMetadata=, heading title cuts, drawer policy) leak into the generic layer and Org
+   edits keep rebuilding everything. Mitigation: step 8's stop condition; keep steps 2-4
+   free of any fact-struct lowering beyond the prepared-text model.
+2. Test graph: the library's unit tests keep depending on Org through a dev-dependency, so
+   the workspace gate time barely moves in any option. State this on C1308 so nobody
+   expects it.
+3. Draw-path regression from crate boundaries (lost inlining on =provenance= and
+   glyph-width helpers moved to =pere-render=). Mitigation: release tier with A/A null at
+   steps 2(d), 3, 4.
+4. The Imports rule makes each move a wide diff across about 130 viewer files; merge
+   conflicts with the stale =codex-1/C1329= worktree and any active card. Mitigation: land
+   each crate move in a quiet window, one commit for the move, as C979 did for the rename.
+5. =PreparedDocument= split (step 2b) changes a type every position and render cache key
+   hangs on; =PreparedRevision= equality is =Arc::ptr_eq= (=src/document.rs:397-401=). The
+   Org facts must attach without changing revision identity, or retained renders and marks
+   invalidate.
+6. Mode parentage across crates (step 8): moving viewer-owned statics to =pere-bin=
+   changes catalog order; C1251 saw rows move in the pinned xref table with the same
+   contents. Stop on a changed loader golden or bindings row.
+7. D drifting into a rewrite. Mitigation: no card for "unify the views"; only cards that
+   name the duplicate they delete and the number they hold.
+8. C1348's UI-thread assertion on =OutlineDocument::structure()= (a dozen callers) lands
+   on code that step 4 has just moved; do step 4 first and keep its diff mechanical so the
+   two do not interleave.
+
+* Answers to C1308's open questions
+:PROPERTIES:
+:ID: org:01a1f6b4-c7e4-76a4-bfcd-43856b6df893
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+1. The four-step layering: keep steps 1-2 (as steps 2-4 here), keep step 3 as its own card
+   (step 7), drop step 4 (the document-view crate) in favour of the inversion (step 8),
+   decided after measuring at the resting point.
+2. "Keep the =app=/=source_view= split until step 3": agreed, with C1348's accessor as the
+   first slice of that step.
+3. Gate wording: see step 4. Root re-exports: not compatible with the Imports rule as
+   written; import by crate name in the move commit, or record a dated exception.

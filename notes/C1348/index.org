@@ -9,6 +9,8 @@
 :SESSION_ID: 76e3d82a-c75d-4bb4-bde0-850e09df61ee
 :ID: org:01a1f5f0-c2db-764e-9b0f-b8ef2c82874e
 :ADDED: [2026-11-19 Thu 15:32]
+:GROUPS: C1351
+:DEPENDS_ON: C1308
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-19 Thu 16:18]
@@ -20,6 +22,12 @@
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 - Card state WAITING → TODO [2026-11-19 Thu 18:01]
   Note: Plan approved by Tavis; implementation after C1308's move
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- GROUPS (none) → C1351 [2026-11-19 Thu 19:08]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON (none) → C1308 [2026-11-19 Thu 19:08]
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 :END:

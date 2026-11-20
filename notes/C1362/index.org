@@ -1,0 +1,69 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1362
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-19: architectural clarity and deduplication epic from C1308's plan and the Fable end-state review
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+:ID: org:01a1f6b4-8d10-719c-8269-4ae82abba2a6
+:ADDED: [2026-11-19 Thu 19:06]
+:GROUPS: C1351
+:DEPENDS_ON: C1360 C1361
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1351 [2026-11-19 Thu 19:08]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON (none) → C1360 [2026-11-19 Thu 19:08]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON C1360 → C1360 C1361 [2026-11-19 Thu 19:08]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+:END:
+#+title: C1362 — Inventory of remaining document and source view duplicates
+#+date: 2026-11-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f6b4-8d10-719c-8269-4ae745b69d50
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+
+Where: global, the document view and source view implementations.
+
+Today: besides folds (C1360) and the view plumbing (C1361), the two views
+duplicate reload transfer, search, point and position, motion, paint, marks
+and link hover; the Fable review estimates several thousand lines of parallel
+implementation.
+
+Why it matters: [[file:../C1351/index.org][the architectural clarity epic (C1351)]] reaches one view only through cards that each delete a
+named duplicate; this card lists them so none is a vague "unify" card.
+
+Target: an ordered list of duplicates with size, risk and the number each
+holds, each filed as its own card in the epic.
+
+Reuse: the view comparison in [[file:../C1351/report--crate-end-state.org][the crate end-state review]].
+
+Origin: the Fable end-state review, 2026-11-19.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f6b4-8d10-719c-8269-4ae6b4bb2836
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+
+Read-only research. Output: the list here and one card per duplicate,
+grouped under C1351. Gate: every listed duplicate has a card with a named
+deletion and gate.
+
+* TODO List and file the duplicates
+:PROPERTIES:
+:ID: org:01a1f6b4-8d0f-761d-87a6-5f297353c045
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+
+Compare the two views trait by trait and file a card per duplicate.

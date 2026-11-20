@@ -275,6 +275,12 @@ says so on the card and stops.
   2026-11-19. Before slice 0, the plan is checked again against the split
   layout: where the Org skeleton, the Markdown classifier and the shared
   readiness pieces sit relative to =pere-org=, =pere-core= and the library.
+  That check also weighs the epic's suggestion
+  ([[file:../C1351/report--crate-end-state.org][the crate end-state review]],
+  window plan =decision-architecture-first=) to declare the restart question
+  as one capability in =pere-buffer= that the Org skeleton, the Markdown
+  classifier and the source engines each implement, so the two producer
+  designs become two implementations of one capability rather than two paths.
 - The C618 source numbers are re-measured after slices 2, 5 and 6, which touch
   shared paths.
 

@@ -2,13 +2,15 @@
 :PROPERTIES:
 :CARD_ID:  C1308
 :LANE:     peregrine
-:TODO_STATE: WAITING
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C1251 plan (2026-11-17): Org's modes name renderer traits and values (about 40,000 lines); C1153 renderer split
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :ID: org:01a1e8e2-4be8-7793-84ae-32013572ae3a
 :ADDED: [2026-11-17 Tue 02:41]
+:GROUPS: C1351
+:DEPENDS_ON: C1358
 :END:
 :LOGBOOK:
 - Card state TODO → WAITING [2026-11-17 Tue 02:42]
@@ -26,8 +28,18 @@
   Note: Plan written; needs Tavis's go-ahead and answers on the gate wording and root re-exports
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- GROUPS (none) → C1351 [2026-11-19 Thu 19:08]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON (none) → C1358 [2026-11-19 Thu 19:08]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- Card state WAITING → TODO [2026-11-19 Thu 19:08]
+  Note: Narrowed into epic C1351 (Tavis, 2026-11-19)
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 :END:
-#+title: C1308 — pere-org crate: the Org renderer and Org package leave the library
+#+title: C1308 — pere-org crate: the Org layer moves out of the library
 #+date: 2026-11-17
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -37,22 +49,28 @@
 :ADDED: [2026-11-17 Tue 02:41]
 :END:
 
-Global: the mode crates (the C1237 mode registration design, slices after
-C1250 and C1251). C1251's plan found that the Org package cannot leave the
-library on its own: Org's modes name capability traits and values that live
-in the renderer and the code around it (about 40,000 lines across roughly
-twenty modules), and that code reaches back into the mode runtime and
-=frontend=. A package crate cannot depend on the library (its tests would link
-a second copy, as C1250 found), so Org needs the renderer split from C1153's
-crate split report first.
-Why it matters: Org is the most-edited mode family; while it lives in the
-library every Org edit rebuilds the viewer.
-Target: a =pere-org= crate holding the renderer and the Org package, below the
-library, with guards like =pere-lang='s; behaviour unchanged. This is a large
-move over several sessions and is Tavis's call under C1153 before it starts.
-Reuse: C1250's layering guards, test-support feature and release-tier gate;
-C1153's report.
-Origin: C1251's plan, 2026-11-17.
+Where: global, the Org and Markdown code inside the library: the renderer,
+the rest of =document=, =org_scan=, =query=, =latex=, =org_node=,
+=target_selection=, the mode runtime that serves Org query blocks, survey
+mode and the Org package (=outline-mode=, =org-mode=, =markdown-mode=).
+
+Today: it lives in the library beside the viewer. By the time this card
+starts, the epic's earlier members have removed every edge from it up into
+the library (C1353), moved the generic buffer layer it depends on into
+=pere-buffer= (C1358), and guarded the boundary (C1357).
+
+Why it matters: Org becomes a separate layer of the architecture
+([[file:../C1351/index.org][the architectural clarity epic (C1351)]], window
+plan =decision-architecture-first=); its tests run without the viewer.
+
+Target: =crates/pere-org= on =pere-buffer= and =pere-syntax=, with the viewer
+still depending on it (the inversion is C1363); the move lands with root
+re-exports, replaced by C1359.
+
+Reuse: the =pere-modes= crate pattern (layers, manifest checks, test-support
+feature, fixture catalog); the dependency survey under the plan below.
+
+Origin: C1251's plan, 2026-11-17; narrowed into the epic on 2026-11-19.
 
 * Scope and gate
 :PROPERTIES:
@@ -60,19 +78,19 @@ Origin: C1251's plan, 2026-11-17.
 :ADDED: [2026-11-17 Tue 02:41]
 :END:
 
-Waiting on Tavis's go-ahead (large renderer move, C1153).
-Gate when started: golden loader and bindings tables unchanged; an Org edit
-rebuilds only =pere-org= and the binary (=cargo build -v=); workspace tests;
-release-tier pinned comparison with its A/A null.
+Allowed paths: the new crate, the moved modules, manifests, lock files,
+=flake.nix=, guards and fixtures. Gate: golden loader and bindings tables
+unchanged; =cargo test -p pere-org= runs the renderer tests without compiling
+the viewer; workspace tests; the release-tier comparison C1352 names, within
+its A/A null. The move commit stays mechanical.
 
-* TODO pere-org crate: the Org renderer and Org package leave the library
+* TODO Move the Org layer into pere-org
 :PROPERTIES:
 :ID: org:01a1e8e2-4be8-7793-84ae-31fe43aace22
 :ADDED: [2026-11-17 Tue 02:41]
 :END:
 
-Plan first (modules, dependency direction, capability types that must move
-below, guards, size), then Tavis decides.
+Create the crate, move the modules, add the guards, run the benchmarks.
 
 ** Plan
 :PROPERTIES:
@@ -80,7 +98,8 @@ below, guards, size), then Tavis decides.
 :ADDED: [2026-11-19 Thu 18:44]
 :END:
 
-Read at main =edf0cd692=, by reading and searching only; nothing built.
+Superseded as a whole by the epic (C1351) and its review; kept for the
+module inventory and the cuts it found. Read at main =edf0cd692=.
 Revised after Tavis's answers of 2026-11-19: only part of the viewer should
 depend on =pere-org=, and every crate reference ends up explicit, imported at
 the top of each module (the import rule in =AGENTS.md=).

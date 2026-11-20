@@ -1,0 +1,71 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1360
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-19: architectural clarity and deduplication epic from C1308's plan and the Fable end-state review
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+:ID: org:01a1f6b4-8c8b-7608-92ea-228794dd3042
+:ADDED: [2026-11-19 Thu 19:06]
+:GROUPS: C1351
+:DEPENDS_ON: C1358
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1351 [2026-11-19 Thu 19:08]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON (none) → C1358 [2026-11-19 Thu 19:08]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+:END:
+#+title: C1360 — One fold set for source and document views
+#+date: 2026-11-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f6b4-8c8b-7608-92ea-2286d981b630
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+
+Where: global, folds in source views and document views.
+
+Today: source views keep folds as a =HashSet<usize>= of outline indexes with
+their own snapshot and generation ([[file-rev:cc526ce1b:src/tui/source_view.rs][src/tui/source_view.rs]]);
+document views keep =Folds= keyed by byte offset ([[file-rev:cc526ce1b:src/folds.rs][src/folds.rs]]), with
+reload transfer. Two fold implementations behind the same commands.
+
+Why it matters: the first duplicate-removal step toward one view in
+[[file:../C1351/index.org][the architectural clarity epic (C1351)]]; source folds also lose their state on reload today because they are not
+carried by the reload transfer documents use.
+
+Target: one fold set, =Folds= in =pere-buffer=, used by both; source folds
+keyed by the symbol's start byte; the second snapshot, generation and reload
+code deleted.
+
+Reuse: =Folds= (already free of crate dependencies) and the document reload
+transfer.
+
+Origin: the Fable end-state review, 2026-11-19.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f6b4-8c8b-7608-92ea-228541b7779e
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+
+Allowed paths: =src/folds.rs= (or its =pere-buffer= home), the source
+view's fold code, and their tests. Gate: fold tests for both views; a source
+fold survives reload; the fast benchmark guard on fold toggles; lines removed
+recorded.
+
+* TODO Source views use Folds
+:PROPERTIES:
+:ID: org:01a1f6b4-8c8b-7608-92ea-22846f1f685e
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+
+Key source folds by symbol start, switch the source view to =Folds=,
+delete the duplicate state.

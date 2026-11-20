@@ -1,0 +1,71 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1355
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-19: architectural clarity and deduplication epic from C1308's plan and the Fable end-state review
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+:ID: org:01a1f6b4-8b41-70d3-baa5-db5e4d84d697
+:ADDED: [2026-11-19 Thu 19:06]
+:GROUPS: C1351
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1351 [2026-11-19 Thu 19:08]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+:END:
+#+title: C1355 — Split the prepared document into generic text and Org facts
+#+date: 2026-11-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f6b4-8b41-70d3-baa5-db5de2deb1b1
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+
+Where: global, the prepared document (=PreparedDocument= in
+[[file-rev:cc526ce1b:src/document.rs][src/document.rs]]) that every document view, position and render cache
+refers to.
+
+Today: one type holds generic buffer text (text, origins, literals, the
+generated region, appearance and actions) together with Org facts built
+lazily (structure, conversion facts, TODO keywords). Positions
+(=PreparedPosition=) and the revision (=PreparedRevision=, equal only when it
+is the same allocation) point at it.
+
+Why it matters: the generic layer of [[file:../C1351/index.org][the architectural clarity epic (C1351)]] cannot hold buffer text while the
+type also carries Org facts; this is the one real design problem of the
+split.
+
+Target: a generic prepared text that the generic layer owns, with Org facts
+attached by the Org layer, keeping revision identity unchanged so retained
+renders, marks and positions stay valid. Plan first, then the change.
+
+Reuse: the existing lazy slots; =decision-buffer-text= for what buffer text
+is; [[file:../C1351/report--crate-end-state.org][the crate end-state review]] for the field inventory.
+
+Origin: the Fable end-state review, 2026-11-19.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f6b4-8b41-70d3-baa5-db5cf7e086ae
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+
+Plan first: the type split, how Org facts attach, how revision identity
+holds, the callers that change; Tavis approves before code. Allowed paths
+after approval: =src/document.rs=, =src/document/= and callers. Gate: no
+behaviour change; position, reload and render-cache tests; the fast benchmark
+guard; stop if the split needs an indirection on a per-frame path.
+
+* TODO Plan the split
+:PROPERTIES:
+:ID: org:01a1f6b4-8b41-70d3-baa5-db5bdb888510
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+
+Inventory the fields and callers, design the attachment, and write the
+plan here for approval.

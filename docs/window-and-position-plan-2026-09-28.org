@@ -1598,9 +1598,25 @@ and colour follow the source-view wrap sigil under card C895).
     index, the Org skeleton and the Markdown line classifier) may stay on the
     first-frame path if they are fast, meaning the ten-times fixtures still
     meet the first-frame budget of =decision-startup=. The selected window's
-    separate document and source view fields stay for now, behind one
-    accessor (left to the agent). A source view's header breadcrumb that is
+    separate document and source view fields stay behind one accessor until
+    [[file:../notes/C1361/index.org][C1361]] retires them
+    (=decision-architecture-first=). A source view's header breadcrumb that is
     not ready stays blank until it is, rather than showing a pending state.
+- <<decision-architecture-first>> User direction, 2026-11-19: the crate
+  split and view work on [[file:../notes/C1351/index.org][C1351]] serve
+  architectural clarity and deduplication first. Build-time reduction is
+  secondary and is revisited later. The target is one buffer model: buffer
+  text from the mode's projection (projected text with origins, as
+  =decision-buffer-text= requires), rows produced per region by a mode
+  capability in the shape of Emacs's jit-lock (where preparation may restart,
+  decorate this region), one view implementation for every mode, a generic
+  buffer layer below the viewer, and Org as a mode package that the viewer
+  does not name. The source view versus document view split is accidental and
+  goes, one duplicate at a time. The work lands as small deliverables, each
+  naming the duplicate it removes or the boundary it proves and the number it
+  holds, so it does not repeat C600. Where a crate boundary crosses a hot
+  path, the loss of inlining is measured and the placement thought through
+  before the move.
 
 
 ** Compiled startup image

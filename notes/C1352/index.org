@@ -1,0 +1,71 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1352
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-19: architectural clarity and deduplication epic from C1308's plan and the Fable end-state review
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+:ID: org:01a1f6b4-8a6e-7456-975b-5b1731575f08
+:ADDED: [2026-11-19 Thu 19:06]
+:GROUPS: C1351
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1351 [2026-11-19 Thu 19:08]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+:END:
+#+title: C1352 — Audit hot paths that would cross the new crate boundaries
+#+date: 2026-11-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f6b4-8a6e-7456-975b-5b168f53d613
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+
+Where: global, the draw and reflow paths that will call code in another
+crate after the epic's moves ([[file:../C1351/index.org][the architectural clarity epic (C1351)]]).
+
+Today: the renderer, display runs, glyph widths, positions and prepared text
+are in the same crate as the viewer, so the compiler can inline across them.
+After the moves, calls from the viewer into =pere-render=, =pere-buffer= and
+=pere-org= cross crate boundaries, where inlining needs =#[inline]=, generics or
+link-time optimization.
+
+Why it matters: Tavis asked that the inlining risk be measured and thought
+through before the moves rather than discovered after. The draw path's frame
+budget is in =performance.org=.
+
+Target: a short report listing each hot call that would cross a new boundary
+(per frame, per row, per reflow), how often it runs, whether it is small enough
+that losing inlining matters, and the placement or annotation that keeps it
+inlined; plus the release-tier benchmark set each crate move runs.
+
+Reuse: the release profile settings in the root =Cargo.toml= (thin LTO and
+codegen units, C1235); =scripts/bench_ab.py=, =scripts/retain-bin.sh= and the
+=source_scroll_harness= in =docs/context/measurement.org=; the moved-module
+lists in [[file:../C1351/report--crate-end-state.org][the crate end-state review]].
+
+Origin: Tavis, 2026-11-19, on the epic.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f6b4-8a6e-7456-975b-5b1568ac234e
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+
+Read-only research and measurement; no production change. Allowed
+output: =notes/C1352/=. Gate: the list of crossing hot calls with a decision
+for each, and the benchmark set named for C1354, C1358 and C1308.
+
+* TODO Hot call inventory and policy
+:PROPERTIES:
+:ID: org:01a1f6b4-8a6e-7456-975b-5b144cb781a6
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+
+List the crossing calls by tracing the draw, paint and reflow paths;
+measure call counts where unclear; decide placement or annotation per call.

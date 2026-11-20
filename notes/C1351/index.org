@@ -1,0 +1,114 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1351
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-19: architectural clarity and deduplication epic from C1308's plan and the Fable end-state review
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+:ID: org:01a1f6b4-8a29-72f3-8501-22b2b8bc1816
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+#+title: C1351 — Architectural clarity: one buffer model, Org below the viewer
+#+date: 2026-11-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f6b4-8a29-72f3-8501-22b101d44e35
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+
+Where: global, the crate layout and the buffer and view model of the
+whole viewer.
+
+Today: the viewer has two view kinds, the document view (Org, Markdown and
+every generated, directory, log and help buffer) and the source view, chosen
+through the =Buffer::{Document, Source}= enum and the selected window's
+separate =app= and =source_view= fields. They implement the same shared traits
+twice: folds, positions, reload transfer, search, layout and readiness each
+have two implementations. The Org and Markdown renderer cluster lives inside
+the library and mixes generic buffer infrastructure (resources, paths,
+positions, prepared text, display runs) with Org proper, so the whole viewer
+depends on Org code.
+
+Why it matters: Tavis's direction (window plan =decision-architecture-first=):
+architectural clarity and deduplication are the goal; build-time reduction is
+secondary and is revisited later. Two implementations of one behaviour drift
+apart, and the architecture rules in =AGENTS.md= ask for one implementation per
+behaviour, written against traits over the object model.
+
+Target end state ([[file:../C1351/report--crate-end-state.org][the crate end-state review]], by fable-5.2):
+
+#+begin_example
+                         pere-bin  (package list)
+      ┌──────────┬──────────┼────────────┬──────────┐
+      v          v          v            v          v
+  peregrine   pere-org  pere-directory pere-lang pere-modes
+ (one viewer)    │          │            └────┬─────┘
+      │          │          │                 v
+      │          │          │            pere-syntax
+      └──────────┴─────┬────┴─────────────────┘
+                       v
+                  pere-buffer  (text, positions, prepared text, folds, rows,
+                       │        link and outline facts, per-region capabilities)
+                       v
+        pere-runtime → pere-core → pere-render (cells, display runs, glyph widths)
+#+end_example
+
+One buffer model in the shape of Emacs: buffer text is the mode's projection
+(projected text with origins, as =decision-buffer-text= requires); rows come
+per region from one mode capability shaped like jit-lock (where preparation
+may restart, decorate this region); one view implementation serves every
+mode; Org is a mode package the viewer does not name.
+
+Reuse: the shared buffer traits in [[file-rev:cc526ce1b:src/tui/buffer.rs][src/tui/buffer.rs]]; the renderer's
+display runs ([[file-rev:cc526ce1b:src/render/provenance.rs][src/render/provenance.rs]]), which already map onto
+Emacs's text, =display=, =invisible=, overlay and =face=; the crate and guard
+pattern of =pere-modes= and =pere-lang= (C1250, C1251).
+
+Origin: Tavis, 2026-11-19, from C1308's plan and the Fable review.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f6b4-8a29-72f3-8501-22b0eae8f1c9
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+
+Members are listed live under the members heading below, with their
+prerequisites; =c 1351 members= shows readiness and blockers. The order runs
+from the hot-path audit and the in-library cuts, through the =pere-buffer= and
+=pere-org= crate moves and their explicit imports, to C1348's viewport-first
+work, the fold-set merge, views behind traits, the duplicate inventory and the
+inversion.
+
+Rules for every member: it names the duplicate it removes or the boundary it
+proves, and the number it holds (tests, goldens, a ratchet, a benchmark); no
+admission, lease or ownership types ahead of the producer that needs them
+(C600); a crate move that crosses a hot path is measured with the release
+tier and its A/A null, per C1352's findings; a member that does not move its
+number says so and stops. There is no card for "unify the views": the one-view
+end state arrives through duplicate-removal cards that C1362 lists.
+
+Gate for the group: every member DONE or CANCELLED; the viewer names no
+=pere-org= item, or the card records why the group stopped at the
+=pere-org= resting point.
+
+* Members
+:PROPERTIES:
+:ID: org:01a1f6b7-05ba-7149-8e01-3e6bac332a11
+:ADDED: [2026-11-19 Thu 19:09]
+:END:
+
+#+BEGIN: pere-query :scope ".." :entries files :query "(contains GROUPS $CARD_ID)" :format table :columns "@title,CARD_ID,TODO_STATE,DEPENDS_ON" :sort "CARD_ID" :limit 100
+#+END:
+
+* TODO Keep the members ordered and scoped
+:PROPERTIES:
+:ID: org:01a1f6b4-8a29-72f3-8501-22af0346583b
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+
+Keep each member's prerequisites and the sequence current when a member
+closes, splits or is cancelled. Record the group's result here.

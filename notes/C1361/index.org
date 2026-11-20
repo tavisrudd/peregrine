@@ -1,0 +1,70 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1361
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-19: architectural clarity and deduplication epic from C1308's plan and the Fable end-state review
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+:ID: org:01a1f6b4-8ccf-7652-adcc-8aa49a0fa7df
+:ADDED: [2026-11-19 Thu 19:06]
+:GROUPS: C1351
+:DEPENDS_ON: C1348
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1351 [2026-11-19 Thu 19:08]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON (none) → C1348 [2026-11-19 Thu 19:08]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+:END:
+#+title: C1361 — Views behind traits: retire the document and source branches
+#+date: 2026-11-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f6b4-8ccf-7652-adcc-8aa3a151752e
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+
+Where: global, window and buffer plumbing: the
+=Buffer::{Document, Source}= enum and the selected window's =app= and
+=source_view= fields in [[file-rev:cc526ce1b:src/tui/navigation.rs][src/tui/navigation.rs]], and their branches in
+windows, reload, frame state and the presenter.
+
+Today: about 280 branch sites across about 32 files choose between the two
+view types, though both implement the same shared traits.
+
+Why it matters: the branches are the plumbing of the accidental view split
+([[file:../C1351/index.org][the architectural clarity epic (C1351)]]); each one is a place where generic behaviour knows the view kind,
+against the architecture rules.
+
+Target: views reached through the shared buffer and window traits; the enum
+and the two fields retired. C1348 brings the selected-view accessor and one
+open entry point first; this card finishes. A ratchet test counts the branch
+sites and only lets the count go down.
+
+Reuse: the traits in [[file-rev:cc526ce1b:src/tui/buffer.rs][src/tui/buffer.rs]]; C1348's accessor.
+
+Origin: the C1308 plan and the Fable end-state review, 2026-11-19.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f6b4-8ccf-7652-adcc-8aa2ee7e1ba2
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+
+Plan first, in slices that each lower the count. Gate per slice: the
+ratchet count goes down; tests; first-frame and C618 numbers unchanged. Stop
+when a slice lowers no count.
+
+* TODO Ratchet and slice plan
+:PROPERTIES:
+:ID: org:01a1f6b4-8ccf-7652-adcc-8aa1abd1dd0c
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+
+Add the counting ratchet, then plan the slices.

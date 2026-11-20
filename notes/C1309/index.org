@@ -9,6 +9,16 @@
 :SESSION_ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 :ID: org:01a1e8e2-4c2a-7407-b769-3f64a48a8594
 :ADDED: [2026-11-17 Tue 02:41]
+:GROUPS: C1351
+:DEPENDS_ON: C1308
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1351 [2026-11-19 Thu 19:08]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON (none) → C1308 [2026-11-19 Thu 19:08]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 :END:
 #+title: C1309 — pere-directory crate: the directory package leaves the library (after pere-org)
 #+date: 2026-11-17

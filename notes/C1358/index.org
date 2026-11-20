@@ -1,0 +1,72 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1358
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-19: architectural clarity and deduplication epic from C1308's plan and the Fable end-state review
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+:ID: org:01a1f6b4-8c0a-77bd-9020-10c88489b5cf
+:ADDED: [2026-11-19 Thu 19:06]
+:GROUPS: C1351
+:DEPENDS_ON: C1352 C1357
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1351 [2026-11-19 Thu 19:08]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON (none) → C1357 [2026-11-19 Thu 19:08]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON C1357 → C1352 C1357 [2026-11-19 Thu 19:08]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+:END:
+#+title: C1358 — pere-buffer crate: the generic buffer layer
+#+date: 2026-11-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f6b4-8c0a-77bd-9020-10c7c0c57596
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+
+Where: global, a new workspace crate below the viewer.
+
+Today: after C1357 the generic modules (resources and loading, paths, file
+links, positions and prepared text, search patterns, navigation targets, the
+frontend transport, =producer=, =input_safety=, folds) are separated inside the
+library by a guard only.
+
+Why it matters: a crate makes the boundary of [[file:../C1351/index.org][the architectural clarity epic (C1351)]] structural, and every
+later member builds on it.
+
+Target: =crates/pere-buffer= holding those modules, depending only on
+=pere-core=, =pere-runtime=, =pere-render= and =pere-text=; the move lands with
+root re-exports as a stepping stone (=AGENTS.md= import rule), replaced by C1359.
+
+Reuse: the =pere-modes= crate pattern: layer list, manifest check with a
+planted case, =flake.nix= source list, lock files, test-support feature.
+
+Origin: the Fable end-state review, 2026-11-19.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f6b4-8c0a-77bd-9020-10c60ba447d5
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+
+Allowed paths: the new crate, the moved modules, manifests, lock files,
+=flake.nix=, the guards and test fixtures. Gate: goldens unchanged; workspace
+tests; the release-tier comparison C1352 names, within its A/A null; one move
+commit kept mechanical.
+
+* TODO Create pere-buffer and move the generic layer
+:PROPERTIES:
+:ID: org:01a1f6b4-8c0a-77bd-9020-10c5498dce5a
+:ADDED: [2026-11-19 Thu 19:06]
+:END:
+
+Create the crate, move the modules, add the guards, run the benchmarks.
