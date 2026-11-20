@@ -1,6 +1,7 @@
 //! Generic generated entry buffers: immutable facts, window search and previews.
 mod chrome;
 mod publication;
+use crate::directory::ExcerptSyntax;
 use crate::entry_source::SnapshotOwner;
 pub(crate) use crate::entry_source::{
     EntryLoad, EntryPolicy, EntryProjection, EntryQuery, EntryRow, EntrySearchOptions,
@@ -401,7 +402,7 @@ impl EntrySnapshot for crate::directory::Facts {
             query,
             budget,
             selected,
-            &crate::directory::ExcerptSyntax {
+            &ExcerptSyntax {
                 catalog,
                 theme: crate::faces::settings().syntax_theme,
                 highlighter: super::highlight_excerpt,
@@ -654,7 +655,7 @@ impl EntryQuery for DirectoryQueryProjection {
             budget,
             columns,
             selected,
-            &crate::directory::ExcerptSyntax {
+            &ExcerptSyntax {
                 catalog,
                 theme: crate::faces::settings().syntax_theme,
                 highlighter: super::highlight_excerpt,
@@ -675,7 +676,7 @@ fn project_occurrences(
     let mut rows = Vec::new();
     let mut matched = 0;
     let mut syntax_bytes = 0;
-    let syntax = crate::directory::ExcerptSyntax {
+    let syntax = ExcerptSyntax {
         theme: crate::faces::settings().syntax_theme,
         catalog,
         highlighter: super::highlight_excerpt,

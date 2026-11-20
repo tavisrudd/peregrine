@@ -1,9 +1,18 @@
 //! Deferred destruction of bulk values.
 use crate::worker::{WorkerJob, WorkerPermit};
 #[cfg(test)]
-use std::time::Duration;
+use std::{
+    cell::RefCell,
+    sync::{
+        TryLockError,
+        mpsc::{self, Receiver, Sender},
+    },
+    time::Duration,
+};
 use std::{
     collections::VecDeque,
+    mem::{DropGuard, forget, take},
+    ops::{Deref, DerefMut},
     sync::{Arc, Mutex, OnceLock},
 };
 
@@ -24,8 +33,8 @@ struct RetirementBatchState {
 
 #[cfg(test)]
 thread_local! {
-    static TEST_RETIREMENT_BATCH: std::cell::RefCell<Option<Arc<RetirementBatch>>> = const { std::cell::RefCell::new(None) };
-    pub(crate) static TEST_RETIREMENT_CONTENTION: std::cell::RefCell<Option<std::sync::mpsc::Sender<()>>> = const { std::cell::RefCell::new(None) };
+    static TEST_RETIREMENT_BATCH: RefCell<Option<Arc<RetirementBatch>>> = const { RefCell::new(None) };
+    pub(crate) static TEST_RETIREMENT_CONTENTION: RefCell<Option<Sender<()>>> = const { RefCell::new(None) };
 }
 
 impl RetirementBatch {
@@ -34,11 +43,11 @@ impl RetirementBatch {
         let mut state = if let Some(sender) = TEST_RETIREMENT_CONTENTION.take() {
             match self.state.try_lock() {
                 Ok(state) => state,
-                Err(std::sync::TryLockError::WouldBlock) => {
+                Err(TryLockError::WouldBlock) => {
                     sender.send(()).unwrap();
                     self.state.lock().unwrap_or_else(|e| e.into_inner())
                 }
-                Err(std::sync::TryLockError::Poisoned(error)) => error.into_inner(),
+                Err(TryLockError::Poisoned(error)) => error.into_inner(),
             }
         } else {
             self.state.lock().unwrap_or_else(|e| e.into_inner())
@@ -56,10 +65,10 @@ impl RetirementBatch {
         // panicking drain drops it on the worker. Either way the guard frees
         // the queued values and leaves later enqueues free to start a new
         // drain. A drain that reaches idle dismisses it.
-        let drain = std::mem::DropGuard::new(Arc::clone(self), |batch| batch.abandon());
+        let drain = DropGuard::new(Arc::clone(self), |batch| batch.abandon());
         drop(WorkerJob::spawn("entry-retire", move |_| {
             drain.drain();
-            std::mem::DropGuard::dismiss(drain);
+            DropGuard::dismiss(drain);
             Ok(())
         }));
     }
@@ -89,7 +98,7 @@ impl RetirementBatch {
         let values = {
             let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
             state.running = false;
-            std::mem::take(&mut state.values)
+            take(&mut state.values)
         };
         drop(values);
     }
@@ -115,15 +124,15 @@ pub(crate) fn retire<T: Send + 'static>(value: T) {
 
 #[cfg(test)]
 pub(crate) fn retirement_submission_burst(check: impl FnOnce()) {
-    struct Probe(std::sync::mpsc::Sender<bool>);
+    struct Probe(Sender<bool>);
     impl Drop for Probe {
         fn drop(&mut self) {
             self.0.send(WorkerPermit::current().is_some()).unwrap();
         }
     }
     struct Held {
-        entered: std::sync::mpsc::Sender<()>,
-        release: std::sync::mpsc::Receiver<()>,
+        entered: Sender<()>,
+        release: Receiver<()>,
     }
     impl Drop for Held {
         fn drop(&mut self) {
@@ -133,17 +142,17 @@ pub(crate) fn retirement_submission_burst(check: impl FnOnce()) {
     }
     let batch = Arc::new(RetirementBatch::default());
     TEST_RETIREMENT_BATCH.set(Some(batch));
-    let _override = std::mem::DropGuard::new((), |()| {
+    let _override = DropGuard::new((), |()| {
         TEST_RETIREMENT_BATCH.take();
     });
-    let (entered, started) = std::sync::mpsc::channel();
-    let (release, held) = std::sync::mpsc::channel();
+    let (entered, started) = mpsc::channel();
+    let (release, held) = mpsc::channel();
     retire(Held {
         entered,
         release: held,
     });
     started.recv_timeout(Duration::from_secs(3)).unwrap();
-    let (send, received) = std::sync::mpsc::channel();
+    let (send, received) = mpsc::channel();
     for _ in 0..40 {
         retire(Probe(send.clone()));
     }
@@ -176,7 +185,7 @@ fn retire_with_options<T: Send + 'static>(value: T, options: RetirementOptions<'
         if owned && permit.cancelled() {
             // Only an owner's shutdown skips pending destruction. Once a Rust
             // destructor starts it runs normally; the UI never joins it.
-            std::mem::forget(value);
+            forget(value);
         } else {
             drop(value);
         }
@@ -222,7 +231,7 @@ impl<T: Default + Send + 'static> Retirement<T> {
 }
 impl<T: Default + Send + 'static> Drop for Retirement<T> {
     fn drop(&mut self) {
-        std::mem::forget(self.pending.take());
+        forget(self.pending.take());
         // WorkerJob Drop cancels without joining. No finite deadline owns these
         // jobs, so ordinary presentation polling cannot discard their payloads.
     }
@@ -238,7 +247,7 @@ impl<T: Send + 'static> Retired<T> {
         self.0.take().expect("live retired value")
     }
 }
-impl<T: Send + 'static> std::ops::Deref for Retired<T> {
+impl<T: Send + 'static> Deref for Retired<T> {
     type Target = T;
     fn deref(&self) -> &T {
         self.0.as_ref().expect("live retired value")
@@ -246,7 +255,7 @@ impl<T: Send + 'static> std::ops::Deref for Retired<T> {
 }
 /// A sole owner may update a retired value in place, as a window renders
 /// into its own unshared rows.
-impl<T: Send + 'static> std::ops::DerefMut for Retired<T> {
+impl<T: Send + 'static> DerefMut for Retired<T> {
     fn deref_mut(&mut self) -> &mut T {
         self.0.as_mut().expect("live retired value")
     }

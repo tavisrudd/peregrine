@@ -1,3 +1,5 @@
+use crate::frontend;
+use crate::resource::NavigationContext;
 use std::path::{Path, PathBuf};
 
 /// The stable filesystem endpoints used by directory and file navigation.
@@ -13,7 +15,7 @@ impl RootPolicy {
     /// directory opening on the same precedence path.
     pub(crate) fn resolve<E>(
         current: &Path,
-        navigation: Option<&crate::resource::NavigationContext>,
+        navigation: Option<&NavigationContext>,
         discover_project: impl FnOnce(&Path) -> Result<Option<PathBuf>, E>,
     ) -> Result<Self, E> {
         if let Some(context) = navigation {
@@ -23,12 +25,12 @@ impl RootPolicy {
             });
         }
 
-        let frontend_project = crate::frontend::root(current);
+        let frontend_project = frontend::root(current);
         let project_root = match frontend_project {
             Some(root) => Some(root),
             None => discover_project(current)?,
         };
-        let invocation_directory = crate::frontend::directory(current)
+        let invocation_directory = frontend::directory(current)
             .or_else(|| current.parent().map(Path::to_owned))
             .unwrap_or_else(|| PathBuf::from("."));
         Ok(Self {

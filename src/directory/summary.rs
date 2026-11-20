@@ -1,6 +1,16 @@
 use super::{Children, ContentScope, Facts, QueryFacts};
+use crate::event_trace;
+use crate::faces::{OUTLINE_FRONT_MATTER, OUTLINE_PATH, SEARCH_LINE, SyntaxColours, SyntaxTheme};
+use crate::render::visible_width;
 use crate::{search_pattern::syntax::DirectoryQuery, worker::WorkerPermit};
-use std::{collections::VecDeque, path::Path};
+use pere_core::mode::{Catalog, MajorMode};
+use std::{
+    collections::{HashSet, VecDeque},
+    fmt::Write,
+    mem::size_of,
+    ops::{Range, RangeInclusive},
+    path::{Path, PathBuf},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum RowKind {
@@ -87,7 +97,7 @@ impl Tree<'_> {
             .parent()
             .and_then(|parent| self.local(parent))
     }
-    fn children(&self, entry: usize) -> std::ops::Range<usize> {
+    fn children(&self, entry: usize) -> Range<usize> {
         let children = self.facts.nodes[self.source(entry)].children();
         match self.indices {
             None => children,
@@ -129,11 +139,11 @@ impl Plan {
     pub(super) fn retained_bytes(&self) -> usize {
         self.indices
             .as_ref()
-            .map_or_default(|ids| ids.capacity() * std::mem::size_of::<u32>())
+            .map_or_default(|ids| ids.capacity() * size_of::<u32>())
             + self.visible.capacity()
             + self.sibling_after.capacity()
-            + (self.omitted.capacity() + self.shown.capacity()) * std::mem::size_of::<usize>()
-            + self.joined.capacity() * std::mem::size_of::<Join>()
+            + (self.omitted.capacity() + self.shown.capacity()) * size_of::<usize>()
+            + self.joined.capacity() * size_of::<Join>()
     }
 }
 
@@ -159,7 +169,7 @@ fn plan_with_topology(
     permit.check()?;
     // Choosing visible rows and writing their text are the projection's two
     // costs; each stage covers one whole pass, never one row.
-    let layout_stage = crate::event_trace::stage("directory summary layout");
+    let layout_stage = event_trace::stage("directory summary layout");
     let count = facts.len();
     if query.fact_count != count {
         return Err("Directory query belongs to another discovery snapshot".to_owned());
@@ -171,7 +181,7 @@ fn plan_with_topology(
     let sparse = if query.matches.len() == count.saturating_sub(1) {
         None
     } else {
-        let mut retained = std::collections::HashSet::with_capacity(
+        let mut retained = HashSet::with_capacity(
             query
                 .matches
                 .len()
@@ -312,7 +322,7 @@ pub(super) fn format(
         facts,
         indices: indices.as_deref(),
     };
-    let _rows_stage = crate::event_trace::stage("directory summary rows");
+    let _rows_stage = event_trace::stage("directory summary rows");
     let mut rows = Vec::with_capacity(*used);
     // Each item carries the displayed level of its row: a compacted chain
     // shares one row, so its entries below the first take no level. The
@@ -323,7 +333,7 @@ pub(super) fn format(
     let directory_face = catalog.listing_icon(Path::new(""), true).face;
     // Icons select from each entry's real path, so full-path rules match;
     // one buffer is reused for every row.
-    let mut entry_path = std::path::PathBuf::new();
+    let mut entry_path = PathBuf::new();
     let mut prefix_chain = Vec::with_capacity(128);
     let mut prefix_text = String::with_capacity(128 * 5 + 4);
     while let Some((entry, after_children, level, head)) = stack.pop() {
@@ -351,9 +361,7 @@ pub(super) fn format(
                     kind: RowKind::Unlisted(omitted[entry]),
                     text: format!(
                         "{}{prefix}{}{} unlisted\x1b[0m",
-                        crate::faces::OUTLINE_PATH,
-                        crate::faces::OUTLINE_FRONT_MATTER,
-                        omitted[entry]
+                        OUTLINE_PATH, OUTLINE_FRONT_MATTER, omitted[entry]
                     ),
                     highlights: Vec::new(),
                 });
@@ -376,8 +384,7 @@ pub(super) fn format(
                     kind: RowKind::Unexplored,
                     text: format!(
                         "{}{prefix}{}? unlisted\x1b[0m",
-                        crate::faces::OUTLINE_PATH,
-                        crate::faces::OUTLINE_FRONT_MATTER
+                        OUTLINE_PATH, OUTLINE_FRONT_MATTER
                     ),
                     highlights: Vec::new(),
                 });
@@ -437,7 +444,7 @@ pub(super) fn format(
             (prefix_ancestors, prefix_has_branch),
             icon.glyph,
             columns,
-            crate::render::visible_width,
+            visible_width,
         );
         let elision = if let Some(label_budget) = label_budget {
             prefix_chain.clear();
@@ -461,7 +468,7 @@ pub(super) fn format(
                 let mut full_label_cells = usize::from(tree.is_dir(tail));
                 let mut basename_cells = 0;
                 for (index, &segment) in prefix_chain.iter().enumerate() {
-                    let cells = crate::render::visible_width(tree.label(segment));
+                    let cells = visible_width(tree.label(segment));
                     full_label_cells = full_label_cells
                         .saturating_add(cells)
                         .saturating_add(usize::from(index > 0));
@@ -486,7 +493,7 @@ pub(super) fn format(
                         let cells = if ascii_labels {
                             label.len()
                         } else {
-                            crate::render::visible_width(label)
+                            visible_width(label)
                         };
                         let cost = cells.saturating_add(1);
                         if used.saturating_add(cost)
@@ -505,14 +512,7 @@ pub(super) fn format(
         };
         // Faces, the icon, separators and the folded marker fit the slack.
         let mut text = String::with_capacity(prefix.len() + label_bytes + 128);
-        use std::fmt::Write;
-        let _ = write!(
-            text,
-            "{}{prefix}{}{} ",
-            crate::faces::OUTLINE_PATH,
-            icon.face,
-            icon.glyph
-        );
+        let _ = write!(text, "{}{prefix}{}{} ", OUTLINE_PATH, icon.face, icon.glyph);
         let mut offset = prefix.chars().count() + icon.glyph.chars().count() + 1;
         let mut spans = Vec::new();
         if let Some((retained, marker_slash, include_marker)) = elision {
@@ -540,7 +540,7 @@ pub(super) fn format(
                     text.push('/');
                     offset += 1;
                 }
-                let _ = write!(text, "\x1b[0m{}…", crate::faces::OUTLINE_FRONT_MATTER);
+                let _ = write!(text, "\x1b[0m{}…", OUTLINE_FRONT_MATTER);
                 offset += 1;
             }
             if include_marker && marker_slash {
@@ -591,11 +591,7 @@ pub(super) fn format(
         debug_assert!(spans.windows(2).all(|pair| pair[0] < pair[1]));
         if is_folded(facts, tree.source(tail), shown[tail], omitted[tail]) {
             // After the name, so match highlights keep their offsets.
-            let _ = write!(
-                text,
-                "{}{FOLDED_MARKER}\x1b[0m",
-                crate::faces::OUTLINE_FRONT_MATTER
-            );
+            let _ = write!(text, "{}{FOLDED_MARKER}\x1b[0m", OUTLINE_FRONT_MATTER);
         }
         rows.push(Row {
             entry: Some(tree.source(tail)),
@@ -623,7 +619,7 @@ pub(super) fn format(
         let widest = rows
             .iter()
             .filter(|row| row.entry.and_then(|entry| query.content(entry)).is_some())
-            .map(|row| crate::render::visible_width(&row.text))
+            .map(|row| visible_width(&row.text))
             .max()
             .unwrap_or(0);
         let excerpt_column = widest.saturating_add(4).min(columns / 2);
@@ -634,7 +630,7 @@ pub(super) fn format(
                 continue;
             };
             let gap = excerpt_column
-                .saturating_sub(crate::render::visible_width(&row.text))
+                .saturating_sub(visible_width(&row.text))
                 .max(4);
             append_content_excerpt(
                 &mut row.text,
@@ -1064,7 +1060,7 @@ impl PreviewPlan {
     /// Lay out the facts read so far, before reading the next depth.
     pub(super) fn level(
         facts: &Facts,
-        heights: std::ops::RangeInclusive<usize>,
+        heights: RangeInclusive<usize>,
         permit: &WorkerPermit,
     ) -> Result<Self, String> {
         // The empty query: every entry is retained and matches.
@@ -1151,15 +1147,15 @@ fn omission_rows(facts: &Facts, entry: usize, shown: usize, omitted: usize) -> u
 pub(crate) type ExcerptHighlighter = fn(
     &str,
     &Path,
-    Option<crate::faces::SyntaxTheme>,
-    &'static pere_core::mode::MajorMode,
-    Option<crate::faces::SyntaxColours>,
+    Option<SyntaxTheme>,
+    &'static MajorMode,
+    Option<SyntaxColours>,
     &WorkerPermit,
 ) -> Option<String>;
 
 pub(crate) struct ExcerptSyntax<'a> {
-    pub(crate) theme: Option<crate::faces::SyntaxTheme>,
-    pub(crate) catalog: &'a pere_core::mode::Catalog,
+    pub(crate) theme: Option<SyntaxTheme>,
+    pub(crate) catalog: &'a Catalog,
     pub(crate) highlighter: ExcerptHighlighter,
 }
 
@@ -1188,7 +1184,7 @@ pub(crate) fn append_content_excerpt(
     } else {
         None
     };
-    text.push_str(crate::faces::SEARCH_LINE.ansi);
+    text.push_str(SEARCH_LINE.ansi);
     text.push_str(&prefix);
     text.push_str("\x1b[0m");
     text.push_str(styled.as_deref().unwrap_or(&hit.extract));

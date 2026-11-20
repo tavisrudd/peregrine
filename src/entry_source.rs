@@ -1,13 +1,21 @@
 //! Mode-facing facts for generated entry buffers.
+use crate::faces::FaceId;
 use crate::position::SourceHint;
 use crate::resource::NavigationContext;
 use crate::retirement::{Retired, retire};
 use crate::root_policy::RootPolicy;
+use crate::search_pattern::syntax::{MatchScope, Query};
 use crate::selection::Candidate;
 use crate::worker::{WorkerJob, WorkerPermit};
+use pere_core::{capability::Capability, mode::Catalog};
+#[cfg(test)]
+use std::sync::atomic::AtomicUsize;
 use std::{
+    any::Any,
     collections::HashMap,
     ffi::OsString,
+    mem::take,
+    ops::Deref,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
@@ -23,7 +31,7 @@ pub(crate) struct EntryPolicy {
 
 /// `dyn EntrySource` is the capability key of a mode whose buffers list entries
 /// ([`pere_core::mode::MajorMode::get`]).
-impl pere_core::capability::Capability for dyn EntrySource {
+impl Capability for dyn EntrySource {
     type Value = Self;
 }
 
@@ -103,9 +111,9 @@ pub(crate) trait EntrySource: Sync {
 /// The controller owns the job; workers borrow only its prepared capability.
 pub(crate) struct QuerySession {
     pub(crate) _job: WorkerJob<()>,
-    pub(crate) data: Arc<dyn std::any::Any + Send + Sync>,
+    pub(crate) data: Arc<dyn Any + Send + Sync>,
     #[cfg(test)]
-    pub(crate) listing_runs: Arc<std::sync::atomic::AtomicUsize>,
+    pub(crate) listing_runs: Arc<AtomicUsize>,
 }
 
 pub(crate) struct EntryLoad {
@@ -115,7 +123,7 @@ pub(crate) struct EntryLoad {
 /// The remainder of a started navigation load, given the enumeration budget.
 pub(crate) type NavigationContinuation =
     Box<dyn FnOnce(usize, &WorkerPermit) -> Result<EntryLoad, String> + Send>;
-pub(crate) trait EntrySnapshot: Send + Sync + std::any::Any {
+pub(crate) trait EntrySnapshot: Send + Sync + Any {
     fn root(&self) -> &Path;
     /// Persistent source limitation, independent of query and projection.
     fn source_notice(&self) -> Option<&'static str> {
@@ -146,7 +154,7 @@ pub(crate) trait EntrySnapshot: Send + Sync + std::any::Any {
         options: EntrySearchOptions,
         scope: Option<&Path>,
         _bases: &[Option<(&str, &dyn EntryQuery)>],
-        _session: Option<&(dyn std::any::Any + Send + Sync)>,
+        _session: Option<&(dyn Any + Send + Sync)>,
         permit: &WorkerPermit,
     ) -> Result<Option<Arc<dyn EntryQuery>>, String> {
         self.prepare_scoped_query(query, options, scope, permit)
@@ -203,7 +211,7 @@ pub(crate) trait EntrySnapshot: Send + Sync + std::any::Any {
         query: &str,
         budget: usize,
         selected: Option<&Path>,
-        catalog: Option<&pere_core::mode::Catalog>,
+        catalog: Option<&Catalog>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String>;
     /// Optional expensive query facts, independent of presentation geometry.
@@ -219,13 +227,13 @@ pub(crate) trait EntrySnapshot: Send + Sync + std::any::Any {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct EntrySearchOptions {
-    pub(crate) scope: crate::search_pattern::syntax::MatchScope,
+    pub(crate) scope: MatchScope,
     pub(crate) occurrences: bool,
     pub(crate) projects_only: bool,
     /// Which kinds of entries the listing offers (`C-t`).
     pub(crate) kinds: EntryKinds,
 }
-pub(crate) trait EntryQuery: Send + Sync + std::any::Any {
+pub(crate) trait EntryQuery: Send + Sync + Any {
     fn cache_retained_bytes(&self) -> Option<usize> {
         None
     }
@@ -288,7 +296,7 @@ pub(crate) trait EntryQuery: Send + Sync + std::any::Any {
         budget: usize,
         columns: usize,
         selected: Option<&Path>,
-        catalog: Option<&pere_core::mode::Catalog>,
+        catalog: Option<&Catalog>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String>;
 }
@@ -327,7 +335,7 @@ pub(crate) struct EntryProjection {
     pub keyboard_start_row: usize,
     /// The face of match spans on rows other than the selected one, which
     /// takes `isearch`: directory listings shade theirs.
-    pub match_face: crate::faces::FaceId,
+    pub match_face: FaceId,
     pub rows: Vec<EntryRow>,
     pub matched: usize,
     pub partial: bool,
@@ -348,7 +356,7 @@ impl EntryProjection {
 impl Drop for EntryProjection {
     fn drop(&mut self) {
         if !self.rows.is_empty() {
-            retire(std::mem::take(&mut self.rows));
+            retire(take(&mut self.rows));
         }
     }
 }
@@ -366,7 +374,7 @@ impl OwnedSnapshot {
         })))
     }
 }
-impl std::ops::Deref for OwnedSnapshot {
+impl Deref for OwnedSnapshot {
     type Target = Arc<dyn EntrySnapshot>;
     fn deref(&self) -> &Self::Target {
         &self.0.snapshot
@@ -414,8 +422,8 @@ impl EntryKinds {
 /// A content query whose matches a preview highlights.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct PreviewSearchQuery {
-    pub(crate) query: crate::search_pattern::syntax::Query,
-    pub(crate) scope: crate::search_pattern::syntax::MatchScope,
+    pub(crate) query: Query,
+    pub(crate) scope: MatchScope,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
