@@ -49,6 +49,8 @@ use orgize::{
 };
 use pere_core::mode::MajorMode;
 use std::borrow::Cow;
+#[cfg(test)]
+use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::{
@@ -860,6 +862,8 @@ pub(crate) struct RenderOutput {
     recipe_index_layout: Option<u64>,
     #[cfg(test)]
     recipe_source_complete: bool,
+    #[cfg(test)]
+    pub(crate) row_boundary_queries: AtomicUsize,
     pub(crate) text: String,
     pub(crate) headings: Vec<HeadingRow>,
     pub(crate) source_first_lines: Vec<Option<usize>>,
@@ -940,7 +944,7 @@ impl RenderOutput {
     ) {
         self.map_revision = Some((document.revision(), base));
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-        self.map_layout = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.map_layout = NEXT.fetch_add(1, Ordering::Relaxed);
         #[cfg(test)]
         {
             self.recipe_source_complete = self
@@ -1232,6 +1236,7 @@ impl RenderOutput {
         row: usize,
         after: bool,
     ) -> Option<crate::document::PreparedPosition> {
+        self.row_boundary_queries.fetch_add(1, Ordering::Relaxed);
         match self.recipe_query(document, base, None, |layout| {
             layout.row_endpoint(self.recipe_window(row)?, after, &self.index.plain_segments)
         }) {
@@ -9259,6 +9264,8 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
         recipe_index_layout: None,
         #[cfg(test)]
         recipe_source_complete: false,
+        #[cfg(test)]
+        row_boundary_queries: Default::default(),
         code_blocks,
         fallback: None,
         drawn,

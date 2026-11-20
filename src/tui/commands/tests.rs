@@ -5,11 +5,11 @@ use super::{Executed, Executor, Invocation, execute};
 #[cfg(feature = "ext")]
 use crate::tui::buffer::{BufferMarks, CommandEffects, SharedFreshness};
 use crate::tui::frame_state::{Fixture, SessionRuntime, Turn, rust_session, session, show};
-use crate::tui::keymap::Command;
+use crate::tui::keymap::{Command, Resolution};
 use crate::tui::navigation::PendingVisit;
 use crate::tui::tests::support::TestOutput;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use std::{cell::RefCell, path::PathBuf, rc::Rc};
+use std::{cell::RefCell, fs, path::PathBuf, rc::Rc};
 
 mod sample_mode;
 mod selections;
@@ -1030,6 +1030,32 @@ fn command_cancellation_exhaustion_retains_storage_without_admission_allocation(
 fn paragraph_commands_move_point_in_documents_and_source() {
     let fixture = Fixture::new("paragraph-commands");
 
+    // Feed the actual control-arrow bindings on a titled Org document.
+    let titled_fixture = Fixture::new("paragraph-title");
+    fs::write(
+        titled_fixture.path("a.org"),
+        "#+title: Document\nBody text\n",
+    )
+    .unwrap();
+    let mut titled = session(&titled_fixture, 100);
+    let mut locals = Locals::new(&titled);
+    for (code, expected, row) in [
+        (KeyCode::Up, Command::BackwardParagraph, 0),
+        (KeyCode::Down, Command::ForwardParagraph, 1),
+    ] {
+        let key = KeyEvent::new(code, KeyModifiers::CONTROL);
+        let resolved = titled.frame.input.resolve_key(key, false);
+        assert_eq!(resolved, Resolution::Command(expected));
+        turn(locals.run(
+            &mut titled,
+            expected,
+            Invocation {
+                key: Some(key),
+                ..named()
+            },
+        ));
+        assert_eq!(titled.navigation.app.cursor, row);
+    }
     // An Org document: paragraphs end at the blank line after each section.
     let mut runtime = session(&fixture, 100);
     let mut locals = Locals::new(&runtime);

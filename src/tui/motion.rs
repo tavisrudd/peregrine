@@ -432,6 +432,10 @@ pub(super) trait CursorWindow {
     fn buffer_text(&self) -> Option<&str> {
         None
     }
+    /// First body position when point is in displayed front matter stored after it.
+    fn paragraph_body_byte(&self, _forward: bool) -> Option<Option<usize>> {
+        None
+    }
     /// Which of the buffer's lines separate paragraphs: its major mode's
     /// answer, blank lines by default.
     fn paragraph_lines(&self) -> &'static dyn ParagraphLines {
@@ -640,6 +644,14 @@ pub(super) fn move_paragraph_in(view: &mut (impl CursorWindow + PointMotion), fo
     let Some(hit) = view.character_hit() else {
         return;
     };
+    if let Some(body_byte) = view.paragraph_body_byte(forward) {
+        if forward && let Some(byte) = body_byte {
+            view.point_motion_started();
+            view.put_character_point(byte);
+            view.keep_point_visible();
+        }
+        return;
+    }
     let rule = view.paragraph_lines();
     let landings = {
         let Some(text) = view.buffer_text() else {

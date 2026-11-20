@@ -762,6 +762,27 @@ impl motion::CursorWindow for App {
         }
         Some((self.buffer.prepared_document(), self.source_point()?.byte()))
     }
+    fn paragraph_body_byte(&self, forward: bool) -> Option<Option<usize>> {
+        let document = self.buffer.prepared_document();
+        let region = document.generated()?;
+        if !region.contains(self.source_point()?.byte()) {
+            return None;
+        }
+        if !forward {
+            return Some(None);
+        }
+        let (_, end) = self.content_range();
+        let row = self.view.meta_rows;
+        Some(
+            (row > self.cursor && row < end)
+                .then(|| {
+                    self.view
+                        .row_boundary_position(document, self.source_byte_base, row, false)
+                })
+                .flatten()
+                .map(|position| position.byte()),
+        )
+    }
     fn paragraph_lines(&self) -> &'static dyn pere_core::mode::ParagraphLines {
         crate::mode::ModeCapabilities::paragraph_lines(self.buffer.major_mode())
     }

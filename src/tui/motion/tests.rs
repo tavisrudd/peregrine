@@ -32,7 +32,15 @@ fn source_line_motion_preserves_utf8_without_allocation() {
 }
 
 use super::*;
+use crate::alloc_count::count_allocations;
+use crate::document::OutlineDocument;
+use crate::mode::ORG_MODE;
 use crate::position::Affinity;
+use crate::test_fixtures::catalog;
+use crate::tui::App;
+use crate::tui::keymap::{Command, Keymap, Resolution};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use std::{path::Path, sync::atomic::Ordering};
 
 fn rows(point: usize, top: isize, end: usize, height: usize) -> WindowRows {
     WindowRows {
@@ -534,4 +542,66 @@ fn a_separator_without_a_position_lands_on_the_paragraphs_first_line() {
     // first line, "three", is behind point and is taken.
     assert_eq!(at(15, false, &[8]), 9);
     assert_eq!(at(15, false, &[]), 8);
+}
+
+#[test]
+fn paragraph_keys_leave_generated_front_matter_for_body() {
+    let card = "#+title: Card title\n* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C1\n:GROUPS: C2\n:DEPENDS_ON: C3\n:END:\n* Body\nText\n";
+    for (file, text, front_rows) in [
+        ("title.org", "#+title: Document\nBody text\n", 1),
+        ("card.org", card, 3),
+    ] {
+        let path = Path::new(file);
+        let document = OutlineDocument::from_source(&ORG_MODE, text, path);
+        for width in [54, 100] {
+            for row in 0..front_rows {
+                let mut app = App::from_document(&document, path, width, 30);
+                app.set_point_row(row);
+                let mut keymap = Keymap::document_defaults(catalog());
+                for (code, command, expected) in [
+                    (KeyCode::Up, Command::BackwardParagraph, row),
+                    (KeyCode::Down, Command::ForwardParagraph, front_rows),
+                ] {
+                    assert_eq!(
+                        keymap.feed(KeyEvent::new(code, KeyModifiers::CONTROL)),
+                        Resolution::Command(command)
+                    );
+                    let before = app.view.row_boundary_queries.load(Ordering::Relaxed);
+                    let (_, allocations) = count_allocations(|| {
+                        move_paragraph_in(&mut app, command == Command::ForwardParagraph)
+                    });
+                    let queries = app.view.row_boundary_queries.load(Ordering::Relaxed) - before;
+                    assert!(queries <= usize::from(code == KeyCode::Down));
+                    assert_eq!(allocations, 0);
+                    assert_eq!(app.cursor, expected, "{file}, width {width}, {command:?}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn paragraph_motion_bounds_unpositioned_body_queries() {
+    let path = Path::new("borders.org");
+    let mut text = String::from("#+title: Borders\n");
+    for _ in 0..4096 {
+        text.push_str("|---+---|\n");
+    }
+    text.push_str("| a | b |\n");
+    let document = OutlineDocument::from_source(&ORG_MODE, &text, path);
+    let mut app = App::from_document(&document, path, 100, 30);
+    let body = app.view.meta_rows;
+    assert!(app.view.source_lines.len() > 4096);
+    assert!(!app.row_has_position(body));
+    for forward in [false, true] {
+        let before = app.view.row_boundary_queries.load(Ordering::Relaxed);
+        let (_, allocations) = count_allocations(|| move_paragraph_in(&mut app, forward));
+        let queries = app.view.row_boundary_queries.load(Ordering::Relaxed) - before;
+        assert!(
+            queries <= usize::from(forward),
+            "forward {forward}: {queries} queries"
+        );
+        assert_eq!(allocations, 0);
+        assert_eq!(app.cursor, 0);
+    }
 }

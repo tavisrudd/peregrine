@@ -743,8 +743,12 @@ Tree-only views and viewport previews answer with their selected position.
   =ParagraphLines= rule (=CursorWindow::paragraph_lines=; blank lines by
   default). The scan reads only the lines it walks. Point lands on the
   separator line's start byte through =put_character_point=, falling back to
-  the paragraph's own first line when the view shows no stop there. It does
-  not use the cell engine, so it needs no presented image. The find-file
+  the paragraph's own first line when the view shows no stop there. When
+  point is on generated front matter stored after the body, the window supplies
+  the first body row when it has a position: forward motion goes there and
+  backward motion stays on the front matter. The lookup checks at most that
+  one body row, so a long run of unpositioned rows does not delay the command. It does not use the cell engine, so it
+  needs no presented image. The find-file
   picker's own =C-<up>= and =C-<down>= bindings shadow it.
 - =src/tui/cursor_dispatch.rs=: named cursor-command admission and replay against
   the selected window. Deferred commands retain their owner and input order while
