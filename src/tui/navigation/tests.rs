@@ -3103,7 +3103,7 @@ fn markdown_file_links_use_first_anchor_and_projected_multiline_slug() {
     nav.follow_now(&link_to(&path, Some("#shared"))).unwrap();
     assert_eq!(nav.app.cursor, heading_row(&nav.app, "First"));
     nav.follow_now(&link_to(&files.a, None)).unwrap();
-    nav.follow_now(&link_to(&path, Some("#foo-bar"))).unwrap();
+    nav.follow_now(&link_to(&path, Some("#foobar"))).unwrap();
     assert_eq!(nav.app.cursor, heading_row(&nav.app, "Foo Bar"));
 }
 

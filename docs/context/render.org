@@ -1236,7 +1236,8 @@ bases or absolute/home-relative links retain their existing target behavior.
 - Markdown projection retains its first-match heading anchors and source lines
   as generic mode-produced prepared data. Link projection derives its targets
   from those same anchors and heading titles; navigation uses the retained
-  index without reparsing. Multiline titles use spaces between source lines.
+  index without reparsing. Multiline titles display spaces between lines; their
+  anchors join those lines without a separator.
 - The viewer's own hash maps (Markdown heading slugs and anchor targets,
   resolved code-span targets, Org =CUSTOM_ID= labels) use =StableHashMap=
   in =src/render.rs=, whose SipHash keys are fixed. Randomly seeded keys gave

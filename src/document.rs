@@ -1795,7 +1795,7 @@ fn markdown_projection(
                 }
             }
             Event::SoftBreak | Event::HardBreak if heading.is_some() => {
-                heading.as_mut().unwrap().2.push(' ');
+                heading.as_mut().unwrap().2.push('\n');
             }
             Event::End(TagEnd::Heading(_)) => {
                 if let Some((start, level, title, id, mut literals, mut title_links)) =
@@ -1814,14 +1814,16 @@ fn markdown_projection(
                         *to = to.saturating_sub(lead);
                         *from < *to && *to <= title.len()
                     });
+                    let anchor_title = title.contains('\n').then(|| title.to_owned());
                     headings.push((
                         start,
                         end,
                         level,
-                        title.to_owned(),
+                        title.replace('\n', " "),
                         id,
                         literals,
                         title_links,
+                        anchor_title,
                     ));
                 }
             }
@@ -1988,13 +1990,15 @@ fn markdown_projection(
     let mut heading_targets = StableHashMap::default();
     let mut slugs = StableHashMap::default();
     let mut title_counts: StableHashMap<&str, usize> = StableHashMap::default();
-    for (_, _, _, title, _, _, _) in &headings {
+    for (_, _, _, title, _, _, _, _) in &headings {
         *title_counts.entry(title).or_insert(0) += 1;
     }
-    for (start, _, _, title, id, _, _) in &headings {
+    for (start, _, _, title, id, _, _, anchor_title) in &headings {
         let line = start + 1;
         heading_targets
-            .entry(unique_slug(&mut slugs, title).into_boxed_str())
+            .entry(
+                unique_slug(&mut slugs, anchor_title.as_deref().unwrap_or(title)).into_boxed_str(),
+            )
             .or_insert(line);
         if let Some(id) = id {
             heading_targets.entry(id.as_str().into()).or_insert(line);
@@ -2247,7 +2251,7 @@ fn markdown_projection(
         line_literals.sort_unstable_by_key(|span| (span.0, span.1));
     }
     let mut heading_literals = Vec::new();
-    for (start, end, level, title, _, literals, title_links) in &headings {
+    for (start, end, level, title, _, literals, title_links, _) in &headings {
         let (start, end, level) = (*start, *end, *level);
         if start >= lines.len() {
             continue;

@@ -880,10 +880,10 @@ fn markdown_anchor_collisions_keep_first_projection_target() {
 
 #[test]
 fn markdown_multiline_heading_anchor_matches_projection() {
-    let source = "Foo\nBar\n=======\n[go](#foo-bar)\n";
+    let source = "Foo\nBar\n=======\n[go](#foobar)\n";
     let document = OutlineDocument::from_source(&MARKDOWN_MODE, source, Path::new("test.md"));
-    assert_eq!(document.anchor_line("#foo-bar"), Some(1));
-    assert_eq!(document.anchor_line("#foobar"), None);
+    assert_eq!(document.anchor_line("#foobar"), Some(1));
+    assert_eq!(document.anchor_line("#foo-bar"), None);
     assert!(document.contains("[[*Foo Bar][go]]"));
 }
 
