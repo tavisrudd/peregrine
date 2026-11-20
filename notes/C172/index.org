@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C172
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C167 report 2026-09-29: the Org / search builds a new Orderless matcher every frame and per keystroke in the results panel
 :CREATED_BY: opus-5.5-medium
@@ -31,6 +31,9 @@ CLOCK: [2026-11-01 Sun 15:03]--[2026-11-01 Sun 15:04] => 0:01
 - Clock-out [2026-11-01 Sun 15:04]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state TODO → STARTED [2026-11-20 Fri 03:41]
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :END:
 #+title: C172 — Cache isearch matchers by query
 #+date: 2026-09-29
