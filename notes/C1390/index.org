@@ -3,7 +3,7 @@
 :CARD_ID:  C1390
 :LANE:     peregrine
 :TODO_STATE: TODO
-:CARD_PRIORITY: C
+:CARD_PRIORITY: B
 :MODE:     CONTRACT
 :ORIGIN:   C1356 plan review (2026-11-20)
 :CREATED_BY: opus-5.5-medium
@@ -34,8 +34,9 @@ Why it matters: with no configured theme, the same code can colour
 differently in an Org code block and in a source view, and two copies of one
 default can drift further.
 
-Target: one default-theme answer used by both, chosen deliberately (this
-changes colours on one side, so the choice is Tavis's).
+Target: one default-theme answer used by both: =base16-ocean.dark= (Tavis,
+2026-11-20, window plan =decision-default-syntax-theme=). Source views change
+from bat's default to it.
 
 Reuse: the theme settings owner the two call sites already read.
 
@@ -49,7 +50,7 @@ Origin: C1356's plan review, 2026-11-20.
 
 Allowed paths: the two fallback sites and the theme settings owner. Gate:
 one default; a test that both paths resolve to it; a terminal check of an Org
-code block and a source file. Needs Tavis's choice of default first.
+code block and a source file. Tavis chose =base16-ocean.dark=.
 
 * TODO Two default syntax-theme fallbacks disagree
 :PROPERTIES:
@@ -57,4 +58,4 @@ code block and a source file. Needs Tavis's choice of default first.
 :ADDED: [2026-11-20 Fri 02:57]
 :END:
 
-Ask Tavis which default wins, then make both sites read one answer.
+Make both sites read one default answer, =base16-ocean.dark=.

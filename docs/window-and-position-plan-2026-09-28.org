@@ -1633,6 +1633,10 @@ and colour follow the source-view wrap sigil under card C895).
   capability before the viewer inversion), generated rows keyed by a small
   integer =GeneratedRowKey=, and per-section block lists produced by the
   mode, which also fixes Markdown block detection.
+- <<decision-default-syntax-theme>> User decision, 2026-11-20: with no
+  configured theme, syntax colouring in both document code blocks and source
+  views defaults to =base16-ocean.dark=
+  ([[file:../notes/C1390/index.org][C1390]]).
 - <<decision-first-screen-large-cards>> User decision, 2026-11-20: the short
   first screen on large cards with long metadata
   ([[file:../notes/C1370/index.org][C1370]]) stays parked; its fix would cost

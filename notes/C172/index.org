@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C172
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C167 report 2026-09-29: the Org / search builds a new Orderless matcher every frame and per keystroke in the results panel
 :CREATED_BY: opus-5.5-medium
@@ -13,6 +13,15 @@
 :CLOCK:
 CLOCK: [2026-10-21 Wed 18:53]--[2026-10-21 Wed 18:54] => 0:01
 CLOCK: [2026-11-01 Sun 15:03]--[2026-11-01 Sun 15:04] => 0:01
+CLOCK: [2026-11-20 Fri 03:41]--[2026-11-20 Fri 03:42] => 0:01
+CLOCK: [2026-11-20 Fri 03:44]--[2026-11-20 Fri 03:44] => 0:00
+CLOCK: [2026-11-20 Fri 03:45]--[2026-11-20 Fri 03:45] => 0:00
+CLOCK: [2026-11-20 Fri 03:45]--[2026-11-20 Fri 03:46] => 0:01
+CLOCK: [2026-11-20 Fri 03:47]--[2026-11-20 Fri 04:18] => 0:31
+CLOCK: [2026-11-20 Fri 04:18]--[2026-11-20 Fri 04:31] => 0:13
+CLOCK: [2026-11-20 Fri 04:31]--[2026-11-20 Fri 04:47] => 0:16
+CLOCK: [2026-11-20 Fri 04:47]--[2026-11-20 Fri 05:03] => 0:16
+CLOCK: [2026-11-20 Fri 05:07]--[2026-11-20 Fri 05:21] => 0:14
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -32,6 +41,64 @@ CLOCK: [2026-11-01 Sun 15:03]--[2026-11-01 Sun 15:04] => 0:01
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
 - Card state TODO → STARTED [2026-11-20 Fri 03:41]
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+- Clock-in [2026-11-20 Fri 03:41]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f88b-f49a-7cf2-bff2-5e36fb0d2bd5
+- Clock-out [2026-11-20 Fri 03:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f88b-f49a-7cf2-bff2-5e36fb0d2bd5
+- Clock-in [2026-11-20 Fri 03:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f88b-f49a-7cf2-bff2-5e36fb0d2bd5
+- Clock-out [2026-11-20 Fri 03:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f88b-f49a-7cf2-bff2-5e36fb0d2bd5
+- Clock-in [2026-11-20 Fri 03:45]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f88b-f49a-7cf2-bff2-5e36fb0d2bd5
+- Clock-out [2026-11-20 Fri 03:45]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f88b-f49a-7cf2-bff2-5e36fb0d2bd5
+- Clock-in [2026-11-20 Fri 03:45]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f88b-f49a-7cf2-bff2-5e36fb0d2bd5
+- Clock-out [2026-11-20 Fri 03:46]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f88b-f49a-7cf2-bff2-5e36fb0d2bd5
+- Clock-in [2026-11-20 Fri 03:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f88b-f49a-7cf2-bff2-5e36fb0d2bd5
+- Clock-out [2026-11-20 Fri 04:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f88b-f49a-7cf2-bff2-5e36fb0d2bd5
+- Clock-in [2026-11-20 Fri 04:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f88b-f49a-7cf2-bff2-5e36fb0d2bd5
+- Clock-out [2026-11-20 Fri 04:31]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f88b-f49a-7cf2-bff2-5e36fb0d2bd5
+- Clock-in [2026-11-20 Fri 04:31]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f88b-f49a-7cf2-bff2-5e36fb0d2bd5
+- Clock-out [2026-11-20 Fri 04:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f88b-f49a-7cf2-bff2-5e36fb0d2bd5
+- Clock-in [2026-11-20 Fri 04:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f88b-f49a-7cf2-bff2-5e36fb0d2bd5
+- Clock-out [2026-11-20 Fri 05:03]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f88b-f49a-7cf2-bff2-5e36fb0d2bd5
+- Clock-in [2026-11-20 Fri 05:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8d7-7fbc-79c2-a346-95cb997c61d7
+- Clock-out [2026-11-20 Fri 05:21]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8d7-7fbc-79c2-a346-95cb997c61d7
+- Card state STARTED → DONE [2026-11-20 Fri 07:28]
+  Note: Landed: M-x matcher compiled once per query change, warm frames allocate nothing; ~0.1% motion cost accepted (decision-palette-matcher-cost); C808 follows
   Agent: opus-5.5-medium
   Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :END:
@@ -250,52 +317,329 @@ C288, or preserving C890 return state requires overlay/loop changes. Do not
 widen to all search clients or lower the whole-frame allocation gate. Two
 approaches or about two hours per task.
 
-* TODO Palette ownership oracle
+* DONE Palette ownership oracle
 :PROPERTIES:
 :ID:       org:01a0f069-456c-7cb3-bbc9-5e23e9ba074a
 :ADDED:    [2026-09-29 Tue 20:43]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-20 Fri 07:28] \\
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+:END:
 
 Extend existing compilation, allocation and semantic fixtures, preserving direct-edit and hosted-return contracts.
 
-* TODO Shared compiled state
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1f88f-ce2f-729b-91fd-21df880aa2b2
+:ADDED: [2026-11-20 Fri 03:45]
+:END:
+The palette refresh delegates filtering and narrowing to =FilterHistory= in
+[[file-rev:553ca084d:src/tui/entry_view.rs][entry view]]. Its =filter= method constructs an =Orderless= locally
+and lends it only inside the candidate callback. It cannot hand that matcher
+to the palette, including when there are no candidates or an exact history
+hit. A second palette filtering implementation would duplicate the existing
+owner, while compiling separately would violate the one-compile gate.
+
+May C172 extend =FilterHistory= in =src/tui/entry_view.rs= to accept the
+prepared matcher while preserving its existing parsed-query narrowing and
+other callers? The requested constructor-count regression also needs a
+=test=-only counter at =Orderless::from_query= in
+[[file-rev:553ca084d:src/search_pattern.rs][search pattern]] to observe both refresh and draw; may C172 add that
+instrumentation? Both files are outside the approved plan's path list. No
+implementation or tests have been changed while this decision is pending.
+
+Supervisor decision (2026-11-20): C172 may extend only the compile step of
+=FilterHistory= in =src/tui/entry_view.rs= to share the prepared M-x matcher,
+preserving narrowing and other clients. Test-only constructor counting in
+=src/search_pattern.rs= is also approved, with no production cost.
+
+** Matcher sharing decision
+:PROPERTIES:
+:ID: org:01a1f890-dccf-76d1-bc19-2c11b91a9637
+:ADDED: [2026-11-20 Fri 03:46]
+:END:
+The approved =Arc<Orderless>= contract assumes that =Orderless= is safe to
+share across threads. [[file-rev:553ca084d:src/search_pattern.rs][RegexStyle]] instead owns
+=RefCell<CaptureLocations>=, so =Orderless= is not =Sync= even though =Regex=
+is. Moving that mutable capture scratch out of the compiled matcher or adding
+synchronization changes the regex engine and its allocation or performance
+contract, which the card assigns to C288. A palette-local cache alone does not
+establish the promised C808 cross-worker contract.
+
+Supervisor decision (2026-11-20): M-x owns =Orderless= directly on the UI
+thread, compiled at its query setter. Do not change capture scratch here.
+C808 must choose either a Sync engine after C288 capture-scratch work or one
+compile per worker job keyed by the same query for worker-side sharing.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1f88f-0d27-75ae-96e9-21fdac63dbca
+:ADDED: [2026-11-20 Fri 03:44]
+:END:
+The supervisor's 2026-11-20 scope is the shared cache and prompt writer,
+with =M-x= migrated end to end. C808 owns the later line isearch, shared
+search session, tree and symbol migrations. The inventory below identifies
+other clients for its follow-on review, not work to add to this slice.
+
+Construction sites at revision =553ca084d=, excluding tests:
+
+- Draw: [[file-rev:553ca084d:src/tui/command_palette.rs][M-x palette]] line 404 is the C172 migration. C808 follows
+  for [[file-rev:553ca084d:src/tui/document_view/paint.rs][document paint]] lines 100 and 378,
+  [[file-rev:553ca084d:src/tui/source_view.rs][source paint]] lines 7632, 8104 and 8165,
+  [[file-rev:553ca084d:src/tui/outline_tree.rs][outline tree]] line 809,
+  [[file-rev:553ca084d:src/tui/choice_list.rs][choice list]] line 289,
+  [[file-rev:553ca084d:src/tui/mark_picker.rs][mark picker]] line 1255 and
+  [[file-rev:553ca084d:src/tui/file_picker.rs][file picker]] line 1288.
+- Rebuild or worker: the palette refresh uses =FilterHistory=, whose existing
+  compiler is in [[file-rev:553ca084d:src/tui/entry_view.rs][entry view]] line 755. C172 makes refresh and
+  draw share prepared M-x state while preserving this filter's narrowing.
+  C808 follows for [[file-rev:553ca084d:src/tui/search_ui.rs][search session]] lines 488 and 729
+  (=SourceHighlights::prepare=), document search lines 119 and 241,
+  source symbol candidates line 5217, outline tree line 928, choice list
+  line 141, and [[file-rev:553ca084d:src/tui/search_ui/editing.rs][search word completion]] line 350.
+  The entry view's other clients, [[file-rev:553ca084d:src/tui/entry_view/path_tree.rs][path tree]]
+  lines 282, 324 and 504, [[file-rev:553ca084d:src/tui/entry_view/selection.rs][entry selection]] line 646,
+  [[file-rev:553ca084d:src/directory/query.rs][directory query]] line 547,
+  [[file-rev:553ca084d:src/directory/content.rs][directory content]] lines 225 and 226, and
+  [[file-rev:553ca084d:src/target_selection.rs][target selection]] line 77 are also outside C172;
+  C808 will assess their ownership rather than change worker semantics here.
+
+Extend the existing [[file-rev:553ca084d:src/tui/orderless.rs][orderless facade]] with one shared query owner.
+Its private query and options identify an owned =Orderless=, compiled beside
+its query at construction or a setter on the M-x UI thread. Unchanged exact query and options reuse the compiled matcher;
+changes, including clearing, replacement and option-only edits, rebuild it.
+Equality compares the query and options, excluding the compiled cache. Drawing
+borrows prepared state and cannot compile to repair a stale query. Mutable
+range and ANSI-stripping scratch belongs to the painting view, not to cloned,
+compared query state. Reuse =ranges_into= and the existing compiler and
+=narrows_query= proof; do not add a second parser, cache or filtering owner.
+The palette's current public query mutation must move behind setters, including
+its existing direct-edit fixtures. The shared prompt writer extends
+=selection_counter_into= and writes the label and optional direction into
+retained caller storage; M-x retains its current prompt and cursor behavior.
+
+First add a compile-count regression across refresh and repeated draws, and
+whole-frame allocation regressions that fail on main. After warm-up, M-x at
+100 and 54 columns must allocate zero per frame for literal and regex queries
+and multiple visible-row counts. Test initial and empty queries, deletion,
+replacement, invalid regex, options changes and unchanged narrowing, plus
+selection and geometry changes without recompilation. Compare candidate and
+highlight semantics against the existing compiler, including annotations,
+qualified names, Unicode and range clearing. Guard the migrated painter against
+construction. Preserve hosted-help return and command revalidation.
+
+The M-x path also allocates its formatted prompt and per-entry =ranges_from=
+results; retain prompt and range storage alongside the existing row label.
+This zero-allocation claim is for M-x only. C808 addresses document paint's
+per-row ANSI stripping and ranges at lines 221 and 417, and source paint's
+range allocation at lines 7865 and 8133 and result-panel work at 8166,
+including its prompt and styled-row allocations. No all-search allocation or
+no-draw-constructor claim is made here.
+
+Allowed implementation paths are the orderless facade, palette and its
+existing tests and test support, search UI for the prompt writer, and the
+navigation/pickers and drawing context docs. Touch =src/tui.rs= only if the
+M-x path needs it; do not change selected-view or overlay dispatch. Run the
+standard fast instruction guard on core 20 with its A/A null, focused tests,
+full final checks, and private terminal checks at both widths. If regex
+traversal prevents the whole-frame allocation gate, record C288 as a
+prerequisite rather than expanding engine scope.
+
+* DONE Shared compiled state
 :PROPERTIES:
 :ID: org:01a19924-aa7a-74d3-9c6c-f837dde40868
 :ADDED: [2026-11-01 Sun 15:04]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-20 Fri 07:28] \\
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+:END:
 
 Introduce the small exact-key matcher owner and reusable ranges, then use it for M-x refresh and paint.
 
-* TODO Prompt and acceptance
+* DONE Prompt and acceptance
 :PROPERTIES:
 :ID: org:01a19924-aa7a-74d3-9c6c-f836ba9419fd
 :ADDED: [2026-11-01 Sun 15:04]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-20 Fri 07:28] \\
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+:END:
 
 Reuse the shared counter writer for retained prompt storage, validate full warm frames and guard/UI parity, then update docs.
 
-* TODO Shared query cache
+** Performance gate
+:PROPERTIES:
+:ID: org:01a1f8ad-ced3-70e7-bbd4-32e3488949a9
+:ADDED: [2026-11-20 Fri 04:18]
+:END:
+The palette cache and retained prompt and ranges are implemented on branch
+=codex/codex-4/C172= in rebased commits =de15fd9f9= and =70310d424=. The first
+compile-count regression failed on the base with four compilations for one
+refresh and three draws; the candidate passes with one. Focused palette tests
+pass, including zero allocations in warmed M-x draws at 100 and 54 columns for
+empty, literal and regex queries. Formatting, both workspace clippy runs
+(including =ext=), and dependency policy checks pass. The desktop and phone
+screenshots showed the expected prompt, annotation filtering and highlight;
+command acceptance and cancellation worked. The attempted hosted-help check
+used a file picker that refuses M-x while its prompt is open, so it did not
+establish hosted return in a terminal.
+
+The instruction guard remains open. On core 20 against =553ca084d=, the first
+candidate's untouched motion medians rose 0.061% to 0.092%; its interleaved
+null and the guard reported regressions. Moving retained palette state behind
+one allocation did not resolve it: the second candidate's medians rose 0.071%
+to 0.109%, and the guard again reported regressions. Both exceed the assigned
+0.05% allowance. These results do not establish the cause. No latency claim is
+made. The rebased workspace ledger passes, as described under final validation. Two approaches have been exhausted, so the
+performance gate needs the supervisor's next route.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1f8b9-9e2c-7252-affd-f8d2e39c160b
+:ADDED: [2026-11-20 Fri 04:31]
+:END:
+A non-native profiling-build Callgrind sample of 32 warmed Up/Down motions at
+54 columns on the same Rust source row counted 4,420,601 UI-thread
+instructions at =553ca084d= and 4,425,045 at =329b33a38=, an increase of
+4,444 (0.101%). A base sample with a late source publication was discarded;
+the retained base sample settled first. Both runs used the same filter that
+returns =ENOSYS= for =PR_GET_AUXV=, so Rust uses its existing auxiliary-vector
+fallback under Valgrind. These are instruction counts, not latency.
+
+Exclusive counts grouped by function include inlined source locations:
+
+| Function                             |    Base | Candidate |   Delta |
+|--------------------------------------+---------+-----------+---------|
+| =SourceView::layout_for_size=        | 106,240 |   106,240 |       0 |
+| =Canvas::write_text_in=              | 450,640 |   450,640 |       0 |
+| =run_core_loop=                      |  80,160 |    80,480 |    +320 |
+| =__memcpy_avx_unaligned_erms=        | 343,190 |   343,954 |    +764 |
+| =drop_glue<cell_map::Snapshot>=      |   7,872 |    13,824 |  +5,952 |
+| =SourceView::position_witness=       |  14,208 |     4,736 |  -9,472 |
+| =move_cursor_in_window<SourceView>=  |       0 |     3,168 |  +3,168 |
+
+The last function has a standalone symbol in the candidate and none in the
+base, demonstrating changed inlining; attribution between functions therefore
+is not a direct measure of added work. The largest memcpy callers include
+layout-cache copying and canvas chrome; their call counts and costs match.
+The available profile does not establish whether the remaining delta is only
+code generation and placement or includes a specific avoidable operation.
+
+A test-only =size_of= probe on the same compiler gave these byte sizes:
+
+| Type             |   Base | Candidate | Delta |
+|------------------+--------+-----------+-------|
+| =CommandPalette= |    240 |       224 |   -16 |
+| =Overlay=        |    240 |       232 |    -8 |
+| =FrameInput=     | 36,912 |    36,896 |   -16 |
+| =FrameRuntime=   | 43,632 |    43,616 |   -16 |
+| =SessionRuntime= | 74,016 |    74,000 |   -16 |
+| =Navigation=     | 28,528 |    28,528 |     0 |
+
+The retained palette state is already boxed in the candidate. No containing
+frame type grew. The changed exclusive counts rule out a conclusion of pure
+alignment under the requested definition; they also do not identify a hot
+copy caused by larger palette state. The supervisor's next decision is needed
+on whether to accept the measured code-generation difference or investigate a
+specific remaining operation. The performance gate remains open.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1f8c8-4fb2-706a-b902-1be42ad317be
+:ADDED: [2026-11-20 Fri 04:47]
+:END:
+The supervisor requested one trial: add =#[inline]= only to
+=move_cursor_in_window= and repeat the core 20 fast guard and the settled
+54-column source-motion Callgrind sample. The annotation produced commit
+=5740299d8=; commit =8b2c0ea= removes it. The resulting branch tree matches
+=329b33a38=, the candidate before the trial.
+
+Against =553ca084d=, the six guard medians without the annotation were
++0.072%, +0.093%, +0.109%, +0.071%, +0.074% and +0.079%. With the annotation
+they were +0.082%, +0.102%, +0.084%, +0.071%, +0.071% and +0.051%. Both
+runs used the interleaved null and the guard reported regressions. The trial
+did not meet the supervisor's 0.05% allowance on every untouched path.
+
+The non-native Callgrind UI-thread sample counted 4,420,601 instructions at
+the base, 4,425,045 without the annotation, and 4,434,630 with it, over the
+same 32 movements. The standalone =move_cursor_in_window<SourceView>= symbol
+was present without the annotation and absent with it; its exclusive count
+went from 3,168 to zero. =SourceView::layout_for_size= and
+=Canvas::write_text_in= remained at 106,240 and 450,640 instructions in all
+three samples. =run_core_loop= increased from 80,480 to 83,160 and =memcpy=
+from 343,954 to 351,578 with the annotation. Inlining changes function
+attribution, and this sample does not isolate the cause of the increase.
+
+Both clippy configurations and cursor-motion tests pass after removal. The
+full workspace ledger and hosted-help terminal check remain open. The
+supervisor will take the performance result to Tavis; the branch is not ready.
+
+** Hosted return
+:PROPERTIES:
+:ID: org:01a1f8ca-106a-7512-9368-108a79b4a25b
+:ADDED: [2026-11-20 Fri 04:49]
+:END:
+At 100 and 54 columns, a private terminal opened a zoxide menu, filtered it
+to =alpha=, invoked help through M-x, and returned to the same query and
+selection. Both screenshots showed the restored menu and preview. This used
+the pre-rebase candidate binary; the rebase had no conflicts in this path.
+
+** Final validation
+:PROPERTIES:
+:ID: org:01a1f8d6-caaf-7628-a27a-a2623760e213
+:ADDED: [2026-11-20 Fri 05:03]
+:END:
+The trial commits were dropped and the branch was rebased on =68b66baf6=.
+Formatting, dependency policy checks and both workspace clippy configurations
+pass. The full workspace ledger passed on the rebased tree. Its first run
+reported four allocations on a warm Left event; an isolated rerun and the full
+ledger retry passed. The cause of that intermittent failure was not determined.
+The motion-cost decision remains with Tavis and review of the remaining change
+is underway.
+
+* DONE Shared query cache
 :PROPERTIES:
 :ID: org:01a16151-532a-70ce-b28d-2034aced2c9e
 :ADDED: [2026-10-21 Wed 18:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-20 Fri 07:28] \\
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :END:
 
 Add the small retained wrapper and use it in M-x refresh and draw with reusable
 highlight ranges.
 
-* TODO Shared prompt storage
+* DONE Shared prompt storage
 :PROPERTIES:
 :ID: org:01a16151-532a-70ce-b28d-20333ac9e247
 :ADDED: [2026-10-21 Wed 18:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-20 Fri 07:28] \\
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :END:
 
 Compose the current M-x label through the generic writer and retained buffer,
 preserving formatting.
 
-* TODO Acceptance
+* DONE Acceptance
 :PROPERTIES:
 :ID: org:01a16151-532a-70ce-b28d-20325d3a20cc
 :ADDED: [2026-10-21 Wed 18:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-20 Fri 07:28] \\
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :END:
 
 Enforce the focused warm-allocation/compile guards, verify terminal semantics
@@ -348,3 +692,118 @@ Vetted by the supervisor and merged into the card body.
 Recommended split: Keep the approved M-x foundation. C808 owns later isearch/tree/picker client
 migrations and the eventual global no-draw-compilation gate. Do not claim
 those other current constructors are fixed by this slice.
+
+** Review 2026-11-20
+:PROPERTIES:
+:ID: org:01a1f8d9-af05-742c-9160-b4d0d8548581
+:ADDED: [2026-11-20 Fri 05:06]
+:END:
+
+Fix first: =2107345c8=, rebased as =de15fd9f9=. Land: =329b33a38=,
+rebased as =70310d424=, after the first commit's fixes and the separate
+performance decision. Range-diff preserves both patches exactly. This review
+covers the requested change and its rebased equivalents.
+
+1. P2: Cursor-only query editing now allocates and copies the entire query.
+   [[file-rev:70310d424:src/tui/orderless.rs][QueryMatcher::edit]], line 46,
+   clones before discovering whether the editor changed any text. With
+   =messages= and the cursor at byte eight, =InputBackwardChar= moves to
+   seven without recompilation but allocates once; the base editor moves
+   identically with zero allocations. A temporary allocation assertion fails
+   on the candidate and passes against the base editor. Avoid snapshotting
+   for cursor/no-op commands, and reuse comparison capacity where exact
+   edit detection needs it. Extend the existing fixture through production
+   editing, including unchanged edits, rather than testing only =set=.
+2. P3: New code violates the module-top imports rule.
+   [[file-rev:70310d424:src/tui/search_ui.rs][prompt_label_into]], line 711,
+   imports =Write= inside the function;
+   [[file-rev:70310d424:src/search_pattern.rs][count_compilations]], line 29,
+   names =std::mem::DropGuard= inline. New fixtures in
+   [[file-rev:70310d424:src/tui/command_palette/tests.rs][the palette tests]]
+   also add inline module paths and function-local imports. Import those
+   items at module top, and repoint the existing inline
+   =draw_minibuffer_query= call in the modified palette painter.
+
+The query and options are private, and the owned matcher is rebuilt before
+refresh. Painting borrows it and retains its own prompt and ranges. No
+worker sharing, global cache or regex-engine change is introduced; the
+non-Sync engine decision remains with
+[[file:../C808/index.org][the later search migrations]]. FilterHistory changes
+only matcher provision and imports: exact history, refinement proof,
+retention, ordering and other clients' compilation remain unchanged.
+
+The focused palette suite passes: compile identity, invalid/empty queries,
+option changes, compiler-oracle membership and ranges, annotation and
+qualified-name matching, ordering, narrowing, command eligibility and
+whole warm frames. Restoring base production while retaining the test-only
+counter and adapting query access makes the compile regression fail with
+four constructions instead of one. The strengthened allocation fixture
+fails on the base's empty-query 100-column frame with three allocations
+instead of zero. Candidate warm literal and regex frames pass at both
+widths and row budgets. The migrated-painter constructor guard also passes.
+
+The hosted integration fixtures pass. A private terminal at 100 and 54
+columns checked empty/query replacement, regex and invalid regex input,
+annotation filtering, cancellation, named narrowing and widening, and help
+through M-x from a filtered zoxide menu. Returning from help retains the
+=alpha= query and selected directory. Four opened screenshots show the
+expected prompt and responsive columns, and the restored hosted selection
+and preview. These terminal checks used =329b33a38=; the rebase preserves
+these patches. The private server and viewers are stopped; all source
+plants are restored.
+
+The exact rebased tip has a full-workspace ledger pass; the worker records
+both clippy configurations and other ordinary checks. Its earlier
+intermittent warm-Left allocation failure remains disclosed on the card;
+later passes do not identify its cause. The motion regression remains with
+Tavis under the supervisor's instruction. This review runs no comparison,
+waives no performance gate and proposes no further inlining trial.
+
+*** Narrow re-review 2026-11-20
+:PROPERTIES:
+:ID: org:01a1f8ec-0277-758a-9a5c-a56cdfb0805a
+:ADDED: [2026-11-20 Fri 05:26]
+:END:
+
+Fix first: =8e906e30f=. Original finding 1 is closed; finding 2 has one
+remaining import correction.
+
+1. P3: [[file-rev:8e906e30f:src/tui/command_palette.rs][command_palette.rs]],
+   line 427, still calls =crate::tui::search_ui::draw_minibuffer_query=
+   inline. This was explicitly included in finding 2. Use the existing
+   module-top =search_ui= import for that call. The requested =Write=,
+   =DropGuard= and palette-fixture import cleanup is otherwise complete.
+
+The production-path cursor assertion passes with zero allocations and fails
+with the previous QueryMatcher restored, observing one allocation. The
+compiled key is updated with retained capacity after real changes; cursor
+moves and unchanged case edits do not rebuild it. The focused palette suite
+passes, including warm frames and option-only recompilation.
+
+A temporary extension of the existing key-change fixture checks restoring
+prior text, reinserting text, deletion, insertion, kill, repeated empty kill
+and equal-text replacement. Every changed text/options key recompiles once;
+an equal key does not. All checks pass, and the extension is removed. The
+palette has no dedicated undo or yank commands: restoration/replacement
+invariants were checked at its setter boundary, without claiming those UI
+commands exist.
+
+Source plants are restored. The exact source tree has a workspace ledger
+pass. No unrelated behaviour change was found in the import repoints.
+The separate motion-cost decision remains with Tavis; no measurement or
+terminal check was repeated for this narrow cache comparison change.
+
+** Review fix
+:PROPERTIES:
+:ID: org:01a1f8e7-43b6-7134-a180-2bc46e459e34
+:ADDED: [2026-11-20 Fri 05:21]
+:END:
+Cursor-only palette editing no longer copies the query. The matcher retains
+comparison capacity for exact text changes, including case edits that leave
+the text unchanged. The production-path allocation regression failed on
+=70310d424= with one allocation and passes with zero. The requested imports
+are at module scope.
+
+Commit =8e906e30f= passed formatting, both workspace clippy configurations,
+the focused palette tests and the workspace ledger after rebasing on main.
+The separate motion-cost decision remains with Tavis.
