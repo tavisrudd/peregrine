@@ -19,7 +19,7 @@ pub(crate) fn bare_url_len(text: &str) -> Option<usize> {
 }
 
 // The observer measures scan work in regressions; normal rendering erases it.
-pub(crate) fn bare_url_len_with_work(text: &str, mut visited: impl FnMut(usize)) -> Option<usize> {
+fn bare_url_len_with_work(text: &str, mut visited: impl FnMut(usize)) -> Option<usize> {
     let rest = text
         .strip_prefix("https://")
         .or_else(|| text.strip_prefix("http://"))?;
@@ -348,3 +348,6 @@ impl LinkTarget {
 
 #[cfg(test)]
 mod target_tests;
+
+#[cfg(test)]
+mod tests;
