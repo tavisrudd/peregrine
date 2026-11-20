@@ -136,6 +136,12 @@ pub(super) enum Action {
     Run(ViewCommand),
 }
 
+struct PaletteState {
+    query: QueryMatcher,
+    prompt: String,
+    ranges: Vec<(usize, usize)>,
+}
+
 pub(super) struct CommandPalette {
     entries: Vec<Entry>,
     /// The widest binding and name among `entries`, so the columns line up.
@@ -143,11 +149,9 @@ pub(super) struct CommandPalette {
     name_width: usize,
     /// Row text reused by every drawn candidate.
     label: String,
-    prompt: String,
-    ranges: Vec<(usize, usize)>,
+    state: Box<PaletteState>,
     owner: Option<super::keymap::CommandOwner>,
     pub(super) suspended_host: bool,
-    query: QueryMatcher,
     pub(super) input_cursor: usize,
     matches: Vec<usize>,
     filter_history: super::entry_view::FilterHistory,
@@ -172,12 +176,12 @@ impl SearchSelection for CommandPalette {
 impl CommandPalette {
     #[cfg(test)]
     pub(super) fn set_query(&mut self, query: &str) {
-        self.query.set(query, Default::default());
+        self.state.query.set(query, Default::default());
     }
 
     #[cfg(test)]
     pub(super) fn query(&self) -> &str {
-        self.query.query()
+        self.state.query.query()
     }
 
     /// The palette for a buffer in `mode`, listing the keys `keymap` binds
@@ -202,11 +206,13 @@ impl CommandPalette {
             key_width: 0,
             name_width: 0,
             label: String::new(),
-            prompt: String::new(),
-            ranges: Vec::new(),
+            state: Box::new(PaletteState {
+                query: QueryMatcher::new(String::new(), Default::default()),
+                prompt: String::new(),
+                ranges: Vec::new(),
+            }),
             owner: context.owner,
             suspended_host: false,
-            query: QueryMatcher::new(String::new(), Default::default()),
             input_cursor: 0,
             selected: 0,
         };
@@ -256,11 +262,11 @@ impl CommandPalette {
             self.matches[..=position].rotate_left(1);
         }
         self.filter_history.filter_prepared(
-            (self.query.query(), self.query.options()),
+            (self.state.query.query(), self.state.query.options()),
             false,
             &mut self.matches,
             0..self.entries.len(),
-            self.query.matcher(),
+            self.state.query.matcher(),
             |index, matcher| {
                 let entry = &self.entries[index];
                 // The doc string matches only for `&` components.
@@ -272,7 +278,7 @@ impl CommandPalette {
         );
         // A query that is a command's whole name selects that command, as
         // Vertico moves an exact match to the front.
-        let query = self.query.query();
+        let query = self.state.query.query();
         let exact = self.matches.iter().position(|&index| {
             let entry = &self.entries[index];
             [entry.name.as_str(), entry.qualified()].contains(&query)
@@ -366,7 +372,8 @@ impl CommandPalette {
                     }
                     action => {
                         changed = self.apply_menu_action(action, |menu, command| {
-                            let changed = menu.query.edit(&mut menu.input_cursor, command, *key);
+                            let changed =
+                                menu.state.query.edit(&mut menu.input_cursor, command, *key);
                             if changed {
                                 menu.refresh();
                             }
@@ -410,7 +417,7 @@ impl CommandPalette {
         let width = panel.candidates.width;
         let rows = panel.candidates.height;
         search_ui::prompt_label_into(
-            &mut self.prompt,
+            &mut self.state.prompt,
             self.selected,
             self.matches.len(),
             self.entries.len(),
@@ -420,14 +427,14 @@ impl CommandPalette {
         crate::tui::search_ui::draw_minibuffer_query(
             canvas,
             panel.prompt,
-            &self.prompt,
-            self.query.query(),
+            &self.state.prompt,
+            self.state.query.query(),
             self.input_cursor,
         );
         let mut candidates = canvas.region(panel.candidates);
         let canvas = &mut candidates;
         let first = super::first_visible_match(self.matches.len(), self.selected, rows);
-        let matcher = self.query.matcher();
+        let matcher = self.state.query.matcher();
         let row_cells = width
             .saturating_sub(1)
             .saturating_sub(search_ui::RESULT_INDENT);
@@ -460,14 +467,14 @@ impl CommandPalette {
             } else {
                 label.write_str(&entry.name)
             };
-            matcher.ranges_into(&entry.name, name_at, &mut self.ranges);
+            matcher.ranges_into(&entry.name, name_at, &mut self.state.ranges);
             draw_result(
                 canvas,
                 display_row,
                 label,
                 width.saturating_sub(1),
                 first + display_row == self.selected,
-                &self.ranges,
+                &self.state.ranges,
             );
         }
         for row in self.matches.len().saturating_sub(first).min(rows)..rows {
