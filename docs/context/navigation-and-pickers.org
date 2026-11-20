@@ -712,7 +712,7 @@ window owners.
   reads no environment variable, and the prompt, row label, coloured label and
   match ranges are written into reused buffers (=compact_path_label_into=,
   =color_directory_segments_into=, =selection_counter_into=, =ranges_into=).
-  A warmed frame allocates only the matcher's own construction (C172 owns it);
+  A warmed frame allocates only the matcher's own construction (C808 owns it);
   =warmed_draw_allocates_only_the_matcher= asserts that at widths 100 and 54.
   Project-file scans retain their explicit deadline and wake the event loop
   after publishing a result, so an idle picker does not wait for another input
@@ -1158,8 +1158,10 @@ without completing the request. A retry must stage the exact target again.
   origins and local candidate formatting remain in the picker.
   The command palette builds each entry's match text and its key and name
   column widths once when =M-x= opens, and writes candidate rows into one
-  retained string, so typing and redrawing allocate nothing per entry or row;
-  its compiled matcher, counter prompt and highlight ranges are C172's.
+  retained string. Its private query owner compiles once on query changes and
+  lends the matcher to filtering and painting; the palette retains prompt and
+  range storage. Warm palette frames allocate nothing at desktop and phone
+  widths. The shared prompt writer uses =selection_counter_into=.
   The column split comes from =ResponsivePolicy::key_name_columns=, which
   gives the command name priority: descriptions show on frames at least 56
   columns wide, the key column then shrinks to the cells left beside the

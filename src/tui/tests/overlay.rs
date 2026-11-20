@@ -53,7 +53,7 @@ fn palette_prefix_sequences_do_not_insert_their_keys() {
             if super::super::early_overlay_consumes(Some(resolution), Some(&event)) {
                 palette.handle(event, &mut app, &mut source, 30, layout);
             }
-            assert!(palette.query.is_empty(), "{scope:?}: {resolution:?}");
+            assert!(palette.query().is_empty(), "{scope:?}: {resolution:?}");
         }
         let event = Event::Key(KeyEvent::new(KeyCode::Char('界'), KeyModifiers::NONE));
         let Event::Key(key) = event else {
@@ -66,7 +66,7 @@ fn palette_prefix_sequences_do_not_insert_their_keys() {
             Some(&event)
         ));
         palette.handle(event, &mut app, &mut source, 30, layout);
-        assert_eq!(palette.query, "界");
+        assert_eq!(palette.query(), "界");
     }
 }
 

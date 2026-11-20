@@ -3,6 +3,7 @@ use crate::entry_source::EntryPreviewPlacement;
 use crate::entry_source::PreviewSearchQuery;
 use crate::glyph_width::visible_width;
 use crate::root_policy::RootPolicy;
+use crate::search_pattern::{Orderless, QueryOptions, syntax::Query};
 mod chrome;
 mod publication;
 #[cfg(test)]
@@ -704,7 +705,7 @@ impl QueryHistory {
 #[derive(PartialEq)]
 struct FilterKey {
     query: String,
-    options: crate::search_pattern::QueryOptions,
+    options: QueryOptions,
     order: bool,
 }
 
@@ -729,13 +730,36 @@ impl FilterHistory {
     pub(super) fn filter(
         &mut self,
         query: &str,
-        options: crate::search_pattern::QueryOptions,
+        options: QueryOptions,
         order: bool,
         results: &mut Vec<usize>,
         candidates: impl Iterator<Item = usize>,
-        mut matches: impl FnMut(usize, &crate::search_pattern::Orderless) -> bool,
+        matches: impl FnMut(usize, &Orderless) -> bool,
     ) {
-        use crate::search_pattern::{Orderless, syntax::Query};
+        self.filter_inner((query, options), order, results, candidates, None, matches);
+    }
+
+    pub(super) fn filter_prepared(
+        &mut self,
+        query: (&str, QueryOptions),
+        order: bool,
+        results: &mut Vec<usize>,
+        candidates: impl Iterator<Item = usize>,
+        matcher: &Orderless,
+        matches: impl FnMut(usize, &Orderless) -> bool,
+    ) {
+        self.filter_inner(query, order, results, candidates, Some(matcher), matches);
+    }
+
+    fn filter_inner(
+        &mut self,
+        (query, options): (&str, QueryOptions),
+        order: bool,
+        results: &mut Vec<usize>,
+        candidates: impl Iterator<Item = usize>,
+        prepared: Option<&Orderless>,
+        mut matches: impl FnMut(usize, &Orderless) -> bool,
+    ) {
         let parsed = Query::parse(query);
         let previous = self.history.entries.last().map(|entry| &*entry.key);
         let exact = previous
@@ -752,7 +776,14 @@ impl FilterHistory {
                 && old.order == order
                 && parsed.refines(&Query::parse(&old.query), options, old.options)
         });
-        let matcher = Orderless::from_query(&parsed, options);
+        let compiled;
+        let matcher = match prepared {
+            Some(matcher) => matcher,
+            None => {
+                compiled = Orderless::from_query(&parsed, options);
+                &compiled
+            }
+        };
         #[cfg(test)]
         let mut visits = 0;
         if narrows {
@@ -761,7 +792,7 @@ impl FilterHistory {
                 {
                     visits += 1;
                 }
-                matches(*index, &matcher)
+                matches(*index, matcher)
             });
         } else {
             results.clear();
@@ -770,7 +801,7 @@ impl FilterHistory {
                 {
                     visits += 1;
                 }
-                matches(*index, &matcher)
+                matches(*index, matcher)
             }));
         }
         #[cfg(test)]

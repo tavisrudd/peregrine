@@ -20,6 +20,17 @@ use syntax::{Query, Term};
 #[cfg(test)]
 thread_local! {
     static OCCURRENCE_WORK: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+    static COMPILE_COUNT: Cell<Option<usize>> = const { Cell::new(None) };
+}
+
+#[cfg(test)]
+pub(crate) fn count_compilations(work: impl FnOnce()) -> usize {
+    COMPILE_COUNT.with(|count| assert!(count.replace(Some(0)).is_none()));
+    let reset = std::mem::DropGuard::new((), |()| COMPILE_COUNT.with(|count| count.set(None)));
+    work();
+    let total = COMPILE_COUNT.with(|count| count.get().unwrap());
+    drop(reset);
+    total
 }
 
 #[cfg(test)]
@@ -1230,6 +1241,12 @@ impl Orderless {
     }
 
     pub(crate) fn from_query(query: &Query, options: QueryOptions) -> Self {
+        #[cfg(test)]
+        COMPILE_COUNT.with(|count| {
+            if let Some(current) = count.get() {
+                count.set(Some(current + 1));
+            }
+        });
         let mut errors = Vec::new();
         let components = query
             .groups

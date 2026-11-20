@@ -696,6 +696,28 @@ pub(super) fn selection_counter_into(
     }
 }
 
+/// Compose a search prompt in retained caller storage.
+pub(super) fn prompt_label_into(
+    out: &mut String,
+    selected: usize,
+    count: usize,
+    capacity: usize,
+    label: &str,
+    direction: Option<&str>,
+) {
+    use std::fmt::Write as _;
+    out.clear();
+    let _ = write!(out, "{PROMPT_STYLE}");
+    selection_counter_into(out, selected, count, capacity);
+    out.push_str("  ");
+    out.push_str(label);
+    if let Some(direction) = direction {
+        out.push(' ');
+        out.push_str(direction);
+    }
+    out.push_str(":\x1b[0m ");
+}
+
 #[cfg(test)]
 mod occurrence_tests;
 

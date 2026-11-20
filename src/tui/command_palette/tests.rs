@@ -32,6 +32,85 @@ fn palette_for(mode: &'static pere_core::mode::MajorMode) -> CommandPalette {
 }
 
 #[test]
+fn query_refresh_and_draw_compile_once() {
+    let mut palette = palette_for(&ORG_MODE);
+    let mut canvas = crate::tui::Canvas::new(100, 30);
+    let screen = crate::tui::ScreenSize {
+        width: 100,
+        height: 30,
+    };
+    let count = crate::search_pattern::count_compilations(|| {
+        palette.query.set("/mes.*/", Default::default());
+        palette.refresh();
+        for _ in 0..3 {
+            palette.draw(&mut canvas, screen, test_layout(30)).unwrap();
+        }
+    });
+    assert_eq!(count, 1);
+}
+
+#[test]
+fn palette_draw_never_constructs_matchers() {
+    let source = include_str!("../command_palette.rs");
+    let (_, draw) = source.split_once("pub(super) fn draw(").unwrap();
+    assert!(!draw.contains("Orderless::"));
+    assert!(!draw.contains("QueryMatcher::new"));
+}
+
+#[test]
+fn query_owner_rebuilds_only_for_changed_inputs() {
+    use crate::search_pattern::{QueryOptions, count_compilations};
+    let mut palette = palette_for(&ORG_MODE);
+    for query in ["", "a", "ab", "a", "/[/", "replacement", ""] {
+        let expected = usize::from(palette.query.query() != query);
+        assert_eq!(
+            count_compilations(|| palette.query.set(query, QueryOptions::default())),
+            expected,
+            "{query:?}"
+        );
+        assert_eq!(count_compilations(|| palette.refresh()), 0);
+    }
+    assert_eq!(
+        count_compilations(|| palette.query.set("", QueryOptions::PATH)),
+        1
+    );
+    assert_eq!(count_compilations(|| palette.refresh()), 0);
+    assert_eq!(
+        count_compilations(|| palette.query.set("", QueryOptions::PATH)),
+        0
+    );
+}
+
+#[test]
+fn cached_palette_matcher_matches_compiler_and_clears_ranges() {
+    use crate::search_pattern::{Candidate, Orderless, QueryOptions};
+    let mut palette = palette_for(&ORG_MODE);
+    let mut ranges = Vec::new();
+    for query in ["mes", "/m.s/", "^mes", "MES", "界", "&heading", "/[/", ""] {
+        palette.query.set(query, QueryOptions::default());
+        let oracle = Orderless::new(query);
+        assert_eq!(palette.query.matcher().errors(), oracle.errors());
+        for (name, qualified, annotation) in [
+            ("messages", "core/messages", "message log"),
+            ("界-heading", "ext/界-heading", "heading action"),
+            ("other", "core/other", "unrelated"),
+        ] {
+            let text = format!("{name} {qualified}");
+            let candidate = Candidate {
+                text: &text,
+                annotation: Some(annotation),
+            };
+            assert_eq!(
+                palette.query.matcher().matches(candidate),
+                oracle.matches(candidate)
+            );
+            palette.query.matcher().ranges_into(name, 7, &mut ranges);
+            assert_eq!(ranges, oracle.ranges_from(name, 7), "{query:?} / {name}");
+        }
+    }
+}
+
+#[test]
 fn resolved_commands_override_physical_controls() {
     use crate::tui::keymap::Scope;
     let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
@@ -75,9 +154,9 @@ fn resolved_commands_override_physical_controls() {
             Action::Keep
         );
         assert_eq!(palette.selected, selected);
-        assert!(palette.query.is_empty());
+        assert!(palette.query.query().is_empty());
     }
-    palette.query = "e".into();
+    palette.query.set("e", Default::default());
     palette.input_cursor = 0;
     palette.refresh();
     assert_eq!(
@@ -97,7 +176,7 @@ fn resolved_commands_override_physical_controls() {
             palette.handle_command(key(code), None, &mut app, &mut source, 30, test_layout(30)),
             Action::Keep
         );
-        assert_eq!(palette.query, "e");
+        assert_eq!(palette.query.query(), "e");
     }
     let selected = palette.selected_command().unwrap();
     assert_eq!(
@@ -194,7 +273,10 @@ fn boundary_commands_follow_owner_eligibility_with_rebound_keys() {
             });
             for command in [ViewCommand::Start, ViewCommand::End] {
                 let mut palette = CommandPalette::for_context(&map, &context, &[]);
-                palette.query = command.identity().render(NameDisplay::Qualified);
+                palette.query.set(
+                    &(command.identity().render(NameDisplay::Qualified)),
+                    Default::default(),
+                );
                 palette.refresh();
                 assert_eq!(palette.selected_command(), Some(command), "{}", mode.label);
                 assert!(palette.accepts(command, &context));
@@ -230,7 +312,10 @@ fn boundary_palette_acceptance_and_cancellation_preserve_document_marks() {
         for command in [ViewCommand::End, ViewCommand::Start] {
             let origin = app.cursor;
             let mut palette = CommandPalette::for_context(&map, &context, &[]);
-            palette.query = command.identity().render(NameDisplay::DropCore);
+            palette.query.set(
+                &(command.identity().render(NameDisplay::DropCore)),
+                Default::default(),
+            );
             palette.refresh();
             palette.adjust_viewport(&mut app, &mut view, 30);
             assert_eq!(
@@ -245,7 +330,10 @@ fn boundary_palette_acceptance_and_cancellation_preserve_document_marks() {
             );
             assert_eq!(app.cursor, origin);
             let mut palette = CommandPalette::for_context(&map, &context, &[]);
-            palette.query = command.identity().render(NameDisplay::DropCore);
+            palette.query.set(
+                &(command.identity().render(NameDisplay::DropCore)),
+                Default::default(),
+            );
             palette.refresh();
             palette.adjust_viewport(&mut app, &mut view, 30);
             assert_eq!(
@@ -416,7 +504,7 @@ fn qualified_directory_commands_and_content_scope_keep_safe_named_dispatch() {
             ViewCommand::EntryContentScope,
         ),
     ] {
-        palette.query = query.to_owned();
+        palette.query.set(query, Default::default());
         palette.refresh();
         assert_eq!(palette.selected_command(), Some(command));
     }
@@ -476,38 +564,42 @@ fn refresh_and_warm_draw_allocate_nothing_per_entry_or_row() {
     let mut palette = palette_for(&ORG_MODE);
     assert!(palette.entries.len() > 50);
     for query in ["project-file", "core/mes", "&log", "x"] {
-        palette.query = query.to_owned();
+        palette.query.set(query, Default::default());
         palette.refresh();
         let (_, refresh) = crate::alloc_count::count_allocations(|| palette.refresh());
         // An exact retained result needs no more allocations than a compiled matcher.
-        let (_, matcher) = crate::alloc_count::count_allocations(|| super::Orderless::new(query));
+        let (_, matcher) =
+            crate::alloc_count::count_allocations(|| crate::search_pattern::Orderless::new(query));
         assert!(
             refresh <= matcher,
             "refresh for {query:?}: {refresh} > {matcher}"
         );
     }
 
-    // An empty query highlights nothing, so the rows draw without
-    // allocating; the counter prompt and the matcher allocate per frame
-    // until C172.
-    palette.query.clear();
-    palette.refresh();
-    let mut allocations = Vec::new();
-    for (width, height) in [(100, 30), (54, 30), (100, 8)] {
-        let layout = test_layout(height);
-        let screen = crate::tui::ScreenSize { width, height };
-        let mut canvas = crate::tui::Canvas::new(width, height);
-        palette.draw(&mut canvas, screen, layout).unwrap();
-        let (_, counted) = crate::alloc_count::count_allocations(|| {
+    for query in ["", "e", "/e.*/"] {
+        palette.query.set(query, Default::default());
+        palette.refresh();
+        for (width, height) in [(100, 30), (54, 30), (100, 8), (54, 8)] {
+            use crate::tui::window::{
+                CandidateCapacity, FrameLayout, PanelRequest, ResponsivePolicy,
+            };
+            let screen = crate::tui::ScreenSize { width, height };
+            let layout = FrameLayout::single(
+                screen,
+                PanelRequest {
+                    active: true,
+                    rows: ResponsivePolicy::candidate_rows(height, CandidateCapacity::Maximum(12)),
+                },
+                1,
+            );
+            let mut canvas = crate::tui::Canvas::new(width, height);
             palette.draw(&mut canvas, screen, layout).unwrap();
-        });
-        allocations.push(counted);
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                palette.draw(&mut canvas, screen, layout).unwrap();
+            });
+            assert_eq!(allocations, 0, "query {query:?}, {width}x{height}");
+        }
     }
-    assert!(
-        allocations.iter().all(|count| *count == allocations[0]),
-        "row count changed the allocations: {allocations:?}"
-    );
-    assert!(allocations[0] <= 5, "warm draw: {allocations:?}");
 }
 
 #[test]
@@ -539,7 +631,10 @@ fn panel_draw_and_mouse_use_their_explicit_layouts() {
 fn kill_and_bury_buffers_are_executable_palette_commands() {
     let mut palette = palette_for(&crate::mode::ORG_MODE);
     for command in [ViewCommand::KillBuffer, ViewCommand::BuryBuffer] {
-        palette.query = command.identity().render(NameDisplay::DropCore);
+        palette.query.set(
+            &(command.identity().render(NameDisplay::DropCore)),
+            Default::default(),
+        );
         palette.refresh();
         assert_eq!(palette.selected_command(), Some(command));
     }
@@ -593,7 +688,7 @@ fn handle_edits_the_query_and_returns_the_chosen_command() {
             Action::Keep
         );
     }
-    assert_eq!(palette.query, "messages");
+    assert_eq!(palette.query.query(), "messages");
     assert_eq!(
         palette.handle(
             key(KeyCode::Enter),
@@ -644,7 +739,7 @@ fn page_keys_move_the_selection_half_a_page_of_the_list() {
         test_layout(24),
     );
     assert_eq!(palette.selected, half);
-    let query = palette.query.clone();
+    let query = palette.query.query().to_owned();
     let last = palette.match_count() - 1;
     palette.handle(
         resolved_event(
@@ -658,7 +753,7 @@ fn page_keys_move_the_selection_half_a_page_of_the_list() {
         test_layout(24),
     );
     assert_eq!(palette.selected, 0);
-    assert_eq!(palette.query, query);
+    assert_eq!(palette.query.query(), query);
     palette.handle(
         resolved_event(KeyCode::End, KeyModifiers::NONE, ViewCommand::SelectionEnd),
         &mut app,
@@ -667,7 +762,7 @@ fn page_keys_move_the_selection_half_a_page_of_the_list() {
         test_layout(24),
     );
     assert_eq!(palette.selected, last);
-    assert_eq!(palette.query, query);
+    assert_eq!(palette.query.query(), query);
     palette.selected = half;
     palette.handle(
         key(KeyCode::PageDown),
@@ -690,7 +785,7 @@ fn page_keys_move_the_selection_half_a_page_of_the_list() {
 #[test]
 fn descriptions_match_only_with_an_ampersand() {
     let mut palette = palette_for(&ORG_MODE);
-    palette.query = "log".to_owned();
+    palette.query.set("log", Default::default());
     palette.refresh();
     assert!(palette.matches.iter().all(|index| {
         let entry = &palette.entries[*index];
@@ -702,7 +797,7 @@ fn descriptions_match_only_with_an_ampersand() {
             .iter()
             .any(|index| palette.entries[*index].command == ViewCommand::ShowLog)
     );
-    palette.query = "&log".to_owned();
+    palette.query.set("&log", Default::default());
     palette.refresh();
     assert!(
         palette
@@ -711,10 +806,10 @@ fn descriptions_match_only_with_an_ampersand() {
             .any(|index| palette.entries[*index].command == ViewCommand::ShowLog)
     );
     // The qualified name still matches as a name.
-    palette.query = "core/messages".to_owned();
+    palette.query.set("core/messages", Default::default());
     palette.refresh();
     assert_eq!(palette.selected_command(), Some(ViewCommand::ShowLog));
-    palette.query = "!messages ^mes".to_owned();
+    palette.query.set("!messages ^mes", Default::default());
     palette.refresh();
     assert_eq!(palette.match_count(), 0);
 }
@@ -722,7 +817,7 @@ fn descriptions_match_only_with_an_ampersand() {
 #[test]
 fn orderless_command_completion() {
     let mut palette = palette_for(&ORG_MODE);
-    palette.query = "project-file".to_owned();
+    palette.query.set("project-file", Default::default());
     palette.refresh();
     assert_eq!(palette.match_count(), 1);
     assert_eq!(
@@ -747,7 +842,7 @@ fn m_x_shows_names_without_core_and_matches_with_or_without_it() {
             .all(|entry| entry.qualified().starts_with("core/"))
     );
     for query in ["find-project-file", "core/find-project-file"] {
-        palette.query = query.to_owned();
+        palette.query.set(query, Default::default());
         palette.refresh();
         assert_eq!(palette.match_count(), 1, "{query}");
         assert_eq!(
@@ -756,11 +851,11 @@ fn m_x_shows_names_without_core_and_matches_with_or_without_it() {
         );
     }
     // `core/` alone finds every built-in.
-    palette.query = "core/".to_owned();
+    palette.query.set("core/", Default::default());
     palette.refresh();
     assert_eq!(palette.match_count(), palette.entries.len());
     // A mode is listed and matched the same way.
-    palette.query = "core/org-mode".to_owned();
+    palette.query.set("core/org-mode", Default::default());
     palette.refresh();
     assert_eq!(palette.match_count(), 1);
     assert_eq!(palette.entries[palette.matches[0]].name, "org-mode");
@@ -792,7 +887,7 @@ fn m_x_keeps_every_other_namespace_prefix() {
         ("test/widen", 1),
         ("other/widen", 0),
     ] {
-        palette.query = query.to_owned();
+        palette.query.set(query, Default::default());
         palette.refresh();
         let found: Vec<_> = palette
             .matches
@@ -940,7 +1035,7 @@ fn shared_history_preserves_palette_annotations_and_widening() {
         "&heading",
     ] {
         let old_count = palette.matches.len();
-        palette.query = query.to_owned();
+        palette.query.set(query, Default::default());
         palette.refresh();
         if query == "out" {
             assert_eq!(palette.filter_history.visits(), old_count);
@@ -1025,7 +1120,7 @@ fn narrow_frames_give_names_priority_over_the_key_column() {
     );
     assert!(rows.iter().any(|row| row.starts_with("» q ")), "{rows:#?}");
     for name in long_names {
-        palette.query = name.to_owned();
+        palette.query.set(name, Default::default());
         palette.refresh();
         let rows = drawn_rows(&mut palette, 54);
         assert!(
@@ -1042,7 +1137,7 @@ fn narrow_frames_give_names_priority_over_the_key_column() {
     }
 
     // Tiny: no key column at all; the name starts the row.
-    palette.query.clear();
+    palette.query.set("", Default::default());
     palette.refresh();
     let rows = drawn_rows(&mut palette, 30);
     assert_eq!(rows.first().map(String::as_str), Some("» kill-buffer"));
@@ -1098,7 +1193,7 @@ fn empty_query_orders_history_first_then_alphabetically() {
     rest.sort();
     assert_eq!(listed[2..], rest[..]);
 
-    palette.query = "o".to_owned();
+    palette.query.set("o", Default::default());
     palette.refresh();
     let typed = names(&palette);
     let positions: Vec<_> = typed
@@ -1127,7 +1222,7 @@ fn an_exact_name_moves_to_the_front() {
         &context,
         &[],
     );
-    palette.query = "other-windo".to_owned();
+    palette.query.set("other-windo", Default::default());
     palette.refresh();
     let partial = names(&palette);
     // Longer names that contain the query sort before it.
@@ -1141,7 +1236,7 @@ fn an_exact_name_moves_to_the_front() {
     );
 
     for query in ["other-window", "core/other-window"] {
-        palette.query = query.to_owned();
+        palette.query.set(query, Default::default());
         palette.refresh();
         assert_eq!(
             palette.selected_command(),
@@ -1156,17 +1251,17 @@ fn an_exact_name_moves_to_the_front() {
 
     // Narrowing from an exact match while several entries still match
     // restores the filter's order before it narrows.
-    palette.query = "other-window".to_owned();
+    palette.query.set("other-window", Default::default());
     palette.refresh();
     assert_eq!(names(&palette)[0], "other-window");
-    palette.query = "other-window w".to_owned();
+    palette.query.set("other-window w", Default::default());
     palette.refresh();
     assert_eq!(names(&palette), partial);
 
     // Narrowing past the exact name, then widening back, keeps the order.
-    palette.query = "other-window x".to_owned();
+    palette.query.set("other-window x", Default::default());
     palette.refresh();
-    palette.query = "other-windo".to_owned();
+    palette.query.set("other-windo", Default::default());
     palette.refresh();
     assert_eq!(names(&palette), partial);
 }

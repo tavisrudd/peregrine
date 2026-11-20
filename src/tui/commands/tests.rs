@@ -385,7 +385,7 @@ fn palette_offers_editor(runtime: &mut SessionRuntime, locals: &mut Locals) -> b
     let Overlay::CommandPalette(palette) = &mut runtime.frame.input.overlay else {
         panic!("M-x opens the palette");
     };
-    palette.query = "open-in-editor".to_owned();
+    palette.set_query("open-in-editor");
     palette.refresh();
     let offered = palette.selected_command() == Some(Command::EditInEditor);
     runtime.frame.input.overlay = Overlay::None;

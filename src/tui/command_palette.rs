@@ -3,13 +3,13 @@
 use super::buffer::{PickerPanel, PickerRows};
 use super::help::CommandBindings;
 use super::keymap::{BindingInputs, CommandContext, CommandName, Keymap};
-use super::orderless::Candidate;
+use super::orderless::{Candidate, QueryMatcher};
 use super::search_ui;
 use super::search_ui::SearchSelection;
 use super::window::{FrameLayout, ResponsivePolicy};
 use super::{
-    App, Orderless, SEARCH_PROMPT_STYLE, ScreenSize, SourceView, ViewCommand, canvas::Canvas,
-    search_ui::draw_result, selection_counter,
+    App, SEARCH_PROMPT_STYLE, ScreenSize, SourceView, ViewCommand, canvas::Canvas,
+    search_ui::draw_result,
 };
 use crate::command_name::NameDisplay;
 use crossterm::event::{Event, KeyEventKind};
@@ -143,9 +143,11 @@ pub(super) struct CommandPalette {
     name_width: usize,
     /// Row text reused by every drawn candidate.
     label: String,
+    prompt: String,
+    ranges: Vec<(usize, usize)>,
     owner: Option<super::keymap::CommandOwner>,
     pub(super) suspended_host: bool,
-    pub(super) query: String,
+    query: QueryMatcher,
     pub(super) input_cursor: usize,
     matches: Vec<usize>,
     filter_history: super::entry_view::FilterHistory,
@@ -168,6 +170,16 @@ impl SearchSelection for CommandPalette {
 }
 
 impl CommandPalette {
+    #[cfg(test)]
+    pub(super) fn set_query(&mut self, query: &str) {
+        self.query.set(query, Default::default());
+    }
+
+    #[cfg(test)]
+    pub(super) fn query(&self) -> &str {
+        self.query.query()
+    }
+
     /// The palette for a buffer in `mode`, listing the keys `keymap` binds
     /// there.
     #[cfg(test)]
@@ -190,9 +202,11 @@ impl CommandPalette {
             key_width: 0,
             name_width: 0,
             label: String::new(),
+            prompt: String::new(),
+            ranges: Vec::new(),
             owner: context.owner,
             suspended_host: false,
-            query: String::new(),
+            query: QueryMatcher::new(String::new(), Default::default()),
             input_cursor: 0,
             selected: 0,
         };
@@ -241,12 +255,12 @@ impl CommandPalette {
         if let Some(position) = self.moved_to_front.take() {
             self.matches[..=position].rotate_left(1);
         }
-        self.filter_history.filter(
-            &self.query,
-            crate::search_pattern::QueryOptions::default(),
+        self.filter_history.filter_prepared(
+            (self.query.query(), self.query.options()),
             false,
             &mut self.matches,
             0..self.entries.len(),
+            self.query.matcher(),
             |index, matcher| {
                 let entry = &self.entries[index];
                 // The doc string matches only for `&` components.
@@ -258,7 +272,7 @@ impl CommandPalette {
         );
         // A query that is a command's whole name selects that command, as
         // Vertico moves an exact match to the front.
-        let query = self.query.as_str();
+        let query = self.query.query();
         let exact = self.matches.iter().position(|&index| {
             let entry = &self.entries[index];
             [entry.name.as_str(), entry.qualified()].contains(&query)
@@ -350,7 +364,15 @@ impl CommandPalette {
                             return Action::Run(command);
                         }
                     }
-                    action => changed = search_ui::menu_action!(self, action, *key),
+                    action => {
+                        changed = self.apply_menu_action(action, |menu, command| {
+                            let changed = menu.query.edit(&mut menu.input_cursor, command, *key);
+                            if changed {
+                                menu.refresh();
+                            }
+                            changed
+                        });
+                    }
                 }
             }
             Event::Mouse(mouse) => {
@@ -387,21 +409,25 @@ impl CommandPalette {
         let panel = layout.panel;
         let width = panel.candidates.width;
         let rows = panel.candidates.height;
-        let prompt = format!(
-            "{SEARCH_PROMPT_STYLE}{}  M-x:\x1b[0m ",
-            selection_counter(self.selected, self.matches.len(), self.entries.len()),
+        search_ui::prompt_label_into(
+            &mut self.prompt,
+            self.selected,
+            self.matches.len(),
+            self.entries.len(),
+            "M-x",
+            None,
         );
         crate::tui::search_ui::draw_minibuffer_query(
             canvas,
             panel.prompt,
-            &prompt,
-            &self.query,
+            &self.prompt,
+            self.query.query(),
             self.input_cursor,
         );
         let mut candidates = canvas.region(panel.candidates);
         let canvas = &mut candidates;
         let first = super::first_visible_match(self.matches.len(), self.selected, rows);
-        let matcher = Orderless::new(&self.query);
+        let matcher = self.query.matcher();
         let row_cells = width
             .saturating_sub(1)
             .saturating_sub(search_ui::RESULT_INDENT);
@@ -434,13 +460,14 @@ impl CommandPalette {
             } else {
                 label.write_str(&entry.name)
             };
+            matcher.ranges_into(&entry.name, name_at, &mut self.ranges);
             draw_result(
                 canvas,
                 display_row,
                 label,
                 width.saturating_sub(1),
                 first + display_row == self.selected,
-                &matcher.ranges_from(&entry.name, name_at),
+                &self.ranges,
             );
         }
         for row in self.matches.len().saturating_sub(first).min(rows)..rows {

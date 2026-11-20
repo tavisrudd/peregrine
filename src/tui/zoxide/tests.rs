@@ -253,14 +253,14 @@ fn hosted_input_passes_unsupported_commands_and_completes_once() {
     let mut palette =
         super::super::command_palette::CommandPalette::for_context(&keymap, &context, &[]);
     for query in ["zoxide-select-row", "directory-search-select-or-accept-row"] {
-        palette.query = query.to_owned();
+        palette.set_query(query);
         palette.refresh();
         assert!(palette.selected_command().is_none(), "{query}");
     }
-    palette.query = "directory-parent".to_owned();
+    palette.set_query("directory-parent");
     palette.refresh();
     assert_eq!(palette.selected_command(), Some(Command::EntryParent));
-    palette.query = "directory-refresh".to_owned();
+    palette.set_query("directory-refresh");
     palette.refresh();
     assert_eq!(palette.selected_command(), Some(Command::EntryRefresh));
     let help = super::super::help::help_source_for(
