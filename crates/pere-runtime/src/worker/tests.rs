@@ -1,3 +1,4 @@
+use super::CapturePolicy;
 use super::*;
 use libc::{SIGKILL, kill};
 use std::fs::read_to_string;
@@ -535,7 +536,7 @@ fn deadlines_are_enforced_in_process_and_keep_partial_output() {
         None,
         Instant::now() + Duration::from_millis(200),
         None,
-        crate::worker::CapturePolicy::stdout(1024 * 1024),
+        CapturePolicy::stdout(1024 * 1024),
         |_| true,
     )
     .unwrap();
@@ -553,7 +554,7 @@ fn stopping_a_stream_kills_the_child_and_input_is_fed_concurrently() {
         Some(Arc::clone(&input)),
         Instant::now() + Duration::from_secs(10),
         None,
-        crate::worker::CapturePolicy::stdout(1024 * 1024),
+        CapturePolicy::stdout(1024 * 1024),
         |_| true,
     )
     .unwrap();
@@ -565,7 +566,7 @@ fn stopping_a_stream_kills_the_child_and_input_is_fed_concurrently() {
         None,
         Instant::now() + Duration::from_secs(10),
         None,
-        crate::worker::CapturePolicy::stdout(1024 * 1024),
+        CapturePolicy::stdout(1024 * 1024),
         |_| false,
     )
     .unwrap();
@@ -579,7 +580,7 @@ fn a_missing_program_is_a_spawn_error() {
         None,
         Instant::now() + Duration::from_secs(1),
         None,
-        crate::worker::CapturePolicy::stdout(1024 * 1024),
+        CapturePolicy::stdout(1024 * 1024),
         |_| true,
     )
     .err()
@@ -1348,7 +1349,7 @@ fn a_normal_exit_kills_what_the_child_left_running() {
         None,
         Instant::now() + Duration::from_secs(10),
         None,
-        crate::worker::CapturePolicy::stdout(1024 * 1024),
+        CapturePolicy::stdout(1024 * 1024),
         |_| true,
     )
     .unwrap();
@@ -1381,7 +1382,7 @@ fn a_reported_exit_has_complete_output_at_a_tight_deadline() {
             None,
             start,
             None,
-            crate::worker::CapturePolicy::stdout(1024 * 1024),
+            CapturePolicy::stdout(1024 * 1024),
             |_| true,
         )
         .unwrap();
@@ -1434,7 +1435,7 @@ fn children_started_without_a_permit_obey_the_worker_job() {
             None,
             Instant::now() + Duration::from_secs(30),
             None,
-            crate::worker::CapturePolicy::stdout(1024 * 1024),
+            CapturePolicy::stdout(1024 * 1024),
             |chunk| {
                 let _ = pid_send.send(String::from_utf8_lossy(chunk).trim().to_owned());
                 true
