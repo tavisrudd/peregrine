@@ -620,6 +620,7 @@ pub(super) trait SelectedView:
     PreviewView
     + BufferFacts
     + ModeRuntimeOwner
+    + super::header_line::HeaderAccess
     + super::motion::PointMotion
     + super::motion::CursorWindow
     + super::window::CompanionView

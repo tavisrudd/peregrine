@@ -138,20 +138,26 @@ pub(super) trait HeaderOutline {
     }
 }
 
-/// A view that holds its window's header line over its own outline.
-pub(super) trait WithHeader: HeaderOutline + Sized {
-    fn header_line(&mut self) -> &mut HeaderLine;
+/// A view lends its window's header line.
+pub(super) trait HeaderAccess {
+    fn header(&self) -> &HeaderLine;
+    fn header_mut(&mut self) -> &mut HeaderLine;
+}
 
+/// A view that holds its window's header line over its own outline.
+pub(super) trait WithHeader: HeaderOutline + HeaderAccess + Sized {
     /// Runs `run` on the header with the view as its outline: the header is
     /// taken out of the view for the call (the empty default allocates
     /// nothing) and put back after.
     fn with_header<R>(&mut self, run: impl FnOnce(&mut HeaderLine, &Self) -> R) -> R {
-        let mut header = std::mem::take(self.header_line());
+        let mut header = std::mem::take(self.header_mut());
         let result = run(&mut header, self);
-        *self.header_line() = header;
+        *self.header_mut() = header;
         result
     }
 }
+
+impl<T: HeaderOutline + HeaderAccess> WithHeader for T {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct HeaderHit {

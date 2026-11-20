@@ -25,7 +25,9 @@ use super::buffer;
 use super::canvas::{self, Canvas, Patch, Style};
 use super::fold_state::{FoldUndo, SharedFoldState, SourceFoldKey};
 use super::frame_state::{SOURCE_DEMAND_DIRTY, SOURCE_RESULTS_DIRTY};
-use super::header_line::{HeaderAnchor, HeaderLine, HeaderOutline, HeaderVisibility, WithHeader};
+use super::header_line::{
+    HeaderAccess, HeaderAnchor, HeaderLine, HeaderOutline, HeaderVisibility, WithHeader,
+};
 use super::keymap::Command as ViewCommand;
 use super::line_wrap::LineWrapOwner;
 use super::message_log::{Echo, EchoKind};
@@ -2190,8 +2192,11 @@ impl std::ops::DerefMut for SourceView {
     }
 }
 
-impl WithHeader for SourceView {
-    fn header_line(&mut self) -> &mut HeaderLine {
+impl HeaderAccess for SourceView {
+    fn header(&self) -> &HeaderLine {
+        &self.header
+    }
+    fn header_mut(&mut self) -> &mut HeaderLine {
         &mut self.header
     }
 }

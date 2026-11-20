@@ -6,12 +6,15 @@ use crate::faces;
 use crate::provenance;
 
 use crate::render::{HeadingRow, RenderOutput};
+use crate::tui::header_line::HeaderAccess;
+#[cfg(test)]
+use crate::tui::header_line::WithHeader;
 #[cfg(test)]
 use crate::tui::modeline;
 use crate::tui::outline_tree::TreeEntries;
 use crate::tui::{
     HeaderAnchor, HeaderLine, HeaderOutline, MajorMode, ModelineCache, ModelineData, PositionData,
-    WithHeader, header_line,
+    header_line,
 };
 use std::path::Path;
 #[cfg(test)]
@@ -214,8 +217,11 @@ impl App {
     }
 }
 
-impl WithHeader for App {
-    fn header_line(&mut self) -> &mut HeaderLine {
+impl HeaderAccess for App {
+    fn header(&self) -> &HeaderLine {
+        &self.header
+    }
+    fn header_mut(&mut self) -> &mut HeaderLine {
         &mut self.header
     }
 }

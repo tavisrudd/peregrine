@@ -1666,16 +1666,11 @@ impl Navigation {
 
     /// The header line of the view on screen.
     pub(super) fn header(&self) -> &super::header_line::HeaderLine {
-        self.source_view
-            .as_ref()
-            .map_or(&self.app.header, |view| &view.header)
+        self.selected_view().header()
     }
 
     pub(super) fn header_mut(&mut self) -> &mut super::header_line::HeaderLine {
-        match &mut self.source_view {
-            Some(view) => &mut view.header,
-            None => &mut self.app.header,
-        }
+        self.selected_view_mut().header_mut()
     }
 
     /// Whether this slot still owns the shown generated buffer's refresh.
