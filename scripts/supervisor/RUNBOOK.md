@@ -792,3 +792,12 @@ commit card notes only when no worker's fast-forward is pending.
   fixture"). Before a fixture failure becomes a card or a cost decision, check
   the fixture against real content (Org source blocks are usually shorter than
   a screen) and say how likely the case is.
+- Be skeptical of Codex (Tavis, 2026-11-19): a worker's summary, table or
+  "defect" is a claim, not evidence. Before landing, filing a card from a
+  worker finding, or bringing Tavis a decision: open the evidence yourself
+  (the fixture, the failing case, the diff, the raw log), reproduce or
+  spot-check the key number, and check it on realistic input. Plan reviews
+  check fixture realism and measurement validity
+  (`claude-briefs/plan-review-1351.md`). Branch reviews by codex-3 are a
+  second Codex opinion, so the supervisor still reads the diff and evidence
+  for anything beyond a repoint.
