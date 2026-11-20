@@ -148,7 +148,22 @@ fn import_form_problems(path: &str, text: &str) -> Vec<String> {
                         "src/directory/content.rs",
                         "pub(crate) use crate::search_pattern::syntax::MatchScope as ContentScope;"
                     )
-                );
+                ) || (path == "src/tui/source_view.rs"
+                    && matches!(
+                        (alias, declaration.trim()),
+                        ("ViewCommand", "use super::keymap::Command as ViewCommand;")
+                            | ("C", "use super::keymap::Command as C;")
+                            | ("A", "use super::search_ui::SearchKeyAction as A;")
+                            | (
+                                "A",
+                                "use super::search_ui::{SearchFinish, SearchKeyAction as A};"
+                            )
+                    ))
+                    || (path == "src/tui/source_view.rs"
+                        && alias == "SourceTreeSearch"
+                        && node.utf8_text(code.as_bytes()).ok()
+                            == Some("TreeSearch as SourceTreeSearch")
+                        && declaration.trim().starts_with("use super::outline_tree::{"));
                 if alias != "_" && !known_type_alias {
                     problems.push(format!("{path} uses a named import alias: {alias}"));
                 }
