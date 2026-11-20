@@ -1003,7 +1003,7 @@ pub fn git_command() -> Command {
 /// without subprocess integrations, and owns that one process.
 /// `input`, when given, is written to the child's standard input from a
 /// separate thread, so a child that fills its output pipe cannot deadlock.
-/// Output written before a deadline or cancellation is kept.
+/// Output collected before a deadline or cancellation is kept.
 pub fn run_command(
     command: &mut Command,
     input: Option<Arc<Vec<u8>>>,
@@ -1094,6 +1094,7 @@ fn run_command_with_policy(
     };
     let mut stdout_open = stdout.is_some();
     let mut exited: Option<(ExitStatus, Instant)> = None;
+    let mut complete = true;
     let ended = loop {
         if let Some(receive) = &stderr {
             // One bounded burst per poll keeps child/cancellation checks fair.
@@ -1112,14 +1113,14 @@ fn run_command_with_policy(
                 .ok_or_else(|| io::Error::other("lost the child"))?;
             exited = Some((status, Instant::now()));
         }
-        if let Some((status, at)) = exited {
-            // Keep reading what the child wrote before it exited.
-            if !stdout_open || at.elapsed() >= PIPE_GRACE {
-                break Ended::Exited(status);
-            }
-        } else if cancelled() || deadline.is_some_and(|due| Instant::now() >= due) {
-            // An exit that came first wins: look again before stopping it.
-            if child.leader_exited() {
+        if let Some((status, _)) = exited
+            && !stdout_open
+        {
+            break Ended::Exited(status);
+        }
+        if cancelled() || deadline.is_some_and(|due| Instant::now() >= due) {
+            // Reap a leader that already exited before deciding how to stop.
+            if exited.is_none() && child.leader_exited() {
                 continue;
             }
             break if deadline.is_some_and(|due| Instant::now() >= due) {
@@ -1128,11 +1129,20 @@ fn run_command_with_policy(
                 Ended::Cancelled
             };
         }
+        if let Some((status, at)) = exited
+            && at.elapsed() >= PIPE_GRACE
+        {
+            complete = false;
+            break Ended::Exited(status);
+        }
         match stdout.as_ref().filter(|_| stdout_open) {
             Some(receive) => match receive.recv_timeout(CHILD_POLL) {
                 Ok(chunk) => {
                     if !collect_stdout(&chunk) {
                         break Ended::Stopped;
+                    }
+                    if let Some((_, at)) = &mut exited {
+                        *at = Instant::now();
                     }
                 }
                 Err(RecvTimeoutError::Timeout) => {}
@@ -1141,32 +1151,13 @@ fn run_command_with_policy(
             None => thread::sleep(CHILD_POLL),
         }
     };
-    let mut ended = settled(ended, child.finish());
-    let grace = Instant::now() + PIPE_GRACE;
-    let mut complete = true;
-    if !matches!(ended, Ended::Stopped | Ended::Cancelled)
-        && let Some(receive) = &stdout
-    {
-        loop {
-            if Instant::now() >= grace {
-                complete = false;
-                break;
-            }
-            match receive.recv_timeout(grace.saturating_duration_since(Instant::now())) {
-                Ok(chunk) => {
-                    if !collect_stdout(&chunk) {
-                        ended = Ended::Stopped;
-                        break;
-                    }
-                }
-                Err(RecvTimeoutError::Disconnected) => break,
-                Err(RecvTimeoutError::Timeout) => {
-                    complete = false;
-                    break;
-                }
-            }
-        }
-    }
+    child.finish();
+    let now = Instant::now();
+    let grace = if cancelled() {
+        now
+    } else {
+        deadline.map_or(now + PIPE_GRACE, |due| due.min(now + PIPE_GRACE))
+    };
     if let Some(receive) = &stderr {
         // Diagnostic incompleteness never turns a successful exit into failure.
         let drained = drain_pipe(receive, &mut errors, grace, Some(policy.stderr));
@@ -1205,18 +1196,6 @@ fn check_stdout_capture(
         return Err(io::Error::other(CaptureError::IncompleteStdout));
     }
     Ok(())
-}
-
-/// The final label of a run stopped at its deadline or cancellation. If the
-/// leader had exited on its own by the time the group was killed, its status
-/// is a normal exit, not SIGKILL, and the run finished: the output is whole.
-fn settled(ended: Ended, killed: Option<ExitStatus>) -> Ended {
-    match (ended, killed) {
-        (Ended::TimedOut | Ended::Cancelled, Some(status)) if status.code().is_some() => {
-            Ended::Exited(status)
-        }
-        _ => ended,
-    }
 }
 
 /// Runs a worker body, turning a panic into an error.

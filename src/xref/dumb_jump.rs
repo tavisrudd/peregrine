@@ -334,7 +334,7 @@ fn search_tags(permit: &WorkerPermit, query: &XrefQuery) -> Result<Vec<Location>
             pending.drain(..consumed);
             true
         })
-        .map_err(|error| format!("Could not start rg: {error}"))?;
+        .map_err(|error| format!("rg failed: {error}"))?;
     if permit.cancelled() {
         return Err("Definition search cancelled".to_owned());
     }
@@ -487,7 +487,7 @@ fn run_search<T>(
             pending.drain(..start);
             true
         })
-        .map_err(|error| format!("Could not start rg: {error}"))?;
+        .map_err(|error| format!("rg failed: {error}"))?;
     match output.ended {
         Ended::Cancelled => return Err("Definition search cancelled".to_owned()),
         Ended::TimedOut if hits.is_empty() => return Err("Definition search timed out".to_owned()),

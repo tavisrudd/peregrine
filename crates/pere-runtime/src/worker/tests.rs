@@ -784,6 +784,83 @@ fn stdout_and_combined_floods_fail_without_deadlock() {
 }
 
 #[test]
+fn slow_stream_callback_receives_all_output_after_child_exit() {
+    let mut command = Command::new("sh");
+    command.args(["-c", "head -c 400000 /dev/zero"]);
+    let mut delivered = 0;
+    let output = WorkerPermit::for_test()
+        .run_streaming(&mut command, Duration::from_secs(30), |chunk| {
+            delivered += chunk.len();
+            thread::sleep(Duration::from_millis(150));
+            true
+        })
+        .unwrap();
+    assert!(matches!(output.ended, Ended::Exited(status) if status.success()));
+    assert_eq!(delivered, 400_000);
+}
+
+#[test]
+fn deadline_and_cancellation_apply_while_draining_exited_child() {
+    for cancel_run in [false, true] {
+        let cancelled = AtomicBool::new(false);
+        let mut command = Command::new("sh");
+        command.args(["-c", "printf output"]);
+        let output = run_command(
+            &mut command,
+            None,
+            Instant::now() + Duration::from_millis(if cancel_run { 5000 } else { 100 }),
+            Some(&cancelled),
+            CapturePolicy::streaming(),
+            |_| {
+                thread::sleep(Duration::from_millis(300));
+                if cancel_run {
+                    cancelled.store(true, Ordering::Relaxed);
+                }
+                true
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            output.ended,
+            if cancel_run {
+                Ended::Cancelled
+            } else {
+                Ended::TimedOut
+            }
+        );
+    }
+}
+
+#[test]
+fn escaped_pipe_holder_has_bounded_exit_wait() {
+    let mut command = Command::new("sh");
+    command.args(["-c", "setsid sh -c 'echo $$; exec sleep 30' & sleep 0.1"]);
+    let start = Instant::now();
+    let mut pid_bytes = Vec::new();
+    let result =
+        WorkerPermit::for_test().run_streaming(&mut command, Duration::from_secs(5), |chunk| {
+            pid_bytes.extend_from_slice(chunk);
+            true
+        });
+    let elapsed = start.elapsed();
+    let pid: i32 = String::from_utf8(pid_bytes)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    // SAFETY: this PID was emitted by the escaped process started above.
+    unsafe { libc::kill(pid, libc::SIGKILL) };
+    let error = result
+        .err()
+        .expect("an escaped writer must not leave capture waiting indefinitely");
+    assert_eq!(
+        error.to_string(),
+        "stdout capture incomplete after child exit"
+    );
+    assert!(elapsed < Duration::from_secs(3));
+}
+
+#[test]
 fn callback_only_stdout_is_complete_without_retained_copy() {
     let mut command = Command::new("sh");
     command.args(["-c", "head -c 2000000 /dev/zero; printf problem >&2"]);
@@ -1197,22 +1274,8 @@ fn a_normal_exit_kills_what_the_child_left_running() {
 }
 
 #[test]
-fn a_run_that_exited_before_its_deadline_is_not_labelled_timed_out() {
-    use std::os::unix::process::ExitStatusExt;
-    let exited = ExitStatus::from_raw(0);
-    let killed = ExitStatus::from_raw(libc::SIGKILL);
-    assert_eq!(
-        settled(Ended::TimedOut, Some(exited)),
-        Ended::Exited(exited)
-    );
-    assert_eq!(
-        settled(Ended::Cancelled, Some(exited)),
-        Ended::Exited(exited)
-    );
-    assert_eq!(settled(Ended::TimedOut, Some(killed)), Ended::TimedOut);
-    assert_eq!(settled(Ended::Stopped, Some(exited)), Ended::Stopped);
-    // End to end: a child that has finished by the time the deadline is
-    // checked keeps its whole output.
+fn a_reported_exit_has_complete_output_at_a_tight_deadline() {
+    // A reported exit retains its whole output, including at a tight deadline.
     for _ in 0..20 {
         let mut command = Command::new("sh");
         command.args(["-c", "printf 'a\\0b\\0'"]);

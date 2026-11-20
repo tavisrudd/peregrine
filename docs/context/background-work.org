@@ -955,7 +955,10 @@ reader keeps draining. Diagnostics retain a 16 KiB prefix by default and append
 remain effective. Diagnostic truncation does not change the exit status.
 Dropping receivers releases blocked sends; cancellation and process-group
 teardown close owned pipes, and a reader stop token also ends discard loops.
-Exit drains have explicit deadlines even when their queue stays nonempty.
+After the leader exits, stdout capture waits at most one pipe grace interval
+without a chunk; callback processing does not consume that interval. The run's
+deadline and cancellation continue to apply during collection. An escaped
+pipe holder cannot keep the runner waiting indefinitely.
 
 Directory content queries run their rg listing and prefilter batches serially,
 with at most one owned child group per query generation and two I/O readers
