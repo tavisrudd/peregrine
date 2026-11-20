@@ -181,7 +181,7 @@ impl FileMark {
 
     /// The mark as a literal source location, for a view of the file's raw
     /// text. A prepared position names a byte of generated text; it converts
-    /// only through its origin: unchanged copied bytes give an exact literal
+    /// only through its origin: byte-aligned source correspondence gives an exact
     /// byte, an anchored or unmapped byte gives its physical line and column
     /// alone, and a position with no origin keeps its saved coordinates.
     pub(super) fn source_mark(&self) -> SourceMark {

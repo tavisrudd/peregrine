@@ -460,8 +460,8 @@ impl PreparedPosition {
                 .flatten()
         })
     }
-    /// Like [`Self::origin`], but only where bytes were copied unchanged, so
-    /// the physical byte is proof and not a generated text's anchor.
+    /// Like [`Self::origin`], but only where bytes have exact byte-aligned
+    /// source correspondence, not a generated text's anchor.
     pub(crate) fn copied_origin(&self) -> Option<Origin> {
         let origin = self.origin()?;
         self.revision

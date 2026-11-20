@@ -140,7 +140,7 @@ fn line_handoffs(app: &mut App, needle: &str) -> [(std::path::PathBuf, usize, us
 
 /// Markdown's projection rewrites heading markers and links, so prepared
 /// columns differ from the file's: the editor gets the file's, and the
-/// rewritten heading marker (an anchored byte) its line at column 1.
+/// rewritten heading marker keeps its exact source line and column.
 #[test]
 fn markdown_editor_handoff_names_the_file_line_and_column() {
     let markdown = "# Top\n\nSee [a](b.md) then target here\n\n## Sub λ\n\nbody\n";
@@ -159,7 +159,7 @@ fn markdown_editor_handoff_names_the_file_line_and_column() {
     assert_eq!(handoff(&app), (path.to_owned(), 3, 26));
     let marker = prepared.find("Sub λ").unwrap() - 3;
     let position = point_at(&mut app, marker);
-    assert!(position.copied_origin().is_none(), "the marker is anchored");
+    assert_eq!(position.copied_origin().unwrap().line_column(), (5, 1));
     assert_eq!(handoff(&app), (path.to_owned(), 5, 1));
     for location in line_handoffs(&mut app, "target") {
         assert_eq!(location, (path.to_owned(), 3, 1));
@@ -254,4 +254,29 @@ fn preview_on_a_metadata_row_hands_the_copied_file_position() {
     app.viewport_preview = None;
     app.point = Some(point);
     assert_eq!(handoff(&app), previewed);
+}
+
+#[test]
+fn markdown_heading_and_list_marks_keep_exact_source_positions() {
+    for (path, text, needle, expected) in [
+        ("example.md", "## Heading\n", "Heading", (1, 1)),
+        ("example.md", "* item\n", "item", (1, 1)),
+        ("example.org", "** Heading\n", "Heading", (1, 1)),
+    ] {
+        let mut view = App::new(text, Path::new(path), 80, 24);
+        let row = view
+            .plain_rows()
+            .iter()
+            .position(|row| row.contains(needle))
+            .unwrap();
+        view.set_point_row(row);
+        let mark = view.current_mark().unwrap();
+        let origin = mark
+            .exact
+            .as_ref()
+            .and_then(crate::position::SnapshotPosition::prepared)
+            .and_then(|point| point.copied_origin())
+            .expect("the mark has an exact source position");
+        assert_eq!(origin.line_column(), expected, "{path}");
+    }
 }

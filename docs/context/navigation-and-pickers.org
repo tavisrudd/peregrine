@@ -1591,9 +1591,9 @@ Major modes expose inherited comment-link syntax as a small capability. Source
 interpretations resolve it once; Fundamental keeps raw Org syntax and no source
 link targets, while Text, programming and YAML families retain comment links.
 
-Prepared Org positions convert to the raw source view through their copied origin
-(=FileMark::source_mark=); an anchored or unmapped byte gives its physical line and
-column only. Debt: a buried buffer reused by the UI thread, and a retained mode view,
+Prepared positions convert to the raw source view through their byte-aligned
+origin (=FileMark::source_mark=); an anchored or unmapped byte gives its physical
+line and column only. Debt: a buried buffer reused by the UI thread, and a retained mode view,
 land saved marks of another snapshot by their saved line, with no rebasing.
 
 * Picker testing rule

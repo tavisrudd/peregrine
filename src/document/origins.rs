@@ -6,6 +6,8 @@ use std::{ops::Range, sync::Arc};
 pub(crate) enum Mapping {
     /// Bytes copied unchanged from the snapshot.
     Copied { start: usize },
+    /// Same-length replacement with byte-aligned source boundaries.
+    Substituted { start: usize },
     /// Generated text names an explicit source position.
     Anchor { offset: usize },
 }
@@ -162,7 +164,7 @@ impl Origins {
                 .text()
                 .map_err(|error| error.to_string())?;
             let (start, end) = match run.mapping {
-                Mapping::Copied { start } => (
+                Mapping::Copied { start } | Mapping::Substituted { start } => (
                     start,
                     start
                         .checked_add(run.prepared.len())
@@ -275,7 +277,9 @@ impl Origins {
             return None;
         }
         let offset = match run.mapping {
-            Mapping::Copied { start } => start + offset - run.prepared.start,
+            Mapping::Copied { start } | Mapping::Substituted { start } => {
+                start + offset - run.prepared.start
+            }
             Mapping::Anchor { offset } => offset,
         };
         let text = run.source.resource.text().ok()?;
@@ -285,7 +289,7 @@ impl Origins {
         })
     }
     /// Whether [`Self::resolve`] (or, with `after`, the boundary rules of
-    /// `PreparedPosition::origin`) names bytes copied unchanged, not a
+    /// `PreparedPosition::origin`) names a byte-aligned source position, not a
     /// generated run's anchor.
     pub(crate) fn is_copied(&self, offset: usize, after: bool) -> bool {
         let in_copied_run = self
@@ -294,13 +298,17 @@ impl Origins {
             .checked_sub(1)
             .map(|index| &self.0[index])
             .is_some_and(|run| {
-                run.prepared.contains(&offset) && matches!(run.mapping, Mapping::Copied { .. })
+                run.prepared.contains(&offset)
+                    && matches!(
+                        run.mapping,
+                        Mapping::Copied { .. } | Mapping::Substituted { .. }
+                    )
             });
         in_copied_run
             || (after && self.before_boundary(offset).is_some())
             || self.end_position(offset).is_some()
     }
-    /// Resolve the left side of an exact copied-run boundary. Gaps remain
+    /// Resolve the left side of an exact byte-aligned run boundary. Gaps remain
     /// unresolved, and this never turns an arbitrary offset into an anchor.
     pub(crate) fn before_boundary(&self, offset: usize) -> Option<Origin> {
         let index = self
@@ -311,7 +319,7 @@ impl Origins {
         if run.prepared.end != offset {
             return None;
         }
-        let Mapping::Copied { start } = run.mapping else {
+        let (Mapping::Copied { start } | Mapping::Substituted { start }) = run.mapping else {
             return None;
         };
         Some(Origin {
@@ -326,7 +334,7 @@ impl Origins {
         if run.prepared.end != prepared_end {
             return None;
         }
-        let Mapping::Copied { start } = run.mapping else {
+        let (Mapping::Copied { start } | Mapping::Substituted { start }) = run.mapping else {
             return None;
         };
         Some(Origin {
@@ -458,7 +466,7 @@ impl Origins {
                 continue;
             }
             let offset = match run.mapping {
-                Mapping::Copied { start }
+                Mapping::Copied { start } | Mapping::Substituted { start }
                     if (start..start + run.prepared.len()).contains(&origin.offset) =>
                 {
                     run.prepared.start + origin.offset - start
@@ -519,8 +527,7 @@ impl Origins {
             } else {
                 // Equal text at either end of a rewritten line keeps its
                 // precise byte/column identity, including Unicode characters.
-                // A same-length middle (a sanitized control, a heading
-                // marker swap) anchors each changed span at its own source
+                // A same-length middle maps each changed span to its own source
                 // byte; a length-changing middle anchors at its start.
                 let (line_bytes, raw_bytes) = (line.as_bytes(), raw_line.as_bytes());
                 let boundary =
@@ -546,24 +553,16 @@ impl Origins {
                     common -= 1;
                 }
                 let middle_end = line.len() - common;
-                let mut push = |range: Range<usize>, anchor: bool, raw_start: usize| {
+                let mut push = |range: Range<usize>, mapping: Mapping| {
                     if !range.is_empty() {
                         runs.push(Run {
                             prepared: prepared_offset + range.start..prepared_offset + range.end,
                             source: source.clone(),
-                            mapping: if anchor {
-                                Mapping::Anchor {
-                                    offset: raw_offset + raw_start,
-                                }
-                            } else {
-                                Mapping::Copied {
-                                    start: raw_offset + raw_start,
-                                }
-                            },
+                            mapping,
                         });
                     }
                 };
-                push(0..head, false, 0);
+                push(0..head, Mapping::Copied { start: raw_offset });
                 if line.len() == raw_line.len() {
                     let mut at = head;
                     while at < middle_end {
@@ -574,7 +573,12 @@ impl Origins {
                         while !boundary(changed) {
                             changed -= 1;
                         }
-                        push(at..changed, false, at);
+                        push(
+                            at..changed,
+                            Mapping::Copied {
+                                start: raw_offset + at,
+                            },
+                        );
                         if changed == middle_end {
                             break;
                         }
@@ -585,13 +589,33 @@ impl Origins {
                         while !boundary(end) {
                             end += 1;
                         }
-                        push(changed..end, true, changed);
+                        let start = raw_offset + changed;
+                        let unsafe_source =
+                            raw_line[changed..end].char_indices().any(|(index, _)| {
+                                pere_text::unsafe_control(raw_bytes, changed + index) != 0
+                            });
+                        let mapping = if unsafe_source {
+                            Mapping::Anchor { offset: start }
+                        } else {
+                            Mapping::Substituted { start }
+                        };
+                        push(changed..end, mapping);
                         at = end;
                     }
                 } else {
-                    push(head..middle_end, true, head);
+                    push(
+                        head..middle_end,
+                        Mapping::Anchor {
+                            offset: raw_offset + head,
+                        },
+                    );
                 }
-                push(middle_end..line.len(), false, raw_line.len() - common);
+                push(
+                    middle_end..line.len(),
+                    Mapping::Copied {
+                        start: raw_offset + raw_line.len() - common,
+                    },
+                );
             }
             raw_offset += raw_line.len();
             prepared_offset += line.len();

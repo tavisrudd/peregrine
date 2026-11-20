@@ -67,7 +67,10 @@ fn changed_source_rebase_preserves_unique_unicode_anchors_and_ambiguity() {
     // never produce a copied suffix starting inside either character.
     let raw = ResourceData::new("é\n".as_bytes().to_vec(), None);
     let rewritten = Origins::identity("Ω\n", path, raw);
-    assert!(matches!(rewritten.0[0].mapping, Mapping::Anchor { .. }));
+    assert!(matches!(
+        rewritten.0[0].mapping,
+        Mapping::Substituted { .. }
+    ));
     assert_eq!(rewritten.0[1].prepared, "Ω".len().."Ω\n".len());
 }
 
@@ -264,10 +267,37 @@ fn sanitized_control_in_an_ordinary_line_names_its_own_column() {
     ] {
         let resource = ResourceData::new(raw.as_bytes().to_vec(), None);
         let origins = Origins::identity(shown, path, resource);
+        assert!(!origins.is_copied(control, false), "{raw:?}");
         let origin = origins.resolve(control).expect("control has an origin");
         assert_eq!(origin.offset, control, "{raw:?}");
         assert_eq!(origin.line_column().0, 1);
         let column = raw[..control].chars().count() + 1;
         assert_eq!(origin.line_column().1, column, "{raw:?}");
     }
+}
+
+#[test]
+fn substitutions_keep_exact_source_boundaries_and_reverse_lookup() {
+    let raw = "## Heading\n* item\n";
+    let projected = "** Heading\n- item\n";
+    let origins = Origins::identity(
+        projected,
+        Path::new("example.md"),
+        ResourceData::new(raw.as_bytes().to_vec(), None),
+    );
+    for offset in [0, 1, raw.find('*').unwrap()] {
+        let origin = origins.resolve(offset).unwrap();
+        assert_eq!(origin.offset, offset);
+        assert!(origins.is_copied(offset, false));
+        assert_eq!(origins.locate(&origin), Some(offset));
+    }
+    for boundary in [2, raw.find('*').unwrap() + 1] {
+        assert_eq!(origins.before_boundary(boundary).unwrap().offset, boundary);
+    }
+    let unicode = Origins::identity(
+        "Ω\n",
+        Path::new("unicode.md"),
+        ResourceData::new("é\n".as_bytes().to_vec(), None),
+    );
+    assert!(unicode.resolve(1).is_none());
 }

@@ -4446,3 +4446,90 @@ fn zoxide_unindexed_case(route: &str, width: u16, name: &str) {
         }
     }
 }
+
+/// The real README heading selects its source marker through the S key.
+#[test]
+fn readme_heading_selection_uses_the_marker() {
+    use crate::tui::frame_state::{Fixture, session};
+    use crate::tui::navigation::{Buffer, DocumentBuffer, Leave};
+    if !super::support::isolated(module_path!(), "readme_heading_selection_uses_the_marker").0 {
+        return;
+    }
+    let fixture = Fixture::new("readme-heading-selection");
+    // README.md at 754c5e3571fff58294c8c43366ca92e22d639dc7 starts here.
+    let readme = include_str!("../../../README.md");
+    assert!(readme.starts_with("# peregrine\n"));
+    let mut heading_columns = Vec::new();
+    for (name, raw, mode, heading, expected) in [
+        (
+            "README.md",
+            readme,
+            &crate::mode::MARKDOWN_MODE,
+            "peregrine",
+            Some("README.md:1:1"),
+        ),
+        (
+            "heading.md",
+            "## Markdown heading\n",
+            &crate::mode::MARKDOWN_MODE,
+            "Markdown heading",
+            None,
+        ),
+        (
+            "heading.org",
+            "** Org heading\n",
+            &crate::mode::ORG_MODE,
+            "Org heading",
+            None,
+        ),
+    ] {
+        let path = fixture.path(name);
+        std::fs::write(&path, raw).unwrap();
+        let source = crate::document::OutlineDocument::from_source(mode, raw, &path);
+        let mut runtime = session(&fixture, 100);
+        let app = tui::App::from_document(&source, &path, 100, 30);
+        runtime.navigation.switch_buffer(
+            (path.clone(), None),
+            Buffer::Document(Box::new(DocumentBuffer::new(app, source.clone()))),
+            Leave::BACK,
+        );
+        let output = Rc::new(RefCell::new(TestOutput::new()));
+        let script = Script::new(
+            Rc::clone(&output),
+            Rc::new(RefCell::new(Vec::new())),
+            [
+                Step::Frame(heading),
+                press(KeyCode::Char('S'), KeyModifiers::SHIFT),
+                Step::Frame("1 selected"),
+                press(KeyCode::Char('-'), KeyModifiers::ALT),
+            ],
+        );
+        let _script = key_input::ScriptSession::start(script).unwrap();
+        let mut transport = tui::presenter::UiOutput::memory(output);
+        let mut initialized = tui::bootstrap::Initialized {
+            runtime,
+            frame_scratch: Default::default(),
+            winch: tui::resize_events::WinchFlag::register(),
+            start_path: path.clone(),
+            root_path: fixture.path(""),
+            recent_files: vec![path],
+            pending_initial_source: None,
+            pending_entries: None,
+            frontend_uri: None,
+            extras: Default::default(),
+        };
+        tui::run_core_loop(&source, None, &mut transport, &mut initialized).unwrap();
+        let selected = initialized.runtime.navigation.selections.members();
+        assert_eq!(selected.len(), 1);
+        let label = &selected[0].label;
+        if let Some(expected) = expected {
+            assert!(label.ends_with(expected), "{label}");
+        } else {
+            let (line, column) = label.rsplit_once(':').unwrap();
+            assert!(line.ends_with(":1"), "{label}");
+            heading_columns.push(column.parse::<usize>().unwrap());
+        }
+    }
+    assert_eq!(heading_columns.len(), 2);
+    assert_eq!(heading_columns[0], heading_columns[1]);
+}
