@@ -1517,10 +1517,7 @@ pub(super) fn correspondence_run(
 impl super::Navigation {
     pub(super) fn position_witness(&self, layout: super::window::FrameLayout) -> Option<Witness> {
         let buffer = self.displayed_identity.as_ref()?.runtime()?.buffer;
-        Some(self.source_view.as_ref().map_or_else(
-            || self.app.position_witness(buffer, layout),
-            |view| view.position_witness(buffer, layout),
-        ))
+        self.selected_view().position_witness(buffer, layout)
     }
 }
 

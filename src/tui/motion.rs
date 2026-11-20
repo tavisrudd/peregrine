@@ -25,6 +25,9 @@
 //! `search_ui::SearchSelection`, which is the same kind of primitive for a
 //! list whose display keeps the selection centred.
 
+use super::buffer_store::BufferId;
+use super::cell_map::Witness;
+use super::window::FrameLayout;
 use crossterm::event::KeyCode;
 use pere_core::mode::{BlankLines, ParagraphLines};
 use std::ops::Range;
@@ -354,6 +357,11 @@ impl VisualPoint {
 }
 
 pub(super) trait CursorWindow {
+    /// The position proof for this window at the supplied presented layout.
+    fn position_witness(&self, _buffer: BufferId, _layout: FrameLayout) -> Option<Witness> {
+        None
+    }
+
     /// Owner-supplied scalar validity facts, collected only on command rejection.
     fn point_validity(&self) -> Option<super::interaction_diagnostics::PointValidity> {
         None

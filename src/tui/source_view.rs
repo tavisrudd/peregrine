@@ -24,7 +24,9 @@ mod visibility;
 use service::SourceDemand;
 mod typed_syntax;
 use super::buffer;
+use super::buffer_store::BufferId;
 use super::canvas::{self, Canvas, Patch, Style};
+use super::cell_map::Witness;
 use super::fold_state::{FoldUndo, SharedFoldState, SourceFoldKey};
 use super::frame_state::{SOURCE_DEMAND_DIRTY, SOURCE_RESULTS_DIRTY};
 use super::header_line::{
@@ -8717,6 +8719,10 @@ impl CurrentLine for SourceView {
 }
 
 impl super::motion::CursorWindow for SourceView {
+    fn position_witness(&self, buffer: BufferId, layout: FrameLayout) -> Option<Witness> {
+        Some(SourceView::position_witness(self, buffer, layout))
+    }
+
     fn point_validity(&self) -> Option<super::interaction_diagnostics::PointValidity> {
         Some(super::interaction_diagnostics::PointValidity {
             stored: self.point_position.is_some(),

@@ -1,5 +1,4 @@
 //! Thin controller dispatch over the authoritative session/frame/store owners.
-use super::window::CompanionView;
 use super::*;
 use crate::frontend::{Client, Target};
 use serde_json::{Value, json};
@@ -101,7 +100,7 @@ impl Service {
         }).collect();
         let mut result = json!({"session":self.session,"connection":self.client.epoch,"frames":[{"id":format!("f{}",frame.id().0),
             "windows":[{"id":frame.selected().wire(),"buffer":selected,
-                "position":{"line":nav.location().mark.source_line,"tree":nav.source_view.as_ref().map_or(nav.app.tree_focused(), |view| view.tree_focused())}}]}],"buffers":buffers});
+                "position":{"line":nav.location().mark.source_line,"tree":nav.selected_view().tree_focused()}}]}],"buffers":buffers});
         if self.owns_pty_input
             && let Some(epoch) = key_input::barrier_epoch()
         {

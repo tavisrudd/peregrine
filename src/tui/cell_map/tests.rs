@@ -6,6 +6,7 @@ use crate::tui::{
     Navigation,
     canvas::Canvas,
     cursor_tests::{buffer, document},
+    frame_state::{Fixture, rust_session, session},
     presenter::ScreenPresenter,
 };
 use std::io;
@@ -1448,5 +1449,55 @@ fn c307_cluster_gap_cannot_gain_copied_cell_authority() {
             &nav.app
                 .position_witness(buffer(&nav), nav.app.frame_layout())
         )
+    );
+}
+
+#[test]
+fn selected_window_witness_keeps_the_supplied_layout_and_snapshot() {
+    let fixture = Fixture::new("selected-witness");
+    let document = session(&fixture, 100);
+    let source = rust_session(&fixture, 100);
+    for runtime in [&document, &source] {
+        let nav = &runtime.navigation;
+        let mut layout = nav.selected_view().frame_layout();
+        layout.rects.body.x += 1;
+        let witness = nav.position_witness(layout).unwrap();
+        assert_eq!(witness.body, layout.rects.body);
+        assert_eq!(
+            witness.buffer,
+            nav.displayed_identity
+                .as_ref()
+                .unwrap()
+                .runtime()
+                .unwrap()
+                .buffer
+        );
+    }
+    let nav = &document.navigation;
+    let layout = nav.selected_view().frame_layout();
+    let id = nav
+        .displayed_identity
+        .as_ref()
+        .unwrap()
+        .runtime()
+        .unwrap()
+        .buffer;
+    assert!(nav.position_witness(layout).unwrap() == nav.app.position_witness(id, layout));
+    let nav = &source.navigation;
+    let layout = nav.selected_view().frame_layout();
+    let id = nav
+        .displayed_identity
+        .as_ref()
+        .unwrap()
+        .runtime()
+        .unwrap()
+        .buffer;
+    assert!(
+        nav.position_witness(layout).unwrap()
+            == nav
+                .source_view
+                .as_ref()
+                .unwrap()
+                .position_witness(id, layout)
     );
 }

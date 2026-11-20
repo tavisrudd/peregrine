@@ -16,7 +16,7 @@ type Counts = [usize; 8];
 const CEILINGS: &[(&str, Counts)] = &[
     ("src/tui.rs", [0, 0, 33, 26, 29, 76, 33, 1]),
     ("src/tui/bootstrap.rs", [0, 0, 0, 0, 0, 2, 0, 0]),
-    ("src/tui/cell_map.rs", [0, 0, 1, 1, 1, 0, 0, 0]),
+    ("src/tui/cell_map.rs", [0, 0, 0, 0, 0, 0, 0, 0]),
     ("src/tui/commands.rs", [0, 0, 3, 2, 2, 14, 3, 0]),
     ("src/tui/cursor_dispatch.rs", [0, 0, 1, 1, 1, 1, 1, 0]),
     ("src/tui/document_view/shared.rs", [2, 0, 0, 0, 0, 0, 0, 0]),
@@ -26,7 +26,7 @@ const CEILINGS: &[(&str, Counts)] = &[
     ("src/tui/frame_echo.rs", [0, 0, 1, 1, 1, 2, 1, 0]),
     ("src/tui/frame_present.rs", [0, 0, 4, 4, 4, 7, 4, 0]),
     ("src/tui/frame_state.rs", [0, 0, 5, 5, 5, 12, 5, 0]),
-    ("src/tui/frontend.rs", [0, 0, 1, 1, 1, 1, 1, 0]),
+    ("src/tui/frontend.rs", [0, 0, 0, 0, 0, 0, 0, 0]),
     ("src/tui/input_orchestration.rs", [0, 0, 3, 2, 3, 12, 3, 0]),
     (
         "src/tui/interaction_diagnostics.rs",

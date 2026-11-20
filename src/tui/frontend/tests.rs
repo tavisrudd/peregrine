@@ -1,4 +1,6 @@
 use super::*;
+use crate::tui::frame_state::{Fixture, rust_session};
+use crate::tui::window::CompanionView;
 use std::os::unix::net::UnixStream;
 #[test]
 fn readiness_facts_are_idle_without_allocation_and_retain_shutdown_deadline() {
@@ -150,5 +152,25 @@ fn loop_observers_settle_only_a_pending_request_and_idle_without_allocation() {
     assert_eq!(
         service.pending.as_ref().unwrap().outcome(&nav).unwrap_err(),
         "reload failed"
+    );
+}
+
+#[test]
+fn snapshot_tree_focus_follows_selected_source_not_document_shell() {
+    let (socket, _peer) = UnixStream::pair().unwrap();
+    let connection = crate::frontend::Connection::from_socket(socket).unwrap();
+    let service = Service::new(connection.client.clone());
+    let fixture = Fixture::new("frontend-source-tree-focus");
+    let mut runtime = rust_session(&fixture, 100);
+    runtime.navigation.app.enter_tree();
+    let nav = &mut runtime.navigation;
+    assert_eq!(
+        service.snapshot(nav, &runtime.frame.selection)["frames"][0]["windows"][0]["position"]["tree"],
+        false
+    );
+    nav.source_view.as_mut().unwrap().set_tree_focus(true);
+    assert_eq!(
+        service.snapshot(nav, &runtime.frame.selection)["frames"][0]["windows"][0]["position"]["tree"],
+        true
     );
 }

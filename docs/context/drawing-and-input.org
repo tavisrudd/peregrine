@@ -116,7 +116,9 @@ source constructors.
 
 The selected-window loop borrows one =SelectedView= capability bundle from
 =Navigation=. The selected window supplies narrowing eligibility; navigation
-passes its partial-zoom state, which source views disregard. Its wheel
+passes its partial-zoom state, which source views disregard. The selected
+cursor window supplies position witnesses using the caller's presented layout;
+the selected companion supplies tree focus to the controller. Its wheel
 eligibility combines provider prompt/viewport facts
 with the last presented body geometry; =wheel_pane= still performs the scroll.
 The shared outline notice policy retains buffer echo and frame pulse/expiry

@@ -6,7 +6,10 @@ use crate::position::Affinity;
 use crate::position::Origin;
 #[cfg(feature = "ext")]
 use crate::source_outline::OutlineLevels;
+use crate::tui::buffer_store::BufferId;
+use crate::tui::cell_map::Witness;
 use crate::tui::fold_state::FoldUndo;
+use crate::tui::window::FrameLayout;
 use crate::tui::{
     CurrentLine, CurrentLineHighlight, FileMark, LineContext, Mark, MotionOptions, Moved,
     OutlineMotion, PointMotion, RecenterCycle, WindowRows, buffer, cell_map, cursor_visibility,
@@ -616,6 +619,10 @@ impl CurrentLine for App {
 }
 
 impl motion::CursorWindow for App {
+    fn position_witness(&self, buffer: BufferId, layout: FrameLayout) -> Option<Witness> {
+        Some(App::position_witness(self, buffer, layout))
+    }
+
     fn point_validity(&self) -> Option<super::super::interaction_diagnostics::PointValidity> {
         Some(super::super::interaction_diagnostics::PointValidity {
             stored: self.point.is_some(),
