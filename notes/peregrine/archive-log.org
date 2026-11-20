@@ -1168,6 +1168,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-20 Fri 02:51] [[file:../C1352/index.org][C1352]] — Report notes/C1352/report--inlining.org; probe archived as archive/C1352-probe
 - [2026-11-20 Fri 03:14] [[file:../C1361/index.org][C1361]] — Landed b2dc263d8..9ca3dcc16: branch-site ratchet and three slices; remaining groups filed as C1383-C1388
 - [2026-11-20 Fri 04:37] [[file:../C1356/index.org][C1356]] — Landed 0d8788d78..efb347861: generic modules stop naming Org; prefix guards; glyph_len edge filed as C1391
+- [2026-11-20 Fri 05:14] [[file:../C1391/index.org][C1391]] — Landed 02895408f; glyph_len with glyph geometry, source view no longer names render
 * meta
 :PROPERTIES:
 :LANE:     peregrine

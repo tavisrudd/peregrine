@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1391
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :CARD_PRIORITY: C
 :MODE:     CONTRACT
 :ORIGIN:   C1356 leftover edge: source_view calls render::glyph_len (2026-11-20)
@@ -13,6 +13,10 @@
 :GROUPS: C1351
 :DEPENDS_ON: C1356
 :END:
+:CLOCK:
+CLOCK: [2026-11-20 Fri 04:43]--[2026-11-20 Fri 04:45] => 0:02
+CLOCK: [2026-11-20 Fri 04:45]--[2026-11-20 Fri 05:14] => 0:29
+:END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-20 Fri 04:13]
   Agent: opus-5.5-medium
@@ -21,6 +25,22 @@
   Agent: opus-5.5-medium
   Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 - Card state TODO → STARTED [2026-11-20 Fri 04:42]
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+- Clock-in [2026-11-20 Fri 04:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8c4-1da5-7653-9905-f9a973295a26
+- Clock-out [2026-11-20 Fri 04:45]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8c4-1da5-7653-9905-f9a973295a26
+- Clock-in [2026-11-20 Fri 04:45]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8c4-1da5-7653-9905-f9a973295a26
+- Clock-out [2026-11-20 Fri 05:14]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8c4-1da5-7653-9905-f9a973295a26
+- Card state STARTED → DONE [2026-11-20 Fri 05:14]
+  Note: Landed 02895408f; glyph_len with glyph geometry, source view no longer names render
   Agent: opus-5.5-medium
   Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :END:
@@ -66,10 +86,34 @@ Allowed paths: =src/render.rs= (the helper), =src/glyph_width.rs= and its
 tests, callers' imports, the generic-edge guard. Gate: no behaviour change;
 fast guard on the source motion cases; guard case fails on main.
 
-* TODO glyph_len moves with glyph geometry
+* DONE glyph_len moves with glyph geometry
 :PROPERTIES:
 :ID: org:01a1f8a9-73e2-76cd-90db-d5b12e62292b
 :ADDED: [2026-11-20 Fri 04:13]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-20 Fri 05:14] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8c4-1da5-7653-9905-f9a973295a26
+:END:
 
 Move glyph_len beside the glyph geometry, repoint callers, add the guard case.
+
+The geometry helper and its callers now share
+[[file-rev:02895408f:src/glyph_width.rs][glyph_width.rs]]. The guard rejects the original source-view edge.
+The core 17 fast guard passed with an interleaved null: source horizontal
+and vertical geometric instruction ratios were 1.000041 and 0.999986.
+No inline annotation was needed. The result is instruction-only, not a
+latency measurement.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1f8c6-750c-74bd-8203-f99e301137f5
+:ADDED: [2026-11-20 Fri 04:45]
+:END:
+The current [[file-rev:68b66baf6:docs/context/drawing-and-input.org][drawing context]] names =render::glyph_len= in
+its Minibuffer growth section. The move makes that name stale, but the
+card's allowed paths exclude this document. May I update the reference to
+=glyph_width::glyph_len= as part of this card?
+
+The supervisor approved reference-only documentation updates for this card.
