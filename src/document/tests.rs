@@ -1,12 +1,13 @@
 use crate::document::generated::GeneratedContent;
+use crate::folds::Fold;
+use crate::mode::mode_for;
+use crate::worker::WorkerJob;
+use std::{path::Path, ptr, sync::mpsc, time::Duration};
 
 #[test]
 fn startup_visibility_is_shared_and_sections_rebase_whole_file_folds() {
-    use crate::folds::Fold;
-    use std::ptr;
-
     let text = "#+STARTUP: overview\n* First\nbody\n* Second\nbody\n** Child\nchild body\n";
-    let document = super::OutlineDocument::org(text);
+    let document = OutlineDocument::org(text);
     let start = text.find("* Second").unwrap();
     let section = document.section(start..text.len());
     let visibility = document.startup_visibility();
@@ -15,13 +16,13 @@ fn startup_visibility_is_shared_and_sections_rebase_whole_file_folds() {
     assert_eq!(folds.get(0), Some(Fold::Subtree));
     assert!(!visibility.show_drawers);
 
-    let open = super::OutlineDocument::org("#+STARTUP: showeverything\n* A\nbody\n");
+    let open = OutlineDocument::org("#+STARTUP: showeverything\n* A\nbody\n");
     assert!(open.startup_visibility().show_drawers);
     assert!(open.startup_visibility().folds.is_empty());
-    let markdown = super::OutlineDocument::from_source(
-        crate::mode::mode_for(std::path::Path::new("test.md")),
+    let markdown = OutlineDocument::from_source(
+        mode_for(Path::new("test.md")),
         "#+STARTUP: overview\n# Heading\nbody\n",
-        std::path::Path::new("test.md"),
+        Path::new("test.md"),
     );
     assert!(markdown.startup_visibility().folds.is_empty());
 }
@@ -64,7 +65,7 @@ fn inherited_base_retains_declaring_source_context_across_included_origins() {
         ],
     )
     .unwrap();
-    let document = super::OutlineDocument::from_projection(
+    let document = OutlineDocument::from_projection(
         &crate::mode::ORG_MODE,
         super::Projection {
             appearance: Vec::new(),
@@ -101,7 +102,7 @@ fn inherited_base_retains_declaring_source_context_across_included_origins() {
 #[test]
 fn unprepared_link_context_never_scans_source_during_lookup() {
     let source = "* Node\n:PROPERTIES:\n:BASE-DIRECTORY: /base\n:END:\n[[file:child.org]]\n";
-    let path = std::path::Path::new("/project/index.org");
+    let path = Path::new("/project/index.org");
     let resource = crate::resource::ResourceData::from_file(source.as_bytes().to_vec(), None, path);
     // Org preparation always publishes its structure (its generated rows
     // need it), so an unprepared document comes from the test constructor.
@@ -110,7 +111,7 @@ fn unprepared_link_context_never_scans_source_during_lookup() {
         resource.clone(),
     );
     let prepared = super::Prepared {
-        document: super::OutlineDocument::from_prepared(
+        document: OutlineDocument::from_prepared(
             &crate::mode::ORG_MODE,
             resource,
             text,
@@ -130,7 +131,7 @@ fn unprepared_link_context_never_scans_source_during_lookup() {
             .contains("not prepared")
     );
     assert!(prepared.document.published_structure().is_none());
-    let published = super::OutlineDocument::from_projection(
+    let published = OutlineDocument::from_projection(
         &crate::mode::ORG_MODE,
         crate::test_fixtures::protected_syntax_projection(),
     )
@@ -140,10 +141,9 @@ fn unprepared_link_context_never_scans_source_during_lookup() {
 
 #[test]
 fn base_directory_selection_needs_no_current_directory_for_unaffected_links() {
-    let path = std::path::Path::new("relative/index.org");
+    let path = Path::new("relative/index.org");
     for mode in [&crate::mode::ORG_MODE, &crate::mode::MARKDOWN_MODE] {
-        let document =
-            super::OutlineDocument::from_source(mode, "* Node\n[[file:child.org]]\n", path);
+        let document = OutlineDocument::from_source(mode, "* Node\n[[file:child.org]]\n", path);
         assert_eq!(
             document
                 .link_target_text(Some(10), "file:child.org")
@@ -152,7 +152,7 @@ fn base_directory_selection_needs_no_current_directory_for_unaffected_links() {
         );
     }
     let source = "* Node\n:PROPERTIES:\n:BASE-DIRECTORY: relative\n:END:\n[[file:child.org]]\n";
-    let document = super::OutlineDocument::from_source(&crate::mode::ORG_MODE, source, path);
+    let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, source, path);
     assert!(
         document
             .link_target_text(
@@ -163,7 +163,7 @@ fn base_directory_selection_needs_no_current_directory_for_unaffected_links() {
             .contains("captured absolute")
     );
     let absolute = source.replace(": relative", ": /absolute");
-    let document = super::OutlineDocument::from_source(&crate::mode::ORG_MODE, &absolute, path);
+    let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, &absolute, path);
     assert_eq!(
         document
             .link_target_text(
@@ -178,7 +178,7 @@ fn base_directory_selection_needs_no_current_directory_for_unaffected_links() {
 #[test]
 fn base_directory_generated_context_is_not_a_physical_origin() {
     let source = "* Node\n:PROPERTIES:\n:BASE-DIRECTORY: /authored\n:END:\n[[file:child.org]]\n";
-    let document = super::OutlineDocument::from_projection(
+    let document = OutlineDocument::from_projection(
         &crate::mode::ORG_MODE,
         super::Projection::plain(std::borrow::Cow::Borrowed(source)),
     )
@@ -194,7 +194,7 @@ fn base_directory_generated_context_is_not_a_physical_origin() {
     assert!(document.origins().resolve(offset).is_none());
     assert!(document.resource().origin.is_none());
     let relative = source.replace("/authored", "relative");
-    let document = super::OutlineDocument::from_projection_with_navigation(
+    let document = OutlineDocument::from_projection_with_navigation(
         &crate::mode::ORG_MODE,
         super::Projection::plain(std::borrow::Cow::Borrowed(&relative)),
         Some(std::sync::Arc::new(crate::resource::NavigationContext {
@@ -213,7 +213,7 @@ fn base_directory_generated_context_is_not_a_physical_origin() {
         "file:/launch/relative/child.org"
     );
 
-    let path = std::path::Path::new("/mounted/packet.org");
+    let path = Path::new("/mounted/packet.org");
     let relative = source.replace("/authored", "relative");
     let mut resource = crate::resource::ResourceData::new(relative.as_bytes().to_vec(), None);
     std::sync::Arc::get_mut(&mut resource).unwrap().origin =
@@ -223,8 +223,7 @@ fn base_directory_generated_context_is_not_a_physical_origin() {
             repository: Some("/physical".into()),
             link_repository: None,
         }));
-    let document =
-        super::OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource, path).unwrap();
+    let document = OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource, path).unwrap();
     assert_eq!(
         document
             .link_target_text(
@@ -236,15 +235,15 @@ fn base_directory_generated_context_is_not_a_physical_origin() {
     );
     assert_eq!(
         document.resource().origin.as_ref().unwrap().path,
-        std::path::Path::new("/physical/index.org")
+        Path::new("/physical/index.org")
     );
 }
 
 #[test]
 fn base_directory_targets_inherit_and_preserve_identity() {
     let source = ":PROPERTIES:\n:BASE-DIRECTORY: ../base\n:END:\n* Parent\n:PROPERTIES:\n:BASE-DIRECTORY: first\n:END:\n[[file:item.org::*Target]]\n** Child\n:PROPERTIES:\n:BASE-DIRECTORY: ../second\n:END:\n[[file-rev:ABCdef12:item.org::line:17]]\n* Sibling\n[[file:item.org]]\n";
-    let path = std::path::Path::new("/project/doc/index.org");
-    let document = super::OutlineDocument::from_source(&crate::mode::ORG_MODE, source, path);
+    let path = Path::new("/project/doc/index.org");
+    let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, source, path);
     let parent = source.find("file:item.org::*Target").unwrap();
     let child = source.find("file-rev:").unwrap();
     let sibling = source.rfind("file:item.org").unwrap();
@@ -290,11 +289,11 @@ fn base_directory_targets_inherit_and_preserve_identity() {
 
 #[test]
 fn base_directory_invalid_and_literal_values_do_not_grant_origins() {
-    let path = std::path::Path::new("/project/index.org");
+    let path = Path::new("/project/index.org");
     for value in ["", "   "] {
         let source =
             format!("* Node\n:PROPERTIES:\n:BASE-DIRECTORY: {value}\n:END:\n[[file:target.org]]\n");
-        let document = super::OutlineDocument::from_source(&crate::mode::ORG_MODE, &source, path);
+        let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, &source, path);
         let offset = source.find("file:target.org").unwrap();
         assert!(
             document
@@ -310,7 +309,7 @@ fn base_directory_invalid_and_literal_values_do_not_grant_origins() {
         );
     }
     let source = "* Example\n#+begin_example\n:PROPERTIES:\n:BASE-DIRECTORY: /wrong\n:END:\n#+end_example\n[[file:target.org]]\n";
-    let document = super::OutlineDocument::from_source(&crate::mode::ORG_MODE, source, path);
+    let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, source, path);
     assert_eq!(
         document
             .link_target_text(
@@ -320,7 +319,7 @@ fn base_directory_invalid_and_literal_values_do_not_grant_origins() {
             .unwrap(),
         "file:target.org"
     );
-    let markdown = super::OutlineDocument::from_source(
+    let markdown = OutlineDocument::from_source(
         &crate::mode::MARKDOWN_MODE,
         "# Node\n:PROPERTIES:\n:BASE-DIRECTORY: /wrong\n:END:\n",
         path,
@@ -341,7 +340,6 @@ use crate::document::OrgCapabilities as _;
 use crate::mode::MARKDOWN_MODE;
 use crate::render::StableHashMap;
 use pulldown_cmark::{Event, Parser};
-use std::path::Path;
 
 #[test]
 fn literal_fragment_intersection_is_bounded_empty_and_allocation_free() {
@@ -379,7 +377,7 @@ fn generated_navigation_and_producer_origins_remain_separate_authorities() {
         directory: "/session-launch".into(),
         project_root: None,
     });
-    let document = super::OutlineDocument::from_generated(
+    let document = OutlineDocument::from_generated(
         &crate::mode::HELP_MODE,
         GeneratedContent {
             projection: super::Projection {
@@ -427,7 +425,7 @@ fn printed_preparation_defers_structure_but_keeps_projection_and_diagnostics() {
     let resource =
         crate::resource::ResourceData::from_file(b"# Heading\nBody\n".to_vec(), None, path);
     let printed = OutlineDocument::prepare_resource_with_structure(
-        crate::mode::mode_for(path),
+        mode_for(path),
         resource.clone(),
         path,
         Escapes::Dropped,
@@ -436,7 +434,7 @@ fn printed_preparation_defers_structure_but_keeps_projection_and_diagnostics() {
     )
     .unwrap();
     let viewed = OutlineDocument::prepare_resource_with_structure(
-        crate::mode::mode_for(path),
+        mode_for(path),
         resource,
         path,
         Escapes::Dropped,
@@ -458,8 +456,8 @@ fn canonical_structure_is_shared_by_sections_and_warm_lookup_allocates_nothing()
     let second = source.find("* Two").unwrap();
     let section = document.section(second..source.len());
     let whole = section.whole();
-    assert!(std::ptr::eq(document.structure(), section.structure()));
-    assert!(std::ptr::eq(document.structure(), whole.structure()));
+    assert!(ptr::eq(document.structure(), section.structure()));
+    assert!(ptr::eq(document.structure(), whole.structure()));
     assert_eq!(section.structure().headings.len(), 3);
     assert_eq!(section.canonical_range(), second..source.len());
     let ((), allocations) = crate::alloc_count::count_allocations(|| {
@@ -476,7 +474,7 @@ fn canonical_structure_is_shared_by_sections_and_warm_lookup_allocates_nothing()
     assert_eq!(allocations, 0);
     let changed =
         OutlineDocument::from_source(&crate::mode::ORG_MODE, source, Path::new("facts.org"));
-    assert!(!std::ptr::eq(document.structure(), changed.structure()));
+    assert!(!ptr::eq(document.structure(), changed.structure()));
 }
 
 #[test]
@@ -952,7 +950,7 @@ fn markdown_titles_and_labels_share_projected_literal_coordinates() {
         let document = OutlineDocument::from_source_with(
             &crate::mode::MARKDOWN_MODE,
             source,
-            std::path::Path::new("n.md"),
+            Path::new("n.md"),
             escapes,
         );
         let spans: Vec<_> = document
@@ -1270,8 +1268,6 @@ fn markdown_backticks_link_only_existing_files() {
 #[test]
 fn markdown_backtick_commit_resolves_once_to_embedded_target() {
     use crate::test_fixtures::{git, git_commit};
-    use crate::worker::WorkerJob;
-    use std::{sync::mpsc, time::Duration};
     let root = std::env::temp_dir().join(format!("pere-md-commit-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
     git(&root, &["init", "-q"]);
@@ -1339,7 +1335,7 @@ fn section_elements_share_prepared_fold_indices_for_org_and_projected_markdown()
         let section = document.section(heading..document.len());
         let elements = mode.elements().unwrap();
         let item = document.find("- item").unwrap();
-        assert!(std::ptr::eq(document.structure(), section.structure()));
+        assert!(ptr::eq(document.structure(), section.structure()));
         let (_, bytes) = crate::org_scan::tests::source_bytes_during(|| {
             assert_eq!(
                 elements.element_at(&section, item),

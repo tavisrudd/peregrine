@@ -13,6 +13,8 @@ pub(crate) mod origins;
 pub(crate) mod structure;
 
 use crate::document::generated::GeneratedContent;
+#[cfg(test)]
+use crate::mode::mode_for;
 use crate::mode::{Document, SourceFace};
 pub(crate) use capabilities::OrgCapabilities;
 
@@ -25,7 +27,7 @@ use std::{
     borrow::Cow,
     ops::{Deref, Range},
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, OnceLock},
 };
 
 /// Why a span of projected text is literal.
@@ -310,16 +312,16 @@ struct PreparedAnnotations {
 /// shared outline renderer, with the mode that prepared it and its literal
 /// spans. A raw Markdown string cannot be passed to `App`.
 struct PreparedDocument {
-    conversion: std::sync::OnceLock<Arc<crate::render::conversion::Facts>>,
-    structure: std::sync::OnceLock<Arc<structure::SourceFacts>>,
-    startup_visibility: std::sync::OnceLock<StartupVisibility>,
+    conversion: OnceLock<Arc<crate::render::conversion::Facts>>,
+    structure: OnceLock<Arc<structure::SourceFacts>>,
+    startup_visibility: OnceLock<StartupVisibility>,
     /// The canonical text's TODO keywords, which every section reads.
-    todo: std::sync::OnceLock<Arc<crate::render::TodoKeywords>>,
+    todo: OnceLock<Arc<crate::render::TodoKeywords>>,
     diagnostics: crate::mode::runtime::Diagnostics,
     appearance: Vec<SourceFace>,
     actions: actions::PreparedActions,
     origins: origins::Origins,
-    facts: Arc<std::sync::OnceLock<Arc<DocumentFacts>>>,
+    facts: Arc<OnceLock<Arc<DocumentFacts>>>,
     text: crate::resource::SharedText,
     literals: Literals,
     /// Where the file's own text ends; generated text follows it.
@@ -352,7 +354,7 @@ impl Deref for Prepared {
 pub(crate) struct OutlineDocument {
     prepared: Arc<PreparedDocument>,
     resource: Arc<crate::resource::ResourceData>,
-    facts: Arc<std::sync::OnceLock<Arc<DocumentFacts>>>,
+    facts: Arc<OnceLock<Arc<DocumentFacts>>>,
     text: crate::resource::SharedText,
     mode: &'static MajorMode,
     literals: Literals,
@@ -693,7 +695,7 @@ impl OutlineDocument {
         prepared.text = text.clone();
         prepared.origins = origins;
         prepared.generated = Some(region);
-        prepared.facts = Arc::new(std::sync::OnceLock::new());
+        prepared.facts = Arc::new(OnceLock::new());
         self.facts = prepared.facts.clone();
         self.text = text.section(0..body_len);
         Ok(self)
@@ -1102,7 +1104,7 @@ impl OutlineDocument {
             appearance,
             actions,
         } = annotations;
-        let facts = Arc::new(std::sync::OnceLock::new());
+        let facts = Arc::new(OnceLock::new());
         let (fill_column, problem) = if mode.document().is_some() {
             file_fill_column(&resource.bytes)
         } else {
@@ -1113,10 +1115,10 @@ impl OutlineDocument {
             None => diagnostics,
         };
         let prepared = Arc::new(PreparedDocument {
-            conversion: std::sync::OnceLock::new(),
-            structure: std::sync::OnceLock::new(),
-            startup_visibility: std::sync::OnceLock::new(),
-            todo: std::sync::OnceLock::new(),
+            conversion: OnceLock::new(),
+            structure: OnceLock::new(),
+            startup_visibility: OnceLock::new(),
+            todo: OnceLock::new(),
             diagnostics,
             appearance,
             actions,
@@ -1154,7 +1156,7 @@ impl OutlineDocument {
     #[cfg(test)]
     pub(crate) fn org(text: &str) -> Self {
         let path = Path::new("test.org");
-        Self::from_source(crate::mode::mode_for(path), text, path)
+        Self::from_source(mode_for(path), text, path)
     }
 
     /// The major mode that prepared the text.
@@ -1180,7 +1182,7 @@ impl OutlineDocument {
         OutlineDocument {
             prepared: Arc::clone(&self.prepared),
             resource: Arc::clone(&self.resource),
-            facts: Arc::new(std::sync::OnceLock::new()),
+            facts: Arc::new(OnceLock::new()),
             literals: self.literals.section(range.clone()),
             text: self.text.section(range),
             mode: self.mode,
@@ -1994,6 +1996,7 @@ fn markdown_projection(
     let commit_root = path.and_then(|path| {
         permit.as_ref().map_or_else(
             || project_root(path),
+            // Cancellation or expiry yields no root; callers must recheck the permit.
             |permit| project_root_with_permit(path, permit).ok().flatten(),
         )
     });
@@ -2421,11 +2424,7 @@ fn is_dot_path(text: &str) -> bool {
     !dots.is_empty() && dots.bytes().all(|byte| byte == b'.')
 }
 
-fn markdown_code_file_target(
-    current: &Path,
-    root: Option<&Path>,
-    label: &str,
-) -> Option<std::path::PathBuf> {
+fn markdown_code_file_target(current: &Path, root: Option<&Path>, label: &str) -> Option<PathBuf> {
     let clean = label.trim_matches('`');
     if clean.is_empty()
         || is_dot_path(clean)
@@ -2438,7 +2437,7 @@ fn markdown_code_file_target(
     let candidate = if let Some(rest) = clean.strip_prefix("~/") {
         crate::paths::home_dir()?.join(rest)
     } else if Path::new(clean).is_absolute() {
-        std::path::PathBuf::from(clean)
+        PathBuf::from(clean)
     } else {
         let parent = current.parent().unwrap_or(Path::new("."));
         let beside = parent.join(clean);
