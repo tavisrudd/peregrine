@@ -818,3 +818,19 @@ commit card notes only when no worker's fast-forward is pending.
   needed it. Cards that move or split shared traits, imports or modules also run
   `scripts/guarded-cargo clippy --workspace --all-targets --features ext -- -D
   warnings`; say so in the assignment.
+- Worktree per card (2026-11-20): `c worktree assign` refuses a worktree whose
+  earlier card record is released or still open (C1370's release recorded the
+  wrong worktree), so give each new card its own worktree
+  (`worktrees/codex-<n>-c<ID>`, branch `codex/codex-<n>/C<ID>`, its own
+  `target/`), relaunch the pane with `cd` there and `CARGO_TARGET_DIR`
+  exported, and `git worktree remove` it after integrate. Parked branches
+  awaiting Tavis (C1373 in `worktrees/codex-4`, C172 in
+  `worktrees/codex-4-c172`, C1383 slice 3 in `worktrees/codex-2`) keep theirs.
+- Reviewer worktrees: each skeptical sub-agent gets its own
+  `worktrees/claude-review-<ID>` (two shared one and collided); remove it when
+  the review lands.
+- Tool gaps are not stops (2026-11-19/20, five times): when a harness or
+  observer does not cover a case, the worker uses the closest existing one and
+  records the limit. Reviews that find the same defect class twice (C1365
+  guard bypasses, C1349 input-mode checks) get one root-cause fix, not a third
+  patch.
