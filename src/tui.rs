@@ -11,12 +11,14 @@ use crate::loading::LoadedText;
 use crate::mode::ModeCapabilities as _;
 #[cfg(test)]
 use crate::mode::mode_for;
+use crate::mode::runtime::Runtime;
 use crate::navigation_target::{InitialTarget, JumpTarget, ResolvedSource};
 use crate::org_scan::list_item_indent;
 use crate::paths::display_home_path;
 use crate::render::{
     CodeHighlightCache, HeadingRow, RenderOutput, document_title, heading_style, visible_source,
 };
+use crate::resource::ResourceData;
 #[cfg(test)]
 use crate::target_selection::internal_link;
 use crate::target_selection::{
@@ -460,6 +462,9 @@ impl App {
 }
 
 impl buffer::LineLinks for App {
+    fn anchor_supported(&self) -> bool {
+        self.anchor_link_span().is_some()
+    }
     fn supports_link_preview(&self) -> bool {
         self.entries.is_none() && self.buffer.prepared_document().mode().document().is_some()
     }
@@ -3159,6 +3164,21 @@ impl buffer::EmbeddedCodeWork for App {
     }
 }
 
+impl buffer::BufferFacts for App {
+    fn major_mode(&self) -> &'static MajorMode {
+        self.buffer.major_mode()
+    }
+    fn resource(&self) -> &Arc<ResourceData> {
+        self.buffer.resource()
+    }
+}
+
+impl buffer::ModeRuntimeOwner for App {
+    fn mode_runtime(&self) -> &Runtime {
+        self.buffer.runtime()
+    }
+}
+
 impl buffer::SelectedView for App {
     fn outline_unavailable(&self) -> Option<&str> {
         self.outline.is_empty().then_some(buffer::NO_OUTLINE)
@@ -4777,23 +4797,16 @@ fn command_context(runtime: &frame_state::SessionRuntime) -> keymap::CommandCont
     let support = survey::support(nav);
     context.whole_file = support.whole_file;
     context.file_edit = support.file_edit;
-    let resource = nav
-        .source_view
-        .as_ref()
-        .map_or(nav.app.buffer.resource(), |view| view.buffer.resource());
-    let point: &dyn buffer::StorePoint = nav.selected_view();
+    let view = nav.selected_view();
+    let resource = view.resource();
+    let point: &dyn buffer::StorePoint = view;
     context.reload_supported = resource.can_reload();
     context.link_supported = point.link_supported();
-    context.anchor_supported = nav.source_view.is_none() && nav.app.anchor_link_span().is_some();
-    context.link_preview_supported =
-        nav.source_view.is_none() && buffer::LineLinks::supports_link_preview(&nav.app);
+    context.anchor_supported = view.anchor_supported();
+    context.link_preview_supported = view.supports_link_preview();
     context.editor_supported = point.editor_supported();
     context.info_supported = file_info::FileInfo::supported(resource);
-    context.update_supported = nav
-        .source_view
-        .as_ref()
-        .map_or(nav.app.buffer.runtime(), |view| &view.buffer.runtime)
-        .supports_update();
+    context.update_supported = view.mode_runtime().supports_update();
     context.multiple_windows = runtime.frame.selection.windows().len() > 1;
     context.can_split = nav.permits_split()
         && !context.multiple_windows

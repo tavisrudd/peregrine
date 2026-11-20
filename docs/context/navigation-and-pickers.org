@@ -11,6 +11,9 @@ Selection commands capture owned point facts before borrowing the selection
 session mutably, preserving the disabled-selection refusal before capture.
 Implicit exit, command eligibility, position notices and rejection diagnostics
 use the same non-refreshing selected-provider accessors for their shared facts.
+=BufferFacts= lends the selected interpretation's mode and resource, while
+=ModeRuntimeOwner= lends its runtime. The store still validates the active
+identity before supplying an accepted resource snapshot.
 
 This document covers what the window shows and how it changes: history, marks, buffer
 switching, the overlay and every picker with its preview, and how a file picks its major

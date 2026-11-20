@@ -288,11 +288,7 @@ type ReplacementCapture = (
 
 impl Navigation {
     pub(super) fn mode_runtime_owner(&self) -> &dyn crate::tui::buffer::ModeRuntimeOwner {
-        if let Some(view) = &self.source_view {
-            &view.buffer
-        } else {
-            &self.app.buffer
-        }
+        self.selected_view()
     }
 
     pub(super) fn mode_runtime(&self) -> &crate::mode::runtime::Runtime {

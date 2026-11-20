@@ -2,7 +2,9 @@ use super::async_open::{WorkerJob, WorkerPermit};
 use crate::document::OrgCapabilities as _;
 use crate::glyph_width::visible_width;
 use crate::mode::ModeCapabilities as _;
+use crate::mode::runtime::Runtime;
 use crate::provenance;
+use crate::resource::ResourceData;
 
 use crate::retirement::Retired;
 mod highlight;
@@ -8817,6 +8819,21 @@ impl buffer::TreeLabelReadiness for SourceView {
 
     fn poll_tree_labels(&mut self) -> bool {
         SourceView::poll_tree_labels(self)
+    }
+}
+
+impl buffer::BufferFacts for SourceView {
+    fn major_mode(&self) -> &'static MajorMode {
+        self.buffer.major_mode()
+    }
+    fn resource(&self) -> &Arc<ResourceData> {
+        self.buffer.resource()
+    }
+}
+
+impl buffer::ModeRuntimeOwner for SourceView {
+    fn mode_runtime(&self) -> &Runtime {
+        &self.buffer.runtime
     }
 }
 

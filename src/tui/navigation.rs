@@ -361,17 +361,11 @@ impl Buffer {
         self.selected_view().presented_link(mouse, layout, target)
     }
     pub(super) fn mode_runtime_owner(&self) -> &dyn super::buffer::ModeRuntimeOwner {
-        match self {
-            Self::Document(document) => &document.app.buffer,
-            Self::Source(view) => &view.buffer,
-        }
+        self.selected_view()
     }
 
     pub(super) fn major_mode(&self) -> &'static MajorMode {
-        match self {
-            Buffer::Document(document) => document.app.buffer.major_mode(),
-            Buffer::Source(view) => view.major_mode(),
-        }
+        self.selected_view().major_mode()
     }
 
     /// Show this view's file under `visit` ([`Navigation::bind_window_visits`]).
@@ -383,10 +377,7 @@ impl Buffer {
     }
 
     pub(super) fn resource_data(&self) -> std::sync::Arc<crate::resource::ResourceData> {
-        match self {
-            Self::Document(document) => document.app.buffer.resource().clone(),
-            Self::Source(view) => view.buffer.resource().clone(),
-        }
+        self.selected_view().resource().clone()
     }
 
     /// The view's own layout, as if it were alone in its allocated width.
@@ -1969,9 +1960,7 @@ impl Navigation {
 
     /// The major mode of the buffer on screen.
     pub(super) fn major_mode(&self) -> &'static MajorMode {
-        self.source_view
-            .as_ref()
-            .map_or(self.app.buffer.major_mode(), |view| view.major_mode())
+        self.selected_view().major_mode()
     }
 
     /// The selected window's visit: the spelling its buffer is shown by.
@@ -2593,10 +2582,7 @@ impl Navigation {
             .as_ref()
             .and_then(ProviderIdentity::runtime)
         {
-            let resource = self.source_view.as_ref().map_or_else(
-                || self.app.buffer.resource().clone(),
-                |view| view.buffer.resource().clone(),
-            );
+            let resource = self.selected_view().resource().clone();
             self.store
                 .admit_resource(runtime, resource)
                 .expect("installed UI resource admission");

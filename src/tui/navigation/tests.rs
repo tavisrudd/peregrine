@@ -2569,6 +2569,12 @@ fn cached_mode_return_rejects_equal_mtime_replacement() {
     let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
     assert!(matches!(visit, Visit::Pending(_)));
     assert_eq!(nav.major_mode(), &pere_syntax::prog::FUNDAMENTAL_MODE);
+    let selected = nav.selected_view();
+    assert!(Arc::ptr_eq(selected.resource(), &old));
+    assert!(std::ptr::eq(
+        selected.mode_runtime(),
+        &nav.source_view.as_ref().unwrap().buffer.runtime
+    ));
     finish_pending_visit(&mut nav, visit);
     assert_eq!(nav.major_mode(), &crate::mode::ORG_MODE);
     assert_eq!(nav.resource_snapshot().unwrap().0.text().unwrap(), text);

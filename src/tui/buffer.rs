@@ -15,6 +15,9 @@ use super::{FileMark, Mark};
 use crate::glyph_width::continues_glyph;
 use crate::glyph_width::visible_width;
 use crate::provenance::{self, Kind, Run};
+use crate::resource::ResourceData;
+use pere_core::mode::MajorMode;
+use std::sync::Arc;
 
 use std::time::{Duration, Instant};
 
@@ -243,6 +246,9 @@ pub(super) fn link_at_position<T>(
 }
 
 pub(super) trait LineLinks {
+    fn anchor_supported(&self) -> bool {
+        false
+    }
     fn supports_link_preview(&self) -> bool {
         false
     }
@@ -465,6 +471,12 @@ pub(super) trait Highlighting {
     fn restart_highlighting(&mut self) {}
 }
 
+/// Borrowed facts of the selected buffer interpretation.
+pub(super) trait BufferFacts {
+    fn major_mode(&self) -> &'static MajorMode;
+    fn resource(&self) -> &Arc<ResourceData>;
+}
+
 /// Shared mode-provider lifecycle for either buffer interpretation owner.
 /// The owner lends its exact runtime; Runtime keeps activation and cancellation policy.
 pub(super) trait ModeRuntimeOwner {
@@ -606,6 +618,8 @@ pub(super) struct BodyMouse {
 /// Capabilities used by the selected-window event loop.
 pub(super) trait SelectedView:
     PreviewView
+    + BufferFacts
+    + ModeRuntimeOwner
     + super::motion::PointMotion
     + super::motion::CursorWindow
     + super::window::CompanionView
