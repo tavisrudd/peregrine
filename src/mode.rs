@@ -142,7 +142,7 @@ impl ModeCapabilities for MajorMode {
         path: &Path,
         catalog: &std::sync::Arc<Catalog>,
     ) -> runtime::Runtime {
-        let preparation = if self.special().is_some() {
+        let preparation = if self.is_session_buffer() {
             None
         } else {
             self.get::<dyn Preparation>()

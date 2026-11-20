@@ -1,6 +1,7 @@
 //! Immutable resource loading envelope shared by interactive and headless
 //! consumers. Mode selection consumes supplied metadata only at this boundary.
-use crate::mode::ModeCapabilities as _;
+use crate::frontend::{self, is_virtual};
+use crate::paths::is_stdin_buffer;
 use crate::{
     mode::{self, LoadedText},
     resource::ResourceData,
@@ -359,15 +360,13 @@ pub(crate) fn load_after_snapshot(
     raw: impl FnOnce(&Path, Option<&str>, &'static MajorMode, usize) -> io::Result<LoadedText>,
 ) -> io::Result<Envelope> {
     let mode = preferred.unwrap_or_else(|| catalog.mode_for(path));
-    let disk_snapshot = !crate::frontend::is_virtual(path)
-        && pin.is_none()
-        && !mode.is_special()
-        && !crate::paths::is_stdin_buffer(path);
-    let (mut resource, styled) = if crate::frontend::is_virtual(path) {
+    let disk_snapshot =
+        !is_virtual(path) && pin.is_none() && !mode.is_session_buffer() && !is_stdin_buffer(path);
+    let (mut resource, styled) = if is_virtual(path) {
         let permit =
             permit.ok_or_else(|| io::Error::other("resource loading requires a worker"))?;
         (
-            crate::frontend::read(permit, path, pin, false).expect("registered resource")?,
+            frontend::read(permit, path, pin, false).expect("registered resource")?,
             None,
         )
     } else if disk_snapshot {
@@ -392,7 +391,7 @@ pub(crate) fn load_after_snapshot(
             loaded.styled,
         )
     };
-    if resource.authority.is_none() && !disk_snapshot && !crate::paths::is_stdin_buffer(path) {
+    if resource.authority.is_none() && !disk_snapshot && !is_stdin_buffer(path) {
         attach_origin(&mut resource, path, permit)?;
     }
     let presented = if resource.origin.is_some() && resource.authority.is_none() {
