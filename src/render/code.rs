@@ -2,10 +2,10 @@
 //! through bat's grammars, the block frame, and the background highlight
 //! cache the viewer fills off the UI thread.
 
-use super::{CodeBlockSpan, Drawn, FRAME_BG, FRAME_COLOR, ORG_TARGET_COLOR, glyph_len};
+use super::{CodeBlockSpan, Drawn, FRAME_BG, FRAME_COLOR, ORG_TARGET_COLOR};
 use crate::faces::{self, SyntaxTheme};
 use crate::file_link::org_link_close;
-use crate::glyph_width::visible_width;
+use crate::glyph_width::{glyph_len, visible_width};
 use crate::provenance;
 use crate::syntax_assets::singular_syntax::find_extra_syntax;
 use crate::syntax_assets::syntax_theme_colours;

@@ -3103,7 +3103,7 @@ The frame's minibuffer grows while its input wraps, as Emacs's
 label and query through =search_ui::draw_minibuffer_query=, which wraps them
 with =search_ui::wrap_query_rows= and records on the canvas how many rows the
 input wants. Rows break between whole glyphs, stepped and measured as the
-canvas draws them (=render::glyph_len= and =glyph_width::visible_width=), so a joined
+canvas draws them (=glyph_width::glyph_len= and =glyph_width::visible_width=), so a joined
 emoji, a variation selector or a skin-tone modifier never splits from its base
 or changes width; one extra cell holds the cursor at the end. A one-row
 rectangle keeps the horizontal query viewport that follows the cursor. A

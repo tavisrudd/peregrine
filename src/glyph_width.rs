@@ -241,5 +241,26 @@ pub(crate) fn continues_glyph(previous: char, ch: char) -> bool {
     joins_previous(ch) || previous == '\u{200d}'
 }
 
+/// Byte length of the glyph at the start of `text`: its first character and
+/// the characters that join it (`continues_glyph` and zero-width marks). Measure it with
+/// `visible_width`, which applies the same terminal presentation policy to
+/// complete glyphs and whole strings.
+pub(crate) fn glyph_len(text: &str) -> usize {
+    let mut chars = text.chars();
+    let Some(first) = chars.next() else { return 0 };
+    let mut len = first.len_utf8();
+    let mut previous = first;
+    for ch in chars {
+        if !continues_glyph(previous, ch)
+            && (ch.is_control() || UnicodeWidthChar::width(ch) != Some(0))
+        {
+            break;
+        }
+        len += ch.len_utf8();
+        previous = ch;
+    }
+    len
+}
+
 #[cfg(test)]
 mod tests;

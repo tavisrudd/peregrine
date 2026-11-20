@@ -21,7 +21,7 @@ use super::{
 use crate::faces;
 use crate::file_link::bare_url_len;
 use crate::folds::{Fold, Folds};
-use crate::glyph_width::visible_width;
+use crate::glyph_width::{glyph_len, visible_width};
 use crate::provenance;
 
 use orgize::SyntaxKind;
@@ -4341,7 +4341,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             }
             let mut rest = piece;
             while !rest.is_empty() {
-                let glyph = &rest[..super::glyph_len(rest)];
+                let glyph = &rest[..glyph_len(rest)];
                 rest = &rest[glyph.len()..];
                 let ch = glyph.chars().next().unwrap_or(' ');
                 let spaces = if ch == '\t' {

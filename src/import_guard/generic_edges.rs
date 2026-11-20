@@ -22,7 +22,6 @@ fn boundary_problems(path: &str, source: &str) -> Vec<String> {
                 edge.as_str(),
                 "document::PreparedPosition" | "document::OutlineDocument"
             ),
-            "src/tui/source_view.rs" => edge == "render::glyph_len",
             _ => false,
         };
         if !allowed
@@ -75,6 +74,7 @@ fn rejects_original_edges_and_indirect_import_forms() {
             "src/tui/source_view/highlight.rs",
             "crate::render::singular_syntax::find_extra_syntax",
         ),
+        ("src/tui/source_view.rs", "crate::render::glyph_len"),
         ("src/tui/source_view.rs", "crate::render::bare_url_len"),
         ("src/tui/source_view.rs", "crate::render::org_link_close"),
         (
@@ -133,7 +133,6 @@ fn rejects_original_edges_and_indirect_import_forms() {
             "src/navigation_target.rs",
             "use crate::document::{PreparedPosition, OutlineDocument};",
         ),
-        ("src/tui/source_view.rs", "crate::render::glyph_len"),
     ] {
         assert!(
             boundary_problems(path, source).is_empty(),

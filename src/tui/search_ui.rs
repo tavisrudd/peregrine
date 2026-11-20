@@ -1,7 +1,7 @@
 //! Shared query editing, layout and painting rules for searches and pickers.
 
 mod editing;
-use crate::glyph_width::visible_width;
+use crate::glyph_width::{glyph_len, visible_width};
 use crate::position::Affinity;
 pub(super) use editing::char_to_byte;
 use editing::complete_search_word_at;
@@ -1496,7 +1496,7 @@ fn wrap_query(
     if width > 0 {
         let mut byte = 0;
         while byte < query.len() {
-            let len = crate::render::glyph_len(&query[byte..]).max(1);
+            let len = glyph_len(&query[byte..]).max(1);
             let cells = visible_width(&query[byte..byte + len]);
             if cells > 0 && column > 0 && column + cells > width {
                 row(index, start, byte);

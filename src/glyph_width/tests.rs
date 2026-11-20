@@ -1,4 +1,4 @@
-use super::{ascii_sgr_width, visible_width};
+use super::{ascii_sgr_width, glyph_len, visible_width};
 use crate::alloc_count::count_allocations;
 use std::hint::black_box;
 use unicode_width::UnicodeWidthStr;
@@ -76,4 +76,18 @@ fn the_ascii_pass_counts_columns_and_leaves_other_text_to_the_full_measure() {
         assert_eq!(ascii_sgr_width(other.as_bytes()), None, "{other:?}");
     }
     assert_eq!(visible_width("ab\x1b[1"), 2);
+}
+
+#[test]
+fn glyph_len_keeps_joined_characters_together() {
+    for (text, glyph) in [
+        ("", ""),
+        ("ab", "a"),
+        ("e\u{301}x", "e\u{301}"),
+        ("👨‍👩‍👧x", "👨‍👩‍👧"),
+        ("👍🏽x", "👍🏽"),
+        ("a\nx", "a"),
+    ] {
+        assert_eq!(glyph_len(text), glyph.len(), "{text:?}");
+    }
 }

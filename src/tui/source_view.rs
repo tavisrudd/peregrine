@@ -1,7 +1,7 @@
 use super::async_open::{WorkerJob, WorkerPermit};
 use crate::document::OrgCapabilities as _;
 use crate::file_link::{bare_url_len, org_link_close};
-use crate::glyph_width::visible_width;
+use crate::glyph_width::{glyph_len, visible_width};
 use crate::mode::ModeCapabilities as _;
 use crate::mode::runtime::Runtime;
 use crate::position::{Affinity, LiteralPosition};
@@ -536,7 +536,7 @@ fn source_glyphs<'a>(
                 count += 1;
                 continue;
             }
-            let len = crate::render::glyph_len(&raw[at..]);
+            let len = glyph_len(&raw[at..]);
             let glyph = &raw[at..at + len];
             let column = count + 1;
             count += glyph.chars().count();
