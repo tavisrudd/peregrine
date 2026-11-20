@@ -785,3 +785,10 @@ commit card notes only when no worker's fast-forward is pending.
   epic report, open each branch diff before landing, and run the full workspace
   tests on main after combined landings. codex-3 keeps branch reviews and the
   C1362 inventory.
+- Realistic fixtures (Tavis, 2026-11-19, C1369/C1370): a fixture must look like
+  a file a user opens. A single 10,000-line source block and an Org file whose
+  first block runs past the 8 KiB first stage produced a priority-A bug card
+  and a 1.8-2.6x cost question for a case nobody hits ("an extremely bullshit
+  fixture"). Before a fixture failure becomes a card or a cost decision, check
+  the fixture against real content (Org source blocks are usually shorter than
+  a screen) and say how likely the case is.
