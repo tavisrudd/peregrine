@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1382
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :CARD_PRIORITY: C
 :MODE:     CONTRACT
 :ORIGIN:   C1369's third cut, split out by the supervisor (2026-11-20)
@@ -12,11 +12,52 @@
 :ADDED: [2026-11-20 Fri 00:39]
 :GROUPS: C1351
 :END:
+:CLOCK:
+CLOCK: [2026-11-20 Fri 04:13]--[2026-11-20 Fri 04:14] => 0:01
+CLOCK: [2026-11-20 Fri 04:16]--[2026-11-20 Fri 04:16] => 0:00
+CLOCK: [2026-11-20 Fri 04:16]--[2026-11-20 Fri 04:46] => 0:30
+CLOCK: [2026-11-20 Fri 04:53]--[2026-11-20 Fri 05:09] => 0:16
+CLOCK: [2026-11-20 Fri 05:19]--[2026-11-20 Fri 05:34] => 0:15
+:END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-20 Fri 00:39]
   Agent: opus-5.5-medium
   Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 - Card state TODO → STARTED [2026-11-20 Fri 04:13]
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+- Clock-in [2026-11-20 Fri 04:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8a9-42c0-7e90-9ca8-4ca045970da4
+- Clock-out [2026-11-20 Fri 04:14]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8a9-42c0-7e90-9ca8-4ca045970da4
+- Clock-in [2026-11-20 Fri 04:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8a9-42c0-7e90-9ca8-4ca045970da4
+- Clock-out [2026-11-20 Fri 04:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8a9-42c0-7e90-9ca8-4ca045970da4
+- Clock-in [2026-11-20 Fri 04:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8a9-42c0-7e90-9ca8-4ca045970da4
+- Clock-out [2026-11-20 Fri 04:46]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8a9-42c0-7e90-9ca8-4ca045970da4
+- Clock-in [2026-11-20 Fri 04:53]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8a9-42c0-7e90-9ca8-4ca045970da4
+- Clock-out [2026-11-20 Fri 05:09]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8a9-42c0-7e90-9ca8-4ca045970da4
+- Clock-in [2026-11-20 Fri 05:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8a9-42c0-7e90-9ca8-4ca045970da4
+- Clock-out [2026-11-20 Fri 05:34]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8a9-42c0-7e90-9ca8-4ca045970da4
+- Card state STARTED → DONE [2026-11-20 Fri 05:35]
+  Note: Landed 06c5b6efa..caf798e4d: Markdown anchors from the projection, GitHub-compatible multiline slugs, no second parse
   Agent: opus-5.5-medium
   Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :END:
@@ -68,12 +109,165 @@ Markdown mode's =anchor_line= and its trait, tests and routed docs. Gate:
 first-match semantics kept with a colliding-ID regression; one implementation
 left; fast guard; plan first.
 
-* TODO Markdown link anchors come from the projection instead of a second parse
+* DONE Markdown link anchors come from the projection instead of a second parse
 :PROPERTIES:
 :ID: org:01a1f7e5-1d3d-7067-908a-5f2f4a7ee213
 :ADDED: [2026-11-20 Fri 00:39]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-20 Fri 04:46] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8a9-42c0-7e90-9ca8-4ca045970da4
+- State "TODO"       from "DONE" [2026-11-20 Fri 04:54] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8a9-42c0-7e90-9ca8-4ca045970da4
+- State "DONE"       from "TODO" [2026-11-20 Fri 05:09] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8a9-42c0-7e90-9ca8-4ca045970da4
+- State "TODO"       from "DONE" [2026-11-20 Fri 05:26] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8a9-42c0-7e90-9ca8-4ca045970da4
+- State "DONE"       from "TODO" [2026-11-20 Fri 05:34] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8a9-42c0-7e90-9ca8-4ca045970da4
 :END:
 
 Plan the projection field and its default wiring, keep first-match semantics,
 repoint link follow, delete the raw-text method. Stop and record if the field
 forces per-mode code in generic projection constructors.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1f8ac-261b-74f5-a030-f6c71a011c18
+:ADDED: [2026-11-20 Fri 04:16]
+:END:
+
+[[file-rev:3ed6a9b208ee:src/document.rs][The Markdown projection]] owns anchor discovery. Retain a compact map of
+anchor keys to one-based source lines as generic mode-produced projection
+data, like literal spans and appearance. Insert each generated slug and
+explicit ID in heading order without overwriting; slug numbering remains
+independent of ID collisions. Derive the projected Org targets locally from
+this index and the existing title counts; do not retain target strings.
+
+Carry the index through preparation and content updates to the prepared
+document. Generic constructors carry or default the data without a mode
+branch. [[file-rev:3ed6a9b208ee:src/tui/navigation.rs][Link follow]] asks the prepared document first and keeps the Org
+search fallback. Remove the raw-text mode method and its parser, adapt their
+existing tests and correct the Markdown options comment.
+
+The displayed heading joins line breaks with spaces. The supervisor directed
+that anchor generation join those lines without a separator, matching GitHub
+and the old external-file lookup, for both local and external-file links. Cover explicit-ID and slug collisions both in projected
+links and external-file navigation, repeated slugs and empty defaults.
+
+No work moves to the first frame: projection already builds an anchor map;
+this retains compact lines and removes the per-follow parse. Run the core 18
+fast guard, clippy including =ext=, required tests and the terminal check.
+Rebase after C1356 lands.
+
+The implementation keeps the first matching anchor in the prepared index.
+Multiline heading anchors agree across local and external-file links.
+A private terminal check at 100 and 54 columns followed both duplicate-ID
+and multiline links and returned to the origin; screenshots showed the
+expected highlighted destination and clean layout.
+
+The core 18 fast instruction guard compared the pre-rebase change with its
+control and passed. Median motion instruction changes were within 0.05%; the
+interleaved null showed comparable variation. This comparison does not measure
+per-link latency or the post-rebase combination.
+
+The source changes are committed as =06c5b6efa= and =97477af94=. The full
+workspace tests, format, clippy with and without =ext=, dependency checks and
+the final post-rebase ledger passed. The multiline correction also passed the
+core 18 fast guard, with median motion changes within 0.05%. A terminal check
+at 100 and 54 columns followed external and local links to the displayed
+heading; screenshots showed the expected landing.
+
+Review follow-up =caf798e4d= uses the startup buffer's retained whole
+preparation for buried link returns. The registered-mode regression observes
+two projections; it observed three before the fix. No work moves to the
+first frame. The full workspace ledger and the core 18 fast guard passed;
+median motion changes stayed within 0.05%.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1f8ac-261b-74f5-a030-f6c638a71741
+:ADDED: [2026-11-20 Fri 04:16]
+:END:
+
+The pinned Rust compiler rejects default values on struct fields as
+experimental and rejects an omitted field in a struct literal. Adding a field
+to =Projection= therefore requires updating its existing literals, even when
+the field type implements =Default=. May I add an empty field or a struct
+update to those literals, and explicitly carry the index in the two runtime
+conversion literals that transfer an existing projection?
+
+The supervisor approved the mechanical literal edits and carrying the field
+through runtime conversions on 2026-11-20. Generic code will not branch on
+mode.
+
+** Review 2026-11-20
+:PROPERTIES:
+:ID: org:01a1f8e4-c38e-7558-86a3-495d401b77df
+:ADDED: [2026-11-20 Fri 05:18]
+:END:
+
+Fix first: =ff45c1618= for the remaining startup-return reparse. Land:
+=1ae1ef472=, whose approved slug correction preserves the display title.
+No wrong-destination regression was found at the final tip.
+
+1. P2: A retained startup document still reparses Markdown to read its
+   already prepared anchor index.
+   [[file-rev:1ae1ef472:src/tui/navigation.rs][land_buried]], lines 5342–5355,
+   handles =source=None= by copying resource bytes and calling
+   =OutlineDocument::from_resource_with= before =link_target=. The startup
+   app already retains the canonical prepared document, including the index;
+   its sections share that owner, and =whole()= exposes its full text.
+   Start in Markdown, visit another file, then follow a heading link back:
+   the whole projection runs again on every such return. A temporary
+   projection counter in the existing registered-mode/buried-return fixture
+   increases from two to three at that final return; an assertion requiring
+   reuse fails. Use the retained prepared document's whole view for this
+   lookup, keeping Org fallback and partial-window landing checks intact.
+   Extend that fixture to hold zero additional projections on retained
+   anchor lookup.
+
+The reconstruction path predates this branch. The remaining issue is that
+one of C1382's updated readers recreates the newly stored fact instead of
+using its writer's result; this is a completion gap, not a new destination
+error. The temporary counter and all source plants are removed.
+
+The index retains only boxed keys and one-based line numbers, with at most
+one generated slug and one explicit ID per heading. Target strings and the
+alternate multiline title are preparation temporaries. Slugs and IDs enter
+in heading order without overwrites; slug numbering has its own history and
+is unaffected by explicit-ID collisions. Local target strings derive from
+this same map. Constructors carry or default the map without a mode branch;
+runtime conversions and replacement preparation carry the new value.
+Sections share it with their canonical preparation.
+
+The final multiline rule uses =foobar= for =Foo= followed by =Bar=, and
+keeps the displayed title =Foo Bar=. Newlines disappear during slugging;
+replacing them with one-byte spaces preserves title literal/link offsets.
+The local link projects to =[[*Foo Bar][go]]=, while cross-file lookup reads
+the same line from the index. README and the renderer context agree.
+The raw-text mode method and its separate parser are removed. Missing
+anchors still enter the existing Org search fallback.
+
+The focused Markdown suite passes. With base production restored and only
+test API/tuple adapters, the collision and multiline regressions fail on
+their projected-target assertions. The cross-file regression passes on the
+base, as expected: it preserves the old external lookup semantics. At the
+final tip, private-terminal checks at 100 and 54 columns follow the first
+colliding ID, local and external =#foobar= links, and a missing Markdown
+anchor resolved by the Org fallback. Six opened screenshots show the first
+heading and the spaced multiline title highlighted correctly. Viewed files
+retain their hashes; the private server and viewers are stopped.
+
+Both recorded core 18 fast comparisons pass. The original projection-index
+comparison uses pre-rebase arms; it does not establish the complete
+post-rebase combination or per-link latency. The multiline comparison's
+candidate has the final tip's source, with paired medians within 0.012% and
+an interleaved null. The exact final source tree has a full-workspace ledger
+pass, and the worker records both clippy configurations, formatting and
+dependency checks passing. No measurements were repeated.
