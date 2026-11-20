@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1369
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1348 slices 0 and 1, run before the crate moves (Tavis left the timing to the agent, 2026-11-19)
 :CREATED_BY: opus-5.5-medium
@@ -21,6 +21,12 @@ CLOCK: [2026-11-19 Thu 21:16]--[2026-11-19 Thu 21:22] => 0:06
 CLOCK: [2026-11-19 Thu 21:23]--[2026-11-19 Thu 21:24] => 0:01
 CLOCK: [2026-11-19 Thu 22:39]--[2026-11-19 Thu 22:50] => 0:11
 CLOCK: [2026-11-19 Thu 22:53]--[2026-11-19 Thu 22:59] => 0:06
+CLOCK: [2026-11-19 Thu 23:55]--[2026-11-19 Thu 23:55] => 0:00
+CLOCK: [2026-11-19 Thu 23:56]--[2026-11-20 Fri 00:03] => 0:07
+CLOCK: [2026-11-20 Fri 00:03]--[2026-11-20 Fri 00:10] => 0:07
+CLOCK: [2026-11-20 Fri 00:11]--[2026-11-20 Fri 00:36] => 0:25
+CLOCK: [2026-11-20 Fri 00:39]--[2026-11-20 Fri 00:44] => 0:05
+CLOCK: [2026-11-20 Fri 00:52]--[2026-11-20 Fri 01:04] => 0:12
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:39]
@@ -80,6 +86,46 @@ CLOCK: [2026-11-19 Thu 22:53]--[2026-11-19 Thu 22:59] => 0:06
 - Clock-out [2026-11-19 Thu 22:59]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- Clock-in [2026-11-19 Thu 23:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f7bc-7ee8-7490-94c7-0ce8d781508d
+- Clock-out [2026-11-19 Thu 23:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f7bc-7ee8-7490-94c7-0ce8d781508d
+- Clock-in [2026-11-19 Thu 23:56]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f7bc-7ee8-7490-94c7-0ce8d781508d
+- Clock-out [2026-11-20 Fri 00:03]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f7bc-7ee8-7490-94c7-0ce8d781508d
+- Clock-in [2026-11-20 Fri 00:03]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f7bc-7ee8-7490-94c7-0ce8d781508d
+- Clock-out [2026-11-20 Fri 00:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f7bc-7ee8-7490-94c7-0ce8d781508d
+- Clock-in [2026-11-20 Fri 00:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f7bc-7ee8-7490-94c7-0ce8d781508d
+- Clock-out [2026-11-20 Fri 00:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f7bc-7ee8-7490-94c7-0ce8d781508d
+- Clock-in [2026-11-20 Fri 00:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f7bc-7ee8-7490-94c7-0ce8d781508d
+- Clock-out [2026-11-20 Fri 00:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f7bc-7ee8-7490-94c7-0ce8d781508d
+- Clock-in [2026-11-20 Fri 00:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f7bc-7ee8-7490-94c7-0ce8d781508d
+- Clock-out [2026-11-20 Fri 01:04]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f7bc-7ee8-7490-94c7-0ce8d781508d
+- Card state STARTED → DONE [2026-11-20 Fri 01:04]
+  Note: Landed: real-file viewport baseline (ce0447a48), startup visibility reuse and Git-root cancellation (bc952fd89..f6e0da828); anchor cut split to C1382
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :END:
 #+title: C1369 — Viewport-first fixtures, baseline and direct document cuts
 #+date: 2026-11-19
@@ -94,25 +140,20 @@ CLOCK: [2026-11-19 Thu 22:53]--[2026-11-19 Thu 22:59] => 0:06
 Where: global, the first frame of Org and Markdown documents at startup
 and on opens, measured at 100 and 54 columns.
 
-Today: document preparation runs whole-file passes before the first frame
-that do not need any new interface to remove: each document view
-construction rescans the text twice for its startup folds and again for the
-title, although the structure facts already hold both; Markdown's walk up the
-parents for =.git= ignores the worker permit; Markdown's structure stage runs
-the reference parser a second time. There are no fixture pairs yet to show
-how first-frame time grows with file size.
+The baseline and two narrowed cuts are complete on the review branch. A whole
+document reuses one mode-derived startup visibility result, and Markdown's
+Git-root walk checks the current worker permit. Section visibility is unchanged.
+The retained real-file fixtures expose first-frame behavior and its limits.
 
 Why it matters: these are slices 0 and 1 of C1348's viewport-first plan
 ([[file:../C1348/index.org][C1348]], [[file:../C1348/report--viewport-first-plan.org][the plan]]). They
 touch nothing the crate split redesigns, so they run before the moves and
 give the epic ([[file:../C1351/index.org][the architectural clarity epic (C1351)]]) its first-frame baseline early.
 
-Target: fixture pairs per family (each with one ten times its size: README,
-synthetic Org at the top, at a deep target and under =#+startup: overview=, a
-card with its =meta= heading, the C618 Rust pair, a large =*log*=, and the
-fallback cases: one large src block, one large table, a long Markdown list),
-with startup spans at 100 and 54 columns and a first-frame versus exact-frame
-parity check; then the three direct removals, each measured.
+Target: a real-file viewport baseline at 100 and 54 columns, first-frame
+versus settled-frame parity, and two measured cuts that reuse whole-document
+visibility and bound the Git-root walk. The generated log has a separate
+measurement owner, and [[file:../C1382/index.org][C1382]] owns anchor lookup.
 
 Reuse: =scripts/deep_open_timing.py=, =scripts/startup_interaction_check.py=,
 the startup stage spans in =src/tui/startup_timing.rs=; C601's guards land
@@ -128,16 +169,20 @@ moves, 2026-11-19.
 :END:
 
 Allowed paths: fixtures and scripts for the baseline; =src/tui/document_view.rs=
-(startup folds and title), the Markdown projection and structure code in
-=src/document.rs= and =src/document/structure.rs=, their tests and the docs
-they change. Gate: the baseline numbers recorded on the card; each removal
-lands with its number before and after; no first-frame text or styling
-change.
+for startup visibility; =src/document.rs= and =src/document/structure.rs=;
+their tests and affected docs. Gate: the real-file baseline, the two measured
+cuts with regression coverage, and the rebased branch checks below. First-frame
+text and styling retain the recorded parity boundaries.
 
-* TODO Fixture pairs and baseline
+* DONE Fixture pairs and baseline
 :PROPERTIES:
 :ID: org:01a1f6d2-ec1f-77c4-868b-87b7855845e8
 :ADDED: [2026-11-19 Thu 19:39]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-20 Fri 00:43] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f7bc-7ee8-7490-94c7-0ce8d781508d
 :END:
 
 Build the fixtures, record the startup spans and the parity check.
@@ -167,15 +212,11 @@ Existing owners: =deep_open_timing.py= already materializes pinned startup and
 C618 source fixtures, observes frames and attributes startup stages;
 =startup_interaction_check.py= validates the startup event. Extend those
 owners for the fixture matrix and parity, rather than add another observer.
-=SourceFacts= owns document structure; =org_scan::startup_visibility=
-currently scans separately through the mode. Record =StartupVisibility= in
-its existing structure scan and retrieve it through the mode; generic code
-must not read Org facts. Stop with a question if the =mode.rs= signature must
-change. The Markdown projection owns parsed slug targets; use them to answer
-heading anchors instead of =markdown_anchor_line= on link follow. This is not
-a startup cut. Code-span resolution uses =project_root=; use the existing
-=project_root_with_permit= with =WorkerPermit::current()= and test cancellation.
-No duplicate facts structure or generic mode dispatch is added.
+Whole-document startup visibility is cached on the prepared document after
+one mode query. Sections retain their existing scans. Markdown code-span
+resolution uses =project_root_with_permit= with =WorkerPermit::current()=;
+non-worker callers use the ordinary walk. Projected Markdown anchors and title
+changes are outside the narrowed task, as recorded under its task heading.
 
 Done when:
 - [X] The fixture set covers pinned real Org files at the top and deep
@@ -187,23 +228,17 @@ Done when:
   tests reject altered frames and unexpected changes to the C1370 failures.
   C618 source styling has the recorded provisional-colour exception. This is
   the slice 0 boundary held, with C1370 as the document exception.
-- [ ] Record pinned core 20 instruction counts for the baseline and, after
-  supervisor approval for wall time, startup stage spans at 100 and 54 columns.
-  Name the exact =perf stat -e instructions:u= command per fixture and prove
-  the measured interactive path reaches structure preparation and document
-  view construction, not print mode. Identify boundaries and limitations;
-  instructions are not latency. The baseline is held for later slices.
-- [ ] Each direct cut has regression coverage for its existing semantics,
-  including title equivalence for Markdown and edge title lines, folds, slug
-  anchors and a cancelled Git-root walk. Record the two startup visibility
-  scans per view removed, before/after pinned instruction counts, and net
-  production lines or removed scan sites. Measure anchor lookup on link follow
-  or record that it does not move first-frame work. Stop if a cut moves no
-  number or proves no boundary.
-- [ ] Run the core 20 fast instruction guard for each changed hot path, with
-  A/A null and untouched-path variation within 0.05% treated as layout. Run
-  covering tests, fmt, clippy and the final workspace ledger; check docs. Use
-  the UI testing recipe if a change affects visible behaviour.
+- [X] Record core 20 first-frame instruction counts for the real-file baseline,
+  the interactive command and its preparation boundary. State the observer and
+  worker-race limitations. The earlier fixture set has wall-time stage spans;
+  no wall-time comparison was made on the replacement real-file set.
+- [X] Cover whole-document startup visibility and cancelled Git-root walks with
+  regressions. Record the removed whole-view scan, before/after core 20 counts
+  with interleaved nulls, and the Git-walk cancellation boundary. Section
+  startup visibility remains unchanged.
+- [X] Run the core 20 fast instruction guard for each changed hot path with its
+  A/A null; run covering tests, fmt, clippy, the final workspace ledger and the
+  docs check on the rebased branch. The two cuts preserve visible behavior.
 
 Stop and record if the parity oracle cannot observe a real exact frame, a
 fixture family cannot reach the real startup path, the facts do not preserve
@@ -220,11 +255,9 @@ Steps:
 2. Make and verify deterministic pairs and frame-parity cases; run their tests.
    Record the pinned instruction baseline and commit the fixture slice. Obtain
    approval for and record the required startup spans afterward.
-3. After C1353 and C1360 land and rebase, with supervisor release, make the
-   three direct cuts individually, each with
-   semantic regressions, before/after counts and a small green commit. Reuse
-   structure facts and the existing permit and projection; do not start later
-   slices. Update affected documentation and run the final branch gate.
+3. Make the two narrowed cuts individually with semantic regressions,
+   interleaved before/after counts and small green commits. Update affected
+   documentation and run the final branch gate.
 
 ** Startup path boundary
 :PROPERTIES:
@@ -483,11 +516,289 @@ fixture set; no wall-time run was made for this replacement set.
 The [[file-rev:../../docs/context/measurement.org][measurement context]]
 describes the revised fixture set and its comparison boundary.
 
-* TODO Direct document removals
+* DONE Direct document removals
 :PROPERTIES:
 :ID: org:01a1f6d3-1755-775f-aa2d-07a8e712f728
 :ADDED: [2026-11-19 Thu 19:39]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-20 Fri 00:43] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f7bc-7ee8-7490-94c7-0ce8d781508d
+:END:
 
-Startup folds and title from the structure facts; the =.git= walk under the permit; Markdown headings from the projection.
+Reuse whole-document startup visibility and bound the Markdown =.git= walk by
+the worker permit. The supervisor moved projected Markdown anchor lookup to a
+separate epic because it needs a shared projection interface, constructor
+wiring outside these paths and a decision on colliding IDs. The proposed title
+and section-visibility changes are outside this narrowed task.
 
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1f7bd-4cee-770a-8417-71770c72b90c
+:ADDED: [2026-11-19 Thu 23:55]
+:END:
+The approved startup cut requires the mode to answer from =SourceFacts=,
+but =Document::startup_visibility= in =src/mode.rs= accepts only =&str=, and the forwarding capability has the same input.
+The retained facts belong to =OutlineDocument=, so that signature must accept
+the document to reach them without a side channel or a second scan. May the
+cut change that signature and its forwarding capability to =&OutlineDocument=, extending the approved paths to =src/mode.rs= and
+=src/document/capabilities.rs=? The prescribed stop applies before the cut.
+
+The supervisor directs keeping the mode signature unchanged. Cache whole-file
+startup visibility on the prepared document, call the mode once, and map folds
+to sections with =Folds::window=. Measure the real-file deep cases before and
+after; stop for a question if any rises by more than about 2%. Check C894 deep
+and other deep-target parity cases for the file-level startup behavior.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1f7c4-421c-74e0-add1-5135b2c84e03
+:ADDED: [2026-11-20 Fri 00:03]
+:END:
+The visibility cache is uncommitted. The real-file deep comparison crossed
+the directed 2% stop threshold at desktop width. Should this cut stop here,
+or should the comparison be repeated with an interleaved null to distinguish
+observer and worker variation before deciding?
+
+One interactive sample per arm and width used the existing viewport observer
+and =perf stat -e instructions:u= pinned to CPU 20. Counts run from process
+start until counter disable after first-frame receipt; racing workers and
+observer delay are included, so these are not latency or precise paired
+measurements. The control is revision =884262e256fb= and the candidate is
+the uncommitted visibility cache. All deep cases, including C894, passed
+first-versus-settled text and styling parity in both arms. None of these
+real Org files declares overview startup.
+
+| Fixture | Width | Before | After | Change |
+|---------+-------+--------+-------+--------|
+| card | 100 | 135749831 | 140669576 | +3.62% |
+| card | 54 | 132419387 | 130037985 | -1.80% |
+| navigation | 100 | 172160956 | 192962360 | +12.08% |
+| navigation | 54 | 172624824 | 170878173 | -1.01% |
+| drawing | 100 | 120147142 | 171888204 | +43.06% |
+| drawing | 54 | 110393882 | 108678820 | -1.55% |
+| review | 100 | 100389681 | 115700771 | +15.25% |
+| review | 54 | 96367213 | 94844121 | -1.58% |
+| window | 100 | 123595038 | 105952377 | -14.27% |
+| window | 54 | 98854443 | 97625178 | -1.24% |
+| source-card | 100 | 99159235 | 83361849 | -15.93% |
+| source-card | 54 | 81109945 | 79679751 | -1.76% |
+| archive | 100 | 130272735 | 132885176 | +2.01% |
+| archive | 54 | 126650957 | 126018274 | -0.50% |
+
+The cache replaces the section and whole scans with one whole-file scan
+per preparation and maps section folds with =Folds::window=. No source
+commit or checks have been completed; the candidate remains in the worker
+worktree for review. The later title, Git-root and anchor cuts have not
+started.
+
+The supervisor rejects computing whole-file visibility before a section's
+first render. Cache and reuse it only for whole-document opens; sections keep
+their existing two scans. The deep file-settings fix remains on
+[[file:../C1370/index.org][C1370]], with these per-file measurements. Compare
+top and deep cases against an interleaved control null before proceeding.
+
+** Question for supervisor: narrowed visibility comparison
+:PROPERTIES:
+:ID: org:01a1f7cb-1ae0-7200-baec-f763c3d05e85
+:ADDED: [2026-11-20 Fri 00:10]
+:END:
+The narrowed cache removes one of the two scans for a whole-document view;
+section construction still executes its original scans. The CPU 20 comparison
+used six rotating control, candidate and control-null rounds with the existing
+real-file viewport observer. Each ratio is the median of paired instruction
+ratios through receipt and counter disable; worker races and observer delay
+remain in the boundary. All deep parity checks passed, including C894.
+
+| Case             | Width | Candidate/control | Null/control |
+|------------------+-------+-------------------+--------------|
+| card deep        |   100 |           0.98115 |      0.99961 |
+| card deep        |    54 |           0.98230 |      0.99994 |
+| navigation deep  |   100 |           1.04140 |      1.04492 |
+| navigation deep  |    54 |           0.99009 |      1.00001 |
+| drawing deep     |   100 |           0.99745 |      1.00842 |
+| drawing deep     |    54 |           0.98522 |      1.00008 |
+| review deep      |   100 |           0.98812 |      0.99162 |
+| review deep      |    54 |           0.98520 |      0.99974 |
+| window deep      |   100 |           0.96319 |      0.98950 |
+| window deep      |    54 |           0.98739 |      1.00015 |
+| C894 deep        |   100 |           0.97509 |      1.00377 |
+| C894 deep        |    54 |           0.98229 |      0.99998 |
+| archive deep     |   100 |           0.99927 |      1.01449 |
+| archive deep     |    54 |           0.99528 |      0.99988 |
+| motion table top |   100 |           0.95625 |      0.98013 |
+| motion table top |    54 |           0.99575 |      1.00003 |
+
+The real motion table is small enough to open as a whole document; its
+median counts were 56.43M / 54.71M / 56.74M at 100 columns and 69.25M /
+68.94M / 69.24M at 54 columns (control / candidate / null). The other real
+Org top cases stage sections and their counts vary substantially with worker
+races; several candidate and null ratios moved in opposite directions. Deep
+counts are lower than the null by roughly 1–2% in several phone cases even
+though the section constructor is unchanged. The later whole-document view
+can run concurrently before the counter is disabled, so the boundary does not
+isolate the first section's work. No deep candidate rise exceeded its null;
+however, the requested flat-within-null condition is not established in both
+directions. Should the measured decreases be accepted as a consequence of
+concurrent whole-view work, or should this cut stop? No tests or commit have
+been completed, and the other cuts have not started.
+
+The supervisor accepts the narrowed cut: no deep candidate ratio exceeds its
+null, the whole-document motion table improves, and decreases caused by
+concurrent whole-view work are acceptable. The preceding single-sample
+whole-file-cache comparison is inconclusive because worker races dominated it.
+Use an interleaved null for each remaining comparison on this card.
+
+The narrowed visibility cache is committed as =bc952fd89=. It removes one
+whole-document startup scan per view while preserving the existing section
+scans. The focused visibility regressions and fold suite, formatting, clippy
+and dependency checks pass. The CPU 20 fast instruction guard passed with its interleaved control null;
+it measured UI-thread instructions only, with no latency percentiles.
+
+** Git-root cancellation
+:PROPERTIES:
+:ID: org:01a1f7df-0e85-777d-af28-789471b9bf52
+:ADDED: [2026-11-20 Fri 00:32]
+:END:
+The Markdown projection now passes the current worker permit into its existing
+Git-root parent walk; non-worker callers keep the existing walk. A cancelled
+permit stops before the first =.git= probe, where the previous walk continued
+through the parents. The existing Git-backed commit-link fixture checks normal
+resolution and cancellation. This changes one scan site, with eight net
+production lines added.
+
+Six rotating control / candidate / null rounds on CPU 20 used the real
+viewport observer through first-frame receipt. These counts include racing
+workers and observer delay, and do not establish a startup speedup. All
+first-versus-settled parity checks passed. The control is the retained tree
+for =4a0a360a2= and the candidate contains the uncommitted permit change.
+
+| Fixture   | Width | Control  | Candidate | Null     | Candidate/control | Null/control |
+|-----------+-------+----------+-----------+----------+-------------------+--------------|
+| README    |   100 | 143.215M |  146.086M | 142.002M |          1.024136 |     0.972675 |
+| README    |    54 | 136.599M |  136.627M | 131.225M |          1.017434 |     0.960774 |
+| changelog |   100 |  58.313M |   59.653M |  58.698M |          1.031149 |     1.012528 |
+| changelog |    54 |  50.798M |   50.793M |  50.786M |          0.999921 |     0.999891 |
+
+The observable improvement is the cancellation boundary, not reduced normal
+startup work. Formatting, workspace clippy and the Git-backed Markdown tests
+passed.
+
+The Git-root change is committed as =1963a9d71=. The CPU 20 fast
+instruction guard passed with its interleaved null; it measured UI-thread
+instructions only, with no latency percentiles.
+
+** Question for supervisor: projected anchor ownership
+:PROPERTIES:
+:ID: org:01a1f7e1-e9a9-70a5-b977-02992f6b5ca3
+:ADDED: [2026-11-20 Fri 00:35]
+:END:
+The Markdown projection builds =heading_targets= for internal links and then
+drops it. Link follow in =src/tui/navigation.rs= calls the mode's
+=anchor_line(&str, &str)= on the raw source, which starts another Markdown
+parser. The approved cut requires the prepared projection's targets at that
+call, but =Projection= carries no anchor facts to =PreparedDocument=.
+
+A generic projection field could retain those targets with their source lines,
+and the existing link-follow call could be repointed to the prepared document.
+That adds a shared data interface and requires default-field wiring in existing
+projection constructors outside the allowed document paths. It also needs the
+old raw-text mode method removed or replaced; retaining both would leave two
+implementations. The current internal-link map overwrites colliding explicit
+IDs, whereas the raw parser returns the first matching heading, so the retained
+facts must preserve the latter semantics.
+
+May this cut add that generic projection field, make the mechanical constructor
+wiring, and repoint link follow, including removing the old mode method? These
+are beyond the approved paths and the no-new-interface stop rule; no anchor
+implementation has been changed.
+
+The supervisor moves projected Markdown anchors out of this card. The projection
+discards its internal slug map; reusing it on link follow needs a shared carrier
+and constructor changes outside this scope. Its overwrite behavior also differs
+from raw lookup's first match for colliding IDs. [[file:../C1382/index.org][C1382]] owns
+the interface and semantics decision; this card closes on the two cuts above.
+
+The review branch is rebased onto =51748bfd4=. Formatting, dependency
+checks, workspace clippy, the full workspace test ledger and =c check= pass.
+Both changed paths passed their core 20 interleaved fast instruction guards.
+The rebased commits are =b4fbb1275= and =8f81b446b=.
+
+** Review 2026-11-20
+:PROPERTIES:
+:ID: org:01a1f7f0-f86e-7172-90c0-2b9b5695771f
+:ADDED: [2026-11-20 Fri 00:52]
+:END:
+Base =51748bfd4=; tip =8f81b446b=. Fix first: two defects.
+Commit =b4fbb1275=: fix first, findings 1 and 2.
+Commit =8f81b446b=: fix first, finding 2 in its new test imports.
+
+1. P2, =src/document/tests.rs:4-26= and
+   =src/tui/document_view/tests.rs:6-26=. The visibility regressions do not
+   exercise the cache's use by whole-view construction. Restoring both
+   original constructor scans, while retaining the new accessor and tests,
+   leaves both tests passing. The accessor test calls the cache directly;
+   the view test covers only section semantics. Extend the existing view
+   fixture to count mode visibility queries: one for whole construction,
+   reused on the same preparation, and the original two for a section
+   without warming the cache. Cover replacement preparation after reload
+   with changed startup settings. Reverting either constructor cache use
+   should fail that regression while the section-semantic test stays green.
+2. P3, =src/document.rs:315,1118= and
+   =src/document/tests.rs:5-6,21-24,1273-1274=. New code retains inline
+   OnceLock, mode_for and Path paths and adds function-local imports of
+   Fold, ptr, WorkerJob, mpsc and Duration. Use module-top imports and the
+   already imported OutlineDocument and Path names. The import rule applies
+   to these new declarations and test additions too.
+
+[[file-rev:8f81b446b:src/tui/document_view.rs][Constructor cache reads]]
+[[file-rev:8f81b446b:src/document.rs][Prepared cache and permitted walk]]
+[[file-rev:8f81b446b:src/document/tests.rs][Visibility and cancellation tests]]
+
+The current implementation otherwise meets the narrowed contract. The cell
+belongs to the immutable PreparedDocument beside structure facts. Whole and
+section handles share preparation identity; reload and content replacement
+construct a fresh preparation with an empty cell. Generated-region attachment
+keeps the authored body unchanged. No mode signature changes. Partial sections
+take their original section and canonical scans, without reading the new cell
+before their first render. The two whole-view reads reuse one mode result.
+
+The active-worker Git-root path calls the same project_root_with walk with
+permit.check before each parent probe. Without cancellation or expiry, the
+path and root-selection rules are identical. Non-worker callers retain the
+ordinary walk. The cancellation extension fails with the production walk
+reverted, because the commit target is still projected; it passes on the tip.
+Projected anchor behavior is untouched and remains on C1382.
+
+Validation: both visibility tests stayed green with constructor reuse
+reverted, as described in finding 1. On the restored tip, the visibility,
+Markdown code-span and document fold suites pass. The exact tip has a full
+workspace ledger pass. Temporary production reverts were removed; tracked
+source files are clean.
+
+The recorded CPU-20 startup comparisons interleave a control null and retain
+the worker-race and observer-delay limitations. Their accepted deep-case
+boundary and whole-document motion-table result are recorded with the
+supervisor's decision. The Git-root fast receipt also uses CPU 20 and an
+interleaved null; its six median instruction ratios support the reported pass.
+No measurement was rerun. These observations do not establish physical latency
+or exact source styling readiness.
+
+** Review response
+:PROPERTIES:
+:ID: org:01a1f7fc-32d2-754d-aaee-3641bc3d6b18
+:ADDED: [2026-11-20 Fri 01:04]
+:END:
+The existing document-view fixture now counts mode visibility queries through
+its own test capability. A whole view asks once and reuses the answer; a fresh
+section asks twice. A replacement preparation with changed startup settings
+gets a fresh answer through reload restoration. Replacing either constructor
+cache read with its former scan made the regression fail.
+
+The requested module-level imports and Git-root cancellation comment are in
+=f6e0da828=. The rebased branch commits are
+=bc952fd89=, =1963a9d71= and =f6e0da828=. Formatting, dependency checks,
+normal and extension-feature workspace clippy, focused tests and the full
+workspace test ledger passed on the branch tip.
