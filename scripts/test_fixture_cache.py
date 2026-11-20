@@ -117,8 +117,10 @@ class FixtureWriteOnceTests(unittest.TestCase):
         b.write_text("* Different document\n")
         _, corpus = bench_ab.prepare_corpus([a, b], 0, Path(self.temp.name), 1)
         joined = Path(corpus[0]["paths"][(2, 0)]).read_bytes()
-        self.assertEqual(joined, a.read_bytes() + b"\n" + b.read_bytes())
-        self.assertEqual(corpus[0]["additional_source"], str(b))
+        self.assertEqual(Path(corpus[0]["paths"][(1, 0)]).read_bytes(), b.read_bytes())
+        self.assertEqual(joined, b.read_bytes() + b"\n" + a.read_bytes())
+        self.assertEqual(corpus[0]["source"], str(a))
+        self.assertEqual(corpus[0]["base_source"], str(b))
 
     def test_motion_surface_ignores_live_checkout_changes(self):
         fake = Path(self.temp.name) / "checkout"

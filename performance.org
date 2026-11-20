@@ -189,8 +189,8 @@ hypothesis or failure, and earlier adverse results remain part of the evidence.
    cent; with it off, documents without highlighted code blocks repeat
    within a few instructions, and those with them keep the syntect noise
    described in =docs/context/measurement.org=.
-9. Remove process startup by two-point differencing: measure the same content
-   at size N and at 2N and take the difference as the per-copy cost.
+9. Reduce process startup by two-point differencing: measure a real base file
+   alone and joined with a distinct real file; the difference is the added-file cost.
    Differences of a few hundred branch misses per copy are subtraction noise.
    <<input-path-layout>>
    The input path moves the heap layout, down to the length of each

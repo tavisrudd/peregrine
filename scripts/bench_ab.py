@@ -10,8 +10,8 @@ Method (performance.org, "Measurement and acceptance"):
 - every run is pinned to one core with ``taskset -c CPU``, runs with address
   randomization off (``setarch -R``; ``--aslr`` keeps it), and is counted with
   ``perf stat -x,`` on an event set that fits the PMU without multiplexing;
-- every document is measured alone and joined with a distinct real document
-  of the same format; the difference reduces fixed process startup cost;
+- every document is measured after a distinct real base document and compared
+  with that base alone; the difference reduces fixed process startup cost;
 - rounds rotate through corpus paths of different lengths (``--layouts``),
   because the input path changes the heap layout and with it the
   user instruction count of the same binary on the same content (by up to 1.6
@@ -1117,7 +1117,7 @@ def layout_dir(layout: int) -> str:
 
 
 def prepare_corpus(docs: list[Path], blocks: int, out: Path, layouts: int) -> tuple[Path, list[dict]]:
-    """Write each document at N and N plus another real file under every
+    """Write each distinct base at N and base plus document under every
     layout directory of ``<fixture cache>/ab-corpus/<digest>``, named by the content.
     Nothing is written when that directory exists.
 
@@ -1138,21 +1138,18 @@ def prepare_corpus(docs: list[Path], blocks: int, out: Path, layouts: int) -> tu
                            contents[index + 1:] + contents[:index])
                        if other_doc.suffix == doc.suffix), (doc, content))
                  for index, (doc, content) in enumerate(zip(docs, contents))]
-    digest = hashlib.sha256(f"layouts={layouts}\n".encode())
+    digest = hashlib.sha256(f"added-document-v2 layouts={layouts}\n".encode())
     for doc, content in zip(docs, contents):
         digest.update(f"{doc.name}\n{len(content)}\n".encode())
         digest.update(content)
-    primary = fixture_cache.root() / "ab-corpus" / digest.hexdigest()[:16]
-    for root in (primary, primary.with_name(primary.name + "-joined")):
-        if not root.exists() or all(
-            (one := root / layout_dir(0) / "x1" / str(index) / doc.name).is_file()
-            and one.read_bytes() == content
-            and (two := root / layout_dir(0) / "x2" / str(index) / doc.name).is_file()
-            and two.read_bytes() == content + b"\n" + additions[index][1]
-            for index, (doc, content) in enumerate(zip(docs, contents))
-        ):
-            break
-    else:
+    root = fixture_cache.root() / "ab-corpus" / digest.hexdigest()[:16]
+    if root.exists() and not all(
+        (one := root / layout_dir(0) / "x1" / str(index) / doc.name).is_file()
+        and one.read_bytes() == additions[index][1]
+        and (two := root / layout_dir(0) / "x2" / str(index) / doc.name).is_file()
+        and two.read_bytes() == additions[index][1] + b"\n" + content
+        for index, (doc, content) in enumerate(zip(docs, contents))
+    ):
         raise ValueError("cached corpus does not match its pinned contents")
     staging = None
     if not root.exists():
@@ -1163,8 +1160,8 @@ def prepare_corpus(docs: list[Path], blocks: int, out: Path, layouts: int) -> tu
         other_doc, other = additions[index]
         entry = {"index": index, "name": doc.name, "source": str(doc), "bytes": len(content),
                  "sha256": hashlib.sha256(content).hexdigest(),
-                 "additional_source": str(other_doc),
-                 "additional_sha256": hashlib.sha256(other).hexdigest(),
+                 "base_source": str(other_doc),
+                 "base_sha256": hashlib.sha256(other).hexdigest(),
                  "synthetic": bool(blocks and doc == synthetic), "paths": {}}
         for copies in (1, 2):
             # One directory per document index keeps the file name (and so
@@ -1175,7 +1172,7 @@ def prepare_corpus(docs: list[Path], blocks: int, out: Path, layouts: int) -> tu
                     target = staging / relative
                     target.parent.mkdir(parents=True, exist_ok=True)
                     if layout == 0:
-                        target.write_bytes(content if copies == 1 else content + b"\n" + other)
+                        target.write_bytes(other if copies == 1 else other + b"\n" + content)
                         first = target
                     else:
                         os.link(first, target)

@@ -824,8 +824,8 @@ Temporary roots bridge staging to the profile's garbage-collection root.
 workloads. Its default corpus is digest-checked real files at a pinned Git
 revision, including the README, context documents and large Org cards. The
 optional =--synthetic-blocks= is explicit and defaults to zero. Each input is
-printed at widths 100 and 54, alone and joined with a distinct real file of the
-same format, with three arms
+printed at widths 100 and 54 after a distinct real base file of the same
+format, and compared with that base alone, with three arms
 per round in the rotating order of rule 4 of =performance.org= after one discarded warm-up, pinned
 to =--cpu= (default 18) with address randomization off. Rounds also rotate
 through corpus paths of =--layouts= different lengths (default 6), per
