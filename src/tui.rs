@@ -5712,12 +5712,14 @@ fn update_optional_work(runtime: &mut frame_state::SessionRuntime, admitted: u32
         preview::retain_frame_work(runtime);
     }
     if admitted & (frame_state::SOURCE_DEMAND_DIRTY | frame_state::SOURCE_RESULTS_DIRTY) != 0 {
+        let idle = runtime.frame.input.overlay.is_none()
+            && runtime.navigation.window().minibuffer_prompt().is_none();
         if let Some(view) = runtime.navigation.source_view.as_mut() {
             if dirty & frame_state::SOURCE_DEMAND_DIRTY != 0 {
                 view.submit_visible_demand();
             }
             if dirty & frame_state::SOURCE_RESULTS_DIRTY != 0 {
-                changed |= view.poll();
+                changed |= view.poll_for_window(idle);
             }
             runtime.frame.optional_dirty |= view.optional_work();
             runtime.frame.optional_deadline = view

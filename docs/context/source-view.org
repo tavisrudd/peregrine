@@ -62,8 +62,9 @@ chunk/outline readiness. Each attached window has its own demand membership,
 mailbox epoch and width-dependent caches; one window cannot consume another
 window's results. A tree summon waits for outline publication through the shared
 companion controller; a second toggle cancels it. Publication opens the tree
-only when its next selection-aware poll finds that window selected and in plain
-input mode; a parked window drops the request. Styling preparation adopts the
+only when its next selection-aware poll finds the window selected, the frame
+free of overlays and minibuffer prompts, and the view in plain input mode;
+otherwise the request is dropped. Styling preparation adopts the
 outline without resolving the request, which keeps the selection-aware poll
 armed. Source folds and local marks belong to the
 shared interpretation.

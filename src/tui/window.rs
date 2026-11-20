@@ -1964,9 +1964,9 @@ fn defer_companion(view: &mut dyn CompanionView, action: PendingCompanion) -> bo
     false
 }
 
-pub(super) fn resolve_pending_companion(view: &mut dyn SelectedView, selected: bool) {
+pub(super) fn resolve_pending_companion(view: &mut dyn SelectedView, idle: bool) {
     let pending = view.pending_companion().and_then(Option::take);
-    if selected
+    if idle
         && view.selected_input_mode().is_none()
         && let Some(action) = pending
     {

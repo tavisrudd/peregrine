@@ -6307,7 +6307,7 @@ impl SourceView {
         ready: impl Fn(&Self) -> bool,
     ) -> Result<(), String> {
         while !ready(self) {
-            self.poll();
+            self.poll_for_window(false);
             if permit.cancelled() {
                 return Err("cancelled".to_owned());
             }
@@ -6323,7 +6323,7 @@ impl SourceView {
     fn adopt_outline(
         &mut self,
         outline: Result<Arc<PreparedOutline>, Arc<str>>,
-        selected: Option<bool>,
+        idle: Option<bool>,
     ) {
         match outline {
             Ok(outline) => self.install_outline((*outline).clone()),
@@ -6334,8 +6334,8 @@ impl SourceView {
                 self.jump_awaiting_outline = None;
             }
         }
-        if let Some(selected) = selected {
-            resolve_pending_companion(self, selected);
+        if let Some(idle) = idle {
+            resolve_pending_companion(self, idle);
         }
     }
 
@@ -6451,6 +6451,7 @@ impl SourceView {
         };
     }
 
+    #[cfg(test)]
     pub(super) fn poll(&mut self) -> bool {
         self.poll_for_window(true)
     }
@@ -6459,10 +6460,10 @@ impl SourceView {
         self.poll_for_window(false)
     }
 
-    fn poll_for_window(&mut self, selected: bool) -> bool {
-        let mut changed = self.poll_preparation(Some(selected));
+    pub(super) fn poll_for_window(&mut self, idle: bool) -> bool {
+        let mut changed = self.poll_preparation(Some(idle));
         if self.outline_ready && self.pending_companion.is_some() {
-            resolve_pending_companion(self, selected);
+            resolve_pending_companion(self, idle);
             changed = true;
         }
         let changed = self.poll_search_work() || changed;
@@ -6476,7 +6477,7 @@ impl SourceView {
 
     // Style admission can collect geometry and syntax, but cannot install a
     // semantic search result after the frame's contents have been composed.
-    fn poll_preparation(&mut self, selected: Option<bool>) -> bool {
+    fn poll_preparation(&mut self, idle: Option<bool>) -> bool {
         self.refresh_buffer_state();
         if self.preparation_work() == 0 {
             return false;
@@ -6549,7 +6550,7 @@ impl SourceView {
             && !self.outline_ready
             && let Some(outline) = self.request.outline()
         {
-            self.adopt_outline(outline, selected);
+            self.adopt_outline(outline, idle);
             changed = true;
         }
         // Take a bounded number of worker results per poll, so no producer

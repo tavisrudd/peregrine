@@ -441,7 +441,7 @@ pub(in crate::tui) fn ready_outline(
     view.start_outline();
     while !view.outline_ready {
         permit.check()?;
-        view.poll();
+        view.poll_for_window(false);
         thread::sleep(Duration::from_millis(1));
     }
     permit.check()?;

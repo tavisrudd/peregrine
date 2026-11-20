@@ -1,8 +1,11 @@
+use super::super::command_palette::CommandPalette;
+use super::super::file_picker::FilePicker;
 use super::super::frame_state::tests::{Fixture, rust_session};
 use super::super::header_line::WithHeader;
 use super::super::motion::half_page;
 use super::super::preview::PreviewOptions;
 use super::super::window::focus_companion;
+use super::super::{Overlay, update_optional_work};
 use crate::alloc_count::count_allocations;
 use crate::position::Affinity;
 
@@ -14,6 +17,7 @@ use crate::retirement::Retired;
 use crate::tui::buffer::SelectedView;
 use crate::tui::tests::support as appearance;
 use crate::tui::tests::support::{file_link, view_from_resource, view_from_text};
+use pere_lang::modes::RUST_MODE;
 use std::mem::take;
 
 use super::*;
@@ -6040,6 +6044,52 @@ fn styling_adopts_outline_before_resolving_pending_companion() {
             assert_eq!(view.tree.shown, selected, "selection at width {width}");
             assert!(view.pending_companion.is_none());
             fs::remove_file(path).unwrap();
+        }
+    }
+}
+
+#[test]
+fn pending_companion_is_dropped_under_frame_overlays() {
+    for width in [100, 54] {
+        for palette in [true, false] {
+            let fixture = Fixture::new("pending-companion-overlay");
+            let mut session = rust_session(&fixture, width);
+            let view = session.navigation.source_view.as_mut().unwrap();
+            assert!(view.request.outline().is_some());
+            view.outline_ready = false;
+            view.named_input_command(Command::ToggleTree);
+            if palette {
+                let picker = CommandPalette::new(&session.frame.input.keymap, &RUST_MODE);
+                picker.adjust_viewport(
+                    &mut session.navigation.app,
+                    &mut session.navigation.source_view,
+                    30,
+                );
+                session.frame.input.overlay = Overlay::CommandPalette(picker);
+            } else {
+                let mut picker = FilePicker::marked_buffers(
+                    &session.navigation.current_path,
+                    &[],
+                    session.navigation.key(),
+                );
+                picker.adjust_viewport(&mut session.navigation, 30);
+                session.frame.input.overlay = Overlay::FilePicker(Box::new(picker));
+            }
+            assert!(
+                session
+                    .navigation
+                    .source_view
+                    .as_ref()
+                    .unwrap()
+                    .input_mode()
+                    .is_none()
+            );
+            session.frame.optional_dirty |= SOURCE_RESULTS_DIRTY;
+            update_optional_work(&mut session, SOURCE_RESULTS_DIRTY);
+            let view = session.navigation.source_view.as_ref().unwrap();
+            assert!(view.outline_ready);
+            assert!(!view.tree.shown, "overlay={palette}, width={width}");
+            assert!(view.pending_companion.is_none());
         }
     }
 }
