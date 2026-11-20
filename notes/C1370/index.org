@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1370
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: TODO
 :CARD_PRIORITY: B
 :MODE:     CONTRACT
 :ORIGIN:   Found by C1369's first-frame parity baseline (codex-4, 2026-11-19)
@@ -18,6 +18,9 @@ CLOCK: [2026-11-19 Thu 21:37]--[2026-11-19 Thu 21:38] => 0:01
 CLOCK: [2026-11-19 Thu 21:38]--[2026-11-19 Thu 22:02] => 0:24
 CLOCK: [2026-11-19 Thu 22:03]--[2026-11-19 Thu 22:18] => 0:15
 CLOCK: [2026-11-19 Thu 22:23]--[2026-11-19 Thu 22:38] => 0:15
+CLOCK: [2026-11-20 Fri 01:14]--[2026-11-20 Fri 01:15] => 0:01
+CLOCK: [2026-11-20 Fri 01:17]--[2026-11-20 Fri 01:22] => 0:05
+CLOCK: [2026-11-20 Fri 01:22]--[2026-11-20 Fri 01:23] => 0:01
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1369 [2026-11-19 Thu 21:16]
@@ -72,7 +75,30 @@ CLOCK: [2026-11-19 Thu 22:23]--[2026-11-19 Thu 22:38] => 0:15
 - Card state TODO → STARTED [2026-11-20 Fri 01:12]
   Agent: opus-5.5-medium
   Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+- Clock-in [2026-11-20 Fri 01:14]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f804-b268-7451-bc19-43930a2c6c08
+- Clock-out [2026-11-20 Fri 01:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f804-b268-7451-bc19-43930a2c6c08
+- Clock-in [2026-11-20 Fri 01:17]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f804-b268-7451-bc19-43930a2c6c08
+- Clock-out [2026-11-20 Fri 01:22]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f804-b268-7451-bc19-43930a2c6c08
+- Clock-in [2026-11-20 Fri 01:22]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f804-b268-7451-bc19-43930a2c6c08
+- Clock-out [2026-11-20 Fri 01:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f804-b268-7451-bc19-43930a2c6c08
+- Card state STARTED → TODO [2026-11-20 Fri 01:23]
+  Note: Parked: needs a shared renderer-hidden-range fact (wide); first-screen gap on cards with large metadata
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :END:
+#+filetags: :parked:
 #+title: C1370 — Org first frame ends early when the first stage is mostly hidden metadata
 #+date: 2026-11-19
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
@@ -484,6 +510,131 @@ both fixture sizes and widths even after the block-cut rendering prototype.
 The prefix cannot supply later headings without another bounded-range strategy
 or a cost decision. Keep these exact top-overview cases as known failures in
 the parity observer; this task is separate from the current block-cut work.
+
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1f806-3183-76bc-a592-1c4c65336fd4
+:ADDED: [2026-11-20 Fri 01:15]
+:END:
+Allowed paths: [[file-rev:3709d2ba5:src/tui.rs][stage_ends]],
+[[file-rev:3709d2ba5:src/tui/bootstrap.rs][bootstrap]], their test modules,
+[[file-rev:3709d2ba5:scripts/deep_open_timing.py][the parity observer]] and its
+existing tests, and affected context docs. Read
+[[file-rev:3709d2ba5:src/document.rs][document preparation]] without editing it.
+Stop before editing other production paths.
+
+=stage_ends= owns the cut. Pass startup fold ranges to it without mode
+branches; count only unfolded bytes toward the existing 8 KiB budget and cap
+the first cut at =STAGED_FOLD_BYTES=. With no folds before 8 KiB, retain the
+existing cut. Do not render, check, and rerender on the UI thread. First
+establish where the fold facts come from and measure any added whole-file scan
+before rendering with an interleaved null; report its cost as a question.
+The deep-target settings task stays deferred; its single samples are
+inconclusive.
+
+At the cap, present the bounded prefix and replace it through the existing
+later stages. Record a real exhaustion case as a bounded known observer case.
+Bound a huge first line in the same function if the change is small; otherwise
+record it for a separate card. No new preparation stage or loading frame.
+
+Done when:
+- [ ] The parity observer regression requires C894 top parity at 100 and 54
+  columns and fails on main; the candidate passes. Preserve the real fixture
+  matrix, source-style exception and any explicit bounded exhaustion case.
+- [ ] A test uses the pinned real C894 bytes and real folds to show the old
+  first section has under a screenful and the new one covers it. A no-fold
+  case retains today's cut. Check whether Markdown front matter is hidden;
+  cover it only if so, otherwise record that it is visible and assert the
+  generic path. Later stages stay strictly increasing when the first grows
+  beyond 64 KiB or reaches EOF. Cover the huge-first-line behavior.
+- [ ] With interleaved control, candidate and control-null on CPU 17, C894 top
+  first-frame instructions are no greater than a whole synchronous 64 KiB
+  open; every other real fixture is within its control null. Run the fast
+  instruction guard on CPU 17 with its null; accept up to 0.05% variation on
+  untouched paths as layout. Ignore latency side output. No comparison rests
+  on a single sample. Wall-time runs require supervisor approval.
+- [ ] Check startup and folds at both widths in a private terminal by screen
+  text and opened screenshots. Run focused tests, formatting, workspace
+  clippy, the final workspace test ledger and docs check. Update affected
+  docs, record evidence and limits, and commit with net line change in its
+  message. Rebase after C1354 lands under the supervisor protocol.
+
+Stop and record if the pre-render whole-file scan adds work, or if the fix
+needs duplicate scanning, a per-mode path, a new preparation stage, a loading
+or postponed frame, or out-of-scope paths. Stop if the observer cannot prove
+parity or the instruction budget fails; report the evidence. Follow the
+supervisor's two-approach or two-hour budget and request quiet-host approval
+before wall-time measurements.
+
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1f80c-a3f6-7526-bbaf-174ad842517f
+:ADDED: [2026-11-20 Fri 01:22]
+:END:
+The approved mechanism reaches two ownership boundaries before a cut can be
+implemented. On the pinned C894 input, =* COMMENT meta= starts at byte 0,
+=* Context= starts at byte 7,455, and today's first cut is byte 8,141 of
+166,429 bytes. The file has no startup or visibility declarations, so Org's
+startup visibility supplies no folds. It supplies fold kinds at offsets, not
+hidden byte ranges. The existing fused and reference renderers independently
+hide COMMENT and top-level meta subtrees when drawers are hidden; these
+implicit hidden spans are not in =startup_visibility=. Passing only its folds
+to =stage_ends= therefore cannot move this fixture's cut.
+
+For a staged section, the current view constructor scans the section's
+startup visibility before rendering, then directly scans the whole document
+for canonical visibility after rendering and before the first flush. The
+cached whole-document method instead scans the whole body on its first call.
+Calling it before rendering adds a whole-file scan without eliminating the
+later direct scan. Reusing that cache for the later call requires changing
+=src/tui/document_view.rs=, outside the approved paths. Even that change
+would not supply the implicit metadata ranges.
+
+A temporary probe called the cached whole-document method before the existing
+cut without changing the cut or removing the later scan. Six rotating
+control / probe / control-null rounds on CPU 17 used the pinned real C894 top
+at both widths. Median instructions through observer receipt were 44.23M /
+45.59M / 44.46M at 100 columns and 43.78M / 45.28M / 42.98M at 54 columns;
+the median paired probe/control ratios were 1.0352 and 1.0258, versus null
+ratios 1.0029 and 0.9889. All arms retained the known text mismatch. These
+counts include worker races and observer delay, measure the extra scan in
+this probe, and do not measure latency or a finished fix. The probe was
+removed from the worktree.
+
+May this task extend the existing shared visibility and range owners to expose
+implicit hidden metadata together with startup folds, and change the shared
+view constructor to reuse the whole-document cache? Please assign the
+allowed paths and cost gate for that route. A separate metadata scanner or a
+mode branch in =stage_ends= would duplicate existing behavior.
+
+
+** Parked outcome
+:PROPERTIES:
+:ID: org:01a1f80d-35d4-760b-aa2f-a5cf11281382
+:ADDED: [2026-11-20 Fri 01:22]
+:END:
+The supervisor parked this narrow task under the C1178 rule: the correct
+boundary needs a wider shared change. No production change was retained.
+The C894 offsets, missing startup folds and interleaved probe and null results
+are recorded above. The probe added a whole-file scan and raised the median
+paired instruction count by 3.52% at 100 columns and 2.58% at 54 columns;
+worker races and observer receipt limit attribution and these are not latency.
+
+Two routes remain for a wider task:
+- Extend the existing document structure facts to expose COMMENT and meta
+  ranges that the fused and reference renderers hide, and have the generic
+  stage-cut owner consume those ranges alongside startup folds. The shared
+  document-view constructor would also need to reuse cached whole-document
+  visibility. This requires a shared ownership change across structure,
+  renderers, startup visibility and the constructor. The probe above measures
+  an additional scan, not the cost of a finished shared implementation.
+- Count rendered rows through the existing renderer and projection owners to
+  determine a screenful. This would require rendering before choosing the cut
+  or extending a bounded render boundary; rendering and then rendering again
+  on the UI thread is excluded. Its instruction and latency costs have not
+  been measured, and a new preparation stage is outside this task.
 
 * TODO File settings in deep-target sections
 :PROPERTIES:
