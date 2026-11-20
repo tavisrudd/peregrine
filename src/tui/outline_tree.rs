@@ -12,6 +12,7 @@ use super::motion::{
 use super::search_ui::{SearchSelection, match_patch_with};
 use crate::faces;
 use crate::folds::{DepthText, Folds};
+use crate::retirement::Retired;
 use std::hash::Hash;
 use std::{
     borrow::Cow,
@@ -570,7 +571,7 @@ impl TreeRows {
         }
         let old = std::mem::replace(&mut self.lines, lines);
         if !old.is_empty() {
-            drop(super::entry_view::Retired::new(old));
+            drop(Retired::new(old));
         }
         self.key = Some(key);
         self.complete = true;

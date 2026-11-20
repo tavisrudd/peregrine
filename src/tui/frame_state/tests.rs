@@ -1,3 +1,5 @@
+use crate::entry_source::{EntryPolicy, EntryPreviewPlacement, EntrySource, OwnedSnapshot};
+use crate::root_policy::RootPolicy;
 mod registration;
 
 #[test]
@@ -2027,7 +2029,7 @@ fn zoxide_cancel_and_jump_keep_standalone_window_policy_and_collection() {
     fs::write(destination.join("chosen.org"), "* Chosen\n").unwrap();
     let mut runtime = session(&fixture, 100);
     let size = runtime.frame.display.requested;
-    let policy = |root: PathBuf| root_policy::RootPolicy {
+    let policy = |root: PathBuf| RootPolicy {
         invocation_directory: root,
         project_root: None,
     };
@@ -2192,7 +2194,7 @@ fn zoxide_finish_in_a_pick_accepts_without_opening_a_listing() {
     fs::create_dir(&destination).unwrap();
     let mut runtime = session(&fixture, 100);
     let size = runtime.frame.display.requested;
-    let policy = root_policy::RootPolicy {
+    let policy = RootPolicy {
         invocation_directory: destination.clone(),
         project_root: None,
     };
@@ -5839,11 +5841,9 @@ fn parked_rust_preview_hold_advances_before_frame_draw() {
         .find(|other| other.window == directory_window)
         .copied()
         .unwrap();
-    let preview = ResponsivePolicy::entry_preview(
-        other.rects.body,
-        super::window::EntryPreviewPlacement::Responsive,
-    )
-    .preview;
+    let preview =
+        ResponsivePolicy::entry_preview(other.rects.body, EntryPreviewPlacement::Responsive)
+            .preview;
     let preview = super::window::AuxiliaryAllocation::inset(preview)
         .layout(other)
         .rects
@@ -5968,11 +5968,9 @@ fn wheel_moves_a_parked_directory_without_focus_or_carrier_scroll() {
         .find(|other| other.window == directory_window)
         .copied()
         .unwrap();
-    let allocation = ResponsivePolicy::entry_preview(
-        other.rects.body,
-        super::window::EntryPreviewPlacement::Responsive,
-    )
-    .entries;
+    let allocation =
+        ResponsivePolicy::entry_preview(other.rects.body, EntryPreviewPlacement::Responsive)
+            .entries;
     let wheel = MouseEvent {
         kind: MouseEventKind::ScrollDown,
         column: allocation.x as u16,
@@ -6026,11 +6024,9 @@ fn wheel_moves_a_parked_directory_without_focus_or_carrier_scroll() {
         .present(&mut Vec::new(), &mut session.frame.display.canvas)
         .unwrap();
     session.commit_other_entry_rows();
-    let preview = ResponsivePolicy::entry_preview(
-        other.rects.body,
-        super::window::EntryPreviewPlacement::Responsive,
-    )
-    .preview;
+    let preview =
+        ResponsivePolicy::entry_preview(other.rects.body, EntryPreviewPlacement::Responsive)
+            .preview;
     let preview = super::window::AuxiliaryAllocation::inset(preview)
         .layout(other)
         .rects

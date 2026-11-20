@@ -7,6 +7,7 @@ use crate::event_trace::{
     self as trace, Context, EventId, Milestone, Phase, Record, SpanId, SpanKind, Status,
     UsageCapture,
 };
+use crate::retirement::Retired;
 use crossterm::event::{Event, MouseEventKind};
 use std::collections::HashMap;
 use std::time::Instant;
@@ -293,7 +294,7 @@ fn usage_record(
 
 pub(super) struct Tracker {
     pub collector: Collector,
-    pub snapshot: Option<super::entry_view::Retired<FrozenStatistics>>,
+    pub snapshot: Option<Retired<FrozenStatistics>>,
     pub(super) statistics_generation: crate::mode::Generation,
     pub snapshot_ready: bool,
     snapshot_request: Option<u64>,
@@ -983,7 +984,7 @@ impl Tracker {
             .take()
             .is_some_and(|id| self.observed.contains_key(&id));
         if valid {
-            self.snapshot = Some(super::entry_view::Retired::new(FrozenStatistics {
+            self.snapshot = Some(Retired::new(FrozenStatistics {
                 version: snapshot.version,
                 projection: std::sync::Arc::new(snapshot.projection),
             }));

@@ -1,6 +1,7 @@
 //! Worker-owned isearch corpora and query caches. Windows retain admission and
 //! effects; producers lend displayed rows and source correspondence only.
 use super::search_ui::{RebuildPurpose, SearchOccurrence, SearchRows, SearchSession};
+use crate::retirement::Retired;
 use crate::{
     position::SnapshotPosition,
     worker::{Latest, LatestWorker, WorkerPermit},
@@ -168,8 +169,8 @@ enum Request<S: SearchSource> {
 }
 
 pub(super) struct Completion<S: SearchSource> {
-    pub source: super::entry_view::Retired<S>,
-    pub publication: super::entry_view::Retired<S::Publication>,
+    pub source: Retired<S>,
+    pub publication: Retired<S::Publication>,
 }
 
 impl<S: SearchSource> SearchWork<S> {
@@ -189,8 +190,8 @@ impl<S: SearchSource> SearchWork<S> {
                     }
                 };
                 Ok(Completion {
-                    source: super::entry_view::Retired::new(source),
-                    publication: super::entry_view::Retired::new(publication),
+                    source: Retired::new(source),
+                    publication: Retired::new(publication),
                 })
             }),
         }

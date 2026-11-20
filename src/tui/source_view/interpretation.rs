@@ -2,6 +2,7 @@
 //! One service owns thread-affine syntax/checkpoints and outline readiness;
 //! windows retain their independent demand and width-dependent projections.
 use super::*;
+use crate::retirement::Retired;
 
 #[derive(Clone)]
 pub(in crate::tui) struct SourceInterpretation {
@@ -10,8 +11,7 @@ pub(in crate::tui) struct SourceInterpretation {
     /// Buffer-local wrapping override, shared by every window interpretation.
     pub(in crate::tui) line_wrap: crate::tui::line_wrap::Settings,
     pub(super) service: Arc<super::service::SourceService>,
-    pub(super) projections:
-        Arc<super::super::entry_view::Retired<super::projection::ProjectionCache>>,
+    pub(super) projections: Arc<Retired<super::projection::ProjectionCache>>,
     /// The loaded resource. Set once in `SourceView::open_in_mode` and never
     /// reassigned: a reload capture reuses the old view's outline arrays as
     /// belonging to this resource (C649). Readers outside `source_view` use

@@ -3,6 +3,7 @@ use super::{
     interaction_details::RecentEvent,
     interaction_statistics::{Outcome, format_us},
 };
+use crate::retirement::Retired;
 use crate::{
     document::actions::{ActionDocument, ActionId, ActionProvider, SourceAction},
     event_trace::Record,
@@ -111,12 +112,12 @@ impl Builder {
     }
     pub(super) fn finish(self) -> Arc<dyn ActionProvider> {
         Arc::new(Provider {
-            data: super::entry_view::Retired::new(self.data),
+            data: Retired::new(self.data),
         })
     }
 }
 struct Provider {
-    data: super::entry_view::Retired<Data>,
+    data: Retired<Data>,
 }
 fn action_line(text: String, id: ActionId) -> StyledLine {
     let end = text.len();

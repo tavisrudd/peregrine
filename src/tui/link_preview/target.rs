@@ -1,6 +1,7 @@
 //! Immutable link facts resolved on the shared preview worker.
 
 use crate::document::{OutlineDocument, origins::Snapshot};
+use crate::entry_source::EntryPolicy;
 use crate::loading::mode_for_resource_in;
 use crate::mode::ModeCapabilities as _;
 use crate::navigation_target::{InitialTarget, JumpTarget};
@@ -145,7 +146,7 @@ impl TargetPreparation for LinkPreparation {
                 source,
                 mode,
                 &destination.link.path,
-                crate::tui::entry_view::EntryPolicy::default(),
+                EntryPolicy::default(),
                 request,
                 permit,
             );

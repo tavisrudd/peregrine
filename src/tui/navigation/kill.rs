@@ -1,6 +1,7 @@
 //! Multiwindow preparation within the existing pending-visit owner.
 use super::super::buffer_store::RuntimeId;
-use super::super::entry_view::Retired;
+use crate::retirement::Retired;
+
 use super::super::window::WindowRef;
 use super::*;
 use std::sync::{

@@ -1,6 +1,7 @@
 //! Source-state restoration for an explicit disk refresh.
 use super::*;
 use crate::position::{LineMap, unique_matches};
+use crate::retirement::Retired;
 use crate::tui::line_wrap::Settings as LineWrapSettings;
 use crate::tui::state_transfer::{BufferLayout, Layout, TreeSearchCapture, mapped_folds};
 
@@ -664,12 +665,10 @@ impl SourceView {
         &mut self,
         active: Option<super::super::buffer_store::RuntimeId>,
     ) {
-        self.resume_origin = Some(super::super::entry_view::Retired::new(Box::new(
-            ResumeState {
-                state: State::capture(self),
-                active,
-            },
-        )));
+        self.resume_origin = Some(Retired::new(Box::new(ResumeState {
+            state: State::capture(self),
+            active,
+        })));
     }
 
     /// The attempt never published folds. Refresh from the shared authority,

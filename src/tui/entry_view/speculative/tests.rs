@@ -1,4 +1,5 @@
 use super::*;
+use crate::entry_source::{EntryPolicy, EntryProjection, EntrySnapshot, OwnedSnapshot};
 use crate::tui::buffer_store::{BufferStore, Provisional, ResourceKey};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -28,7 +29,7 @@ fn key() -> Key {
 
 fn product(dropped: Option<mpsc::Sender<(std::thread::ThreadId, bool)>>) -> (BufferKey, Buffer) {
     use crate::tui::App;
-    use crate::tui::entry_view::{EntryPolicy, EntrySnapshot, EntryWindow, OwnedSnapshot};
+    use crate::tui::entry_view::EntryWindow;
     use crate::tui::navigation::DocumentBuffer;
     use std::path::Path;
     use std::sync::Arc;
@@ -44,7 +45,7 @@ fn product(dropped: Option<mpsc::Sender<(std::thread::ThreadId, bool)>>) -> (Buf
             _: Option<&Path>,
             _catalog: Option<&pere_core::mode::Catalog>,
             _: &WorkerPermit,
-        ) -> Result<crate::tui::entry_view::EntryProjection, String> {
+        ) -> Result<EntryProjection, String> {
             Err("test snapshot never projects".into())
         }
     }

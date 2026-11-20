@@ -1,17 +1,18 @@
 //! Generic generated entry buffers: immutable facts, window search and previews.
+use crate::entry_source::EntryPreviewPlacement;
+use crate::entry_source::PreviewSearchQuery;
+use crate::root_policy::RootPolicy;
 mod chrome;
 mod publication;
 use crate::directory::ExcerptSyntax;
 use crate::entry_source::SnapshotOwner;
-pub(crate) use crate::entry_source::{
+use crate::entry_source::{
     EntryLoad, EntryPolicy, EntryProjection, EntryQuery, EntryRow, EntrySearchOptions,
     EntrySnapshot, EntrySource, NavigationContinuation, OwnedSnapshot, QuerySession, RowSelects,
 };
 use crate::mode::ModeCapabilities as _;
+use crate::retirement::Retired;
 use crate::retirement::retire;
-#[cfg(test)]
-pub(crate) use crate::retirement::retirement_submission_burst;
-pub(crate) use crate::retirement::{Retired, Retirement};
 #[cfg(test)]
 use crate::retirement::{RetirementBatch, TEST_RETIREMENT_CONTENTION};
 use chrome::EntryChrome;
@@ -31,9 +32,7 @@ use super::{
         TargetPreparation,
     },
     search_ui::{QueryEdit, QueryInsertion, SearchSelection, edit_search_query, insert_query},
-    window::{
-        AuxiliaryAllocation, EntryPreviewPlacement, FrameLayout, ResponsivePolicy, WindowRef,
-    },
+    window::{AuxiliaryAllocation, FrameLayout, ResponsivePolicy, WindowRef},
 };
 use crate::position::SourceHint;
 use crate::{
@@ -98,19 +97,13 @@ pub(crate) struct LaunchPrefetch {
 }
 
 struct PrefetchedLaunch {
-    root_policy: Option<super::root_policy::RootPolicy>,
+    root_policy: Option<RootPolicy>,
     root: PathBuf,
     started: Option<NavigationContinuation>,
 }
 
 impl PrefetchedLaunch {
-    fn into_parts(
-        self,
-    ) -> (
-        Option<super::root_policy::RootPolicy>,
-        PathBuf,
-        Option<NavigationContinuation>,
-    ) {
+    fn into_parts(self) -> (Option<RootPolicy>, PathBuf, Option<NavigationContinuation>) {
         (self.root_policy, self.root, self.started)
     }
 }
@@ -251,7 +244,7 @@ impl EntryLaunch {
         &self,
         source: &dyn EntrySource,
         permit: &WorkerPermit,
-    ) -> Result<(Option<super::root_policy::RootPolicy>, PathBuf), String> {
+    ) -> Result<(Option<RootPolicy>, PathBuf), String> {
         let root_policy = permit.trace_task("entry-roots", || {
             source.navigation_roots(&self.invocation_directory.join("*launcher*"), None, permit)
         })?;
@@ -528,7 +521,7 @@ impl EntrySnapshot for crate::directory::Facts {
         )?;
         let search = match parsed.content {
             crate::search_pattern::syntax::ContentQuery::Active(query) => {
-                Some(Arc::new(super::preview::PreviewSearchQuery {
+                Some(Arc::new(PreviewSearchQuery {
                     query,
                     scope: options.scope,
                 }))
@@ -546,7 +539,7 @@ impl EntrySnapshot for crate::directory::Facts {
 
 struct DirectoryQueryProjection {
     occurrences: bool,
-    search: Option<Arc<super::preview::PreviewSearchQuery>>,
+    search: Option<Arc<PreviewSearchQuery>>,
     snapshot: Arc<crate::directory::Facts>,
     facts: crate::directory::QueryFacts,
 }
@@ -592,7 +585,7 @@ impl EntryQuery for DirectoryQueryProjection {
             .content_at(entry, byte)
             .map(|hit| hit.extract.as_str())
     }
-    fn preview_search(&self) -> Option<Arc<super::preview::PreviewSearchQuery>> {
+    fn preview_search(&self) -> Option<Arc<PreviewSearchQuery>> {
         self.search.clone()
     }
     fn preview_placement(&self) -> EntryPreviewPlacement {
@@ -882,7 +875,7 @@ struct SharedEntries {
 pub(super) struct EntryBuffer {
     source: &'static dyn EntrySource,
     mode: &'static MajorMode,
-    root_policy: Option<super::root_policy::RootPolicy>,
+    root_policy: Option<RootPolicy>,
     refresh_failure_policy: RefreshFailurePolicy,
     current: Mutex<SharedEntries>,
     generation: std::sync::atomic::AtomicU64,
@@ -1050,7 +1043,7 @@ impl OwnedQuery {
     fn hit_excerpt(&self, entry: usize, byte: usize) -> Option<&str> {
         self.query().hit_excerpt(entry, byte)
     }
-    fn preview_search(&self) -> Option<Arc<super::preview::PreviewSearchQuery>> {
+    fn preview_search(&self) -> Option<Arc<PreviewSearchQuery>> {
         self.query().preview_search()
     }
     fn new(value: Arc<dyn EntryQuery>) -> Self {
@@ -1403,7 +1396,7 @@ struct EntryProviderOptions {
     presentation: EntryPresentation,
     picker: Option<super::buffer::PickerRows>,
     preview_parent: Option<OwnedSnapshot>,
-    root_policy: Option<super::root_policy::RootPolicy>,
+    root_policy: Option<RootPolicy>,
     invocation: EntryInvocation,
     pick_startup: Option<PickStartup>,
     /// The listing's initial query, typed before the first preparation.
@@ -1610,7 +1603,7 @@ impl EntryWindow {
         mode: &'static MajorMode,
         snapshot: OwnedSnapshot,
         policy: EntryPolicy,
-        root_policy: Option<super::root_policy::RootPolicy>,
+        root_policy: Option<RootPolicy>,
     ) -> Self {
         // An unopened seed has no prepared rows yet. Its lexical label is replaced
         // atomically with the first worker-prepared projection and chrome.
@@ -1992,7 +1985,7 @@ impl EntryWindow {
             .installed = false;
         self.unprepared = true;
     }
-    pub(super) fn root_policy(&self) -> Option<&super::root_policy::RootPolicy> {
+    pub(super) fn root_policy(&self) -> Option<&RootPolicy> {
         self.buffer.root_policy.as_ref()
     }
     pub(super) fn selected_target(&self) -> Option<&(PathBuf, bool)> {
@@ -4861,7 +4854,7 @@ fn load_project_entries(
     initial_root: Option<&Path>,
     size: ScreenSize,
     permit: &WorkerPermit,
-) -> Result<(Option<super::root_policy::RootPolicy>, EntryLoad), String> {
+) -> Result<(Option<RootPolicy>, EntryLoad), String> {
     let root_policy = permit.trace_task("entry-roots", || {
         source.navigation_roots(file_location, navigation, permit)
     })?;
@@ -5251,7 +5244,7 @@ pub(super) struct Opening {
     origin: BufferKey,
     window: WindowRef,
     requested_root: PathBuf,
-    root_policy: Option<super::root_policy::RootPolicy>,
+    root_policy: Option<RootPolicy>,
     job: WorkerJob<(BufferKey, Buffer)>,
     root_zoomed: bool,
     selected_initial: bool,
@@ -5448,7 +5441,7 @@ impl Opening {
         nav: &mut Navigation,
         mode: &'static MajorMode,
         root: PathBuf,
-        root_policy: Option<super::root_policy::RootPolicy>,
+        root_policy: Option<RootPolicy>,
         size: ScreenSize,
     ) -> Option<Self> {
         let invocation = nav
@@ -5522,7 +5515,7 @@ impl Opening {
         nav: &mut Navigation,
         mode: &'static MajorMode,
         root: PathBuf,
-        root_policy: Option<super::root_policy::RootPolicy>,
+        root_policy: Option<RootPolicy>,
         size: ScreenSize,
     ) -> Option<Self> {
         let mut opening = Self::reroot(nav, mode, root, root_policy, size)?;
@@ -5538,7 +5531,7 @@ impl Opening {
     pub(super) fn jump(
         nav: &mut Navigation,
         root: PathBuf,
-        policy: super::root_policy::RootPolicy,
+        policy: RootPolicy,
         size: ScreenSize,
     ) -> Option<Self> {
         let launcher = nav.registry.modes.launcher();

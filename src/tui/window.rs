@@ -1,5 +1,6 @@
 //! Frame-owned geometry and focus, including the summoned outline companion.
 
+use crate::entry_source::EntryPreviewPlacement;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEvent};
 use std::{io, time::Instant};
 
@@ -217,8 +218,6 @@ pub(super) struct EntryPreviewLayout {
     pub entries: Rect,
     pub preview: Rect,
 }
-
-pub(crate) use crate::entry_source::EntryPreviewPlacement;
 
 impl ResponsivePolicy {
     pub(super) fn entry_preview(

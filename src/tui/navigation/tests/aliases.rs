@@ -1,6 +1,7 @@
 //! Symlinked and canonical spellings of one file share one live buffer
 //! (window plan, =decision-resource-alias-identity=).
 use super::*;
+use crate::retirement::Retired;
 
 /// `b.org` reached through `alias/b.org`, a symlink in its own directory
 /// beside a distinct `alias/a.org` sentinel, and through `b-alias.txt`, a
@@ -693,9 +694,8 @@ fn a_kill_during_a_pending_alias_open_never_resurrects_the_buffer() {
     };
     // Give the rejected document a unique projection so its final owner is
     // observable independently of the other window's shared render cache.
-    retained.opened.buffer.app.view = Arc::new(super::super::super::entry_view::Retired::new(
-        crate::render::RenderOutput::default(),
-    ));
+    retained.opened.buffer.app.view =
+        Arc::new(Retired::new(crate::render::RenderOutput::default()));
     let projection = Arc::downgrade(&retained.opened.buffer.app.view);
     assert_eq!(Arc::strong_count(&retained.opened.buffer.app.view), 1);
     nav.forget_killed_buffer(&(files.b.clone(), None));
@@ -774,9 +774,8 @@ fn rejected_document_open_uses_the_same_disposal_owner() {
     let Opened::RetainedDocumentOpen(mut retained) = wait_for_opened(&job) else {
         panic!("retained document result expected")
     };
-    retained.opened.buffer.app.view = Arc::new(super::super::super::entry_view::Retired::new(
-        crate::render::RenderOutput::default(),
-    ));
+    retained.opened.buffer.app.view =
+        Arc::new(Retired::new(crate::render::RenderOutput::default()));
     let projection = Arc::downgrade(&retained.opened.buffer.app.view);
     nav.forget_killed_buffer(&(files.b.clone(), None));
     nav.forget_killed_buffer(&(alias, None));

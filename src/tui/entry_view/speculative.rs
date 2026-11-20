@@ -2,6 +2,7 @@
 //! A foreground request never waits for speculative work or admits it directly.
 
 use super::{Buffer, BufferKey, Retired, ScreenSize, WindowRef, WorkerJob, WorkerPermit};
+use crate::root_policy::RootPolicy;
 use crate::tui::buffer_store::RuntimeId;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -34,7 +35,7 @@ pub(in crate::tui) struct DirectoryKey {
     pub parent: Option<std::path::PathBuf>,
     pub child: Option<std::path::PathBuf>,
     pub policy: super::EntryPolicy,
-    pub root_policy: Option<super::super::root_policy::RootPolicy>,
+    pub root_policy: Option<RootPolicy>,
     pub selection: (u64, u64, usize),
     pub invocation: super::EntryInvocation,
 }
@@ -44,7 +45,7 @@ pub(in crate::tui) struct DirectoryRef<'a> {
     pub parent: Option<&'a std::path::Path>,
     pub child: Option<&'a std::path::Path>,
     pub policy: super::EntryPolicy,
-    pub root_policy: Option<&'a super::super::root_policy::RootPolicy>,
+    pub root_policy: Option<&'a RootPolicy>,
     pub selection: (u64, u64, usize),
     pub invocation: super::EntryInvocation,
 }

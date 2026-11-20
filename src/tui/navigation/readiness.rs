@@ -1,6 +1,7 @@
 //! Bounded collection by the existing navigation authorities. The runner keeps
 //! input admission, frame effects and the selected-window visit coordinator.
 use super::*;
+use crate::retirement::Retired;
 use crate::tui::{ScreenSize, async_open};
 
 pub(in crate::tui) enum VisitUpdate {
@@ -94,7 +95,7 @@ impl Navigation {
             .as_ref()
             .is_some_and(|origin| !origin.admits(self))
         {
-            drop(super::super::entry_view::Retired::new(result));
+            drop(Retired::new(result));
             slot.take();
             return Some(VisitUpdate::ReturnFailed(
                 "Return superseded before installation".to_owned(),

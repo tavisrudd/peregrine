@@ -4,6 +4,7 @@ use crate::alloc_count::count_allocations;
 use crate::document::Affinity;
 use crate::folds::Fold;
 use crate::position::LiteralPosition;
+use crate::retirement::Retired;
 use crate::tui::buffer::SelectedView;
 use crate::tui::tests::support as appearance;
 use crate::tui::tests::support::{file_link, view_from_resource, view_from_text};
@@ -9543,9 +9544,7 @@ fn large_wrapped_resize_adopts_only_the_latest_projection() {
 }
 pub(super) fn hold_reflow(
     view: &mut SourceView,
-    result: impl FnOnce() -> Result<super::super::entry_view::Retired<projection::Reflow>, String>
-    + Send
-    + 'static,
+    result: impl FnOnce() -> Result<Retired<projection::Reflow>, String> + Send + 'static,
 ) -> mpsc::Sender<()> {
     let (release, held) = mpsc::channel();
     view.projection_job = Some(WorkerJob::spawn_waking("held reflow", move |_| {

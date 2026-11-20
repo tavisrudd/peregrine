@@ -1,7 +1,8 @@
 //! One bounded cache of immutable worker preparations, including width-keyed
 //! projections and independently produced search-session listings.
 //! Entries hold no window state. The UI never waits; workers may await a key.
-use crate::tui::entry_view::Retired;
+
+use crate::retirement::Retired;
 use crate::worker::WorkerPermit;
 use std::{
     collections::VecDeque,

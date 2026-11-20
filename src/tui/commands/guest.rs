@@ -1,6 +1,7 @@
 //! Session command requests; admission only enqueues fixed records.
 //! Variable capture/submission and guarded publication run at loop collection.
 use super::*;
+use crate::retirement::Retired;
 use crate::{
     event_trace::DeferredOwner,
     ext::{
@@ -523,9 +524,7 @@ impl GuestCommands {
             .or_else(|| requests.first().map(|request| request.owner))
             .unwrap_or_default();
         let _owner = owner.enter();
-        drop(entry_view::Retired::new((
-            active, loading, requests, queued,
-        )));
+        drop(Retired::new((active, loading, requests, queued)));
     }
 
     fn collect_installation(

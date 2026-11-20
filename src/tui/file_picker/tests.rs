@@ -1,4 +1,5 @@
 use crate::paths::{hidden_extensions, is_binary};
+use crate::root_policy::RootPolicy;
 
 fn test_layout(screen: crate::tui::ScreenSize) -> crate::tui::window::FrameLayout {
     use crate::tui::window::{CandidateCapacity, FrameLayout, PanelRequest, ResponsivePolicy};
@@ -740,7 +741,7 @@ fn external_directory_choice_resets_same_root_and_installs_new_endpoints() {
     picker.refresh();
     picker.jump_to(
         root.clone(),
-        super::super::root_policy::RootPolicy {
+        RootPolicy {
             invocation_directory: root.clone(),
             project_root: Some(root.clone()),
         },

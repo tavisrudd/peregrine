@@ -1,5 +1,6 @@
 //! Immutable source isearch producer and guarded preparation results.
 use super::*;
+use crate::retirement::Retired;
 use crate::tui::search_ui::{SearchOccurrence, SearchSession};
 use crate::tui::search_worker::{Query, SearchCorpus, SearchSource};
 
@@ -329,7 +330,7 @@ impl SearchSource for Capture {
 
 impl SourceView {
     pub(super) fn install_search_reveal(&mut self, reveal: Reveal) -> bool {
-        let reveal = super::super::entry_view::Retired::new(reveal);
+        let reveal = Retired::new(reveal);
         let (generation, old_canonical) = if self.publish_folds {
             let Some((generation, previous)) = self
                 .buffer
@@ -365,7 +366,7 @@ impl SourceView {
         self.fold_generation = generation;
         self.zoom = reveal.zoom;
         self.tree_projection_dirty = true;
-        drop(super::super::entry_view::Retired::new(old));
+        drop(Retired::new(old));
         true
     }
     pub(super) fn queue_search_restore(&mut self, layout: FoldLayout, mark: SourceMark) {

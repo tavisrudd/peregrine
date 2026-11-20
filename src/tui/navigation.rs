@@ -13,6 +13,7 @@
 //! `[` and `]` ([`Navigation::step_buffer`]). Stepping walks that order
 //! without changing it; every other switch puts the buffer it shows first.
 
+use crate::retirement::{Retired, Retirement};
 pub(in crate::tui) mod reload;
 use crate::document::OrgCapabilities as _;
 #[cfg(test)]
@@ -958,11 +959,11 @@ pub(super) enum GeneratedPrepared {
 
 struct GeneratedState {
     version: u64,
-    input: Arc<super::entry_view::Retired<crate::mode::GeneratedRequest>>,
+    input: Arc<Retired<crate::mode::GeneratedRequest>>,
 }
 
 struct PendingGenerated {
-    input: Arc<super::entry_view::Retired<crate::mode::GeneratedRequest>>,
+    input: Arc<Retired<crate::mode::GeneratedRequest>>,
     request: u64,
     path: PathBuf,
     origin: super::link_transaction::OriginGuard,
@@ -1027,16 +1028,16 @@ pub(super) struct DisplayedParts {
 /// Detached payloads stay alive until the replacement frame has flushed.
 #[derive(Default)]
 struct DetachedBuffers {
-    providers: Vec<super::entry_view::Retired<OwnedBuffer>>,
+    providers: Vec<Retired<OwnedBuffer>>,
     views: Vec<Buffer>,
 }
 impl DetachedBuffers {
     fn retire_provider(&mut self, mut buffer: OwnedBuffer) {
         buffer.cancel_for_retirement();
-        self.providers.push(super::entry_view::Retired::new(buffer));
+        self.providers.push(Retired::new(buffer));
     }
 }
-type DeferredDisposal = super::entry_view::Retirement<DetachedBuffers>;
+type DeferredDisposal = Retirement<DetachedBuffers>;
 
 pub(super) struct Navigation {
     pub(super) registry: Arc<super::keymap::registry::Registry>,
@@ -1711,7 +1712,7 @@ impl Navigation {
         &mut self,
         path: &Path,
         mode: &'static MajorMode,
-        input: Arc<super::entry_view::Retired<crate::mode::GeneratedRequest>>,
+        input: Arc<Retired<crate::mode::GeneratedRequest>>,
         action: GeneratedAction,
         refresh: Option<reload::GeneratedRefreshWork>,
         width: usize,
@@ -1796,7 +1797,7 @@ impl Navigation {
         let Some(input) = pending.input.recapture(generator, session) else {
             return true;
         };
-        let input = Arc::new(super::entry_view::Retired::new(input));
+        let input = Arc::new(Retired::new(input));
         if let Some(state) = self.generated_at.get_mut(&pending.path) {
             state.input = input.clone();
         }
@@ -1858,7 +1859,7 @@ impl Navigation {
             }
             None => generator.request(session),
         };
-        let input = Arc::new(super::entry_view::Retired::new(input));
+        let input = Arc::new(Retired::new(input));
         let path = self.current_path.clone();
         if let Some(state) = self.generated_at.get_mut(&path) {
             state.input = input.clone();
@@ -1886,7 +1887,7 @@ impl Navigation {
     ) -> Option<OpenJob> {
         let pending = self.pending_generated.take()?;
         if !pending.origin.admits(self) || !pending.input.current() {
-            drop(super::entry_view::Retired::new(prepared));
+            drop(Retired::new(prepared));
             return None;
         }
         match (pending.action, prepared) {
@@ -1950,7 +1951,7 @@ impl Navigation {
             path.to_owned(),
             GeneratedState {
                 version: input.content_version(),
-                input: Arc::new(super::entry_view::Retired::new(input.fresh_budget())),
+                input: Arc::new(Retired::new(input.fresh_budget())),
             },
         );
     }
@@ -3353,7 +3354,7 @@ impl Navigation {
     ) {
         if self.current_path == path {
             if let Some(state) = self.generated_at.get_mut(path) {
-                state.input = Arc::new(super::entry_view::Retired::new(state.input.fresh_budget()));
+                state.input = Arc::new(Retired::new(state.input.fresh_budget()));
             }
             if self.generated_refresh_pending() {
                 self.pending_source_open = None;
@@ -3384,7 +3385,7 @@ impl Navigation {
         self.start_generated(
             path,
             mode,
-            Arc::new(super::entry_view::Retired::new(generator.request(session))),
+            Arc::new(Retired::new(generator.request(session))),
             GeneratedAction::Open {
                 mark,
                 leave,
@@ -4524,7 +4525,7 @@ impl Navigation {
         self.start_generated(
             &path,
             self.major_mode(),
-            Arc::new(super::entry_view::Retired::new(content.into())),
+            Arc::new(Retired::new(content.into())),
             GeneratedAction::Refresh(Box::new(guard)),
             Some(work),
             self.app.width,

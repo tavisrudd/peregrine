@@ -22,6 +22,7 @@ use super::{
     xref::XrefPicker,
 };
 use crate::mode::ModeCapabilities as _;
+use crate::root_policy::RootPolicy;
 
 use std::{
     io,
@@ -48,13 +49,13 @@ pub(super) enum Completion {
     /// Continue into the directory's listing.
     Accept {
         root: PathBuf,
-        policy: super::root_policy::RootPolicy,
+        policy: RootPolicy,
     },
     /// Take the directory as the menu's result: its listing opens and a
     /// standalone pick accepts its focused root.
     Finish {
         root: PathBuf,
-        policy: super::root_policy::RootPolicy,
+        policy: RootPolicy,
     },
 }
 

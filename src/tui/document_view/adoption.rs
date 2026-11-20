@@ -2,6 +2,7 @@
 //! Shared buffer authority survives replacement of the window projection.
 
 use super::*;
+use crate::retirement::Retired;
 
 impl App {
     /// Install a worker-prepared projection without rebuilding native searches.
@@ -120,7 +121,7 @@ impl App {
         // Prepared projections can own a whole buffer's rows and search
         // results. Retire the displaced projection away from input handling.
         std::mem::swap(previous, &mut self);
-        drop(super::super::entry_view::Retired::new(self));
+        drop(Retired::new(self));
     }
 
     #[cfg(test)]

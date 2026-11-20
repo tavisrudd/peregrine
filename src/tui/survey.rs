@@ -11,7 +11,8 @@
 //! only a pending pipeline; an idle frame checks optional state fields.
 
 use super::buffer_store::BufferId;
-use super::entry_view::Retired;
+use crate::retirement::Retired;
+
 use super::keymap::{Command, Mode};
 use super::quit_wait::PendingSave;
 use super::text_prompt::{Purpose, TextPrompt};

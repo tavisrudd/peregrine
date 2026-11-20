@@ -1,5 +1,6 @@
 //! Mode-prepared document state, distinct from the window's rendering and point.
 use crate::document::OutlineDocument;
+use crate::retirement::Retired;
 use crate::tui::Mark;
 use pere_core::mode::MajorMode;
 use std::{path::PathBuf, sync::Arc};
@@ -20,7 +21,7 @@ pub(in crate::tui) struct DocumentInterpretation {
     pub(super) shared: Arc<super::shared::SharedDocumentState>,
     pub(super) marks: super::super::mark_ring::MarkRing<Mark>,
     /// Immutable renders retained for this interpretation's windows.
-    pub(in crate::tui) renders: Arc<crate::tui::entry_view::Retired<super::RenderCache>>,
+    pub(in crate::tui) renders: Arc<Retired<super::RenderCache>>,
 }
 
 impl DocumentInterpretation {

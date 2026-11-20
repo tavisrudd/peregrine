@@ -1,6 +1,7 @@
 use super::super::window::PanelRequest;
 use super::*;
 use crate::alloc_count::count_allocations;
+use crate::retirement::Retirement;
 use crossterm::event::{KeyCode, KeyModifiers};
 use pere_test_support::FixtureDir;
 use std::time::{Duration, Instant};

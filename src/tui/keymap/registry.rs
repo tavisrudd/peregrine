@@ -19,11 +19,10 @@ use super::{Command, CommandContext, CommandName, KeyChord, Mode};
 use crate::command_name::Name;
 use crate::command_name::{CommandRef, KeyBinding};
 use crate::command_name::{Interner, NameDisplay};
+use crate::retirement::Retired;
 use pere_core::mode::{MajorMode, MinorMode};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
-
-use crate::tui::entry_view::Retired;
 
 #[cfg(feature = "ext")]
 mod extension;

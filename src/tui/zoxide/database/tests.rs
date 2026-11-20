@@ -1,4 +1,5 @@
 use super::*;
+use crate::entry_source::EntrySnapshot;
 
 fn binary(records: &[(&str, f64, u64)]) -> Vec<u8> {
     let mut bytes = 3u32.to_le_bytes().to_vec();
@@ -740,7 +741,6 @@ fn eligibility_keeps_ranked_limit_and_one_overflow_witness() {
         .eligible(&ranked[..CHOICE_LIMIT], false, &permit)
         .unwrap();
     assert_eq!(exact.len(), CHOICE_LIMIT);
-    use crate::tui::entry_view::EntrySnapshot;
     let exact_snapshot =
         super::super::Snapshot::from_paths(fixture.path(), exact, &permit).unwrap();
     assert_eq!(exact_snapshot.source_notice(), None);

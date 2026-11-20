@@ -1,4 +1,5 @@
 use super::*;
+use crate::entry_source::EntryPreviewPlacement;
 
 fn identities() -> [RuntimeId; 2] {
     use crate::tui::buffer_store::{BufferStore, Provisional, ResourceKey};
@@ -256,7 +257,7 @@ fn named_dispatch_selects_painted_rows_at_phone_and_translated_desktop_sizes() {
         nav.app.draw_in(&mut canvas, layout).unwrap();
         let allocation = super::super::window::ResponsivePolicy::entry_preview(
             layout.rects.body,
-            super::super::window::EntryPreviewPlacement::Responsive,
+            EntryPreviewPlacement::Responsive,
         )
         .entries;
         let row = (allocation.y..allocation.y + allocation.height)
@@ -417,7 +418,7 @@ fn dispatch_rejects_unpresented_filters_and_newer_source_frames() {
     let layout = nav.app.frame_layout();
     let allocation = super::super::window::ResponsivePolicy::entry_preview(
         layout.rects.body,
-        super::super::window::EntryPreviewPlacement::Responsive,
+        EntryPreviewPlacement::Responsive,
     )
     .entries;
     let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());

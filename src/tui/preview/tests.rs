@@ -1,3 +1,4 @@
+use crate::retirement::Retired;
 impl super::AuxiliaryPreview {
     pub(in crate::tui) fn for_test(options: super::PreviewOptions) -> Self {
         let mut preview = Self::new(options);
@@ -2826,7 +2827,7 @@ fn generated_preview_rejects_changed_input_before_publication() {
                 key: (path.into(), None),
                 landing: Landing::Start,
                 text: None,
-                preparation: Some(Arc::new(super::super::entry_view::Retired::new(
+                preparation: Some(Arc::new(Retired::new(
                     mode.generator().unwrap().request(&fixture.session()),
                 ))),
                 search: None,

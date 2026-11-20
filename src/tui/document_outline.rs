@@ -4,6 +4,7 @@
 use super::outline_tree::OutlineFoldEntries;
 use super::*;
 use crate::faces;
+use crate::retirement::Retired;
 
 pub(super) struct OutlineItem {
     pub(super) preamble: bool,
@@ -300,7 +301,7 @@ use super::outline_tree::tests::LabelGate;
 
 impl outline_tree::TreeLabelSnapshot for DocumentLabelSnapshot {
     type Key = DocumentLabelKey;
-    type Labels = super::entry_view::Retired<Vec<String>>;
+    type Labels = Retired<Vec<String>>;
 
     fn key(&self) -> Self::Key {
         self.key.clone()
@@ -340,7 +341,7 @@ impl outline_tree::TreeLabelSnapshot for DocumentLabelSnapshot {
             }
         }
         permit.check()?;
-        Ok(super::entry_view::Retired::new(labels))
+        Ok(Retired::new(labels))
     }
 }
 /// A document tree's search labels: the cached plain heading labels with

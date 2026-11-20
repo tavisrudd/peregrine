@@ -3,6 +3,7 @@ use super::super::buffer_store::RuntimeId;
 use super::*;
 use crate::document::OrgCapabilities as _;
 use crate::mode::ModeCapabilities as _;
+use crate::retirement::Retired;
 use std::{sync::Arc, time::Instant};
 
 pub(in crate::tui) struct ReloadGuard {
@@ -752,7 +753,7 @@ impl Navigation {
         }
         next.app.echo_message = self.app.echo_message.take();
         let previous = std::mem::replace(&mut self.app, next.app);
-        drop(super::super::entry_view::Retired::new(previous));
+        drop(Retired::new(previous));
         let source = self.app.buffer.prepared_document().clone();
         self.store
             .admit_resource(guard.runtime, source.resource().clone())

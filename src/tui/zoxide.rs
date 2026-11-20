@@ -1,16 +1,18 @@
 //! Native zoxide facts presented by the shared generated-entry controller.
+use crate::root_policy::RootPolicy;
 mod database;
 use super::ScreenSize;
 use super::canvas::Canvas;
-use super::entry_view::{
-    self, EntryPolicy, EntryProjection, EntryQuery, EntrySearchOptions, EntrySnapshot, EntrySource,
-    EntryWindow, OwnedSnapshot,
-};
+use super::entry_view::{self, EntryWindow};
 use super::file_picker::FilePicker;
 use super::keymap::Command;
 use super::navigation::{BufferKey, Navigation};
 use super::overlay::{BackgroundWork, EntryHost};
-use super::root_policy::RootPolicy;
+use crate::entry_source::{
+    EntryPolicy, EntryProjection, EntryQuery, EntrySearchOptions, EntrySnapshot, EntrySource,
+    OwnedSnapshot,
+};
+
 use super::window::{
     BodyMinimum, CandidateCapacity, FrameLayout, LayoutRequest, PanelSpace, ResponsivePolicy,
     WindowRef,

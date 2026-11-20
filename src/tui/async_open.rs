@@ -2,6 +2,7 @@
 
 use super::{FileLink, SourceMark, SourceView, display_home_path, navigation::Opened};
 use crate::document::OrgCapabilities as _;
+use crate::retirement::Retired;
 pub(crate) use crate::worker::{
     Ended, Latest, LatestWorker, WorkerJob, WorkerPermit, kill_child_groups, spawn_named,
 };
@@ -156,7 +157,7 @@ pub(super) struct FreshSource {
     pub runtime: Option<super::buffer_store::RuntimeId>,
     pub active: Option<super::buffer_store::RuntimeId>,
     pub resource: Arc<crate::resource::ResourceData>,
-    pub view: super::entry_view::Retired<Box<SourceView>>,
+    pub view: Retired<Box<SourceView>>,
 }
 
 /// An ordinary open or a readiness-only owned resume. Dropping the latter
@@ -169,7 +170,7 @@ pub(super) enum SourceJob {
         receipt: Arc<SourceReceipt>,
         epoch: u64,
         ready_signal: AtomicBool,
-        fresh: Arc<Mutex<Option<super::entry_view::Retired<Box<SourceView>>>>>,
+        fresh: Arc<Mutex<Option<Retired<Box<SourceView>>>>>,
         delivered: AtomicBool,
     },
 }
@@ -599,7 +600,7 @@ pub(super) fn resume_source_with(
             view.wait_for_first_viewport(permit)?;
         }
         if let Some(view) = replacement {
-            *fresh_result.lock().unwrap() = Some(super::entry_view::Retired::new(Box::new(view)));
+            *fresh_result.lock().unwrap() = Some(Retired::new(Box::new(view)));
         }
         drop(returned); // Publish the recoverable payload before readiness.
         Ok(())
@@ -744,7 +745,7 @@ pub(super) fn prepare_resized_fresh(
     WorkerJob::spawn_waking("Source preview", move |permit| {
         let view = *prepared.view.into_inner();
         let view = resized_source(view, mark, width, height, None, permit)?;
-        prepared.view = super::entry_view::Retired::new(Box::new(view));
+        prepared.view = Retired::new(Box::new(view));
         Ok(Opened::FreshSource(Box::new(prepared)))
     })
 }

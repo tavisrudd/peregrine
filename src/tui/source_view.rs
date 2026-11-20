@@ -1,6 +1,7 @@
 use super::async_open::{WorkerJob, WorkerPermit};
 use crate::document::OrgCapabilities as _;
 use crate::mode::ModeCapabilities as _;
+use crate::retirement::Retired;
 mod highlight;
 pub(crate) use highlight::{highlight_excerpt, highlight_ordered_rows, visit_tree_rows};
 mod index_cache;
@@ -1913,7 +1914,7 @@ struct SourceLabelSnapshot {
 
 impl super::outline_tree::TreeLabelSnapshot for SourceLabelSnapshot {
     type Key = SourceLabelKey;
-    type Labels = super::entry_view::Retired<Vec<String>>;
+    type Labels = Retired<Vec<String>>;
 
     fn key(&self) -> Self::Key {
         self.key.clone()
@@ -1936,7 +1937,7 @@ impl super::outline_tree::TreeLabelSnapshot for SourceLabelSnapshot {
             labels.push(text);
         }
         permit.check()?;
-        Ok(super::entry_view::Retired::new(labels))
+        Ok(Retired::new(labels))
     }
 }
 
@@ -2021,7 +2022,7 @@ pub(super) struct SourceView {
     fold_snapshot: Folds<SourceFoldKey>,
     fold_generation: u64,
     publish_folds: bool,
-    pub(in crate::tui) resume_origin: Option<super::entry_view::Retired<Box<reload::ResumeState>>>,
+    pub(in crate::tui) resume_origin: Option<Retired<Box<reload::ResumeState>>>,
     fold_markers: HashSet<usize>,
     top: usize,
     point: usize,
@@ -2132,7 +2133,7 @@ pub(super) struct SourceView {
     literal_style_line: Option<usize>,
     point_part: Option<(usize, usize)>,
     literal_columns: ProjectionColumns,
-    projection_job: Option<WorkerJob<super::entry_view::Retired<projection::Reflow>>>,
+    projection_job: Option<WorkerJob<Retired<projection::Reflow>>>,
     projection_recovery_window: Option<std::ops::Range<usize>>,
     projection_recovery_opening: Option<Option<usize>>,
     /// A failed request stays windowed until its geometry or policy changes.
@@ -4010,10 +4011,10 @@ impl SourceView {
                 versions: vec![0; total],
             };
             permit.check()?;
-            Ok(super::entry_view::Retired::new(projection::Reflow {
+            Ok(Retired::new(projection::Reflow {
                 projection: Arc::new(prepared),
                 window: Some(projection::WindowAdoption {
-                    rows: super::entry_view::Retired::new(rows),
+                    rows: Retired::new(rows),
                     folds,
                     outline: outline_generation,
                     theme,
@@ -4032,7 +4033,7 @@ impl SourceView {
     fn adopt_projection_rows(
         &mut self,
         prepared: Arc<LiteralProjection>,
-        metadata: Option<super::entry_view::Retired<projection::WindowRows>>,
+        metadata: Option<Retired<projection::WindowRows>>,
     ) {
         self.paint_changed();
         let layout = reload::capture_layout(self);
@@ -4072,7 +4073,7 @@ impl SourceView {
                 styled: std::mem::replace(&mut self.literal_styled, rows.styled),
                 versions: std::mem::replace(&mut self.literal_versions, rows.versions),
             };
-            drop(super::entry_view::Retired::new((previous, old_counts)));
+            drop(Retired::new((previous, old_counts)));
         } else {
             drop(old_counts);
             #[cfg(test)]
@@ -4575,11 +4576,7 @@ impl SourceView {
         }
     }
 
-    fn install_tree_labels(
-        &mut self,
-        key: SourceLabelKey,
-        labels: super::entry_view::Retired<Vec<String>>,
-    ) {
+    fn install_tree_labels(&mut self, key: SourceLabelKey, labels: Retired<Vec<String>>) {
         self.tree_labels
             .install_complete((0, 0, 0, None), labels.into_inner());
         self.tree_label_identity = Some(key);
@@ -5236,7 +5233,7 @@ impl SourceView {
                 std::mem::take(&mut search.matches),
                 search.session.selected_anchors.take(),
             );
-            drop(super::entry_view::Retired::new(old));
+            drop(Retired::new(old));
             self.queue_search_restore(layout, origin);
             return;
         }
@@ -5259,7 +5256,7 @@ impl SourceView {
             std::mem::take(&mut search.session.occurrences),
             std::mem::take(&mut search.matches),
         );
-        drop(super::entry_view::Retired::new(old));
+        drop(Retired::new(old));
         let capture = self.search_capture();
         self.search_work
             .get_or_insert_with(|| Box::new(super::search_worker::SearchWork::new()))
@@ -5322,7 +5319,7 @@ impl SourceView {
                         let old_undo = self
                             .search_mut()
                             .map(|search| std::mem::take(&mut search.layout.undo));
-                        drop(super::entry_view::Retired::new(old_undo));
+                        drop(Retired::new(old_undo));
                         self.point = restore.mark.line.clamp(1, self.buffer.total.max(1));
                         self.point_column = Some((self.point, restore.mark.column));
                         self.point_position = restore.mark.exact.clone();
@@ -5352,7 +5349,7 @@ impl SourceView {
                                 publication.matches.unwrap_or_default(),
                             ),
                         );
-                        drop(super::entry_view::Retired::new(old));
+                        drop(Retired::new(old));
                         search.rebase_if_wrapped();
                     } else {
                         self.search_mut().unwrap().session.selected_anchors = publication.anchors;
@@ -5624,7 +5621,7 @@ impl SourceView {
                     _ => search.origin.clone(),
                 };
                 self.queue_search_restore(search.layout.clone(), origin);
-                drop(super::entry_view::Retired::new(search));
+                drop(Retired::new(search));
             }
             A::Accept => {
                 let mut search = self.take_search().unwrap();
@@ -5653,7 +5650,7 @@ impl SourceView {
                     self.queue_search_restore(search.layout.clone(), search.origin.clone());
                 }
                 self.request_visible();
-                drop(super::entry_view::Retired::new(search));
+                drop(Retired::new(search));
             }
             A::Direction(direction) => self.switch_search_direction(direction < 0),
             A::Endpoint(last) => self.select_search_endpoint(last),

@@ -5,7 +5,8 @@
 //! the body, when `*log*` is opened or its input generation changes.
 
 use super::disk_log::{DiskLog, ShutdownReport};
-use super::entry_view::Retired;
+use crate::retirement::Retired;
+
 use super::frame_timing::FrameReport;
 use super::source_view::SourceView;
 use crate::document::Projection;

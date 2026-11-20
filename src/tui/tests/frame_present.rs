@@ -947,7 +947,7 @@ fn character_motion_with_a_visible_tree_keeps_body_rows_and_matches_a_full_repai
 
 #[test]
 fn entry_preview_pointer_restores_the_owner_and_preserves_consumption() {
-    use super::super::entry_view::{EntryPolicy, EntrySource, EntryWindow, OwnedSnapshot};
+    use super::super::entry_view::EntryWindow;
     use crate::event_trace::{self as trace, Context, Record, ResourceRole};
     use crate::tui::tests::support::{assert_trace_command, assert_trace_resources};
     if !crate::test_fixtures::run_isolated(
@@ -1155,7 +1155,7 @@ fn warm_kept_split_motion_allocates_nothing() {
 /// listing's layout must clear before drawing and compose the listing once.
 #[test]
 fn directory_after_a_kept_document_composes_once_and_matches_a_full_repaint() {
-    use super::super::entry_view::{EntryPolicy, EntrySource, EntryWindow, OwnedSnapshot};
+    use super::super::entry_view::EntryWindow;
     for width in [100, 54] {
         let fixture = Fixture::new(&format!("directory-one-composition-{width}"));
         let mut session = session(&fixture, width);
@@ -2219,7 +2219,7 @@ fn append_trace(reader: &mut crate::event_trace::Reader, records: &mut Vec<crate
 
 #[test]
 fn entry_host_flushes_before_a_gated_preview_and_failed_flush_keeps_it_unproved() {
-    use super::super::{entry_view::{self, EntryPolicy, EntryWindow, OwnedSnapshot}};
+    use super::super::{entry_view::{self, EntryWindow}};
     use crate::event_trace::{self as trace, Record};
     if !crate::test_fixtures::run_isolated(
         "tui::frame_state::tests::entry_host_flushes_before_a_gated_preview_and_failed_flush_keeps_it_unproved", |_| {}) { return; }
@@ -2961,7 +2961,7 @@ fn wheel_in_open_document_preview_demands_full_stage() {
 // The transferred and same-buffer previews differ only in their acceptance.
 fn opened_young_preview_after_disk_edit(entry: bool, same_buffer: Option<bool>) {
     use super::super::{
-        entry_view::{EntryPolicy, EntrySource, EntryWindow, OwnedSnapshot},
+        entry_view::EntryWindow,
         file_picker::{self, FilePicker},
         keymap::Command,
         preview::{Landing, Preview, PreviewOptions, Target},

@@ -2,6 +2,7 @@
 //! retirement reuse its threads, and the collection profile parses with the
 //! source outline.
 
+use crate::retirement::retirement_submission_burst;
 use crate::worker::CpuMask;
 use crate::worker::pool::*;
 use std::io;
@@ -158,7 +159,7 @@ fn warm_openers_start_no_additional_workers() {
 #[test]
 fn retirement_burst_shares_pool_submission() {
     TEST_SUBMISSIONS.set(Some(0));
-    crate::tui::entry_view::retirement_submission_burst(|| {
+    retirement_submission_burst(|| {
         assert_eq!(TEST_SUBMISSIONS.get(), Some(1));
     });
 }

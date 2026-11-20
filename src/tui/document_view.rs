@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::faces;
+use crate::retirement::Retired;
 
 mod adoption;
 pub(in crate::tui) mod chrome;
@@ -23,17 +24,15 @@ pub(in crate::tui) use projection::RenderKey;
 
 /// One immutable document render, shared by the windows that show it and
 /// by the buffer's retained renders; the last owner retires it on a worker.
-pub(in crate::tui) type SharedRender = Arc<super::entry_view::Retired<RenderOutput>>;
+pub(in crate::tui) type SharedRender = Arc<Retired<RenderOutput>>;
 /// The buffer interpretation's retained renders: the current and previous
 /// render keys, so a window returning to a width adopts its rows.
-pub(in crate::tui) type RenderCache = super::preparation::retained::RetainedCache<
-    RenderKey,
-    super::entry_view::Retired<RenderOutput>,
->;
+pub(in crate::tui) type RenderCache =
+    super::preparation::retained::RetainedCache<RenderKey, Retired<RenderOutput>>;
 /// What another window of a buffer renders with besides the document: the
 /// buffer's retained renders and its render settings.
 pub(in crate::tui) struct RetainedFit {
-    pub(in crate::tui) renders: Arc<super::entry_view::Retired<RenderCache>>,
+    pub(in crate::tui) renders: Arc<Retired<RenderCache>>,
     pub(in crate::tui) fill_column: Option<usize>,
     pub(in crate::tui) title: Option<String>,
     #[cfg(test)]
@@ -58,7 +57,7 @@ pub(in crate::tui) enum TreeWidthRender {
 
 /// An empty render for a window that has not laid out yet.
 pub(in crate::tui) fn empty_render() -> SharedRender {
-    Arc::new(super::entry_view::Retired::new(RenderOutput::default()))
+    Arc::new(Retired::new(RenderOutput::default()))
 }
 
 /// A queued change carries its planning baseline, rather than granting a

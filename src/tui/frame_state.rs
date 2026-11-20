@@ -5,6 +5,8 @@ use super::interaction_input::InputEvent;
 use super::quit_wait::{self, PendingSave, QuitWait};
 use super::*;
 use crate::faces;
+#[cfg(any(feature = "ext", test))]
+use crate::retirement::Retired;
 
 pub(super) use super::frame_echo::FrameEcho;
 #[cfg(test)]
@@ -1087,7 +1089,7 @@ impl SessionRuntime {
         let navigation = std::mem::replace(&mut self.navigation.registry, registry);
         // Move every displaced owner before submitting retirement. Retiring a
         // clone could race the remaining UI-side final Arc release.
-        drop(entry_view::Retired::new((keymap, session, navigation)));
+        drop(Retired::new((keymap, session, navigation)));
         Ok(())
     }
 

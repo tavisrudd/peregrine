@@ -25,7 +25,9 @@
 //! picks a view for a file.
 
 use super::buffer_store::Provider;
-use super::entry_view::Retired;
+use crate::entry_source::PreviewSearchQuery;
+use crate::retirement::Retired;
+
 use super::navigation::{IntoOwnedBuffer, OwnedBuffer};
 use super::{
     FileMark,
@@ -152,8 +154,6 @@ impl Landing {
     }
 }
 
-pub(crate) use crate::entry_source::PreviewSearchQuery;
-
 /// Exact occurrences of one name in one file, such as xref results.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct PreviewLocations {
@@ -266,7 +266,7 @@ pub(super) trait TargetPreparation: Send + Sync {
     ) -> Result<super::navigation::Buffer, String>;
 }
 
-impl TargetPreparation for super::entry_view::Retired<crate::mode::GeneratedRequest> {
+impl TargetPreparation for Retired<crate::mode::GeneratedRequest> {
     fn generated_request(&self) -> Option<&crate::mode::GeneratedRequest> {
         Some(self)
     }

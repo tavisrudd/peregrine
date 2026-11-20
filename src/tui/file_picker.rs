@@ -1,5 +1,7 @@
 //! Project file completion with bounded preview work.
 
+use crate::retirement::Retired;
+use crate::root_policy::RootPolicy;
 mod release;
 
 use super::async_open::{Ended, WorkerJob, WorkerPermit};
@@ -209,7 +211,7 @@ pub(super) struct FilePicker {
     kind: PickerKind,
     root: PathBuf,
     /// The remembered invocation and project endpoints for this picker.
-    root_policy: super::root_policy::RootPolicy,
+    root_policy: RootPolicy,
     candidates: Vec<PathBuf>,
     /// Display label and icon of each candidate, computed once per candidate
     /// and root from the mode the session catalog selects for it.
@@ -362,7 +364,7 @@ impl FilePicker {
     }
 
     /// An external directory choice starts a fresh search and new endpoints.
-    pub(super) fn jump_to(&mut self, root: PathBuf, policy: super::root_policy::RootPolicy) {
+    pub(super) fn jump_to(&mut self, root: PathBuf, policy: RootPolicy) {
         self.root_policy = policy;
         self.change_root(
             RootVisit {
@@ -538,7 +540,7 @@ impl FilePicker {
         // newest data is there.
         let generator = nav.registry.modes.mode_for(&path).generator();
         let preparation = generator.map(|generator| {
-            Arc::new(super::entry_view::Retired::new(generator.request(session)))
+            Arc::new(Retired::new(generator.request(session)))
                 as Arc<dyn super::preview::TargetPreparation>
         });
         let landing = if generator.is_some_and(|generator| generator.opens_at_end()) {
@@ -605,10 +607,9 @@ impl FilePicker {
         (root, navigation): (Option<PathBuf>, Option<&crate::resource::NavigationContext>),
         catalog: Arc<Catalog>,
     ) -> Self {
-        let root_policy = super::root_policy::RootPolicy::resolve(current, navigation, |path| {
-            Ok::<_, !>(project_root(path))
-        })
-        .expect("infallible root discovery");
+        let root_policy =
+            RootPolicy::resolve(current, navigation, |path| Ok::<_, !>(project_root(path)))
+                .expect("infallible root discovery");
         let root = root
             .or_else(|| navigation.map(|context| context.search_root().to_owned()))
             .or_else(|| picker_related_alt_root(current))
@@ -711,10 +712,8 @@ impl FilePicker {
         catalog: Arc<Catalog>,
     ) -> Self {
         let mut root_policy =
-            super::root_policy::RootPolicy::resolve(current, navigation, |path| {
-                Ok::<_, !>(project_root(path))
-            })
-            .expect("infallible root discovery");
+            RootPolicy::resolve(current, navigation, |path| Ok::<_, !>(project_root(path)))
+                .expect("infallible root discovery");
         if navigation.is_none() {
             root_policy.invocation_directory = current
                 .parent()
