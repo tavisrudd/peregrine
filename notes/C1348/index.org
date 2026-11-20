@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1348
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   User request (Tavis, 2026-11-19)
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-19 Thu 16:18]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- Card state STARTED → WAITING [2026-11-19 Thu 17:49]
+  Note: Plan revised after re-review; needs Tavis's approval and three answers (gate budget reading, app/source_view split, source breadcrumb card)
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 :END:
@@ -193,19 +197,25 @@ copies (C618's source-view code first) move onto it, and the order of
 measured slices. Keep it small: C600 failed by adding machinery without moving
 the number.
 
-Result: [[file:report--viewport-first-plan.org][the viewport-first plan]]. One
-mode capability (=ViewportRules=: restart point, construct close, file-wide
-declarations), one optional ranged prepare on =dyn Document=, and a window
-owner moved out of the source view; the exact result is an ordinary second
-=WorkerJob=. Eight measured slices, the source view moving first with C618's
-numbers as the regression guard. Open for Tavis: the gate's reading
-(byte-speed whole-file passes allowed and recorded) and keeping the
-=app= / =source_view= split.
+Result: [[file:report--viewport-first-plan.org][the viewport-first plan]],
+revised after the re-review. Org text (Org, =*log*=, =*help*=, generated
+buffers) gets a byte-speed skeleton and a section render of the real
+preparation, so its first frame is the exact revision with no swap; Markdown
+gets a forward line classifier, a slice projection, and a swap through the
+existing reload transfer. Shared code gains a provisional readiness flag, a
+selected-view accessor, a wait rule for commands needing the whole result and
+one open entry point. Source views keep C618's mechanisms. Seven measured
+slices.
 
-* TODO Re-review from a global perspective
+* DONE Re-review from a global perspective
 :PROPERTIES:
 :ID: org:01a1f5f5-7af0-77d2-b8b7-7b72699f9144
 :ADDED: [2026-11-19 Thu 15:37]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-19 Thu 17:49] \\
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 :END:
 
 An independent review of the plan against the whole system, not the two file
@@ -214,3 +224,28 @@ types that prompted it: every mode and view, the architecture rules in
 no per-mode branching), =performance.org=, the user decisions it touches and
 C600's failure. Revise the plan with its findings, then stop for Tavis's
 approval before any implementation.
+
+Result: an independent review (opus-5.5-medium, given the plan and the code
+but not the author's conclusions) found the direction right and the first
+draft unsound in its contract and too uniform across Org and Markdown. Each
+finding and how the revised plan answers it:
+
+| Finding                                                                  | Disposition in the revised plan                                                     |
+|--------------------------------------------------------------------------+-------------------------------------------------------------------------------------|
+| A slice-built preparation is a new revision; "revision exact" was false  | Contract restated in source positions; Markdown swaps through the reload transfer   |
+| Org text needs no slice: identity projection, headings reset the scanner | Org skeleton plus a section render of the whole preparation; no swap                |
+| Markdown fences and lists cannot be found by a bounded backward search   | Forward line classifier from line 1, budgeted as a byte-speed pass                  |
+| Breadcrumb, card rows, base directories, custom IDs, fill column         | All in the Org skeleton; the source view's breadcrumb is a recorded exception       |
+| One contiguous range cannot express an overview-folded first screen      | Visible ranges from the skeleton; the cap counts shown bytes                        |
+| The exact job belongs to the buffer, not the window                      | The buffer owns the exact job; windows own their ranges                             |
+| Commands during preparation were undefined                               | They wait in =Navigation::stage_wait=; in-window commands run                       |
+| Moving the source view onto a shared owner moved no number               | Dropped; the source view keeps C618's code                                          |
+| =Declarations= in =pere-core= would name modes                           | Dropped; facts stay in the Org skeleton and the Markdown classifier                 |
+| Code-span checks at render time put I/O on the UI thread                 | Checks for the slice on the open worker, the rest in the exact job                  |
+| The "wait for exact" fallback broke the gate silently                    | Literal blocks start mid-block provisionally; large tables and lists are recorded   |
+| The gate's reading could never fail                                      | Byte-speed passes are budgeted against the 16 ms first frame                        |
+| Markdown should not wait for C1308                                       | The Markdown slice is independent of C1308                                          |
+| =*log*= and =*help*= inherit Org; entry views, =git show=, narrowing      | Covered or exempted explicitly                                                      |
+
+Open for Tavis: the gate's budget reading, keeping the =app= / =source_view=
+split, and whether the source view's pending breadcrumb gets its own card.
