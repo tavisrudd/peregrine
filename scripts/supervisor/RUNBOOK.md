@@ -808,3 +808,8 @@ commit card notes only when no worker's fast-forward is pending.
   trust; hidden behaviour changes in moves, tests that pass on old code,
   unrealistic fixtures, unsupported claims; no style nits). A fix round's production changes
   get a narrow skeptical re-review. The supervisor still reads the diff.
+- Single samples are not evidence (2026-11-20, C1369): first-frame instruction
+  counts include racing worker threads, so one sample per arm swung -16% to
+  +43% for the same change and the supervisor rejected a cut on that noise.
+  Never decide on a comparison without an interleaved control null (or
+  UI-thread-only counts); send a single-sample stop back for the null first.
