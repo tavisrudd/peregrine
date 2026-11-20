@@ -14,12 +14,12 @@
 use super::{
     BACKTICK_CODE, CodeBlockSpan, Drawn, FRAME_BG, FRAME_COLOR, HeadingRow, InlineSpan,
     LITERAL_TEXT, ORG_COMMENT_COLOR, ORG_MARKER_COLOR, ORG_PRIORITY_COLOR, ORG_TAG_COLOR,
-    ParagraphLayout, RenderInput, RenderOutput, TodoKeyword, bare_url_len,
-    explicit_paragraph_break, heading_bullet, heading_style_in, inline_style, list_marker,
-    looks_like_numbered_list, push_formatted, push_subscript_number, starts_ascii_ci,
-    take_cell_drawn,
+    ParagraphLayout, RenderInput, RenderOutput, TodoKeyword, explicit_paragraph_break,
+    heading_bullet, heading_style_in, inline_style, list_marker, looks_like_numbered_list,
+    push_formatted, push_subscript_number, starts_ascii_ci, take_cell_drawn,
 };
 use crate::faces;
+use crate::file_link::bare_url_len;
 use crate::folds::{Fold, Folds};
 use crate::glyph_width::visible_width;
 use crate::provenance;

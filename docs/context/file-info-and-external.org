@@ -50,7 +50,7 @@ represent expanded blocks from several documents.
 
 - =src/loading.rs=: the shared immutable resource envelope and metadata-driven
   mode selection described in =docs/context/resource-providers.org=.
-- [[file-rev:2e44cb87:src/file_link.rs][src/file_link.rs]]: shared file/revision target grammar, typed authored targets and persistent
+- [[file-rev:2e44cb87:src/file_link.rs][src/file_link.rs]]: shared bracket and bare-URL syntax, file/revision target grammar, typed authored targets and persistent
   directory recipes. Workers materialize paths while revision and selector remain
   separate. The grammar and lexical mapping are shared by viewer and maintenance.
   Authored-directory context serves both document navigation and maintenance.

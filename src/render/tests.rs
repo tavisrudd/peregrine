@@ -1,6 +1,7 @@
 mod display_runs;
 
 use super::conversion::{Facts, Joined, Policy};
+use crate::file_link::{bare_url_len, bare_url_len_with_work};
 use crate::glyph_width::visible_width;
 use crate::position::Affinity;
 use crate::provenance::{self, Kind, Run};
@@ -264,7 +265,6 @@ fn list_glyph_and_checkbox_preserve_body_correspondence() {
     }
 }
 
-use super::bare_url_len;
 use super::{Decorations, HeadingDisplay, RenderInput, render_reference};
 use crate::document::OrgCapabilities as _;
 
@@ -274,7 +274,7 @@ fn inline_url_scan_work_is_linear() {
         for suffix in [")".repeat(n), format!("{}{}", "(".repeat(n), ")".repeat(n))] {
             let text = format!("https://x/{suffix}");
             let mut visited = 0;
-            let end = super::bare_url_len_with_work(&text, |bytes| visited += bytes);
+            let end = bare_url_len_with_work(&text, |bytes| visited += bytes);
             let expected = if suffix.starts_with('(') {
                 text.len()
             } else {

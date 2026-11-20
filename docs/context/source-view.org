@@ -503,7 +503,8 @@ separate allocation cost. Source-worker lifecycle regressions live in
   Source interpretation preparation computes a neutral candidate bit for each
   physical line when the mode supplies comment-link syntax. Windows and width
   projections share those immutable bits; checking for possible comment links
-  does not rescan source bytes during drawing.
+  does not rescan source bytes during drawing. Bracket-link closing and bare
+  URL syntax come from the shared link code used by the document renderer.
 - Source styling demand uses the owner's exact whole-file completion fact
   before scanning visible, nearby or marked rows. Unchanged demand with every
   chunk present and no partial or approximate rows needs no request scan.

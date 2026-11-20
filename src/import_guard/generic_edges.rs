@@ -86,3 +86,17 @@ fn source_highlighter_does_not_name_renderer_syntax() {
         .contains("render::singular_syntax::find_extra_syntax")
     );
 }
+
+#[test]
+fn source_view_does_not_name_renderer_link_syntax() {
+    let source = sources()
+        .iter()
+        .find(|(path, _)| *path == "src/tui/source_view.rs")
+        .unwrap();
+    let edges = crate_edges(source.0, source.1);
+    for name in ["bare_url_len", "org_link_close"] {
+        let edge = format!("render::{name}");
+        assert!(!edges.contains(&edge));
+        assert!(crate_edges("src/tui/source_view.rs", &format!("crate::{edge}")).contains(&edge));
+    }
+}

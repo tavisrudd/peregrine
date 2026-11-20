@@ -24,6 +24,7 @@ pub(crate) use table::KEY_COLUMN_ATTRIBUTE;
 use table::table_layouts;
 
 use crate::document::{LiteralKind, LiteralSpan, LiteralView};
+use crate::file_link::{bare_url_len, org_link_close};
 use crate::folds::{Fold, Folds};
 use crate::latex;
 /// Displayed action geometry, prepared alongside appearance and reused by
@@ -3718,84 +3719,6 @@ pub(crate) fn strip_prefix_ascii_ci<'a>(text: &'a str, prefix: &str) -> Option<&
 
 fn comment_heading_rest(title: &str, no_keyword: bool) -> Option<&str> {
     no_keyword.then(|| title.strip_prefix("COMMENT ")).flatten()
-}
-
-pub(crate) fn org_link_close(text: &str) -> Option<usize> {
-    let mut close = text.find("]]")?;
-    while text.as_bytes().get(close + 2) == Some(&b']') {
-        close += 1;
-    }
-    Some(close)
-}
-
-/// Byte length of the bare `http://` or `https://` URL that starts `text`,
-/// if one does. The URL ends at whitespace or one of `<>"|\``; trailing
-/// sentence punctuation, a closing `*/` and closing brackets without an
-/// opening one inside the URL are not part of it (`(see https://x.org/a).`).
-pub(crate) fn bare_url_len(text: &str) -> Option<usize> {
-    bare_url_len_with_work(text, |_| {})
-}
-
-// The observer measures scan work in regressions; normal rendering erases it.
-fn bare_url_len_with_work(text: &str, mut visited: impl FnMut(usize)) -> Option<usize> {
-    let rest = text
-        .strip_prefix("https://")
-        .or_else(|| text.strip_prefix("http://"))?;
-    let scheme = text.len() - rest.len();
-    let mut end = rest
-        .find(|ch: char| {
-            visited(ch.len_utf8());
-            ch.is_whitespace() || matches!(ch, '<' | '>' | '"' | '|' | '`')
-        })
-        .map_or(text.len(), |at| scheme + at);
-    let mut balances = None;
-    loop {
-        visited(1);
-        let last = text.as_bytes()[end - 1];
-        let trim = match last {
-            b'/' => {
-                visited(1);
-                if text.as_bytes().get(end - 2) != Some(&b'*') {
-                    break;
-                }
-                2
-            }
-            b'.' | b',' | b';' | b':' | b'!' | b'?' | b'\'' | b'*' => 1,
-            b')' | b']' | b'}' => {
-                // Count once, only if trimming reaches a bracket. Punctuation
-                // and */ never change these totals; removed closers do.
-                let balance = balances.get_or_insert_with(|| {
-                    visited(end);
-                    let mut balance = [0isize; 3];
-                    for byte in text[..end].bytes() {
-                        match byte {
-                            b'(' => balance[0] -= 1,
-                            b')' => balance[0] += 1,
-                            b'[' => balance[1] -= 1,
-                            b']' => balance[1] += 1,
-                            b'{' => balance[2] -= 1,
-                            b'}' => balance[2] += 1,
-                            _ => {}
-                        }
-                    }
-                    balance
-                });
-                let kind = match last {
-                    b')' => 0,
-                    b']' => 1,
-                    _ => 2,
-                };
-                if balance[kind] <= 0 {
-                    break;
-                }
-                balance[kind] -= 1;
-                1
-            }
-            _ => break,
-        };
-        end -= trim;
-    }
-    (end > scheme).then_some(end)
 }
 
 fn custom_id_labels(source: &str, structure: &OrgStructure) -> StableHashMap<String, String> {

@@ -1,4 +1,5 @@
 use super::*;
+use crate::file_link::org_link_close;
 use std::io;
 
 fn heading(title: &str, id: Option<&str>) -> PointHeading {
@@ -40,7 +41,7 @@ fn a_description_never_closes_its_link_early() {
     assert_eq!(link_description("a]]b"), "a]\u{200B}]b");
     assert_eq!(link_description("a]b"), "a]b");
     let link = format_link("file:/a.org", Some(&heading("Arrays [i]", Some("x"))), None);
-    let close = crate::render::org_link_close(&link[2..]).unwrap() + 2;
+    let close = org_link_close(&link[2..]).unwrap() + 2;
     assert_eq!(close + 2, link.len());
 }
 

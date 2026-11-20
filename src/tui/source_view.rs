@@ -1,5 +1,6 @@
 use super::async_open::{WorkerJob, WorkerPermit};
 use crate::document::OrgCapabilities as _;
+use crate::file_link::{bare_url_len, org_link_close};
 use crate::glyph_width::visible_width;
 use crate::mode::ModeCapabilities as _;
 use crate::mode::runtime::Runtime;
@@ -591,7 +592,7 @@ fn next_bare_url(
             .chars()
             .next_back()
             .is_some_and(char::is_alphanumeric);
-        if !glued && let Some(len) = crate::render::bare_url_len(&raw[start..]) {
+        if !glued && let Some(len) = bare_url_len(&raw[start..]) {
             return Some((start, start + len));
         }
         at = start + 4;
@@ -717,7 +718,7 @@ impl CommentLinks {
             let bracket = brackets.then(|| bracket_candidate.flatten()).flatten();
             let (start, end, shown, target) = match (bracket, bare.flatten()) {
                 (Some(open), bare) if bare.is_none_or(|(url, _)| open < url) => {
-                    let Some(close) = crate::render::org_link_close(&raw[open + 2..]) else {
+                    let Some(close) = org_link_close(&raw[open + 2..]) else {
                         brackets = false;
                         continue;
                     };

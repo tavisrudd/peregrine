@@ -1,6 +1,7 @@
 //! Conservative maintenance of revision-pinned links in tracked Org files.
 //! Git facts are read on one bounded worker; only a completed plan may write.
 
+use crate::file_link::org_link_close;
 use crate::file_link::{LinkTarget, map_path, parsed_file_target};
 use crate::worker::{WorkerJob, WorkerPermit, run_command};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -599,7 +600,7 @@ fn plan(
             permit.check()?;
             let start = start + 2;
             let rest = &source[start..];
-            let Some(close) = crate::render::org_link_close(rest) else {
+            let Some(close) = org_link_close(rest) else {
                 continue;
             };
             let end = rest[..close].find("][").unwrap_or(close);
