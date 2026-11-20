@@ -10697,7 +10697,7 @@ fn selected_source_capabilities_follow_prompt_and_commands() {
     );
     assert!(view.scroll_body_enabled());
     assert!(view.embedded_code_work().is_none());
-    assert!(view.outline_unavailable().is_some());
+    assert!(view.outline_unavailable().is_none());
     assert_eq!(view.selected_input_mode(), None);
     assert!(!view.selected_search_command(None, None, None));
     assert!(view.selected_named_command(Command::IsearchForward));
