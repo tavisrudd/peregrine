@@ -10,6 +10,8 @@
 use crate::paths::install_listing_visibility;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+use tree_sitter::Parser;
+use tree_sitter_rust::LANGUAGE;
 
 /// `fixture!("tests/fixtures/x.org")` is `(path, contents)` for that
 /// repository-relative path, with the contents embedded at compile time.
@@ -215,10 +217,8 @@ pub(crate) fn production_part(text: &str) -> String {
     if !marker.is_match(text) {
         return text.to_owned();
     }
-    let mut parser = tree_sitter::Parser::new();
-    parser
-        .set_language(&tree_sitter_rust::LANGUAGE.into())
-        .unwrap();
+    let mut parser = Parser::new();
+    parser.set_language(&LANGUAGE.into()).unwrap();
     let tree = parser.parse(text, None).expect("parse Rust source");
     let mut result = text.as_bytes().to_vec();
     for found in marker.find_iter(text) {
@@ -253,14 +253,30 @@ pub(crate) fn production_part(text: &str) -> String {
     String::from_utf8(result).unwrap()
 }
 
-/// The production part of `text` without its comment lines: the code the
-/// source guards match.
+/// Remove actual Rust comments from production code without changing strings,
+/// byte positions or line boundaries.
 pub(crate) fn production_code(text: &str) -> String {
-    production_part(text)
-        .lines()
-        .filter(|line| !line.trim_start().starts_with("//"))
-        .collect::<Vec<_>>()
-        .join("\n")
+    let code = production_part(text);
+    let mut parser = Parser::new();
+    parser
+        .set_language(&LANGUAGE.into())
+        .expect("Rust grammar loads");
+    let tree = parser.parse(&code, None).expect("Rust source parses");
+    let mut result = code.as_bytes().to_vec();
+    let mut pending = vec![tree.root_node()];
+    while let Some(node) = pending.pop() {
+        if matches!(node.kind(), "line_comment" | "block_comment") {
+            for byte in &mut result[node.byte_range()] {
+                if *byte != b'\n' && *byte != b'\r' {
+                    *byte = b' ';
+                }
+            }
+        } else {
+            let mut cursor = node.walk();
+            pending.extend(node.named_children(&mut cursor));
+        }
+    }
+    String::from_utf8(result).expect("comments replaced with ASCII spaces")
 }
 
 /// The sources that declare the application's mode packages.
