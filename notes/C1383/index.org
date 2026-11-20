@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1383
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :CARD_PRIORITY: A
 :MODE:     CONTRACT
 :ORIGIN:   C1361 branch-site inventory, 2026-11-20
@@ -17,6 +17,11 @@
 CLOCK: [2026-11-20 Fri 03:25]--[2026-11-20 Fri 03:26] => 0:01
 CLOCK: [2026-11-20 Fri 03:28]--[2026-11-20 Fri 03:50] => 0:22
 CLOCK: [2026-11-20 Fri 03:58]--[2026-11-20 Fri 04:09] => 0:11
+CLOCK: [2026-11-20 Fri 07:45]--[2026-11-20 Fri 08:01] => 0:16
+CLOCK: [2026-11-20 Fri 08:24]--[2026-11-20 Fri 08:45] => 0:21
+CLOCK: [2026-11-20 Fri 14:35]--[2026-11-20 Fri 14:49] => 0:14
+CLOCK: [2026-11-20 Fri 15:08]--[2026-11-20 Fri 15:13] => 0:05
+CLOCK: [2026-11-20 Fri 15:15]--[2026-11-20 Fri 15:17] => 0:02
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-20 Fri 01:27]
@@ -44,6 +49,40 @@ CLOCK: [2026-11-20 Fri 03:58]--[2026-11-20 Fri 04:09] => 0:11
 - Clock-out [2026-11-20 Fri 04:09]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a1f87d-2e9c-72c2-a4c8-d1798b5f966b
+- Clock-in [2026-11-20 Fri 07:45]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f932-a61b-7931-9de1-ff031b9ecf69
+- Clock-out [2026-11-20 Fri 08:01]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f932-a61b-7931-9de1-ff031b9ecf69
+- Clock-in [2026-11-20 Fri 08:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f932-a61b-7931-9de1-ff031b9ecf69
+- Clock-out [2026-11-20 Fri 08:45]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f932-a61b-7931-9de1-ff031b9ecf69
+- Clock-in [2026-11-20 Fri 14:35]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f932-a61b-7931-9de1-ff031b9ecf69
+- Clock-out [2026-11-20 Fri 14:49]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f932-a61b-7931-9de1-ff031b9ecf69
+- Clock-in [2026-11-20 Fri 15:08]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f932-a61b-7931-9de1-ff031b9ecf69
+- Clock-out [2026-11-20 Fri 15:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f932-a61b-7931-9de1-ff031b9ecf69
+- Clock-in [2026-11-20 Fri 15:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f932-a61b-7931-9de1-ff031b9ecf69
+- Clock-out [2026-11-20 Fri 15:17]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f932-a61b-7931-9de1-ff031b9ecf69
+- Card state STARTED → DONE [2026-11-20 Fri 15:17]
+  Note: Slice 3 landed aef1ba69b..8efc337dc
+  Agent: opus-5.5-medium
+  Session-ID: caa5a9d6-e92b-490f-aa8c-003ba80a88ac
 :END:
 #+title: C1383 — Selected-view facts and window identity
 #+date: 2026-11-20
@@ -82,10 +121,15 @@ standing performance and real-terminal gates.
 Out of scope: concrete-view getters, renamed view-kind dispatch, new behavior,
 selected-window storage replacement and enum retirement.
 
-* TODO Selected-view facts and window identity
+* DONE Selected-view facts and window identity
 :PROPERTIES:
 :ID: org:01a1f810-10b4-74bd-9c5d-44e1d49761d2
 :ADDED: [2026-11-20 Fri 01:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-20 Fri 15:17] \\
+  Agent: opus-5.5-medium
+  Session-ID: caa5a9d6-e92b-490f-aa8c-003ba80a88ac
 :END:
 
 first expose =ModeRuntimeOwner= (the runtime loan) through SelectedView and add
@@ -275,3 +319,147 @@ so selecting the shell for any of those facts fails the test. The imports
 named in review now use module-level declarations.
 The focused regression, formatting, ordinary and extension clippy, and the
 exact-tip workspace test ledger passed. Slice 3 remains pending C1373.
+
+** Slice 3 handoff
+:PROPERTIES:
+:ID: org:01a1f979-f486-7149-bb9d-328596dcc4cf
+:ADDED: [2026-11-20 Fri 08:01]
+:END:
+Slice 3 is committed on =codex/codex-2/C1383= in plan order:
+=aef1ba69b=, =b84b131d8=, =461747cf0= and =f1d1e76ea=. The selected
+view owns narrowing, window identity and visits, position witness, key mode
+and companion facts; the existing capabilities supply the answers. The two
+bootstrap reads remain unchanged because no source view exists there.
+Focused tests, per-commit clippy and ratchet checks passed. A private terminal
+check at 100 and 54 columns covered split focus, narrowing, tree focus and
+search, and source preview. Formatting, ordinary and extension clippy, and the
+workspace ledger passed on the rebased tree.
+
+The core 18 fast guard against =d2df3e559= reports regressions on wide Org, wide source and phone-width source
+under its statistical rule. All six paired medians
+range from +0.0233 to +0.0412 percent, and geometric changes range from
++0.0179 to +0.0429 percent. These are within the approved 0.05-percent layout
+allowance; the A/A null limits finer conclusions.
+
+** Review 2026-11-20 slice three
+:PROPERTIES:
+:ID: org:01a1fb00-2f6b-72b1-a583-e1e40ac0dbd1
+:ADDED: [2026-11-20 Fri 15:07]
+:END:
+Supervisor decision: decline the P2 dispatch finding below. The window plan's
+=decision-mode-mechanism= permits dynamic dispatch once per frame or operation,
+while forbidding it per row. These calls are per key or frame, not per row;
+the measured changes are within the approved 0.05-percent allowance. The
+review request overstated the plan's constraint.
+
+The fix round routes buffer witnesses through the selected cursor capability
+and requires each implementation to provide its witness decision. A source
+visit regression verifies the symlink spelling reaches the selected source,
+remains on the window and leaves the inactive document shell unchanged.
+The new imports use module scope. Formatting, ordinary and extension clippy,
+focused tests, the branch ratchet and the exact-tip workspace ledger passed.
+The final import correction passed formatting, clippy, the alias tests and
+the exact-tip workspace ledger.
+
+Verdicts: =aef1ba69b= fix first; =b84b131d8= land;
+=461747cf0= fix first; =f1d1e76ea= fix first. One P2 hot-path
+dispatch defect and one P3 import defect. No functional regression found.
+
+1. P2: the new selected-view calls introduce indirect dispatch on paths
+   covered by the request's no-new-dynamic-dispatch constraint:
+   [[file-rev:f1d1e76ea:src/tui.rs][command_context, line 4748]],
+   [[file-rev:f1d1e76ea:src/tui/cell_map.rs][position_witness, line 1520]], and
+   [[file-rev:f1d1e76ea:src/tui/input_orchestration.rs][minor-mode facts, lines 738, 773 and 782]].
+   This survives optimization in the retained bench-fast candidate:
+   command_context +0x210 calls through a selected function pointer;
+   Navigation::position_witness +0x63 does likewise. MinorModeFacts::of
+   has three new indirect calls at +0x141, +0x17a and +0x2f9 for key mode,
+   tree focus and explicit preview. The source default-false preview method
+   is still called. The source-equivalent control reads these minor-mode
+   fields directly. These are per-key facts and an accepted-frame/command
+   witness, not new per-row loops. Keep the capability boundary, but choose
+   a typed adapter once and make its hot reads direct, as in cursor dispatch;
+   verify the optimized result. The small numeric allowance does not prove
+   the separate no-new-dispatch requirement. This finding does not attribute
+   the entire instruction delta to these calls.
+2. P3: [[file-rev:f1d1e76ea:src/tui/frontend/tests.rs][new snapshot fixture, line 161]]
+   uses an inline crate::frontend::Connection path, and
+   [[file-rev:f1d1e76ea:src/tui/buffer.rs][window_key_mode, line 655]]
+   introduces an inline super::keymap::Mode type path. Import Connection and
+   Mode, or an explicit alias, at module top. Nearby pre-existing paths do
+   not justify adding more. This affects =461747cf0= and =f1d1e76ea=.
+
+The boundary reduction is real. The existing selected-view accessor replaces
+selection at each caller; provider bodies retain their existing owners.
+Ratchet patterns are unchanged, no ceiling rises, and the named root,
+Navigation, cell-map, frontend and input ceilings fall as planned. These
+lexical metrics overlap and must not be summed. The claimed +190 is total
+text, not production code: the production/test counter reports +5/+16,
++3/+16, +13/+71 and +1/+43 across the four commits, respectively, for
++22 production lines and +146 test lines.
+
+Narrowing retains document partial zoom and ignores the inactive shell for
+source. Window naming still writes the shell unconditionally and binds the
+selected provider; visit binding keeps the runtime/revision ownership checks.
+The take/restore of the visit path adds no clone or allocation. Witnesses keep
+the supplied presented layout and active buffer identity. The separate
+window_key_mode preserves the old document priority verbatim, including
+entries over search, without changing selected_input_mode. Source explicit
+preview remains false. Tree focus follows the selected provider when both
+facades exist. Bootstrap's two unchanged reads are justified: initial
+construction has no source view, and supplies its later layout defaults.
+
+The exact-tip workspace ledger is present for =f1d1e76ea=. Covering tests
+exercise differing source/shell narrowing and focus, every key-mode priority,
+window binding and supplied witness layout. Their equivalence assertions are
+appropriate here; no behavior-changing regression is claimed. Private-terminal
+checks exercised Org and Rust tree search, narrowing/widening, source search,
+split focus and movement at 100 and 54 columns. All eight screenshots were
+opened; contents, Unicode and modelines remained intact. Fixtures were
+unchanged, no opener ran, and the private server/viewers are stopped.
+
+The final core-18 bench-fast receipt uses clean =f1d1e76ea= against
+=a554a9f161e9=, whose source matches the requested =d2df3e559= base;
+only Org notes differ. All paired medians (+0.0233 to +0.0412 percent) and
+geometric changes (+0.0179 to +0.0429 percent) meet the supervisor's
+0.05-percent allowance. The statistical verdict is regression for wide Org,
+wide source and phone source, not only the two cases named in the handoff.
+Null variation limits finer interpretation. This is allowance-based
+acceptance, not a statistically flat guard. No measurement was repeated.
+No pre-existing bug is added to this review.
+
+** Re-review 2026-11-20
+:PROPERTIES:
+:ID: org:01a1fb06-8444-73ab-b37d-fc1ee13c65e2
+:ADDED: [2026-11-20 Fri 15:14]
+:END:
+Verdicts: =4d4d1d8c2= land; =3ea6db0bd= fix first;
+=352c41703= land. The original P3 is closed; one new P3 remains.
+The supervisor declined the prior P2 under the window plan's
+=decision-mode-mechanism=. That finding is closed and is not reopened here.
+
+1. P3: [[file-rev:352c41703:src/tui/navigation/tests/aliases.rs][new source-visit test, line 606]]
+   adds an inline std::os::unix::fs::symlink call. Import symlink at module
+   top and use the imported name. Existing neighboring inline calls are
+   pre-existing debt; the new fixture must follow the import rule.
+
+The original Connection and Mode paths now use module-top imports, including
+the adjacent selected_input_mode signature. The remaining frontend changes
+are equivalent replacements of the same Connection constructor.
+
+Buffer::position_witness now uses its existing selected_view accessor.
+Its only production providers are App and SourceView; both return Some of
+exactly the inherent witness previously selected by the match, with the same
+buffer and layout arguments. The expect therefore adds no reachable failure
+for these providers. Making CursorWindow::position_witness required removes
+the silent default without changing production implementations; both test
+adapters explicitly retain their old None result. Navigation's enum-match
+ceiling falls by two; patterns and all other ceilings remain unchanged.
+
+The source-visit test reuses the existing navigation fixtures and checks the
+selected source adopts the alias, the window retains that spelling and the
+inactive document shell retains its old path. It adds coverage only; it does
+not claim a new behavior fix. No other production behavior changes appear in
+the three-commit diff. The exact-tip full workspace and corpus ledger passes
+are present for =352c41703=. No build, benchmark or terminal run was repeated
+for these equivalent routing and import changes.
