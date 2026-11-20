@@ -401,9 +401,11 @@ checkout and worktree:
 - Imports (Tavis, 2026-11-19): name items from other modules and crates
   through `use` declarations at the top of the module, not inline paths such
   as `crate::render::visible_width(..)` in code; another crate's items are
-  imported by that crate's name (`use pere_org::render::…`), not through a
-  re-export in this crate's root. Existing inline paths are debt: fix them in
-  code a change already touches.
+  imported by that crate's name (`use pere_org::render::…`). A crate move may
+  land first with root re-exports that keep old paths compiling, as a
+  stepping stone; the move's card then replaces them with explicit imports
+  and removes them. Existing inline paths are debt: fix them in code a change
+  already touches.
 - Widths: use `unicode-width`; guard `usize` subtraction for narrow terminals.
 - Tests: assert on ANSI-stripped text, not escape codes; no leftover `eprintln!`.
 - Tests live outside their module (Tavis, 2026-10-28): `foo.rs` declares
