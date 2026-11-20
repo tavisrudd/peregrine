@@ -1144,7 +1144,7 @@ pub(super) trait TreeSearchOwner {
         self.after_search_jump();
     }
 
-    fn tree_search_step(&mut self, amount: isize, wrap: bool) {
+    fn move_tree_search(&mut self, select: impl FnOnce(&mut TreeSearch) -> bool) {
         let Some(companion) = self.search_companion() else {
             return;
         };
@@ -1154,7 +1154,7 @@ pub(super) trait TreeSearchOwner {
         let Some(search) = companion.search.as_mut() else {
             return;
         };
-        let moved = search.step(amount, wrap);
+        let moved = select(search);
         if let Some(row) = search.matches.get(search.selected).copied()
             && (moved || companion.tree.cursor != row)
         {
@@ -1162,20 +1162,12 @@ pub(super) trait TreeSearchOwner {
         }
     }
 
+    fn tree_search_step(&mut self, amount: isize, wrap: bool) {
+        self.move_tree_search(|search| search.step(amount, wrap));
+    }
+
     fn tree_search_endpoint(&mut self, last: bool) {
-        let Some(companion) = self.search_companion() else {
-            return;
-        };
-        if !companion.search_ready() {
-            return;
-        }
-        let Some(search) = companion.search.as_mut() else {
-            return;
-        };
-        if search.select_endpoint(last) {
-            let row = search.matches[search.selected];
-            self.place_tree_search_match(row);
-        }
+        self.move_tree_search(|search| search.select_endpoint(last));
     }
 
     fn page_tree_search(&mut self, direction: isize) {

@@ -937,26 +937,28 @@ fn tree_search_step_restores_match_after_wheel_moves_cursor() {
             )
         })
         .collect::<String>();
-    let mut app = App::new(&text, Path::new("step-wheel.org"), 100, 20);
-    app.enter_tree();
-    app.start_tree_search(false);
-    app.tree_search_mut().unwrap().query = "unique_target".into();
-    app.refresh_tree_search();
-    app.wait_tree_labels();
-    assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 40);
-    let wheel = MouseEvent {
-        kind: MouseEventKind::ScrollDown,
-        column: 0,
-        row: 1,
-        modifiers: KeyModifiers::NONE,
-    };
-    for _ in 0..10 {
-        assert!(app.tree_mouse(wheel));
+    for command in [ViewCommand::MenuNext, ViewCommand::SelectionEnd] {
+        let mut app = App::new(&text, Path::new("step-wheel.org"), 100, 20);
+        app.enter_tree();
+        app.start_tree_search(false);
+        app.tree_search_mut().unwrap().query = "unique_target".into();
+        app.refresh_tree_search();
+        app.wait_tree_labels();
+        assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 40);
+        let wheel = MouseEvent {
+            kind: MouseEventKind::ScrollDown,
+            column: 0,
+            row: 1,
+            modifiers: KeyModifiers::NONE,
+        };
+        for _ in 0..10 {
+            assert!(app.tree_mouse(wheel));
+        }
+        assert_ne!(app.tree_cache.as_ref().unwrap().cursor, 40);
+        app.tree_search_input_command(Some(command), None);
+        assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 40);
+        app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert!(app.tree_search().is_none());
+        assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 40);
     }
-    assert_ne!(app.tree_cache.as_ref().unwrap().cursor, 40);
-    app.tree_search_input_command(Some(ViewCommand::MenuNext), None);
-    assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 40);
-    app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-    assert!(app.tree_search().is_none());
-    assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 40);
 }

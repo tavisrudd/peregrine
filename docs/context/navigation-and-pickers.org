@@ -499,8 +499,8 @@ window owners.
   work transitions, matching, actions and completion. Producers supply label
   identity and row correspondence; document selection starts at the current
   tree row and wraps, while source selection starts at the opening row and
-  clamps. A step that cannot move preserves the viewport when the cursor is
-  already on the match; otherwise it restores the cursor to that match. Pending
+  clamps. A step or endpoint command that cannot change the match preserves
+  the viewport when the cursor is on it; otherwise it restores that match. Pending
   or failed labels cannot be accepted; cancel restores the opening viewport.
   Native contents, heading and tree searches resolve printable characters as
   =core/minibuffer-self-insert=. Its original key payload reaches the shared

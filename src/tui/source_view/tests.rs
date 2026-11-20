@@ -9187,6 +9187,39 @@ fn source_tree_labels_reject_equal_size_outline_replacement() {
 }
 
 #[test]
+fn source_tree_search_step_restores_displaced_match() {
+    let source = (0..80)
+        .map(|i| {
+            format!(
+                "fn {}() {{}}\n",
+                if i == 40 {
+                    "unique_target".to_owned()
+                } else {
+                    format!("heading_{i}")
+                }
+            )
+        })
+        .collect::<String>();
+    let (mut view, path) = open_ready("tree-step-displaced", "rs", &source, None);
+    view.resize(100, 20);
+    focus_tree(&mut view);
+    key(&mut view, KeyCode::Char('s'), KeyModifiers::CONTROL);
+    for ch in "unique_target".chars() {
+        key(&mut view, KeyCode::Char(ch), KeyModifiers::NONE);
+    }
+    let target = view.tree_search().unwrap().matches[0];
+    assert_eq!(view.tree.cursor, target);
+    view.symbol_tree().scroll(10);
+    assert_ne!(view.tree.cursor, target);
+    key(&mut view, KeyCode::Char('n'), KeyModifiers::CONTROL);
+    assert_eq!(view.tree.cursor, target);
+    key(&mut view, KeyCode::Enter, KeyModifiers::NONE);
+    assert!(view.tree_search().is_none());
+    assert_eq!(view.tree.cursor, target);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
 fn source_tree_search_keeps_rows_and_input_while_labels_are_held() {
     use std::sync::mpsc;
     use std::time::Duration;
