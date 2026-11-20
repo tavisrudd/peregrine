@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1347
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User report (Tavis, 2026-11-19)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,42 @@
 :ID: org:01a1f5de-65f4-7066-9e3f-0bcabc91d796
 :ADDED: [2026-11-19 Thu 15:12]
 :END:
+:CLOCK:
+CLOCK: [2026-11-20 Fri 05:18]--[2026-11-20 Fri 05:18] => 0:00
+CLOCK: [2026-11-20 Fri 05:20]--[2026-11-20 Fri 05:35] => 0:15
+CLOCK: [2026-11-20 Fri 05:45]--[2026-11-20 Fri 05:54] => 0:09
+CLOCK: [2026-11-20 Fri 06:01]--[2026-11-20 Fri 06:08] => 0:07
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-20 Fri 05:17]
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+- Clock-in [2026-11-20 Fri 05:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8e4-5a95-7c30-a933-dd98ece2444d
+- Clock-out [2026-11-20 Fri 05:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8e4-5a95-7c30-a933-dd98ece2444d
+- Clock-in [2026-11-20 Fri 05:20]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8e4-5a95-7c30-a933-dd98ece2444d
+- Clock-out [2026-11-20 Fri 05:35]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8e4-5a95-7c30-a933-dd98ece2444d
+- Clock-in [2026-11-20 Fri 05:45]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8e4-5a95-7c30-a933-dd98ece2444d
+- Clock-out [2026-11-20 Fri 05:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8e4-5a95-7c30-a933-dd98ece2444d
+- Clock-in [2026-11-20 Fri 06:01]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8e4-5a95-7c30-a933-dd98ece2444d
+- Clock-out [2026-11-20 Fri 06:08]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8e4-5a95-7c30-a933-dd98ece2444d
+- Card state STARTED → DONE [2026-11-20 Fri 06:08]
+  Note: Landed: post-exit capture grace counts only reader waiting; bounded drain, honest stderr, exit precedence
   Agent: opus-5.5-medium
   Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :END:
@@ -31,36 +65,28 @@ tag table answers.
 
 Today, =M-.= on =PathBuf= in =./src/org_corpus.rs= (in this repository) fails
 with the echo error =core/xref-dumb-jump: Could not start rg: stdout capture
-incomplete after child exit=, and no definition list appears. It fails only
-on the nested function's signature, =fn collect(directory: &Path, found: &mut
+incomplete after child exit=, and no definition list appears. The report singled out
+the nested function's signature, =fn collect(directory: &Path, found: &mut
 Vec<PathBuf>, directories: &mut Vec<PathBuf>) {= (line 16, inside
 =inventory=); =M-.= on =PathBuf= in the line before it, the signature of
 =inventory= itself, works. The failure is intermittent: repeating =M-.= on the
 same spot does not always fail, so the line-16 versus line-15 difference may be
-chance rather than context. An intermittent failure points at timing: for
-example, =rg= exiting before the stdout reader thread has drained the pipe to
-end of file within the runner's grace period, which =check_stdout_capture=
-then reports as incomplete even for a run nobody stopped.
+chance rather than context.
 
 Why it matters: =M-.= on a common standard-library type gives an error
 instead of results or a clear "no definition" answer, and the message blames
 starting =rg=, which is not what failed.
 
-Likely cause, unconfirmed: both dumb-jump searches stream =rg= output through
-=WorkerPermit::run_streaming=
-([[file-rev:a2bbdd0db:src/xref/dumb_jump.rs::278][candidate scan]] and
-[[file-rev:a2bbdd0db:src/xref/dumb_jump.rs::466][hit scan]]), whose callback
-returns false to stop early, for example once enough hits are collected.
-=run_command= then sees =rg= exit while its stdout reader has not reached end
-of file, and =check_stdout_capture=
-([[file-rev:a2bbdd0db:crates/pere-runtime/src/worker.rs::1193][worker.rs]])
-reports =IncompleteStdout=. A search with many matches, such as =PathBuf=,
-would hit that path, and an intentional early stop is then reported as a
-failure. Both call sites also wrap every runner error as "Could not start rg".
+The supervisor confirmed that the runner's post-exit grace includes time in
+the streaming callback. The candidate callback parses each reported file with
+tree-sitter, so processing queued chunks can exhaust both wall-clock grace
+periods even though no output was lost. The runner then reports incomplete
+capture. The process-group cleanup kills ordinary descendants; an escaped pipe
+holder still needs a bounded wait. Both call sites describe runner errors as
+"Could not start rg".
 
-Target: stopping a streaming run on purpose is a normal end. The search
-returns the hits it collected, and a real failure reports what failed, not
-"Could not start".
+Target: deliver complete streamed output without counting callback work as pipe
+waiting, retain deadlines and cancellation, and describe runner errors accurately.
 
 Reuse: =run_streaming= and its =ProcessOutput= / =Ended= result, and the
 dumb-jump tests in =src/xref/dumb_jump/tests.rs=.
@@ -75,15 +101,166 @@ Origin: Tavis's report, 2026-11-19.
 
 Allowed paths: =src/xref/dumb_jump.rs= and its tests, the streaming path in
 =crates/pere-runtime/src/worker.rs= and its tests, and the docs they change.
-Gate: =M-.= on =PathBuf= in =src/org_corpus.rs= lists definitions or says
-none exist, checked in a real terminal; a regression test covers a streaming
-run the callback stops.
+Gate: =M-.= on =PathBuf= in =src/org_corpus.rs= returns results or says
+none exist, checked in a real terminal; regressions cover a slow streaming
+callback, callback stop, cancellation, deadline and an escaped pipe holder.
 
-* TODO Early-stopped rg runs end normally
+* DONE Complete streaming capture
 :PROPERTIES:
 :ID: org:01a1f5de-65f4-7066-9e3f-0bc7e4c24310
 :ADDED: [2026-11-19 Thu 15:12]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-20 Fri 05:34] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8e4-5a95-7c30-a933-dd98ece2444d
+:END:
 
-Reproduce, confirm the cause, fix it in the shared runner or at the call
-sites, and correct the error wording.
+Reproduce and fix the capture race in the shared runner, then correct the
+error wording.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1f8e6-bffc-777b-9892-f2584bfc3f15
+:ADDED: [2026-11-20 Fri 05:20]
+:END:
+
+The supervisor confirmed the mechanism above. First reproduce it in the shared
+runner with a child that exits after writing several chunks and a slow callback,
+asserting a normal exit and all bytes delivered. Fix =run_command_with_policy=
+so post-exit grace bounds reader waiting rather than callback work. Cover an escaped
+descendant holding the pipe, preserve the bounded queue, and correct both =rg=
+error messages. Exercise the reported =M-.= case in a private terminal at
+desktop and phone widths, then run the applicable checks.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1f8f2-8752-763d-bbb9-aa5fad18e4f3
+:ADDED: [2026-11-20 Fri 05:33]
+:END:
+
+The shared runner now bounds idle reader waiting after child exit without
+charging callback work to that interval. It retains the bounded pipe queue
+and reports incomplete
+capture if an escaped process holds the pipe. Both =rg= error paths now
+describe a runner failure. Commit =e31f04f0f= contains the fix.
+
+The slow-callback regression failed on the original runner with incomplete
+stdout and passes with the fix. Worker coverage also exercises an escaped
+pipe holder, deadline, cancellation and callback stop. In a private terminal,
+=M-.= on =PathBuf= in the reported signature opened the mentions picker at
+100 and 54 columns; both screens were inspected.
+
+** Review corrections
+:PROPERTIES:
+:ID: org:01a1f903-5907-77b9-a30b-5234b672ffdd
+:ADDED: [2026-11-20 Fri 05:51]
+:END:
+
+The post-exit drain has an absolute two-second limit as well as its idle
+grace, including for persistent jobs with no deadline. Cancellation stops
+collection, and a leader observed exiting takes precedence over its deadline.
+Stderr is drained briefly after process cleanup; only actual excess adds the
+truncation marker. The worker regressions cover a continuously writing escaped
+process, timeout and cancellation diagnostics, and an exit before the deadline
+whose callback finishes afterward. Commit =9b13a3c6e= contains these fixes.
+
+** Review 2026-11-20
+:PROPERTIES:
+:ID: org:01a1f905-5bd3-71b2-ae80-d6f28e38ddfe
+:ADDED: [2026-11-20 Fri 05:54]
+:END:
+
+Fix first: =a956cf777=. The reported slow-callback failure is fixed, but
+post-exit waiting can now be extended by a detached writer.
+
+1. P2: [[file-rev:a956cf777:crates/pere-runtime/src/worker.rs][worker.rs]],
+   lines 1132–1145, resets the grace origin after every chunk. This grants
+   another complete waiting interval instead of excluding callback work
+   from one bounded waiting budget. Extend the existing escaped-holder
+   fixture so its detached shell emits one byte every 50 ms eighty times,
+   then holds the pipe open. With the same five-second run deadline, the
+   candidate fails the fixture's three-second bound; the base passes.
+   The runner waits through the detached writer's output despite its
+   leader already being reaped. Longer trickles can consume the entire
+   run deadline; awaiting jobs need not have one. Keep one cumulative
+   post-exit reader-wait budget, exclude callback processing from it, and
+   do not replenish it for each chunk. Extend the holder fixture with this
+   case and update the idle-interval description in the context doc.
+2. P3: [[file-rev:a956cf777:crates/pere-runtime/src/worker/tests.rs][worker/tests.rs]],
+   line 852, adds inline =libc::kill= and =libc::SIGKILL= paths. Import
+   those items at module top. The modified tight-deadline test at line
+   1290 also retains =crate::worker::CapturePolicy= inline; use the type
+   already available through the module's imports.
+
+The fixed worker suite passes, including slow callbacks, callback stop,
+cancellation, deadlines, queue backpressure, stdout overflow and stderr
+flooding. Restoring the base runner makes the slow-callback regression fail
+with =IncompleteStdout= and makes the post-exit deadline fixture report a
+normal exit instead of timeout. The extended periodic-holder fixture passes
+against that base runner and fails against the candidate. Every temporary
+source edit is restored, and the escaped fixture processes were killed.
+
+The shared runner keeps its bounded four-chunk queues and fixed-size reader
+buffers. Streaming still retains no second stdout copy; explicit capture
+and diagnostic limits remain enforced. Child-group cleanup and reaping
+remain with their existing owner. Deadline and cancellation checks now
+continue between callbacks after leader exit; removing =settled= prevents
+an earlier child status from overriding the collection deadline. Callback
+execution itself remains cooperative, as before.
+
+Both dumb-jump error paths now accurately say =rg failed= for runner errors.
+A private terminal at 100 and 54 columns invoked M-. on =PathBuf= in the
+reported collect signature. Both opened the mentions picker without a
+capture error; the two opened screenshots show its query, results and
+source preview correctly. Cancellation returns to the origin. The source
+file's hash is unchanged, and the private server and viewers are stopped.
+
+The exact tip has a full-workspace ledger pass. No fast instruction-guard
+result is recorded on the card or available for the base/tip comparison;
+the standing background-work performance gate remains open. No comparison
+was run during this review.
+
+*** Narrow re-review 2026-11-20
+:PROPERTIES:
+:ID: org:01a1f90b-f816-7551-99bd-e7da0ac55e2c
+:ADDED: [2026-11-20 Fri 06:01]
+:END:
+
+Fix first: =9b13a3c6e=, one remaining P3 import correction. The original P2
+is closed under the supervisor's revised total-drain contract.
+
+1. P3, codex-1: [[file-rev:9b13a3c6e:crates/pere-runtime/src/worker/tests.rs][worker/tests.rs]],
+   line 1384 in the modified tight-deadline test, still uses
+   =crate::worker::CapturePolicy::stdout=. Replace it with
+   =CapturePolicy::stdout=, using the module's existing imports. This was
+   the second location in the original P3 finding. The =libc= imports are
+   now correct.
+
+The fixed worker suite passes. The periodic detached-writer probe now
+satisfies its three-second bound. The absolute =MAX_DRAIN= is established
+once at observed exit and is not refreshed by chunks; it also covers runs
+without a deadline. The idle grace remains separate. A running callback
+finishes before either bound can be checked, as documented.
+
+Restoring the previous runner reproduces the periodic-writer failure. The
+new unbounded-writer fixture also fails against that runner when its input
+is made finite to avoid leaving the review hung. The new stderr fixture
+then observes the false truncation suffix, and the late-callback exit
+fixture fails its success assertion. All pass with the fix. Post-exit
+cancellation still passes on both implementations; real stderr-overflow
+marking remains covered by the existing passing fixtures.
+
+The supervisor's revised contract gives an observed leader exit precedence
+over the process deadline. Stderr gets a bounded drain after cleanup,
+independent of timeout/cancel, and only actual overflow adds its marker.
+This supersedes the original review's collection-deadline expectation and
+its cumulative-wait remedy. The supervisor also explicitly says the fast
+guard is not required because no per-key path changed, superseding the
+original review's open fast-guard note.
+
+Temporary source edits are restored and fixture processes were killed.
+The exact fix-round tree has a workspace ledger pass. No terminal check or
+measurement was repeated for this narrow runner re-review.
+
+The test module imports =CapturePolicy= at the top in commit =e82bbd4df=.
