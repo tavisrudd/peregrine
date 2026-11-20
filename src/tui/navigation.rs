@@ -348,10 +348,9 @@ impl Buffer {
         buffer: super::buffer_store::BufferId,
         layout: super::window::FrameLayout,
     ) -> super::cell_map::Witness {
-        match self {
-            Self::Document(document) => document.app.position_witness(buffer, layout),
-            Self::Source(view) => view.position_witness(buffer, layout),
-        }
+        self.selected_view()
+            .position_witness(buffer, layout)
+            .expect("buffer views provide a position witness")
     }
 
     pub(super) fn presented_link(

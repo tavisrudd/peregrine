@@ -358,9 +358,7 @@ impl VisualPoint {
 
 pub(super) trait CursorWindow {
     /// The position proof for this window at the supplied presented layout.
-    fn position_witness(&self, _buffer: BufferId, _layout: FrameLayout) -> Option<Witness> {
-        None
-    }
+    fn position_witness(&self, buffer: BufferId, layout: FrameLayout) -> Option<Witness>;
 
     /// Owner-supplied scalar validity facts, collected only on command rejection.
     fn point_validity(&self) -> Option<super::interaction_diagnostics::PointValidity> {

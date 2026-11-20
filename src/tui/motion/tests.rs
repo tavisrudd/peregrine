@@ -5,6 +5,9 @@ fn source_line_motion_preserves_utf8_without_allocation() {
         byte: usize,
     }
     impl super::CursorWindow for TextPoint<'_> {
+        fn position_witness(&self, _: BufferId, _: FrameLayout) -> Option<Witness> {
+            None
+        }
         fn character_point(&self) -> Option<(&str, usize)> {
             Some((self.text, self.byte))
         }
@@ -481,6 +484,9 @@ struct Refusing<'a> {
 }
 
 impl super::CursorWindow for Refusing<'_> {
+    fn position_witness(&self, _: BufferId, _: FrameLayout) -> Option<Witness> {
+        None
+    }
     fn character_hit(&self) -> Option<crate::tui::cell_map::Hit> {
         Some(crate::tui::cell_map::Hit {
             byte: self.point,
