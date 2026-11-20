@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1360
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-19: architectural clarity and deduplication epic from C1308's plan and the Fable end-state review
 :CREATED_BY: opus-5.5-medium
@@ -22,6 +22,7 @@ CLOCK: [2026-11-19 Thu 21:45]--[2026-11-19 Thu 21:59] => 0:14
 CLOCK: [2026-11-19 Thu 22:10]--[2026-11-19 Thu 22:20] => 0:10
 CLOCK: [2026-11-19 Thu 22:23]--[2026-11-19 Thu 22:51] => 0:28
 CLOCK: [2026-11-19 Thu 23:02]--[2026-11-19 Thu 23:19] => 0:17
+CLOCK: [2026-11-19 Thu 23:33]--[2026-11-19 Thu 23:43] => 0:10
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:08]
@@ -93,6 +94,16 @@ CLOCK: [2026-11-19 Thu 23:02]--[2026-11-19 Thu 23:19] => 0:17
 - Clock-out [2026-11-19 Thu 23:19]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a1f720-7594-7d00-8d52-c2a7e3142738
+- Clock-in [2026-11-19 Thu 23:33]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-7594-7d00-8d52-c2a7e3142738
+- Clock-out [2026-11-19 Thu 23:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-7594-7d00-8d52-c2a7e3142738
+- Card state STARTED → DONE [2026-11-19 Thu 23:43]
+  Note: Landed 0d807de76..e4179a126; one fold owner, source/document duplicate owners removed
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :END:
 #+title: C1360 — One fold set for source and document views
 #+date: 2026-11-19
@@ -496,12 +507,38 @@ quick motion cases and no synthetic corpus; the fold-marker row read is
 unchanged. The interleaved A/A null was included. Formatting, focused
 tests, workspace clippy and the rebased workspace test ledger pass.
 
-* TODO Fold-depth keys in the source body
+* DONE Fold-depth keys in the source body
 :PROPERTIES:
 :ID: org:01a1f6d0-5941-7453-bbb6-10cd897d2fb8
 :ADDED: [2026-11-19 Thu 19:36]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-19 Thu 23:42] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-7594-7d00-8d52-c2a7e3142738
 :END:
 
 =f 0= to =f 5= are bound in the outline tree's minor map and the document
 outline keys but not in the source body. Bind them through the one fold
 implementation, document them in =README.md= and check in a real terminal.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1f7b0-5c24-768b-9536-410d2b9275a0
+:ADDED: [2026-11-19 Thu 23:41]
+:END:
+The source body now inherits =f 0= through =f 5= from the shared
+fundamental-mode map. The same definitions serve document bodies, and the
+existing fold-depth command owns the behavior. README and generated help
+describe the source bindings. The source reload state types also use
+module-level imports in a separate commit.
+
+Keymap and help tests cover the bindings and their descriptions. A private
+terminal check at 100 and 54 columns exercised all six digits, nested
+symbols, opening all folds and the source tree's matching commands. Four
+screenshots were opened: folded markers, indentation and text were aligned
+at both widths. No benchmark was run for this additive binding change.
+
+The first workspace run failed a source-row publication test; that test
+passed in isolation and in the full workspace retry. Formatting and clippy
+passed, and the rebased tip has a recorded workspace pass.
