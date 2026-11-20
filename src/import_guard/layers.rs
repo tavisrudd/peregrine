@@ -135,6 +135,7 @@ const ORG_MODULES: &[&str] = &[
     "src/mode/runtime.rs",
     "src/org_node.rs",
     "src/org_scan.rs",
+    "src/org_scan/",
     "src/paths.rs",
     "src/query.rs",
     "src/query/",
@@ -208,6 +209,13 @@ fn org_guard_rejects_a_planted_viewer_lookup() {
     assert!(
         !org_lookup_problems(
             "src/document/generated.rs",
+            "use crate::mode::ModeCapabilities as _;"
+        )
+        .is_empty()
+    );
+    assert!(
+        !org_lookup_problems(
+            "src/org_scan/id_lookup.rs",
             "use crate::mode::ModeCapabilities as _;"
         )
         .is_empty()
