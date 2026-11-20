@@ -9,6 +9,7 @@
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee18-e8a8-71fe-8125-3c48be1a8d0d
 :ADDED:    [2026-09-29 Tue 09:56]
+:DEPENDS_ON: C1354
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 20:14]--[2026-10-21 Wed 20:15] => 0:01
@@ -24,6 +25,9 @@ CLOCK: [2026-10-21 Wed 20:14]--[2026-10-21 Wed 20:15] => 0:01
 - Clock-out [2026-10-21 Wed 20:15]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- DEPENDS_ON (none) → C1354 [2026-11-19 Thu 19:36]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 :END:
 #+title: C59 — Typed style runs for document code blocks
 #+date: 2026-09-29

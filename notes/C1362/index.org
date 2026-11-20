@@ -62,6 +62,15 @@ Reuse: the view comparison in [[file:../C1351/report--crate-end-state.org][the c
 
 Origin: the Fable end-state review, 2026-11-19.
 
+Open cards that already name a view duplicate, to fold into the list:
+C974, C59 and C368 (code styling done twice); C762 (two idle-prefetch
+policies); C516 (the hidden-point proxy, =App::project_anchor= versus
+=SourceView::project_anchor=); C1349 (a source-only loading text, fixed now as
+a bug, not at the end of the epic); C1047 (one option awaiting a product
+decision); C379 (wrapped source rows skip comment links, once it has a
+Context); and C1330 as evidence for the position-model entry (motion over
+source text versus displayed rows).
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a1f6b4-8d10-719c-8269-4ae6b4bb2836

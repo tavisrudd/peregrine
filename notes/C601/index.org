@@ -9,6 +9,16 @@
 :SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :ID: org:01a1426a-7301-70ce-bf5e-113e64fac65a
 :ADDED: [2026-10-15 Thu 18:53]
+:GROUPS: C1351
+:DEPENDS_ON: C1308
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1351 [2026-11-19 Thu 19:36]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON (none) → C1308 [2026-11-19 Thu 19:36]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 :END:
 #+title: C601 — Enforce preparation performance rules at ownership and test boundaries
 #+date: 2026-10-15
@@ -144,3 +154,15 @@ structural/operation/allocation assertions in ordinary tests rather than flaky
 wall-clock thresholds; use controlled measurements to enforce the latency gate.
 A recorded budget miss is unresolved work, not a passing check merely because
 it ran off the UI thread.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1f6d0-5956-7142-865d-bca0ec366110
+:ADDED: [2026-11-19 Thu 19:36]
+:END:
+
+2026-11-19 (opus-5.5-medium, from the epic overlap review by fable-5.2): C600,
+which this card was written to land beside, was cancelled; C1348 is its
+successor. This card joins the architectural clarity epic (C1351) beside
+C1348, with the same prerequisite (C1308): its guards land with C1348's
+slices 0 and 3, not after the whole card.

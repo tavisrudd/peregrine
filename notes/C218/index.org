@@ -9,6 +9,7 @@
 :SESSION_ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
 :ID:       org:01a0f352-f560-70eb-aa6e-c759fa8e533f
 :ADDED:    [2026-09-30 Wed 10:18]
+:DEPENDS_ON: C1355
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-04 Sun 17:38]
@@ -18,6 +19,9 @@
   Note: Canonical structure admitted; remaining consumers deferred while completing requested C307 cursor work.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+- DEPENDS_ON (none) → C1355 [2026-11-19 Thu 19:36]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 :END:
 #+title: C218 — Outline from the fused Org renderer
 #+date: 2026-09-30

@@ -42,6 +42,8 @@ unchanged.
 Reuse: C1250's layering guards and gate; C1251's plan notes.
 Origin: C1251's plan, 2026-11-17.
 
+Note (2026-11-19): C405 (directory-mode integration) changes the same files.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a1e8e2-4c2a-7407-b769-3f623583b427

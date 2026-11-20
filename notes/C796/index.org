@@ -9,6 +9,12 @@
 :SESSION_ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
 :ID: org:01a1610c-08df-7527-8b85-c7e54e2d64c5
 :ADDED: [2026-10-21 Wed 17:39]
+:DEPENDS_ON: C1358
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1358 [2026-11-19 Thu 19:36]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 :END:
 #+filetags: :parked:
 #+title: C796 — Buffer-owned code-block highlights reused across windows and widths

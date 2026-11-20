@@ -32,6 +32,8 @@ unproved; equality of empty raw and prepared text alone cannot establish source
 authority. [[file-rev:d89df7cb:src/tui.rs][App::pop_mark]] also requires a reachable row, so an origin witness alone does
 not complete the fix.
 
+Related: C1355 reshapes =src/document/origins.rs=, which this card extends.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a131ca-ad57-7054-861a-a94302b985d1

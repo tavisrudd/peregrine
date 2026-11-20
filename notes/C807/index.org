@@ -9,12 +9,18 @@
 :SESSION_ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
 :ID: org:01a16150-f605-7421-977c-4c757cc5438b
 :ADDED: [2026-10-21 Wed 18:54]
-:DEPENDS_ON: C649
+:DEPENDS_ON: C649 C1366 C1367
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C649 [2026-10-21 Wed 18:54]
   Agent: opus-5.5-medium
   Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+- DEPENDS_ON C649 → C649 C1366 [2026-11-19 Thu 19:36]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON C649 C1366 → C649 C1366 C1367 [2026-11-19 Thu 19:36]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 :END:
 #+title: C807 — Startup outline fallback reuses the one source parse when a duplicate parse is shown
 #+date: 2026-10-21

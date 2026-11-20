@@ -9,6 +9,8 @@
 :SESSION_ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :ID: org:01a11262-953d-7794-a5da-3e0955d9c6f2
 :ADDED: [2026-10-06 Tue 11:03]
+:GROUPS: C1351
+:DEPENDS_ON: C1367
 :END:
 :CLOCK:
 CLOCK: [2026-11-01 Sun 20:51]--[2026-11-01 Sun 20:51] => 0:00
@@ -97,8 +99,16 @@ CLOCK: [2026-11-01 Sun 21:58]--[2026-11-01 Sun 21:59] => 0:01
   Note: Parked by Tavis: fix projected +436-621 lines for a worst-case-only freeze; work on archive/C384-split-preparation
   Agent: opus-5.5-medium
   Session-ID: 2c9cc7a0-30d7-4650-acce-ca6733667088
+- GROUPS (none) → C1351 [2026-11-19 Thu 19:36]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- Card tag -parked [2026-11-19 Thu 19:36]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON (none) → C1367 [2026-11-19 Thu 19:36]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 :END:
-#+filetags: :parked:
 #+title: C384 — Move the split window's first reflow off the UI thread
 #+date: 2026-10-06
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

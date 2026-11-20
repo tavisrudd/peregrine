@@ -61,18 +61,38 @@ Reuse: =Folds=, which has no crate dependencies; =state_transfer= and
 Origin: the Fable end-state review; corrected by the epic review,
 2026-11-19.
 
+Also from C169 (merged here, with C176's part): =run_fold_depth= in
+=src/tui/visibility_dispatch.rs= still branches on =nav.source_view= (the
+document arm stages the change, the source arm rebuilds visibility). The
+shared outline capability C169 asked for exists as =OutlineFoldEntries= with
+=fold_key= in =src/tui/outline_tree.rs=; with one fold set the source
+implementation's =fold_key= returns a byte and the conversion inside
+=SourceView::fold_depth= goes.
+
+Design notes: =pere_syntax::outline::Symbol= has =line= and =end_line= but no
+start byte, so the key comes from the view's line starts, and two foldable
+symbols can start on one line (=mod a { mod b {=); decide the key before
+coding. The index set is spread over several copies (=folded=,
+=fold_snapshot=, =fold_markers=, the shared set in =visibility.rs=, the search
+worker's copies and the reload layout), so expect the removed lines there.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a1f6b4-8c8b-7608-92ea-228541b7779e
 :ADDED: [2026-11-19 Thu 19:06]
 :END:
 
-Allowed paths: =src/folds.rs=, the source view's fold and visibility
-code, =src/tui/fold_state.rs=, =src/tui/state_transfer.rs= and their tests.
-Gate: the =FoldSnapshot= implementation for =HashSet<usize>= is deleted and
-=SourceView= has no fold set of its own type; fold tests for both views; the
-fast benchmark guard on fold toggles and on a source scroll; lines removed
-recorded.
+Allowed paths: =src/folds.rs=, the source view's fold, visibility, search
+and reload code (=source_view/visibility.rs=, =source_view/search_work.rs=,
+=source_view/reload.rs=), =src/tui/fold_state.rs=,
+=src/tui/state_transfer.rs=, =src/tui/visibility_dispatch.rs=,
+=src/tui/outline_tree.rs=, =README.md= and their tests. Gate for the
+deduplication task: the =FoldSnapshot= implementation for =HashSet<usize>= is
+deleted, =SourceView= has no fold set of its own type, and =run_fold_depth=
+has no view-kind branch; fold tests for both views, including folds that
+survive a reload inserting a symbol above them; the fast benchmark guard on
+fold toggles and a source scroll; lines removed recorded. The source-body key
+binding is a separate, user-visible task.
 
 * TODO Source views use Folds
 :PROPERTIES:
@@ -82,3 +102,13 @@ recorded.
 
 Key source folds by symbol start, switch the source view to =Folds=,
 delete the duplicate state.
+
+* TODO Fold-depth keys in the source body
+:PROPERTIES:
+:ID: org:01a1f6d0-5941-7453-bbb6-10cd897d2fb8
+:ADDED: [2026-11-19 Thu 19:36]
+:END:
+
+=f 0= to =f 5= are bound in the outline tree's minor map and the document
+outline keys but not in the source body. Bind them through the one fold
+implementation, document them in =README.md= and check in a real terminal.

@@ -9,6 +9,7 @@
 :SESSION_ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
 :ID:       org:01a0f352-f834-7392-bcbf-1130f8066bb6
 :ADDED:    [2026-09-30 Wed 10:18]
+:DEPENDS_ON: C1355
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-05 Mon 11:48]
@@ -22,6 +23,9 @@
   Note: Parked (tag), not waiting: backlog survey 2026-10-05
   Agent: opus-5.5-medium
   Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+- DEPENDS_ON (none) → C1355 [2026-11-19 Thu 19:36]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 :END:
 #+title: C219 — Cache parsed facts by source revision
 #+date: 2026-09-30

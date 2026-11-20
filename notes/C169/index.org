@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C169
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C151 report 2026-09-29: the source view keeps its own fold set keyed by symbol index, a second fold implementation beside Folds
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0f03f-177a-7e68-8b4e-1a77441d2028
 :ADDED:    [2026-09-29 Tue 19:57]
+:END:
+:LOGBOOK:
+- Card state TODO → CANCELLED [2026-11-19 Thu 19:36]
+  Note: Merged into C1360 (one fold set), with C176's run_fold_depth part
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 :END:
 #+title: C169 — One fold state for source views
 #+date: 2026-09-29

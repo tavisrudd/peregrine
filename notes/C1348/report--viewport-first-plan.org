@@ -253,7 +253,7 @@ says so on the card and stops.
 |     3 | Org skeleton and section first frame            | Org first frame and deep jumps at ten times size     |
 |     4 | Markdown classifier and slice projection        | Markdown first frame at ten times size               |
 |     5 | One open entry point for every route (C1367)    | link follows, returns, reloads, generated, previews  |
-|     6 | Splits and in-place follows off the UI thread   | split and follow latency                             |
+|     6 | Splits and follows off the UI thread (C384)     | split and follow latency                             |
 
 - Slice 0: fixture pairs, each with one ten times its size: README (290 KB and
   2.9 MB), synthetic Org (226 KB and 2.26 MB) at the top, at a deep target and
@@ -269,7 +269,8 @@ says so on the card and stops.
 - Slices 2 and 5 are their own member cards of the epic,
   [[file:../C1366/index.org][C1366]] (one startup slot) and
   [[file:../C1367/index.org][C1367]] (one open entry point), because they remove
-  view-split duplicates. This card keeps slices 0, 1, 3, 4 and 6.
+  view-split duplicates; slice 6 is [[file:../C384/index.org][C384]] (the split
+  window's first reflow off the UI thread). This card keeps slices 0, 1, 3 and 4.
 - Slice 3 owns the restart capability: =restart_before= declared once beside
   the buffer traits and implemented by the Org skeleton, the Markdown
   classifier (slice 4) and the source engines' existing restart rules, so no

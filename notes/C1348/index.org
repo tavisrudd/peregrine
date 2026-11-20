@@ -283,7 +283,9 @@ Per the plan; slices 2 and 5 are C1366 and C1367.
 
 Includes declaring =restart_before= once beside the buffer traits, with the
 Org skeleton as its first implementation and the source engines' existing
-restart rules as the second.
+restart rules as the second. The extendable row map should also cover C1035's
+page-burst case over unprepared lines. C601's guards land with this slice
+and slice 0.
 
 * TODO Slice 4: Markdown classifier and slice projection
 :PROPERTIES:
@@ -291,8 +293,3 @@ restart rules as the second.
 :ADDED: [2026-11-19 Thu 19:25]
 :END:
 
-* TODO Slice 6: splits and in-place follows off the UI thread
-:PROPERTIES:
-:ID: org:01a1f6c6-41a0-77b3-903f-4ecbc392b03c
-:ADDED: [2026-11-19 Thu 19:25]
-:END:

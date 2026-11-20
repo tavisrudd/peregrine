@@ -9,6 +9,12 @@
 :SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :ID:       org:01a0f3fa-685c-7727-a841-3f8a653e6f85
 :ADDED:    [2026-09-30 Wed 13:21]
+:DEPENDS_ON: C1348
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1348 [2026-11-19 Thu 19:36]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 :END:
 #+title: C237 — Relayout only the folds that changed
 #+date: 2026-09-30

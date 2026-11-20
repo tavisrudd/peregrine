@@ -52,6 +52,11 @@ Reuse: the existing open jobs and the preview loader.
 Origin: C1348's plan slice 5; filed as its own card by the epic review,
 2026-11-19.
 
+Constraints from neighbouring cards: an in-buffer local link target keeps
+the displayed buffer's major mode and does not go through the mode loader
+(C540); a major mode the user chose survives reopening the buffer (C124).
+Both get regression tests in this card's gate.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a1f6c4-60e6-7571-bcef-3de0d1647c38
@@ -60,7 +65,8 @@ Origin: C1348's plan slice 5; filed as its own card by the epic review,
 
 Gate: the closures and document open paths it replaces are deleted;
 first-frame numbers and C618's numbers hold; link follow, return, reload,
-generated and preview routes checked in a real terminal.
+generated and preview routes checked in a real terminal; the C540 and C124
+constraints hold, with regression tests.
 
 * TODO Plan the entry point and its slices
 :PROPERTIES:

@@ -53,8 +53,11 @@ Why it matters: each branch is a place where generic behaviour knows the view
 kind, the plumbing of the accidental split ([[file:../C1351/index.org][the architectural clarity epic (C1351)]]).
 
 Target: callers reach the view through the shared accessors and traits; a
-ratchet test counts the branch sites by written-down patterns and only lets
-the count go down. Retiring the enum and the two fields is C1368.
+ratchet test counts the branch sites by written-down patterns, including
+direct access to the =app= and =source_view= fields outside their owning
+module (roughly 450 =nav.app= and 90 =nav.source_view= uses today), and only
+lets the count go down. Deleting the two fields is C383; retiring the enum is
+C1368.
 
 Reuse: the existing accessors and the traits in =src/tui/buffer.rs=.
 
@@ -67,7 +70,8 @@ Origin: the C1308 plan; corrected by the epic review, 2026-11-19.
 :END:
 
 Gate per slice: the ratchet count goes down; tests; no behaviour change.
-Stop when a slice lowers no count. Plan card: its slices are filed as member
+Stop when a slice lowers no count. When this card lands, C1009 and C603 (the
+=run_core_loop= review and split) are rescoped against the result. Plan card: its slices are filed as member
 cards of C1351 when they grow past one commit.
 
 * TODO Branch-site ratchet

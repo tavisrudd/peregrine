@@ -9,6 +9,16 @@
 :SESSION_ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :ID: org:01a1121d-f88f-76c5-b6ae-b179fc77d323
 :ADDED: [2026-10-06 Tue 09:48]
+:GROUPS: C1351
+:DEPENDS_ON: C1361
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1351 [2026-11-19 Thu 19:36]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON (none) → C1361 [2026-11-19 Thu 19:36]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 :END:
 #+title: C383 — Equal window ownership instead of the selected-window slot
 #+date: 2026-10-06
@@ -20,14 +30,33 @@
 :ADDED: [2026-10-06 Tue 09:48]
 :END:
 
-C380 adds live windows by keeping the selected window's state in
-=Navigation='s live fields (=primary=, =app=, =source_view=, =stage_rx=,
-=displayed_identity=) and parking every other window in
-=attached_windows=; selecting a window swaps the two. That route avoided
-rewriting the many accesses to the live fields. The Emacs model in the
-window plan gives each window one record of equal standing in a frame
-arena, addressed by generational =WindowRef=. The parked-window type
-from C380 is shaped to become that record.
+Where: global, how windows hold their views: =Navigation= in
+[[file-rev:0dc00e690:src/tui/navigation.rs][src/tui/navigation.rs]] and =AttachedWindow= in
+[[file-rev:0dc00e690:src/tui/navigation/windows.rs][src/tui/navigation/windows.rs]].
+
+Today: the selected window keeps its view in two live fields of =Navigation=,
+=app= (a document view, or an empty placeholder while a source file is shown)
+and =source_view=, beside =primary=, =stage_rx= and =displayed_identity=.
+Every other window is an =AttachedWindow= holding a =Buffer= enum. Selecting
+a window swaps one shape into the other (=take_facade= / =put_facade=,
+=replace_display=). C380 chose this to avoid rewriting the many accesses to
+the live fields: roughly 450 production uses of =nav.app= and about 90 of
+=nav.source_view=.
+
+Why it matters: the same thing has two storage shapes, and the two fields
+exist only because of the selected-window slot. The window plan's Emacs model
+gives each window one record of equal standing in a frame arena, addressed by
+a generational =WindowRef=; the selected window is only an ID. It is the
+storage half of retiring the view split in [[file:../C1351/index.org][the architectural clarity epic (C1351)]].
+
+Target: one window record per window, the selected window an ID, the =app=
+and =source_view= fields deleted; the one-window path measured against the
+swap route and kept within noise.
+
+Reuse: =AttachedWindow= (shaped by C380 to become that record); the shared
+accessors C1361 moves callers onto.
+
+Origin: C380's follow-up; refined into the epic, 2026-11-19.
 
 * Scope and gate
 :PROPERTIES:
@@ -35,7 +64,11 @@ from C380 is shaped to become that record.
 :ADDED: [2026-10-06 Tue 09:48]
 :END:
 
-Starts after C380 lands; allowed paths and gate are set when refined.
+Prerequisite: C1361 has moved callers onto the shared accessors; this card
+carries any remaining direct field access. Gate: the =app= and =source_view=
+fields are deleted and every window is one record; tests; the one-window
+path within noise of the swap route (fast benchmark guard). Plan the slices
+first if the rewrite exceeds a few commits.
 
 * TODO Equal window ownership instead of the selected-window slot
 :PROPERTIES:

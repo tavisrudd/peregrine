@@ -9,7 +9,7 @@
 :SESSION_ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
 :ID: org:01a15fa7-b209-7603-a16a-164e3e78316d
 :ADDED: [2026-10-21 Wed 11:09]
-:DEPENDS_ON: C960
+:DEPENDS_ON: C960 C1348
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 17:26]--[2026-10-21 Wed 17:27] => 0:01
@@ -85,6 +85,9 @@ CLOCK: [2026-10-28 Wed 17:04]--[2026-10-28 Wed 17:07] => 0:03
 - DEPENDS_ON (none) → C960 [2026-10-29 Thu 09:31]
   Agent: opus-5.5-medium
   Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+- DEPENDS_ON C960 → C960 C1348 [2026-11-19 Thu 19:36]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 :END:
 #+title: C762 — Views prepare the pages above and below while idle
 #+date: 2026-10-21

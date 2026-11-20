@@ -9,12 +9,15 @@
 :SESSION_ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :ID: org:01a19626-ac97-752d-a04e-67bfcc5f9ba8
 :ADDED: [2026-11-01 Sun 01:07]
-:DEPENDS_ON: C1034
+:DEPENDS_ON: C1034 C1348
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1034 [2026-11-01 Sun 01:08]
   Agent: opus-5.5-medium
   Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- DEPENDS_ON C1034 → C1034 C1348 [2026-11-19 Thu 19:36]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 :END:
 #+filetags: :parked:
 #+title: C1035 — Exact paging across unprepared source lines and page bursts
