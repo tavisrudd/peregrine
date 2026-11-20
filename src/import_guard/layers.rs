@@ -280,20 +280,56 @@ fn directory_and_entry_sources_stay_below_viewer() {
     assert!(problems.is_empty(), "\n{}", problems.join("\n"));
 }
 
-#[test]
-fn directory_snapshot_implementation_stays_out_of_viewer() {
-    let source = sources()
-        .iter()
-        .find(|(path, _)| *path == "src/tui/entry_view.rs")
-        .expect("entry viewer source")
-        .1;
-    let implementation = Regex::new(
-        r"impl\s+(?:crate::entry_source::)?EntrySnapshot\s+for\s+(?:crate::)?directory::Facts\b",
+fn directory_viewer_boundary_problems(path: &str, source: &str) -> bool {
+    if (path != "src/tui.rs" && !path.starts_with("src/tui/")) || is_test_only_source(path) {
+        return false;
+    }
+    let code = production_code(source);
+    let snapshot = Regex::new(
+        r"impl\s+(?:crate::entry_source::)?EntrySnapshot\s+for\s+(?:(?:crate::)?directory::)?Facts\b",
     )
     .unwrap();
-    assert!(implementation.is_match("impl EntrySnapshot for crate::directory::Facts {"));
-    assert!(implementation.is_match("impl EntrySnapshot\nfor directory::Facts {"));
-    assert!(!implementation.is_match(&production_code(source)));
+    let query = Regex::new(r"\b(?:struct|enum|type)\s+DirectoryQueryProjection\b").unwrap();
+    snapshot.is_match(&code) || query.is_match(&code)
+}
+
+#[test]
+fn directory_snapshot_implementation_stays_out_of_viewer() {
+    for (path, source) in [
+        (
+            "src/tui/entry_view.rs",
+            "impl EntrySnapshot for crate::directory::Facts {}",
+        ),
+        (
+            "src/tui/entry_view.rs",
+            "use crate::directory::Facts; impl EntrySnapshot for Facts {}",
+        ),
+        (
+            "src/tui/other.rs",
+            "impl EntrySnapshot for directory::Facts {}",
+        ),
+        ("src/tui/other.rs", "struct DirectoryQueryProjection {}"),
+        ("src/tui.rs", "type DirectoryQueryProjection = ();"),
+    ] {
+        assert!(
+            directory_viewer_boundary_problems(path, source),
+            "missed {path}: {source}"
+        );
+    }
+    assert!(!directory_viewer_boundary_problems(
+        "src/tui/entry_view.rs",
+        "fn f() { let _ = value.downcast_ref::<DirectoryQueryProjection>(); }"
+    ));
+    let problems: Vec<_> = sources()
+        .iter()
+        .filter_map(|(path, source)| {
+            directory_viewer_boundary_problems(path, source).then_some(*path)
+        })
+        .collect();
+    assert!(
+        problems.is_empty(),
+        "directory implementation in {problems:?}"
+    );
 }
 
 #[test]
