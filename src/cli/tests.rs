@@ -716,7 +716,7 @@ fn peek_stdin_forms_share_normalization_and_reject_named_files() {
 fn file_free_peek_uses_git_root_and_existing_id_resolution() {
     use crate::{
         navigation_target::{InitialTarget, JumpTarget},
-        paths::resolve_input_path,
+        org_scan::resolve_input_path,
         test_fixtures::FixtureDir,
     };
     let document = b"* Review\n:PROPERTIES:\n:ID: org:example\n:END:\nbody\n";

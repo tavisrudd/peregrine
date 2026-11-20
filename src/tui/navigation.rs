@@ -61,7 +61,7 @@ use crate::folds::Folds;
 use crate::mode::SessionData;
 #[cfg(test)]
 use crate::mode::mode_for;
-use crate::paths::{DuplicateId, Resolved, resolve_input_path};
+use crate::org_scan::{DuplicateId, Resolved, resolve_input_path};
 use pere_core::mode::MajorMode;
 #[cfg(test)]
 use std::fs;

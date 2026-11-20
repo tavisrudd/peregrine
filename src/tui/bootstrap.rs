@@ -16,6 +16,7 @@ use super::{
 };
 use crate::document::OrgCapabilities as _;
 use crate::document::OutlineDocument;
+use crate::org_scan::DuplicateId;
 use crossterm::terminal;
 use pere_text::fs::xdg_dir;
 use std::{
@@ -309,7 +310,7 @@ impl EarlyStartup {
 }
 
 pub(crate) struct FileStartup<'a> {
-    pub duplicate: Option<&'a crate::paths::DuplicateId>,
+    pub duplicate: Option<&'a DuplicateId>,
     pub extra_files: &'a [PathBuf],
     pub fps: Option<super::FpsPolicy>,
     pub escape_time: Option<u64>,
@@ -442,7 +443,7 @@ pub(super) struct Startup<'a> {
     entry_launch: Option<entry_view::EntryLaunch>,
     /// The launcher's first read, started before terminal setup.
     entry_prefetch: Option<entry_view::LaunchPrefetch>,
-    duplicate: Option<&'a crate::paths::DuplicateId>,
+    duplicate: Option<&'a DuplicateId>,
     extra_files: &'a [PathBuf],
     frontend_uri: Option<String>,
     pick: Option<crate::pick::Options>,

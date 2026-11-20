@@ -5,6 +5,7 @@ use crate::entry_source::EntryPolicy;
 use crate::loading::mode_for_resource_in;
 use crate::mode::ModeCapabilities as _;
 use crate::navigation_target::{InitialTarget, JumpTarget};
+use crate::org_scan::resolve_input_path;
 use crate::position::Snapshot;
 use crate::tui::{
     FileLink, InternalLink,
@@ -293,7 +294,7 @@ impl LinkPreparation {
                 let initial = InitialTarget::Jump(JumpTarget::Id(id));
                 let root = crate::tui::link_resolution::search_root(permit, path)
                     .map_err(|error| error.to_string())?;
-                let resolved = crate::paths::resolve_input_path(&root, Some(&initial), catalog)
+                let resolved = resolve_input_path(&root, Some(&initial), catalog)
                     .map_err(|error| error.to_string())?;
                 permit.check()?;
                 if resolved.duplicate.is_some() {

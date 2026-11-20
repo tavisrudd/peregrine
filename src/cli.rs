@@ -6,9 +6,9 @@ use crate::document::OrgCapabilities as _;
 use crate::faces;
 use crate::input_safety;
 use crate::loading::LoadedText;
-use crate::mode;
 use crate::mode::ModeCapabilities as _;
-use crate::paths::{Resolved, display_home_path, resolve_input_path};
+use crate::org_scan::{Resolved, org_source_globs_in, resolve_input_path};
+use crate::paths::display_home_path;
 use crate::render::{
     DEFAULT_FILL_COLUMN, Decorations, FILL_COLUMN, install_worker_panic_hook, render,
 };
@@ -825,7 +825,7 @@ fn run_arguments(
         let args =
             FixOrgLinksCli::try_parse_from(arguments[..1].iter().chain(arguments[2..].iter()))
                 .unwrap_or_else(|error| exit_parse_error(error));
-        let globs = mode::org_source_globs_in(&catalog);
+        let globs = org_source_globs_in(&catalog);
         let status =
             crate::fix_org_links::run(args.paths, globs, args.dry_run, |source, path, search| {
                 crate::target_selection::org_file_search_target(source, path, search)

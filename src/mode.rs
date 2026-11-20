@@ -13,6 +13,8 @@ pub(crate) mod runtime;
 pub(crate) mod survey;
 
 #[cfg(test)]
+use crate::org_scan::org_source_globs_in;
+#[cfg(test)]
 pub(crate) use packages::TEST_TALLY;
 #[cfg(test)]
 use packages::VIEWER;
@@ -24,6 +26,7 @@ use pere_syntax::prog::prog_faces::*;
 use crate::command_name::{CommandRef, KeyBinding, Name};
 use crate::commit_outline::CommitOutline;
 use crate::directory::DirectorySource;
+#[cfg(test)]
 use crate::document::OrgCapabilities as _;
 use crate::document::generated::GeneratedContent;
 use crate::entry_source::EntrySource;
@@ -33,7 +36,9 @@ use crate::org_scan::StartupVisibility;
 use crate::query::{QueryBlocks, QueryEntries};
 use crate::tui::highlight_excerpt;
 use crate::tui::keymap::Keymap;
-use pere_core::mode::{Catalog, ClippedRows, Element, Icon, MajorMode};
+#[cfg(test)]
+use pere_core::mode::Catalog;
+use pere_core::mode::{ClippedRows, Element, Icon, MajorMode};
 use pere_core::rules::{Pattern, git_show_location};
 use pere_syntax::definition_rules::DefinitionRules;
 use pere_syntax::highlight::{DefaultHighlight, Highlight};
@@ -1180,12 +1185,6 @@ pub(crate) fn builtin_mode_for(path: &Path) -> &'static MajorMode {
 #[cfg(test)]
 pub(crate) fn builtin_mode_for_content(path: &Path, content: &[u8]) -> &'static MajorMode {
     crate::test_fixtures::CATALOG.mode_for_content(path, content)
-}
-
-/// Globs for the files whose text is Org as written, such as `*.org`,
-/// for the Org ID lookup; see [`Catalog::discovery_globs`].
-pub(crate) fn org_source_globs_in(catalog: &Catalog) -> Vec<String> {
-    catalog.discovery_globs(|mode| mode.org_source())
 }
 
 /// [`Catalog::mode_for_type`] over the test fixture catalog.

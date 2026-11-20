@@ -13,6 +13,7 @@ use crate::mode::ModeCapabilities as _;
 use crate::mode::mode_for;
 use crate::mode::runtime::Runtime;
 use crate::navigation_target::{InitialTarget, JumpTarget, ResolvedSource};
+use crate::org_scan::DuplicateId;
 use crate::org_scan::list_item_indent;
 use crate::paths::display_home_path;
 use crate::position::Affinity;
@@ -3621,11 +3622,7 @@ fn announce_face_problems(nav: &mut Navigation, messages: &mut MessageLog, probl
 }
 
 /// Logs a duplicate ID and shows its one-line summary in the echo area.
-fn announce_duplicate_id(
-    nav: &mut Navigation,
-    messages: &mut MessageLog,
-    duplicate: &crate::paths::DuplicateId,
-) {
+fn announce_duplicate_id(nav: &mut Navigation, messages: &mut MessageLog, duplicate: &DuplicateId) {
     let echo = format!("{} (M-x messages)", duplicate.summary);
     messages.push_duplicate_id(duplicate);
     messages.mark_echo_logged(&echo);

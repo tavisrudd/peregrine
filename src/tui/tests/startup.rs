@@ -1,6 +1,7 @@
 //! Logging, held folds, typeahead and diagnostics.
 
 use super::support::plain_rows;
+use crate::org_scan::DuplicateId;
 use crate::tui::App;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::path::Path;
@@ -182,7 +183,7 @@ fn a_start_up_duplicate_id_shows_in_the_echo_area_and_the_message_log() {
     );
     let mut nav = crate::tui::navigation::Navigation::new(app, None, false, path.to_owned());
     let mut messages = crate::tui::message_log::MessageLog::default();
-    let duplicate = crate::paths::DuplicateId {
+    let duplicate = DuplicateId {
         summary: "Duplicate ID in 2 files; opened a.org".to_owned(),
         details: String::new(),
         id: "x".to_owned(),

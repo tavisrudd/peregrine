@@ -31,3 +31,24 @@ fn navigation_and_frontend_do_not_name_document_origins() {
     assert!(edges.contains("document::origins::Origin"));
     assert!(edges.contains("document::origins::Snapshot"));
 }
+
+#[test]
+fn paths_do_not_name_org_owners() {
+    let source = sources()
+        .iter()
+        .find(|(path, _)| *path == "src/paths.rs")
+        .unwrap();
+    let edges = crate_edges(source.0, source.1);
+    for root in ["mode", "org_scan", "render"] {
+        assert!(
+            !edges
+                .iter()
+                .any(|edge| edge == root || edge.starts_with(&format!("{root}::"))),
+            "{root}: {edges:?}"
+        );
+    }
+    assert!(
+        crate_edges("src/paths.rs", "let _ = crate::mode::org_source_globs_in;")
+            .contains("mode::org_source_globs_in")
+    );
+}

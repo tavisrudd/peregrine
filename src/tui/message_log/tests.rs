@@ -1,6 +1,7 @@
 use super::{EchoKind, EntryKind, LOG_LIMIT, Level, LinkEvent, MessageLog};
 use super::{LEVEL_KEYWORDS, LOG_CHUNK, LogBuffer, LogEntry, OrgNode, Spacing, write_document};
 use crate::mode::Generator;
+use crate::org_scan::DuplicateId;
 use crate::tui::tests::support as appearance;
 use std::path::{Path, PathBuf};
 
@@ -230,7 +231,7 @@ fn details_are_a_body_and_control_characters_are_replaced() {
         "worker failed: \x1b]2;PWNED\x07\tat\rline\n* not a heading\n#+end_example\nafter notice"
             .to_owned(),
     );
-    log.push_duplicate_id(&crate::paths::DuplicateId {
+    log.push_duplicate_id(&DuplicateId {
         summary: String::new(),
         details: String::new(),
         id: "abc".to_owned(),

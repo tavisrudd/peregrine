@@ -19,6 +19,9 @@
 //! - a closed generic `:NAME:` drawer can appear anywhere in a section;
 //!   its interior is drawer text, including list-looking lines.
 
+mod id_lookup;
+pub(crate) use id_lookup::{DuplicateId, Resolved, org_source_globs_in, resolve_input_path};
+
 use crate::folds::{DepthText, Fold, Folds};
 use crate::render::{TodoKeywords, starts_ascii_ci, strip_prefix_ascii_ci};
 use std::borrow::Cow;

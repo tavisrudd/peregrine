@@ -5,6 +5,7 @@
 //! the body, when `*log*` is opened or its input generation changes.
 
 use super::disk_log::{DiskLog, ShutdownReport};
+use crate::org_scan::DuplicateId;
 use crate::retirement::Retired;
 
 use super::frame_timing::FrameReport;
@@ -413,7 +414,7 @@ impl MessageLog {
     }
 
     /// Records an Org ID found in several files.
-    pub(super) fn push_duplicate_id(&mut self, duplicate: &crate::paths::DuplicateId) {
+    pub(super) fn push_duplicate_id(&mut self, duplicate: &DuplicateId) {
         self.push_entry(
             Level::Warn,
             EntryKind::DuplicateId {
