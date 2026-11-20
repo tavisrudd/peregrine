@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1327
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1321 result-file agent, 2026-11-17 (pre-existing on the branch's base)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 4f3a9c04-0363-4110-9968-c39a474dae3d
 :ID: org:01a1ebb4-f25a-7195-b8b0-e6d0299a6c78
 :ADDED: [2026-11-17 Tue 15:51]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-20 Fri 06:43]
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :END:
 #+title: C1327 — Markdown heading rows refuse selection
 #+date: 2026-11-17
