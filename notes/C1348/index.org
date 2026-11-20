@@ -248,7 +248,7 @@ finding and how the revised plan answers it:
 | Code-span checks at render time put I/O on the UI thread                 | Checks for the slice on the open worker, the rest in the exact job                  |
 | The "wait for exact" fallback broke the gate silently                    | Literal blocks start mid-block provisionally; large tables and lists are recorded   |
 | The gate's reading could never fail                                      | Byte-speed passes are budgeted against the 16 ms first frame                        |
-| Markdown should not wait for C1308                                       | The Markdown slice is independent of C1308                                          |
+| Markdown should not wait for C1308                                       | Not taken: every slice follows C1308's move, per Tavis's lane order                 |
 | =*log*= and =*help*= inherit Org; entry views, =git show=, narrowing      | Covered or exempted explicitly                                                      |
 
 Tavis approved the plan on 2026-11-19 (window plan
@@ -256,4 +256,5 @@ Tavis approved the plan on 2026-11-19 (window plan
 fixtures meet the budget; the =app= / =source_view= split stays behind one
 accessor; the source breadcrumb stays blank until ready on deep links
 ([[file:../C1350/index.org][C1350]]). Implementation follows C1308's move, per
-the lane order.
+the lane order; the re-review and approval ran before C1308's plan, so the plan
+is checked again against the split layout before its first slice.

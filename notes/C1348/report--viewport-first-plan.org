@@ -270,8 +270,11 @@ says so on the card and stops.
 - Slice 3 brings the provisional flag and the selected-view accessor with
   their first document user, and the =stage_wait= rule for structure-dependent
   commands. It lives in the Org scan and document layer, which C1308 moves as a
-  unit; C1308's plan is told about the new module.
-- Slice 4 does not wait for C1308: Markdown is not part of the =pere-org= move.
+  unit; C1308's plan accounts for the new module.
+- Every slice follows C1308's move, per the lane order Tavis set on
+  2026-11-19. Before slice 0, the plan is checked again against the split
+  layout: where the Org skeleton, the Markdown classifier and the shared
+  readiness pieces sit relative to =pere-org=, =pere-core= and the library.
 - The C618 source numbers are re-measured after slices 2, 5 and 6, which touch
   shared paths.
 
