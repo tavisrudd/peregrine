@@ -398,6 +398,12 @@ checkout and worktree:
   state changes land in the same commit.
 - Edition 2024: chain conditions with `if let ... && let` instead of nesting
   `if let` blocks (clippy's `collapsible_if` asks for the chain).
+- Imports (Tavis, 2026-11-19): name items from other modules and crates
+  through `use` declarations at the top of the module, not inline paths such
+  as `crate::render::visible_width(..)` in code; another crate's items are
+  imported by that crate's name (`use pere_org::render::…`), not through a
+  re-export in this crate's root. Existing inline paths are debt: fix them in
+  code a change already touches.
 - Widths: use `unicode-width`; guard `usize` subtraction for narrow terminals.
 - Tests: assert on ANSI-stripped text, not escape codes; no leftover `eprintln!`.
 - Tests live outside their module (Tavis, 2026-10-28): `foo.rs` declares
