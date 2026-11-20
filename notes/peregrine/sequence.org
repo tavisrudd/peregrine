@@ -143,7 +143,6 @@ Cross-checkout fixture contamination follows the viewer-facing defects.
 - [[file:../C1330/index.org][C1330]] — Paragraph motion from the Title row (C-<up>/C-<down> use source paragraphs).
 - [[file:../C1331/index.org][C1331]] — Zoxide menu shows a stale match count (reproduce first).
 - [[file:../C1335/index.org][C1335]] — Standalone picker PTY checker fails at its first case (developer guard).
-- [[file:../C1350/index.org][C1350]] — Source header breadcrumb stays blank until the outline is ready on deep links (Tavis, 2026-11-19).
 
 ** 2. Small fixes
 :PROPERTIES:
