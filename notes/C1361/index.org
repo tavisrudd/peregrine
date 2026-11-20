@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1361
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-19: architectural clarity and deduplication epic from C1308's plan and the Fable end-state review
 :CREATED_BY: opus-5.5-medium
@@ -11,6 +11,12 @@
 :ADDED: [2026-11-19 Thu 19:06]
 :GROUPS: C1351
 :CARD_PRIORITY: A
+:END:
+:CLOCK:
+CLOCK: [2026-11-20 Fri 01:14]--[2026-11-20 Fri 01:21] => 0:07
+CLOCK: [2026-11-20 Fri 01:25]--[2026-11-20 Fri 02:04] => 0:39
+CLOCK: [2026-11-20 Fri 02:08]--[2026-11-20 Fri 02:27] => 0:19
+CLOCK: [2026-11-20 Fri 02:32]--[2026-11-20 Fri 03:05] => 0:33
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:08]
@@ -26,6 +32,34 @@
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 - Card state TODO → STARTED [2026-11-20 Fri 01:12]
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+- Clock-in [2026-11-20 Fri 01:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
+- Clock-out [2026-11-20 Fri 01:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
+- Clock-in [2026-11-20 Fri 01:25]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
+- Clock-out [2026-11-20 Fri 02:04]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
+- Clock-in [2026-11-20 Fri 02:08]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
+- Clock-out [2026-11-20 Fri 02:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
+- Clock-in [2026-11-20 Fri 02:32]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
+- Clock-out [2026-11-20 Fri 03:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
+- Card state STARTED → DONE [2026-11-20 Fri 03:14]
+  Note: Landed b2dc263d8..9ca3dcc16: branch-site ratchet and three slices; remaining groups filed as C1383-C1388
   Agent: opus-5.5-medium
   Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :END:
@@ -44,13 +78,13 @@ two view kinds: the =Buffer::{Document, Source}= enum and the selected
 window's =app= and =source_view= fields in [[file-rev:62ed13520:src/tui/navigation.rs][src/tui/navigation.rs]], and
 their uses in windows, reload, cursor dispatch, frame state and the presenter.
 
-Today: accessors that return the view through the shared traits already
-exist (=Buffer::selected_view= and =view= around line 573, and
-=Navigation::selected_view= around line 1990, over the =SelectedView= trait in
-=src/tui/buffer.rs=), but many callers still branch: about 110 uses of
-=Buffer::Document= or =Buffer::Source= in 8 production files, and about 70
-branches on the =source_view= field (=is_some()=, =if let Some=, =match=,
-=as_ref=, =as_mut=, =take=) in 15 files.
+Today: shared selected-view accessors exist, and the ratchet and first
+three slices route ordinary callers through them. Remaining production
+counts are 100 explicit Buffer variant paths, 17 Self variant paths in
+Buffer, 136 source-view field occurrences and 120 source selectors. Direct
+access outside Navigation's owning module remains at 261 app accesses and
+82 source-view accesses. Four optional concrete-source parameter/field
+loans remain. The dated inventory below retains the starting counts.
 
 Why it matters: each branch is a place where generic behaviour knows the view
 kind, the plumbing of the accidental split ([[file:../C1351/index.org][the architectural clarity epic (C1351)]]).
@@ -58,8 +92,8 @@ kind, the plumbing of the accidental split ([[file:../C1351/index.org][the archi
 Target: callers reach the view through the shared accessors and traits; a
 ratchet test counts the branch sites by written-down patterns, including
 direct access to the =app= and =source_view= fields outside their owning
-module (roughly 450 =nav.app= and 90 =nav.source_view= uses today), and only
-lets the count go down. Deleting the two fields is C383; retiring the enum is
+module, plus optional concrete-source helper loans, and only lets the
+count go down. Deleting the two fields is C383; retiring the enum is
 C1368.
 
 Reuse: the existing accessors and the traits in =src/tui/buffer.rs=.
@@ -74,23 +108,787 @@ Origin: the C1308 plan; corrected by the epic review, 2026-11-19.
 
 Gate per slice: the ratchet count goes down; tests; no behaviour change.
 Stop when a slice lowers no count. When this card lands, C1009 and C603 (the
-=run_core_loop= review and split) are rescoped against the result. Plan card: its slices are filed as member
-cards of C1351 when they grow past one commit.
+=run_core_loop= review and split) are rescoped against the result. The ratchet
+and early accessor slices execute here. Larger groups are
+filed as member cards of C1351.
 
-* TODO Branch-site ratchet
+* DONE Branch-site ratchet
 :PROPERTIES:
 :ID: org:01a1f6b4-8ccf-7652-adcc-8aa1abd1dd0c
 :ADDED: [2026-11-19 Thu 19:06]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-20 Fri 01:44] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
 :END:
 
 Write the counted patterns, add the ratchet test, record the starting
 count.
 
-* TODO Slice plan
+** Plan
+:PROPERTIES:
+:ID: org:01a1f80a-dfd9-75eb-a07c-a3d0aca051ea
+:ADDED: [2026-11-20 Fri 01:20]
+:END:
+
+Approved plan, measured at =3709d2ba5= on 2026-11-20. Land the ratchet before
+any removal. The
+approved members are filed as C1383 through C1388 under C1351.
+
+*** Count contract
+:PROPERTIES:
+:ID: org:01a1f80a-dfd9-75eb-a07c-a3cf0456b2cc
+:ADDED: [2026-11-20 Fri 01:20]
+:END:
+
+The unit is a matched source occurrence, not a unique conditional or a
+line. A two-arm match contributes two enum paths; constructors count too.
+Metrics overlap and must not be added together. Whitespace and newlines
+between Rust tokens do not affect a match.
+
+Scan workspace production Rust from =src/= and =crates/*/src/=. Reuse the
+checkout enumeration and test-module ownership in
+[[file-rev:3709d2ba5:src/test_fixtures.rs][the source-scan fixtures]].
+Exclude test-only modules, comments, strings and character literals. Also
+exclude individual items guarded directly by =cfg(test)=, including their
+bodies. Identify the real attribute path and identifier token from syntax;
+ignore doc strings and =cfg_attr=. Complex predicates remain conservatively
+counted as production, without evaluating cfg expressions. Retain production feature-gated code regardless
+of this build's enabled features. Resolve delimiters with the existing
+Rust tree-sitter grammar; do not trim a file at its first test attribute.
+
+The existing =production_code= helper alone is insufficient: it removes
+registered inline test modules and comments, but retains strings and
+individual test-only methods. The disposable lexical audit masked these
+items and inspected the remaining field references. The first test commit
+must reproduce these counts with syntax nodes, and reconcile any mismatch
+before adopting its ceiling. The inventory preceded the executable guard; the
+implementation results
+below record its accepted baseline.
+
+| Metric | Written pattern or syntax                                   | Count |
+|--------+-------------------------------------------------------------+-------|
+| E      | =Buffer::Document= or =Buffer::Source=                      | 104   |
+| V      | =Self::Document= or =Self::Source= in =impl Buffer=         | 17    |
+| S      | =\.\s*source_view\b=, any field receiver                    | 153   |
+| Q      | S immediately followed by the five Option operations below  | 110   |
+| B      | Q or a bare S used as a let-condition or =match= scrutinee | 135   |
+| A      | =nav.app= / =navigation.app= outside the owner              | 277   |
+| N      | =nav.source_view= / =navigation.source_view= outside it     | 99    |
+| T      | Optional borrowed SourceView in parameters or fields         |     4 |
+
+The exact lexical patterns, applied only to the syntax ranges above:
+
+#+begin_src text
+E: \bBuffer\s*::\s*(Document|Source)\b
+V: \bSelf\s*::\s*(Document|Source)\b
+S: \.\s*source_view\b
+Q: \.\s*source_view\s*\.\s*(is_some|is_none|as_ref|as_mut|take)\s*\(
+A: \b(nav|navigation)\s*\.\s*app\b
+N: \b(nav|navigation)\s*\.\s*source_view\b
+#+end_src
+
+E includes qualified paths ending in =navigation::Buffer::Document=.
+V is scoped to the actual Buffer implementation, excluding the unrelated
+=Opened::Source= and reload-state variants. E plus V is 121 occurrences.
+
+T counts =Option<&SourceView>= and =Option<&mut SourceView>= in
+parameters and fields, including lifetimes and qualified type paths. Its
+starting count is four: set_echo in the root, two mark_ring parameters and
+one fit_active_view parameter in preparation. It prevents moving view
+selection into a helper with an optional concrete source loan.
+
+Q counts =as_ref= 33, =as_mut= 32, =is_some= 16, =is_none= 27 and
+=take= 2. B adds 25 bare-field scrutinees, counting each field once even
+when a surrounding match also uses Option access. Bare scrutinees include
+borrowed and mutable-borrowed fields and conditions continued with =&&=.
+These are selection sites, including loans passed to helpers; 135 is not
+a count of distinct control-flow statements. S also covers the remaining
+18 ownership, assignment and argument-passing occurrences so moving a
+branch into a two-view helper cannot make the split disappear from view.
+
+For A and N the owner is the Rust =navigation= module: both its root file
+and descendants. =self.nav.app= and =runtime.navigation.app= match; so do
+multiline chains. Outside only the root file, A is also 277 and N is 99:
+the descendants use =self.app= instead. All 279 matching app accesses
+include two inside the owner. S has 53 owner occurrences and 100 outside;
+B has 46 inside and 89 outside. Do not exempt the owner from E, V, S or B.
+
+This is a lexical ratchet, not Rust name resolution. It does not prove
+that renamed aliases or variant imports cannot evade the patterns. The
+guard review must reject such rewrites and new concrete-view helpers in
+generic code. The later field and enum removals remain C383 and C1368.
+Any future expansion of patterns records its inventory separately; it
+must not silently weaken these ceilings.
+
+The earlier estimate of 110 explicit enum paths is reproducible when
+individual test methods remain in the scan. Six of those paths are test
+helpers: four in preview and two in Navigation. Removing test-only code
+also removes two source-field occurrences. Thus the old estimates are
+not the starting production ceilings. App's 450 estimate is not reproduced
+by the written receiver pattern; 277 is the measured outside-owner count.
+Local aliases such as =let app = &mut self.nav.app;= hide subsequent app
+work from that count. The closeout must retain this limitation.
+
+*** File inventory
+:PROPERTIES:
+:ID: org:01a1f80a-dfd9-75eb-a07c-a3ce97ff65a1
+:ADDED: [2026-11-20 Fri 01:20]
+:END:
+
+Paths below are relative to =src/=. Q and B are subsets of S; A and N
+exclude the Navigation owner. This table inventories every nonzero file.
+The root and Navigation owner need several capability slices, not one
+commit per file.
+
+| File                                                                                      | E   | V  | S   | Q   | A   | N  |
+|-------------------------------------------------------------------------------------------+-----+----+-----+-----+-----+----|
+| [[file-rev:3709d2ba5:src/tui.rs][tui.rs]]                                                 | 0   | 0  | 40  | 33  | 83  | 40 |
+| [[file-rev:3709d2ba5:src/tui/bootstrap.rs][tui/bootstrap.rs]]                             | 0   | 0  | 0   | 0   | 2   | 0  |
+| [[file-rev:3709d2ba5:src/tui/cell_map.rs][tui/cell_map.rs]]                               | 0   | 0  | 1   | 1   | 0   | 0  |
+| [[file-rev:3709d2ba5:src/tui/commands.rs][tui/commands.rs]]                               | 0   | 0  | 3   | 2   | 14  | 3  |
+| [[file-rev:3709d2ba5:src/tui/cursor_dispatch.rs][tui/cursor_dispatch.rs]]                 | 0   | 0  | 10  | 10  | 10  | 10 |
+| [[file-rev:3709d2ba5:src/tui/document_view/shared.rs][tui/document_view/shared.rs]]       | 2   | 0  | 0   | 0   | 0   | 0  |
+| [[file-rev:3709d2ba5:src/tui/entry_pointer.rs][tui/entry_pointer.rs]]                     | 0   | 0  | 1   | 1   | 6   | 1  |
+| [[file-rev:3709d2ba5:src/tui/entry_view.rs][tui/entry_view.rs]]                           | 5   | 0  | 0   | 0   | 10  | 0  |
+| [[file-rev:3709d2ba5:src/tui/fill_column.rs][tui/fill_column.rs]]                         | 0   | 0  | 2   | 1   | 8   | 2  |
+| [[file-rev:3709d2ba5:src/tui/frame_echo.rs][tui/frame_echo.rs]]                           | 0   | 0  | 2   | 2   | 3   | 2  |
+| [[file-rev:3709d2ba5:src/tui/frame_present.rs][tui/frame_present.rs]]                     | 0   | 0  | 4   | 4   | 7   | 4  |
+| [[file-rev:3709d2ba5:src/tui/frame_state.rs][tui/frame_state.rs]]                         | 0   | 0  | 5   | 5   | 12  | 5  |
+| [[file-rev:3709d2ba5:src/tui/frontend.rs][tui/frontend.rs]]                               | 0   | 0  | 1   | 1   | 1   | 1  |
+| [[file-rev:3709d2ba5:src/tui/input_orchestration.rs][tui/input_orchestration.rs]]         | 0   | 0  | 3   | 2   | 12  | 3  |
+| [[file-rev:3709d2ba5:src/tui/interaction_diagnostics.rs][tui/interaction_diagnostics.rs]] | 0   | 0  | 2   | 2   | 1   | 2  |
+| [[file-rev:3709d2ba5:src/tui/line_wrap.rs][tui/line_wrap.rs]]                             | 0   | 0  | 1   | 1   | 0   | 1  |
+| [[file-rev:3709d2ba5:src/tui/link_activation.rs][tui/link_activation.rs]]                 | 0   | 0  | 3   | 3   | 21  | 3  |
+| [[file-rev:3709d2ba5:src/tui/link_transaction.rs][tui/link_transaction.rs]]               | 0   | 0  | 0   | 0   | 2   | 0  |
+| [[file-rev:3709d2ba5:src/tui/mark_picker.rs][tui/mark_picker.rs]]                         | 0   | 0  | 2   | 0   | 5   | 2  |
+| [[file-rev:3709d2ba5:src/tui/message_log.rs][tui/message_log.rs]]                         | 0   | 0  | 1   | 1   | 1   | 1  |
+| [[file-rev:3709d2ba5:src/tui/motion.rs][tui/motion.rs]]                                   | 0   | 0  | 1   | 1   | 1   | 1  |
+| [[file-rev:3709d2ba5:src/tui/navigation.rs][tui/navigation.rs]]                           | 56  | 17 | 40  | 18  | 0   | 0  |
+| [[file-rev:3709d2ba5:src/tui/navigation/readiness.rs][tui/navigation/readiness.rs]]       | 0   | 0  | 1   | 1   | 0   | 0  |
+| [[file-rev:3709d2ba5:src/tui/navigation/reload.rs][tui/navigation/reload.rs]]             | 13  | 0  | 7   | 6   | 0   | 0  |
+| [[file-rev:3709d2ba5:src/tui/navigation/windows.rs][tui/navigation/windows.rs]]           | 25  | 0  | 5   | 2   | 0   | 0  |
+| [[file-rev:3709d2ba5:src/tui/overlay.rs][tui/overlay.rs]]                                 | 0   | 0  | 4   | 2   | 5   | 4  |
+| [[file-rev:3709d2ba5:src/tui/pick_invocation.rs][tui/pick_invocation.rs]]                 | 0   | 0  | 0   | 0   | 7   | 0  |
+| [[file-rev:3709d2ba5:src/tui/preparation.rs][tui/preparation.rs]]                         | 0   | 0  | 2   | 2   | 20  | 2  |
+| [[file-rev:3709d2ba5:src/tui/prepared_action.rs][tui/prepared_action.rs]]                 | 1   | 0  | 0   | 0   | 0   | 0  |
+| [[file-rev:3709d2ba5:src/tui/preview.rs][tui/preview.rs]]                                 | 0   | 0  | 0   | 0   | 3   | 0  |
+| [[file-rev:3709d2ba5:src/tui/selectable.rs][tui/selectable.rs]]                           | 0   | 0  | 1   | 0   | 2   | 1  |
+| [[file-rev:3709d2ba5:src/tui/session_result.rs][tui/session_result.rs]]                   | 0   | 0  | 2   | 1   | 2   | 2  |
+| [[file-rev:3709d2ba5:src/tui/source_view.rs][tui/source_view.rs]]                         | 2   | 0  | 0   | 0   | 0   | 0  |
+| [[file-rev:3709d2ba5:src/tui/survey.rs][tui/survey.rs]]                                   | 0   | 0  | 5   | 4   | 16  | 5  |
+| [[file-rev:3709d2ba5:src/tui/visibility_dispatch.rs][tui/visibility_dispatch.rs]]         | 0   | 0  | 4   | 4   | 23  | 4  |
+| Total                                                                                     | 104 | 17 | 153 | 110 | 277 | 99 |
+
+The 25 bare scrutinees occur in the root (3), input orchestration (1),
+mark picker (2), Navigation (17), reload (1) and windows (1). Of E's 104
+paths, 94 belong to Navigation and its children; the other ten are entry
+view (5), document shared state (2), source view (2) and prepared action
+(1). The last three groups include construction/publication boundaries,
+not a promise that every enum occurrence can disappear on this card.
+
+*** First commit: ratchet
+:PROPERTIES:
+:ID: org:01a1f80a-dfd9-75eb-a07c-a3cde6386b0c
+:ADDED: [2026-11-20 Fri 01:20]
+:END:
+
+Add a test-only guard beside
+[[file-rev:3709d2ba5:src/import_guard.rs][the existing import guards]],
+with its scanner tests in a separate test file. Reuse the existing regex,
+Rust parser and source fixtures; add no dependency or production behavior.
+Persist ceilings for each metric and file from this inventory, including
+zero ceilings for new files. A removal tightens the affected ceilings in
+the same commit. Assert each metric independently, so an app reduction
+cannot pay for an added source branch or a Buffer-to-Self spelling change.
+
+Diagnostics identify file, function, metric and source line. Scanner
+regressions use actual Rust shapes from these files: multiline navigation
+chains, borrowed if-let conditions, tuple matches, constructors, Self
+variants in Buffer and unrelated impls, nested comments, raw strings,
+inline test helpers and nonstandard external test-module names. Include
+an increased-count failure and a decreased-count success. Do not test
+only strings copied from the regex implementation.
+
+A source move transfers the exact per-file ceilings in the same reviewed
+commit, with unchanged global ceilings and no new owner exemption. C1354
+and C1370 can move files after this baseline: remeasure their landed tip
+before the ratchet commit; explain any changed number rather than raising
+it automatically. C1370 is parked; stage completion and bootstrap are available
+for this
+work. The supervisor approved the ratchet and slices 1-3 on 2026-11-20.
+
+*** Ordered slices
+:PROPERTIES:
+:ID: org:01a1f80a-dfd9-75eb-a07c-a3cc02a1f817
+:ADDED: [2026-11-20 Fri 01:20]
+:END:
+
+Each numbered item is an execution order, not another live queue. Every
+commit removes its named sites and tightens the ratchet. Stop a proposed
+slice if it removes no occurrence. A new trait method and its first caller
+conversion land together. Do not introduce an App/Source getter, kind
+boolean, downcast or relocated two-arm dispatcher to satisfy the count.
+
+1. Cursor dispatch, one commit. Replace all ten source-view selections in
+   [[file-rev:3709d2ba5:src/tui/cursor_dispatch.rs][cursor dispatch]]
+   with =selected_view= or =selected_view_mut=. Existing =CursorWindow=
+   and =PointMotion= cover stop installation, visibility anchors, accepted
+   hit/visual point, reveal completion, row reveal and engine invocation.
+   Preserve the single explicit refresh boundary. Keep =move_in= generic
+   and select its concrete adapter once at entry, outside its bounded
+   scan; alternatively, dyn dispatch requires the point-motion fast
+   instruction guard and allocation ceilings. Report the measured count
+   reduction, including any adapter selection retained for performance.
+2. Small existing-accessor conversions, one commit per named group.
+   Use =SelectedView= for the duplicate selection helper in
+   [[file-rev:3709d2ba5:src/tui/selectable.rs][selection]] and
+   [[file-rev:3709d2ba5:src/tui/session_result.rs][implicit exit]],
+   the =StorePoint= loan and =CompanionView= reads in =command_context=,
+   and =LineLinks= in =selected_enter_link=. LineLinks is implemented by
+   both views but is not a SelectedView supertrait yet: add that bound in
+   the same commit as this first conversion. Remove the duplicate helper
+   once its callers use Navigation. Convert =PointInformation=,
+   =PositionData= and cursor diagnostic loans separately. Selection's
+   entry-dirty update remains for the entry-host slice. Do not promise
+   zero fields for a file that mixes several capabilities.
+3. Window accessors, one commit for =AttachedWindow::fitted= and
+   =restore= through =Buffer::view= / =view_mut=. Existing =Fit= and
+   =LandOnMark= remove exactly four E paths. A second commit adds an
+   optional =line_wrap_owner= loan through SelectedView and removes its
+   source-field selection. Only SourceView implements =LineWrapOwner=
+   today; document windows keep the default unsupported answer. Preserve
+   the mode capability check before changing wrap settings. Buffer layout
+   configuration is a separate policy: App propagates defaults to entry
+   and companion previews, while SourceView configures its own settings.
+   Do not conflate those operations.
+4. File the larger groups below, in their listed order. Each stub proposes
+   small commits; the supervisor sets dependencies and allowed paths.
+   They extend narrow capabilities inherited by =SelectedView=, rather
+   than accumulating unrelated operations directly on that bundle.
+
+*** Member stub: Selected-view facts and window identity
+:PROPERTIES:
+:ID: org:01a1f80a-dfd9-75eb-a07c-a3cb3699f925
+:ADDED: [2026-11-20 Fri 01:20]
+:END:
+
+Context: globally, command eligibility and window bookkeeping select the
+concrete view to obtain mode, resource, header, narrowing and window
+identity. This duplicates selection and can read the inactive document
+shell. Existing =StorePoint=, =CompanionView=, =Fit= and
+=ModeRuntimeOwner= already supply parts of the answer. Target borrowed
+facts from the selected provider, with existing frame and window IDs and
+resource authority preserved. Origin: this branch-site inventory.
+
+Proposed commits: first expose =ModeRuntimeOwner= through SelectedView and
+add a small =BufferFacts= trait with =major_mode= and =resource= loans;
+convert Navigation's mode/resource reads and command-context consumers.
+Second add =header= / =header_mut= loans to a header capability and convert
+Navigation's two header selectors. Third add =narrowed= and
+=bind_window(WindowRef)= to the appropriate window capabilities; convert
+command eligibility and visit/frame naming without changing attachment
+validation. Keep source and prepared snapshot proof types intact.
+
+Targets include the root's =command_context=, bootstrap's two app reads,
+frontend, cell-map witness selection, input minor-mode facts, and
+Navigation's =major_mode=, =resource_snapshot= and =name_selected_window=.
+=selected_input_mode= already exists: check that its EntrySearch and tree
+priority matches =window_minor_mode= before deleting that duplicate.
+An anchor-support query may need a default-none =LineLinks= fact; it must
+not be implemented as a view-kind predicate. The rejection diagnostic
+that explicitly reports =source_view= remains an identified residual
+until the enum disappears; only its shared cursor-fact loan converts.
+
+*** Member stub: Shared echo and prompt access
+:PROPERTIES:
+:ID: org:01a1f80a-dfd9-75eb-a07c-a3caf1c08065
+:ADDED: [2026-11-20 Fri 01:20]
+:END:
+
+Context: the frame compositor, message log and text prompts borrow both
+concrete fields to read or clear messages and search state. This preserves
+a split even where =WindowInput= and =PositionData= are shared. Target one
+borrowed echo/search capability, preserving source/document fallback and
+logged versus transient echo priority. Origin: the inventory of frame
+echo, presenter, message-log and prompt field accesses.
+
+Proposed commits: add =echo_message= and typed =set_echo= operations with
+existing message ownership, then convert Navigation echo methods,
+=message_log= and =set_echo= callers. Add =search_active= to the existing
+input capability and use =PositionData= for frame notices. Finally make
+TextPrompt open/restore through a prompt capability, removing its dual
+App/Source arguments in fill-column, survey, commands and the loop.
+Do not change which shell message is visible while a source echo is empty;
+characterize that current fallback before replacing =EchoSources= inputs.
+
+*** Member stub: Entry hosts and picker adapters
+:PROPERTIES:
+:ID: org:01a1f80a-dfd9-75eb-a07c-a3c90bb82827
+:ADDED: [2026-11-20 Fri 01:20]
+:END:
+
+Context: directory/generated entry windows, overlays and pick invocation
+reach =nav.app.entries= and pass both view fields to picker adapters.
+Generic commands therefore depend on a document host. Existing
+=Buffer::entry_window=, =PickerPanel=, =Selectable= and the shared preview
+engine already define the behavior. Target optional entry-host access
+through the selected provider. Origin: this inventory's entry, overlay,
+selection, commands and input-orchestration groups.
+
+Proposed commits: add an =EntryHost::entry_window= loan with a default
+= None= and route Buffer's accessor through it; convert entry dirtying and
+invocation hooks first. Convert overlay/current-location capture through
+Navigation's existing =location=, and picker wheel through =CompanionView=
+or the existing named mouse capability. Convert retained entry provider
+configuration via the optional entry loan, removing the four entry-view
+E destructures separately from its one constructor. Expose only missing
+small mark-preview facts, such as drawer presentation, through its owner;
+do not expand the preview engine into another view dispatcher.
+
+*** Member stub: Frame paint and readiness capabilities
+:PROPERTIES:
+:ID: org:01a1f80a-dfd8-765a-9717-0251cc7b774f
+:ADDED: [2026-11-20 Fri 01:20]
+:END:
+
+Context: selected-window drawing, fitting and readiness still branch even
+though parked windows already expose related operations on Buffer.
+Incorrect substitution here can publish incomplete geometry or refresh a
+provider at a different barrier. Existing =WindowPaint=, =StyledRows=,
+=Fit=, =EmbeddedCodeWork= and Buffer's staged-geometry owner are the reuse
+points. Target the same complete-frame transaction through capabilities.
+Origin: this inventory's presenter, frame-state, preparation and loop sites.
+
+Proposed commits: expose =WindowPaint= through SelectedView and convert
+selected leaf drawing and pointer-shape hover facts. Then move the shared
+background poll/readiness questions behind a small =ViewWork= interface:
+=poll_background(interval)=, =waiting_background(policy)= and
+=geometry_pending=. Convert each Buffer method and its selected caller in
+its own commit, preserving provisional-preview policy. A separate staged
+window capability owns =fit_parked= and =poll_geometry=; the adapter must
+retain DocumentBuffer's StageSlot and theme-attempt state. App alone does
+not own those facts. Do not equate =App::reflow_pending= with
+=Buffer::geometry_pending= or assume plain =Fit::fit= replaces staging.
+
+Finally convert =VisibleStyledRows= and =settle_windows=, retaining one
+refresh and every existing overlay/presentation barrier. Coordinate the
+root's =stage_ends= consumers with landed C1370 instead of editing that
+in-flight cut. Keep cursor replay permits and successful-flush witness
+publication in their present owners.
+
+*** Member stub: Saved locations and provider lifecycle
+:PROPERTIES:
+:ID: org:01a1f80a-dfd8-765a-9717-0250dc11ffb8
+:ADDED: [2026-11-20 Fri 01:20]
+:END:
+
+Context: window cloning, return restoration, retirement and reload select
+concrete providers to transfer state. This is ownership work, not merely
+a trait-object loan. Existing =WindowRestore=, =LandOnMark=,
+=BufferMarks=, =ModeRuntimeOwner= and guarded reload transactions are the
+reuse points. Target small capability calls with unchanged provider,
+resource, fold and window authority. Origin: Navigation's 94 explicit
+paths, its 17 Self paths, and its owner source-field selections.
+
+Proposed commits: convert saved-location reads through =StorePoint= plus
+the existing mark contract; add a small =visit_as= operation for the
+window spelling. Convert refresh via a =refresh_buffer_state= hook, then
+retirement cancellation via a =cancel_view_work= hook alongside the
+existing runtime suspension. Reuse =WindowRestore= to capture attached
+facades only where its passive mark landing and worker/publication
+contract is equivalent; clone-view is not a mechanical substitute.
+
+A later commit introduces an opaque owner-built reload state with
+=capture=, =still_current= and =prepare= operations, preserving the current
+worker permit and admission guards. Another converts the two typed
+publication closures in document shared state and source view through an
+owner-built publication operation; retain their constructors. Keep
+provider extraction, enum construction, alternate storage, split/join
+and placeholder installation for C383/C1368. Record that residual
+explicitly; do not hide it under =Any= or a concrete-view accessor.
+
+*** Member stub: Link origin facts and activation
+:PROPERTIES:
+:ID: org:01a1f80a-dfd8-765a-9717-024f3641e3e7
+:ADDED: [2026-11-20 Fri 01:20]
+:END:
+
+Context: Enter already asks =LineLinks=, but normal and other-window
+activation still select source/document entry points and borrow the
+inactive shell for prepared facts. Generic activation therefore retains
+view knowledge. Existing link request classification, executor,
+=StorePoint= and guarded link transaction own behavior. Target a borrowed
+origin capability feeding that same executor. Origin: link activation,
+link transaction and root link-following field accesses in this inventory.
+
+Proposed commits: first add a =LinkOrigin= query exposing physical/editor
+origin and an optional prepared target at the captured position, then
+convert normal and other-window activation together. Separately expose
+source-local search as a small optional operation, retaining its loaded
+revision instead of reopening a disk file. Convert the remaining root
+follow paths one named operation per commit. Preserve same-buffer
+prepared landing, historical/controller origin, failed-placement policy
+and stale completion rejection. Do not replace Source/Document branching
+with a renamed enum of those two origins.
+
+*** Member stub: Visibility, marks and document capabilities
+:PROPERTIES:
+:ID: org:01a1f80a-dfd8-765a-9717-024e31fc27e1
+:ADDED: [2026-11-20 Fri 01:20]
+:END:
+
+Context: fold dispatch, mark popping, survey and fill-column commands use
+document fields directly, sometimes after a source guard. Moving these
+calls to a generic command requires small mode facts without duplicating
+fold or survey behavior. Existing =FoldDepth=, =CursorWindow= visibility,
+=LandOnMark=, =BufferMarks= and mode capabilities are the reuse points.
+Target shared dispatch with existing unsupported-command refusals.
+Origin: visibility dispatch, mark picker, survey, fill column and the
+root's mark/zoom command groups in this inventory.
+
+Proposed commits: convert cursor projection capture and existing
+=selected_named_command= delegation first. Add an optional fold-change
+transaction capability exposing the current capture/apply result, then
+convert fold restoration and viewport command routing together. Add mark
+ring pop/discard/pulse operations beside =BufferMarks= and convert root
+mark popping and picker facts. Keep exact marks and fold-return ownership.
+
+Survey needs a borrowed =survey_facts= query and its existing guarded
+write owner, not a source-kind test. Fill column needs a small capability
+for its effective value, file default and setter. Implement each optional
+capability and its first dispatch conversion as one commit, with default
+unsupported answers preserving today's command eligibility. Do not merge
+fold representations or implement single-view storage on this member.
+
+*** Validation and residual gate
+:PROPERTIES:
+:ID: org:01a1f80a-dfd8-765a-9717-024dd52acabd
+:ADDED: [2026-11-20 Fri 01:20]
+:END:
+
+The supervisor approved implementation of the ratchet and slices 1-3.
+The original inventory remains the pre-implementation baseline. Implementation
+commits run the
+required format, clippy and covering tests, with the exact-tree full
+workspace gate at ready. Every changed UI path is exercised in a private
+terminal at desktop and phone widths with opened screenshots, even when
+the intended behavior is unchanged. Rendering, input and readiness slices
+also follow the existing fast instruction guard and allocation rules.
+
+Use realistic loaded Org, Markdown, generated directory and source buffers:
+wrapped and unwrapped Unicode cursor movement; folded/narrowed mark
+return; split-window focus and resize during pending reflow; picker
+accept/cancel; echo fallback; same-buffer and other-window links; stale
+reload/preview completion. Select the relevant cases for each commit,
+using existing fixtures and held-worker hooks rather than synthetic view
+kinds or timing sleeps. Reviews inspect authority, refresh boundaries and
+borrow lifetimes as well as whether a count fell.
+
+A complete C1361 implementation need not reach zero. Accessor dispatch,
+concrete provider construction and exclusive ownership transfer remain
+until the existing storage and enum cards. The closeout must list those
+remaining functions and counts, then rescope C1009/C603 against the landed
+result. A lower number caused only by moving code or changing its spelling
+is not acceptance evidence.
+
+** Implementation results
+:PROPERTIES:
+:ID: org:01a1f818-9519-7496-899d-265f4c0d70f3
+:ADDED: [2026-11-20 Fri 01:35]
+:END:
+
+Batch result: the ratchet and slices 1-3 pass the instruction gate after
+review corrections. CursorWindow now provides stop installation as a
+method, keeping validation, visibility update and point write concrete.
+The scanner proves test ownership from real cfg attribute syntax, so a doc
+string cannot hide production code. Format, dependency policy, both clippy
+configurations, focused cursor/allocation checks, the unchanged ratchet and
+the exact-tree workspace ledger pass. Desktop/phone terminal checks pass.
+No instruction cost exception is needed.
+
+Current commits and net lines:
+- =b2dc263d8=: branch-site ratchet, +390.
+- =f335be5a0=: cursor accessors with selected-view inlining, -14.
+- =d3287d4c2=: shared selected-view facts, -13.
+- =f6be77316=: parked windows and optional wrapping capability, +4.
+- =693e1e3a3=: concrete stop installation, +10.
+- =9ca3dcc16=: syntax-backed test attribute ownership, +21.
+
+The second fast comparison on core 18 rejects wide Org movement:
+geometric instruction ratio 1.000321, about 39 extra instructions per key,
+with Holm-adjusted regression p = 0.000444 and a valid A/A null. Inlining
+clears the phone Stats cohort that rejected the first candidate, but does
+not satisfy the whole gate. The retained code has no observed functional
+failure, and the zero-allocation movement ceiling still passes. This is a
+small measured instruction regression, not a passed performance result.
+
+The corrected comparison passes all six cohorts with the interleaved A/A
+null on core 18. Wide Org's geometric instruction ratio is 1.000125 with
+Holm-adjusted regression p = 0.977; its control-null maximum deviation is
+0.000196. Phone Stats is 0.999832. All cohort geometric ratios are within
+0.038 percent of one, with unchanged rows written per frame. This is an
+instruction-only guard, with no latency claim. The prior rejected results
+above remain historical evidence; the concrete installation correction
+supersedes their landing blocker.
+
+The remaining planned capability work is already filed as
+C1383-C1388; ownership, reload and mark-command grooming remains on C383,
+C1376 and C1374.
+
+
+The supervisor approved the plan with changes on 2026-11-20. Filed C1383
+through C1388 with their group membership, dependency chain and sequence
+entries. Provider ownership, reload-state and mark-ring grooming belongs to
+C383, C1376 and C1374 respectively. C1370 is parked, so its stage-completion
+and bootstrap paths are available.
+
+Review correction: the attribute scanner now recognizes only real direct
+=#[cfg(test)]= syntax. Documentation strings and =cfg_attr= never hide
+production sites; complex predicates stay counted conservatively. The
+planted doc-string case and unchanged production ceilings pass. This is
+test-only code; it changes no runtime dispatch.
+
+The scanner also needs the shared source-scan test-module classifier to
+recognize restricted visibility such as =pub(in crate::tui)=. Otherwise an
+extension test helper appears as one new production app access. The
+existing declaration regression covers that visibility now.
+
+The syntax-backed guard reproduces the reviewed production ceilings:
+E104, V17, S153, Q110, B135, A277, N99 and T4. Each metric is checked per
+file; an increase fails, and a stale ceiling must be tightened. The scanner
+regressions and shared test-module ownership regression cover the new
+boundary. Local aliases still make A understate the remaining work.
+
+Ratchet commit: =b2dc263d8=, +390 net lines including guard regressions,
+shared fixture repair and context documentation. Format, dependency policy,
+ordinary and ext clippy, all import guards and the existing module-ownership
+regression pass. No runtime path changes in this commit.
+
+* DONE Slice plan
 :PROPERTIES:
 :ID: org:01a1f6c6-0e99-72ee-945b-2856a91be8e7
 :ADDED: [2026-11-19 Thu 19:25]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-20 Fri 01:44] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
+:END:
 
 Group the branch sites into slices that each lower the count.
 
+
+* DONE Cursor dispatch accessors
+:PROPERTIES:
+:ID: org:01a1f818-9519-7496-899d-265e0d14f361
+:ADDED: [2026-11-20 Fri 01:35]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-20 Fri 03:05] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
+:END:
+
+Convert the nine ordinary selections through SelectedView, retaining the
+concrete adapter at entry to the bounded cursor scan. Hold the point-motion
+instruction guard and allocation ceilings.
+
+=f335be5a0= removes nine sites from each of S, Q, B, A and N; E, V and
+T are unchanged. Net lines: -14 including accessor inlining and context
+documentation. Focused
+cursor, diagnostic, allocation and ratchet tests and both clippy variants
+pass. The concrete scan adapter remains intentionally counted once.
+
+Fermi estimate: an ordinary accepted cell move replaces roughly four
+constant view selections, with no per-cell dispatch change. Assume about
+five additional dispatch instructions per selection, roughly twenty per
+key and below one percent of the complete turn. No new allocation is
+expected. The cumulative fast instruction comparison gates this batch.
+
+
+* DONE Selected view accessors
+:PROPERTIES:
+:ID: org:01a1f818-9519-7496-899d-265da3319ef6
+:ADDED: [2026-11-20 Fri 01:35]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-20 Fri 03:05] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
+:END:
+
+Convert selection/implicit exit, selected Enter, StorePoint and companion
+facts, position notices and cursor diagnostic loans through shared access.
+Preserve mutable selection-session ownership and refusal precedence.
+
+=d3287d4c2= removes the duplicate selector and routes its selection and
+implicit-exit callers, selected Enter, eligibility facts, position notices
+and cursor diagnostic facts through shared access. Point information
+already used the shared accessor. Reduction: S, A and N each seven; Q and
+B each five. Net lines: -13 including documentation and retained tests.
+Focused behavioral and ratchet tests and both clippy variants pass.
+
+Selection captures its existing owned facts before the session mutation;
+when selections are disabled, it still refuses before invoking capture.
+Entry-host dirtying and the explicit diagnostic view-kind field remain in
+their recorded follow-up groups.
+
+
+* DONE Window accessors
+:PROPERTIES:
+:ID: org:01a1f818-9518-7691-a8cd-a53d19b820fd
+:ADDED: [2026-11-20 Fri 01:35]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-20 Fri 03:05] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
+:END:
+
+Convert AttachedWindow fitting and restoration through the existing Fit
+and LandOnMark capabilities. Expose optional source wrapping capability
+without changing document or mode eligibility.
+
+=f6be77316= uses Fit and LandOnMark through the retained provider accessor
+and lends optional LineWrapOwner capability to the existing wrap command.
+The mode's configurable-row check still precedes mutation. Reduction: E
+four; S, Q, B and N each one. Net lines: +4 including documentation. Wrap
+configuration/override/reload and peer-window fold/position restoration
+regressions pass, as do both clippy variants before rebase.
+
+The branch is rebased onto current main, =bd3b5c0ba=, including the retained
+listing changes on C1380. The final rebase adds card bookkeeping only;
+the measured runtime inputs are unchanged. Its six commits have net changes
+of +390, -14, -13, +4, +10 and +21 lines respectively; runtime changes
+remove 13 net lines including their documentation. The ratchet baseline
+is E100, V17, S136, Q95, B120, A261, N82 and T4 after this batch.
+
+The per-file ratchet remains lexical. Local app aliases understate the
+remaining work; constructors, exclusive ownership transfers and the one
+concrete cursor-scan adapter remain explicit residuals. Later capability
+work is filed as C1383-C1388; C383, C1376 and C1374 retain their assigned
+ownership, reload and mark-command grooming.
+
+
+The first cumulative fast instruction guard has a valid A/A null and passes
+five cohorts. Stats at 54 columns is a small repeatable regression:
++0.035 percent, about 42 instructions per key, with adjusted regression
+p = 0.043. This is not a passed performance gate. The next bounded attempt
+makes selected-view accessor bodies available for caller inlining, then
+reruns the same guard. No wall-time measurements are involved.
+
+Repeated movement after the concrete installation correction also passes
+in Org, Rust and Markdown at both widths. Six opened screenshots retain
+correct point highlights, wrapped continuations, rows and modelines.
+
+Terminal checks use committed Org link, Rust source and Markdown literal
+examples at 100 and 54 columns, with private state and logging opener
+stubs. Movement, selection/unselection, source Enter, previous-buffer
+return by q, wrap toggle/reset and exit pass. Opened screenshots show full
+colored source rows, clipped long-line indicators, fitted document rows
+and the expected modelines and echoes. No viewed file changed.
+
+The corrected candidate's exact-tree workspace ledger passes, together with
+ordinary/ext clippy, format, dependency policy and c check. Both private
+terminal servers and their viewers are stopped; temporary screenshots and
+fixtures are removed. Retained counter arms remain available for review.
+
+Reproduce the final comparison from committed inputs with the bench shell:
+
+#+begin_src sh
+nix develop .#bench --command bash -c 'export PATH=$HOME/.cargo/bin:$PATH; exec choom -n 1000 -- python3 scripts/bench_fast.py bd3b5c0ba 9ca3dcc16 --cpu 18 --label C1361-reviewed'
+#+end_src
+
+** Review 2026-11-20
+:PROPERTIES:
+:ID: org:01a1f858-61df-7291-9771-1f6574e7642c
+:ADDED: [2026-11-20 Fri 02:45]
+:END:
+
+Scanner and performance blockers are superseded by
+[[id:org:01a1f818-9519-7496-899d-265f4c0d70f3][the corrected implementation results]].
+
+Verdicts: =bffb38d9f= fix first for the scanner defect below.
+=f6fdfb8dd=, =3ee6579a2= and =a1f0bc05c= remain fix first as a batch
+pending the supervisor's recorded performance decision. One new P2 defect;
+no additional runtime correctness defect found.
+
+1. P2: [[file-rev:a1f0bc05c:src/import_guard/view_branches.rs][attribute classification, lines 75–76 and 118–130]]
+   searches the complete attribute text for =cfg(test)=. A production
+   function documented with =#[doc = "cfg(test)"]= disappears from every
+   metric. So does a function with
+   =cfg_attr(feature = "ext", cfg(test))=, although it is production with
+   that feature disabled. Conversely,
+   =cfg(all(any(unix, windows), test))= retains test-only branch sites.
+   A temporary scanner regression expects app counts of 1, 1 and 0 for
+   these three forms; the current scanner returns 0, 0 and 1. Parse the
+   actual cfg attribute and nested predicates; documentation strings and
+   conditional attributes must not prove unconditional test ownership.
+   Add these cases to the existing scanner fixture.
+
+The final fast receipt is accurately reported as rejected. Its wide Org
+cohort has geometric ratio 1.000321, adjusted regression p 0.000444 and
+about 39 extra instructions per key. The A/A median is effectively one;
+all other final cohorts pass. The earlier Stats rejection is also retained
+in the card. No comparison was repeated. The spent two-approach budget
+requires the supervisor to accept that cost or authorize another bounded
+slice; this review does neither.
+
+The written starting ceilings and all per-commit reductions agree with
+the executable ratchet: final E100, V17, S136, Q95, B120, A261, N82 and
+T4. The patterns remain unchanged after the ratchet commit. Removals use
+existing selected-provider capabilities; they do not rename a view-kind
+branch or introduce a concrete-source helper. The one counted cursor
+adapter selection remains outside the bounded scan, with generic
+=move_in=. The refresh boundary remains singular. Selection still checks
+its session before capture, and wrap eligibility still precedes mutation.
+
+The existing scanner, module-ownership, selection, wrapping and cursor
+allocation regressions pass, as does the live production ratchet. The
+exact-tree workspace ledger is present; formatting passes. Temporary test
+changes were restored. Private terminal checks at 100 and 54 columns cover
+Unicode source motion, selection/unselection, Org/Markdown/source links,
+ordinary return, wrap/reset, split focus and resize. Opened screenshots
+show intact wrapped/clipped source and restored document rows. Fixtures
+remain unchanged; the private server and its viewers are stopped.
+
+*** Narrow re-review
+:PROPERTIES:
+:ID: org:01a1f872-c356-75fe-9351-3ce9e0415d3a
+:ADDED: [2026-11-20 Fri 03:13]
+:END:
+
+Verdicts: =693e1e3a3= land; =9ca3dcc16= land. Zero remaining defects
+in the requested fix round. The first four commits are unchanged by
+range-diff against their rebased equivalents. This closes the scanner
+finding and the previously recorded performance blocker.
+
+[[file-rev:9ca3dcc16:src/tui/motion.rs][CursorWindow::install_stop, lines 410–430]]
+contains the same validation, visibility update and point write, with
+concrete Self calls inside the provided method. The selected-provider
+caller makes one outer dispatch instead of three separate owner calls.
+The concrete adapter choice at the bounded scan entry remains unchanged;
+there is no per-cell lookup, allocation or new view-kind branch.
+
+[[file-rev:9ca3dcc16:src/import_guard/view_branches.rs][test_only_attribute, lines 103–125]]
+checks the actual cfg attribute path and identifier token. A documentation
+string cannot hide a production item; cfg_attr is not accepted as proof.
+Only direct cfg(test) is excluded. Complex predicates remain production
+conservatively under the supervisor's revised contract, rather than
+attempting the recursive exclusion proposed in the original finding.
+The extended scanner fixture passes on the fixed tip. With only the old
+scanner restored it fails: app count 1 versus expected 3, covering the
+planted doc-string site and the conservative complex-predicate policy.
+The old text regex matches the doc string; the new syntax check rejects it
+as ownership evidence. Reviewer source changes are restored.
+
+The final core-18 fast receipt uses matched bench-fast arms with an
+interleaved null. Its candidate has identical runtime inputs to this tip;
+the exact source-tree workspace pass is recorded. All six cohorts pass.
+Wide Org has geometric ratio 1.000125 and adjusted regression p 0.977;
+phone Stats is 0.999832. No measurement was repeated. The earlier rejected
+comparisons remain historical evidence. The remaining fix-round edits
+are the scanner fixture and matching context documentation; no other
+runtime behavior changed.
