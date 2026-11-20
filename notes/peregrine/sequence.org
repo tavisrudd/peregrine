@@ -83,7 +83,6 @@ C1309 (pere-directory) is parked outside the epic behind C1363 (Tavis,
 nest under it; the first wave carries priority A.
 
 - [[file:../C1351/index.org][C1351]] — Architectural clarity epic: one buffer model, Org below the viewer (Tavis, 2026-11-19).
-- [[file:../C1371/index.org][C1371]] — One bounded local-mark insertion policy (after C1360).
 - [[file:../C1372/index.org][C1372]] — One extension snapshot builder (after C1360).
 - [[file:../C1373/index.org][C1373]] — One tree-search lifecycle (after C1360).
 - [[file:../C1374/index.org][C1374]] — One ordinary window command dispatcher (after C1373 and C1361).
