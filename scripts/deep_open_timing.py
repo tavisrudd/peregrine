@@ -117,55 +117,69 @@ def startup_fixtures(root: Path) -> None:
         assert hashlib.sha256(fixture.read_bytes()).hexdigest() == expected, fixture
 
 
+# Real Org files and headings, pinned to the same main revision.
+VIEWPORT_ORG_REV = "62a2537607b9"
+VIEWPORT_ORG = {
+    "card": ("notes/C600/index.org", "c4ef1978940216fca33bd5a7bfbcf709bd862db6e8bf130cc8bb2d1db80dbf2c", 4681, "Colored source baseline", "C600 — Spike viewport", None),
+    "navigation": ("docs/context/navigation-and-pickers.org", "eb0557e59bc94c1231b34319faf3e41a2df9cf4a26097af0de03c295110cf476", 3206, "Link companion", "Navigation and pickers", None),
+    "drawing": ("docs/context/drawing-and-input.org", "d90153500bb562519913b079f76e52f40c5b6e47572ddd897a4842772dbfc476", 3130, "Line wrapping and horizontal continuation", "Drawing and input", None),
+    "review": ("notes/C1/report--code-review-2026-09-28.org", "8f90dd3b1b470130d98e87f9f84942d32bac602d1e08dc99883af7c0dd4ccab3", 2356, "Docs currency", "org-view code review", None),
+    "window": ("docs/window-and-position-plan-2026-09-28.org", "9ce76425a9174778428c75bb05397f764a4dcc4689f1bdfe98081ee0bf59393d", 2412, "Decisions and gates for pere", "Source positions and multiple windows", None),
+    "source-card": ("notes/C894/index.org", "936033d8a7ef594cf684315dac627b408ae05a07c9deeb4304441f81cac31c51", 2888, "Review 2026-10-24 code-block fix", "C894 — Keep the UI core", None),
+    "archive": ("notes/peregrine/archive-log.org", "f7c93664aae372063912e040c92379132bdc00bd5dcc6531d3ff55b4935c2f4c", 1160, "meta", "peregrine lane archive log", "Written by c set"),
+}
+
+
 def viewport_fixtures(root: Path) -> dict[str, dict]:
-    """Build the fixed viewport campaign from pinned inputs in the fixture cache."""
-    startup_fixtures(root)
+    """Build the viewport campaign from pinned real files and other fixtures."""
     fixtures(root)
     repo = Path(__file__).resolve().parent.parent
     readme = subprocess.run(["git", "-C", str(repo), "show", "cde932b7f:README.md"],
                             check=True, capture_output=True).stdout
     assert hashlib.sha256(readme).hexdigest() == (
         "522d54052c56afe3c1e4fc95bea23f6613753b4449208d375ceff17391c993ba")
-    org = (root / "synthetic.org").read_bytes()
-    small_org = org.split(b"* TODO Item 38\n", 1)[0]
-    card = (root / "large.org").read_bytes()
     rust = (root / "big.rs").read_bytes()
     assert hashlib.sha256(rust).hexdigest() == (
         "d8b342841a2b542f15f761aa37dd396729db7c4efc429902d6c0dbe9a8dd3634")
-    sources = {
-        "readme": (readme, "md"),
-        "org": (small_org, "org"),
-        "overview": (b"#+startup: overview\n" + small_org, "org"),
-        "card": (card, "org"),
-        "rust": (rust, "rs"),
-        "block": (b"* Block\n#+begin_src text\n" + b"long literal line for the viewport\n" * 1000
-                  + b"#+end_src\n", "org"),
-        "table": (b"* Table\n" + b"| field | another table cell |\n" * 1000, "org"),
-        "list": (b"# List\n" + b"- a long markdown list item with content\n" * 1000, "md"),
-    }
     cases = {}
-    for family, (data, suffix) in sources.items():
+    for family, (path, digest, line, heading, marker, deep_marker) in VIEWPORT_ORG.items():
+        data = subprocess.run(["git", "-C", str(repo), "show", f"{VIEWPORT_ORG_REV}:{path}"],
+                              check=True, capture_output=True).stdout
+        assert hashlib.sha256(data).hexdigest() == digest, path
+        assert heading.encode() in data.splitlines()[line - 1], path
+        name = f"viewport-{family}.org"
+        target = root / name
+        if not target.exists() or target.read_bytes() != data:
+            target.write_bytes(data)
+        cases[name] = {"family": family, "scale": 1, "bytes": len(data),
+                       "sha256": digest, "deep_line": line,
+                       "deep_heading": deep_marker or heading,
+                       "top_marker": marker}
+    sources = {"readme": (readme, "md", "peregrine"), "rust": (rust, "rs", "use")}
+    for family, path, digest, suffix, marker in (
+        ("motion-table", "notes/C778/report--motion-baseline.org",
+         "77cebf0fc05404c6c7da5e296625db9029cbf6c9ffe172e8c4e5bc5d77e40e5d", "org",
+         "Motion baseline and placement comparisons"),
+        ("dispositions-table", "notes/C299/report--card-dispositions.org",
+         "c5ae9bbdc957584750743ab82b26c44184722abc796dad023536d2000873d270", "org",
+         "Architectural card dispositions"),
+        ("list", "vendor/crossterm/CHANGELOG.md",
+         "40ffad2095ee87a178b29ab9f7b190f754bf4f02c8f791c231fc5a9702e3d452", "md",
+         "Unreleased"),
+    ):
+        data = subprocess.run(["git", "-C", str(repo), "show", f"{VIEWPORT_ORG_REV}:{path}"],
+                              check=True, capture_output=True).stdout
+        assert hashlib.sha256(data).hexdigest() == digest, path
+        sources[family] = (data, suffix, marker)
+    for family, (data, suffix, marker) in sources.items():
         for scale in ((1, 4, 10) if family == "rust" else (1, 10)):
-            # Org's deep target must remain near the end at both sizes.
-            if family in ("org", "overview"):
-                body = small_org if scale == 1 else org
-                contents = (b"#+startup: overview\n" if family == "overview" else b"") + body
-            elif family == "block":
-                contents = (b"* Block\n#+begin_src text\n"
-                            + b"long literal line for the viewport\n" * (1000 * scale)
-                            + b"#+end_src\n")
-            elif family == "table":
-                contents = b"* Table\n" + b"| field | another table cell |\n" * (1000 * scale)
-            elif family == "list":
-                contents = b"# List\n" + b"- a long markdown list item with content\n" * (1000 * scale)
-            else:
-                contents = data * scale
+            contents = data * scale
             name = f"viewport-{family}-{scale}.{suffix}"
-            path = root / name
-            if not path.exists() or path.read_bytes() != contents:
-                path.write_bytes(contents)
+            target = root / name
+            if not target.exists() or target.read_bytes() != contents:
+                target.write_bytes(contents)
             cases[name] = {"family": family, "scale": scale, "bytes": len(contents),
-                           "sha256": hashlib.sha256(contents).hexdigest()}
+                           "sha256": hashlib.sha256(contents).hexdigest(), "top_marker": marker}
     return cases
 
 
@@ -185,15 +199,17 @@ def check_viewport_parity(first: tuple, exact: tuple, source: bool) -> None:
         assert first == exact, "first/exact cell styling differs"
 
 
-def expected_viewport_parity(info: dict, parity: str) -> None:
-    """C1370 records the exact document cases whose first frame changes."""
-    known = info["family"] in ("org", "overview") or (
-        info["family"] == "block" and info["scale"] == 10)
+def expected_viewport_parity(info: dict, width: int, deep: bool, parity: str) -> None:
+    """C1370 tracks the exact real-file cases whose first frame changes."""
+    known = (info["family"], width, deep) in {
+        ("source-card", 100, False),
+        ("source-card", 54, False),
+    }
     if known:
         assert parity == "first/exact text differs", (
-            "C1370 known failure changed or passed; update its parity expectation", info, parity)
+            "C1370 known failure changed or passed; update its parity expectation", info, width, deep, parity)
     else:
-        assert parity == "pass", ("unexpected first-frame parity failure", info, parity)
+        assert parity == "pass", ("unexpected first-frame parity failure", info, width, deep, parity)
 
 
 def viewport_case(binary: Path, root: Path, home: Path, name: str, info: dict,
@@ -201,10 +217,8 @@ def viewport_case(binary: Path, root: Path, home: Path, name: str, info: dict,
     """Count interactive startup through first completed frame and check parity."""
     path = root / name
     args = [str(path)]
-    if deep and info["family"] == "org":
-        args = ["--jump", f"org:bench-{37 if info['scale'] == 1 else 379}", str(path)]
-    elif deep:
-        line = 15103 + (info["scale"] - 1) * 15263
+    if deep:
+        line = info["deep_line"] if "deep_line" in info else 15103 + (info["scale"] - 1) * 15263
         args = [f"{path}:{line}"]
     control_read, control_write = os.pipe()
     ack_read, ack_write = os.pipe()
@@ -222,14 +236,11 @@ def viewport_case(binary: Path, root: Path, home: Path, name: str, info: dict,
             first = frame_cells(view)
             text = "\n".join(view.rows()[:-2])
             assert text.strip() and "Loading" not in text, text
-            marker = {"readme": "peregrine", "org": "Item", "overview": "Item",
-                      "card": "Context", "rust": "use", "block": "Block",
-                      "table": "Table", "list": "List"}[info["family"]]
-            assert deep or marker.lower() in text.lower(), text
-            if deep and info["family"] == "org":
-                assert f"Item {37 if info['scale'] == 1 else 379}" in text, text
-            elif deep:
-                assert DEEP_NAME[:12] in text, text
+            if deep:
+                marker = info.get("deep_heading", DEEP_NAME[:12])
+                assert marker.lower() in text.lower(), (marker, text)
+            else:
+                assert info["top_marker"].lower() in text.lower(), text
             view.settle(quiet=.3, timeout=60)
             exact = frame_cells(view)
             try:
@@ -237,10 +248,10 @@ def viewport_case(binary: Path, root: Path, home: Path, name: str, info: dict,
                 parity = "pass"
             except AssertionError as error:
                 parity = str(error)
-            expected_viewport_parity(info, parity)
+            expected_viewport_parity(info, width, deep, parity)
             view.execute("interaction-stats-dump")
             _, report = wait_dump(view, home / "state", set())
-            sample, records = startup_attribution(report, args[1] if deep and info["family"] == "org" else "")
+            sample, records = startup_attribution(report, "")
             witness = frame_witness(report, records, 1)
             if info["family"] != "rust":
                 require_stages_before_first(report, sample["event_id"], witness["first_flush_ns"],
@@ -673,7 +684,7 @@ def main() -> None:
         scratch.mkdir(parents=True, exist_ok=True)
         for name, info in matrix.items():
             for width in (100, 54):
-                for deep in ((False, True) if info["family"] in ("org", "rust") else (False,)):
+                for deep in ((False, True) if info["family"] in VIEWPORT_ORG or info["family"] == "rust" else (False,)):
                     with tempfile.TemporaryDirectory(prefix="viewport-", dir=scratch) as directory:
                         result = viewport_case(args.binary[0].resolve(), args.root,
                                                Path(directory), name, info, width, deep,

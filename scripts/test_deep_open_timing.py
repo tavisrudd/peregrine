@@ -1,11 +1,13 @@
 import copy
 import unittest
+import tempfile
+from unittest.mock import patch
 from pathlib import Path
 from types import SimpleNamespace
 
 import pyte
 
-from deep_open_timing import (STARTUP_CASES, check_viewport_parity, expected_viewport_parity, frame_witness, require_stages_before_first,
+from deep_open_timing import (STARTUP_CASES, VIEWPORT_ORG, viewport_fixtures, check_viewport_parity, expected_viewport_parity, frame_witness, require_stages_before_first,
                               stage_spans, startup_content, syscall_stage_counts,
                               validate_startup)
 
@@ -48,19 +50,36 @@ class StartupObserverTest(unittest.TestCase):
             check_viewport_parity(original, other_text, True)
 
     def test_known_parity_failure_must_stay_specific_until_fixed(self):
-        for info in ({"family": "org", "scale": 1},
-                     {"family": "overview", "scale": 10},
-                     {"family": "block", "scale": 10}):
-            expected_viewport_parity(info, "first/exact text differs")
+        known = {"family": "source-card"}
+        for width in (100, 54):
+            expected_viewport_parity(known, width, False, "first/exact text differs")
             with self.assertRaises(AssertionError):
-                expected_viewport_parity(info, "pass")
+                expected_viewport_parity(known, width, False, "pass")
             with self.assertRaises(AssertionError):
-                expected_viewport_parity(info, "first/exact cell styling differs")
-        for info in ({"family": "readme", "scale": 10},
-                     {"family": "block", "scale": 1}):
-            expected_viewport_parity(info, "pass")
+                expected_viewport_parity(known, width, False, "first/exact cell styling differs")
+        for info, width, deep in ((known, 100, True), ({"family": "card"}, 54, False)):
+            expected_viewport_parity(info, width, deep, "pass")
             with self.assertRaises(AssertionError):
-                expected_viewport_parity(info, "first/exact text differs")
+                expected_viewport_parity(info, width, deep, "first/exact text differs")
+
+    def test_viewport_fixtures_use_pinned_real_files_without_startup_synthetic(self):
+        with tempfile.TemporaryDirectory() as directory, \
+                patch("deep_open_timing.startup_fixtures", side_effect=AssertionError("synthetic")):
+            root = Path(directory)
+            cases = viewport_fixtures(root)
+            self.assertFalse((root / "synthetic.org").exists())
+            for family, (_, digest, line, heading, marker, deep_marker) in VIEWPORT_ORG.items():
+                name = f"viewport-{family}.org"
+                self.assertEqual(cases[name]["sha256"], digest)
+                self.assertIn(marker, (root / name).read_text())
+                self.assertEqual(cases[name]["top_marker"], marker)
+                self.assertEqual(cases[name]["deep_heading"], deep_marker or heading)
+                self.assertIn(heading, (root / name).read_text().splitlines()[line - 1])
+            for family, suffix in (("motion-table", "org"), ("dispositions-table", "org"),
+                                   ("list", "md")):
+                small = (root / f"viewport-{family}-1.{suffix}").read_bytes()
+                self.assertEqual((root / f"viewport-{family}-10.{suffix}").read_bytes(),
+                                 small * 10)
 
     def test_content_rejects_missing_wrong_or_unstyled_body(self):
         screen = pyte.Screen(100, 30)

@@ -147,22 +147,25 @@ those traced timings are discarded and the counts include observer and tracer
 boundary effects. Parent receipt includes process creation and terminal
 transport but not physical display or SSH delivery.
 
-The =--viewport-baseline= campaign generates pinned fixture pairs in the
-fixture cache and checks complete body cells at 100 and 54 columns. It counts
-=instructions:u= on the selected CPU (20 by default) from interactive process launch until the observer
-disables the counter after receipt of the first frame; this includes observer
-and scheduling lag and is not an exact flush boundary or a latency measure.
-The trace proves document preparation, structure and view construction precede
-the first flush. README, Org, card metadata, C618 Rust, large block, table and
-list inputs have fixed sizes and digests. Org and Rust include deep targets;
-Rust also retains the C618 four-copy case. =--viewport-cases= selects names.
-The source check compares text only because provisional syntax may differ.
-The synthetic Org, overview and ten-times source block reproduce the existing
-first-frame text change in [[file:../../notes/C1370/index.org][C1370]];
-the observer rejects a changed or unexpectedly passing known failure, and
-rejects any parity failure in the other cases. Its later settled frame is an
-observation, not proof that source syntax is exact. =--viewport-stages= emits
-wall-time startup spans and requires a quiet-host measurement approval.
+The =--viewport-baseline= campaign caches digest-checked real Org files, two
+real table reports, the crossterm changelog, README, and C618 Rust inputs at
+pinned revisions. Larger README, table, changelog and Rust cases join copies;
+the real Org files and Rust also have deep targets. It checks a file-specific
+marker and complete body cells at 100 and 54 columns, with text-only parity for
+Rust because provisional syntax may differ. The C894 top case changes text
+between the first and settled frames at both widths; the observer tracks those
+exact cases under [[file:../../notes/C1370/index.org][C1370]] and rejects an
+unexpected pass or any new parity failure. Its later settled frame does not
+prove that source syntax is exact. The former synthetic fixture baseline and
+this real-file baseline have different inputs, so their instruction counts are
+not comparable. =--viewport-cases= selects fixture names.
+
+The campaign counts =instructions:u= on the selected CPU (20 by default) from
+interactive process launch until the observer disables the counter after first
+frame receipt. This includes observer and scheduling lag and is not an exact
+flush boundary or a latency measure. The trace proves document preparation,
+structure and view construction precede the first flush. =--viewport-stages=
+emits wall-time startup spans and requires a quiet-host measurement approval.
 
 The startup observer joins raw synchronized-frame ordinals to successful
 startup presentation serials, rejects trace transport or retention loss, and
