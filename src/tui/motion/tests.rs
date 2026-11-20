@@ -602,6 +602,28 @@ fn paragraph_motion_bounds_unpositioned_body_queries() {
             "forward {forward}: {queries} queries"
         );
         assert_eq!(allocations, 0);
-        assert_eq!(app.cursor, 0);
+        if forward {
+            assert_ne!(app.cursor, 0);
+        } else {
+            assert_eq!(app.cursor, 0);
+        }
+    }
+}
+
+#[test]
+fn paragraph_key_leaves_title_above_table_border() {
+    let text = "#+title: T\n|---+---|\n| a | b |\n|---+---|\n| 1 | 2 |\n\nPara\n";
+    let path = Path::new("title-table.org");
+    let document = OutlineDocument::from_source(&ORG_MODE, text, path);
+    for width in [54, 100] {
+        let mut app = App::from_document(&document, path, width, 30);
+        let mut keymap = Keymap::document_defaults(catalog());
+        let key = KeyEvent::new(KeyCode::Down, KeyModifiers::CONTROL);
+        assert_eq!(
+            keymap.feed(key),
+            Resolution::Command(Command::ForwardParagraph)
+        );
+        move_paragraph_in(&mut app, true);
+        assert_ne!(app.cursor, 0, "width {width}");
     }
 }

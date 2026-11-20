@@ -1223,8 +1223,9 @@ Paragraph motion follows Emacs: blank lines separate paragraphs, and in Org and
 Markdown a heading line does too, so moving backward from the first line under a
 heading lands on the separator before the heading's own line. From generated
 metadata at the top, forward motion goes to the first body row when it has a
-position, and backward motion stays put. Holding the key repeats the motion; there are no numeric
-prefix arguments.
+position, or uses the nearest visible body position otherwise; backward motion
+stays put.
+Holding the key repeats the motion; there are no numeric prefix arguments.
 
 `M-x beginning-of-buffer` and `M-x end-of-buffer` run the same boundary commands
 as `g s` and `g e`. In entry windows they select the first or last entry.

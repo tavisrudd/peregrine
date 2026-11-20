@@ -780,6 +780,12 @@ impl motion::CursorWindow for App {
                         .row_boundary_position(document, self.source_byte_base, row, false)
                 })
                 .flatten()
+                .or_else(|| {
+                    let start = document.position(0, Affinity::Before)?;
+                    self.view
+                        .nearest_visible_position(document, self.source_byte_base, &start)
+                        .filter(|position| !region.contains(position.byte()))
+                })
                 .map(|position| position.byte()),
         )
     }

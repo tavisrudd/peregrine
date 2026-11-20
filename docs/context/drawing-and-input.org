@@ -745,10 +745,12 @@ Tree-only views and viewport previews answer with their selected position.
   separator line's start byte through =put_character_point=, falling back to
   the paragraph's own first line when the view shows no stop there. When
   point is on generated front matter stored after the body, the window supplies
-  the first body row when it has a position: forward motion goes there and
-  backward motion stays on the front matter. The lookup checks at most that
-  one body row, so a long run of unpositioned rows does not delay the command. It does not use the cell engine, so it
-  needs no presented image. The find-file
+  the first body row when it has a position: forward motion goes there. If
+  the row has no position, the existing indexed visibility mapping supplies
+  a nearby body position, or the paragraph scan starts from the body. Backward
+  motion stays on the front matter without a row query. The lookup checks at
+  most one body row, and all landings use the same visibility and point path.
+  It does not use the cell engine, so it needs no presented image. The find-file
   picker's own =C-<up>= and =C-<down>= bindings shadow it.
 - =src/tui/cursor_dispatch.rs=: named cursor-command admission and replay against
   the selected window. Deferred commands retain their owner and input order while

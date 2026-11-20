@@ -644,24 +644,23 @@ pub(super) fn move_paragraph_in(view: &mut (impl CursorWindow + PointMotion), fo
     let Some(hit) = view.character_hit() else {
         return;
     };
-    if let Some(body_byte) = view.paragraph_body_byte(forward) {
-        if forward && let Some(byte) = body_byte {
-            view.point_motion_started();
-            view.put_character_point(byte);
-            view.keep_point_visible();
-        }
+    let body_byte = view.paragraph_body_byte(forward);
+    if body_byte == Some(None) && !forward {
         return;
     }
-    let rule = view.paragraph_lines();
-    let landings = {
+    let landings = if let Some(Some(byte)) = body_byte {
+        [Some(byte), None]
+    } else {
         let Some(text) = view.buffer_text() else {
             return;
         };
-        paragraph_landings(text, hit.byte, forward, rule)
+        let start = if body_byte.is_some() { 0 } else { hit.byte };
+        paragraph_landings(text, start, forward, view.paragraph_lines())
     };
     view.point_motion_started();
     for byte in landings.into_iter().flatten() {
-        if (forward && byte <= hit.byte) || (!forward && byte >= hit.byte) {
+        if body_byte.is_none() && ((forward && byte <= hit.byte) || (!forward && byte >= hit.byte))
+        {
             continue;
         }
         view.put_character_point(byte);
