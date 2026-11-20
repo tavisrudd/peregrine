@@ -424,7 +424,7 @@ impl CommandPalette {
             "M-x",
             None,
         );
-        crate::tui::search_ui::draw_minibuffer_query(
+        search_ui::draw_minibuffer_query(
             canvas,
             panel.prompt,
             &self.state.prompt,
