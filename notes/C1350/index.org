@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1350
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-19, answering C1348's plan question: on a deep link into a source file the breadcrumb should be blank until ready (window plan decision-viewport-first-gate)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1f679-09c1-7664-9c4e-1977a79108bd
 :ADDED: [2026-11-19 Thu 18:01]
 :END:
+:CLOCK:
+CLOCK: [2026-11-20 Fri 05:39]--[2026-11-20 Fri 05:53] => 0:14
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-20 Fri 05:39]
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+- Clock-in [2026-11-20 Fri 05:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8f7-f5f2-7730-8e8c-6d3b39d58835
+- Clock-out [2026-11-20 Fri 05:53]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8f7-f5f2-7730-8e8c-6d3b39d58835
+- Card state STARTED → DONE [2026-11-20 Fri 05:53]
+  Note: Already blank on main; regression 5f0c07685 pins blank pending frames and the exact breadcrumb at 100/54
   Agent: opus-5.5-medium
   Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :END:
@@ -64,14 +77,24 @@ tests. Gate: a test of the header drawn while the outline is pending shows a
 blank breadcrumb; checked in a real terminal on a deep link into a large
 source file at desktop and phone width.
 
-* TODO Blank breadcrumb while pending
+* DONE Blank breadcrumb while pending
 :PROPERTIES:
 :ID: org:01a1f679-09c1-7664-9c4e-19745dad1c9c
 :ADDED: [2026-11-19 Thu 18:01]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-20 Fri 05:52] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f8f7-f5f2-7730-8e8c-6d3b39d58835
+:END:
 
 Check what the pending header shows today, make it blank, add the
 regression test.
+
+The pending source layout already withholds the header. The regression
+checks blank pending frames and the exact nested breadcrumb at 100 and 54
+columns. A large source deep link showed the complete breadcrumb at both
+widths in a private terminal; screenshots were inspected.
 
 * COMMENT grooming
 :PROPERTIES:
