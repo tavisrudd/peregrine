@@ -21,6 +21,7 @@ use super::{
 use crate::faces;
 use crate::position::SnapshotPosition;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind};
+use std::fmt::Write as _;
 use unicode_width::UnicodeWidthChar;
 
 pub(super) const PROMPT_STYLE: faces::FaceId = faces::SEARCH_PROMPT;
@@ -685,7 +686,6 @@ pub(super) fn selection_counter_into(
     count: usize,
     capacity: usize,
 ) {
-    use std::fmt::Write as _;
     let current = if count == 0 { 0 } else { selected + 1 };
     let start = out.len();
     let _ = write!(out, "{current}/{count}");
@@ -705,7 +705,6 @@ pub(super) fn prompt_label_into(
     label: &str,
     direction: Option<&str>,
 ) {
-    use std::fmt::Write as _;
     out.clear();
     let _ = write!(out, "{PROMPT_STYLE}");
     selection_counter_into(out, selected, count, capacity);

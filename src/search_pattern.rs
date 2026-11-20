@@ -12,6 +12,9 @@ use std::{
     sync::OnceLock,
 };
 
+#[cfg(test)]
+use std::mem::DropGuard;
+
 pub(crate) mod syntax;
 pub(crate) use syntax::QueryOptions;
 use syntax::{Query, Term};
@@ -26,7 +29,7 @@ thread_local! {
 #[cfg(test)]
 pub(crate) fn count_compilations(work: impl FnOnce()) -> usize {
     COMPILE_COUNT.with(|count| assert!(count.replace(Some(0)).is_none()));
-    let reset = std::mem::DropGuard::new((), |()| COMPILE_COUNT.with(|count| count.set(None)));
+    let reset = DropGuard::new((), |()| COMPILE_COUNT.with(|count| count.set(None)));
     work();
     let total = COMPILE_COUNT.with(|count| count.get().unwrap());
     drop(reset);
@@ -45,7 +48,7 @@ fn examined_occurrence_work(units: usize) {
 #[cfg(test)]
 pub(crate) fn count_occurrence_work(work: impl FnOnce()) -> usize {
     OCCURRENCE_WORK.with(|count| assert!(count.replace(Some(0)).is_none()));
-    let reset = std::mem::DropGuard::new((), |()| {
+    let reset = DropGuard::new((), |()| {
         OCCURRENCE_WORK.with(|count| count.set(None));
     });
     work();
