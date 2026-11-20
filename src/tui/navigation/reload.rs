@@ -1,6 +1,7 @@
 //! Explicit disk refresh through the existing pending-visit transaction.
 use super::super::buffer_store::RuntimeId;
 use super::*;
+use crate::document::OrgCapabilities as _;
 use crate::mode::ModeCapabilities as _;
 use std::{sync::Arc, time::Instant};
 

@@ -14,6 +14,7 @@
 //! without changing it; every other switch puts the buffer it shows first.
 
 pub(in crate::tui) mod reload;
+use crate::document::OrgCapabilities as _;
 use crate::mode::ModeCapabilities as _;
 use crate::target_selection::org_file_search_target;
 pub(super) use reload::ReloadGuard;

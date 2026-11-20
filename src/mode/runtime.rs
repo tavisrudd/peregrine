@@ -1,6 +1,6 @@
 //! Per-interpretation mode preparation and optional asynchronous content effects.
 //! Providers receive immutable sources and worker permits, never window objects.
-use crate::mode::ModeCapabilities as _;
+use crate::document::OrgCapabilities as _;
 use crate::{
     document::{Escapes, Projection},
     resource::ResourceData,
@@ -256,7 +256,7 @@ struct Owner {
 #[derive(Clone)]
 pub(crate) struct Runtime(Arc<Owner>);
 impl Runtime {
-    pub(super) fn new(
+    pub(crate) fn new(
         mode: &'static MajorMode,
         path: &Path,
         capability: Option<&'static dyn Preparation>,

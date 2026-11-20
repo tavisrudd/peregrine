@@ -309,8 +309,8 @@ use super::{
     Escapes, LiteralKind, OutlineDocument, markdown_options, markdown_outline_source,
     markdown_outline_source_with_path,
 };
+use crate::document::OrgCapabilities as _;
 use crate::mode::MARKDOWN_MODE;
-use crate::mode::ModeCapabilities as _;
 use crate::render::StableHashMap;
 use pulldown_cmark::{Event, Parser};
 use std::path::Path;

@@ -14,7 +14,7 @@ mod recipe_queries;
 pub(crate) mod singular_syntax;
 mod table;
 
-use crate::mode::ModeCapabilities as _;
+use crate::document::OrgCapabilities as _;
 pub(crate) use backlinks::backlinks;
 use code::CodeBlock;
 pub(crate) use code::{CodeHighlightCache, install_worker_panic_hook, syntax_theme_colours};

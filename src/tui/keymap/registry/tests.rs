@@ -1,5 +1,6 @@
 use super::*;
 use crate::alloc_count::count_allocations;
+use crate::document::OrgCapabilities as _;
 use crate::mode::ModeCapabilities as _;
 use crate::mode::{DIRECTORY_MODE, MARKDOWN_MODE, ORG_MODE, builtin_modes};
 use crate::tui::entry_view::EntryCapabilities;

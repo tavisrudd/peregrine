@@ -29,6 +29,7 @@ use super::{
     },
     source_line_offsets, wheel_direction, zoom_source_section,
 };
+use crate::document::OrgCapabilities as _;
 use crate::mode::ModeCapabilities as _;
 use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::{

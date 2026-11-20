@@ -9,6 +9,7 @@ impl super::AuxiliaryPreview {
 }
 
 use super::*;
+use crate::document::OrgCapabilities as _;
 use std::borrow::Cow;
 
 fn target(name: &str) -> Target {

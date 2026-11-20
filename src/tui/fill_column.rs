@@ -5,7 +5,7 @@ use super::{
     overlay::Overlay,
     text_prompt::{Purpose, TextPrompt},
 };
-use crate::mode::ModeCapabilities as _;
+use crate::document::OrgCapabilities as _;
 
 /// `core/set-fill-column` and `core/fill-column-reset`: set the fill column
 /// of the buffer on screen, which every window of it follows and no other

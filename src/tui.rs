@@ -1,6 +1,7 @@
 //! Read-only outline browser over the same renderer used by fzf previews.
 
 use crate::command_name::NameDisplay;
+use crate::document::OrgCapabilities as _;
 use crate::document::OutlineDocument;
 use crate::file_link::normalize_path;
 use crate::folds::{CycleEntry, Fold, Folds, GlobalCycle};

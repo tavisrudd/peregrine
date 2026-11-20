@@ -4,7 +4,7 @@ use super::{
     SelectionInfo,
     model::{FileFacts, GitEntry},
 };
-use crate::mode::ModeCapabilities as _;
+use crate::document::OrgCapabilities as _;
 use crate::paths::display_home_path;
 use crate::tui::async_open::WorkerPermit;
 use jiff::Zoned;

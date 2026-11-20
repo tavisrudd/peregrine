@@ -7,12 +7,13 @@
 //! outline and bat highlighting.
 
 pub(crate) mod actions;
+mod capabilities;
 pub(crate) mod generated;
 pub(crate) mod origins;
 pub(crate) mod structure;
 
-use crate::mode::ModeCapabilities as _;
 use crate::mode::{Document, SourceFace};
+pub(crate) use capabilities::OrgCapabilities;
 
 use crate::org_scan::StartupVisibility;
 use crate::render::StableHashMap;

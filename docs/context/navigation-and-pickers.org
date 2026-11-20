@@ -704,7 +704,10 @@ window owners.
   (=crates/pere-core/src/mode/catalog.rs=), the mode loader, the only code that turns a path or
   content into a mode. =src/mode.rs= holds the application's descriptors and the capability
   traits that name viewer, renderer or xref types, each with its key, and =ModeCapabilities=, the
-  one implementation of the viewer's questions to a mode over =MajorMode::get=. The catalog never
+  one implementation of the viewer's questions to a mode over =MajorMode::get=.
+  =src/document/capabilities.rs= owns the Org lookup over the same capability
+  keys; an import guard keeps Org modules from naming the viewer lookup. Its
+  remaining mode key and runtime imports are debt for C1308. The catalog never
   remaps a mode with =session_buffer= set (Emacs's =mode-class special=); a test keeps that flag
   equal to the presence of the =dyn Special= capability.
   Modes, minor modes, file type rules and detection tables come from mode packages

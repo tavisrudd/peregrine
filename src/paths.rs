@@ -2,7 +2,7 @@
 //! terminal controls replaced) and resolving an input path, including the
 //! Org ID lookup below a directory.
 
-use crate::mode::ModeCapabilities as _;
+use crate::document::OrgCapabilities as _;
 use crate::org_scan::org_id_in_file;
 use crate::platform::ffi::OsStringExt;
 use crate::worker::run_command;

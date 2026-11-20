@@ -3,7 +3,7 @@
 //! snapshots must prove the line and unique name before a location is returned.
 
 use super::{Answer, Search, XrefBackend, XrefQuery, location_in, name_offsets, resource_index};
-use crate::mode::ModeCapabilities as _;
+use crate::document::OrgCapabilities as _;
 use crate::{command_name::Name, loading::read_file_snapshot_bounded, worker::WorkerPermit};
 use pere_core::mode::MajorMode;
 use std::{borrow::Cow, collections::HashSet, io, path::PathBuf};

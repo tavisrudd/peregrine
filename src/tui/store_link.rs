@@ -18,6 +18,7 @@ use super::{
     buffer::{self, PointHeading, PointPlace},
     kill::{CopyContext, CopyKind},
 };
+use crate::document::OrgCapabilities as _;
 use crate::mode::ModeCapabilities as _;
 use pere_core::mode::MajorMode;
 use std::{path::Path, sync::Arc};

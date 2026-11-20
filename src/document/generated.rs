@@ -8,7 +8,7 @@
 
 use super::OutlineDocument;
 use super::structure::{PropertySpan, TitleSpan};
-use crate::mode::ModeCapabilities as _;
+use crate::document::OrgCapabilities as _;
 use std::ops::Range;
 
 /// Which generated row a copy feeds.

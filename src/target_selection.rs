@@ -3,7 +3,6 @@
 //! manufacture physical source authority.
 use crate::document::{OutlineDocument, PreparedRevision};
 use crate::folds::Folds;
-use crate::mode::ModeCapabilities as _;
 use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::org_scan::{id_source_section, property_source_section};
 use crate::paths::display_home_path;
@@ -12,6 +11,7 @@ use crate::search_pattern::Orderless;
 use crate::source_outline;
 use pere_core::mode::MajorMode;
 use pere_syntax::outline::Symbol;
+use pere_syntax::outline::Symbols;
 use regex::Regex;
 use std::{
     io,
@@ -724,7 +724,7 @@ pub(crate) fn select_symbol(
     target: &crate::navigation_target::JumpTarget,
     total_lines: usize,
 ) -> Result<usize, String> {
-    if mode.symbols().is_none() {
+    if mode.get::<dyn Symbols>().is_none() {
         return Err("source narrowing is unavailable: this file type has no outline".to_owned());
     }
     let selected = match target {

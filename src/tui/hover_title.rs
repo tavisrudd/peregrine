@@ -3,7 +3,7 @@ use super::{
     frame_echo::Text, link_preview::target::LinkPreparation, navigation::Navigation,
     window::WindowRef,
 };
-use crate::mode::ModeCapabilities as _;
+use crate::document::OrgCapabilities as _;
 use crate::{
     document::{OutlineDocument, PreparedRevision, origins::Snapshot},
     resource::{FileStamp, ResourceData},

@@ -1,4 +1,5 @@
 use super::async_open::{WorkerJob, WorkerPermit};
+use crate::document::OrgCapabilities as _;
 use crate::mode::ModeCapabilities as _;
 mod highlight;
 pub(crate) use highlight::{highlight_excerpt, highlight_ordered_rows, visit_tree_rows};

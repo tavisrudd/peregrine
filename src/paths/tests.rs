@@ -1,5 +1,5 @@
 use super::{DirectoryPathLabel, capture_startup_paths, home_dir, home_relative_path};
-use crate::mode::ModeCapabilities as _;
+use crate::document::OrgCapabilities as _;
 use std::{path::PathBuf, process::Command};
 
 #[test]

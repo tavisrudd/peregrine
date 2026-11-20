@@ -3,6 +3,7 @@
 use super::label::{label_width, shorten_label};
 use super::visible_width;
 use super::window::{IconLabelRequest, ResponsivePolicy};
+use crate::document::OrgCapabilities as _;
 use crate::faces;
 use crate::mode::ModeCapabilities as _;
 use crate::paths::display_path;

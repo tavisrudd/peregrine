@@ -261,7 +261,7 @@ fn list_glyph_and_checkbox_preserve_body_correspondence() {
 
 use super::bare_url_len;
 use super::{Decorations, HeadingDisplay, RenderInput, render_reference};
-use crate::mode::ModeCapabilities as _;
+use crate::document::OrgCapabilities as _;
 
 #[test]
 fn inline_url_scan_work_is_linear() {

@@ -14,8 +14,8 @@ use super::{
     presenter::{ScreenPresenter, TerminalGuard},
     resize_events::WinchFlag,
 };
+use crate::document::OrgCapabilities as _;
 use crate::document::OutlineDocument;
-use crate::mode::ModeCapabilities as _;
 use crossterm::terminal;
 use pere_text::fs::xdg_dir;
 use std::{

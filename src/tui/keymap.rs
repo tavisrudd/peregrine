@@ -3,6 +3,7 @@
 //! bindings can override editing defaults without copying the whole map.
 
 use crate::command_name::{Name, NameDisplay, Namespace};
+use crate::document::OrgCapabilities as _;
 use crate::mode::ModeCapabilities as _;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use pere_core::mode::{MajorMode, MinorMode};

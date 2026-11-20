@@ -9,8 +9,10 @@
 //! dependencies, and the binary lists their packages.
 
 use crate::test_fixtures::{
-    manifest_dependencies, manifest_package, workspace_dependencies, workspace_manifests,
+    is_test_only_source, manifest_dependencies, manifest_package, production_code, sources,
+    workspace_dependencies, workspace_manifests,
 };
+use std::collections::BTreeSet;
 
 /// The workspace packages, lowest layer first. A package's dependencies of
 /// every kind (normal, development, build, per target) on another workspace
@@ -117,4 +119,89 @@ fn an_edge_to_an_equal_or_higher_layer_fails() {
         let text = manifest(name, "dependencies", dependency);
         assert!(layer_problems(&[("m", &text)], &none).is_empty(), "{text}");
     }
+}
+
+// Org modules must not depend on the viewer lookup. C1308 will move the
+// capability keys and runtime out of mode; these are the only temporary
+// imports from mode in the new lookup module.
+const ORG_MODULES: &[&str] = &[
+    "src/commit_outline.rs",
+    "src/document.rs",
+    "src/document/",
+    "src/folds.rs",
+    "src/mode/runtime.rs",
+    "src/org_node.rs",
+    "src/org_scan.rs",
+    "src/paths.rs",
+    "src/query.rs",
+    "src/query/",
+    "src/render.rs",
+    "src/render/",
+    "src/resource.rs",
+    "src/target_selection.rs",
+];
+const ORG_LOOKUP_MODE_DEBT: &[&str] = &[
+    "runtime::Preparation",
+    "runtime::Runtime",
+    "Document",
+    "Elements",
+    "KeywordFaces",
+];
+
+fn org_lookup_problems(path: &str, text: &str) -> Vec<String> {
+    if is_test_only_source(path)
+        || !ORG_MODULES
+            .iter()
+            .any(|module| path == *module || (module.ends_with('/') && path.starts_with(module)))
+    {
+        return Vec::new();
+    }
+    let code = production_code(text);
+    let mut problems = Vec::new();
+    if regex::Regex::new(r"\bModeCapabilities\b")
+        .unwrap()
+        .is_match(&code)
+    {
+        problems.push(format!("{path} names the viewer lookup"));
+    }
+    if path == "src/document/capabilities.rs" {
+        let mut edges = BTreeSet::new();
+        for (index, _) in code.match_indices("crate::mode::") {
+            super::parse_tree(
+                &code.as_bytes()[index + "crate::mode::".len()..],
+                "",
+                &mut edges,
+            );
+        }
+        let allowed: BTreeSet<_> = ORG_LOOKUP_MODE_DEBT
+            .iter()
+            .map(|item| (*item).to_owned())
+            .collect();
+        if edges != allowed {
+            problems.push(format!(
+                "{path} mode imports: {edges:?}; allowed: {allowed:?}"
+            ));
+        }
+    }
+    problems
+}
+
+#[test]
+fn org_modules_do_not_name_viewer_lookup() {
+    let problems: Vec<_> = sources()
+        .iter()
+        .flat_map(|(path, text)| org_lookup_problems(path, text))
+        .collect();
+    assert!(problems.is_empty(), "\n{}", problems.join("\n"));
+}
+
+#[test]
+fn org_guard_rejects_a_planted_viewer_lookup() {
+    assert!(
+        !org_lookup_problems(
+            "src/document/generated.rs",
+            "use crate::mode::ModeCapabilities as _;"
+        )
+        .is_empty()
+    );
 }

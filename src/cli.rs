@@ -2,6 +2,7 @@
 //! interactive mode, and hands the file to the renderer or the viewer.
 
 use crate::document;
+use crate::document::OrgCapabilities as _;
 use crate::faces;
 use crate::input_safety;
 use crate::mode;

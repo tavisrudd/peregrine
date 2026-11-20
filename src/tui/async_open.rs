@@ -1,7 +1,7 @@
 //! Keep fallible source loading and external preview tools off the UI thread.
 
 use super::{FileLink, SourceMark, SourceView, display_home_path, navigation::Opened};
-use crate::mode::ModeCapabilities as _;
+use crate::document::OrgCapabilities as _;
 pub(crate) use crate::worker::{
     Ended, Latest, LatestWorker, WorkerJob, WorkerPermit, kill_child_groups, spawn_named,
 };

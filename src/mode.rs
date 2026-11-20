@@ -3,8 +3,9 @@
 //!
 //! [`MajorMode`], [`pere_core::mode::ModePackage`] and the loader
 //! ([`Catalog`]) live in `pere-core`, which names no mode. Each trait here
-//! declares its capability key beside it (`dyn Document`, `dyn Special`),
-//! and [`ModeCapabilities`] asks a mode for them. The packages in
+//! declares its capability key beside it (`dyn Document`, `dyn Special`).
+//! [`ModeCapabilities`] asks a mode for the viewer's capabilities and
+//! [`crate::document::OrgCapabilities`] for the Org renderer's. The packages in
 //! [`packages`] are the only code here that names file types.
 
 pub mod packages;
@@ -22,6 +23,7 @@ use pere_syntax::prog::prog_faces::*;
 
 use crate::command_name::{CommandRef, KeyBinding, Name};
 use crate::commit_outline::CommitOutline;
+use crate::document::OrgCapabilities as _;
 use crate::faces::{self, FaceId, FaceRef};
 use crate::org_scan::StartupVisibility;
 use crate::query::{QueryBlocks, QueryEntries};
@@ -51,34 +53,7 @@ const fn core(local: &'static str) -> CommandRef {
 pub(crate) trait ModeCapabilities {
     fn actions(&'static self) -> Option<&'static dyn PreparedActionFacts>;
 
-    fn create_runtime(
-        &'static self,
-        path: &Path,
-        catalog: &std::sync::Arc<Catalog>,
-    ) -> runtime::Runtime;
-
     fn entries(&'static self) -> Option<&'static dyn crate::tui::entry_view::EntrySource>;
-
-    fn query_blocks(&'static self) -> Option<&'static dyn crate::query::QueryBlocks>;
-
-    fn query_entries(&'static self) -> Option<&'static dyn crate::query::QueryEntries>;
-
-    fn document(&'static self) -> Option<&'static dyn Document>;
-
-    fn prepare<'a>(
-        &'static self,
-        source: &'a str,
-        path: Option<&Path>,
-    ) -> crate::document::Projection<'a>;
-
-    fn prepare_with<'a>(
-        &'static self,
-        source: &'a str,
-        path: Option<&Path>,
-        escapes: crate::document::Escapes,
-    ) -> crate::document::Projection<'a>;
-
-    fn elements(&'static self) -> Option<&'static dyn Elements>;
 
     fn symbols(&'static self) -> Option<&'static dyn Symbols>;
 
@@ -86,13 +61,7 @@ pub(crate) trait ModeCapabilities {
     /// otherwise.
     fn paragraph_lines(&'static self) -> &'static dyn pere_core::mode::ParagraphLines;
 
-    fn org_source(&'static self) -> bool;
-
-    fn startup_visibility(&'static self, text: &str) -> StartupVisibility;
-
     fn highlight(&'static self) -> &'static dyn Highlight;
-
-    fn keyword_faces(&'static self) -> Option<&'static dyn KeywordFaces>;
 
     fn definition_rules(&'static self) -> Option<&'static DefinitionRules>;
 
@@ -117,14 +86,6 @@ pub(crate) trait ModeCapabilities {
     fn is_transient(&'static self) -> bool;
 
     fn load_special(&'static self, path: &Path, width: usize) -> Option<io::Result<LoadedText>>;
-
-    fn render_preview(
-        &'static self,
-        source: &crate::document::OutlineDocument,
-        width: usize,
-        color: bool,
-        decorations: crate::render::Decorations,
-    ) -> String;
 }
 
 impl ModeCapabilities for MajorMode {
@@ -137,81 +98,16 @@ impl ModeCapabilities for MajorMode {
         self.get::<dyn PreparedActionFacts>()
     }
 
-    fn create_runtime(
-        &'static self,
-        path: &Path,
-        catalog: &std::sync::Arc<Catalog>,
-    ) -> runtime::Runtime {
-        let preparation = if self.is_session_buffer() {
-            None
-        } else {
-            self.get::<dyn Preparation>()
-        };
-        runtime::Runtime::new(self, path, preparation, catalog)
-    }
-
     fn entries(&'static self) -> Option<&'static dyn crate::tui::entry_view::EntrySource> {
         self.get::<dyn EntrySource>()
-    }
-
-    fn query_blocks(&'static self) -> Option<&'static dyn crate::query::QueryBlocks> {
-        self.get::<dyn QueryBlocks>()
-    }
-
-    fn query_entries(&'static self) -> Option<&'static dyn crate::query::QueryEntries> {
-        self.get::<dyn QueryEntries>()
-    }
-
-    fn document(&'static self) -> Option<&'static dyn Document> {
-        self.get::<dyn Document>()
-    }
-
-    fn prepare<'a>(
-        &'static self,
-        source: &'a str,
-        path: Option<&Path>,
-    ) -> crate::document::Projection<'a> {
-        self.prepare_with(source, path, crate::document::Escapes::Dropped)
-    }
-
-    fn prepare_with<'a>(
-        &'static self,
-        source: &'a str,
-        path: Option<&Path>,
-        escapes: crate::document::Escapes,
-    ) -> crate::document::Projection<'a> {
-        self.document().map_or_else(
-            || crate::document::Projection::plain(Cow::Borrowed(source)),
-            |document| document.prepare_with(source, path, escapes),
-        )
-    }
-
-    fn elements(&'static self) -> Option<&'static dyn Elements> {
-        self.get::<dyn Elements>()
     }
 
     fn symbols(&'static self) -> Option<&'static dyn Symbols> {
         self.get::<dyn Symbols>()
     }
 
-    fn org_source(&'static self) -> bool {
-        self.document()
-            .is_some_and(|document| document.org_source())
-    }
-
-    fn startup_visibility(&'static self, text: &str) -> StartupVisibility {
-        self.document()
-            .map_or_else(StartupVisibility::default, |document| {
-                document.startup_visibility(text)
-            })
-    }
-
     fn highlight(&'static self) -> &'static dyn Highlight {
         self.get::<dyn Highlight>().unwrap_or(&DefaultHighlight)
-    }
-
-    fn keyword_faces(&'static self) -> Option<&'static dyn KeywordFaces> {
-        self.get::<dyn KeywordFaces>()
     }
 
     fn definition_rules(&'static self) -> Option<&'static DefinitionRules> {
@@ -262,19 +158,6 @@ impl ModeCapabilities for MajorMode {
 
     fn load_special(&'static self, path: &Path, width: usize) -> Option<io::Result<LoadedText>> {
         self.special()?.load(path, width)
-    }
-
-    fn render_preview(
-        &'static self,
-        source: &crate::document::OutlineDocument,
-        width: usize,
-        color: bool,
-        decorations: crate::render::Decorations,
-    ) -> String {
-        let layout =
-            crate::render::ParagraphLayout::for_document(source).with_decorations(decorations);
-        let literals = source.literals().view(0..source.len());
-        crate::render::render_document_named(source, literals, layout, width, color)
     }
 }
 
