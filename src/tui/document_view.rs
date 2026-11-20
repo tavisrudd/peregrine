@@ -18,6 +18,8 @@ mod search;
 pub(in crate::tui) mod search_transfer;
 mod search_worker;
 mod shared;
+#[cfg(test)]
+mod tests;
 pub(in crate::tui) mod viewport_preview;
 use interpretation::DocumentInterpretation;
 pub(in crate::tui) use projection::RenderKey;
@@ -300,7 +302,12 @@ impl App {
     ) -> Self {
         let _stage = crate::event_trace::startup_stage("document view construction and styling");
         runtime.initialize(source.resource());
-        let startup = source.mode().startup_visibility(source);
+        let whole = source.len() == source.body_text().len();
+        let startup = if whole {
+            source.startup_visibility().clone()
+        } else {
+            source.mode().startup_visibility(source)
+        };
         let mut app = Self::with_literals_and_preview(
             source.clone(),
             runtime,
@@ -314,9 +321,13 @@ impl App {
         // The render is already bound to the whole preparation at the
         // section's canonical base (`literal_shell`).
         app.buffer.document = source.whole();
-        let canonical = source
-            .mode()
-            .startup_visibility(app.buffer.prepared_document());
+        let canonical = if whole {
+            source.startup_visibility().clone()
+        } else {
+            source
+                .mode()
+                .startup_visibility(app.buffer.prepared_document())
+        };
         app.buffer.shared =
             shared::SharedDocumentState::new(canonical.folds, canonical.show_drawers);
         app

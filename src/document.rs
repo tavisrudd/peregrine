@@ -311,6 +311,7 @@ struct PreparedAnnotations {
 struct PreparedDocument {
     conversion: std::sync::OnceLock<Arc<crate::render::conversion::Facts>>,
     structure: std::sync::OnceLock<Arc<structure::SourceFacts>>,
+    startup_visibility: std::sync::OnceLock<StartupVisibility>,
     /// The canonical text's TODO keywords, which every section reads.
     todo: std::sync::OnceLock<Arc<crate::render::TodoKeywords>>,
     diagnostics: crate::mode::runtime::Diagnostics,
@@ -793,6 +794,13 @@ impl OutlineDocument {
         self.prepared.structure.get().map(Arc::as_ref)
     }
 
+    /// Whole-document startup policy, shared by all sections and windows.
+    pub(crate) fn startup_visibility(&self) -> &StartupVisibility {
+        self.prepared
+            .startup_visibility
+            .get_or_init(|| self.mode.startup_visibility(self.prepared.body()))
+    }
+
     pub(crate) fn structure(&self) -> &structure::SourceFacts {
         self.prepared.structure.get_or_init(|| {
             Arc::new(
@@ -1106,6 +1114,7 @@ impl OutlineDocument {
         let prepared = Arc::new(PreparedDocument {
             conversion: std::sync::OnceLock::new(),
             structure: std::sync::OnceLock::new(),
+            startup_visibility: std::sync::OnceLock::new(),
             todo: std::sync::OnceLock::new(),
             diagnostics,
             appearance,

@@ -184,6 +184,10 @@ protected heading-looking line cannot turn its parent into an empty entry.
 The reference renderer borrows published canonical heading boundaries for
 heading fold ranges, rebased to the rendered section. If facts are not yet
 published, it retains the existing parse behavior without waiting or scanning.
+Whole-document view construction computes startup visibility through the mode
+once per prepared document and shares it between initial and buffer fold state.
+Section construction retains its section and whole-document visibility scans;
+file-level startup settings do not yet govern its first render.
 Generic drawers anywhere in a section,
 including misplaced =:PROPERTIES:= drawers, suppress interior item-looking
 lines consistently with the renderer. TAB therefore uses one document item

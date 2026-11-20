@@ -1,5 +1,31 @@
 use crate::document::generated::GeneratedContent;
 
+#[test]
+fn startup_visibility_is_shared_and_sections_rebase_whole_file_folds() {
+    use crate::folds::Fold;
+    use std::ptr;
+
+    let text = "#+STARTUP: overview\n* First\nbody\n* Second\nbody\n** Child\nchild body\n";
+    let document = super::OutlineDocument::org(text);
+    let start = text.find("* Second").unwrap();
+    let section = document.section(start..text.len());
+    let visibility = document.startup_visibility();
+    assert!(ptr::eq(visibility, section.startup_visibility()));
+    let folds = visibility.folds.window(section.canonical_range());
+    assert_eq!(folds.get(0), Some(Fold::Subtree));
+    assert!(!visibility.show_drawers);
+
+    let open = super::OutlineDocument::org("#+STARTUP: showeverything\n* A\nbody\n");
+    assert!(open.startup_visibility().show_drawers);
+    assert!(open.startup_visibility().folds.is_empty());
+    let markdown = super::OutlineDocument::from_source(
+        crate::mode::mode_for(std::path::Path::new("test.md")),
+        "#+STARTUP: overview\n# Heading\nbody\n",
+        std::path::Path::new("test.md"),
+    );
+    assert!(markdown.startup_visibility().folds.is_empty());
+}
+
 impl super::OutlineDocument {
     fn link_target_text(&self, offset: Option<usize>, target: &str) -> Result<String, String> {
         self.link_target(offset, target)?
