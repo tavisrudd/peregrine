@@ -81,6 +81,17 @@ fn commit_outline_starts_point_at_their_lines() {
 }
 
 #[test]
+fn commit_outline_offsets_use_raw_patch_bytes() {
+    let source = b"commit abc\n\n    subject\n\n---\n a | 2 +-\n 1 file changed\n\ndiff --git a/a b/a\n@@ -1 +1 @@\n-caf\xe9\n+new\n@@ -4 +4 @@\n-old\n+new\n";
+    let symbols = CommitOutline.symbols(source).unwrap();
+    let last = symbols.last().unwrap();
+    assert_eq!(
+        &source[last.start_byte..last.start_byte + 11],
+        b"@@ -4 +4 @@"
+    );
+}
+
+#[test]
 fn qualified_names_join_file_and_hunk() {
     let symbols = CommitOutline
         .symbols(fixture!("tests/fixtures/commit/real.plain.txt").1)

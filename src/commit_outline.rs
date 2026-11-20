@@ -24,11 +24,11 @@ pub(crate) struct CommitOutline;
 
 impl Symbols for CommitOutline {
     fn symbols(&self, source: &[u8]) -> pere_syntax::outline::Outcome {
-        Ok(outline(&String::from_utf8_lossy(source)))
+        Ok(outline(&String::from_utf8_lossy(source), source))
     }
 }
 
-fn outline(text: &str) -> Vec<Symbol> {
+fn outline(text: &str, source: &[u8]) -> Vec<Symbol> {
     let lines: Vec<&str> = text.lines().collect();
     let mut symbols = Vec::new();
     if lines.is_empty() {
@@ -83,16 +83,18 @@ fn outline(text: &str) -> Vec<Symbol> {
         symbols.push(symbol(first.line, 0, "Files".to_owned(), "Files", ""));
         symbols.extend(files);
     }
-    let mut starts = text.split_inclusive('\n').scan(0, |offset, line| {
-        let start = *offset;
-        *offset += line.len();
-        Some(start)
-    });
+    let mut starts = source
+        .split_inclusive(|byte| *byte == b'\n')
+        .scan(0, |offset, line| {
+            let start = *offset;
+            *offset += line.len();
+            Some(start)
+        });
     let mut line = 0;
     let mut start = 0;
     for symbol in &mut symbols {
         while line < symbol.line {
-            start = starts.next().unwrap_or(text.len());
+            start = starts.next().unwrap_or(source.len());
             line += 1;
         }
         symbol.start_byte = start;
