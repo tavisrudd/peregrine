@@ -37,6 +37,8 @@ fn application_modules_cannot_reexport_the_viewer() {
             "pub(crate) use tui::Thing;",
             "pub use crate::tui::Thing;",
             "pub(crate) use crate::{tui::Thing, worker::WorkerJob};",
+            "pub(crate) type ViewerKeymap = crate::tui::keymap::Keymap;",
+            "pub type ViewerKeymap = crate::tui::keymap::Keymap;",
         ] {
             assert!(
                 !public_tui_reexports(path, source).is_empty(),
@@ -44,6 +46,13 @@ fn application_modules_cannot_reexport_the_viewer() {
             );
         }
         assert!(public_tui_reexports(path, "mod tui; use crate::tui::Thing;").is_empty());
+        assert!(
+            public_tui_reexports(
+                path,
+                "type Private = crate::tui::Thing; pub type Local = usize;"
+            )
+            .is_empty()
+        );
     }
     assert!(
         public_tui_reexports("src/tui/preview.rs", "pub(crate) use crate::tui::Thing;").is_empty()

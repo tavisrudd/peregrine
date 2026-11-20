@@ -28,6 +28,7 @@
 //! `extern crate self as` aliases, or `#[path]` mounts that change `super::`
 //! resolution. C1358 will enforce the boundary in the compiler's crate graph.
 
+use regex::Regex;
 use std::collections::BTreeSet;
 use tree_sitter::Parser;
 use tree_sitter_rust::LANGUAGE;
@@ -42,7 +43,6 @@ use crate::test_fixtures::{
 const ALLOWED: &[(&str, &str)] = &[
     ("src/mode.rs", "help::HelpBuffer"),
     ("src/mode.rs", "keymap::Keymap"),
-    ("src/mode.rs", "keymap::Keymap::document_defaults"),
     ("src/mode.rs", "message_log::LogBuffer"),
     ("src/mode.rs", "message_log::MessageLog"),
     ("src/mode.rs", "selection::SelectionSnapshot"),
@@ -69,12 +69,12 @@ fn is_scanned(path: &str) -> bool {
 fn crate_edges(path: &str, text: &str) -> BTreeSet<String> {
     let code = production_code(text);
     let mut edges = BTreeSet::new();
-    let root = regex::Regex::new(r"\bcrate\s*::").unwrap();
+    let root = Regex::new(r"\bcrate\s*::").unwrap();
     for found in root.find_iter(&code) {
         parse_tree(&code.as_bytes()[found.end()..], "", &mut edges);
     }
     // A crate alias can name any module: disallow it in guarded layers.
-    if regex::Regex::new(r"\buse\s+crate\s+as\s+\w+")
+    if Regex::new(r"\buse\s+crate\s+as\s+\w+")
         .unwrap()
         .is_match(&code)
     {
@@ -93,8 +93,8 @@ fn crate_edges(path: &str, text: &str) -> BTreeSet<String> {
     {
         module.pop();
     }
-    let relative = regex::Regex::new(r"(?:\bsuper\s*::\s*)+").unwrap();
-    let parent = regex::Regex::new(r"\bsuper\s*::").unwrap();
+    let relative = Regex::new(r"(?:\bsuper\s*::\s*)+").unwrap();
+    let parent = Regex::new(r"\bsuper\s*::").unwrap();
     for found in relative.find_iter(&code) {
         let mut prefix = module.clone();
         for _ in parent.find_iter(found.as_str()) {
@@ -170,20 +170,19 @@ fn public_tui_reexports(path: &str, text: &str) -> Vec<String> {
         .set_language(&LANGUAGE.into())
         .expect("Rust grammar loads");
     let tree = parser.parse(&code, None).expect("Rust source parses");
-    let viewer = regex::Regex::new(r"\btui\b").unwrap();
+    let viewer = Regex::new(r"\btui\b").unwrap();
     let mut pending = vec![tree.root_node()];
     let mut problems = Vec::new();
     while let Some(node) = pending.pop() {
         let mut cursor = node.walk();
-        if node.kind() == "use_declaration"
+        if matches!(node.kind(), "use_declaration" | "type_item")
             && node
                 .named_children(&mut cursor)
                 .any(|child| child.kind() == "visibility_modifier")
-            && let Some(argument) = node.child_by_field_name("argument")
-            && let Ok(import) = argument.utf8_text(code.as_bytes())
-            && viewer.is_match(import)
+            && let Ok(declaration) = node.utf8_text(code.as_bytes())
+            && viewer.is_match(declaration)
         {
-            problems.push(format!("{path} re-exports viewer item: {import}"));
+            problems.push(format!("{path} re-exports viewer item: {declaration}"));
         }
         let mut cursor = node.walk();
         pending.extend(node.named_children(&mut cursor));
@@ -366,7 +365,7 @@ fn manifest_problems(manifests: &[(&str, &str)], workspace: &toml::Table) -> Vec
 
 fn actual_edges(sources: &[(&str, &str)]) -> BTreeSet<(String, String)> {
     let mut actual = BTreeSet::new();
-    let constructor = regex::Regex::new(r"\bTerminalRelease\s*::\s*new\b").unwrap();
+    let constructor = Regex::new(r"\bTerminalRelease\s*::\s*new\b").unwrap();
     for (path, text) in sources {
         if *path != "src/tui/external.rs"
             && !is_test_only_source(path)

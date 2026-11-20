@@ -30,6 +30,7 @@ use crate::faces::{self, FaceId, FaceRef};
 use crate::loading::LoadedText;
 use crate::org_scan::StartupVisibility;
 use crate::query::{QueryBlocks, QueryEntries};
+use crate::tui::keymap::Keymap;
 use pere_core::mode::{Catalog, ClippedRows, Element, Icon, MajorMode};
 use pere_core::rules::{Pattern, git_show_location};
 use pere_syntax::definition_rules::DefinitionRules;
@@ -444,13 +445,7 @@ pub(crate) trait Special: Sync {
 
 /// A suspended interaction can supply its own generated help context.
 pub(crate) type HostedHelpInput = std::sync::Arc<
-    dyn Fn(
-            &crate::tui::keymap::Keymap,
-            &'static MajorMode,
-            bool,
-        ) -> crate::document::Projection<'static>
-        + Send
-        + Sync,
+    dyn Fn(&Keymap, &'static MajorMode, bool) -> crate::document::Projection<'static> + Send + Sync,
 >;
 
 pub(crate) trait HostedHelp {
@@ -649,16 +644,15 @@ impl<'a> SessionData<'a> {
     /// Session data with `log`, the default key bindings and
     /// `fundamental-mode`, for tests.
     pub(crate) fn with_log(log: &'a crate::tui::message_log::MessageLog) -> Self {
-        static KEYMAP: std::sync::OnceLock<crate::tui::keymap::Keymap> = std::sync::OnceLock::new();
+        static KEYMAP: std::sync::OnceLock<Keymap> = std::sync::OnceLock::new();
         Self {
             navigation: None,
             log,
             selections: None,
             interaction_statistics: None,
             statistics_generation: None,
-            keymap: KEYMAP.get_or_init(|| {
-                crate::tui::keymap::Keymap::document_defaults(crate::test_fixtures::catalog())
-            }),
+            keymap: KEYMAP
+                .get_or_init(|| Keymap::document_defaults(crate::test_fixtures::catalog())),
             hosted_help: None,
             hosted_pick_invocation: false,
             mode: &FUNDAMENTAL_MODE,
