@@ -22,6 +22,11 @@
 //! exception and is empty. The `pere-bin` package is the application entry
 //! point, not a lower crate, and depends on the application library. The
 //! production source scan also checks lower crates for TUI imports.
+//!
+//! This lexical guard does not resolve adversarial duplicate `#[cfg(test)]`
+//! `#[path]` mounts of production files, macro splicing such as `crate::$m`,
+//! `extern crate self as` aliases, or `#[path]` mounts that change `super::`
+//! resolution. C1358 will enforce the boundary in the compiler's crate graph.
 
 use std::collections::BTreeSet;
 use tree_sitter::Parser;
@@ -147,6 +152,38 @@ fn import_form_problems(path: &str, text: &str) -> Vec<String> {
                 }
             }
             _ => {}
+        }
+        let mut cursor = node.walk();
+        pending.extend(node.named_children(&mut cursor));
+    }
+    problems
+}
+
+/// Re-exporting the viewer hides an upward edge from other modules.
+fn public_tui_reexports(path: &str, text: &str) -> Vec<String> {
+    if path == "src/tui.rs" || path.starts_with("src/tui/") || is_test_only_source(path) {
+        return Vec::new();
+    }
+    let code = production_code(text);
+    let mut parser = Parser::new();
+    parser
+        .set_language(&LANGUAGE.into())
+        .expect("Rust grammar loads");
+    let tree = parser.parse(&code, None).expect("Rust source parses");
+    let viewer = regex::Regex::new(r"\btui\b").unwrap();
+    let mut pending = vec![tree.root_node()];
+    let mut problems = Vec::new();
+    while let Some(node) = pending.pop() {
+        let mut cursor = node.walk();
+        if node.kind() == "use_declaration"
+            && node
+                .named_children(&mut cursor)
+                .any(|child| child.kind() == "visibility_modifier")
+            && let Some(argument) = node.child_by_field_name("argument")
+            && let Ok(import) = argument.utf8_text(code.as_bytes())
+            && viewer.is_match(import)
+        {
+            problems.push(format!("{path} re-exports viewer item: {import}"));
         }
         let mut cursor = node.walk();
         pending.extend(node.named_children(&mut cursor));
