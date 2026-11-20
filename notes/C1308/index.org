@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1308
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C1251 plan (2026-11-17): Org's modes name renderer traits and values (about 40,000 lines); C1153 renderer split
 :CREATED_BY: opus-5.5-medium
@@ -20,6 +20,10 @@
   Agent: opus-5.5-medium
   Session-ID: 881a6da9-b50b-485d-bbd7-13d9ce281114
 - Card state TODO → STARTED [2026-11-19 Thu 18:03]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- Card state STARTED → WAITING [2026-11-19 Thu 18:13]
+  Note: Plan written; needs Tavis's go-ahead and answers on the gate wording and root re-exports
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 :END:
@@ -69,3 +73,210 @@ release-tier pinned comparison with its A/A null.
 
 Plan first (modules, dependency direction, capability types that must move
 below, guards, size), then Tavis decides.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1f683-9a65-7710-8f93-d5a779ba9684
+:ADDED: [2026-11-19 Thu 18:13]
+:END:
+
+Read at main =edf0cd692=, by reading and searching only; nothing built.
+
+*** What moves
+:PROPERTIES:
+:ID: org:01a1f683-9a65-7710-8f93-d5a6cdf963d1
+:ADDED: [2026-11-19 Thu 18:13]
+:END:
+
+The renderer cluster is already close to a clean layer. Its production code
+never names the viewer (=src/tui/=), =cli=, =headless=, =directory= or =xref=;
+=worker=, =wake=, =event_trace=, =platform=, =faces= and =command_name= already
+come from =pere-runtime= and =pere-core= through root re-exports. Every edge
+that points up into the library goes to =src/mode.rs= or
+=src/mode/runtime.rs=. C1153's edge into the viewer's faces and C1251's edge
+from =paths= into =frontend::label= no longer exist outside the cluster.
+
+| Moves to =pere-org=                                                    | Production lines |
+|------------------------------------------------------------------------+------------------|
+| =render=                                                               | 22,400           |
+| =document=                                                             | 4,600            |
+| =search_pattern=, =query=, =frontend=, =org_scan=                      | 8,200            |
+| =target_selection=, =paths=, =latex=, =org_node=, =resource=, =folds= | 3,800            |
+| =loading=, =position=, =file_link=, =navigation_target=                | 1,300            |
+| =source_outline=, =producer=, =input_safety=, =key_column=             | 470              |
+| =mode/runtime=, =mode/survey=                                          | 1,080            |
+| The Org package from =mode.rs= and =mode/packages.rs=                  | 300              |
+
+About 42,000 production lines and 26,000 test lines leave the library, which
+keeps about 154,000 production lines. The cluster is one strongly connected
+group (=document= and =render= use each other, as do =resource=, =paths=,
+=loading= and =frontend=), so it moves as one unit; a lower resource crate
+would need further inversions for no build gain.
+
+The Org package is =outline-mode=, =org-mode=, =markdown-mode=, their keys
+and commands, =org_faces=, the =ORG= package static and the survey minor
+mode. The capability traits only Org implements move with it: =Document=,
+=Elements=, =KeywordFaces=, =QueryBlocks=, =QueryEntries=, =Preparation= and
+the face structs =RowFace= and =SourceFace=. None of them names a mode, but
+none has a second implementer, so =pere-core= is not needed for them.
+
+Stay in the library and name =pere-org= statics, which the layering allows:
+=log-mode=, =help-mode=, selections, interaction statistics, inspection and
+=files-mode= (all children of =org-mode=), =directory-mode= (which lists
+=dyn Document => OrgDocument=), =special-mode=, =git-show-mode=, and the
+viewer-only capabilities (=Special=, =Generator=, =EntrySource=,
+=PreparedActionFacts=, =LinkPreviewOnOpen=).
+
+*** Dependency direction
+:PROPERTIES:
+:ID: org:01a1f683-9a65-7710-8f93-d5a5ba412b25
+:ADDED: [2026-11-19 Thu 18:13]
+:END:
+
+#+begin_example
+pere-core <- pere-runtime <- pere-syntax <- pere-modes, pere-lang
+                                   ^                 ^ (dev only)
+                                   +--- pere-org ----+
+                                           ^
+                                    peregrine (library) <- pere-bin
+#+end_example
+
+=pere-org='s normal dependencies are =pere-core=, =pere-runtime=,
+=pere-syntax= and =pere-text=. It takes its own layer between
+=pere-lang= / =pere-modes= and the library, so its tests can use them for a
+full fixture catalog. =orgize=, =pulldown-cmark=, =pulldown-latex= and
+=roxmltree= leave the root manifest.
+
+*** Cuts before the move
+:PROPERTIES:
+:ID: org:01a1f683-9a65-7710-8f93-d5a4eb175ab3
+:ADDED: [2026-11-19 Thu 18:13]
+:END:
+
+No edge is a cycle; four need changes, each a small behaviour-free commit in
+the library before the crate exists:
+
+1. =ModeCapabilities= mixes Org lookups with viewer lookups. Split it: a
+   =pere_org::OrgCapabilities= extension trait, implemented once for
+   =MajorMode=, holds the eleven methods the cluster calls (=document=,
+   =prepare=, =prepare_with=, =org_source=, =startup_visibility=,
+   =query_blocks=, =query_entries=, =elements=, =keyword_faces=,
+   =render_preview=, =create_runtime=). The library trait keeps the rest. No
+   forwarding methods with the same names, which would be ambiguous where
+   both are imported.
+2. =create_runtime= and the loader ask =special()=, a viewer capability. Both
+   switch to =pere-core='s =MajorMode::is_session_buffer=; an existing test
+   already pins that the two answers agree for every mode.
+3. Helper types move next to their owners: =GeneratedContent= into
+   =document=, =LoadedText=, =mode_for_resource_in= and
+   =toggled_mode_for_resource= into =loading=, =org_source_globs_in= into
+   =paths=; =.symbols()= calls read the =pere-syntax= key directly. The
+   listing visibility filter (hidden extensions, binary detection) names no
+   mode and moves into =pere_org::paths=; each fixture catalog installs it
+   instead of a test fallback reaching the library's catalog.
+4. The one impl block on a moved type from outside it
+   (=StartupPaths::global_excludes_path= in =directory/ignore_rules.rs=)
+   becomes a free function.
+
+*** The move
+:PROPERTIES:
+:ID: org:01a1f683-9a65-7710-8f93-d5a3a04840dc
+:ADDED: [2026-11-19 Thu 18:13]
+:END:
+
+5. =mode/runtime=, =mode/survey= and the Org statics and traits move into
+   cluster files, still inside the library, so =mode.rs= keeps only viewer
+   modes.
+6. =crates/pere-org= is created by =git mv=. The library's root re-exports
+   the moved modules (=use pere_org::{document, render, …}=) and =mode.rs=
+   re-exports the Org statics and traits, so the library's thousand-odd
+   production references and its tests compile unchanged; about a thousand
+   items go from =pub(crate)= to =pub=. Test-only items the library's tests
+   use become =cfg(any(test, feature = "test-support"))=, as in =pere-lang=.
+   Test helpers that read the fixture catalog take it as an argument, so the
+   library's tests never silently get =pere-org='s smaller catalog.
+7. Tests that need only Org move with their modules; those naming viewer
+   modes or =tui= (log-mode cases, the faces file parser, the keymap
+   registry), and the Org corpus tests, stay in the library.
+
+Steps 1 to 4 can land one commit each with the import guard proving no new
+edge; step 6 is one large mechanical commit; step 7 may be several.
+
+*** Guards and manifests
+:PROPERTIES:
+:ID: org:01a1f683-9a65-7710-8f93-d5a2e98f7d32
+:ADDED: [2026-11-19 Thu 18:13]
+:END:
+
+The layer list in =src/import_guard/layers.rs= gains the =pere-org= layer;
+=PACKAGE_SOURCES= in =src/test_fixtures.rs= points at the moved =ORG= static;
+=crates/pere-bin/src/application_packages.rs= names =&pere_org::ORG=; the
+source-path literals in the bootstrap, mode and fixture tests repoint; the
+=flake.nix= source list, =Cargo.lock=, =browser-demo/viewer.lock= and the
+workspace members gain the crate. A manifest check pins =pere-org= to its four
+normal dependencies, with a planted case, as =pere-modes= has.
+
+*** Gate
+:PROPERTIES:
+:ID: org:01a1f683-9a65-7710-8f93-d5a11ee2ed50
+:ADDED: [2026-11-19 Thu 18:13]
+:END:
+
+The card's gate says an Org edit rebuilds only =pere-org= and the binary. That
+cannot pass: the library depends on =pere-org=, so Cargo rebuilds the library
+after any Org edit (C1251 noted this too). The gain runs the other way: a
+viewer edit, which C1153 counted in most code commits, no longer recompiles
+the renderer. C1153 estimated 1.7 s per dev rebuild, 4.8 s per test rebuild and
+2.5 s per clippy run. Proposed gate: a viewer edit leaves =pere-org= =Fresh=
+(=cargo build -v=), with dev, test and clippy rebuild times measured before
+and after; golden loader and bindings tables unchanged; workspace tests;
+release-tier pinned comparison with its A/A null (only capability lookups
+cross the new boundary, so it should sit inside the null).
+
+*** C1348
+:PROPERTIES:
+:ID: org:01a1f683-9a65-7710-8f93-d5a0a3042bf0
+:ADDED: [2026-11-19 Thu 18:13]
+:END:
+
+C1348's approved viewport-first plan follows this move. Its Org skeleton pass
+and Markdown line classifier land inside =pere-org= (the Org scan and the
+document layer); its provisional readiness flag, selected-view accessor and
+open entry point stay in the viewer. The assertion that the lazy structure
+build never runs on the UI thread needs only a "this is the UI thread" flag,
+which belongs in =pere-runtime= beside the worker's thread name. No C1348
+piece needs a new =pere-core= interface while only the Org package supplies
+skeletons.
+
+*** Risks and stop conditions
+:PROPERTIES:
+:ID: org:01a1f683-9a65-7710-8f93-d59f369a0e34
+:ADDED: [2026-11-19 Thu 18:13]
+:END:
+
+- A second =TypeId= for a capability key (the C1250 finding): =pere-org= never
+  depends on the library, so it cannot happen through dependencies; stop if a
+  test shows a key missing.
+- Fixture catalogs: library tests must keep the library's full catalog. Stop
+  on any changed loader golden or bindings row.
+- =frontend= moves whole. Moving only its protocol would save about 1,200
+  lines in =pere-org= but needs a reader hook installed by the library, for no
+  build gain.
+- =source_outline= would fit =pere-syntax= better (it only reads =Symbols=);
+  it moves with the cluster now and can move again later.
+- Size: step 6 touches every moved file; it is mechanical, but its review
+  checks only visibility and paths.
+
+*** Questions for Tavis
+:PROPERTIES:
+:ID: org:01a1f683-9a65-7710-8f93-d59ebd25840c
+:ADDED: [2026-11-19 Thu 18:13]
+:END:
+
+1. The gate: replace "an Org edit rebuilds only =pere-org=" with "a viewer
+   edit leaves =pere-org= =Fresh=", with the rebuild times measured?
+2. Keep the library's paths working through root re-exports (small diff,
+   about a thousand items made =pub=), rather than repointing every reference
+   to =pere_org::=?
+3. Go ahead with the move, given C1153's estimated saving of about 2 to 5 s per
+   viewer rebuild?
