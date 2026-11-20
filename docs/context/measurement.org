@@ -707,8 +707,8 @@ checks that both profile keys agree. Benchmarks read these frozen copies;
 they never execute a build output that another build can replace. Small deltas
 are investigated by rerunning the same copies.
 
-The following 2026-10-24 calibration is superseded by
-[[file:../../notes/C1379/index.org][C1379]] and is retained as history.
+The motion pilot was recalibrated in [[file:../../notes/C1379/index.org][C1379]].
+The following independent-fast-build calibration remains historical.
 Calibration on 2026-10-24 used independent fast builds of =3ab97ebe9eb4=,
 Rust 1.99.0, native CPU code and core 17. With kernel waits, all six quick
 cases passed the existing corrected equivalence tests. The largest absolute
