@@ -1161,6 +1161,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-19 Thu 23:53] [[file:../C1379/index.org][C1379]] — Landed 94c73e203..ccd7af600; default corpora real and pinned; A/A recorded
 - [2026-11-20 Fri 00:20] [[file:../C1365/index.org][C1365]] — Landed 4181d3cb0..b86327d99; src/directory* names no viewer item, guarded
 - [2026-11-20 Fri 00:35] [[file:../C1371/index.org][C1371]] — Landed 72c18e89b..46fcace74; one mark insertion policy for document, source and global rings
+- [2026-11-20 Fri 00:44] [[file:../C1381/index.org][C1381]] — Landed b9f028a63; four compatibility re-exports removed, importers repointed
 * meta
 :PROPERTIES:
 :LANE:     peregrine

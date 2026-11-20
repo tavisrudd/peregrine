@@ -813,3 +813,8 @@ commit card notes only when no worker's fast-forward is pending.
   +43% for the same change and the supervisor rejected a cut on that noise.
   Never decide on a comparison without an interleaved control null (or
   UI-thread-only counts); send a single-sample stop back for the null first.
+- Feature builds (2026-11-20): the default checks build without the `ext`
+  feature, so C1353's trait split broke `--features ext` unnoticed until C1372
+  needed it. Cards that move or split shared traits, imports or modules also run
+  `scripts/guarded-cargo clippy --workspace --all-targets --features ext -- -D
+  warnings`; say so in the assignment.
