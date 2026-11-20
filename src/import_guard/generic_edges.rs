@@ -68,3 +68,21 @@ fn source_highlighter_does_not_name_renderer_theme() {
         .contains("render::syntax_theme_colours")
     );
 }
+
+#[test]
+fn source_highlighter_does_not_name_renderer_syntax() {
+    let source = sources()
+        .iter()
+        .find(|(path, _)| *path == "src/tui/source_view/highlight.rs")
+        .unwrap();
+    assert!(
+        !crate_edges(source.0, source.1).contains("render::singular_syntax::find_extra_syntax")
+    );
+    assert!(
+        crate_edges(
+            "src/tui/source_view/highlight.rs",
+            "crate::render::singular_syntax::find_extra_syntax"
+        )
+        .contains("render::singular_syntax::find_extra_syntax")
+    );
+}

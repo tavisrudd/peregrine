@@ -8,6 +8,7 @@ use super::{
 use crate::faces::{self, SyntaxTheme};
 use crate::glyph_width::visible_width;
 use crate::provenance;
+use crate::syntax_assets::singular_syntax::find_extra_syntax;
 use crate::syntax_assets::syntax_theme_colours;
 
 use std::borrow::Cow;
@@ -132,7 +133,7 @@ fn block_highlighter(language: &str, theme: &'static Theme) -> BlockHighlighter 
         .find_syntax_by_extension(syntax_extension(language))
         .or_else(|| syntaxes.find_syntax_by_token(language))
         .map(|found| (syntaxes, found))
-        .or_else(|| super::singular_syntax::find_extra_syntax(language))
+        .or_else(|| find_extra_syntax(language))
         .unwrap_or_else(|| (syntaxes, syntaxes.find_syntax_plain_text()));
     (HighlightLines::new(syntax, theme), set)
 }

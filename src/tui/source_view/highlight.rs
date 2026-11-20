@@ -30,6 +30,7 @@ use syntect::{
 
 use super::typed_syntax::{SyntaxChunk, TypedChunkBuilder};
 use crate::faces::{SyntaxColours, SyntaxTheme};
+use crate::syntax_assets::singular_syntax::find_extra_syntax;
 use crate::syntax_assets::syntax_theme_colours;
 use pere_syntax::ts_highlight::TreeSitterColour;
 
@@ -361,7 +362,7 @@ impl Assets {
             Some(found) => (syntax_set, found),
             None => language
                 .or(fallback)
-                .and_then(crate::render::singular_syntax::find_extra_syntax)
+                .and_then(find_extra_syntax)
                 .unwrap_or_else(|| (syntax_set, syntax_set.find_syntax_plain_text())),
         };
         Ok(ChunkHighlighter::new(

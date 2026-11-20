@@ -10,7 +10,6 @@ mod fused;
 mod meta_rows;
 #[cfg(test)]
 mod recipe_queries;
-pub(crate) mod singular_syntax;
 mod table;
 
 use crate::document::OrgCapabilities as _;

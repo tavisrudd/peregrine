@@ -1,5 +1,5 @@
 #+title: Source view
-#+routes: crates/pere-core/src/mode/detection.rs crates/pere-syntax/* crates/pere-lang/* src/tui/source_view* src/source_outline* src/resource.rs crates/pere-modes/* src/ts_highlight* scripts/generate-highlight-matchers.sh src/syntax_assets.rs
+#+routes: crates/pere-core/src/mode/detection.rs crates/pere-syntax/* crates/pere-lang/* src/tui/source_view* src/source_outline* src/resource.rs crates/pere-modes/* src/ts_highlight* scripts/generate-highlight-matchers.sh src/syntax_assets.rs src/syntax_assets/*
 
 This document covers source views, their tree-sitter outlines and the buffer
 interpretation's shared highlight service. Read it before any change under
@@ -1121,7 +1121,7 @@ than a conflicting filename grammar. The =syntax_modes!= descriptors in
 (XML, Ruby, Zig and others): each names its bat syntax explicitly, derives
 from =prog-mode= or =text-mode=, and has only the ctags cross-reference
 backend. Singular (=.sing=) has its own syntect syntax in
-=src/render/singular_syntax.rs=, since bat has no Singular definition: keywords,
+=src/syntax_assets/singular_syntax.rs=, since bat has no Singular definition: keywords,
 type names, =proc= names, comments, strings, and polynomial terms (=3x2y=,
 =x(1)=) as single tokens. It sits in a small syntax set of its own, built from
 syntect's public definition types (no YAML loader dependency; context

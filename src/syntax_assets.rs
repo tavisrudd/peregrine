@@ -1,5 +1,7 @@
 //! Shared syntax assets used by document and source highlighting.
 
+pub(crate) mod singular_syntax;
+
 use crate::faces::SyntaxTheme;
 use syntect::highlighting::Theme;
 
