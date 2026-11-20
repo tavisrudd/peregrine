@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1390
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :CARD_PRIORITY: B
 :MODE:     CONTRACT
 :ORIGIN:   C1356 plan review (2026-11-20)
@@ -10,6 +10,11 @@
 :SESSION_ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :ID: org:01a1f864-1775-7137-8cc1-3b62e7def956
 :ADDED: [2026-11-20 Fri 02:57]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-20 Fri 07:45]
+  Agent: opus-5.5-medium
+  Session-ID: 93d81b8b-2edb-4705-b7b4-bed94dd9b638
 :END:
 #+title: C1390 — Two default syntax-theme fallbacks disagree
 #+date: 2026-11-20
