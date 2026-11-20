@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1389
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: TODO
 :CARD_PRIORITY: B
 :MODE:     CONTRACT
 :ORIGIN:   C1380 follow-up: the mode registration names the viewer's highlight_excerpt (2026-11-20)
@@ -12,6 +12,9 @@
 :ADDED: [2026-11-20 Fri 02:15]
 :GROUPS: C1351
 :DEPENDS_ON: C1380
+:END:
+:CLOCK:
+CLOCK: [2026-11-20 Fri 02:53]--[2026-11-20 Fri 02:54] => 0:01
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-20 Fri 02:19]
@@ -23,7 +26,18 @@
 - Card state TODO → STARTED [2026-11-20 Fri 02:52]
   Agent: opus-5.5-medium
   Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+- Clock-in [2026-11-20 Fri 02:53]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f85f-b2e4-7b90-bceb-4f7475119415
+- Clock-out [2026-11-20 Fri 02:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f85f-b2e4-7b90-bceb-4f7475119415
+- Card state STARTED → TODO [2026-11-20 Fri 02:54]
+  Note: Parked: excerpt highlighting shares the viewer's stateful highlight engines; needs those engines below the viewer first
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :END:
+#+filetags: :parked:
 #+title: C1389 — Excerpt highlighter moves below the viewer
 #+date: 2026-11-20
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
@@ -81,3 +95,34 @@ on in the source view before moving it.
 Assess the highlighter's source-view dependencies, move it below the viewer,
 repoint the registration, delete the allowlist entry. Stop and record if it
 cannot move without moving source-view state.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1f860-af7a-75a1-b2f3-f14fc6cc6e86
+:ADDED: [2026-11-20 Fri 02:54]
+:END:
+The existing owner is the source-view highlighter in
+[[file-rev:7cde1c2247:src/tui/source_view/highlight.rs][highlight.rs]].
+The excerpt function validates its input, checks the worker permit, catches
+grammar panics and verifies that stripped output still matches the input.
+It selects the mode's tree-sitter or syntect capability and uses the same
+source-view engines as full source highlighting.
+
+The tree-sitter path calls =visit_tree_rows=, =TreeHighlighter= and
+=parse_whole=. They share chunking, whole-parse and window state, palette
+caching, typed-row construction and source outline integration with the
+viewer. The syntect path calls =Assets::highlighter_with_fallback= and
+=ChunkHighlighter::highlight_visible=, sharing grammar assets, theme
+selection, parser checkpoints and source-line state with the viewer. The
+engines also use application-owned faces, theme loading, line indexes, path
+resolution and extra syntaxes. =pere-syntax= currently owns the highlight
+capability and matcher runtime, not these rendering engines.
+
+Moving only the excerpt function would retain a dependency on the viewer.
+Moving its existing engines would also move source-view state; duplicating
+them would violate the single-owner rule. Therefore the card's stop
+condition applies. No implementation route is proposed until the scope or
+ownership boundary is resolved. After that decision, move the one owner,
+repoint all callers and remove the guard exception; preserve the existing
+highlight and directory coverage, run clippy including =ext=, the guard and
+highlight tests, and the core 17 fast instruction guard.
