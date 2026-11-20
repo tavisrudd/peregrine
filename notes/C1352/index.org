@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1352
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-19: architectural clarity and deduplication epic from C1308's plan and the Fable end-state review
 :CREATED_BY: opus-5.5-medium
@@ -15,6 +15,9 @@
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:08]
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- Card state TODO → STARTED [2026-11-20 Fri 01:12]
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :END:
 #+title: C1352 — Audit hot paths that would cross the new crate boundaries
 #+date: 2026-11-19

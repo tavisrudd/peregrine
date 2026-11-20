@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1372
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C1362 inventory; supervisor-vetted filing, 2026-11-19
 :CREATED_BY: gpt-6.1-sol-medium
@@ -11,6 +11,13 @@
 :ADDED: [2026-11-19 Thu 21:17]
 :DEPENDS_ON: C1360
 :GROUPS: C1351
+:END:
+:CLOCK:
+CLOCK: [2026-11-20 Fri 00:41]--[2026-11-20 Fri 00:41] => 0:00
+CLOCK: [2026-11-20 Fri 00:42]--[2026-11-20 Fri 00:45] => 0:03
+CLOCK: [2026-11-20 Fri 00:51]--[2026-11-20 Fri 01:03] => 0:12
+CLOCK: [2026-11-20 Fri 01:04]--[2026-11-20 Fri 01:05] => 0:01
+CLOCK: [2026-11-20 Fri 01:08]--[2026-11-20 Fri 01:12] => 0:04
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1360 [2026-11-19 Thu 21:20]
@@ -22,7 +29,42 @@
 - Card state TODO → STARTED [2026-11-20 Fri 00:39]
   Agent: opus-5.5-medium
   Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+- Clock-in [2026-11-20 Fri 00:41]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f7e6-7e71-79f0-ab7b-6d7b5298fc52
+- Clock-out [2026-11-20 Fri 00:41]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f7e6-7e71-79f0-ab7b-6d7b5298fc52
+- Clock-in [2026-11-20 Fri 00:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f7e6-7e71-79f0-ab7b-6d7b5298fc52
+- Clock-out [2026-11-20 Fri 00:45]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f7e6-7e71-79f0-ab7b-6d7b5298fc52
+- Clock-in [2026-11-20 Fri 00:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f7e6-7e71-79f0-ab7b-6d7b5298fc52
+- Clock-out [2026-11-20 Fri 01:03]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f7e6-7e71-79f0-ab7b-6d7b5298fc52
+- Clock-in [2026-11-20 Fri 01:04]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f7e6-7e71-79f0-ab7b-6d7b5298fc52
+- Clock-out [2026-11-20 Fri 01:05]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f7e6-7e71-79f0-ab7b-6d7b5298fc52
+- Clock-in [2026-11-20 Fri 01:08]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f7e6-7e71-79f0-ab7b-6d7b5298fc52
+- Clock-out [2026-11-20 Fri 01:12]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f7e6-7e71-79f0-ab7b-6d7b5298fc52
+- Card state STARTED → TODO [2026-11-20 Fri 01:12]
+  Note: Parked: shared builder +63 production lines on an off-by-default ext path; branch archive/C1372-snapshot-builder
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :END:
+#+filetags: :parked:
 #+title: C1372 — One extension snapshot builder
 #+date: 2026-11-19
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
@@ -83,6 +125,14 @@ changes to extension command semantics.
 :ID: org:01a1f72c-c2b6-773f-90ea-8dd3b8ec0aad
 :ADDED: [2026-11-19 Thu 21:17]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-20 Fri 01:03] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f7e6-7e71-79f0-ab7b-6d7b5298fc52
+- State "TODO"       from "DONE" [2026-11-20 Fri 01:05] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f7e6-7e71-79f0-ab7b-6d7b5298fc52
+:END:
 
 Read C1360's landed source outline byte mapping before extracting the
 builder. Extend the existing extension fixture for both producers, including
@@ -93,3 +143,125 @@ with the mode's outline adapter.
 Stop and record if adapters would retain full copied text or duplicate
 outline traversal solely to call the new builder. Keep the shared effects
 application unchanged and record the two builders replaced.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1f7e7-40cb-770c-b7ef-e4622d6786a5
+:ADDED: [2026-11-20 Fri 00:41]
+:END:
+
+Allowed paths: =src/ext/command.rs= and its test modules; the
+=CommandEffects= input contract in =src/tui/buffer.rs=; the two
+=command_input= implementations and their tests in
+=src/tui/document_view/position.rs= and =src/tui/source_view.rs=;
+=docs/context/extensions.org=. Card notes live on the main checkout.
+
+Out of scope: fold assignment, mode capability lookup, the effects reducer,
+command registry, guest protocol and unrelated view or document changes.
+Respect the concurrent document and entry-source work.
+
+Done when:
+- [ ] One builder in =src/ext/command.rs= owns bounds, reservation, worker
+  cancellation, envelope and text capture; adapters supply retained text,
+  readiness and structural ranges without copying text or traversing twice.
+- [ ] Both producers preserve snapshot bytes and extension command results,
+  including source line-based range semantics for parity.
+  Tests cover actual captured text and node limits, reservation refusal,
+  cancellation during a large outline, and unfinished outline refusal.
+- [ ] Record net production lines removed and two envelope builders reduced
+  to one. Run focused tests, fmt, clippy and the full workspace ledger.
+- [ ] No benchmark: snapshot construction runs once per extension command
+  on its worker (supervisor decision). Record the net production line change.
+
+Stop and record if the extraction needs a copied full text, duplicate outline
+traversal, a per-view shared-behaviour copy, a change outside allowed paths,
+or cannot remove a builder while preserving the snapshot contract. Ask only
+for user-visible policy or a merge outside these paths.
+
+The builder is generic over a small =Send + 'static= outline trait with
+=len()= and =node(index) -> Node=. Each view implements it on its
+retained outline data; only node mapping differs. Source starts remain line
+starts, not tree-sitter byte starts. =Snapshot::with_text= remains the tail.
+Bounds check the actual captured slice. Refusal order is bounds, readiness,
+then point. The document message changes intentionally when bounds and point
+both fail.
+
+1. First add and run a field-by-field snapshot parity test on unmodified main,
+   using pinned real Org and Rust files with nested headings and indented
+   methods. Keep this test unchanged throughout the extraction.
+2. Implement the generic worker builder and view outline adapters.
+3. Extend existing fixtures for refusal and cancellation paths; update the
+   extensions context and search for stale documentation.
+4. Run checks, record net production lines, commit, rebase and verify the
+   final tree before handing it back.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1f7ea-a332-73ef-9ad5-96ce2d4e450b
+:ADDED: [2026-11-20 Fri 00:45]
+:END:
+
+The baseline =ext= test build on main revision =51748bfd4= fails before
+the parity test can run: =src/tui/keymap/registry/extension.rs= calls
+=document()= without importing =OrgCapabilities=. This registry file is
+outside the allowed paths. May this import repair be merged from outside
+the card's paths so the required baseline can run?
+
+Main repaired the import before this work continued.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1f7fb-8117-7636-b8c8-7bdcbd1b4a2d
+:ADDED: [2026-11-20 Fri 01:03]
+:END:
+
+Superseded by the supervisor review below; this commit misses the line gate.
+
+Two snapshot envelope builders became one in
+[[file-rev:5e6ab9241:src/ext/command.rs][the command adapter]]. The views retain only their own range mapping. The
+source mapping keeps line starts, including indented methods. The source
+text bound now checks the captured resource bytes. The shared refusal order
+is bounds, readiness, then point; a document with both invalid point and
+oversized input now reports the bound first, as approved by the supervisor.
+
+Production grew by 85 lines while removing one of the two builders. The
+field-by-field golden test passed before and after extraction on pinned real
+Org and Rust files. Bounds, reservation refusal, cancellation within a large
+outline, unfinished source readiness, the existing command decoder and the
+ordinary-input idle guard passed. Formatting, dependency policy, both default
+and =ext= clippy, and the workspace test ledger passed. No benchmark was run
+per the supervisor's decision for this worker-only command path.
+
+Commit: =5e6ab9241=.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1f7fd-4f0b-75ec-aad9-f6e14f0e894c
+:ADDED: [2026-11-20 Fri 01:05]
+:END:
+
+The reviewed branch cannot meet the zero-line gate with the approved adapter
+shape as currently scoped. Removing the reservation injection seam leaves
+63 additional production lines relative to current main:
+
+- =src/ext/command.rs=: +48, the shared trait, admission and worker builder.
+- =src/tui/document_view/position.rs=: +11, including its outline adapter.
+- =src/tui/source_view.rs=: +4, including its outline adapter.
+
+The two original builders still become one. The shared builder must retain
+the checks and envelope, and each adapter must map its different range facts.
+The existing =command_source= interface also obtains UTF-8 text; using it to
+share point capture would change refusal for invalid source bytes. Replacing
+the text callback with a shared owned handle would require either copying
+prepared document text or expanding the text interface outside this scope.
+
+The seam removal and its corresponding test adjustment remain uncommitted;
+the pinned parity test is unchanged. Should this card stop at the line gate,
+or is another scoped design available that removes the extra lines without
+changing the snapshot contract?
+
+The supervisor stopped this card: the 63-line increase fails the cleanup
+rule, and the existing duplication is confined to the cold, off-by-default
+extension path. The branch is retained as a WIP for archival, not landing.
+
+The archived branch retains =5e6ab9241= and WIP =3639608dc=.
