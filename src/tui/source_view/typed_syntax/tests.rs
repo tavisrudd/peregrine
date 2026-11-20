@@ -1,5 +1,8 @@
-use super::super::highlight::highlight_lines;
+use super::super::{highlight::highlight_lines, paint_syntax};
 use super::*;
+use crate::faces;
+use crate::tui::canvas::Canvas;
+use crate::tui::theme::parse_faces_file;
 use std::path::Path;
 
 fn highlight_chunk(source: &[u8], path: &Path, first: usize, last: usize) -> Option<SyntaxChunk> {
@@ -73,12 +76,15 @@ fn unicode_row_preserves_syntax_state_but_uses_bat_styled_row() {
 
 #[test]
 fn rust_foregrounds_match_bats_ansi_reference() {
+    let (themes, problems) = parse_faces_file("[themes.nord]\nsyntax-theme = \"Nord\"\n");
+    assert!(problems.is_empty());
+    faces::activate(&[&themes.themes["nord"]]);
     let source = b"let answer = 42;\n";
     let path = Path::new("source.rs");
     let typed = highlight_chunk(source, path, 1, 1).unwrap();
-    let mut canvas = crate::tui::canvas::Canvas::new(80, 1);
+    let mut canvas = Canvas::new(80, 1);
     let end = canvas.text(0, 0, "let answer = 42;", 80);
-    super::super::paint_syntax(&mut canvas, 0, end, typed.row(0).unwrap(), None);
+    paint_syntax(&mut canvas, 0, end, typed.row(0).unwrap(), None);
     let mut encoded = Vec::new();
     canvas.encode(&canvas.row(0)[..end], &mut None, &mut encoded);
     let rendered = &String::from_utf8(encoded).unwrap();
@@ -87,6 +93,7 @@ fn rust_foregrounds_match_bats_ansi_reference() {
         .grid(false)
         .header(false)
         .snip(false)
+        .theme("Nord")
         .input(Input::from_bytes(source).name(path))
         .line_ranges(LineRanges::from(vec![LineRange::new(1, 1)]))
         .term_width(80);
@@ -97,4 +104,5 @@ fn rust_foregrounds_match_bats_ansi_reference() {
         pere_text::strip_ansi(bat_row.trim_end_matches('\n'))
     );
     assert_eq!(foregrounds(rendered), foregrounds(&bat_row));
+    faces::activate(&[]);
 }

@@ -1,8 +1,12 @@
 use super::*;
 use crate::faces;
+use crate::mode::mode_for;
 use crate::provenance::{self, Kind, Run};
 use crate::render::tests::{assert_budget_prefix, joined_at, joined_with};
-use std::sync::Arc;
+use crate::tui::highlight_excerpt;
+use crate::worker::WorkerPermit;
+use std::{path::Path, ptr, sync::Arc};
+use syntect::highlighting::ThemeSet;
 
 const BLOCK: &str = "#+begin_src rust\nfn main() { let answer = \"forty-two\"; }\n#+end_src\n";
 
@@ -903,4 +907,28 @@ fn singular_blocks_colour_keywords_types_and_terms_as_the_source_view_does() {
     }
     assert_eq!(colour_of("ring"), colour_of("poly"), "{runs:?}");
     assert_ne!(colour_of("// c"), plain, "{runs:?}");
+}
+
+#[test]
+fn document_and_source_use_the_same_default_syntax_theme() {
+    let themes = ThemeSet::load_defaults();
+    let expected = &themes.themes["base16-ocean.dark"];
+    assert_eq!(block_theme(None), expected);
+    assert!(ptr::eq(block_theme(None), default_syntax_theme()));
+
+    let text = "plain words";
+    let path = Path::new("example.txt");
+    let source = highlight_excerpt(
+        text,
+        path,
+        None,
+        mode_for(path),
+        None,
+        &WorkerPermit::for_test(),
+    )
+    .unwrap();
+    assert_eq!(pere_text::strip_ansi(&source), text);
+    let color = expected.settings.foreground.unwrap();
+    let expected_fg = format!("\x1b[38;2;{};{};{}", color.r, color.g, color.b);
+    assert_eq!(foregrounds(&source), [expected_fg]);
 }

@@ -1,6 +1,24 @@
 use super::*;
 use crate::faces::SyntaxFaces;
 use crate::mode::mode_for;
+use crate::syntax_assets::default_syntax_theme;
+use std::ptr;
+
+#[test]
+fn source_theme_shares_the_document_default_and_preserves_bat_lookup() {
+    let default = theme(None);
+    let shared = default_syntax_theme();
+    assert!(ptr::eq(default, shared));
+    let bat = HighlightingAssets::from_binary();
+    assert_eq!(
+        theme(Some(SyntaxTheme::named("Nord"))),
+        bat.get_theme("Nord")
+    );
+    assert_eq!(
+        theme(Some(SyntaxTheme::named("peregrine-unknown-theme-test"))),
+        bat.get_theme("")
+    );
+}
 
 #[test]
 fn named_mode_syntax_tokens_exist_in_the_shipped_assets() {
@@ -266,6 +284,7 @@ fn bat_rows(source: &[u8], path: &Path) -> Vec<String> {
         .grid(false)
         .header(false)
         .snip(false)
+        .theme("Nord")
         .input(Input::from_bytes(source).name(path))
         .term_width(100);
     let mut rendered = String::new();
@@ -278,7 +297,7 @@ fn bat_rows(source: &[u8], path: &Path) -> Vec<String> {
 
 fn chunked_rows(source: &[u8], path: &Path, order: &[usize]) -> Vec<String> {
     let assets = Assets::load();
-    let mut highlighter = assets.highlighter(source, path, None, None).unwrap();
+    let mut highlighter = assets.highlighter(source, path, None, nord()).unwrap();
     let count = highlighter.chunk_count();
     let mut chunks = vec![None; count];
     for &chunk in order.iter().filter(|chunk| **chunk < count) {
@@ -315,7 +334,7 @@ fn embedded_chunked_rows(
     order: &[usize],
 ) -> Vec<String> {
     let assets = Assets::load();
-    let mut highlighter = assets.highlighter(source, path, None, None).unwrap();
+    let mut highlighter = assets.highlighter(source, path, None, nord()).unwrap();
     highlighter.set_embedded_regions(regions).unwrap();
     let mut chunks = vec![None; highlighter.chunk_count()];
     let count = chunks.len();
@@ -480,7 +499,7 @@ fn source_workers_share_assets_but_keep_independent_parser_state() {
         .unwrap();
     comment.highlight_visible(0, &[0, 1], true).unwrap();
     let source = b"fn fresh() {}\n";
-    let mut fresh = assets.highlighter(source, path, None, None).unwrap();
+    let mut fresh = assets.highlighter(source, path, None, nord()).unwrap();
     let row = fresh.highlight_visible(0, &[0], true).unwrap();
     assert_eq!(row.rows[0], bat_rows(source, path)[0]);
 }
@@ -498,7 +517,7 @@ fn viewport_rows_stop_at_the_last_visible_line_and_keep_syntax_context() {
     let path = Path::new("viewport.rs");
     let expected = bat_rows(source.as_bytes(), path);
     let mut highlighter = assets
-        .highlighter(source.as_bytes(), path, None, None)
+        .highlighter(source.as_bytes(), path, None, nord())
         .unwrap();
     for offsets in [vec![0, 1, 2, 3, 4], vec![5, 6, 7, 8], vec![12, 13, 20]] {
         let result = highlighter.highlight_visible(0, &offsets, true).unwrap();
@@ -1683,7 +1702,7 @@ fn ordered_rows_parse_prefix_once_and_preserve_multiline_context() {
     let path = Path::new("marks.rs");
     let assets = Assets::load();
     let mut highlighter = assets
-        .highlighter(source, path, Some("Rust"), None)
+        .highlighter(source, path, Some("Rust"), nord())
         .unwrap();
     let result = highlighter.ordered_rows(&[2, 4, 5], || Ok(())).unwrap();
     let expected = bat_rows(source, path);

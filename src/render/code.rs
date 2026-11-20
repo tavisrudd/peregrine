@@ -8,13 +8,13 @@ use crate::file_link::org_link_close;
 use crate::glyph_width::{glyph_len, visible_width};
 use crate::provenance;
 use crate::syntax_assets::singular_syntax::find_extra_syntax;
-use crate::syntax_assets::syntax_theme_colours;
+use crate::syntax_assets::{default_syntax_theme, syntax_theme_colours};
 
 use std::borrow::Cow;
 use std::sync::{Once, OnceLock};
 use syntect::{
     easy::HighlightLines,
-    highlighting::{Color, Theme, ThemeSet},
+    highlighting::{Color, Theme},
     parsing::SyntaxSet,
 };
 use unicode_width::UnicodeWidthChar;
@@ -24,14 +24,9 @@ fn syntax_set() -> &'static SyntaxSet {
     SYNTAXES.get_or_init(SyntaxSet::load_defaults_nonewlines)
 }
 
-/// The colours of source blocks: the theme's syntax theme, else syntect's
-/// `base16-ocean.dark`.
+/// The colours of source blocks, using the shared default when unset.
 fn block_theme(syntax: Option<SyntaxTheme>) -> &'static Theme {
-    static THEMES: OnceLock<ThemeSet> = OnceLock::new();
-    syntax.map_or_else(
-        || &THEMES.get_or_init(ThemeSet::load_defaults).themes["base16-ocean.dark"],
-        syntax_theme_colours,
-    )
+    syntax.map_or_else(default_syntax_theme, syntax_theme_colours)
 }
 
 pub(crate) fn install_worker_panic_hook() {

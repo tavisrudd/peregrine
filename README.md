@@ -3812,10 +3812,11 @@ org-level-1 = { fg = "#88c0d0", bold = true }
 ```
 
 The topmost theme in the stack that sets `syntax-theme` decides (the file's
-`[faces]` may set it too, over every theme). With none, source files keep
-bat's default theme and source blocks syntect's `base16-ocean.dark`. `--print`
-uses the chosen syntax theme too; tree-sitter source modes also use the named
-syntax faces shown by the viewer. A printed source excerpt starts fresh syntax
+`[faces]` may set it too, over every theme). With none, source files and
+source blocks use syntect's `base16-ocean.dark`. `--print` uses a configured
+syntax theme too; source modes printed by bat use bat's default when none is
+configured. Tree-sitter source modes also use the named syntax faces shown by
+the viewer. A printed source excerpt starts fresh syntax
 context at the excerpt. A name bat does not know is reported in
 `*log*` with the names it does, and so is a theme drawn from the terminal's
 palette (`ansi`, `base16`, `base16-256`), which the viewer cannot draw; the

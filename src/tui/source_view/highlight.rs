@@ -29,9 +29,13 @@ use syntect::{
 };
 
 use super::typed_syntax::{SyntaxChunk, TypedChunkBuilder};
+#[cfg(test)]
+use crate::faces;
 use crate::faces::{SyntaxColours, SyntaxTheme};
 use crate::syntax_assets::singular_syntax::find_extra_syntax;
-use crate::syntax_assets::syntax_theme_colours;
+use crate::syntax_assets::{
+    default_syntax_theme, default_syntax_theme_is_loaded, syntax_theme_colours,
+};
 use pere_syntax::ts_highlight::TreeSitterColour;
 
 /// Colour one bounded excerpt on its worker using the source view's grammars.
@@ -238,16 +242,9 @@ fn cached_palette(
     palette
 }
 
-static DEFAULT_THEME: OnceLock<Theme> = OnceLock::new();
-
-/// The colours of `syntax`, else bat's default theme. Only that theme is
-/// unpacked, not bat's syntax set, so a tree-sitter source loads no grammar
-/// assets.
+/// The colours of `syntax`, or the shared default when unset.
 pub(super) fn theme(syntax: Option<SyntaxTheme>) -> &'static Theme {
-    syntax.map_or_else(
-        || DEFAULT_THEME.get_or_init(|| HighlightingAssets::from_binary().get_theme("").clone()),
-        syntax_theme_colours,
-    )
+    syntax.map_or_else(default_syntax_theme, syntax_theme_colours)
 }
 
 /// Load the active syntax theme on a worker unless it is loaded, so the
@@ -255,7 +252,7 @@ pub(super) fn theme(syntax: Option<SyntaxTheme>) -> &'static Theme {
 /// deserializing it on the preview's key path.
 pub(super) fn prefetch_theme() {
     let syntax = crate::faces::syntax_colours().theme;
-    let loaded = syntax.map_or_else(|| DEFAULT_THEME.get().is_some(), SyntaxTheme::is_loaded);
+    let loaded = syntax.map_or_else(default_syntax_theme_is_loaded, SyntaxTheme::is_loaded);
     if !loaded {
         // Loading never polls for cancellation; dropping the job leaves it
         // to finish.
@@ -299,7 +296,7 @@ impl Assets {
         }
     }
 
-    /// The colours of `syntax`, else bat's default theme (see [`theme`]).
+    /// The colours of `syntax`, or the shared default (see [`theme`]).
     pub(super) fn theme(&self, syntax: Option<SyntaxTheme>) -> &'static Theme {
         theme(syntax)
     }
@@ -1285,7 +1282,8 @@ pub(super) fn highlight_lines(
     typed: bool,
 ) -> Option<HighlightedChunk> {
     let assets = Assets::load();
-    let mut highlighter = assets.highlighter(source, path, None, None).ok()?;
+    let syntax_theme = faces::settings().syntax_theme;
+    let mut highlighter = assets.highlighter(source, path, None, syntax_theme).ok()?;
     let mut rows = Vec::new();
     let mut typed_chunks = Vec::new();
     for chunk in 0..highlighter.chunk_count() {

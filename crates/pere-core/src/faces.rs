@@ -1606,6 +1606,9 @@ pub struct Theme {
     pub settings: ThemeSettings,
 }
 
+/// The syntax theme used when no theme layer selects one.
+pub const DEFAULT_SYNTAX_THEME: &str = "base16-ocean.dark";
+
 /// A theme's display settings besides its faces, each a key beside the
 /// faces in the theme's table (see [`SETTINGS`]). In a theme they are
 /// sparse, `None` leaving the layer below; composited
@@ -1614,7 +1617,7 @@ pub struct Theme {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct ThemeSettings {
     /// `syntax-theme`: the colours of source files and source blocks. The
-    /// default leaves each highlighter its own built-in theme.
+    /// default is [`DEFAULT_SYNTAX_THEME`].
     pub syntax_theme: Option<SyntaxTheme>,
     /// `hide-emphasis-markers`, as Emacs's `org-hide-emphasis-markers`:
     /// whether the markers of emphasis and code spans (`*bold*`, `~code~`,
@@ -1738,8 +1741,8 @@ impl SyntaxFaces {
     }
 }
 
-/// What colours source syntax: the syntax theme (`None` is the
-/// highlighter's built-in one) and the syntax faces over it. A change of
+/// What colours source syntax: the syntax theme (`None` selects
+/// [`DEFAULT_SYNTAX_THEME`]) and the syntax faces over it. A change of
 /// either restyles a source's rows.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct SyntaxColours {
